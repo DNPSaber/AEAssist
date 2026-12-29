@@ -76,11 +76,11 @@ public sealed class Deepdungeon602EncounterScript : EncounterModule, IEncounterS
                     {
                         sink.SubmitHazard(HazardSpec.Circle(
                             actor.PosXZ, 3f, world.NowSec, world.NowSec + 0.5f,
-                            certainty: HazardCertainty.SelfOwnedDynamic, ownerEntityId: actor.EntityId,
+                            certainty: HazardCertainty.DeterministicStatic, ownerEntityId: actor.EntityId,
                             id: 7107100u ^ unchecked((uint)actor.EntityId), dangerWeight: 1.5f, targetPartyMask: targetMask));
                         sink.SubmitHazard(HazardSpec.Circle(
                             actor.PosXZ, 8f, world.NowSec + 5f, world.NowSec + 5.5f,
-                            certainty: HazardCertainty.SelfOwnedDynamic, ownerEntityId: actor.EntityId,
+                            certainty: HazardCertainty.DeterministicStatic, ownerEntityId: actor.EntityId,
                             id: 7107200u ^ unchecked((uint)actor.EntityId), dangerWeight: 1.0f, targetPartyMask: targetMask));
                     }
                     else

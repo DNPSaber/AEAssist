@@ -66,6 +66,7 @@ public sealed partial class CombatObjectiveBuilder
         in PerceptionFrameSnapshot perception,
         EncounterMechanicSink sink,
         bool hasSlotGoal,
+        bool isStillnessActiveOrImminent,
         in WalkableDomain domain,
         ReadOnlySpan<HazardPrimitive> activeHazards,
         MechanicsSettings settings,
@@ -111,14 +112,39 @@ public sealed partial class CombatObjectiveBuilder
             TargetFacingRad = choreoTargetFacingRad,
             TargetHitboxRadiusYalms = choreoTargetHitboxRadius,
             HasDynamicSlotOrGoal = sink.HasGoal || hasSlotGoal,
-            ActiveDynamicBranchMask = sink.ActiveBranchMask
+            ActiveDynamicBranchMask = sink.ActiveBranchMask,
+            IsStillnessActiveOrImminent = isStillnessActiveOrImminent
         };
+
+        Span<uint> activeActionIds = stackalloc uint[64];
+        var activeActionCount = 0;
+        var hazardMeta = sink.HazardMeta;
+        for (var i = 0; i < hazardMeta.Length && activeActionCount < activeActionIds.Length; i++)
+        {
+            var actionId = hazardMeta[i].ActionId;
+            if (actionId != 0u)
+                activeActionIds[activeActionCount++] = actionId;
+        }
+        var entities = frame.Entities.Span;
+        for (var i = 0; i < entities.Length && activeActionCount < activeActionIds.Length; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            if (entity.Category == CombatEntityCategory.Hostile
+                && entity.IsCasting == true
+                && entity.CastActionId is { } castActionId
+                && castActionId != 0u)
+            {
+                activeActionIds[activeActionCount++] = castActionId;
+            }
+        }
 
         choreography = PhaseChoreographyPlanner.Evaluate(
             _encounterHost.ActiveStrategyRuntime,
             in choreoInput,
             in domain,
-            activeHazards);
+            activeHazards,
+            activeActionIds[..activeActionCount],
+            sink.FutureHazards);
 
         if (choreography.Stage == ChoreographyStage.HardCommit)
         {

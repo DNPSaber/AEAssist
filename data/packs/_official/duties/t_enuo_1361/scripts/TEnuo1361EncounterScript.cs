@@ -956,9 +956,9 @@ public sealed class TEnuo1361EncounterScript : EcsEncounterModule
             };
             if (halfAngle > 0f)
             {
-                // Self-cast DonutSector arcs (49946-49948) center on caster.PosXZ (100,100);
-                // cast.LocationXZ carries a rim endpoint even when targetArea is false.
-                var origin = caster.PosXZ;
+                // DonutSector arcs (49946-49948) center on cast.LocationXZ (rim curvature origin 18y from arena center)
+                // so the r=17..19 arc sweeps across the arena interior through (100,100) along cast.RotationRad.
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 3.7f;
                 for (var i = 0; i < MaxArcs; i++)
                 {

@@ -46,9 +46,13 @@ public sealed partial class HybridAvoidanceSolver
     private const float SafeTargetLargeJumpDistanceYalms = 3.5f;
     private const float SafeTargetLargeJumpMarginYalms = 2.0f;
     private const float SafeTargetCrossTierMarginYalms = 1.6f;
+    private const float SafeTargetWaitOverrideNonWaitMarginYalms = 2.8f;
+    private const float SafeTargetImminentWaitBlockSec = 1.6f;
     private const float SafeTargetCommitOverrideCostYalms = 4.0f;
     private const float SafeTargetSwitchResetRadiusYalms = 1.0f;
     private const float AftermathOverrideL0MarginYalms = 0.85f;
+    private const float DefaultMaxLongCastHorizonSec = 12.0f;
+    private const float MinBaseHorizonForLongCastExpansionSec = 5.5f;
     private const float DetourRelaxTriggerDistYalms = 6.0f;
     private const float DetourRelaxMinSavingsYalms = 3.5f;
     private const float DetourRelaxMaxDistRatio = 0.65f;
@@ -97,26 +101,35 @@ public sealed partial class HybridAvoidanceSolver
         _lastEmergencySwitchSec = 0f;
     }
 
-    /// <summary>注入外部权威承诺目标，供同步/异步双核共享唯一目标迟滞源。</summary>
+    /// <summary>注入外部权威承诺目标，供同步/异步双核共享唯一目标迟滞源（含 Wait 与层级状态）。</summary>
     public void ApplyExternalCommitment(
         bool hasSafeTarget,
         Vector2 safeTargetXZ,
         float safeTargetSec,
         bool hasEmergencyTarget = false,
         Vector2 emergencyTargetXZ = default,
-        float emergencyTargetSec = 0f)
+        float emergencyTargetSec = 0f,
+        bool safeTargetHasWait = false,
+        SolveTier safeTargetTier = SolveTier.None)
     {
         if (hasSafeTarget)
         {
-            var changed = !_hasLastSafeTarget || Vector2.Distance(_lastSafeTarget, safeTargetXZ) > SafeTargetSwitchResetRadiusYalms;
+            var tierChanged = safeTargetTier != SolveTier.None
+                && _lastSafeTier != SolveTier.None
+                && _lastSafeTier != safeTargetTier;
+            var waitChanged = _hasLastSafeTarget && _lastSafeHadWait != safeTargetHasWait;
+            var changed = !_hasLastSafeTarget
+                || Vector2.Distance(_lastSafeTarget, safeTargetXZ) > SafeTargetSwitchResetRadiusYalms
+                || tierChanged
+                || waitChanged;
             _hasLastSafeTarget = true;
             _lastSafeTarget = safeTargetXZ;
             _lastSafeTargetSec = safeTargetSec;
+            _lastSafeHadWait = safeTargetHasWait;
+            if (safeTargetTier != SolveTier.None)
+                _lastSafeTier = safeTargetTier;
             if (changed)
-            {
                 _lastSafeSwitchSec = safeTargetSec;
-                _lastSafeHadWait = false;
-            }
         }
         if (hasEmergencyTarget)
         {
@@ -124,6 +137,120 @@ public sealed partial class HybridAvoidanceSolver
             _lastEmergencyTarget = emergencyTargetXZ;
             _lastEmergencySec = emergencyTargetSec;
         }
+    }
+
+    /// <summary>
+    /// 计算本帧原地驻留感知有效视界：当存在命中玩家当前站位的确定性静态长读条危险（6s..MaxLongCastHorizonSec）
+    /// 且允许长读条视界扩展时，动态扩展视界以避免 10s+ 覆盖半场/全场读条在前 3~4s 被误判为 L0Stay。
+    /// </summary>
+    internal static float ComputeEffectiveHorizonSec(
+        SolverWorkspace ws,
+        Vector2 playerPos,
+        float nowSec,
+        in SolverConfig cfg,
+        bool allowLongCastExpansion)
+    {
+        var baseHorizon = MathF.Max(0.1f, cfg.L0HorizonSafeSec);
+        if (!allowLongCastExpansion || baseHorizon < MinBaseHorizonForLongCastExpansionSec)
+            return baseHorizon;
+
+        var configuredMax = cfg.MaxLongCastHorizonSec > 0f ? cfg.MaxLongCastHorizonSec : DefaultMaxLongCastHorizonSec;
+        var sippTimeCap = MathF.Max(baseHorizon, (63f * MathF.Max(0.1f, cfg.TimeStepSec)) - 0.5f);
+        var maxHorizon = MathF.Min(MathF.Max(baseHorizon, configuredMax), sippTimeCap);
+        if (maxHorizon <= baseHorizon + 1e-3f)
+            return baseHorizon;
+
+        var expanded = baseHorizon;
+        for (var i = 0; i < ws.ActiveHazardCount; i++)
+        {
+            ref readonly var h = ref ws.Hazards[i];
+            if (h.Certainty != HazardCertainty.DeterministicStatic
+                || h.Kind == HazardKind.KnockbackPreImage
+                || h.IsInvertedSafeZone
+                || h.IsMovingOrRotating
+                || h.DangerWeight <= 0f
+                || h.EndSec <= nowSec)
+            {
+                continue;
+            }
+
+            var leadSec = h.StartSec - cfg.SnapshotCushionSec - nowSec;
+            if (leadSec <= expanded || leadSec > maxHorizon)
+                continue;
+
+            var evalSec = MathF.Max(nowSec, h.StartSec);
+            var sdf = h.SignedDistanceAt(playerPos, evalSec) - cfg.SafetyMarginYalms;
+            if ((float.IsNaN(sdf) || sdf < 0f) && IsLargeOrDeepLongCastHazard(in h, sdf))
+                expanded = MathF.Min(maxHorizon, MathF.Max(expanded, leadSec + 0.1f));
+        }
+
+        return expanded;
+    }
+
+    /// <summary>针对外部原语切片计算与求解器同口径的确定性长读条有效感知视界（零堆分配）。</summary>
+    internal static float ComputeEffectiveHorizonSecForSpan(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 playerPos,
+        float nowSec,
+        float baseHorizonSec,
+        float maxLongCastHorizonSec,
+        float safetyMarginYalms,
+        float snapshotCushionSec,
+        in TraversalStateSnapshot traversalState)
+    {
+        var baseHorizon = MathF.Max(0.1f, baseHorizonSec);
+        if (baseHorizon < MinBaseHorizonForLongCastExpansionSec)
+            return baseHorizon;
+
+        var maxHorizon = MathF.Max(baseHorizon, maxLongCastHorizonSec > 0f ? maxLongCastHorizonSec : DefaultMaxLongCastHorizonSec);
+        if (maxHorizon <= baseHorizon + 1e-3f)
+            return baseHorizon;
+
+        var expanded = baseHorizon;
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            if (!TryFilterHazardForState(in hazards[i], nowSec, in traversalState, out var h))
+                continue;
+            if (h.Certainty != HazardCertainty.DeterministicStatic
+                || h.Kind == HazardKind.KnockbackPreImage
+                || h.IsInvertedSafeZone
+                || h.IsMovingOrRotating
+                || h.DangerWeight <= 0f
+                || h.EndSec <= nowSec)
+            {
+                continue;
+            }
+
+            var leadSec = h.StartSec - snapshotCushionSec - nowSec;
+            if (leadSec <= expanded || leadSec > maxHorizon)
+                continue;
+
+            var evalSec = MathF.Max(nowSec, h.StartSec);
+            var sdf = h.SignedDistanceAt(playerPos, evalSec) - safetyMarginYalms;
+            if ((float.IsNaN(sdf) || sdf < 0f) && IsLargeOrDeepLongCastHazard(in h, sdf))
+                expanded = MathF.Min(maxHorizon, MathF.Max(expanded, leadSec + 0.1f));
+        }
+
+        return expanded;
+    }
+
+    // 仅对大尺度半场/全场 AoE 或已深陷其中（撤离深度 >= 12y）的静态长读条扩展视界，
+    // 保留反转安全区与小半径普通技能默认的 6s 感知门槛，不提前干扰站位或法系节奏。
+    private static bool IsLargeOrDeepLongCastHazard(in HazardPrimitive h, float signedDist)
+    {
+        if (float.IsFinite(signedDist) && signedDist <= -12f)
+            return true;
+
+        return h.Kind switch
+        {
+            HazardKind.Rect => h.Param1 >= 25f && h.Param2 >= 12f,
+            HazardKind.Cone => h.Param1 >= 25f && h.Param2 >= 0.7f,
+            HazardKind.Circle => h.Param1 >= 18f,
+            HazardKind.Donut => h.Param2 >= 25f,
+            HazardKind.Cross => h.Param1 >= 25f && h.Param2 >= 8f,
+            HazardKind.Polygon => h.Param1 >= 20f,
+            _ => false
+        };
     }
 
     private readonly struct StochasticSummary
@@ -873,29 +1000,35 @@ public sealed partial class HybridAvoidanceSolver
                 continue;
             }
 
-            // 超出容量上限 64 时优先保留更高 DangerWeight 或更早 StartSec 的危险（MECH-034）。
+            // 超出容量上限 64 时优先保留当前活跃/即发危险（<= nowSec + 2.0s），同档内按 DangerWeight 降序、StartSec 升序保留（MECH-034）。
             var worstIdx = 0;
-            var worstWeight = ws.Hazards[0].DangerWeight;
-            var worstStart = ws.Hazards[0].StartSec;
             for (var j = 1; j < count; j++)
             {
-                var w = ws.Hazards[j].DangerWeight;
-                var s = ws.Hazards[j].StartSec;
-                if (w < worstWeight || (w == worstWeight && s > worstStart))
-                {
+                if (IsHigherEvictionPriority(in ws.Hazards[worstIdx], in ws.Hazards[j], nowSec))
                     worstIdx = j;
-                    worstWeight = w;
-                    worstStart = s;
-                }
             }
-            if (filtered.DangerWeight > worstWeight
-                || (filtered.DangerWeight == worstWeight && filtered.StartSec < worstStart))
+            if (IsHigherEvictionPriority(in filtered, in ws.Hazards[worstIdx], nowSec))
             {
                 ws.Hazards[worstIdx] = filtered;
             }
         }
         ws.ActiveHazardCount = count;
         return count;
+    }
+
+    private const float ImminentEvictionWindowSec = 2.0f;
+
+    private static bool IsHigherEvictionPriority(in HazardPrimitive candidate, in HazardPrimitive existing, float nowSec)
+    {
+        // 活跃/即发危险优先于远期危险，防止远期或泛化头标在 >64 上限时挤掉脚下持续毒池。
+        var candImminent = candidate.StartSec <= nowSec + ImminentEvictionWindowSec;
+        var existImminent = existing.StartSec <= nowSec + ImminentEvictionWindowSec;
+        if (candImminent != existImminent)
+            return candImminent;
+
+        if (candidate.DangerWeight != existing.DangerWeight)
+            return candidate.DangerWeight > existing.DangerWeight;
+        return candidate.StartSec < existing.StartSec;
     }
 
     private static SolverResult BuildResult(

@@ -139,7 +139,8 @@ public sealed class TacticalPlannerRuntime : IDisposable
         EncounterPerceptionPipeline perceptionPipeline,
         in PerceptionFrameSnapshot perception,
         CombatObjectiveBuilder objectiveBuilder,
-        in CombatObjectiveFrameOutput objective)
+        in CombatObjectiveFrameOutput objective,
+        bool controlMovement = true)
     {
         var settings = _configuration.Mechanics;
         var sink = perceptionPipeline.Sink;
@@ -214,7 +215,8 @@ public sealed class TacticalPlannerRuntime : IDisposable
             affordances: sink.Affordances,
             hardConstraints: objective.HardConstraints,
             combatValue: objective.SolverCombatValue,
-            mobilityOptions: objective.MobilityOptions);
+            mobilityOptions: objective.MobilityOptions,
+            controlMovement: controlMovement);
 
         // M-08: 无界走廊 L0 解析落点按需经 RollingPatchSampler.ValidateL0LandingPoint 兜底校验（每帧至多 3 次）。
         if (arena.IsUnbounded && _patchSampler is not null && _patchSampler.Patch.HasAnchor)

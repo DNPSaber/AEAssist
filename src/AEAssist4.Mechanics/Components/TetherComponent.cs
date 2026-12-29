@@ -28,9 +28,11 @@ public sealed class TetherComponent : EncounterComponent
         public ulong TargetId;
         public uint ActiveTetherId;
         public float StartSec;
+        public float EndSec;
         public float InitialDistanceYalms;
         public bool HasInitialDistance;
         public bool IsGoodState;
+        public bool IsUntethered;
     }
 
     private readonly TetherEntry[] _tethers = new TetherEntry[MaxTethers];
@@ -52,7 +54,8 @@ public sealed class TetherComponent : EncounterComponent
         bool knockbackImmunity = false,
         HazardShape? aoeShape = null,
         float aoeParam1 = 0f,
-        float aoeParam2 = 0f)
+        float aoeParam2 = 0f,
+        float untetherGraceSec = 0f)
         : base(module)
     {
         TetherId = tetherId;
@@ -69,6 +72,7 @@ public sealed class TetherComponent : EncounterComponent
         AoeShape = aoeShape;
         AoeParam1 = MathF.Max(0f, aoeParam1);
         AoeParam2 = MathF.Max(0f, aoeParam2);
+        UntetherGraceSec = MathF.Max(0f, untetherGraceSec);
     }
 
     /// <summary>主连线/安全状态连线 ID。</summary>
@@ -99,6 +103,8 @@ public sealed class TetherComponent : EncounterComponent
     public float AoeParam1 { get; }
     /// <summary>可选 AoE 次尺寸。</summary>
     public float AoeParam2 { get; }
+    /// <summary>断线后保留活跃危险与提示的可选宽限窗秒数（0 表示断线立即清除；附带 AoE 的射线/死刑连线可显式开启如 0.5s 防止早于 ActionEffect 清除）。</summary>
+    public float UntetherGraceSec { get; }
     /// <summary>当前活跃连线数。</summary>
     public int TetherCount => _count;
 
@@ -136,9 +142,11 @@ public sealed class TetherComponent : EncounterComponent
             {
                 _tethers[i].ActiveTetherId = tether.TetherId;
                 _tethers[i].StartSec = nowSec;
+                _tethers[i].EndSec = nowSec + DurationSec;
                 _tethers[i].InitialDistanceYalms = 0f;
                 _tethers[i].HasInitialDistance = false;
                 _tethers[i].IsGoodState = isGood;
+                _tethers[i].IsUntethered = false;
                 return;
             }
         }
@@ -150,6 +158,7 @@ public sealed class TetherComponent : EncounterComponent
                 TargetId = tether.TargetEntityId,
                 ActiveTetherId = tether.TetherId,
                 StartSec = nowSec,
+                EndSec = nowSec + DurationSec,
                 IsGoodState = isGood
             };
         }
@@ -168,6 +177,15 @@ public sealed class TetherComponent : EncounterComponent
                 && (tether.TargetEntityId == 0UL || _tethers[i].SourceId == tether.TargetEntityId);
             if (!directMatch && !reverseMatch)
                 continue;
+            if (UntetherGraceSec > 0f)
+            {
+                // 仅在显式开启宽限窗时延迟清除，避免断线包早于 ActionEffect 结算前丢掉活跃危险。
+                var lingerEnd = nowSec + UntetherGraceSec;
+                if (!_tethers[i].IsUntethered || lingerEnd < _tethers[i].EndSec)
+                    _tethers[i].EndSec = MathF.Min(_tethers[i].StartSec + DurationSec, lingerEnd);
+                _tethers[i].IsUntethered = true;
+                continue;
+            }
             RemoveAt(i);
         }
     }
@@ -177,7 +195,7 @@ public sealed class TetherComponent : EncounterComponent
     {
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (world.NowSec > _tethers[i].StartSec + DurationSec)
+            if (world.NowSec > _tethers[i].EndSec)
             {
                 RemoveAt(i);
                 continue;
@@ -230,7 +248,7 @@ public sealed class TetherComponent : EncounterComponent
                     TargetEntityId = t.TargetId,
                     TargetPartyMask = tbMask,
                     ActionOrStatusId = ActionId != 0u ? ActionId : t.ActiveTetherId,
-                    TriggerAtSec = t.StartSec + DurationSec,
+                    TriggerAtSec = t.EndSec,
                     Severity = 4,
                     HintCode = "tether_tankbuster"
                 });
@@ -240,8 +258,8 @@ public sealed class TetherComponent : EncounterComponent
             {
                 var facing = MechanicsMath.FacingBetween(src.PosXZ, dst.PosXZ);
                 var hzId = (ActionId != 0u ? ActionId : t.ActiveTetherId) ^ unchecked((uint)t.TargetId);
-                var hzStart = MathF.Max(world.NowSec, (t.StartSec + DurationSec) - 0.35f);
-                var hzEnd = t.StartSec + DurationSec;
+                var hzStart = t.IsUntethered ? world.NowSec : MathF.Max(world.NowSec, t.EndSec - 0.35f);
+                var hzEnd = t.EndSec;
                 var spec = aoeShape switch
                 {
                     HazardShape.Rect => HazardSpec.Rect(src.PosXZ, facing, AoeParam1, AoeParam2, hzStart, hzEnd, ownerEntityId: t.TargetId, id: hzId, dangerWeight: 2f, actionId: ActionId),
@@ -265,7 +283,7 @@ public sealed class TetherComponent : EncounterComponent
                     RadiusYalms = 1.5f,
                     Weight = 6f,
                     StartSec = t.StartSec,
-                    EndSec = t.StartSec + DurationSec,
+                    EndSec = t.EndSec,
                     DeadbandYalms = 1.0f,
                     IsMandatory = true
                 });
@@ -297,7 +315,7 @@ public sealed class TetherComponent : EncounterComponent
                     MinDistanceYalms = 0f,
                     MaxDistanceYalms = requiredDist,
                     StartSec = t.StartSec,
-                    EndSec = t.StartSec + DurationSec,
+                    EndSec = t.EndSec,
                     Weight = 8f,
                     ActionId = ActionId,
                     IsContinuous = Kind == TetherMechanicKind.Chains
@@ -311,7 +329,7 @@ public sealed class TetherComponent : EncounterComponent
                     TargetPartyMask = selfMask,
                     Weight = 8f,
                     StartSec = t.StartSec,
-                    EndSec = t.StartSec + DurationSec,
+                    EndSec = t.EndSec,
                     IsMandatory = true
                 });
             }
@@ -325,7 +343,7 @@ public sealed class TetherComponent : EncounterComponent
                     AnchorXZ = partner.PosXZ,
                     MinDistanceYalms = requiredDist,
                     StartSec = t.StartSec,
-                    EndSec = t.StartSec + DurationSec,
+                    EndSec = t.EndSec,
                     Weight = 8f,
                     ActionId = ActionId,
                     IsContinuous = Kind == TetherMechanicKind.Chains
@@ -339,7 +357,7 @@ public sealed class TetherComponent : EncounterComponent
                     TargetPartyMask = selfMask,
                     Weight = 8f,
                     StartSec = t.StartSec,
-                    EndSec = t.StartSec + DurationSec,
+                    EndSec = t.EndSec,
                     IsMandatory = true
                 });
             }

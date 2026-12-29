@@ -272,7 +272,7 @@ public sealed class DutyFlowRoleProfile
             DragAggroToTank = true,
             EngageDistanceYalms = 24f,
             WaitForHealerMpRatio = 0.20f,
-            UseSprintBetweenPulls = false
+            UseSprintBetweenPulls = true
         },
         _ => new DutyFlowRoleProfile
         {

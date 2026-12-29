@@ -51,7 +51,7 @@ public sealed class D18sohmalhardEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 7213u, HazardShape.Cone, 16.96f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 7213u, HazardShape.Cone, 16.96f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 

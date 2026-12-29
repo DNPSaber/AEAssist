@@ -160,16 +160,27 @@ public sealed class SingleSoakerTowerAssignmentTests
         var profiles = new DutyStrategyCatalog([new DutyStrategyProfile { StrategyId = "custom" }]);
         var configured = profiles.CreateRuntime(selection);
         var missing = DutyStrategyCatalog.Empty.CreateRuntime(selection);
-        var rule = CastPair(NorthEast, West, 10f);
-        SlotMemberState[] party = [Member(0, 95, 96), Member(1, 105, 84)];
+        var liveRule = CastPair(NorthEast, West, 10f);
+        var authoredSlots = liveRule.Slots;
+        authoredSlots[0] = authoredSlots[0] with { PreferredPosition = PartyPosition.D2 };
+        authoredSlots[1] = authoredSlots[1] with { PreferredPosition = PartyPosition.D1 };
+        var authoredRule = liveRule with { Slots = authoredSlots };
+        SlotMemberState[] party =
+        [
+            Member(0, 95, 96) with { PartyPosition = PartyPosition.D1 },
+            Member(1, 105, 84) with { PartyPosition = PartyPosition.D2 }
+        ];
         var fixedSolver = new CombinatorialSlotSolver();
         var liveSolver = new CombinatorialSlotSolver();
-        Assert.Equal(West, fixedSolver.Solve(in rule, configured, party, 3f).SelfAnchorXZ);
-        Assert.Equal(West, liveSolver.Solve(in rule, missing, party, 3f).SelfAnchorXZ);
-        party[0] = Member(0, 105, 84);
-        party[1] = Member(1, 95, 96);
-        Assert.Equal(West, fixedSolver.Solve(in rule, configured, party, 9.5f).SelfAnchorXZ);
-        Assert.Equal(NorthEast, liveSolver.Solve(in rule, missing, party, 9.5f).SelfAnchorXZ);
+        var customLiveSolver = new CombinatorialSlotSolver();
+        Assert.Equal(West, fixedSolver.Solve(in authoredRule, configured, party, 3f).SelfAnchorXZ);
+        Assert.Equal(West, liveSolver.Solve(in liveRule, missing, party, 3f).SelfAnchorXZ);
+        Assert.Equal(West, customLiveSolver.Solve(in liveRule, configured, party, 3f).SelfAnchorXZ);
+        party[0] = Member(0, 105, 84) with { PartyPosition = PartyPosition.D1 };
+        party[1] = Member(1, 95, 96) with { PartyPosition = PartyPosition.D2 };
+        Assert.Equal(West, fixedSolver.Solve(in authoredRule, configured, party, 9.5f).SelfAnchorXZ);
+        Assert.Equal(NorthEast, liveSolver.Solve(in liveRule, missing, party, 9.5f).SelfAnchorXZ);
+        Assert.Equal(NorthEast, customLiveSolver.Solve(in liveRule, configured, party, 9.5f).SelfAnchorXZ);
     }
 
     [Fact]

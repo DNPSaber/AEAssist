@@ -111,6 +111,8 @@ internal static class BmrExtrasExporter
         {
             var root = CSharpSyntaxTree.ParseText(File.ReadAllText(file), ParseOptions, file).GetCompilationUnitRoot();
             var sourceName = Path.GetFileName(file);
+            var aidNamesById = new Dictionary<uint, string>();
+            var aidIdsByName = new Dictionary<string, uint>(StringComparer.Ordinal);
             foreach (var en in root.DescendantNodes().OfType<EnumDeclarationSyntax>())
             {
                 if (en.Identifier.ValueText != "AID")
@@ -122,15 +124,46 @@ internal static class BmrExtrasExporter
                         nextVal = explicitVal;
                     var val = nextVal;
                     unchecked { nextVal++; }
-                    if (val == 0u || !seenCasts.Add(val))
+                    if (val == 0u)
                         continue;
-                    castEntries.Add(new JsonObject
-                    {
-                        ["actionId"] = val,
-                        ["name"] = member.Identifier.ValueText,
-                        ["source"] = sourceName
-                    });
+                    aidIdsByName.TryAdd(member.Identifier.ValueText, val);
+                    if (seenCasts.Add(val))
+                        aidNamesById[val] = member.Identifier.ValueText;
                 }
+            }
+
+            var behaviorsById = ExtractDeepDungeonBehaviorHints(root, aidIdsByName);
+            foreach (var (val, name) in aidNamesById)
+            {
+                var entry = new JsonObject
+                {
+                    ["actionId"] = val,
+                    ["name"] = name,
+                    ["source"] = sourceName
+                };
+                if (behaviorsById.TryGetValue(val, out var behavior))
+                {
+                    if (behavior.IsGaze)
+                        entry["isGaze"] = true;
+                    if (behavior.RequiresInterrupt)
+                        entry["requiresInterrupt"] = true;
+                    if (behavior.RequiresStun)
+                        entry["requiresStun"] = true;
+                    if (behavior.IsDonut && behavior.OuterRadiusYalms > behavior.InnerRadiusYalms)
+                    {
+                        entry["isDonut"] = true;
+                        entry["innerRadiusYalms"] = MathF.Round(behavior.InnerRadiusYalms, 2);
+                        entry["outerRadiusYalms"] = MathF.Round(behavior.OuterRadiusYalms, 2);
+                    }
+                    if (behavior.RequiresLineOfSight)
+                        entry["requiresLineOfSight"] = true;
+                    if (behavior.IsKnockback && behavior.KnockbackDistanceYalms > 0f)
+                    {
+                        entry["isKnockback"] = true;
+                        entry["knockbackDistanceYalms"] = MathF.Round(behavior.KnockbackDistanceYalms, 2);
+                    }
+                }
+                castEntries.Add(entry);
             }
         }
         Program.WriteTextAtomic(
@@ -491,4 +524,177 @@ internal static class BmrExtrasExporter
         }
         return false;
     }
+
+    private struct DeepDungeonBehaviorHint
+    {
+        public bool IsGaze;
+        public bool RequiresInterrupt;
+        public bool RequiresStun;
+        public bool IsDonut;
+        public float InnerRadiusYalms;
+        public float OuterRadiusYalms;
+        public bool RequiresLineOfSight;
+        public bool IsKnockback;
+        public float KnockbackDistanceYalms;
+    }
+
+    private static Dictionary<uint, DeepDungeonBehaviorHint> ExtractDeepDungeonBehaviorHints(
+        CompilationUnitSyntax root,
+        IReadOnlyDictionary<string, uint> aidIdsByName)
+    {
+        var result = new Dictionary<uint, DeepDungeonBehaviorHint>();
+        if (aidIdsByName.Count == 0)
+            return result;
+
+        foreach (var section in root.DescendantNodes().OfType<SwitchSectionSyntax>())
+        {
+            var matchedAids = CollectCaseActionIds(section.Labels, aidIdsByName);
+            if (matchedAids.Count == 0)
+                continue;
+
+            var parsed = ParseBehaviorHintFromSyntax(section);
+            if (!HasAnyBehaviorHint(in parsed))
+                continue;
+
+            foreach (var aid in matchedAids)
+            {
+                result.TryGetValue(aid, out var existing);
+                result[aid] = MergeBehaviorHints(in existing, in parsed);
+            }
+        }
+
+        return result;
+    }
+
+    private static List<uint> CollectCaseActionIds(
+        SyntaxList<SwitchLabelSyntax> labels,
+        IReadOnlyDictionary<string, uint> aidIdsByName)
+    {
+        var ids = new List<uint>();
+        foreach (var label in labels)
+        {
+            ExpressionSyntax? expr = label switch
+            {
+                CaseSwitchLabelSyntax c => c.Value,
+                CasePatternSwitchLabelSyntax { Pattern: ConstantPatternSyntax cp } => cp.Expression,
+                _ => null
+            };
+            if (expr is not null && TryResolveAidExpression(expr, aidIdsByName, out var aid) && aid != 0u && !ids.Contains(aid))
+                ids.Add(aid);
+        }
+        return ids;
+    }
+
+    private static bool TryResolveAidExpression(
+        ExpressionSyntax expr,
+        IReadOnlyDictionary<string, uint> aidIdsByName,
+        out uint aid)
+    {
+        while (expr is CastExpressionSyntax or ParenthesizedExpressionSyntax)
+        {
+            expr = expr is CastExpressionSyntax cast
+                ? cast.Expression
+                : ((ParenthesizedExpressionSyntax)expr).Expression;
+        }
+
+        if (expr is MemberAccessExpressionSyntax ma
+            && ma.Expression is IdentifierNameSyntax { Identifier.ValueText: "AID" }
+            && aidIdsByName.TryGetValue(ma.Name.Identifier.ValueText, out aid))
+        {
+            return true;
+        }
+
+        return TryParseLiteralUInt(expr, out aid);
+    }
+
+    private static DeepDungeonBehaviorHint ParseBehaviorHintFromSyntax(SyntaxNode node)
+    {
+        var hint = default(DeepDungeonBehaviorHint);
+        foreach (var inv in node.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            var methodName = inv.Expression switch
+            {
+                IdentifierNameSyntax id => id.Identifier.ValueText,
+                MemberAccessExpressionSyntax ma => ma.Name.Identifier.ValueText,
+                _ => null
+            };
+            var receiverName = inv.Expression is MemberAccessExpressionSyntax m
+                ? m.Expression.ToString()
+                : string.Empty;
+
+            if (string.Equals(methodName, "AddGaze", StringComparison.Ordinal))
+            {
+                hint.IsGaze = true;
+            }
+            else if (string.Equals(methodName, "AddLOS", StringComparison.Ordinal)
+                || string.Equals(methodName, "AddLineOfSight", StringComparison.Ordinal))
+            {
+                hint.RequiresLineOfSight = true;
+            }
+            else if (string.Equals(methodName, "AddInterrupt", StringComparison.Ordinal)
+                || (string.Equals(methodName, "Add", StringComparison.Ordinal)
+                    && receiverName.EndsWith("Interrupts", StringComparison.Ordinal)))
+            {
+                hint.RequiresInterrupt = true;
+            }
+            else if (string.Equals(methodName, "AddStun", StringComparison.Ordinal)
+                || (string.Equals(methodName, "Add", StringComparison.Ordinal)
+                    && receiverName.EndsWith("Stuns", StringComparison.Ordinal)))
+            {
+                hint.RequiresStun = true;
+            }
+            else if (string.Equals(methodName, "AddDonut", StringComparison.Ordinal))
+            {
+                var floats = new List<float>();
+                foreach (var arg in inv.ArgumentList.Arguments)
+                {
+                    if (TryParseLiteralFloat(arg.Expression, out var f) && f > 0f)
+                        floats.Add(f);
+                }
+                if (floats.Count >= 2 && floats[1] > floats[0])
+                {
+                    hint.IsDonut = true;
+                    hint.InnerRadiusYalms = floats[0];
+                    hint.OuterRadiusYalms = floats[1];
+                }
+            }
+            else if (string.Equals(methodName, "AddKnockback", StringComparison.Ordinal)
+                || (string.Equals(methodName, "Add", StringComparison.Ordinal)
+                    && receiverName.EndsWith("Knockbacks", StringComparison.Ordinal)))
+            {
+                foreach (var arg in inv.ArgumentList.Arguments)
+                {
+                    if (TryParseLiteralFloat(arg.Expression, out var dist) && dist > 0f)
+                    {
+                        hint.IsKnockback = true;
+                        hint.KnockbackDistanceYalms = dist;
+                        break;
+                    }
+                }
+            }
+        }
+        return hint;
+    }
+
+    private static bool HasAnyBehaviorHint(in DeepDungeonBehaviorHint h) =>
+        h.IsGaze
+        || h.RequiresInterrupt
+        || h.RequiresStun
+        || (h.IsDonut && h.OuterRadiusYalms > h.InnerRadiusYalms)
+        || h.RequiresLineOfSight
+        || (h.IsKnockback && h.KnockbackDistanceYalms > 0f);
+
+    private static DeepDungeonBehaviorHint MergeBehaviorHints(in DeepDungeonBehaviorHint a, in DeepDungeonBehaviorHint b) =>
+        new()
+        {
+            IsGaze = a.IsGaze || b.IsGaze,
+            RequiresInterrupt = a.RequiresInterrupt || b.RequiresInterrupt,
+            RequiresStun = a.RequiresStun || b.RequiresStun,
+            IsDonut = a.IsDonut || b.IsDonut,
+            InnerRadiusYalms = b.IsDonut ? b.InnerRadiusYalms : a.InnerRadiusYalms,
+            OuterRadiusYalms = b.IsDonut ? b.OuterRadiusYalms : a.OuterRadiusYalms,
+            RequiresLineOfSight = a.RequiresLineOfSight || b.RequiresLineOfSight,
+            IsKnockback = a.IsKnockback || b.IsKnockback,
+            KnockbackDistanceYalms = b.IsKnockback ? b.KnockbackDistanceYalms : a.KnockbackDistanceYalms
+        };
 }

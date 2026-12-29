@@ -508,6 +508,7 @@ public sealed class MotionConstraintBoundaryTests
 
             // 同一采样瞬间再评估一次：消费本帧后台产出的新结果，证明连续行走期间每帧都有新鲜异步结果可用，
             // 而非依赖职业偏好/事件更新或沿用旧采样。
+            var beforeSecond = dispatcher.GetStats().CompletedSolveCount;
             _ = dispatcher.SolveFrame(
                 in domain,
                 in arena,
@@ -527,6 +528,10 @@ public sealed class MotionConstraintBoundaryTests
                 $"frame={index} mode={stats.SolveMode} guard={stats.LastGuardReason} fallbacks={stats.GuardFallbackCount} completed={stats.CompletedSolveCount} resultMove={stats.LastResult.NeedsMove} slack={stats.LastResult.SlackToDeadlineSec:F2} tier={stats.LastResult.Tier}");
             Assert.NotEqual(RealtimeGuardReason.PlanStaleFallback, stats.LastGuardReason);
             Assert.NotEqual(RealtimeGuardReason.TrackingDeviationFallback, stats.LastGuardReason);
+            // 等待本次再评估提交的尾随异步快照完成，避免下一帧的 CompletedSolveCount 增量误计入上一帧快照导致陈旧回退竞态。
+            Assert.True(
+                SpinWait.SpinUntil(() => dispatcher.GetStats().CompletedSolveCount > beforeSecond, millisecondsTimeout: 3_000),
+                $"Trailing background solve did not complete at frame {index}.");
         }
 
         // 预热两帧，排除启动期异步首帧回退。

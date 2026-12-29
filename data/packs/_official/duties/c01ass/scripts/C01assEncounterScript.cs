@@ -235,8 +235,8 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 30404u, HazardShape.Cone, 40f, 0.524f, originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 29869u, HazardShape.Cone, 40f, 0.524f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 30404u, HazardShape.Cone, 40f, 0.524f, activeOnlyDuringCast: false, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 29869u, HazardShape.Cone, 40f, 0.524f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

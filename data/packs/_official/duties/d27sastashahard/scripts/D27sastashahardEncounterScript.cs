@@ -51,7 +51,7 @@ public sealed class D27sastashahardEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xCC1u, 0xCC2u], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 3076u, HazardShape.Rect, 27.2f, 4f, enemyOids: [0xCC2u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3076u, HazardShape.Rect, 27.2f, 4f, activeOnlyDuringCast: false, enemyOids: [0xCC2u], originAtTarget: false));
         }
     }
 
@@ -105,8 +105,8 @@ public sealed class D27sastashahardEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 3064u, HazardShape.Cone, 14f, 1.047f, originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 3062u, HazardShape.Cone, 7f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3064u, HazardShape.Cone, 14f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3062u, HazardShape.Cone, 7f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xCBCu, 0xCBDu, 0xCBEu, 0xCBFu], priority: 10));
         }
     }

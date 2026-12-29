@@ -139,17 +139,37 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
         bool hideForQuestEvent = false)
         => isRadarVisible && visibility.Allows(inCombat, inDuty, hudEditing, hideForQuestEvent);
 
-    /// <summary>纯函数：计算 2D 战术雷达窗口的 ImGui 标志（HUD 布局编辑模式下临时解除穿透与透明无框）。</summary>
+    /// <summary>纯函数：判断当前帧是否允许点击 2D 战术雷达标题栏上的交互按钮（仅非 HUD 编辑模式下的鼠标穿透会拦截）。</summary>
+    internal static bool CanClickRadarHeaderButtons(bool clickThrough, bool hudEditing) =>
+        hudEditing || !clickThrough;
+
+    /// <summary>纯函数：判断当前帧是否允许拖动或缩放 2D 战术雷达窗口（锁定或鼠标穿透时禁用，HUD 布局编辑模式下临时恢复）。</summary>
+    internal static bool CanMoveOrResizeRadar(bool clickThrough, bool lockPosition, bool hudEditing) =>
+        hudEditing || (!clickThrough && !lockPosition);
+
+    /// <summary>纯函数：判断当前帧透明背景模式下是否应在画布区域启用拖拽移动。</summary>
+    internal static bool ShouldEnableTransparentCanvasDrag(
+        bool clickThrough,
+        bool lockPosition,
+        bool transparentBackground,
+        bool hudEditing) =>
+        transparentBackground && !hudEditing && CanMoveOrResizeRadar(clickThrough, lockPosition, hudEditing);
+
+    /// <summary>纯函数：计算 2D 战术雷达窗口的 ImGui 标志（HUD 布局编辑模式下临时解除穿透、锁定与透明无框）。</summary>
     internal static ImGuiWindowFlags ComputeRadarWindowFlags(
         bool clickThrough,
+        bool lockPosition,
         bool transparentBackground,
         bool hudEditing)
     {
         var flags = RadarWindowFlags;
-        var effectiveClickThrough = clickThrough && !hudEditing;
+        var canClickButtons = CanClickRadarHeaderButtons(clickThrough, hudEditing);
+        var canMoveOrResize = CanMoveOrResizeRadar(clickThrough, lockPosition, hudEditing);
         var effectiveTransparent = transparentBackground && !hudEditing;
-        if (effectiveClickThrough)
-            flags |= ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize;
+        if (!canClickButtons)
+            flags |= ImGuiWindowFlags.NoInputs;
+        if (!canMoveOrResize)
+            flags |= ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize;
         if (effectiveTransparent)
             flags |= ImGuiWindowFlags.NoBackground;
         return flags;
@@ -187,9 +207,14 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
             azimuth = ExtractCameraAzimuthRadians(in viewProjection);
         }
 
-        var effectiveClickThrough = radarSettings.ClickThrough && !hudEditing;
+        var canClickButtons = CanClickRadarHeaderButtons(radarSettings.ClickThrough, hudEditing);
+        var canMoveOrResize = CanMoveOrResizeRadar(radarSettings.ClickThrough, radarSettings.LockPosition, hudEditing);
         var effectiveTransparent = radarSettings.TransparentBackground && !hudEditing;
-        var windowFlags = ComputeRadarWindowFlags(radarSettings.ClickThrough, radarSettings.TransparentBackground, hudEditing);
+        var windowFlags = ComputeRadarWindowFlags(
+            radarSettings.ClickThrough,
+            radarSettings.LockPosition,
+            radarSettings.TransparentBackground,
+            hudEditing);
 
         var scale = ImGuiHelpers.GlobalScale;
         using var theme = IslandTheme.Push(
@@ -216,7 +241,7 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
         if (!window.Visible)
             return;
 
-        DrawHeaderBar(scale, effectiveTransparent, effectiveClickThrough);
+        DrawHeaderBar(scale, effectiveTransparent, canClickButtons, canMoveOrResize);
 
         var avail = ImGui.GetContentRegionAvail();
         if (avail.X < 32f || avail.Y < 32f)
@@ -240,8 +265,12 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
         var drawList = ImGui.GetWindowDrawList();
         DrawLayers(drawList, in transform, snapshot, _configuration.Mechanics.Debug, radarSettings, in _tags, effectiveTransparent);
 
-        // 透明无标题栏模式且未开启穿透时，保留整个画布区域的拖拽移动能力（边缘仍可调整大小）。
-        if (effectiveTransparent && !effectiveClickThrough)
+        // 透明无标题栏模式且允许移动/缩放时，保留整个画布区域的拖拽移动能力（边缘仍可调整大小）。
+        if (ShouldEnableTransparentCanvasDrag(
+                radarSettings.ClickThrough,
+                radarSettings.LockPosition,
+                radarSettings.TransparentBackground,
+                hudEditing))
             IslandPanel.DragSurfaceAt("##ae4_radar_drag", canvasMin, avail, out _);
     }
 
@@ -695,7 +724,7 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
         }
     }
 
-    private void DrawHeaderBar(float scale, bool transparentBackground, bool clickThrough)
+    private void DrawHeaderBar(float scale, bool transparentBackground, bool canClickButtons, bool canMoveOrResize)
     {
         var headerMin = ImGui.GetCursorScreenPos();
         var headerWidth = MathF.Max(0f, ImGui.GetContentRegionAvail().X);
@@ -750,7 +779,7 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
             hoverColor: isAutoMoveRunning ? UiColors.IslandPaused : UiColors.IslandRunning);
         UiTooltip.ForLast(toggleHint);
 
-        if (clicked && !clickThrough && _conflictGuard?.IsBlocked != true)
+        if (clicked && canClickButtons && _conflictGuard?.IsBlocked != true)
         {
             ToggleAutoMove(settings);
             settings.Normalize();
@@ -759,9 +788,9 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
                 _configuration.Save(_pluginInterface);
         }
 
-        // 未开启穿透时，允许按住标题栏空白区域（不含按钮）拖动整个雷达窗口。
+        // 未锁定且未开启穿透时，允许按住标题栏空白区域（不含按钮）拖动整个雷达窗口。
         var dragWidth = buttonX - headerMin.X - 4f * scale;
-        if (!clickThrough && dragWidth > 8f * scale)
+        if (canMoveOrResize && dragWidth > 8f * scale)
             IslandPanel.DragSurfaceAt("##ae4_radar_header_drag", headerMin, new Vector2(dragWidth, headerHeight), out _);
 
         ImGui.SetCursorScreenPos(new Vector2(headerMin.X, headerMin.Y + headerHeight + HeaderBottomGapLogical * scale));

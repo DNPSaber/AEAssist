@@ -30,6 +30,10 @@ internal static class MobilityFsmSystem
     public const float MobilitySlideSegmentSafetyHorizonSec = MobilityTransitModel.MaxSlideDashDurationSec;
     /// <summary>本地防重复施放去重时长（毫秒）。</summary>
     public const long LocalMobilityDedupDurationMs = 900L;
+    /// <summary>玩家手动移动结束后的主动离散位移抑制保护窗（秒）：防止刚手操站稳安全位就被 HardMobility 拉走。</summary>
+    public const float PostManualSettleSec = 1.2f;
+    /// <summary>手动释放保护窗内仅在玩家身处深度致死圈（SDF &lt; -0.5y）且无步行余量时才允许越权救命。</summary>
+    private const float PostManualEmergencyLethalSdfThreshold = -0.5f;
 
     /// <summary>推进单帧离散位移状态机。</summary>
     public static void Process(
@@ -53,7 +57,8 @@ internal static class MobilityFsmSystem
         ref float? effectiveLockedFacingRad,
         out bool mobilityRequestedPreFacing,
         out bool holdPositionForPreFacing,
-        bool suppressKbDrivenMobility = false)
+        bool suppressKbDrivenMobility = false,
+        bool inPostManualSettle = false)
     {
         mobilityRequestedPreFacing = false;
         holdPositionForPreFacing = false;
@@ -88,6 +93,24 @@ internal static class MobilityFsmSystem
         {
             CancelAll(ref state, actuationCoordinator, combatScheduler);
             return;
+        }
+
+        // 手动移动刚释放后的稳定保护窗（1.2s）：仅当玩家实测身处活跃致死圈（SDF < -0.5y）且步行死线不足时才允许 HardMobility 越权救命。
+        if (inPostManualSettle)
+        {
+            var selfInActiveLethalHazard = result.SlackToDeadlineSec < 0f
+                && WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(
+                    activeHazards,
+                    perception.PlayerXZ,
+                    nowSec,
+                    nowSec + 0.35f,
+                    settings.Coop.SafetyMarginYalms,
+                    settings.Coop.SnapshotCushionSec) < PostManualEmergencyLethalSdfThreshold;
+            if (!selfInActiveLethalHazard)
+            {
+                CancelAll(ref state, actuationCoordinator, combatScheduler);
+                return;
+            }
         }
 
         var planned = result.PlannedMobility;

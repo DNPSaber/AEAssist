@@ -419,7 +419,30 @@ public sealed class TK5fa995EncounterScript : EncounterModule, IEncounterScript
             });
 
             if (isSelfTarget)
+            {
+                if (StackGatherHelper.TryResolveSelfGatherTarget(
+                        in world,
+                        6f,
+                        default,
+                        default,
+                        out var gatherCenter,
+                        out var gatherRadius))
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = gatherCenter,
+                        RadiusYalms = gatherRadius,
+                        TargetEntityId = 0UL,
+                        TargetPartyMask = PartyBitMask.All8,
+                        Weight = 5f,
+                        StartSec = world.NowSec,
+                        EndSec = MathF.Max(world.NowSec + 0.5f, _endSec),
+                        IsMandatory = true
+                    });
+                }
                 return;
+            }
 
             sink.SubmitGoal(new GoalHintSpec
             {

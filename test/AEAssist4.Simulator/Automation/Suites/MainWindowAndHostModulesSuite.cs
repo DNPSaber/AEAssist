@@ -1284,6 +1284,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var initialOrientation = mechanics.Radar.Orientation;
             var initialRangeRings = mechanics.Radar.ShowRangeRings;
             var initialClickThrough = mechanics.Radar.ClickThrough;
+            var initialLockPosition = mechanics.Radar.LockPosition;
             var initialVisibility = mechanics.Radar.Visibility;
             var initialTransparentBg = mechanics.Radar.TransparentBackground;
 
@@ -1489,6 +1490,25 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 clickThroughBox.Click();
                 Require(!mechanics.Radar.ClickThrough, "Mechanics.Radar.ClickThrough did not turn off");
 
+                var lockPositionBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_lock_position"));
+                lockPositionBox.ExpectChecked(false);
+                lockPositionBox.Click();
+                Require(mechanics.Radar.LockPosition, "Mechanics.Radar.LockPosition did not turn on");
+                session.StepFrame(3);
+                Require(session.RequireWindow(RadarWin).Visible, "2D tactical radar should remain visible when position is locked");
+                var lockedBeforeAutoMove = mechanics.Enabled && mechanics.ControlMovement;
+                var lockedRadarMoveBtn = session.Locate(RadarWin, UiWidgetRole.Button, idContains: "##ae4_radar_move_toggle");
+                lockedRadarMoveBtn.Click();
+                session.StepFrame(3);
+                Require((mechanics.Enabled && mechanics.ControlMovement) == !lockedBeforeAutoMove,
+                    "Radar title auto-move toggle should remain clickable while position is locked");
+                lockedRadarMoveBtn.Click();
+                session.StepFrame(3);
+                Require((mechanics.Enabled && mechanics.ControlMovement) == lockedBeforeAutoMove,
+                    "Radar title auto-move toggle did not restore state while position is locked");
+                lockPositionBox.Click();
+                Require(!mechanics.Radar.LockPosition, "Mechanics.Radar.LockPosition did not turn off");
+
                 var radarVisibility = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##sr-cb-mechanics.radar_visibility");
                 Require(mechanics.Radar.Visibility == OverlayVisibilityMode.Always, "Radar should default to always visible");
                 radarVisibility.SelectCombo(App.Loc("interface.visibility_combat"));
@@ -1594,6 +1614,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 mechanics.Radar.Orientation = initialOrientation;
                 mechanics.Radar.ShowRangeRings = initialRangeRings;
                 mechanics.Radar.ClickThrough = initialClickThrough;
+                mechanics.Radar.LockPosition = initialLockPosition;
                 mechanics.Radar.Visibility = initialVisibility;
                 mechanics.Radar.TransparentBackground = initialTransparentBg;
                 coordinator.InvalidateEpoch();

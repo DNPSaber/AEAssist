@@ -592,6 +592,12 @@ internal sealed class ActivityCapsule
                 action = App.Loc("combat.activity_action_hold_all"); // 强制停手保护
                 return;
 
+            case CombatActivityKind.HostRaiseInvulnHold:
+                badge = App.Loc("combat.activity_badge_host_guard"); // 宿主·保护
+                reason = App.Loc("combat.activity_reason_raise_invuln"); // 复活无敌避险
+                action = App.Loc("combat.activity_action_raise_invuln"); // 暂缓技能保留无敌
+                return;
+
             case CombatActivityKind.HostBmrSuppressActions:
                 badge = App.Loc("combat.activity_badge_host_bmr"); // 宿主·BMR
                 reason = App.Loc("combat.activity_reason_bmr_suppress"); // 机制要求停手

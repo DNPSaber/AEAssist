@@ -225,10 +225,24 @@ public sealed partial class HybridAvoidanceSolver
                     in domain, in player, in cfg, departSec, anyInStationAnchor, anyWithinSlidecast, singleStepCap, maxRatchetCap,
                     hysteresisBonus: hystBonus, out var cvCost);
 
-                // 当已存在即时可行的非等待安全解时，要求余波等待方案带来实质代价优势，
-                // 防止余波剩余时间跨过 2.2s 门限时与 L0Analytic 发生高频跨层乒乓（同时保留钢铁→月环等大收益余波步入）。
+                // 已承诺立即逃生目标且当前存在紧迫快照死线（<=1.6s）时，若本帧已有即时可行非等待安全解，
+                // 禁止由余波等待候选反向打断正在执行的逃生位移（消除多波重叠期 L0Analytic ↔ L2(Wait) 250ms 急停乒乓）。
+                if (bestValid
+                    && !bestFromAftermath
+                    && useSafeHysteresis
+                    && !lastSafeHadWait
+                    && float.IsFinite(earliestThreatSec)
+                    && (earliestThreatSec - nowSec) <= SafeTargetImminentWaitBlockSec)
+                {
+                    continue;
+                }
+
+                // 当已存在即时可行的非等待安全解时，要求余波等待方案带来实质代价优势；
+                // 反之若此前已承诺余波等待方案（lastSafeHadWait），则赋予对称稳定优待，避免双核在 Wait 与即时 L0 间每 250ms 翻转。
                 var overrideMargin = bestValid && !bestFromAftermath
-                    ? (useSafeHysteresis && !lastSafeHadWait ? AftermathOverrideL0MarginYalms : 0.35f)
+                    ? (useSafeHysteresis
+                        ? (lastSafeHadWait ? -AftermathOverrideL0MarginYalms : SafeTargetWaitOverrideNonWaitMarginYalms)
+                        : 0.35f)
                     : 0f;
                 if (cost < bestCost - overrideMargin)
                 {

@@ -498,7 +498,7 @@ public sealed class A11cetusEncounterScript : MultiBossEncounterScript
 
                     sink.SubmitHazard(HazardSpec.Circle(
                         partner.PosXZ, 12f, world.NowSec, world.NowSec + 3f,
-                        certainty: HazardCertainty.SelfOwnedDynamic,
+                        certainty: HazardCertainty.DeterministicStatic,
                         ownerEntityId: partnerId,
                         id: Tether44 ^ ((uint)i + 1u),
                         dangerWeight: 2.5f,

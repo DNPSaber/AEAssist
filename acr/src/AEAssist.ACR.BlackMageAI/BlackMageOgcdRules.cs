@@ -91,79 +91,124 @@ internal static class BlackMageOgcdRules
     private const int RetraceDwellAdvantageMs = 3_000;
     private const long RetraceFastConfirmMs = 500L;
 
-    // 0.1. 魔纹步回跳：离纹但纹心与路径安全、且未来停留收益高于搬迁/等待时才回黑魔纹。
+    // 0.1. 魔纹步回跳：离纹但纹心与路径安全、非手动离纹冷却、非机制/追踪期且未来停留收益高于搬迁/等待时才回黑魔纹。
     private static ResolverResult BetweenTheLinesRule(in BlackMageContext ctx)
     {
-        if (ctx.Level < BetweenTheLinesLevel
-            || !ctx.LeyLinesActive
-            || ctx.CircleOfPowerActive
-            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, BetweenTheLines.Key, 1_500)
-            || !ctx.Ready(BetweenTheLines))
-        {
-            return ResolverResult.NoDecision;
-        }
-
-        var lease = ctx.TrackerSnapshot.TurretLease;
-        if (!ctx.AutoMobilityEnabled && !lease.BtlRequested)
-            return ResolverResult.NoDecision;
-        if (!lease.BtlRequested && (ctx.Moving || ctx.Frame.WorldHints.ForbiddenDirectionsActive))
+        if (!CanUseBetweenTheLinesNow(in ctx, out var urgent))
             return ResolverResult.NoDecision;
 
-        var retraceReady = ctx.AutoRetraceEnabled && ctx.Level >= RetraceLevel && ctx.Ready(Retrace);
-        if (lease.RetraceRequested
-            || (lease.RetraceMode == BlmRetraceMode.PreferMove && retraceReady && !lease.BtlRequested))
-        {
-            return ResolverResult.NoDecision;
-        }
-
-        var mob = ctx.Frame.WorldHints.CasterMobility;
-        if (!mob.IsAvailable || !mob.IsStationAnchorCenterSafe || !mob.IsStationReturnPathSafe)
-            return ResolverResult.NoDecision;
-
-        var selfUnsafe = FrameQuery.IsPositionUnsafe(ctx.Frame);
-        if (!lease.BtlRequested
-            && !IsStationaryInSafeSpot(in ctx, in mob)
-            && !(mob.Regime == CasterMovementRegime.EmergencyBreak && selfUnsafe))
-        {
-            return ResolverResult.NoDecision;
-        }
-
-        // 宿主提供了停留时长预测时：旧纹即将被机制覆盖或当前安全区明显更稳则放弃回跳（让位给 Retrace 或等待）。
-        if (!lease.BtlRequested && mob.ExpectedSafeDwellAtTargetMs != 0)
-        {
-            var requiredBtlDwell = Math.Min(MinBtlSafeDwellMs, (int)Math.Max(1_000L, ctx.LeyLinesRemainingMs));
-            if (mob.ExpectedSafeDwellAtTargetMs < requiredBtlDwell)
-                return ResolverResult.NoDecision;
-
-            var retraceMinRemMs = (long)Math.Round(BlackMageTuning.Active.RetraceMinRemainingMs);
-            if (retraceReady
-                && lease.RetraceMode == BlmRetraceMode.Auto
-                && ctx.LeyLinesRemainingMs >= retraceMinRemMs
-                && mob.ExpectedSafeDwellAtCurrentMs >= MinRetraceSafeDwellMs
-                && mob.ExpectedSafeDwellAtCurrentMs >= mob.ExpectedSafeDwellAtTargetMs + RetraceDwellAdvantageMs)
-            {
-                return ResolverResult.NoDecision;
-            }
-        }
-
-        var minRemMs = (long)Math.Round(BlackMageTuning.Active.BetweenTheLinesMinRemainingMs);
-        if (!lease.BtlRequested && ctx.LeyLinesRemainingMs < minRemMs)
-            return ResolverResult.NoDecision;
-
-        var urgent = (mob.Regime == CasterMovementRegime.EmergencyBreak && selfUnsafe)
-            || ctx.LeyLinesRemainingMs <= 6_000L;
         if (!urgent && !ctx.Frame.ExecutionWindow.CanSubmitOgcd)
             return ResolverResult.NoDecision;
 
         return SelfOgcd(BetweenTheLines, allowIdle: urgent);
     }
 
-    // 0.2. 以太步：规划瞬发/紧急逃生且推荐安全队友净收益达标时飞跃队友（凝视/禁用/不安全绝不触发）。
+    private static bool CanUseBetweenTheLinesNow(in BlackMageContext ctx, out bool urgent)
+    {
+        urgent = false;
+        if (ctx.Level < BetweenTheLinesLevel
+            || !ctx.LeyLinesActive
+            || ctx.CircleOfPowerActive
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, BetweenTheLines.Key, 1_500)
+            || !ctx.Ready(BetweenTheLines))
+        {
+            return false;
+        }
+
+        var lease = ctx.TrackerSnapshot.TurretLease;
+        if (!ctx.AutoMobilityEnabled && !lease.BtlRequested)
+            return false;
+        if (ctx.Frame.WorldHints.ImminentSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing)
+            return false;
+        if (!lease.BtlRequested && (ctx.Moving || ctx.Frame.WorldHints.ForbiddenDirectionsActive))
+            return false;
+
+        var retraceReady = ctx.AutoRetraceEnabled && ctx.Level >= RetraceLevel && ctx.Ready(Retrace);
+        if (lease.RetraceRequested
+            || (lease.RetraceMode == BlmRetraceMode.PreferMove && retraceReady && !lease.BtlRequested))
+        {
+            return false;
+        }
+
+        var mob = ctx.Frame.WorldHints.CasterMobility;
+        if (!mob.IsAvailable || !mob.IsStationAnchorCenterSafe || !mob.IsStationReturnPathSafe)
+            return false;
+
+        var selfUnsafe = FrameQuery.IsPositionUnsafe(ctx.Frame);
+        var emergencySafeReturn = mob.Regime == CasterMovementRegime.EmergencyBreak && selfUnsafe;
+
+        if (!lease.BtlRequested)
+        {
+            // 手动走出黑魔纹后在冷却期内抑制自动回跳，防止把玩家强行拉回纹内（紧急求生或显式租约除外）。
+            if (!emergencySafeReturn && ctx.TrackerSnapshot.IsManualLeyLinesExitSuppressed(ctx.Frame))
+                return false;
+
+            // 非紧急求生时严格要求处于安全停稳的 TurretHold，禁止在任何避险/微调/滑步/追踪机制期间误回跳。
+            if (!emergencySafeReturn)
+            {
+                if (ctx.Frame.HoldCasts
+                    || selfUnsafe
+                    || mob.Regime != CasterMovementRegime.TurretHold)
+                {
+                    return false;
+                }
+
+                if (mob.TimeUntilMandatoryMoveMs is > 0 and < MinBtlSafeDwellMs
+                    || mob.UpcomingMoveDeadlineMs is > 0 and < MinBtlSafeDwellMs
+                    || ctx.Frame.WorldHints.MaxCastTimeMs is >= 0 and < MinBtlSafeDwellMs)
+                {
+                    return false;
+                }
+
+                var plan = ctx.Frame.WorldHints.MovementPlan;
+                if (plan.IsAvailable && plan.SegmentCount > 0)
+                {
+                    var seg0 = plan.Segments[0];
+                    if ((seg0.Flags & MovementSegmentFlags.OverlapsUntargetable) == 0
+                        && (seg0.Flags & (MovementSegmentFlags.ContinuousRequired | MovementSegmentFlags.RequiresSprint)) != 0
+                        && seg0.StartEarliestMs <= MinBtlSafeDwellMs)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            // 宿主提供了停留时长预测时：旧纹即将被机制覆盖或当前安全区明显更稳则放弃回跳（让位给 Retrace 或等待）。
+            if (mob.ExpectedSafeDwellAtTargetMs != 0)
+            {
+                var requiredBtlDwell = Math.Min(MinBtlSafeDwellMs, (int)Math.Max(1_000L, ctx.LeyLinesRemainingMs));
+                if (mob.ExpectedSafeDwellAtTargetMs < requiredBtlDwell)
+                    return false;
+
+                var retraceMinRemMs = (long)Math.Round(BlackMageTuning.Active.RetraceMinRemainingMs);
+                if (retraceReady
+                    && lease.RetraceMode == BlmRetraceMode.Auto
+                    && ctx.LeyLinesRemainingMs >= retraceMinRemMs
+                    && mob.ExpectedSafeDwellAtCurrentMs >= MinRetraceSafeDwellMs
+                    && mob.ExpectedSafeDwellAtCurrentMs >= mob.ExpectedSafeDwellAtTargetMs + RetraceDwellAdvantageMs)
+                {
+                    return false;
+                }
+            }
+
+            var minRemMs = (long)Math.Round(BlackMageTuning.Active.BetweenTheLinesMinRemainingMs);
+            if (ctx.LeyLinesRemainingMs < minRemMs)
+                return false;
+        }
+
+        urgent = lease.BtlRequested
+            || emergencySafeReturn
+            || ctx.LeyLinesRemainingMs <= 6_000L;
+        return true;
+    }
+
+    // 0.2. 以太步：规划瞬发/紧急逃生且推荐安全队友净收益达标时飞跃队友（凝视/禁用/不安全/主动手动移动绝不触发）。
     private static ResolverResult AetherialManipulationRule(in BlackMageContext ctx)
     {
         if (!ctx.AutoMobilityEnabled
             || ctx.Level < AetherialManipulationLevel
             || ctx.Frame.WorldHints.ForbiddenDirectionsActive
+            || ctx.Frame.WorldHints.ImminentSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, AetherialManipulation.Key, 1_500)
             || !ctx.Ready(AetherialManipulation))
         {
@@ -172,6 +217,10 @@ internal static class BlackMageOgcdRules
 
         var lease = ctx.TrackerSnapshot.TurretLease;
         if (lease.AmMode == BlmAmMode.Disabled)
+            return ResolverResult.NoDecision;
+
+        // 玩家正在主动移动时抑制自动以太步抢控（仅显式 Aggressive 租约允许豁免）。
+        if (ctx.Moving && lease.AmMode != BlmAmMode.Aggressive)
             return ResolverResult.NoDecision;
 
         var mob = ctx.Frame.WorldHints.CasterMobility;
@@ -342,31 +391,7 @@ internal static class BlackMageOgcdRules
         if (!ctx.LeyLinesActive || ctx.CircleOfPowerActive)
             return false;
 
-        if (CanRetraceNow(in ctx, out _))
-            return true;
-
-        if (ctx.Level < BetweenTheLinesLevel
-            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, BetweenTheLines.Key, 1_500)
-            || !ctx.Ready(BetweenTheLines))
-        {
-            return false;
-        }
-
-        var lease = ctx.TrackerSnapshot.TurretLease;
-        if (!ctx.AutoMobilityEnabled && !lease.BtlRequested)
-            return false;
-        if (!lease.BtlRequested && (ctx.Moving || ctx.Frame.WorldHints.ForbiddenDirectionsActive))
-            return false;
-
-        var mob = ctx.Frame.WorldHints.CasterMobility;
-        if (!mob.IsAvailable || !mob.IsStationAnchorCenterSafe || !mob.IsStationReturnPathSafe)
-            return false;
-
-        if (!lease.BtlRequested && !IsStationaryInSafeSpot(in ctx, in mob))
-            return false;
-
-        var minRemMs = (long)Math.Round(BlackMageTuning.Active.BetweenTheLinesMinRemainingMs);
-        return lease.BtlRequested || ctx.LeyLinesRemainingMs >= minRemMs;
+        return CanRetraceNow(in ctx, out _) || CanUseBetweenTheLinesNow(in ctx, out _);
     }
 
     // 1. 魔泉：星极火耗尽魔力且不覆盖 6 层星极魂时立即补满 10000 MP + 3 灵极心 + 悖论 + 云砧；无插槽时优先打无损瞬发开窗防卡 GCD。

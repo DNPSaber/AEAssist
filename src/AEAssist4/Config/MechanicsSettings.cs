@@ -35,6 +35,9 @@ public sealed class RadarUiSettings
     /// <summary>是否开启 2D 战术雷达鼠标穿透（默认关闭；HUD 布局编辑模式下临时恢复操作）。</summary>
     public bool ClickThrough { get; set; }
 
+    /// <summary>是否锁定 2D 战术雷达位置与尺寸（默认关闭；锁定后禁止拖动与缩放，但仍可点击雷达上的按钮；HUD 布局编辑模式下临时解锁）。</summary>
+    public bool LockPosition { get; set; }
+
     private OverlayVisibilityMode? _visibility;
 
     public OverlayVisibilityMode Visibility

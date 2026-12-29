@@ -94,7 +94,7 @@ public sealed class D17pharossiriusEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x8F8u], priority: -1, kind: PriorityTargetKind.Forbidden, reasonCode: "pointless_add"));
             ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2296u, dropActionId: 0u, entityDataIds: [0x8F8u, 0x8F7u]));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x8F5u, 0x8F6u], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 1488u, HazardShape.Cone, 9f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1488u, HazardShape.Cone, 9f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -164,7 +164,7 @@ public sealed class D17pharossiriusEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x8F1u], priority: 10));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x8F0u], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 1482u, HazardShape.Cone, 7f, 1.047f, enemyOids: [0x8EFu], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1482u, HazardShape.Cone, 7f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x8EFu], originAtTarget: false));
         }
     }
 }

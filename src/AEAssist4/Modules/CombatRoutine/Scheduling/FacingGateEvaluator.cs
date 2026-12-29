@@ -24,11 +24,17 @@ internal static class FacingGateEvaluator
         in ExecutionHostState hostState,
         ActionTarget declaredTarget,
         ResolvedActionTarget? resolvedTarget,
-        long? castTimeMs)
+        long? castTimeMs,
+        ActionKind actionKind = ActionKind.Gcd)
     {
-        // 热路径快路径：无同源快照且无外部背对时只回退旧禁向（与下方完整判定同义，省去重复分支/读取）。
+        var effectiveStartDelayMs = actionKind == ActionKind.Gcd && hostState.StartDelayMs > 0L
+            ? hostState.StartDelayMs
+            : 0L;
+
+        // 热路径快路径：无同源快照且无外部背对时只回退旧禁向与排队提前窗（与下方完整判定同义，省去重复分支/读取）。
         if (hostState.FacingGate is null && !hostState.ExternalSuppressTargetFacingActions)
-            return hostState.SuppressTargetFacingActions && WouldFaceTarget(in frame, declaredTarget, resolvedTarget);
+            return IsFallbackSuppressed(in hostState, effectiveStartDelayMs, castTimeMs)
+                && WouldFaceTarget(in frame, declaredTarget, resolvedTarget);
 
         if (!WouldFaceTarget(in frame, declaredTarget, resolvedTarget))
             return false;
@@ -39,20 +45,34 @@ internal static class FacingGateEvaluator
 
         var snapshot = hostState.FacingGate;
         if (snapshot is null || !snapshot.IsAvailable || snapshot.HasUnresolvedInput)
-            return hostState.SuppressTargetFacingActions;
+            return IsFallbackSuppressed(in hostState, effectiveStartDelayMs, castTimeMs);
         // 快照未携带任何禁向/必保持约束却仍被旧禁向拦截：属于未解释的约束，回退旧保守门控。
         if (!snapshot.HasAnyConstraint)
-            return hostState.SuppressTargetFacingActions;
+            return IsFallbackSuppressed(in hostState, effectiveStartDelayMs, castTimeMs);
 
-        var preview = BuildPreview(in frame, declaredTarget, resolvedTarget, castTimeMs);
+        var preview = BuildPreview(in frame, declaredTarget, resolvedTarget, castTimeMs, effectiveStartDelayMs);
         var result = snapshot.Evaluate(in preview);
         return result.Verdict switch
         {
             FacingGateVerdict.Safe => false,
             FacingGateVerdict.Forbidden or FacingGateVerdict.NoSafeArc => true,
             // 无法证明安全（关联/几何未知）：回退旧保守禁向，不新增放行。
-            _ => hostState.SuppressTargetFacingActions
+            _ => IsFallbackSuppressed(in hostState, effectiveStartDelayMs, castTimeMs)
         };
+    }
+
+    private static bool IsFallbackSuppressed(in ExecutionHostState hostState, long effectiveStartDelayMs, long? castTimeMs)
+    {
+        if (hostState.SuppressTargetFacingActions)
+            return true;
+        if (hostState.ForbiddenDirectionsNextInMs is not { } nextDirMs)
+            return false;
+        var castMs = castTimeMs is > 0L ? castTimeMs.Value : 0L;
+        if (effectiveStartDelayMs <= 0L && castMs <= 0L)
+            return false;
+        // 排队 GCD/读条将在 nowMs + effectiveStartDelayMs (+ castMs) 真正触发自动转向，须提前与凝视锁向窗对齐。
+        var thresholdMs = (long)MathF.Ceiling(BossModRebornIpc.GazeCastMarginSeconds * 1000f) + effectiveStartDelayMs + castMs;
+        return nextDirMs <= thresholdMs;
     }
 
     /// <summary>动作是否可能强制转向非自身目标（自身/玩家自身动作不受禁向弧约束）。</summary>
@@ -72,7 +92,8 @@ internal static class FacingGateEvaluator
         in CombatFrame frame,
         ActionTarget declaredTarget,
         ResolvedActionTarget? resolvedTarget,
-        long? castTimeMs)
+        long? castTimeMs,
+        long startDelayMs)
     {
         var nowMs = frame.Header.SampledAtMs;
         var nowSec = (float)(nowMs * 0.001d);
@@ -83,7 +104,8 @@ internal static class FacingGateEvaluator
         }
         var castMs = knownCastMs > 0L ? knownCastMs : 0L;
         var castSec = castMs * 0.001d;
-        var endSec = (float)((nowMs + castMs) * 0.001d);
+        // 排队 GCD 会在 nowMs + startDelayMs 后真正执行并触发自动面向目标，预览窗须完整覆盖到执行结束。
+        var endSec = (float)((nowMs + startDelayMs + castMs) * 0.001d);
 
         var hasTargetPosition = false;
         var targetPos = Vector3.Zero;

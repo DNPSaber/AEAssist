@@ -42,6 +42,6 @@ public sealed class T16gilgameshEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2930u, dropActionId: 0u));
-        ActivatePersistentComponent(new CleaveComponent(this, 2110u, HazardShape.Cone, 10f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 2110u, HazardShape.Cone, 10f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

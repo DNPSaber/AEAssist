@@ -85,12 +85,19 @@ public sealed class CombinatorialSlotSolverTests
         Assert.Equal(1, locked.SelfSlotIndex);
 
         rule = rule with { SlotCount = 1 };
-        var reduced = solver.Solve(in rule, DutyStrategyRuntime.Default, members, 9.6f);
+        // Full-party competition: ally (entity 2) is already standing at slot 0, so shrinking releases self's invalid lock on slot 1.
+        var reducedAllyCovered = solver.Solve(in rule, DutyStrategyRuntime.Default, members, 9.6f);
+        Assert.False(reducedAllyCovered.IsSelfLocked);
+        Assert.Equal(-1, reducedAllyCovered.SelfSlotIndex);
+        Assert.Equal(2UL, reducedAllyCovered.GetAssignment(0).EntityId);
 
-        Assert.False(reduced.IsSelfLocked);
-        Assert.Equal(0, reduced.SelfSlotIndex);
-        Assert.Equal(0, reduced.StandardSelfSlotIndex);
-        Assert.Equal(SlotRebindReason.InitialAssignment, reduced.RebindReason);
+        // When self is the nearest member to the sole remaining slot 0, shrinking re-initializes self cleanly onto slot 0.
+        members[1] = members[1] with { PositionXZ = new Vector2(25f, 0f) };
+        var reducedSelfNearest = solver.Solve(in rule, DutyStrategyRuntime.Default, members, 9.7f);
+        Assert.False(reducedSelfNearest.IsSelfLocked);
+        Assert.Equal(0, reducedSelfNearest.SelfSlotIndex);
+        Assert.Equal(0, reducedSelfNearest.StandardSelfSlotIndex);
+        Assert.Equal(SlotRebindReason.InitialAssignment, reducedSelfNearest.RebindReason);
     }
 
     [Theory]

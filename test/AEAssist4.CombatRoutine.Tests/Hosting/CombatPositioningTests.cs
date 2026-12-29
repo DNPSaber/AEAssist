@@ -348,6 +348,96 @@ public sealed class CombatPositioningTests
     }
 
     [Fact]
+    public void NonBossCorridorLeashDoesNotClampEngagedWallToWallTargetOutOfCasterRange()
+    {
+        // Issue #325 T1292 复现：非首领持战锚点仍停留在 pull_1 (58.473, -596.374, 154.84)（Leash=25y），
+        // 真人坦克把怪群拉上坡至 (114.5, -585, 140.4)，玩家站在 25y 拴绳边沿 (82, -585, 146)（距怪 33y > 25y 射程）。
+        // 必须放行落点进入法系射程，绝不得把落点钳回旧锚点 25y 圈内导致停步打不到怪。
+        var controller = new CombatPositioningController();
+        var pull1Context = new CombatPositioningDutyContext(
+            IsDutyFlowEnabled: true,
+            IsActive: true,
+            IsNonBossCombatHold: true,
+            IsBossArena: false,
+            IsInsideBossArena: false,
+            AnchorPosition: new Vector3(58.473f, -596.374f, 154.84f),
+            LeashRadiusYalms: 25f);
+
+        var playerAtLeash = new Vector3(82f, -585f, 146f);
+        var mobAtRampTop = new Vector3(114.5f, -585f, 140.4f);
+        var frame = MakeFrame(
+            JobRole.RangedDps,
+            playerAtLeash,
+            inCombat: false,
+            currentTargetId: 0UL,
+            party: [MakePartyMember(10UL, JobRole.Tank, new Vector3(113.4f, -585f, 137.1f), isNpc: false)],
+            entities: [MakeHostile(301UL, mobAtRampTop, inCombat: true, targetId: 10UL)],
+            jobId: JobId.BlackMage);
+
+        var req = controller.Evaluate(in frame, in pull1Context, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(req.IsActive);
+        Assert.Equal("caster_engage", req.Reason);
+        Assert.True(CorridorNavexRouter.HorizontalDistance(req.Destination3D, mobAtRampTop) <= 18.5f,
+            $"Destination {req.Destination3D} must be inside caster engagement range of {mobAtRampTop}");
+    }
+
+    [Fact]
+    public void NonBossCombatHoldFallsBackToHumanDutyFinderTankWhenEngagedMobsOutOfSearchRange()
+    {
+        // Issue #325 DutyFinder 复现：真人坦克（IsNpcBuddy=false）将怪群拉出玩家 35y 搜索半径与旧锚点 25y 拴绳，
+        // 战斗走位应兜底跟进真人坦克而非报 NoTargetNoNpcTank 原地停住。
+        var controller = new CombatPositioningController();
+        var pull1Context = new CombatPositioningDutyContext(
+            IsDutyFlowEnabled: true,
+            IsActive: true,
+            IsNonBossCombatHold: true,
+            IsBossArena: false,
+            IsInsideBossArena: false,
+            AnchorPosition: new Vector3(58.473f, -596.374f, 154.84f),
+            LeashRadiusYalms: 25f);
+
+        var playerPos = new Vector3(55f, -596f, 155f);
+        var humanTankPos = new Vector3(113.4f, -585f, 137.1f);
+        var farEngagedMobPos = new Vector3(116.0f, -585f, 134.1f); // 距锚点 61y (> 50y) 且距玩家 64y (> 35y)
+        var frame = MakeFrame(
+            JobRole.RangedDps,
+            playerPos,
+            inCombat: false,
+            currentTargetId: 0UL,
+            party: [MakePartyMember(10UL, JobRole.Tank, humanTankPos, isNpc: false)],
+            entities: [MakeHostile(301UL, farEngagedMobPos, inCombat: true, targetId: 10UL)],
+            jobId: JobId.BlackMage);
+
+        var req = controller.Evaluate(in frame, in pull1Context, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(req.IsActive);
+        Assert.Equal("npc_tank_fallback", req.Reason);
+        Assert.Equal(10UL, controller.LastDiagnostics.SelectedTargetId);
+        Assert.True(CorridorNavexRouter.HorizontalDistance(req.Destination3D, humanTankPos) <= 6.0f,
+            $"Should follow human DutyFinder tank without clamping back to pull_1 leash, got {req.Destination3D}");
+    }
+
+    [Fact]
+    public void OverlayQuickReloadModeSwitchesToNearestNodeWhenFarOrOnDifferentFloor()
+    {
+        var nearSnap = new AEAssist4.DutyFlow.DutyFlowDebugSnapshot(
+            AEAssist4.DutyFlow.DutyFlowState.RunningNode, false, 0, 18, "pull_1", "pull_1",
+            AEAssist4.DutyFlow.DutyFlowNodeKind.PullAnchor, string.Empty, 0, 0,
+            Vector3.Zero, 10f, 10f, 1f, 2.5f, AEAssist4.DutyFlow.DutyFlowWaitCondition.None,
+            AEAssist4.DutyFlow.DutyFlowWaitPhase.None, 0f, 0f, 0f, 0UL, 0u, false, false, false, false,
+            true, false, AEAssist4.DutyFlow.DutyFlowFailureReason.None, string.Empty, default);
+        Assert.Equal(AEAssist4.DutyFlow.DutyFlowResumeMode.ByOriginalNodeId,
+            AEAssist4.DutyFlow.DutyFlowOverlayRenderer.ResolveQuickReloadMode(in nearSnap));
+
+        var farSnap = nearSnap with { HorizontalDistanceYalms = 180f };
+        Assert.Equal(AEAssist4.DutyFlow.DutyFlowResumeMode.NearestValidNode,
+            AEAssist4.DutyFlow.DutyFlowOverlayRenderer.ResolveQuickReloadMode(in farSnap));
+
+        var differentFloorSnap = nearSnap with { HorizontalDistanceYalms = 12f, HeightDeltaYalms = 12.3f };
+        Assert.Equal(AEAssist4.DutyFlow.DutyFlowResumeMode.NearestValidNode,
+            AEAssist4.DutyFlow.DutyFlowOverlayRenderer.ResolveQuickReloadMode(in differentFloorSnap));
+    }
+
+    [Fact]
     public void NpcTankFollowLocksNearbyRouteOnlyWhileFloorRequiresVerification()
     {
         var controller = new CombatPositioningController();

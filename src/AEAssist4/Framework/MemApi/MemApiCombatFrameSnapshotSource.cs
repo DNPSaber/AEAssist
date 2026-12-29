@@ -745,17 +745,26 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
         var effectiveLevel = isLevelSynced == true ? playerState.EffectiveLevel : 0;
         byte? syncLevel = effectiveLevel is > 0 and <= byte.MaxValue ? (byte)effectiveLevel : null;
         var betweenAreas = condition[ConditionFlag.BetweenAreas];
+        var inDeepDungeon = duty.InDeepDungeon();
         bool? isDungeon = info is { ContentType.IsValid: true } content ? content.ContentType.RowId == DungeonContentType : null;
-        var bossBattle = ResolveBossBattle(isDungeon, duty.InBossBattle(), inCombat, betweenAreas || condition[ConditionFlag.BetweenAreas51],
-            ref _dungeonBossActive, _engagedBossThisFrame);
+        var contentId = info?.RowId ?? 0u;
+        var bossBattle = ResolveBossBattle(
+            isDungeon,
+            duty.InBossBattle(),
+            inCombat,
+            betweenAreas || condition[ConditionFlag.BetweenAreas51],
+            ref _dungeonBossActive,
+            _engagedBossThisFrame,
+            inDeepDungeon,
+            contentId);
         encounter = new EncounterSnapshot(inCombat, CombatElapsedMs(inCombat), countdownMs, clientState.TerritoryType,
             info?.RowId, duty.IsOver() ? DutyState.Complete : duty.IsBoundByDuty() ? DutyState.InProgress : DutyState.None,
             duty.GetWeatherId(), duty.IsPvP(), duty.IsHighEndDuty(), isLevelSynced, syncLevel)
         {
-            // BoundByDuty 不能区分迷宫拉怪与首领；其他副本仍沿用原判定。
+            // BoundByDuty 不能区分迷宫/深宫拉怪与野外挖宝事件中的小怪与首领；其他已登记副本仍沿用原判定。
             InBossBattle = bossBattle,
             InMission = duty.InMission(),
-            InDeepDungeon = duty.InDeepDungeon(),
+            InDeepDungeon = inDeepDungeon,
             // 宿主自己就用它 gate 整条执行链；作者拿到它才能解释"这帧为什么什么都没发生"。
             IsBetweenAreas = betweenAreas,
             IsDutyStarted = duty.IsDutyStarted(),
@@ -767,11 +776,14 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
     }
 
     // 首领转阶段可从实体表消失；同一场战斗保留已确认的首领状态。
+    // 迷宫、深层迷宫（ContentType=21，X1–X9 小怪层）与无 ContentFinderCondition 的野外 BoundByDuty 事件（如挖宝，contentId=0）
+    // 必须观测到已交战首领实体才认定为首领战，避免小怪层误触发首领场地门控与首领爆发节奏。
     internal static bool ResolveBossBattle(bool? isDungeon, bool dutyBattle, bool inCombat, bool betweenAreas,
-        ref bool dungeonBossActive, bool engagedBoss)
+        ref bool dungeonBossActive, bool engagedBoss, bool inDeepDungeon = false, uint? contentId = null)
     {
         dungeonBossActive = inCombat && !betweenAreas && (dungeonBossActive || engagedBoss);
-        return isDungeon == true ? dungeonBossActive : dutyBattle;
+        var requiresBossEvidence = isDungeon == true || inDeepDungeon || contentId == 0u;
+        return requiresBossEvidence ? dungeonBossActive : dutyBattle;
     }
 
     // 国服 ContentType 表的迷宫挑战行。

@@ -1500,11 +1500,12 @@ public sealed class FrameworkActionTests
     }
 
     [Theory]
-    [InlineData(true, 1, true)]
-    [InlineData(true, 3, true)]
-    [InlineData(false, 1, false)]
-    public void AutoAutosSuppressesAutoAttackDuringPyreticOrFreezingWhenEnabled(
-        bool autoAutos, int specialModeType, bool expectedAutoAttackSuppress)
+    [InlineData(true, 1, 2, 2)]
+    [InlineData(false, 1, 2, 0)]
+    [InlineData(true, 3, 0, 0)]
+    [InlineData(false, 3, 0, 0)]
+    public void AutoAutosSuppressesAutoAttackDuringPyreticOnly_AndNeverDuringFreezing(
+        bool autoAutos, int specialModeType, int expectedCombatSuppressCalls, int expectedAutoAttackSuppressCalls)
     {
         var world = new SimulatedCombatWorld();
         world.SetPlayer(world.Player with { Job = JobId.BlackMage, Role = JobRole.MagicDps, Level = 100 });
@@ -1518,8 +1519,8 @@ public sealed class FrameworkActionTests
         RunWithActionSpy(world, new() { IsEnabled = true, AutoAutos = autoAutos },
             suppressAutoCalls, suppressCombatCalls, frameCount: 2, pluginsOverride: bmrPlugins);
 
-        Assert.Equal(2, suppressCombatCalls.Count);
-        Assert.Equal(expectedAutoAttackSuppress ? 2 : 0, suppressAutoCalls.Count);
+        Assert.Equal(expectedCombatSuppressCalls, suppressCombatCalls.Count);
+        Assert.Equal(expectedAutoAttackSuppressCalls, suppressAutoCalls.Count);
     }
 
     private static SimulatedCombatWorld CleanseWorld(JobId job, JobRole role, bool targetDead, bool canDispel)

@@ -58,6 +58,7 @@ public sealed class CombatScheduler
     private readonly Action<CommittedActionNotice>? _onActionCommitted;
     private readonly Action<uint, long>? _onMechanicActionSubmitted;
     private readonly IMobilityScheduleSource? _mobilitySource;
+    private AEAssist4.Framework.MemApi.IMemApiMovement? _movementApi;
     private MobilityScheduleRequest? _pendingMobility;
     private uint _inFlightMobilityActionId;
     private AttemptId _inFlightMobilityAttemptId;
@@ -181,6 +182,17 @@ public sealed class CombatScheduler
     }
 
     internal AEAssist4.Framework.MemApi.IActionEffectTargetSource? ActionEffectTargetSource { get; init; }
+
+    /// <summary>供测试注入实时手动移动检测委托；为空时从宿主服务解析 <see cref="AEAssist4.Framework.MemApi.IMemApiMovement"/>。</summary>
+    internal Func<bool>? IsManualMovementActiveOverride { get; set; }
+
+    private bool IsLiveManualMovementActive()
+    {
+        if (IsManualMovementActiveOverride is { } probe)
+            return probe();
+        var movement = _movementApi ??= App.GetService<AEAssist4.Framework.MemApi.IMemApiMovement>();
+        return movement is not null && movement.IsManualMovementActive();
+    }
 
     private bool IsServerActionEffectAvailable => _isServerActionEffectAvailable?.Invoke() ?? true;
 
@@ -559,6 +571,7 @@ public sealed class CombatScheduler
         }
         if (!inSlidecastWindow
             && _pendingMobility is { IsSurvivalMandatory: true } mobility
+            && !IsLiveManualMovementActive()
             && mobility.IsInHardPonrWindow(frame.Header.SampledAtMs)
             && IsMobilityActionReadyForSchedule(in mobility, frame.Header.SampledAtMs, in frame))
         {
@@ -2377,6 +2390,13 @@ public sealed class CombatScheduler
         decision = default;
         if (_pendingMobility is not { } req)
             return false;
+
+        // 同帧实时复核原生手动移动输入，消除 P5（CombatRoutine）先于 P11（MovementArbitration）产生的 1 帧滞后误发。
+        if (IsLiveManualMovementActive())
+        {
+            _pendingMobility = null;
+            return false;
+        }
 
         var nowMs = hostState.NowMs;
         if (nowMs > req.DeadlineMs || !req.IsAuthorizedByPolicy())

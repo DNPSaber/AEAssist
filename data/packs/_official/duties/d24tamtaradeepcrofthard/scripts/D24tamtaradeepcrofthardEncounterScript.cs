@@ -49,7 +49,7 @@ public sealed class D24tamtaradeepcrofthardEncounterScript : MultiBossEncounterS
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 2389u, HazardShape.Cone, 8.5f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 2389u, HazardShape.Cone, 8.5f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -82,7 +82,7 @@ public sealed class D24tamtaradeepcrofthardEncounterScript : MultiBossEncounterS
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 2004541u, dropActionId: 0u));
-            ActivatePersistentComponent(new CleaveComponent(this, 2396u, HazardShape.Cone, 9.5f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 2396u, HazardShape.Cone, 9.5f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -117,7 +117,7 @@ public sealed class D24tamtaradeepcrofthardEncounterScript : MultiBossEncounterS
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xBF0u], priority: 10));
             ActivatePersistentComponent(new VoidzoneComponent(this, 5.5f, entityDataId: 2004542u, dropActionId: 0u));
-            ActivatePersistentComponent(new CleaveComponent(this, 2403u, HazardShape.Cone, 7.8f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 2403u, HazardShape.Cone, 7.8f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

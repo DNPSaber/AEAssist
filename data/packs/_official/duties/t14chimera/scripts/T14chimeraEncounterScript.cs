@@ -45,6 +45,6 @@ public sealed class T14chimeraEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 1342u, HazardShape.Cone, 9.7f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1342u, HazardShape.Cone, 9.7f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

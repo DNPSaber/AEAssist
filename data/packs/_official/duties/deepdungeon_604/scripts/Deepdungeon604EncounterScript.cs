@@ -82,7 +82,7 @@ public sealed class Deepdungeon604EncounterScript : EncounterModule, IEncounterS
                     continue;
                 sink.SubmitHazard(HazardSpec.Circle(
                     actor.PosXZ, effRadius, world.NowSec, world.NowSec + 1f,
-                    certainty: HazardCertainty.SelfOwnedDynamic, id: 7158100u ^ unchecked((uint)i),
+                    certainty: HazardCertainty.DeterministicStatic, id: 7158100u ^ unchecked((uint)i),
                     dangerWeight: 0.8f, targetPartyMask: targetMask));
                 sink.SubmitGoal(new GoalHintSpec
                 {

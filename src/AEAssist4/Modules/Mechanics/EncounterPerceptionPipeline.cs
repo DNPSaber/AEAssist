@@ -520,6 +520,9 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         // M-06: 死亡、读图、过场占用或坐标缺失时立即释放通道并早退，绝不回退 Vector3.Zero 原点求解。
         if (isDead || isBetweenAreas || isOccupied || frame.Player.PositionYalms is not { } playerPos3D)
         {
+            // 读图/过场期间兜底触发机制脚本后台预热，确保即便未收到 TerritoryChanged 也不拖延至出过场或首次开怪。
+            if (territoryId != 0u && !isDead)
+                _encounterHost.PrewarmTerritoryAsync(territoryId);
             // 本地玩家在首领战中踩边摔死或阵亡时（含坠崖瞬间的 BetweenAreas / Occupied 状态，排除切图/团灭/脱战重置），
             // 早退前仍向即死边界自学习器上报本帧死亡边沿，避免对自身摔落完全失明。
             if (!didResetRun && isDead && inCombat && _arenaGate.IsBossEngaged && _deathwallLearner is not null)
@@ -613,6 +616,14 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             _lastStageId = curStageId;
         }
 
+        // 先完成场地边界门控以便自动传感知晓当前是否处于无界场地（野外/挖宝/深宫小怪层需裁掉百米外远距施法者）。
+        var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
+        var rawArena = _sink.HasArenaBounds ? _sink.ArenaBounds : ArenaBounds.CreateUnbounded();
+        var arena = rawArena;
+        if (!_arenaGate.Allows(in arena, playerXZ))
+            arena = ArenaBounds.CreateUnbounded();
+        _lastArenaBounds = arena;
+
         // 2. 自动传感通用读条与事件威胁（按脚本已认领 ActionId/Headmarker/Tether 与实体归属逐项去重）。
         var sensedCount = _hazardSensor.SenseHazards(
             in frame,
@@ -625,7 +636,8 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             engineOwnedTetherIds: _sink.EngineOwnedTetherIds,
             activeStackGoalTargetId: _sink.ActiveStackGoalTargetId,
             activeScriptHazardOwnerIds: _sink.ActiveScriptHazardOwnerIds,
-            activeTankBusterTargetIds: _sink.ActiveTankBusterTargetIds);
+            activeTankBusterTargetIds: _sink.ActiveTankBusterTargetIds,
+            cullFarCasters: arena.IsUnbounded);
 
         // 2b. 转发自动凝视读条生成的禁止朝向弧段与运动学规约至本帧接收槽。
         var autoGazeArcs = _hazardSensor.AutoGazeArcs;
@@ -663,7 +675,6 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         _baseHazardCount = baseCount;
 
         // 4. 玩家平面速度 EMA 平滑限幅估计。
-        var playerXZ = new Vector2(playerPos3D.X, playerPos3D.Z);
         var dt = nowSec - prevSampledSec;
         if (frame.Player.IsMoving == false || !_hasLastPlayerPos || dt is <= 0.005f or >= 0.5f)
         {
@@ -695,13 +706,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         _lastPlayerXZ = playerXZ;
         _hasLastPlayerPos = true;
 
-        // 5. 场地边界门控、动态物理地面采样与走廊滚动补丁按需预热。
-        var rawArena = _sink.HasArenaBounds ? _sink.ArenaBounds : ArenaBounds.CreateUnbounded();
-        var arena = rawArena;
-        if (!_arenaGate.Allows(in arena, playerXZ))
-            arena = ArenaBounds.CreateUnbounded();
-        _lastArenaBounds = arena;
-
+        // 5. 动态物理地面采样与走廊滚动补丁按需预热（arena 已在步骤 2 前经门控求值）。
         // 战中场地形状/中心/尺寸切换或有界<->无界切换时清空旧即死学习边界，防止跨阶段沿用旧墙。
         if (!arena.IsUnbounded)
         {
@@ -820,8 +825,11 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
 
         if (activeFloorGrid is not null)
         {
-            // 脚本预热时，未生效的默认场地可能属于另一位首领。
-            ref readonly var validationArena = ref (hasEncounterEngine ? ref rawArena : ref arena);
+            // 脚本预热时，未生效的默认场地可能属于另一位首领；
+            // 深层迷宫非首领层（X1–X9）尚未进入 X0 首领房时同样校验门控后的 Unbounded 场地，避免对远端首领房误报 arena_mismatch。
+            var useGatedArenaForValidation = !hasEncounterEngine
+                || (frame.Encounter.InDeepDungeon == true && (!_arenaGate.IsBossEngaged || !_arenaGate.LastAllows));
+            ref readonly var validationArena = ref (useGatedArenaForValidation ? ref arena : ref rawArena);
             _arenaPhysicsValidator?.Observe(
                 in validationArena,
                 activeFloorGrid,

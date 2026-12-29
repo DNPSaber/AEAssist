@@ -13,6 +13,8 @@ internal static class SprintReservationSystem
 {
     /// <summary>机制避险冲刺预约来源标识。</summary>
     public const string MechanicsSprintSource = "mechanics.sprint";
+    /// <summary>生存/多波预开冲刺最小驻留锁时长（毫秒）：避免读条中或单帧 L0Stay 抖动在 16ms 内过早撤销预约。</summary>
+    internal const long SurvivalSprintMinLatchMs = 1_000L;
     private const float MultiWavePreOpenDistanceYalms = 14.0f;
     private const float MultiWavePreOpenHorizonSec = 10.0f;
     private const float UptimeSprintMinDistanceYalms = 6.0f;
@@ -109,6 +111,19 @@ internal static class SprintReservationSystem
 
         if (hasCandidate)
         {
+            // 若当前已持有未过期的生存/多波预开冲刺驻留锁，禁止被低优先级的输出优化冲刺降级覆盖。
+            if (sprintReq.Priority == SprintSchedulePriority.UptimeOptimization
+                && state.HasActiveSchedule
+                && state.LastRequest is { } activeHigherReq
+                && activeHigherReq.Priority is SprintSchedulePriority.MandatoryHard or SprintSchedulePriority.ContingencySafety
+                && nowMs <= activeHigherReq.DeadlineMs
+                && nowMs >= activeHigherReq.EarliestMs
+                && (nowMs - activeHigherReq.EarliestMs) < SurvivalSprintMinLatchMs)
+            {
+                combatRoutine?.RequestSprintScheduled(in activeHigherReq);
+                return;
+            }
+
             combatRoutine?.RequestSprintScheduled(in sprintReq);
             if (isCombatPaused && (sprintReq.Priority == SprintSchedulePriority.MandatoryHard || sinkWantSprint))
                 combatRoutine?.TryExecutePausedSprintDirect(in sprintReq, sinkSuppressActions, imminentSpecialBlocksAction: false);
@@ -133,6 +148,23 @@ internal static class SprintReservationSystem
                     },
                     src: nameof(MechanicsCoordinator));
             }
+            return;
+        }
+
+        // 生存/多波预开冲刺最小驻留锁（1.0s）：仅在仍允许疾跑、战中、未受控且未被离散位移接管时维持，
+        // 一旦获得疾跑 Buff（!sprintAllowed）、脱战、受控、静止/热病或离散位移接管则立即清除。
+        if (sprintAllowed
+            && !incapacitated
+            && !suppressedByPlannedMobility
+            && inCombat
+            && state.HasActiveSchedule
+            && state.LastRequest is { } latchedReq
+            && latchedReq.Priority is SprintSchedulePriority.MandatoryHard or SprintSchedulePriority.ContingencySafety
+            && nowMs <= latchedReq.DeadlineMs
+            && nowMs >= latchedReq.EarliestMs
+            && (nowMs - latchedReq.EarliestMs) < SurvivalSprintMinLatchMs)
+        {
+            combatRoutine?.RequestSprintScheduled(in latchedReq);
             return;
         }
 
@@ -238,8 +270,15 @@ internal static class SprintReservationSystem
         var hasTightDeadline = float.IsFinite(slackSec)
             ? slackSec <= 0.15f
             : float.IsFinite(remainingToThreatSec) && (result.RequiredMoveDistanceYalms / NormalMoveSpeedYalmsPerSec) > remainingToThreatSec;
+        var suppressShortUnavoidableSprint = result.RequiredMoveDistanceYalms < UnavoidableSurvivalSprintMinDistanceYalms
+            && result.ArenaReturnThreatSec is null
+            && (result.Tier == SolveTier.Unavoidable
+                || (result.Tier == SolveTier.L0Stay
+                    && result.UrgencyTier == GuideUrgencyTier.Unavoidable
+                    && remainingToThreatSec <= 0.05f));
         var walkMissesMandatoryDeadline = result.PlanNeedsMove
             && result.RequiredMoveDistanceYalms > 0.1f
+            && !suppressShortUnavoidableSprint
             && hasTightDeadline
             && float.IsFinite(remainingToThreatSec)
             && (result.RequiredMoveDistanceYalms / NormalMoveSpeedYalmsPerSec) > remainingToThreatSec + 0.10f

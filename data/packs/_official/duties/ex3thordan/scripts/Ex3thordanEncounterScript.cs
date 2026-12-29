@@ -42,14 +42,14 @@ public sealed class Ex3thordanEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 5246u, HazardShape.Cone, 11.8f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 5246u, HazardShape.Cone, 11.8f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 5250u, 5f));
         ActivatePersistentComponent(new StackWithCastComponent(this, 5259u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         ActivatePersistentComponent(new TowerComponent(this, 5277u, defaultRadiusYalms: 3f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
         ActivatePersistentComponent(new TetherComponent(this, 9u, TetherMechanicKind.Chains, distanceYalms: 20f));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1454u], priority: 10));
-        ActivatePersistentComponent(new CleaveComponent(this, 5268u, HazardShape.Cone, 10.2f, 0.785f, originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 5268u, HazardShape.Cone, 10.2f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 5268u, HazardShape.Cone, 10.2f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 5268u, HazardShape.Cone, 10.2f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 50f, 6f, actionId: 5287u, iconId: 0u, tetherId: 5u, isTankBuster: false));
         ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2004777u, dropActionId: 0u));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1461u], priority: 10));

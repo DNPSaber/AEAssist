@@ -465,7 +465,7 @@ public sealed partial class Ba1artEncounterScript
                         continue;
 
                     var id = AidGloryUnearthedFirst ^ unchecked((uint)c.TargetId) ^ (uint)i;
-                    var certainty = c.TargetId == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic;
+                    var certainty = c.TargetId == selfId || c.TargetId == 0UL ? HazardCertainty.DeterministicStatic : HazardCertainty.AllyOwnedDynamic;
                     sink.SubmitHazard(HazardSpec.Circle(
                         c.CurrentPosXZ, Radius, world.NowSec, c.NextHitSec,
                         certainty, c.TargetId, id, dangerWeight: 2f, isTrailingWave: true, actionId: AidGloryUnearthedFirst));

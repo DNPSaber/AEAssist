@@ -187,7 +187,7 @@ public sealed class BossModRebornIpcTests
         modeIn = -1.5f;
         Assert.True(ipc.Read(inCombat).SuppressActions);
 
-        // 仅 Pyretic (1) 与 Freezing (3) 触发停手；Normal (0)、NoMovement (2) 与未知枚举值不触发整体停手。
+        // 仅 Pyretic (1) 触发整体停手；Normal (0)、NoMovement (2)、Freezing (3) 与未知枚举值不触发整体停手。
         modeIn = 0.2f;
         foreach (var other in new[] { 0, 2, 4 })
         {
@@ -196,7 +196,9 @@ public sealed class BossModRebornIpcTests
         }
         modeType = 3;
         var freezingHints = ipc.Read(inCombat);
-        Assert.True(freezingHints.SuppressActions);
+        Assert.False(freezingHints.SuppressActions);
+        Assert.False(freezingHints.ForceCancelCast);
+        Assert.Equal(0L, freezingHints.MaxCastTimeMs);
         Assert.Equal(WorldSpecialMode.Freezing, freezingHints.WorldHints.ImminentSpecialMode);
 
         // 无效时间值或通道异常不触发停手。
@@ -435,11 +437,13 @@ public sealed class BossModRebornIpcTests
         Assert.True(safeAgain.WorldHints.IsFixedDashSafe);
         Assert.True(safeAgain.WorldHints.IsBackdashSafe);
 
-        // Freezing (3) 在阈值内触发停手并暴露 Freezing 模式。
+        // Freezing (3) 在阈值内暴露 Freezing 模式并仅禁止站桩读条（MaxCastTimeMs == 0），不触发整体停手。
         modeType = 3;
         modeIn = 0.5f;
         var freezing = ipc.Read(frame);
-        Assert.True(freezing.SuppressActions);
+        Assert.False(freezing.SuppressActions);
+        Assert.False(freezing.ForceCancelCast);
+        Assert.Equal(0L, freezing.MaxCastTimeMs);
         Assert.Equal(WorldSpecialMode.Freezing, freezing.WorldHints.ImminentSpecialMode);
     }
 

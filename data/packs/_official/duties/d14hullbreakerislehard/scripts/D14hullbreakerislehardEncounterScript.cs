@@ -89,7 +89,7 @@ public sealed class D14hullbreakerislehardEncounterScript : MultiBossEncounterSc
             ActivatePersistentComponent(new ThinIceComponent(this, 911u, slideDistanceYalms: 10f, stopAtWall: true, createForbiddenZones: true));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 67u, 6f, durationSec: 5.4f, clearActionId: 6121u));
             ActivatePersistentComponent(new TetherComponent(this, 50u, TetherMechanicKind.Chains, distanceYalms: 20f));
-            ActivatePersistentComponent(new CleaveComponent(this, 6123u, HazardShape.Cone, 9f, 0.785f, enemyOids: [0x1643u, 0x1644u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 6123u, HazardShape.Cone, 9f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x1643u, 0x1644u], originAtTarget: false));
         }
     }
 
@@ -124,8 +124,8 @@ public sealed class D14hullbreakerislehardEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 6135u, iconId: 1u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 6133u, HazardShape.Cone, 8.6f, 0.785f, enemyOids: [0x1647u], originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 6129u, HazardShape.Cone, 20.6f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 6133u, HazardShape.Cone, 8.6f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x1647u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 6129u, HazardShape.Cone, 20.6f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

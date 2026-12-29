@@ -145,7 +145,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             || _execution.LastHostState.SuppressActions
             || _execution.LastHostState.ExternalNoCasting)
             return false;
-        if (lastFrame.WorldHints.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing)
+        if (lastFrame.WorldHints.ImminentSpecialMode == WorldSpecialMode.Pyretic)
             return false;
 
         var nowMs = _source.MonotonicTimeMs;
@@ -218,7 +218,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             || _execution.LastHostState.SuppressActions
             || _execution.LastHostState.ExternalNoCasting)
             return false;
-        if (lastFrame.WorldHints.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing)
+        if (lastFrame.WorldHints.ImminentSpecialMode == WorldSpecialMode.Pyretic)
             return false;
 
         var nowMs = _source.MonotonicTimeMs;
@@ -912,7 +912,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             if (target.Kind == ResolvedActionTargetKind.ObjectId && target.ObjectId == 0)
                 return ContractErrorCode.InvalidTarget;
             var lastFrame = _execution.LastFrame;
-            if (lastFrame.WorldHints.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing
+            if (lastFrame.WorldHints.ImminentSpecialMode == WorldSpecialMode.Pyretic
                 || _execution.LastHostState.ActionsSuppressed
                 || _execution.LastHostState.SuppressActions)
             {
@@ -1074,7 +1074,8 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                     in lastHostState,
                     intent.Target,
                     target,
-                    FrameQuery.Action(frame, intent.ActionKey)?.CastTimeMs))
+                    FrameQuery.Action(frame, intent.ActionKey)?.CastTimeMs,
+                    intent.Kind))
             {
                 if (CombatLog.IsActive)
                 {

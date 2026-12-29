@@ -543,19 +543,32 @@ internal static partial class WorldHintsAndEdgeLogSystem
             && objective.HardConstraints.IsAllSatisfiedAt(pointXZ, inActiveStationAnchor: true, nowSec);
     }
 
-    private static bool AreMandatorySpatialConstraintsSatisfied(
+    /// <summary>校验指定位置是否满足全部活跃强制目标与 <see cref="HardConstraintPriority.Normal"/> 及以上空间硬约束（绝不按魔纹锚点放宽容差）。</summary>
+    internal static bool AreMandatorySpatialConstraintsSatisfied(
         in CombatObjectiveFrameOutput objective,
         Vector2 pointXZ,
         float nowSec)
     {
-        if (objective.GoalIsMandatory && !objective.EffectiveGoal.IsSatisfiedAt(pointXZ, inActiveStationAnchor: true))
+        var effGoal = objective.EffectiveGoal;
+        var hc = objective.HardConstraints;
+        return AreMandatorySpatialConstraintsSatisfied(in effGoal, objective.GoalIsMandatory, in hc, pointXZ, nowSec);
+    }
+
+    /// <summary>校验指定位置是否满足强制目标与 <see cref="HardConstraintPriority.Normal"/> 及以上空间硬约束（绝不按魔纹锚点放宽容差）。</summary>
+    internal static bool AreMandatorySpatialConstraintsSatisfied(
+        in GoalSpec effectiveGoal,
+        bool goalIsMandatory,
+        in HardConstraintBuffer hardConstraints,
+        Vector2 pointXZ,
+        float nowSec)
+    {
+        if (goalIsMandatory && !effectiveGoal.IsSatisfiedAt(pointXZ, inActiveStationAnchor: false))
             return false;
 
-        var hc = objective.HardConstraints;
-        for (var i = 0; i < hc.Count; i++)
+        for (var i = 0; i < hardConstraints.Count; i++)
         {
-            var entry = hc[i];
-            if (entry.Priority < HardConstraintPriority.High)
+            var entry = hardConstraints[i];
+            if (entry.Priority < HardConstraintPriority.Normal)
                 continue;
             if (entry.HasForbiddenFacingArc && entry.EnforcePositionOutsideFacingArc)
             {
@@ -568,7 +581,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
                 }
             }
             if (entry.Goal.Kind != GoalKind.None
-                && !entry.Goal.IsSatisfiedAt(pointXZ, inActiveStationAnchor: true))
+                && !entry.Goal.IsSatisfiedAt(pointXZ, inActiveStationAnchor: false))
             {
                 return false;
             }
@@ -577,24 +590,304 @@ internal static partial class WorldHintsAndEdgeLogSystem
         return true;
     }
 
-    private static bool AreActiveBranchesSatisfied(
-        EncounterMechanicSink sink,
+    /// <summary>
+    /// 评估突进/瞬移/后跳落点是否遵守空间硬约束与活跃分支安全区：
+    /// 严禁把玩家带离已满足的强制目标/硬约束/分支安全区；若起点尚未满足约束，仅在落点满足约束或取得严格推进（>= 1.0y）时放行。
+    /// </summary>
+    internal static bool IsDisplacementDestinationAllowedBySpatialConstraints(
+        in CombatObjectiveFrameOutput objective,
+        EncounterMechanicSink? sink,
+        Vector2 startXZ,
+        Vector2 destXZ,
+        float nowSec,
+        bool allowProgressTowardUnsatisfied = true)
+    {
+        var effGoal = objective.EffectiveGoal;
+        var hc = objective.HardConstraints;
+        var choreoRegions = objective.ChoreographyBranchRegions;
+        return IsDisplacementDestinationAllowedBySpatialConstraints(
+            in effGoal,
+            objective.GoalIsMandatory,
+            in hc,
+            sink,
+            objective.HasChoreographyBranchRegions,
+            in choreoRegions,
+            objective.ChoreographyBranchMask,
+            startXZ,
+            destXZ,
+            nowSec,
+            allowProgressTowardUnsatisfied);
+    }
+
+    /// <summary>评估突进/瞬移/后跳落点是否遵守指定目标、硬约束缓冲与活跃分支安全区。</summary>
+    internal static bool IsDisplacementDestinationAllowedBySpatialConstraints(
+        in GoalSpec effectiveGoal,
+        bool goalIsMandatory,
+        in HardConstraintBuffer hardConstraints,
+        EncounterMechanicSink? sink,
+        bool hasChoreographyBranchRegions,
+        in BranchSafeRegionBuffer8 choreographyBranchRegions,
+        byte choreographyBranchMask,
+        Vector2 startXZ,
+        Vector2 destXZ,
+        float nowSec,
+        bool allowProgressTowardUnsatisfied = true)
+    {
+        const float MinProgressTowardUnsatisfiedYalms = 1.0f;
+
+        // 1. 活跃分支安全区校验：不得离开已满足的分支安全区。
+        if (!AreActiveBranchesSatisfiedCore(sink, hasChoreographyBranchRegions, in choreographyBranchRegions, choreographyBranchMask, destXZ))
+        {
+            if (!allowProgressTowardUnsatisfied
+                || AreActiveBranchesSatisfiedCore(sink, hasChoreographyBranchRegions, in choreographyBranchRegions, choreographyBranchMask, startXZ))
+            {
+                return false;
+            }
+
+            var startBranchDist = ComputeMaxActiveBranchDistance(sink, hasChoreographyBranchRegions, in choreographyBranchRegions, choreographyBranchMask, startXZ);
+            var destBranchDist = ComputeMaxActiveBranchDistance(sink, hasChoreographyBranchRegions, in choreographyBranchRegions, choreographyBranchMask, destXZ);
+            if (!(destBranchDist + MinProgressTowardUnsatisfiedYalms <= startBranchDist))
+                return false;
+        }
+
+        // 2. 强制主目标校验：严禁离开已满足的强制目标；未满足时须满足或严格靠近。
+        if (goalIsMandatory && effectiveGoal.Kind != GoalKind.None && !effectiveGoal.IsSatisfiedAt(destXZ, inActiveStationAnchor: false))
+        {
+            if (!allowProgressTowardUnsatisfied || effectiveGoal.IsSatisfiedAt(startXZ, inActiveStationAnchor: false))
+                return false;
+
+            var startDist = ComputeGoalDistance(in effectiveGoal, startXZ);
+            var destDist = ComputeGoalDistance(in effectiveGoal, destXZ);
+            if (!(destDist + MinProgressTowardUnsatisfiedYalms <= startDist))
+                return false;
+        }
+
+        // 3. Normal 及以上硬约束校验（含分摊、踩塔、硬承诺、定向招架排斥扇区）。
+        for (var i = 0; i < hardConstraints.Count; i++)
+        {
+            var entry = hardConstraints[i];
+            if (entry.Priority < HardConstraintPriority.Normal)
+                continue;
+
+            if (entry.HasForbiddenFacingArc && entry.EnforcePositionOutsideFacingArc)
+            {
+                var rel = destXZ - entry.FacingSourcePosition;
+                if (rel.LengthSquared() > 1e-4f)
+                {
+                    var ang = MechanicsMath.FacingFromDirection(rel);
+                    if (MathF.Abs(MechanicsMath.AngleDelta(entry.ForbiddenFacingArc.CenterAngleRad, ang)) <= entry.ForbiddenFacingArc.HalfAngleRad)
+                        return false;
+                }
+            }
+
+            var entryGoal = entry.Goal;
+            if (entryGoal.Kind == GoalKind.None || entryGoal.IsSatisfiedAt(destXZ, inActiveStationAnchor: false))
+                continue;
+
+            if (!allowProgressTowardUnsatisfied || entryGoal.IsSatisfiedAt(startXZ, inActiveStationAnchor: false))
+                return false;
+
+            var startDist = ComputeGoalDistance(in entryGoal, startXZ);
+            var destDist = ComputeGoalDistance(in entryGoal, destXZ);
+            if (!(destDist + MinProgressTowardUnsatisfiedYalms <= startDist))
+                return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>判断落点是否落入并发多槽位机制中属于其他小队/队友的槽位区域（防双奶分摊误飞入另一组）。</summary>
+    internal static bool IsLandingInsideOtherSlotAnchor(
+        EncounterMechanicSink? sink,
+        in GoalSpec effectiveGoal,
+        in HardConstraintBuffer hardConstraints,
+        Vector2 landingXZ)
+    {
+        if (sink is null || sink.SlotAssignments.IsEmpty)
+            return false;
+
+        var hasAssignedAnchor = TryGetPrimaryConstraintAnchor(in effectiveGoal, in hardConstraints, out var assignedAnchor);
+        if (!hasAssignedAnchor)
+            return false;
+
+        var assignments = sink.SlotAssignments;
+        for (var a = 0; a < assignments.Length; a++)
+        {
+            ref readonly var rule = ref assignments[a];
+            if (rule.SlotCount < 2)
+                continue;
+
+            for (var s = 0; s < rule.SlotCount; s++)
+            {
+                var slot = rule.Slots[s];
+                var slotRadius = MathF.Max(2.0f, slot.CoreRadiusYalms);
+                if (Vector2.Distance(slot.AnchorXZ, assignedAnchor) <= slotRadius)
+                    continue;
+                if (Vector2.Distance(landingXZ, slot.AnchorXZ) <= MathF.Max(2.5f, slot.CoreRadiusYalms))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>判断两位职能站位是否分属不同轻锐小队（LP1: MT/H1/D1/D3 vs LP2: ST/H2/D2/D4）。</summary>
+    internal static bool AreOppositeLightParties(PartyPosition a, PartyPosition b)
+    {
+        if (a == PartyPosition.None || b == PartyPosition.None)
+            return false;
+        var aGroup1 = a is PartyPosition.MT or PartyPosition.H1 or PartyPosition.D1 or PartyPosition.D3;
+        var aGroup2 = a is PartyPosition.ST or PartyPosition.H2 or PartyPosition.D2 or PartyPosition.D4;
+        var bGroup1 = b is PartyPosition.MT or PartyPosition.H1 or PartyPosition.D1 or PartyPosition.D3;
+        var bGroup2 = b is PartyPosition.ST or PartyPosition.H2 or PartyPosition.D2 or PartyPosition.D4;
+        return (aGroup1 && bGroup2) || (aGroup2 && bGroup1);
+    }
+
+    /// <summary>判断当前是否处于双奶/多组分组分摊机制窗内。</summary>
+    internal static bool IsGroupedStackMechanicActive(EncounterMechanicSink? sink, in GoalSpec effectiveGoal, float nowSec)
+    {
+        if (effectiveGoal.Kind is GoalKind.SoakDisk or GoalKind.SoakCorridor && effectiveGoal.TargetEntityId != 0UL)
+            return true;
+        if (sink is null)
+            return false;
+        if (sink.LastGoalHintKind is GoalHintKind.StackOnAlly or GoalHintKind.LineStack)
+            return true;
+        if (sink.IsExpectedSoakActive(nowSec))
+            return true;
+        var assignments = sink.SlotAssignments;
+        for (var i = 0; i < assignments.Length; i++)
+        {
+            if (assignments[i].Mode == SlotAssignmentMode.RoleBalancedPairStack || assignments[i].SlotCount == 2)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>判断当前活跃或近期前瞻威胁中是否存在追踪/移动/连爆波次（禁止魔纹步盲目回跳）。</summary>
+    internal static bool HasActiveChasingOrMovingHazard(
+        EncounterMechanicSink? sink,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        ReadOnlySpan<HazardPrimitive> futureHazards,
+        float nowSec)
+    {
+        if (sink is not null && sink.HasActiveTrailingOrChasingHazard(nowSec))
+            return true;
+
+        var horizonSec = nowSec + 4.0f;
+        for (var i = 0; i < activeHazards.Length; i++)
+        {
+            ref readonly var h = ref activeHazards[i];
+            if (h.Kind != HazardKind.KnockbackPreImage && h.DangerWeight > 0f && h.IsMovingOrRotating && h.EndSec > nowSec && h.StartSec <= horizonSec)
+                return true;
+        }
+        for (var i = 0; i < futureHazards.Length; i++)
+        {
+            ref readonly var h = ref futureHazards[i];
+            if (h.Kind != HazardKind.KnockbackPreImage && h.DangerWeight > 0f && h.IsMovingOrRotating && h.EndSec > nowSec && h.StartSec <= horizonSec)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool TryGetPrimaryConstraintAnchor(in GoalSpec effectiveGoal, in HardConstraintBuffer hardConstraints, out Vector2 anchorXZ)
+    {
+        if (effectiveGoal.Kind is GoalKind.PointAnchor or GoalKind.SoakDisk or GoalKind.SoakCorridor)
+        {
+            anchorXZ = effectiveGoal.TargetPosition;
+            return true;
+        }
+
+        for (var i = 0; i < hardConstraints.Count; i++)
+        {
+            var entry = hardConstraints[i];
+            if (entry.Priority >= HardConstraintPriority.Normal
+                && entry.Goal.Kind is GoalKind.PointAnchor or GoalKind.SoakDisk or GoalKind.SoakCorridor)
+            {
+                anchorXZ = entry.Goal.TargetPosition;
+                return true;
+            }
+        }
+
+        anchorXZ = Vector2.Zero;
+        return false;
+    }
+
+    private static float ComputeGoalDistance(in GoalSpec goal, Vector2 pos)
+    {
+        switch (goal.Kind)
+        {
+            case GoalKind.PointAnchor:
+            case GoalKind.SoakDisk:
+                return MathF.Max(0f, Vector2.Distance(pos, goal.TargetPosition) - MathF.Max(goal.DeadbandYalms, goal.MaxRangeYalms));
+            case GoalKind.SoakCorridor:
+            {
+                var fwd = MechanicsMath.DirectionFromFacing(goal.TargetFacingRadians);
+                var right = new Vector2(fwd.Y, -fwd.X);
+                var rel = pos - goal.TargetPosition;
+                var along = Vector2.Dot(rel, fwd);
+                var lateral = Vector2.Dot(rel, right);
+                var dAlong = along < goal.MinRangeYalms
+                    ? (goal.MinRangeYalms - along)
+                    : (along > goal.CorridorLengthYalms ? (along - goal.CorridorLengthYalms) : 0f);
+                var dLat = MathF.Max(0f, MathF.Abs(lateral) - goal.MaxRangeYalms);
+                return MathF.Sqrt((dAlong * dAlong) + (dLat * dLat));
+            }
+            case GoalKind.StayOutside:
+                return MathF.Max(0f, goal.MinRangeYalms - Vector2.Distance(pos, goal.TargetPosition));
+            case GoalKind.NpcOracleGoal:
+                return MathF.Max(0f, Vector2.Distance(pos, goal.TargetPosition) - goal.DeadbandYalms);
+            case GoalKind.MeleeTargetRing:
+            case GoalKind.RangedCircle:
+            case GoalKind.PositionalSector:
+            {
+                var d = Vector2.Distance(pos, goal.TargetPosition);
+                if (d > goal.MaxRangeYalms)
+                    return d - goal.MaxRangeYalms;
+                if (d < goal.MinRangeYalms)
+                    return goal.MinRangeYalms - d;
+                return 0f;
+            }
+            default:
+                return 0f;
+        }
+    }
+
+    /// <summary>校验指定位置是否满足当前所有活跃分支安全区。</summary>
+    internal static bool AreActiveBranchesSatisfied(
+        EncounterMechanicSink? sink,
         in CombatObjectiveFrameOutput objective,
         Vector2 pointXZ)
     {
-        var mask = sink.ActiveBranchMask != 0 ? sink.ActiveBranchMask : objective.ChoreographyBranchMask;
+        var choreoRegions = objective.ChoreographyBranchRegions;
+        return AreActiveBranchesSatisfiedCore(
+            sink,
+            objective.HasChoreographyBranchRegions,
+            in choreoRegions,
+            objective.ChoreographyBranchMask,
+            pointXZ);
+    }
+
+    private static bool AreActiveBranchesSatisfiedCore(
+        EncounterMechanicSink? sink,
+        bool hasChoreographyBranchRegions,
+        in BranchSafeRegionBuffer8 choreographyBranchRegions,
+        byte choreographyBranchMask,
+        Vector2 pointXZ)
+    {
+        var sinkMask = sink?.ActiveBranchMask ?? (byte)0;
+        var mask = sinkMask != 0 ? sinkMask : choreographyBranchMask;
         if (mask == 0)
             return true;
 
-        var useChoreo = sink.ActiveBranchMask == 0 && objective.HasChoreographyBranchRegions;
-        var regions = sink.BranchRegions;
+        var useChoreo = sinkMask == 0 && hasChoreographyBranchRegions;
+        var regions = sink is not null ? sink.BranchRegions : ReadOnlySpan<BranchSafeRegion>.Empty;
         for (var b = 0; b < 8; b++)
         {
             if ((mask & (1 << b)) == 0)
                 continue;
             if (useChoreo)
             {
-                if (objective.ChoreographyBranchRegions[b].DistanceToSafeRegion(pointXZ) > 0.05f)
+                if (choreographyBranchRegions[b].DistanceToSafeRegion(pointXZ) > 0.05f)
                     return false;
             }
             else if (b < regions.Length && regions[b].DistanceToSafeRegion(pointXZ) > 0.05f)
@@ -602,6 +895,34 @@ internal static partial class WorldHintsAndEdgeLogSystem
         }
 
         return true;
+    }
+
+    private static float ComputeMaxActiveBranchDistance(
+        EncounterMechanicSink? sink,
+        bool hasChoreographyBranchRegions,
+        in BranchSafeRegionBuffer8 choreographyBranchRegions,
+        byte choreographyBranchMask,
+        Vector2 pointXZ)
+    {
+        var sinkMask = sink?.ActiveBranchMask ?? (byte)0;
+        var mask = sinkMask != 0 ? sinkMask : choreographyBranchMask;
+        if (mask == 0)
+            return 0f;
+
+        var useChoreo = sinkMask == 0 && hasChoreographyBranchRegions;
+        var regions = sink is not null ? sink.BranchRegions : ReadOnlySpan<BranchSafeRegion>.Empty;
+        var maxDist = 0f;
+        for (var b = 0; b < 8; b++)
+        {
+            if ((mask & (1 << b)) == 0)
+                continue;
+            var d = useChoreo
+                ? choreographyBranchRegions[b].DistanceToSafeRegion(pointXZ)
+                : (b < regions.Length ? regions[b].DistanceToSafeRegion(pointXZ) : 0f);
+            if (d > maxDist)
+                maxDist = d;
+        }
+        return maxDist;
     }
 
     private static float EvaluateDynamicHazardMinSdf(

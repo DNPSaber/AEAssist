@@ -85,7 +85,7 @@ public sealed class EncounterScriptCompiler
         if (string.IsNullOrWhiteSpace(scriptPath))
             return EncounterScriptLoadResult.Failure($"Script file not found: {scriptPath}");
 
-        return CompileFromFiles([scriptPath], cacheDirectory);
+        return CompileFromFilesCancellable([scriptPath], cacheDirectory, CancellationToken.None);
     }
 
     /// <summary>
@@ -93,14 +93,28 @@ public sealed class EncounterScriptCompiler
     /// Files are ordered deterministically by filename (Ordinal), and negative cache hits return
     /// immediately in O(1) without touching Roslyn.
     /// </summary>
-    public EncounterScriptLoadResult CompileFromFiles(IReadOnlyList<string> scriptPaths, string? cacheDirectory = null)
+    public EncounterScriptLoadResult CompileFromFiles(
+        IReadOnlyList<string> scriptPaths,
+        string? cacheDirectory = null)
+        => CompileFromFilesCancellable(scriptPaths, cacheDirectory, CancellationToken.None);
+
+    /// <summary>
+    /// Compiles and instantiates an <see cref="IEncounterScript"/> from one or more source files with cooperative cancellation.
+    /// </summary>
+    internal EncounterScriptLoadResult CompileFromFilesCancellable(
+        IReadOnlyList<string> scriptPaths,
+        string? cacheDirectory,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         if (scriptPaths is null || scriptPaths.Count == 0)
             return EncounterScriptLoadResult.Failure("No script files provided.");
 
         var orderedPaths = new string[scriptPaths.Count];
         for (var i = 0; i < scriptPaths.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var path = scriptPaths[i];
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
                 return EncounterScriptLoadResult.Failure($"Script file not found: {path}");
@@ -120,6 +134,7 @@ public sealed class EncounterScriptCompiler
         var sources = new ScriptSource[orderedPaths.Length];
         for (var i = 0; i < orderedPaths.Length; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var scriptPath = orderedPaths[i];
             string sourceText;
             try
@@ -136,6 +151,8 @@ public sealed class EncounterScriptCompiler
 
             sources[i] = new ScriptSource(Path.GetFileName(scriptPath), scriptPath, sourceText);
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         var options = new RoslynScriptCompileOptions
         {
@@ -157,11 +174,17 @@ public sealed class EncounterScriptCompiler
         var resolvedCacheDir = !string.IsNullOrWhiteSpace(cacheDirectory)
             ? cacheDirectory
             : Path.Combine(Path.GetDirectoryName(orderedPaths[0]) ?? ".", ".cache");
-        var compileResult = _compiler.CompileOrLoadFromCache(sources, resolvedCacheDir, options);
+        var compileResult = _compiler.CompileOrLoadFromCache(sources, resolvedCacheDir, options, precomputedHash: hash, cancellationToken);
         if (!compileResult.Success || compileResult.Assembly is null)
         {
             compileResult.LoadContext?.Unload();
             return EncounterScriptLoadResult.Failure(compileResult.ErrorSummary ?? "Script compilation failed", compileResult.FromNegativeCache);
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            compileResult.LoadContext?.Unload();
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         try
@@ -183,7 +206,18 @@ public sealed class EncounterScriptCompiler
                 return EncounterScriptLoadResult.Failure(err);
             }
 
+            if (cancellationToken.IsCancellationRequested)
+            {
+                compileResult.LoadContext?.Unload();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
             return EncounterScriptLoadResult.Success(instance, compileResult.LoadContext);
+        }
+        catch (OperationCanceledException)
+        {
+            compileResult.LoadContext?.Unload();
+            throw;
         }
         catch (Exception ex)
         {

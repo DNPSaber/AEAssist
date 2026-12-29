@@ -555,6 +555,89 @@ public sealed class MechanicsCombatLogForensicsTests : IDisposable
         Assert.Equal(5_000_000L, targetSeen.GetProperty("maxHp").GetInt64());
     }
 
+    [Fact]
+    public void ZeroDamageFullShieldHitWithoutNegativeStatusIsNotFlaggedAsStatusOnly()
+    {
+        var clock = new ForensicsClock();
+        var data = new StubForensicsData();
+        data.AddAction(15785u, "ParadiseDive", new ActionGeometryInfo(CastType: 2, EffectRange: 60, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 27));
+        data.AddStatus(1789u, "VulnerabilityUp");
+
+        var tracker = new MechanicsUnplannedHitTracker(data);
+        var path = BeginTestFight(clock, territoryId: 849u);
+        var session = CombatLog.Current!;
+
+        var player = new PlayerSnapshot(
+            LocalPlayerId, JobId.Gunbreaker, 100, new Vector3(100f, 0f, 100f), 0f,
+            100_000u, 100_000u, 10_000u, 10_000u, InCombat: true);
+        var ctx = new UnplannedHitContext
+        {
+            NowSec = 10.0f,
+            PlayerThoughtSafe = true,
+            ControlMovement = true,
+            SolverTier = SolveTier.L0Stay,
+            TargetPointXZ = new Vector2(100f, 100f),
+            Arena = ArenaBounds.CreateRect(new Vector2(100f, 100f), 19.5f, 19.5f)
+        };
+
+        // 1. 读条后盾全吸收（damage == 0）且无任何敌方负面 StatusApplied：复盘与旧版重载均不得误报 status_only。
+        var fCast = new CombatFrame
+        {
+            Header = new CombatFrameHeader(10_000L, 849u, 1UL),
+            Player = player,
+            Events = new CombatEventBatch(9_980L, 10_000L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[]
+            {
+                new(CombatEventKind.CastStarted, HelperId, 15785u, 6_000L, 1, 1),
+                new(CombatEventKind.ActionEffect, HelperId, 15785u, 10_000L, 1, 2, TargetObjectId: LocalPlayerId, AuxiliaryValue: 0u)
+            })
+        };
+        tracker.ObserveFrame(in fCast, in ctx);
+        Assert.Equal(0, tracker.TotalHitCount);
+
+        tracker.ObserveFrame(in fCast, playerThoughtSafe: true, mechanicHint: "tier=L0Stay");
+        Assert.Equal(0, tracker.TotalHitCount);
+
+        // 2. 延迟一帧到达的敌方负面 StatusApplied 仍须准确记录为 status_applied。
+        var fDelayedDebuff = new CombatFrame
+        {
+            Header = new CombatFrameHeader(10_200L, 849u, 1UL),
+            Player = player,
+            Events = new CombatEventBatch(10_180L, 10_200L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[]
+            {
+                new(CombatEventKind.StatusApplied, HelperId, 1789u, 10_200L, 1, 3, TargetObjectId: LocalPlayerId, AuxiliaryValue: 1u)
+            })
+        };
+        var ctxDelayed = ctx with { NowSec = 10.2f };
+        tracker.ObserveFrame(in fDelayedDebuff, in ctxDelayed);
+        Assert.Equal(1, tracker.TotalHitCount);
+
+        session.EndFight(CombatEndReason.CombatEnded);
+        session.Dispose();
+
+        var hits = ReadRecords(path).Where(r => r.GetProperty("ev").GetString() == "trust.hit.unplanned").ToArray();
+        var hit = Assert.Single(hits);
+        Assert.Equal("status_applied", hit.GetProperty("d").GetProperty("hitKind").GetString());
+        Assert.Equal(1789u, hit.GetProperty("d").GetProperty("actionId").GetUInt32());
+    }
+
+    [Fact]
+    public void ActionEffectPositionFilterDropsNonGroundZeroButPreservesGroundTargetedZero()
+    {
+        // 非地面技能（TargetArea == false）：即便底层包给出 (0,0,0) 或任意值也不得作为地面落点写入 EffectPositionYalms。
+        Assert.False(MemApiCombatEventCapture.ShouldKeepActionEffectPosition(Vector3.Zero, isTargetArea: false, hasResolvedTarget: true));
+        Assert.False(MemApiCombatEventCapture.ShouldKeepActionEffectPosition(Vector3.Zero, isTargetArea: false, hasResolvedTarget: false));
+
+        // 真实地面技能（TargetArea == true）：即使场地中心在原点 (0,0,0) 也必须完整保留。
+        Assert.True(MemApiCombatEventCapture.ShouldKeepActionEffectPosition(Vector3.Zero, isTargetArea: true, hasResolvedTarget: true));
+        Assert.True(MemApiCombatEventCapture.ShouldKeepActionEffectPosition(new Vector3(105f, 0f, 92f), isTargetArea: true, hasResolvedTarget: true));
+
+        // 离线缺表回退（isTargetArea == null）：带目标的全零 (0,0,0) 丢弃，非零坐标与无目标零坐标保留，NaN 丢弃。
+        Assert.False(MemApiCombatEventCapture.ShouldKeepActionEffectPosition(Vector3.Zero, isTargetArea: null, hasResolvedTarget: true));
+        Assert.True(MemApiCombatEventCapture.ShouldKeepActionEffectPosition(new Vector3(105f, 0f, 92f), isTargetArea: null, hasResolvedTarget: true));
+        Assert.True(MemApiCombatEventCapture.ShouldKeepActionEffectPosition(Vector3.Zero, isTargetArea: null, hasResolvedTarget: false));
+        Assert.False(MemApiCombatEventCapture.ShouldKeepActionEffectPosition(new Vector3(float.NaN, 0f, 0f), isTargetArea: true, hasResolvedTarget: false));
+    }
+
     private sealed class EventOverrideSource(SimulatedCombatWorld inner) : ICombatFrameSnapshotSource
     {
         public List<CombatEvent> PendingEvents { get; } = [];

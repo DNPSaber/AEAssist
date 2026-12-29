@@ -32,12 +32,15 @@ public sealed class E01edenprimeEncounterScript : EcsEncounterModule
         b.SimpleAoe(17644u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(15767u, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(15785u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(15779u, HazardShape.Rect, 60f, 60f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(15779u, HazardShape.Rect, 60f, 30f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.TankBuster, actionId: 15777u, statusId: 0u, severity: 4, hintCode: "tankbuster");
+        b.CombatHint(CombatHintKind.TankBuster, actionId: 15778u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 15772u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 15783u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Interrupt, actionId: 15783u, statusId: 0u, severity: 4, hintCode: "interrupt");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 15764u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 15780u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: 15785u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
     protected override void OnInitializeComponents()
@@ -49,10 +52,10 @@ public sealed class E01edenprimeEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 96u, 5f, durationSec: 5f, clearActionId: 17643u));
-        ActivatePersistentComponent(new CleaveComponent(this, 15782u, HazardShape.Cone, 15f, 0.785f, enemyOids: [0x249Au], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 15782u, HazardShape.Cone, 15f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x249Au], originAtTarget: false));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x249Au], priority: 10));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 100f, 3f, actionId: 17636u, iconId: 0u, tetherId: 17u, isTankBuster: false));
-        ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2010656u, dropActionId: 17640u));
-        ActivatePersistentComponent(new SpreadFromIconComponent(this, 28u, 5f, durationSec: 3.2f, clearActionId: 17640u));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 100f, 3f, actionId: 17639u, iconId: 172u, tetherId: 17u, isTankBuster: true, defaultDurationSec: 8.5f));
+        ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2010656u));
+        ActivatePersistentComponent(new SpreadFromIconComponent(this, 28u, 5f, durationSec: 6.5f, clearActionId: 17640u));
     }
 }

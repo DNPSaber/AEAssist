@@ -129,7 +129,8 @@ public readonly struct SlotAssignmentSpec
     /// <summary>允许参与本次分配的小队成员位掩码（不再丢弃为 0UL）。</summary>
     public PartyBitMask AllowedPartyMask { get; init; }
 
-    internal bool IsSingleSoakerTowerSet { get; init; }
+    /// <summary>是否为单人踩塔集合（允许按全队实时占位动态补位）。</summary>
+    public bool IsSingleSoakerTowerSet { get; init; }
 }
 
 /// <summary>耦合距离带原语类型。</summary>

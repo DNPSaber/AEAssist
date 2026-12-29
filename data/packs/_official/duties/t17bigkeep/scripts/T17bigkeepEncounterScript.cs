@@ -53,7 +53,7 @@ public sealed class T17bigkeepEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 3320u, 6f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 3316u, 4f));
-            ActivatePersistentComponent(new CleaveComponent(this, 3382u, HazardShape.Cone, 10f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3382u, HazardShape.Cone, 10f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -92,7 +92,7 @@ public sealed class T17bigkeepEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 3350u, HazardShape.Cone, 10f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3350u, HazardShape.Cone, 10f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

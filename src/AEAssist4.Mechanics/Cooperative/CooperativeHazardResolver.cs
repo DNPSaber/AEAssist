@@ -17,6 +17,9 @@ public enum CooperativeHazardState : byte
 /// <summary>SRD 协同评估参数（精简替代废弃的 PartyModeProfile）。</summary>
 public readonly struct SrdResolverOptions
 {
+    /// <summary>多队友并发动态危险立即升格的默认前置窗（秒）。</summary>
+    public const float DefaultMultiAllyImmediateLeadSec = 5.0f;
+
     /// <summary>默认高难/标准 SRD 参数。</summary>
     public static SrdResolverOptions Default => new()
     {
@@ -25,7 +28,8 @@ public readonly struct SrdResolverOptions
         SnapshotCushionSec = 0.45f,
         HysteresisSec = 0.4f,
         ReverseApproachExtraMarginSec = 0.3f,
-        MinEffectiveEscapeSpeedYalmsPerSec = 1.5f
+        MinEffectiveEscapeSpeedYalmsPerSec = 1.5f,
+        MultiAllyImmediateLeadSec = DefaultMultiAllyImmediateLeadSec
     };
 
     /// <summary>是否启用队友引导动态危险 SRD 评估。</summary>
@@ -40,6 +44,8 @@ public readonly struct SrdResolverOptions
     public float ReverseApproachExtraMarginSec { get; init; }
     /// <summary>最小有效逃生速率下限（yalms/s）。</summary>
     public float MinEffectiveEscapeSpeedYalmsPerSec { get; init; }
+    /// <summary>多队友并发动态危险立即升格前置窗（秒）；为 0 时回落至 <see cref="DefaultMultiAllyImmediateLeadSec"/>，负数表示禁用多队友提前升格。</summary>
+    public float MultiAllyImmediateLeadSec { get; init; }
 }
 
 /// <summary>单条队友引导危险的协同状态元信息。</summary>
@@ -114,15 +120,24 @@ public sealed class CooperativeHazardResolver
         Span<int> deferredDynamicIndices = stackalloc int[64];
         var deferredDynamicCount = 0;
 
-        // 统计本帧并发持有动态危险的不同非零归属实体数：多队友并发点名（分散/八方等）需立即暴露给求解器协同避让。
+        // 统计本帧已进入多队友前置窗且并发持有动态危险的不同非零归属实体数：
+        // 仅距激活/快照 <= multiAllyLeadSec 的多队友并发点名（分散/八方等）立即暴露给求解器协同避让，
+        // 避免提前 8~12s 发射的远期预机制诱饵过早铺满场地并触发 ImminentHazardReflexFallback 抖动。
+        var multiAllyLeadSec = ResolveEffectiveMultiAllyLeadSec(options.MultiAllyImmediateLeadSec);
+        var siblingExposeLeadSec = MathF.Max(
+            multiAllyLeadSec,
+            MathF.Max(0f, options.AlertLeadSec) + MathF.Max(0f, options.SnapshotCushionSec) + 1.0f);
         Span<ulong> distinctOwners = stackalloc ulong[16];
         var distinctOwnerCount = 0;
-        if (options.Enabled)
+        if (options.Enabled && multiAllyLeadSec > 0f)
         {
             for (var i = 0; i < rawHazards.Length; i++)
             {
                 ref readonly var h = ref rawHazards[i];
                 if (h.EndSec <= nowSec || h.DangerWeight <= 0f || h.Certainty != HazardCertainty.AllyOwnedDynamic || h.OwnerEntityId == 0UL)
+                    continue;
+                var activationSec = ComputeActivationSec(in h, nowSec);
+                if ((activationSec - nowSec) > multiAllyLeadSec)
                     continue;
                 var seen = false;
                 for (var k = 0; k < distinctOwnerCount; k++)
@@ -160,7 +175,7 @@ public sealed class CooperativeHazardResolver
             ref var slot = ref _trackSlots[FindOrCreateTrackSlot(h.OwnerEntityId, h.Id, h.Kind, nowSec)];
             slot.LastSeenSec = nowSec;
 
-            var activationSec = h.StartSec > nowSec ? h.StartSec : h.EndSec;
+            var activationSec = ComputeActivationSec(in h, nowSec);
             var remainingSec = activationSec - nowSec;
             var isCovered = h.SignedDistance(selfPos) < safetyMarginYalms;
             var exitDelta = isCovered ? h.ProjectOutside(selfPos, safetyMarginYalms) - selfPos : Vector2.Zero;
@@ -174,7 +189,8 @@ public sealed class CooperativeHazardResolver
             // 坦克引导的大范围定向扇形/矩形/扇环（如青之冲击 100° 大三角）交由 SRD 与队友运动学解析，避免开局误判方向折返。
             var ownerIsTankCircle = ownerIsTank && h.Kind == HazardKind.Circle;
             var ownerMissingOrNonAlly = h.OwnerEntityId == 0UL || (hasTrackedAllies && !hasKin);
-            var immediateDeterministic = ownerIsTankCircle || multiAllySimultaneous || ownerMissingOrNonAlly;
+            var multiAllyImmediate = multiAllySimultaneous && remainingSec <= multiAllyLeadSec;
+            var immediateDeterministic = ownerIsTankCircle || multiAllyImmediate || ownerMissingOrNonAlly;
             var clearingRate = hasKin ? kinematicsTracker.ComputeClearingRate(in h, h.OwnerEntityId, selfPos) : 0f;
             var predictedClear = hasKin && kinematicsTracker.PredictWillClear(in h, h.OwnerEntityId, selfPos, MathF.Max(0f, remainingSec), safetyMarginYalms);
 
@@ -250,7 +266,7 @@ public sealed class CooperativeHazardResolver
             slot.LastState = nextState;
             if (emitHard && resolvedCount < outResolvedHazards.Length)
                 outResolvedHazards[resolvedCount++] = h.WithCertainty(HazardCertainty.DeterministicStatic) with { SuppressSpatialPreemptionJitter = true };
-            else if (!emitHard && !unavoidable && deferredDynamicCount < deferredDynamicIndices.Length)
+            else if (!emitHard && !unavoidable && remainingSec <= siblingExposeLeadSec && deferredDynamicCount < deferredDynamicIndices.Length)
                 deferredDynamicIndices[deferredDynamicCount++] = i;
 
             if (nextState == CooperativeHazardState.FallbackEvade) anyFallback = true;
@@ -294,6 +310,14 @@ public sealed class CooperativeHazardResolver
             EarliestSrdRemainingSec = earliestSrd
         };
     }
+
+    private static float ComputeActivationSec(in HazardPrimitive hazard, float nowSec) =>
+        hazard.StartSec > nowSec ? hazard.StartSec : hazard.EndSec;
+
+    private static float ResolveEffectiveMultiAllyLeadSec(float configuredLeadSec) =>
+        float.IsNaN(configuredLeadSec) || configuredLeadSec == 0f
+            ? SrdResolverOptions.DefaultMultiAllyImmediateLeadSec
+            : configuredLeadSec;
 
     private int FindOrCreateTrackSlot(ulong ownerEntityId, uint hazardId, HazardKind kind, float nowSec)
     {

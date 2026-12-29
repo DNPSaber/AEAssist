@@ -46,7 +46,7 @@ public sealed class Ex6byakkoEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 3f, 0f, actionId: 10202u, iconId: 0u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 4u, 4f, durationSec: 5.1f, clearActionId: 9821u));
         ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 2002601u, dropActionId: 0u));
-        ActivatePersistentComponent(new CleaveComponent(this, 10207u, HazardShape.Cone, 17.75f, 1.047f, enemyOids: [0x20F4u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 10207u, HazardShape.Cone, 17.75f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x20F4u], originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 87u, 15f, durationSec: 5.1f, clearActionId: 10234u));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 10216u, iconId: 101u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new VoidzoneComponent(this, 12f, entityDataId: 2009431u, dropActionId: 0u));

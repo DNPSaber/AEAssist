@@ -861,7 +861,7 @@ public sealed class RedMageCombatRunTests
             return gcd(frame, holdCtx);
         }
 
-        // 1. 连击过期、魔元不足（双侧或单侧）、普通非附魔连击、未在连击时都不拦截，照常兜底。
+        // 1. 连击过期、魔元不足（双侧或单侧）、普通未附魔连击（Lv>=68 时 ManaStacks=0）、未在连击时都不拦截，照常兜底。
         var expired = Decide(new RedMageGauge(40, 40, 1), 12f, new ComboSnapshot(EnchantedRiposteId, 0));
         Assert.Equal(ResolverOutcome.Execute, expired.Outcome);
         Assert.Equal("jolt-iii", expired.Intent.ActionKey.Value);
@@ -869,9 +869,12 @@ public sealed class RedMageCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, poorMana.Outcome);
         var oneSideMana = Decide(new RedMageGauge(25, 10, 2), 12f, new ComboSnapshot(EnchantedZwerchhauId, 20_000));
         Assert.Equal(ResolverOutcome.Execute, oneSideMana.Outcome);
-        var plainRiposte = Decide(new RedMageGauge(40, 40, 1), 12f, new ComboSnapshot(7504, 20_000));
+        var plainRiposte = Decide(new RedMageGauge(40, 40, 0), 12f, new ComboSnapshot(7504, 20_000));
         Assert.Equal(ResolverOutcome.Execute, plainRiposte.Outcome);
         Assert.Equal("jolt-iii", plainRiposte.Intent.ActionKey.Value);
+        var plainZwerchhau = Decide(new RedMageGauge(40, 40, 0), 12f, new ComboSnapshot(7512, 20_000));
+        Assert.Equal(ResolverOutcome.Execute, plainZwerchhau.Outcome);
+        Assert.Equal("jolt-iii", plainZwerchhau.Intent.ActionKey.Value);
         var noCombo = Decide(new RedMageGauge(40, 40, 0), 12f);
         Assert.Equal(ResolverOutcome.Execute, noCombo.Outcome);
 
@@ -1022,6 +1025,215 @@ public sealed class RedMageCombatRunTests
         var defaultDecision = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](ogcdFrame, new ResolverContext(1, default));
         Assert.Equal(ResolverOutcome.Execute, defaultDecision.Outcome);
         Assert.Equal("acceleration", defaultDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void HoldComboOutOfRangeRecognizesLiveNativeBaseComboIds()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var holdCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["hold-combo-out-of-range"] = SettingValue.FromBool(true)
+        });
+        var gcd = frozen.ResolverHandlers["Gcd:redmage-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:redmage-ogcd"];
+
+        static ActionStateSnapshot OnlyAccelReady(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "fleche" or "contre-sixte" or "embolden" or "manafication" or "engagement" or "displacement" or "corps-a-corps"
+                => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 },
+            "acceleration" => s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 30_000 },
+            _ => s
+        };
+
+        // 1. 真机打完魔回刺/远程魔回刺后 Combo.Action=7504 且 ManaStacks=1：超距静止/移动均空转等待，不打魔续斩也不烧促进。
+        var riposteFarStatic = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(7504, 20_000));
+        frozen.Update?.Invoke(riposteFarStatic, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(riposteFarStatic, holdCtx).Outcome);
+
+        var riposteFarMoving = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, moving: true, combo: new ComboSnapshot(7504, 20_000),
+            actionOverride: OnlyAccelReady);
+        frozen.Update?.Invoke(riposteFarMoving, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(riposteFarMoving, holdCtx).Outcome);
+
+        var riposteFarMovingOgcd = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 12f, moving: true, combo: new ComboSnapshot(7504, 20_000),
+            canSubmitGcd: false, canSubmitOgcd: true, actionOverride: OnlyAccelReady);
+        frozen.Update?.Invoke(riposteFarMovingOgcd, lifecycleCtx);
+        AssertNotAction(ogcd(riposteFarMovingOgcd, holdCtx), "acceleration");
+
+        var riposteNear = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, targetDistance: 2f, combo: new ComboSnapshot(7504, 20_000));
+        frozen.Update?.Invoke(riposteNear, lifecycleCtx);
+        var zwerchhauDecision = gcd(riposteNear, holdCtx);
+        Assert.Equal(ResolverOutcome.Execute, zwerchhauDecision.Outcome);
+        Assert.Equal("enchanted-zwerchhau", zwerchhauDecision.Intent.ActionKey.Value);
+
+        // 2. 真机打完魔交击斩/远程魔交击斩后 Combo.Action=7512 且 ManaStacks=2：超距静止/移动均等待，进近战即打魔连攻。
+        var zwerchhauFarMoving = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(25, 25, 2),
+            inCombat: true, targetDistance: 12f, moving: true, combo: new ComboSnapshot(7512, 20_000));
+        frozen.Update?.Invoke(zwerchhauFarMoving, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(zwerchhauFarMoving, holdCtx).Outcome);
+
+        var zwerchhauNear = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(25, 25, 2),
+            inCombat: true, targetDistance: 2f, combo: new ComboSnapshot(7512, 20_000));
+        frozen.Update?.Invoke(zwerchhauNear, lifecycleCtx);
+        var redoublementDecision = gcd(zwerchhauNear, holdCtx);
+        Assert.Equal(ResolverOutcome.Execute, redoublementDecision.Outcome);
+        Assert.Equal("enchanted-redoublement", redoublementDecision.Intent.ActionKey.Value);
+
+        // 3. 魔元化 0/0 蓝 + 魔法剑术充能下原生 Combo.Action=7504 且 ManaStacks=1，同样超距等待。
+        var swordplayFar = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 1),
+            inCombat: true, targetDistance: 12f, moving: true, combo: new ComboSnapshot(7504, 20_000),
+            statuses: [new(1, MagickedSwordplayStatus, 1, 20_000, 2)]);
+        frozen.Update?.Invoke(swordplayFar, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(swordplayFar, holdCtx).Outcome);
+
+        // 4. 68 级以下无 ManaStacks 特性（Lv50），魔元充足时原生 Combo.Action=7504 同样等待。
+        var lv50Far = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(30, 30, 0),
+            inCombat: true, targetDistance: 12f, combo: new ComboSnapshot(7504, 20_000), level: 50);
+        frozen.Update?.Invoke(lv50Far, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(lv50Far, holdCtx).Outcome);
+    }
+
+    [Fact]
+    public void RepeatBurstEmboldenFiresWithoutDeadlockAtLowManaOrFinisherAndDoubleWeavesManafication()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:redmage-ogcd"];
+
+        // 先在 5s 记录首轮自身鼓励，随后推进至 125s 进入 IsRepeatBurstWindow（Lv100 且距首轮爆发 >= 55s）。
+        var openerBurstFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
+            inCombat: true, nowMs: 5_000, targetDistance: 2f,
+            statuses: [new(1, EmboldenSelfStatus, 1, 20_000, 1)]);
+        frozen.Update?.Invoke(openerBurstFrame, lifecycleCtx);
+
+        // 1. 复数爆发窗内近战范围且魔元不足 50/50：120s 鼓励转好即开，不死等魔元与第三剑。
+        var lowManaMelee = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(30, 30, 0),
+            inCombat: true, nowMs: 125_000, targetDistance: 2f, canSubmitGcd: false, canSubmitOgcd: true);
+        frozen.Update?.Invoke(lowManaMelee, lifecycleCtx);
+        var emboldenLowMana = ogcd(lowManaMelee, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, emboldenLowMana.Outcome);
+        Assert.Equal("embolden", emboldenLowMana.Intent.ActionKey.Value);
+
+        // 2. 鼓励刚交出、状态尚未回包（JustEmboldened）且非连击：同 GCD 立刻双插魔元化，不拖到下个 GCD。
+        var justEmboldenedFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(30, 30, 0),
+            inCombat: true, nowMs: 125_600, targetDistance: 2f, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value == "embolden"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 119_500 }
+                : s);
+        frozen.Update?.Invoke(justEmboldenedFrame, lifecycleCtx);
+        var manaficationDoubleWeave = ogcd(justEmboldenedFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, manaficationDoubleWeave.Outcome);
+        Assert.Equal("manafication", manaficationDoubleWeave.Intent.ActionKey.Value);
+
+        // 3. 已进入收尾段（赤神圣/焦热，ManaStacks=0）：鼓励立刻释放，且魔元化须等收尾连击结束避免断连击。
+        var finisherEmboldenFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
+            inCombat: true, nowMs: 245_000, targetDistance: 2f, canSubmitGcd: false, canSubmitOgcd: true,
+            combo: new ComboSnapshot(VerholyId, 25_000));
+        frozen.Update?.Invoke(finisherEmboldenFrame, lifecycleCtx);
+        var emboldenInFinisher = ogcd(finisherEmboldenFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, emboldenInFinisher.Outcome);
+        Assert.Equal("embolden", emboldenInFinisher.Intent.ActionKey.Value);
+
+        var finisherManaficationHold = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
+            inCombat: true, nowMs: 245_600, targetDistance: 2f, canSubmitGcd: false, canSubmitOgcd: true,
+            combo: new ComboSnapshot(VerholyId, 24_000),
+            statuses: [new(1, EmboldenSelfStatus, 1, 19_400, 1)],
+            actionOverride: s => s.ActionKey.Value == "embolden"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 119_400 }
+                : s);
+        frozen.Update?.Invoke(finisherManaficationHold, lifecycleCtx);
+        AssertNotAction(ogcd(finisherManaficationHold, resolverCtx), "manafication");
+
+        // 3b. 收尾完成或无未完连击（即使残余 ManaStacks < 3 且 Combo=0）且鼓励已开：立刻允许魔元化，不空等整个爆发窗。
+        var noActiveComboManafication = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 1),
+            inCombat: true, nowMs: 251_000, targetDistance: 12f, canSubmitGcd: false, canSubmitOgcd: true,
+            combo: null,
+            statuses: [new(1, EmboldenSelfStatus, 1, 14_000, 1)],
+            actionOverride: s => s.ActionKey.Value == "embolden"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 114_000 }
+                : s);
+        frozen.Update?.Invoke(noActiveComboManafication, lifecycleCtx);
+        var manaficationAfterCombo = ogcd(noActiveComboManafication, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, manaficationAfterCombo.Outcome);
+        Assert.Equal("manafication", manaficationAfterCombo.Intent.ActionKey.Value);
+
+        // 4. 在近战 1 段且可达有蓝、魔元化就绪时，仍短暂留到第三剑覆盖双决断；但目标超距够不到时立即释放鼓励。
+        var midBladeNear = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, nowMs: 365_000, targetDistance: 2f, canSubmitGcd: false, canSubmitOgcd: true,
+            combo: new ComboSnapshot(7504, 25_000),
+            actionOverride: s => s.ActionKey.Value is "fleche" or "contre-sixte" or "engagement" or "corps-a-corps" or "acceleration"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+                : s);
+        frozen.Update?.Invoke(midBladeNear, lifecycleCtx);
+        AssertNotAction(ogcd(midBladeNear, resolverCtx), "embolden");
+
+        var midBladeFar = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(40, 40, 1),
+            inCombat: true, nowMs: 365_000, targetDistance: 12f, canSubmitGcd: false, canSubmitOgcd: true,
+            combo: new ComboSnapshot(7504, 25_000),
+            actionOverride: s => s.ActionKey.Value is "fleche" or "contre-sixte" or "engagement" or "corps-a-corps" or "acceleration"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 }
+                : s);
+        frozen.Update?.Invoke(midBladeFar, lifecycleCtx);
+        var emboldenMidBladeFar = ogcd(midBladeFar, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, emboldenMidBladeFar.Outcome);
+        Assert.Equal("embolden", emboldenMidBladeFar.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void AutoRepriseToggleSuppressesMovingAndFightEndRepriseWithoutBlockingHardcastsOrIdleAccel()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var defaultCtx = new ResolverContext(1, default);
+        var noRepriseCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-reprise"] = SettingValue.FromBool(false)
+        });
+        var gcd = frozen.ResolverHandlers["Gcd:redmage-gcd"];
+
+        static ActionStateSnapshot DisableOgcds(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "fleche" or "contre-sixte" or "embolden" or "manafication" or "engagement" or "displacement"
+                or "corps-a-corps" or "acceleration" or "swiftcast"
+                => s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 30_000 },
+            _ => s
+        };
+
+        // 1. 移动且无瞬发兜底时：默认开启打魔续斩，关闭开关后空转不烧魔元。
+        var movingFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(30, 30, 0),
+            inCombat: true, targetDistance: 12f, moving: true, actionOverride: DisableOgcds);
+        frozen.Update?.Invoke(movingFrame, lifecycleCtx);
+        var defaultMoving = gcd(movingFrame, defaultCtx);
+        Assert.Equal(ResolverOutcome.Execute, defaultMoving.Outcome);
+        Assert.Equal("enchanted-reprise", defaultMoving.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(movingFrame, noRepriseCtx).Outcome);
+
+        // 2. 关闭魔续斩时，移动空闲窗口仍可交出促进换取瞬发魔法。
+        var movingWithAccel = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(30, 30, 0),
+            inCombat: true, targetDistance: 12f, moving: true,
+            canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true,
+            actionOverride: s => s.ActionKey.Value == "acceleration"
+                ? s with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 30_000 }
+                : DisableOgcds(s));
+        frozen.Update?.Invoke(movingWithAccel, lifecycleCtx);
+        var accelFallback = gcd(movingWithAccel, noRepriseCtx);
+        Assert.Equal(ResolverOutcome.Execute, accelFallback.Outcome);
+        Assert.Equal("acceleration", accelFallback.Intent.ActionKey.Value);
+
+        // 3. 终战关闭魔续斩：不打魔续斩，且不得压制站定读条（仍正常打出激荡等常规 GCD）。
+        var timeline = new TimelineSchedule(7_000, [], [], [], []);
+        var fightEndAttempts = Run(100, enemyCount: 1, duration: 7_000, timeline: timeline,
+            prepare: world => world.SetGauge(new(JobGaugeKind.RedMage, 1, null) { RedMage = new(30, 30, 0) }),
+            configure: ui => ui.SetSetting("auto-reprise", SettingValue.FromBool(false)));
+        Assert.DoesNotContain(fightEndAttempts, a => a.ActualId == RedMageActions.EnchantedReprise.CanonicalId);
+        Assert.Contains(fightEndAttempts, a => a.ActionKind == ActionKind.Gcd && a.ActualId == JoltIIIId);
     }
 
     [Fact]
@@ -1398,6 +1610,8 @@ public sealed class RedMageCombatRunTests
         Assert.DoesNotContain(ui.Controls, c => c.Key == "hold-displacement-moving");
         var comboRangeSetting = Assert.Single(ui.Settings, s => s.Key == "hold-combo-out-of-range");
         Assert.False(comboRangeSetting.DefaultValue.Bool);
+        var autoRepriseSetting = Assert.Single(ui.Settings, s => s.Key == "auto-reprise");
+        Assert.True(autoRepriseSetting.DefaultValue.Bool);
 
         var mutations = ui.Mutations.ToDictionary(m => m.Key, StringComparer.Ordinal);
         var highEnd = Assert.Single(ui.Presets, p => p.Key == "preset.high_end");
@@ -1554,7 +1768,8 @@ public sealed class RedMageCombatRunTests
         Func<ActionStateSnapshot, ActionStateSnapshot>? actionOverride = null,
         bool isDungeon = false,
         bool inBossBattle = false,
-        EntitySnapshot[]? entities = null)
+        EntitySnapshot[]? entities = null,
+        byte level = 100)
     {
         var harness = new HeadlessCombatHarness { NowMs = nowMs };
         var resolvedEntities = entities ??
@@ -1566,7 +1781,7 @@ public sealed class RedMageCombatRunTests
         var targetId = resolvedEntities.Length > 0 ? resolvedEntities[0].ObjectId : (ulong?)null;
         harness.CurrentTarget = targetId is { } id ? new CurrentTargetSnapshot(id) : default;
         harness.Player = new PlayerSnapshot(
-            1, JobId.RedMage, 100, Vector3.Zero, 0f, 100_000, 100_000, 10_000, 10_000,
+            1, JobId.RedMage, level, Vector3.Zero, 0f, 100_000, 100_000, 10_000, 10_000,
             IsMoving: moving, IsCasting: false, CastActionId: null, CastRemainingMs: null,
             IsDead: false, InCombat: inCombat, CurrentTargetObjectId: targetId)
         {
@@ -1574,7 +1789,7 @@ public sealed class RedMageCombatRunTests
         };
         harness.Gauge = new(JobGaugeKind.RedMage, 1, null) { RedMage = gauge };
         harness.Encounter = new EncounterSnapshot(inCombat, inCombat ? nowMs : null, null, 1, 1,
-            DutyState.InProgress, 1, false, !isDungeon, false, 100)
+            DutyState.InProgress, 1, false, !isDungeon, level < 100, level)
         {
             IsDungeon = isDungeon,
             InBossBattle = inBossBattle

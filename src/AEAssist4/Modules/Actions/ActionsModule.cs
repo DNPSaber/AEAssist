@@ -385,6 +385,14 @@ internal sealed class ActionsModule : IModule
             }
             UiTooltip.ForLast(App.Loc("actions.hardcast_raise_hint")); // 允许读条复活说明
         }
+
+        var pauseOnRaiseDanger = settings.PauseOnRaiseDanger;
+        if (ConfigCheckbox.Draw(SettingSearch.Label("actions.pause_on_raise_danger"), ref pauseOnRaiseDanger)) // 复活起身避险停手
+        {
+            settings.PauseOnRaiseDanger = pauseOnRaiseDanger;
+            _changed = true;
+        }
+        UiTooltip.ForLast(App.Loc("actions.pause_on_raise_danger_hint")); // 复活后持有无敌且脚下危险或即将迎来 AoE 时暂停释放技能，保留无敌时间；站位安全或无敌结束后自动恢复。
     }
 
     private void DrawRaiseScopeOptions()

@@ -41,7 +41,13 @@ public sealed partial class HybridAvoidanceSolver
         return bonus;
     }
 
-    private static void EvaluateRelaxationTriggers(
+    private bool _relaxSuppressOuterRim;
+    private GoalKind _relaxGoalKind;
+    private Vector2 _relaxGoalTarget;
+    private bool _relaxHasSoftDriftOuterTarget;
+    private Vector2 _relaxSoftDriftCenter;
+
+    private void EvaluateRelaxationTriggers(
         in SolverResult res,
         in SolverPlayerState player,
         in GoalSpec legacyGoal,
@@ -57,6 +63,32 @@ public sealed partial class HybridAvoidanceSolver
         out bool abandonedAnchor,
         out bool tightDeadline)
     {
+        _relaxSuppressOuterRim = false;
+        _relaxGoalKind = legacyGoal.Kind;
+        _relaxGoalTarget = legacyGoal.TargetPosition;
+        if (legacyGoal.Kind == GoalKind.StayOutside)
+            _relaxSuppressOuterRim = true;
+        if (useLayeredObjective && !hardConstraints.IsEmpty)
+        {
+            var primary = hardConstraints.PrimaryGoal;
+            if (primary.Kind != GoalKind.None)
+            {
+                _relaxGoalKind = primary.Kind;
+                _relaxGoalTarget = primary.TargetPosition;
+                if (primary.Kind == GoalKind.StayOutside)
+                    _relaxSuppressOuterRim = true;
+            }
+        }
+        if (combatValue.IsActive && combatValue.ValueZones.TryGetSoftDriftZone(out var sdZone))
+        {
+            _relaxHasSoftDriftOuterTarget = true;
+            _relaxSoftDriftCenter = sdZone.CenterXZ;
+        }
+        else
+        {
+            _relaxHasSoftDriftOuterTarget = false;
+            _relaxSoftDriftCenter = Vector2.Zero;
+        }
         abandonedHard = useLayeredObjective
             ? !hardConstraints.IsAllSatisfiedAt(res.TargetPoint, player.HasActiveStationAnchor, nowSec)
             : (legacyGoal.Kind is GoalKind.SoakDisk or GoalKind.SoakCorridor or GoalKind.StayOutside && !legacyGoal.IsSatisfiedAt(res.TargetPoint, player.HasActiveStationAnchor));
@@ -101,15 +133,56 @@ public sealed partial class HybridAvoidanceSolver
             || (!curAbandonedAnchor && candAbandonedAnchor)
             || (!curTightDeadline && candTightDeadline);
 
-    private static bool RegressesIntoOuterRimSliver(in WalkableDomain domain, Vector2 currentTarget, Vector2 candidateTarget)
+    private bool RegressesIntoOuterRimSliver(in WalkableDomain domain, Vector2 currentTarget, Vector2 candidateTarget)
     {
-        if (domain.Arena.IsUnbounded)
+        if (domain.Arena.IsUnbounded || IsRelaxationOuterRimAllowed(in domain))
             return false;
         var candEdgeDist = domain.Arena.SignedDistanceInside(candidateTarget, applyPlayerInset: true);
         if (candEdgeDist >= DetourRelaxMinRimClearanceYalms)
             return false;
         var currentEdgeDist = domain.Arena.SignedDistanceInside(currentTarget, applyPlayerInset: true);
         return candEdgeDist < currentEdgeDist - DetourRelaxRimRegressionToleranceYalms;
+    }
+
+    /// <summary>供测试及调用方显式校验外圈窄带退化判定（活跃追踪波或外圈目标生效时允许贴边绕行）。</summary>
+    internal static bool RegressesIntoOuterRimSliver(
+        in WalkableDomain domain,
+        Vector2 currentTarget,
+        Vector2 candidateTarget,
+        in GoalSpec legacyGoal,
+        in HardConstraintBuffer hardConstraints,
+        in CombatValueField combatValue,
+        bool useLayeredObjective,
+        bool hasTrailingWaveHazard = false)
+    {
+        if (domain.Arena.IsUnbounded
+            || hasTrailingWaveHazard
+            || MultiWaveLookahead.ShouldSuppressOuterRimAvoidance(in domain, in legacyGoal, in hardConstraints, in combatValue, useLayeredObjective))
+        {
+            return false;
+        }
+        var candEdgeDist = domain.Arena.SignedDistanceInside(candidateTarget, applyPlayerInset: true);
+        if (candEdgeDist >= DetourRelaxMinRimClearanceYalms)
+            return false;
+        var currentEdgeDist = domain.Arena.SignedDistanceInside(currentTarget, applyPlayerInset: true);
+        return candEdgeDist < currentEdgeDist - DetourRelaxRimRegressionToleranceYalms;
+    }
+
+    private bool IsRelaxationOuterRimAllowed(in WalkableDomain domain)
+    {
+        if (_relaxSuppressOuterRim)
+            return true;
+        if (_relaxGoalKind is GoalKind.PointAnchor or GoalKind.SoakDisk or GoalKind.SoakCorridor
+            && domain.Arena.SignedDistanceInside(_relaxGoalTarget, applyPlayerInset: true) < MultiWaveLookahead.OuterRimGoalSuppressMarginYalms)
+        {
+            return true;
+        }
+        if (_relaxHasSoftDriftOuterTarget
+            && domain.Arena.SignedDistanceInside(_relaxSoftDriftCenter, applyPlayerInset: true) < MultiWaveLookahead.OuterRimGoalSuppressMarginYalms)
+        {
+            return true;
+        }
+        return false;
     }
 
     private static bool IsContinuingSoakPullIn(
@@ -236,7 +309,8 @@ public sealed partial class HybridAvoidanceSolver
         }
 
         // 独立复查硬安全裕度：不修改 workspace 已有航点与活跃威胁状态。
-        var stayMinSdf = EvaluateHorizonMinSdf(workspace, player.Position, nowSec, hardCfg.L0HorizonSafeSec, in hardCfg, out _);
+        var effHorizonSec = ComputeEffectiveHorizonSec(workspace, player.Position, nowSec, in hardCfg, allowLongCastExpansion: true);
+        var stayMinSdf = EvaluateHorizonMinSdf(workspace, player.Position, nowSec, effHorizonSec, in hardCfg, out _);
         return float.IsNaN(stayMinSdf) || stayMinSdf < 0f;
     }
 
@@ -265,7 +339,8 @@ public sealed partial class HybridAvoidanceSolver
         var activeCount = LoadActiveHazards(workspace, hazards, nowSec, in traversalState);
         if (!IsCombatValueSatisfiedAtSelf(in combatValue, player.Position, includeSoftDrift: false, allowPositionalBreak: activeCount == 0))
             return false;
-        var stayMinSdf = EvaluateHorizonMinSdf(workspace, player.Position, nowSec, hardCfg.L0HorizonSafeSec, in hardCfg, out _);
+        var effHorizonSec = ComputeEffectiveHorizonSec(workspace, player.Position, nowSec, in hardCfg, allowLongCastExpansion: true);
+        var stayMinSdf = EvaluateHorizonMinSdf(workspace, player.Position, nowSec, effHorizonSec, in hardCfg, out _);
         return stayMinSdf >= 0f;
     }
 
@@ -367,10 +442,14 @@ public sealed partial class HybridAvoidanceSolver
 
         var inMinCommitWindow = (nowSec - _lastSafeSwitchSec) >= 0f
             && (nowSec - _lastSafeSwitchSec) < SafeTargetMinCommitSec;
+        var waitOverridesNonWait = candHasWait && !_lastSafeHadWait;
+        var imminentDeadline = float.IsFinite(earliestThreatSec)
+            && (earliestThreatSec - nowSec) <= SafeTargetImminentWaitBlockSec;
 
         // 绝不因稳定门控阻断对攻击距离或主锚点（如黑魔纹）的即时恢复；
-        // 带等待（Aftermath/SIPP wait）候选仅在最小承诺窗外才允许借攻击距离恢复破锁，防止跨过 2.2s 边界引发 28 帧 L0↔L2 乒乓。
-        if (!(candHasWait && inMinCommitWindow) && combatValue.IsActive)
+        // 带等待（Aftermath/SIPP wait）候选在最小承诺窗内或临近快照死线（<=1.6s）时禁止借攻击距离恢复抢占已承诺的立即逃生，
+        // 防止在多波激光/红圈期反复从 L0Analytic 切回原地 Wait（takeover=None）触发 250ms 周期急停乒乓。
+        if (!(waitOverridesNonWait && (inMinCommitWindow || imminentDeadline)) && combatValue.IsActive)
         {
             if (combatValue.HasCombatTarget
                 && !combatValue.IsWithinAttackRange(prevClamped)
@@ -405,8 +484,10 @@ public sealed partial class HybridAvoidanceSolver
             : (inMinCommitWindow
                 ? SafeTargetCommitOverrideCostYalms
                 : MathF.Max(
-                    isLargeJump ? SafeTargetLargeJumpMarginYalms : 0f,
-                    isCrossTier ? SafeTargetCrossTierMarginYalms : 0f));
+                    waitOverridesNonWait ? SafeTargetWaitOverrideNonWaitMarginYalms : 0f,
+                    MathF.Max(
+                        isLargeJump ? SafeTargetLargeJumpMarginYalms : 0f,
+                        isCrossTier ? SafeTargetCrossTierMarginYalms : 0f)));
 
         if (candCost < prevCost - requiredMargin)
             return false;

@@ -9,6 +9,9 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed partial class MechanicsSolveDispatcher
 {
+    private bool _committedTargetHasWait;
+    private SolveTier _committedTargetTier;
+
     private void SubmitAsyncSnapshot(
         in WalkableDomain domain,
         in ArenaBounds arena,
@@ -196,10 +199,25 @@ public sealed partial class MechanicsSolveDispatcher
             slot.Affordances[i] = affordances[i];
         slot.AffordanceCount = afc;
 
-        // M-03: 向同步/异步双核统一透传唯一权威意图承诺源。
+        // M-03: 向同步/异步双核统一透传唯一权威意图承诺源（含 Wait 与层级状态，避免双核每 250ms 互覆乒乓）。
+        if (!_hasCommittedTarget)
+        {
+            _committedTargetHasWait = false;
+            _committedTargetTier = SolveTier.None;
+        }
+        else if (LastResult.PlanNeedsMove
+            && LastResult.Tier is SolveTier.L0Analytic or SolveTier.L1CoarseSipp or SolveTier.L2AnalyticRefined
+            && Vector2.DistanceSquared(LastResult.TargetPoint, _committedTargetXZ) <= 0.01f)
+        {
+            _committedTargetHasWait = LastResult.HasSippWait || LastResult.UsedAftermathCandidate;
+            _committedTargetTier = LastResult.Tier;
+        }
+
         slot.HasCommittedTarget = _hasCommittedTarget;
         slot.CommittedTargetXZ = _committedTargetXZ;
         slot.CommittedTargetTimestampSec = _committedTargetTimestampSec;
+        slot.CommittedTargetHasWait = _hasCommittedTarget && _committedTargetHasWait;
+        slot.CommittedTargetTier = _hasCommittedTarget ? _committedTargetTier : SolveTier.None;
         slot.HasCommittedEmergencyTarget = _hasCommittedEmergencyTarget;
         slot.CommittedEmergencyTargetXZ = _committedEmergencyTargetXZ;
         slot.CommittedEmergencyTimestampSec = _committedEmergencyTimestampSec;

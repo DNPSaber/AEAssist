@@ -49,8 +49,8 @@ public sealed class Ex2bismarckEncounterScript : EcsEncounterModule
     {
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0xEF2u, 0xEF3u, 0xEF4u, 0xEF5u, 0x1145u, 0x1146u], priority: 10));
         ActivatePersistentComponent(new VoidzoneComponent(this, 4.5f, entityDataId: 3830u, dropActionId: 0u));
-        ActivatePersistentComponent(new CleaveComponent(this, 4033u, HazardShape.Cone, 12.5f, 0.785f, enemyOids: [0xEF5u], originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 4031u, HazardShape.Cone, 12.5f, 0.785f, enemyOids: [0xEF4u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 4033u, HazardShape.Cone, 12.5f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0xEF5u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 4031u, HazardShape.Cone, 12.5f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0xEF4u], originAtTarget: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 4705u, 12f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
     }
 }

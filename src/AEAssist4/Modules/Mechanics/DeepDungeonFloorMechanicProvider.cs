@@ -51,9 +51,11 @@ public sealed class DeepDungeonFloorMechanicProvider
     private const float DefaultTrapRadiusYalms = 2.0f;
     private const float DefaultPredictedTrapRadiusYalms = 1.75f;
     private const float GazeHalfAngleRad = MathF.PI * 0.25f;
+    private const byte DespawnedTrapEventState = 7;
 
     private readonly List<DeepDungeonMobRule> _mobRules = [];
     private readonly List<DeepDungeonTrapEntry> _traps = [];
+    private readonly List<uint> _revealedTrapOids = [];
 
     /// <summary>当前已加载的小怪危险动作规则数量。</summary>
     public int MobRuleCount => _mobRules.Count;
@@ -61,11 +63,18 @@ public sealed class DeepDungeonFloorMechanicProvider
     /// <summary>当前已登记的陷阱（含已显露与 PalacePal 预测）数量。</summary>
     public int TrapCount => _traps.Count;
 
+    /// <summary>当前已加载的已显露陷阱 EventObj DataId 数量。</summary>
+    public int RevealedTrapOidCount => _revealedTrapOids.Count;
+
+    /// <summary>是否存在任意可发射的深层迷宫小怪或陷阱规则。</summary>
+    public bool HasAnyRules => _mobRules.Count > 0 || _traps.Count > 0 || _revealedTrapOids.Count > 0;
+
     /// <summary>清空全部规则与陷阱状态（切层/离本时调用）。</summary>
     public void Reset()
     {
         _mobRules.Clear();
         _traps.Clear();
+        _revealedTrapOids.Clear();
     }
 
     /// <summary>清空并批量替换楼层小怪规则表。</summary>
@@ -74,6 +83,18 @@ public sealed class DeepDungeonFloorMechanicProvider
         _mobRules.Clear();
         for (var i = 0; i < rules.Length; i++)
             _mobRules.Add(rules[i]);
+    }
+
+    /// <summary>清空并批量替换深层迷宫已显露陷阱 EventObj DataId 白名单。</summary>
+    public void LoadRevealedTrapOids(ReadOnlySpan<uint> trapOids)
+    {
+        _revealedTrapOids.Clear();
+        for (var i = 0; i < trapOids.Length; i++)
+        {
+            var oid = trapOids[i];
+            if (oid != 0u && !ContainsRevealedTrapOid(oid))
+                _revealedTrapOids.Add(oid);
+        }
     }
 
     /// <summary>登记或更新一条已显露或 PalacePal 预测陷阱。</summary>
@@ -118,11 +139,33 @@ public sealed class DeepDungeonFloorMechanicProvider
             emitted++;
         }
 
-        // 2. 小怪读条机制（凝视/打断/眩晕/月环/LoS/击退）。
+        // 2. 实时已显露陷阱 EventObj 与小怪读条机制（凝视/打断/眩晕/月环/LoS/击退）。
         var entities = frame.Entities.Span;
         for (var i = 0; i < entities.Length; i++)
         {
             ref readonly var e = ref entities[i];
+            if (_revealedTrapOids.Count > 0
+                && e.ObjectKind == EntityObjectKind.EventObj
+                && e.DataId != 0u
+                && e.EventState != DespawnedTrapEventState
+                && e.PositionYalms is { } trapPos
+                && float.IsFinite(trapPos.X)
+                && float.IsFinite(trapPos.Z)
+                && ContainsRevealedTrapOid(e.DataId))
+            {
+                var trapId = unchecked(0xDD71_0000u ^ (uint)(e.ObjectId ^ (e.ObjectId >> 32)) ^ (e.DataId * 16777619u));
+                sink.SubmitHazard(HazardSpec.Circle(
+                    new Vector2(trapPos.X, trapPos.Z),
+                    DefaultTrapRadiusYalms,
+                    nowSec,
+                    nowSec + 1.0f,
+                    certainty: HazardCertainty.DeterministicStatic,
+                    id: trapId,
+                    dangerWeight: 1.0f));
+                emitted++;
+                continue;
+            }
+
             if (e.IsHostile != true || e.IsDead == true || e.IsCasting != true || e.CastActionId is not { } actionId || actionId == 0u)
                 continue;
 
@@ -163,6 +206,7 @@ public sealed class DeepDungeonFloorMechanicProvider
 
             if (rule.IsDonut && e.PositionYalms is not null && rule.OuterRadiusYalms > rule.InnerRadiusYalms)
             {
+                sink.RegisterOwnedActionId(actionId);
                 sink.SubmitHazard(HazardSpec.Donut(
                     originXZ,
                     MathF.Max(0f, rule.InnerRadiusYalms),
@@ -170,7 +214,8 @@ public sealed class DeepDungeonFloorMechanicProvider
                     startSec,
                     endSec,
                     ownerEntityId: e.ObjectId,
-                    id: actionId));
+                    id: actionId,
+                    actionId: actionId));
                 emitted++;
             }
 
@@ -218,6 +263,16 @@ public sealed class DeepDungeonFloorMechanicProvider
             }
         }
         rule = default;
+        return false;
+    }
+
+    private bool ContainsRevealedTrapOid(uint dataId)
+    {
+        for (var i = 0; i < _revealedTrapOids.Count; i++)
+        {
+            if (_revealedTrapOids[i] == dataId)
+                return true;
+        }
         return false;
     }
 }

@@ -49,7 +49,7 @@ public sealed class Ex4barbaricciaEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new VoidzoneComponent(this, 1f, entityDataId: 14800u, dropActionId: 0u));
-        ActivatePersistentComponent(new CleaveComponent(this, 30065u, HazardShape.Circle, 5f, 0f, originAtTarget: true));
+        ActivatePersistentComponent(new CleaveComponent(this, 30065u, HazardShape.Circle, 5f, 0f, activeOnlyDuringCast: false, originAtTarget: true));
         ActivatePersistentComponent(new StackWithCastComponent(this, 30119u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 30118u, 5f));
         ActivatePersistentComponent(new SharedTankbusterComponent(this, 5f, actionId: 29571u, iconId: 0u));

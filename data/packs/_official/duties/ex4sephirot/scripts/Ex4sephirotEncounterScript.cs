@@ -39,7 +39,7 @@ public sealed class Ex4sephirotEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 5478u, HazardShape.Cone, 18.5f, 0.524f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 5478u, HazardShape.Cone, 18.5f, 0.524f, activeOnlyDuringCast: false, originAtTarget: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 5505u, 17f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 5506u, 25f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
     }

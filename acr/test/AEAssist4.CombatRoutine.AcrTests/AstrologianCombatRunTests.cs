@@ -914,6 +914,193 @@ public sealed class AstrologianCombatRunTests
         });
     }
 
+    [Fact]
+    public void MicrocosmosAndEarthlyStarHoldThroughFinalRaidwideCastMargin()
+    {
+        var raidwide = new TimelineEncounterEvent("rw", 4_000, 9201, "Raidwide", 3_000, 3_000,
+            TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High);
+        var timeline = new TimelineSchedule(120_000, [], [], [], [], [raidwide]);
+        var allies = new[]
+        {
+            Ally(FirstAlly, 2, 60, 4, JobId.Paladin, JobRole.Tank),
+            Ally(FirstAlly + 1, 3, 60, 5, JobId.Dragoon, JobRole.MeleeDps),
+            Ally(FirstAlly + 2, 4, 60, 6, JobId.Bard, JobRole.RangedDps)
+        };
+
+        InRotation(World(100, allies), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+            var castingBoss = Hostile(Enemy, 8).Snapshot with
+            {
+                IsBoss = true,
+                IsCasting = true,
+                CastActionId = 9201,
+                CastRemainingMs = 400
+            };
+
+            // 1. 团伤最后 400ms 读条末段时，小宇宙必须继续保留，不得抢在伤害前引爆。
+            var microFrame = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: allies,
+                enemies: [castingBoss],
+                statuses: [new StatusSnapshot(1, MacrocosmosStatus, 1, 10_000, 1)],
+                gauge: new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new()
+                {
+                    ["divination"] = 90_000,
+                    ["astral-draw"] = 40_000,
+                    ["lightspeed"] = 60_000,
+                    ["celestial-opposition"] = 60_000,
+                    ["earthly-star"] = 60_000,
+                    ["horoscope"] = 60_000,
+                    ["essential-dignity"] = 40_000,
+                    ["celestial-intersection"] = 30_000,
+                    ["minor-arcana"] = 30_000,
+                    ["play-i"] = 30_000,
+                    ["play-ii"] = 30_000,
+                    ["play-iii"] = 30_000,
+                    ["oracle"] = 30_000
+                }) with
+            {
+                Encounter = new EncounterSnapshot(true, 5_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+            Assert.NotEqual("microcosmos", rotation.Resolve(microFrame, ogcdKey, epoch).Intent.ActionKey.Value);
+
+            var safeBoss = castingBoss with { IsCasting = false, CastActionId = null, CastRemainingMs = null };
+            var safeMicroFrame = microFrame with
+            {
+                Header = new(1_000, 1, 2),
+                Encounter = microFrame.Encounter with { CombatElapsedMs = 8_000 },
+                Entities = new[]
+                {
+                    Self().Snapshot,
+                    safeBoss,
+                    PartyEntity(allies[0]).Snapshot,
+                    PartyEntity(allies[1]).Snapshot,
+                    PartyEntity(allies[2]).Snapshot
+                }
+            };
+            Assert.Equal("microcosmos", rotation.Resolve(safeMicroFrame, ogcdKey, epoch).Intent.ActionKey.Value);
+
+            // 2. 满血团伤最后 400ms 读条末段时，成熟巨星（剩余 5s）必须保留到吃伤后再引爆，避免空炸。
+            var healthyTank = Ally(FirstAlly, 2, 100, 4, JobId.Paladin, JobRole.Tank);
+            var starFrame = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [healthyTank],
+                enemies: [castingBoss],
+                statuses: [new StatusSnapshot(1, GiantDominanceStatus, 1, 5_000, 1)],
+                gauge: new AstrologianGauge(AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianCard.None, AstrologianDraw.Astral),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new()
+                {
+                    ["divination"] = 90_000,
+                    ["astral-draw"] = 40_000,
+                    ["lightspeed"] = 60_000,
+                    ["minor-arcana"] = 30_000,
+                    ["play-i"] = 30_000,
+                    ["play-ii"] = 30_000,
+                    ["play-iii"] = 30_000,
+                    ["oracle"] = 30_000
+                }) with
+            {
+                Header = new(1_500, 1, 3),
+                Encounter = new EncounterSnapshot(true, 5_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+            Assert.NotEqual("stellar-detonation", rotation.Resolve(starFrame, ogcdKey, epoch).Intent.ActionKey.Value);
+
+            var safeStarFrame = starFrame with
+            {
+                Header = new(2_000, 1, 4),
+                Encounter = starFrame.Encounter with { CombatElapsedMs = 8_000 },
+                Entities = new[] { Self().Snapshot, safeBoss, PartyEntity(healthyTank).Snapshot }
+            };
+            var detonatedStar = rotation.Resolve(safeStarFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, detonatedStar.Outcome);
+            Assert.Equal("stellar-detonation", detonatedStar.Intent.ActionKey.Value);
+            return true;
+        }, timeline: new StaticCombatTimeline(timeline));
+    }
+
+    [Fact]
+    public void NonUrgentSupportCardsYieldToBurstOgcdsAndReadyGcdThenWeaveWhenFree()
+    {
+        var chippedTank = Ally(FirstAlly, 2, 80, 4, JobId.Paladin, JobRole.Tank);
+        InRotation(World(100, chippedTank), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            var burstFrame = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [chippedTank],
+                enemies: [Hostile(Enemy, 8, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, CombustIIIStatus, 1, 25_000, 1)],
+                gauge: new AstrologianGauge(AstrologianCard.Balance, AstrologianCard.Arrow, AstrologianCard.Spire, AstrologianCard.Lord, AstrologianDraw.Umbral),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new()
+                {
+                    ["astral-draw"] = 40_000,
+                    ["earthly-star"] = 40_000,
+                    ["oracle"] = 30_000
+                }) with
+            {
+                Encounter = new EncounterSnapshot(true, 10_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+
+            // 1. 坦克 80% 血非紧急场景下，占卜优先于 Play II / Play III。
+            var burstDecision = rotation.Resolve(burstFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, burstDecision.Outcome);
+            Assert.Equal("divination", burstDecision.Intent.ActionKey.Value);
+
+            // 2. GCD 与 oGCD 同时就绪时，非紧急辅助牌不阻断已就绪 GCD。
+            var readyGcdFrame = burstFrame with
+            {
+                ExecutionWindow = new ExecutionWindow(0, 2_500, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, true, true, true, false, false)
+            };
+            var gcdDecision = rotation.Resolve(readyGcdFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, gcdDecision.Outcome);
+            Assert.Equal("malefic", gcdDecision.Intent.ActionKey.Value);
+
+            // 3. 爆发与进攻牌打完后，Play II 正常在空余织入窗挂给 80% 血坦克。
+            var freeWeaveFrame = BuildAstrologianResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [chippedTank],
+                enemies: [Hostile(Enemy, 8, dummy: true).Snapshot],
+                statuses: [new StatusSnapshot(Enemy, CombustIIIStatus, 1, 25_000, 1)],
+                gauge: new AstrologianGauge(AstrologianCard.None, AstrologianCard.Arrow, AstrologianCard.Spire, AstrologianCard.None, AstrologianDraw.Umbral),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new()
+                {
+                    ["divination"] = 90_000,
+                    ["lightspeed"] = 60_000,
+                    ["astral-draw"] = 40_000,
+                    ["earthly-star"] = 40_000,
+                    ["play-i"] = 30_000,
+                    ["minor-arcana"] = 30_000,
+                    ["oracle"] = 30_000
+                }) with
+            {
+                Encounter = new EncounterSnapshot(true, 20_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+            var supportDecision = rotation.Resolve(freeWeaveFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, supportDecision.Outcome);
+            Assert.Equal("play-ii", supportDecision.Intent.ActionKey.Value);
+            Assert.Equal(ActionTarget.ForObjectId(chippedTank.ObjectId), supportDecision.Intent.Target);
+            return true;
+        });
+    }
+
     [Theory]
     [InlineData(EarthlyDominanceStatus, false)]
     [InlineData(GiantDominanceStatus, true)]

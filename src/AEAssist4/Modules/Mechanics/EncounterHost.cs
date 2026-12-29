@@ -6,6 +6,7 @@ using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Services;
 
 namespace AEAssist4.Mechanics;
 
@@ -57,19 +58,25 @@ public readonly record struct EncounterDebugInfo(
     Justification = "Script prewarm runs on a background Task.Run worker; _scriptSwapLock and _compileLock serialize ALC swap/disposal and compiler access across framework and prewarm threads.")]
 public sealed class EncounterHost : IDisposable
 {
+    private const int PrewarmEventBufferCapacity = 64;
+    private const float PrewarmReplayMaxAgeSec = 15f;
+
     private readonly Configuration _configuration;
     private readonly RuntimePathLayout? _pathLayout;
     private readonly IComputeClock? _computeClock;
     private readonly EncounterScriptCompiler _scriptCompiler;
     private readonly EncounterRunState _runState = new();
     private readonly EncounterWorldTracker _worldTracker;
-    private readonly DutyDataCatalog _catalog = new();
+    private DutyDataCatalog _catalog = new();
     private readonly DeepDungeonFloorMechanicProvider _deepDungeonMechanics = new();
     private readonly string? _scriptCacheDirectoryOverride;
     private readonly object _scriptSwapLock = new();
     private readonly object _compileLock = new();
+    private readonly BufferedPrewarmEvent[] _prewarmEventBuffer = new BufferedPrewarmEvent[PrewarmEventBufferCapacity];
+    private FrameworkDispatcher? _frameworkDispatcher;
 
     private bool _catalogInitialized;
+    private int _catalogPrewarmInFlight;
     private string? _dutiesDirectory;
     private string? _bundledDutiesDirectory;
     private uint _activeTerritoryId;
@@ -84,7 +91,12 @@ public sealed class EncounterHost : IDisposable
     private ArenaBoundsSpec? _activeDefaultArenaSpec;
     private long _prewarmGeneration;
     private uint _prewarmingTerritoryId;
+    private CancellationTokenSource? _prewarmCts;
     private Task? _prewarmTask;
+    private PendingCatalogCommit? _pendingCatalogCommit;
+    private PendingPrewarmCommit? _pendingPrewarmCommit;
+    private int _prewarmEventHead;
+    private int _prewarmEventCount;
     private bool _prewarmedSessionUnbound;
     private string _activeStrategyId = string.Empty;
     private string _lastScriptError = string.Empty;
@@ -98,17 +110,51 @@ public sealed class EncounterHost : IDisposable
 
     private sealed record PendingCompileLog(string DutyKey, bool Succeeded, double ElapsedMs, int DiagnosticCount, string? Error);
 
+    private sealed record PendingCatalogCommit(
+        DutyDataCatalog Catalog,
+        string? BundledDir,
+        string? UserDir,
+        DutyCatalogLoadReport Report,
+        double ElapsedMs,
+        DeepDungeonMobRule[] MobRules,
+        uint[] TrapOids);
+
+    private sealed record PendingPrewarmCommit(
+        long Generation,
+        uint TerritoryId,
+        string DutyKey,
+        EncounterScriptLoadResult? Loaded,
+        DutyStrategyCatalog? Strategies,
+        DutyWaymarksDocument? Waymarks,
+        DutyStrategyRuntime? StrategyRuntime,
+        ArenaBoundsSpec? DefaultArenaSpec,
+        PendingCompileLog? CompileLog,
+        EncounterScriptState FinalState,
+        string ErrorSummary,
+        bool HasScriptCommit,
+        DutyStrategyCatalog? BundleStrategies = null,
+        DutyWaymarksDocument? BundleWaymarks = null);
+
+    private readonly record struct BufferedPrewarmEvent(
+        bool IsPlayActionTimelineSync,
+        ExtendedCombatEvent ExtendedEvent,
+        ulong ActorObjectId,
+        ushort TimelineId,
+        float NowSec);
+
     /// <summary>Constructs the lazy encounter host.</summary>
     public EncounterHost(
         Configuration configuration,
         PartyPositionResolver? partyPositionResolver = null,
         RuntimePathLayout? pathLayout = null,
         IComputeClock? computeClock = null,
-        string? scriptCacheDirectoryOverride = null)
+        string? scriptCacheDirectoryOverride = null,
+        FrameworkDispatcher? frameworkDispatcher = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _pathLayout = pathLayout;
         _computeClock = computeClock;
+        _frameworkDispatcher = frameworkDispatcher;
         _scriptCacheDirectoryOverride = string.IsNullOrWhiteSpace(scriptCacheDirectoryOverride)
             ? null
             : scriptCacheDirectoryOverride.Trim();
@@ -129,6 +175,19 @@ public sealed class EncounterHost : IDisposable
             return null;
         };
     }
+
+    /// <summary>挂接主线程派发器，使后台预热完成后在框架线程原子提交与卸载旧上下文。</summary>
+    internal void AttachFrameworkDispatcher(FrameworkDispatcher dispatcher)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        _frameworkDispatcher = dispatcher;
+    }
+
+    /// <summary>当前在编译期间暂存的待补放原生扩展事件数量（仅供诊断与单测观测）。</summary>
+    internal int BufferedPrewarmEventCount => _prewarmEventCount;
+
+    /// <summary>当前在途预热后台任务（仅供确定性单测等待）。</summary>
+    internal Task? ActivePrewarmTaskForTest => Volatile.Read(ref _prewarmTask);
 
     /// <summary>深层迷宫非首领楼层轻量机制提供器（按需自 <c>global/deepdungeon/</c> 懒加载）。</summary>
     public DeepDungeonFloorMechanicProvider DeepDungeonMechanics => _deepDungeonMechanics;
@@ -200,6 +259,12 @@ public sealed class EncounterHost : IDisposable
         if (_catalogInitialized || _disposed)
             return;
 
+        lock (_scriptSwapLock)
+        {
+            _pendingCatalogCommit = null;
+            Volatile.Write(ref _catalogPrewarmInFlight, 0);
+        }
+
         (_bundledDutiesDirectory, _dutiesDirectory) = ResolveDutiesDirectories(_pathLayout, _configuration.Mechanics.CustomDutiesDirectory);
         _catalogInitialized = true;
         var hasBundled = !string.IsNullOrWhiteSpace(_bundledDutiesDirectory)
@@ -236,6 +301,15 @@ public sealed class EncounterHost : IDisposable
     public DutyCatalogLoadReport ReloadCatalog()
     {
         ContentPackLocator.InvalidateCache();
+        _activeTerritoryId = 0u;
+        _lastLoggedMissTerritoryId = 0u;
+        _prewarmedSessionUnbound = false;
+        DisposeActiveScript();
+        lock (_scriptSwapLock)
+        {
+            _pendingCatalogCommit = null;
+            Volatile.Write(ref _catalogPrewarmInFlight, 0);
+        }
         (_bundledDutiesDirectory, _dutiesDirectory) = ResolveDutiesDirectories(_pathLayout, _configuration.Mechanics.CustomDutiesDirectory);
         _catalogInitialized = true;
         if (string.IsNullOrWhiteSpace(_dutiesDirectory) && string.IsNullOrWhiteSpace(_bundledDutiesDirectory))
@@ -252,10 +326,6 @@ public sealed class EncounterHost : IDisposable
             kind: "catalog_reload",
             error: report.IsSuccess ? null : $"{report.Errors.Count} errors",
             src: nameof(EncounterHost));
-        _activeTerritoryId = 0u;
-        _lastLoggedMissTerritoryId = 0u;
-        _prewarmedSessionUnbound = false;
-        DisposeActiveScript();
         _lastActiveModule = null;
         _activeDutyKey = null;
         _activeStrategyId = string.Empty;
@@ -282,7 +352,18 @@ public sealed class EncounterHost : IDisposable
         if (_disposed)
             return false;
 
-        EnsureCatalogLoaded();
+        DrainPendingPrewarmCommits();
+        if (!_catalogInitialized)
+        {
+            // 若进本异步目录预热已在后台运行，绝不在主帧阻塞同步扫盘；等后台完成后自动热切。
+            if (Volatile.Read(ref _catalogPrewarmInFlight) != 0)
+            {
+                if (_activeDefaultArenaSpec is { } pendingArena && pendingArena.Shape != ArenaShape.Unbounded)
+                    sink.SetArenaBounds(in pendingArena);
+                return false;
+            }
+            EnsureCatalogLoaded();
+        }
         FlushPendingCompileLog();
 
         var territoryId = frame.Encounter.TerritoryId ?? 0u;
@@ -315,7 +396,7 @@ public sealed class EncounterHost : IDisposable
         {
             if (_activeDefaultArenaSpec is { } defaultArena && defaultArena.Shape != ArenaShape.Unbounded)
                 sink.SetArenaBounds(in defaultArena);
-            if (frame.Encounter.InDeepDungeon == true && _deepDungeonMechanics.MobRuleCount > 0)
+            if (frame.Encounter.InDeepDungeon == true && _deepDungeonMechanics.HasAnyRules)
                 return _deepDungeonMechanics.Emit(in frame, nowSec, sink) > 0;
             return false;
         }
@@ -326,6 +407,7 @@ public sealed class EncounterHost : IDisposable
         else if (script is EncounterModule mod)
             activeModule = mod;
 
+        var newlyActivatedModule = activeModule is not null && !ReferenceEquals(activeModule, _lastActiveModule);
         if (!ReferenceEquals(activeModule, _lastActiveModule))
         {
             if (_lastActiveModule is not null)
@@ -335,12 +417,19 @@ public sealed class EncounterHost : IDisposable
 
         PushLiveFrameMarkersToWorld(in frame);
         var world = _worldTracker.ProcessFrame(in frame, activeModule: activeModule, isAntiKnockbackPlanned: isAntiKnockbackPlanned);
+        if (newlyActivatedModule && _prewarmEventCount > 0)
+            ReplayBufferedPrewarmEvents(activeModule!, nowSec);
         var timeOffsetSec = nowSec - world.NowSec;
         _lastEncounterTimeOffsetSec = float.IsFinite(timeOffsetSec) ? timeOffsetSec : 0f;
         sink.SetEncounterTimeOffset(_lastEncounterTimeOffsetSec);
         sink.SetActiveSource(HazardSourceKind.Script);
         script.Update(in world);
         script.Emit(in world, sink);
+        // 脚本提交结束后复位时钟偏移，避免后续按宿主 nowSec 发射的深宫/自动传感规约被二次偏移。
+        sink.SetEncounterTimeOffset(0f);
+        // 深层迷宫同一 TerritoryId 覆盖 X1–X9 小怪层与 X0 首领层；即便已加载 X0 首领脚本，仍同步发射非首领层小怪规则与已显露陷阱。
+        if (frame.Encounter.InDeepDungeon == true && _deepDungeonMechanics.HasAnyRules)
+            _deepDungeonMechanics.Emit(in frame, nowSec, sink);
         return true;
     }
 
@@ -353,12 +442,129 @@ public sealed class EncounterHost : IDisposable
         if (_disposed || territoryId == 0u)
             return;
 
+        DrainPendingPrewarmCommits();
         EnsureCatalogLoaded();
         if (territoryId == _activeTerritoryId)
             return;
 
         SwitchDuty(territoryId);
         _prewarmedSessionUnbound = true;
+    }
+
+    /// <summary>
+    /// 全异步进本预热入口（零主线程读盘与零主线程编译）：
+    /// 即使副本目录尚未加载，也在后台线程一次性完成目录装载、资产解析与 Roslyn 脚本编译，
+    /// 切图或释放时通过 <see cref="CancellationToken"/> 立即取消旧代次并回收过期程序集上下文。
+    /// </summary>
+    public void PrewarmTerritoryAsync(uint territoryId)
+    {
+        if (_disposed || territoryId == 0u)
+            return;
+
+        DrainPendingPrewarmCommits();
+        if (_catalogInitialized)
+        {
+            if (territoryId == _activeTerritoryId)
+                return;
+
+            SwitchDuty(territoryId);
+            _prewarmedSessionUnbound = true;
+            return;
+        }
+
+        var customOverride = _configuration.Mechanics.CustomDutiesDirectory;
+        var (bundledDir, userDir) = ResolveDutiesDirectories(_pathLayout, customOverride);
+        var packsDir = _pathLayout?.PacksDirectory;
+        var cacheOverride = _scriptCacheDirectoryOverride;
+
+        long generation;
+        CancellationTokenSource cts;
+        CancellationTokenSource? prevCts;
+        PendingPrewarmCommit? staleCommit;
+        EncounterScriptLoadResult? prevActive;
+        lock (_scriptSwapLock)
+        {
+            if (_disposed)
+                return;
+            if (Volatile.Read(ref _catalogPrewarmInFlight) != 0 && _prewarmingTerritoryId == territoryId)
+                return;
+
+            generation = ++_prewarmGeneration;
+            prevCts = _prewarmCts;
+            cts = new CancellationTokenSource();
+            _prewarmCts = cts;
+            staleCommit = _pendingPrewarmCommit;
+            _pendingPrewarmCommit = null;
+            prevActive = Interlocked.Exchange(ref _activeScriptResult, null);
+            Volatile.Write(ref _prewarmingTerritoryId, territoryId);
+            Volatile.Write(ref _catalogPrewarmInFlight, 1);
+            Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
+            Volatile.Write(ref _lastScriptError, string.Empty);
+        }
+
+        CancelTokenSourceSafely(prevCts);
+        staleCommit?.Loaded?.Dispose();
+        prevActive?.Dispose();
+
+        _activeTerritoryId = territoryId;
+        _activeDutyKey = null;
+        _lastActiveModule = null;
+        _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeWaymarks = null;
+        _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _activeDefaultArenaSpec = null;
+        _lastEncounterTimeOffsetSec = 0f;
+        _prewarmedSessionUnbound = true;
+        ClearPrewarmEventBuffer();
+
+        var token = cts.Token;
+        var prewarmTask = Task.Run(() =>
+        {
+            try
+            {
+                RunCatalogAndTerritoryPrewarm(
+                    territoryId,
+                    customOverride,
+                    bundledDir,
+                    userDir,
+                    packsDir,
+                    cacheOverride,
+                    generation,
+                    token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // 切图或释放主动取消旧代次，静默退出。
+            }
+            catch (Exception ex)
+            {
+                lock (_scriptSwapLock)
+                {
+                    if (_prewarmGeneration == generation)
+                    {
+                        Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Failed);
+                        Volatile.Write(ref _lastScriptError, ex.Message);
+                        Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                    }
+                }
+                CoreLogger.Warning($"Encounter async catalog/script prewarm failed for TerritoryId={territoryId}: {ex.Message}");
+            }
+            finally
+            {
+                lock (_scriptSwapLock)
+                {
+                    if (_prewarmGeneration == generation)
+                    {
+                        Volatile.Write(ref _catalogPrewarmInFlight, 0);
+                        Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                    }
+                    if (ReferenceEquals(_prewarmCts, cts))
+                        _prewarmCts = null;
+                }
+                DisposeTokenSourceSafely(cts);
+            }
+        }, CancellationToken.None);
+        Volatile.Write(ref _prewarmTask, prewarmTask);
     }
 
     /// <summary>
@@ -370,6 +576,7 @@ public sealed class EncounterHost : IDisposable
         if (_disposed || territoryId == 0u)
             return false;
 
+        DrainPendingPrewarmCommits();
         EnsureCatalogLoaded();
         if (territoryId != _activeTerritoryId)
         {
@@ -384,6 +591,7 @@ public sealed class EncounterHost : IDisposable
                 _ = prewarmTask.Wait(timeout);
         }
 
+        DrainPendingPrewarmCommits();
         FlushPendingCompileLog();
         return IsCustomScriptActive;
     }
@@ -395,6 +603,7 @@ public sealed class EncounterHost : IDisposable
     public void ResetRun(bool preserveStage)
     {
         _hunt = null;
+        ClearPrewarmEventBuffer();
         _runState.ResetRun();
         _worldTracker.Reset();
         if (!preserveStage)
@@ -419,9 +628,17 @@ public sealed class EncounterHost : IDisposable
     public void ReleaseAll()
     {
         EncounterScriptLoadResult? prev;
+        CancellationTokenSource? prevCts;
+        PendingPrewarmCommit? staleCommit;
         lock (_scriptSwapLock)
         {
             _prewarmGeneration++;
+            prevCts = _prewarmCts;
+            _prewarmCts = null;
+            staleCommit = _pendingPrewarmCommit;
+            _pendingPrewarmCommit = null;
+            _pendingCatalogCommit = null;
+            Volatile.Write(ref _catalogPrewarmInFlight, 0);
             Volatile.Write(ref _prewarmingTerritoryId, 0u);
             Volatile.Write(ref _prewarmTask, null);
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
@@ -429,6 +646,9 @@ public sealed class EncounterHost : IDisposable
             prev = Interlocked.Exchange(ref _activeScriptResult, null);
         }
 
+        CancelTokenSourceSafely(prevCts);
+        staleCommit?.Loaded?.Dispose();
+        ClearPrewarmEventBuffer();
         _prewarmedSessionUnbound = false;
         Interlocked.Exchange(ref _pendingCompileLog, null);
         _activeTerritoryId = 0u;
@@ -483,6 +703,7 @@ public sealed class EncounterHost : IDisposable
         _activeStrategyRuntime = DutyStrategyRuntime.Default;
         _activeDefaultArenaSpec = null;
         _lastEncounterTimeOffsetSec = 0f;
+        ClearPrewarmEventBuffer();
         DisposeActiveScript();
         _worldTracker.Reset();
         _deepDungeonMechanics.ClearTraps();
@@ -499,15 +720,9 @@ public sealed class EncounterHost : IDisposable
         }
 
         _lastLoggedMissTerritoryId = 0u;
-
-        bundle.EnsureAssetsLoaded();
         _activeDutyKey = bundle.DutyKey;
-        var strategies = bundle.Strategies;
-        var waymarks = bundle.Waymarks;
-        // 策略/标点缺省时经官方内容包索引读取（已由 package catalog 绑定的结果保持不变）。
-        TryLoadMissingPackAssets(bundle.DutyKey, ref strategies, ref waymarks);
-        _activeStrategies = strategies;
-        _activeWaymarks = waymarks;
+
+        // 默认场地来自内存 metadata，0ms 同步就绪；即使开怪早于脚本编译完成，首帧即可生效场地边界。
         var defaultArenaDto = bundle.Metadata.DefaultArena;
         if (defaultArenaDto is not null)
         {
@@ -517,28 +732,44 @@ public sealed class EncounterHost : IDisposable
 
         var selection = _configuration.Mechanics.GetEffectiveSelection(bundle.DutyKey);
         _activeStrategyId = selection.StrategyId;
-        _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection, _activeWaymarks);
+        var customDutiesOverride = _configuration.Mechanics.CustomDutiesDirectory;
 
         var entry = FindManifestEntry(bundle.DutyKey);
         if ((!string.IsNullOrWhiteSpace(_dutiesDirectory) || !string.IsNullOrWhiteSpace(_bundledDutiesDirectory))
             && entry is { HasCustomScript: true })
         {
+            // 资产读盘、脚本路径解析与 Roslyn 编译统一下沉至后台线程，主线程仅快照不可变输入。
             ScheduleScriptPrewarm(
                 territoryId,
-                bundle.DutyKey,
+                bundle,
                 entry.GetEffectiveScriptDirectory(),
                 selection,
+                customDutiesOverride,
                 _dutiesDirectory,
-                _bundledDutiesDirectory);
+                _bundledDutiesDirectory,
+                _pathLayout?.PacksDirectory,
+                _scriptCacheDirectoryOverride);
         }
         else
         {
+            bundle.EnsureAssetsLoaded();
+            var strategies = bundle.Strategies;
+            var waymarks = bundle.Waymarks;
+            TryLoadMissingPackAssets(bundle.DutyKey, ref strategies, ref waymarks);
+            _activeStrategies = strategies;
+            _activeWaymarks = waymarks;
+            _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection, _activeWaymarks);
+
+            CancellationTokenSource? prevCts;
             lock (_scriptSwapLock)
             {
                 _prewarmGeneration++;
+                prevCts = _prewarmCts;
+                _prewarmCts = null;
                 Volatile.Write(ref _prewarmingTerritoryId, 0u);
                 Volatile.Write(ref _prewarmTask, null);
             }
+            CancelTokenSourceSafely(prevCts);
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
             Volatile.Write(ref _lastScriptError, string.Empty);
         }
@@ -728,83 +959,66 @@ public sealed class EncounterHost : IDisposable
 
     private void ScheduleScriptPrewarm(
         uint territoryId,
-        string dutyKey,
+        DutyDataBundle bundle,
         string effectiveScriptDir,
         DutyStrategySelection selection,
+        string? customDutiesOverride,
         string? writableDutiesDir,
-        string? bundledDutiesDir = null)
+        string? bundledDutiesDir,
+        string? packsDirectory,
+        string? cacheDirectoryOverride)
     {
+        var dutyKey = bundle.DutyKey;
         if (!IsValidDutyKey(dutyKey))
         {
             CoreLogger.Warning($"Rejected invalid encounter dutyKey '{dutyKey}'.");
             return;
         }
 
-        string[] scriptPaths = [];
-        // 常规内置脚本组优先经官方内容包索引解析（包命中→逐文件复核哈希）；包缺失/无效/未命中回退包根物理目录。
-        // 用户自定义 Duties 目录（CustomDutiesDirectory）整体替代官方根并最先读取（无旧根回退）。
-        var hasUserOverride = !string.IsNullOrWhiteSpace(_configuration.Mechanics.CustomDutiesDirectory);
-        var writablePackRoot = ResolvePackRootFromCandidate(writableDutiesDir);
-        var bundledPackRoot = ResolvePackRootFromCandidate(bundledDutiesDir);
-        var defaultScriptDirectory = string.Equals(
-            (effectiveScriptDir ?? string.Empty).Replace('\\', '/').TrimEnd('/'),
-            $"duties/{dutyKey}/scripts",
-            StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(effectiveScriptDir);
-        if (hasUserOverride && !string.IsNullOrWhiteSpace(writablePackRoot))
-            scriptPaths = ResolveScriptFiles(writablePackRoot, dutyKey, effectiveScriptDir);
-        if (scriptPaths.Length == 0
-            && defaultScriptDirectory
-            && GetContentPackResolver() is { } contentPackResolver
-            && contentPackResolver.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", out var packResolution)
-            && packResolution.Kind == ContentPackResolutionKind.Pack
-            && packResolution.Entry is { } packEntry
-            && contentPackResolver.TryResolveEntryFiles(packEntry, out var packFiles))
-        {
-            scriptPaths = packFiles.ToArray();
-        }
-
-        if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(writablePackRoot))
-            scriptPaths = ResolveScriptFiles(writablePackRoot, dutyKey, effectiveScriptDir);
-        if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(bundledPackRoot))
-            scriptPaths = ResolveScriptFiles(bundledPackRoot, dutyKey, effectiveScriptDir);
-        if (scriptPaths.Length == 0)
-        {
-            var missingMsg = $"Encounter script files missing for dutyKey='{dutyKey}' (TerritoryId={territoryId}, scriptDir='{effectiveScriptDir}', packDir='{writablePackRoot ?? bundledPackRoot ?? "-"}').";
-            CoreLogger.Warning(missingMsg);
-            Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Failed);
-            Volatile.Write(ref _lastScriptError, missingMsg);
-            return;
-        }
-
         long generation;
+        CancellationTokenSource cts;
+        CancellationTokenSource? prevCts;
+        PendingPrewarmCommit? staleCommit;
         lock (_scriptSwapLock)
         {
             if (_disposed || _prewarmingTerritoryId == territoryId)
                 return;
 
             generation = ++_prewarmGeneration;
+            prevCts = _prewarmCts;
+            cts = new CancellationTokenSource();
+            _prewarmCts = cts;
+            staleCommit = _pendingPrewarmCommit;
+            _pendingPrewarmCommit = null;
             Volatile.Write(ref _prewarmingTerritoryId, territoryId);
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Prewarming);
+            Volatile.Write(ref _lastScriptError, string.Empty);
         }
 
-        // Roslyn 脚本编译缓存始终落入可写目录，绝不污染只读安装目录、局部包 duties 目录或含 pack.json 的包根。
-        var writableIsPackRoot = !string.IsNullOrWhiteSpace(writableDutiesDir)
-            && (File.Exists(Path.Combine(writableDutiesDir, "pack.json"))
-                || (ResolvePackRootFromCandidate(writableDutiesDir) is { } candidatePack
-                    && File.Exists(Path.Combine(candidatePack, "pack.json"))));
-        var cacheDir = !string.IsNullOrWhiteSpace(_scriptCacheDirectoryOverride)
-            ? _scriptCacheDirectoryOverride
-            : !string.IsNullOrWhiteSpace(_pathLayout?.PacksDirectory)
-                ? Path.Combine(_pathLayout.PacksDirectory, ".cache", "encounter-scripts")
-                : !string.IsNullOrWhiteSpace(writableDutiesDir) && !writableIsPackRoot
-                    ? Path.Combine(writableDutiesDir, ".cache")
-                    : Path.Combine(Path.GetTempPath(), "AEAssist4", "encounter-script-cache");
+        CancelTokenSourceSafely(prevCts);
+        staleCommit?.Loaded?.Dispose();
 
+        var token = cts.Token;
         var prewarmTask = Task.Run(() =>
         {
             try
             {
-                RunScriptPrewarm(dutyKey, scriptPaths, cacheDir, selection, generation);
+                RunScriptPrewarm(
+                    territoryId,
+                    bundle,
+                    effectiveScriptDir,
+                    selection,
+                    customDutiesOverride,
+                    writableDutiesDir,
+                    bundledDutiesDir,
+                    packsDirectory,
+                    cacheDirectoryOverride,
+                    generation,
+                    token);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                // 切图或释放主动取消旧代次，不记错误也不污染状态。
             }
             catch (Exception ex)
             {
@@ -819,79 +1033,851 @@ public sealed class EncounterHost : IDisposable
                 }
                 CoreLogger.Warning($"Encounter script prewarm failed for '{dutyKey}': {ex.Message}");
             }
-        });
+            finally
+            {
+                lock (_scriptSwapLock)
+                {
+                    if (_prewarmGeneration == generation)
+                        Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                    if (ReferenceEquals(_prewarmCts, cts))
+                        _prewarmCts = null;
+                }
+                DisposeTokenSourceSafely(cts);
+            }
+        }, CancellationToken.None);
         Volatile.Write(ref _prewarmTask, prewarmTask);
     }
 
-    private void RunScriptPrewarm(
-        string dutyKey,
-        string[] scriptPaths,
-        string cacheDir,
-        DutyStrategySelection selection,
-        long generation)
+    private void RunCatalogAndTerritoryPrewarm(
+        uint territoryId,
+        string? customDutiesOverride,
+        string? bundledDir,
+        string? userDir,
+        string? packsDir,
+        string? cacheOverride,
+        long generation,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var hasBundled = !string.IsNullOrWhiteSpace(bundledDir)
+            && (Directory.Exists(bundledDir)
+                || (ResolvePackRootFromCandidate(bundledDir) is { } bundledRoot && Directory.Exists(bundledRoot)));
+        var hasUser = !string.IsNullOrWhiteSpace(userDir)
+            && (Directory.Exists(userDir)
+                || (ResolvePackRootFromCandidate(userDir) is { } userRoot && Directory.Exists(userRoot)));
+        if (!hasBundled && !hasUser)
+            return;
+
+        var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
+        var stagedCatalog = new DutyDataCatalog();
+        var packResolver = TryCreateContentPackResolverStatic(userDir, bundledDir);
+        var report = LoadDutyCatalogInto(stagedCatalog, customDutiesOverride, userDir, bundledDir, packResolver);
+        var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
+        var (mobRules, trapOids) = LoadDeepDungeonRulesSnapshot(customDutiesOverride, userDir, bundledDir, packResolver);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_scriptSwapLock)
+        {
+            if (_disposed || _prewarmGeneration != generation)
+                return;
+            _pendingCatalogCommit = new PendingCatalogCommit(stagedCatalog, bundledDir, userDir, report, elapsedMs, mobRules, trapOids);
+        }
+        PostDrainToFrameworkThread();
+
+        if (!stagedCatalog.TryGetByTerritoryId(territoryId, out var bundle))
+        {
+            PublishPrewarmCommit(
+                new PendingPrewarmCommit(
+                    generation,
+                    territoryId,
+                    string.Empty,
+                    Loaded: null,
+                    Strategies: null,
+                    Waymarks: null,
+                    StrategyRuntime: null,
+                    DefaultArenaSpec: null,
+                    CompileLog: null,
+                    FinalState: EncounterScriptState.None,
+                    ErrorSummary: string.Empty,
+                    HasScriptCommit: false));
+            return;
+        }
+
+        ArenaBoundsSpec? defaultArenaSpec = null;
+        if (bundle.Metadata.DefaultArena is { } arenaDto)
+        {
+            var spec = arenaDto.ToSpec();
+            defaultArenaSpec = spec.Shape == ArenaShape.Unbounded ? null : spec;
+        }
+
+        var manifestEntry = FindManifestEntryIn(stagedCatalog, bundle.DutyKey);
+        if (manifestEntry is { HasCustomScript: true })
+        {
+            RunScriptPrewarm(
+                territoryId,
+                bundle,
+                manifestEntry.GetEffectiveScriptDirectory(),
+                new DutyStrategySelection(),
+                customDutiesOverride,
+                userDir,
+                bundledDir,
+                packsDir,
+                cacheOverride,
+                generation,
+                cancellationToken,
+                defaultArenaSpec);
+        }
+        else
+        {
+            // 不在后台线程触碰共享 DutyDataBundle 可变状态；改为纯静态解析并在主线程提交阶段回填。
+            var bundleStrategies = DutyDataBundle.LoadStrategiesFromFile(bundle.DutyKey, bundle.StrategiesPath);
+            var bundleWaymarks = DutyDataBundle.LoadWaymarksFromFile(bundle.DutyKey, bundle.WaymarksPath);
+            var strategies = bundleStrategies;
+            var waymarks = bundleWaymarks;
+            TryLoadMissingPackAssetsStatic(packResolver, bundle.DutyKey, ref strategies, ref waymarks);
+            var runtime = strategies.CreateRuntime(new DutyStrategySelection(), waymarks);
+            PublishPrewarmCommit(
+                new PendingPrewarmCommit(
+                    generation,
+                    territoryId,
+                    bundle.DutyKey,
+                    Loaded: null,
+                    Strategies: strategies,
+                    Waymarks: waymarks,
+                    StrategyRuntime: runtime,
+                    DefaultArenaSpec: defaultArenaSpec,
+                    CompileLog: null,
+                    FinalState: EncounterScriptState.None,
+                    ErrorSummary: string.Empty,
+                    HasScriptCommit: false,
+                    BundleStrategies: bundleStrategies,
+                    BundleWaymarks: bundleWaymarks));
+        }
+    }
+
+    private void RunScriptPrewarm(
+        uint territoryId,
+        DutyDataBundle bundle,
+        string effectiveScriptDir,
+        DutyStrategySelection selection,
+        string? customDutiesOverride,
+        string? writableDutiesDir,
+        string? bundledDutiesDir,
+        string? packsDirectory,
+        string? cacheDirectoryOverride,
+        long generation,
+        CancellationToken cancellationToken,
+        ArenaBoundsSpec? defaultArenaSpec = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var dutyKey = bundle.DutyKey;
+        var packResolver = TryCreateContentPackResolverStatic(writableDutiesDir, bundledDutiesDir);
+
+        // 不在后台线程调用 bundle.EnsureAssetsLoaded()，避免与主线程/旧代次产生跨线程写入竞态。
+        var bundleStrategies = DutyDataBundle.LoadStrategiesFromFile(dutyKey, bundle.StrategiesPath);
+        var bundleWaymarks = DutyDataBundle.LoadWaymarksFromFile(dutyKey, bundle.WaymarksPath);
+        var strategies = bundleStrategies;
+        var waymarks = bundleWaymarks;
+        TryLoadMissingPackAssetsStatic(packResolver, dutyKey, ref strategies, ref waymarks);
+        var strategyRuntime = strategies.CreateRuntime(selection, waymarks);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var scriptPaths = ResolveScriptPathsForDuty(
+            dutyKey,
+            effectiveScriptDir,
+            customDutiesOverride,
+            writableDutiesDir,
+            bundledDutiesDir,
+            packResolver);
+        if (scriptPaths.Length == 0)
+        {
+            var writablePackRoot = ResolvePackRootFromCandidate(writableDutiesDir);
+            var bundledPackRoot = ResolvePackRootFromCandidate(bundledDutiesDir);
+            var missingMsg = $"Encounter script files missing for dutyKey='{dutyKey}' (TerritoryId={territoryId}, scriptDir='{effectiveScriptDir}', packDir='{writablePackRoot ?? bundledPackRoot ?? "-"}').";
+            CoreLogger.Warning(missingMsg);
+            PublishPrewarmCommit(
+                new PendingPrewarmCommit(
+                    generation,
+                    territoryId,
+                    dutyKey,
+                    Loaded: null,
+                    Strategies: strategies,
+                    Waymarks: waymarks,
+                    StrategyRuntime: strategyRuntime,
+                    DefaultArenaSpec: defaultArenaSpec,
+                    CompileLog: null,
+                    FinalState: EncounterScriptState.Failed,
+                    ErrorSummary: missingMsg,
+                    HasScriptCommit: false,
+                    BundleStrategies: bundleStrategies,
+                    BundleWaymarks: bundleWaymarks));
+            return;
+        }
+
+        var cacheDir = ResolveEncounterScriptCacheDirectory(cacheDirectoryOverride, packsDirectory, writableDutiesDir);
         EncounterScriptLoadResult? loaded = null;
-        EncounterScriptLoadResult? prev = null;
         var startUs = _computeClock?.ElapsedMicroseconds ?? 0L;
         try
         {
             lock (_compileLock)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 lock (_scriptSwapLock)
                 {
                     if (_disposed || _prewarmGeneration != generation)
                         return;
                 }
 
-                loaded = _scriptCompiler.CompileFromFiles(scriptPaths, cacheDir);
+                loaded = _scriptCompiler.CompileFromFilesCancellable(scriptPaths, cacheDir, cancellationToken);
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
             if (loaded.Succeeded && loaded.Script is not null)
                 loaded.Script.ApplyStrategy(selection);
 
-            var discardLoaded = false;
-            lock (_scriptSwapLock)
+            PendingPrewarmCommit commit;
+            if (loaded.Succeeded && loaded.Script is not null)
             {
-                if (_disposed || _prewarmGeneration != generation)
-                {
-                    discardLoaded = true;
-                }
-                else if (loaded.Succeeded && loaded.Script is not null)
-                {
-                    prev = Interlocked.Exchange(ref _activeScriptResult, loaded);
-                    loaded = null;
-                    Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Loaded);
-                    Volatile.Write(ref _lastScriptError, string.Empty);
-                    Interlocked.Exchange(ref _pendingCompileLog, new PendingCompileLog(dutyKey, true, elapsedMs, 0, null));
-                }
-                else
-                {
-                    var state = loaded.FromNegativeCache ? EncounterScriptState.NegativeCached : EncounterScriptState.Failed;
-                    Volatile.Write(ref _lastScriptState, (int)state);
-                    Volatile.Write(ref _lastScriptError, loaded.ErrorSummary ?? string.Empty);
-                    Interlocked.Exchange(ref _pendingCompileLog, new PendingCompileLog(dutyKey, false, elapsedMs, 1, loaded.ErrorSummary));
-                    discardLoaded = true;
-                }
+                commit = new PendingPrewarmCommit(
+                    generation,
+                    territoryId,
+                    dutyKey,
+                    Loaded: loaded,
+                    Strategies: strategies,
+                    Waymarks: waymarks,
+                    StrategyRuntime: strategyRuntime,
+                    DefaultArenaSpec: defaultArenaSpec,
+                    CompileLog: new PendingCompileLog(dutyKey, true, elapsedMs, 0, null),
+                    FinalState: EncounterScriptState.Loaded,
+                    ErrorSummary: string.Empty,
+                    HasScriptCommit: true,
+                    BundleStrategies: bundleStrategies,
+                    BundleWaymarks: bundleWaymarks);
+                loaded = null;
+            }
+            else
+            {
+                var state = loaded.FromNegativeCache ? EncounterScriptState.NegativeCached : EncounterScriptState.Failed;
+                var errorSummary = loaded.ErrorSummary ?? string.Empty;
+                loaded.Dispose();
+                loaded = null;
+                commit = new PendingPrewarmCommit(
+                    generation,
+                    territoryId,
+                    dutyKey,
+                    Loaded: null,
+                    Strategies: strategies,
+                    Waymarks: waymarks,
+                    StrategyRuntime: strategyRuntime,
+                    DefaultArenaSpec: defaultArenaSpec,
+                    CompileLog: new PendingCompileLog(dutyKey, false, elapsedMs, 1, errorSummary),
+                    FinalState: state,
+                    ErrorSummary: errorSummary,
+                    HasScriptCommit: true,
+                    BundleStrategies: bundleStrategies,
+                    BundleWaymarks: bundleWaymarks);
             }
 
-            if (discardLoaded)
-                loaded?.Dispose();
-            prev?.Dispose();
-            loaded = null;
+            PublishPrewarmCommit(commit);
         }
         catch
         {
             loaded?.Dispose();
             throw;
         }
-        finally
+    }
+
+    private void PublishPrewarmCommit(PendingPrewarmCommit commit)
+    {
+        var discardLoaded = false;
+        EncounterScriptLoadResult? prevDirect = null;
+        PendingPrewarmCommit? prevPending = null;
+        var hasDispatcher = _frameworkDispatcher is not null;
+
+        lock (_scriptSwapLock)
         {
-            lock (_scriptSwapLock)
+            if (_disposed || _prewarmGeneration != commit.Generation)
             {
-                if (_prewarmGeneration == generation)
-                    Volatile.Write(ref _prewarmingTerritoryId, 0u);
+                discardLoaded = true;
             }
+            else if (hasDispatcher)
+            {
+                prevPending = _pendingPrewarmCommit;
+                _pendingPrewarmCommit = commit;
+            }
+            else
+            {
+                // 无 FrameworkDispatcher 的离线/单测环境保留代次锁原子切换，避免轮询 IsCustomScriptActive 依赖帧派发。
+                if (commit.HasScriptCommit && commit.Loaded is not null)
+                {
+                    prevDirect = Interlocked.Exchange(ref _activeScriptResult, commit.Loaded);
+                    Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Loaded);
+                    Volatile.Write(ref _lastScriptError, string.Empty);
+                }
+                else
+                {
+                    Volatile.Write(ref _lastScriptState, (int)commit.FinalState);
+                    Volatile.Write(ref _lastScriptError, commit.ErrorSummary);
+                }
+                if (commit.CompileLog is not null)
+                    Interlocked.Exchange(ref _pendingCompileLog, commit.CompileLog);
+                prevPending = _pendingPrewarmCommit;
+                _pendingPrewarmCommit = commit with { Loaded = null, CompileLog = null };
+            }
+        }
+
+        if (discardLoaded)
+            commit.Loaded?.Dispose();
+        prevPending?.Loaded?.Dispose();
+        prevDirect?.Dispose();
+
+        if (!discardLoaded && hasDispatcher)
+            PostDrainToFrameworkThread();
+    }
+
+    private void PostDrainToFrameworkThread()
+    {
+        var dispatcher = _frameworkDispatcher;
+        if (dispatcher is null || _disposed)
+            return;
+
+        try
+        {
+            dispatcher.Post(DrainPendingPrewarmCommits);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+            // 框架线程未标记或正在关闭；下一次 EvaluateFrame / ReleaseAll 将安全回收或提交。
+        }
+    }
+
+    /// <summary>在框架线程原子应用后台预热产出的目录、策略与自定义脚本，并安全卸载被替换的旧 ALC。</summary>
+    internal void DrainPendingPrewarmCommits()
+    {
+        PendingCatalogCommit? catalogCommit;
+        PendingPrewarmCommit? scriptCommit;
+        EncounterScriptLoadResult? prevScript = null;
+        var discardScript = false;
+
+        lock (_scriptSwapLock)
+        {
+            catalogCommit = _pendingCatalogCommit;
+            _pendingCatalogCommit = null;
+            scriptCommit = _pendingPrewarmCommit;
+            _pendingPrewarmCommit = null;
+
+            if (scriptCommit is not null)
+            {
+                if (_disposed || scriptCommit.Generation != _prewarmGeneration)
+                {
+                    discardScript = true;
+                }
+                else if (scriptCommit.HasScriptCommit)
+                {
+                    if (scriptCommit.Loaded is not null)
+                    {
+                        prevScript = Interlocked.Exchange(ref _activeScriptResult, scriptCommit.Loaded);
+                        Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.Loaded);
+                        Volatile.Write(ref _lastScriptError, string.Empty);
+                    }
+                    else if (scriptCommit.FinalState != EncounterScriptState.Loaded)
+                    {
+                        Volatile.Write(ref _lastScriptState, (int)scriptCommit.FinalState);
+                        Volatile.Write(ref _lastScriptError, scriptCommit.ErrorSummary);
+                    }
+                    if (scriptCommit.CompileLog is not null)
+                        Interlocked.Exchange(ref _pendingCompileLog, scriptCommit.CompileLog);
+                }
+                else if (scriptCommit.FinalState != EncounterScriptState.None)
+                {
+                    Volatile.Write(ref _lastScriptState, (int)scriptCommit.FinalState);
+                    Volatile.Write(ref _lastScriptError, scriptCommit.ErrorSummary);
+                }
+            }
+        }
+
+        if (catalogCommit is not null && !_disposed && !_catalogInitialized)
+        {
+            _catalog = catalogCommit.Catalog;
+            _bundledDutiesDirectory = catalogCommit.BundledDir;
+            _dutiesDirectory = catalogCommit.UserDir;
+            _catalogInitialized = true;
+            Volatile.Write(ref _catalogPrewarmInFlight, 0);
+            // 首次冷启动目录一落地即立刻回填当前副本默认场地与 DutyKey，确保编译完成前开怪首帧即可生效场地边界。
+            if (_activeTerritoryId != 0u
+                && _catalog.TryGetByTerritoryId(_activeTerritoryId, out var activeBundle))
+            {
+                if (string.IsNullOrEmpty(_activeDutyKey))
+                    _activeDutyKey = activeBundle.DutyKey;
+                if (_activeDefaultArenaSpec is null
+                    && activeBundle.Metadata.DefaultArena is { } activeArenaDto)
+                {
+                    var spec = activeArenaDto.ToSpec();
+                    if (spec.Shape != ArenaShape.Unbounded)
+                        _activeDefaultArenaSpec = spec;
+                }
+            }
+            _deepDungeonMechanics.LoadMobRules(catalogCommit.MobRules);
+            _deepDungeonMechanics.LoadRevealedTrapOids(catalogCommit.TrapOids);
+            CombatLog.TrustLoad(
+                "declarative_catalog",
+                0u,
+                catalogCommit.Report.IsSuccess,
+                catalogCommit.ElapsedMs,
+                kind: "catalog",
+                error: catalogCommit.Report.IsSuccess ? null : $"{catalogCommit.Report.Errors.Count} errors",
+                src: nameof(EncounterHost));
+            if (catalogCommit.Report.IsSuccess)
+                CoreLogger.Info($"Duties catalog loaded: count={catalogCommit.Report.LoadedDutyCount}, dir='{_dutiesDirectory ?? _bundledDutiesDirectory}', bundled='{_bundledDutiesDirectory ?? "-"}'.");
+            else
+                CoreLogger.Warning($"Duties catalog loaded with {catalogCommit.Report.Errors.Count} issue(s) (count={catalogCommit.Report.LoadedDutyCount}) from {_dutiesDirectory ?? _bundledDutiesDirectory}.");
+        }
+
+        if (discardScript)
+        {
+            scriptCommit?.Loaded?.Dispose();
+            return;
+        }
+
+        prevScript?.Dispose();
+
+        if (scriptCommit is not null && !_disposed)
+        {
+            if (!string.IsNullOrEmpty(scriptCommit.DutyKey))
+            {
+                _activeDutyKey = scriptCommit.DutyKey;
+                _lastLoggedMissTerritoryId = 0u;
+                // 主线程安全回填 DutyDataBundle 的预解析攻略与标点，避免任何后台写共享对象。
+                if ((scriptCommit.BundleStrategies is not null || scriptCommit.BundleWaymarks is not null)
+                    && _catalog.TryGetByDutyKey(scriptCommit.DutyKey, out var liveBundle))
+                {
+                    liveBundle.ApplyPreloadedAssets(scriptCommit.BundleStrategies, scriptCommit.BundleWaymarks);
+                }
+            }
+            if (scriptCommit.DefaultArenaSpec is { } arenaSpec)
+                _activeDefaultArenaSpec = arenaSpec;
+            if (scriptCommit.Strategies is { } strategies)
+                _activeStrategies = strategies;
+            if (scriptCommit.Waymarks is not null)
+                _activeWaymarks = scriptCommit.Waymarks;
+
+            var effectiveSelection = _configuration.Mechanics.GetEffectiveSelection(_activeDutyKey);
+            _activeStrategyId = effectiveSelection.StrategyId;
+            _activeStrategyRuntime = _activeStrategies.CreateRuntime(effectiveSelection, _activeWaymarks);
+            _activeScriptResult?.Script?.ApplyStrategy(effectiveSelection);
+            FlushPendingCompileLog();
+        }
+    }
+
+    private static string[] ResolveScriptPathsForDuty(
+        string dutyKey,
+        string effectiveScriptDir,
+        string? customDutiesOverride,
+        string? writableDutiesDir,
+        string? bundledDutiesDir,
+        ContentPackResolver? contentPackResolver)
+    {
+        string[] scriptPaths = [];
+        var hasUserOverride = !string.IsNullOrWhiteSpace(customDutiesOverride);
+        var writablePackRoot = ResolvePackRootFromCandidate(writableDutiesDir);
+        var bundledPackRoot = ResolvePackRootFromCandidate(bundledDutiesDir);
+        var defaultScriptDirectory = string.Equals(
+            (effectiveScriptDir ?? string.Empty).Replace('\\', '/').TrimEnd('/'),
+            $"duties/{dutyKey}/scripts",
+            StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(effectiveScriptDir);
+        if (hasUserOverride && !string.IsNullOrWhiteSpace(writablePackRoot))
+            scriptPaths = ResolveScriptFiles(writablePackRoot, dutyKey, effectiveScriptDir);
+        if (scriptPaths.Length == 0
+            && defaultScriptDirectory
+            && contentPackResolver is not null
+            && contentPackResolver.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", out var packResolution)
+            && packResolution.Kind == ContentPackResolutionKind.Pack
+            && packResolution.Entry is { } packEntry
+            && contentPackResolver.TryResolveEntryFiles(packEntry, out var packFiles))
+        {
+            scriptPaths = packFiles.ToArray();
+        }
+
+        if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(writablePackRoot))
+            scriptPaths = ResolveScriptFiles(writablePackRoot, dutyKey, effectiveScriptDir);
+        if (scriptPaths.Length == 0 && !string.IsNullOrWhiteSpace(bundledPackRoot))
+            scriptPaths = ResolveScriptFiles(bundledPackRoot, dutyKey, effectiveScriptDir);
+        return scriptPaths;
+    }
+
+    private static string ResolveEncounterScriptCacheDirectory(
+        string? cacheDirectoryOverride,
+        string? packsDirectory,
+        string? writableDutiesDir)
+    {
+        if (!string.IsNullOrWhiteSpace(cacheDirectoryOverride))
+            return cacheDirectoryOverride;
+        if (!string.IsNullOrWhiteSpace(packsDirectory))
+            return Path.Combine(packsDirectory, ".cache", "encounter-scripts");
+
+        var writableIsPackRoot = !string.IsNullOrWhiteSpace(writableDutiesDir)
+            && (File.Exists(Path.Combine(writableDutiesDir, "pack.json"))
+                || (ResolvePackRootFromCandidate(writableDutiesDir) is { } candidatePack
+                    && File.Exists(Path.Combine(candidatePack, "pack.json"))));
+        if (!string.IsNullOrWhiteSpace(writableDutiesDir) && !writableIsPackRoot)
+            return Path.Combine(writableDutiesDir, ".cache");
+        return Path.Combine(Path.GetTempPath(), "AEAssist4", "encounter-script-cache");
+    }
+
+    private static DutyManifestEntry? FindManifestEntryIn(DutyDataCatalog catalog, string dutyKey)
+    {
+        var entries = catalog.Manifest?.Entries;
+        if (entries is null)
+            return null;
+
+        for (var i = 0; i < entries.Count; i++)
+        {
+            if (string.Equals(entries[i].DutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
+                return entries[i];
+        }
+
+        return null;
+    }
+
+    private static ContentPackResolver? TryCreateContentPackResolverStatic(string? primaryDir, string? secondaryDir)
+        => ContentPackLocator.TryCreate(primaryDir, secondaryDir, out var resolver) ? resolver : null;
+
+    private static string? TryResolvePackRootStatic(ContentPackResolver? resolver)
+    {
+        if (resolver is null)
+            return null;
+        if (!resolver.TryResolve("@global", ContentPackRoles.Static, "duties/manifest", out var manifestResolution)
+            || manifestResolution.Kind != ContentPackResolutionKind.Pack
+            || string.IsNullOrWhiteSpace(manifestResolution.AbsolutePath))
+            return null;
+        if (!resolver.TryResolve("@global", ContentPackRoles.Static, "duties/metadata", out var metadataResolution)
+            || metadataResolution.Kind != ContentPackResolutionKind.Pack
+            || string.IsNullOrWhiteSpace(metadataResolution.AbsolutePath))
+            return null;
+
+        var manifestPath = Path.GetFullPath(manifestResolution.AbsolutePath);
+        var metadataPath = Path.GetFullPath(metadataResolution.AbsolutePath);
+        var dutiesMetaDir = Path.GetDirectoryName(manifestPath);
+        var globalDir = string.IsNullOrWhiteSpace(dutiesMetaDir) ? null : Path.GetDirectoryName(dutiesMetaDir);
+        var packRoot = string.IsNullOrWhiteSpace(globalDir) ? null : Path.GetDirectoryName(globalDir);
+        if (string.IsNullOrWhiteSpace(packRoot))
+            return null;
+
+        var expectedManifestPath = Path.GetFullPath(Path.Combine(packRoot, "global", "duties", "manifest.json"));
+        var expectedMetadataPath = Path.GetFullPath(Path.Combine(packRoot, "global", "duties", "metadata.json"));
+        if (!string.Equals(manifestPath, expectedManifestPath, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(metadataPath, expectedMetadataPath, StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (!File.Exists(expectedManifestPath) || !File.Exists(expectedMetadataPath))
+            return null;
+        return Path.TrimEndingDirectorySeparator(packRoot);
+    }
+
+    private static DutyCatalogLoadReport LoadDutyCatalogInto(
+        DutyDataCatalog targetCatalog,
+        string? customDuties,
+        string? userDutiesDir,
+        string? bundledDutiesDir,
+        ContentPackResolver? packResolver)
+    {
+        var userPackRoot = ResolvePackRootFromCandidate(userDutiesDir);
+        var bundledPackRoot = ResolvePackRootFromCandidate(bundledDutiesDir);
+        var customPackRoot = ResolvePackRootFromCandidate(customDuties);
+        var packRoot = TryResolvePackRootStatic(packResolver);
+        var usePackRoot = packRoot is not null
+            && (string.IsNullOrWhiteSpace(customDuties) || SameDirectory(packRoot, customPackRoot))
+            && (string.IsNullOrWhiteSpace(bundledPackRoot)
+                || SameDirectory(packRoot, bundledPackRoot)
+                || !SameDirectory(packRoot, userPackRoot));
+        if (usePackRoot)
+        {
+            DutyCatalogLoadReport? packReport = null;
+            try
+            {
+                packReport = targetCatalog.LoadFromDirectory(packRoot!);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                CoreLogger.Warning($"Duties catalog pack root load failed: dir='{packRoot}', error='{ex.Message}'; falling back to pack directory.");
+            }
+
+            if (packReport is { IsSuccess: true })
+                return packReport;
+        }
+
+        return !string.IsNullOrWhiteSpace(bundledPackRoot)
+            ? targetCatalog.LoadFromDirectory(bundledPackRoot)
+            : targetCatalog.LoadFromDirectory(userPackRoot!);
+    }
+
+    private static void TryLoadMissingPackAssetsStatic(
+        ContentPackResolver? resolver,
+        string dutyKey,
+        ref DutyStrategyCatalog strategies,
+        ref DutyWaymarksDocument? waymarks)
+    {
+        if (resolver is null || (strategies.HasStrategies && waymarks is not null))
+            return;
+
+        if (!strategies.HasStrategies)
+        {
+            foreach (var entry in resolver.GetEntriesByDutyAndRole(dutyKey, ContentPackRoles.Strategy)
+                         .OrderBy(e => e.Variant, StringComparer.OrdinalIgnoreCase))
+            {
+                if (!resolver.TryResolve(entry.DutyKey, ContentPackRoles.Strategy, entry.Variant, sourceId: entry.SourceId, out var resolution)
+                    || resolution.Kind != ContentPackResolutionKind.Pack
+                    || string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+                    continue;
+                try
+                {
+                    var document = JsonSerializer.Deserialize(File.ReadAllText(resolution.AbsolutePath), MechanicsJsonContext.Default.DutyStrategiesDocument);
+                    if (document?.Strategies is { Count: > 0 })
+                    {
+                        var catalog = new DutyStrategyCatalog(document.Strategies);
+                        if (catalog.HasStrategies)
+                        {
+                            strategies = catalog;
+                            break;
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    // 包文件异常时保持旧载荷，不中断切换。
+                }
+            }
+        }
+
+        if (waymarks is null)
+        {
+            var entry = resolver.GetEntriesByDutyAndRole(dutyKey, ContentPackRoles.Waymark)
+                .OrderBy(e => e.Variant, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            if (entry is not null
+                && resolver.TryResolve(entry.DutyKey, ContentPackRoles.Waymark, entry.Variant, sourceId: entry.SourceId, out var resolution)
+                && resolution.Kind == ContentPackResolutionKind.Pack
+                && !string.IsNullOrWhiteSpace(resolution.AbsolutePath))
+            {
+                try
+                {
+                    waymarks = JsonSerializer.Deserialize(File.ReadAllText(resolution.AbsolutePath), MechanicsJsonContext.Default.DutyWaymarksDocument);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+                {
+                    // 保持旧载荷。
+                }
+            }
+        }
+    }
+
+    private static (DeepDungeonMobRule[] MobRules, uint[] TrapOids) LoadDeepDungeonRulesSnapshot(
+        string? customDutiesOverride,
+        string? userDutiesDir,
+        string? bundledDutiesDir,
+        ContentPackResolver? contentPackResolver)
+    {
+        var trashPath = ResolveGlobalDeepDungeonFileStatic("trash-casts.json", "deepdungeon/trash-casts", customDutiesOverride, userDutiesDir, bundledDutiesDir, contentPackResolver);
+        var trapsPath = ResolveGlobalDeepDungeonFileStatic("traps.json", "deepdungeon/traps", customDutiesOverride, userDutiesDir, bundledDutiesDir, contentPackResolver);
+        return (ParseDeepDungeonMobRules(trashPath), ParseDeepDungeonTrapOids(trapsPath));
+    }
+
+    private static string? ResolveGlobalDeepDungeonFileStatic(
+        string fileName,
+        string contentPackVariant,
+        string? customDutiesOverride,
+        string? userDutiesDir,
+        string? bundledDutiesDir,
+        ContentPackResolver? contentPackResolver)
+    {
+        var hasCustomOverride = !string.IsNullOrWhiteSpace(customDutiesOverride);
+        var userPackRoot = ResolvePackRootFromCandidate(userDutiesDir);
+        var bundledPackRoot = ResolvePackRootFromCandidate(bundledDutiesDir);
+
+        if (!string.IsNullOrWhiteSpace(userPackRoot))
+        {
+            var candidate = Path.Combine(userPackRoot, "global", "deepdungeon", fileName);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        if (!hasCustomOverride
+            && contentPackResolver is not null
+            && contentPackResolver.TryResolve("@global", ContentPackRoles.Static, contentPackVariant, out var ddResolution)
+            && ddResolution.Kind == ContentPackResolutionKind.Pack
+            && !string.IsNullOrWhiteSpace(ddResolution.AbsolutePath))
+        {
+            return ddResolution.AbsolutePath;
+        }
+
+        if (!string.IsNullOrWhiteSpace(bundledPackRoot))
+        {
+            var candidate = Path.Combine(bundledPackRoot, "global", "deepdungeon", fileName);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private static DeepDungeonMobRule[] ParseDeepDungeonMobRules(string? trashPath)
+    {
+        if (trashPath is null)
+            return [];
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(trashPath));
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("casts", out var castsElem)
+                && castsElem.ValueKind == JsonValueKind.Array)
+            {
+                var rules = new List<DeepDungeonMobRule>(castsElem.GetArrayLength());
+                foreach (var item in castsElem.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object)
+                        continue;
+                    if (!item.TryGetProperty("actionId", out var idElem)
+                        || idElem.ValueKind != JsonValueKind.Number
+                        || !idElem.TryGetUInt32(out var actionId)
+                        || actionId == 0u)
+                        continue;
+                    var isGaze = item.TryGetProperty("isGaze", out var g) && g.ValueKind == JsonValueKind.True;
+                    var reqInt = item.TryGetProperty("requiresInterrupt", out var ri) && ri.ValueKind == JsonValueKind.True;
+                    var reqStun = item.TryGetProperty("requiresStun", out var rs) && rs.ValueKind == JsonValueKind.True;
+                    var isDonut = item.TryGetProperty("isDonut", out var d) && d.ValueKind == JsonValueKind.True;
+                    var innerR = item.TryGetProperty("innerRadiusYalms", out var ir) && ir.ValueKind == JsonValueKind.Number && ir.TryGetSingle(out var irv) ? irv : 0f;
+                    var outerR = item.TryGetProperty("outerRadiusYalms", out var or) && or.ValueKind == JsonValueKind.Number && or.TryGetSingle(out var orv) ? orv : 0f;
+                    var reqLos = item.TryGetProperty("requiresLineOfSight", out var rl) && rl.ValueKind == JsonValueKind.True;
+                    var isKb = item.TryGetProperty("isKnockback", out var kb) && kb.ValueKind == JsonValueKind.True;
+                    var kbDist = item.TryGetProperty("knockbackDistanceYalms", out var kd) && kd.ValueKind == JsonValueKind.Number && kd.TryGetSingle(out var kdv) ? kdv : 0f;
+                    rules.Add(new DeepDungeonMobRule(actionId, isGaze, reqInt, reqStun, isDonut, innerR, outerR, reqLos, isKb, kbDist));
+                }
+                return [.. rules];
+            }
+        }
+        catch (Exception ex)
+        {
+            CoreLogger.Warning($"Failed to load deep dungeon trash casts '{trashPath}': {ex.Message}");
+        }
+
+        return [];
+    }
+
+    private static uint[] ParseDeepDungeonTrapOids(string? trapsPath)
+    {
+        if (trapsPath is null)
+            return [];
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(trapsPath));
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("revealedTrapOids", out var oidsElem)
+                && oidsElem.ValueKind == JsonValueKind.Array)
+            {
+                var oids = new List<uint>(oidsElem.GetArrayLength());
+                foreach (var item in oidsElem.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.Number && item.TryGetUInt32(out var oid) && oid != 0u)
+                        oids.Add(oid);
+                }
+                return [.. oids];
+            }
+        }
+        catch (Exception ex)
+        {
+            CoreLogger.Warning($"Failed to load deep dungeon trap OIDs '{trapsPath}': {ex.Message}");
+        }
+
+        return [];
+    }
+
+    private static void CancelTokenSourceSafely(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+            return;
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private static void DisposeTokenSourceSafely(CancellationTokenSource? cts)
+    {
+        if (cts is null)
+            return;
+        try { cts.Dispose(); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private void BufferPrewarmEvent(in BufferedPrewarmEvent item)
+    {
+        _prewarmEventBuffer[_prewarmEventHead] = item;
+        _prewarmEventHead = (_prewarmEventHead + 1) % PrewarmEventBufferCapacity;
+        if (_prewarmEventCount < PrewarmEventBufferCapacity)
+            _prewarmEventCount++;
+    }
+
+    private void ClearPrewarmEventBuffer()
+    {
+        _prewarmEventHead = 0;
+        _prewarmEventCount = 0;
+    }
+
+    private void ReplayBufferedPrewarmEvents(EncounterModule module, float nowSec)
+    {
+        var count = _prewarmEventCount;
+        if (count <= 0)
+            return;
+
+        var start = (_prewarmEventHead - count + PrewarmEventBufferCapacity) % PrewarmEventBufferCapacity;
+        for (var i = 0; i < count; i++)
+        {
+            var item = _prewarmEventBuffer[(start + i) % PrewarmEventBufferCapacity];
+            if (nowSec - item.NowSec > PrewarmReplayMaxAgeSec)
+                continue;
+
+            if (item.IsPlayActionTimelineSync)
+            {
+                module.DispatchActorPlayActionTimelineSync(new EncounterActor { EntityId = item.ActorObjectId }, item.TimelineId, item.NowSec);
+                continue;
+            }
+
+            var bufferedEv = item.ExtendedEvent;
+            DispatchExtendedEventToModule(module, in bufferedEv, item.NowSec);
+        }
+
+        ClearPrewarmEventBuffer();
+    }
+
+    private static bool DispatchExtendedEventToModule(EncounterModule module, in ExtendedCombatEvent ev, float nowSec)
+    {
+        switch (ev.Kind)
+        {
+            case ExtendedCombatEventKind.SystemLogMessage:
+                module.DispatchSystemLogMessage(ev.ActionId != 0u ? ev.ActionId : ev.Param1, ev.Param1, ev.Param2, ev.Param3, nowSec);
+                return true;
+            case ExtendedCombatEventKind.TargetVfx:
+                module.DispatchEventVfx(new EncounterActor { EntityId = ev.ActorObjectId }, ev.ActionId != 0u ? ev.ActionId : ev.Param1, ev.TargetObjectId, nowSec);
+                return true;
+            case ExtendedCombatEventKind.DirectorUpdate:
+                module.DispatchDirectorUpdate(new DirectorUpdateEvent
+                {
+                    DirectorId = (uint)ev.ActorObjectId,
+                    UpdateId = ev.ActionId != 0u ? ev.ActionId : ev.Param1,
+                    Param1 = ev.Param1,
+                    Param2 = ev.Param2,
+                    Param3 = ev.Param3,
+                    Param4 = ev.Param4,
+                    ObservedAtSec = nowSec
+                });
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -914,9 +1900,15 @@ public sealed class EncounterHost : IDisposable
     {
         _hunt = null;
         EncounterScriptLoadResult? prev;
+        CancellationTokenSource? prevCts;
+        PendingPrewarmCommit? staleCommit;
         lock (_scriptSwapLock)
         {
             _prewarmGeneration++;
+            prevCts = _prewarmCts;
+            _prewarmCts = null;
+            staleCommit = _pendingPrewarmCommit;
+            _pendingPrewarmCommit = null;
             Volatile.Write(ref _prewarmingTerritoryId, 0u);
             Volatile.Write(ref _prewarmTask, null);
             Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
@@ -924,6 +1916,8 @@ public sealed class EncounterHost : IDisposable
             prev = Interlocked.Exchange(ref _activeScriptResult, null);
         }
 
+        CancelTokenSourceSafely(prevCts);
+        staleCommit?.Loaded?.Dispose();
         prev?.Dispose();
     }
 
@@ -1117,31 +2111,13 @@ public sealed class EncounterHost : IDisposable
         }
 
         if (_lastActiveModule is not { } module)
-            return signalsWipe;
-
-        switch (ev.Kind)
         {
-            case ExtendedCombatEventKind.SystemLogMessage:
-                module.DispatchSystemLogMessage(ev.ActionId != 0u ? ev.ActionId : ev.Param1, ev.Param1, ev.Param2, ev.Param3, nowSec);
-                return true;
-            case ExtendedCombatEventKind.TargetVfx:
-                module.DispatchEventVfx(new EncounterActor { EntityId = ev.ActorObjectId }, ev.ActionId != 0u ? ev.ActionId : ev.Param1, ev.TargetObjectId, nowSec);
-                return true;
-            case ExtendedCombatEventKind.DirectorUpdate:
-                module.DispatchDirectorUpdate(new DirectorUpdateEvent
-                {
-                    DirectorId = (uint)ev.ActorObjectId,
-                    UpdateId = ev.ActionId != 0u ? ev.ActionId : ev.Param1,
-                    Param1 = ev.Param1,
-                    Param2 = ev.Param2,
-                    Param3 = ev.Param3,
-                    Param4 = ev.Param4,
-                    ObservedAtSec = nowSec
-                });
-                return true;
-            default:
-                return signalsWipe;
+            if (ShouldBufferPrewarmEvent())
+                BufferPrewarmEvent(new BufferedPrewarmEvent(IsPlayActionTimelineSync: false, ev, 0UL, 0, nowSec));
+            return signalsWipe;
         }
+
+        return DispatchExtendedEventToModule(module, in ev, nowSec) || signalsWipe;
     }
 
     /// <summary>直接派发同步动作时间轴事件至活跃副本模块。</summary>
@@ -1154,80 +2130,134 @@ public sealed class EncounterHost : IDisposable
             0u,
             0u,
             out _);
-        _lastActiveModule?.DispatchActorPlayActionTimelineSync(new EncounterActor { EntityId = actorObjectId }, timelineId, nowSec);
+        if (_lastActiveModule is { } module)
+        {
+            module.DispatchActorPlayActionTimelineSync(new EncounterActor { EntityId = actorObjectId }, timelineId, nowSec);
+            return;
+        }
+
+        if (ShouldBufferPrewarmEvent())
+            BufferPrewarmEvent(new BufferedPrewarmEvent(IsPlayActionTimelineSync: true, default, actorObjectId, timelineId, nowSec));
     }
 
-    private void LoadDeepDungeonRulesIfPresent()
+    private bool ShouldBufferPrewarmEvent()
+        => Volatile.Read(ref _prewarmingTerritoryId) != 0u
+            || Volatile.Read(ref _catalogPrewarmInFlight) != 0
+            || Volatile.Read(ref _activeScriptResult) is not null
+            || Volatile.Read(ref _pendingPrewarmCommit) is not null;
+
+    private string? ResolveGlobalDeepDungeonFile(string fileName, string contentPackVariant)
     {
-        string? trashPath = null;
         var hasCustomOverride = !string.IsNullOrWhiteSpace(_configuration.Mechanics.CustomDutiesDirectory);
         var userPackRoot = ResolvePackRootFromCandidate(_dutiesDirectory);
         var bundledPackRoot = ResolvePackRootFromCandidate(_bundledDutiesDirectory);
 
         if (!string.IsNullOrWhiteSpace(userPackRoot))
         {
-            var candidate = Path.Combine(userPackRoot, "global", "deepdungeon", "trash-casts.json");
+            var candidate = Path.Combine(userPackRoot, "global", "deepdungeon", fileName);
             if (File.Exists(candidate))
-                trashPath = candidate;
+                return candidate;
         }
 
-        if (trashPath is null
-            && !hasCustomOverride
+        if (!hasCustomOverride
             && GetContentPackResolver() is { } contentPackResolver
-            && contentPackResolver.TryResolve("@global", ContentPackRoles.Static, "deepdungeon/trash-casts", out var ddResolution)
+            && contentPackResolver.TryResolve("@global", ContentPackRoles.Static, contentPackVariant, out var ddResolution)
             && ddResolution.Kind == ContentPackResolutionKind.Pack
             && !string.IsNullOrWhiteSpace(ddResolution.AbsolutePath))
         {
-            trashPath = ddResolution.AbsolutePath;
+            return ddResolution.AbsolutePath;
         }
 
-        if (trashPath is null && !string.IsNullOrWhiteSpace(bundledPackRoot))
+        if (!string.IsNullOrWhiteSpace(bundledPackRoot))
         {
-            var candidate = Path.Combine(bundledPackRoot, "global", "deepdungeon", "trash-casts.json");
+            var candidate = Path.Combine(bundledPackRoot, "global", "deepdungeon", fileName);
             if (File.Exists(candidate))
-                trashPath = candidate;
+                return candidate;
         }
 
-        if (trashPath is null)
+        return null;
+    }
+
+    private void LoadDeepDungeonRulesIfPresent()
+    {
+        var trashPath = ResolveGlobalDeepDungeonFile("trash-casts.json", "deepdungeon/trash-casts");
+        var trapsPath = ResolveGlobalDeepDungeonFile("traps.json", "deepdungeon/traps");
+
+        if (trashPath is null && trapsPath is null)
         {
             _deepDungeonMechanics.Reset();
             return;
         }
 
-        try
+        if (trashPath is null)
         {
-            using var doc = JsonDocument.Parse(File.ReadAllText(trashPath));
-            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("casts", out var castsElem)
-                || castsElem.ValueKind != JsonValueKind.Array)
-                return;
-
-            var rules = new List<DeepDungeonMobRule>(castsElem.GetArrayLength());
-            foreach (var item in castsElem.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.Object)
-                    continue;
-                if (!item.TryGetProperty("actionId", out var idElem)
-                    || idElem.ValueKind != JsonValueKind.Number
-                    || !idElem.TryGetUInt32(out var actionId)
-                    || actionId == 0u)
-                    continue;
-                var isGaze = item.TryGetProperty("isGaze", out var g) && g.ValueKind == JsonValueKind.True;
-                var reqInt = item.TryGetProperty("requiresInterrupt", out var ri) && ri.ValueKind == JsonValueKind.True;
-                var reqStun = item.TryGetProperty("requiresStun", out var rs) && rs.ValueKind == JsonValueKind.True;
-                var isDonut = item.TryGetProperty("isDonut", out var d) && d.ValueKind == JsonValueKind.True;
-                var innerR = item.TryGetProperty("innerRadiusYalms", out var ir) && ir.ValueKind == JsonValueKind.Number && ir.TryGetSingle(out var irv) ? irv : 0f;
-                var outerR = item.TryGetProperty("outerRadiusYalms", out var or) && or.ValueKind == JsonValueKind.Number && or.TryGetSingle(out var orv) ? orv : 0f;
-                var reqLos = item.TryGetProperty("requiresLineOfSight", out var rl) && rl.ValueKind == JsonValueKind.True;
-                var isKb = item.TryGetProperty("isKnockback", out var kb) && kb.ValueKind == JsonValueKind.True;
-                var kbDist = item.TryGetProperty("knockbackDistanceYalms", out var kd) && kd.ValueKind == JsonValueKind.Number && kd.TryGetSingle(out var kdv) ? kdv : 0f;
-                rules.Add(new DeepDungeonMobRule(actionId, isGaze, reqInt, reqStun, isDonut, innerR, outerR, reqLos, isKb, kbDist));
-            }
-            _deepDungeonMechanics.LoadMobRules(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rules));
+            _deepDungeonMechanics.LoadMobRules(ReadOnlySpan<DeepDungeonMobRule>.Empty);
         }
-        catch (Exception ex)
+        else
         {
-            CoreLogger.Warning($"Failed to load deep dungeon trash casts '{trashPath}': {ex.Message}");
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(trashPath));
+                if (doc.RootElement.ValueKind == JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("casts", out var castsElem)
+                    && castsElem.ValueKind == JsonValueKind.Array)
+                {
+                    var rules = new List<DeepDungeonMobRule>(castsElem.GetArrayLength());
+                    foreach (var item in castsElem.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.Object)
+                            continue;
+                        if (!item.TryGetProperty("actionId", out var idElem)
+                            || idElem.ValueKind != JsonValueKind.Number
+                            || !idElem.TryGetUInt32(out var actionId)
+                            || actionId == 0u)
+                            continue;
+                        var isGaze = item.TryGetProperty("isGaze", out var g) && g.ValueKind == JsonValueKind.True;
+                        var reqInt = item.TryGetProperty("requiresInterrupt", out var ri) && ri.ValueKind == JsonValueKind.True;
+                        var reqStun = item.TryGetProperty("requiresStun", out var rs) && rs.ValueKind == JsonValueKind.True;
+                        var isDonut = item.TryGetProperty("isDonut", out var d) && d.ValueKind == JsonValueKind.True;
+                        var innerR = item.TryGetProperty("innerRadiusYalms", out var ir) && ir.ValueKind == JsonValueKind.Number && ir.TryGetSingle(out var irv) ? irv : 0f;
+                        var outerR = item.TryGetProperty("outerRadiusYalms", out var or) && or.ValueKind == JsonValueKind.Number && or.TryGetSingle(out var orv) ? orv : 0f;
+                        var reqLos = item.TryGetProperty("requiresLineOfSight", out var rl) && rl.ValueKind == JsonValueKind.True;
+                        var isKb = item.TryGetProperty("isKnockback", out var kb) && kb.ValueKind == JsonValueKind.True;
+                        var kbDist = item.TryGetProperty("knockbackDistanceYalms", out var kd) && kd.ValueKind == JsonValueKind.Number && kd.TryGetSingle(out var kdv) ? kdv : 0f;
+                        rules.Add(new DeepDungeonMobRule(actionId, isGaze, reqInt, reqStun, isDonut, innerR, outerR, reqLos, isKb, kbDist));
+                    }
+                    _deepDungeonMechanics.LoadMobRules(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(rules));
+                }
+            }
+            catch (Exception ex)
+            {
+                CoreLogger.Warning($"Failed to load deep dungeon trash casts '{trashPath}': {ex.Message}");
+            }
+        }
+
+        if (trapsPath is null)
+        {
+            _deepDungeonMechanics.LoadRevealedTrapOids(ReadOnlySpan<uint>.Empty);
+        }
+        else
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(trapsPath));
+                if (doc.RootElement.ValueKind == JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("revealedTrapOids", out var oidsElem)
+                    && oidsElem.ValueKind == JsonValueKind.Array)
+                {
+                    var oids = new List<uint>(oidsElem.GetArrayLength());
+                    foreach (var item in oidsElem.EnumerateArray())
+                    {
+                        if (item.ValueKind == JsonValueKind.Number && item.TryGetUInt32(out var oid) && oid != 0u)
+                            oids.Add(oid);
+                    }
+                    _deepDungeonMechanics.LoadRevealedTrapOids(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(oids));
+                }
+            }
+            catch (Exception ex)
+            {
+                CoreLogger.Warning($"Failed to load deep dungeon trap OIDs '{trapsPath}': {ex.Message}");
+            }
         }
     }
 

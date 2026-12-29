@@ -44,6 +44,6 @@ public sealed class A12nalexanderprimeEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 6898u, 4f, durationSec: 9.1f));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 30u, 4f, durationSec: 5.1f, clearActionId: 6889u));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 6884u, iconId: 0u, tetherId: 0u, isTankBuster: true));
-        ActivatePersistentComponent(new CleaveComponent(this, 6883u, HazardShape.Cone, 25f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 6883u, HazardShape.Cone, 25f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

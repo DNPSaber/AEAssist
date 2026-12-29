@@ -48,7 +48,11 @@ public sealed partial class CombatObjectiveBuilder
         ReadOnlySpan<HazardPrimitive> rawHazards = default,
         float snapshotCushionSec = 0f,
         bool hasRequiredPosition = false,
-        float solverHorizonSec = 0f)
+        float solverHorizonSec = 0f,
+        in GoalSpec effectiveGoal = default,
+        bool goalIsMandatory = false,
+        in HardConstraintBuffer hardConstraints = default,
+        PartyPosition selfPartyPosition = PartyPosition.None)
     {
         if (policy == MobilityExecutionPolicy.Disabled
             || frame.Player.JobId is not { } job
@@ -103,7 +107,8 @@ public sealed partial class CombatObjectiveBuilder
 
         for (var i = 0; i < normalCount && buffer.Count < MobilityOptionBuffer.MaxOptions; i++)
             AppendCandidateOptions(in frame, playerXZ, in domain, activeHazards, nowSec, safetyMargin, in lease, in normalBuf[i],
-                isSurvivalOnly: false, allyKinematics, sink, in combatValue, rawHazards, snapshotCushionSec, hasAvoidanceContext, hasRequiredPosition, solverHorizonSec, ref buffer);
+                isSurvivalOnly: false, allyKinematics, sink, in combatValue, rawHazards, snapshotCushionSec, hasAvoidanceContext, hasRequiredPosition, solverHorizonSec,
+                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, ref buffer);
 
         for (var i = 0; i < emergencyCount && buffer.Count < MobilityOptionBuffer.MaxOptions; i++)
         {
@@ -111,7 +116,8 @@ public sealed partial class CombatObjectiveBuilder
             if (ContainsActionId(normalBuf, normalCount, cand.Spec.ActionId))
                 continue;
             AppendCandidateOptions(in frame, playerXZ, in domain, activeHazards, nowSec, safetyMargin, in lease, in cand,
-                isSurvivalOnly: true, allyKinematics, sink, in combatValue, rawHazards, snapshotCushionSec, hasAvoidanceContext, hasRequiredPosition, solverHorizonSec, ref buffer);
+                isSurvivalOnly: true, allyKinematics, sink, in combatValue, rawHazards, snapshotCushionSec, hasAvoidanceContext, hasRequiredPosition, solverHorizonSec,
+                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, ref buffer);
         }
 
         return buffer;
@@ -135,6 +141,10 @@ public sealed partial class CombatObjectiveBuilder
         bool hasAvoidanceContext,
         bool hasRequiredPosition,
         float solverHorizonSec,
+        in GoalSpec effectiveGoal,
+        bool goalIsMandatory,
+        in HardConstraintBuffer hardConstraints,
+        PartyPosition selfPartyPosition,
         ref MobilityOptionBuffer buffer)
     {
         var spec = candidate.Spec;
@@ -268,7 +278,8 @@ public sealed partial class CombatObjectiveBuilder
                 Span<float> allyHitboxes = stackalloc float[3];
                 var allyCount = CollectSafeAlliesForMobility(
                     in frame, playerXZ, minAllyDist, maxRange, in domain, activeHazards, nowSec, safetyMargin,
-                    allyKinematics, allyIds, allyPositions, allyHitboxes, sink, raw, future, snapshotCushionSec);
+                    allyKinematics, allyIds, allyPositions, allyHitboxes, sink, raw, future, snapshotCushionSec,
+                    in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, effectiveSurvivalOnly);
                 for (var ai = 0; ai < allyCount && buffer.Count < MobilityOptionBuffer.MaxOptions; ai++)
                 {
                     buffer.TryAdd(new MobilityEdgeOption
@@ -395,7 +406,8 @@ public sealed partial class CombatObjectiveBuilder
                     Span<float> dualAllyHitboxes = stackalloc float[3];
                     var dualCount = CollectSafeAlliesForMobility(
                         in frame, playerXZ, minDualAllyDist, maxRange, in domain, activeHazards, nowSec, safetyMargin,
-                        allyKinematics, dualAllyIds, dualAllyPositions, dualAllyHitboxes, sink, raw, future, snapshotCushionSec);
+                        allyKinematics, dualAllyIds, dualAllyPositions, dualAllyHitboxes, sink, raw, future, snapshotCushionSec,
+                        in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, isSurvivalOnly);
                     for (var ai = 0; ai < dualCount && buffer.Count < MobilityOptionBuffer.MaxOptions; ai++)
                     {
                         buffer.TryAdd(new MobilityEdgeOption
@@ -678,7 +690,12 @@ public sealed partial class CombatObjectiveBuilder
         EncounterMechanicSink? sink = null,
         ReadOnlySpan<HazardPrimitive> rawHazards = default,
         ReadOnlySpan<HazardPrimitive> futureHazards = default,
-        float snapshotCushionSec = 0f)
+        float snapshotCushionSec = 0f,
+        in GoalSpec effectiveGoal = default,
+        bool goalIsMandatory = false,
+        in HardConstraintBuffer hardConstraints = default,
+        PartyPosition selfPartyPosition = PartyPosition.None,
+        bool allowSurvivalOnlyConstraintDeferral = false)
     {
         const float AllyLeadSec = 0.5f;
         const float AllySafeHorizonSec = 4.0f;
@@ -687,6 +704,9 @@ public sealed partial class CombatObjectiveBuilder
             return 0;
 
         var playerId = frame.Player.ObjectId;
+        var effectiveSelfPos = selfPartyPosition != PartyPosition.None ? selfPartyPosition : frame.Player.PartyPosition;
+        var groupedStackActive = WorldHintsAndEdgeLogSystem.IsGroupedStackMechanicActive(sink, in effectiveGoal, nowSec);
+        var hasSpatialConstraints = goalIsMandatory || !hardConstraints.IsEmpty || (sink is not null && sink.ActiveBranchMask != 0);
         var minRangeSq = minRangeYalms * minRangeYalms;
         var maxRangeSq = maxRangeYalms * maxRangeYalms;
         var party = frame.Party.Span;
@@ -744,6 +764,34 @@ public sealed partial class CombatObjectiveBuilder
                 && (WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(futureHazards, predPos, nowSec, dwellEndSec, safetyMargin, snapshotCushionSec) < 0f
                     || WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(futureHazards, landingXZ, nowSec, dwellEndSec, safetyMargin, snapshotCushionSec) < 0f))
                 continue;
+
+            // S2：存在强制目标/硬约束/分摊分组时，过滤会带离已满足约束、落入其他槽位或异组分摊的队友。
+            // 仅救命（IsSurvivalOnly）候选保留供 MobilityEdgePlanner 在真实生存危局下裁决，仍强制排除其他槽位与异组分摊。
+            if (hasSpatialConstraints
+                && !allowSurvivalOnlyConstraintDeferral
+                && !WorldHintsAndEdgeLogSystem.IsDisplacementDestinationAllowedBySpatialConstraints(
+                    in effectiveGoal,
+                    goalIsMandatory,
+                    in hardConstraints,
+                    sink,
+                    hasChoreographyBranchRegions: false,
+                    default,
+                    0,
+                    playerXZ,
+                    landingXZ,
+                    nowSec,
+                    allowProgressTowardUnsatisfied: true))
+            {
+                continue;
+            }
+            if (WorldHintsAndEdgeLogSystem.IsLandingInsideOtherSlotAnchor(sink, in effectiveGoal, in hardConstraints, landingXZ))
+                continue;
+            if (groupedStackActive
+                && WorldHintsAndEdgeLogSystem.AreOppositeLightParties(effectiveSelfPos, m.ResolvedPartyPosition)
+                && !WorldHintsAndEdgeLogSystem.AreMandatorySpatialConstraintsSatisfied(in effectiveGoal, goalIsMandatory, in hardConstraints, landingXZ, nowSec))
+            {
+                continue;
+            }
 
             // 以安全裕度为主、轻微偏好更近的安全队友（严禁奖励超远对岸队友），并保留多个候选供 MobilityEdgePlanner 按综合代价择优。
             var score = MathF.Min(minSdf, 6.0f) - (MathF.Sqrt(distSq) * 0.05f);

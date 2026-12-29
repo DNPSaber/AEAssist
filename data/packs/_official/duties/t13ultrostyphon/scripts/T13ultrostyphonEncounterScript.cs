@@ -42,8 +42,8 @@ public sealed class T13ultrostyphonEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 3133u, HazardShape.Cone, 13.1f, 0.785f, originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 3125u, HazardShape.Cone, 12.5f, 0.785f, enemyOids: [0xD26u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 3133u, HazardShape.Cone, 13.1f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 3125u, HazardShape.Cone, 12.5f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0xD26u], originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 3122u, 8f));
         ActivatePersistentComponent(new KnockbackComponent(this, 3159u, 5f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 3117u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));

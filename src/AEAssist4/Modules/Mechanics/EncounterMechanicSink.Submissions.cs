@@ -7,6 +7,14 @@ namespace AEAssist4.Mechanics;
 /// <summary>EncounterMechanicSink 单帧危险、场地、目标、提示提交与指纹辅助分部。</summary>
 public sealed partial class EncounterMechanicSink
 {
+    // 本帧最近一次提交的追踪/尾波危险截止时刻（用于禁止魔纹步在活跃地火追踪期间误回跳）。
+    private float _trailingWaveHazardUntilSec = float.NegativeInfinity;
+
+    /// <summary>当前帧是否存在活跃追踪/尾波（地火追踪/连爆）危险。</summary>
+    internal bool HasActiveTrailingOrChasingHazard(float nowSec) =>
+        _trailingWaveCount > 0
+        || (float.IsFinite(_trailingWaveHazardUntilSec) && nowSec <= _trailingWaveHazardUntilSec);
+
     /// <inheritdoc />
     public void SubmitHazard(in HazardSpec hazard)
     {
@@ -46,6 +54,8 @@ public sealed partial class EncounterMechanicSink
             KnockbackDependent = hazard.KnockbackDependent
         };
         _hazardCount++;
+        if (hazard.IsTrailingWave && float.IsFinite(hazard.EndSec) && hazard.EndSec > _trailingWaveHazardUntilSec)
+            _trailingWaveHazardUntilSec = hazard.EndSec;
         if (hazard.OwnerEntityId != 0UL)
             AddActiveScriptHazardOwner(hazard.OwnerEntityId);
         if (actionId != 0u && hazard.DangerWeight > 0f)
@@ -64,6 +74,8 @@ public sealed partial class EncounterMechanicSink
 
         if (_timeOffsetSec == 0f)
         {
+            if (hazard.IsTrailingWave && float.IsFinite(hazard.EndSec) && hazard.EndSec > _trailingWaveHazardUntilSec)
+                _trailingWaveHazardUntilSec = hazard.EndSec;
             _futureHazards[_futureHazardCount++] = hazard.ToPrimitive();
             return;
         }
@@ -76,6 +88,8 @@ public sealed partial class EncounterMechanicSink
             MotionRefSec = hazard.IsMovingOrRotating ? ShiftTime(hazard.MotionRefSec) : hazard.MotionRefSec,
             ActionEffectConfirmedAtSec = ShiftOptionalTime(hazard.ActionEffectConfirmedAtSec)
         };
+        if (shifted.IsTrailingWave && float.IsFinite(shifted.EndSec) && shifted.EndSec > _trailingWaveHazardUntilSec)
+            _trailingWaveHazardUntilSec = shifted.EndSec;
         _futureHazards[_futureHazardCount++] = shifted.ToPrimitive();
     }
 
@@ -126,7 +140,9 @@ public sealed partial class EncounterMechanicSink
         if (goal.Kind is GoalHintKind.StackOnAlly or GoalHintKind.LineStack
             || (goal.Kind == GoalHintKind.SoakDisk && goal.IsMandatory))
         {
-            if (goal.Kind is GoalHintKind.StackOnAlly or GoalHintKind.LineStack && goal.TargetEntityId != 0UL)
+            if (goal.Kind is GoalHintKind.StackOnAlly or GoalHintKind.LineStack
+                && goal.TargetEntityId != 0UL
+                && ActiveStackGoalTargetId == 0UL)
                 ActiveStackGoalTargetId = goal.TargetEntityId;
             var soakEnd = float.IsFinite(GoalDeadlineSec) ? MathF.Max(GoalDeadlineSec, _nowSec) : _nowSec;
             var expiry = soakEnd + 1.0f;
@@ -161,7 +177,7 @@ public sealed partial class EncounterMechanicSink
                 deadbandYalms: goal.DeadbandYalms > 0f ? goal.DeadbandYalms : 2.0f),
             _ => GoalSpec.CreatePointAnchor(
                 goal.TargetXZ,
-                goal.DeadbandYalms > 0f ? goal.DeadbandYalms : 0.35f,
+                goal.DeadbandYalms > 0f ? goal.DeadbandYalms : (goal.RadiusYalms > 0f ? goal.RadiusYalms : 0.35f),
                 goal.Weight > 0f ? goal.Weight : 2.5f,
                 requiresExactOccupancy: requiresExactOccupancy)
         }) with

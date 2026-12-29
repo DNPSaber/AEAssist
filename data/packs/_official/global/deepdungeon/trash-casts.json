@@ -119,7 +119,14 @@
     {
       "actionId": 32389,
       "name": "TerrorTouch",
-      "source": "EOFloorModule.cs"
+      "source": "EOFloorModule.cs",
+      "requiresInterrupt": true
+    },
+    {
+      "actionId": 32715,
+      "name": "Berserk",
+      "source": "EOFloorModule.cs",
+      "requiresInterrupt": true
     },
     {
       "actionId": 32431,

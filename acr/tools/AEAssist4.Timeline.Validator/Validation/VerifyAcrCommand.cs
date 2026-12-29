@@ -710,6 +710,7 @@ public static class VerifyAcrCommand
         public IBuddyList BuddyList => inner.BuddyList;
         public IKeyState KeyState => inner.KeyState;
         public IGameInteropProvider GameInteropProvider => inner.GameInteropProvider;
+        public ISigScanner SigScanner => inner.SigScanner;
         public IDutyState DutyState => inner.DutyState;
         public IDtrBar DtrBar => inner.DtrBar;
         public IGameConfig GameConfig => inner.GameConfig;

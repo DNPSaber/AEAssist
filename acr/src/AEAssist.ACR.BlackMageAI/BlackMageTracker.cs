@@ -119,7 +119,8 @@ internal readonly record struct BlackMageTrackerSnapshot(
     long AcceptedCandidateSubmittedAtMs = long.MinValue,
     int AcceptedCandidateLocalId = 0,
     uint AcceptedCandidateActualId = 0,
-    bool AcceptedCandidateEffectApplied = false)
+    bool AcceptedCandidateEffectApplied = false,
+    long ManualLeyLinesExitSuppressUntilMs = long.MinValue)
 {
     internal const long TransposeEffectGraceMs = 1_200;
     internal const long StarSpiritEntryGraceMs = 4_000;
@@ -127,6 +128,11 @@ internal readonly record struct BlackMageTrackerSnapshot(
     /// <summary>判断近期硬读条是否连续被取消，需要立即改用瞬发资源打破打断循环。</summary>
     public bool IsHardcastRepeatedlyCancelled(ICombatFrame frame) =>
         frame.Header.SampledAtMs <= HardcastCancelReflexUntilMs;
+
+    /// <summary>判断玩家手动离开黑魔纹后的自动回跳冷却抑制是否仍在生效。</summary>
+    public bool IsManualLeyLinesExitSuppressed(ICombatFrame frame) =>
+        ManualLeyLinesExitSuppressUntilMs != long.MinValue
+        && frame.Header.SampledAtMs <= ManualLeyLinesExitSuppressUntilMs;
 
     /// <summary>计算当前时间轴推进毫秒数。</summary>
     public long TimelineNowMs(ICombatFrame frame)
@@ -287,7 +293,11 @@ internal sealed class BlackMageTracker
     private SelfBurstCadenceTracker _burstCadence;
 
     // CVaR 瞬发预留与离纹防抖标量（零堆分配）。
+    internal const long ManualLeyLinesExitSuppressionMs = 4_000L;
     private long _leyLinesDisplacedSinceMs = long.MinValue;
+    private bool _wasInLeyLinesCircle;
+    private long _lastLeyLinesRemainingMs;
+    private long _manualLeyLinesExitSuppressUntilMs = long.MinValue;
     private long _lastStochasticWindowSeenMs = long.MinValue;
     private int _cachedInstantFloor;
     private int _cachedPolyFloor;
@@ -363,6 +373,9 @@ internal sealed class BlackMageTracker
         _burstCadence.Reset();
 
         _leyLinesDisplacedSinceMs = long.MinValue;
+        _wasInLeyLinesCircle = false;
+        _lastLeyLinesRemainingMs = 0L;
+        _manualLeyLinesExitSuppressUntilMs = long.MinValue;
         _lastStochasticWindowSeenMs = long.MinValue;
         _cachedInstantFloor = 0;
         _cachedPolyFloor = 0;
@@ -539,14 +552,44 @@ internal sealed class BlackMageTracker
         var circleOfPowerActive = playerBuffs != 0
             ? (playerBuffs & BlackMagePolicy.BuffCircleOfPower) != 0
             : HasOwnedStatus(frame, CircleOfPowerStatus);
-        if (leyLinesActive && !circleOfPowerActive)
+        var leyLinesRemainingMs = leyLinesActive
+            ? Math.Max(0L, FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, LeyLinesStatus) ?? 0L)
+            : 0L;
+        if (!leyLinesActive)
         {
-            if (_leyLinesDisplacedSinceMs == long.MinValue)
-                _leyLinesDisplacedSinceMs = nowMs;
+            _leyLinesDisplacedSinceMs = long.MinValue;
+            _wasInLeyLinesCircle = false;
+            _lastLeyLinesRemainingMs = 0L;
+            _manualLeyLinesExitSuppressUntilMs = long.MinValue;
+        }
+        else if (circleOfPowerActive)
+        {
+            _leyLinesDisplacedSinceMs = long.MinValue;
+            _wasInLeyLinesCircle = true;
+            _lastLeyLinesRemainingMs = leyLinesRemainingMs;
+            _manualLeyLinesExitSuppressUntilMs = long.MinValue;
         }
         else
         {
-            _leyLinesDisplacedSinceMs = long.MinValue;
+            if (_leyLinesDisplacedSinceMs == long.MinValue)
+                _leyLinesDisplacedSinceMs = nowMs;
+
+            var freshLeyLines = leyLinesRemainingMs > _lastLeyLinesRemainingMs + 2_000L
+                || FrameQuery.RecentlyUsedAction(frame, LeyLines.Key, 500);
+            if (freshLeyLines)
+                _manualLeyLinesExitSuppressUntilMs = long.MinValue;
+
+            var mob = frame.WorldHints.CasterMobility;
+            var hostDrivingAvoidance = frame.HoldCasts
+                || FrameQuery.IsPositionUnsafe(frame)
+                || (mob.IsAvailable
+                    && (mob.Regime is CasterMovementRegime.PlannedInstant or CasterMovementRegime.EmergencyBreak
+                        || !mob.IsStationAnchorCenterSafe));
+            if (!hostDrivingAvoidance && (_wasInLeyLinesCircle || frame.Player.IsMoving == true))
+                _manualLeyLinesExitSuppressUntilMs = nowMs + ManualLeyLinesExitSuppressionMs;
+
+            _wasInLeyLinesCircle = false;
+            _lastLeyLinesRemainingMs = leyLinesRemainingMs;
         }
 
         if (inCombat)
@@ -1014,7 +1057,8 @@ internal sealed class BlackMageTracker
             _acceptedCandidateSubmittedAtMs,
             _acceptedCandidateLocalId,
             _acceptedCandidateActualId,
-            _acceptedCandidateEffectApplied);
+            _acceptedCandidateEffectApplied,
+            _manualLeyLinesExitSuppressUntilMs);
     }
 
     /// <summary>

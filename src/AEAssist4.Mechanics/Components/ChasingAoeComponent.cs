@@ -16,16 +16,20 @@ public sealed class ChasingAoeComponent : EncounterComponent
     private const float MaxTrackedSpeedYalmsPerSec = 8.0f;
     private const float MinTrackedSpeedSq = 0.25f;
     private const float MaxLeadSec = 2.5f;
+    private const float FastChaserSpeedThresholdYps = 3.5f;
+    private const float PerimeterKiteArcStepRad = 0.45f;
 
     private struct Chaser
     {
         public ulong SourceId;
         public ulong TargetId;
-        public Vector2 LastPosXZ;
+        public Vector2 ChaserPosXZ;
+        public Vector2 TargetPosXZ;
         public Vector2 VelocityXZ;
         public float NextHitSec;
         public int HitsRemaining;
-        public bool HasPos;
+        public bool HasChaserPos;
+        public bool HasTargetPos;
     }
 
     private readonly Chaser[] _chasers = new Chaser[MaxChasers];
@@ -125,10 +129,10 @@ public sealed class ChasingAoeComponent : EncounterComponent
             _chasers[i].TargetId = tether.TargetEntityId;
             _chasers[i].HitsRemaining = NumHits;
             _chasers[i].NextHitSec = nowSec + IntervalSec;
-            if (!_chasers[i].HasPos)
+            if (!_chasers[i].HasChaserPos)
             {
-                _chasers[i].LastPosXZ = source.PosXZ;
-                _chasers[i].HasPos = true;
+                _chasers[i].ChaserPosXZ = source.PosXZ;
+                _chasers[i].HasChaserPos = true;
             }
             return;
         }
@@ -141,8 +145,8 @@ public sealed class ChasingAoeComponent : EncounterComponent
         {
             SourceId = source.EntityId,
             TargetId = tether.TargetEntityId,
-            LastPosXZ = source.PosXZ,
-            HasPos = true,
+            ChaserPosXZ = source.PosXZ,
+            HasChaserPos = true,
             NextHitSec = nowSec + firstDelay,
             HitsRemaining = NumHits
         };
@@ -179,10 +183,12 @@ public sealed class ChasingAoeComponent : EncounterComponent
         for (var i = _count - 1; i >= 0; i--)
         {
             var matchBySource = _chasers[i].SourceId != 0UL && _chasers[i].SourceId == caster.EntityId;
-            if (!matchBySource && _chasers[i].TargetId != cast.TargetEntityId && Vector2.DistanceSquared(_chasers[i].LastPosXZ, pos) > 9f)
+            var nearChaser = _chasers[i].HasChaserPos && Vector2.DistanceSquared(_chasers[i].ChaserPosXZ, pos) <= 9f;
+            var nearTarget = _chasers[i].HasTargetPos && Vector2.DistanceSquared(_chasers[i].TargetPosXZ, pos) <= 9f;
+            if (!matchBySource && _chasers[i].TargetId != cast.TargetEntityId && !nearChaser && !nearTarget)
                 continue;
-            _chasers[i].LastPosXZ = pos;
-            _chasers[i].HasPos = true;
+            _chasers[i].ChaserPosXZ = pos;
+            _chasers[i].HasChaserPos = true;
             _chasers[i].HitsRemaining--;
             if (_chasers[i].HitsRemaining <= 0)
                 RemoveAt(i);
@@ -204,9 +210,9 @@ public sealed class ChasingAoeComponent : EncounterComponent
             }
             if (world.TryFindActor(_chasers[i].TargetId, out var target) && !target.IsDead)
             {
-                if (_chasers[i].HasPos && world.DeltaSec > 1e-4f)
+                if (_chasers[i].HasTargetPos && world.DeltaSec > 1e-4f)
                 {
-                    var rawVel = (target.PosXZ - _chasers[i].LastPosXZ) / world.DeltaSec;
+                    var rawVel = (target.PosXZ - _chasers[i].TargetPosXZ) / world.DeltaSec;
                     var speedSq = rawVel.LengthSquared();
                     if (speedSq < MinTrackedSpeedSq)
                         _chasers[i].VelocityXZ = Vector2.Zero;
@@ -215,13 +221,22 @@ public sealed class ChasingAoeComponent : EncounterComponent
                     else
                         _chasers[i].VelocityXZ = rawVel;
                 }
-                else if (!_chasers[i].HasPos)
+                else if (!_chasers[i].HasTargetPos)
                 {
                     _chasers[i].VelocityXZ = Vector2.Zero;
                 }
 
-                _chasers[i].LastPosXZ = target.PosXZ;
-                _chasers[i].HasPos = true;
+                _chasers[i].TargetPosXZ = target.PosXZ;
+                _chasers[i].HasTargetPos = true;
+
+                // 仅在纯随人落圈（无步进距离且无独立实体源）或尚未记录追踪源起点时同步 ChaserPosXZ；
+                // 步进追踪球严格分离 ChaserPosXZ 与 TargetPosXZ，避免每帧把危险圆心覆盖到玩家脚下。
+                var isSteppingChaser = MoveDistanceYalms > 0f || _chasers[i].SourceId != 0UL;
+                if (!isSteppingChaser || !_chasers[i].HasChaserPos)
+                {
+                    _chasers[i].ChaserPosXZ = target.PosXZ;
+                    _chasers[i].HasChaserPos = true;
+                }
             }
         }
     }
@@ -240,20 +255,65 @@ public sealed class ChasingAoeComponent : EncounterComponent
             var ownerKey = c.SourceId != 0UL ? c.SourceId : c.TargetId;
             var id = FirstActionId ^ unchecked((uint)ownerKey);
             var certainty = c.TargetId == selfId || c.TargetId == 0UL ? HazardCertainty.DeterministicStatic : HazardCertainty.AllyOwnedDynamic;
+            var isSteppingChaser = MoveDistanceYalms > 0f || c.SourceId != 0UL;
+            var chaserOrigin = c.HasChaserPos ? c.ChaserPosXZ : c.TargetPosXZ;
+            var futureActionId = RepeatActionId != 0u ? RepeatActionId : FirstActionId;
+
+            if (isSteppingChaser && MoveDistanceYalms > 0f)
+            {
+                // 步进追踪波：沿 ChaserPosXZ -> TargetPosXZ 按 MoveDistanceYalms 递推；
+                // 首个已结算脉冲之后，当前即将命中的脉冲为 +1 步，后续脉冲依次再前推。
+                var alreadyExplodedFirst = c.HitsRemaining < NumHits;
+                var immediateStepCount = alreadyExplodedFirst ? 1 : 0;
+                var immediatePos = StepTowardTarget(chaserOrigin, c.TargetPosXZ, c.HasTargetPos, MoveDistanceYalms * immediateStepCount);
+                var currentActionId = alreadyExplodedFirst ? futureActionId : FirstActionId;
+
+                if (c.NextHitSec > world.NowSec)
+                {
+                    var currentStartSec = MathF.Max(world.NowSec, c.NextHitSec - preSnapshot);
+                    var currentSpec = BuildChaserSpec(immediatePos, currentStartSec, c.NextHitSec, certainty, c.TargetId, id, currentActionId);
+                    sink.SubmitHazard(in currentSpec);
+                }
+
+                var futureSteps = Math.Min(MaxFutureSteps, c.HitsRemaining - 1);
+                for (var step = 1; step <= futureSteps; step++)
+                {
+                    var hitSec = c.NextHitSec + (IntervalSec * step);
+                    if (hitSec <= world.NowSec)
+                        continue;
+
+                    var startSec = MathF.Max(world.NowSec, hitSec - preSnapshot);
+                    var predictedPos = StepTowardTarget(immediatePos, c.TargetPosXZ, c.HasTargetPos, MoveDistanceYalms * step);
+                    var futureId = unchecked(id ^ ((uint)step * 2654435761u));
+                    var futureSpec = BuildChaserSpec(predictedPos, startSec, hitSec, certainty, c.TargetId, futureId, futureActionId);
+
+                    // +1 步同步提交为主危险与未来前瞻，驱使求解器主动拉距风筝而非停在当前圆边半步外。
+                    if (step == 1)
+                        sink.SubmitHazard(in futureSpec);
+                    sink.SubmitFutureHazard(in futureSpec);
+                }
+
+                // 高速自身追踪波（速度 >= 3.5 y/s）：发射必交疾跑窗口与顺/逆时针贴边切向风筝引导。
+                if (c.TargetId == selfId && (MoveDistanceYalms / IntervalSec) >= FastChaserSpeedThresholdYps)
+                {
+                    EmitFastSelfChaserKiteHints(in world, sink, id, immediatePos, c.NextHitSec, c.HitsRemaining);
+                }
+                continue;
+            }
+
             if (c.NextHitSec > world.NowSec)
             {
                 var currentStartSec = MathF.Max(world.NowSec, c.NextHitSec - preSnapshot);
-                var currentSpec = BuildChaserSpec(c.LastPosXZ, currentStartSec, c.NextHitSec, certainty, c.TargetId, id, FirstActionId);
+                var currentSpec = BuildChaserSpec(chaserOrigin, currentStartSec, c.NextHitSec, certainty, c.TargetId, id, FirstActionId);
                 sink.SubmitHazard(in currentSpec);
             }
 
-            var futureSteps = Math.Min(MaxFutureSteps, c.HitsRemaining - 1);
-            if (futureSteps <= 0)
+            var nonStepFuture = Math.Min(MaxFutureSteps, c.HitsRemaining - 1);
+            if (nonStepFuture <= 0)
                 continue;
 
             var useVelocityLead = c.TargetId != selfId && c.VelocityXZ.LengthSquared() > 1e-4f;
-            var futureActionId = RepeatActionId != 0u ? RepeatActionId : FirstActionId;
-            for (var step = 1; step <= futureSteps; step++)
+            for (var step = 1; step <= nonStepFuture; step++)
             {
                 var hitSec = c.NextHitSec + (IntervalSec * step);
                 if (hitSec <= world.NowSec)
@@ -263,18 +323,103 @@ public sealed class ChasingAoeComponent : EncounterComponent
                 var deltaMove = useVelocityLead
                     ? c.VelocityXZ * MathF.Min(IntervalSec * step, MaxLeadSec)
                     : Vector2.Zero;
-                if (MoveDistanceYalms > 0f && deltaMove.LengthSquared() > 1e-6f)
-                {
-                    var maxStepMove = MoveDistanceYalms * step;
-                    if (deltaMove.LengthSquared() > maxStepMove * maxStepMove)
-                        deltaMove = Vector2.Normalize(deltaMove) * maxStepMove;
-                }
-                var predictedPos = c.LastPosXZ + deltaMove;
+                var predictedPos = chaserOrigin + deltaMove;
                 var futureId = unchecked(id ^ ((uint)step * 2654435761u));
                 var futureSpec = BuildChaserSpec(predictedPos, startSec, hitSec, certainty, c.TargetId, futureId, futureActionId);
                 sink.SubmitFutureHazard(in futureSpec);
             }
         }
+    }
+
+    private static Vector2 StepTowardTarget(Vector2 origin, Vector2 target, bool hasTarget, float maxStepDist)
+    {
+        if (!hasTarget || maxStepDist <= 1e-4f)
+            return origin;
+        var toTarget = target - origin;
+        var distSq = toTarget.LengthSquared();
+        if (distSq <= 1e-6f)
+            return origin;
+        var dist = MathF.Sqrt(distSq);
+        if (dist <= maxStepDist)
+            return target;
+        return origin + (toTarget * (maxStepDist / dist));
+    }
+
+    private void EmitFastSelfChaserKiteHints(
+        in EncounterWorldView world,
+        IMechanicSink sink,
+        uint id,
+        Vector2 chaserPos,
+        float nextHitSec,
+        int hitsRemaining)
+    {
+        var windowEnd = MathF.Max(world.NowSec + 1.0f, nextHitSec + IntervalSec);
+        sink.SubmitSprintWindow(new SprintWindowSpec
+        {
+            WindowId = id,
+            Priority = SprintPriority.MandatoryHard,
+            StartSec = world.NowSec,
+            EndSec = windowEnd,
+            MinDistanceYalms = MoveDistanceYalms * Math.Min(hitsRemaining, 4),
+            ReasonCode = "chasing_aoe_kite"
+        });
+
+        var playerPos = world.Player.PosXZ;
+        var arena = world.Arena.ToArenaBounds();
+        var preferCw = Module.ActiveStrategy.PreferClockwise;
+        Vector2 kiteTarget;
+        if (!arena.IsUnbounded)
+        {
+            var arenaRadius = arena.Param1 > 1.0f ? arena.Param1 : 15f;
+            var rimRadius = MathF.Max(2.0f, arenaRadius - 2.0f);
+            var fromCenter = playerPos - arena.Center;
+            var distFromCenter = fromCenter.Length();
+            Vector2 awayFromChaser = playerPos - chaserPos;
+            if (awayFromChaser.LengthSquared() <= 1e-4f)
+                awayFromChaser = distFromCenter > 1e-4f ? fromCenter : new Vector2(1f, 0f);
+            awayFromChaser = Vector2.Normalize(awayFromChaser);
+
+            if (distFromCenter < rimRadius * 0.65f)
+            {
+                // 尚在场中时先沿远离追踪球的方向切入外圈风筝环。
+                var radialAngle = MathF.Atan2(awayFromChaser.X, awayFromChaser.Y);
+                var cwSign = preferCw ? 1f : -1f;
+                var targetAngle = radialAngle + (cwSign * 0.25f);
+                kiteTarget = arena.Center + (MechanicsMath.DirectionFromFacing(targetAngle) * rimRadius);
+            }
+            else
+            {
+                // 已在外圈时沿攻略顺/逆时针切向继续贴边绕圈；若该切向迎头撞向追踪球则反向。
+                var curAngle = MathF.Atan2(fromCenter.X, fromCenter.Y);
+                var cwSign = preferCw ? 1f : -1f;
+                var preferredPt = arena.Center + (MechanicsMath.DirectionFromFacing(curAngle + (cwSign * PerimeterKiteArcStepRad)) * rimRadius);
+                var altPt = arena.Center + (MechanicsMath.DirectionFromFacing(curAngle - (cwSign * PerimeterKiteArcStepRad)) * rimRadius);
+                var prefStep = preferredPt - playerPos;
+                var prefDot = prefStep.LengthSquared() > 1e-4f ? Vector2.Dot(Vector2.Normalize(prefStep), awayFromChaser) : 0f;
+                kiteTarget = prefDot < -0.35f ? altPt : preferredPt;
+            }
+
+            kiteTarget = arena.ClampInside(kiteTarget, applyPlayerInset: true, extraMargin: 1.0f);
+        }
+        else
+        {
+            var away = playerPos - chaserPos;
+            var awayUnit = away.LengthSquared() > 1e-4f ? Vector2.Normalize(away) : new Vector2(1f, 0f);
+            kiteTarget = playerPos + (awayUnit * MathF.Max(RadiusYalms + 3.0f, MoveDistanceYalms * 2.5f));
+        }
+
+        sink.SubmitGoal(new GoalHintSpec
+        {
+            Kind = GoalHintKind.PointAnchor,
+            TargetXZ = kiteTarget,
+            RadiusYalms = 2.0f,
+            DeadbandYalms = 2.0f,
+            TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+            Weight = 4.0f,
+            StartSec = world.NowSec,
+            EndSec = windowEnd,
+            IsMandatory = false
+        });
     }
 
     private HazardSpec BuildChaserSpec(Vector2 center, float startSec, float endSec, HazardCertainty certainty, ulong ownerId, uint id, uint actionId) =>

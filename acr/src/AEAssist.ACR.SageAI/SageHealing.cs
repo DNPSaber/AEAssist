@@ -336,25 +336,17 @@ internal static class SageHealing
             && !PendingEffectQuery.IsActionOnDebounce(frame, Kardia.Key, 1_500, kardiaAlly.Id))
             return IntentBuild.Ogcd(Kardia.Key, target: kardiaAlly.Target(frame));
 
-        if (heal && inWeaveWindow && party.LowestTank is { Hp: <= SoteriaHp } soteriaTank
-            && HasOwnedStatus(frame, soteriaTank.Id, KardionStatus)
-            && Ready(frame, Soteria)
-            && !HasStatus(frame, self, SoteriaStatus)
-            && !PendingEffectQuery.IsActionOnDebounce(frame, Soteria.Key, 1_500))
-        {
-            return IntentBuild.Ogcd(Soteria.Key, target: ActionTarget.Self);
-        }
-
-        // 蛇胆防溢出与回蓝 + 根素充能：低蓝急救立即执行；非紧急防溢出与根素可在常规输出 oGCD 之后填充，避免抢占爆发药织入窗。
-        if (frame.Encounter.InCombat == true && level >= AddersgallLevel)
+        // 蛇胆防溢出与回蓝 + 拯救 + 根素充能：低蓝急救立即执行；非紧急维持在常规输出 oGCD 之后填充，避免抢占爆发药与心神风息织入窗。
+        if (frame.Encounter.InCombat == true)
         {
             var currentMp = frame.Player.CurrentMp ?? 10_000u;
-            var lowMpRescue = currentMp < EukrasianHealMpCost;
+            var lowMpRescue = level >= AddersgallLevel && currentMp < EukrasianHealMpCost;
             if (!includeNonUrgentAddersgall && !lowMpRescue)
                 return null;
 
-            return EvaluateAddersgallMaintenance(
+            return EvaluateNonUrgentMaintenance(
                 frame,
+                level,
                 party,
                 gauge,
                 heal,
@@ -382,7 +374,7 @@ internal static class SageHealing
         long timelineNowMs,
         bool dungeonSaveBurst)
     {
-        if (frame.Encounter.InCombat != true || level < AddersgallLevel)
+        if (frame.Encounter.InCombat != true)
             return null;
 
         var self = frame.Player.ObjectId;
@@ -393,10 +385,11 @@ internal static class SageHealing
             || HasStatus(frame, self, KerakeiaStatus)
             || PendingEffectQuery.IsActionOnDebounce(frame, Kerachole.Key, 1_500);
         var inWeaveWindow = !frame.ExecutionWindow.CanSubmitGcd || frame.Encounter.InCombat != true;
-        var lowMpRescue = (frame.Player.CurrentMp ?? 10_000u) < EukrasianHealMpCost;
+        var lowMpRescue = level >= AddersgallLevel && (frame.Player.CurrentMp ?? 10_000u) < EukrasianHealMpCost;
 
-        return EvaluateAddersgallMaintenance(
+        return EvaluateNonUrgentMaintenance(
             frame,
+            level,
             party,
             gauge,
             heal,
@@ -411,8 +404,9 @@ internal static class SageHealing
             lowMpRescue);
     }
 
-    private static ResolverResult? EvaluateAddersgallMaintenance(
+    private static ResolverResult? EvaluateNonUrgentMaintenance(
         ICombatFrame frame,
+        byte level,
         HealerPartySnapshot party,
         SageGauge? gauge,
         bool heal,
@@ -431,7 +425,7 @@ internal static class SageHealing
         var nearCap = addersgall == AddersgallCap - 1 && addersgallTimerMs <= AddersgallNearCapMs;
         var holdForStopping = !lowMpRescue && IsStoppingOrDying(frame, timeline, timelineNowMs, dungeonSaveBurst);
 
-        if (hasGall && !holdForStopping && (atCap || (nearCap && inWeaveWindow) || lowMpRescue))
+        if (level >= AddersgallLevel && hasGall && !holdForStopping && (atCap || (nearCap && inWeaveWindow) || lowMpRescue))
         {
             var dumpTarget = party.LowestExcludingOnlyLivingDead is { Hp: < 100 } injuredAlly
                 ? injuredAlly
@@ -449,9 +443,21 @@ internal static class SageHealing
                 return IntentBuild.Ogcd(Ixochole.Key, target: ActionTarget.Self);
         }
 
+        if (!lowMpRescue
+            && heal
+            && inWeaveWindow
+            && party.LowestTank is { Hp: <= SoteriaHp } soteriaTank
+            && HasOwnedStatus(frame, soteriaTank.Id, KardionStatus)
+            && Ready(frame, Soteria)
+            && !HasStatus(frame, frame.Player.ObjectId, SoteriaStatus)
+            && !PendingEffectQuery.IsActionOnDebounce(frame, Soteria.Key, 1_500))
+        {
+            return IntentBuild.Ogcd(Soteria.Key, target: ActionTarget.Self);
+        }
+
         var safeForRhizomata = addersgall == 0
             || (addersgall == 1 && addersgallTimerMs > 4500);
-        if ((inWeaveWindow || lowMpRescue) && !holdForStopping && safeForRhizomata && Ready(frame, Rhizomata) && !PendingEffectQuery.IsActionOnDebounce(frame, Rhizomata.Key, 1_500))
+        if (level >= AddersgallLevel && (inWeaveWindow || lowMpRescue) && !holdForStopping && safeForRhizomata && Ready(frame, Rhizomata) && !PendingEffectQuery.IsActionOnDebounce(frame, Rhizomata.Key, 1_500))
             return IntentBuild.Ogcd(Rhizomata.Key, target: ActionTarget.Self);
 
         return null;

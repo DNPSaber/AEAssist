@@ -289,7 +289,7 @@ public sealed class CrucibleBoard3EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 49714u, HazardShape.Cone, 9f, 0.96f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 49714u, HazardShape.Cone, 9f, 0.96f, activeOnlyDuringCast: false, originAtTarget: false));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 0u, iconId: 669u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 50f, 3f, actionId: 48620u, iconId: 471u, tetherId: 0u, isTankBuster: true));
         }

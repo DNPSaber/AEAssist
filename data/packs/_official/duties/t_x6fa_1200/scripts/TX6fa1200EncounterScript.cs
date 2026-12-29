@@ -741,7 +741,34 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                 });
 
                 if (isSelfTarget)
+                {
+                    var selfSrcPos = world.PrimaryBoss.PosXZ;
+                    if (StackGatherHelper.TryResolveSelfLineStackTarget(
+                            in world,
+                            selfSrcPos,
+                            halfWidthYalms: 3.5f,
+                            lengthYalms: 25f,
+                            out var gatherCenter,
+                            out var minAlong))
+                    {
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.LineStack,
+                            OriginXZ = selfSrcPos,
+                            TargetXZ = gatherCenter,
+                            RadiusYalms = 3.5f,
+                            LengthYalms = 25f,
+                            MinAlongYalms = minAlong,
+                            TargetEntityId = 0UL,
+                            TargetPartyMask = PartyBitMask.All8,
+                            Weight = 5f,
+                            StartSec = _startSec,
+                            EndSec = _endSec,
+                            IsMandatory = true
+                        });
+                    }
                     return;
+                }
 
                 var srcPos = world.PrimaryBoss.PosXZ;
                 sink.SubmitGoal(new GoalHintSpec

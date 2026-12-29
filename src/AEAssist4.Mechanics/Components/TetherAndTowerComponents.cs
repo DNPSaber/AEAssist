@@ -310,8 +310,10 @@ public sealed class Chains : EncounterComponent
         public ulong SourceEntityId;
         public ulong TargetEntityId;
         public float CreatedAtSec;
+        public float EndSec;
         public float InitialDistanceYalms;
         public bool HasInitialDistance;
+        public bool IsUntethered;
     }
 
     private readonly ChainEntry[] _chains = new ChainEntry[MaxChains];
@@ -325,7 +327,8 @@ public sealed class Chains : EncounterComponent
         float durationSec = 15f,
         uint actionId = 0u,
         float relativeBreakDeltaYalms = 0f,
-        bool useRelativeBreakDistance = false) : base(module)
+        bool useRelativeBreakDistance = false,
+        float untetherGraceSec = 0f) : base(module)
     {
         TetherId = tetherId;
         BreakDistanceYalms = MathF.Max(2f, breakDistanceYalms);
@@ -333,6 +336,7 @@ public sealed class Chains : EncounterComponent
         ActionId = actionId;
         RelativeBreakDeltaYalms = MathF.Max(0f, relativeBreakDeltaYalms);
         UseRelativeBreakDistance = useRelativeBreakDistance;
+        UntetherGraceSec = MathF.Max(0f, untetherGraceSec);
     }
 
     /// <summary>锁链连线 ID。</summary>
@@ -347,6 +351,8 @@ public sealed class Chains : EncounterComponent
     public float RelativeBreakDeltaYalms { get; }
     /// <summary>是否始终按初始间距 + <see cref="RelativeBreakDeltaYalms"/> 计算拉断距离。</summary>
     public bool UseRelativeBreakDistance { get; }
+    /// <summary>断线后保留活跃锁链提示的可选宽限窗秒数（0 表示断线立即清除）。</summary>
+    public float UntetherGraceSec { get; }
 
     /// <inheritdoc />
     public override void Reset() { Array.Clear(_chains, 0, _count); _count = 0; }
@@ -369,13 +375,15 @@ public sealed class Chains : EncounterComponent
             if (_chains[i].SourceEntityId == source.EntityId && _chains[i].TargetEntityId == tether.TargetEntityId)
             {
                 _chains[i].CreatedAtSec = nowSec;
+                _chains[i].EndSec = nowSec + DurationSec;
                 _chains[i].InitialDistanceYalms = 0f;
                 _chains[i].HasInitialDistance = false;
+                _chains[i].IsUntethered = false;
                 return;
             }
         }
         if (_count < MaxChains)
-            _chains[_count++] = new ChainEntry { SourceEntityId = source.EntityId, TargetEntityId = tether.TargetEntityId, CreatedAtSec = nowSec };
+            _chains[_count++] = new ChainEntry { SourceEntityId = source.EntityId, TargetEntityId = tether.TargetEntityId, CreatedAtSec = nowSec, EndSec = nowSec + DurationSec };
     }
 
     /// <inheritdoc />
@@ -389,6 +397,14 @@ public sealed class Chains : EncounterComponent
             var reverseMatch = _chains[i].TargetEntityId == source.EntityId
                 && (tether.TargetEntityId == 0UL || _chains[i].SourceEntityId == tether.TargetEntityId);
             if (!directMatch && !reverseMatch) continue;
+            if (UntetherGraceSec > 0f)
+            {
+                var lingerEnd = nowSec + UntetherGraceSec;
+                if (!_chains[i].IsUntethered || lingerEnd < _chains[i].EndSec)
+                    _chains[i].EndSec = MathF.Min(_chains[i].CreatedAtSec + DurationSec, lingerEnd);
+                _chains[i].IsUntethered = true;
+                continue;
+            }
             RemoveAt(i);
         }
     }
@@ -398,7 +414,7 @@ public sealed class Chains : EncounterComponent
     {
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (world.NowSec > _chains[i].CreatedAtSec + DurationSec)
+            if (world.NowSec > _chains[i].EndSec)
             {
                 RemoveAt(i);
                 continue;
@@ -434,14 +450,14 @@ public sealed class Chains : EncounterComponent
                 RuleId = 7200u ^ TetherId, Kind = CoupledBandKind.PairDistanceBand,
                 PartnerEntityId = partner.EntityId, AnchorXZ = partner.PosXZ,
                 MinDistanceYalms = breakDistance, StartSec = c.CreatedAtSec,
-                EndSec = c.CreatedAtSec + DurationSec, Weight = 8f
+                EndSec = c.EndSec, Weight = 8f
             });
             sink.SubmitGoal(new GoalHintSpec
             {
                 Kind = GoalHintKind.StayOutside, TargetXZ = partner.PosXZ, RadiusYalms = breakDistance,
                 TargetEntityId = partner.EntityId,
                 TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
-                Weight = 8f, StartSec = c.CreatedAtSec, EndSec = c.CreatedAtSec + DurationSec, IsMandatory = true
+                Weight = 8f, StartSec = c.CreatedAtSec, EndSec = c.EndSec, IsMandatory = true
             });
         }
     }

@@ -59,7 +59,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x92Du], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 735u, HazardShape.Cone, 13f, 1.0471976f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 735u, HazardShape.Cone, 13f, 1.0471976f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -96,7 +96,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x930u, 0x983u], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 8f, 1.0471976f, enemyOids: [0x930u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 8f, 1.0471976f, activeOnlyDuringCast: false, enemyOids: [0x930u], originAtTarget: false));
         }
     }
 
@@ -128,8 +128,8 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 1785u, HazardShape.Cone, 15f, 1.047f, enemyOids: [0x935u], originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 1753u, HazardShape.Cone, 18.7f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1785u, HazardShape.Cone, 15f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x935u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1753u, HazardShape.Cone, 18.7f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2444u, dropActionId: 1752u));
             ActivatePersistentComponent(new LineOfSightAoeComponent(this, 1756u, 60f, [0x936u], mode: LineOfSightMode.Radial));
         }
@@ -171,8 +171,8 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x984u, 0x93Au], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 1725u, HazardShape.Rect, 15f, 4f, originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 1785u, HazardShape.Cone, 15f, 1.047f, enemyOids: [0x984u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1725u, HazardShape.Rect, 15f, 4f, activeOnlyDuringCast: false, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1785u, HazardShape.Cone, 15f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x984u], originAtTarget: false));
         }
     }
 
@@ -206,9 +206,9 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 1770u, HazardShape.Cone, 8f, 0.785f, enemyOids: [0x965u], originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 1791u, HazardShape.Cone, 11f, 1.047f, enemyOids: [0x964u], originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 1831u, HazardShape.Cone, 8f, 0.785f, enemyOids: [0x966u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1770u, HazardShape.Cone, 8f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x965u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1791u, HazardShape.Cone, 11f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x964u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1831u, HazardShape.Cone, 8f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x966u], originAtTarget: false));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x966u, 0x964u, 0x965u], priority: 10));
         }
     }
@@ -241,7 +241,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 1775u, HazardShape.Cone, 12.6f, 1.0471976f, enemyOids: [0x96Au], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1775u, HazardShape.Cone, 12.6f, 1.0471976f, activeOnlyDuringCast: false, enemyOids: [0x96Au], originAtTarget: false));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x96Au, 0x968u, 0x969u], priority: 10));
         }
     }
@@ -274,7 +274,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 1791u, HazardShape.Cone, 11f, 1.047f, enemyOids: [0x95Eu], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1791u, HazardShape.Cone, 11f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x95Eu], originAtTarget: false));
         }
     }
 
@@ -305,7 +305,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 1770u, HazardShape.Cone, 8f, 0.785f, enemyOids: [0x960u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1770u, HazardShape.Cone, 8f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x960u], originAtTarget: false));
         }
     }
 
@@ -338,7 +338,7 @@ public sealed class A10trash1EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 8f, 1.0471976f, enemyOids: [0x961u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 8f, 1.0471976f, activeOnlyDuringCast: false, enemyOids: [0x961u], originAtTarget: false));
         }
     }
 }

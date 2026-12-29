@@ -34,4 +34,5 @@ public interface IDalamudHost
     IDutyState DutyState { get; }
     IDtrBar DtrBar { get; }
     IGameConfig GameConfig { get; }
+    ISigScanner SigScanner { get; }
 }

@@ -630,7 +630,8 @@ public sealed class DutyDataIntegrityRegressionTests
         Assert.Contains(d2Hazards, h => Vector2.Distance(new Vector2(93.2f, 96.1f), h.OriginXZ) < h.Param1);
         Assert.DoesNotContain(d2Hazards, h => Vector2.Distance(new Vector2(88f, 88f), h.OriginXZ) < 1f);
 
-        // Void Vortex (49946/49947/49948): DonutSector (outer=19, inner=17, halfAngle=10/20/30 deg).
+        // Void Vortex (49946/49947/49948): DonutSector (outer=19, inner=17, halfAngle=10/20/30 deg)
+        // centered at cast.LocationXZ (rim curvature origin 18y from arena center) so the arc sweeps through (100,100).
         mod.ResetRun();
         var vortexActor = new EncounterActor { EntityId = 500UL, DataId = 19899u, PositionYalms = new Vector3(100f, 0f, 100f) };
         mod.DispatchCastStarted(in vortexActor, new ActorCastInfo { ActionId = 49946u, HasLocation = true, LocationXZ = new Vector2(95.3f, 82.6f), RotationRad = 0.436f, EndSec = 139.0f }, 135.33f);
@@ -640,11 +641,16 @@ public sealed class DutyDataIntegrityRegressionTests
         mod.Update(in vVortex);
         var sinkVortex = new ProbeSink();
         mod.Emit(in vVortex, sinkVortex);
-        foreach (var (aid, expectedDeg) in new[] { (49946u, 10f), (49947u, 20f), (49948u, 30f) })
+        foreach (var (aid, expectedDeg, expectedOrigin) in new[]
+        {
+            (49946u, 10f, new Vector2(95.3f, 82.6f)),
+            (49947u, 20f, new Vector2(104.6f, 117.4f)),
+            (49948u, 30f, new Vector2(91.0f, 115.6f))
+        })
         {
             var arc = Assert.Single(sinkVortex.Hazards, h => h.ActionId == aid);
             Assert.Equal(HazardShape.DonutSector, arc.Shape);
-            Assert.Equal(new Vector2(100f, 100f), arc.OriginXZ);
+            Assert.Equal(expectedOrigin, arc.OriginXZ);
             Assert.Equal(19f, arc.Param1, precision: 2);
             Assert.Equal(17f, arc.Param2, precision: 2);
             Assert.Equal(expectedDeg * (MathF.PI / 180f), arc.Param3, precision: 3);
@@ -895,7 +901,7 @@ public sealed class DutyDataIntegrityRegressionTests
         Assert.True(hazards.Count >= 2, $"Expected current + next-step 49993 hazards on Ex75 Wave-2, got {hazards.Count}.");
         Assert.All(hazards, h => Assert.True(h.EndSec < 24.2f + 1.5f, $"Ex75 Wave-2 chaser hazard delayed unexpectedly: EndSec={h.EndSec:F2}."));
 
-        // Verify Ex75 SilentTorrent DonutSector arcs originate at caster.PosXZ (100,100) even when LocationXZ is on rim,
+        // Verify Ex75 SilentTorrent DonutSector arcs originate at cast.LocationXZ (rim curvature origin 18y from center),
         // and MapEffect(0, 0x00080004) clears Add Phase arena expansion back to Circle(20).
         mod.ResetRun();
         var exHelper = new EncounterActor { EntityId = 501UL, DataId = 0x233Cu, PositionYalms = new Vector3(100f, 0f, 100f) };
@@ -906,7 +912,7 @@ public sealed class DutyDataIntegrityRegressionTests
         mod.Emit(in vArc, sinkArc);
         var exArc = Assert.Single(sinkArc.Hazards, h => h.ActionId == 49999u);
         Assert.Equal(HazardShape.DonutSector, exArc.Shape);
-        Assert.Equal(new Vector2(100f, 100f), exArc.OriginXZ);
+        Assert.Equal(new Vector2(104.6f, 117.4f), exArc.OriginXZ);
 
         mod.DispatchCastStarted(in exHelper, new ActorCastInfo { ActionId = 49369u, EndSec = 180.0f }, 173.0f);
         Assert.Equal(40f, mod.CurrentBounds.HalfWidthOrRadius, precision: 2);

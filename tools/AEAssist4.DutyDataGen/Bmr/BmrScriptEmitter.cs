@@ -361,9 +361,10 @@ internal static class BmrScriptEmitter
                 };
                 var oidsArg = em.DataIds.Length > 0 ? $", enemyOids: {FormatUIntArray(em.DataIds)}" : string.Empty;
                 var originTargetArg = em.OriginAtTarget ? ", originAtTarget: true" : ", originAtTarget: false";
+                var activeWhileCastingArg = em.Flag1 ? string.Empty : ", activeWhileCasting: false";
                 foreach (var aid in em.ActionIds)
                 {
-                    sb.AppendLine($"{indent}ActivatePersistentComponent(new CleaveComponent(this, {aid}u, {hazardShape}, {F(MathF.Max(1f, em.Param1))}, {F(em.Param2)}{oidsArg}{originTargetArg}));");
+                    sb.AppendLine($"{indent}ActivatePersistentComponent(new CleaveComponent(this, {aid}u, {hazardShape}, {F(MathF.Max(1f, em.Param1))}, {F(em.Param2)}, activeOnlyDuringCast: false{oidsArg}{originTargetArg}{activeWhileCastingArg}));");
                     emitted++;
                 }
                 break;

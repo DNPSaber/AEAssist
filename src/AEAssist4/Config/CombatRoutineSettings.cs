@@ -103,6 +103,9 @@ public sealed class CombatRoutineSettings
     public bool AutoRaise { get; set; } = true;
     public bool AllowHardcastRaise { get; set; }
     public RaiseTargetScope RaiseScope { get; set; } = RaiseTargetScope.PartyOnly;
+    // 复活起身避险停手（默认关闭的 opt-in）：玩家复活后持有无敌「重生」（418）且检测到站位危险或无敌窗内即将迎来 AoE 时，
+    // 暂缓自动释放技能以保留无敌时间；站位安全或无敌结束后自动恢复循环。
+    public bool PauseOnRaiseDanger { get; set; }
     // 在非战斗移动时自动使用速行。
     public bool AutoPeloton { get; set; }
     // 在副本战斗中收到 BMR 击退预测时自动使用亲疏自行或沉稳咏唱。

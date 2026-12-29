@@ -282,13 +282,63 @@ public sealed class ComponentsAndOmenFixTests
         sharedTb.Emit(BuildWorld(module, 15.05f, self, [self], [self, boss], boss), tbSink);
         Assert.Empty(tbSink.CombatHints);
 
-        // Gaze：Update 超时清理过期凝视。
+        // Gaze：Update 超时清理过期凝视（超过 +0.25s 读条后宽限期后清理）。
         var gaze = new Gaze(module, actionId: 60003u);
         gaze.OnCastStarted(in boss, new ActorCastInfo { ActionId = 60003u, EndSec = 14.0f }, nowSec: 10.0f);
-        var wGazeExpired = BuildWorld(module, 14.2f, self, [self], [self, boss], boss);
+        var wGazeGrace = BuildWorld(module, 14.2f, self, [self], [self, boss], boss);
+        gaze.Update(in wGazeGrace);
+        var graceSink = new RecordingMechanicSink();
+        gaze.Emit(in wGazeGrace, graceSink);
+        Assert.Single(graceSink.Kinematics);
+
+        var wGazeExpired = BuildWorld(module, 14.3f, self, [self], [self, boss], boss);
         gaze.Update(in wGazeExpired);
         var gazeSink = new RecordingMechanicSink();
         gaze.Emit(in wGazeExpired, gazeSink);
         Assert.Empty(gazeSink.Kinematics);
+    }
+
+    [Fact]
+    public void Gaze_RetainsForbiddenFacingThroughPostCastGraceAfterCastFinishedAndExpiresCleanly()
+    {
+        var module = new TestEncounterModule();
+        var self = new EncounterActor { EntityId = 100UL, PositionYalms = Vector3.Zero, Role = JobRole.MeleeDps, PartySlot = 0 };
+        var boss = new EncounterActor { EntityId = 900UL, PositionYalms = new Vector3(0f, 0f, -5f), IsHostile = true, PartySlot = -1 };
+        var gaze = new Gaze(module, actionId: 60004u);
+
+        var cast = new ActorCastInfo { ActionId = 60004u, EndSec = 14.0f };
+        gaze.OnCastStarted(in boss, in cast, nowSec: 10.0f);
+        Assert.Equal(1, gaze.ActiveCount);
+
+        // 客户端 CastFinished 在 14.0s 到达：不立即删除，保留 +0.25s 服务端快照宽限期。
+        gaze.OnCastFinished(in boss, in cast, nowSec: 14.0f);
+        Assert.Equal(1, gaze.ActiveCount);
+
+        var wAt1420 = BuildWorld(module, 14.20f, self, [self], [self, boss], boss);
+        gaze.Update(in wAt1420);
+        var sink1420 = new RecordingMechanicSink();
+        gaze.Emit(in wAt1420, sink1420);
+        var emitted = Assert.Single(sink1420.Kinematics);
+        Assert.Equal(KinematicsKind.Gaze, emitted.Kind);
+        Assert.Equal(60004u, emitted.ActionId);
+        Assert.Equal(boss.EntityId, emitted.SourceEntityId);
+        Assert.Equal(14.0f, emitted.EndSec);
+
+        // 超过 +0.25s 宽限期后由 Update 干净清理。
+        var wAt1426 = BuildWorld(module, 14.26f, self, [self], [self, boss], boss);
+        gaze.Update(in wAt1426);
+        Assert.Equal(0, gaze.ActiveCount);
+        var sink1426 = new RecordingMechanicSink();
+        gaze.Emit(in wAt1426, sink1426);
+        Assert.Empty(sink1426.Kinematics);
+
+        // 施法取消与目标死亡仍立即清理，不额外保留宽限期。
+        gaze.OnCastStarted(in boss, new ActorCastInfo { ActionId = 60004u, EndSec = 24.0f }, nowSec: 20.0f);
+        gaze.OnCastCancelled(in boss, new ActorCastInfo { ActionId = 60004u }, nowSec: 22.0f);
+        Assert.Equal(0, gaze.ActiveCount);
+
+        gaze.OnCastStarted(in boss, new ActorCastInfo { ActionId = 60004u, EndSec = 34.0f }, nowSec: 30.0f);
+        gaze.OnActorDeath(in boss, nowSec: 32.0f);
+        Assert.Equal(0, gaze.ActiveCount);
     }
 }

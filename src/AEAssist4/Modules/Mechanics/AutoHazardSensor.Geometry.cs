@@ -26,7 +26,7 @@ public sealed partial class AutoHazardSensor
             if (effectiveRadius >= MaxAutoCircleRadiusYalms)
                 return false;
 
-            if (!isOnlineAoe && IsNonAvoidableCircleOmen(geom.OmenId))
+            if (!isOnlineAoe && IsNonAvoidableCircleOmen(geom.OmenId, effectiveRadius))
                 return false;
 
             if (!isOnlineAoe
@@ -63,6 +63,52 @@ public sealed partial class AutoHazardSensor
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// 无界场景（野外/挖宝/深宫小怪层）裁掉远离玩家的超远施法危险原语，避免百米外 FATE/邻房怪物挤占传感槽位。
+    /// </summary>
+    private static bool IsFarUnboundedHazard(in HazardPrimitive hazard, Vector2 playerXZ)
+    {
+        Vector2 center;
+        float boundingRadius;
+        switch (hazard.Kind)
+        {
+            case HazardKind.Circle:
+            case HazardKind.Donut:
+            case HazardKind.Cone:
+            case HazardKind.DonutSector:
+            case HazardKind.Polygon:
+                center = hazard.Origin;
+                boundingRadius = hazard.Param1;
+                break;
+            case HazardKind.Rect:
+                center = hazard.Origin;
+                boundingRadius = MathF.Max(hazard.Param1, hazard.Param3) + hazard.Param2;
+                break;
+            case HazardKind.Cross:
+                center = hazard.Origin;
+                boundingRadius = hazard.Param1 + hazard.Param2;
+                break;
+            case HazardKind.Capsule:
+                center = (hazard.Origin + hazard.SecondaryPoint) * 0.5f;
+                boundingRadius = (Vector2.Distance(hazard.Origin, hazard.SecondaryPoint) * 0.5f) + hazard.Param1;
+                break;
+            default:
+                return false;
+        }
+
+        if (!float.IsFinite(center.X) || !float.IsFinite(center.Y) || !float.IsFinite(boundingRadius))
+            return false;
+
+        return IsDistanceBeyondCutoff(center, playerXZ, MathF.Max(0f, boundingRadius) + UnboundedFarCasterCullMarginYalms);
+    }
+
+    private static bool IsDistanceBeyondCutoff(Vector2 a, Vector2 b, float cutoff)
+    {
+        if (!float.IsFinite(cutoff) || cutoff <= 0f)
+            return false;
+        return Vector2.DistanceSquared(a, b) > cutoff * cutoff;
     }
 
     private bool TryBuildGeometryHazard(

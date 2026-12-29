@@ -506,7 +506,14 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         }
 
         // 5. 拴绳钳位与最小位移死区校验。
-        desiredDest = _router.ApplyLeashClamp(playerPos, desiredDest, losClear, in dutyContext, in nav);
+        desiredDest = _router.ApplyLeashClamp(
+            playerPos,
+            desiredDest,
+            losClear,
+            in dutyContext,
+            in nav,
+            engagedTargetPos: partyOrPlayerInCombat ? targetPos : null,
+            engagedMaxAttackRangeYalms: partyOrPlayerInCombat ? plan.GoalMaxRange : 0f);
         var moveHorizontalDist = CorridorNavexRouter.HorizontalDistance(playerPos, desiredDest);
         var heightDelta = MathF.Abs(desiredDest.Y - playerPos.Y);
         if (moveHorizontalDist <= MinEffectiveMoveDeltaYalms && heightDelta <= NavexHeightDeltaThresholdYalms && losClear)
@@ -698,7 +705,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
             return RecordInactive(in diag, false, !dutyContext.IsNonBossCombatHold ? "NotCombatHold" : "NoTargetNoNpcTank");
         }
 
-        if (!TryFindNpcTank(party, playerId, out var npcTankId, out var npcTankPos))
+        if (!TryFindNpcTank(party, playerId, allowHumanTank: diag.PartyOrPlayerInCombat, out var npcTankId, out var npcTankPos))
         {
             Reset();
             return RecordInactive(in diag, false, "NoTargetNoNpcTank");
@@ -729,7 +736,8 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         }
 
         var dest = CorridorNavexRouter.ComputeStandPoint(playerPos, npcTankPos, NpcTankTrailOffsetYalms);
-        if (dutyContext.LeashRadiusYalms > 0f && CorridorNavexRouter.IsFinite(dutyContext.AnchorPosition))
+        // 仅在尚未开战的探路跟随阶段按旧锚点拴绳钳位；已进入一波流交战且怪群拉离旧锚点时直接跟进坦克，避免停在旧路点外打不到怪。
+        if (!diag.PartyOrPlayerInCombat && dutyContext.LeashRadiusYalms > 0f && CorridorNavexRouter.IsFinite(dutyContext.AnchorPosition))
             dest = CorridorNavexRouter.ClampToRadius(dest, dutyContext.AnchorPosition, dutyContext.LeashRadiusYalms);
 
         var moveDist = CorridorNavexRouter.HorizontalDistance(playerPos, dest);
@@ -842,19 +850,45 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         return count;
     }
 
-    private static bool TryFindNpcTank(ReadOnlySpan<PartyMemberSnapshot> party, ulong playerId, out ulong npcTankId, out Vector3 npcTankPos)
+    private static bool TryFindNpcTank(
+        ReadOnlySpan<PartyMemberSnapshot> party,
+        ulong playerId,
+        bool allowHumanTank,
+        out ulong npcTankId,
+        out Vector3 npcTankPos)
     {
+        ulong humanTankId = 0UL;
+        var humanTankPos = default(Vector3);
+
         for (var i = 0; i < party.Length; i++)
         {
             ref readonly var m = ref party[i];
-            if (m.ObjectId != 0UL && m.ObjectId != playerId && m.IsNpcBuddy
-                && ResolveEffectiveRole(m.JobId, m.Role) == JobRole.Tank
-                && m.IsDead != true && m.PositionYalms is { } pos && CorridorNavexRouter.IsFinite(pos))
+            if (m.ObjectId == 0UL || m.ObjectId == playerId
+                || ResolveEffectiveRole(m.JobId, m.Role) != JobRole.Tank
+                || m.IsDead == true || m.PositionYalms is not { } pos || !CorridorNavexRouter.IsFinite(pos))
+            {
+                continue;
+            }
+
+            if (m.IsNpcBuddy)
             {
                 npcTankId = m.ObjectId;
                 npcTankPos = pos;
                 return true;
             }
+
+            if (allowHumanTank && humanTankId == 0UL)
+            {
+                humanTankId = m.ObjectId;
+                humanTankPos = pos;
+            }
+        }
+
+        if (humanTankId != 0UL)
+        {
+            npcTankId = humanTankId;
+            npcTankPos = humanTankPos;
+            return true;
         }
 
         npcTankId = 0UL;

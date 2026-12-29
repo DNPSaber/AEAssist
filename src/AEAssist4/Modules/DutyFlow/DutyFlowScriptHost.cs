@@ -1,8 +1,11 @@
 using System.Collections.Frozen;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using AEAssist4.Config;
 using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
+using AEAssist4.Framework.Log;
+using AEAssist4.Framework.Services;
 using AEAssist4.Mechanics;
 using AEAssist4.Scripting;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,8 +13,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace AEAssist4.DutyFlow;
 
 /// <summary>
-/// 按需编译、缓存并托管副本流程自定义 <see cref="IDutyFlowScript"/> 的单线程宿主解析器。
-/// 使用 <see cref="ScriptSafetyPolicy.CreateDutyFlowPolicy"/> 与 O(1) 负缓存防止 60fps 主线程重复编译。
+/// 按需与进本异步预编译、缓存并托管副本流程自定义 <see cref="IDutyFlowScript"/> 的宿主解析器。
+/// 使用 <see cref="ScriptSafetyPolicy.CreateDutyFlowPolicy"/> 与 O(1) 负缓存防止 60fps 主线程重复编译；
+/// 在线框架模式下通过后台线程异步编译并经 <see cref="FrameworkDispatcher"/> 原子切回框架线程挂载。
 /// </summary>
 public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
 {
@@ -26,51 +30,207 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
     private readonly RoslynScriptCompiler _compiler = new();
     private readonly Configuration? _configuration;
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly FrameworkDispatcher? _frameworkDispatcher;
     private readonly string? _scriptsDirectoryOverride;
     private readonly string? _cacheDirectoryOverride;
     private readonly Dictionary<string, (IDutyFlowScript Script, CollectibleScriptLoadContext? LoadContext)> _loaded =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Error, bool FromNegativeCache)> _failed =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly AsyncFlowScriptCompiler _asyncCompiler;
 
     /// <summary>构造使用宿主配置与运行时路径布局的流程脚本解析器。</summary>
     /// <param name="configuration">宿主插件配置。</param>
     /// <param name="pathLayout">可选运行时路径布局。</param>
+    /// <param name="frameworkDispatcher">可选框架线程派发器；提供时非阻塞解析自动走后台 Roslyn 编译。</param>
     [ActivatorUtilitiesConstructor]
-    public DutyFlowScriptHost(Configuration configuration, RuntimePathLayout? pathLayout = null)
+    public DutyFlowScriptHost(
+        Configuration configuration,
+        RuntimePathLayout? pathLayout = null,
+        FrameworkDispatcher? frameworkDispatcher = null)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _pathLayout = pathLayout;
+        _frameworkDispatcher = frameworkDispatcher;
+        _asyncCompiler = new AsyncFlowScriptCompiler(_compiler, _frameworkDispatcher, DrainAsyncCompleted);
     }
 
     /// <summary>构造指向显式脚本目录的流程脚本解析器。</summary>
     /// <param name="scriptsDirectory">脚本根目录。</param>
     /// <param name="cacheDirectory">可选编译缓存目录。</param>
-    internal DutyFlowScriptHost(string scriptsDirectory, string? cacheDirectory = null)
+    /// <param name="frameworkDispatcher">可选框架线程派发器。</param>
+    internal DutyFlowScriptHost(
+        string scriptsDirectory,
+        string? cacheDirectory = null,
+        FrameworkDispatcher? frameworkDispatcher = null)
     {
         _scriptsDirectoryOverride = scriptsDirectory;
         _cacheDirectoryOverride = cacheDirectory;
+        _frameworkDispatcher = frameworkDispatcher;
+        _asyncCompiler = new AsyncFlowScriptCompiler(_compiler, _frameworkDispatcher, DrainAsyncCompleted);
     }
 
     /// <summary>创建指向显式脚本目录的流程脚本解析器（供离线工具与测试使用）。</summary>
     /// <param name="scriptsDirectory">脚本根目录。</param>
     /// <param name="cacheDirectory">可选编译缓存目录。</param>
-    public static DutyFlowScriptHost CreateForDirectory(string scriptsDirectory, string? cacheDirectory = null)
+    /// <param name="frameworkDispatcher">可选框架线程派发器；传入时启用非阻塞后台编译路径。</param>
+    public static DutyFlowScriptHost CreateForDirectory(
+        string scriptsDirectory,
+        string? cacheDirectory = null,
+        FrameworkDispatcher? frameworkDispatcher = null)
     {
         if (string.IsNullOrWhiteSpace(scriptsDirectory))
             throw new ArgumentException("Scripts directory is required.", nameof(scriptsDirectory));
 
         return new DutyFlowScriptHost(
             scriptsDirectory.Trim(),
-            string.IsNullOrWhiteSpace(cacheDirectory) ? null : cacheDirectory.Trim());
+            string.IsNullOrWhiteSpace(cacheDirectory) ? null : cacheDirectory.Trim(),
+            frameworkDispatcher);
     }
 
     /// <summary>当前锁存在负缓存中的失败脚本指纹数量。</summary>
     public int NegativeCacheCount => _compiler.NegativeCacheCount;
 
+    /// <summary>当前已挂载在框架线程缓存中的自定义流程脚本数量（仅供诊断与单测观测）。</summary>
+    internal int LoadedScriptCount => _loaded.Count;
+
     /// <summary>最近一次 <see cref="TryResolve"/> 是否命中了内存负缓存。</summary>
     public bool LastResolvedFromNegativeCache { get; private set; }
 
-    /// <summary>清空所有内存负缓存条目。</summary>
-    public void ClearNegativeCache() => _compiler.ClearNegativeCache();
+    /// <summary>清空所有内存负缓存条目与失败缓存。</summary>
+    public void ClearNegativeCache()
+    {
+        _compiler.ClearNegativeCache();
+        _failed.Clear();
+    }
+
+    /// <inheritdoc />
+    public void Prewarm(IReadOnlyList<string> scriptKeys, string? dutyKey = null, uint territoryId = 0u)
+    {
+        if (_frameworkDispatcher is null || scriptKeys is null || scriptKeys.Count == 0)
+            return;
+
+        DrainAsyncCompleted();
+        for (var i = 0; i < scriptKeys.Count; i++)
+        {
+            var scriptKey = scriptKeys[i];
+            if (!IsValidScriptKey(scriptKey)
+                || _loaded.ContainsKey(scriptKey)
+                || _failed.ContainsKey(scriptKey)
+                || _asyncCompiler.IsPending(scriptKey))
+            {
+                continue;
+            }
+
+            var (scriptPath, scriptsDir, cacheBaseDir) = ResolveScriptFile(scriptKey, dutyKey, territoryId);
+            if (scriptPath is null)
+                continue;
+
+            var resolvedCacheDir = ResolveCacheDirectory(scriptPath, scriptsDir, cacheBaseDir);
+            _asyncCompiler.StartCompile(scriptKey, scriptPath, resolvedCacheDir, _pathLayout?.CoreDirectory);
+        }
+    }
+
+    /// <inheritdoc />
+    public void PrewarmForTerritory(uint territoryId)
+    {
+        if (territoryId == 0u)
+            return;
+
+        var customDuties = _configuration?.Mechanics.CustomDutiesDirectory;
+        var (bundledDutiesDir, _) = EncounterHost.ResolveDutiesDirectories(_pathLayout, customDuties);
+        if (!string.IsNullOrWhiteSpace(customDuties))
+            return;
+
+        if (!ContentPackLocator.TryCreate(_pathLayout?.OfficialPackDirectory, bundledDutiesDir, out var resolver))
+            return;
+
+        var entries = resolver.GetEntriesByRole(ContentPackRoles.FlowScript);
+        if (entries.Count == 0)
+            return;
+
+        List<string>? keys = null;
+        string? matchedDutyKey = null;
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var entry = entries[i];
+            if (entry.TerritoryId != territoryId)
+                continue;
+            var key = !string.IsNullOrWhiteSpace(entry.ScriptKey) ? entry.ScriptKey : entry.Variant;
+            if (string.IsNullOrWhiteSpace(key))
+                continue;
+
+            matchedDutyKey ??= entry.DutyKey;
+            keys ??= [];
+            if (!keys.Contains(key, StringComparer.OrdinalIgnoreCase))
+                keys.Add(key);
+        }
+
+        if (keys is { Count: > 0 })
+            Prewarm(keys, matchedDutyKey, territoryId);
+    }
+
+    /// <inheritdoc />
+    public DutyFlowScriptResolveStatus TryResolveNonBlocking(
+        string scriptKey,
+        string? dutyKey,
+        uint territoryId,
+        out IDutyFlowScript? script,
+        out string error)
+    {
+        script = null;
+        error = string.Empty;
+        LastResolvedFromNegativeCache = false;
+        DrainAsyncCompleted();
+
+        if (!IsValidScriptKey(scriptKey))
+        {
+            error = $"Invalid DutyFlow script key: {scriptKey}";
+            return DutyFlowScriptResolveStatus.Failed;
+        }
+
+        if (_loaded.TryGetValue(scriptKey, out var cached))
+        {
+            script = cached.Script;
+            return DutyFlowScriptResolveStatus.Ready;
+        }
+
+        if (_failed.TryGetValue(scriptKey, out var failed))
+        {
+            LastResolvedFromNegativeCache = failed.FromNegativeCache;
+            error = failed.Error;
+            return DutyFlowScriptResolveStatus.Failed;
+        }
+
+        if (_asyncCompiler.IsPending(scriptKey))
+            return DutyFlowScriptResolveStatus.Pending;
+
+        // 存在框架线程派发器时走全异步非阻塞编译，绝不在 60fps 主线程同步调用 Roslyn。
+        if (_frameworkDispatcher is not null)
+        {
+            var (scriptPath, scriptsDir, cacheBaseDir) = ResolveScriptFile(scriptKey, dutyKey, territoryId);
+            if (scriptPath is null)
+            {
+                error = $"DutyFlow script file not found: {scriptKey}.cs";
+                return DutyFlowScriptResolveStatus.NotFound;
+            }
+
+            var resolvedCacheDir = ResolveCacheDirectory(scriptPath, scriptsDir, cacheBaseDir);
+            _asyncCompiler.StartCompile(scriptKey, scriptPath, resolvedCacheDir, _pathLayout?.CoreDirectory);
+            return DutyFlowScriptResolveStatus.Pending;
+        }
+
+        // 无框架派发器的离线工具/同步测试回退确定性同步编译。
+        if (TryResolve(scriptKey, dutyKey, territoryId, out script, out error) && script is not null)
+            return DutyFlowScriptResolveStatus.Ready;
+
+        return error.Contains("not found", StringComparison.OrdinalIgnoreCase)
+            ? DutyFlowScriptResolveStatus.NotFound
+            : DutyFlowScriptResolveStatus.Failed;
+    }
+
+    /// <summary>等待当前全部后台流程脚本预编译任务完成（仅供确定性单测）。</summary>
+    internal bool WaitForPendingForTest(int timeoutMs) => _asyncCompiler.WaitForAllForTest(timeoutMs);
 
     /// <inheritdoc />
     public bool TryResolve(string scriptKey, out IDutyFlowScript? script, out string error)
@@ -82,6 +242,7 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
         script = null;
         error = string.Empty;
         LastResolvedFromNegativeCache = false;
+        DrainAsyncCompleted();
 
         if (!IsValidScriptKey(scriptKey))
         {
@@ -102,94 +263,34 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
             return false;
         }
 
-        string sourceText;
-        try
+        var resolvedCacheDir = ResolveCacheDirectory(scriptPath, scriptsDir, cacheBaseDir);
+        var outcome = CompileAndActivate(
+            _compiler,
+            scriptKey,
+            scriptPath,
+            resolvedCacheDir,
+            _pathLayout?.CoreDirectory,
+            CancellationToken.None);
+        if (!outcome.Succeeded || outcome.Script is null)
         {
-            var info = new FileInfo(scriptPath);
-            if (info.Length > MaxScriptFileBytes)
-            {
-                error = $"DutyFlow script exceeds size limit ({MaxScriptFileBytes} bytes): {scriptKey}.cs";
-                return false;
-            }
-            sourceText = File.ReadAllText(scriptPath);
-        }
-        catch (Exception ex)
-        {
-            error = $"Failed to read DutyFlow script: {ex.Message}";
+            LastResolvedFromNegativeCache = outcome.FromNegativeCache;
+            outcome.LoadContext?.Unload();
+            error = outcome.Error;
             return false;
         }
 
-        ScriptSource[] sources = [new ScriptSource(Path.GetFileName(scriptPath), scriptPath, sourceText)];
-        var options = new RoslynScriptCompileOptions
-        {
-            CacheVersionSalt = "dutyflow-script-v1",
-            AssemblyNamePrefix = "DfScript_",
-            LoadContextPrefix = "DfScript",
-            CoreAssemblyDirectory = _pathLayout?.CoreDirectory,
-            SafetyPolicy = ScriptSafetyPolicy.CreateDutyFlowPolicy(),
-            AllowUnsafe = false,
-            ImplicitGlobalUsingsSource = ImplicitUsings,
-            ExtraSharedAssemblies = SharedAssemblies
-        };
-
-        var hash = RoslynScriptCompiler.ComputeSourceHash(sources, options);
-        if (_compiler.TryGetNegativeCache(hash, out var negResult))
-        {
-            LastResolvedFromNegativeCache = true;
-            error = negResult?.ErrorSummary ?? "Negative cache hit";
-            return false;
-        }
-
-        var resolvedCacheDir = !string.IsNullOrWhiteSpace(_cacheDirectoryOverride)
-            ? _cacheDirectoryOverride
-            : !string.IsNullOrWhiteSpace(cacheBaseDir)
-                ? cacheBaseDir
-                : Path.Combine(scriptsDir ?? Path.GetDirectoryName(scriptPath) ?? ".", CacheSubDirectoryName);
-
-        var compileResult = _compiler.CompileOrLoadFromCache(sources, resolvedCacheDir, options);
-        if (!compileResult.Success || compileResult.Assembly is null)
-        {
-            LastResolvedFromNegativeCache = compileResult.FromNegativeCache;
-            compileResult.LoadContext?.Unload();
-            error = compileResult.ErrorSummary ?? "DutyFlow script compilation failed";
-            return false;
-        }
-
-        try
-        {
-            var scriptType = FindScriptType(compileResult.Assembly);
-            if (scriptType is null)
-            {
-                error = "No concrete IDutyFlowScript implementation found.";
-                compileResult.LoadContext?.Unload();
-                _compiler.LatchNegativeCache(hash, error);
-                return false;
-            }
-
-            if (Activator.CreateInstance(scriptType) is not IDutyFlowScript instance)
-            {
-                error = $"Failed to instantiate {scriptType.Name}.";
-                compileResult.LoadContext?.Unload();
-                _compiler.LatchNegativeCache(hash, error);
-                return false;
-            }
-
-            _loaded[scriptKey] = (instance, compileResult.LoadContext);
-            script = instance;
-            return true;
-        }
-        catch (Exception ex)
-        {
-            error = $"DutyFlow script activation error: {ex.Message}";
-            compileResult.LoadContext?.Unload();
-            _compiler.LatchNegativeCache(hash, error);
-            return false;
-        }
+        _loaded[scriptKey] = (outcome.Script, outcome.LoadContext);
+        _failed.Remove(scriptKey);
+        script = outcome.Script;
+        return true;
     }
 
-    /// <summary>卸载所有已加载的脚本程序集上下文并清空实例缓存。</summary>
+    /// <summary>卸载所有已加载的脚本程序集上下文、取消后台编译并清空实例缓存。</summary>
     public void UnloadAll()
     {
+        _asyncCompiler.CancelAllAndDiscardPending();
+        _failed.Clear();
+
         if (_loaded.Count == 0)
             return;
 
@@ -200,7 +301,332 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => UnloadAll();
+    public void Dispose()
+    {
+        _asyncCompiler.Dispose();
+        UnloadAll();
+    }
+
+    private string ResolveCacheDirectory(string scriptPath, string? scriptsDir, string? cacheBaseDir)
+        => !string.IsNullOrWhiteSpace(_cacheDirectoryOverride)
+            ? _cacheDirectoryOverride
+            : !string.IsNullOrWhiteSpace(cacheBaseDir)
+                ? cacheBaseDir
+                : Path.Combine(scriptsDir ?? Path.GetDirectoryName(scriptPath) ?? ".", CacheSubDirectoryName);
+
+    private void DrainAsyncCompleted()
+    {
+        while (_asyncCompiler.TryTakeCompleted(out var completed))
+        {
+            if (completed.Succeeded && completed.Script is not null)
+            {
+                if (_loaded.TryGetValue(completed.ScriptKey, out var existing))
+                    existing.LoadContext?.Unload();
+                _loaded[completed.ScriptKey] = (completed.Script, completed.LoadContext);
+                _failed.Remove(completed.ScriptKey);
+            }
+            else
+            {
+                completed.LoadContext?.Unload();
+                _failed[completed.ScriptKey] = (completed.Error, completed.FromNegativeCache);
+            }
+        }
+    }
+
+    private readonly record struct CompileActivationOutcome(
+        string ScriptKey,
+        bool Succeeded,
+        IDutyFlowScript? Script,
+        CollectibleScriptLoadContext? LoadContext,
+        string Error,
+        bool FromNegativeCache);
+
+    private static CompileActivationOutcome CompileAndActivate(
+        RoslynScriptCompiler compiler,
+        string scriptKey,
+        string scriptPath,
+        string resolvedCacheDir,
+        string? coreAssemblyDirectory,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        string sourceText;
+        try
+        {
+            var info = new FileInfo(scriptPath);
+            if (info.Length > MaxScriptFileBytes)
+                return new(scriptKey, false, null, null, $"DutyFlow script exceeds size limit ({MaxScriptFileBytes} bytes): {scriptKey}.cs", false);
+            sourceText = File.ReadAllText(scriptPath);
+        }
+        catch (Exception ex)
+        {
+            return new(scriptKey, false, null, null, $"Failed to read DutyFlow script: {ex.Message}", false);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        ScriptSource[] sources = [new ScriptSource(Path.GetFileName(scriptPath), scriptPath, sourceText)];
+        var options = new RoslynScriptCompileOptions
+        {
+            CacheVersionSalt = "dutyflow-script-v1",
+            AssemblyNamePrefix = "DfScript_",
+            LoadContextPrefix = "DfScript",
+            CoreAssemblyDirectory = coreAssemblyDirectory,
+            SafetyPolicy = ScriptSafetyPolicy.CreateDutyFlowPolicy(),
+            AllowUnsafe = false,
+            ImplicitGlobalUsingsSource = ImplicitUsings,
+            ExtraSharedAssemblies = SharedAssemblies
+        };
+
+        var hash = RoslynScriptCompiler.ComputeSourceHash(sources, options);
+        if (compiler.TryGetNegativeCache(hash, out var negResult))
+            return new(scriptKey, false, null, null, negResult?.ErrorSummary ?? "Negative cache hit", true);
+
+        var compileResult = compiler.CompileOrLoadFromCache(sources, resolvedCacheDir, options, precomputedHash: hash, cancellationToken);
+        if (!compileResult.Success || compileResult.Assembly is null)
+        {
+            compileResult.LoadContext?.Unload();
+            return new(scriptKey, false, null, null, compileResult.ErrorSummary ?? "DutyFlow script compilation failed", compileResult.FromNegativeCache);
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            compileResult.LoadContext?.Unload();
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+
+        try
+        {
+            var scriptType = FindScriptType(compileResult.Assembly);
+            if (scriptType is null)
+            {
+                const string err = "No concrete IDutyFlowScript implementation found.";
+                compileResult.LoadContext?.Unload();
+                compiler.LatchNegativeCache(hash, err);
+                return new(scriptKey, false, null, null, err, false);
+            }
+
+            if (Activator.CreateInstance(scriptType) is not IDutyFlowScript instance)
+            {
+                var err = $"Failed to instantiate {scriptType.Name}.";
+                compileResult.LoadContext?.Unload();
+                compiler.LatchNegativeCache(hash, err);
+                return new(scriptKey, false, null, null, err, false);
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                compileResult.LoadContext?.Unload();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return new(scriptKey, true, instance, compileResult.LoadContext, string.Empty, false);
+        }
+        catch (OperationCanceledException)
+        {
+            compileResult.LoadContext?.Unload();
+            throw;
+        }
+        catch (Exception ex)
+        {
+            var err = $"DutyFlow script activation error: {ex.Message}";
+            compileResult.LoadContext?.Unload();
+            compiler.LatchNegativeCache(hash, err);
+            return new(scriptKey, false, null, null, err, false);
+        }
+    }
+
+    // 后台执行副本流程脚本 Roslyn 编译并通过 FrameworkDispatcher 切回框架线程挂载，按代次取消与清理过期 ALC。
+    [SuppressMessage("AEAssist4", "AEAS0010",
+        Justification = "Background Roslyn compilation seam for optional DutyFlow scripts so 60fps DutyFlowFrameUpdate never blocks.")]
+    [SuppressMessage("AEAssist4", "AEAS0011",
+        Justification = "Lock guards generation/in-flight/completed handoff between background DutyFlow compiler workers and the framework thread.")]
+    private sealed class AsyncFlowScriptCompiler(
+        RoslynScriptCompiler compiler,
+        FrameworkDispatcher? dispatcher,
+        Action onCompletedDrain) : IDisposable
+    {
+        private readonly object _lock = new();
+        private readonly Dictionary<string, (long Generation, CancellationTokenSource Cts, Task Task)> _inFlight =
+            new(StringComparer.OrdinalIgnoreCase);
+        private readonly Queue<(long Generation, CompileActivationOutcome Outcome)> _completed = new();
+        private long _generation;
+        private bool _disposed;
+
+        public bool IsPending(string scriptKey)
+        {
+            lock (_lock)
+                return !_disposed && _inFlight.ContainsKey(scriptKey);
+        }
+
+        public void StartCompile(string scriptKey, string scriptPath, string cacheDir, string? coreAssemblyDir)
+        {
+            long generation;
+            CancellationTokenSource cts;
+            lock (_lock)
+            {
+                if (_disposed || _inFlight.ContainsKey(scriptKey))
+                    return;
+
+                generation = _generation;
+                cts = new CancellationTokenSource();
+                var token = cts.Token;
+                var task = Task.Run(() =>
+                {
+                    try
+                    {
+                        var outcome = CompileAndActivate(
+                            compiler,
+                            scriptKey,
+                            scriptPath,
+                            cacheDir,
+                            coreAssemblyDir,
+                            token);
+
+                        var discard = false;
+                        lock (_lock)
+                        {
+                            if (_disposed || generation != _generation || token.IsCancellationRequested)
+                            {
+                                discard = true;
+                            }
+                            else
+                            {
+                                _completed.Enqueue((generation, outcome));
+                            }
+                        }
+
+                        if (discard)
+                        {
+                            outcome.LoadContext?.Unload();
+                        }
+                        else if (dispatcher is not null)
+                        {
+                            try
+                            {
+                                dispatcher.Post(onCompletedDrain);
+                            }
+                            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+                            {
+                                // 框架线程未标记或已关闭，留待下一次 TryResolveNonBlocking 或 UnloadAll 排空/回收。
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        // 主动取消旧代次，静默退出。
+                    }
+                    catch (Exception ex)
+                    {
+                        lock (_lock)
+                        {
+                            if (!_disposed && generation == _generation)
+                                _completed.Enqueue((generation, new(scriptKey, false, null, null, ex.Message, false)));
+                        }
+                        CoreLogger.Warning($"DutyFlow script background compile failed for '{scriptKey}': {ex.Message}");
+                    }
+                    finally
+                    {
+                        lock (_lock)
+                        {
+                            if (_inFlight.TryGetValue(scriptKey, out var current) && ReferenceEquals(current.Cts, cts))
+                                _inFlight.Remove(scriptKey);
+                        }
+                        try { cts.Dispose(); }
+                        catch (ObjectDisposedException) { }
+                    }
+                }, CancellationToken.None);
+
+                _inFlight[scriptKey] = (generation, cts, task);
+            }
+        }
+
+        public bool TryTakeCompleted(out CompileActivationOutcome outcome)
+        {
+            while (true)
+            {
+                (long Generation, CompileActivationOutcome Outcome) entry;
+                long currentGen;
+                bool isDisposed;
+                lock (_lock)
+                {
+                    if (_completed.Count == 0)
+                    {
+                        outcome = default;
+                        return false;
+                    }
+                    entry = _completed.Dequeue();
+                    currentGen = _generation;
+                    isDisposed = _disposed;
+                }
+
+                if (isDisposed || entry.Generation != currentGen)
+                {
+                    entry.Outcome.LoadContext?.Unload();
+                    continue;
+                }
+
+                outcome = entry.Outcome;
+                return true;
+            }
+        }
+
+        public void CancelAllAndDiscardPending()
+        {
+            List<CancellationTokenSource> toCancel;
+            List<CollectibleScriptLoadContext?> toUnload;
+            lock (_lock)
+            {
+                _generation++;
+                toCancel = new List<CancellationTokenSource>(_inFlight.Count);
+                foreach (var item in _inFlight.Values)
+                    toCancel.Add(item.Cts);
+                _inFlight.Clear();
+
+                toUnload = new List<CollectibleScriptLoadContext?>(_completed.Count);
+                while (_completed.Count > 0)
+                    toUnload.Add(_completed.Dequeue().Outcome.LoadContext);
+            }
+
+            for (var i = 0; i < toCancel.Count; i++)
+            {
+                try { toCancel[i].Cancel(); }
+                catch (ObjectDisposedException) { }
+            }
+
+            for (var i = 0; i < toUnload.Count; i++)
+                toUnload[i]?.Unload();
+        }
+
+        public bool WaitForAllForTest(int timeoutMs)
+        {
+            Task[] tasks;
+            lock (_lock)
+            {
+                if (_inFlight.Count == 0)
+                    return true;
+                tasks = new Task[_inFlight.Count];
+                var idx = 0;
+                foreach (var entry in _inFlight.Values)
+                    tasks[idx++] = entry.Task;
+            }
+
+            return Task.WaitAll(tasks, timeoutMs);
+        }
+
+        public void Dispose()
+        {
+            lock (_lock)
+            {
+                if (_disposed)
+                    return;
+                _disposed = true;
+            }
+
+            CancelAllAndDiscardPending();
+        }
+    }
 
     private (string? ScriptPath, string? ScriptsDirectory, string? CacheDirectory) ResolveScriptFile(
         string scriptKey,

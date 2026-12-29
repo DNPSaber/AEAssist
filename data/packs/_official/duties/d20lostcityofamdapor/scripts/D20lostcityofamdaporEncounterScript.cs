@@ -74,7 +74,7 @@ public sealed class D20lostcityofamdaporEncounterScript : MultiBossEncounterScri
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 1900u, HazardShape.Cone, 16f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1900u, HazardShape.Cone, 16f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -112,7 +112,7 @@ public sealed class D20lostcityofamdaporEncounterScript : MultiBossEncounterScri
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2699u, dropActionId: 0u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 8f, 0f, actionId: 1890u, iconId: 1u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
-            ActivatePersistentComponent(new CleaveComponent(this, 1882u, HazardShape.Cone, 10.5f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1882u, HazardShape.Cone, 10.5f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

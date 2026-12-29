@@ -92,7 +92,7 @@ public sealed class AstheheavensburnEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new SimpleAoeComponent(this, 27014u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 6));
             ActivatePersistentComponent(new TowerComponent(this, 27021u, defaultRadiusYalms: 5f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
-            ActivatePersistentComponent(new CleaveComponent(this, 27010u, HazardShape.Cone, 25f, 1.047f, enemyOids: [0x35ECu], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 27010u, HazardShape.Cone, 25f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x35ECu], originAtTarget: false));
         }
     }
 
@@ -128,12 +128,12 @@ public sealed class AstheheavensburnEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new SimpleAoeComponent(this, 27014u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 6));
-            ActivatePersistentComponent(new CleaveComponent(this, 27010u, HazardShape.Cone, 25f, 1.047f, enemyOids: [0x35EEu], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 27010u, HazardShape.Cone, 25f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x35EEu], originAtTarget: false));
             ActivatePersistentComponent(new StackWithCastComponent(this, 27036u, 7f, isDonutStack: false, donutInnerRadiusYalms: 0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 27035u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 6));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 27038u, 6f));
             ActivatePersistentComponent(new KnockbackComponent(this, 27030u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
-            ActivatePersistentComponent(new CleaveComponent(this, 27031u, HazardShape.Cone, 10f, 1.047f, enemyOids: [0x35EFu], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 27031u, HazardShape.Cone, 10f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x35EFu], originAtTarget: false));
         }
     }
 }

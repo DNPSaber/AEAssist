@@ -12,7 +12,7 @@ public sealed class VoidzoneComponent : EncounterComponent
         uint entityDataId = 0u,
         uint dropActionId = 0u,
         float dropDurationSec = 30f,
-        float dangerWeight = 1.5f,
+        float dangerWeight = 5.0f,
         ushort despawnEventState = 0x0004,
         bool requireZeroRenderFlags = false,
         float moveHintLength = 0f,

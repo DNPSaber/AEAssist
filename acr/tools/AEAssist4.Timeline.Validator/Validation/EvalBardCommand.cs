@@ -1279,6 +1279,7 @@ public static class EvalBardCommand
         public IBuddyList BuddyList => inner.BuddyList;
         public IKeyState KeyState => inner.KeyState;
         public IGameInteropProvider GameInteropProvider => inner.GameInteropProvider;
+        public ISigScanner SigScanner => inner.SigScanner;
         public IJobGauges JobGauges => inner.JobGauges;
         public MockFramework MockFramework => inner.MockFramework;
     }

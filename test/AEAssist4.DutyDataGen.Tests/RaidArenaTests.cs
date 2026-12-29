@@ -217,6 +217,71 @@ public sealed class RaidArenaTests
         }
     }
 
+    [Fact]
+    public void E01EdenPrimeHandlesPureLightCleaveTetherSpreadVoidzoneAndHints()
+    {
+        using var duty = new Duty("e01edenprime");
+        var m = duty.Stage();
+        var boss = new EncounterActor { EntityId = 100UL, DataId = 0x2499u, PositionYalms = new(100f, 0f, 100f), HitboxRadius = 4f, IsHostile = true };
+        var self = new EncounterActor { EntityId = 1UL, PositionYalms = new(100f, 0f, 106f), PartySlot = 0 };
+        var mt = new EncounterActor { EntityId = 2UL, PositionYalms = new(100f, 0f, 94f), PartySlot = 1 };
+        var add = new EncounterActor { EntityId = 200UL, DataId = 0x249Au, PositionYalms = new(113f, 0f, 100f), TargetId = mt.EntityId, IsHostile = true, IsTargetable = true };
+
+        // 1. 15779 Pure Light emits half-width 30f (not 60f).
+        m.DispatchCastStarted(boss, new ActorCastInfo { ActionId = 15779u, EndSec = 84.7f, HasLocation = true, LocationXZ = new(113f, 87f), RotationRad = -0.7854f }, 74.5f);
+        // 2. 15785 Raidwide, 15778 TankBuster, 15783 Interrupt hints.
+        m.DispatchCastStarted(add, new ActorCastInfo { ActionId = 15785u, EndSec = 79.2f, HasLocation = true, LocationXZ = new(113f, 100f) }, 74.5f);
+        m.DispatchCastStarted(boss, new ActorCastInfo { ActionId = 15778u, EndSec = 77.0f, TargetEntityId = mt.EntityId }, 74.5f);
+        m.DispatchCastStarted(add, new ActorCastInfo { ActionId = 15783u, EndSec = 78.2f }, 74.5f);
+        // 3. 17639 Tether 17 + Icon 172 stays alive past 6.89s (8.5s default) & emits TankBuster.
+        m.DispatchTethered(self, new ActorTetherEvent { TetherId = 17u, TargetEntityId = boss.EntityId }, 74.5f);
+        m.DispatchEventIcon(self, 172u, self.EntityId, 74.5f);
+        // 4. 17640 Spread icon 28 stays alive past 6.0s (6.5s duration) before 17640u resolves.
+        m.DispatchEventIcon(mt, 28u, mt.EntityId, 74.5f);
+
+        // First check active hints at t=75.0s (before the 77..79s casts expire).
+        var viewAt75 = new EncounterWorldView
+        {
+            Player = self,
+            PlayerSlot = 0,
+            Party = [self, mt],
+            Actors = [boss, add, self, mt],
+            HasPrimaryBoss = true,
+            PrimaryBoss = boss,
+            NowSec = 75.0f,
+            Arena = m.CurrentBounds,
+            RunState = m.RunState
+        };
+        m.Update(viewAt75);
+        var sample75 = new Sink();
+        m.Emit(viewAt75, sample75);
+        Assert.Contains(sample75.CombatHints, h => h.Kind == CombatHintKind.Raidwide && h.ActionOrStatusId == 15785u);
+        Assert.Contains(sample75.CombatHints, h => h.Kind == CombatHintKind.TankBuster && h.ActionOrStatusId == 15778u);
+        Assert.Contains(sample75.CombatHints, h => h.Kind == CombatHintKind.Interrupt && h.ActionOrStatusId == 15783u);
+
+        // Advance to t=80.7s (+6.2s): verify 15779 halfWidth=30f, 15782 active without cast, 17640 spread & 17639 tether still alive.
+        var viewAt81 = viewAt75 with { NowSec = 80.7f };
+        m.Update(viewAt81);
+        var sample = new Sink();
+        m.Emit(viewAt81, sample);
+
+        var pureLight = Assert.Single(sample.Hazards, h => h.ActionId == 15779u);
+        Assert.Equal(30f, pureLight.Param2, precision: 2);
+        // 15782 active without CastStarted for non-MT.
+        Assert.Single(sample.Hazards, h => h.ActionId == 15782u);
+        // 17640 spread still alive at +6.2s (80.7 - 74.5 = 6.2 < 6.5).
+        Assert.Single(sample.Hazards, h => h.ActionId == 17640u);
+        // 17639 TankBuster hint still alive at +6.2s.
+        Assert.Contains(sample.CombatHints, h => h.Kind == CombatHintKind.TankBuster && h.ActionOrStatusId == 17639u);
+
+        // 5. Resolving 17640u with degenerate (0,0) clears the spread and creates zero (0,0) ghost voidzones.
+        m.DispatchEventCast(boss, new ActorCastInfo { ActionId = 17640u, TargetEntityId = mt.EntityId, HasLocation = true, LocationXZ = Vector2.Zero }, 80.8f);
+        var sampleAfterDrop = new Sink();
+        m.Emit(viewAt81 with { NowSec = 80.9f }, sampleAfterDrop);
+        Assert.DoesNotContain(sampleAfterDrop.Hazards, h => h.ActionId == 17640u);
+        Assert.DoesNotContain(sampleAfterDrop.Hazards, h => h.OriginXZ == Vector2.Zero);
+    }
+
     private static void Map(EncounterModule m, byte index, uint state) =>
         m.DispatchMapEffect(new MapEffectEvent { Index = index, State = state, ObservedAtSec = 1f });
 
@@ -273,6 +338,7 @@ public sealed class RaidArenaTests
     {
         public List<HazardSpec> Hazards { get; } = [];
         public List<PlatformIslandSpec> Islands { get; } = [];
+        public List<CombatHintSpec> CombatHints { get; } = [];
         public bool Hit(uint action, float x, float z) =>
             Hazards.Any(h => h.ActionId == action && h.ToPrimitive().SignedDistance(new Vector2(x, z)) <= 0f);
         public void SubmitHazard(in HazardSpec hazard) => Hazards.Add(hazard);
@@ -289,7 +355,7 @@ public sealed class RaidArenaTests
         public void SubmitSprintWindow(in SprintWindowSpec sprintWindow) { }
         public void SubmitPriorityTarget(in PriorityTargetSpec priorityTarget) { }
         public void SubmitRadarMarker(in RadarMarkerSpec marker) { }
-        public void SubmitCombatHint(in CombatHintSpec hint) { }
+        public void SubmitCombatHint(in CombatHintSpec hint) => CombatHints.Add(hint);
         public void SetBranchState(byte activeBranchMask, bool hasResolvedBranch, byte resolvedBranchId) { }
     }
 }

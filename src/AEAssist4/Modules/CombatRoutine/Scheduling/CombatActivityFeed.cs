@@ -6,7 +6,7 @@ namespace AEAssist4.CombatRoutine;
 internal sealed class CombatActivityFeed
 {
     public const int DiscreteCapacity = 8;
-    public const int ContinuousCapacity = 6;
+    public const int ContinuousCapacity = 7;
     public const long DefaultHoldMs = 3_800;
     public const long SameEventThrottleMs = 600;
     public const long ContinuousGraceMs = 350;
@@ -163,6 +163,7 @@ internal sealed class CombatActivityFeed
 
     private static bool IsUrgentStopKind(CombatActivityKind kind) =>
         kind is CombatActivityKind.HostNoCastingHold
+            or CombatActivityKind.HostRaiseInvulnHold
             or CombatActivityKind.HostBmrSuppressActions
             or CombatActivityKind.HostExternalNoCasting;
 }

@@ -45,7 +45,7 @@ public sealed class O10nmidgardsormrEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 13294u, HazardShape.Cone, 20f, 0.785f, enemyOids: [0x244Cu], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 13294u, HazardShape.Cone, 20f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x244Cu], originAtTarget: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 13874u, iconId: 67u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 12754u, 5f, suppressHeadmarkerId: 160u));
         ActivatePersistentComponent(new StackWithCastComponent(this, 12742u, 6f, repeatActionId: 12795u, repeatCount: 4, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 62u));

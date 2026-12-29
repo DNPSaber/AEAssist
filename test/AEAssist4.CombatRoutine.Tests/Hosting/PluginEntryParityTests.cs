@@ -36,7 +36,8 @@ public sealed class PluginEntryParityTests
         IGameInteropProvider gameInteropProvider,
         IDutyState dutyState,
         IDtrBar dtrBar,
-        IGameConfig gameConfig);
+        IGameConfig gameConfig,
+        ISigScanner sigScanner);
 
     [Fact]
     public void PluginImplementsIDalamudPluginWithConstructorMatchingIDalamudHost()
@@ -67,6 +68,8 @@ public sealed class PluginEntryParityTests
         using var provider = services.BuildServiceProvider();
         var config = provider.GetRequiredService<IGameConfig>();
         Assert.Same(host.GameConfig, config);
+        var sigScanner = provider.GetRequiredService<ISigScanner>();
+        Assert.Same(host.SigScanner, sigScanner);
 
         Assert.False(config.TryGet(UiControlOption.MoveMode, out uint moveMode));
         Assert.Equal(0u, moveMode);

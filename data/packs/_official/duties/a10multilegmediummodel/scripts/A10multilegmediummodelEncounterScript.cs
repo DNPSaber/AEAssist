@@ -231,7 +231,7 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x2C0Au, 0x2C09u], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 18263u, HazardShape.Cone, 30f, 0.785f, enemyOids: [0x2C07u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 18263u, HazardShape.Cone, 30f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x2C07u], originAtTarget: false));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x2C08u, 0x2C07u], priority: 10));
             ActivatePersistentComponent(new ChasingAoeComponent(this, 18230u, 18231u, 6f, intervalSec: 1f, numHits: 4, iconId: 197u, tetherId: 0u, initialDelaySec: 0f, moveDistanceYalms: 5.5f, shape: HazardShape.Circle, param2: 0f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2010824u, dropActionId: 18233u));

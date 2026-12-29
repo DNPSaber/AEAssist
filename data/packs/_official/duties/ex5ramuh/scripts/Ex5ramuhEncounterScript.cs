@@ -42,6 +42,6 @@ public sealed class Ex5ramuhEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 21u, 5f, durationSec: 4f, clearActionId: 2288u));
-        ActivatePersistentComponent(new CleaveComponent(this, 2284u, HazardShape.Circle, 5f, 0f, originAtTarget: true));
+        ActivatePersistentComponent(new CleaveComponent(this, 2284u, HazardShape.Circle, 5f, 0f, activeOnlyDuringCast: false, originAtTarget: true));
     }
 }

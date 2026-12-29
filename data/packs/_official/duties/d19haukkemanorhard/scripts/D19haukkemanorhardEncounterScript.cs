@@ -75,7 +75,7 @@ public sealed class D19haukkemanorhardEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2418u, dropActionId: 0u));
-            ActivatePersistentComponent(new CleaveComponent(this, 1701u, HazardShape.Cone, 9.5f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1701u, HazardShape.Cone, 9.5f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 

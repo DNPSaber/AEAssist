@@ -257,6 +257,7 @@ public static class MechanicsSolverHintsAdapter
                 maxCastTimeMs = MinNullable(maxCastTimeMs, context.ExpectedSafeDwellAtCurrentMs);
         }
 
+        var freezingMode = context.ImminentSpecialMode == WorldSpecialMode.Freezing;
         var forceCancelCast = result.MustInterruptCast;
         var immediateMoveRequired = result.NeedsMove
             && float.IsFinite(result.TimeUntilMandatoryMoveSec)
@@ -264,11 +265,19 @@ public static class MechanicsSolverHintsAdapter
         var subDeadbandStationary = !context.IsMovingToSafety
             && !result.MovePermittedNow
             && result.RequiredMoveDistanceYalms <= 0.35f;
-        var holdCasts = context.IsTurretMode
-            ? ((result.Regime == CasterMovementRegime.PlannedInstant && !subDeadbandStationary)
-                || result.Regime == CasterMovementRegime.EmergencyBreak
-                || forceCancelCast)
-            : (context.IsMovingToSafety || forceCancelCast || immediateMoveRequired);
+        var holdCasts = freezingMode
+            || (context.IsTurretMode
+                ? ((result.Regime == CasterMovementRegime.PlannedInstant && !subDeadbandStationary)
+                    || result.Regime == CasterMovementRegime.EmergencyBreak
+                    || forceCancelCast)
+                : (context.IsMovingToSafety || forceCancelCast || immediateMoveRequired));
+
+        if (freezingMode)
+        {
+            // 冻结/保持移动仅阻止硬读条与定身引导，绝不触发全面停手（SuppressActions）。
+            maxCastTimeMs = 0L;
+            terrainOnlyCastLimit = false;
+        }
 
         // 同源当前运动约束：纯驻留、安全停留、逃生与旧保守上限统一由 MotionConstraintBudget 计算；
         // 求解器净 slack 已是扣除行程/必等/退出余量的结果，直接作为净余量输入，绝不重复扣除；
@@ -328,7 +337,7 @@ public static class MechanicsSolverHintsAdapter
             ?? ((context.IsMoveToAddOnly || !result.NeedsMove) && result.Tier != SolveTier.Unavoidable);
         var noMoveMode = context.ImminentSpecialMode == WorldSpecialMode.NoMovement;
         var suppressActions = context.SuppressActions
-            || context.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing;
+            || context.ImminentSpecialMode == WorldSpecialMode.Pyretic;
         var suppressTargetFacingActions = context.SuppressTargetFacingActions
             || (directionalParryActive && context.IsPlayerInDirectionalParryArc);
 

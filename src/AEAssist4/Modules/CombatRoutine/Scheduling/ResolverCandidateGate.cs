@@ -132,7 +132,7 @@ internal static class ResolverCandidateGate
 
         // 与正式提交门同源的有效弧/锁向判定：只有证明可能朝向落入禁弧或违反必保持朝向才跳过；
         // 关联/几何未知时回退旧禁向。自身动作不受影响。
-        if (FacingGateEvaluator.BlocksTargetFacing(in frame, in hostState, declaredTarget, resolvedTarget, action?.CastTimeMs))
+        if (FacingGateEvaluator.BlocksTargetFacing(in frame, in hostState, declaredTarget, resolvedTarget, action?.CastTimeMs, intent.Kind))
             return CandidateSkipReason.ForbiddenFacingArc;
 
         // 已知位移路径/落点明确不安全：只认当前帧发布的明确否定信号，未知/不可用交正式校验。

@@ -1310,7 +1310,7 @@ public sealed partial class Ba1artEncounterScript
                         var endSec = selfEntry.EndSec > world.NowSec ? selfEntry.EndSec : world.NowSec + 0.5f;
                         sink.SubmitHazard(HazardSpec.Circle(
                             bossPos, 40f, selfEntry.StartSec, endSec,
-                            HazardCertainty.SelfOwnedDynamic, selfId, AidIonStorm ^ 0x4000u, dangerWeight: 3f, actionId: AidIonStorm));
+                            HazardCertainty.DeterministicStatic, selfId, AidIonStorm ^ 0x4000u, dangerWeight: 3f, actionId: AidIonStorm));
                     }
                     return;
                 }

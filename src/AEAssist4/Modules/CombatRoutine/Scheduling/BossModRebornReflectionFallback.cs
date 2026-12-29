@@ -25,6 +25,7 @@ internal sealed class BossModRebornReflectionFallback
     private readonly bool _filterByBossModAssemblyName;
 
     private int _attempted;
+    private int _bindingInProgress;
     private long _nextRetryAtMs = long.MinValue;
     private int _retryCountdown;
     private int _loggedForbiddenError;
@@ -62,6 +63,49 @@ internal sealed class BossModRebornReflectionFallback
         _filterByBossModAssemblyName = filterByBossModAssemblyName;
     }
 
+    /// <summary>指示是否已完成一次 <c>ActionManagerEx</c> 表达式委托绑定尝试。</summary>
+    internal bool IsBound => Volatile.Read(ref _attempted) != 0;
+
+    /// <summary>从已注册的 <see cref="BossModRebornIpc"/> 实例提取只读反射兜底对象，供进本预热复用。</summary>
+    internal static BossModRebornReflectionFallback? TryGetFromIpc(BossModRebornIpc? ipc)
+    {
+        if (ipc is null)
+            return null;
+
+        try
+        {
+            return typeof(BossModRebornIpc)
+                .GetField("_reflectionFallback", InstanceAnyFlags)
+                ?.GetValue(ipc) as BossModRebornReflectionFallback;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 进本预热入口（纯只读反射与表达式编译，不访问游戏内存或 Dalamud 服务，可在后台线程调用）：
+    /// 若进程内存在 BossModReborn 程序集，提前编译全部表达式委托，避免首次进战斗才触发冷表达式树编译卡顿。
+    /// </summary>
+    internal void Prewarm(long nowMs = 0L)
+    {
+        try
+        {
+            EnsureBound(nowMs, scheduleRetryOnMiss: false);
+            if (Volatile.Read(ref _readAiEnabled) is null
+                && TryBindActiveAiReader(out var rebound)
+                && rebound is not null)
+            {
+                Volatile.Write(ref _readAiEnabled, rebound);
+            }
+        }
+        catch (Exception)
+        {
+            // 预热为尽力优化，异常静默忽略，由热路径按需回退处理。
+        }
+    }
+
     /// <summary>读取当前 BMR AI（自动移动）是否开启；不可用或无法判断时返回 null。</summary>
     public bool? TryReadAiEnabled()
     {
@@ -81,6 +125,9 @@ internal sealed class BossModRebornReflectionFallback
             if (TryBindActiveAiReader(out var rebound) && rebound is not null)
             {
                 Volatile.Write(ref _readAiEnabled, rebound);
+                // 检测到 BMR 已加载时，顺手提前编译 ActionManagerEx 只读委托，避免首次进战时才冷编译表达式树。
+                if (Volatile.Read(ref _attempted) == 0)
+                    EnsureBound(0L, scheduleRetryOnMiss: false);
                 return rebound();
             }
         }
@@ -182,33 +229,43 @@ internal sealed class BossModRebornReflectionFallback
         Volatile.Write(ref _attempted, 0);
     }
 
-    private void EnsureBound(long nowMs)
+    private void EnsureBound(long nowMs, bool scheduleRetryOnMiss = true)
     {
         if (Volatile.Read(ref _attempted) != 0)
             return;
 
-        if (nowMs > 0L)
+        if (scheduleRetryOnMiss)
         {
-            var nextRetry = Volatile.Read(ref _nextRetryAtMs);
-            if (nextRetry != long.MinValue && nowMs < nextRetry)
-                return;
-        }
-        else
-        {
-            var countdown = Volatile.Read(ref _retryCountdown);
-            if (countdown > 0)
+            if (nowMs > 0L)
             {
-                Volatile.Write(ref _retryCountdown, countdown - 1);
-                return;
+                var nextRetry = Volatile.Read(ref _nextRetryAtMs);
+                if (nextRetry != long.MinValue && nowMs < nextRetry)
+                    return;
+            }
+            else
+            {
+                var countdown = Volatile.Read(ref _retryCountdown);
+                if (countdown > 0)
+                {
+                    Volatile.Write(ref _retryCountdown, countdown - 1);
+                    return;
+                }
             }
         }
 
+        if (Interlocked.CompareExchange(ref _bindingInProgress, 1, 0) != 0)
+            return;
+
         try
         {
+            if (Volatile.Read(ref _attempted) != 0)
+                return;
+
             var (type, instanceMember) = FindActionManagerExType();
             if (type is null || instanceMember is null)
             {
-                ScheduleRetry(nowMs);
+                if (scheduleRetryOnMiss)
+                    ScheduleRetry(nowMs);
                 return;
             }
 
@@ -239,6 +296,10 @@ internal sealed class BossModRebornReflectionFallback
         {
             ResetToFailed();
             Volatile.Write(ref _attempted, 1);
+        }
+        finally
+        {
+            Volatile.Write(ref _bindingInProgress, 0);
         }
     }
 

@@ -346,6 +346,23 @@ public sealed class DutyFlowEngine
 
         List<DutyFlowValidationIssue>? missing = null;
         var capabilities = _port.Capabilities;
+        if (_scriptResolver is not null)
+        {
+            List<string>? prewarmKeys = null;
+            foreach (var node in document.Nodes)
+            {
+                if (node.Kind == DutyFlowNodeKind.Script && !string.IsNullOrWhiteSpace(node.ScriptKey))
+                {
+                    prewarmKeys ??= [];
+                    if (!prewarmKeys.Contains(node.ScriptKey!, StringComparer.OrdinalIgnoreCase))
+                        prewarmKeys.Add(node.ScriptKey!);
+                }
+            }
+
+            if (prewarmKeys is { Count: > 0 })
+                _scriptResolver.Prewarm(prewarmKeys, document.DutyKey, document.TerritoryId);
+        }
+
         foreach (var node in document.Nodes)
         {
             if (node.RequiresYesNo && !capabilities.HasFlag(DutyFlowCapabilities.ConfirmYesNo))
@@ -379,18 +396,30 @@ public sealed class DutyFlowEngine
                         DutyFlowValidationSeverity.Error, "DF_SCRIPT_LOAD_FAILED", node.Id,
                         $"Node '{node.Id}' requires script '{node.ScriptKey}', but no script resolver is configured."));
                 }
-                else if (!_scriptResolver.TryResolve(node.ScriptKey!, out var resolved, out var err) || resolved is null)
+                else
                 {
-                    var detail = string.IsNullOrWhiteSpace(err)
-                        ? $"Script '{node.ScriptKey}' failed to load."
-                        : err;
-                    (missing ??= []).Add(new DutyFlowValidationIssue(
-                        DutyFlowValidationSeverity.Error, "DF_SCRIPT_LOAD_FAILED", node.Id, detail));
-                }
-                else if (staleScripts is not null && _activeScripts.TryGetValue(node.ScriptKey!, out var active)
-                    && ReferenceEquals(active, resolved))
-                {
-                    staleScripts.Remove(node.ScriptKey!);
+                    var status = _scriptResolver.TryResolveNonBlocking(
+                        node.ScriptKey!,
+                        document.DutyKey,
+                        document.TerritoryId,
+                        out var resolved,
+                        out var err);
+                    if (status == DutyFlowScriptResolveStatus.Ready && resolved is not null)
+                    {
+                        if (staleScripts is not null && _activeScripts.TryGetValue(node.ScriptKey!, out var active)
+                            && ReferenceEquals(active, resolved))
+                        {
+                            staleScripts.Remove(node.ScriptKey!);
+                        }
+                    }
+                    else if (status != DutyFlowScriptResolveStatus.Pending)
+                    {
+                        var detail = string.IsNullOrWhiteSpace(err)
+                            ? $"Script '{node.ScriptKey}' failed to load."
+                            : err;
+                        (missing ??= []).Add(new DutyFlowValidationIssue(
+                            DutyFlowValidationSeverity.Error, "DF_SCRIPT_LOAD_FAILED", node.Id, detail));
+                    }
                 }
             }
         }
@@ -831,7 +860,8 @@ public sealed class DutyFlowEngine
         {
             DutyFlowNodeKind.PullAnchor => true,
             DutyFlowNodeKind.BossArena => !IsBossAlreadyDefeated(in ctx, nextNode)
-                && !IsWithin(ctx.PlayerPosition, nextNode.Position.ToVector3(), nextNode.ToleranceYalms),
+                && (IsInsideBossArena(nextNode, ctx.PlayerPosition)
+                    || !IsWithin(ctx.PlayerPosition, nextNode.Position.ToVector3(), nextNode.ToleranceYalms)),
             DutyFlowNodeKind.Interactable => !IsWithinInteractApproach(in ctx, nextNode, nextNode.InteractableKind, nextNode.MaxInteractDistanceYalms),
             DutyFlowNodeKind.Shortcut => !IsWithinInteractApproach(in ctx, nextNode, DutyInteractableKind.Shortcut, nextNode.MaxInteractDistanceYalms),
             DutyFlowNodeKind.Transition when !nextNode.UseReturnSpell => nextNode.Waypoints.Count > 0
@@ -878,6 +908,13 @@ public sealed class DutyFlowEngine
     private DutyFlowStepResult ExecutePullAnchor(in DutyFlowContext ctx, DutyFlowNode node, out bool advancedNode)
     {
         advancedNode = false;
+        // 玩家已在连续 PullAnchor 之后跨入下游 BossArena（如一波流/手动跑位绕过前置拉怪锚点）：立即衔接至 BossArena，避免整场 Boss 战滞留旧 PullAnchor。
+        if (TryAdvanceIntoEnteredBossArena(in ctx))
+        {
+            advancedNode = true;
+            return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
+        }
+
         var profile = _roleProfile ?? DutyFlowRoleProfile.CreateDefault(ctx.PlayerRole);
         var effectivePolicy = node.PullPolicy ?? profile.PullPolicy;
 
@@ -892,12 +929,18 @@ public sealed class DutyFlowEngine
                 : node.Waypoints[_waypointIndex].ToVector3();
 
             var senseRadius = MathF.Max(node.ClearRadiusYalms, PartyCombatSenseRadiusYalms);
-            var inCombatNow = ctx.InCombat || IsPartyOrEnemyInCombat(in ctx, target, senseRadius);
+            var engageHoldRange = MathF.Max(profile.EngageDistanceYalms + 4f, 18f);
+            var partyOrEnemyCombat = IsPartyOrEnemyInCombat(in ctx, target, senseRadius, engageHoldRange, out var hasEngagedHostileInPlayerRange);
+            var anyPartyInCombat = HasAnyPartyMemberInCombat(in ctx);
+            var nearPullTarget = IsWithin(ctx.PlayerPosition, target, MathF.Max(node.ClearRadiusYalms, node.ToleranceYalms));
+            // 仅队友在远端开怪、本地玩家未进战且尚未靠近接敌射程或锚点时，继续沿路径前移靠近，不提前打断寻路停在原地。
+            var shouldHoldForPartyCombat = partyOrEnemyCombat && (hasEngagedHostileInPlayerRange || nearPullTarget);
+            var inCombatNow = ctx.InCombat || shouldHoldForPartyCombat;
 
             // WallToWall 策略在尚未抵达终锚点且队伍安全（治疗存活且未超出牵引/低蓝阈值、自身未濒危）时继续往前拉怪，不中途停步。
             var allowWallToWallPush = effectivePolicy == DutyPullPolicy.WallToWall
                 && (!isFinalAnchor || !IsWithin(ctx.PlayerPosition, target, node.ToleranceYalms))
-                && !ShouldHoldWallToWallForSafety(in ctx, profile);
+                && !ShouldHoldWallToWallForSafety(in ctx, profile, target);
 
             if (inCombatNow && !allowWallToWallPush)
             {
@@ -925,11 +968,18 @@ public sealed class DutyFlowEngine
                 _combatClearSinceSec = float.NegativeInfinity;
             }
 
-            // 若需等待治疗回蓝或远离治疗超过牵引距离，限时暂缓推进并挂起自动选敌；带进入/退出迟滞防 25y 边沿抖动。
-            // 若上次治疗等待刚超时，在短冷却窗口内直接放行推进，防止跨相邻拉怪节点立即二次停等。
+            // 脱战或行进中若玩家已经越过当前 PullAnchor 到达下游拉怪节点（严禁跨越门/机关/转场等必经门控），直接前向衔接，避免往回倒跑旧锚点。
+            if (!inCombatNow && TryAdvancePassedPullNodes(in ctx, node, target))
+            {
+                advancedNode = true;
+                return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
+            }
+
+            // 若需等待治疗回蓝或远离滞后治疗超过牵引距离，限时暂缓推进并挂起自动选敌；带进入/退出迟滞防 25y 边沿抖动。
+            // 队友处于战斗中时绝不因治疗距离停步或抑制输出；治疗在玩家前方时也不得停步等待。
             var healerWaitCoolingDown = !float.IsNegativeInfinity(_healerWaitCooldownUntilSec)
                 && ctx.NowSec < _healerWaitCooldownUntilSec;
-            if (!healerWaitCoolingDown && NeedsHealerWait(in ctx, profile))
+            if (!partyOrEnemyCombat && !anyPartyInCombat && !healerWaitCoolingDown && NeedsHealerWait(in ctx, profile, target))
             {
                 if (float.IsNegativeInfinity(_healerWaitStartSec))
                     _healerWaitStartSec = ctx.NowSec;
@@ -949,7 +999,7 @@ public sealed class DutyFlowEngine
             else
             {
                 _healerWaitStartSec = float.NegativeInfinity;
-                if (healerWaitCoolingDown)
+                if (healerWaitCoolingDown || partyOrEnemyCombat || anyPartyInCombat)
                     _isWaitingForHealer = false;
             }
 
@@ -1011,7 +1061,7 @@ public sealed class DutyFlowEngine
         return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false, in ctx);
     }
 
-    private bool ShouldHoldWallToWallForSafety(in DutyFlowContext ctx, DutyFlowRoleProfile profile)
+    private bool ShouldHoldWallToWallForSafety(in DutyFlowContext ctx, DutyFlowRoleProfile profile, Vector3 target)
     {
         var party = ctx.PartyActors.Span;
         for (var i = 0; i < party.Length; i++)
@@ -1028,12 +1078,26 @@ public sealed class DutyFlowEngine
                 return true;
         }
 
-        return NeedsHealerWait(in ctx, profile);
+        return NeedsHealerWait(in ctx, profile, target);
     }
 
-    private bool NeedsHealerWait(in DutyFlowContext ctx, DutyFlowRoleProfile profile)
+    private bool NeedsHealerWait(in DutyFlowContext ctx, DutyFlowRoleProfile profile, Vector3 target)
     {
+        if (HasAnyPartyMemberInCombat(in ctx))
+        {
+            _isWaitingForHealer = false;
+            return false;
+        }
+
         if (!TryGetHealer(in ctx, out var healer, excludeSelf: true))
+        {
+            _isWaitingForHealer = false;
+            return false;
+        }
+
+        // 真人常规排本队列中，非坦克输出位不应因真人治疗领先或回蓝而原地停等/抑制战斗（由真人坦克与治疗主导推进节奏）。
+        var resolvedRole = profile.Role != DutyFlowRoleCategory.None ? profile.Role : ctx.PlayerRole;
+        if (!healer.IsNpcBuddy && resolvedRole != DutyFlowRoleCategory.Tank && HasAlivePartyTank(in ctx))
         {
             _isWaitingForHealer = false;
             return false;
@@ -1042,10 +1106,13 @@ public sealed class DutyFlowEngine
         var maxDist = MathF.Max(1f, profile.MaxHealerDistanceYalms);
         var enterMp = Math.Clamp(profile.WaitForHealerMpRatio, 0f, 1f);
         var distSq = HorizontalDistanceSquared(ctx.PlayerPosition, healer.Position);
+        // 治疗位于玩家行进方向前方或已进入下游节点时，向前推进反而缩小间距；原地等待只会拉大距离造成 30s 假死。
+        var healerAhead = IsActorAheadOfPlayer(in ctx, healer.Position, target);
+        var needDistEnter = !healerAhead && distSq > maxDist * maxDist;
 
         if (!_isWaitingForHealer)
         {
-            if (healer.MpRatio < enterMp || distSq > maxDist * maxDist)
+            if (healer.MpRatio < enterMp || needDistEnter)
             {
                 _isWaitingForHealer = true;
                 return true;
@@ -1057,10 +1124,273 @@ public sealed class DutyFlowEngine
         // 退出等待采用迟滞收缩（默认 25y -> 18y、MP +5%），防止在 25y 边沿反复急停起步。
         var resumeDist = MathF.Min(maxDist * 0.72f, MathF.Max(1f, maxDist - 7f));
         var resumeMp = MathF.Min(0.95f, enterMp + 0.05f);
-        if (healer.MpRatio < resumeMp || distSq > resumeDist * resumeDist)
+        var needDistHold = !healerAhead && distSq > resumeDist * resumeDist;
+        if (healer.MpRatio < resumeMp || needDistHold)
             return true;
 
         _isWaitingForHealer = false;
+        return false;
+    }
+
+    private bool TryAdvanceIntoEnteredBossArena(in DutyFlowContext ctx)
+    {
+        if (_document is null || _nodeIndex + 1 >= _document.Nodes.Count)
+            return false;
+
+        for (var j = _nodeIndex + 1; j < _document.Nodes.Count; j++)
+        {
+            var candidate = _document.Nodes[j];
+            if (candidate.Kind == DutyFlowNodeKind.PullAnchor)
+                continue;
+
+            if (candidate.Kind != DutyFlowNodeKind.BossArena)
+                return false;
+
+            var entered = IsPlayerEnteredBossArena(in ctx, candidate);
+            if (!entered)
+                return false;
+
+            AdvanceDirectlyToNode(j, ctx.PlayerPosition, ctx.NowSec);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsPlayerEnteredBossArena(in DutyFlowContext ctx, DutyFlowNode bossNode)
+    {
+        if (bossNode.ArenaBounds is { Shape: not DutyArenaShape.Unbounded })
+        {
+            if (IsInsideBossArena(bossNode, ctx.PlayerPosition))
+                return true;
+        }
+        else if (IsWithin(ctx.PlayerPosition, bossNode.Position.ToVector3(), MathF.Max(bossNode.ToleranceYalms, UnboundedBossSafeEntryRadiusYalms)))
+        {
+            return true;
+        }
+
+        return ctx.EncounterInBossBattle
+            && IsWithinHeight(ctx.PlayerPosition, bossNode.Position.ToVector3(), ResolveArenaLeashRadius(bossNode) + 5f, MaxArrivalHeightDeltaYalms);
+    }
+
+    private bool TryAdvancePassedPullNodes(in DutyFlowContext ctx, DutyFlowNode currentNode, Vector3 currentTarget)
+    {
+        if (_document is null || _nodeIndex + 1 >= _document.Nodes.Count)
+            return false;
+
+        var currPos = currentNode.Position.ToVector3();
+        if (HasHostileWithin(in ctx, currPos, currentNode.ClearRadiusYalms))
+            return false;
+
+        var playerPos = ctx.PlayerPosition;
+        var hasOrigin = _lastReachedAnchorPos.HasValue;
+        var originPos = _lastReachedAnchorPos.GetValueOrDefault();
+        var movedFromOriginSq = hasOrigin ? HorizontalDistanceSquared(playerPos, originPos) : 0f;
+        var distToCurrTarget = MathF.Sqrt(HorizontalDistanceSquared(playerPos, currentTarget));
+        var distToCurrAnchor = MathF.Sqrt(HorizontalDistanceSquared(playerPos, currPos));
+
+        // 1. 多节点前向衔接：玩家经一波流或手动跑位已抵达更下游的同层 PullAnchor（中间仅隔 PullAnchor 且跳过的锚点无残余敌对），直接前跳至最远命中节点。
+        if (movedFromOriginSq >= 15f * 15f)
+        {
+            var bestIdx = -1;
+            var blockedByHostile = false;
+            for (var j = _nodeIndex + 1; j < _document.Nodes.Count; j++)
+            {
+                var candidate = _document.Nodes[j];
+                if (candidate.Kind != DutyFlowNodeKind.PullAnchor)
+                    break;
+
+                if (j > _nodeIndex + 1)
+                {
+                    var prevSkipped = _document.Nodes[j - 1];
+                    if (HasHostileWithin(in ctx, prevSkipped.Position.ToVector3(), prevSkipped.ClearRadiusYalms))
+                    {
+                        blockedByHostile = true;
+                        break;
+                    }
+                }
+
+                if (TryGetClosestSameFloorNodePoint(playerPos, candidate, out var nearestPtDist))
+                {
+                    var captureRadius = MathF.Max(candidate.ClearRadiusYalms, 20f);
+                    var refCurrDist = MathF.Min(distToCurrTarget, distToCurrAnchor);
+                    if (nearestPtDist <= captureRadius && nearestPtDist + 15f < refCurrDist)
+                        bestIdx = j;
+                }
+            }
+
+            if (bestIdx > _nodeIndex)
+            {
+                AdvanceDirectlyToNode(bestIdx, playerPos, ctx.NowSec);
+                return true;
+            }
+
+            if (blockedByHostile)
+                return false;
+        }
+
+        // 2. 相邻 PullAnchor 走廊段前向衔接：玩家已越过当前锚点进入 currentNode -> next 的走廊段（含坡道爬升后已位于 next 同楼层）。
+        var nextNode = _document.Nodes[_nodeIndex + 1];
+        if (nextNode.Kind != DutyFlowNodeKind.PullAnchor)
+            return false;
+
+        var nextEntry = nextNode.Waypoints.Count > 0
+            ? nextNode.Waypoints[0].ToVector3()
+            : nextNode.Position.ToVector3();
+        if (MathF.Abs(playerPos.Y - nextEntry.Y) > MaxArrivalHeightDeltaYalms)
+            return false;
+
+        var segX = nextEntry.X - currPos.X;
+        var segZ = nextEntry.Z - currPos.Z;
+        var segLenSq = (segX * segX) + (segZ * segZ);
+        if (segLenSq <= 16f)
+            return false;
+
+        var relX = playerPos.X - currPos.X;
+        var relZ = playerPos.Z - currPos.Z;
+        var dotForward = (relX * segX) + (relZ * segZ);
+        if (dotForward <= 0f)
+            return false;
+
+        var segLen = MathF.Sqrt(segLenSq);
+        var distToNextEntry = MathF.Sqrt(HorizontalDistanceSquared(playerPos, nextEntry));
+        if (distToNextEntry + 2f >= segLen)
+            return false;
+
+        var projT = Math.Clamp(dotForward / segLenSq, 0f, 1f);
+        var projX = currPos.X + (segX * projT);
+        var projZ = currPos.Z + (segZ * projT);
+        var latDx = playerPos.X - projX;
+        var latDz = playerPos.Z - projZ;
+        var maxLat = MathF.Max(18f, segLen * 0.45f);
+        if ((latDx * latDx) + (latDz * latDz) > maxLat * maxLat)
+            return false;
+
+        // 发卡弯防护：须满足已爬上更高楼层坡道、或沿 origin -> currPos 方向已越过 currPos、或明显更靠近 nextEntry 且已离开起点。
+        var climbedPastCurrent = MathF.Abs(playerPos.Y - currPos.Y) > MaxArrivalHeightDeltaYalms;
+        var passedAlongApproach = false;
+        if (hasOrigin)
+        {
+            var approachX = currPos.X - originPos.X;
+            var approachZ = currPos.Z - originPos.Z;
+            var approachLenSq = (approachX * approachX) + (approachZ * approachZ);
+            passedAlongApproach = approachLenSq > 16f
+                && (((playerPos.X - originPos.X) * approachX) + ((playerPos.Z - originPos.Z) * approachZ)) >= approachLenSq;
+        }
+        var clearlyCloserAndMoved = movedFromOriginSq >= 15f * 15f && distToNextEntry + 15f < distToCurrAnchor;
+        if (!climbedPastCurrent && !passedAlongApproach && !clearlyCloserAndMoved)
+            return false;
+
+        AdvanceDirectlyToNode(_nodeIndex + 1, playerPos, ctx.NowSec);
+        return true;
+    }
+
+    private static bool TryGetClosestSameFloorNodePoint(Vector3 playerPos, DutyFlowNode node, out float bestDist)
+    {
+        bestDist = float.PositiveInfinity;
+        var found = false;
+
+        var pos = node.Position.ToVector3();
+        if (MathF.Abs(playerPos.Y - pos.Y) <= MaxArrivalHeightDeltaYalms)
+        {
+            bestDist = MathF.Sqrt(HorizontalDistanceSquared(playerPos, pos));
+            found = true;
+        }
+
+        for (var i = 0; i < node.Waypoints.Count; i++)
+        {
+            var wp = node.Waypoints[i].ToVector3();
+            if (MathF.Abs(playerPos.Y - wp.Y) > MaxArrivalHeightDeltaYalms)
+                continue;
+
+            var d = MathF.Sqrt(HorizontalDistanceSquared(playerPos, wp));
+            if (d < bestDist)
+            {
+                bestDist = d;
+                found = true;
+            }
+        }
+
+        return found;
+    }
+
+    private void AdvanceDirectlyToNode(int nextIndex, Vector3 currentPos, float nowSec)
+    {
+        ResetPerNodeState();
+        _lastReachedAnchorPos = currentPos;
+        _watchdog.Reset(currentPos, nowSec);
+        if (_lastSuspendAutoTarget)
+            ApplyCombatState(active: _lastCombatActive, suspendAutoTarget: false);
+
+        if (_document is null || (uint)nextIndex >= (uint)_document.Nodes.Count)
+        {
+            ApplyCombatState(active: false, suspendAutoTarget: false);
+            SetState(DutyFlowState.Completed);
+            return;
+        }
+
+        _nodeIndex = nextIndex;
+        SetState(DutyFlowState.RunningNode);
+    }
+
+    private bool IsActorAheadOfPlayer(in DutyFlowContext ctx, Vector3 actorPos, Vector3 currentTarget)
+    {
+        var playerPos = ctx.PlayerPosition;
+        var playerToTargetSq = HorizontalDistanceSquared(playerPos, currentTarget);
+        var actorToTargetSq = HorizontalDistanceSquared(actorPos, currentTarget);
+        if (actorToTargetSq + 1f < playerToTargetSq)
+            return true;
+
+        var toTargetX = currentTarget.X - playerPos.X;
+        var toTargetZ = currentTarget.Z - playerPos.Z;
+        var toActorX = actorPos.X - playerPos.X;
+        var toActorZ = actorPos.Z - playerPos.Z;
+        if ((toTargetX * toActorX) + (toTargetZ * toActorZ) > 0f)
+            return true;
+
+        // 玩家卡在旧节点或刚过拐角时，若治疗已显著靠近任一下游节点（比玩家更靠前），同样视为领先前方。
+        if (_document is not null)
+        {
+            var limit = Math.Min(_document.Nodes.Count, _nodeIndex + 6);
+            for (var j = _nodeIndex + 1; j < limit; j++)
+            {
+                var nodePos = _document.Nodes[j].Position.ToVector3();
+                if (MathF.Abs(actorPos.Y - nodePos.Y) > CrossFloorDeltaYalms)
+                    continue;
+
+                var actorNodeSq = HorizontalDistanceSquared(actorPos, nodePos);
+                var playerNodeSq = HorizontalDistanceSquared(playerPos, nodePos);
+                if (actorNodeSq + 25f < playerNodeSq && actorNodeSq <= 35f * 35f)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasAnyPartyMemberInCombat(in DutyFlowContext ctx)
+    {
+        var party = ctx.PartyActors.Span;
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var member = ref party[i];
+            if (!member.IsDead && member.InCombat)
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasAlivePartyTank(in DutyFlowContext ctx)
+    {
+        var party = ctx.PartyActors.Span;
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var member = ref party[i];
+            if (member.GameObjectId != ctx.PlayerGameObjectId && !member.IsDead && member.Role == DutyFlowRoleCategory.Tank)
+                return true;
+        }
+
         return false;
     }
 
@@ -1551,7 +1881,22 @@ public sealed class DutyFlowEngine
             if (_scriptResolver is null)
                 return Fail(DutyFlowFailureReason.ScriptUnavailable, $"No script resolver configured for '{scriptKey}'.", abortDuty: false);
 
-            if (!_scriptResolver.TryResolve(scriptKey, _document?.DutyKey, _document?.TerritoryId ?? 0u, out var resolved, out var resolveError) || resolved is null)
+            var resolveStatus = _scriptResolver.TryResolveNonBlocking(
+                scriptKey,
+                _document?.DutyKey,
+                _document?.TerritoryId ?? 0u,
+                out var resolved,
+                out var resolveError);
+            if (resolveStatus == DutyFlowScriptResolveStatus.Pending)
+            {
+                // 后台 Roslyn 预编译尚未完成：非阻塞等待并重置看门狗，就绪后下一帧自动继续执行。
+                ApplyCombatState(active: false, suspendAutoTarget: true);
+                _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
+                SetState(DutyFlowState.WaitingTransition);
+                return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false, in ctx);
+            }
+
+            if (resolveStatus != DutyFlowScriptResolveStatus.Ready || resolved is null)
             {
                 var detail = string.IsNullOrWhiteSpace(resolveError)
                     ? $"Script '{scriptKey}' could not be resolved."
@@ -3620,6 +3965,9 @@ public sealed class DutyFlowEngine
         var leashRadius = isBossArena
             ? ResolveArenaLeashRadius(node)
             : MathF.Max(node.ClearRadiusYalms, 25f);
+        // 非首领走廊持战期，若坦克将怪群一波流拉出旧锚点拴绳范围（如爬坡拉至下一波），按实时交战怪群或交战坦克位置重定锚点，避免战斗走位被旧路点 25y 拴绳锁死在射程外。
+        if (isCombatHold && !isBossArena && hasCtx)
+            RecenterNonBossCombatAnchor(in ctx, ref anchorPos, ref leashRadius);
         var pullPolicy = node.PullPolicy ?? _roleProfile?.PullPolicy ?? DutyPullPolicy.NpcTankLead;
 
         return new DutyFlowCombatAnchor(
@@ -3630,6 +3978,74 @@ public sealed class DutyFlowEngine
             AnchorPosition: anchorPos,
             LeashRadiusYalms: leashRadius,
             PullPolicy: pullPolicy);
+    }
+
+    private static void RecenterNonBossCombatAnchor(in DutyFlowContext ctx, ref Vector3 anchorPos, ref float leashRadius)
+    {
+        var baseLeashSq = leashRadius * leashRadius;
+        var sum = Vector3.Zero;
+        var engagedCount = 0;
+        var anyBeyondBaseLeash = false;
+
+        var nearby = ctx.NearbyActors.Span;
+        for (var i = 0; i < nearby.Length; i++)
+        {
+            ref readonly var actor = ref nearby[i];
+            if (actor.Kind != DutyFlowActorKind.Enemy || !actor.IsHostile || actor.IsDead)
+                continue;
+            if (!actor.InCombat && (actor.CurrentTargetObjectId == 0UL || !IsPartyMemberObjectId(in ctx, actor.CurrentTargetObjectId)))
+                continue;
+            var dy = MathF.Min(MathF.Abs(anchorPos.Y - actor.Position.Y), MathF.Abs(ctx.PlayerPosition.Y - actor.Position.Y));
+            if (dy > CrossFloorDeltaYalms)
+                continue;
+
+            sum += actor.Position;
+            engagedCount++;
+            if (HorizontalDistanceSquared(anchorPos, actor.Position) > baseLeashSq)
+                anyBeyondBaseLeash = true;
+        }
+
+        if (engagedCount > 0 && anyBeyondBaseLeash)
+        {
+            var centroid = sum / engagedCount;
+            var maxSpreadSq = 0f;
+            for (var i = 0; i < nearby.Length; i++)
+            {
+                ref readonly var actor = ref nearby[i];
+                if (actor.Kind != DutyFlowActorKind.Enemy || !actor.IsHostile || actor.IsDead)
+                    continue;
+                if (!actor.InCombat && (actor.CurrentTargetObjectId == 0UL || !IsPartyMemberObjectId(in ctx, actor.CurrentTargetObjectId)))
+                    continue;
+                var dy = MathF.Min(MathF.Abs(anchorPos.Y - actor.Position.Y), MathF.Abs(ctx.PlayerPosition.Y - actor.Position.Y));
+                if (dy > CrossFloorDeltaYalms)
+                    continue;
+
+                var dSq = HorizontalDistanceSquared(centroid, actor.Position);
+                if (dSq > maxSpreadSq)
+                    maxSpreadSq = dSq;
+            }
+
+            anchorPos = centroid;
+            leashRadius = MathF.Max(leashRadius, MathF.Sqrt(maxSpreadSq) + 15f);
+            return;
+        }
+
+        if (engagedCount == 0)
+        {
+            var party = ctx.PartyActors.Span;
+            for (var i = 0; i < party.Length; i++)
+            {
+                ref readonly var member = ref party[i];
+                if (member.GameObjectId == ctx.PlayerGameObjectId || member.IsDead || !member.InCombat || member.Role != DutyFlowRoleCategory.Tank)
+                    continue;
+                var dy = MathF.Min(MathF.Abs(anchorPos.Y - member.Position.Y), MathF.Abs(ctx.PlayerPosition.Y - member.Position.Y));
+                if (dy <= CrossFloorDeltaYalms && HorizontalDistanceSquared(anchorPos, member.Position) > baseLeashSq)
+                {
+                    anchorPos = member.Position;
+                    return;
+                }
+            }
+        }
     }
 
     private static float ResolveArenaLeashRadius(DutyFlowNode node)
@@ -3749,7 +4165,10 @@ public sealed class DutyFlowEngine
                 ? node.Waypoints[_waypointIndex + 1].ToVector3()
                 : node.Position.ToVector3();
 
-            if (MathF.Abs(playerPos.Y - next.Y) > MaxArrivalHeightDeltaYalms)
+            var maxHeightDelta = MathF.Max(
+                MaxArrivalHeightDeltaYalms,
+                MathF.Min(CrossFloorDeltaYalms, MathF.Abs(next.Y - wp.Y) + 2f));
+            if (MathF.Abs(playerPos.Y - next.Y) > maxHeightDelta)
                 break;
 
             var segX = next.X - wp.X;
@@ -3881,11 +4300,21 @@ public sealed class DutyFlowEngine
         return (absDy / horizDist) >= SlopeDirectWalkMinGrade;
     }
 
-    private static bool IsPartyOrEnemyInCombat(in DutyFlowContext ctx, Vector3 center, float radiusYalms)
+    private static bool IsPartyOrEnemyInCombat(
+        in DutyFlowContext ctx,
+        Vector3 center,
+        float radiusYalms,
+        float playerEngageHoldRangeYalms,
+        out bool hasEngagedHostileInPlayerRange)
     {
         var rSq = MathF.Max(1f, radiusYalms);
         rSq *= rSq;
+        var engageSq = MathF.Max(1f, playerEngageHoldRangeYalms);
+        engageSq *= engageSq;
         var hasLiveHostileNearby = false;
+        var hasLiveHostileInEngageRange = false;
+        var foundCombat = false;
+        hasEngagedHostileInPlayerRange = false;
 
         var nearby = ctx.NearbyActors.Span;
         for (var i = 0; i < nearby.Length; i++)
@@ -3893,30 +4322,46 @@ public sealed class DutyFlowEngine
             ref readonly var actor = ref nearby[i];
             if (actor.Kind != DutyFlowActorKind.Enemy || !actor.IsHostile || actor.IsDead)
                 continue;
-            if (MathF.Abs(center.Y - actor.Position.Y) > MaxArrivalHeightDeltaYalms)
+            // 连通斜坡拉怪（如 12.3y 坡道）允许放宽至 CrossFloorDeltaYalms，同时兼容按锚点或玩家任一端测高，避免怪物爬坡后瞬间脱检。
+            var dyToCenter = MathF.Abs(center.Y - actor.Position.Y);
+            var dyToPlayer = MathF.Abs(ctx.PlayerPosition.Y - actor.Position.Y);
+            if (MathF.Min(dyToCenter, dyToPlayer) > CrossFloorDeltaYalms)
                 continue;
 
             var nearCenter = HorizontalDistanceSquared(center, actor.Position) <= rSq;
-            var nearPlayer = HorizontalDistanceSquared(ctx.PlayerPosition, actor.Position) <= rSq;
+            var playerDistSq = HorizontalDistanceSquared(ctx.PlayerPosition, actor.Position);
+            var nearPlayer = playerDistSq <= rSq;
             if (!nearCenter && !nearPlayer)
                 continue;
 
             hasLiveHostileNearby = true;
-            if (actor.InCombat)
-                return true;
-            if (actor.CurrentTargetObjectId != 0UL && IsPartyMemberObjectId(in ctx, actor.CurrentTargetObjectId))
-                return true;
+            var inPlayerEngageReach = dyToPlayer <= CrossFloorDeltaYalms && playerDistSq <= engageSq;
+            if (inPlayerEngageReach)
+                hasLiveHostileInEngageRange = true;
+
+            var engaged = actor.InCombat
+                || (actor.CurrentTargetObjectId != 0UL && IsPartyMemberObjectId(in ctx, actor.CurrentTargetObjectId));
+            if (engaged)
+            {
+                foundCombat = true;
+                if (inPlayerEngageReach)
+                {
+                    hasEngagedHostileInPlayerRange = true;
+                    return true;
+                }
+            }
         }
+
+        if (foundCombat)
+            return true;
 
         if (!hasLiveHostileNearby)
             return false;
 
-        var party = ctx.PartyActors.Span;
-        for (var i = 0; i < party.Length; i++)
+        if (HasAnyPartyMemberInCombat(in ctx))
         {
-            ref readonly var member = ref party[i];
-            if (!member.IsDead && member.InCombat)
-                return true;
+            hasEngagedHostileInPlayerRange = hasLiveHostileInEngageRange;
+            return true;
         }
 
         return false;

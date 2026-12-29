@@ -31,7 +31,8 @@ internal sealed unsafe class MemApiCombatEventCapture(
     IMemApiEnemyActionEffects? enemyActionEffects = null,
     IFramework? framework = null,
     Configuration? configuration = null,
-    ISigScanner? sigScanner = null)
+    ISigScanner? sigScanner = null,
+    IMemApiData? data = null)
     : IMemApiCombatEventCapture, IActionEffectTargetSource, IDisposable
 {
     internal const int RingCapacity = 512;
@@ -670,6 +671,16 @@ internal sealed unsafe class MemApiCombatEventCapture(
             out _,
             out _);
 
+    internal static bool ShouldKeepActionEffectPosition(Vector3 position, bool? isTargetArea, bool hasResolvedTarget)
+    {
+        if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z))
+            return false;
+        if (isTargetArea is { } targetArea)
+            return targetArea;
+        // 离线或无表数据时：保留非零坐标；若为目标指向型技能且坐标为未填充全零 (0,0,0) 则视为无地面落点。
+        return position != Vector3.Zero || !hasResolvedTarget;
+    }
+
     internal static bool TryDecodeActionEffect(
         uint source,
         Vector3* position,
@@ -680,7 +691,8 @@ internal sealed unsafe class MemApiCombatEventCapture(
         out ulong? firstTargetObjectId,
         out Vector3? effectPositionYalms,
         out bool targetsLocalPlayer,
-        (MemApiCombatEventCapture Owner, long AtMs)? publication = null)
+        (MemApiCombatEventCapture Owner, long AtMs)? publication = null,
+        IMemApiData? actionData = null)
     {
         actionId = 0;
         firstTargetObjectId = null;
@@ -696,50 +708,61 @@ internal sealed unsafe class MemApiCombatEventCapture(
             return false;
 
         actionId = action.ActionId;
+        var hasRawPosition = false;
+        var rawPosition = Vector3.Zero;
         if (position != null)
         {
             Span<Vector3> positionCopy = stackalloc Vector3[1];
             if (NativeCaptureMemory.TryCopy(position, positionCopy))
             {
-                var p = positionCopy[0];
-                if (float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z))
-                    effectPositionYalms = p;
+                rawPosition = positionCopy[0];
+                hasRawPosition = true;
             }
         }
 
-        if (action.NumTargets == 0)
-            return true;
-
-        Span<ulong> targetIds = stackalloc ulong[action.NumTargets];
-        if (!NativeCaptureMemory.TryCopy((ulong*)targets, targetIds))
-            return false;
-
-        var validCount = 0;
-        for (var i = 0; i < targetIds.Length; i++)
+        if (action.NumTargets > 0)
         {
-            var sanitized = SanitizeObjectId(targetIds[i]);
-            if (sanitized == 0)
-                continue;
+            Span<ulong> targetIds = stackalloc ulong[action.NumTargets];
+            if (!NativeCaptureMemory.TryCopy((ulong*)targets, targetIds))
+                return false;
 
-            firstTargetObjectId ??= sanitized;
-            if (localPlayerObjectId != 0 && sanitized == localPlayerObjectId)
-                targetsLocalPlayer = true;
-            if (source == localPlayerObjectId)
-                targetIds[validCount++] = sanitized;
-        }
+            var validCount = 0;
+            for (var i = 0; i < targetIds.Length; i++)
+            {
+                var sanitized = SanitizeObjectId(targetIds[i]);
+                if (sanitized == 0)
+                    continue;
 
-        var animationTargetId = action.AnimationTargetId.Id;
-        if (validCount > 1 && publication is { } captured)
-            captured.Owner.RememberActionEffectTargets(captured.Owner._nextSequence, source, actionId, captured.AtMs, targetIds[..validCount], animationTargetId);
+                firstTargetObjectId ??= sanitized;
+                if (localPlayerObjectId != 0 && sanitized == localPlayerObjectId)
+                    targetsLocalPlayer = true;
+                if (source == localPlayerObjectId)
+                    targetIds[validCount++] = sanitized;
+            }
+
+            var animationTargetId = action.AnimationTargetId.Id;
+            if (validCount > 1 && publication is { } captured)
+                captured.Owner.RememberActionEffectTargets(captured.Owner._nextSequence, source, actionId, captured.AtMs, targetIds[..validCount], animationTargetId);
 
 #if DEBUG
-        if (publication is { } diagnostic && source == localPlayerObjectId && CombatLog.IsActive && CoreLogger.IsDebugEnabled
-            && (validCount > 1 || actionId is 24397 or 24392 or 24384 or 36972 or 24395 or 24396 or 24399 or 24400 or 36969))
-        {
-            var animationTargetPosition = targetIds[..validCount].IndexOf(animationTargetId) + 1;
-            CoreLogger.Debug($"AOEPROBE effect action={actionId} actor={source} seq={diagnostic.Owner._nextSequence} at={diagnostic.AtMs} animationTargetId={animationTargetId} animationTargetPosition={animationTargetPosition} first={firstTargetObjectId} hits={string.Join(",", targetIds[..validCount].ToArray())}");
-        }
+            if (publication is { } diagnostic && source == localPlayerObjectId && CombatLog.IsActive && CoreLogger.IsDebugEnabled
+                && (validCount > 1 || actionId is 24397 or 24392 or 24384 or 36972 or 24395 or 24396 or 24399 or 24400 or 36969))
+            {
+                var animationTargetPosition = targetIds[..validCount].IndexOf(animationTargetId) + 1;
+                CoreLogger.Debug($"AOEPROBE effect action={actionId} actor={source} seq={diagnostic.Owner._nextSequence} at={diagnostic.AtMs} animationTargetId={animationTargetId} animationTargetPosition={animationTargetPosition} first={firstTargetObjectId} hits={string.Join(",", targetIds[..validCount].ToArray())}");
+            }
 #endif
+        }
+
+        if (hasRawPosition)
+        {
+            bool? isTargetArea = actionData is not null && actionData.TryGetActionGeometry(actionId, out var geom)
+                ? geom.TargetArea
+                : null;
+            if (ShouldKeepActionEffectPosition(rawPosition, isTargetArea, firstTargetObjectId.HasValue))
+                effectPositionYalms = rawPosition;
+        }
+
         return true;
     }
 
@@ -922,8 +945,14 @@ internal sealed unsafe class MemApiCombatEventCapture(
         var saw34 = false;
         var saw50 = false;
 
+        var startOffset = 0;
+        if (code[0] == 0xE9)
+            startOffset = 5;
+        else if (code[0] == 0xFF && code[1] == 0x25)
+            startOffset = 14;
+
         // 扫描常见的 x64 disp8 内存寻址指令：movzx word/byte、mov byte、lea（显式排除栈帧 [rsp+disp8]）。
-        for (var i = 0; i < code.Length - 2; i++)
+        for (var i = startOffset; i < code.Length - 2; i++)
         {
             byte modrm;
             int dispOffset;
@@ -1118,15 +1147,15 @@ internal sealed unsafe class MemApiCombatEventCapture(
 
         var nowMs = clock.ElapsedMs;
         var localPlayerId = SanitizeObjectId(objectTable.LocalPlayer?.EntityId ?? 0UL);
-        Vector3? effectPosition = null;
+        var hasRawPosition = false;
+        var rawPosition = Vector3.Zero;
         if (position != null)
         {
             Span<Vector3> positionCopy = stackalloc Vector3[1];
             if (NativeCaptureMemory.TryCopy(position, positionCopy))
             {
-                var p = positionCopy[0];
-                if (float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z))
-                    effectPosition = p;
+                rawPosition = positionCopy[0];
+                hasRawPosition = true;
             }
         }
 
@@ -1168,6 +1197,16 @@ internal sealed unsafe class MemApiCombatEventCapture(
 #endif
             if (firstTarget is not null && effects != null)
                 damage = TryDecodeActionEffectDamageFromCopied(effects, rawTargetIds, localPlayerId, firstTarget);
+        }
+
+        Vector3? effectPosition = null;
+        if (hasRawPosition)
+        {
+            bool? isTargetArea = data is not null && data.TryGetActionGeometry(action.ActionId, out var geom)
+                ? geom.TargetArea
+                : null;
+            if (ShouldKeepActionEffectPosition(rawPosition, isTargetArea, firstTarget.HasValue))
+                effectPosition = rawPosition;
         }
 
         Enqueue(
@@ -1766,10 +1805,22 @@ internal sealed unsafe class MemApiCombatEventCapture(
             nint addr4 = 0, addr8 = 0, addr12 = 0;
             var seenMask = 0;
             Span<byte> code = stackalloc byte[256];
+            var moduleBase = scanner.IsCopy && scanner.Module is { } mod ? mod.BaseAddress : 0;
+            var moduleSize = scanner.IsCopy && scanner.Module is { } modSize ? modSize.ModuleMemorySize : 0;
+            var searchBase = scanner.IsCopy ? scanner.SearchBase : 0;
             for (var i = 0; i < addresses.Length; i++)
             {
                 var addr = addresses[i];
-                if (!NativeCaptureMemory.IsExecutable(addr) || !NativeCaptureMemory.TryCopy((byte*)addr, code))
+                var readAddr = addr;
+                if (moduleBase != 0 && searchBase != 0 && addr >= moduleBase)
+                {
+                    var relOffset = addr - moduleBase;
+                    if (relOffset >= 0 && relOffset + code.Length <= moduleSize)
+                        readAddr = searchBase + relOffset;
+                }
+
+                if (!NativeCaptureMemory.IsExecutable(addr)
+                    || (!NativeCaptureMemory.TryCopy((byte*)readAddr, code) && (readAddr == addr || !NativeCaptureMemory.TryCopy((byte*)addr, code))))
                 {
                     WarnOnce(WarnFlag.MultiMapEffect, "Combat event capture MultiMapEffect fail-closed: unreadable handler.");
                     return;

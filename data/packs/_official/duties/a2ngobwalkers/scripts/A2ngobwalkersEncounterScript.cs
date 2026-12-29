@@ -38,6 +38,6 @@ public sealed class A2ngobwalkersEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 4909u, HazardShape.Cone, 8f, 0.785f, enemyOids: [0xF16u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 4909u, HazardShape.Cone, 8f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0xF16u], originAtTarget: false));
     }
 }

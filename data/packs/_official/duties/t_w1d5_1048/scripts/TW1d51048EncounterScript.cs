@@ -35,7 +35,6 @@ public sealed class TW1d51048EncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Trial/T04PortaDecumana/T04PortaDecumana1.cs
             ActivatePersistentComponent(new KnockbackComponent(this, 29003u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new VulcanBurstCenterComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28983u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28997u, HazardShape.Circle, 23f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28980u, HazardShape.Donut, 25f, 12.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
@@ -46,48 +45,12 @@ public sealed class TW1d51048EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x38FEu], priority: 25, reasonCode: "granite_gaol"));
             ActivatePersistentComponent(new BossInvulnGuardComponent(this));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 28999u, StatusId = 0u, Severity = 3, HintCode = "geocrush_falloff" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 29003u, StatusId = 0u, Severity = 3, HintCode = "vulcan_burst_kb" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 29002u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 28996u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 28998u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
-        }
-
-        /// <summary>Stay close to arena center during Vulcan Burst knockback.</summary>
-        private sealed class VulcanBurstCenterComponent(EncounterModule module) : EncounterComponent(module)
-        {
-            private const uint VulcanBurstActionId = 29003u;
-            private static readonly Vector2 Center = new(-772f, -600f);
-            private bool _active;
-            private float _endSec;
-
-            public override void Reset() => _active = false;
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(VulcanBurstActionId);
-
-            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
-            {
-                if (cast.ActionId != VulcanBurstActionId)
-                    return;
-                _active = true;
-                _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
-            }
-
-            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
-            {
-                if (cast.ActionId == VulcanBurstActionId)
-                    _active = false;
-            }
-
-            public override void Update(in EncounterWorldView world)
-            {
-                if (_active && world.NowSec > _endSec + 0.25f)
-                    _active = false;
-            }
-
-            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
-            {
-                if (_active)
-                    sink.SubmitHazard(HazardSpec.Donut(Center, 5f, 25f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: VulcanBurstActionId, dangerWeight: 2f, actionId: VulcanBurstActionId));
-            }
         }
 
         /// <summary>Flags Ultima Weapon as lower priority while Invincibility (325) or Vortex Barrier (3012) is active.</summary>
@@ -133,13 +96,14 @@ public sealed class TW1d51048EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29019u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 29015u, 30f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
             ActivatePersistentComponent(new AetheroplasmSoakComponent(this));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 29014u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 29012u, 6f));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 29014u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 62u));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 29012u, 6f, suppressHeadmarkerId: 140u));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29008u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29009u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29010u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 29023u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 29023u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 29021u, StatusId = 0u, Severity = 3, HintCode = "explosion_falloff" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 29022u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 29024u, StatusId = 0u, Severity = 5, HintCode = "ultima_enrage" },
             ]));
@@ -150,11 +114,18 @@ public sealed class TW1d51048EncounterScript : MultiBossEncounterScript
         {
             private const uint OrbDataId = 0x3902u;
             private const uint AethericBoomActionId = 29015u;
+            private const uint AetheroplasmSoakActionId = 29016u;
+            private const float AllyClaimRadiusSq = 2.5f * 2.5f;
             private bool _boomActive;
             private float _boomEndSec;
 
             public override void Reset() => _boomActive = false;
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AethericBoomActionId);
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AethericBoomActionId);
+                sink.RegisterOwnedActionId(AetheroplasmSoakActionId);
+            }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
@@ -190,24 +161,74 @@ public sealed class TW1d51048EncounterScript : MultiBossEncounterScript
                     });
                 }
 
+                var playerPos = world.Player.PosXZ;
+                var selfId = world.Player.EntityId;
+                var hasAnyOrb = false;
+                var hasUnclaimedOrb = false;
+                var bestAnyDistSq = float.PositiveInfinity;
+                var bestUnclaimedDistSq = float.PositiveInfinity;
+                Vector2 bestAnyPos = default;
+                Vector2 bestUnclaimedPos = default;
+
                 for (var i = 0; i < world.Actors.Length; i++)
                 {
                     ref readonly var orb = ref world.Actors[i];
                     if (orb.DataId != OrbDataId || orb.IsDead || MathF.Abs(orb.FacingRad) <= 0.0175f)
                         continue;
 
-                    sink.SubmitGoal(new GoalHintSpec
+                    hasAnyOrb = true;
+                    var orbPos = orb.PosXZ;
+                    var distSq = Vector2.DistanceSquared(playerPos, orbPos);
+                    if (distSq < bestAnyDistSq)
                     {
-                        Kind = GoalHintKind.SoakDisk,
-                        TargetXZ = orb.PosXZ,
-                        RadiusYalms = 1.5f,
-                        TargetPartyMask = PartyBitMask.All8,
-                        Weight = 6f,
-                        StartSec = world.NowSec,
-                        EndSec = world.NowSec + 4f,
-                        IsMandatory = true
-                    });
+                        bestAnyDistSq = distSq;
+                        bestAnyPos = orbPos;
+                    }
+
+                    var allyNearOrb = false;
+                    for (var p = 0; p < world.Party.Length; p++)
+                    {
+                        ref readonly var ally = ref world.Party[p];
+                        if (ally.EntityId == 0UL || ally.EntityId == selfId || ally.IsDead)
+                            continue;
+                        if (Vector2.DistanceSquared(ally.PosXZ, orbPos) <= AllyClaimRadiusSq)
+                        {
+                            allyNearOrb = true;
+                            break;
+                        }
+                    }
+
+                    if (!allyNearOrb && distSq < bestUnclaimedDistSq)
+                    {
+                        hasUnclaimedOrb = true;
+                        bestUnclaimedDistSq = distSq;
+                        bestUnclaimedPos = orbPos;
+                    }
                 }
+
+                if (!hasAnyOrb)
+                    return;
+
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = CombatHintKind.Raidwide,
+                    ActionOrStatusId = AetheroplasmSoakActionId,
+                    TriggerAtSec = world.NowSec + 1f,
+                    Severity = 2,
+                    HintCode = "aetheroplasm_soak"
+                });
+
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.SoakDisk,
+                    TargetXZ = hasUnclaimedOrb ? bestUnclaimedPos : bestAnyPos,
+                    RadiusYalms = 0.5f,
+                    TargetPartyMask = PartyBitMask.All8,
+                    Weight = 6f,
+                    StartSec = world.NowSec,
+                    EndSec = world.NowSec + 4f,
+                    IsMandatory = true
+                });
             }
         }
     }

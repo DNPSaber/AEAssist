@@ -53,6 +53,8 @@ public sealed class TacticalActuationBridge
     // 探针专用最新帧只读引用（由 Execute 同帧更新，避免捕获闭包分配）。
     private CombatObjectiveBuilder? _probeObjectiveBuilder;
     private TacticalPlannerRuntime? _probePlannerRuntime;
+    private EncounterMechanicSink? _probeSink;
+    private CombatObjectiveFrameOutput _probeObjective;
     private WalkableDomain _probeDomain = WalkableDomain.FromArena(ArenaBounds.CreateUnbounded());
     private float _probeSampledSec;
     private float _probeSafetyMargin = 0.25f;
@@ -189,6 +191,8 @@ public sealed class TacticalActuationBridge
         _probesRegistered = false;
         _probeObjectiveBuilder = null;
         _probePlannerRuntime = null;
+        _probeSink = null;
+        _probeObjective = default;
         _probeDomain = WalkableDomain.FromArena(ArenaBounds.CreateUnbounded());
         _probeHorizonSec = SafetyProbeHorizonSec;
         _probeSnapshotCushionSec = 0f;
@@ -263,6 +267,8 @@ public sealed class TacticalActuationBridge
         var probeSolverCfg = settings.Coop.ToSolverConfig();
         _probeObjectiveBuilder = objectiveBuilder;
         _probePlannerRuntime = plannerRuntime;
+        _probeSink = sink;
+        _probeObjective = objective;
         _probeDomain = domain;
         _probeSampledSec = nowSec;
         _probeSafetyMargin = settings.Coop.SafetyMarginYalms;
@@ -354,6 +360,8 @@ public sealed class TacticalActuationBridge
             && activeHazards.IsEmpty
             && !objective.GoalIsMandatory;
         var effectiveLockedFacingRad = solveOut.EffectiveLockedFacingRad;
+        var inPostManualMobilitySettle = _movementArbiter?.IsInPostManualWindow(nowSec, MobilityFsmSystem.PostManualSettleSec) == true;
+        var inPostManualTeleportWindow = _movementArbiter?.IsInPostManualWindow(nowSec, WorldHintsAndEdgeLogSystem.PostManualTeleportSuppressSec) == true;
         MobilityFsmSystem.Process(
             ref _mobilityState,
             in frame,
@@ -375,7 +383,8 @@ public sealed class TacticalActuationBridge
             ref effectiveLockedFacingRad,
             out var mobilityRequestedPreFacing,
             out var holdPositionForPreFacing,
-            suppressKbDrivenMobility: suppressKbDrivenMoveResources);
+            suppressKbDrivenMobility: suppressKbDrivenMoveResources,
+            inPostManualSettle: inPostManualMobilitySettle);
 
         var inMobilityPostSubmitSlide = _mobilityState.LastObservedConfirmedActionId != 0u
             && nowMs < _mobilityState.LocalDedupUntilMs;
@@ -439,15 +448,20 @@ public sealed class TacticalActuationBridge
         LastTakeoverReason = takeoverReason;
 
         // System 3：三档非阻塞冲刺预约系统。
+        // 手动移动期间仅抑制 UptimeOptimization，但存在活跃危险/地火追踪/脚本疾跑诉求时仍允许 MandatoryHard / ContingencySafety 生存疾跑（支持手操风筝追尾地火）。
+        var allowSprintDuringManual = activeHazards.Length > 0
+            || sink.WantSprint
+            || sink.HasActiveTrailingOrChasingHazard(nowSec);
         var sprintAllowed = controlMove
             && settings.AutoSprintEnabled
             && !isCombatStopped
-            && !gate.ManualOverrideActive
+            && (!gate.ManualOverrideActive || allowSprintDuringManual)
             && !perception.HasSprintStatus
             && !gate.SprintBlockedBySpecialMode
             && !mobilityHandlingMoveNow
             && !suppressKbDrivenMoveResources;
-        var suppressUptimeSprint = plannerRuntime.LastGuardReason == RealtimeGuardReason.TrackingDeviationFallback
+        var suppressUptimeSprint = gate.ManualOverrideActive
+            || plannerRuntime.LastGuardReason == RealtimeGuardReason.TrackingDeviationFallback
             || objective.HasRecentMobilityAction
             || hasOptionalFreeWeaveMobility;
         SprintReservationSystem.Update(
@@ -545,7 +559,8 @@ public sealed class TacticalActuationBridge
                 Math.Max(3_000L, _configuration.CombatRoutine.EffectiveBossModKnockbackLeadMs),
                 Math.Max(5_000L, _configuration.CombatRoutine.EffectiveBossModRaidwideLeadMs),
                 Math.Max(5_000L, _configuration.CombatRoutine.EffectiveBossModTankbusterLeadMs),
-                _configuration.CombatRoutine.BossModSkipDashSafetyActionIds);
+                _configuration.CombatRoutine.BossModSkipDashSafetyActionIds,
+                inPostManualTeleportWindow: inPostManualTeleportWindow);
 
             if (!_probesRegistered)
             {
@@ -757,6 +772,12 @@ public sealed class TacticalActuationBridge
         if (_probeObjectiveBuilder is null)
             return true;
 
+        if (!WorldHintsAndEdgeLogSystem.AreMandatorySpatialConstraintsSatisfied(in _probeObjective, dstXZ, _probeSampledSec)
+            || !WorldHintsAndEdgeLogSystem.AreActiveBranchesSatisfied(_probeSink, in _probeObjective, dstXZ))
+        {
+            return false;
+        }
+
         var resolved = _probeObjectiveBuilder.MobilityProbeHazards;
         if (!WorldHintsAndEdgeLogSystem.IsKnockbackLaunchSafe(resolved, dstXZ, dstXZ, _probeSampledSec, _probeSampledSec + horizon, _probeSafetyMargin))
             return false;
@@ -835,19 +856,32 @@ public sealed class TacticalActuationBridge
         var resolved = _probeObjectiveBuilder is null ? ReadOnlySpan<HazardPrimitive>.Empty : _probeObjectiveBuilder.MobilityProbeHazards;
         var future = _probePlannerRuntime is not null ? _probePlannerRuntime.LastFutureHazards : ReadOnlySpan<HazardPrimitive>.Empty;
         // 修复 P1 #5 与 Blink 豁免：直线滑行采用短穿越窗 + 1.5s 落点驻留窗，Blink 瞬移（缩地/回归）豁免中间段地面危险。
-        return WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(
-            in _probeDomain,
-            resolved,
-            future,
-            fromXZ,
-            toXZ,
-            _probeSampledSec,
-            landingToSec,
-            _probeSafetyMargin,
-            _probeSnapshotCushionSec,
-            isBlink: isBlink,
-            allowStrictSurvivalProgress: !allowOccupiedCircleExit,
-            allowOccupiedCircleExit: allowOccupiedCircleExit);
+        if (!WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(
+                in _probeDomain,
+                resolved,
+                future,
+                fromXZ,
+                toXZ,
+                _probeSampledSec,
+                landingToSec,
+                _probeSafetyMargin,
+                _probeSnapshotCushionSec,
+                isBlink: isBlink,
+                allowStrictSurvivalProgress: !allowOccupiedCircleExit,
+                allowOccupiedCircleExit: allowOccupiedCircleExit))
+        {
+            return false;
+        }
+
+        // S2：全职业突进/瞬移/回归实测执行门统一校验空间硬约束，严禁把玩家带离已满足的强制分摊/踩塔/分散区域。
+        return _probeObjectiveBuilder is null
+            || WorldHintsAndEdgeLogSystem.IsDisplacementDestinationAllowedBySpatialConstraints(
+                in _probeObjective,
+                _probeSink,
+                fromXZ,
+                toXZ,
+                _probeSampledSec,
+                allowProgressTowardUnsatisfied: true);
     }
 
     private bool HasUpcomingSprintReservation(in CombatFrame frame, string curStageId)

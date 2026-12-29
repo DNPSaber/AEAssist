@@ -70,7 +70,7 @@ public sealed class T03thordanEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new SpiralPierce(this));
         ActivatePersistentComponent(new FaithTowers(this));
         ActivatePersistentComponent(new Gaze(this, 4201u, invertLookAt: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 4190u, HazardShape.Cone, 11.8f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 4190u, HazardShape.Cone, 11.8f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 
     private sealed class ShiningBlade(EncounterModule module, uint knightDataId) : EncounterComponent(module)

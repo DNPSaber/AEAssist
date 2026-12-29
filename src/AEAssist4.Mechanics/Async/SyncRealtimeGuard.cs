@@ -59,6 +59,8 @@ public readonly struct RealtimeGuardInput
     public SolverConfig? SolverConfig { get; init; }
     /// <summary>调用方将自行执行同步回退求解时置为 true，避免护栏内部重复同步求解。</summary>
     public bool SkipReflexSolve { get; init; }
+    /// <summary>纯辅助模式（<c>ControlMovement == false</c>）：手动走位偏离建议轨迹或晚提交拼接失配时不触发回退告警，仅静默请求重规划（不抑制真实危险告警）。</summary>
+    public bool AssistOnlyMode { get; init; }
     /// <summary>玩家当前非平面遍历状态、所在岛屿与滞空锁快照。</summary>
     public TraversalStateSnapshot TraversalState { get; init; }
 }
@@ -192,7 +194,7 @@ public sealed class SyncRealtimeGuard
         if (stillness.IsEnforcedAt(input.NowSec, in latencyBudget))
         {
             var effectiveMode = stillness.Mode != WorldSpecialMode.None ? stillness.Mode : WorldSpecialMode.Pyretic;
-            var suppressActions = effectiveMode != WorldSpecialMode.NoMovement;
+            var suppressActions = effectiveMode == WorldSpecialMode.Pyretic;
             return new RealtimeGuardDecision
             {
                 Reason = RealtimeGuardReason.StillnessEmergencyStop, NeedsMove = false,
@@ -226,9 +228,21 @@ public sealed class SyncRealtimeGuard
                 ? cfgCushion.SnapshotCushionSec
                 : SolverConfig.Default.SnapshotCushionSec,
             input.LatencyBudget.ComputeExitMarginSec(willStopAtGoal: true));
-        var completionHorizonSec = input.SolverConfig is { L0HorizonSafeSec: > 0f } cfgHorizon
+        var baseCompletionHorizonSec = input.SolverConfig is { L0HorizonSafeSec: > 0f } cfgHorizon
             ? cfgHorizon.L0HorizonSafeSec
             : SolverConfig.Default.L0HorizonSafeSec;
+        var maxLongCastHorizonSec = input.SolverConfig is { MaxLongCastHorizonSec: > 0f } cfgMaxLong
+            ? cfgMaxLong.MaxLongCastHorizonSec
+            : SolverConfig.Default.MaxLongCastHorizonSec;
+        var completionHorizonSec = HybridAvoidanceSolver.ComputeEffectiveHorizonSecForSpan(
+            frameHazards,
+            input.SelfPositionXZ,
+            input.NowSec,
+            baseCompletionHorizonSec,
+            maxLongCastHorizonSec,
+            effectiveSafetyMargin,
+            effectiveCushionSec,
+            in traversalState);
         var selfUnsafe = !traversalState.IsAirborneOrLocked
             && HasImminentHazardViolation(frameHazards, input.SelfPositionXZ, input.NowSec, input.LatencyBudget, effectiveSafetyMargin, in traversalState);
 
@@ -276,8 +290,45 @@ public sealed class SyncRealtimeGuard
             var selfThreatenedWithoutPlan = selfUnsafe
                 || (!traversalState.IsAirborneOrLocked
                     && HasDelayedSnapshotViolation(frameHazards, input.SelfPositionXZ, input.NowSec, effectiveSafetyMargin, effectiveCushionSec, in traversalState));
-            if (selfThreatenedWithoutPlan || lateMismatch)
-                return BuildReflex(in input, frameHazards, lateMismatch ? RealtimeGuardReason.LateCommitMismatch : RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
+            if (selfThreatenedWithoutPlan)
+                return BuildReflex(in input, frameHazards, RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
+            if (lateMismatch)
+            {
+                if (input.AssistOnlyMode)
+                {
+                    _activePlan.Clear();
+                    _hasActivePlan = false;
+                    return new RealtimeGuardDecision
+                    {
+                        Reason = RealtimeGuardReason.IdleSafe,
+                        TargetPointXZ = input.SelfPositionXZ,
+                        HasFacingLock = gazeActive,
+                        LockedFacingRad = gazeActive ? gazeFacing : input.SelfFacingRad,
+                        SuppressTargetFacingActions = gazeActive,
+                        StopAutoAttack = gazeActive,
+                        GuardFallbackActive = false,
+                        RequestReplan = true
+                    };
+                }
+                return BuildReflex(in input, frameHazards, RealtimeGuardReason.LateCommitMismatch, gazeActive, gazeFacing, input.TurretModeEnabled);
+            }
+
+            if (input.AssistOnlyMode && _hasActivePlan)
+            {
+                _activePlan.Clear();
+                _hasActivePlan = false;
+                return new RealtimeGuardDecision
+                {
+                    Reason = RealtimeGuardReason.IdleSafe,
+                    TargetPointXZ = input.SelfPositionXZ,
+                    HasFacingLock = gazeActive,
+                    LockedFacingRad = gazeActive ? gazeFacing : input.SelfFacingRad,
+                    SuppressTargetFacingActions = gazeActive,
+                    StopAutoAttack = gazeActive,
+                    GuardFallbackActive = false,
+                    RequestReplan = true
+                };
+            }
 
             return new RealtimeGuardDecision
             {
@@ -337,6 +388,28 @@ public sealed class SyncRealtimeGuard
         {
             _activePlan.Clear();
             _hasActivePlan = false;
+            if (input.AssistOnlyMode)
+            {
+                if (selfUnsafe
+                    || (!traversalState.IsAirborneOrLocked
+                        && HasDelayedSnapshotViolation(frameHazards, input.SelfPositionXZ, input.NowSec, effectiveSafetyMargin, effectiveCushionSec, in traversalState)))
+                {
+                    return BuildReflex(in input, frameHazards, RealtimeGuardReason.ImminentHazardReflexFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
+                }
+
+                return new RealtimeGuardDecision
+                {
+                    Reason = RealtimeGuardReason.IdleSafe,
+                    TargetPointXZ = input.SelfPositionXZ,
+                    HasFacingLock = gazeActive,
+                    LockedFacingRad = gazeActive ? gazeFacing : input.SelfFacingRad,
+                    SuppressTargetFacingActions = gazeActive,
+                    StopAutoAttack = gazeActive,
+                    GuardFallbackActive = false,
+                    RequestReplan = true
+                };
+            }
+
             return BuildReflex(in input, frameHazards, RealtimeGuardReason.TrackingDeviationFallback, gazeActive, gazeFacing, input.TurretModeEnabled);
         }
         var activeSegMove = !sample.IsWaiting && !sample.IsCompleted && sample.MoveMode != TrajectoryMoveMode.Stop;

@@ -2316,6 +2316,408 @@ public sealed class ScholarCombatRunTests
         });
     }
 
+    [Fact]
+    public void AetherpactCoversProactiveTankNonTankHighGaugeAndGuards()
+    {
+        var tankFull = Ally(FirstAlly, 2, 100, 4);
+        var tankModerate = Ally(FirstAlly, 2, 78, 4);
+        var tankChip = Ally(FirstAlly, 2, 88, 4);
+        var tankNearFull = Ally(FirstAlly, 2, 92, 4);
+        var dpsFull = Ally(FirstAlly + 1, 3, 100, 5) with { JobId = JobId.Bard, Role = JobRole.RangedDps };
+        var dpsHurt = Ally(FirstAlly + 1, 3, 70, 5) with { JobId = JobId.Bard, Role = JobRole.RangedDps };
+        var dpsLow = Ally(FirstAlly + 1, 3, 55, 5) with { JobId = JobId.Bard, Role = JobRole.RangedDps };
+        var dpsSimilar = Ally(FirstAlly + 1, 3, 74, 5) with { JobId = JobId.Bard, Role = JobRole.RangedDps };
+        var dpsChip = Ally(FirstAlly + 1, 3, 84, 5) with { JobId = JobId.Bard, Role = JobRole.RangedDps };
+        var dps2Hurt = Ally(FirstAlly + 2, 4, 72, 6) with { JobId = JobId.Dragoon, Role = JobRole.MeleeDps };
+        var idleBoss = HostileWithHp(Enemy, 10, 100_000, 100_000, isBoss: true).Snapshot with
+        {
+            CurrentTargetObjectId = FirstAlly
+        };
+        var castingTbBoss = idleBoss with
+        {
+            IsCasting = true,
+            CastActionId = 9001,
+            CastRemainingMs = 2_500,
+            CastTargetObjectId = FirstAlly,
+            IsCastInterruptible = false
+        };
+        var timeline = new StaticCombatTimeline(new TimelineSchedule(
+            60_000,
+            [],
+            [],
+            [],
+            [],
+            [
+                new TimelineEncounterEvent("tb-1", 2_500, 9001, "Tank Buster", 1_000, 2_000,
+                    TimelineEncounterEventKind.TankBuster, TimelineDamageType.Physical, TimelineEventSeverity.High)
+            ]));
+
+        InRotation(World(100, tankFull, dpsFull), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            CombatFrame Frame(
+                PartyMemberSnapshot[] allies,
+                byte fairyGauge,
+                EntitySnapshot? enemy = null,
+                StatusSnapshot[]? statuses = null,
+                bool hasPet = true,
+                bool inCombat = true,
+                bool canSubmitGcd = false,
+                bool canSubmitOgcd = true,
+                bool canSubmitIdleOgcd = false,
+                ExecutionHistoryEntry[]? history = null,
+                Dictionary<string, long>? cooldownOverride = null)
+            {
+                var cds = cooldownOverride ?? new Dictionary<string, long>
+                {
+                    ["aetherflow"] = 30_000,
+                    ["chain-stratagem"] = 60_000,
+                    ["dissipation"] = 30_000,
+                    ["excogitation"] = 30_000,
+                    ["recitation"] = 60_000,
+                    ["protraction"] = 60_000
+                };
+                var built = BuildScholarResolveFrame(
+                    rotation.ActionCatalog,
+                    allies: allies,
+                    enemies: [enemy ?? idleBoss],
+                    statuses: statuses ?? [],
+                    gauge: new ScholarGauge(0, fairyGauge, 0, ScholarDismissedFairy.None) { HasPet = hasPet },
+                    canSubmitGcd: canSubmitGcd,
+                    canSubmitOgcd: canSubmitOgcd,
+                    cooldownsMs: cds) with
+                {
+                    Header = new(2_000, 1, 1),
+                    Encounter = new EncounterSnapshot(inCombat, 5_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null),
+                    ExecutionHistory = history is null ? default : new(history)
+                };
+                if (canSubmitIdleOgcd)
+                {
+                    built = built with
+                    {
+                        ExecutionWindow = built.ExecutionWindow with
+                        {
+                            GcdRemainingMs = 0,
+                            OgcdQueueOpen = true,
+                            CanSubmitOgcd = false,
+                            CanSubmitGcd = false
+                        }
+                    };
+                }
+
+                return built;
+            }
+
+            // 1. 坦克 78% 血量（高于 65% 常规深谋线）即可用免费以太契约维持，且不抢占已就绪 GCD。
+            var proactiveTank = rotation.Resolve(
+                Frame([tankModerate, dpsFull], fairyGauge: 30, cooldownOverride: new() { ["aetherflow"] = 30_000, ["chain-stratagem"] = 60_000, ["dissipation"] = 30_000 }),
+                ogcdKey,
+                epoch);
+            Assert.Equal(ResolverOutcome.Execute, proactiveTank.Outcome);
+            Assert.Equal(ScholarActions.Aetherpact.Key, proactiveTank.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly), proactiveTank.Intent.Target);
+
+            var readyGcdNotClipped = rotation.Resolve(
+                Frame([tankModerate, dpsFull], fairyGauge: 30,
+                    statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.BiolysisStatus, 1, 20_000, 1)],
+                    canSubmitGcd: true, canSubmitOgcd: true),
+                gcdKey,
+                epoch);
+            Assert.Equal(ResolverOutcome.Execute, readyGcdNotClipped.Outcome);
+            Assert.Equal(ScholarActions.Filler.Key, readyGcdNotClipped.Intent.ActionKey);
+
+            // 2. 坦克满血、非坦队友 70% 受伤时，以太契约直接连线该非坦队友。
+            var nonTankHeal = rotation.Resolve(Frame([tankFull, dpsHurt], fairyGauge: 30), ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, nonTankHeal.Outcome);
+            Assert.Equal(ScholarActions.Aetherpact.Key, nonTankHeal.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly + 1), nonTankHeal.Intent.Target);
+
+            // 3. 非坦明显更残（55% vs 坦克 78%）优先救非坦；血线接近（74% vs 78%）优先维持坦克。
+            var muchLowerDps = rotation.Resolve(Frame([tankModerate, dpsLow], fairyGauge: 30), ogcdKey, epoch);
+            Assert.Equal(ScholarActions.Aetherpact.Key, muchLowerDps.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly + 1), muchLowerDps.Intent.Target);
+
+            var similarHpPreferTank = rotation.Resolve(Frame([tankModerate, dpsSimilar], fairyGauge: 30), ogcdKey, epoch);
+            Assert.Equal(ScholarActions.Aetherpact.Key, similarHpPreferTank.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly), similarHpPreferTank.Intent.Target);
+
+            // 4. 高异想以太（>=80）防溢出：88% 坦克与 84% 非坦均起链；92% 严格低于 95% 解除线不抖动；低以太（40）不在 88% 浪费。
+            var lowGaugeSkipChip = rotation.Resolve(Frame([tankChip, dpsFull], fairyGauge: 40), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.Aetherpact.Key, lowGaugeSkipChip.Intent.ActionKey);
+
+            var highGaugeTank = rotation.Resolve(Frame([tankChip, dpsFull], fairyGauge: 80), ogcdKey, epoch);
+            Assert.Equal(ScholarActions.Aetherpact.Key, highGaugeTank.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly), highGaugeTank.Intent.Target);
+
+            var highGaugeDps = rotation.Resolve(Frame([tankFull, dpsChip], fairyGauge: 80), ogcdKey, epoch);
+            Assert.Equal(ScholarActions.Aetherpact.Key, highGaugeDps.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly + 1), highGaugeDps.Intent.Target);
+
+            var hysteresisSkip = rotation.Resolve(Frame([tankNearFull, dpsFull], fairyGauge: 100), ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.Aetherpact.Key, hysteresisSkip.Intent.ActionKey);
+
+            // 5. 搭档学者已连线最低血量队友时，跳过该目标并顺延连线下一名伤员；行尸走肉目标跳过。
+            var otherSchPet = WithOwner(Entity(9002, CombatEntityCategory.Friendly, new Vector3(3, 0, 0), 100), 777);
+            var coSchTethered = new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, 9002, 0, 1);
+            var coSchFrame = Frame([tankFull, dpsLow, dps2Hurt], fairyGauge: 40, statuses: [coSchTethered]);
+            coSchFrame = coSchFrame with { Entities = (EntitySnapshot[])[.. coSchFrame.Entities.Span, otherSchPet.Snapshot] };
+            var fallbackOther = rotation.Resolve(coSchFrame, ogcdKey, epoch);
+            Assert.Equal(ScholarActions.Aetherpact.Key, fallbackOther.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly + 2), fallbackOther.Intent.Target);
+
+            var livingDeadTank = rotation.Resolve(
+                Frame([tankModerate, dpsFull], fairyGauge: 80,
+                    statuses: [new StatusSnapshot(FirstAlly, 810u, FirstAlly, 6_000, 1)]),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.Aetherpact.Key, livingDeadTank.Intent.ActionKey);
+
+            // 6. 满血死宣（1769）触发以太契约且 95% 时不提前解除。
+            var doomStatus = new StatusSnapshot(FirstAlly + 1, 1769u, Enemy, 8_000, 1);
+            var doomCast = rotation.Resolve(
+                Frame([tankFull, dpsFull with { CurrentHp = 90 }], fairyGauge: 30, statuses: [doomStatus]),
+                ogcdKey,
+                epoch);
+            Assert.Equal(ScholarActions.Aetherpact.Key, doomCast.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly + 1), doomCast.Intent.Target);
+
+            var doomHoldDissolve = rotation.Resolve(
+                Frame([tankFull, dpsFull with { CurrentHp = 95 }], fairyGauge: 30,
+                    statuses: [doomStatus, new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1)]),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.DissolveUnion.Key, doomHoldDissolve.Intent.ActionKey);
+
+            // 7. 死刑 <= 3.5s 落地且异想以太 >= 50 时预挂连线（深谋/生命回生冷却中）；最后 500ms 内仍不提前融光解除。
+            var tbPreTether = rotation.Resolve(
+                Frame([tankFull, dpsFull], fairyGauge: 50, enemy: castingTbBoss),
+                ogcdKey,
+                epoch);
+            Assert.Equal(ScholarActions.Aetherpact.Key, tbPreTether.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly), tbPreTether.Intent.Target);
+
+            var tbImminentBoss = castingTbBoss with { CastRemainingMs = 500 };
+            var tbFinalHoldDissolve = rotation.Resolve(
+                Frame([tankFull, dpsFull], fairyGauge: 50, enemy: tbImminentBoss,
+                    statuses: [new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1)]),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.DissolveUnion.Key, tbFinalHoldDissolve.Intent.ActionKey);
+
+            // 8. 常规/防溢出以太契约不抢占核心输出/爆发能力技（连环计、以太超流）；但满血死宣仍优先于输出能力技。
+            var chainBeatsRoutineAetherpact = rotation.Resolve(
+                Frame([tankChip, dpsFull], fairyGauge: 90,
+                    cooldownOverride: new()
+                    {
+                        ["aetherflow"] = 30_000,
+                        ["dissipation"] = 30_000,
+                        ["excogitation"] = 30_000,
+                        ["recitation"] = 60_000,
+                        ["protraction"] = 60_000
+                    }),
+                ogcdKey,
+                epoch);
+            Assert.Equal(ScholarActions.ChainStratagem.Key, chainBeatsRoutineAetherpact.Intent.ActionKey);
+
+            var aetherflowBeatsRoutineAetherpact = rotation.Resolve(
+                Frame([tankModerate, dpsFull], fairyGauge: 40,
+                    cooldownOverride: new()
+                    {
+                        ["chain-stratagem"] = 60_000,
+                        ["dissipation"] = 30_000,
+                        ["excogitation"] = 30_000,
+                        ["recitation"] = 60_000,
+                        ["protraction"] = 60_000
+                    }),
+                ogcdKey,
+                epoch);
+            Assert.Equal(ScholarActions.Aetherflow.Key, aetherflowBeatsRoutineAetherpact.Intent.ActionKey);
+
+            var doomBeatsDamageOgcd = rotation.Resolve(
+                Frame([tankFull, dpsFull with { CurrentHp = 90 }], fairyGauge: 30,
+                    statuses: [doomStatus],
+                    cooldownOverride: new()
+                    {
+                        ["dissipation"] = 30_000,
+                        ["excogitation"] = 30_000,
+                        ["recitation"] = 60_000,
+                        ["protraction"] = 60_000
+                    }),
+                ogcdKey,
+                epoch);
+            Assert.Equal(ScholarActions.Aetherpact.Key, doomBeatsDamageOgcd.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(FirstAlly + 1), doomBeatsDamageOgcd.Intent.Target);
+
+            // 9. 空闲无敌对目标窗口通过 AllowIdleOgcd 施放以太契约。
+            var idleFrame = Frame([tankModerate, dpsFull], fairyGauge: 40, canSubmitGcd: false, canSubmitOgcd: false, canSubmitIdleOgcd: true) with
+            {
+                Entities = new[] { Self().Snapshot, PartyEntity(tankModerate).Snapshot, PartyEntity(dpsFull).Snapshot },
+                CurrentTarget = default
+            };
+            var idleCast = rotation.Resolve(idleFrame, gcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, idleCast.Outcome);
+            Assert.Equal(ScholarActions.Aetherpact.Key, idleCast.Intent.ActionKey);
+            Assert.True(idleCast.Intent.AllowIdleOgcd);
+
+            // 9. 安全护栏：无宠、脱战、刚融光解除 1.5s 防抖期均不施放；连线进行中且自动治疗开启时转化不吃掉小仙女。
+            Assert.NotEqual(ScholarActions.Aetherpact.Key,
+                rotation.Resolve(Frame([tankModerate, dpsFull], fairyGauge: 80, hasPet: false), ogcdKey, epoch).Intent.ActionKey);
+            Assert.NotEqual(ScholarActions.Aetherpact.Key,
+                rotation.Resolve(Frame([tankModerate, dpsFull], fairyGauge: 80, inCombat: false), ogcdKey, epoch).Intent.ActionKey);
+
+            var recentDissolve = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 1), null, ScholarActions.DissolveUnion.Key, ScholarActions.DissolveUnion.CanonicalId,
+                1, 1, null, 1_000, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.RequestAccepted);
+            Assert.NotEqual(ScholarActions.Aetherpact.Key,
+                rotation.Resolve(Frame([tankModerate, dpsFull], fairyGauge: 80, history: [recentDissolve]), ogcdKey, epoch).Intent.ActionKey);
+
+            var activeUnionBlocksDissipation = rotation.Resolve(
+                Frame([tankChip, dpsFull], fairyGauge: 40,
+                    statuses:
+                    [
+                        new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 15_000, 1),
+                        new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1)
+                    ],
+                    cooldownOverride: new()
+                    {
+                        ["aetherflow"] = 30_000,
+                        ["chain-stratagem"] = 60_000,
+                        ["excogitation"] = 30_000,
+                        ["recitation"] = 60_000,
+                        ["protraction"] = 60_000
+                    }),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.Dissipation.Key, activeUnionBlocksDissipation.Intent.ActionKey);
+
+            // 刚提交以太契约（在途防抖期，1222/1223 尚未落地）也不允许转化立即吃掉小仙女。
+            var pendingAetherpact = new ExecutionHistoryEntry(
+                1, new AttemptId(1, 2), null, ScholarActions.Aetherpact.Key, ScholarActions.Aetherpact.CanonicalId,
+                1, FirstAlly, null, 1_500, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted);
+            var pendingAetherpactBlocksDissipation = rotation.Resolve(
+                Frame([tankChip, dpsFull], fairyGauge: 80,
+                    statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 15_000, 1)],
+                    history: [pendingAetherpact],
+                    cooldownOverride: new()
+                    {
+                        ["aetherflow"] = 30_000,
+                        ["chain-stratagem"] = 60_000,
+                        ["excogitation"] = 30_000,
+                        ["recitation"] = 60_000,
+                        ["protraction"] = 60_000
+                    }),
+                ogcdKey,
+                epoch);
+            Assert.NotEqual(ScholarActions.Dissipation.Key, pendingAetherpactBlocksDissipation.Intent.ActionKey);
+
+            // 起手阶段（<15s、0 豆、满蓝）已有自身连线时，CanOpenerDissipation 同步退让，不再死锁以太超流。
+            var openerWithActiveUnion = rotation.Resolve(
+                Frame([tankChip, dpsFull], fairyGauge: 40,
+                    statuses: [new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1)],
+                    cooldownOverride: new()
+                    {
+                        ["chain-stratagem"] = 60_000,
+                        ["excogitation"] = 30_000,
+                        ["recitation"] = 60_000,
+                        ["protraction"] = 60_000
+                    }),
+                ogcdKey,
+                epoch);
+            Assert.Equal(ScholarActions.Aetherflow.Key, openerWithActiveUnion.Intent.ActionKey);
+
+            // 10. 关闭自动治疗开关时完全静默。
+            Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
+            ui.PublishFrame();
+            rotation.SettingsValues = ui.ContractSettings;
+            Assert.NotEqual(ScholarActions.Aetherpact.Key,
+                rotation.Resolve(Frame([tankModerate, dpsLow], fairyGauge: 100), ogcdKey, epoch).Intent.ActionKey);
+            return true;
+        }, timeline);
+    }
+
+    [Fact]
+    public void SimulationAutoCastsAetherpactOnInjuredNonTank()
+    {
+        var healthyTank = Ally(FirstAlly, 2, 100, 4);
+        var injuredDps = Ally(FirstAlly + 1, 3, 70, 5) with { JobId = JobId.Bard, Role = JobRole.RangedDps };
+        var world = World(100, healthyTank, injuredDps);
+        world.SetEncounter(world.Encounter with { InCombat = true });
+        world.SetGauge(new(JobGaugeKind.Scholar, 1, null) { Scholar = new(0, 40, 0, ScholarDismissedFairy.None) { HasPet = true } });
+        world.PutOnRecast(ScholarActions.Aetherflow.CanonicalId, 30_000);
+        world.PutOnRecast(ScholarActions.ChainStratagem.CanonicalId, 60_000);
+        world.PutOnRecast(ScholarActions.Dissipation.CanonicalId, 60_000);
+        world.SetStatuses([new StatusSnapshot(Enemy, ScholarJobFacts.BiolysisStatus, world.Player.ObjectId, 28_000, 1)]);
+
+        var run = Run(world, 4_000, mitigate: false, heal: true);
+
+        Assert.Contains(run, a => a.ActualId == ScholarActions.Aetherpact.CanonicalId && a.TargetObjectId == injuredDps.ObjectId);
+        Assert.True(world.TryGetStatus(ScholarJobFacts.FeyUnionCasterStatus, (uint)world.Player.ObjectId, out _));
+    }
+
+    [Fact]
+    public void DissipationStaysHeldThroughFinalCastMarginOfHighRaidwide()
+    {
+        var raidwide = new TimelineEncounterEvent("rw", 4_000, 9301, "Raidwide", 3_000, 3_000,
+            TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High);
+        var timeline = new TimelineSchedule(120_000, [], [], [], [], [raidwide]);
+        var healthyTank = Ally(FirstAlly, 2, 100, 5);
+
+        InRotation(World(100, healthyTank), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            var castingBoss = Hostile(Enemy, 8).Snapshot with
+            {
+                IsBoss = true,
+                IsCasting = true,
+                CastActionId = 9301,
+                CastRemainingMs = 400
+            };
+            var holdingFrame = BuildScholarResolveFrame(
+                rotation.ActionCatalog,
+                allies: [healthyTank],
+                enemies: [castingBoss],
+                statuses: [new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 15_000, 1)],
+                gauge: new ScholarGauge(0, 0, 0, ScholarDismissedFairy.None) { HasPet = true },
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new()
+                {
+                    ["aetherflow"] = 45_000,
+                    ["chain-stratagem"] = 110_000,
+                    ["excogitation"] = 30_000,
+                    ["recitation"] = 60_000,
+                    ["protraction"] = 60_000
+                }) with
+            {
+                Encounter = new EncounterSnapshot(true, 5_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+
+            // 高压团伤最后 400ms 读条末段，转化仍须退让，避免在团伤落地前吃掉小仙女。
+            var held = rotation.Resolve(holdingFrame, ogcdKey, epoch);
+            Assert.NotEqual(ScholarActions.Dissipation.Key, held.Intent.ActionKey);
+
+            // 团伤落点过去且 Boss 结束读条后，转化正常施放。
+            var safeBoss = castingBoss with { IsCasting = false, CastActionId = null, CastRemainingMs = null };
+            var safeFrame = holdingFrame with
+            {
+                Encounter = holdingFrame.Encounter with { CombatElapsedMs = 8_000 },
+                Entities = new[] { Self().Snapshot, safeBoss, PartyEntity(healthyTank).Snapshot }
+            };
+            var allowed = rotation.Resolve(safeFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, allowed.Outcome);
+            Assert.Equal(ScholarActions.Dissipation.Key, allowed.Intent.ActionKey);
+            return true;
+        }, timeline: new StaticCombatTimeline(timeline));
+    }
+
     private static CombatFrame BuildScholarResolveFrame(
         ActionCatalog catalog,
         PartyMemberSnapshot[] allies,

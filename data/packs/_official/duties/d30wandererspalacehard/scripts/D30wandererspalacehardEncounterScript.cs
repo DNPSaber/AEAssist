@@ -50,7 +50,7 @@ public sealed class D30wandererspalacehardEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xDCBu], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 3211u, HazardShape.Cone, 8.6f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3211u, HazardShape.Cone, 8.6f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 

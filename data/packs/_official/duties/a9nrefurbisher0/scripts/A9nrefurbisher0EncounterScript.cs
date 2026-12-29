@@ -41,7 +41,7 @@ public sealed class A9nrefurbisher0EncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new LineOfSightAoeComponent(this, 6926u, 50f, [0x18D1u], mode: LineOfSightMode.Radial));
-        ActivatePersistentComponent(new CleaveComponent(this, 7174u, HazardShape.Cone, 8.5f, 0.785f, enemyOids: [0x18D2u], originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 6925u, HazardShape.Rect, 38.4f, 4f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 7174u, HazardShape.Cone, 8.5f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x18D2u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 6925u, HazardShape.Rect, 38.4f, 4f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

@@ -38,7 +38,7 @@ public sealed class Ex3titanEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2002831u, dropActionId: 0u));
-        ActivatePersistentComponent(new CleaveComponent(this, 1464u, HazardShape.Cone, 21.25f, 1.047f, originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 1463u, HazardShape.Cone, 11.25f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1464u, HazardShape.Cone, 21.25f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1463u, HazardShape.Cone, 11.25f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

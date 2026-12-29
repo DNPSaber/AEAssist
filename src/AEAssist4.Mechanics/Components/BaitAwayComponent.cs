@@ -357,6 +357,10 @@ public sealed class BaitAwayComponent : EncounterComponent
                         _skipCoveredByActionIds, _skipCoveringRadiusYalms,
                         actionId: ActionId);
                 }
+                else if (!_centerAtTarget && Shape is HazardShape.Rect or HazardShape.Cone)
+                {
+                    TryEmitSelfDirectionalPullAwayGoal(in world, sink, in b, selfId);
+                }
                 continue;
             }
 
@@ -424,6 +428,156 @@ public sealed class BaitAwayComponent : EncounterComponent
                 sink.SubmitHazard(in spec);
             }
         }
+    }
+
+    private void TryEmitSelfDirectionalPullAwayGoal(
+        in EncounterWorldView world,
+        IMechanicSink sink,
+        in BaitEntry bait,
+        ulong selfId)
+    {
+        if (!TryResolveDirectionalSource(in world, in bait, selfId, out var src))
+            return;
+
+        var selfPos = world.Player.PosXZ;
+        var origin = src.PosXZ + _offset;
+        var distToSrc = Vector2.Distance(origin, selfPos);
+        if (distToSrc <= 1e-3f)
+            return;
+
+        var currentHits = CountAlliesHitByDirectionalBeam(in world, origin, selfPos, selfId);
+        if (currentHits == 0)
+            return;
+
+        // 仅当当前定向直线/扇形引导正劈向队友时，给出非强制（SoftDrift）偏转锚点将激光拉离人群，
+        // 保持 IsMandatory = false，绝不与生存避险危险区或硬约束产生冲突。
+        var arena = world.Arena.ToArenaBounds();
+        var minOrbit = MathF.Max(2.5f, src.HitboxRadius + 1.5f);
+        var orbitRadius = Math.Clamp(distToSrc, minOrbit, MathF.Max(minOrbit, MathF.Min(distToSrc + 1.5f, 12f)));
+        var baseFacing = MechanicsMath.FacingBetween(origin, selfPos);
+
+        const int SampleCount = 12;
+        var bestHits = currentHits;
+        var bestMoveDist = float.PositiveInfinity;
+        var bestPoint = selfPos;
+        var foundBetter = false;
+
+        for (var k = 1; k < SampleCount; k++)
+        {
+            var angle = baseFacing + (k * (MechanicsMath.TwoPi / SampleCount));
+            var dir = MechanicsMath.DirectionFromFacing(angle);
+            var rawCand = origin + (dir * orbitRadius);
+            var cand = arena.IsUnbounded ? rawCand : arena.ClampInside(rawCand, applyPlayerInset: true, extraMargin: 0.5f);
+            if (Vector2.DistanceSquared(origin, cand) <= 0.25f)
+                continue;
+
+            var hits = CountAlliesHitByDirectionalBeam(in world, origin, cand, selfId);
+            if (hits >= bestHits && (hits > bestHits || !foundBetter))
+                continue;
+
+            var moveDist = Vector2.Distance(selfPos, cand);
+            if (hits < bestHits || moveDist < bestMoveDist - 0.1f)
+            {
+                bestHits = hits;
+                bestMoveDist = moveDist;
+                bestPoint = cand;
+                foundBetter = true;
+            }
+        }
+
+        if (!foundBetter || bestHits >= currentHits)
+            return;
+
+        var selfMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
+        sink.SubmitGoal(new GoalHintSpec
+        {
+            Kind = GoalHintKind.PointAnchor,
+            TargetXZ = bestPoint,
+            RadiusYalms = 1.5f,
+            DeadbandYalms = 1.5f,
+            TargetPartyMask = selfMask,
+            Weight = 1.5f,
+            StartSec = world.NowSec,
+            EndSec = bait.EndSec,
+            IsMandatory = false
+        });
+    }
+
+    private bool TryResolveDirectionalSource(
+        in EncounterWorldView world,
+        in BaitEntry bait,
+        ulong targetId,
+        out EncounterActor src)
+    {
+        src = default;
+        if (bait.SourceId != 0UL && bait.SourceId != targetId)
+        {
+            if (!world.TryFindActor(bait.SourceId, out var foundSrc) || foundSrc.IsDead)
+                return false;
+            if (IconSourceDataId != 0u && foundSrc.DataId != IconSourceDataId)
+                return false;
+            src = foundSrc;
+            return true;
+        }
+
+        if (IconSourceDataId == 0u
+            && world.HasPrimaryBoss
+            && world.PrimaryBoss.IsAlive
+            && world.PrimaryBoss.EntityId != targetId)
+        {
+            src = world.PrimaryBoss;
+            return true;
+        }
+
+        return false;
+    }
+
+    private int CountAlliesHitByDirectionalBeam(
+        in EncounterWorldView world,
+        Vector2 origin,
+        Vector2 aimTarget,
+        ulong selfId)
+    {
+        var facing = _customRotationRad ?? MechanicsMath.FacingBetween(origin, aimTarget);
+        var forward = MechanicsMath.DirectionFromFacing(facing);
+        var halfAngle = _expandBaitCone && Shape == HazardShape.Cone ? MathF.Min(MathF.PI, Param2 + 0.08f) : Param2;
+        var rectHalfWidthPad = Param2 + 1.0f;
+        var coneHalfAnglePad = MathF.Min(MathF.PI, halfAngle + 0.12f);
+
+        var hits = 0;
+        var party = world.Party;
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var ally = ref party[i];
+            if (ally.EntityId == 0UL || ally.EntityId == selfId || ally.IsDead)
+                continue;
+
+            var delta = ally.PosXZ - origin;
+            var distSq = delta.LengthSquared();
+            if (distSq <= 1e-6f)
+                continue;
+
+            if (Shape == HazardShape.Rect)
+            {
+                var along = Vector2.Dot(delta, forward);
+                if (along < 0f || along > Param1)
+                    continue;
+                var perp = MathF.Abs((delta.X * forward.Y) - (delta.Y * forward.X));
+                if (perp <= rectHalfWidthPad)
+                    hits++;
+            }
+            else
+            {
+                if (distSq > Param1 * Param1)
+                    continue;
+                var allyFacing = MechanicsMath.FacingBetween(origin, ally.PosXZ);
+                var angDiff = MathF.Abs(MechanicsMath.WrapAngleRad(allyFacing - facing));
+                if (angDiff <= coneHalfAnglePad)
+                    hits++;
+            }
+        }
+
+        return hits;
     }
 
     private static bool IsPartyLikeActor(in EncounterActor actor) =>

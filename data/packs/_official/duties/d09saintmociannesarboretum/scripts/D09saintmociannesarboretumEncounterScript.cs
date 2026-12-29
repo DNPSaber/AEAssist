@@ -72,7 +72,7 @@ public sealed class D09saintmociannesarboretumEncounterScript : MultiBossEncount
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 5228u, HazardShape.Rect, 11.775f, 3.5f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 5228u, HazardShape.Rect, 11.775f, 3.5f, activeOnlyDuringCast: false, originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2006584u, dropActionId: 0u));
         }
     }
@@ -106,7 +106,7 @@ public sealed class D09saintmociannesarboretumEncounterScript : MultiBossEncount
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 5370u, HazardShape.Cone, 7.5f, 1.047f, enemyOids: [0x1425u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 5370u, HazardShape.Cone, 7.5f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x1425u], originAtTarget: false));
         }
     }
 
@@ -140,7 +140,7 @@ public sealed class D09saintmociannesarboretumEncounterScript : MultiBossEncount
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2002890u, dropActionId: 5237u));
-            ActivatePersistentComponent(new CleaveComponent(this, 5236u, HazardShape.Rect, 8.4f, 2.5f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 5236u, HazardShape.Rect, 8.4f, 2.5f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 

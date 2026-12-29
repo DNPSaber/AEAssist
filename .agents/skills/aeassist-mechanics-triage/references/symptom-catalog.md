@@ -46,10 +46,10 @@
 - **核查不变量**：按 `SourceId`（`source.EntityId`）键控追踪槽位，二段重连时延续当前脉冲节拍（`+StepSec`），仅在真实 `OnCastStarted` 到达时重同步；`OnUntethered` 按 `source.EntityId` 清理（不依赖 `TetherId != 0u`）并保留超时兜底；高频步进追踪波同时将当前圆与 `+1` 预测步经 `SubmitHazard` 提交，驱使求解器主动拉距风筝；将无害预告连线 ID 登记进 `RegisterOwnedIds`，防止 `AutoHazardSensor` 发射假胶囊。
 
 ### 1.8 `AutoHazardSensor` 通用回退覆盖缺口与误避分摊
-- **现象特征**：无脚本副本中，长射程直线/扇形/月环（`EffectRange > 44`）漏发危险区；缺 `DonutInnerRatio` 且 `XAxisModifier == 0` 的月环内圈估值失真；不可躲避圆形预警（距离衰减 `OmenId=27`、陨石/视野阻挡 `OmenId=181`、踩塔/流星 `OmenId=487`）把玩家推向场地外缘；或 7.x 分摊头标（`318`/`527`/`719`）及其对应点名目标圆被当成躲避圈。
-- **日志信号**：`trust.context` 为 `scriptState=None`、`arena=Unbounded`；`enc.event` 中 `CastType=10/12/13` 且 `EffectRange=60–100` 的技能在 `trust.move.plan` 中 `hazards=0`；或 `Headmarker 318/527/719` 触发反向远离分摊队友。
-- **易踩陷阱**：放宽 `EffectRange` 上限时切忌一并放宽 `CastType=2/5/7` 满圆上限（否则全屏 AOE 又被当成可躲避大圆）；月环内半径缺省兜底必须只在 Omen 未解析出 `DonutInnerRatio` 且 `XAxisModifier <= 0` 时生效，不得覆盖 Omen 比例或显式 `XAxisModifier`；严禁硬编码 `TerritoryId`/`ActionId`。
-- **核查不变量**：`AutoHazardSensor` 允许长射程方向性/月环（`CastType 3/10/13` 限 `100y`，`4/11/12` 校验 Omen/白名单与窄半宽）；`CastType=2` 过滤通用非躲避圆形 `OmenId`（`27`/`181`/`487`）；月环在缺 `DonutInnerRatio` 且 `XAxisModifier <= 0` 时使用保守内径兜底（`min(range*0.45, 5y)`）；通用分摊头标（`62`/`161`/`305`/`318`/`527`/`719`）既不发躲避圆，也将携带者在短窗内记为分摊宿主以抑制指向该宿主的 `AllyOwnedDynamic` 点名圆。
+- **现象特征**：无脚本副本中，长射程直线/扇形/月环（`EffectRange > 44`）漏发危险区；缺 `DonutInnerRatio` 且 `XAxisModifier == 0` 的月环内圈估值失真；不可躲避圆形预警（距离衰减 `OmenId=27`、半径 ≥ 30y 的超大陨石/视野阻挡 `OmenId=181`、踩塔/流星 `OmenId=487`）把玩家推向场地外缘；若误将通用标准橙圈 `OmenId=181`（`er_general_1f`）无条件屏蔽，则会连带漏掉 7y–20y 常规躲避圆；无界野外/挖宝/深宫小怪层未裁掉百米外远距施法者时，超远 FATE/邻房读条会污染 `hazards`；或 7.x 分摊头标（`318`/`527`/`719`）及其对应点名目标圆被当成躲避圈。
+- **日志信号**：`trust.context` 为 `scriptState=None`、`arena=Unbounded`；`enc.event` 中 `CastType=10/12/13` 且 `EffectRange=60–100`（或 `CastType=2` 且 `OmenId=181`、`EffectRange < 30`）的技能在 `trust.move.plan` 中 `hazards=0`；或 `Headmarker 318/527/719` 触发反向远离分摊队友。
+- **易踩陷阱**：放宽 `EffectRange` 上限时切忌一并放宽 `CastType=2/5/7` 满圆上限（否则全屏 AOE 又被当成可躲避大圆）；切忌把 `OmenId=181`（标准橙圈 `er_general_1f`）按全半径无条件屏蔽（仅当 `effectiveRadius >= 30y` 时按大范围掩体/衰减冲击抑制）；月环内半径缺省兜底必须只在 Omen 未解析出 `DonutInnerRatio` 且 `XAxisModifier <= 0` 时生效，不得覆盖 Omen 比例或显式 `XAxisModifier`；严禁硬编码 `TerritoryId`/`ActionId`。
+- **核查不变量**：`AutoHazardSensor` 允许长射程方向性/月环（`CastType 3/10/13` 限 `100y`，`4/11/12` 校验 Omen/白名单与窄半宽）；`CastType=2/5/7` 过滤通用非躲避圆形 `OmenId`（`27`/`487` 无条件过滤，`181` 仅在 `effectiveRadius >= 30y` 时过滤）；无界场地开启远距施法者裁剪（`dist > boundingRadius + 40y`）；月环在缺 `DonutInnerRatio` 且 `XAxisModifier <= 0` 时使用保守内径兜底（`min(range*0.45, 5y)`）；通用分摊头标（`62`/`161`/`305`/`318`/`527`/`719`）既不发躲避圆，也将携带者在短窗内记为分摊宿主以抑制指向该宿主的 `AllyOwnedDynamic` 点名圆。
 
 ### 1.9 动态地面采样器漏扫与无界场地防坠崖缺口
 - **现象特征**：(a) 同中心有界场地发生形状/半径/挖洞变更，或副本仅通过 `DirectorUpdate 0x8000000D` 切换地貌（无 `MapEffect`）时，旧 `DynamicFloorGrid` 残留不刷新；(b) 无界场地 4-邻域 BFS 漏探正方形/圆形凸角外侧对角格（保持 `Unknown`），叠加无界 `Unknown` 乐观放行或应急逃生未约束到已探明 `Walkable`，导致角色从场边或角落坠崖；(c) 本地玩家阵亡帧早退跳过 `RuntimeDeathwallLearner.Observe`，导致即死边界学习器对自身摔死完全失明；(d) 30y 无界全屏自动圆在 `distToEdge > 8y` 时穿透无界过滤把人推出场外。
@@ -67,6 +67,42 @@
 - **现象特征**　矩形向后延伸的长度随战斗时间增长，或同波事件换个顺序后安全侧互换。
 - **日志信号**　矩形的 `StartSec` 为 0，`Param3` 却与结算秒数相同。同波施法者本体位于同侧，技能落点分布在中线两侧。
 - **核查不变量**　用非零战斗时间核对 `HazardSpec.Rect` 的起止时间和反向长度。区分决定半场的施法者位置与每个圆的落点，正序、反序和缺失施法者坐标分别验证。见 `DutyRectangleSnapshotTests`。
+
+### 1.12 无读条顺劈缺常驻开关与非地面 `ActionEffect` 零坐标污染毒池
+- **现象特征**：(a) 脚本已声明 `CleaveComponent`，但小怪/首领无读条顺劈命中非主坦队员时 `activeHazardCount=0` 且报 `script_owned_not_active`；(b) 非地面目标技能结算时在 `(0,0)` 生成持久幽灵毒池，或同时配置 `entityDataId` 与 `dropActionId` 时叠加双倍毒池。
+- **日志信号**：`CleaveComponent` 构造未传 `activeOnlyDuringCast: false`（默认为 `true` 仅咏唱期激活）；`trust.move.plan` 或雷达出现原点 `ox=0, oz=0` 且远离有界场地中心的 `Voidzone`。
+- **易踩陷阱**：开启 `activeOnlyDuringCast: false` 时必须确保主坦（`TargetId == selfId`）不生成躲避危险区（防拉转 Boss），未仇恨目标（`TargetId == 0`）不发幽灵扇形，且不在每帧持续发高危死刑提示；过滤 `(0,0,0)` 时不得误伤真实 `TargetArea=true` 且场地以 `(0,0)` 为中心的地面技能。
+- **核查不变量**：BMR `Components.Cleave` 固定发射 `activeOnlyDuringCast: false` 并透传 `activeWhileCasting`；`MemApiCombatEventCapture.OnActionEffect` 结合 `IMemApiData.TryGetActionGeometry` 的 `TargetArea` 裁决 `EffectPositionYalms`；`Voidzone.OnEventCast` 拒绝显著越出有界场地的 `(0,0)`、对同点投放去重，并在真实 `EObj`/实体毒池出现时清理被接管的旧投放区。
+
+### 1.13 `OnEventIcon` / `Cat 34` 误读 `actor.PartySlot` 忽略 `targetEntityId`
+- **现象特征**：头标点名机制将危险/禁踩掩码/分摊或引导目标错分给他人，甚至自己明明被点名却未触发对应躲避或留场逻辑。
+- **日志信号**：`enc.event`（`Headmarker` / `ActorControl category 34`）中 `p2 != 0 && p2 != actorId`，真正受标者为 `ev.TargetObjectId` 而非 `ev.ActorObjectId`。
+- **易踩陷阱**：切忌把 `EncounterWorldTracker.DispatchEventIcon` 的 `actor` 参数改为 `targetId`——多个共享组件（`BaitAwayComponent`、`LineStackComponent`、`SharedTankbusterComponent`、`WildChargeComponent`）及大量存量脚本依赖 `actor` 保持包源/施法者（`ev.ActorObjectId`）语义；同时 `ev.TargetObjectId` 可能为 `0UL`（可空非 null），漏判会丢回 `0`。
+- **核查不变量**：保持 `DispatchEventIcon` 契约明确——`actor = source`（`ev.ActorObjectId`，仅在 `0UL` 时回退 `targetId`）、`targetEntityId = recipient`（`ev.TargetObjectId` 为 null 或 `0UL` 时回退 `ev.ActorObjectId`）。脚本与组件需要受标者槽位时必须按 `targetEntityId` 解析，需要施法者/源实体时继续读取 `actor`。
+
+### 1.14 `OnUntethered` / `TetherBroken` 在 `ActionEffect` 前零宽限即删光束/射线/诱导危险区
+- **现象特征**：连线类光束、射线或诱导直线在结算命中前的一瞬危险区突然消失，角色停在或走回危险路径上吃到全额伤害。
+- **日志信号**：`TetherBroken` 早于对应 `ActionEffect` 约 100–300ms 抵达，`trust.hit.unplanned` 报告 `script_owned_not_active` 且命中前数帧 `activeHazardCount` 归零。
+- **易踩陷阱**：必须与 **1.7**（瞬发无读条追踪波）严格区分——追踪波须在 `OnUntethered` 按 `source.EntityId`（不依赖 `TetherId != 0u`）及时清理追踪槽位以防残留幽灵圆；而携带一次性/延时判定的光束、射线与诱导连线则绝不能在 `TetherBroken` 瞬间零宽限删除活跃危险区。
+- **核查不变量**：共享 `TetherComponent` 与 `Chains`（`TetherAndTowerComponents.cs`）已提供可选 `untetherGraceSec`（默认 `0f` 保持即时清理，兼容追踪波/瞬时连线）。对发射 AoE/射线/诱导的连线机制显式传入正宽限窗（或在脚本 `OnUntethered` 中保留至对应 `OnEventCast` / `EndSec` 超时再移除），并避免重复断线延长窗口。
+
+### 1.15 多阶段脚本跨阶段复用 `ActionId` 缺阶段门控误触发
+- **现象特征**：尚未进入对应阶段时突然冒出跨阶段的塔、连线或引导目标，将玩家拉入当前阶段的致死危险区。
+- **日志信号**：`enc.event` 显示上一/当前阶段读条了某个通用技能 `ActionId` 后，日志立即出现属于另一阶段的 `trust.slot.assign` / 塔或目标提示。
+- **易踩陷阱**：同一脚本内多个组件分别监听相同 `ActionId` 并不一定是 Bug（部分组件合法共听同一读条用于不同表现）；须逐一核对是否影响状态机初始化与阶段归属，避免盲目加锁打断正常共听。
+- **核查不变量**：跨阶段复用的 `ActionId` 在触发阶段专属初始化（如建塔、切换场地规则、重置关键状态）前必须有显式阶段状态门控，且阶段状态须在转场与 `Reset` 时成对置位/复位。
+
+### 1.16 已写入但从未读取的状态数组/掩码与未注册 `Icon*`/`Tether*` 常量洪水污染
+- **现象特征**：(a) 持有特殊状态（如浮空、禁踩、已处理）的玩家仍被引导去执行相反机制动作；(b) 全员同时点名或连线瞬间 `hazards` 计数暴涨，触发无关避让甚至把真实致命地面危险挤出求解器上限（联动 **2.8**）。
+- **日志信号**：(a) 状态事件已记录，但对应决策分支未发生变化，或一次单人结算意外清空全队 bitmask；(b) `trust.move.plan` 的 `hazards` 计数在 `Headmarker`/`Tether` 抵达帧成倍激增（常见跳增 +4～+8）。
+- **易踩陷阱**：只在 `RegisterOwnedIds` 登记动作 ID 却漏掉已定义常量的 `Icon*`/`Tether*`，或用单次事件直接将全员共享掩码置 0（`_mask = 0`）而非清除对应 slot bit。
+- **核查不变量**：排查时静态交叉核对「声明的 `Icon*`/`Tether*` 常量 ↔ `RegisterOwned*`/抑制参数」与「回调写入的状态数组/掩码 ↔ `Emit()` 实际读取点」；按 slot 位精确清理状态，避免单次命中清空全队。
+
+### 1.17 直线分摊/点名忽略小队分组及旋转十字空洞误用轴对齐矩形洞
+- **现象特征**：(a) 中线附近队员在直线分摊/点名或锥形预告期被误拉向另一轻锐组；(b) 站在明显存在的斜向/对角线实体地面上，却不断被场地边界往回推。
+- **日志信号**：(a) `trust.move.plan` 指向对组治疗/集合点，或 `SlotAssignmentMode.PriorityQueue` 配 `PartyPositionMask.All` 跨组重绑；(b) `trust.arena_mismatch` 报告 `script_outside_but_floor_solid`，坐标落在旋转平台的斜边带内。
+- **易踩陷阱**：直接按 `DistanceSquared` 取最近治疗/队友会在中线（`x=100` 等）附近引发单帧跨组抖动；用多个轴对齐矩形洞近似旋转 45° 的 X 形/十字平台会误切真实可站地面。
+- **核查不变量**：固定分组机制须按小队 `PartyPosition` / 轻锐掩码绑定（仅在 `None` 或对应队友阵亡时带迟滞回退），并在预告期同步提交本组侧软引导；旋转/复杂场地须核对姐妹难度脚本与实测坐标极值，改用精确多边形（如 `ComplexPolygonArena`）描述。
 
 ---
 
@@ -106,6 +142,24 @@
 - **现象特征**　角色已经站在塔内，走位或位移仍指向另一座塔。连续两轮同一技能时更明显。
 - **日志信号**　按每轮读条的结束时间分组，对照 `frame.actors`、`trust.slot.assign`、`trust.slot.rebind` 与 `trust.move.plan`。队友进塔后按塔心坐标追踪剩余目标，检查最后半秒内角色是否在塔边丢失目标。
 - **核查不变量**　同轮普通单人圆塔按全队位置分配，排除缺少坐标、禁踩和赶不到的队员。塔的顺序或数量变化时，归属和驻留跟随塔心。原踩塔者仍能进塔或贴边回正时保留目标，只有新补位者需要额外时间余量。换轮后重新分配，指定攻略沿用原策略。见 `SingleSoakerTowerAssignmentTests`、`ThordanAvoidanceTests` 与 `M9nVampFataleTests`。
+
+### 2.7 长读条大范围危险视界截断与双核 `Wait` 承诺失配乒乓
+- **现象特征**：(a) 10s+ 覆盖半场/全场的大范围读条开始后前 3–4s 求解器一直输出 `L0Stay`，角色原地不动直到临近截止才起跑；(b) 多波激光/红圈错峰重叠期间，求解器每 ~250ms 在立即走 `L0Analytic` 与原地等 `L2AnalyticRefined(Wait)` 间反复交替，触发 `takeover=None` 原地急停卡死。
+- **日志信号**：`CastStarted` 剩余时长 `> 6.8s` 且玩家已在矩形/大圆内部，但 `trust.move.plan` 长时间保持 `L0Stay`；或 `trust.move.plan` 以 ~250ms 周期在 `L0Analytic` 与 `L2AnalyticRefined(takeover=None)` 间来回跳变、角色位移几乎为零。
+- **易踩陷阱**：不可无条件拉大所有场景的 `L0HorizonSafeSec`（会破坏 `Wave 0` 降级与法系短步滑步保护）；`ApplyExternalCommitment` 在同步/异步双核间透传承诺时绝不能丢弃 `hasWait` 与 `tier` 标志。
+- **核查不变量**：仅对命中当前站位的 `DeterministicStatic` 长读条危险（`6s..MaxLongCastHorizonSec`，默认 12s，且受 SIPP 64-bit 时间位图封顶）动态扩展驻留感知视界，法系仍经 `BuildResult` 的 `TurretHold`/`SlidecastRatchet` 保护不早断条；`TacticalInputSlot` / `MechanicsSolveDispatcher.Snapshot` / `ApplyExternalCommitment` 必须完整透传 `CommittedTargetHasWait` 与 `CommittedTargetTier`，且在已承诺非等待逃生且死线临近时禁止 Aftermath `Wait` 反向抢占急停。
+
+### 2.8 持久危险区（Voidzone）低 `DangerWeight` 在超 64 危险时被最先淘汰
+- **现象特征**：场内危险数量密集（或叠加未注册头标/连线洪水）时，角色突然无视已经存在的致命持久毒池/旋风直接穿入。
+- **日志信号**：活跃危险接近或超过 `SolverWorkspace.MaxHazards`（64）；被丢弃的持久地面危险 `DangerWeight` 通常 `<= 1.5f`。
+- **易踩陷阱**：误以为 `DangerWeight` 用于软目标评分权衡；实际上在 `HybridAvoidanceSolver` 中它仅作 `> 0f` 有效性判断及超 64 危险时的淘汰键（同优先档内低权重先淘汰、同权重按更晚 `StartSec`）。
+- **核查不变量**：`Voidzone` / `VoidzoneComponent` 默认与兜底权重已上调为 `5.0f`，`HybridAvoidanceSolver` 超 64 淘汰时优先保留当前活跃/迫近危险（`StartSec <= nowSec + 2.0f`）高于远期危险（`> nowSec + 2.0f`），同档再按 `(DangerWeight desc, StartSec asc)` 排序；脚本仍应为致命持久地面危险配置足够高的权重，并同步排查 **1.16** 消除异常头标洪水源头。
+
+### 2.9 逐个击碎的多波顺序掩体塞入单一无序 `LineOfSightShelterSpec`
+- **现象特征**：需要按顺序逐波躲避并击碎的掩体机制中，求解器跳过距离玩家更近、即将生效的下一波掩体，转而走向更远或更深的后续掩体。
+- **日志信号**：多颗掩体同时处于同一 `LineOfSightShelterSpec`；目标点落在非当前波掩体后方阴影深处，而更近的当前波掩体后方明明安全可达。
+- **易踩陷阱**：`SignedDistanceLineOfSight` 对所有掩体取并集 `MathF.Max`，且 `LineOfSightBlocker` 无波次/优先级字段；`EmitLineOfSightEscapeCandidates` 虽按玩家距离排序，仍会把全部掩体候选点交给求解器，最终可能因距原点更近或阴影更宽而舍近求远。同时须确认「同时生效的静态多掩体」不应误改。
+- **核查不变量**：读条期间按顺序击碎的多波掩体应按击碎顺序/真实单波施法逐波提交当前排有效掩体（并将后续波次留待前排销毁后激活），移除已碎掩体时兼顾实体 ID 与坐标匹配以防残留假掩体。
 
 ---
 
@@ -156,6 +210,12 @@
 - **日志信号**　对照 `cast_interrupted` 的 `cause`、自动和手动移动帧数、剩余读条时间，与前几帧 `trust.move.plan` 的接管状态和距离。区分走位计划与实际起步。
 - **核查不变量**　进入滑步窗口后，只有读完仍能安全走到、且下一次公共冷却前能停稳时才延后短步。检查当前危险、紧急断条和多步路线仍可及时起步。用 `SlidecastPhysicsP1ATests` 核实上一帧的移动也已停下。
 
+### 4.9 非接管态（`controlMovement=false`）下 `SyncRealtimeGuard` 仍触发护栏回退与多余同步重解
+- **现象特征**：仅辅助/非接管模式（手动走位）下，战斗日志仍按高频刷出护栏回退告警，并伴随大量不必要的同步重解开销。
+- **日志信号**：`controlMovement=false` 期间密集出现 `trust.guard.fallback`（`LateCommitMismatch` / `TrackingDeviationFallback`），耗时远低于计算预算却频繁清空 `_activePlan` 回落 `SolveSync`。
+- **易踩陷阱**：切忌为了消噪而在 `controlMovement=true` 接管态下放宽真实轨迹偏离或晚落地护栏阈值；真正根因是护栏/调度层未区分接管与辅助语义。
+- **核查不变量**：调度层向 `SyncRealtimeGuard` 透传接管语义——非接管态下按当前手动站位平滑重规划而不报 `LateCommitMismatch` / `TrackingDeviationFallback` 异常与无效回退计数；接管态下保持全部真实护栏保护不变。
+
 ---
 
 ## 层 6：受击追踪与复盘层
@@ -172,6 +232,11 @@
 - **现象特征**　结算时朝向安全，玩家未受伤也没有新增负面状态。
 - **日志信号**　`trust.hit.unplanned` 将对应凝视的零伤害效果记为受击。
 - **核查不变量**　按施法者、动作和结算时间匹配凝视，区分正视与背对要求。`CastFinished` 可能早于效果回执。实际伤害与负面状态独立记录。
+
+### 6.3 全盾吸收零伤害命中误记为 `status_only`
+- **现象特征**：玩家套盾吃下距离衰减全屏或普通技能，`damage=0` 且未获得任何负面状态，却被记为 `trust.hit.unplanned`。
+- **日志信号**：`hitKind="status_only"`、`damage=0`，且同帧及短窗内无对应敌方负面 `StatusApplied`。
+- **核查不变量**：`ActionEffect` 零伤害命中仅在属于未规避凝视（`cast.HasGaze`）或同帧伴随敌方非有益 `StatusApplied` 时才按 `status_only` 记账；延迟抵达的负面状态由 `StatusApplied` 分支独立准确捕获。
 
 ---
 

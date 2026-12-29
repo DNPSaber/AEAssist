@@ -143,6 +143,10 @@ public sealed class TacticalInputSlot
     public Vector2 CommittedTargetXZ;
     /// <summary>外部权威已承诺安全目标时间戳（秒）。</summary>
     public float CommittedTargetTimestampSec;
+    /// <summary>外部权威已承诺安全目标是否包含等待段（Aftermath / SIPP Wait）。</summary>
+    public bool CommittedTargetHasWait;
+    /// <summary>外部权威已承诺安全目标的求解层级。</summary>
+    public SolveTier CommittedTargetTier;
     /// <summary>是否存在外部权威已承诺应急逃生目标。</summary>
     public bool HasCommittedEmergencyTarget;
     /// <summary>外部权威已承诺应急逃生目标坐标 XZ。</summary>
@@ -506,6 +510,7 @@ public sealed class TacticalInputSlot
         AllyCount = 0; HazardCount = 0; FutureHazardCount = 0; NextStageSlotCount = 0; ForbiddenArcCount = 0;
         BranchRegions = default; ActiveBranchMask = 0; HasResolvedBranch = false; ResolvedBranchId = 0;
         HasCommittedTarget = false; CommittedTargetXZ = Vector2.Zero; CommittedTargetTimestampSec = 0f;
+        CommittedTargetHasWait = false; CommittedTargetTier = SolveTier.None;
         HasCommittedEmergencyTarget = false; CommittedEmergencyTargetXZ = Vector2.Zero; CommittedEmergencyTimestampSec = 0f;
         PlatformIslandCount = 0; AffordanceCount = 0; TraversalState = default;
     }

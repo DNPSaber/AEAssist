@@ -42,7 +42,7 @@ public sealed class O2ncatastropheEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new StackWithIconComponent(this, 113u, 9478u, 7f, durationSec: 5.2f));
-        ActivatePersistentComponent(new CleaveComponent(this, 9486u, HazardShape.Cone, 10f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 9486u, HazardShape.Cone, 10f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         ActivatePersistentComponent(new Gaze(this, 9485u, invertLookAt: false));
     }
 }

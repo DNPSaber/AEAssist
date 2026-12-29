@@ -52,6 +52,7 @@ public readonly struct SolverConfig
         SprintSpeedYalmsPerSec = 7.8f,
         SnapshotCushionSec = 0.45f,
         L0HorizonSafeSec = 6.0f,
+        MaxLongCastHorizonSec = 12.0f,
         L0MinDwellSec = 1.5f,
         TerminalDwellSec = 1.5f,
         CoarseResolutionYalms = 1.5f,
@@ -87,6 +88,8 @@ public readonly struct SolverConfig
     public float SnapshotCushionSec { get; init; }
     /// <summary>L0 原地驻留安全视野（秒）。</summary>
     public float L0HorizonSafeSec { get; init; }
+    /// <summary>命中当前站位的确定性静态长读条危险动态扩展上限（秒；默认 12.0s）。</summary>
+    public float MaxLongCastHorizonSec { get; init; }
     /// <summary>L0 直解落点最小驻留（秒）。</summary>
     public float L0MinDwellSec { get; init; }
     /// <summary>L1/L2 终点最小驻留（秒）。</summary>

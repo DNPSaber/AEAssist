@@ -22,6 +22,7 @@ internal static class ScholarGcdRules
         PriorityPhase<ScholarContext>.Rule("sch.gcd.idle-heal", IdleHealOgcd, CanEvaluateIdleOgcdFallback),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.idle-dissolve-union", IdleDissolveUnionOgcd, CanEvaluateIdleOgcdFallback),
         PriorityPhase<ScholarContext>.SubChain(CanEvaluateIdleOgcdFallback, IdleDamageOgcd, "sch.gcd.idle-damage"),
+        PriorityPhase<ScholarContext>.Rule("sch.gcd.idle-aetherpact", IdleAetherpactOgcd, CanEvaluateIdleOgcdFallback),
     ];
 
     public static ResolverResult Evaluate(in ScholarContext ctx, out string? matchedRuleId)
@@ -121,6 +122,11 @@ internal static class ScholarGcdRules
     private static ResolverResult IdleDissolveUnionOgcd(in ScholarContext ctx) =>
         ScholarHealing.TryDissolveFeyUnion(ctx.Frame, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs) is { Outcome: ResolverOutcome.Execute } dissolve
             ? ResolverResult.Execute(dissolve.Intent with { AllowIdleOgcd = true })
+            : ResolverResult.NoDecision;
+
+    private static ResolverResult IdleAetherpactOgcd(in ScholarContext ctx) =>
+        ScholarHealing.TryAetherpact(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs) is { Outcome: ResolverOutcome.Execute } aetherpact
+            ? ResolverResult.Execute(aetherpact.Intent with { AllowIdleOgcd = true })
             : ResolverResult.NoDecision;
 
     private static ResolverResult IdleDamageOgcd(in ScholarContext ctx, out string? subRuleId)

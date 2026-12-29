@@ -47,7 +47,7 @@ public sealed class T07byakkoEncounterScript : EcsEncounterModule
     {
         ActivatePersistentComponent(new VoidzoneComponent(this, 2f, entityDataId: 8441u, dropActionId: 0u, moveHintLength: 2f));
         ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 2002601u, dropActionId: 10793u));
-        ActivatePersistentComponent(new CleaveComponent(this, 10802u, HazardShape.Cone, 17.75f, 1.047f, enemyOids: [0x20F8u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 10802u, HazardShape.Cone, 17.75f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x20F8u], originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 87u, 15f, durationSec: 5.2f, clearActionId: 10828u));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 101u, 6f, durationSec: 8.1f, clearActionId: 10811u));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 10797u, 3f));

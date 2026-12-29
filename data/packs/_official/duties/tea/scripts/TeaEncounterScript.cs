@@ -1585,6 +1585,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidJudgmentCrystalAoe);
             sink.RegisterOwnedActionId(AidAetheroplasm);
             sink.RegisterOwnedActionId(AidTetrashatter);
+            sink.RegisterOwnedTetherId(TetherPlasmasphere);
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)

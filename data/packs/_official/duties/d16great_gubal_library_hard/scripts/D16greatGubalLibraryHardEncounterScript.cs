@@ -424,7 +424,7 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                     var mask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
                     sink.SubmitHazard(HazardSpec.Circle(
                         src.PosXZ, 18f, _startSec, _endSec,
-                        HazardCertainty.SelfOwnedDynamic, _sourceId, AidSlosh, dangerWeight: 3f, actionId: AidSlosh));
+                        HazardCertainty.DeterministicStatic, _sourceId, AidSlosh, dangerWeight: 3f, actionId: AidSlosh));
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.StayOutside,

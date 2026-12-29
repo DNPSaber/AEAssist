@@ -49,9 +49,9 @@ public sealed class T07zurvanEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2007717u, dropActionId: 0u));
         ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2007716u, dropActionId: 0u));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 44u, 12f, durationSec: 5.1f, clearActionId: 7716u));
-        ActivatePersistentComponent(new CleaveComponent(this, 7737u, HazardShape.Circle, 5f, 0f, enemyOids: [0x1997u], originAtTarget: true));
+        ActivatePersistentComponent(new CleaveComponent(this, 7737u, HazardShape.Circle, 5f, 0f, activeOnlyDuringCast: false, enemyOids: [0x1997u], originAtTarget: true));
         ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 7717u, 7f, durationSec: 5.2f));
-        ActivatePersistentComponent(new CleaveComponent(this, 7738u, HazardShape.Cone, 35.3f, 0.785f, enemyOids: [0x1997u], originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 7744u, HazardShape.Cone, 37.4f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 7738u, HazardShape.Cone, 35.3f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x1997u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 7744u, HazardShape.Cone, 37.4f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

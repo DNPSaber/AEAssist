@@ -72,6 +72,32 @@ public sealed class BmrNetworkCaptureTests
         // Short buffer (<16 bytes) must fail closed.
         ReadOnlySpan<byte> tooShort = [0x0F, 0xB7, 0x42, 10, 0x0F, 0xB6, 0x4A, 18];
         Assert.False(MemApiCombatEventCapture.TryClassifyMultiMapEffectHandler(tooShort, out _, out _, out _));
+
+        // Hooked prologue (5-byte E9 rel32 containing deceptive 8A 4A 34 bytes) must be skipped so 4-slot body still classifies cleanly.
+        ReadOnlySpan<byte> hooked4 =
+        [
+            0xE9, 0x8A, 0x4A, 34, 0x00,
+            0x90, 0x90, 0x90,
+            0x0F, 0xB7, 0x42, 10,
+            0x0F, 0xB6, 0x4A, 18
+        ];
+        Assert.True(MemApiCombatEventCapture.TryClassifyMultiMapEffectHandler(hooked4, out var hookedCap4, out var hookedLow4, out var hookedIdx4));
+        Assert.Equal(4, hookedCap4);
+        Assert.Equal((byte)10, hookedLow4);
+        Assert.Equal((byte)18, hookedIdx4);
+
+        // Hooked 14-byte FF 25 indirect jump prologue must also skip its embedded pointer bytes.
+        ReadOnlySpan<byte> hooked8 =
+        [
+            0xFF, 0x25, 0x00, 0x00, 0x00, 0x00,
+            0x8A, 0x4A, 10, 0x8D, 0x42, 50, 0x00, 0x00,
+            0x0F, 0xB7, 0x42, 18,
+            0x8A, 0x4A, 34
+        ];
+        Assert.True(MemApiCombatEventCapture.TryClassifyMultiMapEffectHandler(hooked8, out var hookedCap8, out var hookedLow8, out var hookedIdx8));
+        Assert.Equal(8, hookedCap8);
+        Assert.Equal((byte)18, hookedLow8);
+        Assert.Equal((byte)34, hookedIdx8);
     }
 
     [Fact]

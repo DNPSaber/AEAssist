@@ -14,6 +14,7 @@ internal static class RedMageSettings
     public const string ReserveDisplace = "reserve-displacement";
     public const string HoldDisplacementWhileMoving = "hold-displacement-moving";
     public const string HoldComboOutOfRange = "hold-combo-out-of-range";
+    public const string AutoReprise = "auto-reprise";
     public const string Heal = "heal";
     public const string HealThreshold = "heal-threshold";
     public const double DefaultHealThreshold = 40d;
@@ -63,6 +64,13 @@ internal static class RedMageSettings
                 defaultValue: false,
                 sectionKey: "ai.rdm.section.actions", // 自动释放
                 descriptionKey: "ai.rdm.hold_combo_out_of_range_hint")
+            // 自动魔续斩：移动无法读条或战斗收尾时用魔续斩兜底，关闭后保留魔元给近战连击。
+            .AddToggleSetting(
+                AutoReprise,
+                "ai.rdm.auto_reprise", // 自动魔续斩
+                defaultValue: true,
+                sectionKey: "ai.rdm.section.actions", // 自动释放
+                descriptionKey: "ai.rdm.auto_reprise_hint")
             // 治疗：战斗中自身或可达队友血量低于阈值时自动赤治疗（默认关闭，按需开启）。
             .AddToggle(Heal, "ai.rdm.heal", "ai.rdm.short.heal", defaultValue: false,
                 sectionKey: "ai.rdm.section.healing", descriptionKey: "ai.rdm.heal_hint", includeInOverlay: true)

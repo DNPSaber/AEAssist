@@ -2051,4 +2051,181 @@ public sealed class CombatRoutineServiceWindowTests
         service.ProcessFrame(hotkeys, timeline, dispatcher);
         Assert.Equal(ContractErrorCode.None, host.ValidateLive(intent, benedictionId, target));
     }
+
+    [Fact]
+    public void FreezingSpecialModeAllowsInstantGcdWhileBlockingHardcast_AndPyreticSuppressesAllActions()
+    {
+        const uint instantGcdId = 90101u; // 瞬发 GCD（避开职业量谱前提，纯测特殊模式门控）
+        const uint castGcdId = 90102u;    // 读条 GCD
+        const ulong enemyId = 7UL;
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.Samurai, Role = JobRole.MeleeDps, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var enemy = CombatRoutineServiceFixture.Enemy(enemyId, 100) with { InCombat = true, PositionYalms = new(2, 0, 0) };
+        world.SetEntities([new(player, "Player"), new(enemy, "Boss")]);
+        world.SetCurrentTarget(enemyId);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([
+            SimulatedActionSpec.Gcd(instantGcdId, recastMs: 2_500, castMs: 0, rangeYalms: 3) with { Level = 1 },
+            SimulatedActionSpec.Gcd(castGcdId, recastMs: 2_500, castMs: 1_300, rangeYalms: 6) with { Level = 30 }
+        ]);
+
+        var specialModeType = 3; // Freezing
+        var specialModeIn = 0.2f;
+        var plugins = CreateBmrPlugins(
+            () => false,
+            () => false,
+            () => specialModeType,
+            () => specialModeIn);
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, BossModIntegrationEnabled = true }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+        service.IsEnabled = true;
+
+        var instantKey = new ActionCatalogKey("instant_gcd");
+        var castKey = new ActionCatalogKey("cast_gcd");
+        var catalog = new ActionCatalog([
+            new ActionCatalogEntry(instantKey, ContractActionKind.Gcd, instantGcdId, ActionTargetCompatibility.Hostile, false),
+            new ActionCatalogEntry(castKey, ContractActionKind.Gcd, castGcdId, ActionTargetCompatibility.Hostile, false)
+        ]);
+        var preferCast = true;
+        using var rotation = InstallTestRotation(
+            service,
+            catalog,
+            (_, _) => ResolverResult.Execute(new ActionIntent(preferCast ? castKey : instantKey, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget, Source: "test")),
+            (_, _) => ResolverResult.NoDecision);
+
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+
+        // 1. Freezing 期间：不全面停手，硬读条 GCD 被 MaxCastTimeMs=0 拦下。
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.False(service.Snapshot.HostState.ActionsSuppressed);
+        Assert.False(service.Snapshot.HostState.SuppressActions);
+        Assert.Equal(0L, service.Snapshot.HostState.MaxCastTimeMs);
+        Assert.Equal(0, world.ActionRequests);
+
+        // 2. Freezing 期间切换瞬发 GCD：正常提交，不因保持移动机制自己停手。
+        preferCast = false;
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(1, world.ActionRequests);
+        Assert.Equal(instantGcdId, world.LastActionId);
+
+        // 推一帧确认该次 GCD 提交已完成回执，再推进至下一轮 GCD 就绪。
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+
+        // 3. 解除 Freezing 后读条 GCD 正常开始咏唱（反证步骤 1 确由 Freezing 的 MaxCastTimeMs=0 拦截；
+        //    读条技能在开始咏唱时记录 CastingActionId 与 LastActionId，完成后再累加 ActionRequests）。
+        specialModeType = 0;
+        specialModeIn = float.MaxValue;
+        preferCast = true;
+        world.Advance(2_500);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Null(service.Snapshot.HostState.MaxCastTimeMs);
+        Assert.Equal(castGcdId, world.CastingActionId);
+        Assert.Equal(castGcdId, world.LastActionId);
+
+        // 4. Pyretic 期间：全面停手并打断正在咏唱的读条，瞬发 GCD 也不再提交。
+        specialModeType = 1;
+        specialModeIn = 0.2f;
+        preferCast = false;
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.True(service.Snapshot.HostState.ActionsSuppressed);
+        Assert.True(service.Snapshot.HostState.SuppressActions);
+        Assert.Equal(0u, world.CastingActionId);
+
+        world.Advance(2_600);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(1, world.ActionRequests);
+    }
+
+    [Fact]
+    public void QueuedGcdBlockedByImpendingBmrGazeWhileInstantOgcdRemainsAllowed()
+    {
+        const uint gcdId = 90201u;
+        const uint ogcdId = 90202u;
+        const uint selfGcdId = 90203u;
+        const ulong enemyId = 7UL;
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.Samurai, Role = JobRole.MeleeDps, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var enemy = CombatRoutineServiceFixture.Enemy(enemyId, 100) with { InCombat = true, PositionYalms = new(2, 0, 0) };
+        world.SetEntities([new(player, "Player"), new(enemy, "Boss")]);
+        world.SetCurrentTarget(enemyId);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.DeclareRange([
+            SimulatedActionSpec.Gcd(gcdId, recastMs: 2_500, castMs: 0, rangeYalms: 3) with { Level = 1 },
+            SimulatedActionSpec.Ogcd(ogcdId, recastMs: 1_000, rangeYalms: 3) with { Level = 52 },
+            SimulatedActionSpec.Gcd(selfGcdId, recastMs: 2_500, castMs: 0, rangeYalms: 0) with { Level = 15 }
+        ]);
+
+        // 凝视将在 950ms 后结算（> 750ms，故 SuppressTargetFacingActions=false，但已落入 450ms 排队 GCD 的 750+450=1200ms 窗内）。
+        var plugins = CreateBmrPlugins(
+            () => false,
+            () => false,
+            () => 0,
+            () => float.MaxValue,
+            forbiddenDirectionsCount: () => 1,
+            forbiddenDirectionsNextIn: () => 0.95f);
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, BossModIntegrationEnabled = true }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+        service.IsEnabled = true;
+
+        var gcdKey = new ActionCatalogKey("hostile_gcd");
+        var ogcdKey = new ActionCatalogKey("hostile_ogcd");
+        var selfKey = new ActionCatalogKey("self_gcd");
+        var catalog = new ActionCatalog([
+            new ActionCatalogEntry(gcdKey, ContractActionKind.Gcd, gcdId, ActionTargetCompatibility.Hostile, false),
+            new ActionCatalogEntry(ogcdKey, ContractActionKind.Ogcd, ogcdId, ActionTargetCompatibility.Hostile, false),
+            new ActionCatalogEntry(selfKey, ContractActionKind.Gcd, selfGcdId, ActionTargetCompatibility.Self, false)
+        ]);
+        using var rotation = InstallTestRotation(
+            service,
+            catalog,
+            (_, _) => ResolverResult.NoDecision,
+            (_, _) => ResolverResult.NoDecision);
+
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+
+        // 先触发一次 GCD 使其进入 450ms 排队窗（2500 - 2050 = 450ms 剩余）。
+        world.TryUseAction(gcdId, AEAssist4.Framework.MemApi.NativeActionKind.Action, AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(enemyId));
+        world.Advance(2_050);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+
+        Assert.False(service.Snapshot.HostState.SuppressTargetFacingActions);
+        Assert.Equal(950L, service.Snapshot.HostState.ForbiddenDirectionsNextInMs);
+        Assert.Equal(450L, service.Snapshot.HostState.StartDelayMs);
+
+        IActionExecutionHost host = service;
+        var enemyTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(enemyId);
+        var selfTarget = AEAssist4.Framework.MemApi.ResolvedActionTarget.ForObjectId(world.Player.ObjectId);
+        Assert.Equal(ContractErrorCode.WindowUnavailable,
+            host.ValidateLive(new ActionIntent(gcdKey, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget, Source: "test"), gcdId, enemyTarget));
+        Assert.Equal(ContractErrorCode.None,
+            host.ValidateLive(new ActionIntent(ogcdKey, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.CurrentTarget, Source: "test"), ogcdId, enemyTarget));
+        Assert.Equal(ContractErrorCode.None,
+            host.ValidateLive(new ActionIntent(selfKey, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.Self, Source: "test"), selfGcdId, selfTarget));
+    }
 }

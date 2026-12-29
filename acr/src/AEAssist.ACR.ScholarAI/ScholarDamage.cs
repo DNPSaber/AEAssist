@@ -304,7 +304,9 @@ internal static class ScholarDamage
             || ctx.FightRemainingMs <= 10_000
             || ctx.NextDowntimeInMs <= 6_000
             || ctx.AvoidDissipationForThreat
-            || (ctx.Heal && (ctx.Allies.LowestWithoutLivingDead is { Hp: < DissipationHealthyHp } || ctx.Allies.WalkingDead is not null))
+            || (ctx.Heal && (ctx.Allies.LowestWithoutLivingDead is { Hp: < DissipationHealthyHp }
+                || ctx.Allies.WalkingDead is not null
+                || ScholarHealing.IsOwnFeyUnionActiveOrPending(ctx.Frame, ctx.Self)))
             || !Ready(ctx.Frame, Dissipation))
         {
             return ResolverResult.NoDecision;
@@ -776,7 +778,9 @@ internal static class ScholarDamage
             && FightRemainingMs > 10_000
             && NextDowntimeInMs > 6_000
             && !AvoidDissipationForThreat
-            && (!Heal || (Allies.LowestWithoutLivingDead is not { Hp: < DissipationHealthyHp } && Allies.WalkingDead is null))
+            && (!Heal || (Allies.LowestWithoutLivingDead is not { Hp: < DissipationHealthyHp }
+                && Allies.WalkingDead is null
+                && !ScholarHealing.IsOwnFeyUnionActiveOrPending(Frame, Self)))
             && Ready(Frame, Dissipation);
 
         public bool HoldOpenerAetherflowForDissipation =>
@@ -859,7 +863,7 @@ internal static class ScholarDamage
 
         public bool AvoidDissipationForThreat =>
             Heal
-            && HealerThreatQuery.HasIncomingPartyDamage(
+            && HealerThreatQuery.HasActivePartyDamageUntilImpact(
                 Frame,
                 Timeline,
                 TimelineNowMs,

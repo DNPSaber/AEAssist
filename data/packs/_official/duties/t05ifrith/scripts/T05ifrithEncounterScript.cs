@@ -38,6 +38,6 @@ public sealed class T05ifrithEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 1353u, HazardShape.Cone, 15f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1353u, HazardShape.Cone, 15f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

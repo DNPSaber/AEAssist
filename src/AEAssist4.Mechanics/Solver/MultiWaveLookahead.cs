@@ -286,19 +286,22 @@ internal static class MultiWaveLookahead
         float singleStepCap,
         float maxRatchetCap,
         float hysteresisBonus,
-        out float combatValueCostOut)
+        out float combatValueCostOut,
+        bool suppressOuterRimAvoidance = false)
     {
         var chordDist = Vector2.Distance(candidate, selfPos);
         var effPathLen = pathLengthYalms >= 0f ? pathLengthYalms : chordDist;
         var hasPrimaryAnchor = player.ValueZones.TryGetPrimarySelfAnchor(out var primaryAnchor);
         var inAnchor = hasPrimaryAnchor && primaryAnchor.Contains(candidate);
+        var allowOuterRim = suppressOuterRimAvoidance
+            || ShouldSuppressOuterRimAvoidance(in domain, in legacyGoal, in hardConstraints, in combatValue, useLayeredObjective);
 
         var turretExtra = 0f;
         if (cfg.TurretModeEnabled)
         {
             if (hasPrimaryAnchor && anyInStationAnchor && !inAnchor)
                 turretExtra += primaryAnchor.LeaveCliffPenalty > 0f ? primaryAnchor.LeaveCliffPenalty : 50.0f;
-            if (!inAnchor && !domain.Arena.IsUnbounded)
+            if (!inAnchor && !allowOuterRim && !domain.Arena.IsUnbounded)
             {
                 var distToEdge = domain.Arena.SignedDistanceInside(candidate, applyPlayerInset: true);
                 if (distToEdge < 5.0f)
@@ -309,7 +312,7 @@ internal static class MultiWaveLookahead
             if (effPathLen > maxRatchetCap)
                 turretExtra += 6.0f;
         }
-        else if (!inAnchor && !domain.Arena.IsUnbounded)
+        else if (!inAnchor && !allowOuterRim && !domain.Arena.IsUnbounded)
         {
             var distToEdge = domain.Arena.SignedDistanceInside(candidate, applyPlayerInset: true);
             if (distToEdge < GeneralOuterRimAvoidanceDistanceYalms)
@@ -616,5 +619,53 @@ internal static class MultiWaveLookahead
                 return;
         }
         dest[count++] = pt;
+    }
+
+    /// <summary>外圈目标抑制边缘惩罚的场地边界距阈值（雅尔姆）。</summary>
+    internal const float OuterRimGoalSuppressMarginYalms = 5.5f;
+
+    /// <summary>
+    /// 判断是否应抑制外圈贴边惩罚（当外圈目标、远离目标或外圈软风筝漂移区生效时，允许玩家贴边绕行风筝）。
+    /// </summary>
+    internal static bool ShouldSuppressOuterRimAvoidance(
+        in WalkableDomain domain,
+        in GoalSpec legacyGoal,
+        in HardConstraintBuffer hardConstraints,
+        in CombatValueField combatValue,
+        bool useLayeredObjective)
+    {
+        if (domain.Arena.IsUnbounded)
+            return false;
+
+        if (IsOuterRimGoal(in domain, in legacyGoal))
+            return true;
+
+        if (useLayeredObjective && !hardConstraints.IsEmpty)
+        {
+            for (var i = 0; i < hardConstraints.Count; i++)
+            {
+                var g = hardConstraints[i].Goal;
+                if (IsOuterRimGoal(in domain, in g))
+                    return true;
+            }
+        }
+
+        if (combatValue.IsActive
+            && combatValue.ValueZones.TryGetSoftDriftZone(out var sd)
+            && domain.Arena.SignedDistanceInside(sd.CenterXZ, applyPlayerInset: true) < OuterRimGoalSuppressMarginYalms)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsOuterRimGoal(in WalkableDomain domain, in GoalSpec goal)
+    {
+        if (goal.Kind == GoalKind.StayOutside)
+            return true;
+        if (goal.Kind is GoalKind.PointAnchor or GoalKind.SoakDisk or GoalKind.SoakCorridor)
+            return domain.Arena.SignedDistanceInside(goal.TargetPosition, applyPlayerInset: true) < OuterRimGoalSuppressMarginYalms;
+        return false;
     }
 }

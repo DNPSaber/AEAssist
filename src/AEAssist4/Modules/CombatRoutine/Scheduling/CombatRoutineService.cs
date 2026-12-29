@@ -1294,7 +1294,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             && selfEntity.IsTargetable != true;
         var executionEnabled = IsEnabled && !isDead && !betweenAreas && !occupied && !playerUntargetable;
         _damageMarkers?.Observe(frame, executionEnabled && !IsStopped && _onlineData?.HasDamageVfx == true
-            && (_configuration.CombatRoutine.AutoMitigation || _dutyActions.IsMitigationEnabled(frame)));
+            && (_configuration.CombatRoutine.AutoMitigation || _dutyActions.IsMitigationEnabled(frame)
+                || _configuration.CombatRoutine.PauseOnRaiseDanger));
 
         // 显式暂停/死亡/过图/未启用时先于预推进生效：暂停帧不推进阶段、不采集 HP 样本，恢复不重放。
         timeline.SetPaused(IsPaused || IsStopped || !executionEnabled);
@@ -1337,9 +1338,13 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         // - 非内置机制独占态（BMR / 外部提供方）：此处完成本帧唯一一次 Evaluate，选敌后若内置机制未接管则直接复用，零重复 IPC；
         // - 内置机制独占态：此处只读内存快照供选敌门控，下游 ICombatFrameConsumer 解算后再读一次内存快照供调度器使用。
         var worldHintsActivePre = executionEnabled && !IsPaused && !IsStopped && _worldHintsProvider.IsActiveFor(in frame);
+        var effectiveRaidwideLeadMs = _configuration.CombatRoutine.PauseOnRaiseDanger
+            && RaiseInvulnGuard.HasTranscendent(in frame)
+            ? Math.Max(_configuration.CombatRoutine.EffectiveBossModRaidwideLeadMs, RaiseInvulnGuard.MaxUpcomingAoeWindowMs)
+            : _configuration.CombatRoutine.EffectiveBossModRaidwideLeadMs;
         var worldHintsOptions = worldHintsActivePre
             ? new WorldHintsReadOptions(
-                RaidwideLeadMs: _configuration.CombatRoutine.EffectiveBossModRaidwideLeadMs,
+                RaidwideLeadMs: effectiveRaidwideLeadMs,
                 TankBusterLeadMs: _configuration.CombatRoutine.EffectiveBossModTankbusterLeadMs,
                 KnockbackLeadMs: _configuration.CombatRoutine.EffectiveBossModKnockbackLeadMs,
                 SkipDashSafetyActionIds: _configuration.CombatRoutine.BossModSkipDashSafetyActionIds)
@@ -1450,7 +1455,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 var postOptions = worldHintsActivePre
                     ? worldHintsOptions
                     : new WorldHintsReadOptions(
-                        RaidwideLeadMs: _configuration.CombatRoutine.EffectiveBossModRaidwideLeadMs,
+                        RaidwideLeadMs: effectiveRaidwideLeadMs,
                         TankBusterLeadMs: _configuration.CombatRoutine.EffectiveBossModTankbusterLeadMs,
                         KnockbackLeadMs: _configuration.CombatRoutine.EffectiveBossModKnockbackLeadMs,
                         SkipDashSafetyActionIds: _configuration.CombatRoutine.BossModSkipDashSafetyActionIds);
@@ -1504,7 +1509,11 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         var castingForbidden = _noCastingStatusId.HasValue || externalNoCasting;
         var transformationBlocked = executionEnabled && !IsStopped
             && CastSubmissionGate.IsActionBlockedByTransformationStatus(in frame);
-        var actionsSuppressed = castingForbidden || worldHintsOutput.SuppressActions || externalCombatSuppressed || transformationBlocked;
+        long? raiseInvulnRemainingMs = null;
+        var raiseInvulnHold = executionEnabled && !IsStopped
+            && _configuration.CombatRoutine.PauseOnRaiseDanger
+            && EvaluateRaiseInvulnHold(in frame, in worldHintsOutput, out raiseInvulnRemainingMs);
+        var actionsSuppressed = castingForbidden || worldHintsOutput.SuppressActions || externalCombatSuppressed || transformationBlocked || raiseInvulnHold;
 
         var enemySpikesSuppressAa = false;
         if (executionEnabled && !IsPaused && !IsStopped)
@@ -1562,7 +1571,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             && !IsStopped
             && _mechanicsActuation.PendingDutyActionRequest is { } pausedMechReq)
         {
-            var specialBlocks = effectiveWorldHints.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing;
+            var specialBlocks = effectiveWorldHints.ImminentSpecialMode == WorldSpecialMode.Pyretic;
             if (TryExecutePausedMechanicActionDirect(in pausedMechReq, actionsSuppressed, specialBlocks))
                 _mechanicsActuation.ConfirmDutyActionSubmitted(pausedMechReq.ActionId, frame.Header.SampledAtMs);
         }
@@ -1630,11 +1639,13 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             ForceCancelCast = effectiveForceCancelCast,
             SuppressActions = worldHintsOutput.SuppressActions,
             ExternalNoCasting = externalNoCasting || externalCombatSuppressed,
+            RaiseInvulnHold = raiseInvulnHold,
             KnockbackAtMs = worldHintsOutput.KnockbackAtMs,
             ManualActionsEnabled = CanCaptureManualActions,
             CleansePartyMask = worldHintsOutput.ShouldCleanseMask,
             TankBusterPlayersMask = worldHintsOutput.TankBusterPlayersMask,
             SuppressTargetFacingActions = worldHintsOutput.SuppressTargetFacingActions,
+            ForbiddenDirectionsNextInMs = worldHintsOutput.ForbiddenDirectionsNextInMs,
             FacingGate = worldHintsOutput.FacingGate
         };
         _lastMotionConstraintSnapshot = state.MaxStationaryMs is { } knownStationary
@@ -1656,11 +1667,11 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 DamageDashMaxRangeYalms = _configuration.CombatRoutine.EffectiveDamageDashMaxRangeYalms(frame.Player.Role)
             };
         }
-        // 记录总闸六输入变化，区分无动作与被总闸拦截/抑制。
-        var gateBits = (IsEnabled ? 1 : 0) | (isDead ? 2 : 0) | (betweenAreas ? 4 : 0) | (occupied ? 8 : 0) | (actionsSuppressed ? 16 : 0) | (playerUntargetable ? 32 : 0);
+        // 记录总闸七输入变化，区分无动作与被总闸拦截/抑制。
+        var gateBits = (IsEnabled ? 1 : 0) | (isDead ? 2 : 0) | (betweenAreas ? 4 : 0) | (occupied ? 8 : 0) | (actionsSuppressed ? 16 : 0) | (playerUntargetable ? 32 : 0) | (raiseInvulnHold ? 64 : 0);
         if (_executionGate.ShouldLog(gateBits, frame.Header.SampledAtMs, 5_000, out var gateSuppressed))
         {
-            CoreLogger.Info($"ACR state: executionGate={executionEnabled} enabled={IsEnabled} dead={isDead} betweenAreas={betweenAreas} occupied={occupied} untargetable={playerUntargetable} suppressed={actionsSuppressed} paused={IsPaused} stopped={IsStopped}");
+            CoreLogger.Info($"ACR state: executionGate={executionEnabled} enabled={IsEnabled} dead={isDead} betweenAreas={betweenAreas} occupied={occupied} untargetable={playerUntargetable} suppressed={actionsSuppressed} raiseInvulnHold={raiseInvulnHold} paused={IsPaused} stopped={IsStopped}");
             if (CombatLog.IsActive)
             {
                 CombatLog.Info(
@@ -1675,6 +1686,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                     CombatLog.Field("occupied", occupied),
                     CombatLog.Field("playerUntargetable", playerUntargetable),
                     CombatLog.Field("actionsSuppressed", actionsSuppressed),
+                    CombatLog.Field("raiseInvulnHold", raiseInvulnHold),
                     CombatLog.Field("paused", IsPaused),
                     CombatLog.Field("stopped", IsStopped),
                     CombatLog.Field("suppressed", gateSuppressed));
@@ -1776,6 +1788,17 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             CombatActivityKind.HostBmrDashUnsafe,
             detail: null,
             activityNowMs);
+        _activity.SetContinuous(
+            6,
+            executionEnabled && !IsStopped && raiseInvulnHold,
+            CombatActivitySource.Host,
+            CombatActivityTone.Warning,
+            CombatActivityKind.HostRaiseInvulnHold,
+            detail: null,
+            activityNowMs,
+            countdownUntilMs: raiseInvulnHold && raiseInvulnRemainingMs is > 0 and var invulnRemMs
+                ? activityNowMs + invulnRemMs
+                : null);
 
         if (executionEnabled && !IsPaused && !IsStopped)
         {
@@ -2708,6 +2731,41 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             if (_targetSelectorFaultGate.ShouldLog(frame.Header.SampledAtMs, 5_000))
                 CoreLogger.Warning($"Target selector failed: {exception}");
         }
+    }
+
+    private bool EvaluateRaiseInvulnHold(
+        in CombatFrame frame,
+        in WorldHintsFrameOutput worldHintsOutput,
+        out long? transcendentRemainingMs)
+    {
+        if (!RaiseInvulnGuard.TryGetTranscendentRemainingMs(in frame, out transcendentRemainingMs))
+            return false;
+
+        var visualAssistUnsafe = false;
+        long? visualAssistNextAoeInMs = null;
+        if (!worldHintsOutput.IsExclusive)
+        {
+            foreach (var consumer in _frameConsumers)
+            {
+                if (consumer is MechanicsCoordinator mechanicsCoordinator)
+                {
+                    mechanicsCoordinator.ReadRaiseDangerHints(out visualAssistUnsafe, out visualAssistNextAoeInMs);
+                    break;
+                }
+            }
+        }
+
+        var (schedule, phaseState) = ReadTimelineMitigationContext();
+        return RaiseInvulnGuard.ShouldHoldActions(
+            in frame,
+            in worldHintsOutput,
+            out transcendentRemainingMs,
+            visualAssistUnsafe,
+            visualAssistNextAoeInMs,
+            _onlineData?.AoeActions,
+            schedule,
+            phaseState,
+            _damageMarkers?.Party?.ImpactAtMs);
     }
 
     private (TimelineSchedule? Schedule, TimelinePhaseState PhaseState) ReadTimelineMitigationContext()

@@ -345,6 +345,7 @@ public sealed class UiRadarCanvasTests
         Assert.False(settings.Enabled);
         Assert.False(settings.ShowRangeRings);
         Assert.False(settings.ClickThrough);
+        Assert.False(settings.LockPosition);
         Assert.Equal(OverlayVisibilityMode.Always, settings.Visibility);
         Assert.False(settings.TransparentBackground);
         Assert.True(settings.ShowBossHitboxRings);
@@ -376,19 +377,43 @@ public sealed class UiRadarCanvasTests
     }
 
     [Fact]
-    public void ComputeRadarWindowFlagsAppliesClickThroughAndTransparencyUnlessHudEditing()
+    public void ComputeRadarWindowFlagsAppliesClickThroughLockPositionAndTransparencyUnlessHudEditing()
     {
         var baseFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
             clickThrough: false,
+            lockPosition: false,
             transparentBackground: false,
             hudEditing: false);
         Assert.True((baseFlags & ImGuiWindowFlags.NoCollapse) != 0);
         Assert.True((baseFlags & ImGuiWindowFlags.NoTitleBar) != 0);
         Assert.True((baseFlags & ImGuiWindowFlags.NoInputs) == 0);
+        Assert.True((baseFlags & ImGuiWindowFlags.NoMove) == 0);
+        Assert.True((baseFlags & ImGuiWindowFlags.NoResize) == 0);
         Assert.True((baseFlags & ImGuiWindowFlags.NoBackground) == 0);
+
+        var lockedOnlyFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+            clickThrough: false,
+            lockPosition: true,
+            transparentBackground: false,
+            hudEditing: false);
+        Assert.True((lockedOnlyFlags & ImGuiWindowFlags.NoInputs) == 0);
+        Assert.True((lockedOnlyFlags & ImGuiWindowFlags.NoMove) != 0);
+        Assert.True((lockedOnlyFlags & ImGuiWindowFlags.NoResize) != 0);
+        Assert.True((lockedOnlyFlags & ImGuiWindowFlags.NoBackground) == 0);
+
+        var lockedTransparentFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+            clickThrough: false,
+            lockPosition: true,
+            transparentBackground: true,
+            hudEditing: false);
+        Assert.True((lockedTransparentFlags & ImGuiWindowFlags.NoInputs) == 0);
+        Assert.True((lockedTransparentFlags & ImGuiWindowFlags.NoMove) != 0);
+        Assert.True((lockedTransparentFlags & ImGuiWindowFlags.NoResize) != 0);
+        Assert.True((lockedTransparentFlags & ImGuiWindowFlags.NoBackground) != 0);
 
         var clickThroughFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
             clickThrough: true,
+            lockPosition: false,
             transparentBackground: false,
             hudEditing: false);
         Assert.True((clickThroughFlags & ImGuiWindowFlags.NoInputs) != 0);
@@ -398,6 +423,7 @@ public sealed class UiRadarCanvasTests
 
         var transparentFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
             clickThrough: false,
+            lockPosition: false,
             transparentBackground: true,
             hudEditing: false);
         Assert.True((transparentFlags & ImGuiWindowFlags.NoBackground) != 0);
@@ -406,19 +432,64 @@ public sealed class UiRadarCanvasTests
         Assert.True((transparentFlags & ImGuiWindowFlags.NoMove) == 0);
         Assert.True((transparentFlags & ImGuiWindowFlags.NoResize) == 0);
 
-        var bothFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+        var allFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
             clickThrough: true,
+            lockPosition: true,
             transparentBackground: true,
             hudEditing: false);
-        Assert.True((bothFlags & ImGuiWindowFlags.NoInputs) != 0);
-        Assert.True((bothFlags & ImGuiWindowFlags.NoBackground) != 0);
-        Assert.True((bothFlags & ImGuiWindowFlags.NoTitleBar) != 0);
+        Assert.True((allFlags & ImGuiWindowFlags.NoInputs) != 0);
+        Assert.True((allFlags & ImGuiWindowFlags.NoMove) != 0);
+        Assert.True((allFlags & ImGuiWindowFlags.NoResize) != 0);
+        Assert.True((allFlags & ImGuiWindowFlags.NoBackground) != 0);
+        Assert.True((allFlags & ImGuiWindowFlags.NoTitleBar) != 0);
 
-        var hudEditFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+        var hudEditAllFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
             clickThrough: true,
+            lockPosition: true,
             transparentBackground: true,
             hudEditing: true);
-        Assert.Equal(baseFlags, hudEditFlags);
+        Assert.Equal(baseFlags, hudEditAllFlags);
+
+        var hudEditLockedFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+            clickThrough: false,
+            lockPosition: true,
+            transparentBackground: true,
+            hudEditing: true);
+        Assert.Equal(baseFlags, hudEditLockedFlags);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, false, true, true, false)]
+    [InlineData(false, false, true, false, true, true, true)]
+    [InlineData(false, true, false, false, true, false, false)]
+    [InlineData(false, true, true, false, true, false, false)]
+    [InlineData(true, false, false, false, false, false, false)]
+    [InlineData(true, false, true, false, false, false, false)]
+    [InlineData(true, true, true, false, false, false, false)]
+    [InlineData(false, true, true, true, true, true, false)]
+    [InlineData(true, true, true, true, true, true, false)]
+    public void RadarInteractionGuardsDistinguishLockPositionFromClickThrough(
+        bool clickThrough,
+        bool lockPosition,
+        bool transparentBackground,
+        bool hudEditing,
+        bool expectedCanClickButtons,
+        bool expectedCanMoveOrResize,
+        bool expectedTransparentCanvasDrag)
+    {
+        Assert.Equal(
+            expectedCanClickButtons,
+            MechanicsRadarOverlayRenderer.CanClickRadarHeaderButtons(clickThrough, hudEditing));
+        Assert.Equal(
+            expectedCanMoveOrResize,
+            MechanicsRadarOverlayRenderer.CanMoveOrResizeRadar(clickThrough, lockPosition, hudEditing));
+        Assert.Equal(
+            expectedTransparentCanvasDrag,
+            MechanicsRadarOverlayRenderer.ShouldEnableTransparentCanvasDrag(
+                clickThrough,
+                lockPosition,
+                transparentBackground,
+                hudEditing));
     }
 
     [Fact]

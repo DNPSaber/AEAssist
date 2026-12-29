@@ -118,7 +118,7 @@ public sealed class A8sburdenofthesonEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 30u, 6f, durationSec: 5.2f, clearActionId: 5739u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 0f, actionId: 5733u, iconId: 0u, tetherId: 0u, isTankBuster: true));
             ActivatePersistentComponent(new SharedTankbusterComponent(this, 5f, actionId: 5731u, iconId: 0u));
-            ActivatePersistentComponent(new CleaveComponent(this, 5730u, HazardShape.Cone, 36.4f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 5730u, HazardShape.Cone, 36.4f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

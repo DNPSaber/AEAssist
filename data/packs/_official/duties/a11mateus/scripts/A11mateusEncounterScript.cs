@@ -57,8 +57,8 @@ public sealed class A11mateusEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new TetherComponent(this, 8u, TetherMechanicKind.StretchTether, distanceYalms: 10f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 1.5f, actionId: 9792u, iconId: 0u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 9799u, HazardShape.Cone, 16.5f, 1.047f, originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 9794u, HazardShape.Cone, 11.8f, 1.047f, enemyOids: [0x1FA5u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 9799u, HazardShape.Cone, 16.5f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 9794u, HazardShape.Cone, 11.8f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x1FA5u], originAtTarget: false));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 10045u, 5f));
         }
     }

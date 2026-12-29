@@ -576,7 +576,7 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
 
                         sink.SubmitHazard(HazardSpec.Circle(
                             PlatformCenters[i], PlatformRadius, selfStart, selfEnd,
-                            HazardCertainty.SelfOwnedDynamic, selfId,
+                            HazardCertainty.DeterministicStatic, selfId,
                             0x139000u + (uint)i, dangerWeight: 3f, actionId: AidQuagmire1));
                     }
                 }

@@ -42,8 +42,8 @@ public sealed class Ex7zurvanEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 7743u, HazardShape.Cone, 37.44f, 0.785f, originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 7280u, HazardShape.Cone, 37.44f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 7743u, HazardShape.Cone, 37.44f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 7280u, HazardShape.Cone, 37.44f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2007717u, dropActionId: 0u));
         ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2007718u, dropActionId: 0u));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1933u], priority: 10));
@@ -57,6 +57,6 @@ public sealed class Ex7zurvanEncounterScript : EcsEncounterModule
         wc_7282.SetPlayerRole(1, WildChargePlayerRole.Share);
         ActivatePersistentComponent(wc_7282);
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 55.27f, 5f, actionId: 7283u, iconId: 0u, tetherId: 0u, isTankBuster: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 7279u, HazardShape.Circle, 5f, 0f, enemyOids: [0x1931u], originAtTarget: true));
+        ActivatePersistentComponent(new CleaveComponent(this, 7279u, HazardShape.Circle, 5f, 0f, activeOnlyDuringCast: false, enemyOids: [0x1931u], originAtTarget: true));
     }
 }

@@ -273,7 +273,8 @@ internal sealed class BossModRebornIpc : IDisposable
                 _ => WorldSpecialMode.None
             };
         }
-        var suppressActions = imminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing;
+        // 仅 Pyretic（热病）需要全面停手并关自动攻击；Freezing（冻结/保持移动）仅禁止站桩读条，允许瞬发与普攻继续输出。
+        var suppressActions = imminentSpecialMode == WorldSpecialMode.Pyretic;
         // 原版 BMR 未装 RSR 时不会置位 ForceCancelCastMechanic，热病进入阈内时在 AE4 侧兜底强断读条。
         if (imminentSpecialMode == WorldSpecialMode.Pyretic)
             forceCancelCast = true;
@@ -282,6 +283,8 @@ internal sealed class BossModRebornIpc : IDisposable
         long? maxCastTimeMs = castTime is >= 0 and < long.MaxValue
             ? (long)MathF.Floor(castTime.Value)
             : null;
+        if (imminentSpecialMode == WorldSpecialMode.Freezing)
+            maxCastTimeMs = 0L;
         float? rawDowntimeIn;
         float? rawDowntimeEndIn;
         float? rawVulnerableIn;

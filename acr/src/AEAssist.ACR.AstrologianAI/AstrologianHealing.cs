@@ -107,7 +107,9 @@ internal static class AstrologianHealing
         var self = frame.Player.ObjectId;
         var lowestHeal = party.LowestWithoutLivingDead;
         var incomingParty = HealerThreatQuery.HasIncomingPartyDamage(frame, timeline, timelineNowMs, 12_000, out var partyImpactMs, out var partyKind, out var partySeverity);
-        var holdMicrocosmosForIncoming = (incomingParty && partyImpactMs <= MicrocosmosHoldMarginMs)
+        // 已有大宇宙时须覆盖至团伤落地 0ms，避免在最后 650ms 读条末段提前引爆小宇宙浪费蓄伤治疗。
+        var holdMicrocosmosForIncoming = (HasStatus(frame, self, MacrocosmosStatus)
+                && HealerThreatQuery.HasActivePartyDamageUntilImpact(frame, timeline, timelineNowMs, MicrocosmosHoldMarginMs, out _, out _, out _))
             || TryGetWorldHintRaidwideMs(frame, MicrocosmosHoldMarginMs, out _);
         var imminentParty = incomingParty && partyImpactMs <= 4_500;
         var hurt = party.HurtNearPlayer(GroupHealRadius, GroupAbilityHp);
@@ -235,21 +237,42 @@ internal static class AstrologianHealing
             }
         }
 
-        if (mitigate && party.LowestTank is { Hp: <= TankSupportHp } tank)
+        if (mitigate && party.LowestTank is { Hp: <= SingleGcdHp } tank)
         {
-            if (tank.Hp <= SingleGcdHp && Ready(frame, Exaltation)
+            if (Ready(frame, Exaltation)
                 && !HasStatus(frame, tank.Id, ExaltationStatus)
                 && !PendingEffectQuery.IsActionOnDebounce(frame, Exaltation.Key, 1_500, tank.Id))
                 return IntentBuild.Ogcd(Exaltation.Key, target: tank.Target(frame));
-            if (tank.Hp <= SingleGcdHp && !HealerStatusQuery.HasLivingDead(frame, tank.Id)
+            if (!HealerStatusQuery.HasLivingDead(frame, tank.Id)
                 && Ready(frame, CelestialIntersection)
                 && !HasStatus(frame, tank.Id, CelestialIntersectionStatus)
                 && !PendingEffectQuery.IsActionOnDebounce(frame, CelestialIntersection.Key, 1_500, tank.Id))
                 return IntentBuild.Ogcd(CelestialIntersection.Key, target: tank.Target(frame));
-            if (TryPlaySupportCard(frame, tank) is { } tankCard)
-                return tankCard;
         }
-        else if (heal && lowestHeal is { Hp: <= SingleGcdHp } hurtAlly && TryPlaySupportCard(frame, hurtAlly) is { } allyCard)
+
+        return null;
+    }
+
+    /// <summary>
+    /// 非紧急辅助牌（Play II / Play III）：在爆发与核心输出能力技之后填充，避免在团辅窗抢占占卜/发卡/神谕/红王冠或推迟 GCD。
+    /// </summary>
+    public static ResolverResult? OgcdSupportCards(
+        ICombatFrame frame,
+        HealerPartySnapshot party,
+        bool heal)
+    {
+        var mitigate = frame.AutoMitigationEnabled;
+        if (!heal && !mitigate)
+            return null;
+
+        if (mitigate && party.LowestTank is { Hp: <= TankSupportHp } tank
+            && TryPlaySupportCard(frame, tank) is { } tankCard)
+        {
+            return tankCard;
+        }
+
+        if (heal && party.LowestWithoutLivingDead is { Hp: <= SingleGcdHp } hurtAlly
+            && TryPlaySupportCard(frame, hurtAlly) is { } allyCard)
         {
             return allyCard;
         }

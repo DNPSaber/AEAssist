@@ -80,9 +80,33 @@
       "id": "lgb_wp_1",
       "kind": "PullAnchor",
       "position": {
-        "x": 75.7,
+        "x": 54.933,
         "y": 120,
-        "z": 59.2
+        "z": 140.664
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_2",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 19.186,
+        "y": 120,
+        "z": 74.454
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 16,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -9.323,
+        "y": 119.97,
+        "z": 44.327
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 16,

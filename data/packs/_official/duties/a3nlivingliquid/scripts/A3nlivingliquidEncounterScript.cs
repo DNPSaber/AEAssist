@@ -42,6 +42,6 @@ public sealed class A3nlivingliquidEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 26u, 5f, durationSec: 6f, clearActionId: 4851u));
-        ActivatePersistentComponent(new CleaveComponent(this, 4846u, HazardShape.Cone, 11.5f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 4846u, HazardShape.Cone, 11.5f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

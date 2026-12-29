@@ -41,7 +41,7 @@ public sealed class T10ramuhhEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 21u, 5f, durationSec: 4.1f, clearActionId: 2278u));
-        ActivatePersistentComponent(new CleaveComponent(this, 2274u, HazardShape.Circle, 5f, 0f, originAtTarget: true));
+        ActivatePersistentComponent(new CleaveComponent(this, 2274u, HazardShape.Circle, 5f, 0f, activeOnlyDuringCast: false, originAtTarget: true));
         ActivatePersistentComponent(new ChaoticStrikeComponent(this));
     }
 

@@ -51,7 +51,8 @@ public sealed partial class HybridAvoidanceSolver
 
         // L0 Stay：原地通过 Horizon-Safe 闸门且同时满足所有硬约束与输出价值要求。
         // 走廊（无界场地）下不以 1.5y 粗格中心的 CorridorPatch 探针否定玩家当前物理站位，避免贴墙/拐角时误触发避险抢占。
-        var stayMinSdf = EvaluateHorizonMinSdf(workspace, player.Position, nowSec, config.L0HorizonSafeSec, config, out var earliestThreatSec);
+        var effectiveStayHorizonSec = ComputeEffectiveHorizonSec(workspace, player.Position, nowSec, in config, allowLongCastExpansion: allowWave0Relaxation);
+        var stayMinSdf = EvaluateHorizonMinSdf(workspace, player.Position, nowSec, effectiveStayHorizonSec, config, out var earliestThreatSec);
         var stage0RefEndSec = float.IsFinite(earliestThreatSec)
             ? earliestThreatSec + 0.15f
             : nowSec + MathF.Min(config.L0MinDwellSec, 2.0f);
@@ -652,9 +653,11 @@ public sealed partial class HybridAvoidanceSolver
             workspace, hazards, futureHazards, nowSec, earliestThreatSec,
             out var wave0Count, out var wave0FutureCount, out var wave0CutoffSec))
         {
+            var wave0HorizonSec = MathF.Max(0.5f, wave0CutoffSec - nowSec);
             var wave0Cfg = config with
             {
-                L0HorizonSafeSec = MathF.Max(0.5f, wave0CutoffSec - nowSec),
+                L0HorizonSafeSec = wave0HorizonSec,
+                MaxLongCastHorizonSec = wave0HorizonSec,
                 L0MinDwellSec = MathF.Min(config.L0MinDwellSec, 0.5f),
                 TerminalDwellSec = MathF.Min(config.TerminalDwellSec, 0.5f),
                 ExtraSafetyClearanceYalms = 0f

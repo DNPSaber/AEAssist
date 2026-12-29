@@ -131,12 +131,12 @@ public sealed class Cleave : EncounterComponent
                 ref readonly var entry = ref _casters[i];
                 if (!world.TryFindActor(entry.CasterId, out var caster) || caster.IsDead)
                     continue;
-                EmitForBoss(in world, sink, in caster, MathF.Max(world.NowSec, entry.CastEndSec - 0.35f), entry.CastEndSec);
+                EmitForBoss(in world, sink, in caster, MathF.Max(world.NowSec, entry.CastEndSec - 0.35f), entry.CastEndSec, fromActiveCast: true);
             }
             return;
         }
 
-        // 自动攻击顺劈模式：遍历匹配 OID（或主 Boss）且满足咏唱门控的存活敌对单位。
+        // 自动攻击顺劈模式：遍历匹配 OID（或主 Boss）且有仇恨目标、满足咏唱门控的存活敌对单位。
         var emittedAny = false;
         if (_enemyOids.Length > 0)
         {
@@ -144,29 +144,35 @@ public sealed class Cleave : EncounterComponent
             for (var i = 0; i < world.Actors.Length && matched < MaxCasters; i++)
             {
                 ref readonly var actor = ref world.Actors[i];
-                if (actor.IsDead || !actor.IsHostile || !MatchesEnemyOid(actor.DataId))
+                if (actor.IsDead || !actor.IsHostile || actor.TargetId == 0UL || !MatchesEnemyOid(actor.DataId))
                     continue;
                 if (!ActiveWhileCasting && actor.IsCasting)
                     continue;
-                EmitForBoss(in world, sink, in actor, world.NowSec, world.NowSec + 1.5f);
+                EmitForBoss(in world, sink, in actor, world.NowSec, world.NowSec + 1.5f, fromActiveCast: false);
                 matched++;
                 emittedAny = true;
             }
         }
-        else if (world.HasPrimaryBoss && !world.PrimaryBoss.IsDead && (ActiveWhileCasting || !world.PrimaryBoss.IsCasting))
+        else if (world.HasPrimaryBoss
+            && !world.PrimaryBoss.IsDead
+            && world.PrimaryBoss.TargetId != 0UL
+            && (ActiveWhileCasting || !world.PrimaryBoss.IsCasting))
         {
             var primary = world.PrimaryBoss;
-            EmitForBoss(in world, sink, in primary, world.NowSec, world.NowSec + 1.5f);
+            EmitForBoss(in world, sink, in primary, world.NowSec, world.NowSec + 1.5f, fromActiveCast: false);
             emittedAny = true;
         }
 
         if (!emittedAny && _casterCount > 0 && world.TryFindActor(_casters[0].CasterId, out var fallback) && !fallback.IsDead)
-            EmitForBoss(in world, sink, in fallback, MathF.Max(world.NowSec, _casters[0].CastEndSec - 0.35f), _casters[0].CastEndSec);
+            EmitForBoss(in world, sink, in fallback, MathF.Max(world.NowSec, _casters[0].CastEndSec - 0.35f), _casters[0].CastEndSec, fromActiveCast: true);
     }
 
-    private void EmitForBoss(in EncounterWorldView world, IMechanicSink sink, in EncounterActor boss, float startSec, float endSec)
+    private void EmitForBoss(in EncounterWorldView world, IMechanicSink sink, in EncounterActor boss, float startSec, float endSec, bool fromActiveCast)
     {
         var targetId = boss.TargetId;
+        if (!fromActiveCast && targetId == 0UL)
+            return;
+
         EncounterActor resolvedTarget = default;
         var hasTarget = targetId != 0UL && world.TryFindActor(targetId, out resolvedTarget);
         var origin = OriginAtTarget && hasTarget ? resolvedTarget.PosXZ : boss.PosXZ;
@@ -182,7 +188,7 @@ public sealed class Cleave : EncounterComponent
                 _ => HazardSpec.Cone(origin, facing, Param1, Param2, startSec, endSec, ownerEntityId: boss.EntityId, id: id, actionId: ActionId)
             });
         }
-        else
+        else if (fromActiveCast)
         {
             sink.SubmitCombatHint(new CombatHintSpec
             {

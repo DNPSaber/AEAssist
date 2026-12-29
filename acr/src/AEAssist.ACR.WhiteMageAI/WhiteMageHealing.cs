@@ -185,7 +185,7 @@ internal sealed class WhiteMageHealing
                 }
             }
 
-            if (TryDetonateBell(frame, party, incoming is not null, partyImpactMs) is { } detonateBell)
+            if (TryDetonateBell(frame, party, timeline, timelineNowMs) is { } detonateBell)
                 return detonateBell;
 
             var heavyHurt = party.HurtNearPlayer(GroupHealRadius, GroupGcdHp);
@@ -356,15 +356,28 @@ internal sealed class WhiteMageHealing
         return new(Benison.Key, ActionTarget.Self);
     }
 
-    private static ResolverResult? TryDetonateBell(ICombatFrame frame, HealerPartySnapshot party, bool incomingParty, long partyImpactMs)
+    private static ResolverResult? TryDetonateBell(
+        ICombatFrame frame,
+        HealerPartySnapshot party,
+        AcrTimelineView? timeline,
+        long timelineNowMs)
     {
         var self = frame.Player.ObjectId;
         var bellRemaining = FrameQuery.OwnedStatusRemaining(frame, self, BellStatus);
         if (bellRemaining is null or > BellExpiringMs)
             return null;
 
-        if (incomingParty && partyImpactMs <= bellRemaining.Value)
+        // 伤害尚未落地前（含最后 650ms 读条末段）不提前手动引爆，留给即将到来的团伤自动触发剩余层数。
+        if (HealerThreatQuery.NextActivePartyDamageUntilImpact(
+                frame,
+                timeline,
+                timelineNowMs,
+                bellRemaining.Value,
+                out var partyImpactMs) is not null
+            && partyImpactMs <= bellRemaining.Value)
+        {
             return null;
+        }
 
         if (party.HurtNearPlayer(BellRadius, GroupAbilityHp) < GroupSize
             && party.WalkingDead is null

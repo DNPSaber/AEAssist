@@ -42,16 +42,16 @@ public sealed class DutyDataBundle
     /// <summary>标点预设 JSON 解析路径（可空）。</summary>
     public string? WaymarksPath => _waymarksPath;
     /// <summary>多攻略资产是否已完成懒加载。</summary>
-    public bool IsStrategiesLoaded => _strategiesLoaded;
+    public bool IsStrategiesLoaded => Volatile.Read(ref _strategiesLoaded);
     /// <summary>标点预设资产是否已完成懒加载。</summary>
-    public bool IsWaymarksLoaded => _waymarksLoaded;
+    public bool IsWaymarksLoaded => Volatile.Read(ref _waymarksLoaded);
 
     /// <summary>多攻略目录（首次访问时懒加载并缓存）。</summary>
     public DutyStrategyCatalog Strategies
     {
         get
         {
-            if (!_strategiesLoaded)
+            if (!Volatile.Read(ref _strategiesLoaded))
                 EnsureStrategiesLoaded(reportErrors: null);
             return _strategies;
         }
@@ -62,7 +62,7 @@ public sealed class DutyDataBundle
     {
         get
         {
-            if (!_waymarksLoaded)
+            if (!Volatile.Read(ref _waymarksLoaded))
                 EnsureWaymarksLoaded(reportErrors: null);
             return _waymarks;
         }
@@ -71,27 +71,27 @@ public sealed class DutyDataBundle
     /// <summary>强制加载并缓存本副本的攻略与标点 JSON 资产，可选收集解析错误。</summary>
     public void EnsureAssetsLoaded(List<string>? reportErrors = null)
     {
-        if (!_strategiesLoaded)
+        if (!Volatile.Read(ref _strategiesLoaded))
             EnsureStrategiesLoaded(reportErrors);
-        if (!_waymarksLoaded)
+        if (!Volatile.Read(ref _waymarksLoaded))
             EnsureWaymarksLoaded(reportErrors);
     }
 
-    private void EnsureStrategiesLoaded(List<string>? reportErrors)
+    /// <summary>纯静态解析多攻略 JSON 文件（不修改任何实例状态，可供后台预热线程安全调用）。</summary>
+    public static DutyStrategyCatalog LoadStrategiesFromFile(string dutyKey, string? strategiesPath, List<string>? reportErrors = null)
     {
-        _strategiesLoaded = true;
-        if (string.IsNullOrWhiteSpace(_strategiesPath))
-            return;
+        if (string.IsNullOrWhiteSpace(strategiesPath))
+            return DutyStrategyCatalog.Empty;
 
-        if (!File.Exists(_strategiesPath))
+        if (!File.Exists(strategiesPath))
         {
-            reportErrors?.Add($"[{DutyKey}] Missing strategies file '{_strategiesPath}'.");
-            return;
+            reportErrors?.Add($"[{dutyKey}] Missing strategies file '{strategiesPath}'.");
+            return DutyStrategyCatalog.Empty;
         }
 
         try
         {
-            var stratDoc = JsonSerializer.Deserialize(File.ReadAllText(_strategiesPath), MechanicsJsonContext.Default.DutyStrategiesDocument);
+            var stratDoc = JsonSerializer.Deserialize(File.ReadAllText(strategiesPath), MechanicsJsonContext.Default.DutyStrategiesDocument);
             if (stratDoc?.Strategies is not null)
             {
                 var valid = new List<DutyStrategyProfile>(stratDoc.Strategies.Count);
@@ -100,38 +100,68 @@ public sealed class DutyDataBundle
                     if (s is null)
                         continue;
                     if (string.IsNullOrWhiteSpace(s.DutyKey))
-                        s.DutyKey = DutyKey;
+                        s.DutyKey = dutyKey;
                     valid.Add(s);
                 }
-                _strategies = new DutyStrategyCatalog(valid);
+                return new DutyStrategyCatalog(valid);
             }
         }
         catch (Exception ex)
         {
-            reportErrors?.Add($"[{DutyKey}] Failed to parse strategies '{_strategiesPath}': {ex.Message}");
+            reportErrors?.Add($"[{dutyKey}] Failed to parse strategies '{strategiesPath}': {ex.Message}");
         }
+
+        return DutyStrategyCatalog.Empty;
     }
 
-    private void EnsureWaymarksLoaded(List<string>? reportErrors)
+    /// <summary>纯静态解析标点预设 JSON 文件（不修改任何实例状态，可供后台预热线程安全调用）。</summary>
+    public static DutyWaymarksDocument? LoadWaymarksFromFile(string dutyKey, string? waymarksPath, List<string>? reportErrors = null)
     {
-        _waymarksLoaded = true;
-        if (string.IsNullOrWhiteSpace(_waymarksPath))
-            return;
+        if (string.IsNullOrWhiteSpace(waymarksPath))
+            return null;
 
-        if (!File.Exists(_waymarksPath))
+        if (!File.Exists(waymarksPath))
         {
-            reportErrors?.Add($"[{DutyKey}] Missing waymarks file '{_waymarksPath}'.");
-            return;
+            reportErrors?.Add($"[{dutyKey}] Missing waymarks file '{waymarksPath}'.");
+            return null;
         }
 
         try
         {
-            _waymarks = JsonSerializer.Deserialize(File.ReadAllText(_waymarksPath), MechanicsJsonContext.Default.DutyWaymarksDocument);
+            return JsonSerializer.Deserialize(File.ReadAllText(waymarksPath), MechanicsJsonContext.Default.DutyWaymarksDocument);
         }
         catch (Exception ex)
         {
-            reportErrors?.Add($"[{DutyKey}] Failed to parse waymarks '{_waymarksPath}': {ex.Message}");
+            reportErrors?.Add($"[{dutyKey}] Failed to parse waymarks '{waymarksPath}': {ex.Message}");
+            return null;
         }
+    }
+
+    /// <summary>在主线程提交后台预解析完成的攻略与标点资产（先写入值再发布加载标记）。</summary>
+    public void ApplyPreloadedAssets(DutyStrategyCatalog? strategies, DutyWaymarksDocument? waymarks)
+    {
+        if (strategies is not null && !Volatile.Read(ref _strategiesLoaded))
+        {
+            _strategies = strategies;
+            Volatile.Write(ref _strategiesLoaded, true);
+        }
+        if (!Volatile.Read(ref _waymarksLoaded))
+        {
+            _waymarks = waymarks;
+            Volatile.Write(ref _waymarksLoaded, true);
+        }
+    }
+
+    private void EnsureStrategiesLoaded(List<string>? reportErrors)
+    {
+        _strategies = LoadStrategiesFromFile(DutyKey, _strategiesPath, reportErrors);
+        Volatile.Write(ref _strategiesLoaded, true);
+    }
+
+    private void EnsureWaymarksLoaded(List<string>? reportErrors)
+    {
+        _waymarks = LoadWaymarksFromFile(DutyKey, _waymarksPath, reportErrors);
+        Volatile.Write(ref _waymarksLoaded, true);
     }
 }
 

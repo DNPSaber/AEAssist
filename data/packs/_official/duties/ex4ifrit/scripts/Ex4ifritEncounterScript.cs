@@ -39,6 +39,6 @@ public sealed class Ex4ifritEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 1528u, HazardShape.Circle, 5f, 0f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1528u, HazardShape.Circle, 5f, 0f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

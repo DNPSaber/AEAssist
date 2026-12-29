@@ -352,7 +352,19 @@ internal sealed class MechanicsModule : IModule
                     _changed = true;
                 }
                 SettingSearch.MarkLastItem("mechanics.radar_click_through");
-                UiTooltip.ForLast(_localization.Translate("mechanics.radar_click_through_hint")); // 开启后鼠标点击直接穿透雷达窗口，无法拖动或缩放（HUD 布局编辑模式下临时恢复操作）。
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_click_through_hint")); // 鼠标点击直接穿透雷达窗口，无法拖动、缩放或点击雷达按钮（HUD 布局编辑模式下临时恢复操作）。
+
+                var lockPositionLabel = _localization.Translate("mechanics.radar_lock_position"); // 锁定位置
+                if (CanPlaceNextCheckboxOnSameLine(lockPositionLabel))
+                    UiLayout.SameLine();
+                var lockPosition = settings.Radar.LockPosition;
+                if (ConfigCheckbox.Draw(lockPositionLabel, ref lockPosition))
+                {
+                    settings.Radar.LockPosition = lockPosition;
+                    _changed = true;
+                }
+                SettingSearch.MarkLastItem("mechanics.radar_lock_position");
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_lock_position_hint")); // 固定雷达位置与尺寸，禁止拖动和缩放，但仍可点击雷达上的按钮（HUD 布局编辑模式下临时解锁）。
 
                 var transparentLabel = _localization.Translate("mechanics.radar_transparent_background"); // 背景透明
                 if (CanPlaceNextCheckboxOnSameLine(transparentLabel))
@@ -364,7 +376,7 @@ internal sealed class MechanicsModule : IModule
                     _changed = true;
                 }
                 SettingSearch.MarkLastItem("mechanics.radar_transparent_background");
-                UiTooltip.ForLast(_localization.Translate("mechanics.radar_transparent_background_hint")); // 隐藏雷达窗口标题栏、底色与边框，仅显示场地轮廓、危险区与标记（未开穿透时仍可拖动缩放）。
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_transparent_background_hint")); // 隐藏雷达窗口底色与外框，仅保留透明标题、场地轮廓、危险区与标记（未开穿透或锁定时仍可拖动缩放）。
 
                 var visibilityChanged = false;
                 settings.Radar.Visibility = _radarVisibility.Draw("mechanics.radar_visibility", settings.Radar.Visibility, ref visibilityChanged);

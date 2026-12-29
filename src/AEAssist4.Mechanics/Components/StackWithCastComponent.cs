@@ -1,3 +1,6 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+
 namespace AEAssist4.Mechanics;
 
 /// <summary>
@@ -185,9 +188,16 @@ public sealed class StackWithCastComponent : EncounterComponent
         if (_count == 0)
             return;
 
+        var selfId = world.Player.EntityId;
         var selfSlot = world.PlayerSlot;
         var selfForbidden = selfSlot >= 0 && ForbiddenPlayers.Has(selfSlot);
         var allowedMask = PartyBitMask.All8 & ~ForbiddenPlayers;
+
+        Span<int> validIndices = stackalloc int[MaxStacks];
+        Span<ulong> stackTargetIds = stackalloc ulong[MaxStacks];
+        Span<Vector2> stackTargetPos = stackalloc Vector2[MaxStacks];
+        var validCount = 0;
+        var selfValidIdx = -1;
 
         for (var i = 0; i < _count; i++)
         {
@@ -195,18 +205,55 @@ public sealed class StackWithCastComponent : EncounterComponent
             if (s.TargetId == 0UL)
                 continue;
 
-            var isSelfTarget = s.TargetId == world.Player.EntityId;
-            EncounterActor target = default;
-            if (isSelfTarget)
+            var isSelf = s.TargetId == selfId;
+            Vector2 pos;
+            if (isSelf)
             {
                 if (world.Player.IsDead)
                     continue;
+                pos = world.Player.PosXZ;
             }
-            else if (!world.TryFindActor(s.TargetId, out target) || target.IsDead)
+            else if (!world.TryFindActor(s.TargetId, out var target) || target.IsDead)
             {
                 continue;
             }
+            else
+            {
+                pos = target.PosXZ;
+            }
 
+            if (isSelf)
+                selfValidIdx = validCount;
+            validIndices[validCount] = i;
+            stackTargetIds[validCount] = s.TargetId;
+            stackTargetPos[validCount] = pos;
+            validCount++;
+        }
+
+        if (validCount == 0)
+            return;
+
+        // 自身被点名时先发射自身 PersonalDamage 提示，确保 ActiveStackGoalTargetId 锁定为本地玩家以抑制自身头标误判。
+        if (selfValidIdx >= 0)
+        {
+            ref readonly var selfEntry = ref _stacks[validIndices[selfValidIdx]];
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.PersonalDamage,
+                TargetEntityId = selfEntry.TargetId,
+                TargetPartyMask = allowedMask,
+                ActionOrStatusId = ActionId,
+                TriggerAtSec = MathF.Max(world.NowSec, selfEntry.EndSec),
+                Severity = 3,
+                HintCode = "stack_soak"
+            });
+        }
+
+        for (var v = 0; v < validCount; v++)
+        {
+            if (v == selfValidIdx)
+                continue;
+            ref readonly var s = ref _stacks[validIndices[v]];
             sink.SubmitCombatHint(new CombatHintSpec
             {
                 Kind = CombatHintKind.PersonalDamage,
@@ -217,33 +264,92 @@ public sealed class StackWithCastComponent : EncounterComponent
                 Severity = 3,
                 HintCode = "stack_soak"
             });
+        }
 
-            if (isSelfTarget)
-                continue;
-
-            if (selfForbidden)
+        if (selfValidIdx >= 0)
+        {
+            Span<Vector2> otherCenters = stackalloc Vector2[MaxStacks];
+            var otherCount = 0;
+            for (var v = 0; v < validCount; v++)
             {
+                if (v == selfValidIdx)
+                    continue;
+                ref readonly var other = ref _stacks[validIndices[v]];
+                var otherPos = stackTargetPos[v];
+                otherCenters[otherCount++] = otherPos;
+
+                // 并发多分摊时，另一组点名者对本机是不可叠炸的排斥禁区，绝不可触发 StackOnAlly 叠分摊。
+                var hazStart = MathF.Max(world.NowSec, other.EndSec - 0.35f);
+                sink.SubmitHazard(HazardSpec.Circle(
+                    otherPos, RadiusYalms, hazStart, other.EndSec,
+                    HazardCertainty.DeterministicStatic, other.TargetId, ActionId ^ unchecked((uint)other.TargetId), dangerWeight: 2f, actionId: ActionId));
+            }
+
+            if (!selfForbidden)
+            {
+                ref readonly var selfEntry = ref _stacks[validIndices[selfValidIdx]];
+                if (StackGatherHelper.TryResolveSelfGatherTarget(
+                        in world,
+                        RadiusYalms,
+                        ForbiddenPlayers,
+                        stackTargetIds[..validCount],
+                        out var gatherCenter,
+                        out var gatherRadius,
+                        IsDonutStack,
+                        DonutInnerRadiusYalms,
+                        otherCenters[..otherCount]))
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = gatherCenter,
+                        RadiusYalms = gatherRadius,
+                        TargetEntityId = 0UL,
+                        TargetPartyMask = allowedMask,
+                        Weight = 5f,
+                        StartSec = selfEntry.StartSec,
+                        EndSec = selfEntry.EndSec,
+                        IsMandatory = true
+                    });
+                }
+            }
+            return;
+        }
+
+        if (selfForbidden)
+        {
+            for (var v = 0; v < validCount; v++)
+            {
+                ref readonly var s = ref _stacks[validIndices[v]];
                 var hazStart = MathF.Max(world.NowSec, s.EndSec - 0.35f);
                 sink.SubmitHazard(HazardSpec.Circle(
-                    target.PosXZ, RadiusYalms, hazStart, s.EndSec,
+                    stackTargetPos[v], RadiusYalms, hazStart, s.EndSec,
                     HazardCertainty.DeterministicStatic, s.TargetId, ActionId ^ unchecked((uint)s.TargetId), dangerWeight: 2f, actionId: ActionId));
-                continue;
             }
+            return;
+        }
 
-            var goalRadius = MathF.Max(1f, RadiusYalms * 0.8f);
-            if (IsDonutStack && DonutInnerRadiusYalms > 0.5f)
+        var goalRadius = MathF.Max(1f, RadiusYalms * 0.8f);
+        if (IsDonutStack && DonutInnerRadiusYalms > 0.5f)
+        {
+            for (var v = 0; v < validCount; v++)
             {
+                ref readonly var s = ref _stacks[validIndices[v]];
                 var donutStartSec = MathF.Max(world.NowSec, s.EndSec - 0.35f);
                 sink.SubmitHazard(HazardSpec.Donut(
-                    target.PosXZ, DonutInnerRadiusYalms, MathF.Max(DonutInnerRadiusYalms + 1f, RadiusYalms),
+                    stackTargetPos[v], DonutInnerRadiusYalms, MathF.Max(DonutInnerRadiusYalms + 1f, RadiusYalms),
                     donutStartSec, s.EndSec, HazardCertainty.DeterministicStatic, s.TargetId, ActionId ^ unchecked((uint)s.TargetId), dangerWeight: 2f, actionId: ActionId));
-                goalRadius = MathF.Max(1f, DonutInnerRadiusYalms - 0.5f);
             }
+            goalRadius = MathF.Max(1f, DonutInnerRadiusYalms - 0.5f);
+        }
 
+        if (validCount == 1)
+        {
+            ref readonly var s = ref _stacks[validIndices[0]];
             sink.SubmitGoal(new GoalHintSpec
             {
                 Kind = GoalHintKind.StackOnAlly,
-                TargetXZ = target.PosXZ,
+                TargetXZ = stackTargetPos[0],
                 RadiusYalms = goalRadius,
                 TargetEntityId = s.TargetId,
                 TargetPartyMask = allowedMask,
@@ -252,7 +358,83 @@ public sealed class StackWithCastComponent : EncounterComponent
                 EndSec = s.EndSec,
                 IsMandatory = true
             });
+            return;
         }
+
+        // 2+ 并发分摊且本机未被点名：统一走零分配 SlotAssignmentSpec，避免循环覆盖 SubmitGoal 抖动。
+        var slots = default(SlotCandidateBuffer8);
+        var slotAllowed = allowedMask;
+        var earliestEndSec = float.PositiveInfinity;
+
+        var lpMask0 = PartyPositionMask.None;
+        var lpMask1 = PartyPositionMask.None;
+        if (validCount == 2)
+        {
+            if (world.TryFindActor(stackTargetIds[0], out var carrier0))
+                lpMask0 = ResolveLightPartyMask(carrier0.PartyPosition);
+            if (world.TryFindActor(stackTargetIds[1], out var carrier1))
+                lpMask1 = ResolveLightPartyMask(carrier1.PartyPosition);
+        }
+        var hasOppositeLightParties = validCount == 2
+            && lpMask0 != PartyPositionMask.None
+            && lpMask1 != PartyPositionMask.None
+            && lpMask0 != lpMask1;
+
+        for (var v = 0; v < validCount; v++)
+        {
+            ref readonly var s = ref _stacks[validIndices[v]];
+            if (s.EndSec < earliestEndSec)
+                earliestEndSec = s.EndSec;
+            if (world.TryFindPartySlot(s.TargetId, out var carrierSlot) && carrierSlot != selfSlot)
+                slotAllowed = slotAllowed.Without(carrierSlot);
+
+            slots[v] = new SlotCandidateSpec
+            {
+                SlotIndex = (byte)v,
+                AnchorXZ = stackTargetPos[v],
+                CoreRadiusYalms = goalRadius,
+                AllowedPositions = hasOppositeLightParties ? (v == 0 ? lpMask0 : lpMask1) : PartyPositionMask.All,
+                ForbiddenPartyMask = ForbiddenPlayers,
+                IsVitalSlot = true
+            };
+        }
+
+        if (hasOppositeLightParties)
+        {
+            var selfLpMask = ResolveLightPartyMask(world.Player.PartyPosition);
+            if (selfLpMask != PartyPositionMask.None)
+            {
+                var oppIdx = lpMask0 == selfLpMask ? 1 : 0;
+                ref readonly var opp = ref _stacks[validIndices[oppIdx]];
+                var oppStart = MathF.Max(world.NowSec, opp.EndSec - 0.35f);
+                sink.SubmitHazard(HazardSpec.Circle(
+                    stackTargetPos[oppIdx], RadiusYalms, oppStart, opp.EndSec,
+                    HazardCertainty.DeterministicStatic, opp.TargetId, ActionId ^ unchecked((uint)opp.TargetId), dangerWeight: 2f, actionId: ActionId));
+            }
+        }
+
+        sink.SubmitSlotAssignment(new SlotAssignmentSpec
+        {
+            RuleId = ActionId != 0u ? ActionId : 6500u,
+            StageIndex = 0,
+            Mode = SlotAssignmentMode.RoleBalancedPairStack,
+            SlotCount = (byte)validCount,
+            Slots = slots,
+            ResolveAtSec = earliestEndSec,
+            AllowedPartyMask = slotAllowed
+        });
+    }
+
+    private static PartyPositionMask ResolveLightPartyMask(PartyPosition pos)
+    {
+        if (pos == PartyPosition.None)
+            return PartyPositionMask.None;
+        var bit = pos.ToMask();
+        if ((ChoreographyParsing.Group1Mask & bit) != PartyPositionMask.None)
+            return ChoreographyParsing.Group1Mask;
+        if ((ChoreographyParsing.Group2Mask & bit) != PartyPositionMask.None)
+            return ChoreographyParsing.Group2Mask;
+        return PartyPositionMask.None;
     }
 
     private void RemoveByActor(ulong actorId)

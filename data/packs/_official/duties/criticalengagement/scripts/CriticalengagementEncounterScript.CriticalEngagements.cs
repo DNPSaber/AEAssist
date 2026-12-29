@@ -340,8 +340,8 @@ public sealed partial class CriticalengagementEncounterScript
                                 halfAngle,
                                 world.NowSec,
                                 _trackingEndSec > world.NowSec ? _trackingEndSec : world.NowSec + 1.0f,
-                                HazardCertainty.SelfOwnedDynamic,
-                                world.Player.EntityId,
+                                HazardCertainty.DeterministicStatic,
+                                ally.EntityId,
                                 id: CastEscort ^ 0x100u ^ (uint)j,
                                 actionId: CastEscort));
                         }

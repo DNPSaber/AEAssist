@@ -951,7 +951,7 @@ public sealed class T05twintaniaEncounterScript : EncounterModule, IEncounterScr
                         continue;
                     sink.SubmitHazard(HazardSpec.Circle(
                         ally.PosXZ, 6f, world.NowSec, world.NowSec + 2f,
-                        certainty: HazardCertainty.SelfOwnedDynamic,
+                        certainty: HazardCertainty.DeterministicStatic,
                         ownerEntityId: ally.EntityId,
                         id: LiquidHellBossActionId ^ ((uint)i + 1u),
                         dangerWeight: 2.5f,

@@ -199,6 +199,33 @@ public sealed class LineStackComponent : EncounterComponent
                     _skipCoveredByActionIds, _skipCoveringRadiusYalms,
                     actionId: 0u);
             }
+
+            Span<ulong> selfExcluded = [world.Player.EntityId];
+            if (StackGatherHelper.TryResolveSelfLineStackTarget(
+                    in world,
+                    sourcePos,
+                    HalfWidthYalms,
+                    LengthYalms,
+                    out var gatherCenter,
+                    out var minAlong,
+                    excludedEntityIds: selfExcluded))
+            {
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.LineStack,
+                    OriginXZ = sourcePos,
+                    TargetXZ = gatherCenter,
+                    RadiusYalms = MathF.Max(1f, HalfWidthYalms),
+                    LengthYalms = LengthYalms,
+                    MinAlongYalms = minAlong,
+                    TargetEntityId = 0UL,
+                    TargetPartyMask = PartyBitMask.All8,
+                    Weight = 5f,
+                    StartSec = _startSec,
+                    EndSec = _endSec,
+                    IsMandatory = true
+                });
+            }
             return;
         }
 

@@ -39,6 +39,6 @@ public sealed class T07titanhEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SimpleAoeComponent(this, 1052u, HazardShape.Circle, 6.3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 2));
-        ActivatePersistentComponent(new CleaveComponent(this, 643u, HazardShape.Cone, 21.25f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 643u, HazardShape.Cone, 21.25f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

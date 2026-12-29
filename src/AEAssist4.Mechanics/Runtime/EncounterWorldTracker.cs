@@ -516,7 +516,10 @@ public sealed class EncounterWorldTracker
             }
             case CombatEventKind.Headmarker:
             {
-                var targetId = ev.TargetObjectId ?? ev.ActorObjectId;
+                // 契约：Cat 34 中 ev.ActorObjectId 可能是施法首领/小怪（source），targetEntityId 才是权威被点名目标；
+                // 保留 actor 为包源实体以兼容 BaitAway/LineStack/SharedTankbuster/WildCharge 等依赖源实体的组件，
+                // 业务按目标取槽位必须解析 targetEntityId（而非 actor.PartySlot）。
+                var targetId = ev.TargetObjectId is { } tid && tid != 0UL ? tid : ev.ActorObjectId;
                 var actor = ResolveActorOrStub(ev.ActorObjectId != 0UL ? ev.ActorObjectId : targetId, in playerActor, actorCount, partyCount);
                 module.DispatchEventIcon(in actor, ev.ActionId, targetId, evSec);
                 break;

@@ -52,7 +52,7 @@ public sealed class D28sunkentempleofqarnhardEncounterScript : MultiBossEncounte
             ActivatePersistentComponent(new VoidzoneComponent(this, 9f, entityDataId: 3324u, dropActionId: 0u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 9f, 0f, actionId: 2899u, iconId: 22u, tetherId: 0u, isTankBuster: false));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xCFDu], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 2897u, HazardShape.Cone, 9.35f, 0.524f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 2897u, HazardShape.Cone, 9.35f, 0.524f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 

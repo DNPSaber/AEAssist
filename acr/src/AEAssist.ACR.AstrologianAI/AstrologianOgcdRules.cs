@@ -14,6 +14,7 @@ internal static class AstrologianOgcdRules
         PriorityPhase<AstrologianContext>.Rule("ast.ogcd.channel-hold", ChannelHold),
         PriorityPhase<AstrologianContext>.Rule("ast.ogcd.heal", HealOgcd),
         PriorityPhase<AstrologianContext>.SubChain(guard: null, DamageOgcd, DamageFallbackRuleId),
+        PriorityPhase<AstrologianContext>.Rule("ast.ogcd.support-cards", SupportCardsOgcd),
     ];
 
     public static ResolverResult Evaluate(in AstrologianContext ctx, out string? matchedRuleId) =>
@@ -24,6 +25,10 @@ internal static class AstrologianOgcdRules
 
     private static ResolverResult HealOgcd(in AstrologianContext ctx) =>
         AstrologianHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Heal, ctx.Star, ctx.Timeline, ctx.TimelineNowMs, ctx.HoldDungeonBurst)
+        ?? ResolverResult.NoDecision;
+
+    private static ResolverResult SupportCardsOgcd(in AstrologianContext ctx) =>
+        AstrologianHealing.OgcdSupportCards(ctx.Frame, ctx.Allies, ctx.Heal)
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult DamageOgcd(in AstrologianContext ctx, out string? subRuleId) =>

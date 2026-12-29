@@ -70,7 +70,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 13314u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
             ActivatePersistentComponent(new StackWithCastComponent(this, 13315u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         }
@@ -108,7 +108,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 10f, entityDataId: 2009275u, dropActionId: 13452u));
         }
     }
@@ -150,7 +150,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
         }
     }
 
@@ -192,7 +192,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new Gaze(this, 13263u, invertLookAt: false));
         }
     }
@@ -234,7 +234,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 13440u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
@@ -302,7 +302,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2002332u, dropActionId: 13396u));
         }
     }
@@ -345,7 +345,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 13377u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
         }
     }
@@ -389,7 +389,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
         }
     }
 
@@ -473,7 +473,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 30f, 1.047f, actionId: 13374u, iconId: 0u, tetherId: 0u, isTankBuster: true));
         }
     }
@@ -512,7 +512,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new Gaze(this, 13784u, invertLookAt: false));
         }
     }
@@ -551,7 +551,7 @@ public sealed class TheshiftingaltarsofuznairEncounterScript : MultiBossEncounte
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x2545u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2545u], originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2007360u, dropActionId: 13219u));
         }
     }

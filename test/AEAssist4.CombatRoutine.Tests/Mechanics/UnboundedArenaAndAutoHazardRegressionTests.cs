@@ -162,6 +162,7 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
         const uint aidLosCometOmen181 = 52002u;
         const uint aidTowerOmen487 = 52003u;
         const uint aidNormalCircle = 52004u;
+        const uint aidStandardCircleOmen181 = 52006u;
         const uint aidTargetStackCast = 52005u;
 
         var data = new StubGeometryData(
@@ -169,6 +170,7 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
             (aidLosCometOmen181, new ActionGeometryInfo(CastType: 2, EffectRange: 30, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 181)),
             (aidTowerOmen487, new ActionGeometryInfo(CastType: 2, EffectRange: 4, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 487)),
             (aidNormalCircle, new ActionGeometryInfo(CastType: 2, EffectRange: 12, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 1)),
+            (aidStandardCircleOmen181, new ActionGeometryInfo(CastType: 2, EffectRange: 7, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 181)),
             (aidTargetStackCast, new ActionGeometryInfo(CastType: 2, EffectRange: 6, XAxisModifier: 0, Range: 30, TargetArea: false, OmenId: 0)));
 
         var sensor = new AutoHazardSensor(data);
@@ -178,7 +180,7 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
         var allyPos = new Vector3(104f, 0f, 108f);
         var otherAllyPos = new Vector3(92f, 0f, 108f);
 
-        // 1. OmenId 27 / 181 / 487 非规避圆形全部抑制；常规 OmenId=1 圆保持发射。
+        // 1. OmenId 27 / 487 及超大半径（>= 30y）OmenId=181 抑制；常规 OmenId=1 与常规半径 OmenId=181（er_general_1f）正常发射。
         foreach (var suppressedAction in new[] { aidProximityOmen27, aidLosCometOmen181, aidTowerOmen487 })
         {
             sensor.ResetTransientEvents();
@@ -190,6 +192,12 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
         var normalFrame = MakeBossCastFrame(11_000L, playerPos, aidNormalCircle);
         Assert.Equal(1, sensor.SenseHazards(in normalFrame, hazards, meta, nowSec: 11.0f));
         Assert.Equal(aidNormalCircle, meta[0].ActionId);
+
+        sensor.ResetTransientEvents();
+        var omen181SmallFrame = MakeBossCastFrame(11_500L, playerPos, aidStandardCircleOmen181);
+        Assert.Equal(1, sensor.SenseHazards(in omen181SmallFrame, hazards, meta, nowSec: 11.5f));
+        Assert.Equal(aidStandardCircleOmen181, meta[0].ActionId);
+        Assert.Equal(7f, hazards[0].Param1);
 
         // 2. 7.x 通用分摊头标 318 / 527 / 719 不发射躲避圆，且记录 AllyId 为活跃分摊宿主。
         sensor.ResetTransientEvents();
@@ -548,6 +556,9 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
             isDead: false,
             MakeBoss(new Vector3(100f, 0f, 100f), castActionId: 0u));
         host.EvaluateFrame(in missingFrame, 1.0f, runtimeSessionId: 1L, sink);
+        Assert.True(
+            SpinWait.SpinUntil(() => host.GetDebugInfo().ScriptState != EncounterScriptState.Prewarming, millisecondsTimeout: 5_000),
+            "Background encounter script resolution did not finish in time.");
 
         var failedInfo = host.GetDebugInfo();
         Assert.False(failedInfo.HasScript);

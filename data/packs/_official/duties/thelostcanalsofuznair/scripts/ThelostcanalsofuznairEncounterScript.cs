@@ -41,7 +41,7 @@ public sealed class ThelostcanalsofuznairEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, enemyOids: [0x1EBFu], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 8599u, HazardShape.Cone, 9.42f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x1EBFu], originAtTarget: false));
         ActivatePersistentComponent(new Gaze(this, 9557u, invertLookAt: false));
     }
 }

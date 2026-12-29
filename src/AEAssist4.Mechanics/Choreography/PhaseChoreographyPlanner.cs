@@ -55,6 +55,8 @@ public readonly struct PhaseChoreographyInput
     public bool HasDynamicSlotOrGoal { get; init; }
     /// <summary>运行时动态分支掩码（非 0 表示传感器正在管理随机分支）。</summary>
     public byte ActiveDynamicBranchMask { get; init; }
+    /// <summary>当前是否存在生效中或即将生效的静止/热病（NoMovement/Pyretic）窗口（命中时必须交权，禁止驱动走位）。</summary>
+    public bool IsStillnessActiveOrImminent { get; init; }
 }
 
 /// <summary>阶段编排规划器单帧输出（纯值类型，零堆分配）。</summary>
@@ -88,13 +90,16 @@ public readonly struct PhaseChoreographyEvaluation
 public static class PhaseChoreographyPlanner
 {
     private const float HazardProbeLookaheadSec = 0.6f;
+    private const float FutureHazardProbeLookaheadSec = 6.0f;
 
     /// <summary>评估当前帧生效的阶段编排决策（零堆分配）。</summary>
     public static PhaseChoreographyEvaluation Evaluate(
         DutyStrategyRuntime? strategy,
         in PhaseChoreographyInput input,
         in WalkableDomain domain,
-        ReadOnlySpan<HazardPrimitive> activeHazards)
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        ReadOnlySpan<uint> activeActionIds = default,
+        ReadOnlySpan<HazardPrimitive> futureHazards = default)
     {
         if (strategy is null || !strategy.HasChoreographyCues || input.LocalPartyPosition == PartyPosition.None)
             return default;
@@ -156,8 +161,11 @@ public static class PhaseChoreographyPlanner
 
         ref readonly var activeCue = ref cues[bestIdx];
 
-        // 运行时传感器交权闸门：动态槽位/目标或匹配交权动作 ID 时立即让权。
+        // 运行时传感器交权闸门：动态槽位/目标、静止/热病窗口或匹配交权动作 ID 时立即让权。
         if (activeCue.YieldOnDynamicSlot && (input.HasDynamicSlotOrGoal || input.ActiveDynamicBranchMask != 0))
+            return Yielded(activeCue.Id, bestTtr);
+
+        if (input.IsStillnessActiveOrImminent)
             return Yielded(activeCue.Id, bestTtr);
 
         if (activeCue.HandoffActionIdCount > 0)
@@ -167,16 +175,23 @@ public static class PhaseChoreographyPlanner
                 if (activeCue.ContainsHandoffActionId(activeHazards[h].Id))
                     return Yielded(activeCue.Id, bestTtr);
             }
+
+            for (var a = 0; a < activeActionIds.Length; a++)
+            {
+                var actionId = activeActionIds[a];
+                if (actionId != 0u && activeCue.ContainsHandoffActionId(actionId))
+                    return Yielded(activeCue.Id, bestTtr);
+            }
         }
 
         if (activeCue.Kind == ChoreographyCueKind.BranchMinimax)
-            return EvaluateBranchMinimax(in activeCue, in bestAssign, bestTtr, in input, in domain, activeHazards);
+            return EvaluateBranchMinimax(in activeCue, in bestAssign, bestTtr, in input, in domain, activeHazards, futureHazards);
 
         var anchor = bestAssign.Anchors[0];
         if (!TryResolveAnchorXZ(in anchor, in input, out var anchorXZ))
             return Yielded(activeCue.Id, bestTtr);
 
-        if (!IsAnchorWalkableAndSafe(anchorXZ, in input, in domain, activeHazards))
+        if (!IsAnchorWalkableAndSafe(anchorXZ, in input, in domain, activeHazards, futureHazards, bestTtr))
             return Yielded(activeCue.Id, bestTtr);
 
         var distBeyondTol = MathF.Max(0f, Vector2.Distance(input.PlayerXZ, anchorXZ) - anchor.ToleranceYalms);
@@ -229,7 +244,8 @@ public static class PhaseChoreographyPlanner
         float ttr,
         in PhaseChoreographyInput input,
         in WalkableDomain domain,
-        ReadOnlySpan<HazardPrimitive> activeHazards)
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        ReadOnlySpan<HazardPrimitive> futureHazards)
     {
         Span<Vector2> validCenters = stackalloc Vector2[8];
         Span<float> validTols = stackalloc float[8];
@@ -240,7 +256,7 @@ public static class PhaseChoreographyPlanner
             var anchor = assign.Anchors[i];
             if (!TryResolveAnchorXZ(in anchor, in input, out var pt))
                 continue;
-            if (!IsAnchorWalkableAndSafe(pt, in input, in domain, activeHazards))
+            if (!IsAnchorWalkableAndSafe(pt, in input, in domain, activeHazards, futureHazards, ttr))
                 continue;
             validCenters[validCount] = pt;
             validTols[validCount] = anchor.ToleranceYalms;
@@ -358,32 +374,60 @@ public static class PhaseChoreographyPlanner
         Vector2 anchorXZ,
         in PhaseChoreographyInput input,
         in WalkableDomain domain,
-        ReadOnlySpan<HazardPrimitive> activeHazards)
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        ReadOnlySpan<HazardPrimitive> futureHazards,
+        float ttrSec)
     {
         if (!domain.ContainsWalkable(anchorXZ, input.NowSec))
             return false;
 
-        var probeEnd = input.NowSec + HazardProbeLookaheadSec;
-        for (var h = 0; h < activeHazards.Length; h++)
+        var futureHorizon = MathF.Max(FutureHazardProbeLookaheadSec, MathF.Min(MathF.Max(0f, ttrSec), FutureHazardProbeLookaheadSec));
+        if (ttrSec > 0f && !domain.ContainsWalkable(anchorXZ, input.NowSec + MathF.Min(ttrSec, FutureHazardProbeLookaheadSec)))
+            return false;
+
+        var activeProbeEnd = input.NowSec + HazardProbeLookaheadSec;
+        if (HasHazardOverlapInWindow(activeHazards, anchorXZ, input.NowSec, activeProbeEnd, input.SafetyMarginYalms, cushionSec: 0f))
+            return false;
+
+        if (!futureHazards.IsEmpty)
         {
-            ref readonly var hz = ref activeHazards[h];
+            var futureProbeEnd = input.NowSec + futureHorizon;
+            var cushion = MathF.Max(0f, input.SnapshotCushionSec);
+            if (HasHazardOverlapInWindow(futureHazards, anchorXZ, input.NowSec, futureProbeEnd, input.SafetyMarginYalms, cushion))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool HasHazardOverlapInWindow(
+        ReadOnlySpan<HazardPrimitive> hazards,
+        Vector2 anchorXZ,
+        float nowSec,
+        float probeEndSec,
+        float safetyMarginYalms,
+        float cushionSec)
+    {
+        for (var h = 0; h < hazards.Length; h++)
+        {
+            ref readonly var hz = ref hazards[h];
             if (hz.Kind == HazardKind.KnockbackPreImage || hz.DangerWeight <= 0f)
                 continue;
-            if (hz.EndSec < input.NowSec || hz.StartSec > probeEnd)
+            if (hz.EndSec < nowSec || (hz.StartSec - cushionSec) > probeEndSec)
                 continue;
-            var tStart = MathF.Max(input.NowSec, hz.StartSec);
-            var tEnd = MathF.Min(probeEnd, hz.EndSec);
+            var tStart = MathF.Max(nowSec, hz.StartSec);
+            var tEnd = MathF.Min(probeEndSec, hz.EndSec);
             if (hz.IsMovingOrRotating && tEnd > tStart + 1e-4f)
             {
-                if (HazardSweep.EvaluateMinSdf(in hz, anchorXZ, tStart, tEnd, input.SafetyMarginYalms) < input.SafetyMarginYalms)
-                    return false;
+                if (HazardSweep.EvaluateMinSdf(in hz, anchorXZ, tStart, tEnd, safetyMarginYalms) < safetyMarginYalms)
+                    return true;
             }
-            else if (hz.SignedDistanceAt(anchorXZ, tStart) < input.SafetyMarginYalms)
+            else if (hz.SignedDistanceAt(anchorXZ, tStart) < safetyMarginYalms)
             {
-                return false;
+                return true;
             }
         }
-        return true;
+        return false;
     }
 
     private static PhaseChoreographyEvaluation Yielded(string cueId, float ttr) => new()

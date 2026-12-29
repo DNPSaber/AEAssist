@@ -45,7 +45,7 @@ public sealed class T02lakshmiEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new StackWithCastComponent(this, 9361u, 7f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         ActivatePersistentComponent(new KnockbackComponent(this, 9349u, 6.5f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new Gaze(this, 9613u, invertLookAt: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 9612u, HazardShape.Cone, 7f, 1.047f, enemyOids: [0x1E22u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 9612u, HazardShape.Cone, 7f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x1E22u], originAtTarget: false));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1E22u], priority: 10));
     }
 }

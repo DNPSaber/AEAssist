@@ -67,7 +67,7 @@ public sealed class D15wandererspalaceEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 1090u, HazardShape.Cone, 8.85f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1090u, HazardShape.Cone, 8.85f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 

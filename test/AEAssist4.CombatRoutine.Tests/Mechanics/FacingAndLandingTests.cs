@@ -521,6 +521,48 @@ public sealed class FacingAndLandingTests
         Assert.True(FacingGateEvaluator.BlocksTargetFacing(in boundaryFrame, in boundaryHost, ActionTarget.CurrentTarget, narrowTarget, 1_000L));
     }
 
+    [Fact]
+    public void QueuedGcdWithStartDelayBlockedWhenExecutionEntersGazeWindow_BuiltInAndBmr()
+    {
+        // 1. 内置机制快照：凝视判定在 10.45s，默认预锁 0.30s → 有效禁弧窗 [10.15s, 10.70s]。
+        //    当前时刻 10.00s 尚未进入禁弧窗，但排队 450ms 的瞬发 GCD 将在 10.45s 才真正自动面向目标并吃凝视。
+        var gazeSnapshot = new FacingConstraintSnapshot();
+        gazeSnapshot.Begin(10.0f, available: true);
+        Assert.True(gazeSnapshot.TryAddArc(Arc(0f, MathF.PI * 0.35f, activate: 10.45f, expire: 10.70f, FacingConstraintReason.Gaze, key: 901UL)));
+        gazeSnapshot.Seal(LatencyBudgetModel.Default);
+
+        var northFrame = MakeFrame(playerPos: Vector3.Zero, targetPos: new Vector3(0f, 0f, 5f), nowMs: 10_000L);
+        var southFrame = MakeFrame(playerPos: Vector3.Zero, targetPos: new Vector3(0f, 0f, -5f), nowMs: 10_000L);
+        var bossTarget = ResolvedActionTarget.ForObjectId(BossId);
+
+        var immediateHost = MakeHost(northFrame, gazeSnapshot, suppressOld: false) with { StartDelayMs = 0L };
+        var queuedHost = MakeHost(northFrame, gazeSnapshot, suppressOld: false) with { StartDelayMs = 450L };
+
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in northFrame, in immediateHost, ActionTarget.CurrentTarget, bossTarget, 0L, ActionKind.Gcd));
+        Assert.True(FacingGateEvaluator.BlocksTargetFacing(in northFrame, in queuedHost, ActionTarget.CurrentTarget, bossTarget, 0L, ActionKind.Gcd));
+        // oGCD 不受 GCD 排队延迟影响，当前 10.00s 仍可立即安全插出。
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in northFrame, in queuedHost, ActionTarget.CurrentTarget, bossTarget, 0L, ActionKind.Ogcd));
+        // 朝向背对凝视源的安全目标时，即使排队 GCD 落入凝视窗也不误拦。
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in southFrame, in queuedHost, ActionTarget.CurrentTarget, bossTarget, 0L, ActionKind.Gcd));
+
+        // 2. BMR 回退路径（无 FacingGate 快照）：凝视剩 950ms（> 750ms，故 SuppressTargetFacingActions=false），
+        //    排队 450ms 的瞬发 GCD 会在剩 500ms（<= 750ms）时触发自动转向，必须提前拦截。
+        var bmrQueuedHost = new ExecutionHostState(10_000L, PlayerId, 450f, 2_500f, 0f, IsCasting: false)
+        {
+            StartDelayMs = 450L,
+            SuppressTargetFacingActions = false,
+            ForbiddenDirectionsNextInMs = 950L,
+            FacingGate = null
+        };
+        Assert.True(FacingGateEvaluator.BlocksTargetFacing(in northFrame, in bmrQueuedHost, ActionTarget.CurrentTarget, bossTarget, 0L, ActionKind.Gcd));
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in northFrame, in bmrQueuedHost, ActionTarget.CurrentTarget, bossTarget, 0L, ActionKind.Ogcd));
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in northFrame, in bmrQueuedHost, ActionTarget.Self, ResolvedActionTarget.ForObjectId(PlayerId), 0L, ActionKind.Gcd));
+
+        // 凝视尚远（1500ms > 750 + 450ms）：排队 GCD 可在凝视锁向前完成，放行。
+        var bmrFarHost = bmrQueuedHost with { ForbiddenDirectionsNextInMs = 1_500L };
+        Assert.False(FacingGateEvaluator.BlocksTargetFacing(in northFrame, in bmrFarHost, ActionTarget.CurrentTarget, bossTarget, 0L, ActionKind.Gcd));
+    }
+
     // ───────────────────────── 位移归属跟踪器 ─────────────────────────
 
     private static AttemptId Attempt(long sequence = 1L) => new(1L, sequence);

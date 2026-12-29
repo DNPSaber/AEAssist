@@ -429,7 +429,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 return;
             sink.SubmitHazard(HazardSpec.Circle(
                 _arenaCenter, BaitAvoidCenterRadius, _startSec, _expireSec,
-                HazardCertainty.SelfOwnedDynamic, world.Player.EntityId, 0xD10201u, dangerWeight: 3f, actionId: AidFirst));
+                HazardCertainty.DeterministicStatic, world.Player.EntityId, 0xD10201u, dangerWeight: 3f, actionId: AidFirst));
             sink.SubmitRadarMarker(new RadarMarkerSpec
             {
                 Id = 0xD10202u,
@@ -847,7 +847,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 return;
             sink.SubmitHazard(HazardSpec.Circle(
                 _arenaCenter, BaitAvoidCenterRadius, _startSec, _endSec,
-                HazardCertainty.SelfOwnedDynamic, world.Player.EntityId, 0xD10501u, dangerWeight: 3f, actionId: AidInfraredHomingMissile));
+                HazardCertainty.DeterministicStatic, world.Player.EntityId, 0xD10501u, dangerWeight: 3f, actionId: AidInfraredHomingMissile));
             sink.SubmitRadarMarker(new RadarMarkerSpec
             {
                 Id = 0xD10502u,
@@ -1652,7 +1652,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             {
                 sink.SubmitHazard(HazardSpec.Circle(
                     _arenaCenter, BaitAvoidCenterRadius, _startSec, _expireSec,
-                    HazardCertainty.SelfOwnedDynamic, world.Player.EntityId, 0xD20401u, dangerWeight: 3f));
+                    HazardCertainty.DeterministicStatic, world.Player.EntityId, 0xD20401u, dangerWeight: 3f));
                 sink.SubmitRadarMarker(new RadarMarkerSpec
                 {
                     Id = 0xD20402u,

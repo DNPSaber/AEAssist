@@ -446,6 +446,8 @@ public sealed class Gaze : EncounterComponent
 {
     /// <summary>最大并发凝视施法数量。</summary>
     public const int MaxCasts = 4;
+    /// <summary>客户端读条结束后的服务端凝视快照宽限期（秒），与禁弧失效余量对齐。</summary>
+    public const float PostCastGraceSec = 0.25f;
 
     private struct GazeEntry
     {
@@ -525,7 +527,12 @@ public sealed class Gaze : EncounterComponent
     {
         if (cast.ActionId != ActionId)
             return;
-        RemoveByCaster(caster.EntityId);
+        // 客户端 CastFinished 可能早于服务端凝视判定，不立即删除；锚定完成时刻并保留 PostCastGraceSec 宽限期由 Update 清理。
+        for (var i = 0; i < _count; i++)
+        {
+            if (_casts[i].SourceEntityId == caster.EntityId || caster.EntityId == 0UL)
+                _casts[i].EndSec = nowSec;
+        }
     }
 
     /// <inheritdoc />
@@ -547,7 +554,7 @@ public sealed class Gaze : EncounterComponent
     {
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (world.NowSec > _casts[i].EndSec + 0.1f)
+            if (world.NowSec > _casts[i].EndSec + PostCastGraceSec)
                 RemoveAt(i);
         }
     }

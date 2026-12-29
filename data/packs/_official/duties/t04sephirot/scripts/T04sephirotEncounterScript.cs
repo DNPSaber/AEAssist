@@ -50,6 +50,6 @@ public sealed class T04sephirotEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new KnockbackComponent(this, 5866u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new StackWithIconComponent(this, 72u, 5855u, 6f, durationSec: 5.7f));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 70u, 5f, durationSec: 5.2f, clearActionId: 5854u));
-        ActivatePersistentComponent(new CleaveComponent(this, 5850u, HazardShape.Cone, 18.5f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 5850u, HazardShape.Cone, 18.5f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

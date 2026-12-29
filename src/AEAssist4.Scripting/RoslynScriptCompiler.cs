@@ -272,6 +272,8 @@ public sealed class RoslynScriptCompiler
         // 同一内容指纹按分段锁串行检查缓存、冷编译与原子写盘，杜绝多文件撕裂并避免并发重复编译。
         lock (ScriptSharedHelpers.GetCacheLock(cacheDllPath))
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (!options.BypassCache && TryGetNegativeCache(contentHash, out var negAfterLock) && negAfterLock is not null)
                 return negAfterLock;
 
@@ -550,6 +552,9 @@ public sealed class RoslynScriptCompiler
         var dllBytes = peStream.ToArray();
         var pdbBytes = pdbStream.ToArray();
         ScriptSharedHelpers.TryWriteCacheBundleAtomic(cacheDirectory, cacheDllPath, cachePdbPath, cacheShaPath, dllBytes, pdbBytes);
+
+        // 写盘完成后若外部已取消，则跳过创建可回收 ALC，保留热缓存供下次直接命中。
+        cancellationToken.ThrowIfCancellationRequested();
 
         var alc = new CollectibleScriptLoadContext(alcName, options.ExtraSharedAssemblies, denyCoreAssembly: true);
         try

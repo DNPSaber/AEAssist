@@ -9,6 +9,7 @@
 - **纯库几何 / 多波 / 护栏 / 轨迹回归**：放在 `test/AEAssist4.Mechanics.Tests/`，通过 `HybridAvoidanceSolver`、`TacticalPipelineKernel`、`SyncRealtimeGuard` 等公开 API 复现日志中的真实场地边界、玩家坐标、AoE 几何与相对时间戳。
 - **宿主接线 / 受击追踪 / 提示推荐回归**：放在 `test/AEAssist4.CombatRoutine.Tests/Mechanics/HostMechanicsWiringTests.cs`（或对应专项测试类），覆盖双重载与真实快照结构。
 - **成对正负例**：涉及过滤/豁免逻辑（如过滤友方宠物 Buff）时，必须同时断言「应该忽略的正例」与「绝不能误删的反例（如不可选中敌方辅助实体）」。
+- **共性修复双维度验证**：触发副本的真实坐标复现测试之外，凡上收至引擎/感知/基类组件/护栏的通用修复，须另补纯库或组件单元测试（成对覆盖新不变量与既有边界，如光束宽限防早删 vs 追踪波 `TetherId == 0u` 及时清理、接管态护栏告警 vs 非接管态静默）；同轮批修的同源脚本一并纳入 `DutyDataGen validate --duty <k1> --duty <k2>`；暂缓处理的高风险存量候选须在结论中列出清单与暂缓原因。
 
 ## 2. 高频构建与测试坑点
 

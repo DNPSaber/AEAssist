@@ -45,6 +45,6 @@ public sealed class Ex1ultimaEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 1503u, HazardShape.Circle, 2f, 0f, originAtTarget: true));
+        ActivatePersistentComponent(new CleaveComponent(this, 1503u, HazardShape.Circle, 2f, 0f, activeOnlyDuringCast: false, originAtTarget: true));
     }
 }

@@ -105,7 +105,7 @@ public sealed class D23hullbreakerisleEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 24f, 0f, actionId: 0u, iconId: 7u, tetherId: 0u, isTankBuster: false));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xB9Bu, 0xB9Cu], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 2209u, HazardShape.Rect, 33.2f, 4f, enemyOids: [0xB9Cu], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 2209u, HazardShape.Rect, 33.2f, 4f, activeOnlyDuringCast: false, enemyOids: [0xB9Cu], originAtTarget: false));
         }
     }
 }

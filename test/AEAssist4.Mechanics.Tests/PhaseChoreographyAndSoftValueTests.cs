@@ -453,6 +453,24 @@ public sealed class PhaseChoreographyAndSoftValueTests
         ];
         var hazardRes = PhaseChoreographyPlanner.Evaluate(rt, in baseInput, in domain, coveringHazards);
         Assert.Equal(ChoreographyStage.YieldedToRuntimeSensor, hazardRes.Stage);
+
+        // 4. Handoff action ID matched via activeActionIds even when HazardPrimitive.Id carries an instance offset (ActionId + i)
+        ReadOnlySpan<HazardPrimitive> offsetIdHazards =
+        [
+            HazardPrimitive.CreateCircle(new Vector2(-15f, -15f), 2f, startSec: 0f, endSec: 5f, id: 777u + 3u)
+        ];
+        ReadOnlySpan<uint> activeActionIds = [777u];
+        var metaActionRes = PhaseChoreographyPlanner.Evaluate(rt, in baseInput, in domain, offsetIdHazards, activeActionIds);
+        Assert.Equal(ChoreographyStage.YieldedToRuntimeSensor, metaActionRes.Stage);
+
+        // 5. Active/imminent Stillness (NoMovement/Pyretic) immediately yields even inside HardCommit window
+        var stillnessHardCommit = baseInput with
+        {
+            CombatElapsedMs = 9000,
+            IsStillnessActiveOrImminent = true
+        };
+        var stillnessRes = PhaseChoreographyPlanner.Evaluate(rt, in stillnessHardCommit, in domain, ReadOnlySpan<HazardPrimitive>.Empty);
+        Assert.Equal(ChoreographyStage.YieldedToRuntimeSensor, stillnessRes.Stage);
     }
 
     [Fact]

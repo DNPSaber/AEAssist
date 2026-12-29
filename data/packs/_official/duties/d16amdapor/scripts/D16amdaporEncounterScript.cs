@@ -55,7 +55,7 @@ public sealed class D16amdaporEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 1083u, HazardShape.Circle, 5f, 0f, originAtTarget: true));
+            ActivatePersistentComponent(new CleaveComponent(this, 1083u, HazardShape.Circle, 5f, 0f, activeOnlyDuringCast: false, originAtTarget: true));
         }
     }
 
@@ -122,7 +122,7 @@ public sealed class D16amdaporEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 11.5f, entityDataId: 1486u, dropActionId: 0u));
             ActivatePersistentComponent(new LineOfSightAoeComponent(this, 1074u, 100f, [], mode: LineOfSightMode.Radial));
-            ActivatePersistentComponent(new CleaveComponent(this, 1072u, HazardShape.Cone, 11.5f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1072u, HazardShape.Cone, 11.5f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

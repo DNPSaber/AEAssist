@@ -83,6 +83,12 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
         return new Vector2(viewportWorkPos.X + 24f * safeScale, viewportWorkPos.Y + 180f * safeScale);
     }
 
+    /// <summary>浮层快捷重载继续模式：若角色已远偏当前节点或不在同楼层，自动就近匹配有效节点避免回退旧锚点。</summary>
+    internal static DutyFlowResumeMode ResolveQuickReloadMode(in DutyFlowDebugSnapshot flow) =>
+        flow.TotalNodes > 0 && (flow.HorizontalDistanceYalms > 35f || MathF.Abs(flow.HeightDeltaYalms) > 5f)
+            ? DutyFlowResumeMode.NearestValidNode
+            : DutyFlowResumeMode.ByOriginalNodeId;
+
     /// <inheritdoc />
     public void Draw()
     {
@@ -235,7 +241,7 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
 
             UiLayout.SameLine();
             if (IslandButton.Draw("##df-ov-reload", App.Loc("dutyflow.action.reload"), IslandButtonKind.Bordered, accent)) // 重载继续
-                _service.ReloadAndResume(DutyFlowResumeMode.ByOriginalNodeId);
+                _service.ReloadAndResume(ResolveQuickReloadMode(in flow));
         }
 
         IslandPanel.DragSurfaceAt(

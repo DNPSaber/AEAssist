@@ -1916,6 +1916,7 @@ public sealed class Ex70aEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(36897u); // HailOfFeathersAOE5
             sink.RegisterOwnedActionId(36898u); // HailOfFeathersAOE6
             sink.RegisterOwnedActionId(39002u); // ArcaneLightning
+            sink.RegisterOwnedTetherId(TetherArcaneLightning);
         }
 
         public override void OnActorCreated(in EncounterActor actor, float nowSec)

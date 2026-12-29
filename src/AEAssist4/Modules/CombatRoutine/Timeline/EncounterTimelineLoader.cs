@@ -115,7 +115,7 @@ public sealed class EncounterTimelineLoader
         : StringComparison.Ordinal;
     private static readonly System.Buffers.SearchValues<char> InvalidEncounterIdChars = System.Buffers.SearchValues.Create(Path.GetInvalidFileNameChars());
 
-    private readonly IDalamudPluginInterface? _pluginInterface;
+    private readonly string? _pluginAssemblyDirectory;
     private readonly RuntimePathLayout? _pathLayout;
 
     /// <summary>最近一次候选发现或加载时官方内容包的校验失败摘要（无问题为 null），供 UI 状态呈现。</summary>
@@ -131,7 +131,8 @@ public sealed class EncounterTimelineLoader
     [ActivatorUtilitiesConstructor]
     public EncounterTimelineLoader(IDalamudPluginInterface? pluginInterface, RuntimePathLayout? pathLayout = null)
     {
-        _pluginInterface = pluginInterface;
+        // 在主线程构造期预先快照插件目录，确保后台预热线程绝不访问 Dalamud 接口对象。
+        _pluginAssemblyDirectory = pluginInterface?.AssemblyLocation?.Directory?.FullName;
         _pathLayout = pathLayout;
     }
 
@@ -160,6 +161,27 @@ public sealed class EncounterTimelineLoader
         uint territoryId,
         string rotationId)
     {
+        var result = FindCandidatesInTimelinesRoots(
+            timelinesRoot,
+            bundledTimelinesRoot,
+            territoryId,
+            rotationId,
+            out var packLoadDiagnostic);
+        LastPackLoadDiagnostic = packLoadDiagnostic;
+        return result;
+    }
+
+    /// <summary>
+    /// 纯只读候选发现重载（不修改实例诊断字段，可供进本预热后台线程安全并发调用）。
+    /// </summary>
+    internal IReadOnlyList<TimelineCandidate> FindCandidatesInTimelinesRoots(
+        string timelinesRoot,
+        string? bundledTimelinesRoot,
+        uint territoryId,
+        string rotationId,
+        out string? packLoadDiagnostic)
+    {
+        packLoadDiagnostic = null;
         var candidates = new List<TimelineCandidate>();
         if (string.IsNullOrWhiteSpace(rotationId))
             return candidates;
@@ -172,18 +194,12 @@ public sealed class EncounterTimelineLoader
                 && (resolvedPack = _pathLayout.OfficialPackDirectory) is not null))
             packDirectory = resolvedPack;
         if (packDirectory is null)
-        {
-            LastPackLoadDiagnostic = null;
             return candidates;
-        }
 
         if (!ContentPackLocator.TryCreate(packDirectory, out var resolver))
-        {
-            LastPackLoadDiagnostic = null;
             return candidates;
-        }
 
-        LastPackLoadDiagnostic = resolver.LoadIssues.Count > 0
+        packLoadDiagnostic = resolver.LoadIssues.Count > 0
             ? resolver.FormatLoadIssuesSummary()
             : null;
         var jobCandidates = new List<TimelineCandidate>();
@@ -299,7 +315,7 @@ public sealed class EncounterTimelineLoader
         IReadOnlySet<string> actionKeys,
         IReadOnlySet<string> factNames,
         IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null)
-        => LoadCore(filePath, sessionKey, mutationKeys, commandNames, hotkeyKeys, actionKeys, factNames, commandSpecs, compileScripts: true);
+        => LoadCore(filePath, sessionKey, mutationKeys, commandNames, hotkeyKeys, actionKeys, factNames, commandSpecs, compileScripts: true, updateLastPackDiagnostic: true, out _);
 
     /// <summary>
     /// 仅加载并校验时间轴清单与配套副本轴；若包含 <c>scripts[]</c>，仅完成路径校验与源码读取并返回
@@ -314,7 +330,22 @@ public sealed class EncounterTimelineLoader
         IReadOnlySet<string> actionKeys,
         IReadOnlySet<string> factNames,
         IReadOnlyDictionary<string, CommandSpec>? commandSpecs = null)
-        => LoadCore(filePath, sessionKey, mutationKeys, commandNames, hotkeyKeys, actionKeys, factNames, commandSpecs, compileScripts: false);
+        => LoadCore(filePath, sessionKey, mutationKeys, commandNames, hotkeyKeys, actionKeys, factNames, commandSpecs, compileScripts: false, updateLastPackDiagnostic: true, out _);
+
+    /// <summary>
+    /// 纯只读无脚本编译加载重载（不修改实例诊断字段，可供后台进本预热线程安全调用）。
+    /// </summary>
+    internal EncounterTimelineLoadResult LoadWithoutScriptCompilationPure(
+        string filePath,
+        PackageSessionKey sessionKey,
+        IReadOnlySet<string> mutationKeys,
+        IReadOnlySet<string> commandNames,
+        IReadOnlySet<string> hotkeyKeys,
+        IReadOnlySet<string> actionKeys,
+        IReadOnlySet<string> factNames,
+        IReadOnlyDictionary<string, CommandSpec>? commandSpecs,
+        out string? packLoadDiagnostic)
+        => LoadCore(filePath, sessionKey, mutationKeys, commandNames, hotkeyKeys, actionKeys, factNames, commandSpecs, compileScripts: false, updateLastPackDiagnostic: false, out packLoadDiagnostic);
 
     /// <summary>
     /// 把副本轴哈希与可选 forecast 伴随的内容版本混合为稳定的预报内容版本（> 0）；
@@ -345,8 +376,11 @@ public sealed class EncounterTimelineLoader
         IReadOnlySet<string> actionKeys,
         IReadOnlySet<string> factNames,
         IReadOnlyDictionary<string, CommandSpec>? commandSpecs,
-        bool compileScripts)
+        bool compileScripts,
+        bool updateLastPackDiagnostic,
+        out string? packLoadDiagnostic)
     {
+        packLoadDiagnostic = null;
         string json;
         try { json = ReadTextBounded(filePath, MaxTimelineJsonBytes); }
         catch (Exception ex) { return new(EncounterTimelineLoadOutcome.InvalidJson, null, filePath, $"File read failed: {ex.Message}"); }
@@ -420,6 +454,7 @@ public sealed class EncounterTimelineLoader
                 if (!TryResolveEncounterSchedule(
                         filePath,
                         encounterId,
+                        updateLastPackDiagnostic,
                         out schedule,
                         out encounterFilePath,
                         out encounterScriptPaths,
@@ -489,9 +524,11 @@ public sealed class EncounterTimelineLoader
                     && ContentPackLocator.TryCreate(encounterDir, out var encounterPackResolver))
                 {
                     packResolver = encounterPackResolver;
-                    LastPackLoadDiagnostic = encounterPackResolver.LoadIssues.Count > 0
+                    packLoadDiagnostic = encounterPackResolver.LoadIssues.Count > 0
                         ? encounterPackResolver.FormatLoadIssuesSummary()
                         : null;
+                    if (updateLastPackDiagnostic)
+                        LastPackLoadDiagnostic = packLoadDiagnostic;
                 }
 
                 var canonicalDutyKey = ResolveCanonicalDutyKey(packResolver, encounterId, resolvedEncounterDutyKey);
@@ -1281,7 +1318,7 @@ public sealed class EncounterTimelineLoader
         if (!string.IsNullOrWhiteSpace(App.CoreDirectory) && Directory.Exists(App.CoreDirectory))
             return App.CoreDirectory;
 
-        var pluginDir = _pluginInterface?.AssemblyLocation.Directory?.FullName;
+        var pluginDir = _pluginAssemblyDirectory;
         if (!string.IsNullOrWhiteSpace(pluginDir))
         {
             if (File.Exists(Path.Combine(pluginDir, "AEAssist4.dll")))
@@ -1328,6 +1365,7 @@ public sealed class EncounterTimelineLoader
     private bool TryResolveEncounterSchedule(
         string jobFilePath,
         string encounterId,
+        bool updateLastPackDiagnostic,
         out TimelineSchedule? schedule,
         out string? encounterFilePath,
         out string[]? encounterScriptPaths,
@@ -1356,9 +1394,12 @@ public sealed class EncounterTimelineLoader
         if (ContentPackLocator.TryCreate(packRoot, out var contentPackResolver))
         {
             packResolver = contentPackResolver;
-            LastPackLoadDiagnostic = contentPackResolver.LoadIssues.Count > 0
-                ? contentPackResolver.FormatLoadIssuesSummary()
-                : null;
+            if (updateLastPackDiagnostic)
+            {
+                LastPackLoadDiagnostic = contentPackResolver.LoadIssues.Count > 0
+                    ? contentPackResolver.FormatLoadIssuesSummary()
+                    : null;
+            }
             if (contentPackResolver.TryResolveEncounterAxis(encounterId, out var packEncounterResolution)
                 && packEncounterResolution.Kind == ContentPackResolutionKind.Pack
                 && !string.IsNullOrWhiteSpace(packEncounterResolution.AbsolutePath))
@@ -1367,7 +1408,7 @@ public sealed class EncounterTimelineLoader
                 encounterDutyKey = packEncounterResolution.DutyKey;
             }
         }
-        else
+        else if (updateLastPackDiagnostic)
         {
             LastPackLoadDiagnostic = null;
         }

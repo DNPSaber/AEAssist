@@ -149,11 +149,13 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         var targetKey = aimedAt?.ObjectId ?? frame.CurrentTarget.ObjectId ?? 0UL;
         var saveBurst = !frame.DungeonSaveBurstDisabled;
         var holdComboOutOfRange = SettingQuery.ReadBoolOrDefault(context, RedMageSettings.HoldComboOutOfRange, false);
+        var autoReprise = SettingQuery.ReadBoolOrDefault(context, RedMageSettings.AutoReprise, true);
         var extraFlags = (aimedAt.HasValue ? 1UL : 0UL)
             | (saveBurst ? 2UL : 0UL)
             | (((ulong)(uint)((circleHits ?? -1) + 1) & 0xFFFFUL) << 2)
             | (((ulong)(uint)((coneHits ?? -1) + 1) & 0xFFFFUL) << 18)
-            | (holdComboOutOfRange ? 1UL << 34 : 0UL);
+            | (holdComboOutOfRange ? 1UL << 34 : 0UL)
+            | (autoReprise ? 1UL << 35 : 0UL);
         var state = new ForecastEvalState(this, context, aimedAt, circleHits, coneHits);
         return _gcdForecastMemo.GetOrEvaluate(
             frame,

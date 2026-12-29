@@ -100,6 +100,7 @@ public sealed class MovementArbiter
 
     private MovementOwner _owner = MovementOwner.None;
     private float _userOverrideUntilSec = float.NegativeInfinity;
+    private float _lastManualOverrideEndedSec = float.NegativeInfinity;
     private float _microHoldUntilSec = float.NegativeInfinity;
     private float _stopFlushStartedSec = float.NegativeInfinity;
     private float _stopFlushTimedOutUntilSec = float.NegativeInfinity;
@@ -213,6 +214,19 @@ public sealed class MovementArbiter
     public bool IsManualTakeoverActive => LastDecision.Owner == MovementOwner.UserManualOverride
         || LastLockReason is MovementLockReason.ManualOverride or MovementLockReason.ManualHysteresis;
 
+    /// <summary>最近一次玩家手动移动接管（含释放迟滞）结束时的单调时间戳（秒；未发生过时为负无穷）。</summary>
+    public float LastManualOverrideEndedSec => _lastManualOverrideEndedSec;
+
+    /// <summary>判断当前是否仍处于玩家手动接管期或释放后的稳定保护窗（<paramref name="settleSec"/> 秒）内。</summary>
+    public bool IsInPostManualWindow(float nowSec, float settleSec)
+    {
+        if (IsManualTakeoverActive)
+            return true;
+        if (!float.IsFinite(_lastManualOverrideEndedSec) || !float.IsFinite(nowSec) || !float.IsFinite(settleSec) || settleSec <= 0f)
+            return false;
+        return nowSec >= _lastManualOverrideEndedSec && (nowSec - _lastManualOverrideEndedSec) < settleSec;
+    }
+
     /// <summary>宏观寻路当前是否仅到达吸附/回拉短停点而未达原始目标。</summary>
     public bool IsMacroArrivedShort => _macroController.IsArrivedShort;
 
@@ -261,6 +275,7 @@ public sealed class MovementArbiter
         ReleaseCombatNavexTarget();
         _owner = MovementOwner.None;
         _userOverrideUntilSec = float.NegativeInfinity;
+        _lastManualOverrideEndedSec = float.NegativeInfinity;
         _microHoldUntilSec = float.NegativeInfinity;
         ResetStopFlushAndCastHoldState();
         WasMacroDrivingMovement = false;
@@ -391,6 +406,7 @@ public sealed class MovementArbiter
         if (_movement.IsManualMovementActive())
         {
             _userOverrideUntilSec = nowSec + _userOverrideHysteresisSec;
+            _lastManualOverrideEndedSec = nowSec;
             _movement.Stop();
             _macroController.NotifyArbitrationPreempted();
             _combatNavexController.NotifyArbitrationPreempted();
@@ -405,6 +421,7 @@ public sealed class MovementArbiter
 
         if (_owner == MovementOwner.UserManualOverride && nowSec < _userOverrideUntilSec)
         {
+            _lastManualOverrideEndedSec = nowSec;
             _movement.Stop();
             ResetStopFlushAndCastHoldState();
             return Record(new MovementArbiterDecision(
@@ -415,7 +432,10 @@ public sealed class MovementArbiter
         }
 
         if (_owner == MovementOwner.UserManualOverride)
+        {
+            _lastManualOverrideEndedSec = nowSec;
             _owner = MovementOwner.None;
+        }
 
         // A lock preempts walking, facing and jumps, including direct and fallback requests.
         var hasRequest = micro.IsActive || micro.HoldPosition || micro.LockedFacingRad.HasValue

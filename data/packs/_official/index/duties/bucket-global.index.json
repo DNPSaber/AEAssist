@@ -46,14 +46,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/crucible_board3/scripts",
-      "sha256": "5e91f76a31af17d68a192fad6a41b22bee78d689de80eac3f31f58f0db35b09a",
+      "sha256": "fc044e252951d3c84d6a30928d30b0d7d4d6bad3a5136f87627122f46ed58f1d",
       "sourceId": "_official",
       "territoryId": 1341,
       "scriptDirectory": "duties/crucible_board3/scripts",
       "files": [
         {
           "path": "duties/crucible_board3/scripts/CrucibleBoard3EncounterScript.cs",
-          "sha256": "c71d8e16fdf7b76524d9a26f1bca728fac910e911e12e9a5b99f3a33acda1d55"
+          "sha256": "2bd5311ed3b803a767d59496cbedade21b3f880aeb232cc77f3f83897cb823fa"
         }
       ]
     },
@@ -80,14 +80,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/crucible_master2/scripts",
-      "sha256": "8aa9d2d96c0174ae02b222c746bd3c2abaa92e08f29f24ddc9cc32a8a55d43e6",
+      "sha256": "ed2313f6e738a86c6806d96869da3be0b48fa63a004ed5cd62fd308b51fd198b",
       "sourceId": "_official",
       "territoryId": 1343,
       "scriptDirectory": "duties/crucible_master2/scripts",
       "files": [
         {
           "path": "duties/crucible_master2/scripts/CrucibleMaster2EncounterScript.cs",
-          "sha256": "aa4825e27036b546f873793241ab9f29e9c09ba06a1997c219d1120570f1c2f5"
+          "sha256": "8e20281d2f5ef18130c0e5d117a5b450807493e96a9ff00a35650db38b5837d6"
         }
       ]
     },

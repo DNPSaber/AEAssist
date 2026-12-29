@@ -106,11 +106,14 @@ public sealed class QuestBattleAndDeepDungeonTests
         var catalog = new DeepDungeonFloorCatalog();
         catalog.LoadFromDirectory(dir);
 
-        Assert.Equal(90, catalog.TrashCasts.Count);
+        Assert.Equal(91, catalog.TrashCasts.Count);
         Assert.True(catalog.IsKnownTrashCast(44852u));
         Assert.True(catalog.TryGetTrashCast(44852u, out var malice));
         Assert.Equal("Malice", malice.Name);
         Assert.Equal("PTFloorModule.cs", malice.Source);
+        Assert.True(catalog.TryGetTrashCast(32715u, out var berserk));
+        Assert.Equal("Berserk", berserk.Name);
+        Assert.Equal("EOFloorModule.cs", berserk.Source);
         Assert.False(catalog.IsKnownTrashCast(0u));
 
         Assert.Equal(8, catalog.RevealedTrapOids.Count);

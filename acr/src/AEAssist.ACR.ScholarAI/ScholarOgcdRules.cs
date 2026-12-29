@@ -11,6 +11,7 @@ internal static class ScholarOgcdRules
         PriorityPhase<ScholarContext>.Rule("sch.ogcd.heal", HealOgcd),
         PriorityPhase<ScholarContext>.Rule("sch.ogcd.dissolve-union", DissolveUnionOgcd),
         PriorityPhase<ScholarContext>.SubChain(null, DamageOgcd, "sch.ogcd.damage"),
+        PriorityPhase<ScholarContext>.Rule("sch.ogcd.aetherpact", AetherpactOgcd),
     ];
 
     public static ResolverResult Evaluate(in ScholarContext ctx, out string? matchedRuleId) =>
@@ -22,6 +23,10 @@ internal static class ScholarOgcdRules
 
     private static ResolverResult DissolveUnionOgcd(in ScholarContext ctx) =>
         ScholarHealing.TryDissolveFeyUnion(ctx.Frame, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs)
+        ?? ResolverResult.NoDecision;
+
+    private static ResolverResult AetherpactOgcd(in ScholarContext ctx) =>
+        ScholarHealing.TryAetherpact(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs)
         ?? ResolverResult.NoDecision;
 
     private static ResolverResult DamageOgcd(in ScholarContext ctx, out string? subRuleId) =>

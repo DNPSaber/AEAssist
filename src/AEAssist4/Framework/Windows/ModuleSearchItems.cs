@@ -20,7 +20,7 @@ internal static class ModuleSearchItems
         catalog.Add("actions", 0, "actions.cat_recovery_healing", "actions.auto_cleanse", "actions.living_dead_guard",
             "actions.second_wind_hp", "actions.bloodbath_hp", "actions.lucid_dreaming_mp");
         catalog.Add("actions", 0, "actions.cat_raise_control", "actions.auto_raise", "actions.raise_scope",
-            "actions.hardcast_raise");
+            "actions.hardcast_raise", "actions.pause_on_raise_danger");
 
         catalog.Add("targetselector", 0, "target_selector.tab_settings", "target_selector.enabled",
             "target_selector.prioritize_attack_markers", "target_selector.exclude_ignore_markers",
@@ -34,7 +34,8 @@ internal static class ModuleSearchItems
         catalog.Add("mechanics", 0, "mechanics.section_radar_2d", "mechanics.radar_enabled",
             "mechanics.radar_camera_up", "mechanics.radar_show_boss_hitbox_rings",
             "mechanics.radar_show_range_rings", "mechanics.radar_click_through",
-            "mechanics.radar_transparent_background", "mechanics.radar_visibility");
+            "mechanics.radar_lock_position", "mechanics.radar_transparent_background",
+            "mechanics.radar_visibility");
         catalog.Add("mechanics", 0, "mechanics.section_scene_3d", "mechanics.scene_guide_enabled",
             "mechanics.scene_guide_future_segments", "mechanics.scene_guide_knockback_chevrons",
             "mechanics.show_traversal_guides");

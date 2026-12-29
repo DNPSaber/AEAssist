@@ -165,6 +165,7 @@ internal sealed class CombatRoutineDebugStateProvider(
         target["safetyMarginMs"] = state.SafetyMarginMs;
         target["weaveLockBudgetMs"] = state.WeaveLockBudgetMs;
         target["actionsSuppressed"] = state.ActionsSuppressed;
+        target["raiseInvulnHold"] = state.RaiseInvulnHold;
         target["desiredPositional"] = snapshot.DesiredPositional;
         target["bossMod"] = new JsonObject
         {
@@ -388,6 +389,7 @@ internal sealed class CombatRoutineDebugStateProvider(
         target["simulateHotbarPress"] = settings.SimulateHotbarPress;
         target["castSettleHoldMs"] = settings.EffectiveCastSettleHoldMs;
         target["cancelCastOnDeadTarget"] = settings.CancelCastOnDeadTarget;
+        target["pauseOnRaiseDanger"] = settings.PauseOnRaiseDanger;
         target["partyPosition"] = service.PartyPosition.ToString();
         target["partyPositionOverride"] = Name(service.PartyPositionOverride);
     }

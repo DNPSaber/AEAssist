@@ -49,7 +49,7 @@ public sealed class T01ravanaEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0xEB6u, 0xEB8u, 0xEBCu, 0x10A1u, 0xEBAu], priority: 10));
-        ActivatePersistentComponent(new CleaveComponent(this, 3715u, HazardShape.Cone, 10.5f, 0.785f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 3715u, HazardShape.Cone, 10.5f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 3737u, iconId: 0u, tetherId: 17u, isTankBuster: false));
         ActivatePersistentComponent(new DirectionalParryComponent(this, 680u));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 57u, 12f, durationSec: 7.3f, clearActionId: 3726u));

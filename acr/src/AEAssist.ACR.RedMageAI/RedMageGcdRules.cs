@@ -100,7 +100,8 @@ internal static class RedMageGcdRules
         && !ctx.ManaficationPending;
 
     private static bool CanUseFightEndingReprise(in RedMageContext ctx) =>
-        ((ctx.FightEnding && ctx.FightRemainingMs <= 2_600)
+        ctx.AutoReprise
+        && ((ctx.FightEnding && ctx.FightRemainingMs <= 2_600)
             || RedMageMicroRollout.ShouldCutHardcastForReprise(in ctx)
             || RedMageMicroRollout.ShouldSpendFightEndReprise(in ctx))
         && ctx.WhiteMana >= RepriseManaCost
@@ -320,7 +321,8 @@ internal static class RedMageGcdRules
     // 7. 移动、禁读条或终战最后时刻用魔续斩兜底，避免断 GCD 或浪费尾余魔元。
     private static ResolverResult EnchantedRepriseRule(in RedMageContext ctx)
     {
-        if (!ctx.CanUse(EnchantedReprise)
+        if (!ctx.AutoReprise
+            || !ctx.CanUse(EnchantedReprise)
             || ctx.WhiteMana < RepriseManaCost
             || ctx.BlackMana < RepriseManaCost)
         {

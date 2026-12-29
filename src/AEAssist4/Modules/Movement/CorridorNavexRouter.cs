@@ -327,13 +327,15 @@ internal sealed class CorridorNavexRouter
         return targetPos;
     }
 
-    /// <summary>按当前节点拴绳半径钳位落点，校验可行走性与连通性，且在视线受阻时绝不钳回原地或已失败落点。</summary>
+    /// <summary>按当前节点拴绳半径钳位落点，校验可行走性与连通性，且在视线受阻或走廊一波流追击交战目标时绝不钳回射程外或已失败落点。</summary>
     public Vector3 ApplyLeashClamp(
         Vector3 playerPos,
         Vector3 desiredDest,
         bool losClear,
         in CombatPositioningDutyContext dutyContext,
-        in CorridorNavQueries nav)
+        in CorridorNavQueries nav,
+        Vector3? engagedTargetPos = null,
+        float engagedMaxAttackRangeYalms = 0f)
     {
         if (dutyContext.LeashRadiusYalms <= 0f || !IsFinite(dutyContext.AnchorPosition))
             return desiredDest;
@@ -342,16 +344,35 @@ internal sealed class CorridorNavexRouter
         if (Vector3.DistanceSquared(clamped, desiredDest) <= 1e-4f)
             return desiredDest;
 
-        if (IsLeashCandidateValid(playerPos, clamped, losClear, in nav))
+        // 非首领走廊持战期追击已被一波流拉出旧锚点拴绳的交战目标时，若钳位会把玩家拦在攻击射程外则放行原落点，避免卡在旧路点 25y 边沿打不到怪。
+        var targetPos = engagedTargetPos.GetValueOrDefault();
+        var allowBeyondCorridorLeash = dutyContext.IsNonBossCombatHold
+            && engagedTargetPos.HasValue
+            && IsFinite(targetPos)
+            && engagedMaxAttackRangeYalms > 0f;
+        var desiredWithinRange = allowBeyondCorridorLeash
+            && HorizontalDistance(desiredDest, targetPos) <= engagedMaxAttackRangeYalms + 0.5f;
+
+        if (IsLeashCandidateValid(playerPos, clamped, losClear, in nav)
+            && (!desiredWithinRange || HorizontalDistance(clamped, targetPos) <= engagedMaxAttackRangeYalms + 0.5f))
+        {
             return clamped;
+        }
 
         var snapped = nav.NearestWalkablePoint?.Invoke(clamped);
         if (snapped is { } validSnapped
             && IsFinite(validSnapped)
             && HorizontalDistance(validSnapped, dutyContext.AnchorPosition) <= dutyContext.LeashRadiusYalms + 1.5f
-            && IsLeashCandidateValid(playerPos, validSnapped, losClear, in nav))
+            && IsLeashCandidateValid(playerPos, validSnapped, losClear, in nav)
+            && (!desiredWithinRange || HorizontalDistance(validSnapped, targetPos) <= engagedMaxAttackRangeYalms + 0.5f))
         {
             return validSnapped;
+        }
+
+        if (desiredWithinRange)
+        {
+            var resolved = ResolveWalkableTargetOrSnap(playerPos, desiredDest, in nav);
+            return resolved ?? desiredDest;
         }
 
         return losClear ? clamped : desiredDest;
@@ -390,7 +411,7 @@ internal sealed class CorridorNavexRouter
             if (!arrivedWhileBlocked
                 && anchorMovedSq < CombatPositioningController.NavexAnchorRecomputeMoveYalms * CombatPositioningController.NavexAnchorRecomputeMoveYalms
                 && anchorHeightDelta <= 1.0f
-                && (isLosBlocked || withinLeash)
+                && (isLosBlocked || withinLeash || dutyContext.IsNonBossCombatHold)
                 && destSafe)
             {
                 return _lockedNavexDest;
@@ -643,7 +664,11 @@ internal sealed class CorridorNavexRouter
                 targetPos.X + (MathF.Cos(angle) * ringRadius),
                 targetPos.Y,
                 targetPos.Z + (MathF.Sin(angle) * ringRadius));
-            if (dutyContext.LeashRadiusYalms > 0f && IsFinite(dutyContext.AnchorPosition))
+            var clampToAnchor = dutyContext.LeashRadiusYalms > 0f
+                && IsFinite(dutyContext.AnchorPosition)
+                && (!dutyContext.IsNonBossCombatHold
+                    || HorizontalDistance(targetPos, dutyContext.AnchorPosition) <= dutyContext.LeashRadiusYalms + ringRadius);
+            if (clampToAnchor)
                 cand = ClampToRadius(cand, dutyContext.AnchorPosition, dutyContext.LeashRadiusYalms);
 
             var candXZ = new Vector2(cand.X, cand.Z);

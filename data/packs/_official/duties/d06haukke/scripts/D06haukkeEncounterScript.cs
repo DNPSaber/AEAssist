@@ -84,7 +84,7 @@ public sealed class D06haukkeEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 7.4f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 489u, HazardShape.Cone, 7.4f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 

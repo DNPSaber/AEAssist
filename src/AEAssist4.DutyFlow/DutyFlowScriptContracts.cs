@@ -193,6 +193,22 @@ public interface IDutyFlowScript
     DutyFlowScriptResult TickStep(in DutyFlowScriptContext ctx);
 }
 
+/// <summary>非阻塞解析副本流程自定义脚本的状态。</summary>
+public enum DutyFlowScriptResolveStatus : byte
+{
+    /// <summary>脚本已编译就绪并可立即执行。</summary>
+    Ready = 0,
+
+    /// <summary>脚本正在后台线程异步编译，调用方应非阻塞等待。</summary>
+    Pending = 1,
+
+    /// <summary>脚本编译、安全扫描或实例化失败（含负缓存命中）。</summary>
+    Failed = 2,
+
+    /// <summary>未找到对应脚本文件或解析器。</summary>
+    NotFound = 3
+}
+
 /// <summary>副本流程脚本解析器（按 <c>ScriptKey</c> 查找或提供脚本实例）。</summary>
 public interface IDutyFlowScriptResolver
 {
@@ -213,4 +229,34 @@ public interface IDutyFlowScriptResolver
     /// <param name="error">失败时返回可读错误原因。</param>
     bool TryResolve(string scriptKey, string? dutyKey, uint territoryId, out IDutyFlowScript? script, out string error)
         => TryResolve(scriptKey, out script, out error);
+
+    /// <summary>触发指定脚本键集合的非阻塞后台预编译；纯同步解析器可保持空操作。</summary>
+    /// <param name="scriptKeys">待预编译的脚本键集合。</param>
+    /// <param name="dutyKey">当前流程所属规范副本键（可为空）。</param>
+    /// <param name="territoryId">当前流程所属地图 TerritoryId（0 表示未提供）。</param>
+    void Prewarm(IReadOnlyList<string> scriptKeys, string? dutyKey = null, uint territoryId = 0u) { }
+
+    /// <summary>按地图 <paramref name="territoryId"/> 预热关联副本流程脚本（若存在）；默认空操作。</summary>
+    /// <param name="territoryId">进入的副本场景 TerritoryId。</param>
+    void PrewarmForTerritory(uint territoryId) { }
+
+    /// <summary>
+    /// 非阻塞尝试获取脚本实例：后台编译进行中时返回 <see cref="DutyFlowScriptResolveStatus.Pending"/> 而绝不阻塞调用线程；
+    /// 默认回退同步 <see cref="TryResolve(string, string?, uint, out IDutyFlowScript?, out string)"/> 以兼容纯同步实现与测试桩。
+    /// </summary>
+    DutyFlowScriptResolveStatus TryResolveNonBlocking(
+        string scriptKey,
+        string? dutyKey,
+        uint territoryId,
+        out IDutyFlowScript? script,
+        out string error)
+    {
+        if (TryResolve(scriptKey, dutyKey, territoryId, out script, out error) && script is not null)
+            return DutyFlowScriptResolveStatus.Ready;
+
+        script = null;
+        return string.IsNullOrWhiteSpace(error)
+            ? DutyFlowScriptResolveStatus.NotFound
+            : DutyFlowScriptResolveStatus.Failed;
+    }
 }

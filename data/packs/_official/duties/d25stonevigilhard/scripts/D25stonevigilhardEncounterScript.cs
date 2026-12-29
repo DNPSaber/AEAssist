@@ -53,7 +53,7 @@ public sealed class D25stonevigilhardEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 2312u, HazardShape.Cone, 11.4f, 0.785f, enemyOids: [0xBBFu, 0xBC0u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 2312u, HazardShape.Cone, 11.4f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0xBBFu, 0xBC0u], originAtTarget: false));
         }
     }
 

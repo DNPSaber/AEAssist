@@ -62,14 +62,18 @@ internal static class MobilityEdgePlanner
             return false;
 
         // 1. 判定纯步行是否处于无法按时逃生的真实生存必选危局：
-        //    仅当玩家在硬安全裕度下确实身处威胁/越界/违反强制硬约束时才允许升级为生存必选，
-        //    防止已安全站稳却因软目标或额外余量产生的短距离微调误触 HardMobility。
+        //    仅当玩家在硬安全裕度下确实身处威胁/越界/违反强制硬约束，且所需步程 >= SurvivalMobilityMinWalkYalms (1.5y)
+        //    （或步行目标仍深陷致命危险 > 1.5y 确属无路可走）时才允许升级为生存必选，
+        //    防止 0.42y 等短距离贴边微步误触 HardMobility 触发 8y 队友以太步。
         var walkDistForSurvival = walkResult.PlanNeedsMove ? walkResult.RequiredMoveDistanceYalms : 0f;
+        var deeplyTrappedWithNoShortExit = !walkResult.PlanNeedsMove
+            && walkResult.Tier == SolveTier.Unavoidable
+            && walkResult.TargetMinHazardSdf < -SurvivalMobilityMinWalkYalms;
         var isSurvivalMandatory = isPlayerThreatenedAtHardMargin
+            && (walkDistForSurvival >= SurvivalMobilityMinWalkYalms || deeplyTrappedWithNoShortExit)
             && (walkResult.Tier == SolveTier.Unavoidable
                 || walkResult.UrgencyTier == GuideUrgencyTier.Unavoidable
                 || (walkResult.PlanNeedsMove
-                    && walkDistForSurvival >= SurvivalMobilityMinWalkYalms
                     && float.IsFinite(earliestThreatSec)
                     && walkResult.SlackToDeadlineSec < -0.05f
                     && !walkResult.WantSprint));
@@ -258,14 +262,25 @@ internal static class MobilityEdgePlanner
                     continue;
                 }
 
-                // 步行已满足硬约束时，禁止位移边缘（含 AnchorReturn 魔纹步）把玩家带出必踩塔/分摊/硬约束区域。
-                if (meleeEscape || !walkViolatesHard)
+                // 严禁位移边缘（含 TargetAlly 以太步 / AnchorReturn 魔纹步）把玩家带出必踩塔/分摊/硬约束区域；
+                // 即使步行本身尚未满足硬约束，TargetAlly/AnchorReturn 若落点仍违反硬约束，
+                // 也仅允许在「严格缩小违背代价且不落入危险区」时放行（否则一律拒接，防止飞向错误分摊组或偏离点位）。
+                var landingViolatesHard = useLayeredObjective
+                    ? !hardConstraints.IsAllSatisfiedAt(landing, inActiveStationAnchor: false, landSec)
+                    : (legacyGoal.Kind != GoalKind.None && !legacyGoal.IsSatisfiedAt(landing, inActiveStationAnchor: false));
+                if (landingViolatesHard)
                 {
-                    var landingViolatesHard = useLayeredObjective
-                        ? !hardConstraints.IsAllSatisfiedAt(landing, player.HasActiveStationAnchor, landSec)
-                        : (legacyGoal.Kind != GoalKind.None && !legacyGoal.IsSatisfiedAt(landing, player.HasActiveStationAnchor));
-                    if (landingViolatesHard)
+                    if (meleeEscape || !walkViolatesHard)
                         continue;
+
+                    if (opt.TargetMode is MobilityEdgeTargetMode.TargetAlly or MobilityEdgeTargetMode.AnchorReturn)
+                    {
+                        var startHardPen = ComputeHardConstraintViolationPenalty(in legacyGoal, in hardConstraints, useLayeredObjective, startPos, nowSec);
+                        var walkHardPen = ComputeHardConstraintViolationPenalty(in legacyGoal, in hardConstraints, useLayeredObjective, walkResult.TargetPoint, nowSec);
+                        var landHardPen = ComputeHardConstraintViolationPenalty(in legacyGoal, in hardConstraints, useLayeredObjective, landing, landSec);
+                        if (!(landHardPen < MathF.Min(startHardPen, walkHardPen) - 0.5f))
+                            continue;
+                    }
                 }
 
                 var ctg = ws.ActiveFutureHazardCount > 0
@@ -1192,5 +1207,19 @@ internal static class MobilityEdgePlanner
                 return;
         }
         dest[count++] = pt;
+    }
+
+    private static float ComputeHardConstraintViolationPenalty(
+        in GoalSpec legacyGoal,
+        in HardConstraintBuffer hardConstraints,
+        bool useLayeredObjective,
+        Vector2 pos,
+        float evalSec)
+    {
+        if (useLayeredObjective)
+            return hardConstraints.EvaluatePenalty(pos, inActiveStationAnchor: false, evalSec);
+        if (legacyGoal.Kind == GoalKind.None || legacyGoal.IsSatisfiedAt(pos, inActiveStationAnchor: false))
+            return 0f;
+        return legacyGoal.ComputeRangePenalty(pos) + legacyGoal.ComputePositionalPenalty(pos);
     }
 }

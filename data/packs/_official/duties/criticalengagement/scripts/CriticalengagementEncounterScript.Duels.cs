@@ -856,9 +856,12 @@ public sealed partial class CriticalengagementEncounterScript
             var predicted = distSq > MoveDistance * MoveDistance
                 ? _prevPosXZ + (offset * (MoveDistance / MathF.Sqrt(distSq)))
                 : _targetPosXZ;
+            var certainty = _targetId == 0UL || _targetId == world.Player.EntityId
+                ? HazardCertainty.DeterministicStatic
+                : HazardCertainty.AllyOwnedDynamic;
             sink.SubmitHazard(HazardSpec.Circle(
                 predicted, Radius, world.NowSec, _nextHitSec,
-                HazardCertainty.SelfOwnedDynamic, _targetId != 0UL ? _targetId : world.Player.EntityId,
+                certainty, _targetId != 0UL ? _targetId : world.Player.EntityId,
                 AidStart, dangerWeight: 2f, isTrailingWave: true, actionId: AidStart));
         }
     }

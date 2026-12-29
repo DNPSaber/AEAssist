@@ -19,6 +19,15 @@ internal static class ScholarHealing
     internal const int GroupAbilityHp = 82;
     internal const int GroupSize = 3;
     internal const int FeyUnionDissolveHp = 95;
+    internal const byte FeyUnionMinGauge = 20;
+    internal const byte FeyUnionTbPreTetherGauge = 50;
+    internal const byte FeyUnionHighGauge = 80;
+    internal const int FeyUnionTankHp = 82;
+    internal const int FeyUnionAllyHp = 75;
+    internal const int FeyUnionHighGaugeTankHp = 90;
+    internal const int FeyUnionHighGaugeAllyHp = 85;
+    private const int FeyUnionNonTankLeadMargin = 10;
+    private const long FeyUnionTbPreTetherLeadMs = 3_500;
 
     public static ResolverResult? Gcd(
         ICombatFrame frame,
@@ -82,12 +91,6 @@ internal static class ScholarHealing
 
         var self = frame.Player.ObjectId;
         var seraphActive = gauge is { SeraphRemainingMs: > 0 };
-        var seraphOrSeraphismActive = seraphActive
-            || HasStatus(frame, self, SeraphismStatus)
-            || HasStatus(frame, self, DissipationStatus)
-            || PendingEffectQuery.IsActionOnDebounce(frame, SummonSeraph.Key, 1_500)
-            || PendingEffectQuery.IsActionOnDebounce(frame, Seraphism.Key, 1_500)
-            || PendingEffectQuery.IsActionOnDebounce(frame, Dissipation.Key, 1_500);
         var hasAetherflow = EffectiveAetherflow(frame, gauge) > 0;
         var recitationPending = IsRecitationPending(frame, self);
         var canUseRecitationFreeFlow = hasAetherflow || HasUsableRecitation(frame, self);
@@ -114,9 +117,7 @@ internal static class ScholarHealing
                 && !HasStatus(frame, walkingDead.Id, ProtractionStatus)
                 && !PendingEffectQuery.IsActionOnDebounce(frame, Protraction.Key, 1_500, walkingDead.Id))
                 return IntentBuild.Ogcd(Protraction.Key, target: wdTarget);
-            if (!seraphOrSeraphismActive && gauge is { FairyGauge: >= 20 } && Ready(frame, Aetherpact)
-                && !PendingEffectQuery.IsActionOnDebounce(frame, Aetherpact.Key, 1_500)
-                && !HasActiveOwnFeyUnion(frame, self)
+            if (CanStartAetherpact(frame, self, gauge)
                 && !HasStatus(frame, walkingDead.Id, FeyUnionTargetStatus))
                 return IntentBuild.Ogcd(Aetherpact.Key, target: wdTarget);
         }
@@ -233,11 +234,6 @@ internal static class ScholarHealing
                 && !HasStatus(frame, tank.Id, ProtractionStatus)
                 && !PendingEffectQuery.IsActionOnDebounce(frame, Protraction.Key, 1_500, tank.Id))
                 return IntentBuild.Ogcd(Protraction.Key, target: tank.Target(frame));
-            if (heal && !seraphOrSeraphismActive && gauge is { FairyGauge: >= 20 } && Ready(frame, Aetherpact)
-                && !PendingEffectQuery.IsActionOnDebounce(frame, Aetherpact.Key, 1_500)
-                && !HasActiveOwnFeyUnion(frame, self)
-                && !HasStatus(frame, tank.Id, FeyUnionTargetStatus))
-                return IntentBuild.Ogcd(Aetherpact.Key, target: tank.Target(frame));
         }
 
         if (heal && lowest is { Hp: <= LustrateEmergencyHp } injured
@@ -247,7 +243,139 @@ internal static class ScholarHealing
             && !PendingEffectQuery.IsActionOnDebounce(frame, Lustrate.Key, 1_500, injured.Id))
             return IntentBuild.Ogcd(Lustrate.Key, target: injured.Target(frame));
 
+        if (heal && party.DoomHealToFull is { } doom
+            && CanStartAetherpact(frame, self, gauge)
+            && !HasStatus(frame, doom.Id, FeyUnionTargetStatus))
+            return IntentBuild.Ogcd(Aetherpact.Key, target: doom.Target(frame));
+
         return null;
+    }
+
+    /// <summary>
+    /// 常规/防溢出以太契约（异想的融光）：仅在 oGCD 编织窗或空闲窗口触发，不抢占已就绪 GCD。
+    /// 覆盖坦克常规维持、非坦伤员点奶、满血死宣、死刑预挂以及高异想以太防溢出阈值。
+    /// </summary>
+    public static ResolverResult? TryAetherpact(
+        ICombatFrame frame,
+        HealerPartySnapshot party,
+        ScholarGauge? gauge,
+        bool heal,
+        AcrTimelineView? timeline = null,
+        long timelineNowMs = 0)
+    {
+        if (!heal)
+            return null;
+
+        var self = frame.Player.ObjectId;
+        if (!CanStartAetherpact(frame, self, gauge))
+            return null;
+
+        if (party.WalkingDead is { } walkingDead && !HasStatus(frame, walkingDead.Id, FeyUnionTargetStatus))
+            return IntentBuild.Ogcd(Aetherpact.Key, target: walkingDead.Target(frame));
+
+        if (party.DoomHealToFull is { } doom && !HasStatus(frame, doom.Id, FeyUnionTargetStatus))
+            return IntentBuild.Ogcd(Aetherpact.Key, target: doom.Target(frame));
+
+        var fairyGauge = gauge!.Value.FairyGauge;
+        var highGauge = fairyGauge >= FeyUnionHighGauge;
+
+        if (HealerThreatQuery.TryFindIncomingTankBuster(
+                frame,
+                timeline,
+                timelineNowMs,
+                5_000,
+                HealRange,
+                out var tbTankId,
+                out var tbImpactMs,
+                out _)
+            && TryFindAllyById(party, tbTankId, out var tbAlly)
+            && !HealerStatusQuery.HasLivingDead(frame, tbTankId)
+            && !HasStatus(frame, tbTankId, FeyUnionTargetStatus)
+            && (tbAlly.Hp <= FeyUnionHighGaugeTankHp
+                || (fairyGauge >= FeyUnionTbPreTetherGauge && tbImpactMs <= FeyUnionTbPreTetherLeadMs)))
+        {
+            return IntentBuild.Ogcd(Aetherpact.Key, target: tbAlly.Target(frame));
+        }
+
+        var tankThreshold = highGauge ? FeyUnionHighGaugeTankHp : FeyUnionTankHp;
+        var allyThreshold = highGauge ? FeyUnionHighGaugeAllyHp : FeyUnionAllyHp;
+        var bestTank = FindLowestFeyUnionAlly(frame, party, tankThreshold, tanksOnly: true);
+        var bestAlly = FindLowestFeyUnionAlly(frame, party, allyThreshold, tanksOnly: false);
+
+        if (bestTank is { } tank && bestAlly is { } ally)
+        {
+            var chosen = ally.Id == tank.Id
+                ? tank
+                : ally.Hp + FeyUnionNonTankLeadMargin <= tank.Hp
+                    ? ally
+                    : tank;
+            return IntentBuild.Ogcd(Aetherpact.Key, target: chosen.Target(frame));
+        }
+
+        if (bestTank is { } tankOnly)
+            return IntentBuild.Ogcd(Aetherpact.Key, target: tankOnly.Target(frame));
+
+        if (bestAlly is { } allyOnly)
+            return IntentBuild.Ogcd(Aetherpact.Key, target: allyOnly.Target(frame));
+
+        return null;
+    }
+
+    private static bool CanStartAetherpact(ICombatFrame frame, ulong self, ScholarGauge? gauge) =>
+        self != 0
+        && frame.Encounter.InCombat == true
+        && gauge is { HasPet: true, FairyGauge: >= FeyUnionMinGauge }
+        && !IsSeraphOrDissipationBusy(frame, self, gauge)
+        && Ready(frame, Aetherpact)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, Aetherpact.Key, 1_500)
+        && !PendingEffectQuery.IsActionOnDebounce(frame, DissolveUnion.Key, 1_500)
+        && !HasActiveOwnFeyUnion(frame, self);
+
+    private static bool IsSeraphOrDissipationBusy(ICombatFrame frame, ulong self, ScholarGauge? gauge) =>
+        gauge is { SeraphRemainingMs: > 0 }
+        || HasStatus(frame, self, SeraphismStatus)
+        || HasStatus(frame, self, DissipationStatus)
+        || PendingEffectQuery.IsActionOnDebounce(frame, SummonSeraph.Key, 1_500)
+        || PendingEffectQuery.IsActionOnDebounce(frame, Seraphism.Key, 1_500)
+        || PendingEffectQuery.IsActionOnDebounce(frame, Dissipation.Key, 1_500);
+
+    private static bool TryFindAllyById(HealerPartySnapshot party, ulong targetId, out HealerAlly found)
+    {
+        foreach (ref readonly var ally in party.Allies)
+        {
+            if (ally.Id == targetId)
+            {
+                found = ally;
+                return true;
+            }
+        }
+
+        found = default;
+        return false;
+    }
+
+    private static HealerAlly? FindLowestFeyUnionAlly(
+        ICombatFrame frame,
+        HealerPartySnapshot party,
+        int maxHpPercent,
+        bool tanksOnly)
+    {
+        HealerAlly? best = null;
+        foreach (ref readonly var ally in party.Allies)
+        {
+            if (tanksOnly && ally.Role != JobRole.Tank)
+                continue;
+            if (ally.Hp > maxHpPercent)
+                continue;
+            if (HealerStatusQuery.HasLivingDead(frame, ally.Id))
+                continue;
+            if (HasStatus(frame, ally.Id, FeyUnionTargetStatus))
+                continue;
+            if (best is not { } current || ally.Hp < current.Hp)
+                best = ally;
+        }
+
+        return best;
     }
 
     /// <summary>当小仙女连线目标已恢复满血（或已阵亡）且无死刑/死而不僵风险时，自动释放融光解除。</summary>
@@ -282,7 +410,7 @@ internal static class ScholarHealing
         AcrTimelineView? timeline,
         long timelineNowMs)
     {
-        var hasIncomingTb = HealerThreatQuery.TryFindIncomingTankBuster(
+        var hasIncomingTb = HealerThreatQuery.TryFindActiveTankBusterUntilImpact(
             frame,
             timeline,
             timelineNowMs,
@@ -329,6 +457,7 @@ internal static class ScholarHealing
         ulong tbTankId) =>
         isDead == true
         || (!HealerStatusQuery.HasWalkingDead(frame, targetId, out _)
+            && !HealerStatusQuery.HasHealToFullDoom(frame, targetId, out _)
             && !(hasIncomingTb && targetId == tbTankId)
             && hpPercent is >= FeyUnionDissolveHp);
 
@@ -370,8 +499,13 @@ internal static class ScholarHealing
         return found;
     }
 
+    /// <summary>是否存在正在维持或刚提交（防抖期）的自身异想的融光连线，用于阻止转化误吃小仙女。</summary>
+    internal static bool IsOwnFeyUnionActiveOrPending(ICombatFrame frame, ulong self) =>
+        HasActiveOwnFeyUnion(frame, self)
+        || PendingEffectQuery.IsActionOnDebounce(frame, Aetherpact.Key, 1_500);
+
     /// <summary>是否存在由自己（或归属自己的小仙女）维持的异想的融光；不依赖学者自身持有施放侧状态。</summary>
-    private static bool HasActiveOwnFeyUnion(ICombatFrame frame, ulong self)
+    internal static bool HasActiveOwnFeyUnion(ICombatFrame frame, ulong self)
     {
         if (self == 0)
             return false;

@@ -396,6 +396,32 @@ public sealed class SprintSchedulingWiringTests
             ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
             isTurretMode: true, hasTimelineOrStrategySprintReserve: true, out var tightReq));
         Assert.Equal(SprintSchedulePriority.MandatoryHard, tightReq.Priority);
+
+        // 4. 短距微步（<2.0y）且剩余 0s 的 Unavoidable（复现 Ex75 #1542/#2088/#3749/#1207）：
+        // 不得通过 walkMissesMandatoryDeadline 旁路触发 survival 疾跑。
+        var shortUnavoidableTier = new SolverResult
+        {
+            NeedsMove = true,
+            PlanNeedsMove = true,
+            WantSprint = false,
+            Tier = SolveTier.Unavoidable,
+            Regime = CasterMovementRegime.EmergencyBreak,
+            UrgencyTier = GuideUrgencyTier.Unavoidable,
+            SlackToDeadlineSec = -0.35f,
+            EarliestThreatSec = 10.0f,
+            TimeUntilMandatoryMoveSec = 0f,
+            RequiredMoveDistanceYalms = 1.42f
+        };
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in casterFrame, in shortUnavoidableTier, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
+
+        var shortUnavoidableZeroTti = shortUnavoidableTier with { Tier = SolveTier.L0Stay, RequiredMoveDistanceYalms = 1.38f };
+        Assert.False(MechanicsCoordinator.TryBuildSprintScheduleRequest(
+            in casterFrame, in shortUnavoidableZeroTti, in rangedGoal, goalIsMandatory: false, sinkWantSprint: false,
+            ReadOnlySpan<TrajectorySegment>.Empty, nowSec: 10.0f, nowMs: 10_000L, inCombat: true,
+            isTurretMode: true, hasTimelineOrStrategySprintReserve: false, out _));
     }
 
     [Fact]

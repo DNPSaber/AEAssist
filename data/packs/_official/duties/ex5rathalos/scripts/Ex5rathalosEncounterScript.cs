@@ -46,6 +46,6 @@ public sealed class Ex5rathalosEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new StackWithCastComponent(this, 11530u, 5f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         ActivatePersistentComponent(new StackWithCastComponent(this, 10335u, 5f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 10327u, 5f));
-        ActivatePersistentComponent(new CleaveComponent(this, 10343u, HazardShape.Cone, 13f, 1.047f, enemyOids: [0x2130u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 10343u, HazardShape.Cone, 13f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x2130u], originAtTarget: false));
     }
 }

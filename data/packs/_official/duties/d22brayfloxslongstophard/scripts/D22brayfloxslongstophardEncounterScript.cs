@@ -49,8 +49,8 @@ public sealed class D22brayfloxslongstophardEncounterScript : MultiBossEncounter
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xAB4u, 0xAEDu], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 1931u, HazardShape.Cone, 12f, 1.047f, originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 1930u, HazardShape.Rect, 10f, 2.5f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1931u, HazardShape.Cone, 12f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1930u, HazardShape.Rect, 10f, 2.5f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -117,7 +117,7 @@ public sealed class D22brayfloxslongstophardEncounterScript : MultiBossEncounter
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xAEAu], priority: 10));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 60f, 3f, actionId: 1918u, iconId: 1u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 1939u, HazardShape.Rect, 9.5f, 2.5f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 1939u, HazardShape.Rect, 9.5f, 2.5f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

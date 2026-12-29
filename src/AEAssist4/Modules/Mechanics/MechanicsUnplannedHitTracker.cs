@@ -88,6 +88,10 @@ public sealed partial class MechanicsUnplannedHitTracker
 
     private const int MaxSourceTracks = 8;
     private const int RecentCastCapacity = 64;
+    private const long EarlyCancelRemainingMarginMs = 250L;
+    private const long CancelledCastGraceMs = 350L;
+    private const long StaleCastGraceMs = 3_000L;
+    private const long DefaultCastTimeoutMs = 10_000L;
     private const int RecentSpreadHitCapacity = 8;
     private const long SpreadOverlapWindowMs = 300L;
     private const int RecentParentHitCapacity = 16;
@@ -150,6 +154,8 @@ public sealed partial class MechanicsUnplannedHitTracker
         public float CastRot;
         public long CastStartMs;
         public long CastTotalMs;
+        public long LastObservedMs;
+        public long CancelledAtMs;
         public KinematicsSpec Gaze;
         public bool HasGazeSnapshot;
         public Vector2 GazeSnapshotPlayerXZ;
@@ -279,12 +285,13 @@ public sealed partial class MechanicsUnplannedHitTracker
 
         ObserveActiveKnockbackPreImages(in frame, in context);
 
+        var frameSampledMs = frame.Header.SampledAtMs;
         var entities = frame.Entities.Span;
         for (var i = 0; i < entities.Length; i++)
         {
             ref readonly var e = ref entities[i];
             if (e.IsCasting == true && e.CastActionId is > 0u and var castAid)
-                RecordObservedCast(in e, castAid, observedAtMs: 0L);
+                RecordObservedCast(in e, castAid, observedAtMs: 0L, frameSampledMs);
         }
 
         var playerId = frame.Player.ObjectId;
@@ -302,6 +309,13 @@ public sealed partial class MechanicsUnplannedHitTracker
                 continue;
             }
 
+            if (ev.Kind == CombatEventKind.CastCancelled && ev.ActorObjectId != 0UL)
+            {
+                var cancelMs = ev.ObservedAtMs > 0L ? ev.ObservedAtMs : frameSampledMs;
+                HandleObservedCastCancelled(ev.ActorObjectId, ev.ActionId, cancelMs);
+                continue;
+            }
+
             if (!recordHits)
                 continue;
 
@@ -311,11 +325,18 @@ public sealed partial class MechanicsUnplannedHitTracker
 
             if (ev.Kind == CombatEventKind.ActionEffect)
             {
-                var hasCastTelegraph = TryGetObservedCast(ev.ActorObjectId, ev.ActionId, out var cast);
+                var evTimeMs = ev.ObservedAtMs > 0L ? ev.ObservedAtMs : frameSampledMs;
+                var hasCastTelegraph = TryGetObservedCast(ev.ActorObjectId, ev.ActionId, evTimeMs, context.NowSec, out var cast);
                 if (ev.AuxiliaryValue == 0u)
                 {
                     if (!hasCastTelegraph || IsPartyOrFriendlyOwnedEntity(ev.ActorObjectId, in frame)
                         || IsAvoidedGaze(in frame, in ev, in cast, context.NowSec))
+                        continue;
+
+                    // 零伤害命中仅在属于未规避凝视或同帧伴随敌方负面 StatusApplied 时按 status_only 记账；
+                    // 盾全吸收且无负面状态（如学者盾全吸距离衰减全屏）不误报为意外受击。
+                    if (cast.Gaze.Kind != KinematicsKind.Gaze
+                        && !HasSameFrameHostileDetrimentalStatusApplied(events, playerId, in frame))
                         continue;
                 }
                 else if (!hasCastTelegraph && IsBasicAutoAttack(in frame, in context, in ev))
@@ -334,7 +355,6 @@ public sealed partial class MechanicsUnplannedHitTracker
                 }
                 else
                 {
-                    var evTimeMs = ev.ObservedAtMs > 0L ? ev.ObservedAtMs : frame.Header.SampledAtMs;
                     RecordRecentParentHit(evTimeMs, ev.ActorObjectId, ev.ActionId, wasExpected: false, IsBossEntity(in frame, ev.ActorObjectId));
                     RecordHit(
                         in frame,
@@ -355,14 +375,14 @@ public sealed partial class MechanicsUnplannedHitTracker
                     continue;
                 }
 
+                var evTimeMs = ev.ObservedAtMs > 0L ? ev.ObservedAtMs : frameSampledMs;
                 if (forensic)
                 {
-                    var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId);
+                    var hasCastTelegraph = HasObservedCast(ev.ActorObjectId, ev.ActionId, evTimeMs, context.NowSec);
                     RecordHitForensic(in frame, in context, in ev, "status_applied", 0L, hasCastTelegraph, $"{baseHint},status_applied", sameFrameSpreadHits: 1);
                 }
                 else
                 {
-                    var evTimeMs = ev.ObservedAtMs > 0L ? ev.ObservedAtMs : frame.Header.SampledAtMs;
                     var statusHint = TryFindCorrelatedParentHit(evTimeMs, ev.ActorObjectId, ev.ActionId, out var parentHit, out _)
                         ? (parentHit.WasExpected ? null : $"{baseHint},followup_status_of_hit")
                         : $"{baseHint},status_applied";
@@ -444,6 +464,28 @@ public sealed partial class MechanicsUnplannedHitTracker
 
         var avoidThreshold = GameGazeHalfAngleRad + GazeArcLatencyToleranceRad;
         return MathF.Abs(MechanicsMath.AngleDelta(angleToOrigin, facing)) > avoidThreshold;
+    }
+
+    private bool HasSameFrameHostileDetrimentalStatusApplied(ReadOnlySpan<CombatEvent> events, ulong playerId, in CombatFrame frame)
+    {
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var other = ref events[i];
+            if (other.Kind != CombatEventKind.StatusApplied)
+                continue;
+            if (other.TargetObjectId != playerId && !other.TargetsLocalPlayer)
+                continue;
+            if (other.ActionId == 0u
+                || other.ActionId == StatusCutsceneDownForTheCount
+                || other.ActorObjectId == 0UL
+                || IsPartyOrFriendlyOwnedEntity(other.ActorObjectId, in frame)
+                || IsBeneficialStatus(other.ActionId))
+            {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     private void RecordHit(in CombatFrame frame, uint actionId, ulong sourceEntityId, long damage, string hint)
@@ -592,7 +634,7 @@ public sealed partial class MechanicsUnplannedHitTracker
             : _data?.GetActionName(actionId);
 
         var hasLiveSource = TryFindEntity(in frame, sourceEntityId, out var liveSource);
-        var hasCachedCast = TryGetObservedCast(sourceEntityId, actionId, out var cachedCast);
+        var hasCachedCast = TryGetObservedCast(sourceEntityId, actionId, evTimeMs, context.NowSec, out var cachedCast);
 
         var sourceDataId = hasLiveSource && liveSource.DataId > 0u
             ? liveSource.DataId

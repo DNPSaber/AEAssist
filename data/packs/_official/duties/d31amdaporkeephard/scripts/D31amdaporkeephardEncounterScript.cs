@@ -50,8 +50,8 @@ public sealed class D31amdaporkeephardEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 3f, actionId: 3167u, iconId: 0u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 3165u, HazardShape.Cone, 8.5f, 1.047f, originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 3164u, HazardShape.Cone, 10.5f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3165u, HazardShape.Cone, 8.5f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3164u, HazardShape.Cone, 10.5f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -122,7 +122,7 @@ public sealed class D31amdaporkeephardEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 3433u, dropActionId: 3184u));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xD6Bu, 0xD6Cu, 0xD6Du, 0xD6Eu], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 3180u, HazardShape.Cone, 10.6f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3180u, HazardShape.Cone, 10.6f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

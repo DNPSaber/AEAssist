@@ -435,10 +435,29 @@ public sealed partial class MechanicsUnplannedHitTracker
         return items;
     }
 
-    private void RecordObservedCast(in EntitySnapshot entity, uint actionId, long observedAtMs)
+    private void RecordObservedCast(
+        in EntitySnapshot entity,
+        uint actionId,
+        long observedAtMs,
+        long frameSampledMs,
+        bool isFreshCastStart = false)
     {
         var idx = FindOrAllocateCastSlot(entity.ObjectId, actionId);
         ref var entry = ref _recentCasts[idx];
+        var effectiveObservedMs = observedAtMs > 0L ? observedAtMs : frameSampledMs;
+        if (isFreshCastStart)
+        {
+            entry.CancelledAtMs = 0L;
+            entry.CastStartMs = 0L;
+            entry.CastTotalMs = 0L;
+            entry.HasCastLoc = false;
+            entry.HasCastRot = false;
+        }
+        else if (entry.CancelledAtMs > 0L && effectiveObservedMs > entry.CancelledAtMs)
+        {
+            entry.CancelledAtMs = 0L;
+        }
+
         entry.SourceEntityId = entity.ObjectId;
         entry.ActionId = actionId;
         if (entity.DataId > 0u)
@@ -475,15 +494,20 @@ public sealed partial class MechanicsUnplannedHitTracker
             if (entity.CastTotalMs is > 0L and var totalMs)
                 entry.CastTotalMs = totalMs;
         }
-        if (observedAtMs > 0L && entry.CastStartMs == 0L)
+        if (observedAtMs > 0L && (isFreshCastStart || entry.CastStartMs == 0L))
             entry.CastStartMs = observedAtMs;
+        else if (isFreshCastStart && frameSampledMs > 0L)
+            entry.CastStartMs = frameSampledMs;
+        if (effectiveObservedMs > 0L)
+            entry.LastObservedMs = effectiveObservedMs;
     }
 
     private void RecordObservedCastFromEvent(in CombatFrame frame, ulong sourceEntityId, uint actionId, long observedAtMs)
     {
+        var frameSampledMs = frame.Header.SampledAtMs;
         if (TryFindEntity(in frame, sourceEntityId, out var entity))
         {
-            RecordObservedCast(in entity, actionId, observedAtMs);
+            RecordObservedCast(in entity, actionId, observedAtMs, frameSampledMs, isFreshCastStart: true);
             return;
         }
 
@@ -491,16 +515,53 @@ public sealed partial class MechanicsUnplannedHitTracker
         ref var entry = ref _recentCasts[idx];
         entry.SourceEntityId = sourceEntityId;
         entry.ActionId = actionId;
-        if (observedAtMs > 0L)
-            entry.CastStartMs = observedAtMs;
+        entry.CancelledAtMs = 0L;
+        entry.CastTotalMs = 0L;
+        entry.HasCastLoc = false;
+        entry.HasCastRot = false;
+        var startMs = observedAtMs > 0L ? observedAtMs : frameSampledMs;
+        entry.CastStartMs = startMs;
+        if (startMs > 0L)
+            entry.LastObservedMs = startMs;
+    }
+
+    private void HandleObservedCastCancelled(ulong sourceEntityId, uint actionId, long cancelledAtMs)
+    {
+        for (var i = 0; i < _recentCastCount; i++)
+        {
+            ref var entry = ref _recentCasts[i];
+            if (entry.ActionId == 0u || entry.SourceEntityId != sourceEntityId)
+                continue;
+            if (actionId != 0u && entry.ActionId != actionId)
+                continue;
+
+            // 打断/中途取消立即清槽；临近结算末尾取消（FFXIV 客户端常先于 ActionEffect 约 100ms 发取消）仅保留极短宽限窗口。
+            var isEarlyCancel = entry.CastTotalMs > 0L
+                && entry.CastStartMs > 0L
+                && cancelledAtMs >= entry.CastStartMs
+                && (cancelledAtMs - entry.CastStartMs) < (entry.CastTotalMs - EarlyCancelRemainingMarginMs);
+            if (isEarlyCancel)
+                entry = default;
+            else
+                entry.CancelledAtMs = cancelledAtMs > 0L ? cancelledAtMs : 1L;
+        }
     }
 
     private int FindOrAllocateCastSlot(ulong sourceEntityId, uint actionId)
     {
+        var emptyIdx = -1;
         for (var i = 0; i < _recentCastCount; i++)
         {
             if (_recentCasts[i].SourceEntityId == sourceEntityId && _recentCasts[i].ActionId == actionId)
                 return i;
+            if (emptyIdx < 0 && _recentCasts[i].ActionId == 0u)
+                emptyIdx = i;
+        }
+
+        if (emptyIdx >= 0)
+        {
+            _recentCasts[emptyIdx] = default;
+            return emptyIdx;
         }
 
         var idx = _recentCastWriteIndex;
@@ -511,10 +572,15 @@ public sealed partial class MechanicsUnplannedHitTracker
         return idx;
     }
 
-    private bool HasObservedCast(ulong sourceEntityId, uint actionId)
-        => TryGetObservedCast(sourceEntityId, actionId, out _);
+    private bool HasObservedCast(ulong sourceEntityId, uint actionId, long referenceTimeMs, float contextNowSec)
+        => TryGetObservedCast(sourceEntityId, actionId, referenceTimeMs, contextNowSec, out _);
 
-    private bool TryGetObservedCast(ulong sourceEntityId, uint actionId, out RecentCastEntry entry)
+    private bool TryGetObservedCast(
+        ulong sourceEntityId,
+        uint actionId,
+        long referenceTimeMs,
+        float contextNowSec,
+        out RecentCastEntry entry)
     {
         if (actionId == 0u)
         {
@@ -527,12 +593,50 @@ public sealed partial class MechanicsUnplannedHitTracker
             if (_recentCasts[i].ActionId == actionId
                 && (_recentCasts[i].SourceEntityId == sourceEntityId || sourceEntityId == 0UL))
             {
+                if (IsCastEntryExpired(in _recentCasts[i], referenceTimeMs, contextNowSec))
+                {
+                    _recentCasts[i] = default;
+                    continue;
+                }
+
                 entry = _recentCasts[i];
                 return true;
             }
         }
 
         entry = default;
+        return false;
+    }
+
+    private static bool IsCastEntryExpired(in RecentCastEntry entry, long referenceTimeMs, float contextNowSec)
+    {
+        if (entry.ActionId == 0u)
+            return true;
+
+        var hasValidGazeWindow = entry.Gaze.Kind == KinematicsKind.Gaze
+            && float.IsFinite(entry.Gaze.EndSec)
+            && float.IsFinite(contextNowSec)
+            && contextNowSec <= entry.Gaze.EndSec + GazeEventMaxOffsetSec;
+        if (hasValidGazeWindow)
+            return false;
+
+        if (referenceTimeMs <= 0L)
+            return false;
+
+        if (entry.CancelledAtMs > 0L && referenceTimeMs - entry.CancelledAtMs > CancelledCastGraceMs)
+            return true;
+
+        if (entry.CastStartMs > 0L)
+        {
+            var maxAgeMs = (entry.CastTotalMs > 0L ? entry.CastTotalMs : DefaultCastTimeoutMs) + StaleCastGraceMs;
+            if (referenceTimeMs - entry.CastStartMs > maxAgeMs)
+                return true;
+        }
+        else if (entry.LastObservedMs > 0L && referenceTimeMs - entry.LastObservedMs > StaleCastGraceMs)
+        {
+            return true;
+        }
+
         return false;
     }
 

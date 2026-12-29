@@ -237,7 +237,8 @@ public sealed partial class MechanicsSolveDispatcher : IDisposable
         bool hasResolvedBranch = false,
         HardConstraintBuffer hardConstraints = default,
         CombatValueField combatValue = default,
-        MobilityOptionBuffer mobilityOptions = default)
+        MobilityOptionBuffer mobilityOptions = default,
+        bool controlMovement = true)
     {
         EnsureStarted();
         ExpireStaleCommitments(nowSec);
@@ -389,7 +390,8 @@ public sealed partial class MechanicsSolveDispatcher : IDisposable
             TurretModeEnabled = turretModeEnabled,
             SolverConfig = config,
             TraversalState = player.TraversalState,
-            SkipReflexSolve = true
+            SkipReflexSolve = true,
+            AssistOnlyMode = !controlMovement
         };
         var guardDecision = _guard!.Evaluate(
             in guardInput,

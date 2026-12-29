@@ -43,8 +43,8 @@ public sealed class Ex2garudaEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 1380u, HazardShape.Cone, 11.7f, 1.047f, originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 1553u, HazardShape.Cone, 11.36f, 1.047f, originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 1380u, HazardShape.Cone, 11.36f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1380u, HazardShape.Cone, 11.7f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1553u, HazardShape.Cone, 11.36f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1380u, HazardShape.Cone, 11.36f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

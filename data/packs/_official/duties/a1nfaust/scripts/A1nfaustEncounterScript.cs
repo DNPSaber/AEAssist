@@ -48,8 +48,8 @@ public sealed class A1nfaustEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1161u], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 4372u, HazardShape.Cone, 7f, 0.785f, enemyOids: [0x1161u], originAtTarget: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 4370u, HazardShape.Cone, 7.5f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 4372u, HazardShape.Cone, 7f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x1161u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 4370u, HazardShape.Cone, 7.5f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -84,7 +84,7 @@ public sealed class A1nfaustEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1164u], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 4374u, HazardShape.Cone, 21.5f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 4374u, HazardShape.Cone, 21.5f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

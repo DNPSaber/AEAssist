@@ -799,4 +799,80 @@ public sealed class HostMechanicsWiringTests
         Assert.Equal(1, count);
         Assert.Equal(558u, meta[0].ActionId);
     }
+
+    [Fact]
+    public void MechanicsSolverHintsAdapter_FreezingHoldsCastsWithoutSuppressingActions_WhilePyreticAndNoMovementKeepSemantics()
+    {
+        var stay = new SolverResult { NeedsMove = false, PlanNeedsMove = false, TimeUntilMandatoryMoveSec = float.PositiveInfinity, Tier = SolveTier.L0Stay };
+
+        var freezingCtx = MechanicsSolverHintsContext.Create(10_000L) with
+        {
+            ImminentSpecialMode = WorldSpecialMode.Freezing,
+            SuppressActions = false,
+            IsDashSafe = true,
+            IsFixedDashSafe = true,
+            IsBackdashSafe = true
+        };
+        var freezingOut = MechanicsSolverHintsAdapter.Convert(in stay, in freezingCtx);
+        Assert.Equal(WorldSpecialMode.Freezing, freezingOut.WorldHints.ImminentSpecialMode);
+        Assert.False(freezingOut.SuppressActions);
+        Assert.False(freezingOut.ForceCancelCast);
+        Assert.True(freezingOut.HoldCasts);
+        Assert.Equal(0L, freezingOut.MaxCastTimeMs);
+        Assert.Equal(0L, freezingOut.WorldHints.MaxCastTimeMs);
+        Assert.Equal(0L, freezingOut.WorldHints.MaxStationaryMs);
+        Assert.False(freezingOut.IsTerrainOnlyCastLimit);
+
+        var pyreticCtx = MechanicsSolverHintsContext.Create(10_000L) with
+        {
+            ImminentSpecialMode = WorldSpecialMode.Pyretic,
+            SuppressActions = false
+        };
+        var pyreticOut = MechanicsSolverHintsAdapter.Convert(in stay, in pyreticCtx);
+        Assert.Equal(WorldSpecialMode.Pyretic, pyreticOut.WorldHints.ImminentSpecialMode);
+        Assert.True(pyreticOut.SuppressActions);
+
+        var noMoveCtx = MechanicsSolverHintsContext.Create(10_000L) with
+        {
+            ImminentSpecialMode = WorldSpecialMode.NoMovement,
+            SuppressActions = false,
+            IsDashSafe = true,
+            IsFixedDashSafe = true,
+            IsBackdashSafe = true
+        };
+        var noMoveOut = MechanicsSolverHintsAdapter.Convert(in stay, in noMoveCtx);
+        Assert.Equal(WorldSpecialMode.NoMovement, noMoveOut.WorldHints.ImminentSpecialMode);
+        Assert.False(noMoveOut.SuppressActions);
+        Assert.False(noMoveOut.WorldHints.IsDashSafe);
+        Assert.False(noMoveOut.WorldHints.IsFixedDashSafe);
+        Assert.False(noMoveOut.WorldHints.IsBackdashSafe);
+
+        // 防御性校验：即使 StillnessWindow 误带 Freezing，同步护栏也不得将 SuppressActions 置为 true。
+        var guard = new SyncRealtimeGuard();
+        var guardRes = guard.Evaluate(
+            new RealtimeGuardInput
+            {
+                CurrentEpoch = 1UL,
+                SampledAtMs = 1_000L,
+                NowSec = 1.0f,
+                SelfPositionXZ = Vector2.Zero,
+                MoveSpeedYalmsPerSec = 6.0f,
+                IsCasting = true,
+                LatencyBudget = LatencyBudgetModel.Default,
+                WalkableDomain = WalkableDomain.FromArena(ArenaBounds.CreateUnbounded()),
+                Goal = GoalSpec.None(),
+                StillnessWindow = new StillnessWindowSpec
+                {
+                    IsActive = true,
+                    Mode = WorldSpecialMode.Freezing,
+                    StartSec = 0.5f,
+                    ScheduledEndSec = 3.0f
+                }
+            },
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            ReadOnlySpan<ForbiddenFacingArc>.Empty);
+        Assert.False(guardRes.SuppressActions);
+        Assert.False(guardRes.StopAutoAttack);
+        Assert.False(guardRes.ForceCancelCast);
+    }
 }

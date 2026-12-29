@@ -117,7 +117,8 @@ internal static class AstrologianGcdRules
             ctx.Star,
             ctx.Timeline,
             ctx.TimelineNowMs,
-            ctx.HoldDungeonBurst);
+            ctx.HoldDungeonBurst)
+            ?? AstrologianHealing.OgcdSupportCards(ctx.Frame, ctx.Allies, ctx.Heal);
         if (raw is not { Outcome: ResolverOutcome.Execute } idleHeal)
             return ResolverResult.NoDecision;
 

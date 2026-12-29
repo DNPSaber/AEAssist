@@ -43,7 +43,7 @@ public sealed class T05yojimboEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 87u, 25f, durationSec: 6f, clearActionId: 0u));
-        ActivatePersistentComponent(new CleaveComponent(this, 14382u, HazardShape.Cone, 10f, 0.785f, enemyOids: [0x25FDu, 0x25FFu], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 14382u, HazardShape.Cone, 10f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x25FDu, 0x25FFu], originAtTarget: false));
         ActivatePersistentComponent(new StackTogetherComponent(this, 55u, statusId: 0u, radiusYalms: 1f, durationSec: 5f, resolveActionId: 0u));
     }
 }

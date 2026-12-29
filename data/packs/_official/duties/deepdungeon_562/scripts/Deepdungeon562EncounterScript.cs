@@ -40,7 +40,7 @@ public sealed class Deepdungeon562EncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 6421u, HazardShape.Cone, 11.6f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 6421u, HazardShape.Cone, 11.6f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1763u], priority: 10));
     }
 }

@@ -61,7 +61,7 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
             return;
         }
 
-        // M-03: 消费外部显式承诺提示，使同步核与异步核共享唯一权威目标承诺源。
+        // M-03: 消费外部显式承诺提示，使同步核与异步核共享唯一权威目标承诺源（含 Wait 与层级状态）。
         if (input.HasCommittedTarget || input.HasCommittedEmergencyTarget)
         {
             _solver.ApplyExternalCommitment(
@@ -70,7 +70,9 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
                 input.CommittedTargetTimestampSec,
                 input.HasCommittedEmergencyTarget,
                 input.CommittedEmergencyTargetXZ,
-                input.CommittedEmergencyTimestampSec);
+                input.CommittedEmergencyTimestampSec,
+                input.CommittedTargetHasWait,
+                input.CommittedTargetTier);
         }
 
         var player = input.ToSolverPlayerState(useExtrapolatedPosition: true);
@@ -392,7 +394,7 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         var effectiveMode = input.StillnessWindow.Mode != AEAssist4.CombatRoutine.Contracts.WorldSpecialMode.None
             ? input.StillnessWindow.Mode
             : AEAssist4.CombatRoutine.Contracts.WorldSpecialMode.Pyretic;
-        var suppressActions = effectiveMode != AEAssist4.CombatRoutine.Contracts.WorldSpecialMode.NoMovement;
+        var suppressActions = effectiveMode == AEAssist4.CombatRoutine.Contracts.WorldSpecialMode.Pyretic;
         var flags = TacticalSpecialModeFlags.Stillness | TacticalSpecialModeFlags.HoldCasts;
         if (effectiveMode == AEAssist4.CombatRoutine.Contracts.WorldSpecialMode.Pyretic)
             flags |= TacticalSpecialModeFlags.Pyretic;

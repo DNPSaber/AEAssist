@@ -77,7 +77,7 @@ public abstract class EncounterComponent
     public virtual void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec) { }
     /// <summary>13. 技能战果结算。</summary>
     public virtual void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec) { }
-    /// <summary>14. 头顶标点。</summary>
+    /// <summary>14. 头顶标点。<paramref name="actor"/> 为包源实体（可能为首领/小怪），<paramref name="targetEntityId"/> 为权威被点名目标 ID；按目标取槽位须解析 <paramref name="targetEntityId"/>。</summary>
     public virtual void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec) { }
     /// <summary>15. 特效事件。</summary>
     public virtual void OnEventVfx(in EncounterActor actor, uint vfxId, ulong targetEntityId, float nowSec) { }

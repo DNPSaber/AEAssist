@@ -121,7 +121,7 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 2143u, HazardShape.Cone, 9.7f, 1.047f, enemyOids: [0x1024u], originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 2143u, HazardShape.Cone, 9.7f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x1024u], originAtTarget: false));
         }
     }
 
@@ -239,7 +239,7 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 4549u, HazardShape.Circle, 6f, 0f, enemyOids: [0x1029u], originAtTarget: true));
+            ActivatePersistentComponent(new CleaveComponent(this, 4549u, HazardShape.Circle, 6f, 0f, activeOnlyDuringCast: false, enemyOids: [0x1029u], originAtTarget: true));
         }
     }
 
@@ -271,7 +271,7 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 3977u, HazardShape.Cone, 16.5f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3977u, HazardShape.Cone, 16.5f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

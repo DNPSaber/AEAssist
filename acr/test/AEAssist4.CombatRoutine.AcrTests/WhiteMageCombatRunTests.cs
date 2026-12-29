@@ -2227,6 +2227,80 @@ public sealed class WhiteMageCombatRunTests
         }, timeline: new StaticCombatTimeline(timeline));
     }
 
+    [Fact]
+    public void BellDoesNotDetonateEarlyDuringFinalCastMarginOfIncomingRaidwide()
+    {
+        var raidwide = new TimelineEncounterEvent("rw", 4_000, 9101, "Raidwide", 3_000, 3_000,
+            TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High);
+        var timeline = new TimelineSchedule(120_000, [], [], [], [], [raidwide]);
+        var injuredA = Ally(FirstAlly, 2, 75, 4);
+        var injuredB = Ally(FirstAlly + 1, 3, 75, 5);
+        var injuredC = Ally(FirstAlly + 2, 4, 75, 6);
+
+        InRotation(World(100, injuredA, injuredB, injuredC), mitigate: false, heal: true, (_, combat, rotation) =>
+        {
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var epoch = combat.Snapshot.Epoch;
+
+            var castingBoss = Hostile(Enemy, 8).Snapshot with
+            {
+                IsBoss = true,
+                IsCasting = true,
+                CastActionId = 9101,
+                CastRemainingMs = 400
+            };
+            var baseFrame = BuildWhiteMageResolveFrame(
+                rotation.ActionCatalog,
+                isMoving: false,
+                allies: [injuredA, injuredB, injuredC],
+                enemies: [castingBoss],
+                statuses: [new StatusSnapshot(1, WhiteMageJobFacts.BellStatus, 1, 1_500, 2)],
+                gauge: new WhiteMageGauge(0, 0, 15_000),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                cooldownsMs: new()
+                {
+                    ["assize"] = 40_000,
+                    ["asylum"] = 90_000,
+                    ["presence-of-mind"] = 120_000
+                }) with
+            {
+                Encounter = new EncounterSnapshot(true, 5_000, null, 1, 1, DutyState.InProgress, 0, false, true, false, null)
+            };
+
+            // 把 Bell 的 ResolvedId 设为二段引爆技能，验证团伤最后 400ms 内仍暂缓手动引爆。
+            var bellDetonateStates = baseFrame.ActionStates.ToArray();
+            for (var i = 0; i < bellDetonateStates.Length; i++)
+            {
+                if (bellDetonateStates[i].ActionKey == WhiteMageActions.Bell.Key)
+                    bellDetonateStates[i] = bellDetonateStates[i] with { ResolvedId = 25863u };
+            }
+            var holdingFrame = baseFrame with { ActionStates = bellDetonateStates };
+
+            var held = rotation.Resolve(holdingFrame, ogcdKey, epoch);
+            Assert.NotEqual(WhiteMageActions.Bell.Key, held.Intent.ActionKey);
+
+            // 无即将落地的团伤时（超过事件落点且 Boss 不再读条），临近到期的礼仪之铃正常手动引爆。
+            var safeBoss = castingBoss with { IsCasting = false, CastActionId = null, CastRemainingMs = null };
+            var safeFrame = holdingFrame with
+            {
+                Encounter = holdingFrame.Encounter with { CombatElapsedMs = 8_000 },
+                Entities = new[]
+                {
+                    Self().Snapshot,
+                    safeBoss,
+                    PartyEntity(injuredA).Snapshot,
+                    PartyEntity(injuredB).Snapshot,
+                    PartyEntity(injuredC).Snapshot
+                }
+            };
+            var detonated = rotation.Resolve(safeFrame, ogcdKey, epoch);
+            Assert.Equal(ResolverOutcome.Execute, detonated.Outcome);
+            Assert.Equal(WhiteMageActions.Bell.Key, detonated.Intent.ActionKey);
+            return true;
+        }, timeline: new StaticCombatTimeline(timeline));
+    }
+
     private static CombatFrame BuildWhiteMageResolveFrame(
         ActionCatalog catalog,
         bool isMoving,

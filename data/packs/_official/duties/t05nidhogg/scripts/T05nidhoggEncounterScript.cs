@@ -49,9 +49,9 @@ public sealed class T05nidhoggEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new StackWithCastComponent(this, 6315u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 76u, 8f, durationSec: 5.1f, clearActionId: 6311u));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x16E6u, 0x16E5u, 0x16E4u], priority: 10));
-        ActivatePersistentComponent(new CleaveComponent(this, 6314u, HazardShape.Cone, 12.7f, 0.785f, originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 6306u, HazardShape.Cone, 12f, 0.785f, enemyOids: [0x16E4u], originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 6305u, HazardShape.Cone, 12.9f, 1.047f, enemyOids: [0x16E5u], originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 6298u, HazardShape.Cone, 22f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 6314u, HazardShape.Cone, 12.7f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 6306u, HazardShape.Cone, 12f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x16E4u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 6305u, HazardShape.Cone, 12.9f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x16E5u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 6298u, HazardShape.Cone, 22f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
     }
 }

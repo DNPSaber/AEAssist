@@ -74,6 +74,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     private Vector2 _freezingPreferredDir;
     private bool _wasActive;
     private bool _wasControllingMovement;
+    private bool _lastRaisePositionUnsafe;
+    private long? _lastRaiseNextAoeInMs;
     private CombatLogSession? _lastInactiveLogSession;
     private string? _lastInactiveLogFile;
     private byte _lastLoggedInactiveSignature;
@@ -260,6 +262,20 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     /// <summary>Latest micro-movement and facing-lock request for <see cref="MovementArbiter"/>.</summary>
     public MicroMovementRequest LatestMicroRequest => _actuationBridge.LatestMicroRequest;
 
+    /// <summary>读取当前帧机制感知的站位危险与必吃 AoE 倒计时（供无移动接管时的复活无敌保护复用）。</summary>
+    internal void ReadRaiseDangerHints(out bool isPositionUnsafe, out long? nextAoeInMs)
+    {
+        if (!_wasActive || _disposed)
+        {
+            isPositionUnsafe = false;
+            nextAoeInMs = null;
+            return;
+        }
+
+        isPositionUnsafe = _lastRaisePositionUnsafe;
+        nextAoeInMs = _lastRaiseNextAoeInMs;
+    }
+
     /// <summary>Whether the last evaluated frame considered the player position safe.</summary>
     public bool LastPlayerThoughtSafe => _plannerRuntime.LastPlayerThoughtSafe;
 
@@ -415,6 +431,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
 
         if (!perception.IsFrameExecutable)
         {
+            _lastRaisePositionUnsafe = false;
+            _lastRaiseNextAoeInMs = null;
             _freezingPreferredDir = Vector2.Zero;
             _perception.SetAntiKnockbackPlanned(false);
             _objectiveBuilder.ClearFrameTransient();
@@ -444,7 +462,17 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             _perception,
             in perception,
             _objectiveBuilder,
-            in objective);
+            in objective,
+            controlMovement: controlMove);
+
+        _lastRaisePositionUnsafe = solveOut.PlayerInDangerHint;
+        var activeSink = _perception.Sink;
+        float? earliestAoeSec = null;
+        if (activeSink.NextRaidwideInSec is { } nextRwSec && float.IsFinite(nextRwSec) && nextRwSec >= 0f)
+            earliestAoeSec = nextRwSec;
+        if (activeSink.NextPersonalDamageInSec is { } nextPdSec && float.IsFinite(nextPdSec) && nextPdSec >= 0f)
+            earliestAoeSec = earliestAoeSec is { } curSec ? MathF.Min(curSec, nextPdSec) : nextPdSec;
+        _lastRaiseNextAoeInMs = earliestAoeSec is { } aoeSec ? (long)MathF.Floor(aoeSec * 1000f) : null;
 
         // 4. 执行桥接层：驱动 MovementArbiter、非平面执行、冲刺预约、主动离散位移闭环与 WorldHints 发布。
         var actuationResult = _actuationBridge.Execute(
@@ -484,6 +512,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
             return;
         }
 
+        _lastRaisePositionUnsafe = false;
+        _lastRaiseNextAoeInMs = null;
         _freezingPreferredDir = Vector2.Zero;
         _perception.OnFrameUnavailable();
         _objectiveBuilder.ClearFrameTransient();
@@ -519,6 +549,8 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
     {
         _wasActive = false;
         _wasControllingMovement = false;
+        _lastRaisePositionUnsafe = false;
+        _lastRaiseNextAoeInMs = null;
         _mobilityLease = default;
         _hasManualMobilityLeaseOverride = false;
         _freezingPreferredDir = Vector2.Zero;

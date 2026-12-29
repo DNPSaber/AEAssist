@@ -21,6 +21,7 @@ public sealed partial class AutoHazardSensor
     private const float MaxAutoLineHalfWidthYalms = 15f;
     private const float DefaultDonutInnerRadiusYalms = 5.0f;
     private const float UnmarkedRaidwideMinRadiusYalms = 30f;
+    private const float UnboundedFarCasterCullMarginYalms = 40f;
     private const float DefaultAutoStackRadiusYalms = 5.0f;
     private const float CastSettlementWindowSec = 0.35f;
     private const float AutoGazeForbiddenHalfAngleRad = MathF.PI * 0.25f;
@@ -169,7 +170,8 @@ public sealed partial class AutoHazardSensor
         ReadOnlySpan<uint> engineOwnedTetherIds = default,
         ulong activeStackGoalTargetId = 0UL,
         ReadOnlySpan<ulong> activeScriptHazardOwnerIds = default,
-        ReadOnlySpan<ulong> activeTankBusterTargetIds = default)
+        ReadOnlySpan<ulong> activeTankBusterTargetIds = default,
+        bool cullFarCasters = false)
     {
         if (destination.IsEmpty)
             return 0;
@@ -205,6 +207,7 @@ public sealed partial class AutoHazardSensor
             _liveCasts[i].SeenThisFrame = false;
 
         _autoGazeCount = 0;
+        var hasPlayerPos = playerSnapshot.PositionYalms.HasValue;
         var playerXZ = playerSnapshot.PositionYalms is { } playerPos3D
             ? new Vector2(playerPos3D.X, playerPos3D.Z)
             : Vector2.Zero;
@@ -234,8 +237,18 @@ public sealed partial class AutoHazardSensor
                 ? (remMs > 0 ? remMs / 1000f : CastRemainingZeroFallbackSec)
                 : 3.0f;
 
+            // 无界野外/深宫场景裁掉远离玩家的超远施法者凝视，避免百米外 FATE 小怪污染本帧禁向弧。
+            var isFarUnboundedGaze = cullFarCasters
+                && hasPlayerPos
+                && entity.PositionYalms is { } gazeCasterPos
+                && IsDistanceBeyondCutoff(
+                    new Vector2(gazeCasterPos.X, gazeCasterPos.Z),
+                    playerXZ,
+                    MathF.Max(50f, geom.EffectRange) + UnboundedFarCasterCullMarginYalms);
+
             // 未被脚本认领的自动凝视读条（如 Action.VFX == 25u）独立输出禁止朝向弧段与凝视规约，不依赖几何圆/扇过滤。
             if (geom.IsAutoGaze
+                && !isFarUnboundedGaze
                 && _autoGazeCount < _autoGazeArcs.Length
                 && TryEmitAutoGazeHazard(in entity, actionId, geom.IsAutoGaze, castRemainingSec, nowSec, playerXZ, out var gazeArc, out var gazeSpec))
             {
@@ -251,6 +264,9 @@ public sealed partial class AutoHazardSensor
 
             if (TryBuildGeometryHazard(in entity, in geom, actionId, castRemainingSec, nowSec, playerId, in playerSnapshot, entities, party, out var hazard))
             {
+                if (cullFarCasters && hasPlayerPos && IsFarUnboundedHazard(in hazard, playerXZ))
+                    continue;
+
                 UpsertLiveCast(entity.ObjectId, actionId, in hazard, castRemainingSec);
                 RemoveTrailingCast(entity.ObjectId, actionId);
                 if (written < metadataDestination.Length)
@@ -640,10 +656,12 @@ public sealed partial class AutoHazardSensor
 
     /// <summary>
     /// 识别 FFXIV 通用非规避型圆形 Omen（绝不可作为硬不可穿行圆发射以免在无界场地驱使玩家掉崖或拒踩塔）：
-    /// 27 = 距离衰减/陨石落地预警、181 = 视线掩体/大范围衰减冲击、487 = 踩塔/陨石承伤圈。
+    /// 27 = 距离衰减/陨石落地预警、487 = 踩塔/陨石承伤圈；
+    /// 181 (<c>er_general_1f</c>) 为通用标准橙圈，同时被部分大范围视线掩体/衰减冲击（半径 ≥ 30y）复用，仅在超大半径时抑制。
     /// </summary>
-    private static bool IsNonAvoidableCircleOmen(ushort omenId) =>
-        omenId is 27 or 181 or 487;
+    private static bool IsNonAvoidableCircleOmen(ushort omenId, float effectiveRadius) =>
+        omenId is 27 or 487
+        || (omenId == 181 && effectiveRadius >= UnmarkedRaidwideMinRadiusYalms);
 
     private void RemoveStackCarrier(ulong targetEntityId)
     {
@@ -746,9 +764,16 @@ public sealed partial class AutoHazardSensor
         var party = frame.Party.Span;
         var player = frame.Player;
 
-        var bestIdx = -1;
-        var bestExpire = float.PositiveInfinity;
-        Vector2 bestPos = default;
+        var selfIdx = -1;
+        var selfPos = default(Vector2);
+        var bestAllyIdx = -1;
+        var bestAllyExpire = float.PositiveInfinity;
+        Vector2 bestAllyPos = default;
+
+        Span<ulong> activeCarrierIds = stackalloc ulong[MaxTrackedStackCarriers];
+        Span<Vector2> otherCarrierPositions = stackalloc Vector2[MaxTrackedStackCarriers];
+        var activeCarrierCount = 0;
+        var otherCarrierPosCount = 0;
 
         for (var i = 0; i < _stackCarrierCount; i++)
         {
@@ -760,27 +785,83 @@ public sealed partial class AutoHazardSensor
             if (!TryResolveEntityPos(carrier.TargetEntityId, playerId, entities, party, in player, out var pos))
                 continue;
 
-            // 优先选择队友携带的分摊目标以便主动靠拢；仅当所有分摊标点都在自己身上时才回退自身锚点。
-            var preferThis = bestIdx < 0
-                || (_stackCarriers[bestIdx].TargetEntityId == playerId && carrier.TargetEntityId != playerId)
-                || ((_stackCarriers[bestIdx].TargetEntityId == playerId) == (carrier.TargetEntityId == playerId)
-                    && carrier.ExpireAtSec < bestExpire);
-            if (preferThis)
+            if (activeCarrierCount < activeCarrierIds.Length)
+                activeCarrierIds[activeCarrierCount++] = carrier.TargetEntityId;
+
+            if (carrier.TargetEntityId == playerId)
             {
-                bestIdx = i;
-                bestExpire = carrier.ExpireAtSec;
-                bestPos = pos;
+                if (selfIdx < 0 || carrier.ExpireAtSec < _stackCarriers[selfIdx].ExpireAtSec)
+                {
+                    selfIdx = i;
+                    selfPos = pos;
+                }
+                continue;
+            }
+
+            if (otherCarrierPosCount < otherCarrierPositions.Length)
+                otherCarrierPositions[otherCarrierPosCount++] = pos;
+
+            if (bestAllyIdx < 0 || carrier.ExpireAtSec < bestAllyExpire)
+            {
+                bestAllyIdx = i;
+                bestAllyExpire = carrier.ExpireAtSec;
+                bestAllyPos = pos;
             }
         }
 
-        if (bestIdx < 0)
+        if (selfIdx >= 0)
+        {
+            ref readonly var selfCarrier = ref _stackCarriers[selfIdx];
+            if (StackGatherHelper.TryResolveSelfGatherTarget(
+                    playerId,
+                    selfPos,
+                    party,
+                    DefaultAutoStackRadiusYalms,
+                    activeCarrierIds[..activeCarrierCount],
+                    otherCarrierPositions[..otherCarrierPosCount],
+                    out var gatherCenter,
+                    out var gatherRadius))
+            {
+                goal = new GoalHintSpec
+                {
+                    Kind = GoalHintKind.StackOnAlly,
+                    TargetXZ = gatherCenter,
+                    RadiusYalms = gatherRadius,
+                    TargetEntityId = playerId,
+                    Weight = 5f,
+                    StartSec = selfCarrier.StartSec,
+                    EndSec = selfCarrier.ExpireAtSec,
+                    IsMandatory = false
+                };
+                return true;
+            }
+
+            // 若同时存在其他分摊携带者，切勿把自身引导去叠炸另一组分摊。
+            if (otherCarrierPosCount > 0)
+                return false;
+
+            goal = new GoalHintSpec
+            {
+                Kind = GoalHintKind.StackOnAlly,
+                TargetXZ = selfPos,
+                RadiusYalms = DefaultAutoStackRadiusYalms,
+                TargetEntityId = playerId,
+                Weight = 5f,
+                StartSec = selfCarrier.StartSec,
+                EndSec = selfCarrier.ExpireAtSec,
+                IsMandatory = false
+            };
+            return true;
+        }
+
+        if (bestAllyIdx < 0)
             return false;
 
-        ref readonly var chosen = ref _stackCarriers[bestIdx];
+        ref readonly var chosen = ref _stackCarriers[bestAllyIdx];
         goal = new GoalHintSpec
         {
             Kind = GoalHintKind.StackOnAlly,
-            TargetXZ = bestPos,
+            TargetXZ = bestAllyPos,
             RadiusYalms = DefaultAutoStackRadiusYalms,
             TargetEntityId = chosen.TargetEntityId,
             Weight = 5f,

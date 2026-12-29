@@ -244,7 +244,7 @@ public sealed class TheshiftingoubliettesoflyheghiahEncounterScript : MultiBossE
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new CleaveComponent(this, 21678u, HazardShape.Cone, 12f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 21678u, HazardShape.Cone, 12f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2002887u, dropActionId: 21679u));
             ActivatePersistentComponent(new KnockbackComponent(this, 21677u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: true));
         }

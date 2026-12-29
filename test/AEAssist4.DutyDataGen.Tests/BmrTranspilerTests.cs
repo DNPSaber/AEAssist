@@ -201,6 +201,7 @@ public sealed class BmrTranspilerTests
             public enum IconID : uint { StackI = 100, SpreadI = 101, Bait1 = 102, Bait2 = 103, Together = 104 }
             public enum TetherID : uint { ChainT = 200 }
             sealed class MyCleave(BossModule m) : Components.Cleave(m, (uint)AID.Cleave1, new AOEShapeCone(15f, 45f.Degrees()));
+            sealed class MyPausedCleave(BossModule m) : Components.Cleave(m, (uint)AID.Cleave1, new AOEShapeCone(12f, 45f.Degrees()), activeWhileCasting: false);
             sealed class MyExa(BossModule m) : Components.SimpleExaflare(m, new AOEShapeCircle(6f), (uint)AID.Exa1, (uint)AID.Exa2, 8f, 1.5f, 5, 2, true);
             sealed class MyChase(BossModule m) : Components.StandardChasingAOEs(m, new AOEShapeCircle(5f), (uint)AID.Chase1, (uint)AID.Chase2, 4f, 1.2f, 4);
             sealed class MyWeak(BossModule m) : Components.CastWeakpoint(m, (uint)AID.Weak1, new AOEShapeCircle(30f), 0u, 999u, 0u, 0u);
@@ -229,6 +230,7 @@ public sealed class BmrTranspilerTests
                 {
                     TrivialPhase()
                         .ActivateOnEnter<MyCleave>()
+                        .ActivateOnEnter<MyPausedCleave>()
                         .ActivateOnEnter<MyExa>()
                         .ActivateOnEnter<MyChase>()
                         .ActivateOnEnter<MyWeak>()
@@ -250,7 +252,8 @@ public sealed class BmrTranspilerTests
 
         Assert.Contains("b.MapEffect(3, 0x20001u,", code);
         Assert.Contains(".SetArenaModifier(1, 10, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 15f));", code);
-        Assert.Contains("new CleaveComponent(this, 10u, HazardShape.Cone, 15f,", code);
+        Assert.Contains("new CleaveComponent(this, 10u, HazardShape.Cone, 15f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false)", code);
+        Assert.Contains("new CleaveComponent(this, 10u, HazardShape.Cone, 12f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false, activeWhileCasting: false)", code);
         Assert.DoesNotContain("b.SimpleAoe(10u,", code);
         Assert.Contains("new ExaflareComponent(this, 11u, 12u,", code);
         Assert.Contains("new ChasingAoeComponent(this, 13u, 14u,", code);
@@ -358,6 +361,19 @@ public sealed class BmrTranspilerTests
                     };
                 }
                 """);
+            File.WriteAllText(Path.Combine(ddDir, "EOFloorModule.cs"), """
+                namespace BossMod.Global.DeepDungeon;
+                public enum AID : uint { TerrorTouch = 32389, DragonVoice = 32444, StoneGaze = 32667 }
+                public sealed class EOFloorModule {
+                    void OnCastStarted(uint id) {
+                        switch (id) {
+                            case (uint)AID.TerrorTouch: Interrupts.Add(null); break;
+                            case (uint)AID.DragonVoice: AddDonut(null, 6f, 24f); break;
+                            case (uint)AID.StoneGaze: AddGaze(null); break;
+                        }
+                    }
+                }
+                """);
 
             var rpDir = Path.Combine(bmrDir, "BossMod", "Automation", "Actions", "Definitions");
             Directory.CreateDirectory(rpDir);
@@ -387,10 +403,22 @@ public sealed class BmrTranspilerTests
             Assert.True(File.Exists(Path.Combine(tlDir, "README.md")));
 
             var exSummary = BmrExtrasExporter.ExportExtras(bmrDir, dataDir);
+            Assert.Equal(3, exSummary.TrashCasts);
             Assert.Equal(1, exSummary.TrapCoords);
             Assert.Equal(1, exSummary.FloorSets);
             Assert.Equal(1, exSummary.RoleplayAids);
             Assert.Equal(1, exSummary.RoleplaySids);
+
+            using var trashDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dataDir, "global", "deepdungeon", "trash-casts.json")));
+            var castsArr = trashDoc.RootElement.GetProperty("casts").EnumerateArray().ToList();
+            var terror = castsArr.Single(e => e.GetProperty("actionId").GetUInt32() == 32389u);
+            Assert.True(terror.GetProperty("requiresInterrupt").GetBoolean());
+            var donut = castsArr.Single(e => e.GetProperty("actionId").GetUInt32() == 32444u);
+            Assert.True(donut.GetProperty("isDonut").GetBoolean());
+            Assert.Equal(6f, donut.GetProperty("innerRadiusYalms").GetSingle());
+            Assert.Equal(24f, donut.GetProperty("outerRadiusYalms").GetSingle());
+            var gaze = castsArr.Single(e => e.GetProperty("actionId").GetUInt32() == 32667u);
+            Assert.True(gaze.GetProperty("isGaze").GetBoolean());
         }
         finally
         {

@@ -76,7 +76,7 @@ public sealed class T04gauntletEncounterScript : EncounterModule, IEncounterScri
                     50f,
                     world.NowSec,
                     endSec,
-                    certainty: HazardCertainty.SelfOwnedDynamic,
+                    certainty: HazardCertainty.DeterministicStatic,
                     ownerEntityId: actor.EntityId,
                     id: actor.CastActionId ^ (uint)(actor.EntityId & 0xFFFFu),
                     dangerWeight: 4f,

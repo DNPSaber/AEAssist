@@ -29,6 +29,8 @@ internal static partial class WorldHintsAndEdgeLogSystem
     private const float SprintMoveSpeedYalmsPerSec = 7.8f;
     private const float MovePlanEdgeDistanceYalms = 0.5f;
     private const float DashSafetyProbeHorizonSec = 1.5f;
+    /// <summary>玩家手动移动结束后的瞬移/魔纹步推荐抑制窗（秒）：防止玩家刚手操离纹或走到分摊安全位就被拉回。</summary>
+    internal const float PostManualTeleportSuppressSec = 2.5f;
 
     /// <summary>记录移动计划与上下文边沿日志（无日志会话时自动复位边沿缓存）。</summary>
     public static void LogMoveAndContextEdges(
@@ -157,7 +159,8 @@ internal static partial class WorldHintsAndEdgeLogSystem
         long knockbackLeadMs,
         long raidwideLeadMs,
         long tankBusterLeadMs,
-        IReadOnlySet<uint>? skipDashSafetyActionIds = null)
+        IReadOnlySet<uint>? skipDashSafetyActionIds = null,
+        bool inPostManualTeleportWindow = false)
     {
         var nowSec = perception.NowSec;
         var nowMs = perception.NowMs;
@@ -181,6 +184,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
         if (objective.IsTurretMode
             && !gate.MovementProhibited
             && !gate.ManualOverrideActive
+            && !inPostManualTeleportWindow
             && !gate.SprintBlockedBySpecialMode
             && !sink.SuppressActions
             && !sink.ForbiddenDirectionsActive
@@ -233,11 +237,14 @@ internal static partial class WorldHintsAndEdgeLogSystem
             && EvaluateMinHazardSdfOverWindow(activeHazards, stationCenter, nowSec, nowSec + stationHorizonSec, safetyMarginYalms, cushionSec) >= 0f
             && EvaluateMinHazardSdfOverWindow(futureHazards, stationCenter, nowSec, nowSec + stationHorizonSec, safetyMarginYalms, cushionSec) >= 0f;
 
+        var hasActiveChasingHazard = HasActiveChasingOrMovingHazard(sink, activeHazards, futureHazards, nowSec);
         var isStationReturnPathSafe = hasStationAnchor
             && isStationCenterSafe
             && !gate.MovementProhibited
             && !solverLeavingStation
             && !gate.ManualOverrideActive
+            && !inPostManualTeleportWindow
+            && !hasActiveChasingHazard
             && !sink.SuppressActions
             && !objective.FacingPreLockActive
             && IsSegmentSafeForTeleport(
@@ -378,7 +385,15 @@ internal static partial class WorldHintsAndEdgeLogSystem
                             cushionSec,
                             isBlink: false,
                             allowStrictSurvivalProgress: false);
-                    isDashSafe = safeResolved && safeRaw;
+                    var safeConstraints = safeResolved && safeRaw
+                        && IsDisplacementDestinationAllowedBySpatialConstraints(
+                            in objective,
+                            sink,
+                            playerXZ,
+                            dashDestXZ,
+                            nowSec,
+                            allowProgressTowardUnsatisfied: true);
+                    isDashSafe = safeConstraints;
                 }
 
                 if (hasCurrentTarget
@@ -418,7 +433,14 @@ internal static partial class WorldHintsAndEdgeLogSystem
                             cushionSec,
                             isBlink: false,
                             allowStrictSurvivalProgress: false);
-                    isBackdashSafe = safeResolved && safeRaw;
+                    isBackdashSafe = safeResolved && safeRaw
+                        && IsDisplacementDestinationAllowedBySpatialConstraints(
+                            in objective,
+                            sink,
+                            playerXZ,
+                            backDestXZ,
+                            nowSec,
+                            allowProgressTowardUnsatisfied: true);
                 }
             }
 
@@ -457,7 +479,14 @@ internal static partial class WorldHintsAndEdgeLogSystem
                         cushionSec,
                         isBlink: false,
                         allowStrictSurvivalProgress: false);
-                isFixedDashSafe = safeResolved && safeRaw;
+                isFixedDashSafe = safeResolved && safeRaw
+                    && IsDisplacementDestinationAllowedBySpatialConstraints(
+                        in objective,
+                        sink,
+                        playerXZ,
+                        fixedDestXZ,
+                        nowSec,
+                        allowProgressTowardUnsatisfied: true);
             }
         }
 
@@ -674,6 +703,13 @@ internal static partial class WorldHintsAndEdgeLogSystem
             && combatValue.IsActive
             && !combatValue.DidLeavePrimarySelfAnchor(playerXZ, targetXZ, landingSec);
 
+        var selfPosition = partyRoster.SelfPosition != PartyPosition.None
+            ? partyRoster.SelfPosition
+            : frame.Player.PartyPosition;
+        var objectiveEffGoal = objective.EffectiveGoal;
+        var objectiveHardConstraints = objective.HardConstraints;
+        var groupedStackActive = IsGroupedStackMechanicActive(sink, in objectiveEffGoal, nowSec);
+
         for (var i = 0; i < party.Length; i++)
         {
             ref readonly var m = ref party[i];
@@ -759,6 +795,26 @@ internal static partial class WorldHintsAndEdgeLogSystem
                     continue;
                 if (IsInsideOwnerSpreadHazard(rawHazards, m.ObjectId, landingXZ, landingSec, dwellEndSec, safetyMargin))
                     continue;
+
+                // S2：受约束模式下严禁飞向破坏强制目标/硬约束/活跃分支、落入其他小组槽位或异组分摊的队友。
+                if (!IsDisplacementDestinationAllowedBySpatialConstraints(
+                        in objective,
+                        sink,
+                        playerXZ,
+                        landingXZ,
+                        landingSec,
+                        allowProgressTowardUnsatisfied: true))
+                {
+                    continue;
+                }
+                if (IsLandingInsideOtherSlotAnchor(sink, in objectiveEffGoal, in objectiveHardConstraints, landingXZ))
+                    continue;
+                if (groupedStackActive
+                    && AreOppositeLightParties(selfPosition, resolvedPos)
+                    && !AreMandatorySpatialConstraintsSatisfied(in objective, landingXZ, landingSec))
+                {
+                    continue;
+                }
 
                 var toAllyFromTarget = landingXZ - targetXZ;
                 remDist = toAllyFromTarget.Length();

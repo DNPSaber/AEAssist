@@ -41,7 +41,7 @@ public sealed class A7nquickthinxEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 5812u, HazardShape.Rect, 8.1f, 2.5f, enemyOids: [0x1506u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 5812u, HazardShape.Rect, 8.1f, 2.5f, activeOnlyDuringCast: false, enemyOids: [0x1506u], originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 41u, 6f, durationSec: 9.3f, clearActionId: 5567u));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 64f, 3f, actionId: 5614u, iconId: 24u, tetherId: 0u, isTankBuster: false));
     }

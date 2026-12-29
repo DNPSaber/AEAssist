@@ -161,6 +161,10 @@ public sealed partial class CombatObjectiveBuilder
     private const float BossRelocationSpeedThresholdYps = 2.0f;
     private const long BossSpinDoubleTurnWindowMs = 300L;
     private const long BossMotionTransientHoldMs = 350L;
+    /// <summary>向场中间软靠拢前要求验证安全的未来前瞻时间窗（秒）。</summary>
+    internal const float CenterDriftSafeWindowHorizonSec = 6.0f;
+    private const float CenterDriftEdgeTriggerDistanceYalms = 3.5f;
+    private const int CenterDriftMinSafeDwellMs = 6_000;
 
     private readonly Configuration _configuration;
     private readonly EncounterHost _encounterHost;
@@ -1002,12 +1006,17 @@ public sealed partial class CombatObjectiveBuilder
             out var hasPreferredAm,
             out var preferredAmHint);
 
+        var stillnessEnforcedNow = effectiveStillness.IsEnforcedAt(nowSec, in latencyBudget);
+        var movementSuppressedNow = stillnessEnforcedNow
+            || sink.ImminentSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic;
+
         // 9b. 声明式阶段编排规划（SoftDrift 软引力 / HardCommit 硬目标 / BranchMinimax 多分支前瞻）。
         var choreography = EvaluatePhaseChoreographyStage(
             in frame,
             in perception,
             sink,
             hasSlotGoal,
+            isStillnessActiveOrImminent: movementSuppressedNow || effectiveStillness.IsActive,
             in domain,
             activeHazards,
             settings,
@@ -1030,10 +1039,6 @@ public sealed partial class CombatObjectiveBuilder
             || sink.Affordances.Length > 0
             || !hardConstraints.IsEmpty;
         var hasActiveAvoidanceContext = hasActiveMechanicOrConstraint || sink.FutureHazardCount > 0;
-
-        var stillnessEnforcedNow = effectiveStillness.IsEnforcedAt(nowSec, in latencyBudget);
-        var movementSuppressedNow = stillnessEnforcedNow
-            || sink.ImminentSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic;
         var slidecastWindowActive = isCasting && castRemainingMs is > 0 and <= SlidecastWindowMaxMs;
         var isCastingOutsideSlidecast = effectiveIsCasting && !slidecastWindowActive;
         var isUserManualOverride = _movementArbiter?.Owner == MovementOwner.UserManualOverride;
@@ -1391,7 +1396,11 @@ public sealed partial class CombatObjectiveBuilder
                 rawActiveHazards,
                 settings.Coop.SnapshotCushionSec,
                 goalIsMandatory || !hardConstraints.IsEmpty || hasActiveUnexemptLocalKb || facingPreLockActive || choreographyBranchMask != 0,
-                settings.Coop.ToSolverConfig().L0HorizonSafeSec);
+                settings.Coop.ToSolverConfig().L0HorizonSafeSec,
+                effectiveGoal: goal,
+                goalIsMandatory: goalIsMandatory,
+                hardConstraints: hardConstraints,
+                selfPartyPosition: perception.LocalPartyPosition);
 
         var needsReEngageMobility = effectiveCombatValue.IsActive
             && effectiveCombatValue.IsMelee
@@ -1552,19 +1561,51 @@ public sealed partial class CombatObjectiveBuilder
             effectiveGoal = goal;
         }
 
-        if (isTurretMode
-            && !hasValidTarget
-            && !sink.HasGoal
-            && !hasSlotGoal
+        var centerDriftFutureCount = TacticalPlannerRuntime.CollectFutureHazards(
+            sink.FutureHazards,
+            activeHazards,
+            nowSec,
+            _mergedFutureHazardsScratch);
+        var centerDriftFutureHazards = _mergedFutureHazardsScratch.AsSpan(0, centerDriftFutureCount);
+        var activeBranchMaskForCenterDrift = (byte)(sink.ActiveBranchMask | choreographyBranchMask);
+        if (!hasValidTarget
+            && playerWithinArena
             && goal.Kind == GoalKind.None
-            && !isInsideActiveStationAnchor
-            && holdPolicyMode != TimelineTurretHoldMode.PreferStay
-            && activeHazards.Length == 0
-            && !domain.Arena.IsUnbounded
-            && domain.Arena.SignedDistanceInside(playerXZ, applyPlayerInset: true) < 3.5f)
+            && settings.Enabled
+            && settings.ControlMovement
+            && !isCombatStopped
+            && !isCombatPaused
+            && IsUpcomingWindowSafeForCenterDrift(
+                in domain,
+                playerXZ,
+                activeHazards,
+                centerDriftFutureHazards,
+                _nextStageSlotDeadlines.AsSpan(0, _nextStageSlotCount),
+                nowSec,
+                settings.Coop.SafetyMarginYalms,
+                settings.Coop.SnapshotCushionSec,
+                hasSinkGoal: sink.HasGoal,
+                hasSlotGoal: hasSlotGoal,
+                goalIsMandatory: goalIsMandatory,
+                in hardConstraints,
+                activeBranchMask: activeBranchMaskForCenterDrift,
+                movementSuppressed: movementSuppressedNow,
+                stillnessActive: effectiveStillness.IsActive,
+                facingPreLockActive: facingPreLockActive,
+                forbiddenDirectionsActive: sink.ForbiddenDirectionsActive,
+                hasActiveUnexemptLocalKb: hasActiveUnexemptLocalKb,
+                isUserManualOverride: isUserManualOverride,
+                inPostManualSettle: inPostManualSettle,
+                isInsideActiveStationAnchor: isInsideActiveStationAnchor,
+                isCastingOutsideSlidecast: isCastingOutsideSlidecast,
+                isMovementCancellingChannelActive: isMovementCancellingChannelActive,
+                holdPolicyMode: holdPolicyMode,
+                stochasticWindowHorizonMs: frame.WorldHints.CasterMobility.StochasticWindowHorizonMs,
+                out var centerDriftDeadbandYalms))
         {
-            goal = GoalSpec.CreatePointAnchor(domain.Arena.Center, deadbandYalms: 11.5f, anchorWeight: 1.0f);
+            goal = GoalSpec.CreatePointAnchor(domain.Arena.Center, deadbandYalms: centerDriftDeadbandYalms, anchorWeight: 1.0f);
             effectiveGoal = goal;
+            isSoftChoreographyDrift = true;
         }
 
         // 10. 构造法系下一步读条承诺与非平面遍历状态快照。
@@ -1719,6 +1760,115 @@ public sealed partial class CombatObjectiveBuilder
             HasOutlookCastPreview = hasOutlookPreview,
             OutlookCastPreview = hasOutlookPreview ? outlookPreview : default
         };
+    }
+
+    /// <summary>
+    /// 评估未来 <see cref="CenterDriftSafeWindowHorizonSec"/>（6.0s）时间窗是否完全安全，从而允许从场边向场中间柔和靠拢：
+    /// 仅在有界场地、无活跃威胁/强制目标/硬约束/分支/静止/锁向/手动让权、未处于黑魔纹/硬读条/PreferStay、
+    /// 且未来 6s 内无前瞻危险覆盖中心或路径、无即将到期的后续阶段槽位且中心安全停留 >= 6s 时返回 true。
+    /// </summary>
+    internal static bool IsUpcomingWindowSafeForCenterDrift(
+        in WalkableDomain domain,
+        Vector2 playerXZ,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        ReadOnlySpan<HazardPrimitive> futureHazards,
+        ReadOnlySpan<float> nextStageSlotDeadlines,
+        float nowSec,
+        float safetyMarginYalms,
+        float snapshotCushionSec,
+        bool hasSinkGoal,
+        bool hasSlotGoal,
+        bool goalIsMandatory,
+        in HardConstraintBuffer hardConstraints,
+        byte activeBranchMask,
+        bool movementSuppressed,
+        bool stillnessActive,
+        bool facingPreLockActive,
+        bool forbiddenDirectionsActive,
+        bool hasActiveUnexemptLocalKb,
+        bool isUserManualOverride,
+        bool inPostManualSettle,
+        bool isInsideActiveStationAnchor,
+        bool isCastingOutsideSlidecast,
+        bool isMovementCancellingChannelActive,
+        TimelineTurretHoldMode holdPolicyMode,
+        int stochasticWindowHorizonMs,
+        out float centerDeadbandYalms)
+    {
+        centerDeadbandYalms = 11.5f;
+
+        if (domain.Arena.IsUnbounded
+            || !activeHazards.IsEmpty
+            || hasSinkGoal
+            || hasSlotGoal
+            || goalIsMandatory
+            || !hardConstraints.IsEmpty
+            || activeBranchMask != 0
+            || movementSuppressed
+            || stillnessActive
+            || facingPreLockActive
+            || forbiddenDirectionsActive
+            || hasActiveUnexemptLocalKb
+            || isUserManualOverride
+            || inPostManualSettle
+            || isInsideActiveStationAnchor
+            || isCastingOutsideSlidecast
+            || isMovementCancellingChannelActive
+            || holdPolicyMode == TimelineTurretHoldMode.PreferStay)
+        {
+            return false;
+        }
+
+        if (stochasticWindowHorizonMs > 0 && stochasticWindowHorizonMs < CenterDriftMinSafeDwellMs)
+            return false;
+
+        var arena = domain.Arena;
+        var edgeDist = arena.SignedDistanceInside(playerXZ, applyPlayerInset: true);
+        if (edgeDist < 0f || edgeDist >= CenterDriftEdgeTriggerDistanceYalms)
+            return false;
+
+        var arenaRadius = arena.Kind == ArenaBoundsKind.Circle
+            ? arena.Param1
+            : MathF.Min(arena.Param1, arena.Param2);
+        centerDeadbandYalms = arenaRadius > 4.0f
+            ? MathF.Min(11.5f, MathF.Max(2.5f, arenaRadius * 0.575f))
+            : 2.5f;
+
+        var center = arena.Center;
+        if (Vector2.Distance(playerXZ, center) <= centerDeadbandYalms)
+            return false;
+
+        var horizonEndSec = nowSec + CenterDriftSafeWindowHorizonSec;
+
+        // 未来 6s 内存在后续阶段槽位预告时，禁止盲目向场中靠拢。
+        for (var i = 0; i < nextStageSlotDeadlines.Length; i++)
+        {
+            var deadline = nextStageSlotDeadlines[i];
+            if (float.IsFinite(deadline) && deadline > nowSec && deadline <= horizonEndSec)
+                return false;
+        }
+
+        // 校验中心点在完整 6s 前瞻窗内持续可行走（含未来场地塌陷/空洞）。
+        for (var step = 0; step <= 12; step++)
+        {
+            var t = nowSec + (step * 0.5f);
+            if (!domain.ContainsWalkable(center, t))
+                return false;
+        }
+
+        // 校验未来 6s 内无前瞻危险覆盖中心点或从当前位置向中心靠拢的直线路径。
+        if (!futureHazards.IsEmpty)
+        {
+            if (!WorldHintsAndEdgeLogSystem.IsKnockbackLaunchSafe(futureHazards, playerXZ, center, nowSec, horizonEndSec, safetyMarginYalms, snapshotCushionSec: snapshotCushionSec))
+                return false;
+            if (WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(futureHazards, center, nowSec, horizonEndSec, safetyMarginYalms, snapshotCushionSec) < 0f)
+                return false;
+            var midpoint = (playerXZ + center) * 0.5f;
+            if (WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(futureHazards, midpoint, nowSec, horizonEndSec, safetyMarginYalms, snapshotCushionSec) < 0f)
+                return false;
+        }
+
+        return true;
     }
 
 }

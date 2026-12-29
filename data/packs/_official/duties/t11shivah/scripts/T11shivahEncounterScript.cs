@@ -40,7 +40,7 @@ public sealed class T11shivahEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 2454u, HazardShape.Cone, 14f, 1.047f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 2454u, HazardShape.Cone, 14f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 29u, 6f, durationSec: 3.1f, clearActionId: 2456u));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 2462u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 5));
     }

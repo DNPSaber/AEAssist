@@ -51,7 +51,7 @@ public sealed class D07neverreapEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xF81u], priority: 10));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xF80u], priority: 10));
-            ActivatePersistentComponent(new CleaveComponent(this, 3883u, HazardShape.Rect, 8.8f, 1.5f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3883u, HazardShape.Rect, 8.8f, 1.5f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 
@@ -120,7 +120,7 @@ public sealed class D07neverreapEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xF85u], priority: 10));
             ActivatePersistentComponent(new VoidzoneComponent(this, 4f, entityDataId: 3972u, dropActionId: 0u, moveHintLength: 4f));
             ActivatePersistentComponent(new KnockbackComponent(this, 4116u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 4117u, HazardShape.Cone, 13.4f, 1.047f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 4117u, HazardShape.Cone, 13.4f, 1.047f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

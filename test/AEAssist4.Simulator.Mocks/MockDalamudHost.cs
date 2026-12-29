@@ -38,6 +38,8 @@ public class MockDalamudHost : IDalamudHost, IDisposable
     public IDtrBar DtrBar { get; } = new MockDtrBar();
     public IGameConfig GameConfig => MockGameConfig.Service;
     public MockGameConfig MockGameConfig { get; } = new();
+    public ISigScanner SigScanner => MockSigScanner.Service;
+    public MockSigScanner MockSigScanner { get; } = new();
 
     public MockFramework MockFramework { get; }
     public MockUiBuilder MockUiBuilder { get; }

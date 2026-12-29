@@ -429,15 +429,17 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
                 {
                     // Party healer AoE heal (0 damage): MUST be ignored.
                     new(CombatEventKind.ActionEffect, Ally3Id, 38112u, 10_600L, SourceOrdinal: 2, SourceSequence: 1, TargetObjectId: LocalPlayerId, AuxiliaryValue: 0u),
-                    // Hostile casted 0-damage status mechanic: MUST still be recorded.
-                    new(CombatEventKind.ActionEffect, BossP1Id, 39999u, 10_600L, SourceOrdinal: 2, SourceSequence: 2, TargetObjectId: LocalPlayerId, AuxiliaryValue: 0u)
+                    // Hostile casted 0-damage status mechanic with detrimental status applied: MUST still be recorded.
+                    new(CombatEventKind.ActionEffect, BossP1Id, 39999u, 10_600L, SourceOrdinal: 2, SourceSequence: 2, TargetObjectId: LocalPlayerId, AuxiliaryValue: 0u),
+                    new(CombatEventKind.StatusApplied, BossP1Id, 1789u, 10_600L, SourceOrdinal: 2, SourceSequence: 3, TargetObjectId: LocalPlayerId, AuxiliaryValue: 1u)
                 })
         };
         tracker.ObserveFrame(in effectFrame, playerThoughtSafe: true);
-        Assert.Equal(1, tracker.TotalHitCount);
         var hits = new UnplannedHitRecord[4];
-        Assert.Equal(1, tracker.CopyRecent(hits));
-        Assert.Equal(39999u, hits[0].ActionId);
+        var count = tracker.CopyRecent(hits);
+        Assert.Equal(2, count);
+        Assert.DoesNotContain(hits[..count], h => h.ActionId == 38112u);
+        Assert.Contains(hits[..count], h => h.ActionId == 39999u);
     }
 
     [Fact]

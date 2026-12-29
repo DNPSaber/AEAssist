@@ -58,7 +58,7 @@ public sealed class A8nbrutejusticeEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 8u, 5f, durationSec: 5.1f, clearActionId: 5960u));
             ActivatePersistentComponent(new KnockbackComponent(this, 5959u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false, stopAtWall: true));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 67u, 6f, durationSec: 5.2f, clearActionId: 5958u));
-            ActivatePersistentComponent(new CleaveComponent(this, 5935u, HazardShape.Circle, 3f, 0f, originAtTarget: true));
+            ActivatePersistentComponent(new CleaveComponent(this, 5935u, HazardShape.Circle, 3f, 0f, activeOnlyDuringCast: false, originAtTarget: true));
         }
     }
 
@@ -102,7 +102,7 @@ public sealed class A8nbrutejusticeEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 5973u, 6f, durationSec: 5.5f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 10f, 0f, actionId: 5968u, iconId: 0u, tetherId: 0u, isTankBuster: true));
             ActivatePersistentComponent(new SharedTankbusterComponent(this, 3f, actionId: 5966u, iconId: 0u));
-            ActivatePersistentComponent(new CleaveComponent(this, 5965u, HazardShape.Cone, 36.4f, 0.785f, originAtTarget: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 5965u, HazardShape.Cone, 36.4f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
         }
     }
 }

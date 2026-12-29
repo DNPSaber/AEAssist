@@ -113,18 +113,17 @@ internal static class ScholarAetherflowReserve
             return new(AetherflowCap, ScholarAetherflowReserveReason.SingleLow);
 
         // 以太超流转好后还要有时间插入补豆，不能把伤害落地之后的刷新算作可用。
-        var incomingHighParty = HealerThreatQuery.NextPartyDamage(
+        var incomingHighParty = HealerThreatQuery.NextActivePartyDamageUntilImpact(
             frame,
             timeline,
             timelineNowMs,
             PartyThreatHorizonMs,
             out var partyImpactMs,
-            TimelineEventSeverity.High,
-            minLeadMs: 0);
+            TimelineEventSeverity.High);
         if (incomingHighParty is not null && aetherflowCooldownMs > partyImpactMs - ThreatCooldownMarginMs)
             return new(AetherflowCap, ScholarAetherflowReserveReason.IncomingPartyDamage);
 
-        var incomingTankBuster = HealerThreatQuery.TryFindIncomingTankBuster(
+        var incomingTankBuster = HealerThreatQuery.TryFindActiveTankBusterUntilImpact(
             frame,
             timeline,
             timelineNowMs,
@@ -132,8 +131,7 @@ internal static class ScholarAetherflowReserve
             HealRange,
             out _,
             out var busterImpactMs,
-            out _,
-            minLeadMs: 0);
+            out _);
         if (incomingTankBuster && aetherflowCooldownMs > busterImpactMs - ThreatCooldownMarginMs)
             return new(AetherflowCap, ScholarAetherflowReserveReason.IncomingTankBuster);
 

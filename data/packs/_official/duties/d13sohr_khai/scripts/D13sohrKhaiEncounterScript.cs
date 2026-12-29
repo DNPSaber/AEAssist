@@ -737,7 +737,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(HazardSpec.Cone(
                         src.PosXZ, MechanicsMath.FacingFromDirection(delta), 40f, halfAngle,
                         _startSec, _endSec,
-                        certainty: HazardCertainty.SelfOwnedDynamic, ownerEntityId: a.EntityId,
+                        certainty: HazardCertainty.DeterministicStatic, ownerEntityId: a.EntityId,
                         id: ActionId ^ unchecked((uint)a.EntityId), dangerWeight: 2f, actionId: ActionId));
                 }
             }

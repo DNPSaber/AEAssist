@@ -377,6 +377,45 @@ public sealed class PhaseChoreographyHostIntegrationTests : IDisposable
         Assert.False(mechanics.LatestMicroRequest.IsActive);
     }
 
+    [Fact]
+    public void HostChoreography_YieldsWhenHostileCastsHandoffActionOrStillnessActive()
+    {
+        var config = CreateBaseConfig("Game8");
+        var timeline = new CombatTimelineService();
+        var clock = new ZeroClock();
+        using var encounterHost = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
+        Assert.True(encounterHost.PrewarmTerritoryForReplay(TerritoryId, TimeSpan.FromSeconds(30)));
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var mechanics = new MechanicsCoordinator(
+            config,
+            encounterHost,
+            new AutoHazardSensor(new EmptyGeometryData()),
+            dispatcher,
+            new MechanicsWorldHintsChannel(),
+            new MechanicsUnplannedHitTracker(),
+            timelineSnapshot: timeline);
+
+        timeline.SetPhaseState(new TimelinePhaseState("P1", 8_800L, 1));
+        var normalFrame = MakeFrame(18_800L, 8_800L, JobId.Samurai, JobRole.MeleeDps, new Vector3(0f, 0f, 5.5f));
+        mechanics.OnCombatFrame(in normalFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.Equal(ChoreographyStage.HardCommit, mechanics.LastChoreographyEvaluation.Stage);
+
+        // Hostile casting a handoff action ID (50040) must cause choreography to yield immediately.
+        var castingBoss = new EntitySnapshot(
+            BossId, 9001u, CombatEntityCategory.Hostile, Vector3.Zero, 3.0f, 0f,
+            false, true, 50040u, 3_000L, true, true, false, true, 1_000_000u, 1_000_000u, 0u, 0u, null)
+        {
+            IsBoss = true
+        };
+        var handoffFrame = normalFrame with
+        {
+            Header = normalFrame.Header with { SampledAtMs = 18_850L },
+            Entities = new[] { castingBoss }
+        };
+        mechanics.OnCombatFrame(in handoffFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.Equal(ChoreographyStage.YieldedToRuntimeSensor, mechanics.LastChoreographyEvaluation.Stage);
+    }
+
     private Configuration CreateBaseConfig(string strategyId)
     {
         var config = new Configuration();
@@ -515,6 +554,7 @@ public sealed class PhaseChoreographyHostIntegrationTests : IDisposable
                             HardCommitLeadMs = 2_000,
                             HoldAfterResolveMs = 400,
                             Kind = "FixedRoleAnchor",
+                            HandoffActionIds = [50040u],
                             Assignments =
                             [
                                 new ChoreographyRoleAssignmentDto
@@ -547,6 +587,7 @@ public sealed class PhaseChoreographyHostIntegrationTests : IDisposable
                             HardCommitLeadMs = 2_000,
                             HoldAfterResolveMs = 400,
                             Kind = "FixedRoleAnchor",
+                            HandoffActionIds = [50040u],
                             Assignments =
                             [
                                 new ChoreographyRoleAssignmentDto

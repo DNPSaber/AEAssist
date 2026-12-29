@@ -43,8 +43,8 @@ public sealed class T15hydraEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new CleaveComponent(this, 1277u, HazardShape.Rect, 17.88f, 5.5f, enemyOids: [0x6A2u], originAtTarget: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 1278u, HazardShape.Cone, 13f, 0.873f, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1277u, HazardShape.Rect, 17.88f, 5.5f, activeOnlyDuringCast: false, enemyOids: [0x6A2u], originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 1278u, HazardShape.Cone, 13f, 0.873f, activeOnlyDuringCast: false, originAtTarget: false));
         ActivatePersistentComponent(new KnockbackComponent(this, 1279u, 10f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
     }
 }

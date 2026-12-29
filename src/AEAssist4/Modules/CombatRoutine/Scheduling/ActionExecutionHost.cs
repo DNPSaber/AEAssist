@@ -59,6 +59,8 @@ public readonly record struct ExecutionHostState(
     internal bool SuppressActions { get; init; }
     // 外部插件（如 BMR）经 AEAssist4.TriggerNoCasting 触发的定时停手。
     internal bool ExternalNoCasting { get; init; }
+    // 复活起身无敌避险停手：持有「重生」（418）且站位危险或即将迎来 AoE 时暂缓出手。
+    internal bool RaiseInvulnHold { get; init; }
     // BMR 从当前副本帧预测的击退命中时刻，使用帧单调毫秒。
     internal long? KnockbackAtMs { get; init; }
     // 宿主设置已启用，且热栏请求可以交给当前 ACR。
@@ -73,6 +75,8 @@ public readonly record struct ExecutionHostState(
     internal ulong TankBusterPlayersMask { get; init; }
     // BMR ForbiddenDirectionsNextActivation 临近时阻止面向目标的敌对技能提交（规避凝视判定）。
     internal bool SuppressTargetFacingActions { get; init; }
+    // 外部/BMR 方向约束下一次生效的剩余毫秒；与 StartDelayMs 联合拦截会落入凝视窗的排队 GCD。
+    internal long? ForbiddenDirectionsNextInMs { get; init; }
     // 面向目标阻断是否来自机制层以外的显式来源（如宿主 FaceAwayController/外部背对）；为 true 时机制快照安全也不解除。
     internal bool ExternalSuppressTargetFacingActions { get; init; }
     // 本帧有效方向约束快照（多眼/反向/薄冰/强制移动/显式锁向/格挡/全局禁向），供候选预检与正式提交门同源使用。
