@@ -157,9 +157,9 @@
       "kind": "Script",
       "label": "Activate Matching Coral and Switch",
       "position": {
-        "x": 86.671,
-        "y": 29.169,
-        "z": -41.072
+        "x": 88.439,
+        "y": 28.661,
+        "z": -42.84
       },
       "toleranceYalms": 3,
       "allowInCombat": false,
