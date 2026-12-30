@@ -306,6 +306,7 @@ public sealed class T07DiamondWeaponMechanicsTests
             // Airship's Bane cast on right ship (X=120 > 100) means LeftShip remains.
             var t0 = Step(module, tracker, sink, 40_000L, ref frameIdx, selfPos, actors, party,
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidAirshipsBane, 40_000L, 1, 1UL) { EffectPositionYalms = new Vector3(120f, 0f, 80f) }]);
+            Assert.Equal(4, sink.Affordances.Length);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(4.5f, sink.Hazards[0].EndSec - t0, 1);
 
@@ -315,11 +316,13 @@ public sealed class T07DiamondWeaponMechanicsTests
             Assert.Equal(new Vector2(80f, 100f), sink.ArenaBounds.Center);
             Assert.Equal(10f, sink.ArenaBounds.Param1);
             Assert.Equal(20f, sink.ArenaBounds.Param2);
+            Assert.Equal(0, sink.Affordances.Length);
 
             Step(module, tracker, sink, 60_000L, ref frameIdx, selfPos, actors, party,
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, AidRestoringArmor, 60_000L, 3, 3UL)]);
             Assert.Equal(ArenaBoundsKind.ComplexPolygon, sink.ArenaBounds.Kind);
             Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(120f, 100f)));
+            Assert.Equal(4, sink.Affordances.Length);
         }
         finally
         {

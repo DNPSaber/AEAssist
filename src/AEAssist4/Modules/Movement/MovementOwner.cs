@@ -98,6 +98,7 @@ public readonly record struct MicroMovementRequest(
 /// <param name="DirectMoveDirection3D">直行脱离模式下的世界空间移动方向（非零时优先于 Destination3D 直行）。</param>
 /// <param name="UseSetPos">是否以直接坐标传送（SetPos）方式驱动副本流程宏观移动（仅在副本内且无显式方向向量时生效）。</param>
 /// <param name="SetPosCooldownSec">SetPos 两次传送之间的最小冷却秒数。</param>
+/// <param name="HoldPosition">是否为高空悬停/定点持位请求（收紧垂直死区以防重力下坠并允许脱离悬停时立即落地）。</param>
 public readonly record struct MacroMovementRequest(
     bool IsActive,
     Vector3 Destination3D,
@@ -108,7 +109,8 @@ public readonly record struct MacroMovementRequest(
     bool BypassNavmesh = false,
     Vector3 DirectMoveDirection3D = default,
     bool UseSetPos = false,
-    float SetPosCooldownSec = 0.25f)
+    float SetPosCooldownSec = 0.25f,
+    bool HoldPosition = false)
 {
     /// <summary>Empty macro movement request.</summary>
     public static MacroMovementRequest None => default;

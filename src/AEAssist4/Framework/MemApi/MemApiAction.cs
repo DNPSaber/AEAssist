@@ -42,7 +42,13 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     private readonly IObjectTable _objectTable;
     private readonly IPlayerState _playerState;
     // 静态 Action 表元信息与射程缓存（按具体 actionId 键控，运行期不变），避免每帧重复查 Excel 与原生射程。
-    private readonly record struct ActionMeta(byte ClassJobLevel, bool TargetArea, bool IsGcd, bool Found, float? ActionRange);
+    private readonly record struct ActionMeta(
+        byte ClassJobLevel,
+        bool TargetArea,
+        bool IsGcd,
+        bool Found,
+        float? ActionRange,
+        uint UnlockLink = 0);
     private readonly Dictionary<uint, ActionMeta> _actionMetaCache = new();
 
     private float _animationLock;
@@ -173,7 +179,10 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     public unsafe bool IsUnlocked(uint spellId)
     {
         var am = ReadableInstance();
-        return am != null && am->GetActionStatus(ActionType.Action, spellId) != 559;
+        if (am == null || am->GetActionStatus(ActionType.Action, spellId) == 559)
+            return false;
+
+        return IsUnlockLinkSatisfied(ReadActionMeta(spellId).UnlockLink);
     }
 
     public unsafe bool IsReady(uint spellId)
@@ -383,6 +392,42 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         return meta.Found && effectiveLevel >= meta.ClassJobLevel;
     }
 
+    internal void SeedActionMetaForTest(
+        uint spellId,
+        byte classJobLevel,
+        uint unlockLink,
+        bool targetArea = false,
+        bool isGcd = true,
+        float? actionRange = null) =>
+        _actionMetaCache[spellId] = new ActionMeta(classJobLevel, targetArea, isGcd, Found: true, actionRange, unlockLink);
+
+    // 职业任务技能（如忍者 35 级地之印 2261 / 45 级人之印 2263）在未完成对应任务时，
+    // GetActionStatus 可能因复唱、非 559 状态码或替换 ID（如 18806）而不返回 559；
+    // 需结合 Action.UnlockLink 与 UIState.IsUnlockLinkUnlockedOrQuestCompleted 校验真实习得状态。
+    private static unsafe bool IsUnlockLinkSatisfied(uint unlockLink)
+    {
+        if (unlockLink == 0)
+            return true;
+
+        if (UIState.Addresses.IsUnlockLinkUnlockedOrQuestCompleted.Value == 0)
+            return true;
+
+        var ui = ReadableUIState();
+        return ui == null || ui->IsUnlockLinkUnlockedOrQuestCompleted(unlockLink);
+    }
+
+    private bool IsActionUnlockedByLinks(uint resolvedId, uint canonicalId, in ActionMeta resolvedMeta)
+    {
+        if (!IsUnlockLinkSatisfied(resolvedMeta.UnlockLink))
+            return false;
+
+        if (resolvedId == canonicalId)
+            return true;
+
+        var canonicalUnlockLink = ReadActionMeta(canonicalId).UnlockLink;
+        return canonicalUnlockLink == resolvedMeta.UnlockLink || IsUnlockLinkSatisfied(canonicalUnlockLink);
+    }
+
     private ActionMeta ReadActionMeta(uint spellId)
     {
         if (_actionMetaCache.TryGetValue(spellId, out var cached))
@@ -398,7 +443,8 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
                 row.TargetArea,
                 row.CooldownGroup == GcdCooldownGroup || row.AdditionalCooldownGroup == GcdCooldownGroup,
                 true,
-                range)
+                range,
+                row.UnlockLink.RowId)
             : new ActionMeta(0, false, false, false, range);
         _actionMetaCache[spellId] = meta;
         return meta;
@@ -489,7 +535,11 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
 
         var meta = ReadActionMeta(resolved);
         var actionStatus = am != null ? am->GetActionStatus(ActionType.Action, resolved) : uint.MaxValue;
-        unlocked = am != null && actionStatus != 559 && meta.Found && effectiveLevel >= meta.ClassJobLevel;
+        unlocked = am != null
+            && actionStatus != 559
+            && meta.Found
+            && effectiveLevel >= meta.ClassJobLevel
+            && IsActionUnlockedByLinks(resolved, entry.CanonicalId, in meta);
         var ready = am != null && actionStatus == 0;
         var usable = unlocked && (ready
             || (entry.Kind == (byte)CombatRoutine.Contracts.ActionKind.Gcd
@@ -698,7 +748,8 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (!includeConditionChecks)
             return new HotkeyActionUiSnapshot(actualId, cooldownMs, nextChargeMs, currentCharges, chargeCap, false, false, false, false);
 
-        var unlocked = am->GetActionStatus(ActionType.Action, actualId) != 559;
+        var unlocked = am->GetActionStatus(ActionType.Action, actualId) != 559
+            && IsActionUnlockedByLinks(actualId, spellId, ReadActionMeta(actualId));
         var local = _objectTable.LocalPlayer;
         var levelEnough = local != null && IsLevelEnoughForLevel(actualId, effectiveLevel);
         var resourceOk = unlocked && am->CheckActionResources(ActionType.Action, adjusted) == 0;

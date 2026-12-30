@@ -36,6 +36,7 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
     private readonly IContentPackRuntime? _contentPackRuntime;
     private readonly string? _scriptsDirectoryOverride;
     private readonly string? _cacheDirectoryOverride;
+    private string? _activeSourceScriptRoot;
     private readonly Dictionary<string, (IDutyFlowScript Script, CollectibleScriptLoadContext? LoadContext)> _loaded =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string Error, bool FromNegativeCache)> _failed =
@@ -111,6 +112,22 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
     {
         _compiler.ClearNegativeCache();
         _failed.Clear();
+    }
+
+    /// <summary>
+    /// 设置当前运行周期锁定的配置来源脚本根目录（<c>null</c> 表示恢复默认四层优先级解析）。
+    /// 仅在根目录实际变化时卸载已加载脚本并清理失败缓存，保证不同来源同名脚本（如内置与仓库版）互不串用。
+    /// </summary>
+    public void SetActiveScriptRootOverride(string? directoryPath)
+    {
+        var normalized = string.IsNullOrWhiteSpace(directoryPath)
+            ? null
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(directoryPath.Trim()));
+        if (string.Equals(_activeSourceScriptRoot, normalized, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _activeSourceScriptRoot = normalized;
+        UnloadAll();
     }
 
     /// <inheritdoc />
@@ -671,6 +688,38 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
             var directCanonical = Path.Combine(_scriptsDirectoryOverride, CanonicalScriptFileName);
             if (File.Exists(directCanonical))
                 return (directCanonical, _scriptsDirectoryOverride, overrideCacheDir);
+
+            return (null, null, null);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_activeSourceScriptRoot))
+        {
+            var pinnedCacheDir = !string.IsNullOrWhiteSpace(_pathLayout?.PacksDirectory)
+                ? Path.Combine(_pathLayout.PacksDirectory, CacheSubDirectoryName, ScriptsSubDirectoryName)
+                : Path.Combine(_activeSourceScriptRoot, CacheSubDirectoryName);
+
+            if (validDutyKey is not null)
+            {
+                var pinnedPackStyle = Path.Combine(_activeSourceScriptRoot, "duties", validDutyKey, CanonicalScriptFileName);
+                if (File.Exists(pinnedPackStyle))
+                    return (pinnedPackStyle, Path.GetDirectoryName(pinnedPackStyle), pinnedCacheDir);
+
+                var pinnedDutyDirect = Path.Combine(_activeSourceScriptRoot, validDutyKey, CanonicalScriptFileName);
+                if (File.Exists(pinnedDutyDirect))
+                    return (pinnedDutyDirect, Path.GetDirectoryName(pinnedDutyDirect), pinnedCacheDir);
+            }
+
+            var pinnedSub = Path.Combine(_activeSourceScriptRoot, ScriptsSubDirectoryName, flatFileName);
+            if (File.Exists(pinnedSub))
+                return (pinnedSub, Path.GetDirectoryName(pinnedSub), pinnedCacheDir);
+
+            var pinnedFlat = Path.Combine(_activeSourceScriptRoot, flatFileName);
+            if (File.Exists(pinnedFlat))
+                return (pinnedFlat, _activeSourceScriptRoot, pinnedCacheDir);
+
+            var pinnedCanonical = Path.Combine(_activeSourceScriptRoot, CanonicalScriptFileName);
+            if (File.Exists(pinnedCanonical))
+                return (pinnedCanonical, _activeSourceScriptRoot, pinnedCacheDir);
 
             return (null, null, null);
         }

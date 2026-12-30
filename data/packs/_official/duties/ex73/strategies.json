@@ -38,46 +38,6 @@
       ],
       "choreography": [
         {
-          "id": "ex73_smite_of_gloom_spread",
-          "phaseId": "p1",
-          "resolveOffsetMs": 55950,
-          "preMoveLeadMs": 5500,
-          "hardCommitLeadMs": 1600,
-          "holdAfterResolveMs": 400,
-          "kind": "FixedRoleAnchor",
-          "softStartWeight": 0.45,
-          "softPeakWeight": 2.8,
-          "yieldOnDynamicSlot": true,
-          "handoffActionIds": [
-            44601,
-            44602
-          ],
-          "assignments": [
-            {
-              "roles": [
-                "Group1"
-              ],
-              "anchor": {
-                "frame": "ArenaCenter",
-                "x": -11,
-                "z": 0,
-                "toleranceYalms": 2.5
-              }
-            },
-            {
-              "roles": [
-                "Group2"
-              ],
-              "anchor": {
-                "frame": "ArenaCenter",
-                "x": 11,
-                "z": 0,
-                "toleranceYalms": 2.5
-              }
-            }
-          ]
-        },
-        {
           "id": "ex73_grand_cross_prestage",
           "phaseId": "p1",
           "resolveOffsetMs": 148000,
@@ -213,46 +173,6 @@
       ],
       "choreography": [
         {
-          "id": "ex73_smite_of_gloom_spread",
-          "phaseId": "p1",
-          "resolveOffsetMs": 55950,
-          "preMoveLeadMs": 5500,
-          "hardCommitLeadMs": 1600,
-          "holdAfterResolveMs": 400,
-          "kind": "FixedRoleAnchor",
-          "softStartWeight": 0.45,
-          "softPeakWeight": 2.8,
-          "yieldOnDynamicSlot": true,
-          "handoffActionIds": [
-            44601,
-            44602
-          ],
-          "assignments": [
-            {
-              "roles": [
-                "Group1"
-              ],
-              "anchor": {
-                "frame": "ArenaCenter",
-                "x": -11,
-                "z": 0,
-                "toleranceYalms": 2.5
-              }
-            },
-            {
-              "roles": [
-                "Group2"
-              ],
-              "anchor": {
-                "frame": "ArenaCenter",
-                "x": 11,
-                "z": 0,
-                "toleranceYalms": 2.5
-              }
-            }
-          ]
-        },
-        {
           "id": "ex73_grand_cross_prestage",
           "phaseId": "p1",
           "resolveOffsetMs": 148000,
@@ -368,7 +288,7 @@
         8
       ],
       "options": {
-        "shockwave.pairs": "clock_adjacent",
+        "shockwave.pairs": "support_melee",
         "grand_cross.towers": "cn_lp_split",
         "mass_macabre.priority": "lp_split"
       },
@@ -387,46 +307,6 @@
         }
       ],
       "choreography": [
-        {
-          "id": "ex73_smite_of_gloom_spread",
-          "phaseId": "p1",
-          "resolveOffsetMs": 55950,
-          "preMoveLeadMs": 5500,
-          "hardCommitLeadMs": 1600,
-          "holdAfterResolveMs": 400,
-          "kind": "FixedRoleAnchor",
-          "softStartWeight": 0.45,
-          "softPeakWeight": 2.8,
-          "yieldOnDynamicSlot": true,
-          "handoffActionIds": [
-            44601,
-            44602
-          ],
-          "assignments": [
-            {
-              "roles": [
-                "Group1"
-              ],
-              "anchor": {
-                "frame": "ArenaCenter",
-                "x": -11,
-                "z": 0,
-                "toleranceYalms": 2.5
-              }
-            },
-            {
-              "roles": [
-                "Group2"
-              ],
-              "anchor": {
-                "frame": "ArenaCenter",
-                "x": 11,
-                "z": 0,
-                "toleranceYalms": 2.5
-              }
-            }
-          ]
-        },
         {
           "id": "ex73_grand_cross_prestage",
           "phaseId": "p1",

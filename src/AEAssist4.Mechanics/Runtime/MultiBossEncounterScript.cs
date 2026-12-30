@@ -83,6 +83,12 @@ public abstract class MultiBossEncounterScript : IEncounterScript
     /// <summary>已注册的 Boss 阶段总数。</summary>
     public int BossStageCount => _stages.Count;
 
+    /// <summary>按索引读取已注册的 Boss 子模块（只读，零分配）。</summary>
+    public EncounterModule GetBossModule(int index) => _stages[index].Module;
+
+    /// <summary>按索引读取已注册的 Boss 触发场地边界（只读，零分配）。</summary>
+    public ArenaBoundsSpec GetBossTriggerBounds(int index) => _stages[index].TriggerBounds;
+
     /// <summary>注册一个子 Boss 阶段模块及其匹配的 Boss DataId 与可选触发场地边界。</summary>
     protected void RegisterBoss(EncounterModule module, uint[] bossDataIds, ArenaBoundsSpec? triggerBounds = null)
     {

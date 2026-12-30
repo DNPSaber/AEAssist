@@ -175,4 +175,191 @@ public sealed class BlackMageRejectedGcdTests(ITestOutputHelper output)
 
         Assert.Fail($"Restored action {refusedId} was not confirmed.");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TransposeReplacedByUmbralSoulFallsBackToFireIIIWithoutUmbralSoulLoop(bool hasFirestarter)
+    {
+        // 复现 #380：U宫 90 级灵极冰 III 满心满蓝（悖论已用）时，外部连击插件将星灵移位 (149) 替换为灵极魂 (16506)。
+        // 宿主与黑魔应跳过错配的星灵移位，直接回退爆炎 (152) 离冰，绝不循环施放灵极魂。
+        const ulong targetId = 10;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.BlackMage, Level = 90, Role = JobRole.MagicDps });
+        var actionSpecs = JobCatalog.For(JobId.BlackMage)!.World.ActionsForLevel(90);
+        world.DeclareRange(actionSpecs);
+        var transposeSpec = actionSpecs.Single(spec => spec.ActionId == BlackMageActions.Transpose.CanonicalId);
+        world.Declare(transposeSpec with
+        {
+            ReplacementInto = BlackMageActions.UmbralSoul.CanonicalId,
+            ReplacementMinLevel = 1,
+        });
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 10_000 });
+        world.SetCurrentTarget(targetId);
+        world.SetUserTargetObservation(TargetObservationOrigin.User, targetId, CombatEntityCategory.Hostile);
+        var player = new SimEntity(new(world.Player.ObjectId, 0, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f,
+            0, false, false, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null), "Player");
+        var enemy = new SimEntity(
+            new(targetId, 1, CombatEntityCategory.Hostile, new Vector3(5, 0, 0), 0.5f, 0,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null,
+                IsDummy: true), "Enemy");
+        world.SetEntities([player, enemy]);
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.BlackMage, 1, null)
+        {
+            BlackMage = new(0, 3, 0, 3, 0, 20_000, false, true, false, true)
+        });
+        if (hasFirestarter)
+            world.ApplyPlayerStatus(BlackMageJobFacts.FirestarterStatus, BlackMageJobFacts.StatusDurationForeverMs);
+
+        using var directory = new TemporaryDirectory();
+        using var host = new MockDalamudHost(world, directory.Path);
+        var services = new ServiceCollection();
+        services.AddSingleton<IDalamudHost>(host);
+        using var core = CoreEntry.Initialize(services, overrides =>
+        {
+            SimulatorEnvironment.Apply(overrides, world);
+            overrides.AddSingleton<ICombatHotkeyInput>(new RecordingInput
+            {
+                State = new(true, false, false, false, new HashSet<int>(), false, false, false)
+            });
+        });
+        var manager = App.Resolve<RotationManager>();
+        BlackMageCombatRunTests.InstallBlackMagePackageInto(manager.AcrRootDirectory);
+        manager.ReloadAll();
+        Assert.True(manager.SelectRotationByKey("AEAssist.ACR.BlackMageAI::ai.blm"));
+        var configuration = App.Resolve<Configuration>();
+        configuration.TargetSelector.Enabled = false;
+        configuration.Mechanics.Enabled = false;
+
+        var combat = App.Resolve<ICombatRoutineService>();
+        combat.IsEnabled = false;
+        host.MockFramework.TriggerFrame();
+        combat.IsEnabled = true;
+        combat.IsAoeEnabled = false;
+        combat.IsBurstEnabled = false;
+
+        var castFireIII = false;
+        for (var frame = 0; frame < 60; frame++)
+        {
+            world.Advance(50);
+            host.MockFramework.TriggerFrame();
+            var attempts = combat.Snapshot.Attempts;
+            Assert.DoesNotContain(attempts, attempt => attempt.ActualId == BlackMageActions.UmbralSoul.CanonicalId);
+            Assert.DoesNotContain(attempts, attempt => attempt.ActualId == BlackMageActions.Transpose.CanonicalId);
+            if (attempts.Any(attempt => attempt.ActualId == BlackMageActions.FireIII.CanonicalId
+                && attempt.State == ActionAttemptState.Confirmed))
+            {
+                castFireIII = true;
+                break;
+            }
+        }
+
+        Assert.True(castFireIII, "Expected BLM to exit UI3 via Fire III when Transpose resolves to Umbral Soul.");
+        Assert.Equal(0, world.UsedActionCount(BlackMageActions.UmbralSoul.CanonicalId));
+        Assert.Equal(0, world.UsedActionCount(BlackMageActions.Transpose.CanonicalId));
+    }
+
+    [Fact]
+    public void TransposeReplacementAtDispatchIsInterceptedByExactAction()
+    {
+        // 防御纵深：即使采样阶段星灵移位仍为 149，仅在进入原生动作提交瞬间被替换为灵极魂 (16506)，
+        // 调度器仍必须通过 ExactAction 拦截，绝不实际放出灵极魂。
+        const ulong targetId = 10;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.BlackMage, Level = 90, Role = JobRole.MagicDps });
+        var actionSpecs = JobCatalog.For(JobId.BlackMage)!.World.ActionsForLevel(90);
+        world.DeclareRange(actionSpecs);
+        var transposeSpec = actionSpecs.Single(spec => spec.ActionId == BlackMageActions.Transpose.CanonicalId);
+        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 10_000 });
+        world.SetCurrentTarget(targetId);
+        world.SetUserTargetObservation(TargetObservationOrigin.User, targetId, CombatEntityCategory.Hostile);
+        var player = new SimEntity(new(world.Player.ObjectId, 0, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f,
+            0, false, false, null, null, true, false, false, true, 100_000, 100_000, 10_000, 10_000, null), "Player");
+        var enemy = new SimEntity(
+            new(targetId, 1, CombatEntityCategory.Hostile, new Vector3(5, 0, 0), 0.5f, 0,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null,
+                IsDummy: true), "Enemy");
+        world.SetEntities([player, enemy]);
+        world.SetGauge(new JobGaugePayload(JobGaugeKind.BlackMage, 1, null)
+        {
+            BlackMage = new(0, 3, 0, 3, 0, 20_000, false, true, false, true)
+        });
+        world.ApplyPlayerStatus(BlackMageJobFacts.FirestarterStatus, BlackMageJobFacts.StatusDurationForeverMs);
+
+        var submissions = new List<(NativeActionKind Kind, ActionUseResult Result)>();
+        using var directory = new TemporaryDirectory();
+        using var host = new MockDalamudHost(world, directory.Path);
+        var services = new ServiceCollection();
+        services.AddSingleton<IDalamudHost>(host);
+        using var core = CoreEntry.Initialize(services, overrides =>
+        {
+            SimulatorEnvironment.Apply(overrides, world);
+            overrides.AddSingleton<ICombatHotkeyInput>(new RecordingInput
+            {
+                State = new(true, false, false, false, new HashSet<int>(), false, false, false)
+            });
+            var simulatedActions = overrides.Select(descriptor => descriptor.ImplementationInstance)
+                .OfType<MockMemApiAction>().Single();
+            overrides.RemoveAll<IMemApiAction>();
+            overrides.AddSingleton(DispatchProxyStub.Create<IMemApiAction>((method, args) =>
+            {
+                if (method.Name == nameof(IMemApiAction.TryUseAction)
+                    && args![0] is uint actualId && actualId == BlackMageActions.Transpose.CanonicalId)
+                {
+                    world.Declare(transposeSpec with
+                    {
+                        ReplacementInto = BlackMageActions.UmbralSoul.CanonicalId,
+                        ReplacementMinLevel = 1,
+                    });
+                    try
+                    {
+                        var kind = (NativeActionKind)args[1]!;
+                        var result = simulatedActions.TryUseAction(actualId, kind, (ResolvedActionTarget)args[2]!);
+                        submissions.Add((kind, result));
+                        return result;
+                    }
+                    finally
+                    {
+                        world.Declare(transposeSpec with
+                        {
+                            ReplacementInto = BlackMageActions.UmbralSoul.CanonicalId,
+                            ReplacementMinLevel = 101,
+                        });
+                    }
+                }
+                return method.Invoke(simulatedActions, args);
+            }));
+        });
+        var manager = App.Resolve<RotationManager>();
+        BlackMageCombatRunTests.InstallBlackMagePackageInto(manager.AcrRootDirectory);
+        manager.ReloadAll();
+        Assert.True(manager.SelectRotationByKey("AEAssist.ACR.BlackMageAI::ai.blm"));
+        var configuration = App.Resolve<Configuration>();
+        configuration.TargetSelector.Enabled = false;
+        configuration.Mechanics.Enabled = false;
+
+        var combat = App.Resolve<ICombatRoutineService>();
+        combat.IsEnabled = false;
+        host.MockFramework.TriggerFrame();
+        combat.IsEnabled = true;
+        combat.IsAoeEnabled = false;
+        combat.IsBurstEnabled = false;
+
+        for (var frame = 0; frame < 10; frame++)
+        {
+            world.Advance(50);
+            host.MockFramework.TriggerFrame();
+        }
+
+        Assert.NotEmpty(submissions);
+        Assert.All(submissions, submission =>
+        {
+            Assert.Equal(NativeActionKind.ExactAction, submission.Kind);
+            Assert.False(submission.Result.Succeeded);
+            Assert.Equal(ActionUseFailureKind.ActionIdChanged, submission.Result.FailureKind);
+            Assert.Equal(BlackMageActions.UmbralSoul.CanonicalId, submission.Result.ObservedAdjustedActionId);
+        });
+        Assert.Equal(0, world.UsedActionCount(BlackMageActions.UmbralSoul.CanonicalId));
+        Assert.Equal(0, world.UsedActionCount(BlackMageActions.Transpose.CanonicalId));
+    }
 }

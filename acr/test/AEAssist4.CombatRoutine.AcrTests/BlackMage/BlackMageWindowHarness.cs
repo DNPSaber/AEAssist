@@ -149,8 +149,7 @@ internal sealed class BlmWindowFixture : IDisposable
         harness.Statuses.Clear();
         if (statuses is not null)
             harness.Statuses.AddRange(statuses);
-        harness.ConfigureActions(BlackMageActions.Catalog.Entries.Select(static e =>
-            new ActionSamplerEntry(e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution)).ToArray());
+        harness.ConfigureActions(BlackMageActions.Catalog.Entries.Select(ActionSamplerEntry.FromCatalogEntry).ToArray());
 
         CombatFrame captured = default;
         Assert.True(harness.Publish(frame => captured = frame));
@@ -297,7 +296,7 @@ internal sealed class BlmWindowFixture : IDisposable
 }
 
 /// <summary>最小 IActionExecutionHost：真实调度候选路径下记录 Freeze/Validate/Request 与动作，不触原生请求。</summary>
-internal sealed class BlmExecutionHost : IActionExecutionHost
+internal sealed class BlmExecutionHost : IActionExecutionHost, IExactActionExecutionHost
 {
     public bool Accept { get; set; } = true;
     public uint ActualIdOverride { get; set; }
@@ -330,6 +329,11 @@ internal sealed class BlmExecutionHost : IActionExecutionHost
         RequestedKeys.Add(intent.ActionKey.Value);
         return Accept;
     }
+
+    public bool RequestExactAction(ActionIntent intent, uint actualId, ResolvedActionTarget target) =>
+        Request(intent, actualId, target);
+
+    public void ReportExactActionIdChanged(ActionIntent intent, uint expectedId, uint observedId, ResolvedActionTarget target) { }
 
     public CandidateRangePreview PreviewCandidateRange(uint actualId, ResolvedActionTarget target) => CandidateRangePreview.InRange;
 

@@ -129,9 +129,10 @@ public sealed class Issue330Ex75RegressionTests
     }
 
     [Fact]
-    public void Ex75DenseAndAiryEmptiness_D4StacksWithH2AndAvoidsOnlyOppositeCones()
+    public void Ex75DenseAndAiryEmptiness_D4StacksAtFixedEastAndNeAndAvoidsOppositeCones()
     {
-        // 复现 F1_0002 00:52.396 集束波动（50033）：D4 在 SGE(H2) 东侧，必须向 H2 分摊且仅避让 WHM(H1) 西侧扇形。
+        // 复现 F1_0002 00:52.396 集束波动（50033）：D4 归属 2 组固定东侧 (106,100)，避让西侧扇形；
+        // 50032 扩散波动（2+2+2+2）：D4 归属 H2+D4 固定东北 (104.24,95.76)，避让 NW/SE/SW 三向扇形。
         using var loaded = LoadEx75Script(out var cacheDir);
         try
         {
@@ -165,18 +166,17 @@ public sealed class Issue330Ex75RegressionTests
             sink.BeginFrame(view.NowSec);
             module.Emit(in view, sink);
 
-            Assert.True(sink.HasGoal, "Dense Emptiness must emit a mandatory stack goal onto H2 for D4.");
+            Assert.True(sink.HasGoal, "Dense Emptiness must emit a mandatory fixed East stack goal for D4.");
             Assert.True(sink.GoalIsMandatory);
-            Assert.Equal(SgeId, sink.Goal.TargetEntityId);
-            Assert.True(Vector2.Distance(new Vector2(108.1f, 98.8f), sink.Goal.TargetPosition) < 0.1f);
+            Assert.True(Vector2.Distance(new Vector2(106.0f, 100.0f), sink.Goal.TargetPosition) < 0.1f);
 
-            // 仅避让对方治疗 WHM(H1) 的扇形，绝不把 SGE(H2) 的扇形当成危险区。
+            // 仅避让对方（西侧）扇形，绝不把自身东侧分摊位判成危险区。
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-            Assert.Equal(WhmId, sink.Hazards[0].OwnerEntityId);
-            Assert.True(sink.Hazards[0].SignedDistance(new Vector2(108.1f, 98.8f)) > 0f);
+            Assert.True(sink.Hazards[0].SignedDistance(new Vector2(106.0f, 100.0f)) > 0f);
+            Assert.True(sink.Hazards[0].SignedDistance(new Vector2(94.0f, 100.0f)) < 0f);
 
-            // 50032 分散波动（2+2+2+2 搭档分摊）：D4 绑定 H2，仅避让 MT/ST/H1 三个扇形。
+            // 50032 扩散波动（2+2+2+2 固定搭档分摊）：D4 绑定 NE (H2+D4)，仅避让 NW/SE/SW 三个扇形。
             module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 50035u }, 57.3f);
             module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 50032u, EndSec = 105.0f }, 100.0f);
             var viewAiry = view with { NowSec = 100.1f };
@@ -186,10 +186,11 @@ public sealed class Issue330Ex75RegressionTests
             module.Emit(in viewAiry, sinkAiry);
 
             Assert.True(sinkAiry.HasGoal);
-            Assert.Equal(SgeId, sinkAiry.Goal.TargetEntityId);
+            Assert.True(sinkAiry.Goal.TargetPosition.X > 103.5f && sinkAiry.Goal.TargetPosition.Y < 96.5f,
+                $"D4 Airy Emptiness goal must be fixed NE ~(104.24,95.76), got {sinkAiry.Goal.TargetPosition}.");
             Assert.Equal(3, sinkAiry.Hazards.Length);
             for (var i = 0; i < sinkAiry.Hazards.Length; i++)
-                Assert.NotEqual(SgeId, sinkAiry.Hazards[i].OwnerEntityId);
+                Assert.True(sinkAiry.Hazards[i].SignedDistance(sinkAiry.Goal.TargetPosition) > 0f);
         }
         finally
         {
@@ -322,7 +323,7 @@ public sealed class Issue330Ex75RegressionTests
             module.Emit(in baseView, sinkPartial);
             Assert.Equal(0, sinkPartial.SlotAssignments.Length);
 
-            // 第 3、4 个 HM721 到达后立刻发射，D4 获得东侧 ESE 塔优先位且 cn_lp_spread 将东侧两塔绑定至 Group2Mask。
+            // 第 3、4 个 HM721 到达后立刻发射：西半区从北到南 D1/D3（Group1），东半区从北到南 D2/D4（Group2）。
             module.DispatchEventIcon(in party[2], 721u, WhmId, 177.03f);
             module.DispatchEventIcon(in party[3], 721u, SgeId, 177.03f);
             var viewReady = baseView with { NowSec = 177.04f };
@@ -334,12 +335,15 @@ public sealed class Issue330Ex75RegressionTests
             Assert.Equal(1, sinkReady.SlotAssignments.Length);
             var spec = sinkReady.SlotAssignments[0];
             Assert.Equal((byte)4, spec.SlotCount);
-            Assert.Equal(PartyPosition.D4, spec.Slots[0].PreferredPosition);
-            Assert.True(Vector2.Distance(new Vector2(123.1f, 109.6f), spec.Slots[0].AnchorXZ) < 0.1f);
-            Assert.Equal(ChoreographyParsing.Group2Mask, spec.Slots[0].AllowedPositions);
-            Assert.Equal(ChoreographyParsing.Group2Mask, spec.Slots[1].AllowedPositions);
-            Assert.Equal(ChoreographyParsing.Group1Mask, spec.Slots[2].AllowedPositions);
-            Assert.Equal(ChoreographyParsing.Group1Mask, spec.Slots[3].AllowedPositions);
+            Assert.Equal(PartyPosition.D1, spec.Slots[0].PreferredPosition);
+            Assert.Equal(PartyPosition.D3, spec.Slots[1].PreferredPosition);
+            Assert.Equal(PartyPosition.D2, spec.Slots[2].PreferredPosition);
+            Assert.Equal(PartyPosition.D4, spec.Slots[3].PreferredPosition);
+            Assert.True(Vector2.Distance(new Vector2(109.6f, 123.1f), spec.Slots[3].AnchorXZ) < 0.1f);
+            Assert.Equal(ChoreographyParsing.Group1Mask, spec.Slots[0].AllowedPositions);
+            Assert.Equal(ChoreographyParsing.Group1Mask, spec.Slots[1].AllowedPositions);
+            Assert.Equal(ChoreographyParsing.Group2Mask, spec.Slots[2].AllowedPositions);
+            Assert.Equal(ChoreographyParsing.Group2Mask, spec.Slots[3].AllowedPositions);
 
             var solver = new CombinatorialSlotSolver();
             var res = solver.Solve(in spec, module.ActiveStrategy, BuildSlotMembers(party), viewReady.NowSec);
@@ -421,7 +425,7 @@ public sealed class Issue330Ex75RegressionTests
             Assert.Equal((byte)1, coneSpec.StageIndex);
             Assert.Equal((byte)4, coneSpec.SlotCount);
 
-            // 验证 4 个引导点相互间隔 90°（远大于 60° 扇形夹角）且拥有不同的 DPS PreferredPosition。
+            // 验证 4 个引导点落在无塔的 4 个空八分区（彼此至少相隔 45°，且与全部 4 座塔至少相隔 40°），拥有西/东从北到南 D1/D3/D2/D4 优先位。
             var seenPref = PartyPositionMask.None;
             for (var i = 0; i < 4; i++)
             {
@@ -430,11 +434,17 @@ public sealed class Issue330Ex75RegressionTests
                 Assert.Equal(PartyPositionMask.None, seenPref & p.ToMask());
                 seenPref |= p.ToMask();
                 var dirI = Vector2.Normalize(coneSpec.Slots[i].AnchorXZ - new Vector2(100f, 100f));
+                for (var t = 0; t < towerCoords.Length; t++)
+                {
+                    var dirT = Vector2.Normalize(towerCoords[t] - new Vector2(100f, 100f));
+                    var towerSepDeg = MathF.Acos(Math.Clamp(Vector2.Dot(dirI, dirT), -1f, 1f)) * (180f / MathF.PI);
+                    Assert.True(towerSepDeg >= 40f, $"Cone bait slot {i} overlaps tower {t} ({towerSepDeg:F1} deg).");
+                }
                 for (var j = i + 1; j < 4; j++)
                 {
                     var dirJ = Vector2.Normalize(coneSpec.Slots[j].AnchorXZ - new Vector2(100f, 100f));
                     var angleDeg = MathF.Acos(Math.Clamp(Vector2.Dot(dirI, dirJ), -1f, 1f)) * (180f / MathF.PI);
-                    Assert.True(angleDeg >= 85f, $"Cone bait slots {i} and {j} must be ~90 deg apart, got {angleDeg:F1} deg.");
+                    Assert.True(angleDeg >= 42f, $"Cone bait slots {i} and {j} must be on distinct empty octants (>=45 deg), got {angleDeg:F1} deg.");
                 }
             }
         }
@@ -492,30 +502,15 @@ public sealed class Issue330Ex75RegressionTests
 
             Assert.Equal(1, sink.SlotAssignments.Length);
             var spec = sink.SlotAssignments[0];
-            Assert.Equal((byte)3, spec.SlotCount);
-
-            var seen = PartyPositionMask.None;
-            var hasD4 = false;
-            var hasD3 = false;
-            for (var i = 0; i < 3; i++)
-            {
-                var pref = spec.Slots[i].PreferredPosition;
-                Assert.NotEqual(PartyPosition.None, pref);
-                Assert.Equal(PartyPositionMask.None, seen & pref.ToMask());
-                seen |= pref.ToMask();
-                Assert.Equal(PartyPositionMask.Healers | PartyPositionMask.Dps, spec.Slots[i].AllowedPositions);
-                if (pref == PartyPosition.D4)
-                {
-                    hasD4 = true;
-                    Assert.True(spec.Slots[i].AnchorXZ.X > 105f && spec.Slots[i].AnchorXZ.Y < 95f, $"D4 preferred orb should be NE, got {spec.Slots[i].AnchorXZ}.");
-                }
-                if (pref == PartyPosition.D3)
-                {
-                    hasD3 = true;
-                    Assert.True(spec.Slots[i].AnchorXZ.X < 95f && spec.Slots[i].AnchorXZ.Y < 95f, $"D3 preferred orb should be NW, got {spec.Slots[i].AnchorXZ}.");
-                }
-            }
-            Assert.True(hasD4 && hasD3, "NE and NW orbs must assign distinct D4 and D3 preferred positions.");
+            // 从北侧大球顺时针编号：Big(N)=0(MT+ST)、NE=1(H1+H2)、SE=2(D1+D2)、NW=3(D3+D4)；
+            // 本机玩家为 D4（ClockOrder 3），必须精确指向 NW 球，并将 NE/SE/Big 作为避让危险区提交。
+            Assert.Equal((byte)1, spec.SlotCount);
+            Assert.Equal(PartyPosition.D4, spec.Slots[0].PreferredPosition);
+            Assert.Equal(PartyPositionMask.D3 | PartyPositionMask.D4, spec.Slots[0].AllowedPositions);
+            Assert.Equal((byte)2, spec.Slots[0].MaxSoakers);
+            Assert.True(spec.Slots[0].AnchorXZ.X < 95f && spec.Slots[0].AnchorXZ.Y < 95f,
+                $"D4 (ClockOrder 3 CW from North Big orb) must soak NW orb, got {spec.Slots[0].AnchorXZ}.");
+            Assert.Equal(3, sink.Hazards.Length);
         }
         finally
         {

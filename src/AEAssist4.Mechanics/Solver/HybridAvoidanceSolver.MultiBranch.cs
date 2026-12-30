@@ -301,7 +301,7 @@ public sealed partial class HybridAvoidanceSolver
                 if (h.Kind == HazardKind.KnockbackPreImage && h.StartSec >= fromSec - 0.1f && h.StartSec - cfg.SnapshotCushionSec <= toSec)
                 {
                     var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in h, p);
-                    var landingSdf = CoarseSippPlanner.EvaluateLandingHazardsMinSdf(ws, landing, h.StartSec, cfg);
+                    var landingSdf = CoarseSippPlanner.EvaluateLandingHazardsMinSdf(ws, p, landing, h.StartSec, cfg);
                     if (landingSdf < 0f && threatSec < earliestThreatSec)
                         earliestThreatSec = threatSec;
                     if (landingSdf < minSdf)

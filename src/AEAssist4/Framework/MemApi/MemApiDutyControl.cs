@@ -632,6 +632,45 @@ internal sealed unsafe class MemApiDutyControl(
             && row.LevelingRoulette && row.ContentType.RowId == dungeonContentType && row.ContentType.IsValid;
     }
 
+    /// <inheritdoc />
+    public bool IsDutyUnlocked(uint contentFinderConditionId)
+    {
+        if (contentFinderConditionId == 0)
+            return true;
+
+        try
+        {
+            if (dataManager.GameData?.GetExcelSheet<Lumina.Excel.Sheets.ContentFinderCondition>() is not { } sheet
+                || !sheet.TryGetRow(contentFinderConditionId, out var row))
+            {
+                return true;
+            }
+
+            if (row.ContentLinkType != 1 || row.Content.RowId == 0)
+                return true;
+
+            if (UIState.StaticAddressPointers.pInstance == null)
+                return true;
+
+            var uiState = UIState.Instance();
+            if (uiState == null)
+                return true;
+
+            return UIState.IsInstanceContentUnlocked(row.Content.RowId);
+        }
+        catch (InvalidOperationException)
+        {
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
+    public void InvalidateItemLevelCache()
+    {
+        _averageItemLevelCache = 0;
+        _averageItemLevelCacheCalls = 0;
+    }
+
     public int ReadAverageItemLevel()
     {
         // 选本上下文每帧都会读，缓存约 60 次调用再重算，避免逐帧查表；

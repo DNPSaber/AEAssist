@@ -44,7 +44,7 @@ internal sealed class SageDebugPanel : PriorityDebugPanelBase
             EukrasiaActive: SagePolicy.IsEukrasiaActive(frame, gauge),
             AddersgallTimerMs: Math.Max(0, gauge?.AddersgallRemainingMs ?? 0),
             PlayerMp: frame.Player.CurrentMp ?? 0,
-            HasKardia: SagePolicy.HasStatus(frame, self, KardiaStatus),
+            HasKardia: FrameQuery.HasPlayerStatus(in frame, KardiaStatus),
             PhlegmaCharges: phlegma?.CurrentCharges ?? 0,
             PhlegmaNextChargeMs: Math.Max(0, phlegma?.NextChargeRemainingMs ?? 0),
             PsycheCooldownMs: Math.Max(0, FrameQuery.Action(frame, Psyche.Key)?.CooldownRemainingMs ?? 0));

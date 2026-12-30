@@ -360,6 +360,25 @@
       ]
     },
     {
+      "id": "wp_27_drop_approach",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 51.32,
+        "y": 234,
+        "z": -161.631
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 58.302,
+          "y": 233.8,
+          "z": -180.636
+        }
+      ],
+      "clearRadiusYalms": 12,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "trans_27",
       "kind": "Transition",
       "label": "area_transition",
@@ -369,25 +388,15 @@
         "z": -153.5
       },
       "toleranceYalms": 1.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": 49.597,
         "y": 202,
         "z": -136.418
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20,
-      "waypoints": [
-        {
-          "x": 58.302,
-          "y": 233.8,
-          "z": -180.636
-        },
-        {
-          "x": 51.32,
-          "y": 234,
-          "z": -161.631
-        }
-      ]
+      "transitionTimeoutSec": 20
     },
     {
       "id": "pull_28",
@@ -470,6 +479,18 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "wp_water_drop_2_approach",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -51.882,
+        "y": 202,
+        "z": -136.785
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 12,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "trans_water_drop_2",
       "kind": "Transition",
       "label": "waterfall_drop",
@@ -479,13 +500,8 @@
         "z": -131.5
       },
       "toleranceYalms": 1.5,
-      "waypoints": [
-        {
-          "x": -51.882,
-          "y": 202,
-          "z": -136.785
-        }
-      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": -8.136,
         "y": 169.9,
@@ -504,6 +520,8 @@
         "z": -108.223
       },
       "toleranceYalms": 1.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "waypoints": [
         {
           "x": -0.388,

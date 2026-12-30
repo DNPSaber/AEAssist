@@ -2,8 +2,8 @@
 
 纯库（`net10.0`，零 Dalamud/Core 依赖），只引用 `AEAssist4.CombatRoutine.Contracts`，供 `tools/AEAssist4.CombatReplay`、`test/AEAssist4.Simulation`、`test/AEAssist4.Simulator` 与时间轴校验工具共用：
 
-- `FflogsBundleModels.cs` — FFLogs 缓存模型（`FflogsCachedFightBundle`、`FflogsEncounterEvent`、`ReplayAugmentDocument`、`ReplayActionHitRule`）。
-- `ReplayTimelineModels.cs` — 统一回放时间线（`ReplayFightTimeline`、`ReplayActorTrack`、`ReplayTimelineEvent`；离散事件可携带来源/目标血量字段）。
+- `FflogsBundleModels.cs` — FFLogs 缓存模型（`FflogsCachedFightBundle`、`FflogsEncounterActor`、`FflogsAbilityRef`、`FflogsResourceSnapshot`、`FflogsEncounterEvent`、`FflogsPhaseTransition`、`ReplayAugmentDocument`、`ReplayActionHitRule`）。
+- `ReplayTimelineModels.cs` — 统一回放时间轴（`ReplayFightTimeline`、`ReplayActorTrack`、`ReplayActorWaypoint`、`ReplayTimelineEvent`、`ReplayRecordedLiveDecision`；离散事件可携带来源/目标血量字段）。
 - `ReplayInputLoader.cs` — FFLogs 缓存与 `combat-log-v1` 双输入加载器，产出 `ReplayFightTimeline`。
 - `Evaluation/` — 四轴自动化评测与门禁纯库（`FourAxisEvaluationModels`、`FourAxisMetricsTracker`、`FourAxisMetricsCalculator`、`FourAxisReportFormatter`、`FourAxisGateThresholds`、`FourAxisGateResult`、`FourAxisComparisonModels`、`FourAxisBenchmarkGate`、`FourAxisGateReportFormatter`）。
 

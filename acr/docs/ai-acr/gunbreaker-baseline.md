@@ -11,10 +11,10 @@
   - `Bloodfest`（血壤，60s 冷却）与无情窗口同步，30 秒内将晶壤上限临时翻倍（Lv76–87 临时上限 4 并补充 2 档、Lv88+ 临时上限 6 并补充 3 档），已有晶壤可保留。100 级附加 `Ready to Reign`（心有灵狮）。
   - 无情窗内按目标数与剩余生效时间排序：1–2 目标为 `Double Down`（1000p）→ `Sonic Break`（340p + 5×120p DoT，剩余可打时间 `<= 6s` 时让位于瞬发高威技）→ `Reign of Beasts` 3 连（800p → 900p → 1000p）→ `Gnashing Fang` 3 连（2280p/3 GCD）→ `Burst Strike` / `Fated Circle`；3+ 目标将 `Reign of Beasts` 3 连与 `Fated Circle` 置于 `Sonic Break` 之前。
   - `Bow Shock`（弓形冲波，60s）与 `Danger Zone / Blasting Zone`（危险领域 / 爆破领域，30s）在无情窗外接近无情时短暂延后最多 5s 以吃满 +20% 增伤。
-- **晶壤防溢出与团辅对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
-  - 平时保留晶壤至无情/团辅窗口；仅当下一段基础连击（`Solid Barrel` / `Demon Slaughter`）将导致晶壤溢出、或血壤即将结束且持有额外晶壤、或处于外部团辅窗口时通过 `Burst Strike`（单体）/ `Fated Circle`（2+ 目标）倾泻。
-  - 2 层 `Gnashing Fang` 充能临近满层（2 GCD 内）且不紧邻无情或团辅时提前泄 1 层以维持充能回转。
-  - 接入 `AcrTimelineView`（无轴时回落 `WorldHints.NextDowntimeInMs`）识别副本爆发窗、停手前（`<= 2 * gcdMs`）与终战前（`<= 3 * gcdMs`）资源倾泻，并抢救临期 `Ready to Break` / `Ready to Reign`。
+- **晶壤防溢出、微前瞻与团辅对齐（`BurstWindowSnapshot` + `AcrTimelineView` + `GunbreakerMicroRollout`）**：
+  - 统一全等级以 60s `NoMercy` 驱动 `SelfBurstCadenceTracker` 奇偶轮并启用 `AllowNullBossInHighEndDuty: true`；支持无情前 1 GCD 预喝爆发药以保持无情后半插，单体无情期将 30s `BlastingZone` 置于 60s `BowShock` 之前（2+ 目标切回 `BowShock` 优先），`SonicBreak` 遵守 `Timeline.IsDotBlacklisted` 与跳数阈值（`>= 15s / 12s / 9s / 6s`）；终战无情拦截线为 `<= 1_000ms`。
+  - 平时保留晶壤至无情/团辅窗口；下一段基础连击将导致晶壤溢出、血壤即将结束且持有额外晶壤或处于外部团辅窗口时通过 `Burst Strike`（单体）/ `Fated Circle`（2+ 目标）倾泻；2 层 `Gnashing Fang` 充能临近满层（2 GCD 内）且不紧邻无情或团辅时泄 1 层。
+  - `GunbreakerMicroRollout`（`GunbreakerMiniState` 40 B `readonly struct`）处理 `<= 6 * GcdMs` 终战资源倾泻；接入 `AcrTimelineView`（无轴回落 `WorldHints.NextDowntimeInMs`）识别副本爆发窗、停手前（`<= 2 * gcdMs`）与终战前（`<= 3 * gcdMs`）资源倾泻，并抢救临期 `Ready to Break` / `Ready to Reign`。
 - **单体与 AoE**：基础单体为 `Keen Edge → Brutal Shell → Solid Barrel`；自身周围 5 码达 3 目标（或双目标且在 26 级前、40–93 级无需续第三段、或单体超出近战范围时）切 `Demon Slice → Demon Slaughter`。关闭框架 AoE 开关时停用全部范围伤害技能，回退纯单体循环。
 
 ## 架构、防御与命令
@@ -33,26 +33,12 @@
   - 双预设：`preset.high_end`（`auto-pull=false, dungeon-save-burst=false, auto-interrupt=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）。
   - 热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`，`hotkeys` 浮层仅此 1 项）及独立调试面板 `GunbreakerDebugPanel`（`gnb.debug`）。
 
-## 无头基准快照（Release x64，`eval-acr` 6 场景 + `stress` 4 场景 + `audit-acr --grid`）
-
-- **7.58 策略迭代（60s 血壤奇偶轮修正 + `InOwnBurst` 误触发修复 + `GunbreakerMicroRollout` 40 B）**：
-  - 统一全等级以 60s `NoMercy` 驱动 `SelfBurstCadenceTracker` 奇偶轮并开启 `AllowNullBossInHighEndDuty: true`；从 `InOwnBurst` 移除 `ReadyToReign`/`AmmoStep`，修复起手第 1 GCD 血壤误触发自身爆发导致无情与倍攻在团辅前抢跑的问题。
-  - 支持无情前 1 GCD 预喝爆发药以保持无情后半插；将终战无情拦截线由 `<= 8_000ms` 放宽至 `<= 1_000ms`；单体无情期将 30s `BlastingZone`（800p）置于 60s `BowShock`（450p）之前，2+ 目标切回 `BowShock`（900p+）优先；为 `SonicBreak` 补齐 `Timeline.IsDotBlacklisted` 与精确跳数阈值（`>= 15s / 12s / 9s / 6s`）；新增 `GunbreakerMicroRollout`（40 B ≤ 64 B，`0.00 B/frame`）实现 `<= 6 * GcdMs` 终战资源倾泻。
-
-| 指标 | 优化前基线 | 当前实测（Release x64） | 变化 |
-|---|---:|---:|---:|
-| `eval-acr` 默认 6 场景均值 `rPPS` | `410.36` | `412.11` | `+1.75` (`+0.43%`) |
-| `eval-acr` 默认 6 场景均值 `Contrib` | `177946.3` | `178305.3` | `+359.0` (`+0.20%`) |
-| `eval-acr` 默认 6 场景 `SuppShare` | `24.00%` | `25.96%` | `+1.96pp` |
-| `eval-acr --suite stress` 4 场景均值 `rPPS` | `390.12` | `392.21` | `+2.09` (`+0.54%`, `+4.23pp supp`) |
-| `audit-acr` (`free-390`, 150s, potion) `rPPS` / Gap | `423.76` (`+1.13%`) | `428.08` (`+0.12%`) | `+4.32` (收敛 `89.4%` Oracle 缺口) |
-| `audit-acr --grid` 20 格五维证伪 | `20/20 PASS` | `20/20 PASS` | `0 failed` |
-| `GunbreakerCombatRunTests` + `GunbreakerStrategyBenchmarkTests` | — | `69 + 4 PASS` | `0 failed` |
-
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.GunbreakerAI/AEAssist.ACR.GunbreakerAI.csproj -c Debug -p:Platform=x64
+dotnet build acr/src/AEAssist.ACR.GunbreakerAI/AEAssist.ACR.GunbreakerAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.GunbreakerCombatRunTests -class AEAssist4.CombatRoutine.Tests.GunbreakerStrategyBenchmarkTests
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job gnb --acr-dir Output/Release/ACR --schedules-dir test/AEAssist4.Simulation/Schedules --seeds 1,2,3
 ```
 
 动作 ID、等级、复唱与中文官方译名核对国服 7.58 EXD 数据（`GNB.json`、`role-actions.json`、`statuses.json`）。

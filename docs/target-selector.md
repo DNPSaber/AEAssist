@@ -29,7 +29,7 @@ Dalamud 服务器信息栏（DTR Bar）的 `AEAssist4` 条目同时显示战斗�
 
 - **距离与排除**：上限固定为 30 米（水平命中圈间距）。已死亡、不可选中、超距、近期视线被阻挡、当前 HP 为 1，以及带有在线无敌名单（`OnlineDataCenter.InvincibleStatus`，来源 `AEAssistDev/Resources/InvincibleStatus.json`，断网沿用缓存；含剩余时间为 0 的常驻效果）状态的敌人均不参与选敌与 AoE 选优。
 - **无敌期间**，宿主每帧根据状态设置 `EntitySnapshot.IsInvincible`，关闭自动选敌时也生效。职业循环暂停对该目标的攻击，继续处理资源、治疗、减伤和机制。没有合格目标时保持选中。开启「当前有目标时不切换」时，仅允许内置副本规则指定的转火。无敌解除后目标立即恢复攻击资格。
-- 提交自动攻击前，宿主按最终目标复查无敌状态。手动点击按钮与使用快捷键遵循相同的目标规则。打断、挑衅、治疗用途的魂灵风息等不依赖伤害的动作可通过 `ActionIntent.AllowInvincibleTarget` 保留敌方目标，仍须满足距离、可选中和技能可用性等条件。
+- 提交自动攻击前，宿主按最终目标复查无敌状态。手动点击按钮与使用热键遵循相同的目标规则。打断、挑衅、治疗用途的魂灵风息等不依赖伤害的动作可通过 `ActionIntent.AllowInvincibleTarget` 保留敌方目标，仍须满足距离、可选中和技能可用性等条件。
 - 多变迷宫和新月岛的自动输出技能也跳过无敌目标。近战暂停对该目标追侧背和自动使用真北，场上没有可伤害的敌人时不自动使用浴血。方向招架和机制避险仍按各自条件处理。
 - 自动目标的 HP 降至 1、带有被排除的禁止标记或超出当前场景允许范围时，选择器会切换至其他候选。没有替代目标时释放该自动目标。
 - **节流与保留**：默认每 150 ms 评估一次（`TargetSelectorService.EvaluationIntervalMs`）；当前 FATE、排除集合、状态匹配优先集合、策略/AoE 提供者变化或深层迷宫自动目标脱战时立即重评。保留玩家手动选中的友方或交互对象；手动切换到有效敌对目标后保留 1.2 秒（`ManualSelectionHoldMs`）。对于被动的时间轴 `focus` 提权（`TimelineFocusPriorityBoost`），只要玩家手动点选的当前目标仍存活且有效，就不会被其抢回（实时的 `IDutyTargetRule`、状态匹配优先目标 `StatusMatchedPriorityBoost`、攻击标记与用户 `Priority` 仍正常生效）。机制多槽优先目标同优先级并列时，若当前目标已是该优先级下的合格候选，则继续保留而不强制切回首位。倒计时、PvP、死亡、读图与玩家被占用时暂停切换；读条期间仍可自动获取和切换硬目标。同级优先保留当前目标，其余并列在智能场景按距离、在固定场景按最小实体 ID 决胜。
@@ -91,7 +91,7 @@ ACR 通过 `.AoeTargeting((frame, context, targets) => decision)` 结合 `AEAssi
 
 ## 状态说明驱动的伤害限制
 
-选择器会读取客户端状态表的名称与说明文本，自动排除玩家当前无法造成伤害的目标；特定副本规则仅通过 `IDutyTargetRule.BypassStatusDamageGate` 逐实体放行例外（如 `BuiltInDutyTargetRuleCatalog.CreateMesoTerminal()` 的「破狱」焦热刑具），不再按整张地图屏蔽通用保护。
+选择器会读取客户端状态表的名称与说明文本，自动排除玩家当前无法造成伤害的目标；特定副本规则仅通过 `IDutyTargetRule.BypassStatusDamageGate` 逐实体放行例外（如 `BuiltInDutyTargetRuleCatalog.CreateMesoTerminal()` 的「破狱」焦热刑具），不按整张地图屏蔽通用保护。
 
 - **目标带要求状态**：说明为「未被赋予某状态的对象无法对自身造成伤害」（英文 `…have not been dubbed X is nullified`）的目标，只有玩家持有说明中点名的状态时才可选中。状态按名称解析，同名状态用图标相邻消歧（例如不同版本的同名「强制死斗」）；当目标与来源状态各自形成等长的连续同名状态块时（例如恩欧讨伐战 `5357..5364`「强制死斗」↔ `5365..5372`「死斗」），按编号偏移量一一配对，避免误放行其他 7 只决斗小怪。未带该状态的其他单位（如可继续受击的 `虚无巨影`）不会被误封禁；而玩家实际满足要求的目标会进入 `preferredTargets`，获得 `StatusMatchedPriorityBoost`（+200，高于时间轴被动 `focus` 的 +100），确保自动选敌与手动点选都能稳定锁定自己的决斗目标。覆盖应战/求战 α/β/γ（朱诺：第一巡行、妖星乱舞绝境战）以及无专属规则副本中的强制死斗/死斗（如恩欧讨伐战）等同类机制；恩欧歼殛战已由纯 C# 规则 `BuiltInDutyTargetRuleCatalog.CreateEnuoExtreme()`（经 `DeclarativeDutyTargetRule` 执行）承接。
 - **目标按玩家状态免伤**：说明为「某状态的玩家无法造成伤害」（英文 `players under a … are ineffective`）的目标，在玩家持有该状态时排除。
@@ -121,5 +121,5 @@ ACR 通过 `.AoeTargeting((frame, context, targets) => decision)` 结合 `AEAssi
 | `AEAssist4.GetTargetSelectorPriority` | `Func<int>` | 返回归一后的固定选敌优先级（`0=Nearest`、`1=HighestMaxHp`、`2=LowestMaxHp`、`3=HighestCurrentHp`、`4=LowestCurrentHp`；非法值归一为 `0`） |
 | `AEAssist4.SetTargetSelectorPriority` | `Func<int, bool>` | 校验整数是否属于 `0–4`；非法或卸载后返回 `false` 且不修改配置，合法返回 `true`（变更时保存配置并失效节流） |
 | `AEAssist4.GetTargetSelectorConfig` | `Func<string>` | 返回包含全部 9 个可写配置字段的 JSON 对象（可直接回传 `SetTargetSelectorConfig`）：`enabled`、`disableOnDeath`、`prioritizeAttackMarkers`、`excludeIgnoreMarkedTargets`、`excludeTrainingDummies`、`allowUnengagedInDeepDungeon`、`keepCurrentTarget`、`attackEnemiesWhileTargetingAlly`、`priority`（`int` 0–4） |
-| `AEAssist4.SetTargetSelectorConfig` | `Func<string, bool>` | 接收 JSON 对象执行局部更新（Merge Patch），键名大小写不敏感；`priority` 同时支持整数 `0–4` 与枚举名字符串（忽略 `_`/`-` 且大小写不敏感，如 `"Nearest"`、`"near"`、`"highest_max_hp"`）。先全量校验所有键名、类型与值范围，任一非法（含未知键）或卸载后返回 `false` 且原子不改写任何字段、不落盘；合法且有变化时一次性保存配置并失效节流，空对象 `{}` 或全部同值时幂等返回 `true` 不重复写盘 |
+| `AEAssist4.SetTargetSelectorConfig` | `Func<string, bool>` | 接收 JSON 对象执行局部更新（Merge Patch），键名大小写不敏感；`priority` 同时支持整数 `0–4` 与枚举名字符串（忽略 `_`/`-` 且大小写不敏感，如 `"Nearest"`、`"near"`、`"highest_max_hp"`）。先全量校验所有键名、类型与值范围，任一非法（含未知键）或卸载后返回 `false` 且原子不改写任何字段、不落盘；合法且有变化时一次性保存配置并失效节流，空对象 `{}` 或全部同值时幂等返回 `true` 不重复落盘 |
 | `AEAssist4.GetTargetSelectorState` | `Func<string>` | 返回运行状态与嵌套 `config` 对象的 JSON：`enabled`、`isActive`（`enabled && !isSuspended`）、`isSuspended`（`isExternalSuspended \|\| isTimelineSuspended`）、`isExternalSuspended`、`isTimelineSuspended`、`activeScene`（`"None"`/`"Fixed"`/`"Fate"`/`"Hunt"`/`"DeepDungeon"`/`"Field"`）、`automaticTargetObjectId`、`virtualAttackTargetObjectId`、`lastSelectionIsVirtualTarget`、`lastSwitchTriggeredByDutyRule`、`lastSwitchDutyRuleNameKey`、`priority`、`priorityName`、`timelinePriorityOverride`、`config` |

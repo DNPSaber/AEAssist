@@ -9,9 +9,9 @@
   - 单目标 64 级以上起手等待「王权剑」付与预备（或约 4.5s 后第二拍暴乱剑）于约 `5.6s` 开启「战逃反应」（+25% 伤害，20s），随后若启用爆发药且织入窗充足则优先织入爆发药再接「绝对统治 / 安魂祈祷」（60s 复唱，4 层安魂与悔罪预备），使战逃反应、绝对统治与后续爆发全覆盖 2m 团辅与爆发药窗口；3+ 目标、2 目标/近战外（> 2s 门限）及 64 级以下沿用快开起手。
   - 90–100 级爆发期内按「悔罪 → 信念之剑 → 真理之剑 → 英勇之剑」倾泻 4 层安魂，100 级解锁并立刻插入「荣耀之剑」（1000 威力能力技）；54 级以上优先将「沥血剑」（700 威力）打进战逃反应。
   - 神圣魔法效果提高与安魂祈祷并存时，优先适用并消耗神圣魔法效果提高而不扣减安魂层数；进入下一轮战逃反应前若不覆盖王权剑/日珥斩预备，优先保留高威力「葬送剑」与「神圣魔法效果提高」进爆发。
-- **能力技与时间轴对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
-  - `PartyBurstOptions` 启用 `AllowNullBossInHighEndDuty: true`，使无显式 `IsBoss` 标记的高难多目标副本也能正常对齐 2 分钟团辅窗；「偿赎剑 / 深奥之灵」与「厄运流转」在战逃临近（`<= gcdMs`）时短暂等待以落入 25% 增伤窗；「调停」（2 层充能）在战逃反应或团辅窗内倾泻，其余时间保留充能并在临近溢出（`2 * gcdMs`）或停手前泄出一层防停转。
-  - 借助 `AcrTimelineView`（无轴时回落 `WorldHints.NextDowntimeInMs`）感知终战（`<= 3 * gcdMs`）与停手窗口（`<= 2 * gcdMs`），停手前避免白开战逃/绝对统治并抢救临期预备技能。
+- **能力技、微前瞻与时间轴对齐（`BurstWindowSnapshot` + `AcrTimelineView` + `PaladinMicroRollout`）**：
+  - `BurstWindowOptions` 启用 `AllowNullBossInHighEndDuty: true`，使无显式 `IsBoss` 标记的高难多目标副本正常对齐 2 分钟团辅窗；「偿赎剑 / 深奥之灵」与「厄运流转」在战逃临近（`<= 2 * gcdMs`）时短暂等待落入 25% 增伤窗；战逃前预备蓄池窗口为 `5 * GcdMs`（不覆盖预备时保留葬送剑/祈告剑/神圣魔法效果提高进战逃），暴乱剑晚等门限 `6_500ms`；「调停」（2 层充能，校验 `800ms` 动画锁织入余量）在战逃反应或团辅窗内倾泻，其余时间保留充能并在临近溢出（`2 * gcdMs`）或停手前泄出一层。
+  - `PaladinMicroRollout`（`PaladinMiniState` 48 B `readonly struct`）处理 `<= 6 * GcdMs` 终战倾泻与无待插能力技时站定读条圣灵（400p）替代基础连击；借助 `AcrTimelineView`（无轴回落 `WorldHints.NextDowntimeInMs`）感知终战（`<= 3 * gcdMs`）与停手窗口（`<= 2 * gcdMs`），停手前不空开战逃/绝对统治并抢救临期预备。
 
 ## 架构、防御与设置
 
@@ -37,28 +37,12 @@
   - 双预设：`preset.high_end`（`auto-pull=false, auto-clemency=false, dungeon-save-burst=false, auto-interrupt=true, hold-intervene-moving=true`）与 `preset.dungeon`（`auto-pull=true, dungeon-save-burst=true, auto-interrupt=true, potion=false`）。
   - 热键 `shirk-other-tank`（默认 `Ctrl+Alt+T`）：退避给另一名坦克（`hotkeys` 浮层仅此 1 项）。
 
-## 离线基准快照（Release x64，`eval-acr` 6 场景 + `stress` 4 场景 + `audit-acr --grid`）
-
-- **7.58 策略迭代（`PaladinMicroRollout` 48 B 栈上微前瞻 + 战逃预备蓄池与起手防截断）**：
-  - 放宽战逃前预备蓄池窗口至 `5 * GcdMs`（不覆盖王权剑/日珥斩预备时保留葬送剑/祈告剑/神圣魔法效果提高进战逃），在握有暴乱剑连击且无预备可覆盖时于悔罪前保连击交王权剑；起手将暴乱剑晚等门限调整至 `6_500ms` 消除无倒计时起手战逃抢跑截断；接入有界时间轴爆发等待（`<= 5_000ms`）与 `ShouldHoldForFightOrFlight` 2 GCD 对齐窗。
-  - 为「调停」补充 `800ms` 动画锁织入余量检查与 2m 团辅前段避让；3 目标跳过单体赎罪链、4+ 目标跳过单体沥血剑，76–93 级双目标放开群体连击；新增 `PaladinMicroRollout`（48 B ≤ 64 B，`0.00 B/frame`）处理 `<= 6 * GcdMs` 终战倾泻与无待插能力技时站定读条圣灵（400p）替代先锋剑/暴乱剑。
-
-| 指标 | 优化前基线 | 当前实测（Release x64） | 变化 |
-|---|---:|---:|---:|
-| `eval-acr` 默认 6 场景均值 `rPPS` | `412.24` | `412.76` | `+0.52` (`+0.13%`) |
-| `eval-acr` 默认 6 场景均值 `Contrib` | `177622.2` | `177904.6` | `+282.4` (`+0.16%`) |
-| `eval-acr` 默认 6 场景 `SuppShare` | `25.30%` | `26.41%` | `+1.11pp` |
-| `eval-acr --suite stress` 4 场景均值 `rPPS` | `391.01` | `392.14` | `+1.13` (`+0.29%`) |
-| `audit-acr` (`free-390`, 150s, potion) `rPPS` / Gap | `428.50` (`-13.26%`) | `428.50` (`-13.26%`) | `0.00` |
-| `audit-acr --grid` 20 格五维证伪 | `20/20 PASS` | `20/20 PASS` | `0 failed` |
-| `PaladinCombatRunTests` + `PaladinStrategyBenchmarkTests` | — | `72 + 4 PASS` | `0 failed` |
-
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.PaladinAI/AEAssist.ACR.PaladinAI.csproj -c Debug -p:Platform=x64
-dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
+dotnet build acr/src/AEAssist.ACR.PaladinAI/AEAssist.ACR.PaladinAI.csproj -c Release -p:Platform=x64
 dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.PaladinCombatRunTests -class AEAssist4.CombatRoutine.Tests.PaladinStrategyBenchmarkTests
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job pld --acr-dir Output/Release/ACR --schedules-dir test/AEAssist4.Simulation/Schedules --seeds 1,2,3
 ```
 
 动作、威力与状态核对国服 7.58 客户端数据与官方骑士技能体系。

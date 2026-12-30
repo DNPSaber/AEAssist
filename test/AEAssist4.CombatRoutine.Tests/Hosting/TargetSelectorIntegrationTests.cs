@@ -1273,6 +1273,47 @@ public sealed class TargetSelectorIntegrationTests
     }
 
     [Fact]
+    public void AllianceRaidOutOfCombat_PrefersEnemyPulledByAnotherAllianceOverUnpulledPack()
+    {
+        var world = World(inCombat: false);
+        world.SetHeader(1304, 1);
+        world.SetEncounter(world.Encounter with { TerritoryId = 1304, ContentId = 1058, DutyState = DutyState.InProgress, IsDutyStarted = true, InCombat = false });
+        world.SetEnemyList([]);
+        var allianceTank = new EntitySnapshot
+        {
+            ObjectId = 901UL,
+            DataId = 0u,
+            Category = CombatEntityCategory.Friendly,
+            PositionYalms = new Vector3(0, 0, 15f),
+            HitboxRadiusYalms = 0.5f,
+            FacingRadians = 0f,
+            IsDead = false,
+            IsCasting = false,
+            IsTargetable = true,
+            IsHostile = false,
+            InCombat = true,
+            CurrentHp = 250_000,
+            MaxHp = 250_000,
+            CurrentMp = 10_000,
+            MaxMp = 10_000,
+            CurrentTargetObjectId = 12UL,
+            IsPlayerCharacter = true
+        };
+        world.SetEntities([
+            new(allianceTank, "Alliance B Tank"),
+            new(EnemyTargetRankerTests.Enemy(11, 5) with { InCombat = false, CurrentTargetObjectId = null }, "Unpulled nearer"),
+            new(EnemyTargetRankerTests.Enemy(12, 15) with { InCombat = true, CurrentTargetObjectId = 901UL }, "Pulled by Alliance B")
+        ]);
+        using var provider = Services(world);
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        provider.GetRequiredService<Configuration>().TargetSelector.Enabled = true;
+
+        Publish(provider, routine);
+        Assert.Equal(12UL, world.CurrentTargetObjectId);
+        Assert.Equal(12UL, routine.Snapshot.LastFrame.CurrentTarget.ObjectId);
+    }
+
+    [Fact]
     public void LiveSetterRejectsChangedCurrentTargetAndRecycledEntityIdentity()
     {
         var world = World();

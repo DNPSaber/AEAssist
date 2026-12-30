@@ -3,7 +3,7 @@ flowchart TB
     subgraph AUTH["作者可见面 · 稳定契约 AEAssist4.CombatRoutine.Contracts"]
         direction TB
         IRP["IRoutinePackage<br/>PackageId · GetRotations · CreateRotation"]
-        ROT["Rotation<br/>delegate-first 流式构建<br/>Resolver / Command / Plans / Ui / Facts / Mitigation<br/>OnEnter / OnExit / OnUpdate / StandalonePanels"]
+        ROT["Rotation<br/>delegate-first 流式构建<br/>Resolver / Command / Plans / Ui / Facts / Mitigation<br/>WithCandidates / WithOutlook / OnEnter / OnExit / OnUpdate / StandalonePanels"]
         RES["Resolver(lane, handler)<br/>lane Pull · Always · Gcd · Ogcd<br/>返回值 NoDecision / Execute / StopLane / StopForFrame / PlanRequest"]
         PLAN["PlanDefinition<br/>序列步骤、边界；只能由 ACR 自己的代码按 key 请求，<br/>外部没有绑定名"]
         UICONT["RotationUi 声明<br/>hotkey · binding · mutation · 自定义页"]
@@ -37,29 +37,29 @@ flowchart TB
         REG --> PROXY
     end
 
-    subgraph RELOAD["重载协议 · 严格 break-before-make（两段顺序不能反）"]
+    subgraph RELOAD["重载协议 · 严格 break-before-make（两段顺序固定）"]
         direction TB
         R1["1 关旧：先拒新回调"] --> R2["2 drain：等在途回调租约归零"]
         R2 --> R3["3 Exit：旧 rotation 的 OnExit"]
         R3 --> R4["4 关会话（顺序固定）<br/>Stop → 释放宿主能力代理<br/>→ 按名字反注册翻译表与聊天指令<br/>→ 清 frozen / fluent 委托 → 关 UI 会话"]
         R4 --> R5["5 ALC.Unload"]
         R5 --> R6["6 再从磁盘读新 DLL"]
-        WHY["为什么不能反过来：<br/>旧会话是按名字反注册翻译 overlay 与聊天指令的。<br/>旧写法 make-before-break 会晚关一步，<br/>于是把新包刚装上的同名资源一起删掉。"]
-        SNAP["全量重载的快照语义有三种：<br/>完整旧 → 空 → 完整新<br/>中间那个空窗口是严格 break-before-make 的必然代价，<br/>是预期行为，不是缺陷。"]
-        PDB["入口程序集用 stream 读，句柄当场释放，<br/>作者才能在运行期覆盖自己的 DLL。<br/>pdb 有就一起读；打不开或跟 dll 对不上会退回无符号加载<br/>并记一条 Warning。「pdb 不存在」那一路是静默退回，<br/>不记日志（发布不带符号是常态，不该刷屏）。<br/>符号绝不成为加载的前提。"]
+        WHY["顺序约束：<br/>会话按名字反注册翻译 overlay 与聊天指令，<br/>必须先完全关闭旧会话再加载新包，避免误删新包的同名资源。"]
+        SNAP["全量重载的快照语义有三种：<br/>完整旧 → 空 → 完整新<br/>中间的空窗口是严格 break-before-make 的预期行为。"]
+        PDB["入口程序集用 stream 读，句柄当场释放，<br/>作者可在运行期覆盖自己的 DLL。<br/>pdb 存在则一并加载；打不开或与 dll 不匹配时退回无符号加载<br/>并记 Warning；pdb 不存在时静默退回无符号加载。<br/>符号不作为加载前提。"]
         R4 -.-> WHY
         R6 -.-> SNAP
         R6 -.-> PDB
     end
 
-    subgraph TLFALL["官方内容包 timeline（只读 Packs/_official）"]
+    subgraph TLFALL["官方内容包 timeline（只读 Packs/_official，Pack v2）"]
         direction LR
-        T1["Packs/_official/timeline/（仓库源码 data/packs/_official/timeline/）<br/>encounters/{territoryId|分类}/*.encounter.json +<br/>jobs/{territoryId|分类}/{acrId}/*.job.json 与 scripts/*.cs<br/>（pack.json 索引：全部 root=bundle；旧 Timelines/&lt;repo&gt; 已退役）"] --> T2["EncounterTimelineLoader 只从官方包列候选：jobAxis 条目 + 未被职业轴覆盖的 encounterAxis，<br/>按 territoryId、acrId 与 encounterId / encounterHash 匹配"] --> T3["多份时用用户的临时选择<br/>否则取排序最前的一份"] --> T4["未找到<br/>该帧不评估 timeline"]
+        T1["Packs/_official/duties/&lt;dutyKey&gt;/timeline/（源码 data/packs/_official/duties/&lt;dutyKey&gt;/timeline/）<br/>encounter.json + jobs/&lt;acrId&gt;/&lt;dutyKey&gt;.job.json 与平铺 P*.cs<br/>（pack.json schema v2 与 index/ 分片索引）"] --> T2["EncounterTimelineLoader 从官方包列候选：jobAxis 条目 + 未被职业轴覆盖的 encounterAxis，<br/>按 territoryId、acrId 与 encounterId / encounterHash 匹配"] --> T3["多份时用用户的临时选择<br/>否则取排序最前的一份"] --> T4["未找到<br/>该帧不评估 timeline"]
         TLNOTE["重解析只在 territory / rotation / 用户选择变化时触发，<br/>不在热路径上；ACR 包里没有时间轴数据"]
         T4 -.-> TLNOTE
     end
 
-    subgraph INTERNAL["宿主内部面 · 包不该也没有办法引用"]
+    subgraph INTERNAL["宿主内部面 · 包不可引用"]
         direction TB
         SCHED["Scheduling<br/>CombatRoutineFrameCoordinator<br/>CombatRoutineService · CombatScheduler<br/>GcdCycleTracker"]
         TARG["Targeting<br/>CombatFramePublisher · TargetMemory<br/>CombatFrame 的采样与校验"]

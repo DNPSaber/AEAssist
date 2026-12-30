@@ -60,7 +60,7 @@
 ### 1.10 开发态 `Output/<Config>/Packs/_official/` 资产漂移导致 `scriptState=None`
 - **现象特征**：仓库 `data/packs/_official/global/duties/manifest.json` 已收录目标副本且脚本完备，真机战斗日志 `trust.context` 却仍报 `dutyKey=- scriptState=None arena=Unbounded`，且 `trust.load`/`trust.compile` 计数为 0。
 - **日志信号**：对比 `data/packs/_official/global/duties/manifest.json` 与 `Output/<Config>/Packs/_official/global/duties/manifest.json` 出现副本条目缺失或时间戳/哈希落后；或 `manifest.json` 声明 `hasCustomScript=true` 但对应 `duties/<dutyKey>/scripts/*.cs` 缺失；或 `pack.json` / `index/` 哈希与文件不一致（`pack-entry-invalid`）。
-- **易踩陷阱**：运行时只读 `Packs/_official`（开发布局 `Output/<Config>/Packs/_official` 优先于源码 `data/packs/_official`，无旧 `Duties/` 回退）；仅改 `data/packs/_official/{global,duties}/` 未重跑 staging/构建或未重建 `pack.json` + `index/` 索引会导致新脚本在真机不生效。
+- **易踩陷阱**：运行时只读 `Packs/_official`（开发布局 `Output/<Config>/Packs/_official` 优先于源码 `data/packs/_official`）；仅改 `data/packs/_official/{global,duties}/` 未重跑 staging/构建或未重建 `pack.json` + `index/` 索引会导致新脚本在真机不生效。
 - **核查不变量**：真机出现 `scriptState=None` 时第一步核对 `Output/<Config>/Packs/_official/`（及 `%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\Packs\_official\` 若有）与 `data/packs/_official/` 是否同步、`pack.json` 与 `index/` 哈希是否匹配；`EncounterHost` 在目录缺失、首次加载、副本未收录与 `HasCustomScript=true` 但脚本文件缺失时必须输出明确诊断日志（并将缺文件态置为 `Failed` 而非静默 `None`）。
 
 ### 1.11 矩形提前结束或半场随事件顺序翻转
@@ -84,7 +84,7 @@
 - **现象特征**：连线类光束、射线或诱导直线在结算命中前的一瞬危险区突然消失，角色停在或走回危险路径上吃到全额伤害。
 - **日志信号**：`TetherBroken` 早于对应 `ActionEffect` 约 100–300ms 抵达，`trust.hit.unplanned` 报告 `script_owned_not_active` 且命中前数帧 `activeHazardCount` 归零。
 - **易踩陷阱**：必须与 **1.7**（瞬发无读条追踪波）严格区分——追踪波须在 `OnUntethered` 按 `source.EntityId`（不依赖 `TetherId != 0u`）及时清理追踪槽位以防残留幽灵圆；而携带一次性/延时判定的光束、射线与诱导连线则绝不能在 `TetherBroken` 瞬间零宽限删除活跃危险区。
-- **核查不变量**：共享 `TetherComponent` 与 `Chains`（`TetherAndTowerComponents.cs`）已提供可选 `untetherGraceSec`（默认 `0f` 保持即时清理，兼容追踪波/瞬时连线）。对发射 AoE/射线/诱导的连线机制显式传入正宽限窗（或在脚本 `OnUntethered` 中保留至对应 `OnEventCast` / `EndSec` 超时再移除），并避免重复断线延长窗口。
+- **核查不变量**：共享 `TetherComponent` 与 `Chains`（`TetherAndTowerComponents.cs`）提供可选 `untetherGraceSec`（默认 `0f` 保持即时清理，兼容追踪波/瞬时连线）。对发射 AoE/射线/诱导的连线机制显式传入正宽限窗（或在脚本 `OnUntethered` 中保留至对应 `OnEventCast` / `EndSec` 超时再移除），并避免重复断线延长窗口。
 
 ### 1.15 多阶段脚本跨阶段复用 `ActionId` 缺阶段门控误触发
 - **现象特征**：尚未进入对应阶段时突然冒出跨阶段的塔、连线或引导目标，将玩家拉入当前阶段的致死危险区。
@@ -111,7 +111,7 @@
 ### 1.19 多波/多施法者视线遮挡（LoS）单槽覆写与无差别清空
 - **现象特征**：多波正交或错峰并发的同 `ActionId` 视线遮挡技能（如极北造物院尾王赫尔墨斯文集 `27836`）中，玩家在第一波结算前 ~1s 突然离开第一波阴影安全区吃满第一波，并在第一波结束瞬间离开仍剩数秒的第二波安全区吃满第二波。
 - **日志信号**：`CastStarted` 中第二波在第一波结算前以相同 `ActionId`、不同方向开读，第一波 `CastFinished` 早于第二波结算数秒；`LineOfSightAoeComponent` 若为单槽则覆写前波方向与时间，且无差别清空后波。
-- **易踩陷阱**：直接按所有施法者并发发射多份完全同波矩形阴影会占用 `HazardGeometrySoa.LoSPool`（默认容量曾为 4），需在组件 `Emit` 中按 `EndSec` 升序对同波等价施法者（全场平行平面矩形或近原点径向）去重合并，并保留 `ActionId` 归因与读条末帧保活。
+- **易踩陷阱**：直接按所有施法者并发发射多份完全同波矩形阴影会占用 `HazardGeometrySoa.LoSPool` 槽位，需在组件 `Emit` 中按 `EndSec` 升序对同波等价施法者（全场平行平面矩形或近原点径向）去重合并，并保留 `ActionId` 归因与读条末帧保活。
 - **核查不变量**：`LineOfSightAoeComponent` 按 `CasterId` 多槽追踪并发施法（上限 `MaxActiveCasts`），`OnCastFinished`/`OnCastCancelled`/`OnActorDeath`/`OnActorDestroyed` 仅清理对应施法者；`Update` 对仍读同技能的施法者续期；`Emit` 输出合并后的独立波次并显式携带 `ActionId`。见 `LineOfSightMultiWaveRegressionTests`。
 
 ---
@@ -163,7 +163,7 @@
 - **现象特征**：场内危险数量密集（或叠加未注册头标/连线洪水）时，角色突然无视已经存在的致命持久毒池/旋风直接穿入。
 - **日志信号**：活跃危险接近或超过 `SolverWorkspace.MaxHazards`（64）；被丢弃的持久地面危险 `DangerWeight` 通常 `<= 1.5f`。
 - **易踩陷阱**：误以为 `DangerWeight` 用于软目标评分权衡；实际上在 `HybridAvoidanceSolver` 中它仅作 `> 0f` 有效性判断及超 64 危险时的淘汰键（同优先档内低权重先淘汰、同权重按更晚 `StartSec`）。
-- **核查不变量**：`Voidzone` / `VoidzoneComponent` 默认与兜底权重已上调为 `5.0f`，`HybridAvoidanceSolver` 超 64 淘汰时优先保留当前活跃/迫近危险（`StartSec <= nowSec + 2.0f`）高于远期危险（`> nowSec + 2.0f`），同档再按 `(DangerWeight desc, StartSec asc)` 排序；脚本仍应为致命持久地面危险配置足够高的权重，并同步排查 **1.16** 消除异常头标洪水源头。
+- **核查不变量**：`Voidzone` / `VoidzoneComponent` 默认与兜底权重为 `5.0f`，`HybridAvoidanceSolver` 超 64 淘汰时优先保留当前活跃/迫近危险（`StartSec <= nowSec + 2.0f`）高于远期危险（`> nowSec + 2.0f`），同档再按 `(DangerWeight desc, StartSec asc)` 排序；脚本仍应为致命持久地面危险配置足够高的权重，并同步排查 **1.16** 消除异常头标洪水源头。
 
 ### 2.9 逐个击碎的多波顺序掩体塞入单一无序 `LineOfSightShelterSpec`
 - **现象特征**：需要按顺序逐波躲避并击碎的掩体机制中，求解器跳过距离玩家更近、即将生效的下一波掩体，转而走向更远或更深的后续掩体。
@@ -241,7 +241,7 @@
 - **易踩陷阱**：`MemApiCombatFrameSnapshotSource.GetCategory` 会把**不可选中敌方 Boss 辅助实体**也标为 `CombatEntityCategory.Friendly` / `IsHostile == false`！**严禁**按 `Category == Friendly` 或 `IsHostile == false` 过滤，否则会漏报真实机制伤害与易伤。
 - **核查不变量**：
   - 仅按 `OwnerObjectId` 归属玩家/小队、`Category == PartyMember` 与 `IMemApiData.GetStatusCategory(statusId) == 1`（有益 Buff）过滤。
-  - `MechanicsUnplannedHitTracker` 存在**两个** `ObserveFrame` 重载（旧版与复盘版），任何过滤规则修改必须两边同步更新。
+  - `MechanicsUnplannedHitTracker` 存在**两个** `ObserveFrame` 重载（在线帧版与复盘帧版），任何过滤规则修改必须两边同步更新。
 
 ### 6.2 成功回避凝视后仍记录受击
 - **现象特征**　结算时朝向安全，玩家未受伤也没有新增负面状态。

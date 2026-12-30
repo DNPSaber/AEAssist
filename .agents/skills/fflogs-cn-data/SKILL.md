@@ -1,11 +1,11 @@
 ---
 name: fflogs-cn-data
-description: 下载/分析国服 FFLogs (cn.fflogs.com) v2 数据时使用——战斗施法序列、damage/cast/deaths 与 boss 轴草稿，供模拟器 FightSchedule 与时间轴生成用。
+description: 下载/分析 FFLogs（国服 cn.fflogs.com / 国际服 www.fflogs.com）v2 数据时使用——战斗施法序列、damage/cast/deaths 与 boss 轴草稿，供模拟器 FightSchedule 与时间轴生成用。
 ---
 
-# CN FFLogs v2 数据通道
+# FFLogs v2 数据通道
 
-目标场景：拉取 FFLogs v2 战斗事件，归一成时间轴生成与模拟器可消费的参考序列和 boss 轴草稿。
+目标场景：拉取 FFLogs v2（默认国服 `cn.fflogs.com`，亦支持国际服 `www.fflogs.com`）战斗事件，归一成时间轴生成与模拟器可消费的参考序列和 boss 轴草稿。
 仅使用 v2 OAuth GraphQL。`artifacts/fflogs/` 为纯本地目录（已由 `.gitignore` 忽略 `artifacts/`），其中的本地文件与分析产物不进版本控制。
 
 ## API 事实
@@ -29,7 +29,9 @@ description: 下载/分析国服 FFLogs (cn.fflogs.com) v2 数据时使用——
 dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll init `
   --client-id <id> --client-secret <secret> --realm cn
 
-# 显式传入凭据 JSON 从 FFLogs 生成副本轴
+# 显式传入凭据 JSON 从 FFLogs 分析或生成副本轴（多阶段副本优先用 analyze-encounter + compose-encounter）
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll analyze-encounter `
+  --encounter <id> --realm cn --credentials config/local/fflogs.json --cache-dir artifacts/timeline-gen/cache --out <out.analysis.json>
 dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll generate-encounter `
   --encounter <id> --realm cn --credentials config/local/fflogs.json --out <out.encounter.json>
 

@@ -119,6 +119,12 @@ public interface IMemApiDutyControl
     /// <summary>查询是否为练级随机中的迷宫，数据不可读时返回 false。</summary>
     bool IsLevelingDungeon(uint contentFinderConditionId) => false;
 
+    /// <summary>查询指定副本是否已解锁；离线或原生状态不可读时返回 true 以免误拦截。</summary>
+    bool IsDutyUnlocked(uint contentFinderConditionId) => true;
+
+    /// <summary>使当前缓存的平均装等失效，下次读取时立即重算。</summary>
+    void InvalidateItemLevelCache() { }
+
     /// <summary>尝试执行自身修理已装备物品；不可用或修理失败返回 false。</summary>
     bool TrySelfRepairEquipped();
 

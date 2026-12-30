@@ -239,7 +239,7 @@ public sealed class D06amaurotEncounterScript : MultiBossEncounterScript
                 _brokenCount = 0;
                 _apoActive = false;
                 _apoCasts = 0;
-                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(new Vector2(0f, -45f), 10f, 30f));
+                Module.ClearArenaModifier(10);
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)

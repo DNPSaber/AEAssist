@@ -545,6 +545,23 @@ internal static class FlowGroundingAuditor
                 }
             }
 
+            // 4b. Transition approach cliff / missing direct-walk drop / direct-walk wall block audit (diagnostic-only).
+            AuditTransitionAndDirectWalkSegments(
+                dutyKey,
+                territoryId,
+                nodesArr,
+                nodePositions,
+                i,
+                nodeObj,
+                nodeId,
+                kind,
+                interactKind,
+                bypassNavmesh,
+                hasDirectMove,
+                allowZeroElevation,
+                world,
+                anomalies);
+
             // 5. BossArena staging/entry inset grounding (2.5y entry crossover & 4.0y staging/perimeter inset; diagnostic-only, never mutates bounds).
             if (isBoss && nodePositions[i].HasValue && nodeObj["arenaBounds"] is JsonObject arenaBoundsObj)
             {
@@ -665,6 +682,219 @@ internal static class FlowGroundingAuditor
                 TargetDescription: "Flag lgb_wp_1 (75.7,120,59.2) in pre-fix; clean in post-fix.",
                 Passed: hitPre && cleanPost,
                 Summary: $"Pre=[wp1:{hitPre}({preAnom.FirstOrDefault(a => a.FieldPath == "lgb_wp_1.position")?.PrimaryAnomaly ?? "OK"})] Post=[wp1:{cleanPost}]"));
+        }
+
+        // Issue #376: d03qitana_ravel waterfall transition (trans_15 / trans_24)
+        var qitanaFor376 = targets.FirstOrDefault(t => string.Equals(t.DutyKey, "d03qitana_ravel", StringComparison.OrdinalIgnoreCase)).Root;
+        if (qitanaFor376 is not null)
+        {
+            var tid = qitanaFor376["territoryId"]!.GetValue<uint>();
+            if (!loadedWorlds.TryGetValue(tid, out var loaded))
+                loadedWorlds[tid] = loaded = loader.LoadTerritory(tid);
+
+            var pre376 = JsonNode.Parse(qitanaFor376.ToJsonString())!.AsObject();
+            if (pre376["nodes"] is JsonArray preNodes)
+            {
+                foreach (var n in preNodes)
+                {
+                    if (n is JsonObject no && string.Equals(no["id"]?.GetValue<string>(), "trans_15", StringComparison.Ordinal))
+                    {
+                        no.Remove("bypassNavmesh");
+                        no.Remove("directMoveDurationSec");
+                        break;
+                    }
+                }
+            }
+
+            var (_, pre376Anom, _, _) = AuditSingleFlow("d03qitana_ravel_pre376", tid, pre376, loaded, false, []);
+            var (_, post376Anom, _, _) = AuditSingleFlow("d03qitana_ravel_post376", tid, qitanaFor376, loaded, false, []);
+
+            var hitApproachCliff = pre376Anom.Any(a => a.NodeId == "trans_15" && a.PrimaryAnomaly == nameof(GroundingAnomalyKind.TransitionApproachCliff));
+            var hitDropMissing = pre376Anom.Any(a => a.NodeId == "trans_15" && a.PrimaryAnomaly == nameof(GroundingAnomalyKind.TransitionDropMissingDirectWalk));
+            var cleanPost15 = !post376Anom.Any(a => a.NodeId == "trans_15" && a.PrimaryAnomaly is nameof(GroundingAnomalyKind.TransitionApproachCliff) or nameof(GroundingAnomalyKind.TransitionDropMissingDirectWalk));
+            var cleanPost24 = !post376Anom.Any(a => a.NodeId == "trans_24" && a.PrimaryAnomaly is nameof(GroundingAnomalyKind.TransitionApproachCliff) or nameof(GroundingAnomalyKind.TransitionDropMissingDirectWalk));
+
+            benchmarks.Add(new BenchmarkCheckDto(
+                Name: "Issue376_QitanaRavel_WaterfallDrop",
+                DutyKey: "d03qitana_ravel",
+                TargetDescription: "Flag trans_15 (TransitionApproachCliff + TransitionDropMissingDirectWalk) when bypass/directMove removed; clean on current trans_15 & trans_24.",
+                Passed: hitApproachCliff && hitDropMissing && cleanPost15 && cleanPost24,
+                Summary: $"Pre=[approachCliff:{hitApproachCliff}, dropMissing:{hitDropMissing}] Post=[trans15Clean:{cleanPost15}, trans24Clean:{cleanPost24}]"));
+        }
+    }
+
+    private static readonly string[] DropLabelKeywords = ["drop", "waterfall", "fall", "jump", "slide", "cliff"];
+
+    private static void AuditTransitionAndDirectWalkSegments(
+        string dutyKey,
+        uint territoryId,
+        JsonArray nodesArr,
+        Vector3?[] nodePositions,
+        int index,
+        JsonObject nodeObj,
+        string nodeId,
+        string kind,
+        string? interactKind,
+        bool bypassNavmesh,
+        bool hasDirectMove,
+        bool allowZeroElevation,
+        SpatialCollisionWorld world,
+        List<FlowAnomalyDto> anomalies)
+    {
+        var dataId = nodeObj["dataId"]?.GetValue<uint>() ?? 0u;
+        var isInteractWarp = kind == "Interactable" && interactKind is "Portal" or "Lift" or "Shortcut";
+        var isNonInteractiveTransition = kind == "Transition" && dataId == 0u && !isInteractWarp;
+        var label = nodeObj["label"]?.GetValue<string>() ?? string.Empty;
+
+        // Build approach chain from previous node exit -> waypoints[] -> node.position
+        Vector3? prevExit = null;
+        string prevLabel = string.Empty;
+        if (index > 0 && nodesArr[index - 1] is JsonObject prevObj)
+        {
+            prevLabel = prevObj["id"]?.GetValue<string>() ?? $"#{index - 1}";
+            var prevIsWarp = IsWarpOrPortalLiftNode(prevObj);
+            if (prevIsWarp && TryReadVec3(prevObj["expectedDestination"], out var prevDest))
+                prevExit = prevDest;
+            else if (nodePositions[index - 1].HasValue)
+                prevExit = nodePositions[index - 1]!.Value;
+        }
+
+        // 1. Non-interactive Transition approach cliff detection (when bypassNavmesh/directMove not enabled)
+        if (isNonInteractiveTransition && !bypassNavmesh && !hasDirectMove && prevExit.HasValue && nodePositions[index].HasValue)
+        {
+            var chain = new List<(string Label, Vector3 From, Vector3 To)>();
+            var cursor = prevExit.Value;
+            var cursorLabel = prevLabel;
+            if (nodeObj["waypoints"] is JsonArray wpsArr)
+            {
+                for (var w = 0; w < wpsArr.Count; w++)
+                {
+                    if (!TryReadVec3(wpsArr[w], out var wp))
+                        continue;
+                    chain.Add(($"{cursorLabel}->{nodeId}.waypoints[{w}]", cursor, wp));
+                    cursor = wp;
+                    cursorLabel = $"{nodeId}.waypoints[{w}]";
+                }
+            }
+            chain.Add(($"{cursorLabel}->{nodeId}.position", cursor, nodePositions[index]!.Value));
+
+            foreach (var seg in chain)
+            {
+                var profile = world.AnalyzeSegmentProfile(seg.From, seg.To);
+                var segDrop = seg.From.Y - seg.To.Y;
+                if (profile.HasVoidGap || profile.MaxStepDropY > 6.0f || segDrop > CrossFloorDeltaYalms)
+                {
+                    anomalies.Add(MakeStructuralAnomaly(
+                        dutyKey,
+                        territoryId,
+                        nodeId,
+                        kind,
+                        interactKind,
+                        seg.Label,
+                        GroundingAnomalyKind.TransitionApproachCliff,
+                        seg.To,
+                        pointResult: null,
+                        bypassNavmesh,
+                        hasDirectMove,
+                        allowZeroElevation,
+                        $"Transition approach drops steeply or crosses void gap (dropY={segDrop:F1}y, {profile.Reason}) without bypassNavmesh."));
+                    break;
+                }
+            }
+        }
+
+        // 2. Non-interactive Transition physical drop missing bypassNavmesh / directMoveDurationSec
+        if (isNonInteractiveTransition
+            && nodePositions[index].HasValue
+            && TryReadVec3(nodeObj["expectedDestination"], out var dest))
+        {
+            var pos = nodePositions[index]!.Value;
+            var dropY = pos.Y - dest.Y;
+            var horiz = MathF.Sqrt(Program.HorizDistSq(pos, dest));
+            if (dropY >= 4.0f && horiz <= 45.0f)
+            {
+                var profile = world.AnalyzeSegmentProfile(pos, dest);
+                var hasDropLabel = DropLabelKeywords.Any(kw => label.Contains(kw, StringComparison.OrdinalIgnoreCase));
+                var hasDropEvidence = profile.HasVoidGap
+                    || profile.MaxStepDropY >= 3.5f
+                    || (profile.DistanceToFirstDropEdgeYalms.HasValue && profile.DistanceToFirstDropEdgeYalms.Value <= 15.0f)
+                    || hasDropLabel;
+
+                var missingDirectWalk = !bypassNavmesh || !hasDirectMove;
+                var needsFix = missingDirectWalk && (dropY > CrossFloorDeltaYalms || (profile.DistanceToFirstDropEdgeYalms ?? 0f) >= 1.2f || !hasDirectMove);
+                if (hasDropEvidence && needsFix)
+                {
+                    anomalies.Add(MakeStructuralAnomaly(
+                        dutyKey,
+                        territoryId,
+                        nodeId,
+                        kind,
+                        interactKind,
+                        $"{nodeId}.position->expectedDestination",
+                        GroundingAnomalyKind.TransitionDropMissingDirectWalk,
+                        pos,
+                        pointResult: null,
+                        bypassNavmesh,
+                        hasDirectMove,
+                        allowZeroElevation,
+                        $"Physical drop transition (dropY={dropY:F1}y, horiz={horiz:F1}y, {profile.Reason}) lacks bypassNavmesh={bypassNavmesh}/directMoveDurationSec={hasDirectMove}."));
+                }
+            }
+        }
+
+        // 3. Explicit bypassNavmesh direct-walk segments blocked by static wall/push-out box
+        if (bypassNavmesh && !isInteractWarp && kind != "Shortcut" && prevExit.HasValue && nodePositions[index].HasValue)
+        {
+            var cursor = prevExit.Value;
+            var cursorLabel = prevLabel;
+            if (nodeObj["waypoints"] is JsonArray wpsArr)
+            {
+                for (var w = 0; w < wpsArr.Count; w++)
+                {
+                    if (!TryReadVec3(wpsArr[w], out var wp))
+                        continue;
+                    var prof = world.AnalyzeSegmentProfile(cursor, wp);
+                    if (prof.HasStaticWallBlock)
+                    {
+                        anomalies.Add(MakeStructuralAnomaly(
+                            dutyKey,
+                            territoryId,
+                            nodeId,
+                            kind,
+                            interactKind,
+                            $"{cursorLabel}->{nodeId}.waypoints[{w}]",
+                            GroundingAnomalyKind.DirectWalkWallBlocked,
+                            wp,
+                            pointResult: null,
+                            bypassNavmesh,
+                            hasDirectMove,
+                            allowZeroElevation,
+                            $"Explicit direct-walk segment hits static wall/push-out box ({prof.WallBlockSource ?? "static"}; {prof.Reason})."));
+                    }
+                    cursor = wp;
+                    cursorLabel = $"{nodeId}.waypoints[{w}]";
+                }
+            }
+
+            var finalPos = nodePositions[index]!.Value;
+            var finalProf = world.AnalyzeSegmentProfile(cursor, finalPos);
+            if (finalProf.HasStaticWallBlock)
+            {
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    nodeId,
+                    kind,
+                    interactKind,
+                    $"{cursorLabel}->{nodeId}.position",
+                    GroundingAnomalyKind.DirectWalkWallBlocked,
+                    finalPos,
+                    pointResult: null,
+                    bypassNavmesh,
+                    hasDirectMove,
+                    allowZeroElevation,
+                    $"Explicit direct-walk segment hits static wall/push-out box ({finalProf.WallBlockSource ?? "static"}; {finalProf.Reason})."));
+            }
         }
     }
 

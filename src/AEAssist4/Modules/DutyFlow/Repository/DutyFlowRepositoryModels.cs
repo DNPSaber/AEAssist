@@ -93,7 +93,8 @@ public sealed record DutyFlowSourceSnapshot(
     DutyFlowRepositoryManifest? Manifest,
     Uri? ResolvedManifestUri,
     string? Error,
-    DateTimeOffset? LastProbedAtUtc);
+    DateTimeOffset? LastProbedAtUtc,
+    DutyFlowSourceAuthSnapshot? Auth = null);
 
 /// <summary>单个配置包当前或最近一次操作的状态快照。</summary>
 public sealed record DutyFlowPackageOperationStatus(

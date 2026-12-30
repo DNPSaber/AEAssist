@@ -60,6 +60,7 @@ internal sealed partial class DutyFlowModule : IModule
     private readonly string[] _expansionTabLabels = new string[ExpansionTabCount];
     private readonly Card _coreCard;
     private readonly Card _planCard;
+    private readonly Card _autoLevelCard;
     private readonly Card _displayCard;
     private readonly Card _recorderCard;
     private readonly Card _manualControlCard;
@@ -75,7 +76,7 @@ internal sealed partial class DutyFlowModule : IModule
     private readonly Func<byte, int, string> _formatExpansionHeader;
     private readonly Func<DutyFlowDocument, string> _formatModeTags;
     private readonly DutyFlowExpansionCatalog _dutyCatalog = new();
-    private readonly List<string> _modeTagScratch = new(3);
+    private readonly List<string> _modeTagScratch = new(4);
     private readonly List<FoodItemInfo> _ownedFoods = [];
     private readonly HashSet<uint> _ownedItemIdsScratch = [];
     private readonly Dictionary<uint, (string Name, uint ItemLevel, string Label)> _foodItemLabels = [];
@@ -84,6 +85,7 @@ internal sealed partial class DutyFlowModule : IModule
     private DutyFlowExpansionCatalog.LabelFormatter _labelFormatter;
     private string? _cachedUiLanguage;
     private string _cachedAutoRowLabel = string.Empty;
+    private string _cachedAutoLevelRowLabel = string.Empty;
     private string _cachedSearchHint = string.Empty;
     private string _cachedEmptyLabel = string.Empty;
     private string _cachedLoadingLabel = string.Empty;
@@ -91,6 +93,12 @@ internal sealed partial class DutyFlowModule : IModule
     private string _cachedSupportTag = string.Empty;
     private string _cachedTrustTag = string.Empty;
     private string _cachedFinderTag = string.Empty;
+    private string _cachedTpTag = string.Empty;
+    private string _cachedSourceBuiltInLabel = string.Empty;
+    private string _cachedSourceCustomLabel = string.Empty;
+    private string _cachedCandToggleLabel = string.Empty;
+    private string _cachedCandAddHint = string.Empty;
+    private string _cachedCandRemoveHint = string.Empty;
     private string _cachedFilterFlowLabel = string.Empty;
     private string _cachedFilterModeLabel = string.Empty;
     private string _cachedDutySectionLabel = string.Empty;
@@ -100,12 +108,20 @@ internal sealed partial class DutyFlowModule : IModule
     private uint _cachedPreviewTerritoryId;
     private uint _cachedPreviewConditionId;
     private string _cachedPreviewDutyKey = string.Empty;
+    private string _cachedPreviewSourceId = string.Empty;
+    private int _cachedPreviewCandidateCount = -1;
     private string? _cachedPreviewLang;
     private int _cachedPreviewFlowsCount = -1;
     private IReadOnlyList<DutyFlowDocument>? _cachedPreviewFlowsRef;
+    private int _cachedPreviewSourceVersion = -1;
     private bool _hasRefreshedPreview;
+    private int _selectedSourceTabIndex;
     private int _selectedExpansionTabIndex;
     private string _dutySearchQuery = string.Empty;
+    private IReadOnlyList<DutyFlowSourceGroup> _sourceGroups = [];
+    private int _sourceGroupsVersion = -1;
+    private string[] _sourceTabLabels = [];
+    private string _cachedSourceTabLang = string.Empty;
 
     private string? _cachedFoodEntryTemplate;
     private bool _changed;
@@ -168,11 +184,13 @@ internal sealed partial class DutyFlowModule : IModule
 
         _coreCard = new Card { Id = "dutyflow_core_card", ContentsAction = DrawCoreCardContent };
         _planCard = new Card { Id = "dutyflow_plan_card", ContentsAction = DrawPlanCardContent };
+        _autoLevelCard = new Card { Id = "dutyflow_auto_level_card", ContentsAction = DrawAutoLevelCardContent };
         _displayCard = new Card { Id = "dutyflow_display_card", ContentsAction = DrawDisplayCardContent };
         _recorderCard = new Card { Id = "dutyflow_recorder_card", ContentsAction = DrawRecorderCardContent };
         _manualControlCard = new Card { Id = "dutyflow_manual_control_card", ContentsAction = DrawManualControlCardContent };
         _diagCard = new Card { Id = "dutyflow_diag_card", ContentsAction = DrawDiagnosticsCardContent };
         _traceCard = new Card { Id = "dutyflow_trace_card", ContentsAction = DrawTraceCardContent };
+        InitializeAutoLevelCard();
         InitializeRepositoryTabCards();
 
         _drawFoodOptions = DrawFoodOptions;
@@ -218,6 +236,9 @@ internal sealed partial class DutyFlowModule : IModule
         {
             _coreCard.Draw();
             _planCard.Draw();
+            var runPlan = _configuration.DutyFlow.GetActiveRunPlan();
+            if (runPlan.SelectionMode == DutySelectionMode.AutoLevelCandidates || runPlan.AutoLevelCandidates.Count > 0)
+                _autoLevelCard.Draw();
             _displayCard.Draw();
         }
         else if (_activeTab == 1)
@@ -375,6 +396,20 @@ internal sealed partial class DutyFlowModule : IModule
                     }
                 }
                 UiTooltip.ForLast(App.Loc("dutyflow.setpos_cooldown_hint")); // 两次 SetPos 传送之间的最小间隔，默认 0.25 秒。
+
+                var pullNpc = settings.SetPosPullNpc;
+                if (ConfigCheckbox.Draw(SettingSearch.Label("dutyflow.setpos_pull_npc"), ref pullNpc)) // 传送拉取亲信 NPC
+                {
+                    settings.SetPosPullNpc = pullNpc;
+                    _changed = true;
+                }
+                UiTooltip.ForLast(App.Loc("dutyflow.setpos_pull_npc_hint")); // 传送至道中或首领点位前先高空悬停拉取滞后的亲信 NPC，待队友靠近或超时后再落地接敌。仅对常规流程生效，自带传送等待的直接传送流程由流程自行编排。
+
+                if (IsSelectedOrActiveFlowRequiringDirectTeleport(runPlan))
+                {
+                    using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                        UiText.Wrapped(App.Loc("dutyflow.setpos_pull_npc_direct_tp_desc")); // 当前流程自带直接传送等待编排，不会重复触发自动高空拉取。
+                }
             }
         }
 
@@ -382,6 +417,13 @@ internal sealed partial class DutyFlowModule : IModule
         {
             UiLayout.Spacer();
             UiBanner.Warning(App.Loc("dutyflow.setpos_warning_desc")); // 已启用 SetPos 传送：仅副本内生效，主城修理仍步行，请注意风险。
+        }
+        else if (IsSelectedFlowRequiringDirectTeleport(runPlan, out var isAutoLevelSetPos))
+        {
+            UiLayout.Spacer();
+            UiBanner.Warning(isAutoLevelSetPos
+                ? App.Loc("dutyflow.auto_level_requires_setpos_desc") // 候选列表中可用流程需要直接传送（SetPos）移动模式，请在上方切换为 SetPos。
+                : App.Loc("dutyflow.requires_setpos_desc")); // 当前选中的流程需要直接传送（SetPos）移动模式，请在上方切换为 SetPos 后再启动。
         }
 
         // 运行态快捷控制条：暂停/继续、中止、重载继续
@@ -523,11 +565,26 @@ internal sealed partial class DutyFlowModule : IModule
             if (UiSelect.Selectable(_cachedAutoRowLabel, isAuto))
             {
                 runPlan.SelectionMode = DutySelectionMode.AutoByLevel;
+                runPlan.TargetSourceId = string.Empty;
                 runPlan.TargetTerritoryId = 0u;
                 runPlan.TargetConditionId = 0u;
                 runPlan.TargetDutyKey = string.Empty;
                 _changed = true;
             }
+
+            // 常驻「自动升级模式」快捷行
+            SettingSearch.Mark("dutyflow.target_auto_level");
+            var isAutoLevel = runPlan.SelectionMode == DutySelectionMode.AutoLevelCandidates;
+            if (UiSelect.Selectable(_cachedAutoLevelRowLabel, isAutoLevel))
+            {
+                runPlan.SelectionMode = DutySelectionMode.AutoLevelCandidates;
+                _changed = true;
+            }
+
+            // 存在额外配置（第三方仓库、内容包或自定义目录）时显示来源分组页签；仅内置配置时隐藏。
+            EnsureSourceTabLabels(lang);
+            if (_sourceGroups.Count > 1 && _sourceTabLabels.Length > 1)
+                SegmentedTabs.Draw("##df-source-tabs", _sourceTabLabels, ref _selectedSourceTabIndex);
 
             // 资料片筛选栏（全部 / 2.0 / 3.0 / 4.0 / 5.0 / 6.0 / 7.0）
             SegmentedTabs.Draw("##df-exp-tabs", _expansionTabLabels, ref _selectedExpansionTabIndex);
@@ -543,12 +600,16 @@ internal sealed partial class DutyFlowModule : IModule
             ConfigCheckbox.Draw(_cachedFilterModeLabel, ref _filterMatchEntryMode);
             SettingSearch.MarkLastItem("dutyflow.filter_match_mode");
 
-            // 仅在数据源、筛选条件、搜索词或语言变更时重建缓存列表（首次后台加载中跳过空重建）。
+            // 仅在数据源、来源分组、筛选条件、搜索词或语言变更时重建缓存列表（首次后台加载中跳过空重建）。
             byte? filterExpansion = _selectedExpansionTabIndex > 0 ? (byte)(_selectedExpansionTabIndex - 1) : null;
-            if (!(_service.IsPreviewFlowsLoading && _availableFlows.Count == 0))
+            var activeGroup = GetActiveSourceGroup();
+            var activeFlows = activeGroup is not null ? activeGroup.Flows : _availableFlows;
+            var activeSourceId = activeGroup?.SourceId ?? string.Empty;
+            var allowDawnFallback = activeGroup is null || activeGroup.SourceKind == DutyFlowSourceKind.BuiltIn;
+            if (!(_service.IsPreviewFlowsLoading && _availableFlows.Count == 0 && _sourceGroups.Count == 0))
             {
                 _dutyCatalog.EnsureUpToDate(
-                    _availableFlows,
+                    activeFlows,
                     _data,
                     filterExpansion,
                     _filterOnlyWithFlow,
@@ -556,7 +617,9 @@ internal sealed partial class DutyFlowModule : IModule
                     runPlan.EntryMode,
                     _dutySearchQuery,
                     lang,
-                    in _labelFormatter);
+                    in _labelFormatter,
+                    activeSourceId,
+                    allowDawnFallback);
             }
 
             // 固定高度可滚动分组列表（UiLayout.Child 内含 UiScroll.Flags 与 UiScroll.Begin）
@@ -989,6 +1052,85 @@ internal sealed partial class DutyFlowModule : IModule
             _dutyCatalog.Invalidate();
             _hasRefreshedPreview = false;
         }
+
+        var groups = _service.GetSourceGroups();
+        var sourceVersion = _service.SourceCatalogVersion;
+        if (!ReferenceEquals(groups, _sourceGroups) || _sourceGroupsVersion != sourceVersion)
+        {
+            _sourceGroups = groups;
+            _sourceGroupsVersion = sourceVersion;
+            _selectedSourceTabIndex = groups.Count > 0
+                ? Math.Clamp(_selectedSourceTabIndex, 0, groups.Count - 1)
+                : 0;
+            _cachedSourceTabLang = string.Empty;
+            _dutyCatalog.Invalidate();
+            _hasRefreshedPreview = false;
+            InvalidateAutoLevelLabelCaches();
+        }
+    }
+
+    private DutyFlowSourceGroup? GetActiveSourceGroup()
+    {
+        if (_sourceGroups.Count == 0)
+            return null;
+
+        _selectedSourceTabIndex = Math.Clamp(_selectedSourceTabIndex, 0, _sourceGroups.Count - 1);
+        return _sourceGroups[_selectedSourceTabIndex];
+    }
+
+    private void EnsureSourceTabLabels(string lang)
+    {
+        if (_sourceTabLabels.Length == _sourceGroups.Count
+            && string.Equals(_cachedSourceTabLang, lang, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _cachedSourceTabLang = lang;
+        if (_sourceGroups.Count == 0)
+        {
+            _sourceTabLabels = [];
+            return;
+        }
+
+        var labels = _sourceTabLabels.Length == _sourceGroups.Count
+            ? _sourceTabLabels
+            : new string[_sourceGroups.Count];
+        for (var i = 0; i < _sourceGroups.Count; i++)
+        {
+            var group = _sourceGroups[i];
+            var display = FormatSourceDisplayName(group);
+            labels[i] = $"{display}##src-{group.SourceId}";
+        }
+
+        _sourceTabLabels = labels;
+    }
+
+    private string FormatSourceDisplayName(DutyFlowSourceGroup group) => group.SourceKind switch
+    {
+        DutyFlowSourceKind.BuiltIn => _cachedSourceBuiltInLabel,
+        DutyFlowSourceKind.Custom => _cachedSourceCustomLabel,
+        _ => string.IsNullOrWhiteSpace(group.DisplayName) ? group.SourceId : group.DisplayName,
+    };
+
+    private string ResolveSourceDisplayNameById(string? sourceId)
+    {
+        if (string.IsNullOrWhiteSpace(sourceId)
+            || string.Equals(sourceId, DutyFlowSourceGroup.BuiltInSourceId, StringComparison.OrdinalIgnoreCase))
+        {
+            return _cachedSourceBuiltInLabel;
+        }
+
+        if (string.Equals(sourceId, DutyFlowSourceGroup.CustomSourceId, StringComparison.OrdinalIgnoreCase))
+            return _cachedSourceCustomLabel;
+
+        for (var i = 0; i < _sourceGroups.Count; i++)
+        {
+            if (string.Equals(_sourceGroups[i].SourceId, sourceId, StringComparison.OrdinalIgnoreCase))
+                return FormatSourceDisplayName(_sourceGroups[i]);
+        }
+
+        return sourceId;
     }
 
     private void EnsureDutySelectorLocalization(string lang)
@@ -1000,6 +1142,7 @@ internal sealed partial class DutyFlowModule : IModule
         _cachedDutySectionLabel = App.Loc("dutyflow.section_duty"); // 副本选择
         _cachedEntryModeLabel = App.Loc("dutyflow.entry_mode"); // 入口方式
         _cachedAutoRowLabel = $"{App.Loc("dutyflow.target_auto")}##df-target-auto"; // 自动按等级匹配
+        _cachedAutoLevelRowLabel = $"{App.Loc("dutyflow.target_auto_level")}##df-target-auto-level"; // 自动升级模式
         _cachedSearchHint = App.Loc("dutyflow.search_hint"); // 搜索副本名称、等级或标识…
         _cachedEmptyLabel = App.Loc("dutyflow.selector_empty"); // 没有符合筛选条件的副本
         _cachedLoadingLabel = App.Loc("dutyflow.selector_loading"); // 正在加载副本流程…
@@ -1009,6 +1152,12 @@ internal sealed partial class DutyFlowModule : IModule
         _cachedSupportTag = App.Loc("dutyflow.tag.support"); // 辅助
         _cachedTrustTag = App.Loc("dutyflow.tag.trust"); // 亲信
         _cachedFinderTag = App.Loc("dutyflow.tag.finder"); // 常规
+        _cachedTpTag = App.Loc("dutyflow.tag.tp"); // TP
+        _cachedSourceBuiltInLabel = App.Loc("dutyflow.source_builtin"); // 内置
+        _cachedSourceCustomLabel = App.Loc("dutyflow.source_custom"); // 自定义
+        _cachedCandToggleLabel = App.Loc("dutyflow.cand_toggle"); // 候选
+        _cachedCandAddHint = App.Loc("dutyflow.cand_add_hint"); // 加入自动升级候选列表。
+        _cachedCandRemoveHint = App.Loc("dutyflow.cand_remove_hint"); // 从自动升级候选列表移除。
 
         _expansionTabLabels[0] = App.Loc("dutyflow.expansion.all"); // 全部
         _expansionTabLabels[1] = App.Loc("dutyflow.expansion.0"); // 2.0
@@ -1024,8 +1173,10 @@ internal sealed partial class DutyFlowModule : IModule
             FormatModeTags = _formatModeTags,
             NoFlowTag = _cachedNoFlowTag,
         };
+        _cachedSourceTabLang = string.Empty;
         _dutyCatalog.Invalidate();
         _hasRefreshedPreview = false;
+        EnsureAutoLevelLocalization(lang);
     }
 
     private string ResolveActiveDutySummary(DutyRunPlan runPlan)
@@ -1045,9 +1196,12 @@ internal sealed partial class DutyFlowModule : IModule
             && _cachedPreviewTerritoryId == plan.TargetTerritoryId
             && _cachedPreviewConditionId == plan.TargetConditionId
             && string.Equals(_cachedPreviewDutyKey, plan.TargetDutyKey, StringComparison.Ordinal)
+            && string.Equals(_cachedPreviewSourceId, plan.TargetSourceId, StringComparison.Ordinal)
+            && _cachedPreviewCandidateCount == plan.AutoLevelCandidates.Count
             && string.Equals(_cachedPreviewLang, lang, StringComparison.Ordinal)
             && ReferenceEquals(_cachedPreviewFlowsRef, _availableFlows)
-            && _cachedPreviewFlowsCount == _availableFlows.Count)
+            && _cachedPreviewFlowsCount == _availableFlows.Count
+            && _cachedPreviewSourceVersion == _sourceGroupsVersion)
         {
             return _cachedActivePreview;
         }
@@ -1057,9 +1211,12 @@ internal sealed partial class DutyFlowModule : IModule
         _cachedPreviewTerritoryId = plan.TargetTerritoryId;
         _cachedPreviewConditionId = plan.TargetConditionId;
         _cachedPreviewDutyKey = plan.TargetDutyKey ?? string.Empty;
+        _cachedPreviewSourceId = plan.TargetSourceId ?? string.Empty;
+        _cachedPreviewCandidateCount = plan.AutoLevelCandidates.Count;
         _cachedPreviewLang = lang;
         _cachedPreviewFlowsRef = _availableFlows;
         _cachedPreviewFlowsCount = _availableFlows.Count;
+        _cachedPreviewSourceVersion = _sourceGroupsVersion;
         _hasRefreshedPreview = true;
         return _cachedActivePreview;
     }
@@ -1110,13 +1267,69 @@ internal sealed partial class DutyFlowModule : IModule
         _ => App.Loc("dutyflow.movement_mode.navex") // 导航寻路（Navex）
     };
 
+    private bool IsSelectedFlowRequiringDirectTeleport(DutyRunPlan plan, out bool isAutoLevelMode)
+    {
+        isAutoLevelMode = false;
+        if (plan.SelectionMode == DutySelectionMode.AutoLevelCandidates)
+        {
+            if (plan.AutoLevelCandidates.Count == 0)
+                return false;
+
+            var evals = _service.EvaluateAutoLevelCandidates(plan, out _, out _);
+            var hasEligible = false;
+            var hasBlockedBySetPos = false;
+            for (var i = 0; i < evals.Count; i++)
+            {
+                if (evals[i].IsEligible)
+                    hasEligible = true;
+                else if (evals[i].BlockReason == DutyFlowCandidateBlockReason.DirectTeleportRequired)
+                    hasBlockedBySetPos = true;
+            }
+
+            isAutoLevelMode = !hasEligible && hasBlockedBySetPos;
+            return isAutoLevelMode;
+        }
+
+        if (plan.SelectionMode != DutySelectionMode.SpecificDuty || plan.TargetTerritoryId == 0u)
+            return false;
+
+        var doc = _service.TryGetFlowFromSource(plan.TargetSourceId, plan.TargetTerritoryId, plan.TargetDutyKey, plan.TargetConditionId);
+        return doc?.RequiresDirectTeleport == true;
+    }
+
+    private bool IsSelectedOrActiveFlowRequiringDirectTeleport(DutyRunPlan plan)
+    {
+        if (_service.ActiveDocumentRequiresDirectTeleport)
+            return true;
+
+        if (plan.SelectionMode == DutySelectionMode.SpecificDuty && plan.TargetTerritoryId != 0u)
+        {
+            var doc = _service.TryGetFlowFromSource(plan.TargetSourceId, plan.TargetTerritoryId, plan.TargetDutyKey, plan.TargetConditionId);
+            return doc?.RequiresDirectTeleport == true;
+        }
+
+        if (plan.SelectionMode == DutySelectionMode.AutoLevelCandidates && plan.AutoLevelCandidates.Count > 0)
+        {
+            var evals = _service.EvaluateAutoLevelCandidates(plan, out _, out _);
+            for (var i = 0; i < evals.Count; i++)
+            {
+                if (evals[i].IsSelected)
+                    return evals[i].Document?.RequiresDirectTeleport == true;
+            }
+        }
+
+        return false;
+    }
+
     private void DrawDutyList()
     {
-        var pad = 8f * ImGuiHelpers.GlobalScale;
+        const float CandBtnScale = 0.82f;
+        var scale = ImGuiHelpers.GlobalScale;
+        var pad = 8f * scale;
         UiLayout.Spacer();
         using var indent = UiLayout.Indent(pad);
 
-        if (_service.IsPreviewFlowsLoading && _availableFlows.Count == 0)
+        if (_service.IsPreviewFlowsLoading && _availableFlows.Count == 0 && _sourceGroups.Count == 0)
         {
             using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
                 UiText.Wrapped(_cachedLoadingLabel); // 正在加载副本流程…
@@ -1134,15 +1347,24 @@ internal sealed partial class DutyFlowModule : IModule
         var plan = _configuration.DutyFlow.GetActiveRunPlan();
         var isSpecific = plan.SelectionMode == DutySelectionMode.SpecificDuty;
         var selectedTerritory = plan.TargetTerritoryId;
+        var selectedSourceId = plan.TargetSourceId ?? string.Empty;
+        var accent = UiColors.Accent();
+        var style = ImGui.GetStyle();
+        var btnSize = IslandButton.ComputeSize(
+            UiFont.MeasureScaled(UiText.VisibleSpan(_cachedCandToggleLabel), ImGui.GetFontSize() * CandBtnScale),
+            IslandButtonKind.Check,
+            chevron: false,
+            scale * CandBtnScale);
+        var rowContentHeight = MathF.Max(ImGui.GetTextLineHeight() + style.FramePadding.Y * 2f, btnSize.Y);
 
         if (UiAutomationProbe.Enabled)
         {
             for (var i = 0; i < rows.Count; i++)
-                DrawDutyRow(rows[i], plan, ref isSpecific, ref selectedTerritory);
+                DrawDutyRow(rows[i], plan, ref isSpecific, ref selectedTerritory, ref selectedSourceId, rowContentHeight, CandBtnScale, accent);
         }
         else
         {
-            var rowHeight = ImGui.GetTextLineHeightWithSpacing();
+            var rowHeight = rowContentHeight + style.ItemSpacing.Y;
             var clipper = ImGui.ImGuiListClipper();
             try
             {
@@ -1150,7 +1372,7 @@ internal sealed partial class DutyFlowModule : IModule
                 while (clipper.Step())
                 {
                     for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
-                        DrawDutyRow(rows[i], plan, ref isSpecific, ref selectedTerritory);
+                        DrawDutyRow(rows[i], plan, ref isSpecific, ref selectedTerritory, ref selectedSourceId, rowContentHeight, CandBtnScale, accent);
                 }
             }
             finally
@@ -1162,12 +1384,23 @@ internal sealed partial class DutyFlowModule : IModule
         UiLayout.Spacer();
     }
 
-    private void DrawDutyRow(DutyFlowExpansionCatalog.SelectorRow row, DutyRunPlan plan, ref bool isSpecific, ref uint selectedTerritory)
+    private void DrawDutyRow(
+        DutyFlowExpansionCatalog.SelectorRow row,
+        DutyRunPlan plan,
+        ref bool isSpecific,
+        ref uint selectedTerritory,
+        ref string selectedSourceId,
+        float rowContentHeight,
+        float candBtnScale,
+        Vector4 accent)
     {
         switch (row.Kind)
         {
             case DutyFlowExpansionCatalog.RowKind.Header:
             {
+                ImGui.Dummy(new Vector2(0f, rowContentHeight));
+                UiLayout.SameLine(0f, 0f);
+                ImGui.AlignTextToFramePadding();
                 using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
                     UiText.Label(row.Label);
                 // 保持与普通行严格等高，直接在本行底边内侧绘 1px 分隔线以兼容 ImGuiListClipper。
@@ -1184,25 +1417,62 @@ internal sealed partial class DutyFlowModule : IModule
 
             case DutyFlowExpansionCatalog.RowKind.Flow:
             {
-                var selected = isSpecific && selectedTerritory == row.TerritoryId;
-                if (UiSelect.Selectable(row.Label, selected) && row.Flow is { } doc)
+                var doc = row.Flow;
+                var inCandidates = doc is not null && IsAutoLevelCandidate(plan, row.SourceId, doc.TerritoryId, doc.DutyKey);
+                if (IslandButton.Draw(
+                        row.CandidateButtonId,
+                        _cachedCandToggleLabel,
+                        IslandButtonKind.Check,
+                        accent,
+                        isOn: inCandidates,
+                        rowHeight: rowContentHeight,
+                        contentScale: candBtnScale)
+                    && doc is not null)
+                {
+                    ToggleAutoLevelCandidate(plan, row.SourceId, doc);
+                }
+                UiTooltip.ForLast(inCandidates ? _cachedCandRemoveHint : _cachedCandAddHint);
+
+                UiLayout.SameLine();
+                ImGui.AlignTextToFramePadding();
+                var selected = isSpecific
+                    && selectedTerritory == row.TerritoryId
+                    && MatchesSelectedSource(selectedSourceId, row.SourceId);
+                if (UiSelect.Selectable(row.Label, selected) && doc is not null)
                 {
                     plan.SelectionMode = DutySelectionMode.SpecificDuty;
+                    plan.TargetSourceId = row.SourceId;
                     plan.TargetTerritoryId = doc.TerritoryId;
                     plan.TargetConditionId = doc.ContentFinderConditionId;
                     plan.TargetDutyKey = doc.DutyKey;
                     isSpecific = true;
                     selectedTerritory = doc.TerritoryId;
+                    selectedSourceId = row.SourceId;
                     _changed = true;
                 }
                 break;
             }
 
             case DutyFlowExpansionCatalog.RowKind.DawnNoFlow:
+                ImGui.Dummy(new Vector2(0f, rowContentHeight));
+                UiLayout.SameLine(0f, 0f);
+                ImGui.AlignTextToFramePadding();
                 using (UiLayout.Disabled(true))
                     UiSelect.Selectable(row.Label, false);
                 break;
         }
+    }
+
+    private bool MatchesSelectedSource(string planSourceId, string rowSourceId)
+    {
+        if (string.IsNullOrWhiteSpace(planSourceId))
+        {
+            return _sourceGroups.Count <= 1
+                || string.IsNullOrWhiteSpace(rowSourceId)
+                || string.Equals(rowSourceId, DutyFlowSourceGroup.BuiltInSourceId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return string.Equals(planSourceId, rowSourceId, StringComparison.OrdinalIgnoreCase);
     }
 
     private string DutyTargetPreview(DutyRunPlan plan)
@@ -1210,15 +1480,17 @@ internal sealed partial class DutyFlowModule : IModule
         if (plan.SelectionMode == DutySelectionMode.AutoByLevel)
             return App.Loc("dutyflow.target_auto"); // 自动按等级匹配
 
-        for (var i = 0; i < _availableFlows.Count; i++)
-        {
-            var doc = _availableFlows[i];
-            if (doc.TerritoryId != plan.TargetTerritoryId)
-                continue;
+        if (plan.SelectionMode == DutySelectionMode.AutoLevelCandidates)
+            return App.Loc("dutyflow.target_auto_level_summary", plan.AutoLevelCandidates.Count); // 自动升级（{0} 项）
 
+        var doc = _service.TryGetFlowFromSource(plan.TargetSourceId, plan.TargetTerritoryId, plan.TargetDutyKey, plan.TargetConditionId);
+        if (doc is not null)
+        {
             var flowName = _data.GetContentFinderConditionName(doc.ContentFinderConditionId)
                 ?? _data.GetTerritoryDutyName(doc.TerritoryId)
                 ?? (string.IsNullOrWhiteSpace(doc.DisplayName) ? doc.DutyKey : doc.DisplayName);
+            if (_sourceGroups.Count > 1 && !string.IsNullOrWhiteSpace(plan.TargetSourceId))
+                return $"[Lv.{doc.MinLevel}] {flowName} · {ResolveSourceDisplayNameById(plan.TargetSourceId)}";
             return $"[Lv.{doc.MinLevel}] {flowName}";
         }
 
@@ -1258,6 +1530,8 @@ internal sealed partial class DutyFlowModule : IModule
             _modeTagScratch.Add(_cachedTrustTag);
         if (doc.SupportsDutyFinder)
             _modeTagScratch.Add(_cachedFinderTag);
+        if (doc.RequiresDirectTeleport)
+            _modeTagScratch.Add(_cachedTpTag);
         return _modeTagScratch.Count > 0 ? string.Join("/", _modeTagScratch) : "-";
     }
 
@@ -1266,16 +1540,9 @@ internal sealed partial class DutyFlowModule : IModule
         if (plan.SelectionMode != DutySelectionMode.SpecificDuty || plan.TargetTerritoryId == 0u)
             return null;
 
-        for (var i = 0; i < _availableFlows.Count; i++)
-        {
-            var doc = _availableFlows[i];
-            if (doc.TerritoryId != plan.TargetTerritoryId)
-                continue;
-
-            if (!DutyFlowExpansionCatalog.SupportsMode(doc, plan.EntryMode))
-                return App.Loc("dutyflow.entry_mode_mismatch", EntryModeLabel(plan.EntryMode)); // 所选副本不支持当前入口模式：{0}
-            break;
-        }
+        var doc = _service.TryGetFlowFromSource(plan.TargetSourceId, plan.TargetTerritoryId, plan.TargetDutyKey, plan.TargetConditionId);
+        if (doc is not null && !DutyFlowExpansionCatalog.SupportsMode(doc, plan.EntryMode))
+            return App.Loc("dutyflow.entry_mode_mismatch", EntryModeLabel(plan.EntryMode)); // 所选副本不支持当前入口模式：{0}
 
         return null;
     }

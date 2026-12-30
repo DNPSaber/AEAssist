@@ -342,7 +342,7 @@ public sealed partial class CombatObjectiveBuilder
         out bool hasTrueNorthBuff)
     {
         hasTrueNorthBuff = frame.Player.ObjectId != 0UL
-            && FrameQuery.Status(in frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId) is { RemainingMs: null or > 0 };
+            && FrameQuery.HasStatus(in frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId);
 
         if (planChannel is not null)
         {

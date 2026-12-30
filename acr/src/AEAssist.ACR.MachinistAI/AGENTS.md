@@ -17,6 +17,7 @@
 - `MachinistGcdRules` / `MachinistOgcdRules`：`PriorityPhase<MachinistContext>[]` 分阶段零分配 GCD / oGCD 优先级规则表，包含防溢出人偶先于爆发药与枪管、野火配对超荷及三段连击先于安全掘地补满逻辑。
 - `MachinistOpener`：倒计时预拉整备与归零首发，联动 `MachinistTracker` 倒计时取消保护并在进战后交回普通循环。
 - `MachinistAoe`：当前目标方向 12 码扇形覆盖、自身毒菌 DoT 刷新，以及自动弩与单体过热弹回转能力技比较。
+- `MachinistNoSplashFrame`：禁止溅射时借用当次源帧屏蔽范围伤害动作，为执行、整备与爆发前瞻提供统一动作视图。
 - `MachinistConeCoverage`：单次扇形扫描的纯值结果（命中数、是否含主目标、第三目标毒菌剩余与缺口），供选招与选敌共用。
 - `MachinistTargeting`（含 `PreviewFrame`）：在框架预过滤候选上复用下一发 GCD 预测与扇形/毒菌评分。
 - `MachinistMitigation`：响应宿主 AoE 减伤请求，按减伤覆盖与动作状态选择策动或武装解除。

@@ -50,6 +50,10 @@ internal sealed class RedMageTracker
     private const long DualcastPendingGraceMs = 1_000;
     private const long FailureLookupWindowMs = 5_000;
 
+    private readonly record struct DeadAllyRecord(ulong ObjectId, long FirstDeadAtMs);
+
+    private readonly DeadAllyRecord[] _deadAllies = new DeadAllyRecord[16];
+    private int _deadAllyCount;
     private bool _inCombat;
     private bool _countdownPull;
     private bool _firstBlade;
@@ -71,9 +75,26 @@ internal sealed class RedMageTracker
         _combatStartSampledAtMs,
         _burstCadence.Snapshot);
 
+    /// <summary>查询指定倒地队友首次被观测为死亡的采样时刻（毫秒）。</summary>
+    public bool TryGetDeadSinceMs(ulong objectId, out long firstDeadAtMs)
+    {
+        for (var i = 0; i < _deadAllyCount; i++)
+        {
+            if (_deadAllies[i].ObjectId == objectId)
+            {
+                firstDeadAtMs = _deadAllies[i].FirstDeadAtMs;
+                return true;
+            }
+        }
+
+        firstDeadAtMs = 0;
+        return false;
+    }
+
     /// <summary>重置所有跨帧追踪状态。</summary>
     public void Reset()
     {
+        _deadAllyCount = 0;
         _inCombat = false;
         _countdownPull = false;
         _firstBlade = false;
@@ -125,6 +146,7 @@ internal sealed class RedMageTracker
         }
 
         var nowMs = frame.Header.SampledAtMs;
+        ObserveDeadAllies(frame, nowMs);
         var dualcastActive = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, DualcastStatus) ?? 0) > 0;
         var swiftActive = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, SwiftcastStatus) ?? 0) > 0;
         var accelActive = (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, AccelerationStatus) ?? 0) > 0;
@@ -182,6 +204,57 @@ internal sealed class RedMageTracker
         _lastCastActionId = null;
         _lastCastRemainingMs = long.MaxValue;
         _castStartedWithoutInstant = false;
+    }
+
+    private void ObserveDeadAllies(ICombatFrame frame, long nowMs)
+    {
+        var party = frame.Party.Span;
+        var playerId = frame.Player.ObjectId;
+
+        // 移除已存活或离队的历史记录，并修正时钟回退。
+        var write = 0;
+        for (var i = 0; i < _deadAllyCount; i++)
+        {
+            var record = _deadAllies[i];
+            var stillDead = false;
+            for (var j = 0; j < party.Length; j++)
+            {
+                ref readonly var member = ref party[j];
+                if (member.ObjectId == record.ObjectId && member.ObjectId != playerId && member.IsDead == true)
+                {
+                    stillDead = true;
+                    break;
+                }
+            }
+
+            if (stillDead)
+            {
+                var firstDeadAt = nowMs < record.FirstDeadAtMs ? nowMs : record.FirstDeadAtMs;
+                _deadAllies[write++] = new DeadAllyRecord(record.ObjectId, firstDeadAt);
+            }
+        }
+        _deadAllyCount = write;
+
+        // 记录新观测到的倒地队友首次死亡时刻。
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var member = ref party[i];
+            if (member.ObjectId == 0 || member.ObjectId == playerId || member.IsDead != true)
+                continue;
+
+            var tracked = false;
+            for (var j = 0; j < _deadAllyCount; j++)
+            {
+                if (_deadAllies[j].ObjectId == member.ObjectId)
+                {
+                    tracked = true;
+                    break;
+                }
+            }
+
+            if (!tracked && _deadAllyCount < _deadAllies.Length)
+                _deadAllies[_deadAllyCount++] = new DeadAllyRecord(member.ObjectId, nowMs);
+        }
     }
 
     private static bool HasCastCancelledEvent(ICombatFrame frame, uint actionId)

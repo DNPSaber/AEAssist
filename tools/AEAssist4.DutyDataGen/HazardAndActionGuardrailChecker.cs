@@ -42,6 +42,7 @@ internal static class HazardAndActionGuardrailChecker
             CheckRegisterOwnedCalls(groupKey, src.RelativePath, root, constTable, addError, addWarning);
             CheckHazardFactoryAndBuilderInvocations(groupKey, src.RelativePath, root, constTable, addError);
             CheckObjectCreations(groupKey, src.RelativePath, root, constTable, addError);
+            CheckOnUntetheredZeroTolerance(groupKey, src.RelativePath, root, constTable, addError);
             CheckComponentActionIdCrossChecks(groupKey, src.RelativePath, root, constTable, addWarning);
         }
     }
@@ -324,10 +325,402 @@ internal static class HazardAndActionGuardrailChecker
                 continue;
             }
 
+            if (typeName is "VoidzoneComponent" or "Voidzone" && creation.ArgumentList is { Arguments: var vzArgs })
+            {
+                CheckVoidzoneComponentCtor(groupKey, relPath, line, typeName, creation, vzArgs, constTable, addError);
+                continue;
+            }
+
+            if (typeName is "KnockbackComponent" or "Knockback" && creation.ArgumentList is { Arguments: var kbArgs })
+            {
+                CheckKnockbackComponentCtor(groupKey, relPath, line, typeName, creation, kbArgs, constTable, addError);
+                continue;
+            }
+
+            if (typeName == "TetherComponent" && creation.ArgumentList is { Arguments: var tetherArgs })
+            {
+                CheckTetherComponentCtor(groupKey, relPath, line, creation, tetherArgs, constTable, addError);
+                continue;
+            }
+
             if (typeName == "HazardSpec" && creation.Initializer is not null)
             {
                 CheckHazardSpecInitializer(groupKey, relPath, line, creation, creation.Initializer, constTable, addError);
             }
+        }
+    }
+
+    private static void CheckVoidzoneComponentCtor(
+        string groupKey,
+        string relPath,
+        int line,
+        string target,
+        SyntaxNode contextNode,
+        SeparatedSyntaxList<ArgumentSyntax> args,
+        ConstSymbolTable constTable,
+        Action<string> addError)
+    {
+        CheckPositiveArg(groupKey, relPath, line, target, args, 1, "radiusYalms", contextNode, constTable, addError);
+        CheckPositiveArg(groupKey, relPath, line, target, args, 4, "dropDurationSec", contextNode, constTable, addError);
+        CheckPositiveArg(groupKey, relPath, line, target, args, 5, "dangerWeight", contextNode, constTable, addError);
+        CheckNonNegativeArg(groupKey, relPath, line, target, args, 8, "moveHintLength", contextNode, constTable, addError);
+        CheckNoZeroConstantIdArrayArg(groupKey, relPath, line, target, args, 10, "entityDataIds", contextNode, constTable, addError);
+        CheckNoZeroConstantIdArrayArg(groupKey, relPath, line, target, args, 11, "dropActionIds", contextNode, constTable, addError);
+    }
+
+    private static void CheckKnockbackComponentCtor(
+        string groupKey,
+        string relPath,
+        int line,
+        string target,
+        SyntaxNode contextNode,
+        SeparatedSyntaxList<ArgumentSyntax> args,
+        ConstSymbolTable constTable,
+        Action<string> addError)
+    {
+        var aidArg = FindArgument(args, 1, "actionId");
+        if (aidArg is not null && constTable.TryEvaluateLong(aidArg.Expression, contextNode, out var aidVal) && aidVal <= 0L)
+            addError($"[script:{groupKey}] {relPath}:{line} {target} must not use constant zero/non-positive actionId ({aidArg.Expression}).");
+
+        var distArg = FindArgument(args, 2, "distanceYalms");
+        if (distArg is not null && constTable.TryEvaluateDouble(distArg.Expression, contextNode, out var distVal)
+            && (!double.IsFinite(distVal) || Math.Abs(distVal) <= 1e-6d))
+        {
+            addError($"[script:{groupKey}] {relPath}:{line} {target} argument 'distanceYalms' must be finite and non-zero (got {distArg.Expression}).");
+        }
+
+        CheckPositiveArg(groupKey, relPath, line, target, args, 6, "durationSec", contextNode, constTable, addError);
+        CheckNonNegativeArg(groupKey, relPath, line, target, args, 11, "minDistanceYalms", contextNode, constTable, addError);
+    }
+
+    private static void CheckTetherComponentCtor(
+        string groupKey,
+        string relPath,
+        int line,
+        SyntaxNode contextNode,
+        SeparatedSyntaxList<ArgumentSyntax> args,
+        ConstSymbolTable constTable,
+        Action<string> addError)
+    {
+        const string target = "TetherComponent";
+        CheckNonNegativeArg(groupKey, relPath, line, target, args, 3, "distanceYalms", contextNode, constTable, addError);
+        CheckPositiveArg(groupKey, relPath, line, target, args, 4, "durationSec", contextNode, constTable, addError);
+    }
+
+    private static void CheckNoZeroConstantIdArrayArg(
+        string groupKey,
+        string relPath,
+        int line,
+        string target,
+        SeparatedSyntaxList<ArgumentSyntax> args,
+        int posIndex,
+        string paramName,
+        SyntaxNode contextNode,
+        ConstSymbolTable constTable,
+        Action<string> addError)
+    {
+        var arg = FindArgument(args, posIndex, paramName);
+        if (arg is null)
+            return;
+
+        foreach (var elem in EnumerateCollectionElements(arg.Expression))
+        {
+            if (constTable.TryEvaluateLong(elem, contextNode, out var idVal) && idVal <= 0L)
+            {
+                addError($"[script:{groupKey}] {relPath}:{line} {target} argument '{paramName}' must not contain constant zero/non-positive ID ({elem}).");
+            }
+        }
+    }
+
+    private static IEnumerable<ExpressionSyntax> EnumerateCollectionElements(ExpressionSyntax expr)
+    {
+        switch (expr)
+        {
+            case CollectionExpressionSyntax col:
+                foreach (var e in col.Elements)
+                {
+                    if (e is ExpressionElementSyntax ee)
+                        yield return ee.Expression;
+                }
+                break;
+
+            case ArrayCreationExpressionSyntax arr when arr.Initializer is not null:
+                foreach (var e in arr.Initializer.Expressions)
+                    yield return e;
+                break;
+
+            case ImplicitArrayCreationExpressionSyntax iarr:
+                foreach (var e in iarr.Initializer.Expressions)
+                    yield return e;
+                break;
+        }
+    }
+
+    private static void CheckOnUntetheredZeroTolerance(
+        string groupKey,
+        string relPath,
+        SyntaxNode root,
+        ConstSymbolTable constTable,
+        Action<string> addError)
+    {
+        foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+        {
+            if (method.Identifier.ValueText != "OnUntethered")
+                continue;
+            if (!method.Modifiers.Any(static m => m.IsKind(SyntaxKind.OverrideKeyword)))
+                continue;
+            if (method.ParameterList.Parameters.Count < 2)
+                continue;
+
+            SyntaxNode? body = (SyntaxNode?)method.Body ?? method.ExpressionBody;
+            if (body is null)
+                continue;
+
+            var tetherParamName = method.ParameterList.Parameters[1].Identifier.ValueText;
+            var tetherIdAliases = CollectTetherIdAliases(body, tetherParamName);
+
+            // Check whether the method explicitly handles or allows TetherId == 0u in any branch/guard.
+            var methodExplicitlyAllowsZero = MethodExplicitlyAllowsZeroTetherId(body, tetherParamName, tetherIdAliases, constTable);
+
+            foreach (var ifStmt in body.DescendantNodesAndSelf().OfType<IfStatementSyntax>())
+            {
+                // Skip nested else-if chains whose outer if already checked TetherId == 0u.
+                if (ifStmt.Parent is ElseClauseSyntax)
+                    continue;
+
+                if (!ReferencesTetherId(ifStmt.Condition, tetherParamName, tetherIdAliases))
+                    continue;
+
+                var zeroEval = TryEvaluateTetherIdConditionForZero(
+                    ifStmt.Condition, tetherParamName, tetherIdAliases, ifStmt, constTable);
+
+                if (IsSkipOrReturnStatement(ifStmt.Statement) && ifStmt.Else is null)
+                {
+                    if (zeroEval == true)
+                    {
+                        var line = GetLine(ifStmt);
+                        addError(
+                            $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered drops TetherBroken events with TetherId == 0u (guard '{ifStmt.Condition}' exits when TetherId == 0u; allow 0u explicitly).");
+                    }
+                }
+                else if (zeroEval == false
+                    && !methodExplicitlyAllowsZero
+                    && !ElseChainAcceptsZeroTetherId(ifStmt.Else, tetherParamName, tetherIdAliases, constTable))
+                {
+                    var line = GetLine(ifStmt);
+                    addError(
+                        $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered filters TetherId ('{ifStmt.Condition}') without allowing TetherId == 0u.");
+                }
+            }
+        }
+    }
+
+    private static bool MethodExplicitlyAllowsZeroTetherId(
+        SyntaxNode body,
+        string tetherParamName,
+        HashSet<string> aliases,
+        ConstSymbolTable constTable)
+    {
+        foreach (var ifStmt in body.DescendantNodesAndSelf().OfType<IfStatementSyntax>())
+        {
+            if (!ReferencesTetherId(ifStmt.Condition, tetherParamName, aliases))
+                continue;
+            var zeroEval = TryEvaluateTetherIdConditionForZero(
+                ifStmt.Condition, tetherParamName, aliases, ifStmt, constTable);
+            if (IsSkipOrReturnStatement(ifStmt.Statement) && zeroEval == false)
+                return true;
+            if (!IsSkipOrReturnStatement(ifStmt.Statement) && zeroEval == true)
+                return true;
+        }
+        return false;
+    }
+
+    private static HashSet<string> CollectTetherIdAliases(SyntaxNode body, string tetherParamName)
+    {
+        var aliases = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var decl in body.DescendantNodes().OfType<VariableDeclaratorSyntax>())
+        {
+            if (decl.Initializer is not null && IsTetherIdAccess(decl.Initializer.Value, tetherParamName, aliases))
+                aliases.Add(decl.Identifier.ValueText);
+        }
+        return aliases;
+    }
+
+    private static bool IsTetherIdAccess(ExpressionSyntax expr, string tetherParamName, HashSet<string> aliases)
+    {
+        while (expr is ParenthesizedExpressionSyntax p)
+            expr = p.Expression;
+
+        if (expr is IdentifierNameSyntax id && aliases.Contains(id.Identifier.ValueText))
+            return true;
+
+        return expr is MemberAccessExpressionSyntax ma
+            && ma.Name.Identifier.ValueText == "TetherId"
+            && ma.Expression is IdentifierNameSyntax recv
+            && recv.Identifier.ValueText == tetherParamName;
+    }
+
+    private static bool ReferencesTetherId(ExpressionSyntax expr, string tetherParamName, HashSet<string> aliases)
+    {
+        foreach (var node in expr.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
+        {
+            if (IsTetherIdAccess(node, tetherParamName, aliases))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsSkipOrReturnStatement(StatementSyntax stmt) =>
+        stmt is ReturnStatementSyntax or ContinueStatementSyntax or BreakStatementSyntax
+        || (stmt is BlockSyntax block && block.Statements.Count == 1
+            && block.Statements[0] is ReturnStatementSyntax or ContinueStatementSyntax or BreakStatementSyntax);
+
+    private static bool ElseChainAcceptsZeroTetherId(
+        ElseClauseSyntax? elseClause,
+        string tetherParamName,
+        HashSet<string> aliases,
+        ConstSymbolTable constTable)
+    {
+        if (elseClause is null)
+            return false;
+
+        if (elseClause.Statement is IfStatementSyntax elseIf)
+        {
+            if (!ReferencesTetherId(elseIf.Condition, tetherParamName, aliases))
+                return true;
+            var zeroEval = TryEvaluateTetherIdConditionForZero(
+                elseIf.Condition, tetherParamName, aliases, elseIf, constTable);
+            if (zeroEval == true)
+                return !IsSkipOrReturnStatement(elseIf.Statement);
+            return ElseChainAcceptsZeroTetherId(elseIf.Else, tetherParamName, aliases, constTable);
+        }
+
+        // Unconditional else block handles TetherId == 0u unless it immediately exits without work.
+        return !IsSkipOrReturnStatement(elseClause.Statement);
+    }
+
+    private static bool? TryEvaluateTetherIdConditionForZero(
+        ExpressionSyntax expr,
+        string tetherParamName,
+        HashSet<string> aliases,
+        SyntaxNode contextNode,
+        ConstSymbolTable constTable)
+    {
+        switch (expr)
+        {
+            case ParenthesizedExpressionSyntax paren:
+                return TryEvaluateTetherIdConditionForZero(paren.Expression, tetherParamName, aliases, contextNode, constTable);
+
+            case PrefixUnaryExpressionSyntax unary when unary.IsKind(SyntaxKind.LogicalNotExpression):
+            {
+                var inner = TryEvaluateTetherIdConditionForZero(unary.Operand, tetherParamName, aliases, contextNode, constTable);
+                return inner.HasValue ? !inner.Value : null;
+            }
+
+            case BinaryExpressionSyntax bin when bin.IsKind(SyntaxKind.LogicalAndExpression):
+            {
+                var l = TryEvaluateTetherIdConditionForZero(bin.Left, tetherParamName, aliases, contextNode, constTable);
+                if (l == false)
+                    return false;
+                var r = TryEvaluateTetherIdConditionForZero(bin.Right, tetherParamName, aliases, contextNode, constTable);
+                if (r == false)
+                    return false;
+                return l == true && r == true ? true : null;
+            }
+
+            case BinaryExpressionSyntax bin when bin.IsKind(SyntaxKind.LogicalOrExpression):
+            {
+                var l = TryEvaluateTetherIdConditionForZero(bin.Left, tetherParamName, aliases, contextNode, constTable);
+                if (l == true)
+                    return true;
+                var r = TryEvaluateTetherIdConditionForZero(bin.Right, tetherParamName, aliases, contextNode, constTable);
+                if (r == true)
+                    return true;
+                return l == false && r == false ? false : null;
+            }
+
+            case BinaryExpressionSyntax bin when bin.IsKind(SyntaxKind.EqualsExpression) || bin.IsKind(SyntaxKind.NotEqualsExpression):
+            {
+                var isEq = bin.IsKind(SyntaxKind.EqualsExpression);
+                if (IsTetherIdAccess(bin.Left, tetherParamName, aliases)
+                    && constTable.TryEvaluateLong(bin.Right, contextNode, out var rhsVal))
+                {
+                    return isEq ? rhsVal == 0L : rhsVal != 0L;
+                }
+                if (IsTetherIdAccess(bin.Right, tetherParamName, aliases)
+                    && constTable.TryEvaluateLong(bin.Left, contextNode, out var lhsVal))
+                {
+                    return isEq ? lhsVal == 0L : lhsVal != 0L;
+                }
+                return null;
+            }
+
+            case IsPatternExpressionSyntax isPat when IsTetherIdAccess(isPat.Expression, tetherParamName, aliases):
+                return TryEvaluateTetherIdPatternForZero(isPat.Pattern, contextNode, constTable);
+
+            default:
+                return null;
+        }
+    }
+
+    private static bool? TryEvaluateTetherIdPatternForZero(
+        PatternSyntax pattern,
+        SyntaxNode contextNode,
+        ConstSymbolTable constTable)
+    {
+        switch (pattern)
+        {
+            case ParenthesizedPatternSyntax paren:
+                return TryEvaluateTetherIdPatternForZero(paren.Pattern, contextNode, constTable);
+
+            case DiscardPatternSyntax:
+                return true;
+
+            case ConstantPatternSyntax cp:
+                return constTable.TryEvaluateLong(cp.Expression, contextNode, out var val) ? val == 0L : null;
+
+            case UnaryPatternSyntax up when up.OperatorToken.IsKind(SyntaxKind.NotKeyword):
+            {
+                var inner = TryEvaluateTetherIdPatternForZero(up.Pattern, contextNode, constTable);
+                return inner.HasValue ? !inner.Value : null;
+            }
+
+            case BinaryPatternSyntax bp when bp.IsKind(SyntaxKind.OrPattern):
+            {
+                var l = TryEvaluateTetherIdPatternForZero(bp.Left, contextNode, constTable);
+                if (l == true)
+                    return true;
+                var r = TryEvaluateTetherIdPatternForZero(bp.Right, contextNode, constTable);
+                if (r == true)
+                    return true;
+                return l == false && r == false ? false : null;
+            }
+
+            case BinaryPatternSyntax bp when bp.IsKind(SyntaxKind.AndPattern):
+            {
+                var l = TryEvaluateTetherIdPatternForZero(bp.Left, contextNode, constTable);
+                if (l == false)
+                    return false;
+                var r = TryEvaluateTetherIdPatternForZero(bp.Right, contextNode, constTable);
+                if (r == false)
+                    return false;
+                return l == true && r == true ? true : null;
+            }
+
+            case RelationalPatternSyntax rp:
+                if (!constTable.TryEvaluateLong(rp.Expression, contextNode, out var rval))
+                    return null;
+                return rp.OperatorToken.Kind() switch
+                {
+                    SyntaxKind.GreaterThanToken => 0L > rval,
+                    SyntaxKind.GreaterThanEqualsToken => 0L >= rval,
+                    SyntaxKind.LessThanToken => 0L < rval,
+                    SyntaxKind.LessThanEqualsToken => 0L <= rval,
+                    _ => null
+                };
+
+            default:
+                return null;
         }
     }
 

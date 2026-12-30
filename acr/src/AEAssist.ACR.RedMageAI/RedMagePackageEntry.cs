@@ -50,6 +50,12 @@ public sealed class RedMagePackageEntry : IRoutinePackage, ICombatRoutinePackage
                 policy.PublishMobilityLease(frame, context);
                 debugMonitor.Observe(frame, RedMageDebugPanel.SampleMetrics);
             })
+            .Resolver(ResolverLane.Pull, "redmage-pull-raise", (frame, context) =>
+            {
+                var result = policy.PullRaise(frame, context, out var ruleId);
+                debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Pull, ruleId ?? "rdm-pull-raise", in result);
+                return result;
+            })
             .Resolver(ResolverLane.Always, "redmage-idle-ogcd", (frame, context) =>
             {
                 if (frame.ExecutionWindow is not { CanSubmitOgcd: false, CanSubmitIdleOgcd: true })

@@ -7,12 +7,12 @@ public static class BlackMageActions
 {
     public static readonly ActionCatalogEntry Blizzard = Spell("blizzard", 142);
     public static readonly ActionCatalogEntry Fire = Spell("fire", 141);
-    public static readonly ActionCatalogEntry Transpose = Ability("transpose", 149, self: true);
+    public static readonly ActionCatalogEntry Transpose = Ability("transpose", 149, self: true) with { RequiresExactActionId = true };
     public static readonly ActionCatalogEntry Thunder = Spell("thunder", 144);
     public static readonly ActionCatalogEntry Addle = Ability("addle", 7560);
     public static readonly ActionCatalogEntry BlizzardII = Spell("blizzard-ii", 25793, area: true);
     public static readonly ActionCatalogEntry LucidDreaming = Ability("lucid-dreaming", 7562, self: true);
-    public static readonly ActionCatalogEntry Scathe = Spell("scathe", 156);
+    public static readonly ActionCatalogEntry Scathe = Spell("scathe", 156) with { RequiresExactActionId = true };
     public static readonly ActionCatalogEntry FireII = Spell("fire-ii", 147, area: true);
     public static readonly ActionCatalogEntry Swiftcast = Ability("swiftcast", 7561, self: true);
     public static readonly ActionCatalogEntry ThunderII = Spell("thunder-ii", 7447, area: true);

@@ -1,0 +1,636 @@
+using System.Numerics;
+using AEAssist4.DutyFlow;
+using Xunit;
+
+namespace AEAssist4.DutyFlow.Tests;
+
+/// <summary>SetPos 直接传送模式下自动高空拉取滞后亲信 NPC 的状态机单元测试。</summary>
+public sealed class DutyFlowSetPosPullNpcTests
+{
+    private sealed class StubFlowPort : IDutyFlowPort
+    {
+        public DutyFlowCapabilities Capabilities =>
+            DutyFlowCapabilities.ConfirmYesNo | DutyFlowCapabilities.UseReturn | DutyFlowCapabilities.DirectTeleport;
+        public bool LastCombatActive { get; private set; }
+        public bool LastSuspendAutoTarget { get; private set; }
+
+        public DutyFlowPortResult TryInteract(ulong gameObjectId, uint dataId, DutyInteractableKind kind) =>
+            DutyFlowPortResult.Succeeded;
+
+        public DutyFlowPortResult TryConfirmSelectYesNo(bool accept) => DutyFlowPortResult.Succeeded;
+        public DutyFlowPortResult TryUseReturn() => DutyFlowPortResult.Succeeded;
+        public DutyFlowPortResult TryConfirmRevive() => DutyFlowPortResult.Succeeded;
+        public DutyFlowPortResult TryLeaveDuty(bool forced) => DutyFlowPortResult.Succeeded;
+
+        public void SetCombatActive(bool active, bool suspendAutoTarget)
+        {
+            LastCombatActive = active;
+            LastSuspendAutoTarget = suspendAutoTarget;
+        }
+    }
+
+    private static DutyFlowContext CreateContext(
+        float nowSec,
+        Vector3 playerPos,
+        bool enableSetPosPullNpc = true,
+        bool inCombat = false,
+        bool isCutscene = false,
+        bool isBetweenAreas = false,
+        DutyFlowRoleCategory playerRole = DutyFlowRoleCategory.Melee,
+        DutyFlowActor[]? party = null,
+        DutyFlowActor[]? nearby = null) => new()
+    {
+        NowSec = nowSec,
+        TerritoryId = 1040u,
+        InDuty = true,
+        InCombat = inCombat,
+        IsCutscene = isCutscene,
+        IsBetweenAreas = isBetweenAreas,
+        IsDutyStarted = true,
+        PlayerRole = playerRole,
+        PlayerGameObjectId = 1UL,
+        PlayerPosition = playerPos,
+        EnableSetPosPullNpc = enableSetPosPullNpc,
+        PartyActors = party ?? [],
+        NearbyActors = nearby ?? []
+    };
+
+    private static DutyFlowActor NpcMember(
+        ulong id,
+        Vector3 pos,
+        DutyFlowRoleCategory role = DutyFlowRoleCategory.Tank,
+        bool isDead = false,
+        bool inCombat = false,
+        float mpRatio = 1f) => new()
+    {
+        GameObjectId = id,
+        Kind = DutyFlowActorKind.PartyMember,
+        Role = role,
+        IsNpcBuddy = true,
+        IsDead = isDead,
+        InCombat = inCombat,
+        HpRatio = isDead ? 0f : 1f,
+        MpRatio = mpRatio,
+        Position = pos
+    };
+
+    private static DutyFlowActor HumanMember(ulong id, Vector3 pos, DutyFlowRoleCategory role = DutyFlowRoleCategory.Tank) => new()
+    {
+        GameObjectId = id,
+        Kind = DutyFlowActorKind.PartyMember,
+        Role = role,
+        IsNpcBuddy = false,
+        HpRatio = 1f,
+        MpRatio = 1f,
+        Position = pos
+    };
+
+    private static DutyFlowDocument CreateDoc(params DutyFlowNode[] nodes) => new()
+    {
+        TerritoryId = 1040u,
+        ContentFinderConditionId = 6u,
+        DutyKey = "setpos_pull_npc_test",
+        DisplayName = "SetPos Pull NPC Test",
+        MinLevel = 28,
+        PartySize = 4,
+        Nodes = [.. nodes]
+    };
+
+    [Fact]
+    public void PullAnchorTriggersHoverPullWhenNpcLagsAndDropsOnceGatheredIn3DWithoutLooping()
+    {
+        var port = new StubFlowPort();
+        var engine = new DutyFlowEngine(port);
+        var target = new Vector3(40f, 10f, 0f);
+        var expectedHover = new Vector3(target.X, target.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, target.Z);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_1",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target),
+            ClearRadiusYalms = 15f
+        });
+
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+
+        var laggingNpcs = new[]
+        {
+            NpcMember(2UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Tank),
+            NpcMember(3UL, new Vector3(-2f, 10f, 0f), DutyFlowRoleCategory.Healer)
+        };
+
+        // 1. 首次准备落向 PullAnchor 时，NPC 距目标 40y > 15y：先切高空悬停拉取点并挂起自动战斗。
+        var r0 = engine.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: laggingNpcs));
+        Assert.Equal(DutyFlowState.WaitingTransition, r0.State);
+        Assert.True(r0.MoveRequest.IsActive);
+        Assert.Equal(expectedHover, r0.MoveRequest.TargetPosition);
+        Assert.True(r0.MoveRequest.BypassNavmesh);
+        Assert.True(r0.MoveRequest.HoldPosition);
+        Assert.False(port.LastCombatActive);
+        Assert.True(port.LastSuspendAutoTarget);
+        Assert.Equal(DutyFlowWaitPhase.SetPosPullNpc, engine.GetDebugSnapshot(new Vector3(0f, 10f, 0f), 0.5f).WaitPhase);
+
+        // 2. 玩家已升空，但 NPC 仍在地面同 XZ（高度差 60y）：不得误判为已集合，继续维持高空悬停。
+        var npcsDirectlyBelow = new[]
+        {
+            NpcMember(2UL, new Vector3(40f, 10f, 0f), DutyFlowRoleCategory.Tank),
+            NpcMember(3UL, new Vector3(40f, 10f, 0f), DutyFlowRoleCategory.Healer)
+        };
+        var r1 = engine.Tick(CreateContext(1.0f, expectedHover, party: npcsDirectlyBelow));
+        Assert.Equal(DutyFlowState.WaitingTransition, r1.State);
+        Assert.True(r1.MoveRequest.IsActive);
+        Assert.Equal(expectedHover, r1.MoveRequest.TargetPosition);
+
+        // 3. 全部存活亲信 NPC 瞬移到高空点位附近：同一帧立即结束悬停并输出地面目标点。
+        var npcsGatheredAtHover = new[]
+        {
+            NpcMember(2UL, expectedHover + new Vector3(1.5f, -1f, 0f), DutyFlowRoleCategory.Tank),
+            NpcMember(3UL, expectedHover + new Vector3(-2f, 0.5f, 1f), DutyFlowRoleCategory.Healer)
+        };
+        var r2 = engine.Tick(CreateContext(2.0f, expectedHover, party: npcsGatheredAtHover));
+        Assert.Equal(DutyFlowState.RunningNode, r2.State);
+        Assert.True(r2.MoveRequest.IsActive);
+        Assert.Equal(target, r2.MoveRequest.TargetPosition);
+        Assert.True(port.LastCombatActive);
+        Assert.False(port.LastSuspendAutoTarget);
+
+        // 4. 玩家刚落回地面而 NPC 还在半空尚未落下时，不得重复拉回高空造成死循环。
+        var r3 = engine.Tick(CreateContext(2.25f, target + new Vector3(5f, 0f, 0f), party: npcsGatheredAtHover));
+        Assert.Equal(DutyFlowState.RunningNode, r3.State);
+        Assert.True(r3.MoveRequest.IsActive);
+        Assert.Equal(target, r3.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void HoverPullPausesTimerDuringCutsceneAndFallsBackCleanlyOnTimeout()
+    {
+        var port = new StubFlowPort();
+        var engine = new DutyFlowEngine(port);
+        var target = new Vector3(45f, 5f, 0f);
+        var expectedHover = new Vector3(target.X, target.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, target.Z);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_timeout",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target)
+        });
+
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Ranged, new Vector3(0f, 5f, 0f), nowSec: 0f).IsValid);
+        var farNpc = new[] { NpcMember(2UL, new Vector3(0f, 5f, 0f)) };
+
+        var r0 = engine.Tick(CreateContext(0f, new Vector3(0f, 5f, 0f), party: farNpc));
+        Assert.Equal(expectedHover, r0.MoveRequest.TargetPosition);
+
+        // 过场期间暂停计时且不输出移动请求。
+        var rCut1 = engine.Tick(CreateContext(2f, expectedHover, isCutscene: true, party: farNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, rCut1.State);
+        Assert.False(rCut1.MoveRequest.IsActive);
+
+        var rCut2 = engine.Tick(CreateContext(7f, expectedHover, isCutscene: true, party: farNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, rCut2.State);
+        Assert.False(rCut2.MoveRequest.IsActive);
+
+        // 过场持续 5s 被扣除后，t=12s 仅流逝 7s < 10s 超时，仍维持高空悬停。
+        var rStillHover = engine.Tick(CreateContext(12f, expectedHover, party: farNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, rStillHover.State);
+        Assert.Equal(expectedHover, rStillHover.MoveRequest.TargetPosition);
+
+        // 累计等待满 10s 后，超时放行至地面目标点而不进入 Failed。
+        var rTimeout = engine.Tick(CreateContext(15.1f, expectedHover, party: farNpc));
+        Assert.Equal(DutyFlowState.RunningNode, rTimeout.State);
+        Assert.Equal(DutyFlowFailureReason.None, rTimeout.FailureReason);
+        Assert.True(rTimeout.MoveRequest.IsActive);
+        Assert.Equal(target, rTimeout.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void HoverPullAbortsImmediatelyWhenPartyEntersCombat()
+    {
+        var port = new StubFlowPort();
+        var engine = new DutyFlowEngine(port);
+        var target = new Vector3(40f, 10f, 0f);
+        var expectedHover = new Vector3(target.X, target.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, target.Z);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_combat_abort",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target)
+        });
+
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var farNpc = new[] { NpcMember(2UL, new Vector3(0f, 10f, 0f)) };
+
+        var r0 = engine.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: farNpc));
+        Assert.Equal(expectedHover, r0.MoveRequest.TargetPosition);
+
+        // 悬停期间若进入战斗，必须立刻退出高空悬停并交还战斗保持。
+        var rCombat = engine.Tick(CreateContext(1f, expectedHover, inCombat: true, party: farNpc));
+        Assert.Equal(DutyFlowState.CombatHold, rCombat.State);
+        Assert.False(rCombat.MoveRequest.IsActive);
+        Assert.True(port.LastCombatActive);
+        Assert.False(port.LastSuspendAutoTarget);
+    }
+
+    [Fact]
+    public void HoverPullDoesNotTriggerWhenDisabledOrWithoutNpcBuddies()
+    {
+        var target = new Vector3(40f, 10f, 0f);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_disabled",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target)
+        });
+
+        // 1. EnableSetPosPullNpc = false（含 Navex 模式或手动关闭）时直奔地面目标点。
+        var portDisabled = new StubFlowPort();
+        var engineDisabled = new DutyFlowEngine(portDisabled);
+        Assert.True(engineDisabled.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var farNpc = new[] { NpcMember(2UL, new Vector3(0f, 10f, 0f)) };
+        var rDisabled = engineDisabled.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), enableSetPosPullNpc: false, party: farNpc));
+        Assert.Equal(DutyFlowState.RunningNode, rDisabled.State);
+        Assert.Equal(target, rDisabled.MoveRequest.TargetPosition);
+
+        // 2. 全队均为真人队友（IsNpcBuddy = false）时绝不触发高空拉取。
+        var portHuman = new StubFlowPort();
+        var engineHuman = new DutyFlowEngine(portHuman);
+        Assert.True(engineHuman.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var farHumans = new[]
+        {
+            HumanMember(2UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Tank),
+            HumanMember(3UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Healer)
+        };
+        var rHuman = engineHuman.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), enableSetPosPullNpc: true, party: farHumans));
+        Assert.Equal(DutyFlowState.RunningNode, rHuman.State);
+        Assert.Equal(target, rHuman.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void HoverPullIgnoresDeadNpcBuddyForGatherCompletion()
+    {
+        var port = new StubFlowPort();
+        var engine = new DutyFlowEngine(port);
+        var target = new Vector3(40f, 10f, 0f);
+        var expectedHover = new Vector3(target.X, target.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, target.Z);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_dead_npc",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target)
+        });
+
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+
+        var party = new[]
+        {
+            NpcMember(2UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Tank, isDead: false),
+            NpcMember(3UL, new Vector3(-50f, 10f, 0f), DutyFlowRoleCategory.Healer, isDead: true)
+        };
+        var r0 = engine.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: party));
+        Assert.Equal(expectedHover, r0.MoveRequest.TargetPosition);
+
+        // 存活的亲信坦克到达高空点后，倒地的亲信治疗不得阻塞集合完成。
+        var gatheredAliveOnly = new[]
+        {
+            NpcMember(2UL, expectedHover + new Vector3(1f, 0f, 0f), DutyFlowRoleCategory.Tank, isDead: false),
+            NpcMember(3UL, new Vector3(-50f, 10f, 0f), DutyFlowRoleCategory.Healer, isDead: true)
+        };
+        var r1 = engine.Tick(CreateContext(1.5f, expectedHover, party: gatheredAliveOnly));
+        Assert.Equal(DutyFlowState.RunningNode, r1.State);
+        Assert.Equal(target, r1.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void BossArenaPullsLaggingNpcBeforeLandingAtStagingAndEngagePositions()
+    {
+        var port = new StubFlowPort();
+        var engine = new DutyFlowEngine(port);
+        var bossPos = new Vector3(60f, 10f, 0f);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "boss_1",
+            Kind = DutyFlowNodeKind.BossArena,
+            Position = DutyFlowVector3.FromVector3(bossPos),
+            PrimaryBossDataId = 9001u,
+            ArenaBounds = new DutyFlowArenaBounds
+            {
+                Shape = DutyArenaShape.Circle,
+                Center = DutyFlowVector3.FromVector3(bossPos),
+                Radius = 15f
+            }
+        });
+
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Tank, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var farHealer = new[] { NpcMember(3UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Healer) };
+        var expectedHover = new Vector3(bossPos.X, bossPos.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, bossPos.Z);
+
+        // 玩家为坦克进 Boss 房且亲信治疗滞后：先在 Boss 点位上方高空拉取，集齐后再落地开怪。
+        var r0 = engine.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), playerRole: DutyFlowRoleCategory.Tank, party: farHealer));
+        Assert.Equal(DutyFlowState.WaitingTransition, r0.State);
+        Assert.Equal(expectedHover, r0.MoveRequest.TargetPosition);
+
+        var gatheredHealer = new[] { NpcMember(3UL, expectedHover + new Vector3(0f, -1f, 2f), DutyFlowRoleCategory.Healer) };
+        var r1 = engine.Tick(CreateContext(2f, expectedHover, playerRole: DutyFlowRoleCategory.Tank, party: gatheredHealer));
+        Assert.Equal(DutyFlowState.RunningNode, r1.State);
+        Assert.Equal(bossPos, r1.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void IntermediateWaypointUsesTransitThresholdUnlessHostilesAreNearby()
+    {
+        var wp = new Vector3(20f, 10f, 0f);
+        var anchor = new Vector3(50f, 10f, 0f);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_wp",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(anchor),
+            Waypoints = [DutyFlowVector3.FromVector3(wp)],
+            ClearRadiusYalms = 15f
+        });
+        var npc20yBehind = new[] { NpcMember(2UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Tank) };
+
+        // 1. 中途路点附近无敌人且 NPC 距路点 20y (< 30y 过渡阈值)：不频繁升空，直接推进。
+        var engineClear = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineClear.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var rClear = engineClear.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: npc20yBehind));
+        Assert.Equal(DutyFlowState.RunningNode, rClear.State);
+        Assert.Equal(wp, rClear.MoveRequest.TargetPosition);
+
+        // 2. 中途路点附近存在敌对小怪且 NPC 距路点 20y (> 15y 战斗阈值)：先高空拉取 NPC 再落地。
+        var engineHostile = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineHostile.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var nearbyMob = new[]
+        {
+            new DutyFlowActor
+            {
+                GameObjectId = 100UL,
+                Kind = DutyFlowActorKind.Enemy,
+                IsHostile = true,
+                Position = wp + new Vector3(3f, 0f, 0f)
+            }
+        };
+        var rHostile = engineHostile.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: npc20yBehind, nearby: nearbyMob));
+        Assert.Equal(DutyFlowState.WaitingTransition, rHostile.State);
+        Assert.Equal(new Vector3(wp.X, wp.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, wp.Z), rHostile.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void SkipsAutoHoverPullWhenFlowRequiresDirectTeleportOrNodeIgnoresCombat()
+    {
+        var target = new Vector3(60f, 10f, 0f);
+        var laggingNpc = new[] { NpcMember(2UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Tank) };
+
+        // 1. 流程显式声明 RequiresDirectTeleport（自定义 TP 轴已自行编排高空等待点）时，不重复自动升空。
+        var directTpDoc = new DutyFlowDocument
+        {
+            TerritoryId = 1040u,
+            ContentFinderConditionId = 6u,
+            DutyKey = "direct_tp_flow",
+            DisplayName = "Direct TP Flow",
+            MinLevel = 28,
+            PartySize = 4,
+            RequiresDirectTeleport = true,
+            Nodes =
+            [
+                new DutyFlowNode
+                {
+                    Id = "pull_tp",
+                    Kind = DutyFlowNodeKind.PullAnchor,
+                    Position = DutyFlowVector3.FromVector3(target),
+                    ClearRadiusYalms = 15f
+                }
+            ]
+        };
+        var engineTp = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineTp.Start(directTpDoc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var rTp = engineTp.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: laggingNpc));
+        Assert.Equal(DutyFlowState.RunningNode, rTp.State);
+        Assert.Equal(target, rTp.MoveRequest.TargetPosition);
+
+        // 2. 普通流程中显式标注 IgnoreCombat 的过路节点也不触发自动高空拉取。
+        var ignoreCombatDoc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_ignore_combat",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target),
+            ClearRadiusYalms = 15f,
+            IgnoreCombat = true
+        });
+        var engineIgnore = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineIgnore.Start(ignoreCombatDoc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var rIgnore = engineIgnore.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: laggingNpc));
+        Assert.Equal(DutyFlowState.RunningNode, rIgnore.State);
+        Assert.Equal(target, rIgnore.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void NeedsHealerWaitDoesNotDropPlayerInMidAirAfterHoverTimeoutOrLowMpGather()
+    {
+        var target = new Vector3(45f, 5f, 0f);
+        var expectedHover = new Vector3(target.X, target.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, target.Z);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_healer_regression",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target),
+            ClearRadiusYalms = 15f
+        });
+
+        // 1. 滞后亲信治疗（Healer）超时未拉回：必须立刻输出地面 target 落地，绝不得被 NeedsHealerWait 截胡返回 MoveRequest.None 高空自由落体。
+        var portTimeout = new StubFlowPort();
+        var engineTimeout = new DutyFlowEngine(portTimeout);
+        Assert.True(engineTimeout.Start(doc, DutyFlowRoleCategory.Tank, new Vector3(0f, 5f, 0f), nowSec: 0f).IsValid);
+        var laggingHealer = new[] { NpcMember(3UL, new Vector3(0f, 5f, 0f), DutyFlowRoleCategory.Healer, mpRatio: 0.10f) };
+
+        var r0 = engineTimeout.Tick(CreateContext(0f, new Vector3(0f, 5f, 0f), playerRole: DutyFlowRoleCategory.Tank, party: laggingHealer));
+        Assert.Equal(expectedHover, r0.MoveRequest.TargetPosition);
+
+        var rTimeout = engineTimeout.Tick(CreateContext(10.5f, expectedHover, playerRole: DutyFlowRoleCategory.Tank, party: laggingHealer));
+        Assert.Equal(DutyFlowState.RunningNode, rTimeout.State);
+        Assert.True(rTimeout.MoveRequest.IsActive);
+        Assert.Equal(target, rTimeout.MoveRequest.TargetPosition);
+        Assert.False(rTimeout.MoveRequest.HoldPosition);
+        Assert.True(portTimeout.LastCombatActive);
+        Assert.False(portTimeout.LastSuspendAutoTarget);
+
+        // 2. 亲信治疗低蓝（<20% MP）在高空完成集合：同样必须立刻落地而非在高空停等回蓝。
+        var portLowMp = new StubFlowPort();
+        var engineLowMp = new DutyFlowEngine(portLowMp);
+        Assert.True(engineLowMp.Start(doc, DutyFlowRoleCategory.Tank, new Vector3(0f, 5f, 0f), nowSec: 0f).IsValid);
+        var rStart = engineLowMp.Tick(CreateContext(0f, new Vector3(0f, 5f, 0f), playerRole: DutyFlowRoleCategory.Tank, party: laggingHealer));
+        Assert.Equal(expectedHover, rStart.MoveRequest.TargetPosition);
+
+        var gatheredLowMpHealer = new[]
+        {
+            NpcMember(3UL, expectedHover + new Vector3(1f, 0f, 0f), DutyFlowRoleCategory.Healer, mpRatio: 0.05f)
+        };
+        var rGathered = engineLowMp.Tick(CreateContext(2.0f, expectedHover, playerRole: DutyFlowRoleCategory.Tank, party: gatheredLowMpHealer));
+        Assert.Equal(DutyFlowState.RunningNode, rGathered.State);
+        Assert.True(rGathered.MoveRequest.IsActive);
+        Assert.Equal(target, rGathered.MoveRequest.TargetPosition);
+        Assert.True(portLowMp.LastCombatActive);
+        Assert.False(portLowMp.LastSuspendAutoTarget);
+    }
+
+    [Fact]
+    public void CombatEntryDuringHoverClearsWaitPhaseAndDoesNotReYankAfterCombatEnds()
+    {
+        // 1. PullAnchor：悬停期间进入战斗，必须立即清除 SetPosPullNpc 活跃态（WaitPhase != SetPosPullNpc），
+        //    且短战斗在 < 10s 结束后绝不能再次把玩家拉回 Y+60。
+        var target = new Vector3(40f, 10f, 0f);
+        var expectedHover = new Vector3(target.X, target.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, target.Z);
+        var pullDoc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_combat_stale",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target),
+            ClearRadiusYalms = 15f
+        });
+        var pullPort = new StubFlowPort();
+        var pullEngine = new DutyFlowEngine(pullPort);
+        Assert.True(pullEngine.Start(pullDoc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var farNpc = new[] { NpcMember(2UL, new Vector3(0f, 10f, 0f)) };
+
+        var r0 = pullEngine.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: farNpc));
+        Assert.Equal(expectedHover, r0.MoveRequest.TargetPosition);
+        Assert.Equal(DutyFlowWaitPhase.SetPosPullNpc, pullEngine.GetDebugSnapshot(expectedHover, 0.5f).WaitPhase);
+
+        var rCombat = pullEngine.Tick(CreateContext(1.0f, expectedHover, inCombat: true, party: farNpc));
+        Assert.Equal(DutyFlowState.CombatHold, rCombat.State);
+        Assert.NotEqual(DutyFlowWaitPhase.SetPosPullNpc, pullEngine.GetDebugSnapshot(expectedHover, 1.5f).WaitPhase);
+
+        // 短战斗在 t=2s 脱战，过 0.6s 脱战防抖后到 t=3s：应直接落向 target，绝不重新拉回 expectedHover。
+        _ = pullEngine.Tick(CreateContext(2.0f, new Vector3(20f, 10f, 0f), inCombat: false, party: farNpc));
+        var rPostCombat = pullEngine.Tick(CreateContext(3.0f, new Vector3(20f, 10f, 0f), inCombat: false, party: farNpc));
+        Assert.Equal(DutyFlowState.RunningNode, rPostCombat.State);
+        Assert.True(rPostCombat.MoveRequest.IsActive);
+        Assert.Equal(target, rPostCombat.MoveRequest.TargetPosition);
+
+        // 2. BossArena：悬停期间进入战斗，WaitPhase 同样必须立即脱离 SetPosPullNpc。
+        var bossPos = new Vector3(60f, 10f, 0f);
+        var bossDoc = CreateDoc(new DutyFlowNode
+        {
+            Id = "boss_combat_stale",
+            Kind = DutyFlowNodeKind.BossArena,
+            Position = DutyFlowVector3.FromVector3(bossPos),
+            PrimaryBossDataId = 9001u,
+            ArenaBounds = new DutyFlowArenaBounds
+            {
+                Shape = DutyArenaShape.Circle,
+                Center = DutyFlowVector3.FromVector3(bossPos),
+                Radius = 15f
+            }
+        });
+        var bossEngine = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(bossEngine.Start(bossDoc, DutyFlowRoleCategory.Tank, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+
+        var b0 = bossEngine.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), playerRole: DutyFlowRoleCategory.Tank, party: farNpc));
+        Assert.Equal(new Vector3(bossPos.X, bossPos.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, bossPos.Z), b0.MoveRequest.TargetPosition);
+
+        var bCombat = bossEngine.Tick(CreateContext(1.0f, bossPos, inCombat: true, playerRole: DutyFlowRoleCategory.Tank, party: farNpc));
+        Assert.Equal(DutyFlowState.CombatHold, bCombat.State);
+        Assert.NotEqual(DutyFlowWaitPhase.SetPosPullNpc, bossEngine.GetDebugSnapshot(bossPos, 2.0f).WaitPhase);
+    }
+
+    [Fact]
+    public void PauseAndResumeShiftsSetPosPullNpcTimerWithoutImmediateTimeout()
+    {
+        var port = new StubFlowPort();
+        var engine = new DutyFlowEngine(port);
+        var target = new Vector3(45f, 5f, 0f);
+        var expectedHover = new Vector3(target.X, target.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, target.Z);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_pause_resume",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target)
+        });
+
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 5f, 0f), nowSec: 0f).IsValid);
+        var farNpc = new[] { NpcMember(2UL, new Vector3(0f, 5f, 0f)) };
+
+        var r0 = engine.Tick(CreateContext(0f, new Vector3(0f, 5f, 0f), party: farNpc));
+        Assert.Equal(expectedHover, r0.MoveRequest.TargetPosition);
+
+        // 在 t=3s 暂停 15s，到 t=18s 恢复：暂停时长被平移扣除，恢复后仅累计 3s，不得立刻超时。
+        engine.Pause(3f);
+        engine.Resume(expectedHover, 18f);
+
+        var rAfterResume = engine.Tick(CreateContext(20f, expectedHover, party: farNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, rAfterResume.State);
+        Assert.Equal(expectedHover, rAfterResume.MoveRequest.TargetPosition);
+        Assert.Equal(DutyFlowWaitPhase.SetPosPullNpc, engine.GetDebugSnapshot(expectedHover, 20f).WaitPhase);
+
+        // 累计有效等待满 10s（t=25.1s）后正常超时落地。
+        var rTimeout = engine.Tick(CreateContext(25.1f, expectedHover, party: farNpc));
+        Assert.Equal(DutyFlowState.RunningNode, rTimeout.State);
+        Assert.Equal(target, rTimeout.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void ExternalFlowWithoutDirectTeleportFlagSkipsAutoHoverForManualSkyWaitAndElevatedWaypoints()
+    {
+        var laggingNpc = new[] { NpcMember(2UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Tank) };
+
+        // 1. 外部流程未标 RequiresDirectTeleport，但含 Wait(HoldPositionDuringWait=true, PartyGathered) 高空等待节点（水平错开 ≥5y 可通过校验器）：
+        //    Wait 输出 HoldPosition=true，且后续 PullAnchor 不得再触发自动高空拉取与流程自身高空等待打架。
+        var skyWaitPos = new Vector3(30f, 600f, 0f);
+        var groundAnchor = new Vector3(40f, 10f, 0f);
+        var manualSkyWaitDoc = CreateDoc(
+            new DutyFlowNode
+            {
+                Id = "sky_wait",
+                Kind = DutyFlowNodeKind.Wait,
+                Position = DutyFlowVector3.FromVector3(skyWaitPos),
+                WaitCondition = DutyFlowWaitCondition.PartyGathered,
+                HoldPositionDuringWait = true,
+                WaitTimeoutSec = 10f,
+                ContinueOnTimeout = true
+            },
+            new DutyFlowNode
+            {
+                Id = "pull_after_sky_wait",
+                Kind = DutyFlowNodeKind.PullAnchor,
+                Position = DutyFlowVector3.FromVector3(groundAnchor),
+                ClearRadiusYalms = 15f
+            });
+
+        var engineSky = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineSky.Start(manualSkyWaitDoc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        Assert.True(engineSky.IsSetPosPullNpcBypassedByDocument);
+
+        // 在 sky_wait 到位但队友未齐时，输出 HoldPosition=true 维持高空持位。
+        var rWaitHold = engineSky.Tick(CreateContext(1f, skyWaitPos, party: laggingNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, rWaitHold.State);
+        Assert.True(rWaitHold.MoveRequest.IsActive);
+        Assert.Equal(skyWaitPos, rWaitHold.MoveRequest.TargetPosition);
+        Assert.True(rWaitHold.MoveRequest.HoldPosition);
+
+        // 队友集合到 skyWaitPos 后推进到 pull_after_sky_wait：直接落回 groundAnchor，绝不再次抬到 Y=70！
+        var npcsAtSky = new[] { NpcMember(2UL, skyWaitPos + new Vector3(1f, 0f, 0f), DutyFlowRoleCategory.Tank) };
+        _ = engineSky.Tick(CreateContext(2f, skyWaitPos, party: npcsAtSky));
+        var rDrop = engineSky.Tick(CreateContext(2.1f, skyWaitPos, party: npcsAtSky));
+        Assert.Equal(1, rDrop.NodeIndex);
+        Assert.Equal(DutyFlowState.RunningNode, rDrop.State);
+        Assert.Equal(groundAnchor, rDrop.MoveRequest.TargetPosition);
+        Assert.False(rDrop.MoveRequest.HoldPosition);
+
+        // 2. 外部流程无 Wait 节点且未标 RequiresDirectTeleport，但在 PullAnchor 放了高空路点 (6, 600, 0)：
+        //    严禁在 Y=600 上二次叠高到 Y=660。
+        var elevatedWp = new Vector3(6f, 600f, 0f);
+        var elevatedWpDoc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_elevated_wp",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(groundAnchor),
+            Waypoints = [DutyFlowVector3.FromVector3(elevatedWp)],
+            ClearRadiusYalms = 15f
+        });
+        var engineElevated = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineElevated.Start(elevatedWpDoc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var rElevated = engineElevated.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: laggingNpc));
+        Assert.Equal(DutyFlowState.RunningNode, rElevated.State);
+        Assert.Equal(elevatedWp, rElevated.MoveRequest.TargetPosition);
+    }
+}

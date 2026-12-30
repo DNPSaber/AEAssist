@@ -77,14 +77,13 @@ internal static class ThaumaturgeRotation
             return ResolverResult.NoDecision;
         }
 
-        var playerId = frame.Player.ObjectId;
         var mp = frame.Player.CurrentMp ?? MaxMp;
         var gauge = frame.JobGauge?.BlackMage ?? default;
         var aoe = !frame.AoeDisabled
             && level >= BlizzardIILevel
             && TargetQuery.CountHostileInCircle(frame.Entities.Span, target.PositionYalms, SplashRadius) >= 3;
 
-        if (StatusQuery.HasActiveStatus(frame, playerId, ThunderheadStatus))
+        if (FrameQuery.HasOwnedPlayerStatus(in frame, ThunderheadStatus))
         {
             if (aoe
                 && level >= ThunderIILevel

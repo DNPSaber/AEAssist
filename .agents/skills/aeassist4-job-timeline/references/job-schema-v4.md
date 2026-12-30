@@ -68,13 +68,13 @@ public class P01_P1Script : ITimelineJobScript
 
 At load/validation time, `TimelineScriptCompiler` compiles the scripts into a collectible `AssemblyLoadContext`, and `TimelineScriptPlanExtractor` deterministically extracts a `TimelineCompiledJobPlan` (`DeclaredPhases`, `Flags`, `Ints`, `Options`, `PhaseBurstWindows`, `Watches`, `StaticMetadata`). Both `ITimelineWatchBuilder` and `ITimelineEncounterSensorBuilder` support single-string `.Note(text)` as well as bilingual `.Note(zhCn, en)` (which populates `NoteI18n` for multi-language Studio/HTML display without affecting runtime behavior).
 
-### `ITimelineJobPlan` & `ITimelineJobContext` Additions (Schema v4 / `shape-v4`)
+### `ITimelineJobPlan` & `ITimelineJobContext` Capabilities
 
 - **Options**: `plan.DeclareOption(key, label, defaultValue, params allowedValues)` / `DeclareOption(key, label, description, defaultValue, allowedValues)` (up to 32 options, 16 values each; validated by `TLPL015`, read via `ctx.GetOption(key)` / `ctx.GetOptionEquals(key, value)` validated by `TLPL016`).
 - **Pre-pull & Status Removal Watches**: `plan.OnCountdown(remainingMs, windowMs = 500)`, `plan.OnPullInit()`, `plan.OnStatusRemoved(statusId, scope = Player)` / `plan.OnStatusRemoved(phaseId, statusId, scope = Player)` (validated by `TLPL013`).
 - **Command Retry**: `.UseCommand(...).RetryUntilWindowEnd()` retries throttled dispatches if initially rejected (e.g. cooldown about to finish) until accepted or the watch window ends (at most once).
-- **Framework Mutations & Host Commands**: `"burst.on"` / `"burst.off"`, `"interrupt.on"` / `"interrupt.off"`, `"aoe.on"` / `"aoe.off"`, and `"host.sprint"` are built-in to the L3/L4/runtime whitelist.
-- **TargetSelector & Native Notify (`ITimelineJobContext`)**: `SuspendAutoTarget(phaseBound = true)`, `ResumeAutoTarget()`, `SetTargetSelectorPriority(TimelineTargetPriority, phaseBound = true)`, `RequestTarget(entityObjectId, ttlMs = 1500)`, and `Notify(message, TimelineNotifyKind.Toast | Warning)`.
+- **Framework Mutations & Host Commands**: `"burst.on"` / `"burst.off"`, `"interrupt.on"` / `"interrupt.off"`, `"aoe.on"` / `"aoe.off"`, and `FrameworkHostCommands` (`"host.sprint"`, `"host.potion"`, `"host.face.away"`) are built-in to the L3/L4/runtime whitelist.
+- **TargetSelector, Guidance & Native Notify (`ITimelineJobContext`)**: `SuspendAutoTarget(phaseBound = true)`, `ResumeAutoTarget()`, `SetTargetSelectorPriority(TimelineTargetPriority, phaseBound = true)`, `SetTargetSwitchPolicy(...)`, `RequestTarget(entityObjectId, ttlMs = 1500)`, `FaceAway(durationMs)` / `StopFaceAway()`, turret/mobility/TrueNorth guidance (`SetTurretPrePosition`, `SetTurretHoldPolicy`, `GrantMobilityLease`, `RevokeMobilityLease`, `SetPreferredAmAllies`, `ReserveTrueNorth`, `PlanTrueNorthWindow`, `SetTrueNorthPolicy`), and `Notify(message, TimelineNotifyKind.Toast | Warning)`.
 - **Frame Query Helpers (`TimelineFrameQuery`)**: `GetPlayerStatusRemainingMs(statusId)`, `GetEntityStatusRemainingMs(objectId, statusId)`, `TryFindEnemyByDataId(dataId, out EntitySnapshot)`, and `GetEnemyHpPercent(objectId)` (in addition to `HasPlayerStatus`, `HasPartyStatus`, `HasBossStatus`, `HasTargetableEnemy`, `IsPartyPosition`, `IsPartyPositionIn`, `CountInjuredParty`).
 
 ## `JobPlanProjection` Schema (`parse-job` Output)

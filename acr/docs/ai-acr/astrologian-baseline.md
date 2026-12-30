@@ -20,21 +20,6 @@
 - **地星**：所有放置均以射程内当前敌人的脚下为落点，无有效目标时跳过。「占卜地星」（`divination_star`）默认关闭。关闭时，目标为小怪须等玩家经 `MotionStateTracker`（`IsSettled(frame, 1_000)`）与连续静止计时确认站稳（1.5 秒）后才可放置，再次移动则重新计时。小怪移动或切换目标不重置计时，首领、高难、训练假人与占卜联动预放不受限制。普通模式下治疗和输出仅可在巨星阶段自动引爆，急救和终战也不例外。开启后仅在允许爆发时，争取在预计占卜前 10 秒预放，常规起手约倒数 5.5 秒，无倒计时则在战斗中尽早放置。预放失败不推迟占卜。绑定期间不主动引爆，地星在放置约 20 秒后自然爆炸。AI 热键「引爆地星」（`ast.detonate_star`，默认 Ctrl+Alt+5）可在小地星和巨星两个阶段主动引爆，倒计时及脱战时也可使用，场上没有地星时无动作。
 - **时间轴字段**：占星量谱在 `jobGauge` 中使用 `card1`、`card2`、`card3`、`crownCard`（`0..8`）与 `activeDraw`（`0=Astral, 1=Umbral`）。
 
-## 无头基准快照（Release x64 `eval-acr`，seeds=1,2,3）
-
-| 场景 | Mode | rPPS | Contrib | Supp% | GcdCpm | Failed |
-|---|---|---:|---:|---:|---:|---:|
-| `free-390` | reactive | `186.73` (base `186.33`) | `84552` (base `84384`) | `30.7%` | `24.0` | `0` |
-| `lindwurm` | timeline | `187.70` (base `187.29`) | `82615` (base `82447`) | `30.7%` | `23.9` | `0` |
-| `m1s` | timeline | `184.66` (base `184.29`) | `110258` (base `110049`) | `29.3%` | `24.0` | `0` |
-| `m2s` | timeline | `189.43` (base `188.24`) | `117522` (base `116824`) | `22.8%` | `21.5` | `0` |
-| `m3s` | timeline | `184.96` (base `184.58`) | `134289` (base `134029`) | `28.8%` | `24.1` | `0` |
-| `aoe-3target` | reactive | `311.41` (base `287.76`) | `41796` (base `38737`) | `29.3%` | `24.0` | `0` |
-| **Default Mean** | — | **`207.49`** (`+4.41` / `+2.17%`) | **`95175.0`** (`+763.4` / `+0.81%`) | **`28.58%`** (`-0.07pp`) | — | **`0`** |
-| **Stress Mean (4 场景)** | reactive | **`184.68`** (`+0.09` / `+0.05%`) | **`59085.5`** (`+34.7` / `+0.06%`) | **`26.60%`** (`-0.05pp`) | — | **`0`** |
-
-- **`audit-acr --scenario free-390 --horizon-sec 150 --potion true --grid`**：`rPPS 200.74`（base `200.20`，`+0.54`），`speed2000` `215.15`（`+14.25`），`aoe-3target` `323.43`（`+24.62`），`GRID 20/20 PASS`（`Failed = 0`）。
-
 ## 无头回归门禁（`AstrologianStrategyBenchmarkTests`）
 
 | 场景 | 焚灼覆盖率 | rPPS 下限 | 占卜/神谕/红王冠对齐 | 失败动作 / 过期神谕 |
@@ -47,7 +32,9 @@
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.AstrologianAI/AEAssist.ACR.AstrologianAI.csproj -c Debug -p:Platform=x64
+dotnet build acr/src/AEAssist.ACR.AstrologianAI/AEAssist.ACR.AstrologianAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.AstrologianCombatRunTests -class AEAssist4.CombatRoutine.Tests.AstrologianStrategyBenchmarkTests
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job ast --acr-dir Output/Release/ACR --schedules-dir test/AEAssist4.Simulation/Schedules --seeds 1,2,3
 ```
 
 技能 ID、状态与等级按国服 7.58 客户端数据核对。

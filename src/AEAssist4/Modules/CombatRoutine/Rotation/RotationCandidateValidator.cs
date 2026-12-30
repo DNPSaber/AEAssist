@@ -201,8 +201,8 @@ internal static class RotationCandidateValidator
                 || item.Kind == ActionKind.Virtual && item.CanonicalId != 0
                 || item.Kind is ActionKind.Item or ActionKind.Potion && item.RequiresReplacementResolution
                 || item.RequiresExactActionId && (item.RequiresReplacementResolution
-                    || item.Kind != ActionKind.Gcd
-                    || item.TargetCompatibility != ActionTargetCompatibility.Hostile))
+                    || item.Kind is not (ActionKind.Gcd or ActionKind.Ogcd)
+                    || item.TargetCompatibility is not (ActionTargetCompatibility.Hostile or ActionTargetCompatibility.Self)))
             // 同一个 CanonicalId 必须描述同一个实体。Potion 的 0 不是真实 id，多个待解析条目之间没有
             // "是不是同一个实体"可言，所以整组跳过，不能被并成一组互相牵连。
             || entries.Where(item => item.Kind != ActionKind.Virtual && item.CanonicalId != 0)

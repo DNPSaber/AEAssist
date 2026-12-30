@@ -450,7 +450,8 @@ internal readonly ref struct BlackMageContext
                 return long.MaxValue;
             if (BlackMagePolicy.Ready(Frame, Transpose))
                 return 0;
-            return FrameQuery.Action(Frame, Transpose.Key) is { IsUnlocked: true, CooldownRemainingMs: { } cd }
+            return FrameQuery.Action(Frame, Transpose.Key) is { IsUnlocked: true, ResolvedId: { } resolvedId, CooldownRemainingMs: { } cd }
+                && resolvedId == Transpose.CanonicalId
                 ? Math.Max(0L, cd)
                 : long.MaxValue;
         }

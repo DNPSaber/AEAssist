@@ -34,25 +34,12 @@
   - 预设：`preset.high_end` 与 `preset.dungeon` 均启用移动防跳锁；浮层热键窗格保持 `牵制` / `真北` / `亲疏自行` 三键精简布局。
   - 独立调试面板 `drg.debug` 展示 `天龙眼`、`苍天龙血`、`龙枪`、`猛枪`、`战斗连祷`、`武神枪`、五项预备状态与最近 24 条决策轨迹。
 
-## 多场景评估快照（`eval-acr`，`seeds=1,2,3`，Release x64）
-
-- 6 场景均值：**rPPS `449.65`**（vs baseline `+0.19` / `+0.04%`）| **TotalContribution `202,205.5`**（`+130.5` / `+0.06%`）| **Support Share `29.82%`**（`+0.08pp`）| **压力 `--suite stress` `432.44 rPPS`**（`+0.99` / `+0.23%`）| **`audit-acr` 150s+药 `490.01 rPPS`**（`gap -4.47%`、`20/20 PASS`、`m2s-lv100-timeline 369.33`）| **Failed `0`**
-
-| Scenario | Mode | rPPS | Contrib | Supp% | GcdCpm | Failed |
-|---|---|---:|---:|---:|---:|---:|
-| `free-390` | reactive | `451.49` | `195,782` | `31.8%` | `24.0` | `0` |
-| `lindwurm` | timeline | `458.97` | `193,187` | `32.9%` | `24.1` | `0` |
-| `m1s` | timeline | `444.79` | `254,826` | `30.4%` | `24.1` | `0` |
-| `m2s` | timeline | `296.04` | `180,182` | `23.4%` | `21.9` | `0` |
-| `m3s` | timeline | `444.36` | `309,858` | `29.8%` | `24.1` | `0` |
-| `aoe-3target` | reactive | `602.24` | `79,398` | `30.6%` | `24.0` | `0` |
-
-- **M9S（Enc 101）FFLogs 对齐要点（`m1s`, `preset.high_end` + 爆发药）**：`rPPS 451.37`（vs `450.96`）、`TotalContrib 258,484.5`（vs `258,219.5`）、`SuppShare 30.38%`（vs `30.22%`）；`战斗连祷` W2–W5 零漂移（`125.6s / 245.6s / 365.6s / 485.6s`），`龙剑` 爆发窗命中率由 `50.0%` 提升至 `78.6%`（FFLogs Top-20 `90.4%`），`高跳` 顺位提前至 `11.2s`（保证 17 发满覆盖）。
-
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.DragoonAI/AEAssist.ACR.DragoonAI.csproj -c Debug -p:Platform=x64
+dotnet build acr/src/AEAssist.ACR.DragoonAI/AEAssist.ACR.DragoonAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.DragoonCombatRunTests -class AEAssist4.CombatRoutine.Tests.DragoonStrategyBenchmarkTests
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job drg --acr-dir Output/Release/ACR --schedules-dir test/AEAssist4.Simulation/Schedules --seeds 1,2,3
 ```
 
 动作、威力与状态核对国服 7.58 数据与官方 [龙骑士职业指南](https://na.finalfantasyxiv.com/jobguide/dragoon/)。

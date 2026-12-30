@@ -539,7 +539,7 @@ internal static class SageHealing
     {
         var self = party.Self;
         var hasKardia = HasOwnedStatus(frame, frame.Player.ObjectId, KardiaStatus)
-            || HasStatus(frame, frame.Player.ObjectId, KardiaStatus);
+            || FrameQuery.HasPlayerStatus(in frame, KardiaStatus);
         var hasOwnedKardionOnTank = false;
         var hasOwnedKardionOnLiving = self is { } s && HasOwnedStatus(frame, s.Id, KardionStatus);
         var hasOtherPartyMember = false;

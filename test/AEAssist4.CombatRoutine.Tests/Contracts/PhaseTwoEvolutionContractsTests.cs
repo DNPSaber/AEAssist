@@ -13,10 +13,15 @@ public sealed class PhaseTwoEvolutionContractsTests
 {
     [Theory]
     [InlineData(ActionKind.Gcd, ActionTargetCompatibility.Hostile, false, true)]
+    [InlineData(ActionKind.Gcd, ActionTargetCompatibility.Self, false, true)]
+    [InlineData(ActionKind.Ogcd, ActionTargetCompatibility.Hostile, false, true)]
+    [InlineData(ActionKind.Ogcd, ActionTargetCompatibility.Self, false, true)]
     [InlineData(ActionKind.Gcd, ActionTargetCompatibility.Hostile, true, false)]
-    [InlineData(ActionKind.Ogcd, ActionTargetCompatibility.Hostile, false, false)]
+    [InlineData(ActionKind.Ogcd, ActionTargetCompatibility.Self, true, false)]
     [InlineData(ActionKind.Gcd, ActionTargetCompatibility.Ground, false, false)]
-    public void ExactActionIdRequiresAHostileGcdWithoutReplacement(
+    [InlineData(ActionKind.Ogcd, ActionTargetCompatibility.Friendly, false, false)]
+    [InlineData(ActionKind.Item, ActionTargetCompatibility.Self, false, false)]
+    public void ExactActionIdRequiresHostileOrSelfCombatActionWithoutReplacement(
         ActionKind kind, ActionTargetCompatibility target, bool replacement, bool valid)
     {
         var entry = new ActionCatalogEntry(new("exact"), kind, 123, target, replacement);

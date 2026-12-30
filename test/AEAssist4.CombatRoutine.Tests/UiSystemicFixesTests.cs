@@ -130,6 +130,60 @@ public sealed class UiSystemicFixesTests
     }
 
     [Fact]
+    public void DutyFlowOverlayShouldDraw_HidesIdleOverlayInNonDutyFlowDutiesLikeExtremeTrials()
+    {
+        // 复现 Issue #356 图一：极恩欧（T1362，无副本流程）中，DutyFlow 处于 Stopped 且未录制时，即使 ShowInDutyOverlay 为开也不应弹出空闲浮层。
+        Assert.False(DutyFlowOverlayRenderer.ShouldDrawOverlay(
+            showInDutyOverlay: true,
+            disabledInPvp: false,
+            isBoundByDuty: true,
+            currentState: DutyCycleState.Stopped,
+            isRecording: false,
+            hasFlowForCurrentTerritory: false));
+
+        // 有对应副本流程的亲信本（如 T1040）开启浮层时保持可见。
+        Assert.True(DutyFlowOverlayRenderer.ShouldDrawOverlay(
+            showInDutyOverlay: true,
+            disabledInPvp: false,
+            isBoundByDuty: true,
+            currentState: DutyCycleState.Stopped,
+            isRecording: false,
+            hasFlowForCurrentTerritory: true));
+
+        // 运行中或录制中始终可见（含切本期间）。
+        Assert.True(DutyFlowOverlayRenderer.ShouldDrawOverlay(
+            showInDutyOverlay: true,
+            disabledInPvp: false,
+            isBoundByDuty: false,
+            currentState: DutyCycleState.Queueing,
+            isRecording: false,
+            hasFlowForCurrentTerritory: false));
+        Assert.True(DutyFlowOverlayRenderer.ShouldDrawOverlay(
+            showInDutyOverlay: true,
+            disabledInPvp: false,
+            isBoundByDuty: true,
+            currentState: DutyCycleState.Stopped,
+            isRecording: true,
+            hasFlowForCurrentTerritory: false));
+
+        // 浮层关闭或 PvP 禁用时恒不绘制。
+        Assert.False(DutyFlowOverlayRenderer.ShouldDrawOverlay(
+            showInDutyOverlay: false,
+            disabledInPvp: false,
+            isBoundByDuty: true,
+            currentState: DutyCycleState.Queueing,
+            isRecording: false,
+            hasFlowForCurrentTerritory: true));
+        Assert.False(DutyFlowOverlayRenderer.ShouldDrawOverlay(
+            showInDutyOverlay: true,
+            disabledInPvp: true,
+            isBoundByDuty: true,
+            currentState: DutyCycleState.Queueing,
+            isRecording: false,
+            hasFlowForCurrentTerritory: true));
+    }
+
+    [Fact]
     public void RotationOverlayResetAllResetsStandalonePanelsAndNoSessionHostConfigAndUnsubscribes()
     {
         var owner = new SettingsOwner(new RotationIdentity(new("pkg"), new("rot")));

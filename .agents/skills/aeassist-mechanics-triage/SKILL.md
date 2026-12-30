@@ -35,7 +35,7 @@ node tools/combat-log-analyzer.mjs diagnose $logDir --fight 1 --focus trust
 拉取 `[T_anomaly - 10s, T_anomaly + 1s]` 窗口内的关键事件：
 
 ```powershell
-node tools/combat-log-analyzer.mjs query $logDir --fight 1 --from <起始时间> --to <结束时间> --types enc.event,frame,trust,sched.submit.ok,sched.attempt,sched.cast.cancel --limit 120
+node tools/combat-log-analyzer.mjs query $logDir --fight 1 --from <起始时间> --to <结束时间> --ev "enc.event,frame.*,trust.*,sched.submit.ok,sched.attempt,sched.cast.cancel" --limit 120
 ```
 
 按三个维度交叉核对，先判定责任归属再动代码：

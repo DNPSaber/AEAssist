@@ -175,6 +175,8 @@ public static class DutyFlowValidator
             ValidateNodeSpecificFields(node, ref totalCoords, ref nonZeroElevationFound, zeroEps, issues);
         }
 
+        var allowDirectTeleport = document.RequiresDirectTeleport;
+
         // 检查相邻节点衔接与显式后继引用合法性。
         for (var i = 0; i < document.Nodes.Count; i++)
         {
@@ -199,19 +201,25 @@ public static class DutyFlowValidator
 
             if (i == 0)
             {
-                // 首节点自带多个路点时同样校验路点链跳距、垂直墙与过冲折返。
-                ValidateWaypointSegments(node, prevAnchor: null, prevId: null, maxJump, maxJumpSq, issues);
-                if (node.Kind is DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Transition
-                    && node.Waypoints.Count >= 2
-                    && node.Waypoints[0].IsFinite)
+                // 首节点自带多个路点时同样校验路点链跳距、垂直墙与过冲折返（直接传送流程跳过步行连续性约束）。
+                if (!allowDirectTeleport)
                 {
-                    ValidateWaypointBacktrackAndOvershoot(node, $"{node.Id}.waypoints[0]", node.Waypoints[0], issues, startIndex: 1);
+                    ValidateWaypointSegments(node, prevAnchor: null, prevId: null, maxJump, maxJumpSq, issues);
+                    if (node.Kind is DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Transition
+                        && node.Waypoints.Count >= 2
+                        && node.Waypoints[0].IsFinite)
+                    {
+                        ValidateWaypointBacktrackAndOvershoot(node, $"{node.Id}.waypoints[0]", node.Waypoints[0], issues, startIndex: 1);
+                    }
                 }
                 continue;
             }
 
             var prev = document.Nodes[i - 1];
             if (prev is null || !prev.Position.IsFinite || !node.Position.IsFinite)
+                continue;
+
+            if (allowDirectTeleport)
                 continue;
 
             // 若上一个节点显式跳转到了别处，按显式目标节点检查跳距与高差，不按数组相邻检查。
@@ -516,6 +524,15 @@ public static class DutyFlowValidator
 
         if (node.Optional && node.Kind != DutyFlowNodeKind.Interactable)
             issues.Add(Warn("DF_UNUSED_OPTIONAL", node.Id, "Optional only applies to Interactable nodes."));
+
+        if (node.ContinueOnTimeout && node.Kind != DutyFlowNodeKind.Wait)
+            issues.Add(Warn("DF_UNUSED_CONTINUE_ON_TIMEOUT", node.Id, "ContinueOnTimeout only applies to Wait nodes."));
+
+        if (node.HoldPositionDuringWait && node.Kind != DutyFlowNodeKind.Wait)
+            issues.Add(Warn("DF_UNUSED_HOLD_POS_WAIT", node.Id, "HoldPositionDuringWait only applies to Wait nodes."));
+
+        if (node.IgnoreCombat && node.Kind is not (DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Wait))
+            issues.Add(Warn("DF_UNUSED_IGNORE_COMBAT", node.Id, "IgnoreCombat only applies to PullAnchor and Wait nodes."));
 
         switch (node.Kind)
         {

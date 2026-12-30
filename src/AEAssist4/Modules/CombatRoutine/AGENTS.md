@@ -12,7 +12,7 @@
 ## 直属子目录
 
 - `Scheduling/` — 帧调度、plan、lane、提交门、手操插队、自动减伤、`GlobalTrueNorthPlanner`（2 层/45s EDF）、停步预告与 attempt ledger，见 `Scheduling/AGENTS.md`。
-- `Rotation/` — ACR 发现、可回收 ALC 加载、ABI 握手与热重载/卸载（`RotationManager`/`PackageAssemblyLoadContext`/`PackageInvocationRegistry`/`PackageRotationProxy`/`RotationFactStore`）。旧 `Repository/` 已退役；外部 ACR 走 `ACR/`，时间轴/副本内容走 `Packs/`（`ContentPacks/`）。
+- `Rotation/` — ACR 发现、可回收 ALC 加载、ABI 握手与热重载/卸载（`RotationManager`/`PackageAssemblyLoadContext`/`PackageInvocationRegistry`/`PackageRotationProxy`/`RotationFactStore`）。外部 ACR 走 `ACR/`，时间轴与副本内容走 `Packs/`（`ContentPacks/`）。
 - `Timeline/` — 时间轴加载、脚本宿主、监听与身位叶通道（`CombatTimelineService`/`CombatTimelineProvider`/`EncounterTimelineLoader`/`EncounterForecastLoader`/`EncounterForecastProjector`/`EncounterForecastSourceCollector`/`EncounterForecastRuntime`/`TimelineInterpreter`/`TimelineScriptHost`/`EncounterSensorHost`/`EncounterPhaseTracker`/`MeleePositionalPlanChannel`/`TimelinePositionalGuidanceChannel`）。
 - `Targeting/` — 帧采样发布（`CombatFramePublisher`/`ReadOnlyArrayMemoryManager`）、目标记忆与 `Selection/` 准入/拒绝记忆。
 - `Ui/` — 作者 UI 会话、状态胶囊、DTR 栏与浮窗（`RotationOverlayRenderer`/`StatusCapsule`/`CombatDtrBar`/`SettingsDrawer`/`AcrHubWindow`/`HostCombatControlsFacade`/`RotationUiService`/`MeleePositionalOverlay`）。
@@ -34,8 +34,8 @@
 - 整目录全有或全无：任步失败返 null；校验 `CombatRoutinePackageAttribute` id 与 `ContractVersion` ∈ `[MinSupported, Current]`，不兼容记 `IncompatibleContractVersion`。
 - 重载 break-before-make：停旧会话（拒新回调 → drain → `Exit` → 释 root → `ALC.Unload`）再装新 DLL；`AcrRootDirectory` 经 `RuntimePathLayout.ResolveAcrRootDirectory`。
 - session 先入 `PackageInvocationRegistry` 再执行包代码；释放保证 `context.Unload()`；`_sessions`/`_records` 以 `Interlocked.Exchange`+`Volatile` 原子替换；选中失败走 `OnExitForFailedSelection()`。
-- v3 候选（B09）：`PackageRotationProxy` 实现 `BuildCandidates`/`NotifyCandidateAccepted`（齐全才启用）与 `InvokeOutlook`（普通决策点至多一次）；`RotationCandidateValidator` 拒 v1/v2 声明协作能力（`InvalidDefinition`）。
-- Outlook 读回（B12/B13）：`CombatRoutineService` 仅移动中且非手操把预告并入 StopFlush，公开 `TryGetOutlookCastPreview`/`IsPendingQueuedCastFreezeActive`/`IsPendingQueuedCastActive`/`IsStopFlushDeferringCastNow`；暂停/停/禁/手操/换目标/切阶段/卸载清预告与 pending；仅硬读条受理且 attempt 记账后置 pending freeze。
+- v3 候选：`PackageRotationProxy` 实现 `BuildCandidates`/`NotifyCandidateAccepted`（齐全才启用）与 `InvokeOutlook`（普通决策点至多一次）；`RotationCandidateValidator` 拒 v1/v2 声明协作能力（`InvalidDefinition`）。
+- Outlook 读回：`CombatRoutineService` 仅在移动中且非手操时把预告并入 StopFlush，公开 `TryGetOutlookCastPreview`/`IsPendingQueuedCastFreezeActive`/`IsPendingQueuedCastActive`/`IsStopFlushDeferringCastNow`；暂停/停/禁/手操/换目标/切阶段/卸载清预告与 pending；仅硬读条受理且 attempt 记账后置 pending freeze。
 
 ## Timeline、Targeting 与 Ui
 

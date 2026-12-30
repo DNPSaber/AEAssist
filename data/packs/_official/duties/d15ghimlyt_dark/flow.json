@@ -300,6 +300,18 @@
       "optional": true
     },
     {
+      "id": "wp_9_jump_approach",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 371.03,
+        "y": 13.76,
+        "z": -234.19
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 12,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "trans_automove_9",
       "kind": "Transition",
       "label": "auto_move_for",
@@ -309,15 +321,8 @@
         "z": -236.95
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": 371.03,
-          "y": 13.76,
-          "z": -234.19
-        }
-      ],
       "bypassNavmesh": true,
-      "directMoveDurationSec": 1,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": 371.18,
         "y": -15,
@@ -337,6 +342,7 @@
       },
       "toleranceYalms": 2.5,
       "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": 371.18,
         "y": -15,

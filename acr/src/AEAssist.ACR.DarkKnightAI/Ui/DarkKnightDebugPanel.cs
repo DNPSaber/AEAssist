@@ -53,8 +53,11 @@ internal sealed class DarkKnightDebugPanel : PriorityDebugPanelBase
     internal static DarkKnightDebugMetrics Sample(ICombatFrame frame)
     {
         var gauge = frame.JobGauge?.DarkKnight;
-        var delirium = FrameQuery.Status(frame, frame.Player.ObjectId, DarkKnightJobFacts.Delirium3836Status)
-            ?? FrameQuery.Status(frame, frame.Player.ObjectId, DarkKnightJobFacts.Delirium1972Status);
+        var playerId = frame.Player.ObjectId;
+        var deliriumStacks = StatusQuery.TryGetActive(frame, playerId, DarkKnightJobFacts.Delirium3836Status, out var stacks, out _)
+            || StatusQuery.TryGetActive(frame, playerId, DarkKnightJobFacts.Delirium1972Status, out stacks, out _)
+            ? (byte)Math.Clamp(stacks, 0, byte.MaxValue)
+            : (byte)0;
 
         return new(
             Blood: gauge?.Blood ?? 0,
@@ -62,11 +65,11 @@ internal sealed class DarkKnightDebugPanel : PriorityDebugPanelBase
             DarksideRemainingMs: Math.Max(0L, gauge?.DarksideRemainingMs ?? 0L),
             ShadowRemainingMs: Math.Max(0L, gauge?.ShadowRemainingMs ?? 0L),
             DeliriumStep: gauge?.DeliriumStep ?? DarkKnightDeliriumStep.ScarletDelirium,
-            DeliriumStacks: delirium is { RemainingMs: null or > 0 } ? delirium.Value.Stacks ?? 1 : (byte)0,
+            DeliriumStacks: deliriumStacks,
             DeliriumCooldownMs: Math.Max(0L, FrameQuery.Action(frame, DarkKnightActions.BloodWeapon.Key)?.CooldownRemainingMs ?? 0L),
             LivingShadowCooldownMs: Math.Max(0L, FrameQuery.Action(frame, DarkKnightActions.LivingShadow.Key)?.CooldownRemainingMs ?? 0L),
             ShadowbringerCharges: FrameQuery.Action(frame, DarkKnightActions.Shadowbringer.Key)?.CurrentCharges ?? 0u,
-            HasGrit: FrameQuery.Status(frame, frame.Player.ObjectId, DarkKnightJobFacts.GritStatus) is not null);
+            HasGrit: FrameQuery.HasPlayerStatus(in frame, DarkKnightJobFacts.GritStatus));
     }
 
     /// <inheritdoc />

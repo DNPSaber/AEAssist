@@ -1262,6 +1262,537 @@ public sealed class DutyFlowRepositoryTests : IDisposable
         Assert.Empty(service.Snapshot.InstalledByPackageId);
     }
 
+    [Fact]
+    public async Task LoopbackOAuthFlowDiscoversAuthorizesPersistsRefreshesAndProtectsCrossOrigin()
+    {
+        var reposDir = Path.Combine(_tempRoot, "repos-auth-e2e");
+        const string sourceUrl = "https://gateway.example.com/trust-repo.json";
+
+        var flowBytes = Encoding.UTF8.GetBytes(BuildValidFlowJson(2042, "d42ext", 2042, "External Flow"));
+        var zipBytes = CreateZipBytes(("duties/d42ext/flow.json", flowBytes));
+        var zipSha = DutyFlowPackageInstaller.ComputeSha256Hex(zipBytes);
+        var manifestBytes = Encoding.UTF8.GetBytes($$"""
+        {
+          "schemaVersion": 1,
+          "name": "External Flows",
+          "author": "ExampleAuthor",
+          "packages": [
+            {
+              "packageId": "ext-pack",
+              "displayName": "External Pack",
+              "version": "1.0.0",
+              "duties": ["d42ext"],
+              "downloadUrl": "https://gateway.example.com/downloads/ext-pack.zip",
+              "sha256": "{{zipSha}}"
+            },
+            {
+              "packageId": "cdn-pack",
+              "displayName": "CDN Pack",
+              "version": "1.0.0",
+              "duties": ["d42ext"],
+              "downloadUrl": "https://cdn.other-origin.example.com/cdn-pack.zip",
+              "sha256": "{{zipSha}}"
+            }
+          ]
+        }
+        """);
+
+        var auth401Json = """
+        {
+          "error": "auth_required",
+          "message": "Repository authorization required.",
+          "auth": {
+            "type": "oauth_loopback",
+            "provider": "ExampleOAuth",
+            "authorizeUrl": "https://gateway.example.com/auth/start",
+            "tokenUrl": "https://gateway.example.com/auth/token",
+            "refreshUrl": "https://gateway.example.com/auth/refresh"
+          }
+        }
+        """;
+
+        string? capturedCodeChallenge = null;
+        string? capturedRedirectUri = null;
+        var activeToken = "token-v1";
+        var activeRefresh = "refresh-v1";
+        var refreshCalls = 0;
+        var crossOriginSawAuthHeader = false;
+        var sameOriginDownloadSawAuthHeader = false;
+
+        var handler = new AsyncStubHttpMessageHandler(async (req, token) =>
+        {
+            var uri = req.RequestUri!;
+            if (uri.Host.Equals("cdn.other-origin.example.com", StringComparison.OrdinalIgnoreCase))
+            {
+                if (req.Headers.Authorization is not null)
+                    crossOriginSawAuthHeader = true;
+                return BytesResponse(zipBytes);
+            }
+
+            if (uri.AbsolutePath == "/auth/token" && req.Method == HttpMethod.Post)
+            {
+                var body = await req.Content!.ReadAsStringAsync(token);
+                using var doc = JsonDocument.Parse(body);
+                var root = doc.RootElement;
+                Assert.Equal("authorization_code", root.GetProperty("grant_type").GetString());
+                Assert.Equal("one-time-code-123", root.GetProperty("code").GetString());
+                Assert.Equal(capturedRedirectUri, root.GetProperty("redirect_uri").GetString());
+                var verifier = root.GetProperty("code_verifier").GetString()!;
+                Assert.Equal(capturedCodeChallenge, DutyFlowRepositoryAuthProtocol.ComputePkceS256Challenge(verifier));
+
+                var tokenResp = $$"""
+                {
+                  "access_token": "{{activeToken}}",
+                  "token_type": "Bearer",
+                  "expires_in": 3600,
+                  "refresh_token": "{{activeRefresh}}",
+                  "account_label": "SponsorUser#0001"
+                }
+                """;
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(tokenResp, Encoding.UTF8, "application/json"),
+                };
+            }
+
+            if (uri.AbsolutePath == "/auth/refresh" && req.Method == HttpMethod.Post)
+            {
+                refreshCalls++;
+                var body = await req.Content!.ReadAsStringAsync(token);
+                using var doc = JsonDocument.Parse(body);
+                var incomingRefresh = doc.RootElement.GetProperty("refresh_token").GetString();
+                if (incomingRefresh != activeRefresh)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden)
+                    {
+                        Content = new StringContent("""{"error":"role_expired","message":"Sponsor role expired."}""", Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                activeToken = "token-v2";
+                activeRefresh = "refresh-v2";
+                var refreshResp = $$"""
+                {
+                  "access_token": "{{activeToken}}",
+                  "token_type": "Bearer",
+                  "expires_in": 3600,
+                  "refresh_token": "{{activeRefresh}}",
+                  "account_label": "SponsorUser#0001"
+                }
+                """;
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(refreshResp, Encoding.UTF8, "application/json"),
+                };
+            }
+
+            var authHeader = req.Headers.Authorization;
+            if (authHeader is null
+                || !string.Equals(authHeader.Scheme, "Bearer", StringComparison.Ordinal)
+                || !string.Equals(authHeader.Parameter, activeToken, StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    Content = new StringContent(auth401Json, Encoding.UTF8, "application/json"),
+                };
+            }
+
+            if (uri.AbsolutePath == "/trust-repo.json")
+                return BytesResponse(manifestBytes);
+
+            if (uri.AbsolutePath == "/downloads/ext-pack.zip")
+            {
+                sameOriginDownloadSawAuthHeader = true;
+                return BytesResponse(zipBytes);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var ct = TestContext.Current.CancellationToken;
+        Task? browserCallbackTask = null;
+
+        bool FakeOpenBrowser(Uri browserUri)
+        {
+            var query = ParseQueryString(browserUri.Query);
+            capturedRedirectUri = query["redirect_uri"];
+            capturedCodeChallenge = query["code_challenge"];
+            var state = query["state"];
+            Assert.Equal("S256", query["code_challenge_method"]);
+
+            browserCallbackTask = Task.Run(async () =>
+            {
+                using var http = new HttpClient();
+                var baseLoopback = new Uri(capturedRedirectUri);
+                // 先发一个无关的 /favicon.ico，验证监听循环忽略它并继续等待 /callback。
+                using var favResp = await http.GetAsync(new Uri(baseLoopback, "/favicon.ico"), ct);
+                Assert.Equal(HttpStatusCode.NotFound, favResp.StatusCode);
+
+                var cbUri = $"{capturedRedirectUri}?code=one-time-code-123&state={Uri.EscapeDataString(state)}";
+                using var cbResp = await http.GetAsync(cbUri, ct);
+                Assert.Equal(HttpStatusCode.OK, cbResp.StatusCode);
+            }, ct);
+            return true;
+        }
+
+        var config = new Configuration();
+        var host = new MockDalamudHost(new SimulatedCombatWorld());
+        using (var service = new DutyFlowRepositoryService(
+                   config,
+                   host.PluginInterface,
+                   reposDir,
+                   handler,
+                   openBrowser: FakeOpenBrowser,
+                   authTimeout: TimeSpan.FromSeconds(15)))
+        {
+            // 1) 未授权探查应返回 401 并发现 oauth_loopback。
+            Assert.True(service.AddSource(sourceUrl, "External Flows", out _));
+            Assert.False(await service.ProbeSourceAsync(sourceUrl, ct));
+            var srcAfter401 = service.Snapshot.Sources.Single(s => s.Url == sourceUrl);
+            Assert.Equal(DutyFlowSourceProbeState.Failed, srcAfter401.State);
+            Assert.NotNull(srcAfter401.Auth);
+            Assert.Equal(DutyFlowSourceAuthState.Required, srcAfter401.Auth!.State);
+            Assert.Equal("ExampleOAuth", srcAfter401.Auth.Provider);
+            Assert.NotNull(srcAfter401.Auth.Descriptor);
+
+            // 2) 执行浏览器 PKCE 回环授权：完成后自动探查成功。
+            Assert.True(await service.AuthorizeSourceAsync(sourceUrl, ct));
+            Assert.NotNull(browserCallbackTask);
+            await browserCallbackTask!;
+
+            var srcAuthorized = service.Snapshot.Sources.Single(s => s.Url == sourceUrl);
+            Assert.Equal(DutyFlowSourceProbeState.Ready, srcAuthorized.State);
+            Assert.Equal(DutyFlowSourceAuthState.Authorized, srcAuthorized.Auth!.State);
+            Assert.Equal("SponsorUser#0001", srcAuthorized.Auth.AccountLabel);
+            Assert.True(File.Exists(Path.Combine(reposDir, ".auth.json")));
+
+            // 3) 同源包下载携带 Bearer；跨源包下载严禁携带 Bearer。
+            Assert.True(await service.InstallOrUpdatePackageAsync(sourceUrl, "ext-pack", ct));
+            Assert.True(sameOriginDownloadSawAuthHeader);
+            Assert.True(await service.InstallOrUpdatePackageAsync(sourceUrl, "cdn-pack", ct));
+            Assert.False(crossOriginSawAuthHeader);
+
+            // 4) 服务端轮换使旧 access_token 失效后，探查自动触发一次静默 refresh 并成功。
+            activeToken = "token-rotated-server-side";
+            Assert.True(await service.ProbeSourceAsync(sourceUrl, ct));
+            Assert.Equal(1, refreshCalls);
+            Assert.Equal("token-v2", activeToken);
+        }
+
+        // 5) 重启服务后自动从 .auth.json 恢复凭据；SignOut 清除凭据并删除文件。
+        using (var restarted = new DutyFlowRepositoryService(config, host.PluginInterface, reposDir, handler))
+        {
+            var restored = restarted.Snapshot.Sources.Single(s => s.Url == sourceUrl);
+            Assert.Equal(DutyFlowSourceAuthState.Authorized, restored.Auth!.State);
+            Assert.Equal("SponsorUser#0001", restored.Auth.AccountLabel);
+            Assert.True(await restarted.ProbeSourceAsync(sourceUrl, ct));
+
+            // 模拟身份组过期：当前 token 失效触发 refresh，refresh 返回 403 时应清空凭据并保留服务端 403 具体错误文案。
+            activeToken = "revoked-access";
+            activeRefresh = "revoked-refresh";
+            Assert.False(await restarted.ProbeSourceAsync(sourceUrl, ct));
+            var afterRevoke = restarted.Snapshot.Sources.Single(s => s.Url == sourceUrl);
+            Assert.Equal(DutyFlowSourceAuthState.Failed, afterRevoke.Auth!.State);
+            Assert.Equal("Sponsor role expired.", afterRevoke.Auth.Error);
+            Assert.Null(afterRevoke.Auth.AccountLabel);
+            Assert.NotNull(afterRevoke.Auth.Descriptor);
+            Assert.False(File.Exists(Path.Combine(reposDir, ".auth.json")));
+        }
+    }
+
+    [Fact]
+    public async Task RefreshForbiddenErrorPropagatesProactivelyAndDirectForbiddenRecoversOnNextSuccess()
+    {
+        var reposDir = Path.Combine(_tempRoot, "repos-auth-403-recovery");
+        const string sourceUrl = "https://gateway.example.com/repos/external-repo/trust-repo.json";
+
+        var manifestBytes = Encoding.UTF8.GetBytes("""
+        {
+          "schemaVersion": 1,
+          "name": "External Flows",
+          "author": "ExampleAuthor",
+          "packages": []
+        }
+        """);
+
+        var authDescriptorJson = """
+        {
+          "type": "oauth_loopback",
+          "provider": "ExampleOAuth",
+          "authorizeUrl": "https://gateway.example.com/repos/external-repo/auth/start",
+          "tokenUrl": "https://gateway.example.com/repos/external-repo/auth/token",
+          "refreshUrl": "https://gateway.example.com/repos/external-repo/auth/refresh"
+        }
+        """;
+
+        var manifestForbidden = true;
+        var refreshStatus = HttpStatusCode.OK;
+        var refreshMessage = "Tier expired on refresh.";
+        var manifestRequestsWithStaleBearer = 0;
+        var staleAccessToken = "expiring-access-token";
+
+        var handler = new AsyncStubHttpMessageHandler(async (req, token) =>
+        {
+            var uri = req.RequestUri!;
+            if (uri.AbsolutePath.EndsWith("/auth/refresh", StringComparison.Ordinal) && req.Method == HttpMethod.Post)
+            {
+                _ = await req.Content!.ReadAsStringAsync(token);
+                if (refreshStatus == HttpStatusCode.Forbidden)
+                {
+                    var body = $$"""{"error":"tier_expired","message":"{{refreshMessage}}","auth":{{authDescriptorJson}}}""";
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden)
+                    {
+                        Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                if (refreshStatus == HttpStatusCode.Unauthorized)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                    {
+                        Content = new StringContent("""{"error":"invalid_grant","message":"Refresh token expired."}""", Encoding.UTF8, "application/json"),
+                    };
+                }
+            }
+
+            if (uri.AbsolutePath.EndsWith("/trust-repo.json", StringComparison.Ordinal))
+            {
+                if (req.Headers.Authorization is null)
+                {
+                    var body401 = $$"""{"error":"auth_required","message":"Login required.","auth":{{authDescriptorJson}}}""";
+                    return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                    {
+                        Content = new StringContent(body401, Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                if (string.Equals(req.Headers.Authorization.Parameter, staleAccessToken, StringComparison.Ordinal))
+                    manifestRequestsWithStaleBearer++;
+
+                if (manifestForbidden)
+                {
+                    var body403 = $$"""{"error":"tier_required","message":"Requires higher member tier.","auth":{{authDescriptorJson}}}""";
+                    return new HttpResponseMessage(HttpStatusCode.Forbidden)
+                    {
+                        Content = new StringContent(body403, Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                return BytesResponse(manifestBytes);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var ct = TestContext.Current.CancellationToken;
+        var config = new Configuration();
+        var host = new MockDalamudHost(new SimulatedCombatWorld());
+
+        // 1) 清单直接返回 403（有效令牌但身份等级暂不足）：保留凭据、切为 Failed 并展示 403 文案；
+        //    恢复身份后再次点刷新成功，Auth 自动恢复 Authorized 并清空 Error。
+        DutyFlowRepositoryAuthProtocol.SaveCredentials(reposDir, new Dictionary<string, DutyFlowSourceAuthCredential>(StringComparer.OrdinalIgnoreCase)
+        {
+            [sourceUrl] = new DutyFlowSourceAuthCredential(
+                AccessToken: "valid-access-token",
+                RefreshToken: "valid-refresh-token",
+                ExpiresAtUtc: TimeProvider.System.GetUtcNow().AddHours(1),
+                AccountLabel: "TierUser",
+                Provider: "ExampleOAuth",
+                AuthorizeUrl: "https://gateway.example.com/repos/external-repo/auth/start",
+                TokenUrl: "https://gateway.example.com/repos/external-repo/auth/token",
+                RefreshUrl: "https://gateway.example.com/repos/external-repo/auth/refresh"),
+        });
+
+        using (var service = new DutyFlowRepositoryService(config, host.PluginInterface, reposDir, handler))
+        {
+            Assert.True(service.AddSource(sourceUrl, "External Flows", out _));
+            Assert.False(await service.ProbeSourceAsync(sourceUrl, ct));
+            var after403 = service.Snapshot.Sources.Single(s => s.Url == sourceUrl);
+            Assert.Equal(DutyFlowSourceAuthState.Failed, after403.Auth!.State);
+            Assert.Equal("Requires higher member tier.", after403.Auth.Error);
+            Assert.Equal("TierUser", after403.Auth.AccountLabel);
+            Assert.True(File.Exists(Path.Combine(reposDir, ".auth.json")));
+
+            // 恢复身份等级后再次刷新：应自动清除 Failed 与错误横幅并恢复 Authorized。
+            manifestForbidden = false;
+            Assert.True(await service.ProbeSourceAsync(sourceUrl, ct));
+            var recovered = service.Snapshot.Sources.Single(s => s.Url == sourceUrl);
+            Assert.Equal(DutyFlowSourceProbeState.Ready, recovered.State);
+            Assert.Equal(DutyFlowSourceAuthState.Authorized, recovered.Auth!.State);
+            Assert.Null(recovered.Auth.Error);
+            Assert.Equal("TierUser", recovered.Auth.AccountLabel);
+            Assert.Equal("ExampleOAuth", recovered.Auth.Provider);
+            Assert.NotNull(recovered.Auth.Descriptor);
+        }
+
+        // 2) 主动续期（令牌已临近过期）遇到刷新接口返回 403：清空凭据、不发送旧 access_token、直接透传 403 错误文案。
+        DutyFlowRepositoryAuthProtocol.SaveCredentials(reposDir, new Dictionary<string, DutyFlowSourceAuthCredential>(StringComparer.OrdinalIgnoreCase)
+        {
+            [sourceUrl] = new DutyFlowSourceAuthCredential(
+                AccessToken: staleAccessToken,
+                RefreshToken: "expiring-refresh-token",
+                ExpiresAtUtc: TimeProvider.System.GetUtcNow().AddSeconds(5),
+                AccountLabel: "TierUser",
+                Provider: "ExampleOAuth",
+                AuthorizeUrl: "https://gateway.example.com/repos/external-repo/auth/start",
+                TokenUrl: "https://gateway.example.com/repos/external-repo/auth/token",
+                RefreshUrl: "https://gateway.example.com/repos/external-repo/auth/refresh"),
+        });
+        refreshStatus = HttpStatusCode.Forbidden;
+        manifestRequestsWithStaleBearer = 0;
+
+        using (var service = new DutyFlowRepositoryService(config, host.PluginInterface, reposDir, handler))
+        {
+            Assert.False(await service.ProbeSourceAsync(sourceUrl, ct));
+            Assert.Equal(0, manifestRequestsWithStaleBearer);
+            var afterProactive403 = service.Snapshot.Sources.Single(s => s.Url == sourceUrl);
+            Assert.Equal(DutyFlowSourceAuthState.Failed, afterProactive403.Auth!.State);
+            Assert.Equal(refreshMessage, afterProactive403.Auth.Error);
+            Assert.Null(afterProactive403.Auth.AccountLabel);
+            Assert.NotNull(afterProactive403.Auth.Descriptor);
+            Assert.False(File.Exists(Path.Combine(reposDir, ".auth.json")));
+        }
+
+        // 3) 主动续期遇到刷新接口返回 401：清空凭据且不得再携带旧 access_token，请求无令牌触发 401 发现并退回 Required。
+        DutyFlowRepositoryAuthProtocol.SaveCredentials(reposDir, new Dictionary<string, DutyFlowSourceAuthCredential>(StringComparer.OrdinalIgnoreCase)
+        {
+            [sourceUrl] = new DutyFlowSourceAuthCredential(
+                AccessToken: staleAccessToken,
+                RefreshToken: "dead-refresh-token",
+                ExpiresAtUtc: TimeProvider.System.GetUtcNow().AddSeconds(5),
+                AccountLabel: "TierUser",
+                Provider: "ExampleOAuth",
+                AuthorizeUrl: "https://gateway.example.com/repos/external-repo/auth/start",
+                TokenUrl: "https://gateway.example.com/repos/external-repo/auth/token",
+                RefreshUrl: "https://gateway.example.com/repos/external-repo/auth/refresh"),
+        });
+        refreshStatus = HttpStatusCode.Unauthorized;
+        manifestRequestsWithStaleBearer = 0;
+
+        using (var service = new DutyFlowRepositoryService(config, host.PluginInterface, reposDir, handler))
+        {
+            Assert.False(await service.ProbeSourceAsync(sourceUrl, ct));
+            Assert.Equal(0, manifestRequestsWithStaleBearer);
+            var afterProactive401 = service.Snapshot.Sources.Single(s => s.Url == sourceUrl);
+            Assert.Equal(DutyFlowSourceAuthState.Required, afterProactive401.Auth!.State);
+            Assert.Null(afterProactive401.Auth.AccountLabel);
+            Assert.False(File.Exists(Path.Combine(reposDir, ".auth.json")));
+        }
+    }
+
+    [Fact]
+    public async Task LoopbackOAuthRejectsCrossOriginDiscoveryStateMismatchAndDeniedError()
+    {
+        var reposDir = Path.Combine(_tempRoot, "repos-auth-errors");
+        const string badOriginUrl = "https://gateway.example.com/bad-discovery.json";
+        const string deniedUrl = "https://gateway.example.com/denied-repo.json";
+
+        var crossOrigin401 = """
+        {
+          "error": "auth_required",
+          "message": "Auth required",
+          "auth": {
+            "type": "oauth_loopback",
+            "provider": "Evil",
+            "authorizeUrl": "https://evil.example.com/auth/start",
+            "tokenUrl": "https://evil.example.com/auth/token"
+          }
+        }
+        """;
+
+        var valid401 = """
+        {
+          "error": "auth_required",
+          "message": "Authorization required",
+          "auth": {
+            "type": "oauth_loopback",
+            "provider": "ExampleOAuth",
+            "authorizeUrl": "https://gateway.example.com/auth/start",
+            "tokenUrl": "https://gateway.example.com/auth/token"
+          }
+        }
+        """;
+
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            var body = req.RequestUri!.AbsolutePath.Contains("bad-discovery", StringComparison.Ordinal)
+                ? crossOrigin401
+                : valid401;
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            };
+        });
+
+        var ct = TestContext.Current.CancellationToken;
+        var mode = "wrong_state";
+        Task? cbTask = null;
+
+        bool FakeOpenBrowser(Uri browserUri)
+        {
+            var query = ParseQueryString(browserUri.Query);
+            var redirectUri = query["redirect_uri"];
+            var state = query["state"];
+            cbTask = Task.Run(async () =>
+            {
+                using var http = new HttpClient();
+                var target = mode == "wrong_state"
+                    ? $"{redirectUri}?code=abc&state=forged-state"
+                    : $"{redirectUri}?error=access_denied&error_description=Member+role+required&state={Uri.EscapeDataString(state)}";
+                using var _ = await http.GetAsync(target, ct);
+            }, ct);
+            return true;
+        }
+
+        var config = new Configuration();
+        var host = new MockDalamudHost(new SimulatedCombatWorld());
+        using var service = new DutyFlowRepositoryService(
+            config,
+            host.PluginInterface,
+            reposDir,
+            handler,
+            openBrowser: FakeOpenBrowser,
+            authTimeout: TimeSpan.FromSeconds(10));
+
+        // 1) 跨源认证端点发现必须被忽略（descriptor 为 null，不得允许跳转至第三方主机）。
+        Assert.True(service.AddSource(badOriginUrl, "Bad", out _));
+        Assert.False(await service.ProbeSourceAsync(badOriginUrl, ct));
+        var badSrc = service.Snapshot.Sources.Single(s => s.Url == badOriginUrl);
+        Assert.Null(badSrc.Auth?.Descriptor);
+        Assert.False(service.AuthorizeSource(badOriginUrl));
+
+        // 2) 同源 401 发现成功，但回调 state 不匹配时拒绝授权。
+        Assert.True(service.AddSource(deniedUrl, "Denied", out _));
+        Assert.False(await service.ProbeSourceAsync(deniedUrl, ct));
+        Assert.False(await service.AuthorizeSourceAsync(deniedUrl, ct));
+        await cbTask!;
+        var afterStateFail = service.Snapshot.Sources.Single(s => s.Url == deniedUrl);
+        Assert.Equal(DutyFlowSourceAuthState.Failed, afterStateFail.Auth!.State);
+        Assert.Contains("state", afterStateFail.Auth.Error ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+
+        // 3) 回调携带 error=access_denied 时应透传服务端错误说明。
+        mode = "denied";
+        Assert.False(await service.AuthorizeSourceAsync(deniedUrl, ct));
+        await cbTask!;
+        var afterDenied = service.Snapshot.Sources.Single(s => s.Url == deniedUrl);
+        Assert.Equal(DutyFlowSourceAuthState.Failed, afterDenied.Auth!.State);
+        Assert.Equal("Member role required", afterDenied.Auth.Error);
+    }
+
+    private static Dictionary<string, string> ParseQueryString(string query)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = pair.IndexOf('=');
+            if (eq < 0)
+                result[Uri.UnescapeDataString(pair)] = string.Empty;
+            else
+                result[Uri.UnescapeDataString(pair[..eq])] = Uri.UnescapeDataString(pair[(eq + 1)..]);
+        }
+        return result;
+    }
+
     private static string BuildValidFlowJson(uint territoryId, string dutyKey, uint cfcId, string displayName) =>
         $$"""
         {

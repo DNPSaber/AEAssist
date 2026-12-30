@@ -1265,6 +1265,53 @@ internal static class BlackMageOgcdRules
         return requiredSec <= freeSec;
     }
 
+    /// <summary>判断当前受限窗口是否应暂缓崩溃，让位给即刻咏唱/三连咏唱（或其刚提交后的待生效窗）。</summary>
+    internal static bool ShouldYieldScatheForMovementInstant(in BlackMageContext ctx)
+    {
+        if (ctx.InstantReady)
+            return false;
+
+        if (PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Triplecast.Key, 1_500)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500))
+        {
+            return true;
+        }
+
+        var ogcdAllowed = ctx.InCombat
+            || (!ctx.IsProactiveAttack
+                && TargetSelection.PhaseOf(ctx.Frame) != TargetSelectionPhase.Countdown
+                && ctx.Target.InCombat == true);
+        if (!ogcdAllowed
+            || ctx.TransposePending
+            || (ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying)
+            || (!IsTriplecastReady(in ctx) && !IsSwiftcastReady(in ctx)))
+        {
+            return false;
+        }
+
+        var hasReadyInstant = HasReadyInstantForMovement(in ctx);
+        if (ctx.Moving || ctx.HardcastRepeatedlyCancelled)
+            return !hasReadyInstant;
+
+        if (NeedsWindowEndInstant(in ctx, hasReadyInstant))
+            return true;
+
+        if (ctx.WorldMaxCastTimeMs is { } maxCastLimit && !hasReadyInstant)
+        {
+            var unconstrainedNextGcd = ctx.Policy.ForecastGcd(
+                ctx.Frame,
+                ctx.Target,
+                ctx.CircleHits,
+                GcdEvalMode.ForecastUnconstrained,
+                ctx.ResolverContext,
+                ignoreWorldMaxCastTime: true,
+                out _);
+            return NextGcdCastTimeMs(ctx.Frame, in unconstrainedNextGcd, ctx.Firestarter, ctx.Thunderhead) > maxCastLimit;
+        }
+
+        return false;
+    }
+
     private static bool IsSwiftcastReady(in BlackMageContext ctx) =>
         ctx.Level >= SwiftcastLevel
         && !ctx.SwiftcastActive
@@ -1594,6 +1641,14 @@ internal static class BlackMageOgcdRules
 
         if (!hasReadyInstantForMovement && ctx.Level >= FireIVLevel && (ctx.Mp ?? 0) >= ctx.NextFireIVCost)
             return !BlackMageMicroRollout.CanFitCastBeforeWindowEnd(mini.FireIVCastMs, mini.WindowRemainingMs);
+
+        if (!hasReadyInstantForMovement && ctx.Level >= DespairLevel && ctx.Level < FlareStarLevel && (ctx.Mp ?? 0) >= DespairMinMp)
+        {
+            var despairCastMs = FrameQuery.Action(ctx.Frame, Despair.Key)?.CastTimeMs is > 0 and var raw
+                ? (int)raw
+                : (ctx.HasLeyLinesHaste ? (int)(3_000 * LeyLinesHasteMultiplier) : 3_000);
+            return !BlackMageMicroRollout.CanFitCastBeforeWindowEnd(despairCastMs, mini.WindowRemainingMs);
+        }
 
         return false;
     }

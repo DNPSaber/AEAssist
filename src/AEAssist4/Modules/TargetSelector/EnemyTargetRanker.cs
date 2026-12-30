@@ -156,9 +156,12 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
 
             if ((!hostile && !mechanicTarget && !attackableNpc) || !alive)
                 continue;
-            // 四人本等固定副本中，即使本地玩家尚未进战（如 NPC 队友先行接敌），正在与小队交战的敌对单位也应纳入候选。
+            // 四人本等固定副本中，即使本地玩家尚未进战（如 NPC 队友先行接敌），正在与小队交战的敌对单位也应纳入候选；
+            // 24 人大型任务中正在与其他联盟玩家交战的敌人同样应在脱战优先排序中高于未开怪目标。
             var partyCombatTarget = inActiveFixedDuty && !onEnemyList && hostile && entity.InCombat == true
                 && IsPartyTarget(frame, entity.CurrentTargetObjectId);
+            var allianceCombatTarget = inActiveFixedDuty && !fieldTreasureHuntArea && !onEnemyList && hostile && entity.InCombat == true
+                && !partyCombatTarget && IsAlliancePlayerTarget(frame, entity.CurrentTargetObjectId);
             var treasureEnemy = SmartTargetContext.IsFieldTreasureHuntEnemy(frame, entity);
             var preDutyExcluded = excluded
                 || settings.ExcludeTrainingDummies && entity.IsDummy == true
@@ -219,8 +222,13 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
             var attackMarkerPriority = settings.PrioritizeAttackMarkers && entity.AttackMarkerNumber is >= 1 and <= 8 and { } marker
                 ? 9 - marker : 0;
             var activityPriority = context.PriorityOf(frame, entity, onEnemyList);
-            if (!inCombat && inActiveFixedDuty && (partyCombatTarget || onEnemyList))
-                activityPriority += 1;
+            if (!inCombat && inActiveFixedDuty)
+            {
+                if (partyCombatTarget || onEnemyList)
+                    activityPriority += 2;
+                else if (allianceCombatTarget)
+                    activityPriority += 1;
+            }
             // 可计入溅射的额外单位仍要通过敌对动作的准入条件，才能成为 AoE 主目标；
             // 副本内正在与小队交战的未入表敌人允许进入 AoE 候选，便于玩家建立群体仇恨前即选出最优溅射中心。
             var isAoeCandidate = canUseAoe
@@ -329,6 +337,11 @@ internal sealed class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dutyRules, 
                 return true;
         return false;
     }
+
+    private static bool IsAlliancePlayerTarget(in CombatFrame frame, ulong? targetId) =>
+        targetId is > 0 and var id
+        && TargetSelection.TryFindEntity(frame, id, out var target)
+        && target is { IsPlayerCharacter: true, Category: CombatEntityCategory.Friendly };
 
     public bool IsAllowedByDuty(in CombatFrame frame, ulong objectId) =>
         !_dutyRules.TryGetValue(frame.Header.TerritoryId, out var rules)

@@ -739,3 +739,44 @@ test('diagnose --focus trust parses trust.terrain.diff and trust.arena_mismatch 
   assert.match(html, /"arenaMismatches":\{"count":1/)
   assert.match(html, /player_outside_bounds/)
 })
+
+test('audit-trust recursively aggregates arena mismatches and unplanned hits ranked by riskScore', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ae4-audit-trust-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const sub = join(dir, 'nested')
+  mkdirSync(sub, { recursive: true })
+
+  const highRiskPath = join(dir, '20261230_120000_T1085_MCH_0001.jsonl')
+  writeFileSync(highRiskPath, [
+    { seq: 1, t: -1000, m: 0, lvl: 'inf', cat: 'combat', ev: 'combat.start', d: { fightId: 'f-high', territoryId: 1085, dutyName: 'p7nagdistis' } },
+    { seq: 2, t: 5000, m: 6000, lvl: 'inf', cat: 'trust', ev: 'trust.context', d: { dutyKey: 'p7nagdistis', stageId: 'P1' } },
+    { seq: 3, t: 7000, m: 8000, lvl: 'wrn', cat: 'trust', ev: 'trust.arena_mismatch', d: { dutyKey: 'p7nagdistis', kind: 'script_outside_but_floor_solid', durationSec: 1.8 } },
+    { seq: 4, t: 9000, m: 10000, lvl: 'wrn', cat: 'trust', ev: 'trust.hit.unplanned', d: { actionId: 30717, damage: 45000, coverage: 'avoided_miss' } },
+    { seq: 5, t: 11000, m: 12000, lvl: 'inf', cat: 'combat', ev: 'combat.map_effect', d: { index: 0, state: 131073 } },
+    { seq: 6, t: 15000, m: 16000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 15000 } },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+
+  const cleanPath = join(sub, '20261230_121000_T995_PLD_0002.jsonl')
+  writeFileSync(cleanPath, [
+    { seq: 1, t: -1000, m: 0, lvl: 'inf', cat: 'combat', ev: 'combat.start', d: { fightId: 'f-clean', territoryId: 995, dutyName: 't_k5fa_995' } },
+    { seq: 2, t: 10000, m: 11000, lvl: 'inf', cat: 'combat', ev: 'combat.end', d: { endReason: 'combat_ended', hadCombat: true, durationMs: 10000 } },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8')
+
+  const report = JSON.parse(runCliCmd(['audit-trust', dir, '--json']))
+  assert.equal(report.scannedFights, 2)
+  assert.equal(report.flaggedFights, 1)
+  assert.equal(report.totalArenaMismatches, 1)
+  assert.equal(report.totalUnplannedHits, 1)
+  assert.equal(report.fights[0].fightId, 'f-high')
+  assert.equal(report.fights[0].dutyKey, 'p7nagdistis')
+  assert.equal(report.fights[0].riskScore, 110)
+  assert.equal(report.fights[0].mapEffectCount, 1)
+  assert.equal(report.fights[1].fightId, 'f-clean')
+  assert.equal(report.fights[1].riskScore, 0)
+  assert.equal(report.byDuty[0].dutyKey, 'p7nagdistis')
+
+  const textOut = runCliCmd(['audit-trust', dir])
+  assert.match(textOut, /Audit Trust:/)
+  assert.match(textOut, /p7nagdistis/)
+  assert.match(textOut, /110/)
+})

@@ -269,4 +269,96 @@ public sealed class DutyFlowExpansionCatalogTests
         Assert.Equal(1, data.GetDawnSupportedDutiesCalls);
         Assert.Contains(catalog.Rows, static r => r.Kind == DutyFlowExpansionCatalog.RowKind.DawnNoFlow && r.TerritoryId == 2001u);
     }
+
+    [Fact]
+    public void SourceScopingSeparatesIdsDisablesDawnFallbackForExtraSourcesAndInvalidatesOnSwitch()
+    {
+        var data = new FakeMemApiData
+        {
+            DawnDuties =
+            [
+                new DawnDutyInfo(301, 2001, "Holminster Dawn", 71),
+            ],
+        };
+        var builtInFlows = new[]
+        {
+            MakeFlow(1040, 6, "haukke", "BuiltIn Haukke", 28),
+        };
+        var repoFlows = new[]
+        {
+            MakeFlow(1040, 6, "haukke", "Pro Haukke", 28),
+        };
+
+        var catalog = new DutyFlowExpansionCatalog();
+        var formatter = CreateFormatter();
+
+        // 1. 内置分组保留兼容 ID（##flow-1040 / ##df-cand-1040），并允许显示 DawnNoFlow。
+        Assert.True(catalog.EnsureUpToDate(
+            builtInFlows,
+            data,
+            filterExpansion: null,
+            filterOnlyWithFlow: false,
+            filterMatchEntryMode: false,
+            DutyEntryMode.DutySupport,
+            search: string.Empty,
+            languageKey: "en",
+            in formatter,
+            sourceId: DutyFlowSourceGroup.BuiltInSourceId,
+            allowDawnFallback: true));
+        var builtInRow = Assert.Single(catalog.Rows, static r => r.Kind == DutyFlowExpansionCatalog.RowKind.Flow);
+        Assert.Equal(DutyFlowSourceGroup.BuiltInSourceId, builtInRow.SourceId);
+        Assert.Equal("[Lv.28] BuiltIn Haukke [S/F]##flow-1040", builtInRow.Label);
+        Assert.Equal("##df-cand-1040", builtInRow.CandidateButtonId);
+        Assert.Contains(catalog.Rows, static r => r.Kind == DutyFlowExpansionCatalog.RowKind.DawnNoFlow);
+
+        // 2. 切到第三方仓库分组时触发重建，附加来源后缀 ID 且禁用 DawnNoFlow 回退。
+        Assert.True(catalog.EnsureUpToDate(
+            repoFlows,
+            data,
+            filterExpansion: null,
+            filterOnlyWithFlow: false,
+            filterMatchEntryMode: false,
+            DutyEntryMode.DutySupport,
+            search: string.Empty,
+            languageKey: "en",
+            in formatter,
+            sourceId: "repo:pro#v1",
+            allowDawnFallback: false));
+        var repoRow = Assert.Single(catalog.Rows, static r => r.Kind == DutyFlowExpansionCatalog.RowKind.Flow);
+        Assert.Equal("repo:pro#v1", repoRow.SourceId);
+        Assert.Equal("[Lv.28] Pro Haukke [S/F]##flow-1040-repo:pro_v1", repoRow.Label);
+        Assert.Equal("##df-cand-1040-repo:pro_v1", repoRow.CandidateButtonId);
+        Assert.DoesNotContain(catalog.Rows, static r => r.Kind == DutyFlowExpansionCatalog.RowKind.DawnNoFlow);
+
+        // 3. 同来源重复调用零分配跳过重建。
+        Assert.False(catalog.EnsureUpToDate(
+            repoFlows,
+            data,
+            filterExpansion: null,
+            filterOnlyWithFlow: false,
+            filterMatchEntryMode: false,
+            DutyEntryMode.DutySupport,
+            search: string.Empty,
+            languageKey: "en",
+            in formatter,
+            sourceId: "repo:pro#v1",
+            allowDawnFallback: false));
+    }
+
+    [Fact]
+    public void AutoLevelCandidateIndexDistinguishesSameTerritoryAcrossSources()
+    {
+        var plan = new AEAssist4.Config.DutyRunPlan
+        {
+            AutoLevelCandidates =
+            [
+                new AEAssist4.Config.DutyFlowAutoLevelCandidate { SourceId = DutyFlowSourceGroup.BuiltInSourceId, TerritoryId = 1040u, DutyKey = "haukke" },
+                new AEAssist4.Config.DutyFlowAutoLevelCandidate { SourceId = "repo:pro", TerritoryId = 1040u, DutyKey = "haukke" },
+            ],
+        };
+
+        Assert.Equal(0, DutyFlowModule.FindAutoLevelCandidateIndex(plan, DutyFlowSourceGroup.BuiltInSourceId, 1040u, "haukke"));
+        Assert.Equal(1, DutyFlowModule.FindAutoLevelCandidateIndex(plan, "repo:pro", 1040u, "haukke"));
+        Assert.False(DutyFlowModule.IsAutoLevelCandidate(plan, DutyFlowSourceGroup.CustomSourceId, 1040u, "haukke"));
+    }
 }

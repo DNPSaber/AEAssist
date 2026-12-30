@@ -211,12 +211,22 @@ public sealed class D13PaglthanMechanicsTests
             tracker.Reset();
             var sink2 = new EncounterMechanicSink();
             var boss2 = new EntitySnapshot[] { MakeEnemy(BossEntityId, OidMagitekCore, FortressBottomCenter, y: -25f) };
-            Step(script, tracker, sink2, 2_000L, ref frameIdx, FortressBottomCenter, boss2, Array.Empty<CombatEvent>(), out var m2, playerY: -25f);
+            Step(script, tracker, sink2, 2_000L, ref frameIdx, FortressBottomCenter, boss2,
+                [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 2_000L, 1, _eventSeq++, AuxiliaryValue: 0x0Du)],
+                out var m2, playerY: -25f);
             Assert.NotEqual(ArenaShape.Unbounded, m2.DefaultBounds.Shape);
             Assert.Equal(FortressBottomCenter.Y, m2.CurrentBounds.CenterXZ.Y, 1);
+            Assert.Equal(1, sink2.Affordances.Length);
+            Assert.Equal((byte)0, sink2.Affordances[0].FromIslandId);
+            Assert.Equal((byte)1, sink2.Affordances[0].ToIslandId);
+            Assert.True(sink2.Affordances[0].IsPortal);
 
             Step(script, tracker, sink2, 2_100L, ref frameIdx, FortressTopCenter, boss2, Array.Empty<CombatEvent>(), out m2, playerY: -18f);
             Assert.Equal(FortressTopCenter.Y, m2.CurrentBounds.CenterXZ.Y, 1);
+            Assert.Equal(0, sink2.Affordances.Length);
+
+            Step(script, tracker, sink2, 2_200L, ref frameIdx, FortressBottomCenter, boss2, Array.Empty<CombatEvent>(), out m2, playerY: -25f);
+            Assert.Equal(FortressBottomCenter.Y, m2.CurrentBounds.CenterXZ.Y, 1);
             Assert.True(ContainsId(sink2.EngineOwnedActionIds, 23700u));
             Assert.True(ContainsId(sink2.EngineOwnedActionIds, 23701u));
             Assert.True(ContainsId(sink2.EngineOwnedActionIds, 23703u));

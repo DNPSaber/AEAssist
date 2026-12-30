@@ -2,8 +2,8 @@
 
 这些脚本把 `acr/config/timelines/` 下的数据从 FFLogs 与国服游戏数据重新生成。**从仓库根目录执行**。
 
-> 迁移后布局：运行时副本轴/职业轴在 `data/packs/_official/duties/<dutyKey>/timeline/{encounter.json,jobs/<acrId>/<dutyKey>.job.json}`（随内容包一起发布）；
-> 离线作者资产在 `acr/config/timelines/{plans,guides,reports,fights.*,tools}/`，工具本身仍留在 `tools/` 下。
+> 运行时布局：副本轴与职业轴位于 `data/packs/_official/duties/<dutyKey>/timeline/{encounter.json,jobs/<acrId>/<dutyKey>.job.json}`（随官方内容包 Pack v2 发布）；
+> 离线作者资产位于 `acr/config/timelines/{plans,guides,reports,fights.*,tools}/`。
 
 ## 前置
 
@@ -170,7 +170,7 @@ foreach ($job in 'mch','bard') {
 
 ### M10S 回归与证据边界
 
-[机工](specs/savage/m10s.mch.strategy.json) / [诗人](specs/savage/m10s.bard.strategy.json)：P1 在 46520 结算前请求职业团减。P3 以 46570 附近的阶段窗、`delayPrison`、本人新超荷或军神歌确认、实体 19292 可选中共同决定是否延后爆发。机工至少等待 10 秒再检查所有匹配实体均明确不可选；缺失不是不可选。诗人等 P4 第六次 44487 的预计起点前 1.5 秒。两者最长抑制 56 秒；外层也有期限。这里只是试点，不是完整战斗排程。
+[机工](specs/savage/m10s.mch/m10s.job.json) / [诗人](specs/savage/m10s.bard/m10s.job.json)：P1 在 46520 结算前请求职业团减。P3 以 46570 附近的阶段窗、`delayPrison`、本人新超荷或军神歌确认、实体 19292 可选中共同决定是否延后爆发。机工至少等待 10 秒再检查所有匹配实体均明确不可选；缺失不是不可选。诗人等 P4 第六次 44487 的预计起点前 1.5 秒。两者最长抑制 56 秒；外层也有期限。这里只是试点，不是完整战斗排程。
 
 ```powershell
 # 仅在更新样本时重提取；先与已归档夹具比较，不从待测轴生成输入。

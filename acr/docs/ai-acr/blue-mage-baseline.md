@@ -22,10 +22,10 @@
 - **自动减伤（`BlueMageMitigation`）**：团伤优先对施法者使用昏乱。无法使用时，若已装载哥布防御，下一次 GCD 会复查覆盖与命中时间。移动中或剩余读条时间不足时，可先用即刻咏唱，确认状态生效才按瞬发处理。需要即刻复活时优先保留即刻咏唱。宿主仅向坦克发送死刑请求，青魔的超硬化保留命令入口。
 - **独立调试面板**：`BlueMageDebugPanel` 继承 `PriorityDebugPanelBase`，基于 `AcrDebugMonitor<BlueMageDebugMetrics>` 实时展示 `月之笛`（狂战士化剩余/副作用状态）、`月下彼岸花` 冷却、`穿甲散弹` 充能、`断罪飞翔` 层数、MP 进度条与最近 24 条决策轨迹。
 
-## 验证命令
+## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.BlueMageAI/AEAssist.ACR.BlueMageAI.csproj -c Debug -p:Platform=x64
-dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr-dir Output/Debug/ACR/BlueMageAI --job blu
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.BlueMageCombatRunTests -class AEAssist4.CombatRoutine.Tests.BlueMageStrategyBenchmarkTests
+dotnet build acr/src/AEAssist.ACR.BlueMageAI/AEAssist.ACR.BlueMageAI.csproj -c Release -p:Platform=x64
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr-dir Output/Release/ACR --acr BlueMageAI
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.BlueMageCombatRunTests -class AEAssist4.CombatRoutine.Tests.BlueMageStrategyBenchmarkTests
 ```

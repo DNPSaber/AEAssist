@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Runtime.Loader;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using AEAssist.ACR.BardAI;
 using AEAssist.ACR.BardAI.Core;
 using AEAssist4.ACR.Common;
@@ -683,5 +685,214 @@ public sealed class CrossAcrPitfallInvariantsTests
                 SecondHalfOpen: false,
                 ClosedForCycle: false)
         };
+    }
+
+    [Fact]
+    public void PermanentStatusesWithZeroRemainingMsAreDetectedAcrossAcrsWhileTimedExpiryHolds()
+    {
+        // 1. 武僧：HasStatus 走 FrameQuery.HasOwnedPlayerStatus，RemainingMs == 0（含切图哨兵来源）时仍识别形态。
+        var mnk = LoadFrozenRotation("MonkAI", "MonkAI.dll", out var mnkFacts);
+        var mnkGauge = new JobGaugePayload(JobGaugeKind.Monk, 1, null)
+        {
+            Monk = new MonkGauge(0, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0)
+        };
+        var mnkFrame = BuildFrame(
+            mnk.ActionCatalog, JobId.Monk, JobRole.MeleeDps, 100, mnkGauge,
+            inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses: [new StatusSnapshot(PlayerId, MonkJobFacts.CoeurlFormStatus, 0xE0000000UL, 0L, 1)]);
+        var mnkGcd = InvokeLane(mnk, ResolverLane.Gcd, mnkFrame, ResolverCtx(mnkFacts));
+        Assert.Equal(ResolverOutcome.Execute, mnkGcd.Outcome);
+        Assert.True(mnkGcd.Intent.ActionKey == MonkActions.Demolish.Key || mnkGcd.Intent.ActionKey == MonkActions.SnapPunch.Key,
+            $"Expected Coeurl GCD when CoeurlFormStatus has RemainingMs == 0, got {mnkGcd.Intent.ActionKey.Value}");
+
+        // 2. 舞者：即兴表演状态 RemainingMs == 0 时，命令优先切即兴表演结束，且 oGCD 填充规则不重复开即兴表演。
+        var dnc = LoadFrozenRotation("DancerAI", "DancerAI.dll", out var dncFacts);
+        var dncGauge = new JobGaugePayload(JobGaugeKind.Dancer, 1, null) { Dancer = new DancerGauge(0, 0, 0, false, 0) };
+        var dncImprovZero = BuildFrame(
+            dnc.ActionCatalog, JobId.Dancer, JobRole.RangedDps, 100, dncGauge,
+            inCombat: true, nowMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new StatusSnapshot(PlayerId, DancerJobFacts.ImprovisationStatus, PlayerId, 0L, 1)]);
+        var improvCmd = dnc.CommandHandlers["mit.party.improvisation"](dncImprovZero, new NamedCommandContext(1, default));
+        Assert.Equal(NamedCommandOutcome.Execute, improvCmd.Outcome);
+        Assert.Equal(DancerActions.ImprovisedFinish.Key, improvCmd.Intent.ActionKey);
+
+        // 3. 贤者：均衡状态（2606）RemainingMs == 0 且量谱标志未同步时，仍能识别为均衡已激活（不再重复按均衡）。
+        var sge = LoadFrozenRotation("SageAI", "SageAI.dll", out var sgeFacts);
+        var sgeGauge = new JobGaugePayload(JobGaugeKind.Sage, 1, null) { Sage = new SageGauge(0, 0, false, 15_000) };
+        var sgeFrame = BuildFrame(
+            sge.ActionCatalog, JobId.Sage, JobRole.Healer, 100, sgeGauge,
+            inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses:
+            [
+                new StatusSnapshot(PlayerId, SageJobFacts.EukrasiaStatus, PlayerId, 0L, 1),
+                new StatusSnapshot(PlayerId, SageJobFacts.KardiaStatus, PlayerId, 0L, 1),
+                new StatusSnapshot(PlayerId, SageJobFacts.KardionStatus, PlayerId, 0L, 1),
+            ]);
+        var sgeGcd = InvokeLane(sge, ResolverLane.Gcd, sgeFrame, ResolverCtx(sgeFacts));
+        Assert.Equal(ResolverOutcome.Execute, sgeGcd.Outcome);
+        Assert.NotEqual(SageActions.Eukrasia.Key, sgeGcd.Intent.ActionKey);
+
+        // 4. 基础职业咒术师（Thaumaturge）：常驻云砧（3870）RemainingMs == 0 时必须正常施放闪雷，不可跳过 DoT。
+        var thm = LoadFrozenRotationById("BaseClassAI", "BaseClassAI.dll", "ai.thm", out var thmFacts);
+        var thmGauge = new JobGaugePayload(JobGaugeKind.BlackMage, 1, null)
+        {
+            BlackMage = new BlackMageGauge(0, 0, 1, 0, 0, 15_000, false, false, false, false)
+        };
+        var thmFrame = BuildFrame(
+            thm.ActionCatalog, JobId.Thaumaturge, JobRole.MagicDps, 30, thmGauge,
+            inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses: [new StatusSnapshot(PlayerId, BlackMageJobFacts.ThunderheadStatus, PlayerId, 0L, 1)]);
+        var thmGcd = InvokeLane(thm, ResolverLane.Gcd, thmFrame, ResolverCtx(thmFacts));
+        Assert.Equal(ResolverOutcome.Execute, thmGcd.Outcome);
+        Assert.Equal(BlackMageActions.Thunder.Key, thmGcd.Intent.ActionKey);
+
+        // 5. 召唤师：风神奥义（GarudasFavorStatus）RemainingMs == 0 且以太余量充足时，移动中仍应保留螺旋气流（HoldForSlipstream），绝不提前切下一蛮神。
+        var smn = LoadFrozenRotation("SummonerAI", "SummonerAI.dll", out var smnFacts);
+        var smnGauge = new JobGaugePayload(JobGaugeKind.Summoner, 1, null)
+        {
+            Summoner = new SummonerGauge(0, 0, 0, 12_000, true,
+                SummonerPet.Carbuncle, SummonerPetGlam.Carbuncle, SummonerAttunement.Garuda,
+                IsBahamutReady: false, IsPhoenixReady: false,
+                IsIfritReady: true, IsTitanReady: true, IsGarudaReady: false,
+                IsIfritAttuned: false, IsTitanAttuned: false, IsGarudaAttuned: true)
+        };
+        var smnFrame = BuildFrame(
+            smn.ActionCatalog, JobId.Summoner, JobRole.MagicDps, 100, smnGauge,
+            inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses: [new StatusSnapshot(PlayerId, SummonerJobFacts.GarudasFavorStatus, PlayerId, 0L, 1)],
+            actionOverride: state => state.ActionKey.Value switch
+            {
+                "slipstream" => state with { CastTimeMs = 3_000 },
+                "summon-ruby" or "summon-topaz" or "ruin" => state,
+                _ => OnCooldown(state, 40_000)
+            });
+        var smnMoving = smnFrame with { Player = smnFrame.Player with { IsMoving = true } };
+        var smnHoldRes = InvokeLane(smn, ResolverLane.Gcd, smnMoving, ResolverCtx(smnFacts));
+        Assert.NotEqual(SummonerActions.SummonTopaz.Key, smnHoldRes.Intent.ActionKey);
+        Assert.NotEqual(SummonerActions.SummonRuby.Key, smnHoldRes.Intent.ActionKey);
+        var smnStationaryRes = InvokeLane(smn, ResolverLane.Gcd, smnFrame, ResolverCtx(smnFacts));
+        Assert.Equal(ResolverOutcome.Execute, smnStationaryRes.Outcome);
+        Assert.Equal(SummonerActions.Slipstream.Key, smnStationaryRes.Intent.ActionKey);
+
+        // 6. 定时增益（黑魔即刻咏唱 SwiftcastStatus）在 RemainingMs == 0 时仍按 #362 视为已过期，移动中不得误判为瞬发炽炎。
+        var blm = LoadFrozenRotation("BlackMageAI", "BlackMageAI.dll", out var blmFacts);
+        var blmGauge = new JobGaugePayload(JobGaugeKind.BlackMage, 1, null)
+        {
+            BlackMage = new BlackMageGauge(0, 0, 3, 3, 0, 20_000, false, false, true, true)
+        };
+        var blmMovingExpiredSwift = BuildFrame(
+            blm.ActionCatalog, JobId.BlackMage, JobRole.MagicDps, 100, blmGauge,
+            inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
+            statuses: [new StatusSnapshot(PlayerId, BlackMageJobFacts.SwiftcastStatus, PlayerId, 0L, 1)],
+            actionOverride: state => state.ActionKey.Value switch
+            {
+                "fire-iv" or "blizzard-iv" => state with { CastTimeMs = 2_000 },
+                "despair" => state with { CastTimeMs = 3_000 },
+                "fire-iii" or "blizzard-iii" => state with { CastTimeMs = 3_500 },
+                "swiftcast" or "triplecast" => OnCooldown(state, 30_000),
+                _ => state
+            });
+        blmMovingExpiredSwift = blmMovingExpiredSwift with { Player = blmMovingExpiredSwift.Player with { IsMoving = true } };
+        var blmRes = InvokeLane(blm, ResolverLane.Gcd, blmMovingExpiredSwift, ResolverCtx(blmFacts));
+        Assert.NotEqual(BlackMageActions.FireIV.Key, blmRes.Intent.ActionKey);
+    }
+
+    [Fact]
+    public void AllAcrSourcesAvoidFragileRemainingMsPresencePatternsAndPermanentHasActiveStatus()
+    {
+        var acrSrcRoot = Path.Combine(RepositoryRoots.Find(), "src");
+        Assert.True(Directory.Exists(acrSrcRoot), $"ACR source root not found: {acrSrcRoot}");
+
+        HashSet<string> permanentStatusNames = new(StringComparer.Ordinal)
+        {
+            "ThunderheadStatus", "FirestarterStatus", "CircleOfPowerStatus",
+            "MightyGuardStatus",
+            "ClosedPositionStatus", "EspritStatus", "DancePartnerStatus",
+            "GritStatus", "RoyalGuardStatus", "IronWillStatus", "DefianceStatus",
+            "HideStatus",
+            "Subtractive", "Monochrome",
+            "SoulsowStatus",
+            "EukrasiaStatus", "KardiaStatus", "KardionStatus",
+            "IfritsFavorStatus", "GarudasFavorStatus", "TitansFavorStatus", "CrimsonStrikeReadyStatus"
+        };
+
+        var ct = TestContext.Current.CancellationToken;
+        var parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
+        var violations = new List<string>();
+        foreach (var filePath in Directory.EnumerateFiles(acrSrcRoot, "*.cs", SearchOption.AllDirectories))
+        {
+            ct.ThrowIfCancellationRequested();
+            var rel = Path.GetRelativePath(acrSrcRoot, filePath).Replace('\\', '/');
+            if (rel.StartsWith("obj/", StringComparison.OrdinalIgnoreCase)
+                || rel.Contains("/obj/", StringComparison.OrdinalIgnoreCase)
+                || rel.StartsWith("bin/", StringComparison.OrdinalIgnoreCase)
+                || rel.Contains("/bin/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var tree = CSharpSyntaxTree.ParseText(File.ReadAllText(filePath), parseOptions, cancellationToken: ct);
+            var root = tree.GetRoot(ct);
+
+            // 1. 禁止在任何 ACR 源码中使用 `{ RemainingMs: null or > 0 }` 脆弱存在性模式（应使用 FrameQuery.HasPlayerStatus / StatusQuery.TryGetActive）。
+            foreach (var sub in root.DescendantNodes().OfType<SubpatternSyntax>())
+            {
+                if (sub.NameColon?.Name.Identifier.ValueText == "RemainingMs"
+                    && sub.Pattern.ToString().Contains("null or > 0", StringComparison.Ordinal))
+                {
+                    var line = sub.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                    violations.Add($"{rel}:{line} uses fragile '{{ RemainingMs: null or > 0 }}' presence check");
+                }
+            }
+
+            // 2. 禁止任意职业的 HasStatus(...) 辅助方法用 OwnedStatusRemaining(...) > 0 / is > 0 实现。
+            foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+            {
+                if (method.Identifier.ValueText != "HasStatus")
+                    continue;
+                var body = method.ExpressionBody?.Expression.ToString() ?? method.Body?.ToString() ?? string.Empty;
+                if (body.Contains("OwnedStatusRemaining", StringComparison.Ordinal)
+                    && (body.Contains("> 0", StringComparison.Ordinal) || body.Contains("is > 0", StringComparison.Ordinal)))
+                {
+                    var line = method.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                    violations.Add($"{rel}:{line} implements HasStatus via OwnedStatusRemaining > 0");
+                }
+            }
+
+            // 3. 禁止对已知常驻状态调用 3 参 StatusQuery.HasActiveStatus（默认 afterMs=0 要求 RemainingMs > 0，会漏判真机 0ms 常驻状态）。
+            foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (invocation.Expression is not MemberAccessExpressionSyntax { Name.Identifier.ValueText: "HasActiveStatus" } member)
+                    continue;
+                if (!member.Expression.ToString().EndsWith("StatusQuery", StringComparison.Ordinal))
+                    continue;
+                if (invocation.ArgumentList.Arguments.Count != 3)
+                    continue;
+                var statusArg = invocation.ArgumentList.Arguments[2].Expression.ToString();
+                var dotIdx = statusArg.LastIndexOf('.');
+                var ident = dotIdx >= 0 ? statusArg[(dotIdx + 1)..] : statusArg;
+                if (permanentStatusNames.Contains(ident))
+                {
+                    var line = invocation.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                    violations.Add($"{rel}:{line} calls StatusQuery.HasActiveStatus on permanent status '{ident}'");
+                }
+            }
+        }
+
+        Assert.Empty(violations);
+    }
+
+    private static FrozenRotation LoadFrozenRotationById(string folder, string dllName, string rotationId, out RotationFactStore factStore)
+    {
+        var dir = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", folder);
+        var assemblyPath = Path.Combine(dir, dllName);
+        Assert.True(File.Exists(assemblyPath), $"Built package assembly not found: {assemblyPath}");
+        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath);
+        var packageType = assembly.GetTypes().Single(t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
+        var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
+        var info = package.GetRotations().Single(r => r.RotationId.Value == rotationId);
+        var frozen = package.CreateRotation(info.RotationId).Freeze();
+        factStore = new RotationFactStore(frozen.Facts, new TimelineInterpreter());
+        return frozen;
     }
 }

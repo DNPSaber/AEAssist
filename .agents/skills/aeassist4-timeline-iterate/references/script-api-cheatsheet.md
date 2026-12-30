@@ -78,9 +78,12 @@ Enums:
 - `TimelineCastStage`: `Start`, `Finish`
 - `CombatEventKind` (17 values): `RequestAccepted`, `ActionEffect`, `CastStarted`, `CastCancelled`, `ActionRejected`, `StatusApplied`, `StatusRemoved`, `CastFinished`, `Headmarker`, `Tether`, `TetherBroken`, `MapEffect`, `DirectorUpdate`, `PlayActionTimeline`, `EventObjectState`, `EventObjectAnimation`, `NpcYell`
 
-### Host command `host.face.away`
+### Framework Host Commands (`FrameworkHostCommands`)
 
-`UseCommand` / `InvokeCommand` can call host commands registered in `FrameworkHostCommands` without declaring them on the ACR:
+`UseCommand` / `InvokeCommand` can call built-in host commands registered in `FrameworkHostCommands` without declaring them on the ACR:
+- `FrameworkHostCommands.Sprint` (`"host.sprint"`): triggers host Sprint when off cooldown.
+- `FrameworkHostCommands.Potion` (`"host.potion"`): triggers the player's configured Potion when owned and off cooldown.
+- `FrameworkHostCommands.FaceAway` (`"host.face.away"`): faces the local player away from the current target for `durationMs` (default `2000`, max `30000`, `0` stops immediately) without submitting an action:
 
 ```csharp
 plan.OnBossCast("p1", 12345, TimelineCastStage.Start, occurrence: 1)
@@ -91,12 +94,9 @@ plan.OnBossCast("p1", 12345, TimelineCastStage.Start, occurrence: 1)
         TimelineValue.FromDurationMs(3000));
 ```
 
-- The host writes the local player's facing away from the target locked when the command fires, every frame after scheduler submission; it never submits an action.
-- `durationMs` defaults to `2000`, is clamped to `30000` ms, and `0` stops immediately. Overlapping calls only extend the lease, never shorten it. The lease also ends on expiry, combat exit, death, loop stop, timeline select/reload/debug jump, or duty wipe.
-- Do not append `.Confirm(...)`: the command does not produce an action attempt.
-- Inside callbacks use `ctx.InvokeCommand(FrameworkHostCommands.FaceAway, FrameworkHostCommands.FaceAwayDurationArgument, TimelineValue.FromDurationMs(...))`.
-- Direct context API: `ctx.FaceAway(durationMs)` / `ctx.StopFaceAway()`. ACR packages can resolve `IFaceAwayControl` from the host services and call `FaceAway` / `StopFaceAway` directly; external plugins can use the `AEAssist4.TriggerFaceAway` (seconds) and `AEAssist4.EndFaceAway` IPC endpoints.
-- A manual face-away lease only writes facing; it does not suppress target-facing actions or change the game's auto-face setting. While the lease is active, submitting a target-facing skill can turn the player back toward the target, so timeline scripts should avoid target-facing actions or hold actions separately when the player must keep facing away.
+- `host.face.away` writes facing away from the locked target every frame after scheduler submission and never submits an action (do not append `.Confirm(...)`). Overlapping calls only extend the lease; the lease ends on expiry, combat exit, death, loop stop, timeline select/reload/debug jump, or duty wipe.
+- Direct context API: `ctx.FaceAway(durationMs)` / `ctx.StopFaceAway()`. ACR packages can resolve `IFaceAwayControl` from host services; external plugins can use the `AEAssist4.TriggerFaceAway` (seconds) and `AEAssist4.EndFaceAway` IPC endpoints.
+- A face-away lease only writes facing and does not suppress target-facing actions; hold target-facing actions separately if needed.
 
 ---
 
@@ -109,6 +109,7 @@ public interface ITimelineJobContext
     TimelineSchedule? Schedule { get; }
     long CombatElapsedMs { get; }
     PartyPosition PartyPosition { get; }
+    ITimelineBlackboardRead? Blackboard { get; }
 
     bool GetFlag(string name);
     long GetInt(string name);
@@ -129,7 +130,19 @@ public interface ITimelineJobContext
     void SuspendAutoTarget(bool phaseBound = true);
     void ResumeAutoTarget();
     void SetTargetSelectorPriority(TimelineTargetPriority priority, bool phaseBound = true);
+    void SetTargetSwitchPolicy(TimelineTargetSwitchPolicy policy, float maxRangeYalms = 0f, bool phaseBound = true);
     void RequestTarget(ulong entityObjectId, long ttlMs = 1500);
+    void SetTurretPrePosition(float x, float z, float toleranceYalms = 1.5f, float maxDetourYalms = 0f, long ttlMs = 10_000, bool phaseBound = true);
+    void ClearTurretPrePosition();
+    void SetTurretHoldPolicy(TimelineTurretHoldMode mode, long ttlMs = 15_000, bool phaseBound = true);
+    void GrantMobilityLease(uint actionId = 0u, int validWindowMs = 5_000, byte maxChargesToConsume = 1, byte minChargesToReserve = 0, MobilityUsageFlags allowedUsage = MobilityUsageFlags.All, bool allowEarlyDamaging = false, bool allowLastCharge = false, bool phaseBound = true);
+    void RevokeMobilityLease(uint actionId = 0u, int validWindowMs = 5_000, bool phaseBound = true);
+    void SetPreferredAmAllies(PartyPositionMask preferredMask, bool preferClosestInMask = true, long ttlMs = 15_000, bool phaseBound = true);
+    void ReserveTrueNorth(byte minCharges = 1, long untilPhaseOffsetMs = 0, ushort priorityPotency = 100, bool phaseBound = true);
+    void PlanTrueNorthWindow(long startOffsetMs, long durationMs, PositionalLockMode mode = PositionalLockMode.AnyLocked, byte requiredCharges = 1, ushort potencyWeight = 100, bool phaseBound = true);
+    void SetTrueNorthPolicy(TimelineTrueNorthPolicy mode, long ttlMs = 15_000, bool phaseBound = true);
+    void FaceAway(long durationMs = FrameworkHostCommands.FaceAwayDefaultDurationMs);
+    void StopFaceAway();
     void Notify(string message, TimelineNotifyKind kind = TimelineNotifyKind.Toast);
     void LogInfo(string message);
     void LogWarning(string message);

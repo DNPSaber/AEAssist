@@ -307,9 +307,11 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
     {
         private bool _intermissionStarted;
         private bool _mementoActive;
+        private uint _mementoActionId;
         private Vector2 _mementoOrigin;
         private float _mementoFacing;
         private float _mementoEndSec;
+        private float _lastMassMacabreSec = -1000f;
 
         private bool _arenaChangeActive;
         private float _arenaChangeEndSec;
@@ -330,6 +332,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         {
             _intermissionStarted = false;
             _mementoActive = false;
+            _mementoActionId = 0u;
+            _lastMassMacabreSec = -1000f;
             _arenaChangeActive = false;
             _neutronPendingRestore = false;
             _neutronRestoreAtSec = 0f;
@@ -390,9 +394,13 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         {
             switch (cast.ActionId)
             {
+                case AidMassMacabre:
+                    _lastMassMacabreSec = nowSec;
+                    break;
                 case AidMementoMori1:
                 case AidMementoMori2:
                     _mementoActive = true;
+                    _mementoActionId = cast.ActionId;
                     _mementoOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                     _mementoFacing = cast.RotationRad;
                     _mementoEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
@@ -465,9 +473,33 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         {
             if (_mementoActive)
             {
+                var mementoAid = _mementoActionId != 0u ? _mementoActionId : AidMementoMori1;
                 var startSec = MathF.Max(world.NowSec, _mementoEndSec - 0.5f);
                 sink.SubmitHazard(HazardSpec.Rect(
-                    _mementoOrigin, _mementoFacing, 100f, 6f, startSec, _mementoEndSec, id: AidMementoMori1, dangerWeight: 3f, actionId: AidMementoMori1));
+                    _mementoOrigin, _mementoFacing, 100f, 6f, startSec, _mementoEndSec, id: mementoAid, dangerWeight: 3f, actionId: mementoAid));
+
+                // Outside MassMacabre, 44565 puts Light (1 hand) on West and Dark (4 hands) on East;
+                // 44566 puts Light on East and Dark on West. Tanks take Dark side, non-tanks take Light side.
+                if (world.NowSec - _lastMassMacabreSec > 15f && _mementoActionId is AidMementoMori1 or AidMementoMori2)
+                {
+                    var lightIsWest = _mementoActionId == AidMementoMori2;
+                    var isTank = world.Player.Role == JobRole.Tank
+                        || world.Player.PartyPosition is PartyPosition.MT or PartyPosition.ST;
+                    var targetWest = isTank ? !lightIsWest : lightIsWest;
+                    var targetX = targetWest ? 88.5f : 111.5f;
+                    var targetZ = Math.Clamp(world.Player.PosXZ.Y, 88f, 112f);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = new Vector2(targetX, targetZ),
+                        RadiusYalms = 4.5f,
+                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        Weight = 5f,
+                        StartSec = world.NowSec,
+                        EndSec = _mementoEndSec,
+                        IsMandatory = true
+                    });
+                }
             }
             if (_arenaChangeActive)
             {
@@ -483,9 +515,13 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
     /// </summary>
     private sealed class BlueShockwaveComponent : EncounterComponent
     {
+        // 50-degree base cone + 3-degree buffer for minor tank movement without closing the center safe wedge.
+        private const float ConeHalfAngleRad = 53f * DegToRad;
+
         private bool _active;
         private ulong _sourceId;
         private ulong _targetId;
+        private ulong _firstHitTargetId;
         private float _endSec;
         private int _hitsRemaining;
 
@@ -496,6 +532,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             _active = false;
             _sourceId = 0UL;
             _targetId = 0UL;
+            _firstHitTargetId = 0UL;
             _hitsRemaining = 0;
         }
 
@@ -507,16 +544,30 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidBlueShockwaveVisual2);
         }
 
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+        {
+            if (iconId != IconBlueShockwave)
+                return;
+            var resolved = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+            if (resolved != 0UL && resolved != actor.EntityId)
+                _targetId = resolved;
+        }
+
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId != AidBlueShockwaveVisual1)
                 return;
             _active = true;
             _sourceId = caster.EntityId;
+            _firstHitTargetId = 0UL;
             // 44592/44594 are self-targeted casts on the boss; never treat the boss itself as the tankbuster target.
-            _targetId = cast.TargetEntityId != 0UL && cast.TargetEntityId != caster.EntityId
+            var resolvedTarget = cast.TargetEntityId != 0UL && cast.TargetEntityId != caster.EntityId
                 ? cast.TargetEntityId
                 : (caster.TargetId != caster.EntityId ? caster.TargetId : 0UL);
+            if (resolvedTarget != 0UL)
+                _targetId = resolvedTarget;
+            else if (_targetId == caster.EntityId)
+                _targetId = 0UL;
             _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f) + 1.2f;
             _hitsRemaining = 2;
         }
@@ -527,11 +578,18 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 return;
             if (cast.ActionId == AidBlueShockwave)
             {
+                if (_hitsRemaining >= 2)
+                {
+                    _firstHitTargetId = cast.TargetEntityId != 0UL && cast.TargetEntityId != _sourceId
+                        ? cast.TargetEntityId
+                        : _targetId;
+                }
                 _hitsRemaining--;
                 if (_hitsRemaining <= 0)
                 {
                     _active = false;
                     _targetId = 0UL;
+                    _firstHitTargetId = 0UL;
                 }
                 else
                 {
@@ -568,29 +626,96 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         {
             if (!_active || _targetId == 0UL)
                 return;
+            if (!world.TryFindActor(_sourceId, out var boss))
+                return;
+
+            var otherTankId = FindOtherLivingTank(in world, _hitsRemaining == 1 && _firstHitTargetId != 0UL ? _firstHitTargetId : _targetId);
+            var activeHintTarget = _hitsRemaining == 1 && _firstHitTargetId != 0UL && _targetId == _firstHitTargetId && otherTankId != 0UL
+                ? otherTankId
+                : _targetId;
 
             sink.SubmitCombatHint(new CombatHintSpec
             {
                 Kind = CombatHintKind.TankBuster,
                 SourceEntityId = _sourceId,
-                TargetEntityId = _targetId,
+                TargetEntityId = activeHintTarget,
                 ActionOrStatusId = AidBlueShockwave,
                 TriggerAtSec = _endSec,
                 Severity = 5,
                 HintCode = "blue_shockwave"
             });
 
-            if (_targetId == world.Player.EntityId)
-                return;
-            if (!world.TryFindActor(_sourceId, out var boss) || !world.TryFindActor(_targetId, out var target) || target.IsDead)
-                return;
+            var selfId = world.Player.EntityId;
+            // Instant-snapshot cone: use delayed StartSec (EndSec - 0.5f) so solver sees it across L0HorizonSafeSec
+            // without falsely marking it as alreadyMissedSnapshot -> Unavoidable while >0.5s remain.
+            var startSec = MathF.Max(world.NowSec, _endSec - 0.5f);
 
-            var facing = MechanicsMath.FacingBetween(boss.PosXZ, target.PosXZ);
-            // 50-degree half-angle cone needs >1.5s to clear safely from melee flank; 0.35s clipped the edge on both casts.
-            var startSec = MathF.Max(world.NowSec, _endSec - 1.8f);
-            sink.SubmitHazard(HazardSpec.Cone(
-                boss.PosXZ, facing, 100f, 50f * DegToRad, startSec, _endSec,
-                HazardCertainty.AllyOwnedDynamic, _targetId, AidBlueShockwave, dangerWeight: 4f, actionId: AidBlueShockwave));
+            if (_hitsRemaining >= 2)
+            {
+                if (_targetId != selfId && world.TryFindActor(_targetId, out var hit1Target) && !hit1Target.IsDead)
+                {
+                    var facing1 = MechanicsMath.FacingBetween(boss.PosXZ, hit1Target.PosXZ);
+                    sink.SubmitHazard(HazardSpec.Cone(
+                        boss.PosXZ, facing1, 100f, ConeHalfAngleRad, startSec, _endSec,
+                        HazardCertainty.AllyOwnedDynamic, _targetId, AidBlueShockwave, dangerWeight: 4f, actionId: AidBlueShockwave));
+                }
+
+                // Anticipate the second tank's hit2 cone as a future hazard so dodging MT never steers into ST.
+                if (otherTankId != 0UL && otherTankId != selfId && world.TryFindActor(otherTankId, out var hit2FutureTarget) && !hit2FutureTarget.IsDead)
+                {
+                    var facing2 = MechanicsMath.FacingBetween(boss.PosXZ, hit2FutureTarget.PosXZ);
+                    var hit2End = _endSec + 4.1f;
+                    var hit2Start = MathF.Max(world.NowSec, hit2End - 0.5f);
+                    sink.SubmitFutureHazard(HazardSpec.Cone(
+                        boss.PosXZ, facing2, 100f, ConeHalfAngleRad, hit2Start, hit2End,
+                        HazardCertainty.AllyOwnedDynamic, otherTankId, AidBlueShockwave ^ 2u, dangerWeight: 4f, actionId: AidBlueShockwave));
+                }
+                return;
+            }
+
+            // Hit 2: if tank swap already happened, emit only the swapped tank's cone.
+            if (_firstHitTargetId == 0UL || _targetId != _firstHitTargetId)
+            {
+                if (_targetId != selfId && world.TryFindActor(_targetId, out var hit2Target) && !hit2Target.IsDead)
+                {
+                    var facing = MechanicsMath.FacingBetween(boss.PosXZ, hit2Target.PosXZ);
+                    sink.SubmitHazard(HazardSpec.Cone(
+                        boss.PosXZ, facing, 100f, ConeHalfAngleRad, startSec, _endSec,
+                        HazardCertainty.AllyOwnedDynamic, _targetId, AidBlueShockwave, dangerWeight: 4f, actionId: AidBlueShockwave));
+                }
+                return;
+            }
+
+            // Hit 2 before late Provoke: immediately emit ST's expected cone so non-tanks start clearing early,
+            // while keeping MT's cone active until aggro swaps so players do not dodge from ST into MT.
+            if (otherTankId != 0UL && otherTankId != selfId && world.TryFindActor(otherTankId, out var stTarget) && !stTarget.IsDead)
+            {
+                var stFacing = MechanicsMath.FacingBetween(boss.PosXZ, stTarget.PosXZ);
+                sink.SubmitHazard(HazardSpec.Cone(
+                    boss.PosXZ, stFacing, 100f, ConeHalfAngleRad, startSec, _endSec,
+                    HazardCertainty.AllyOwnedDynamic, otherTankId, AidBlueShockwave ^ 2u, dangerWeight: 4f, actionId: AidBlueShockwave));
+            }
+            if (_firstHitTargetId != selfId && world.TryFindActor(_firstHitTargetId, out var mtTarget) && !mtTarget.IsDead)
+            {
+                var mtFacing = MechanicsMath.FacingBetween(boss.PosXZ, mtTarget.PosXZ);
+                sink.SubmitHazard(HazardSpec.Cone(
+                    boss.PosXZ, mtFacing, 100f, ConeHalfAngleRad, startSec, _endSec,
+                    HazardCertainty.AllyOwnedDynamic, _firstHitTargetId, AidBlueShockwave, dangerWeight: 4f, actionId: AidBlueShockwave));
+            }
+        }
+
+        private static ulong FindOtherLivingTank(in EncounterWorldView world, ulong excludeId)
+        {
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                ref readonly var p = ref world.Party[i];
+                if (p.IsDead || p.EntityId == 0UL || p.EntityId == excludeId || p.Role != JobRole.Tank)
+                    continue;
+                if (IsOnPrisonIsland(p.PositionYalms))
+                    continue;
+                return p.EntityId;
+            }
+            return 0UL;
         }
     }
 
@@ -602,6 +727,12 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
     {
         private const int MaxHands = 16;
         private const int MaxAoes = 24;
+        private const byte ModeFoDBait = 1;
+        private const byte ModeEndsEmbraceBait = 2;
+        private const byte ModeMementoFixed = 3;
+        private const byte ModeDone = 4;
+        private const ushort TimelineHandActivate = 4562;
+        private const ushort TimelineHandDeactivate = 4574;
 
         private struct HandEntry
         {
@@ -610,7 +741,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             public float FacingRad;
             public float SpawnSec;
             public float BaitEndSec;
-            public byte Mode; // 1 = FoD Bait1, 2 = Bait2 (animState1==1), 3 = MM
+            public ulong LastBaitTargetId;
+            public byte Mode;
             public bool Risky;
         }
 
@@ -633,6 +765,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
         private float _lastMementoMoriSec = -1000f;
         private float _lastMassMacabreSec = -1000f;
+        private float _lastEndsEmbraceSec = -1000f;
 
         public FearOfDeathAndGraspComponent(EncounterModule module) : base(module) { }
 
@@ -644,6 +777,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             _aoeCount = 0;
             _lastMementoMoriSec = -1000f;
             _lastMassMacabreSec = -1000f;
+            _lastEndsEmbraceSec = -1000f;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -660,8 +794,11 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         {
             if (actor.DataId != OidIcyHands1 || _handCount >= MaxHands)
                 return;
+            if (FindHandIndex(actor.EntityId) >= 0)
+                return;
 
             var inMemento = (nowSec - _lastMementoMoriSec) >= 0f && (nowSec - _lastMementoMoriSec) < 8f;
+            var inEndsEmbrace = (nowSec - _lastEndsEmbraceSec) >= -1f && (nowSec - _lastEndsEmbraceSec) < 6f;
 
             if (inMemento)
             {
@@ -673,8 +810,21 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     FacingRad = actor.FacingRad,
                     SpawnSec = nowSec,
                     BaitEndSec = nowSec + 11.1f,
-                    Mode = 3,
+                    Mode = ModeMementoFixed,
                     Risky = risky
+                };
+            }
+            else if (inEndsEmbrace)
+            {
+                _hands[_handCount++] = new HandEntry
+                {
+                    EntityId = actor.EntityId,
+                    PosXZ = actor.PosXZ,
+                    FacingRad = actor.FacingRad,
+                    SpawnSec = nowSec,
+                    BaitEndSec = nowSec + 3.2f,
+                    Mode = ModeEndsEmbraceBait,
+                    Risky = true
                 };
             }
             else
@@ -686,7 +836,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     FacingRad = actor.FacingRad,
                     SpawnSec = nowSec,
                     BaitEndSec = nowSec + 10.5f,
-                    Mode = 1,
+                    Mode = ModeFoDBait,
                     Risky = true
                 };
                 if (_aoeCount < MaxAoes)
@@ -704,10 +854,54 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             }
         }
 
-        public override void OnActorModelStateChanged(in EncounterActor actor, ushort oldState, ushort newState, float nowSec)
+        public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
         {
-            if (actor.DataId == OidIcyHands1 && actor.AnimState1 == 1)
-                MarkBait2(in actor, nowSec);
+            if (actor.DataId != OidIcyHands1)
+                return;
+            var idx = FindHandIndex(actor.EntityId);
+            if (idx >= 0)
+                RemoveHandAt(idx);
+        }
+
+        public override void OnActorPlayActionTimeline(in EncounterActor actor, ushort timelineId, float nowSec)
+        {
+            if (actor.DataId != OidIcyHands1)
+                return;
+
+            var idx = FindHandIndex(actor.EntityId);
+            if (timelineId == TimelineHandDeactivate)
+            {
+                if (idx >= 0)
+                    _hands[idx].Mode = ModeDone;
+                return;
+            }
+
+            if (timelineId != TimelineHandActivate)
+                return;
+
+            if (idx >= 0)
+            {
+                if (_hands[idx].Mode == ModeFoDBait)
+                    _hands[idx].BaitEndSec = nowSec + 2.2f;
+                else if (_hands[idx].Mode == ModeEndsEmbraceBait)
+                    _hands[idx].BaitEndSec = nowSec + 2.1f;
+                return;
+            }
+
+            // Hands dropped by TheEndsEmbrace (44598) activate via PAT 4562 ~2.1s before casting 44567.
+            if ((nowSec - _lastEndsEmbraceSec) >= -1f && (nowSec - _lastEndsEmbraceSec) < 8f && _handCount < MaxHands)
+            {
+                _hands[_handCount++] = new HandEntry
+                {
+                    EntityId = actor.EntityId,
+                    PosXZ = actor.PosXZ,
+                    FacingRad = actor.FacingRad,
+                    SpawnSec = nowSec,
+                    BaitEndSec = nowSec + 2.1f,
+                    Mode = ModeEndsEmbraceBait,
+                    Risky = true
+                };
+            }
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -721,16 +915,22 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 case AidMassMacabre:
                     _lastMassMacabreSec = nowSec;
                     break;
+                case AidTheEndsEmbraceVisual:
+                    _lastEndsEmbraceSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
+                    break;
                 case AidFearOfDeathAoe1:
                 case AidFearOfDeathAoe2:
                     AddOrReplaceAoe(caster.EntityId, cast.ActionId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ, 0f, cast.EndSec > nowSec ? cast.EndSec : nowSec + 3f, 3f, false);
                     break;
                 case AidChokingGraspAoe1:
-                    for (var i = _handCount - 1; i >= 0; i--)
+                    // Once real 44567 starts casting, retire the hand's predicted bait/fixed entry so it is not duplicated or re-spawned.
+                    for (var i = 0; i < _handCount; i++)
                     {
-                        if (_hands[i].Mode == 2)
-                            RemoveHandAt(i);
-                        else if (_hands[i].Mode == 3)
+                        if (_hands[i].EntityId == caster.EntityId)
+                            _hands[i].Mode = ModeDone;
+                        else if (_hands[i].Mode == ModeEndsEmbraceBait)
+                            _hands[i].Mode = ModeDone;
+                        else if (_hands[i].Mode == ModeMementoFixed)
                             _hands[i].Risky = true;
                     }
                     AddOrReplaceAoe(caster.EntityId, cast.ActionId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ, cast.RotationRad, cast.EndSec > nowSec ? cast.EndSec : nowSec + 3f, 3f, true);
@@ -751,42 +951,52 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     if (_aoes[i].CasterId == caster.EntityId && _aoes[i].ActionId == cast.ActionId)
                         RemoveAoeAt(i);
                 }
-                if (cast.ActionId == AidChokingGraspAoe1)
+                if (cast.ActionId == AidFearOfDeathAoe1 && !HasActiveFearOfDeathCircle())
                 {
-                    for (var i = _handCount - 1; i >= 0; i--)
+                    // 44552 bait resolves ~2.8s after 44551 circles finish; resync predicted hand timers.
+                    for (var i = 0; i < _handCount; i++)
                     {
-                        if (_hands[i].Mode == 3 && _hands[i].EntityId == caster.EntityId)
-                            RemoveHandAt(i);
+                        if (_hands[i].Mode == ModeFoDBait && _hands[i].BaitEndSec > nowSec + 2.85f)
+                            _hands[i].BaitEndSec = nowSec + 2.85f;
                     }
+                }
+                else if (cast.ActionId == AidChokingGraspAoe1)
+                {
+                    var idx = FindHandIndex(caster.EntityId);
+                    if (idx >= 0)
+                        _hands[idx].Mode = ModeDone;
                 }
             }
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId == AidChokingGraspBait)
+            if (cast.ActionId == AidTheEndsEmbrace)
             {
-                for (var i = _handCount - 1; i >= 0; i--)
-                {
-                    if (_hands[i].Mode == 1 && _hands[i].EntityId == caster.EntityId)
-                        RemoveHandAt(i);
-                }
+                _lastEndsEmbraceSec = nowSec;
+            }
+            else if (cast.ActionId == AidChokingGraspBait)
+            {
+                // Keep hand in ModeDone until despawn so lingering AnimState/timeline updates never re-create ghost 44552 rects.
+                var idx = FindHandIndex(caster.EntityId);
+                if (idx >= 0)
+                    _hands[idx].Mode = ModeDone;
             }
         }
 
         public override void Update(in EncounterWorldView world)
         {
-            for (var i = 0; i < world.Actors.Length; i++)
-            {
-                ref readonly var actor = ref world.Actors[i];
-                if (actor.DataId == OidIcyHands1 && actor.AnimState1 == 1 && !actor.IsDead)
-                    MarkBait2(in actor, world.NowSec);
-            }
-
             for (var i = _handCount - 1; i >= 0; i--)
             {
-                if (world.NowSec > _hands[i].BaitEndSec + 0.5f)
-                    RemoveHandAt(i);
+                if (_hands[i].Mode == ModeDone)
+                {
+                    if (world.NowSec > _hands[i].SpawnSec + 20f)
+                        RemoveHandAt(i);
+                }
+                else if (world.NowSec > _hands[i].BaitEndSec + 0.5f)
+                {
+                    _hands[i].Mode = ModeDone;
+                }
             }
             for (var i = _aoeCount - 1; i >= 0; i--)
             {
@@ -812,10 +1022,13 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 }
             }
 
+            var hasActiveFodCircle = HasActiveFearOfDeathCircle();
             for (var i = 0; i < _handCount; i++)
             {
-                ref readonly var h = ref _hands[i];
-                if (h.Mode == 3)
+                ref var h = ref _hands[i];
+                if (h.Mode == ModeDone)
+                    continue;
+                if (h.Mode == ModeMementoFixed)
                 {
                     if (!h.Risky)
                         continue;
@@ -823,20 +1036,26 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Rect(
                         h.PosXZ, h.FacingRad, 24f, 3f, startSec, h.BaitEndSec, id: AidChokingGraspAoe1 ^ unchecked((uint)h.EntityId), actionId: AidChokingGraspAoe1));
                 }
-                else if (h.Mode is 1 or 2)
+                else if (h.Mode is ModeFoDBait or ModeEndsEmbraceBait)
                 {
+                    // Do not emit premature 44552 sweeping bait rects while 44551 spawn circles are still resolving.
+                    if (h.Mode == ModeFoDBait && (hasActiveFodCircle || world.NowSec < h.BaitEndSec - 2.6f))
+                        continue;
+
                     var closestSlot = -1;
-                    var closestDistSq = float.MaxValue;
+                    var closestScore = float.MaxValue;
                     Vector2 closestPos = default;
                     for (var j = 0; j < world.Party.Length; j++)
                     {
                         ref readonly var p = ref world.Party[j];
                         if (p.IsDead || IsOnPrisonIsland(p.PositionYalms))
                             continue;
-                        var dSq = Vector2.DistanceSquared(p.PosXZ, h.PosXZ);
-                        if (dSq < closestDistSq)
+                        var dist = Vector2.Distance(p.PosXZ, h.PosXZ);
+                        // 0.75y hysteresis toward current bait owner prevents frame-to-frame Self/Ally ownership flip-flop.
+                        var score = p.EntityId == h.LastBaitTargetId ? MathF.Max(0f, dist - 0.75f) : dist;
+                        if (score < closestScore)
                         {
-                            closestDistSq = dSq;
+                            closestScore = score;
                             closestSlot = j;
                             closestPos = p.PosXZ;
                         }
@@ -844,6 +1063,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     if (closestSlot < 0)
                         continue;
                     var baitTargetId = world.Party[closestSlot].EntityId;
+                    h.LastBaitTargetId = baitTargetId;
                     var facing = MechanicsMath.FacingBetween(h.PosXZ, closestPos);
                     var startSec = MathF.Max(world.NowSec, h.BaitEndSec - 0.5f);
                     // Bait tracks the nearest living party member; mark dynamic/owned so solver does not oscillate chasing its own shadow.
@@ -857,26 +1077,24 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             }
         }
 
-        private void MarkBait2(in EncounterActor actor, float nowSec)
+        private int FindHandIndex(ulong entityId)
         {
             for (var i = 0; i < _handCount; i++)
             {
-                if (_hands[i].EntityId == actor.EntityId && _hands[i].Mode == 2)
-                    return;
+                if (_hands[i].EntityId == entityId)
+                    return i;
             }
-            if (_handCount < MaxHands)
+            return -1;
+        }
+
+        private bool HasActiveFearOfDeathCircle()
+        {
+            for (var i = 0; i < _aoeCount; i++)
             {
-                _hands[_handCount++] = new HandEntry
-                {
-                    EntityId = actor.EntityId,
-                    PosXZ = actor.PosXZ,
-                    FacingRad = actor.FacingRad,
-                    SpawnSec = nowSec,
-                    BaitEndSec = nowSec + 2.5f,
-                    Mode = 2,
-                    Risky = true
-                };
+                if (_aoes[i].ActionId is AidFearOfDeathAoe1 or AidFearOfDeathAoe2)
+                    return true;
             }
+            return false;
         }
 
         private void AddOrReplaceAoe(ulong casterId, uint actionId, Vector2 origin, float facing, float endSec, float radius, bool isRect)
@@ -979,12 +1197,12 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     break;
                 case AidColdGripVisual1:
                     _offset = 6f;
-                    TryAddLast(cast.RotationRad, endSec + 2.6f);
+                    TryAddLast(cast.RotationRad, endSec + 1.85f);
                     SortEntriesByEndSec();
                     break;
                 case AidColdGripVisual2:
                     _offset = -6f;
-                    TryAddLast(cast.RotationRad, endSec + 2.6f);
+                    TryAddLast(cast.RotationRad, endSec + 1.85f);
                     SortEntriesByEndSec();
                     break;
                 case AidExistentialDread:
@@ -1088,12 +1306,19 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            var hasColdGrip = false;
+            var coldGripEnd = 0f;
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var e = ref _entries[i];
                 var isCurrent = i == 0 || e.EndSec <= _entries[0].EndSec + 0.25f;
+                if (e.ActionId == AidColdGrip)
+                {
+                    hasColdGrip = true;
+                    coldGripEnd = e.EndSec;
+                }
                 var startSec = isCurrent
-                    ? MathF.Max(world.NowSec, e.EndSec - 3.5f)
+                    ? (e.ActionId == AidExistentialDread ? world.NowSec : MathF.Max(world.NowSec, e.EndSec - 3.5f))
                     : MathF.Max(world.NowSec, _entries[0].EndSec);
                 var spec = HazardSpec.Rect(
                     e.OriginXZ, e.FacingRad, 100f, e.HalfWidth, startSec, e.EndSec,
@@ -1102,6 +1327,25 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     sink.SubmitHazard(in spec);
                 else
                     sink.SubmitFutureHazard(in spec);
+            }
+
+            // While dodging ColdGrip in the center strip [94, 106], softly pre-position near the safe edge
+            // for ExistentialDread while holding the player's current Z to avoid north/south wandering.
+            if (hasColdGrip && _offset != 0f)
+            {
+                var preX = _offset > 0f ? 95.2f : 104.8f;
+                var preZ = Math.Clamp(world.Player.PosXZ.Y, 88f, 102f);
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.PointAnchor,
+                    TargetXZ = new Vector2(preX, preZ),
+                    RadiusYalms = 1.2f,
+                    TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                    Weight = 2.0f,
+                    StartSec = world.NowSec,
+                    EndSec = coldGripEnd,
+                    IsMandatory = false
+                });
             }
         }
 
@@ -1114,10 +1358,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 if (_entries[i].ActionId == AidExistentialDread)
                     return;
             }
-            var bias = _offset > 0f ? 1f : -1f;
             _entries[_count++] = new CleaveEntry
             {
-                OriginXZ = new Vector2(100f + _offset + bias, 85f),
+                OriginXZ = new Vector2(100f + _offset, 85f),
                 FacingRad = facingRad,
                 HalfWidth = 12f,
                 EndSec = endSec,
@@ -1269,7 +1512,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             {
                 ref readonly var e = ref _entries[i];
                 var isCurrent = e.EndSec <= earliestEnd + 0.5f;
-                var startSec = MathF.Max(world.NowSec, e.EndSec - (isCurrent ? 4.5f : 3.5f));
+                // Instant-snapshot donut: delayed StartSec prevents false time-overlap with earlier Invitation hand grabs.
+                var startSec = MathF.Max(world.NowSec, e.EndSec - 0.5f);
                 var spec = HazardSpec.Donut(
                     e.OriginXZ, 3f, 50f, startSec, e.EndSec,
                     id: e.Id, dangerWeight: isCurrent ? 3.5f : 2.0f, actionId: AidCircleOfLives);
@@ -1282,11 +1526,12 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
     }
 
     /// <summary>
-    /// Tracks SmiteOfGloom (44602, 10f spread) triggered by MementoMori outside MassMacabre.
+    /// Tracks SmiteOfGloom (44602, 10f spread) triggered after MementoMori splits the arena (outside MassMacabre).
     /// </summary>
     private sealed class SmiteOfGloomComponent : EncounterComponent
     {
         private bool _active;
+        private bool _mementoPending;
         private float _startSec;
         private float _endSec;
         private float _lastMassMacabreSec = -1000f;
@@ -1296,6 +1541,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         public override void Reset()
         {
             _active = false;
+            _mementoPending = false;
             _lastMassMacabreSec = -1000f;
         }
 
@@ -1306,6 +1552,17 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidSmiteOfGloom);
         }
 
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+        {
+            if (iconId == IconSmiteOfGloom && !_active)
+            {
+                _active = true;
+                _mementoPending = false;
+                _startSec = nowSec;
+                _endSec = nowSec + 3.95f;
+            }
+        }
+
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId == AidMassMacabre)
@@ -1314,18 +1571,27 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             }
             else if (cast.ActionId is AidMementoMori1 or AidMementoMori2)
             {
-                if (nowSec - _lastMassMacabreSec > 15f)
-                {
-                    _active = true;
-                    _startSec = nowSec;
-                    _endSec = nowSec + 7.1f;
-                }
+                // Defer SmiteOfGloom spread until after MementoMori splits the arena so premature 10y ally circles
+                // on the Light side do not push non-tanks into the Dark/Tank side before the split.
+                _mementoPending = (nowSec - _lastMassMacabreSec) > 15f;
             }
             else if (cast.ActionId == AidSmiteOfGloomVisual)
             {
                 _active = true;
+                _mementoPending = false;
                 _startSec = nowSec;
                 _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f);
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidMementoMori1 or AidMementoMori2 && _mementoPending)
+            {
+                _mementoPending = false;
+                _active = true;
+                _startSec = nowSec;
+                _endSec = nowSec + 7.15f;
             }
         }
 
@@ -1348,6 +1614,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
             var startSec = MathF.Max(world.NowSec, _endSec - 0.5f);
             var selfId = world.Player.EntityId;
+            var isSplitArena = Module.CurrentBounds.Shape == ArenaShape.CustomDiff;
+            var selfOnWest = world.Player.PosXZ.X < ArenaCenterXZ.X;
 
             if (selfId != 0UL && !world.Player.IsDead && !IsOnPrisonIsland(world.Player.PositionYalms))
             {
@@ -1370,6 +1638,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             {
                 ref readonly var p = ref world.Party[i];
                 if (p.IsDead || p.EntityId == selfId || IsOnPrisonIsland(p.PositionYalms))
+                    continue;
+                // Opposite half of the 12y chasm is strictly beyond the 10y spread radius.
+                if (isSplitArena && (p.PosXZ.X < ArenaCenterXZ.X) != selfOnWest)
                     continue;
                 sink.SubmitHazard(HazardSpec.Circle(
                     p.PosXZ, 10f, startSec, _endSec,
@@ -1626,7 +1897,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             for (var i = 0; i < 4; i++)
             {
                 var k = _orderKinds[i];
-                var endSec = nowSec + 12.4f + (i * 2.8f);
+                var endSec = nowSec + 12.2f + (i * 2.8f);
                 if (k == KindMiddle)
                 {
                     AddAoe(KindMiddle, new Vector2(88f, 85f), actor.FacingRad, endSec);
@@ -1730,6 +2001,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
             var secondWaveEnd = float.MaxValue;
             var emittedFuture = 0;
+            var firstWaveHasDonut = false;
+            Vector2 firstWaveDonutOrigin = default;
+            var secondWaveHasCircle = false;
 
             var anchorSlots = default(SlotCandidateBuffer8);
             var anchorCount = 0;
@@ -1740,11 +2014,18 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 if (a.PendingCast)
                     continue;
                 var isFirstWave = MathF.Abs(a.EndSec - firstEnd) < 0.25f;
-                var startSec = MathF.Max(world.NowSec, a.EndSec - (isFirstWave ? 3.5f : 1.5f));
+                var startSec = isFirstWave
+                    ? MathF.Max(world.NowSec, a.EndSec - 3.5f)
+                    : MathF.Max(world.NowSec, firstEnd);
                 var hazardId = AidAetherblightCircle ^ (uint)(i + 1) ^ ((uint)a.Kind << 16);
                 var spec = BuildSpec(in a, startSec, a.EndSec, hazardId);
                 if (isFirstWave)
                 {
+                    if (a.Kind == KindIn)
+                    {
+                        firstWaveHasDonut = true;
+                        firstWaveDonutOrigin = a.OriginXZ;
+                    }
                     sink.SubmitHazard(in spec);
                 }
                 else
@@ -1756,6 +2037,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                         sink.SubmitFutureHazard(in spec);
                         emittedFuture++;
                     }
+                    if (a.Kind == KindOut && MathF.Abs(a.EndSec - secondWaveEnd) < 0.25f)
+                        secondWaveHasCircle = true;
                     // If upcoming wave is Donut ("In"), encourage staying within 21y of donut center.
                     if (a.Kind == KindIn && MathF.Abs(a.EndSec - secondWaveEnd) < 0.25f)
                     {
@@ -1786,6 +2069,28 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                         }
                     }
                 }
+            }
+            // When current wave is Donut (In, r<=16) and next wave is Circle (Out, r>=20), softly stage near r=14.8y
+            // so escaping the 20y circle requires only ~5.5y (<1s) instead of ~10y (>1.6s).
+            if (anchorCount == 0 && firstWaveHasDonut && secondWaveHasCircle)
+            {
+                var rel = world.Player.PosXZ - firstWaveDonutOrigin;
+                var dir = rel.LengthSquared() > 0.25f ? Vector2.Normalize(rel) : new Vector2(0f, 1f);
+                var stagePt = firstWaveDonutOrigin + (dir * 14.8f);
+                stagePt.X = Math.Clamp(stagePt.X, 83.5f, 116.5f);
+                stagePt.Y = Math.Clamp(stagePt.Y, 86.5f, 113.5f);
+                singleAnchorGoal = new GoalHintSpec
+                {
+                    Kind = GoalHintKind.PointAnchor,
+                    TargetXZ = stagePt,
+                    RadiusYalms = 1.5f,
+                    TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                    Weight = 1.5f,
+                    StartSec = world.NowSec,
+                    EndSec = firstEnd,
+                    IsMandatory = false
+                };
+                anchorCount = 1;
             }
             if (anchorCount == 1)
                 sink.SubmitGoal(in singleAnchorGoal);
@@ -1869,16 +2174,16 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             switch (cast.ActionId)
             {
                 case AidTwofoldBlight:
-                    Activate(caster.EntityId, true, nowSec, (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + 1.4f);
+                    Activate(caster.EntityId, true, nowSec, (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + 1.75f);
                     break;
                 case AidTheSecondSeason:
-                    Activate(caster.EntityId, true, nowSec, (cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f) + 9.8f);
+                    Activate(caster.EntityId, true, nowSec, (cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f) + 10.25f);
                     break;
                 case AidFourfoldBlight:
-                    Activate(caster.EntityId, false, nowSec, (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + 1.4f);
+                    Activate(caster.EntityId, false, nowSec, (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + 1.75f);
                     break;
                 case AidTheFourthSeason:
-                    Activate(caster.EntityId, false, nowSec, (cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f) + 9.8f);
+                    Activate(caster.EntityId, false, nowSec, (cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f) + 10.25f);
                     break;
             }
         }
@@ -1923,13 +2228,29 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             var baitCount = 0;
             var selfBaitIdx = -1;
 
+            // TwofoldBlight / TheSecondSeason (44559) targets both Healers (fallback Tanks only if no living healer);
+            // FourfoldBlight / TheFourthSeason (44560) targets either all 4 Supports or all 4 DPS (one per pair).
+            var hasLivingHealer = false;
+            if (_isLightParty)
+            {
+                for (var i = 0; i < world.Party.Length; i++)
+                {
+                    ref readonly var p = ref world.Party[i];
+                    if (!p.IsDead && !IsOnPrisonIsland(p.PositionYalms) && p.Role == JobRole.Healer)
+                    {
+                        hasLivingHealer = true;
+                        break;
+                    }
+                }
+            }
+
             for (var i = 0; i < world.Party.Length && baitCount < 8; i++)
             {
                 ref readonly var p = ref world.Party[i];
                 if (p.IsDead || IsOnPrisonIsland(p.PositionYalms))
                     continue;
                 var isBaitTarget = _isLightParty
-                    ? p.Role == JobRole.Tank
+                    ? (hasLivingHealer ? p.Role == JobRole.Healer : p.Role == JobRole.Tank)
                     : (p.Role == JobRole.Tank || p.Role == JobRole.Healer);
                 if (!isBaitTarget)
                     continue;
@@ -1955,6 +2276,23 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     {
                         myBaitIdx = b;
                         break;
+                    }
+                }
+
+                // If another carrier's PartyPosition is unresolved (None), match our assigned partner/LP carrier directly
+                // rather than falling back to nearest-distance partner selection.
+                if (myBaitIdx < 0)
+                {
+                    for (var b = 0; b < baitCount; b++)
+                    {
+                        var directMask = _isLightParty
+                            ? PartyGroupHelper.ResolveLightPartyMask(baitPartyPos[b])
+                            : PartyGroupHelper.ResolvePartnerPairMask(baitPartyPos[b], pairPreset);
+                        if ((directMask & selfPosBit) != PartyPositionMask.None)
+                        {
+                            myBaitIdx = b;
+                            break;
+                        }
                     }
                 }
             }
@@ -2004,6 +2342,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     var distFromSource = Vector2.Distance(source.PosXZ, baitPos[myBaitIdx]);
                     var stackRadius = Math.Clamp(distFromSource * MathF.Sin(halfAngle) * 0.7f, 1.5f, 3.0f);
                     var goalStartSec = MathF.Max(world.NowSec, _endSec - 3.5f);
+                    // Only enforce mandatory stack once Wave 3 of RelentlessReaping has finished (T-2.6s).
+                    var isMandatory = world.NowSec >= _endSec - 2.6f;
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
@@ -2011,10 +2351,10 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                         RadiusYalms = stackRadius,
                         TargetEntityId = baitIds[myBaitIdx],
                         TargetPartyMask = PartyBitMask.All8,
-                        Weight = 5f,
+                        Weight = isMandatory ? 5f : 2f,
                         StartSec = goalStartSec,
                         EndSec = _endSec,
-                        IsMandatory = true
+                        IsMandatory = isMandatory
                     });
                 }
             }
@@ -2128,13 +2468,15 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             float delaySec;
             if (source.DataId == OidAzureAether1)
             {
-                offsetDeg = 41f;
-                delaySec = 7.6f;
+                // Observed cast rotations average +44.3 deg (+41.6..+46.1) with snapshot at +7.32s (+7.12s cast start + 0.20s cast).
+                offsetDeg = 44.3f;
+                delaySec = 7.35f;
             }
             else if (source.DataId == OidAzureAether2)
             {
-                offsetDeg = -153f;
-                delaySec = 5.6f;
+                // Observed cast rotations average -150.5 deg (-149.1..-152.4) with snapshot at +5.32s (+5.12s cast start + 0.20s cast).
+                offsetDeg = -150.5f;
+                delaySec = 5.35f;
             }
             else
             {
@@ -2150,7 +2492,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     FacingRad = facing,
                     FwdLen = 50f,
                     BackLen = 50f,
-                    HalfWidth = 2.25f,
+                    // Wider predicted half-width covers +-2.5 deg orbit tick jitter across the r=9y circle until exact cast arrives.
+                    HalfWidth = 2.85f,
                     EndSec = nowSec + delaySec,
                     IsExact = false
                 };
@@ -2190,12 +2533,12 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 {
                     var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                     var matchIdx = -1;
-                    var bestAngleDiff = 0.26f; // ~15 deg
+                    var bestAngleDiff = 0.35f; // ~20 deg mod PI (diameter line can fire from either end)
                     for (var i = 0; i < _rectCount; i++)
                     {
                         if (_rects[i].IsExact)
                             continue;
-                        var diff = MathF.Abs(MechanicsMath.WrapAngleRad(_rects[i].FacingRad - cast.RotationRad));
+                        var diff = LineAngleDiffRad(_rects[i].FacingRad, cast.RotationRad);
                         if (diff < bestAngleDiff)
                         {
                             bestAngleDiff = diff;
@@ -2307,9 +2650,10 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                         var bestScore = float.MaxValue;
                         for (var i = 0; i < _rectCount; i++)
                         {
-                            var angleErr = MathF.Abs(MechanicsMath.WrapAngleRad(_rects[i].FacingRad - cast.RotationRad));
+                            var angleErr = LineAngleDiffRad(_rects[i].FacingRad, cast.RotationRad);
                             var distErr = Vector2.Distance(_rects[i].OriginXZ, origin) * 0.05f;
-                            var score = angleErr + distErr;
+                            var exactBonus = _rects[i].IsExact ? 0f : 1.0f;
+                            var score = angleErr + distErr + exactBonus;
                             if (score < bestScore)
                             {
                                 bestScore = score;
@@ -2401,12 +2745,14 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 for (var i = 0; i < _rectCount; i++)
                 {
                     ref readonly var r = ref _rects[i];
-                    var isCurrent = MathF.Abs(r.EndSec - firstEnd) <= 0.35f;
+                    // Submit all lasers firing within 4.5s as active hazards so dodging yellow puddles (44571)
+                    // never steps directly into the firing line of an upcoming cross laser.
+                    var isCurrent = r.IsExact || MathF.Abs(r.EndSec - firstEnd) <= 0.35f || (r.EndSec - world.NowSec) <= 4.5f;
                     var rectEnd = MathF.Max(world.NowSec + 0.15f, r.EndSec);
-                    var startSec = MathF.Max(world.NowSec, rectEnd - (isCurrent ? 2.0f : 0.5f));
+                    var startSec = r.IsExact ? world.NowSec : MathF.Max(world.NowSec, rectEnd - 2.5f);
                     var spec = HazardSpec.Rect(
                         r.OriginXZ, r.FacingRad, r.FwdLen, r.HalfWidth, startSec, rectEnd,
-                        backLengthYalms: r.BackLen, id: AidGrandCrossRect ^ (uint)(i + 1), dangerWeight: 3f, actionId: AidGrandCrossRect);
+                        backLengthYalms: r.BackLen, id: AidGrandCrossRect ^ (uint)(i + 1), dangerWeight: 3.5f, actionId: AidGrandCrossRect);
                     if (isCurrent)
                         sink.SubmitHazard(in spec);
                     else
@@ -2454,7 +2800,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     orderedAng[j + 1] = keyAng;
                 }
 
-                var roleOrder = strategy.RolePriorityOrder;
+                var towerEligibleMask = ResolveEligiblePositionMask(in world, towerForbidden, wantForbidden: false);
+                var spreadEligibleMask = ResolveEligiblePositionMask(in world, towerForbidden, wantForbidden: true);
+                var usedTowerPref = PartyPositionMask.None;
                 var slots = default(SlotCandidateBuffer8);
                 byte slotCount = 0;
                 var earliest = float.MaxValue;
@@ -2465,19 +2813,22 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                         earliest = t.EndSec;
                     if (selfForbidden)
                     {
+                        // Delayed snapshot: Shock towers only explode at t.EndSec (~4.7s); avoid immediate panic on spawn.
+                        var towerHazardStart = MathF.Max(world.NowSec, t.EndSec - 0.5f);
                         sink.SubmitHazard(HazardSpec.Circle(
-                            t.PosXZ, 3f, world.NowSec, t.EndSec, id: AidShock ^ (uint)(k + 1), dangerWeight: 4f, actionId: AidShock));
+                            t.PosXZ, 3f, towerHazardStart, t.EndSec, id: AidShock ^ (uint)(k + 1), dangerWeight: 4f, actionId: AidShock));
                     }
                     if (slotCount < 8)
                     {
+                        var rel = t.PosXZ - ArenaCenterXZ;
                         var allowedPos = PartyPositionMask.All;
                         if (useLpSplit)
                         {
-                            var rel = t.PosXZ - ArenaCenterXZ;
                             var isWestOrNorth = rel.X < -0.5f || (MathF.Abs(rel.X) <= 0.5f && rel.Y < 0f);
                             allowedPos = isWestOrNorth ? Group1Mask : Group2Mask;
                         }
-                        var prefPos = slotCount < roleOrder.Length ? roleOrder[slotCount] : PartyPosition.None;
+                        var slotDir = rel.LengthSquared() > 1e-4f ? Vector2.Normalize(rel) : new Vector2(0f, -1f);
+                        var prefPos = PickClockPreferredPosition(slotDir, towerEligibleMask & allowedPos, sortCcw, ref usedTowerPref);
                         slots[slotCount] = new SlotCandidateSpec
                         {
                             SlotIndex = slotCount,
@@ -2533,6 +2884,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     var baseCwAngle = useIntercardinal ? (MathF.PI * 0.25f) : 0f;
                     var spreadSlots = default(SlotCandidateBuffer8);
                     var spreadForbidden = PartyBitMask.All8 & ~towerForbidden;
+                    var usedSpreadPref = PartyPositionMask.None;
                     for (var q = 0; q < 4; q++)
                     {
                         var step = sortCcw ? ((4 - q) & 3) : q;
@@ -2545,7 +2897,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                             var isWestOrNorth = dir.X < -0.1f || (MathF.Abs(dir.X) <= 0.1f && dir.Y < 0f);
                             allowedPos = isWestOrNorth ? Group1Mask : Group2Mask;
                         }
-                        var prefPos = q < roleOrder.Length ? roleOrder[q] : PartyPosition.None;
+                        var prefPos = PickClockPreferredPosition(dir, spreadEligibleMask & allowedPos, sortCcw, ref usedSpreadPref);
                         spreadSlots[q] = new SlotCandidateSpec
                         {
                             SlotIndex = (byte)q,
@@ -2656,6 +3008,65 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     });
                 }
             }
+        }
+
+        private static float LineAngleDiffRad(float a, float b)
+        {
+            var d = MathF.Abs(MechanicsMath.WrapAngleRad(a - b));
+            return MathF.Min(d, MathF.PI - d);
+        }
+
+        private static PartyPositionMask ResolveEligiblePositionMask(in EncounterWorldView world, PartyBitMask forbiddenMask, bool wantForbidden)
+        {
+            var mask = PartyPositionMask.None;
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                ref readonly var m = ref world.Party[i];
+                var slot = m.PartySlot >= 0 ? m.PartySlot : i;
+                if ((uint)slot >= 8u || m.IsDead || m.PartyPosition == PartyPosition.None)
+                    continue;
+                if (forbiddenMask.Has(slot) == wantForbidden)
+                    mask |= m.PartyPosition.ToMask();
+            }
+            return mask != PartyPositionMask.None ? mask : PartyPositionMask.All;
+        }
+
+        private static PartyPosition PickClockPreferredPosition(
+            Vector2 slotDir,
+            PartyPositionMask candidateMask,
+            bool preferCcwTieBreak,
+            ref PartyPositionMask usedMask)
+        {
+            var pool = candidateMask & ~usedMask;
+            if (pool == PartyPositionMask.None)
+                pool = candidateMask;
+            if (pool == PartyPositionMask.None)
+                return PartyPosition.None;
+
+            var slotCw = ClockwiseAngleFromNorth(ArenaCenterXZ + slotDir, ArenaCenterXZ);
+            var bestPos = PartyPosition.None;
+            var bestScore = float.MaxValue;
+            for (var p = (int)PartyPosition.MT; p <= (int)PartyPosition.D4; p++)
+            {
+                var pos = (PartyPosition)p;
+                if ((pool & pos.ToMask()) == PartyPositionMask.None)
+                    continue;
+                var dir = PartyGroupHelper.GetStandardClockDirectionXZ(pos);
+                var posCw = ClockwiseAngleFromNorth(ArenaCenterXZ + dir, ArenaCenterXZ);
+                var cwDelta = (slotCw - posCw + MechanicsMath.TwoPi) % MechanicsMath.TwoPi;
+                var ccwDelta = (posCw - slotCw + MechanicsMath.TwoPi) % MechanicsMath.TwoPi;
+                var minDist = MathF.Min(cwDelta, ccwDelta);
+                var dirBias = preferCcwTieBreak ? (ccwDelta * 0.01f) : (cwDelta * 0.01f);
+                var score = minDist + dirBias;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestPos = pos;
+                }
+            }
+            if (bestPos != PartyPosition.None)
+                usedMask |= bestPos.ToMask();
+            return bestPos;
         }
 
         private static float ClockwiseAngleFromNorth(Vector2 posXZ, Vector2 centerXZ)
@@ -2788,7 +3199,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             {
                 OriginXZ = source.PosXZ,
                 FacingRad = source.FacingRad,
-                EndSec = nowSec + 12.3f
+                EndSec = nowSec + 12.6f
             };
         }
 
@@ -2797,7 +3208,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             if (cast.ActionId != AidInvitation)
                 return;
             var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+            // 44818 finishes ~0.34s after cast.EndSec while 44591 grabs ~0.45s before cast.EndSec; keep alive until OnCastFinished.
+            var endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 4.7f) + 0.35f;
             for (var i = 0; i < _count; i++)
             {
                 if (Vector2.DistanceSquared(_lines[i].OriginXZ, pos) < 4f)
@@ -2865,10 +3277,11 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var l = ref _lines[i];
-                var startSec = MathF.Max(world.NowSec, l.EndSec - 0.5f);
+                // 44591 grabs players ~0.8s before 44818 finishes; protect the full sweep window and prioritize above donuts.
+                var startSec = MathF.Max(world.NowSec, l.EndSec - 1.5f);
                 var spec = HazardSpec.Rect(
                     l.OriginXZ, l.FacingRad, 36f, 5f, startSec, l.EndSec,
-                    id: AidInvitation ^ (uint)(i + 1), dangerWeight: 3f, actionId: AidInvitation);
+                    id: AidInvitation ^ (uint)(i + 1), dangerWeight: 5.0f, actionId: AidInvitation);
                 if (MathF.Abs(l.EndSec - firstEnd) <= 0.35f)
                     sink.SubmitHazard(in spec);
                 else
@@ -2896,6 +3309,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         private int _count;
         private int _numAdded;
         private PartyBitMask _forbidden;
+        private readonly ulong[] _forbiddenIds = new ulong[8];
+        private int _forbiddenIdCount;
 
         public MassMacabreComponent(EncounterModule module) : base(module) { }
 
@@ -2905,6 +3320,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             _count = 0;
             _numAdded = 0;
             _forbidden = PartyBitMask.Empty;
+            _forbiddenIdCount = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -2992,14 +3408,41 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (status.StatusId == SidMagicVulnerabilityUp && actor.PartySlot >= 0)
+            if (status.StatusId != SidMagicVulnerabilityUp)
+                return;
+            if (actor.PartySlot >= 0)
                 _forbidden = _forbidden.With(actor.PartySlot);
+            if (actor.EntityId != 0UL)
+            {
+                for (var i = 0; i < _forbiddenIdCount; i++)
+                {
+                    if (_forbiddenIds[i] == actor.EntityId)
+                        return;
+                }
+                if (_forbiddenIdCount < _forbiddenIds.Length)
+                    _forbiddenIds[_forbiddenIdCount++] = actor.EntityId;
+            }
         }
 
         public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
-            if (status.StatusId == SidMagicVulnerabilityUp && actor.PartySlot >= 0)
+            if (status.StatusId != SidMagicVulnerabilityUp)
+                return;
+            if (actor.PartySlot >= 0)
                 _forbidden = _forbidden.Without(actor.PartySlot);
+            if (actor.EntityId != 0UL)
+            {
+                for (var i = _forbiddenIdCount - 1; i >= 0; i--)
+                {
+                    if (_forbiddenIds[i] == actor.EntityId)
+                    {
+                        var rem = _forbiddenIdCount - i - 1;
+                        if (rem > 0) Array.Copy(_forbiddenIds, i + 1, _forbiddenIds, i, rem);
+                        _forbiddenIds[--_forbiddenIdCount] = 0UL;
+                        break;
+                    }
+                }
+            }
         }
 
         public override void Update(in EncounterWorldView world)
@@ -3016,15 +3459,71 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             if (_count == 0)
                 return;
 
+            var forbidden = _forbidden;
+            for (var i = 0; i < _forbiddenIdCount; i++)
+            {
+                if (world.TryFindPartySlot(_forbiddenIds[i], out var s) && (uint)s < 8u)
+                    forbidden = forbidden.With(s);
+            }
             var selfSlot = world.PlayerSlot;
-            var selfForbidden = selfSlot >= 0 && _forbidden.Has(selfSlot);
+            var selfForbidden = selfSlot >= 0 && forbidden.Has(selfSlot);
             var isSplitArena = Module.CurrentBounds.Shape == ArenaShape.CustomDiff;
             var playerOnWest = world.Player.PosXZ.X < ArenaCenterXZ.X;
+
+            // Stage 1: soak the two center 4-man towers (0x1C north, 0x21 south) before MementoMori splits the arena;
+            // mixing all 10 towers into an 8-slot buffer dropped 2 towers and caused cross-arena ping-pong.
+            var hasCenterTower = false;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_towers[i].Key is 0x1Cul or 0x21ul)
+                {
+                    hasCenterTower = true;
+                    break;
+                }
+            }
+
+            // Stage 2 (unsplit arena): prefer towers on our LP side if any remain to prevent unnecessary cross-arena swings.
+            var selfPosBit = world.Player.PartyPosition != PartyPosition.None
+                ? world.Player.PartyPosition.ToMask()
+                : PartyPositionMask.None;
+            var hasSelfLpSide = !isSplitArena && !hasCenterTower && selfPosBit != PartyPositionMask.None;
+            var selfLpWest = (Group1Mask & selfPosBit) != PartyPositionMask.None;
+            var filterByLpSide = false;
+            if (hasSelfLpSide)
+            {
+                for (var i = 0; i < _count; i++)
+                {
+                    var isWest = _towers[i].PosXZ.X < ArenaCenterXZ.X;
+                    if (isWest == selfLpWest)
+                    {
+                        filterByLpSide = true;
+                        break;
+                    }
+                }
+            }
+
+            Span<int> orderedIdx = stackalloc int[MaxTowers];
+            var activeCount = Math.Min(_count, MaxTowers);
+            for (var i = 0; i < activeCount; i++)
+                orderedIdx[i] = i;
+            for (var i = 1; i < activeCount; i++)
+            {
+                var keyIdx = orderedIdx[i];
+                var keyVal = _towers[keyIdx].Key;
+                var j = i - 1;
+                while (j >= 0 && _towers[orderedIdx[j]].Key > keyVal)
+                {
+                    orderedIdx[j + 1] = orderedIdx[j];
+                    j--;
+                }
+                orderedIdx[j + 1] = keyIdx;
+            }
+
             var slots = default(SlotCandidateBuffer8);
             byte slotCount = 0;
             var earliest = float.MaxValue;
 
-            var allowedMask = PartyBitMask.All8 & ~_forbidden;
+            var allowedMask = PartyBitMask.All8 & ~forbidden;
             if (isSplitArena)
             {
                 var sideMask = PartyBitMask.Empty;
@@ -3049,17 +3548,21 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             var roleOrder = strategy.RolePriorityOrder;
 
             var allSingleSoakers = true;
-            for (var i = 0; i < _count; i++)
+            for (var k = 0; k < activeCount; k++)
             {
-                ref readonly var t = ref _towers[i];
+                ref readonly var t = ref _towers[orderedIdx[k]];
                 if (t.EndSec < earliest)
                     earliest = t.EndSec;
                 if (selfForbidden)
                 {
                     sink.SubmitHazard(HazardSpec.Circle(
-                        t.PosXZ, 3f, world.NowSec, t.EndSec, id: AidMacabreMark ^ (uint)(i + 1), dangerWeight: 4f, actionId: AidMacabreMark));
+                        t.PosXZ, 3f, world.NowSec, t.EndSec, id: AidMacabreMark ^ (uint)(k + 1), dangerWeight: 4f, actionId: AidMacabreMark));
                 }
+                if (hasCenterTower && t.Key is not (0x1Cul or 0x21ul))
+                    continue;
                 if (isSplitArena && (playerOnWest ? t.PosXZ.X >= ArenaCenterXZ.X : t.PosXZ.X < ArenaCenterXZ.X))
+                    continue;
+                if (filterByLpSide && ((t.PosXZ.X < ArenaCenterXZ.X) != selfLpWest))
                     continue;
                 if (slotCount < 8)
                 {
@@ -3091,7 +3594,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                         CoreRadiusYalms = 3f,
                         PreferredPosition = prefPos,
                         AllowedPositions = allowedPos,
-                        ForbiddenPartyMask = _forbidden,
+                        ForbiddenPartyMask = forbidden,
                         IsVitalSlot = true,
                         MinSoakers = minS,
                         MaxSoakers = minS

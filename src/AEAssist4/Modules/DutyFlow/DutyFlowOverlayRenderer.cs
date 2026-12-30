@@ -89,6 +89,24 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
             ? DutyFlowResumeMode.NearestValidNode
             : DutyFlowResumeMode.ByOriginalNodeId;
 
+    /// <summary>判定副本流程精简浮层是否应绘制：未运行且未录制时，仅在存在对应副本流程的副本内展示，避免高难/无流程副本误弹出空闲卡片。</summary>
+    internal static bool ShouldDrawOverlay(
+        bool showInDutyOverlay,
+        bool disabledInPvp,
+        bool isBoundByDuty,
+        DutyCycleState currentState,
+        bool isRecording,
+        bool hasFlowForCurrentTerritory)
+    {
+        if (!showInDutyOverlay || disabledInPvp)
+            return false;
+
+        if (currentState != DutyCycleState.Stopped || isRecording)
+            return true;
+
+        return isBoundByDuty && hasFlowForCurrentTerritory;
+    }
+
     /// <inheritdoc />
     public void Draw()
     {
@@ -98,8 +116,21 @@ public sealed class DutyFlowOverlayRenderer : IUiOverlayRenderer, IDisposable
         if (_configuration.ShouldDisableInPvp(_duty.IsPvP()))
             return;
 
-        if (!_duty.IsBoundByDuty() && _service.CurrentState == DutyCycleState.Stopped && !_service.IsRecording)
+        var isBoundByDuty = _duty.IsBoundByDuty();
+        var currentState = _service.CurrentState;
+        var isRecording = _service.IsRecording;
+        var hasFlowForCurrentTerritory = currentState == DutyCycleState.Stopped && !isRecording && isBoundByDuty
+            && _service.HasFlowForTerritory(_duty.GetCurrentTerritoryId());
+        if (!ShouldDrawOverlay(
+            showInDutyOverlay: true,
+            disabledInPvp: false,
+            isBoundByDuty,
+            currentState,
+            isRecording,
+            hasFlowForCurrentTerritory))
+        {
             return;
+        }
 
         var snap = _service.GetDebugSnapshot();
 

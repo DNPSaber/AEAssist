@@ -27,7 +27,7 @@ const NON_HAZARD_HEADMARKERS = new Set([136, 225]);
 const UNIVERSAL_CIRCLE_STACK_MARKERS = new Set([62, 93, 100, 161, 305, 316, 317, 318, 542, 543, 545, 590, 608, 659]);
 const UNIVERSAL_LINE_STACK_MARKERS = new Set([525, 527, 568, 719]);
 const AUTO_CAST_TYPES = new Set([2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 14]);
-const TOWER_TRAP_OMEN_IDS = new Set([638, 639, 640]);
+const TOWER_TRAP_OMEN_IDS = new Set([558, 638, 639, 640]);
 const TOWER_TRAP_OMEN_REGEX = /(?:trap|tower)/i;
 
 function parseArgs(argv) {
@@ -797,7 +797,9 @@ function classifyAction(row, inScriptSet, observedStats) {
 
   if (ct === 2 || ct === 5 || ct === 7) {
     if (er >= 50) reasons.push(`Circle EffectRange=${er} >= 50 (raidwide/full-arena cap)`);
-    if (oid === 27 || oid === 487) reasons.push(`OmenId=${oid} explicitly suppressed (decay/tower)`);
+    if (oid === 27 || oid === 487 || oid === 558 || oid === 638 || oid === 639 || oid === 640) {
+      reasons.push(`OmenId=${oid} suppressed by AutoHazardSensor (decay/soak tower — author explicit component if soak/proximity needed)`);
+    }
     if (oid === 181 && er >= 30) reasons.push(`OmenId=181 with EffectRange=${er} >= 30 suppressed`);
     if ((ct === 2 || ct === 5) && !hasOmen && !row.targetArea && er >= 30) {
       reasons.push(`No-Omen circle EffectRange=${er} >= 30 dropped`);

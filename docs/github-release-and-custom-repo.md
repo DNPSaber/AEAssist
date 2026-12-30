@@ -23,14 +23,14 @@ AEAssist4.zip
 ├── pack-combat-logs.bat       # 战斗日志打包脚本
 ├── images/icon.png            # 插件安装器图标
 ├── ACR/<Folder>/<Folder>.dll  # 内置 23 个战斗职业循环包
-└── Packs/_official/           # 官方内容包（Pack v2）：pack.json + index/（293 文件）+ global/（203 文件）+ duties/（2,407 文件）
+└── Packs/_official/           # 官方内容包（Pack v2）：pack.json + index/ + global/ + duties/
 ```
 
-`Packs/_official` 承载 Pack v2 三层 Merkle 索引（L0 `pack.json` 26,781 B + `index/` 293 文件），共 **870** 条逻辑条目、9 种角色（`jobAxis.files[]` 折叠 1,576 份职业脚本），**全部 `root=bundle`、`path=global|duties/...`**（`global/` 203 文件、`duties/` 2,407 文件；`global/overworld/` 195 文件物理存在但不入索引）。旧 `data/duties/`、`acr/config/timelines/_baseline/` 与运行时 `Duties/`、`Timelines/_baseline/` 旧根均已删除，无旧根回退/`LegacyFallback`。发布打包要求 `Packs/_official/{pack.json,index,global,duties}` 存在并递归复制 `Packs/_official`，对 ZIP 沿 L0→L1→L2 做完整 readback（870 条条目 + 1,576 份折叠职业脚本：要求 `root=bundle`、三分支哈希与文件存在性全部匹配）；ZIP 中出现 `Duties/`、`Timelines/`、`Packs/_official/timeline/`、`Packs/_official/shards/` 或 `_bmr_drafts`/`drafts`/`job-profiles`/`.cache`/`*.tmp-*` 等遗留/草稿/缓存条目即硬失败。详见 [content-packs.md](content-packs.md)。
+`Packs/_official` 承载 Pack v2 三层 Merkle 索引（L0 `pack.json` + `index/`），全部条目使用唯一根别名 `bundle`、`path=global|duties/...`，涵盖 10 种角色与折叠职业脚本。发布打包要求 `Packs/_official/{pack.json,index,global,duties}` 存在，并对 ZIP 沿 L0→L1→L2 做完整 readback（校验全部逻辑条目、三分支哈希与折叠职业脚本），同时拒绝草稿、缓存与非法目录前缀。详见 [content-packs.md](content-packs.md)。
 
-独立的离线编辑器与校验工具（`TimelineSkills/` 与 `Studio/`，以及共享的 `shared/Microsoft.CodeAnalysis*.dll`）不再打入 `AEAssist4.zip`，而是作为单独资产 **`AEAssist4-Tools.zip`** 随 Release 发布，并在插件设置页或点击「打开编辑器」时按需下载至持久化目录 `{DataRoot}/Tools/`。
+独立的离线编辑器与校验工具（`TimelineSkills/` 与 `Studio/`，以及共享的 `shared/Microsoft.CodeAnalysis*.dll`）作为单独资产 **`AEAssist4-Tools.zip`** 随 Release 发布，并在插件设置页或点击「打开编辑器」时按需下载至持久化目录 `{DataRoot}/Tools/`。
 
-打包脚本 `tools/package-dalamud-release.ps1` 自动排除 `.pdb`（除非传 `-IncludePdb`）、`.xml`、`Log/`、`*.log`、`*.tmp-*`、`.acr-source.json`，并在插件根目录防御性剔除 Dalamud 运行时共享程序集（`Dalamud*`、`Lumina*`、`FFXIVClientStructs*`、`InteropGenerator.Runtime`、`Serilog*`、`Newtonsoft.Json`、`TerraFX.*`）；`Packs/_official/{pack.json,index,global/duties/manifest.json,duties}` 为必需构建产物（缺失在打包前抛错）；`-OutputDirectory <dir>` 可显式指定输出目录（隔离副本/测试用，正常发布调用不变）。打包脚本 `tools/package-studio-tools.ps1` 生成独立 `AEAssist4-Tools.zip` 并对 `Timeline Studio` 与 `AEAssist4.Studio` 执行真实 HTTP 200 独立冒烟自检（以临时 `--packs-dir` + `--bundled-packs-dir` 启动）；`package-timeline-skills.ps1` 的 Studio 冒烟同样使用 `--packs-dir <temp> --bundled-packs-dir`。
+打包脚本 `tools/package-dalamud-release.ps1` 自动排除 `.pdb`（除非传 `-IncludePdb`）、`.xml`、`Log/`、`*.log`、`*.tmp-*`、`.acr-source.json`，并在插件根目录防御性剔除 Dalamud 运行时共享程序集（`Dalamud*`、`Lumina*`、`FFXIVClientStructs*`、`InteropGenerator.Runtime`、`Serilog*`、`Newtonsoft.Json`、`TerraFX.*`）；`Packs/_official/{pack.json,index,global/duties/manifest.json,duties}` 为必需产物；`-OutputDirectory <dir>` 可显式指定输出目录。打包脚本 `tools/package-studio-tools.ps1` 生成独立 `AEAssist4-Tools.zip` 并对 `Timeline Studio` 与 `AEAssist4.Studio` 执行 HTTP 200 冒烟自检（以临时 `--packs-dir` + `--bundled-packs-dir` 启动）；`tools/package-timeline-skills.ps1` 的 Studio 冒烟使用相同参数。
 
 ## 安装目录与持久化用户目录分离
 
@@ -38,14 +38,14 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 
 | 类别 | 生产运行期路径 | 说明 |
 |---|---|---|
-| 插件程序与只读随包内容 | `installedPlugins/AEAssist4/<ver>/` | `AEAssist4.dll`、随包只读 `ACR/`（`BundledAcrRootDirectory`）、`TimelineSkills/` 与官方内容包 `Packs/_official/`（`BundledPacksDirectory`；含 `pack.json`、`index/`、`global/`、`duties/`） |
-| 持久化用户数据 | `pluginConfigs/AEAssist4/`（或 `Configuration.DataRootOverride` 指定的绝对路径） | `Log/`（运行与战斗日志）、`ACR/`（外部 ACR，目录加载）、`Packs/`（`PacksDirectory`：`local/` 本地覆盖/录制、受管包与 `Packs/.cache`；`ContentPackLifecycleService` 仅核心、未接 UI/远端）、`Tools/`（`AEAssist4-Tools.zip` 解压目录） |
+| 插件程序与只读随包内容 | `installedPlugins/AEAssist4/<ver>/` | `AEAssist4.dll`、随包只读 `ACR/`（`BundledAcrRootDirectory`）与官方内容包 `Packs/_official/`（`BundledPacksDirectory`；含 `pack.json`、`index/`、`global/`、`duties/`） |
+| 持久化用户数据 | `pluginConfigs/AEAssist4/`（或 `Configuration.DataRootOverride` 指定的绝对路径） | `Log/`（运行与战斗日志）、`ACR/`（外部 ACR，目录加载）、`Packs/`（`PacksDirectory`：受管内容包、`local/` 本地稿与 `Packs/.cache`，经 `IContentPackRuntime` 与「系统与数据 → 内容包」管理）、`DutyFlowRepos/`（第三方 `trust-repo.json` 配置包）、`StudioWorkspace/`、`Tools/`（`AEAssist4-Tools.zip` 解压目录） |
 
-运行时只读官方 `Packs/_official`（`OfficialPackDirectory` 优先内置 `Packs/_official`，否则用户 `Packs/_official`；辅以 `LocalPackDirectory`、`OfficialGlobalDirectory`、`OfficialDutiesDirectory`、`LocalDutiesDirectory`，旧 `OfficialTimelineDirectory`/`Duties`/`Timelines` 已移除），无旧根回退；`EncounterHost` 的 `Mechanics.CustomDutiesDirectory` 显式覆盖**完全替代**官方目录，`DutyFlowService` 优先读取用户本地 `Packs/local/duties/<dutyKey>/flow.json`（及显式 `CustomFlowsDirectory`），`DutyFlowScriptHost` 的 override/用户 `Packs/local/duties/<dutyKey>/flow-script.cs` 仍是显式覆盖层。`RotationManager` 读取用户/内置 `ACR/`；`EncounterTimelineLoader` 只从官方包 `duties/<dutyKey>/timeline/` 按需列候选（`TimelineSessionCoordinator.EffectiveTimelinesDirectory = OfficialPackDirectory`、`EffectiveBundledTimelinesDirectory = null`，缓存写用户 `Packs/.cache`）；`EncounterHost` 的 `DutyDataCatalog` 从 `OfficialPackDirectory` 读取 `global/duties/{manifest,metadata}.json` 与可选 `global/overworld/overworld.json`（`overworld` 不经条目激活）。`Timeline Studio` 与 `AEAssist4.Studio` 以 Pack v2 为根（指针 schemaVersion=2、`packsDir`/`bundledPacksDir`、`--packs-dir`/`--bundled-packs-dir`/`--pack-id`、发现 `<packsRoot>/<packId>/duties/*/timeline/{encounter.json,jobs/*/*.job.json}` 与 `duties/<dutyKey>/flow.json`、`_official`/内置只读、部署默认 `local`；v1 指针忽略并回退磁盘探测）。本地开发布局（`Output/<Config>/AEAssist4/` 且未设 `DataRootOverride`）使用单层 `Output/<Config>/{ACR,Packs,TimelineSkills,Log/AEAssist4}`。
+运行时 `OfficialPackDirectory` 优先使用内置 `Packs/_official`（否则使用用户 `Packs/_official`），辅以 `LocalPackDirectory`、`OfficialGlobalDirectory`、`OfficialDutiesDirectory`、`LocalDutiesDirectory`。`EncounterHost`、`EncounterTimelineLoader`、`DutyFlowService` 与 `DutyFlowScriptHost` 均经 `IContentPackRuntime` 解析官方包及当前角色显式授权的叠加包/本地稿；`Mechanics.CustomDutiesDirectory` 与 `DutyFlowSettings.CustomFlowsDirectory` 作为显式自定义覆盖目录。`Timeline Studio` 与 `AEAssist4.Studio` 以 Pack v2 为根（路径指针 `Tools/runtime-paths.json` `schemaVersion=2`、`--packs-dir`/`--bundled-packs-dir`/`--pack-id`，`_official`/内置只读，默认部署至 `local`）。本地开发布局（`Output/<Config>/AEAssist4/` 且未设 `DataRootOverride`）使用单层 `Output/<Config>/{ACR,Packs,DutyFlowRepos,TimelineSkills,Log/AEAssist4}`。
 
 ## 版本号与主窗口更新日志
 
-- `version.json`（`schemaVersion: 2`）记录最近一次已发布的 `major.minor.patch` 版本号（如 `1.3.1`）。
+- `version.json`（`schemaVersion: 2`）记录最近一次已发布的 `major.minor.patch` 版本号。
 - 构建 `src/AEAssist4` 时按 `AEAssistReleaseVersion`（或 `version.json` + `AEAssistReleaseBump`）同步写入 `AssemblyVersion`（`<x.y.z>.0`，供 Dalamud 插件管理器判更新）、`InformationalVersion`（`<x.y.z>`）与 `BuildDate`。
 - `tools/generate-release-notes.mjs` 基于 `tools/release-notes.seed.json` 与 Git 提交历史生成内嵌资源 `AEAssist4.ReleaseNotes.json`（供插件主窗口按 `Configuration.LastSeenReleaseVersion` 增量展示更新日志）与发布 Markdown `Output/Release/ReleaseNotes-<ver>.md`（用于 GitHub Release 正文与 Discord 公告）。`pluginmaster.json` 不携带 `Changelog` 字段，详细更新说明统一在 GitHub Releases 与插件内「更新日志」查看。
 
@@ -60,7 +60,7 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 .\build-release.bat full   # 完整构建并打包（含测试/工具、CLI 冒烟与全部 zip）
 ```
 
-默认快速模式通过 `tools/build-fast.proj` 在单次并行 MSBuild 图中编译宿主与内置 ACR（可追加 `host` / `acr` 缩小范围，`rebuild` / `clean` / `restore` 按需使用）；传 `full` 时依次编译 `AEAssist4.sln`、`acr/AEAssist.ACR.sln`，打包 `TimelineSkills/`（含 CLI 冒烟），只把 `data/packs/_official` 镜像到 `Output/Release/Packs/_official`（含 `pack.json`、`index/`、`global/`、`duties/`），并调用 `tools/package-dalamud-release.ps1` 与 `tools/package-studio-tools.ps1` 生成 `Output/Release/AEAssist4.zip`、`Output/Release/AEAssist4-Tools.zip` 与 `Output/Release/pluginmaster.json`；发布 ZIP 的 content-pack readback 沿 L0→L1→L2 核对全部 870 个逻辑条目与 1,576 份折叠职业脚本（`root=bundle`，三分支哈希匹配）。快速模式同样只镜像 `Packs/_official`（缺 `pack.json` 即失败；清理 build-owned 旧 `Duties/`、`Timelines/_baseline/`、旧 `Packs/_official/timeline/` 与 `shards/`，不删非 build-owned 第三方目录）。
+默认快速模式通过 `tools/build-fast.proj` 在单次并行 MSBuild 图中编译宿主与内置 ACR（可追加 `host` / `acr` 缩小范围，`rebuild` / `clean` / `restore` 按需使用），并将 `data/packs/_official` 镜像到 `Output/Release/Packs/_official`；传 `full` 时依次编译 `AEAssist4.sln`、`acr/AEAssist.ACR.sln`，打包 `TimelineSkills/`（含 CLI 冒烟），镜像 `Packs/_official`，并调用 `tools/package-dalamud-release.ps1` 与 `tools/package-studio-tools.ps1` 生成 `Output/Release/AEAssist4.zip`、`Output/Release/AEAssist4-Tools.zip` 与 `Output/Release/pluginmaster.json`（附带完整 ZIP L0→L1→L2 readback 校验）。
 
 ### 一键发布至 GitHub Releases
 

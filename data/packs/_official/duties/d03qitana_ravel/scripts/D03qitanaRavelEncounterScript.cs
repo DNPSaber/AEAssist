@@ -48,8 +48,8 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
             // Source: Shadowbringers/Dungeon/D03QitanaRavel/D031Lozatl.cs
             ActivatePersistentComponent(new RonkanLightComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15498u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15504u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15503u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15504u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15503u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15499u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15497u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -302,17 +302,302 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15522u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15526u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15527u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
-            ActivatePersistentComponent(new KnockbackComponent(this, 17168u, 50f, isRadial: true, ignoreImmunity: false, isDrawIn: true));
-            ActivatePersistentComponent(new KnockbackComponent(this, 15520u, 35f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15518u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.7f));
+            ActivatePersistentComponent(new ErosPoisonKinematicsComponent(this));
             ActivatePersistentComponent(new StackWithCastComponent(this, 15525u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 15523u, 5f));
-            ActivatePersistentComponent(new TetherComponent(this, 19u, TetherMechanicKind.StretchTether, distanceYalms: 5.2f));
+            ActivatePersistentComponent(new TetherComponent(this, 1u, TetherMechanicKind.StretchTether, distanceYalms: 20f, durationSec: 6f, actionId: 17080u, badTetherId: 57u));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2004780u, dropActionId: 15518u));
             ActivatePersistentComponent(new ViperPoisonBaitComponent(this));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15515u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15513u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));
+        }
+
+        private sealed class ErosPoisonKinematicsComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private const uint AidInhale = 17168u;
+            private const uint AidHeavingBreath = 15520u;
+            private const uint AidHeavingBreathVisual = 16923u;
+            private const uint AidViperPoisonDrop = 15518u;
+            private const uint OidPoisonPool = 2004780u;
+            private const ushort DespawnEventState = 0x0004;
+            private const float PoolRadiusYalms = 6.0f;
+            private const float InhaleDistanceYalms = 50.0f;
+            private const float BreathDistanceYalms = 35.0f;
+            private const float DropFallbackDurationSec = 30.0f;
+            private const float DropSupersedeDistSq = 9.0f;
+            private const int MaxPools = 16;
+
+            private struct DropPool
+            {
+                public Vector2 OriginXZ;
+                public float ExpireSec;
+            }
+
+            private readonly DropPool[] _dropPools = new DropPool[MaxPools];
+            private readonly Vector2[] _activePools = new Vector2[MaxPools];
+            private int _dropPoolCount;
+            private ulong _casterId;
+            private uint _activeActionId;
+            private Vector2 _originXZ;
+            private float _directionRad;
+            private float _startSec;
+            private float _endSec;
+
+            public override void Reset()
+            {
+                Array.Clear(_dropPools, 0, _dropPoolCount);
+                _dropPoolCount = 0;
+                ClearActiveCast();
+            }
+
+            private void ClearActiveCast()
+            {
+                _casterId = 0UL;
+                _activeActionId = 0u;
+                _originXZ = Vector2.Zero;
+                _directionRad = 0f;
+                _startSec = 0f;
+                _endSec = 0f;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidInhale);
+                sink.RegisterOwnedActionId(AidHeavingBreath);
+                sink.RegisterOwnedActionId(AidHeavingBreathVisual);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId is not (AidInhale or AidHeavingBreath))
+                    return;
+
+                _casterId = caster.EntityId;
+                _activeActionId = cast.ActionId;
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _directionRad = cast.RotationRad;
+                _startSec = nowSec;
+                _endSec = cast.EndSec > nowSec
+                    ? cast.EndSec
+                    : nowSec + (cast.ActionId == AidInhale ? 3.7f : 3.2f);
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == _activeActionId && (_casterId == 0UL || caster.EntityId == _casterId))
+                    ClearActiveCast();
+            }
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == _activeActionId && (_casterId == 0UL || caster.EntityId == _casterId))
+                    ClearActiveCast();
+            }
+
+            public override void OnActorDeath(in EncounterActor actor, float nowSec)
+            {
+                if (actor.EntityId == _casterId)
+                    ClearActiveCast();
+            }
+
+            public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+            {
+                if (actor.EntityId == _casterId)
+                    ClearActiveCast();
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidViperPoisonDrop)
+                    return;
+
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var expire = nowSec + DropFallbackDurationSec;
+                for (var i = 0; i < _dropPoolCount; i++)
+                {
+                    if (Vector2.DistanceSquared(_dropPools[i].OriginXZ, origin) <= 0.25f)
+                    {
+                        _dropPools[i].ExpireSec = MathF.Max(_dropPools[i].ExpireSec, expire);
+                        return;
+                    }
+                }
+
+                if (_dropPoolCount < MaxPools)
+                    _dropPools[_dropPoolCount++] = new DropPool { OriginXZ = origin, ExpireSec = expire };
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _dropPoolCount - 1; i >= 0; i--)
+                {
+                    if (world.NowSec >= _dropPools[i].ExpireSec)
+                        RemoveDropPoolAt(i);
+                }
+
+                if (_dropPoolCount > 0)
+                {
+                    var actors = world.Actors;
+                    for (var a = 0; a < actors.Length; a++)
+                    {
+                        ref readonly var actor = ref actors[a];
+                        if (actor.DataId != OidPoisonPool || actor.EventState == DespawnEventState)
+                            continue;
+                        for (var i = _dropPoolCount - 1; i >= 0; i--)
+                        {
+                            if (Vector2.DistanceSquared(_dropPools[i].OriginXZ, actor.PosXZ) <= DropSupersedeDistSq)
+                                RemoveDropPoolAt(i);
+                        }
+                    }
+                }
+
+                if (_activeActionId == 0u)
+                    return;
+
+                if (_casterId != 0UL
+                    && world.TryFindActor(_casterId, out var caster)
+                    && caster.IsCasting
+                    && caster.CastActionId == _activeActionId)
+                {
+                    if (caster.HasCastLocation)
+                        _originXZ = caster.CastLocationXZ;
+                    if (float.IsFinite(caster.CastRotationRad))
+                        _directionRad = caster.CastRotationRad;
+                    if (caster.CastRemainingSec > 0.05f)
+                        _endSec = MathF.Max(_endSec, world.NowSec + caster.CastRemainingSec);
+                }
+
+                if (world.NowSec > _endSec + 0.1f)
+                    ClearActiveCast();
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_activeActionId == 0u)
+                    return;
+
+                var isInhale = _activeActionId == AidInhale;
+                sink.SubmitKinematicsOverride(new KinematicsSpec
+                {
+                    Kind = KinematicsKind.Knockback,
+                    ActionId = _activeActionId,
+                    SourceEntityId = _casterId,
+                    OriginXZ = _originXZ,
+                    DirectionRad = _directionRad,
+                    DistanceYalms = isInhale ? -InhaleDistanceYalms : BreathDistanceYalms,
+                    StartSec = _startSec,
+                    EndSec = _endSec,
+                    IsRadial = isInhale,
+                    ImmuneCanNegate = true,
+                    TargetPartyMask = PartyBitMask.All8,
+                    StopAtWall = true
+                });
+
+                var poolCount = CollectActivePools(in world);
+                if (poolCount == 0)
+                    return;
+
+                var hzStart = MathF.Max(world.NowSec, _endSec - 0.35f);
+                if (isInhale)
+                {
+                    for (var i = 0; i < poolCount; i++)
+                    {
+                        var delta = _activePools[i] - _originXZ;
+                        var dist = delta.Length();
+                        if (dist <= PoolRadiusYalms + 0.1f)
+                            continue;
+
+                        var facing = MechanicsMath.FacingFromDirection(delta);
+                        var halfAngle = MathF.Asin(Math.Clamp(PoolRadiusYalms / dist, 0f, 1f));
+                        var innerRadius = MathF.Sqrt(MathF.Max(0f, (dist * dist) - (PoolRadiusYalms * PoolRadiusYalms)));
+                        var spec = new HazardSpec
+                        {
+                            Id = AidInhale ^ (0x100u + (uint)i),
+                            ActionId = AidInhale,
+                            Shape = HazardShape.DonutSector,
+                            Certainty = HazardCertainty.DeterministicStatic,
+                            OriginXZ = _originXZ,
+                            FacingRad = facing,
+                            Param1 = 60f,
+                            Param2 = innerRadius,
+                            Param3 = halfAngle,
+                            OwnerEntityId = _casterId,
+                            TargetPartyMask = PartyBitMask.All8,
+                            StartSec = hzStart,
+                            EndSec = _endSec,
+                            DangerWeight = 4.0f,
+                            KnockbackDependent = true
+                        };
+                        sink.SubmitHazard(in spec);
+                    }
+                }
+                else
+                {
+                    var pushDir = MechanicsMath.DirectionFromFacing(_directionRad);
+                    var backOffset = pushDir * BreathDistanceYalms;
+                    for (var i = 0; i < poolCount; i++)
+                    {
+                        var pool = _activePools[i];
+                        var spec = new HazardSpec
+                        {
+                            Id = AidHeavingBreath ^ (0x200u + (uint)i),
+                            ActionId = AidHeavingBreath,
+                            Shape = HazardShape.Capsule,
+                            Certainty = HazardCertainty.DeterministicStatic,
+                            OriginXZ = pool,
+                            SecondaryXZ = pool - backOffset,
+                            Param1 = PoolRadiusYalms,
+                            OwnerEntityId = _casterId,
+                            TargetPartyMask = PartyBitMask.All8,
+                            StartSec = hzStart,
+                            EndSec = _endSec,
+                            DangerWeight = 4.0f,
+                            KnockbackDependent = true
+                        };
+                        sink.SubmitHazard(in spec);
+                    }
+                }
+            }
+
+            private int CollectActivePools(in EncounterWorldView world)
+            {
+                var count = 0;
+                var actors = world.Actors;
+                for (var i = 0; i < actors.Length && count < MaxPools; i++)
+                {
+                    ref readonly var actor = ref actors[i];
+                    if (actor.DataId == OidPoisonPool && actor.EventState != DespawnEventState)
+                        _activePools[count++] = actor.PosXZ;
+                }
+
+                for (var i = 0; i < _dropPoolCount && count < MaxPools; i++)
+                {
+                    var p = _dropPools[i].OriginXZ;
+                    var dup = false;
+                    for (var j = 0; j < count; j++)
+                    {
+                        if (Vector2.DistanceSquared(_activePools[j], p) <= DropSupersedeDistSq)
+                        {
+                            dup = true;
+                            break;
+                        }
+                    }
+                    if (!dup)
+                        _activePools[count++] = p;
+                }
+
+                return count;
+            }
+
+            private void RemoveDropPoolAt(int index)
+            {
+                var rem = _dropPoolCount - index - 1;
+                if (rem > 0)
+                    Array.Copy(_dropPools, index + 1, _dropPools, index, rem);
+                _dropPools[--_dropPoolCount] = default;
+            }
         }
 
         private sealed class ViperPoisonBaitComponent(EncounterModule module) : EncounterComponent(module)

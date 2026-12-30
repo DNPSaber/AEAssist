@@ -984,11 +984,12 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                   "supportsDutySupport": true, "supportsTrust": true, "supportsDutyFinder": true,
                   "nodes": [ { "id": "p1", "kind": "PullAnchor", "position": { "x": 1, "y": 1, "z": 0 } } ] }
                 """);
-            dutyFlow.CustomFlowsDirectory = tempFlowsDir;
             var savedDutyTerritory = session.World.TerritoryId;
             var savedDutyEncounter = session.World.Encounter;
+            var savedDutyPlayer = session.World.Player;
             var mockDutyControl = App.Resolve<IMemApiDutyControl>() as MockMemApiDutyControl;
             var savedAutoReady = mockDutyControl?.AutoReadyOnQueue ?? true;
+            var savedMockIlvl = mockDutyControl?.MockAverageItemLevel ?? 0;
             var addedLevelingDuty = mockDutyControl?.LevelingDungeons.Add(6u) == true;
             var mockNav = App.Resolve<IMemApiNavigation>() as MockMemApiNavigation;
             var savedNavexAvailable = mockNav?.IsAvailable ?? true;
@@ -999,12 +1000,28 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             session.World.SetEncounter(default(EncounterSnapshot) with { InCombat = false, IsPvp = false, DutyState = DutyState.None });
             try
             {
+                var dutyService = App.Resolve<DutyFlowService>();
+                dutyFlow.CustomFlowsDirectory = string.Empty;
+                dutyService.RequestAvailableFlowsRefresh(forceReload: true);
+                dutyService.WaitForPendingPreviewFlows();
+
                 session.Locate(MainWin, UiWidgetRole.Selectable, label: App.Loc("module.dutyflow")).Click();
                 session.ArrangeWindow(MainWin, 40f, 10f, 920f, 870f);
                 session.StepFrame(18);
 
+                // 仅内置配置时：来源分组页签必须隐藏。
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-source-tabs-0").ExpectNotVisible();
+
+                // 引入额外自定义目录后：显示「内置 / 自定义」来源页签并可自由切换。
+                dutyFlow.CustomFlowsDirectory = tempFlowsDir;
+                dutyService.RequestAvailableFlowsRefresh(forceReload: true);
+                dutyService.WaitForPendingPreviewFlows();
+                session.StepFrame(10);
+
                 var runPlan = dutyFlow.GetActiveRunPlan();
                 session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_core_card").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-source-tabs-0").ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-source-tabs-1").ExpectVisible();
 
                 var dutyFlowSwitch = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.enabled"));
                 session.Locate(MainWin, UiWidgetRole.Text, label: App.Loc("dutyflow.navex_missing")).ExpectNotVisible();
@@ -1058,9 +1075,15 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 foodCombo.SelectCombo(App.Loc("dutyflow.food_off"));
                 Require(runPlan.FoodItemId == 0u, "DutyFlow food selection did not clear back to none");
 
-                // 常驻资料片分组副本选择器：双向验证筛选、搜索、选择具体副本与切回自动匹配
+                // 切到「自定义」来源分组页签，验证 3 个测试副本与资料片分组筛选、搜索、选择与自动升级候选列表
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-source-tabs-1").Click();
+                session.StepFrame(6);
+
                 var autoRow = session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##df-target-auto");
+                var autoLevelRow = session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##df-target-auto-level");
                 autoRow.ExpectVisible();
+                autoLevelRow.ExpectVisible();
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_auto_level_card").ExpectNotVisible();
                 session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1040").ExpectVisible();
                 session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-837").ExpectVisible();
                 session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1193").ExpectVisible();
@@ -1089,8 +1112,9 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 Require(
                     runPlan.SelectionMode == DutySelectionMode.SpecificDuty
                     && runPlan.TargetTerritoryId == 1193u
-                    && runPlan.TargetDutyKey == "ui_test_dt",
-                    $"Clicking persistent duty row did not update runPlan: mode={runPlan.SelectionMode}, territory={runPlan.TargetTerritoryId}, key={runPlan.TargetDutyKey}");
+                    && runPlan.TargetDutyKey == "ui_test_dt"
+                    && string.Equals(runPlan.TargetSourceId, DutyFlowSourceGroup.CustomSourceId, StringComparison.OrdinalIgnoreCase),
+                    $"Clicking persistent duty row did not update runPlan: mode={runPlan.SelectionMode}, territory={runPlan.TargetTerritoryId}, key={runPlan.TargetDutyKey}, source={runPlan.TargetSourceId}");
 
                 // 清空搜索后 3 个副本均重新出现，且选中态保持
                 dutySearch.Fill("");
@@ -1099,20 +1123,77 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-837").ExpectVisible();
                 session.Locate(MainWin, UiWidgetRole.Selectable, idContains: "##flow-1193").ExpectChecked(true);
 
-                // 截图保留常驻资料片分组选择器（展示 3 个资料片分组与选中态）
+                // 截图保留多来源分组 + 资料片分组选择器（展示 3 个资料片分组与选中态）
                 session.Input.MoveMouse(new Vector2(1400f, 880f));
                 session.StepFrame(8);
                 session.CaptureWindow(MainWin, "05d_dutyflow.png");
 
-                // 切回「自动按等级匹配」
+                // 自动升级模式与候选列表双向交互：加入 2 个候选、切换自动升级模式、设置上限、调整顺序、清空并切回
+                session.World.SetPlayer(session.World.Player with { Level = 75 });
+                if (mockDutyControl is not null)
+                    mockDutyControl.MockAverageItemLevel = 420;
+                session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-cand-1040").Click();
+                session.StepFrame(4);
+                session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-cand-837").Click();
+                session.StepFrame(4);
+                Require(runPlan.AutoLevelCandidates.Count == 2, $"Expected 2 auto-level candidates, got {runPlan.AutoLevelCandidates.Count}");
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_auto_level_card").ExpectVisible();
+
+                autoLevelRow.Click();
+                session.StepFrame(6);
+                Require(runPlan.SelectionMode == DutySelectionMode.AutoLevelCandidates, $"Expected AutoLevelCandidates mode, got {runPlan.SelectionMode}");
+                autoLevelRow.ExpectChecked(true);
+
+                // 滚动到自动升级候选列表卡片，验证目标等级上限、重排与清空等双向交互并截图
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_auto_level_card").ScrollIntoView();
+                session.StepFrame(6);
+
+                var targetLevelInput = session.Locate(MainWin, UiWidgetRole.TextInput, label: App.Loc("dutyflow.auto_level_target_level"));
+                targetLevelInput.Fill("90");
+                Require(runPlan.AutoLevelTargetLevel == 90, $"Expected AutoLevelTargetLevel 90, got {runPlan.AutoLevelTargetLevel}");
+
+                // 重排：将第二项（837）上移至首位，再下移恢复
+                var firstBeforeMove = runPlan.AutoLevelCandidates[0].TerritoryId;
+                var secondBeforeMove = runPlan.AutoLevelCandidates[1].TerritoryId;
+                session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-al-up").At(1).Click();
+                session.StepFrame(4);
+                Require(runPlan.AutoLevelCandidates[0].TerritoryId == secondBeforeMove,
+                    $"Expected candidate {secondBeforeMove} moved to index 0, got {runPlan.AutoLevelCandidates[0].TerritoryId}");
+                session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-al-down").At(0).Click();
+                session.StepFrame(4);
+                Require(runPlan.AutoLevelCandidates[0].TerritoryId == firstBeforeMove,
+                    $"Expected candidate {firstBeforeMove} restored to index 0, got {runPlan.AutoLevelCandidates[0].TerritoryId}");
+
+                session.Input.MoveMouse(new Vector2(1400f, 880f));
+                session.StepFrame(8);
+                session.CaptureWindow(MainWin, "05d_dutyflow_autolevel.png");
+
+                // 移除单条候选项后再清空剩余项，恢复目标等级上限
+                session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-al-rm").At(0).Click();
+                session.StepFrame(4);
+                Require(runPlan.AutoLevelCandidates.Count == 1, $"Expected 1 auto-level candidate after single remove, got {runPlan.AutoLevelCandidates.Count}");
+
+                targetLevelInput.Fill("0");
+                Require(runPlan.AutoLevelTargetLevel == 0, $"Expected AutoLevelTargetLevel 0 after reset, got {runPlan.AutoLevelTargetLevel}");
+                session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-al-clear").Click();
+                session.StepFrame(4);
+                Require(runPlan.AutoLevelCandidates.Count == 0, $"Expected 0 auto-level candidates after clear, got {runPlan.AutoLevelCandidates.Count}");
+
+                // 切回「自动按等级匹配」后自动升级候选卡片自动隐藏
                 autoRow.Click();
                 session.StepFrame(4);
                 Require(
                     runPlan.SelectionMode == DutySelectionMode.AutoByLevel
                     && runPlan.TargetTerritoryId == 0u
+                    && string.IsNullOrEmpty(runPlan.TargetSourceId)
                     && string.IsNullOrEmpty(runPlan.TargetDutyKey),
-                    $"Clicking AutoByLevel row did not reset runPlan: mode={runPlan.SelectionMode}, territory={runPlan.TargetTerritoryId}, key={runPlan.TargetDutyKey}");
+                    $"Clicking AutoByLevel row did not reset runPlan: mode={runPlan.SelectionMode}, territory={runPlan.TargetTerritoryId}, source={runPlan.TargetSourceId}, key={runPlan.TargetDutyKey}");
                 autoRow.ExpectChecked(true);
+                session.Locate(MainWin, UiWidgetRole.Card, idContains: "dutyflow_auto_level_card").ExpectNotVisible();
+
+                // 切回「内置」来源页签
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-source-tabs-0").Click();
+                session.StepFrame(6);
 
                 // 切换到 Tab 1：录制与调试，验证卡片并截图
                 session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##dutyflow-tabs-1").Click();
@@ -1170,12 +1251,18 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 if (mockDutyControl is not null)
                 {
                     mockDutyControl.AutoReadyOnQueue = savedAutoReady;
+                    mockDutyControl.MockAverageItemLevel = savedMockIlvl;
                     if (addedLevelingDuty)
                         mockDutyControl.LevelingDungeons.Remove(6u);
                 }
                 dutyFlow.CustomFlowsDirectory = savedFlowsDir;
+                var cleanupPlan = dutyFlow.GetActiveRunPlan();
+                cleanupPlan.AutoLevelCandidates.Clear();
+                cleanupPlan.AutoLevelTargetLevel = 0;
+                cleanupPlan.TargetSourceId = string.Empty;
                 if (Directory.Exists(tempFlowsDir))
                     Directory.Delete(tempFlowsDir, recursive: true);
+                session.World.SetPlayer(savedDutyPlayer);
                 session.World.SetHeader(savedDutyTerritory, 1);
                 session.World.SetEncounter(savedDutyEncounter);
             }

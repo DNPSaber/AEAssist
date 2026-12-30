@@ -520,7 +520,8 @@ public sealed partial class HybridAvoidanceSolver
         if (!_hasLastEmergencyTarget || MathF.Abs(nowSec - _lastEmergencySec) > EmergencyHysteresisWindowSec)
             return false;
 
-        var evalSec = float.IsFinite(earliestThreatSec) ? MathF.Max(nowSec, earliestThreatSec) : nowSec;
+        var useActiveHorizon = !float.IsFinite(earliestThreatSec);
+        var evalSec = useActiveHorizon ? nowSec : MathF.Max(nowSec, earliestThreatSec);
         var committedClamped = domain.ClampWalkable(_lastEmergencyTarget, evalSec);
         if (!domain.ContainsWalkable(committedClamped, evalSec)
             || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, committedClamped, nowSec, evalSec))
@@ -528,12 +529,15 @@ public sealed partial class HybridAvoidanceSolver
             return false;
         }
 
-        var prevSdf = AnalyticRefiner.EvaluateMinSdf(ws, committedClamped, evalSec, cfg);
-        var selfSdf = AnalyticRefiner.EvaluateMinSdf(ws, selfPos, evalSec, cfg);
-        if (float.IsNaN(prevSdf) || prevSdf < (float.IsNaN(selfSdf) ? float.NegativeInfinity : selfSdf) - EmergencyKeepCommittedMaxLossSdf)
+        var prevSdf = EvaluateEmergencyFallbackSdf(ws, committedClamped, nowSec, evalSec, useActiveHorizon, in cfg);
+        var selfSdf = EvaluateEmergencyFallbackSdf(ws, selfPos, nowSec, evalSec, useActiveHorizon, in cfg);
+        var finiteSelfSdf = float.IsNaN(selfSdf) ? float.NegativeInfinity : selfSdf;
+        if (float.IsNaN(prevSdf)
+            || (finiteSelfSdf >= 0f && prevSdf < 0f)
+            || prevSdf < finiteSelfSdf - EmergencyKeepCommittedMaxLossSdf)
             return false;
 
-        var candEvalSdf = AnalyticRefiner.EvaluateMinSdf(ws, candPt, evalSec, cfg);
+        var candEvalSdf = EvaluateEmergencyFallbackSdf(ws, candPt, nowSec, evalSec, useActiveHorizon, in cfg);
         if (float.IsNaN(candEvalSdf))
             return false;
 

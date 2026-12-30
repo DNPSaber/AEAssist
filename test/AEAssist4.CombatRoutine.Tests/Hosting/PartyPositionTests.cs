@@ -3,11 +3,21 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework;
+using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.Modules;
+using AEAssist4.Framework.Services;
 using AEAssist4.Jobs;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using AEAssist4.Scripting;
+using Dalamud.Game.Chat;
+using Dalamud.Game.Text;
+using Dalamud.Game.Text.SeStringHandling;
+using Dalamud.Plugin.Services;
+using Lumina.Text.ReadOnly;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -395,6 +405,154 @@ public sealed class PartyPositionTests
             default,
             default,
             default);
+    }
+
+    [Fact]
+    public void EchoChatMessageOverridesPartyPositionWithoutChangingJobPreferenceAndIgnoresInvalidOrNonEchoMessages()
+    {
+        using var dir = new TemporaryDirectory();
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Paladin, Role = JobRole.Tank });
+        using var host = new MockDalamudHost(world, dir.Path);
+        var chatGui = new RecordingChatGui();
+        var services = new ServiceCollection();
+        services.AddSingleton<IDalamudHost>(host);
+        ServiceRegistrar.Register(services);
+        services.AddSingleton<IChatGui>(chatGui);
+
+        using var provider = services.BuildServiceProvider();
+        var moduleManager = provider.GetRequiredService<ModuleManager>();
+        foreach (var module in provider.GetServices<IModule>())
+            moduleManager.Register(module);
+        moduleManager.Initialize();
+
+        var combatModule = Assert.Single(moduleManager.Modules.OfType<CombatRoutineModule>());
+        var combat = provider.GetRequiredService<ICombatRoutineService>();
+        var loc = provider.GetRequiredService<ILocalization>();
+
+        Assert.True(combatModule.WantsChatMessage((int)XivChatType.NPCDialogue));
+        Assert.True(combatModule.WantsChatMessage((int)XivChatType.NPCDialogueAnnouncements));
+        Assert.True(combatModule.WantsChatMessage((int)XivChatType.Echo));
+        Assert.False(combatModule.WantsChatMessage((int)XivChatType.Say));
+        Assert.False(combatModule.WantsChatMessage((int)XivChatType.Party));
+        Assert.False(CombatRoutineModule.IsNpcDialogueChatType((int)XivChatType.Echo));
+
+        // 1. /e MT 仅临时覆盖本场站位，不修改职业偏好，并输出确认消息；回显不递归。
+        chatGui.RaiseChatMessage(new TestChatMessage(XivChatType.Echo, "MT"));
+        Assert.Equal(PartyPosition.MT, combat.PartyPositionOverride);
+        Assert.Equal(PartyPosition.MT, combat.PartyPosition);
+        Assert.False(combat.HasCustomPreferredPartyPosition(JobId.Paladin));
+        Assert.Equal(PartyPosition.ST, combat.GetPreferredPartyPosition(JobId.Paladin));
+        var confirmMsg = loc.Translate("command.pos_set", "MT");
+        Assert.Single(chatGui.Messages);
+        Assert.Equal($"{HostChatFormatter.PrefixGlyphs} {confirmMsg}", chatGui.Messages[0]);
+
+        chatGui.RaiseChatMessage(new TestChatMessage(XivChatType.Echo, chatGui.Messages[0]));
+        Assert.Single(chatGui.Messages);
+
+        // 2. 支持小写与首尾空白，仍不修改职业偏好。
+        chatGui.RaiseChatMessage(new TestChatMessage(XivChatType.Echo, "h1"));
+        Assert.Equal(PartyPosition.H1, combat.PartyPositionOverride);
+        Assert.Equal(PartyPosition.H1, combat.PartyPosition);
+        Assert.False(combat.HasCustomPreferredPartyPosition(JobId.Paladin));
+        Assert.Equal(2, chatGui.Messages.Count);
+
+        chatGui.RaiseChatMessage(new TestChatMessage(XivChatType.Echo, " d2 "));
+        Assert.Equal(PartyPosition.D2, combat.PartyPositionOverride);
+        Assert.Equal(PartyPosition.D2, combat.PartyPosition);
+        Assert.False(combat.HasCustomPreferredPartyPosition(JobId.Paladin));
+        Assert.Equal(3, chatGui.Messages.Count);
+
+        // 3. 已有自定义职业偏好时再发 /e MT：只更新临时覆盖，清除覆盖后恢复原偏好。
+        combat.SetPreferredPartyPosition(JobId.Paladin, PartyPosition.H2);
+        chatGui.RaiseChatMessage(new TestChatMessage(XivChatType.Echo, "MT"));
+        Assert.Equal(PartyPosition.MT, combat.PartyPositionOverride);
+        Assert.Equal(PartyPosition.MT, combat.PartyPosition);
+        Assert.Equal(PartyPosition.H2, combat.GetPreferredPartyPosition(JobId.Paladin));
+        Assert.Equal(4, chatGui.Messages.Count);
+
+        combat.PartyPositionOverride = null;
+        Assert.Equal(PartyPosition.H2, combat.PartyPosition);
+
+        // 4. 非 Echo 频道不改临时覆盖也不输出确认消息。
+        var msgCountBeforeNonEcho = chatGui.Messages.Count;
+        chatGui.RaiseChatMessage(new TestChatMessage(XivChatType.Say, "H1"));
+        chatGui.RaiseChatMessage(new TestChatMessage(XivChatType.Party, "H2"));
+        chatGui.RaiseChatMessage(new TestChatMessage(XivChatType.NPCDialogue, "D3"));
+        Assert.Null(combat.PartyPositionOverride);
+        Assert.Equal(PartyPosition.H2, combat.GetPreferredPartyPosition(JobId.Paladin));
+        Assert.Equal(msgCountBeforeNonEcho, chatGui.Messages.Count);
+
+        // 5. Echo 频道无关或非法内容完全忽略。
+        string[] invalidEchoes = ["hello", "MT 1", "D5", "reset", ""];
+        foreach (var text in invalidEchoes)
+            chatGui.RaiseChatMessage(new TestChatMessage(XivChatType.Echo, text));
+        Assert.Null(combat.PartyPositionOverride);
+        Assert.Equal(PartyPosition.H2, combat.GetPreferredPartyPosition(JobId.Paladin));
+        Assert.Equal(msgCountBeforeNonEcho, chatGui.Messages.Count);
+    }
+
+    private sealed class RecordingChatGui : MockChatGui, IChatGui
+    {
+        public List<string> Messages { get; } = [];
+
+        void IChatGui.Print(SeString message, string? messageTag, ushort? tagColor) =>
+            Messages.Add(message.TextValue);
+
+        void IChatGui.Print(string message, string? messageTag, ushort? tagColor) =>
+            Messages.Add(message);
+
+        void IChatGui.PrintError(SeString message, string? messageTag, ushort? tagColor) =>
+            Messages.Add(message.TextValue);
+
+        void IChatGui.PrintError(string message, string? messageTag, ushort? tagColor) =>
+            Messages.Add(message);
+    }
+
+    private sealed class TestChatMessage : IHandleableChatMessage
+    {
+        private readonly ReadOnlySeString _originalMessage;
+        private SeString _sender = SeString.Empty;
+        private SeString _message;
+
+        public TestChatMessage(XivChatType logKind, string text)
+        {
+            LogKind = logKind;
+            _originalMessage = new ReadOnlySeString(text);
+            _message = new SeStringBuilder().AddText(text).Build();
+        }
+
+        public XivChatType LogKind { get; }
+        public XivChatRelationKind SourceKind => XivChatRelationKind.None;
+        public XivChatRelationKind TargetKind => XivChatRelationKind.None;
+        public ReadOnlySeString OriginalSender => default;
+        public ReadOnlySeString OriginalMessage => _originalMessage;
+
+        public SeString Sender
+        {
+            get => _sender;
+            set
+            {
+                _sender = value;
+                SenderModified = true;
+            }
+        }
+
+        public SeString Message
+        {
+            get => _message;
+            set
+            {
+                _message = value;
+                MessageModified = true;
+            }
+        }
+
+        public bool SenderModified { get; private set; }
+        public bool MessageModified { get; private set; }
+        public int Timestamp => 0;
+        public bool IsHandled { get; private set; }
+        public void PreventOriginal() => IsHandled = true;
     }
 
     private sealed class NoOpDispatcher : IBindingDispatcher

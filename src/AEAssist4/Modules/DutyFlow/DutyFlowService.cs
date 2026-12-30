@@ -27,7 +27,7 @@ namespace AEAssist4.DutyFlow;
 /// 并把得到的移动意图发布给统一运动仲裁。自身不扫描队伍与敌人，也不直接调用任何移动接口。
 /// </summary>
 [Service]
-public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, ICombatPositioningDutyContextSource, IDisposable
+public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, ICombatPositioningDutyContextSource, IDisposable
 {
     private const int MaxNearbyBuffer = 256;
     // 主城里事件 NPC 密集且不按距离排序，容量过小会漏掉修理 NPC。
@@ -311,6 +311,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             CoreLogger.Warning(completed.WarningMessage);
 
         _previewCatalog.AdoptFrom(completed.Catalog);
+        UpdateSourceGroups(completed.SourceGroups);
         UpdatePreviewCatalogCacheKeys(
             completed.CustomFlowsDir,
             completed.CustomDutiesDir,
@@ -371,7 +372,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             ContentPackLocator.InvalidateCache();
 
         var overlayEntries = BuildOverlayFlowLayerEntries(_repositoryService, _contentPackRuntime);
-        _previewLoader.StartIfNeeded(customFlowsDir, customDutiesDir, officialPackDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration, overlayEntries, forceReload);
+        var extraSourceSpecs = BuildExtraSourceSpecs(customFlowsDir, customDutiesDir);
+        _previewLoader.StartIfNeeded(customFlowsDir, customDutiesDir, officialPackDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration, overlayEntries, extraSourceSpecs, forceReload);
     }
 
     /// <summary>等待当前后台预览加载任务完成并立即收割结果（仅供测试使用）。</summary>
@@ -399,6 +401,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
         _previewLoader.InvalidateInFlight();
         SyncFlowsCatalog(_previewCatalog, bundledFlowsDir, userFlowsDir, keepLastValidOnError: false, out _);
+        var officialPackDir = ResolveOfficialPackDirectory(bundledFlowsDir);
+        var extraSourceSpecs = BuildExtraSourceSpecs(customFlowsDir, customDutiesDir);
+        UpdateSourceGroups(BuildSourceGroupsStatic(officialPackDir, bundledFlowsDir, extraSourceSpecs));
         UpdatePreviewCatalogCacheKeys(customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration, fullLoaded: true);
         if (forceReload)
             _visualPreviewScannedTerritoryId = 0u;
@@ -421,6 +426,10 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
         return [];
     }
+
+    /// <summary>查询指定地图是否存在可用的副本流程定义（复用内存目录与按地图缓存的单次探测，避免每帧磁盘 IO）。</summary>
+    public bool HasFlowForTerritory(uint territoryId) =>
+        territoryId != 0u && TryGetVisualNodes(territoryId, out _, out _);
 
     /// <summary>
     /// 为 3D 场景路点调试叠加层返回只读节点列表（零每帧磁盘 I/O）：
@@ -498,6 +507,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _lastMissedRuntimeTerritoryId = 0u;
         _pendingAutoLevelFullLoad = false;
         _pendingRepoReloadAfterDuty = false;
+        _lastBoundSelectedTerritoryId = 0u;
+        _lastBoundSelectedSourceId = string.Empty;
         var runPlan = _configuration.DutyFlow.GetActiveRunPlan();
         PrepareCatalogForCycleStart(runPlan);
         _skipCutscenes = runPlan.AutoSkipCutscene;
@@ -576,6 +587,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         _cycle.Stop();
         ReleaseExternalCombatControls();
         _world.TrackedPrimaryBossDataId = 0u;
+        _lastBoundSelectedTerritoryId = 0u;
+        _lastBoundSelectedSourceId = string.Empty;
+        ApplyScriptRootOverride(null);
         _scriptHost?.UnloadAll();
         _hasWorldState = false;
         _sawBetweenAreasSinceLastTick = false;
@@ -724,7 +738,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 && (runPlan.TargetTerritoryId != 0u || !string.IsNullOrWhiteSpace(runPlan.TargetDutyKey) || runPlan.TargetConditionId != 0u))
             {
                 DutyFlowLoadError? targetErr = null;
-                if (TryResolveCurrentSingleFlowSource(runPlan.TargetTerritoryId, runPlan.TargetDutyKey, runPlan.TargetConditionId, out var targetSource))
+                var pinnedSourceId = ResolvePinnedSourceIdForTerritory(runPlan, runPlan.TargetTerritoryId, preferActiveCycle: false);
+                if (TryResolvePreferredSingleFlowSource(pinnedSourceId, runPlan.TargetTerritoryId, runPlan.TargetDutyKey, runPlan.TargetConditionId, out var targetSource, out var targetScriptRoot))
                 {
                     var prevVer = _catalog.Version;
                     var ok = _catalog.TryUpsertFile(
@@ -734,6 +749,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                         out targetErr,
                         keepLastValidOnError: true,
                         replaceDifferentPath: true);
+                    ApplyScriptRootOverride(targetScriptRoot);
                     _catalogFullLoaded = false;
                     _lastReloadResult = new DutyFlowReloadResult(
                         _catalog.Version != prevVer,
@@ -776,11 +792,18 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             return true;
         }
 
-        // 副本内热重载：仅按当前 TerritoryId 单文件原子重载（≤1 个 L1 桶 + 1 次单文件读盘），绝不阻帧全量扫描。
+        // 副本内热重载：仅按当前 TerritoryId 单文件原子重载（≤1 个 L1 桶 + 1 次单文件读盘），绝不阻帧全量扫描；保留已固定的配置来源。
         DutyFlowLoadError? activeFileError = null;
         if (liveTerritoryId != 0u)
         {
-            if (TryResolveCurrentSingleFlowSource(liveTerritoryId, dutyKey: null, conditionId: 0u, out var singleSource))
+            var pinnedSourceId = ResolvePinnedSourceIdForTerritory(runPlan, liveTerritoryId, preferActiveCycle: _running);
+            var pinnedDutyKey = runPlan.SelectionMode == DutySelectionMode.SpecificDuty && runPlan.TargetTerritoryId == liveTerritoryId
+                ? runPlan.TargetDutyKey
+                : (_cycle.SelectedDocument?.TerritoryId == liveTerritoryId ? _cycle.SelectedDocument.DutyKey : null);
+            var pinnedConditionId = runPlan.SelectionMode == DutySelectionMode.SpecificDuty && runPlan.TargetTerritoryId == liveTerritoryId
+                ? runPlan.TargetConditionId
+                : (_cycle.SelectedDocument?.TerritoryId == liveTerritoryId ? _cycle.SelectedDocument.ContentFinderConditionId : 0u);
+            if (TryResolvePreferredSingleFlowSource(pinnedSourceId, liveTerritoryId, pinnedDutyKey, pinnedConditionId, out var singleSource, out var singleScriptRoot))
             {
                 var prevVer = _catalog.Version;
                 var upserted = _catalog.TryUpsertFile(
@@ -790,6 +813,12 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                     out activeFileError,
                     keepLastValidOnError: true,
                     replaceDifferentPath: true);
+                ApplyScriptRootOverride(singleScriptRoot);
+                if (!string.IsNullOrWhiteSpace(pinnedSourceId))
+                {
+                    _lastBoundSelectedTerritoryId = liveTerritoryId;
+                    _lastBoundSelectedSourceId = pinnedSourceId;
+                }
                 _lastReloadResult = new DutyFlowReloadResult(
                     _catalog.Version != prevVer,
                     _catalog.Documents.Count,
@@ -1245,7 +1274,37 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
             if (!_catalog.TryGetByTerritory(world.TerritoryId, out _) && _lastMissedRuntimeTerritoryId != world.TerritoryId)
             {
-                if (!TryLoadSingleFlowByTerritory(_catalog, world.TerritoryId, keepLastValidOnError: true, out _, out var loadErr))
+                var activePlan = _configuration.DutyFlow.GetActiveRunPlan();
+                var pinnedSourceId = ResolvePinnedSourceIdForTerritory(activePlan, world.TerritoryId);
+                var pinnedDutyKey = activePlan.SelectionMode == DutySelectionMode.SpecificDuty && activePlan.TargetTerritoryId == world.TerritoryId
+                    ? activePlan.TargetDutyKey
+                    : null;
+                var pinnedConditionId = activePlan.SelectionMode == DutySelectionMode.SpecificDuty && activePlan.TargetTerritoryId == world.TerritoryId
+                    ? activePlan.TargetConditionId
+                    : 0u;
+                DutyFlowLoadError? loadErr = null;
+                var loaded = false;
+                if (TryResolvePreferredSingleFlowSource(pinnedSourceId, world.TerritoryId, pinnedDutyKey, pinnedConditionId, out var runtimeSource, out var runtimeScriptRoot))
+                {
+                    loaded = _catalog.TryUpsertFile(
+                        runtimeSource.FilePath,
+                        runtimeSource.Priority,
+                        out _,
+                        out loadErr,
+                        keepLastValidOnError: true,
+                        replaceDifferentPath: true);
+                    if (loaded)
+                    {
+                        ApplyScriptRootOverride(runtimeScriptRoot);
+                        if (!string.IsNullOrWhiteSpace(pinnedSourceId))
+                        {
+                            _lastBoundSelectedTerritoryId = world.TerritoryId;
+                            _lastBoundSelectedSourceId = pinnedSourceId;
+                        }
+                    }
+                }
+
+                if (!loaded)
                 {
                     _lastMissedRuntimeTerritoryId = world.TerritoryId;
                     if (loadErr is not null)
@@ -1257,9 +1316,11 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         }
         else if (!world.InDuty && _cycle.State == DutyCycleState.SelectingDuty)
         {
-            if (_cycle.Plan.SelectionMode == DutySelectionMode.AutoByLevel
-                && !_catalogFullLoaded
-                && !TryEnsureMatchingLevelBandRuleLoaded(_cycle.Plan, world.PlayerLevel))
+            if ((_cycle.Plan.SelectionMode == DutySelectionMode.AutoByLevel
+                    && !_catalogFullLoaded
+                    && !TryEnsureMatchingLevelBandRuleLoaded(_cycle.Plan, world.PlayerLevel))
+                || (_cycle.Plan.SelectionMode == DutySelectionMode.AutoLevelCandidates
+                    && !_previewCatalogFullLoaded))
             {
                 if (!_pendingAutoLevelFullLoad)
                     EnsureFullCatalogForAutoLevel();
@@ -1294,6 +1355,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             PlayerLevel = world.PlayerLevel,
             PlayerItemLevel = _dutyControl.ReadAverageItemLevel(),
             DutyItemLevelRequired = _dutyControl.GetDutyItemLevelRequired,
+            IsDutyUnlocked = _dutyControl.IsDutyUnlocked,
+            ResolveCandidateFlow = ResolveCandidateFlowFromSources,
             FlowContext = flowCtx,
             TrustCandidates = CollectTrustCandidates(),
             Consumables = new DutyConsumableSnapshot(
@@ -1304,6 +1367,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             IsDutyPanelOpen = true
         });
 
+        SyncSelectedSourceExecutionBinding();
         CaptureLastNodeSummary();
         if (step.SelectedTerritoryId != 0u)
             TryPrewarmEncounter(step.SelectedTerritoryId);
@@ -1318,6 +1382,11 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         {
             var prevState = _lastObservedCycleState;
             _lastObservedCycleState = _cycle.State;
+            if (prevState is DutyCycleState.RunningDuty or DutyCycleState.LeavingDuty
+                && _cycle.State is DutyCycleState.CooldownBetweenRuns or DutyCycleState.SelectingDuty or DutyCycleState.Finished)
+            {
+                _dutyControl.InvalidateItemLevelCache();
+            }
             var detail = step.State == DutyCycleState.Error ? step.ErrorDetail : step.State.ToString();
             PushTrace(
                 step.State == DutyCycleState.Error ? DutyFlowTraceEventKind.Error : DutyFlowTraceEventKind.State,
@@ -1687,6 +1756,9 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             MacroNavConsecutiveFailures = macroFeedback.ConsecutiveFailures,
             WasMacroMovingLastFrame = macroFeedback.WasMovingLastFrame,
             WasMacroTeleportedLastFrame = macroFeedback.WasTeleportedLastFrame || _sawMacroTeleportSinceLastTick,
+            EnableSetPosPullNpc = _configuration.DutyFlow.MovementMode == DutyFlowMovementMode.SetPos
+                && _configuration.DutyFlow.SetPosPullNpc
+                && inDuty,
             PartyActors = includeActors ? _world.Party : ReadOnlyMemory<DutyFlowActor>.Empty,
             NearbyActors = includeActors ? _nearbyBuffer.AsMemory(0, CollectNearbyActors()) : ReadOnlyMemory<DutyFlowActor>.Empty
         };
@@ -1913,16 +1985,52 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         var liveTerritoryId = ResolveLiveTerritoryId();
         if (liveInDuty && liveTerritoryId != 0u)
         {
-            if (!TryLoadSingleFlowByTerritory(_catalog, liveTerritoryId, keepLastValidOnError: false, out _, out var err)
-                && err is not null)
+            var pinnedSourceId = ResolvePinnedSourceIdForTerritory(runPlan, liveTerritoryId, preferActiveCycle: false);
+            var targetDutyKey = runPlan.SelectionMode == DutySelectionMode.SpecificDuty && runPlan.TargetTerritoryId == liveTerritoryId
+                ? runPlan.TargetDutyKey
+                : null;
+            var targetConditionId = runPlan.SelectionMode == DutySelectionMode.SpecificDuty && runPlan.TargetTerritoryId == liveTerritoryId
+                ? runPlan.TargetConditionId
+                : 0u;
+            if (TryResolvePreferredSingleFlowSource(pinnedSourceId, liveTerritoryId, targetDutyKey, targetConditionId, out var liveSource, out var liveScriptRoot))
             {
-                CoreLogger.Warning($"DutyFlow data rejected: {err.FilePath}: {err.Message}");
+                if (!_catalog.TryUpsertFile(liveSource.FilePath, liveSource.Priority, out _, out var err, keepLastValidOnError: false, replaceDifferentPath: true)
+                    && err is not null)
+                {
+                    CoreLogger.Warning($"DutyFlow data rejected: {err.FilePath}: {err.Message}");
+                }
+                ApplyScriptRootOverride(liveScriptRoot);
+                _lastBoundSelectedTerritoryId = liveTerritoryId;
+                _lastBoundSelectedSourceId = !string.IsNullOrWhiteSpace(pinnedSourceId) ? pinnedSourceId : string.Empty;
+            }
+            else
+            {
+                ApplyScriptRootOverride(null);
             }
             return;
         }
 
         if (runPlan.SelectionMode == DutySelectionMode.SpecificDuty)
         {
+            if (!string.IsNullOrWhiteSpace(runPlan.TargetSourceId)
+                && TryResolveFlowFileForPinnedSource(
+                    runPlan.TargetSourceId,
+                    runPlan.TargetTerritoryId,
+                    runPlan.TargetDutyKey,
+                    runPlan.TargetConditionId,
+                    out var pinnedPath,
+                    out var pinnedScriptRoot))
+            {
+                if (!_catalog.TryUpsertFile(pinnedPath, DutyFlowCatalog.UserPriority, out _, out var pinnedErr, keepLastValidOnError: false, replaceDifferentPath: true)
+                    && pinnedErr is not null)
+                {
+                    CoreLogger.Warning($"DutyFlow data rejected: {pinnedErr.FilePath}: {pinnedErr.Message}");
+                }
+                ApplyScriptRootOverride(pinnedScriptRoot);
+                return;
+            }
+
+            ApplyScriptRootOverride(null);
             if (!TryLoadSingleFlowForTarget(
                     _catalog,
                     runPlan.TargetTerritoryId,
@@ -1935,6 +2043,12 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             {
                 CoreLogger.Warning($"DutyFlow data rejected: {err.FilePath}: {err.Message}");
             }
+            return;
+        }
+
+        if (runPlan.SelectionMode == DutySelectionMode.AutoLevelCandidates)
+        {
+            EnsureFullCatalogForAutoLevel();
             return;
         }
 
@@ -2060,6 +2174,22 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
 
     private void EnsureSpecificDutyLoadedInCatalog(DutyCyclePlan plan)
     {
+        if (!string.IsNullOrWhiteSpace(plan.TargetSourceId))
+        {
+            if (TryResolveFlowFileForPinnedSource(
+                    plan.TargetSourceId,
+                    plan.TargetTerritoryId,
+                    plan.TargetDutyKey,
+                    plan.TargetConditionId,
+                    out var pinnedPath,
+                    out var pinnedScriptRoot))
+            {
+                _catalog.TryUpsertFile(pinnedPath, DutyFlowCatalog.UserPriority, out _, out _, keepLastValidOnError: true, replaceDifferentPath: true);
+                ApplyScriptRootOverride(pinnedScriptRoot);
+                return;
+            }
+        }
+
         if ((plan.TargetTerritoryId != 0u && _catalog.TryGetByTerritory(plan.TargetTerritoryId, out _))
             || (!string.IsNullOrWhiteSpace(plan.TargetDutyKey) && _catalog.TryGetByDutyKey(plan.TargetDutyKey, out _))
             || (plan.TargetConditionId != 0u && _catalog.TryGetByConditionId(plan.TargetConditionId, out _)))
@@ -2708,6 +2838,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
         long RepoRevision,
         long PackGeneration,
         DutyFlowCatalog Catalog,
+        IReadOnlyList<DutyFlowSourceGroup> SourceGroups,
         bool ResetVisualPreview,
         string? WarningMessage);
 
@@ -2744,6 +2875,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             long repoRevision,
             long packGeneration,
             IReadOnlyList<(string Path, int Priority)>? repoEntries,
+            IReadOnlyList<DutyFlowSourceBuildSpec>? extraSourceSpecs,
             bool forceReload)
         {
             lock (_lock)
@@ -2779,6 +2911,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 _activeTask = Task.Run(() =>
                 {
                     var staged = new DutyFlowCatalog();
+                    IReadOnlyList<DutyFlowSourceGroup> sourceGroups = [];
                     string? warning = null;
                     try
                     {
@@ -2793,6 +2926,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                             keepLastValidOnError: false,
                             out _,
                             out warning);
+                        sourceGroups = BuildSourceGroupsStatic(officialPackDir, bundledFlowsDir, extraSourceSpecs);
                     }
                     catch (Exception ex)
                     {
@@ -2803,7 +2937,7 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                     {
                         if (_disposed || gen != _generation)
                             return;
-                        _pending = new PendingPreviewLoad(gen, customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration, staged, forceReload, warning);
+                        _pending = new PendingPreviewLoad(gen, customFlowsDir, customDutiesDir, bundledFlowsDir, userFlowsDir, repoRevision, packGeneration, staged, sourceGroups, forceReload, warning);
                         Volatile.Write(ref _hasPending, 1);
                         Volatile.Write(ref _inFlight, 0);
                     }
@@ -3012,7 +3146,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             BypassNavmesh: bypassNavmesh,
             DirectMoveDirection3D: new Vector3(move.DirectMoveDirectionXZ.X, 0f, move.DirectMoveDirectionXZ.Y),
             UseSetPos: useSetPos,
-            SetPosCooldownSec: setPosCooldownSec);
+            SetPosCooldownSec: setPosCooldownSec,
+            HoldPosition: move.HoldPosition);
     }
 
     private static DutyCyclePlan BuildCyclePlan(DutyRunPlan runPlan)
@@ -3024,6 +3159,8 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
             TargetTerritoryId = runPlan.TargetTerritoryId,
             TargetConditionId = runPlan.TargetConditionId,
             TargetDutyKey = runPlan.TargetDutyKey,
+            TargetSourceId = runPlan.TargetSourceId,
+            AutoLevelTargetLevel = runPlan.AutoLevelTargetLevel,
             TargetRunCount = runPlan.TargetRunCount,
             ExitDutyDelaySec = runPlan.ExitDutyDelaySec,
             RosterStrategy = runPlan.RosterStrategy,
@@ -3061,6 +3198,13 @@ public sealed class DutyFlowService : IFrameworkUpdate, IMacroMovementSource, IC
                 ContentFinderConditionId = r.ContentFinderConditionId,
                 DutyKey = r.DutyKey
             });
+        }
+
+        for (var i = 0; i < runPlan.AutoLevelCandidates.Count; i++)
+        {
+            var c = runPlan.AutoLevelCandidates[i];
+            if (c is not null)
+                cyclePlan.AutoLevelCandidates.Add(c.ToSpec());
         }
 
         return cyclePlan;

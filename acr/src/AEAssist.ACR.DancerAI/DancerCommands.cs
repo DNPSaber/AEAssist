@@ -45,8 +45,7 @@ internal static class DancerCommands
         if (!DancerPolicy.TryState(frame, out _, out var gauge))
             return NamedCommandResult.Rejected;
 
-        var self = frame.Player.ObjectId;
-        if (FrameQuery.OwnedStatusRemaining(frame, self, ImprovisationStatus) > 0)
+        if (DancerPolicy.HasStatus(frame, ImprovisationStatus))
         {
             if (ActionReadyQuery.IsOffCooldownForCommand(frame, ImprovisedFinish))
                 return NamedCommandResult.Execute(IntentBuild.Ogcd(ImprovisedFinish.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });

@@ -810,7 +810,7 @@ public sealed class Ex73EncounterScriptRegressionTests
             Assert.False(sEarly.HasGoal);
             Assert.Equal(0, sEarly.Hazards.Length);
 
-            // At t=14.5s (>= 13.8s): emits stack goal on H1 (support_melee default) and delayed-snapshot opposite cones.
+            // At t=14.5s (>= 18.25 - 4.0 = 14.25s): emits soft stack goal on H1 (support_melee default) and delayed-snapshot opposite cones.
             var fLate = baseFrame with { Header = new CombatFrameHeader(15_500L, TerritoryEx73, 3UL) };
             var wLate = tracker.ProcessFrame(in fLate, module);
             var sLate = new EncounterMechanicSink();
@@ -821,15 +821,38 @@ public sealed class Ex73EncounterScriptRegressionTests
             Assert.Equal(GoalHintKind.StackOnAlly, sLate.LastGoalHintKind);
             Assert.Equal(1003UL, sLate.ActiveStackGoalTargetId); // H1 paired with D3 under support_melee
             Assert.Equal(3, sLate.Hazards.Length);
-            Assert.All(sLate.Hazards.ToArray(), h => Assert.True(h.StartSec >= 17.25f, $"Cone StartSec {h.StartSec} must use delayed snapshot (end-0.5s)."));
+            Assert.All(sLate.Hazards.ToArray(), h => Assert.True(h.StartSec >= 17.70f, $"Cone StartSec {h.StartSec} must use delayed snapshot (end-0.5s)."));
 
-            // Switch to cn_moogle (clock_adjacent): D3 pairs with MT (1001UL).
+            // At t=16.5s (>= 18.25 - 2.6 = 15.65s, after Wave 3): stack goal becomes mandatory and stays active through 18.05s.
+            var fResolve = baseFrame with { Header = new CombatFrameHeader(17_500L, TerritoryEx73, 4UL) };
+            var wResolve = tracker.ProcessFrame(in fResolve, module);
+            var sResolve = new EncounterMechanicSink();
+            sResolve.BeginFrame(wResolve.NowSec);
+            module.Update(in wResolve);
+            module.Emit(in wResolve, sResolve);
+            Assert.True(sResolve.HasGoal);
+            Assert.True(sResolve.GoalIsMandatory);
+            Assert.Equal(1003UL, sResolve.ActiveStackGoalTargetId);
+
+            // cn_moogle also uses support_melee (MT+D1, ST+D2, H1+D3, H2+D4), matching CN PF logs.
             module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "cn_moogle" });
             var sCn = new EncounterMechanicSink();
             sCn.BeginFrame(wLate.NowSec);
             module.Emit(in wLate, sCn);
             Assert.True(sCn.HasGoal);
-            Assert.Equal(1001UL, sCn.ActiveStackGoalTargetId);
+            Assert.Equal(1003UL, sCn.ActiveStackGoalTargetId);
+
+            // Explicit clock_adjacent option still pairs D3 with MT (1001UL).
+            module.ApplyStrategySelection(new DutyStrategySelection
+            {
+                StrategyId = "default",
+                OptionOverrides = new Dictionary<string, string> { ["shockwave.pairs"] = "clock_adjacent" }
+            });
+            var sAdj = new EncounterMechanicSink();
+            sAdj.BeginFrame(wLate.NowSec);
+            module.Emit(in wLate, sAdj);
+            Assert.True(sAdj.HasGoal);
+            Assert.Equal(1001UL, sAdj.ActiveStackGoalTargetId);
         }
         finally
         {
@@ -980,6 +1003,670 @@ public sealed class Ex73EncounterScriptRegressionTests
             // Under cn_moogle lp_split on unsplit arena, north center tower (100,94) binds Group1 and south (100,106) binds Group2.
             Assert.Equal(PartyPositionMask.MT | PartyPositionMask.H1 | PartyPositionMask.D1 | PartyPositionMask.D3, mm.Slots[0].AllowedPositions);
             Assert.Equal(PartyPositionMask.ST | PartyPositionMask.H2 | PartyPositionMask.D2 | PartyPositionMask.D4, mm.Slots[1].AllowedPositions);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue369_FearOfDeathHands_NoGhostRespawnAfter44552AndGatedDuring44551()
+    {
+        // Symptom (a)+(b): AnimState1==1 on IcyHands1 after 44552 previously re-spawned ghost 44552 rects during ColdGrip.
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong selfId = 1001UL;
+            const ulong allyId = 1002UL;
+            const ulong handId = 3001UL;
+            const uint oidIcyHands1 = 0x490Cu;
+            const uint aidFodCircle = 44551u;
+            const uint aidGraspBait = 44552u;
+
+            var handEntity = new EntitySnapshot(handId, oidIcyHands1, CombatEntityCategory.Hostile, new Vector3(104f, 0f, 90f), 1f, 0f,
+                false, false, null, null, false, true, false, true, 100u, 100u, 0u, 0u, null)
+            {
+                AnimState1 = 1
+            };
+            PartyMemberSnapshot[] party =
+            [
+                new(0, selfId, JobId.BlackMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { PositionYalms = new Vector3(105f, 0f, 88.5f) },
+                new(1, allyId, JobId.WhiteMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { PositionYalms = new Vector3(95f, 0f, 95f) }
+            ];
+            var baseFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(28_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(selfId, JobId.BlackMage, 100, new Vector3(105f, 0f, 88.5f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false),
+                Entities = new[] { handEntity },
+                Party = party
+            };
+
+            // 1. Hand created + 44551 circle active: must emit ONLY 44551 circle, ZERO premature 44552 bait rects.
+            var w0 = tracker.ProcessFrame(in baseFrame, module);
+            var handActor = new EncounterActor { EntityId = handId, DataId = oidIcyHands1, PositionYalms = new Vector3(104f, 0f, 90f), AnimState1 = 1 };
+            module.DispatchCastStarted(in handActor, new ActorCastInfo { ActionId = aidFodCircle, LocationXZ = new Vector2(104f, 90f), HasLocation = true, EndSec = w0.NowSec + 3.0f }, w0.NowSec);
+
+            var s0 = new EncounterMechanicSink();
+            s0.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, s0);
+            Assert.Contains(s0.Hazards.ToArray(), h => h.Kind == HazardKind.Circle && MathF.Abs(h.Param1 - 3f) < 0.01f);
+            Assert.DoesNotContain(s0.Hazards.ToArray(), h => h.Kind == HazardKind.Rect);
+
+            // 2. 44551 finishes + PAT 4562 activates bait: 44552 rect emits cleanly.
+            var f1 = baseFrame with { Header = new CombatFrameHeader(31_500L, TerritoryEx73, 2UL) };
+            var w1 = tracker.ProcessFrame(in f1, module);
+            module.DispatchCastFinished(in handActor, new ActorCastInfo { ActionId = aidFodCircle }, w1.NowSec);
+            module.DispatchActorPlayActionTimeline(in handActor, 4562, w1.NowSec);
+            var s1 = new EncounterMechanicSink();
+            s1.BeginFrame(w1.NowSec);
+            module.Update(in w1);
+            module.Emit(in w1, s1);
+            Assert.Contains(s1.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && h.Certainty == HazardCertainty.SelfOwnedDynamic);
+
+            // 3. 44552 resolves at t+6.2s, hand lingers with AnimState1==1 during ColdGrip: must emit ZERO ghost 44552 rects.
+            module.DispatchEventCast(in handActor, new ActorCastInfo { ActionId = aidGraspBait }, w1.NowSec + 2.2f);
+            module.DispatchActorPlayActionTimeline(in handActor, 4574, w1.NowSec + 4.0f);
+            for (var step = 0; step < 3; step++)
+            {
+                var fAfter = baseFrame with { Header = new CombatFrameHeader(36_500L + (step * 1_500L), TerritoryEx73, (ulong)(3 + step)) };
+                var wAfter = tracker.ProcessFrame(in fAfter, module);
+                var sAfter = new EncounterMechanicSink();
+                sAfter.BeginFrame(wAfter.NowSec);
+                module.Update(in wAfter);
+                module.Emit(in wAfter, sAfter);
+                Assert.Equal(0, sAfter.Hazards.Length);
+            }
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue369_ColdGripExistentialDread_PrePositionsOnSafeEdgeWithoutZDrift()
+    {
+        // Symptom (b): ColdGrip (44612) + 44553 (West safe) must pre-stage smoothly near X=95.2 holding player Z,
+        // with accurate ExistentialDread timing and zero origin bias distortion.
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            var helperW = new EncounterActor { EntityId = 501UL, DataId = 9020u, PositionYalms = new Vector3(88f, 0f, 85f), IsHostile = true };
+            var helperE = new EncounterActor { EntityId = 502UL, DataId = 9020u, PositionYalms = new Vector3(112f, 0f, 85f), IsHostile = true };
+
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(34_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(1UL, JobId.RedMage, 100, new Vector3(102f, 0f, 94.5f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+            };
+            var w0 = tracker.ProcessFrame(in frame, module);
+
+            module.DispatchCastStarted(in helperW, new ActorCastInfo { ActionId = 44612u, LocationXZ = new Vector2(88f, 85f), HasLocation = true, EndSec = w0.NowSec + 5.7f }, w0.NowSec);
+            module.DispatchCastStarted(in helperE, new ActorCastInfo { ActionId = 44612u, LocationXZ = new Vector2(112f, 85f), HasLocation = true, EndSec = w0.NowSec + 5.7f }, w0.NowSec);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 44553u, LocationXZ = new Vector2(100f, 78f), HasLocation = true, EndSec = w0.NowSec + 5.7f }, w0.NowSec);
+
+            var s0 = new EncounterMechanicSink();
+            s0.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, s0);
+
+            Assert.Equal(2, s0.Hazards.Length);
+            Assert.Equal(1, s0.FutureHazards.Length);
+            Assert.Equal(106f, s0.FutureHazards[0].Origin.X, precision: 2); // exact 100+6, no +1 bias distortion
+            Assert.True(s0.FutureHazards[0].EndSec <= w0.NowSec + 7.65f, $"Expected ExistentialDread EndSec near +7.55s, got {s0.FutureHazards[0].EndSec}.");
+            Assert.True(s0.HasGoal);
+            Assert.False(s0.GoalIsMandatory);
+            Assert.Equal(95.2f, s0.Goal.TargetPosition.X, precision: 1);
+            Assert.Equal(94.5f, s0.Goal.TargetPosition.Y, precision: 1);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue369_AetherblightDonutToCirclePreStages_AndShockwaveKeepsPartnerWhenAllyPositionUnresolved()
+    {
+        // Symptom (c): RelentlessReaping Donut->Circle pre-stages near r=14.8y; Shockwave 44559 targets healers;
+        // Shockwave 44560 keeps D2 paired with ST even when another support's PartyPosition is None.
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            AttachEx73Strategies(module);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong selfId = 1006UL; // D2
+            const ulong stId = 1002UL;
+            const ulong h2Id = 1004UL;
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            PartyMemberSnapshot[] party =
+            [
+                new(0, 1001UL, JobId.Warrior, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.MT, PositionYalms = new Vector3(88f, 0f, 95f) },
+                new(1, stId, JobId.Paladin, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.ST, PositionYalms = new Vector3(112f, 0f, 95f) },
+                new(2, 1003UL, JobId.WhiteMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.None, PositionYalms = new Vector3(93f, 0f, 98f) },
+                new(3, h2Id, JobId.Scholar, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.H2, PositionYalms = new Vector3(106f, 0f, 94f) },
+                new(5, selfId, JobId.RedMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.MagicDps, ResolvedPartyPosition = PartyPosition.D2, PositionYalms = new Vector3(105.5f, 0f, 93.5f) }
+            ];
+            var baseFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(1_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(selfId, JobId.RedMage, 100, new Vector3(105.5f, 0f, 93.5f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+                {
+                    PartyPosition = PartyPosition.D2
+                },
+                Entities = new[]
+                {
+                    new EntitySnapshot(500UL, 0x490Bu, CombatEntityCategory.Hostile, new Vector3(100f, 0f, 78f), 10f, 0f,
+                        false, false, null, null, true, true, false, true, 50_000_000u, 50_000_000u, 0u, 0u, 1001UL) { IsBoss = true }
+                },
+                Party = party
+            };
+            var w0 = tracker.ProcessFrame(in baseFrame, module);
+
+            // 1. Donut (In) followed by Circle (Out) -> emits soft pre-stage anchor near r=14.8y from (100,78).
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = AidRelentlessReaping, EndSec = w0.NowSec + 10f }, w0.NowSec);
+            module.DispatchEventIcon(in boss, IconAetherblightDonut, boss.EntityId, w0.NowSec + 1f);
+            module.DispatchEventIcon(in boss, IconAetherblightCircle, boss.EntityId, w0.NowSec + 2f);
+            module.DispatchEventIcon(in boss, IconAetherblightRectSingle, boss.EntityId, w0.NowSec + 3f);
+            module.DispatchEventIcon(in boss, IconAetherblightRectDouble, boss.EntityId, w0.NowSec + 4f);
+            module.DispatchActorModelStateChanged(in boss, 0, 21, w0.NowSec + 5f); // Donut first, Circle second
+
+            var fWave1 = baseFrame with { Header = new CombatFrameHeader(15_000L, TerritoryEx73, 2UL) };
+            var wWave1 = tracker.ProcessFrame(in fWave1, module);
+            var sWave1 = new EncounterMechanicSink();
+            sWave1.BeginFrame(wWave1.NowSec);
+            module.Update(in wWave1);
+            module.Emit(in wWave1, sWave1);
+            Assert.True(sWave1.HasGoal);
+            Assert.False(sWave1.GoalIsMandatory);
+            var distFromBoss = Vector2.Distance(sWave1.Goal.TargetPosition, new Vector2(100f, 78f));
+            Assert.InRange(distFromBoss, 13.5f, 16.0f);
+
+            // 2. FourfoldBlight (44558) with H1=PartyPosition.None and player much closer to H2 (106,94) than ST (112,95):
+            // D2 must STILL pair with ST (1002UL), never picking nearby H2 (1004UL).
+            module.ResetRun();
+            var fSw = baseFrame with { Header = new CombatFrameHeader(20_000L, TerritoryEx73, 3UL) };
+            var wSw = tracker.ProcessFrame(in fSw, module);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 44558u, EndSec = wSw.NowSec + 4.7f }, wSw.NowSec);
+            var fSwLate = baseFrame with { Header = new CombatFrameHeader(25_500L, TerritoryEx73, 4UL) };
+            var wSwLate = tracker.ProcessFrame(in fSwLate, module);
+            var sSw = new EncounterMechanicSink();
+            sSw.BeginFrame(wSwLate.NowSec);
+            module.Update(in wSwLate);
+            module.Emit(in wSwLate, sSw);
+            Assert.True(sSw.HasGoal);
+            Assert.Equal(stId, sSw.ActiveStackGoalTargetId);
+
+            // 3. TwofoldBlight (44557) targets Healers (H2=1004UL for Group2 D2), not Tanks.
+            module.ResetRun();
+            var fLp = baseFrame with { Header = new CombatFrameHeader(30_000L, TerritoryEx73, 5UL) };
+            var wLp = tracker.ProcessFrame(in fLp, module);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 44557u, EndSec = wLp.NowSec + 4.7f }, wLp.NowSec);
+            var fLpLate = baseFrame with { Header = new CombatFrameHeader(35_500L, TerritoryEx73, 6UL) };
+            var wLpLate = tracker.ProcessFrame(in fLpLate, module);
+            var sLp = new EncounterMechanicSink();
+            sLp.BeginFrame(wLpLate.NowSec);
+            module.Update(in wLpLate);
+            module.Emit(in wLpLate, sLp);
+            Assert.True(sLp.HasGoal);
+            Assert.Equal(h2Id, sLp.ActiveStackGoalTargetId);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue369_BlueShockwave_AnticipatesStHit2BeforeProvokeAndSolverClearsBothTanks()
+    {
+        // Symptom (d): Reproduces F3 #2 (MT=(83,85.6), ST=(117.3,86.0), D2=(106.5,94.3)):
+        // Hit 1 emits ST future cone; right after Hit 1 lands (before late Provoke), ST's cone activates immediately
+        // alongside MT's cone, and solver moves D2 into the center safe wedge clearing BOTH cones.
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong selfId = 1001UL;
+            const ulong mtId = 1002UL;
+            const ulong stId = 1003UL;
+            const ulong bossId = 2001UL;
+            var mtPos = new Vector3(83.0f, 0f, 85.6f);
+            var stPos = new Vector3(117.3f, 0f, 86.0f);
+            var selfPos = new Vector3(106.5f, 0f, 94.3f);
+
+            var bossOnMt = new EntitySnapshot(bossId, 0x490Bu, CombatEntityCategory.Hostile, new Vector3(100f, 0f, 78f), 20f, 0f,
+                false, true, 44592u, 6_700L, true, true, false, true, 50_000_000u, 50_000_000u, 0u, 0u, mtId);
+            PartyMemberSnapshot[] party =
+            [
+                new(0, selfId, JobId.BlackMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.MagicDps, PositionYalms = selfPos },
+                new(1, mtId, JobId.Warrior, 100, 300_000u, 300_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, PositionYalms = mtPos },
+                new(2, stId, JobId.Paladin, 100, 300_000u, 300_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, PositionYalms = stPos }
+            ];
+
+            var f0 = new CombatFrame
+            {
+                Header = new CombatFrameHeader(10_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(selfId, JobId.BlackMage, 100, selfPos, 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false),
+                Entities = new[] { bossOnMt },
+                Party = party,
+                Events = new CombatEventBatch(9_980L, 10_000L, new EventLoss(EventLossKind.Complete, null),
+                    new[] { new CombatEvent(CombatEventKind.CastStarted, bossId, 44592u, 10_000L, 1, 1, TargetObjectId: bossId) })
+            };
+            var w0 = tracker.ProcessFrame(in f0, module);
+            var s0 = new EncounterMechanicSink();
+            s0.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, s0);
+            Assert.Equal(1, s0.Hazards.Length);
+            Assert.Equal(mtId, s0.Hazards[0].OwnerEntityId);
+            Assert.Equal(1, s0.FutureHazards.Length);
+            Assert.Equal(stId, s0.FutureHazards[0].OwnerEntityId);
+
+            // Hit 1 lands on MT at t+7.2s; boss STILL targets MT (ST has not provoked yet).
+            var hit1Actor = new EncounterActor { EntityId = 9001UL, DataId = 9020u, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            module.DispatchEventCast(in hit1Actor, new ActorCastInfo { ActionId = 44593u, TargetEntityId = mtId }, w0.NowSec + 7.2f);
+
+            var f1 = f0 with
+            {
+                Header = new CombatFrameHeader(19_500L, TerritoryEx73, 2UL), // 2.3s into Hit 2 window (1.8s before Hit 2)
+                Events = new CombatEventBatch(19_480L, 19_500L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
+            };
+            var w1 = tracker.ProcessFrame(in f1, module);
+            var s1 = new EncounterMechanicSink();
+            s1.BeginFrame(w1.NowSec);
+            module.Update(in w1);
+            module.Emit(in w1, s1);
+
+            Assert.Equal(2, s1.Hazards.Length);
+            Assert.Contains(s1.Hazards.ToArray(), h => h.OwnerEntityId == stId && h.Kind == HazardKind.Cone);
+            Assert.Contains(s1.Hazards.ToArray(), h => h.OwnerEntityId == mtId && h.Kind == HazardKind.Cone);
+
+            // Resolve through CooperativeHazardResolver + HybridAvoidanceSolver: D2 must move cleanly into safe center wedge.
+            var kin = new AllyKinematicsTracker();
+            AllySnapshot[] allies =
+            [
+                new() { EntityId = mtId, Position = new Vector2(mtPos.X, mtPos.Z), Role = JobRole.Tank },
+                new() { EntityId = stId, Position = new Vector2(stPos.X, stPos.Z), Role = JobRole.Tank }
+            ];
+            kin.Update(allies, new Vector2(100f, 78f), w1.NowSec - 0.2f);
+            kin.Update(allies, new Vector2(100f, 78f), w1.NowSec);
+            var resolved = new HazardPrimitive[8];
+            Span<CooperativeHazardVisual> visuals = stackalloc CooperativeHazardVisual[8];
+            var coop = new CooperativeHazardResolver().Resolve(
+                s1.Hazards, kin, SrdResolverOptions.Default, new Vector2(selfPos.X, selfPos.Z), 6f, w1.NowSec, 0.25f, resolved, visuals);
+            Assert.Equal(2, coop.ResolvedHazardCount);
+
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(ArenaBounds.CreateRect(new Vector2(100f, 100f), 18f, 15f));
+            var goal = GoalSpec.None();
+            var playerState = new SolverPlayerState
+            {
+                Position = new Vector2(selfPos.X, selfPos.Z),
+                MoveSpeedYalmsPerSec = 6f
+            };
+            var cfg = SolverConfig.Default;
+            var res = solver.Solve(
+                ws,
+                in domain,
+                resolved.AsSpan(0, coop.ResolvedHazardCount),
+                in goal,
+                in playerState,
+                w1.NowSec,
+                in cfg);
+            Assert.True(res.Tier != SolveTier.Unavoidable, $"Expected safe center wedge outside both MT and ST cones, got tier={res.Tier} target={res.TargetPoint}.");
+            // Verify target clears both 50-degree tank cones from boss (100, 78).
+            var bossXZ = new Vector2(100f, 78f);
+            var targetAng = MathF.Atan2(res.TargetPoint.X - bossXZ.X, res.TargetPoint.Y - bossXZ.Y);
+            var mtAng = MathF.Atan2(mtPos.X - bossXZ.X, mtPos.Z - bossXZ.Y);
+            var stAng = MathF.Atan2(stPos.X - bossXZ.X, stPos.Z - bossXZ.Y);
+            Assert.True(MathF.Abs(MechanicsMath.WrapAngleRad(targetAng - stAng)) > 50f * (MathF.PI / 180f),
+                $"Target {res.TargetPoint} still inside ST 50-deg cone.");
+            Assert.True(MathF.Abs(MechanicsMath.WrapAngleRad(targetAng - mtAng)) > 50f * (MathF.PI / 180f),
+                $"Target {res.TargetPoint} walked into MT 50-deg cone.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue369_MementoMoriLightDark_DirectsNonTankToLightSideAndDefersSmiteOfGloom()
+    {
+        // Symptom (e): 44565 = Light West / Dark East; 44566 = Light East / Dark West.
+        // Non-tanks go to Light side, Tanks go to Dark side; SmiteOfGloom stays inactive until split finishes.
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+
+            var d2Frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(47_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(1001UL, JobId.RedMage, 100, new Vector3(110f, 0f, 92f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+                {
+                    PartyPosition = PartyPosition.D2
+                },
+                Party = new[]
+                {
+                    new PartyMemberSnapshot(0, 1001UL, JobId.RedMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.MagicDps, PositionYalms = new Vector3(110f, 0f, 92f) },
+                    new PartyMemberSnapshot(1, 1002UL, JobId.WhiteMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, PositionYalms = new Vector3(88f, 0f, 92f) },
+                    new PartyMemberSnapshot(2, 1003UL, JobId.Paladin, 100, 300_000u, 300_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, PositionYalms = new Vector3(114f, 0f, 88f) }
+                }
+            };
+
+            // 1. 44565 (Light West / Dark East): D2 goes West (<94), zero premature SmiteOfGloom circles.
+            var w0 = tracker.ProcessFrame(in d2Frame, module);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 44565u, LocationXZ = new Vector2(100f, 78f), HasLocation = true, EndSec = w0.NowSec + 4.7f }, w0.NowSec);
+            var s0 = new EncounterMechanicSink();
+            s0.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, s0);
+            Assert.True(s0.HasGoal);
+            Assert.True(s0.GoalIsMandatory);
+            Assert.True(s0.Goal.TargetPosition.X < 94f, $"D2 must go to Light West side on 44565, got {s0.Goal.TargetPosition}.");
+            Assert.DoesNotContain(s0.Hazards.ToArray(), h => h.Kind == HazardKind.Circle && h.Param1 == 10f);
+
+            // Tank on 44565 goes to Dark East (>106).
+            var tankFrame = d2Frame with
+            {
+                Header = new CombatFrameHeader(47_500L, TerritoryEx73, 2UL),
+                Player = new PlayerSnapshot(1003UL, JobId.Paladin, 100, new Vector3(90f, 0f, 92f), 0f, 300_000u, 300_000u, 10_000u, 10_000u, true, false)
+                {
+                    Role = JobRole.Tank,
+                    PartyPosition = PartyPosition.ST
+                }
+            };
+            var wTank = tracker.ProcessFrame(in tankFrame, module);
+            var sTank = new EncounterMechanicSink();
+            sTank.BeginFrame(wTank.NowSec);
+            module.Update(in wTank);
+            module.Emit(in wTank, sTank);
+            Assert.True(sTank.HasGoal);
+            Assert.True(sTank.Goal.TargetPosition.X > 106f, $"Tank must go to Dark East side on 44565, got {sTank.Goal.TargetPosition}.");
+
+            // 2. After 44565 finishes splitting, SmiteOfGloom activates and ignores allies across the chasm.
+            module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 44565u }, w0.NowSec + 4.7f);
+            var d2WestFrame = d2Frame with
+            {
+                Header = new CombatFrameHeader(52_500L, TerritoryEx73, 3UL),
+                Player = d2Frame.Player with { PositionYalms = new Vector3(90f, 0f, 92f) }
+            };
+            var wSplit = tracker.ProcessFrame(in d2WestFrame, module);
+            var sSplit = new EncounterMechanicSink();
+            sSplit.BeginFrame(wSplit.NowSec);
+            module.Update(in wSplit);
+            module.Emit(in wSplit, sSplit);
+            Assert.Contains(sSplit.Hazards.ToArray(), h => h.OwnerEntityId == 1002UL && h.Param1 == 10f); // same-side healer
+            Assert.DoesNotContain(sSplit.Hazards.ToArray(), h => h.OwnerEntityId == 1003UL && h.Param1 == 10f); // opposite-side tank filtered
+
+            // 3. 44566 (Light East / Dark West): D2 goes East (>106).
+            module.ResetRun();
+            var w44566 = tracker.ProcessFrame(in d2WestFrame, module);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 44566u, LocationXZ = new Vector2(100f, 78f), HasLocation = true, EndSec = w44566.NowSec + 4.7f }, w44566.NowSec);
+            var s44566 = new EncounterMechanicSink();
+            s44566.BeginFrame(w44566.NowSec);
+            module.Update(in w44566);
+            module.Emit(in w44566, s44566);
+            Assert.True(s44566.HasGoal);
+            Assert.True(s44566.Goal.TargetPosition.X > 106f, $"D2 must go to Light East side on 44566, got {s44566.Goal.TargetPosition}.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue369_GrandCross_YellowPuddlesAndTetherLasers_AvoidsBothBeamsAndUsesClockSlots()
+    {
+        // Symptom (f)+(h): Reproduces F2 t=144.87s Tether 343+344 + 44571 puddles; both lasers within 4.5s are emitted
+        // as active hazards with calibrated offsets (+44.3/-150.5) & 2.85y half-width; Shock tower forbidden hazards are delayed.
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            AttachEx73Strategies(module);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong selfId = 1006UL; // D2
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(145_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(selfId, JobId.BlackMage, 100, new Vector3(101.0f, 0f, 98.1f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+                {
+                    PartyPosition = PartyPosition.D2
+                },
+                Party = new[]
+                {
+                    new PartyMemberSnapshot(0, 1001UL, JobId.Warrior, 100, 300_000u, 300_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.MT },
+                    new PartyMemberSnapshot(1, 1002UL, JobId.Paladin, 100, 300_000u, 300_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.ST },
+                    new PartyMemberSnapshot(2, 1003UL, JobId.WhiteMage, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.H1 },
+                    new PartyMemberSnapshot(3, 1004UL, JobId.Scholar, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.H2 },
+                    new PartyMemberSnapshot(4, 1005UL, JobId.Samurai, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.MeleeDps, ResolvedPartyPosition = PartyPosition.D1 },
+                    new PartyMemberSnapshot(5, selfId, JobId.BlackMage, 100, 186_000u, 186_000u, 10_000u, 10_000u, false) { Role = JobRole.MagicDps, ResolvedPartyPosition = PartyPosition.D2 },
+                    new PartyMemberSnapshot(6, 1007UL, JobId.Bard, 100, 190_000u, 190_000u, 10_000u, 10_000u, false) { Role = JobRole.RangedDps, ResolvedPartyPosition = PartyPosition.D3 },
+                    new PartyMemberSnapshot(7, 1008UL, JobId.RedMage, 100, 186_000u, 186_000u, 10_000u, 10_000u, false) { Role = JobRole.MagicDps, ResolvedPartyPosition = PartyPosition.D4 }
+                }
+            };
+            var w0 = tracker.ProcessFrame(in frame, module);
+
+            // Shrink arena to Grand Cross r=9y circle and spawn both tethered orbs (F2 t=144.87s).
+            module.DispatchDirectorUpdate(new DirectorUpdateEvent { UpdateId = 0x8000000Du, Param1 = 0x2u, ObservedAtSec = w0.NowSec });
+            var orb343 = new EncounterActor { EntityId = 3001UL, DataId = 0x4949u, PositionYalms = new Vector3(104.6f, 0f, 88.9f), IsHostile = true };
+            var orb344 = new EncounterActor { EntityId = 3002UL, DataId = 0x4914u, PositionYalms = new Vector3(110.6f, 0f, 105.7f), IsHostile = true };
+            module.DispatchTethered(in orb343, new ActorTetherEvent { TargetEntityId = 3011UL, TetherId = 343u }, w0.NowSec);
+            module.DispatchTethered(in orb344, new ActorTetherEvent { TargetEntityId = 3012UL, TetherId = 344u }, w0.NowSec);
+
+            // At t+3.0s (yellow puddles active, both lasers within 4.35s): BOTH lasers are submitted as active hazards.
+            var fMid = frame with { Header = new CombatFrameHeader(148_000L, TerritoryEx73, 2UL) };
+            var wMid = tracker.ProcessFrame(in fMid, module);
+            var sMid = new EncounterMechanicSink();
+            sMid.BeginFrame(wMid.NowSec);
+            module.Update(in wMid);
+            module.Emit(in wMid, sMid);
+            var rects = sMid.Hazards.ToArray().Where(h => h.Kind == HazardKind.Rect).ToArray();
+            Assert.Equal(2, rects.Length);
+            Assert.All(rects, r => Assert.Equal(2.85f, r.Param2, precision: 2));
+
+            // 4 DPS receive HM 611 (forbidden from towers -> spread slots); 4 Supports soak cardinal Shock towers.
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, IsHostile = true };
+            foreach (var dpsId in new[] { 1005UL, selfId, 1007UL, 1008UL })
+                module.DispatchEventIcon(in boss, 611u, dpsId, wMid.NowSec);
+            var towerPositions = new[] { new Vector2(100f, 94.5f), new Vector2(105.5f, 100f), new Vector2(100f, 105.5f), new Vector2(94.5f, 100f) };
+            for (var i = 0; i < 4; i++)
+            {
+                var tActor = new EncounterActor { EntityId = 4000UL + (ulong)i, PositionYalms = new Vector3(towerPositions[i].X, 0f, towerPositions[i].Y), IsHostile = true };
+                module.DispatchCastStarted(in tActor, new ActorCastInfo { ActionId = 44573u, LocationXZ = towerPositions[i], HasLocation = true, EndSec = wMid.NowSec + 4.7f }, wMid.NowSec);
+            }
+            var sTowers = new EncounterMechanicSink();
+            sTowers.BeginFrame(wMid.NowSec);
+            module.Update(in wMid);
+            module.Emit(in wMid, sTowers);
+
+            // Forbidden-player Shock tower circles must use delayed snapshot (StartSec >= EndSec - 0.55f).
+            var shockCircles = sTowers.Hazards.ToArray().Where(h => h.Kind == HazardKind.Circle && h.Param1 == 3f).ToArray();
+            Assert.Equal(4, shockCircles.Length);
+            Assert.All(shockCircles, c => Assert.True(c.StartSec >= c.EndSec - 0.55f, $"Shock tower circle StartSec {c.StartSec} must be delayed."));
+
+            // Spread slots (for the 4 DPS) must assign 4 distinct DPS PreferredPositions (D1/D2/D3/D4), not Supports!
+            var spreadSpec = sTowers.SlotAssignments.ToArray().Single(s => s.RuleId == 44572u);
+            var spreadPrefs = Enumerable.Range(0, spreadSpec.SlotCount).Select(i => spreadSpec.Slots[i].PreferredPosition).ToArray();
+            Assert.Equal(4, spreadPrefs.Distinct().Count());
+            Assert.All(spreadPrefs, p => Assert.True(p is PartyPosition.D1 or PartyPosition.D2 or PartyPosition.D3 or PartyPosition.D4,
+                $"Expected DPS preferred position on DPS spread slot, got {p}."));
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue369_FiveRingInvitation_WaitsOutsideBlackHandBeforeEnteringCenterDonut()
+    {
+        // Symptom (g): Reproduces F4 t=399.64s where player at (88.4, 107.3) previously walked straight into
+        // Invitation (44818, Z in [95,105], finishes t+2.92s) trying to reach Donut #3 (44600 at (100,100), finishes t+5.02s).
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            var handActor = new EncounterActor { EntityId = 3001UL, DataId = 9020u, PositionYalms = new Vector3(82f, 0f, 100f), IsHostile = true };
+            var donutActor = new EncounterActor { EntityId = 3002UL, DataId = 18864u, PositionYalms = new Vector3(100f, 0f, 100f), IsHostile = true };
+            var playerPos = new Vector3(88.4f, 0f, 107.3f);
+
+            var fOrigin = new CombatFrame
+            {
+                Header = new CombatFrameHeader(397_500L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(1UL, JobId.BlackMage, 100, playerPos, 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+            };
+            var wOrigin = tracker.ProcessFrame(in fOrigin, module);
+
+            // t=397.52s: Invitation (44818) starts (dur=4.7s -> cast.EndSec = +4.72s, script EndSec = +5.07s).
+            module.DispatchCastStarted(in handActor, new ActorCastInfo
+            {
+                ActionId = 44818u,
+                LocationXZ = new Vector2(82f, 100f),
+                HasLocation = true,
+                RotationRad = MathF.PI * 0.5f,
+                EndSec = wOrigin.NowSec + 4.72f
+            }, wOrigin.NowSec + 0.02f);
+            // t=397.69s: Donut #3 (44600) starts at (100,100) (dur=6.7s -> EndSec = +6.89s).
+            module.DispatchCastStarted(in donutActor, new ActorCastInfo
+            {
+                ActionId = 44600u,
+                LocationXZ = new Vector2(100f, 100f),
+                HasLocation = true,
+                EndSec = wOrigin.NowSec + 6.89f
+            }, wOrigin.NowSec + 0.19f);
+
+            // Evaluate at t=399.64s (Donut #2 just ended; Invitation is active in 1.4s; Donut #3 resolves 2.1s AFTER Invitation).
+            var fCheck = fOrigin with { Header = new CombatFrameHeader(399_640L, TerritoryEx73, 2UL) };
+            var wCheck = tracker.ProcessFrame(in fCheck, module);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(wCheck.NowSec);
+            module.Update(in wCheck);
+            module.Emit(in wCheck, sink);
+
+            Assert.Equal(2, sink.Hazards.Length);
+            var invHazard = sink.Hazards.ToArray().Single(h => h.Kind == HazardKind.Rect);
+            var donutHazard = sink.Hazards.ToArray().Single(h => h.Kind == HazardKind.Donut);
+            // Critical invariant: Invitation ends strictly BEFORE Donut #3's StartSec (no artificial time-overlap!).
+            Assert.True(invHazard.EndSec < donutHazard.StartSec,
+                $"Invitation EndSec {invHazard.EndSec:F2} must precede Donut #3 StartSec {donutHazard.StartSec:F2}.");
+
+            // End-to-end solver verification via TacticalPipelineKernel at t=401.20s (when hand is about to grab!).
+            var fGrab = fOrigin with { Header = new CombatFrameHeader(401_200L, TerritoryEx73, 3UL) };
+            var wGrab = tracker.ProcessFrame(in fGrab, module);
+            var sinkGrab = new EncounterMechanicSink();
+            sinkGrab.BeginFrame(wGrab.NowSec);
+            module.Update(in wGrab);
+            module.Emit(in wGrab, sinkGrab);
+
+            var slot = new TacticalInputSlot();
+            slot.Clear();
+            slot.Epoch = 1UL;
+            slot.NowSec = wGrab.NowSec;
+            slot.SolveOriginTimeSec = wGrab.NowSec;
+            slot.HasExplicitSolveOrigin = true;
+            slot.SelfPositionXZ = new Vector2(playerPos.X, playerPos.Z);
+            slot.ExtrapolatedSelfXZ = new Vector2(playerPos.X, playerPos.Z);
+            slot.MoveSpeedYalmsPerSec = 6f;
+            slot.ArenaSummary = new TacticalArenaSummary { Arena = ArenaBounds.CreateRect(new Vector2(100f, 100f), 18f, 15f) };
+            slot.SolverConfig = SolverConfig.Default;
+            slot.LatencyBudget = LatencyBudgetModel.Default;
+            slot.HazardCount = sinkGrab.Hazards.Length;
+            for (var i = 0; i < sinkGrab.Hazards.Length; i++)
+                slot.Hazards[i] = sinkGrab.Hazards[i];
+
+            var kernel = new TacticalPipelineKernel(new StopwatchComputeClock());
+            var plan = new CommittedTrajectoryPlan();
+            var cancel = default(SolveCancellationToken);
+            kernel.Solve(slot, plan, ref cancel);
+
+            Assert.True(plan.IsValid);
+            // Immediate waypoint must wait OUTSIDE the black hand band Z in [95, 105] (i.e. Z >= 105.0f).
+            Assert.True(plan.NextWaypointXZ.Y >= 105.0f,
+                $"Expected solver to wait south of black hand (Z >= 105), got waypoint {plan.NextWaypointXZ}.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue369_MassMacabre_StagesCenterTowersFirstAndPartitionsUnsplitByLightParty()
+    {
+        // Symptom (h): Spawning all 10 MassMacabre towers must first assign ONLY the 2 center 4-man towers;
+        // once center towers clear, unsplit arena filters to the player's LP side (no cross-arena ping-pong).
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            AttachEx73Strategies(module);
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "cn_moogle" });
+            var tracker = new EncounterWorldTracker();
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, IsHostile = true };
+
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = AidMassMacabre, EndSec = 10f }, 5f);
+            for (byte idx = 0x1A; idx <= 0x23; idx++)
+                module.DispatchMapEffect(new MapEffectEvent { Index = idx, State = 0x00020001u, ObservedAtSec = 6f });
+
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(7_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(1UL, JobId.RedMage, 100, new Vector3(101f, 0f, 100f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+                {
+                    PartyPosition = PartyPosition.D2
+                }
+            };
+            var w0 = tracker.ProcessFrame(in frame, module);
+            var s0 = new EncounterMechanicSink();
+            s0.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, s0);
+
+            Assert.Single(s0.SlotAssignments.ToArray());
+            var stage1 = s0.SlotAssignments[0];
+            Assert.Equal(2, stage1.SlotCount);
+            Assert.Equal(new Vector2(100f, 94f), stage1.Slots[0].AnchorXZ);
+            Assert.Equal(new Vector2(100f, 106f), stage1.Slots[1].AnchorXZ);
+
+            // Clear both center towers: D2 (Group2) on unsplit arena must receive ONLY the 4 East-side towers.
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x1C, State = 0x00080004u, ObservedAtSec = 8f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x21, State = 0x00080004u, ObservedAtSec = 8f });
+            var f1 = frame with { Header = new CombatFrameHeader(9_000L, TerritoryEx73, 2UL) };
+            var w1 = tracker.ProcessFrame(in f1, module);
+            var s1 = new EncounterMechanicSink();
+            s1.BeginFrame(w1.NowSec);
+            module.Update(in w1);
+            module.Emit(in w1, s1);
+
+            Assert.Single(s1.SlotAssignments.ToArray());
+            var stage2 = s1.SlotAssignments[0];
+            Assert.Equal(4, stage2.SlotCount);
+            for (var i = 0; i < stage2.SlotCount; i++)
+                Assert.True(stage2.Slots[i].AnchorXZ.X > 100f, $"Group2 D2 must receive East towers, got {stage2.Slots[i].AnchorXZ}.");
         }
         finally
         {

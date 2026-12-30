@@ -36,13 +36,15 @@ internal sealed class WhiteMageDebugPanel : PriorityDebugPanelBase
     {
         var gauge = frame.JobGauge?.WhiteMage;
         var self = frame.Player.ObjectId;
-        var sight = FrameQuery.Status(frame, self, SacredSightStatus);
+        var sightStacks = StatusQuery.TryGetActive(frame, self, SacredSightStatus, out var stacks, out _)
+            ? (byte)Math.Clamp(stacks, 0, byte.MaxValue)
+            : (byte)0;
         return new WhiteMageDebugMetrics(
             Lily: gauge?.Lily ?? 0,
             BloodLily: gauge?.BloodLily ?? 0,
             LilyTimerMs: Math.Max(0, gauge?.LilyRemainingMs ?? 0),
             PlayerMp: frame.Player.CurrentMp ?? 0,
-            SacredSightStacks: sight is { RemainingMs: null or > 0 } ? sight.Value.Stacks ?? 1 : (byte)0,
+            SacredSightStacks: sightStacks,
             PresenceRemainingMs: Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, self, PresenceStatus) ?? 0),
             PresenceCooldownMs: Math.Max(0, FrameQuery.Action(frame, Presence.Key)?.CooldownRemainingMs ?? 0));
     }

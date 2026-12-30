@@ -323,6 +323,62 @@ public sealed class ActuationAndMobilityFixTests
         Assert.Equal(terrainOnly, output.IsTerrainOnlyCastLimit);
     }
 
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, false)]
+    public void OutOfCombatUnboundedUnknownOrBlockedFloor_DoesNotClampMaxCastTimeToZeroWithoutHazards(
+        bool blockedCell, bool hasActiveHazard, bool expectUnrestrictedCast)
+    {
+        var config = new Configuration();
+        using var host = new EncounterHost(config, computeClock: new ZeroClock());
+        var pipeline = new EncounterPerceptionPipeline(config, host, new AutoHazardSensor(new EmptyGeometryData()));
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(10_000L, 1304u, 1UL),
+            Encounter = new EncounterSnapshot { TerritoryId = 1304u, InCombat = false, DutyState = DutyState.InProgress },
+            Player = new PlayerSnapshot(PlayerId, JobId.RedMage, 100, Vector3.Zero, 0, 180_000, 180_000, 10_000, 10_000,
+                IsMoving: false, InCombat: false)
+        };
+        var grid = new DynamicFloorGrid();
+        grid.SetAnchorCenteredAt(Vector2.Zero, 0f);
+        var origin = new Vector2(-9f, 0f);
+        grid.SetCellState(origin, DynamicFloorCellState.Walkable);
+        if (blockedCell)
+            grid.SetCellState(Vector2.Zero, DynamicFloorCellState.Blocked);
+        grid.RecomputeConnectivity(origin, isArenaUnbounded: true);
+        var arena = ArenaBounds.CreateUnbounded();
+        var domain = new WalkableDomain(arena, floorGrid: grid, learnedDeathwall: ArenaBounds.CreateUnbounded());
+        var perception = new PerceptionFrameSnapshot
+        {
+            NowMs = 10_000L, NowSec = 10f, Arena = arena, Domain = domain, InCombat = false
+        };
+        var objective = new CombatObjectiveFrameOutput { IsTurretMode = true };
+        var result = new SolverResult
+        {
+            Tier = SolveTier.L0Stay,
+            EarliestThreatSec = hasActiveHazard ? 11f : float.PositiveInfinity,
+            TimeUntilMandatoryMoveSec = float.PositiveInfinity
+        };
+        var solve = new TacticalSolveFrameOutput { Domain = domain, Result = result };
+        ReadOnlySpan<HazardPrimitive> active = hasActiveHazard
+            ? [HazardPrimitive.CreateCircle(Vector2.Zero, 5f, 9f, 12f, id: 1u)] : [];
+        var ctx = WorldHintsAndEdgeLogSystem.BuildHintsContext(
+            frame, pipeline, perception, objective, solve, pipeline.Sink, active, active, [],
+            default, SolverConfig.CasterTurret, 0.25f, false, false, 0, 3_000L, 5_000L, 5_000L);
+
+        var output = MechanicsSolverHintsAdapter.Convert(result, ctx);
+        if (expectUnrestrictedCast)
+        {
+            Assert.Null(output.MaxCastTimeMs);
+            Assert.Null(output.WorldHints.MaxCastTimeMs);
+        }
+        else
+        {
+            Assert.Equal(0L, output.MaxCastTimeMs);
+        }
+    }
+
     [Fact]
     public void MobilityFsmSystem_HorizonMatchesSurvivalMandatoryAndAnchorReturnRules()
     {

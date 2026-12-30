@@ -537,11 +537,15 @@ public sealed partial class SimulatedCombatWorld
         for (var index = 0; index < _statusCount; index++)
         {
             var remaining = _statuses[index].RemainingMs;
-            var expiresAtMs = remaining is { } value ? now + value : -1;
+            var isPermanent = remaining is { } raw && SimulatedAppliedStatus.IsPermanentDuration(raw);
+            if (isPermanent)
+                _statuses[index] = _statuses[index] with { RemainingMs = 0L };
+            var expiresAtMs = isPermanent ? -1L : (remaining is { } value ? now + value : -1L);
             _statusRuntimes[index] = StatusRuntime.None with
             {
                 ExpiresAtMs = expiresAtMs,
-                InstanceId = ++_nextStatusInstance
+                InstanceId = ++_nextStatusInstance,
+                ReportsZeroRemainingMs = isPermanent
             };
             if (_statuses[index].TargetObjectId == _player.ObjectId
                 && (!hadPlayerTrueNorth || _statuses[index].StatusId != JobActionPositional.TrueNorthStatusId))

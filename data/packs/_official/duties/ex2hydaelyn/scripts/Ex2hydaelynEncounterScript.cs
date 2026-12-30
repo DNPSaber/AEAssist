@@ -12,11 +12,14 @@ public sealed class Ex2hydaelynEncounterScript : EcsEncounterModule
     public const string Key = "ex2hydaelyn";
     public const uint MapTerritoryId = 996u;
 
+    // Shared bgPath ex4/03_kld_k5/fld/k5fa/level/k5fa (Map 677) with t_k5fa_995 (Circle(100, 100, 20)).
+    private static readonly ArenaBoundsSpec HydaelynArena = ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 20f);
+
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
     public Ex2hydaelynEncounterScript()
-        : base(ArenaBoundsSpec.Unbounded())
+        : base(HydaelynArena)
     {
         RegisterComponents();
     }
@@ -24,7 +27,7 @@ public sealed class Ex2hydaelynEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Endwalker/Extreme/Ex2Hydaelyn/Ex2Hydaelyn.cs
-        b.BaseArena(ArenaBoundsSpec.Unbounded());
+        b.BaseArena(HydaelynArena);
         b.Oid(0x34EDu, 10, isBoss: true);
         b.SimpleAoe(26256u, HazardShape.Cone, 40f, 1.309f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(28436u, HazardShape.Cone, 40f, 1.309f, 0f, AoeOriginSource.CastLocation, isCharge: false);

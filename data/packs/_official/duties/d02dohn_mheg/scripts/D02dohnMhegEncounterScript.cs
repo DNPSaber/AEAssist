@@ -290,27 +290,186 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
             ]));
         }
 
+        private static readonly Vector2[] TightropePolygon =
+        [
+            new(-141.178f, -246.795f),
+            new(-140.488f, -246.548f),
+            new(-129.954f, -242.795f),
+            new(-115.560f, -244.512f),
+            new(-126.421f, -249.072f),
+            new(-126.205f, -249.744f),
+            new(-124.660f, -253.992f),
+            new(-145.998f, -253.992f),
+            new(-144.839f, -255.871f),
+            new(-142.781f, -258.281f),
+            new(-140.371f, -260.339f),
+            new(-137.669f, -261.995f),
+            new(-134.741f, -263.208f),
+            new(-131.659f, -263.947f),
+            new(-128.500f, -264.196f),
+            new(-125.341f, -263.947f),
+            new(-122.259f, -263.208f),
+            new(-119.331f, -261.995f),
+            new(-116.629f, -260.339f),
+            new(-114.219f, -258.281f),
+            new(-112.161f, -255.871f),
+            new(-111.002f, -253.992f),
+            new(-123.830f, -253.992f),
+            new(-125.280f, -249.556f),
+            new(-113.870f, -244.775f),
+            new(-113.760f, -243.889f),
+            new(-129.976f, -241.934f),
+            new(-140.533f, -245.712f),
+            new(-142.320f, -234.008f),
+            new(-111.002f, -234.010f),
+            new(-112.161f, -232.129f),
+            new(-114.219f, -229.719f),
+            new(-116.629f, -227.661f),
+            new(-119.331f, -226.005f),
+            new(-122.259f, -224.792f),
+            new(-125.341f, -224.053f),
+            new(-128.500f, -223.804f),
+            new(-131.659f, -224.053f),
+            new(-134.741f, -224.792f),
+            new(-137.669f, -226.005f),
+            new(-140.371f, -227.661f),
+            new(-142.781f, -229.719f),
+            new(-144.839f, -232.129f),
+            new(-145.998f, -234.010f),
+            new(-143.120f, -234.009f),
+        ];
+
+        private static readonly ArenaBoundsSpec TightropeArena =
+            ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([TightropePolygon]), edgeInsetYalms: 0.05f);
+
         private sealed class FunambulistsFantasiaComponent(EncounterModule module) : EncounterComponent(module)
         {
             private const uint LiarsLyreDataId = 0xF63u;
-            private bool _chasmActive;
+            private const uint ActionFunambulistsFantasia = 13498u;
+            private const uint ActionFinale = 15723u;
+            private const uint StatusIllusionBroken = 386u;
+            private const uint StatusFoolsTumble = 387u;
+            private const float SouthPlatformZThreshold = -233.90f;
+            private const float NorthPlatformZThreshold = -254.05f;
+            private const float CornerAdvanceRadiusSq = 0.22f * 0.22f;
+            private const float ExitAdvanceRadiusSq = 0.40f * 0.40f;
+            private const float SouthResetDistSq = 0.60f * 0.60f;
+            private const float OffSegmentResnapDistSq = 1.5f * 1.5f;
 
-            public override void Reset()
+            private static readonly Vector2[] TightropeWaypoints =
+            [
+                new(-142.84f, -233.22f), // South approach aligned with segment 1
+                new(-140.86f, -246.25f), // Turn 1
+                new(-129.96f, -242.36f), // Turn 2
+                new(-114.28f, -244.36f), // Turn 3
+                new(-125.78f, -249.36f), // Turn 4
+                new(-123.99f, -254.75f), // North platform exit
+            ];
+
+            private bool _chasmActive;
+            private bool _lyreSeen;
+            private int _bridgeStage;
+
+            public override void Reset() => DeactivateChasm();
+
+            private void ActivateChasm()
+            {
+                _chasmActive = true;
+                _lyreSeen = false;
+                _bridgeStage = 0;
+                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, TightropeArena);
+            }
+
+            private void DeactivateChasm()
             {
                 _chasmActive = false;
+                _lyreSeen = false;
+                _bridgeStage = 0;
                 Module.ClearArenaModifier(10);
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == 13498u)
+                if (cast.ActionId == ActionFunambulistsFantasia)
                 {
-                    _chasmActive = true;
+                    ActivateChasm();
                 }
-                else if (cast.ActionId == 15723u)
+                else if (cast.ActionId == ActionFinale)
                 {
-                    _chasmActive = false;
-                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultArena);
+                    DeactivateChasm();
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                var lyreAlive = false;
+                for (var i = 0; i < world.Actors.Length; i++)
+                {
+                    ref readonly var a = ref world.Actors[i];
+                    if (a.DataId == LiarsLyreDataId && !a.IsDead)
+                    {
+                        lyreAlive = true;
+                        break;
+                    }
+                }
+
+                if (lyreAlive)
+                {
+                    if (!_chasmActive)
+                        ActivateChasm();
+                    _lyreSeen = true;
+                }
+                else if (_chasmActive && _lyreSeen)
+                {
+                    DeactivateChasm();
+                    return;
+                }
+
+                if (_chasmActive && world.HasPrimaryBoss && world.HasStatus(world.PrimaryBoss.EntityId, StatusIllusionBroken))
+                {
+                    DeactivateChasm();
+                    return;
+                }
+
+                if (!_chasmActive)
+                    return;
+
+                var p = world.Player.PosXZ;
+                if (world.HasStatus(world.Player.EntityId, StatusFoolsTumble))
+                {
+                    _bridgeStage = 0;
+                    return;
+                }
+
+                if (p.Y <= NorthPlatformZThreshold)
+                {
+                    _bridgeStage = TightropeWaypoints.Length;
+                    return;
+                }
+
+                if (p.Y >= SouthPlatformZThreshold)
+                {
+                    if (_bridgeStage > 0 && Vector2.DistanceSquared(p, TightropeWaypoints[0]) > SouthResetDistSq)
+                        _bridgeStage = 0;
+                    if (_bridgeStage == 0 && Vector2.DistanceSquared(p, TightropeWaypoints[0]) <= CornerAdvanceRadiusSq)
+                        _bridgeStage = 1;
+                    return;
+                }
+
+                if (_bridgeStage <= 0
+                    || _bridgeStage >= TightropeWaypoints.Length
+                    || DistanceToSegmentSquared(p, TightropeWaypoints[_bridgeStage - 1], TightropeWaypoints[_bridgeStage]) > OffSegmentResnapDistSq)
+                {
+                    _bridgeStage = FindBestBridgeStage(p);
+                }
+
+                while (_bridgeStage < TightropeWaypoints.Length)
+                {
+                    var radiusSq = _bridgeStage == TightropeWaypoints.Length - 1 ? ExitAdvanceRadiusSq : CornerAdvanceRadiusSq;
+                    if (Vector2.DistanceSquared(p, TightropeWaypoints[_bridgeStage]) <= radiusSq)
+                        _bridgeStage++;
+                    else
+                        break;
                 }
             }
 
@@ -325,9 +484,43 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
                     if (a.DataId != LiarsLyreDataId || a.IsDead)
                         continue;
 
+                    if (_bridgeStage < TightropeWaypoints.Length)
+                    {
+                        var targetWp = TightropeWaypoints[_bridgeStage];
+                        var remainingDist = Vector2.Distance(world.Player.PosXZ, targetWp);
+                        for (var w = _bridgeStage; w < TightropeWaypoints.Length - 1; w++)
+                            remainingDist += Vector2.Distance(TightropeWaypoints[w], TightropeWaypoints[w + 1]);
+                        remainingDist += Vector2.Distance(TightropeWaypoints[^1], a.PosXZ);
+
+                        sink.SubmitSprintWindow(new SprintWindowSpec
+                        {
+                            WindowId = ActionFunambulistsFantasia,
+                            Priority = SprintPriority.MandatoryHard,
+                            StartSec = world.NowSec,
+                            EndSec = world.NowSec + 5f,
+                            MinDistanceYalms = remainingDist,
+                            ReasonCode = "tightrope_sprint"
+                        });
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.PointAnchor,
+                            TargetXZ = targetWp,
+                            RadiusYalms = 0.10f,
+                            DeadbandYalms = 0.10f,
+                            RequiresExactOccupancy = true,
+                            TargetEntityId = 0UL,
+                            TargetPartyMask = PartyBitMask.All8,
+                            Weight = 12f,
+                            StartSec = world.NowSec,
+                            EndSec = world.NowSec + 0.25f,
+                            IsMandatory = true
+                        });
+                        return;
+                    }
+
                     sink.SubmitSprintWindow(new SprintWindowSpec
                     {
-                        WindowId = 13498u,
+                        WindowId = ActionFunambulistsFantasia,
                         Priority = SprintPriority.MandatoryHard,
                         StartSec = world.NowSec,
                         EndSec = world.NowSec + 5f,
@@ -339,6 +532,7 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
                         Kind = GoalHintKind.PointAnchor,
                         TargetXZ = a.PosXZ,
                         RadiusYalms = 1.5f,
+                        DeadbandYalms = 1.5f,
                         TargetEntityId = a.EntityId,
                         TargetPartyMask = PartyBitMask.All8,
                         Weight = 8f,
@@ -359,6 +553,32 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
                     }
                     return;
                 }
+            }
+
+            private static int FindBestBridgeStage(Vector2 p)
+            {
+                var bestStage = 1;
+                var bestDistSq = float.PositiveInfinity;
+                for (var s = 1; s < TightropeWaypoints.Length; s++)
+                {
+                    var dSq = DistanceToSegmentSquared(p, TightropeWaypoints[s - 1], TightropeWaypoints[s]);
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestStage = s;
+                    }
+                }
+                return bestStage;
+            }
+
+            private static float DistanceToSegmentSquared(Vector2 p, Vector2 a, Vector2 b)
+            {
+                var ab = b - a;
+                var lenSq = ab.LengthSquared();
+                if (lenSq <= 1e-6f)
+                    return Vector2.DistanceSquared(p, a);
+                var t = Math.Clamp(Vector2.Dot(p - a, ab) / lenSq, 0f, 1f);
+                return Vector2.DistanceSquared(p, a + (ab * t));
             }
         }
 

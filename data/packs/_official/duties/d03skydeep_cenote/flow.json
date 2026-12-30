@@ -199,6 +199,30 @@
       "interactTimeoutSec": 15
     },
     {
+      "id": "wp_7_cliff_approach",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -150,
+        "y": -57.5,
+        "z": -208.5
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -105,
+          "y": -52,
+          "z": -176.71
+        },
+        {
+          "x": -125,
+          "y": -52.2,
+          "z": -196
+        }
+      ],
+      "clearRadiusYalms": 12,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "trans_7",
       "kind": "Transition",
       "label": "area_transition",
@@ -208,30 +232,15 @@
         "z": -208.73
       },
       "toleranceYalms": 2,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": -166.384,
         "y": -201.3,
         "z": -208.54
       },
       "transitionMinDisplacementYalms": 12,
-      "transitionTimeoutSec": 20,
-      "waypoints": [
-        {
-          "x": -105,
-          "y": -52,
-          "z": -176.71
-        },
-        {
-          "x": -125,
-          "y": -53.5,
-          "z": -196
-        },
-        {
-          "x": -150,
-          "y": -55.5,
-          "z": -208.5
-        }
-      ]
+      "transitionTimeoutSec": 20
     },
     {
       "id": "pull_8",

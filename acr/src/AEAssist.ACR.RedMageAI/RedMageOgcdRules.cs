@@ -9,12 +9,16 @@ namespace AEAssist.ACR.RedMageAI;
 internal static class RedMageOgcdRules
 {
 
+    /// <summary>为赤复活准备即刻咏唱的稳定规则标识。</summary>
+    internal const string RaiseSwiftcastRuleId = "rdm.ogcd.raise-swiftcast";
+
     /// <summary>自顶向下求值的静态 oGCD 优先级规则表。</summary>
     public static readonly PriorityRule<RedMageContext>[] Rules =
     [
         new("rdm.ogcd.opener-potion", OpenerBurstPotion),
         new("rdm.ogcd.embolden", EmboldenRule),
         new("rdm.ogcd.second-blade-weave", SecondBladeWeave),
+        new(RaiseSwiftcastRuleId, RaiseSwiftcastRule),
         new("rdm.ogcd.manafication", ManaficationRule),
         new("rdm.ogcd.potion", BurstPotion),
         new("rdm.ogcd.sustained-short-cd", SustainedShortCd),
@@ -126,6 +130,26 @@ internal static class RedMageOgcdRules
             return Strike(ContreSixte);
 
         return ResolverResult.NoDecision;
+    }
+
+    // 1.6. 自动赤复活即刻准备：倒地队友已达复活延迟且不在魔三连保护期、手头无连续咏唱/即刻时织入即刻咏唱。
+    internal static ResolverResult RaiseSwiftcastRule(in RedMageContext ctx)
+    {
+        if (ctx.SecondBladeEmboldenHold
+            || ctx.HoldForPairedManafication
+            || ctx.Level < SwiftcastLevel
+            || ctx.Dualcast
+            || ctx.Swift
+            || ctx.Accel
+            || ctx.DualcastPending
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+            || !ctx.ReadySelf(Swiftcast)
+            || !RedMagePolicy.TryFindRaiseTarget(in ctx, out _))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return SelfAbility(Swiftcast, allowIdle: true);
     }
 
     // 2. 魔元化：单窗口常规开启或双决断第三剑后与鼓励对齐，禁爆发/停手/道中残血保留。
@@ -299,6 +323,7 @@ internal static class RedMageOgcdRules
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
             || RedMagePolicy.HasStatus(ctx.Frame, GrandImpactReadyStatus)
             || ctx.Dualcast
+            || RedMagePolicy.TryFindRaiseTarget(in ctx, out _)
             || !ctx.ReadySelf(Acceleration))
         {
             return ResolverResult.NoDecision;

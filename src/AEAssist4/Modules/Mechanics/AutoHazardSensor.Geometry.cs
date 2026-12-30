@@ -165,8 +165,8 @@ public sealed partial class AutoHazardSensor
             var chargeCertainty = chargeTargetId != 0UL && IsAllyTarget(chargeTargetId, playerId, entities, party)
                 ? HazardCertainty.AllyOwnedDynamic
                 : HazardCertainty.DeterministicStatic;
-            // 指向活跃直线分摊宿主（525/527/568/719）的 CastType 8 直线读条属于直线分摊而非规避冲锋，直接抑制避让矩形。
-            if (chargeCertainty == HazardCertainty.AllyOwnedDynamic && IsActiveLineStackCarrier(chargeTargetId, nowSec))
+            // 指向活跃直线分摊宿主（525/527/568/719，含单人任务友方 NPC 队友）的 CastType 8 直线读条属于直线分摊而非规避冲锋，直接抑制避让矩形。
+            if (chargeTargetId != 0UL && IsActiveLineStackCarrier(chargeTargetId, nowSec))
                 return false;
             var chargeOwnerId = chargeCertainty == HazardCertainty.AllyOwnedDynamic ? chargeTargetId : caster.ObjectId;
 
@@ -245,15 +245,13 @@ public sealed partial class AutoHazardSensor
                     if (playerId != 0UL && resolvedTargetId == playerId)
                         return false;
 
+                    // 活跃圆形分摊宿主（含单人任务友方 NPC 队友）上的 CastType 2 目标跟随圆属于分摊而非规避圈，直接抑制。
+                    if (IsActiveCircleStackCarrier(resolvedTargetId, nowSec))
+                        return false;
+
                     origin = targetOrigin;
                     if (IsAllyTarget(resolvedTargetId, playerId, entities, party))
                     {
-                        // 活跃圆形分摊宿主上的 CastType 2 目标跟随圆（含显式 OmenId!=0 的分摊读条）属于分摊而非规避圈，直接抑制。
-                        if (IsActiveCircleStackCarrier(resolvedTargetId, nowSec))
-                        {
-                            return false;
-                        }
-
                         certainty = HazardCertainty.AllyOwnedDynamic;
                         ownerEntityId = resolvedTargetId;
                     }

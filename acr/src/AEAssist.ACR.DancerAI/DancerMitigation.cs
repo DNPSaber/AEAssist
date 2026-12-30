@@ -22,7 +22,6 @@ internal static class DancerMitigation
             return null;
         }
 
-        var self = frame.Player.ObjectId;
         if (ChannelGuard.IsChanneling(frame, ChannelGuard.DancerImprovisationStatus))
         {
             return !gauge.IsDancing && DancerPolicy.PickImprovisedFinish(frame) is { } channelFinish
@@ -46,7 +45,7 @@ internal static class DancerMitigation
         }
 
         if (!gauge.IsDancing
-            && FrameQuery.OwnedStatusRemaining(frame, self, ImprovisationStatus) > 0
+            && DancerPolicy.HasStatus(frame, ImprovisationStatus)
             && DancerPolicy.PickImprovisedFinish(frame) is { } improvisedFinish)
         {
             return new(improvisedFinish.Key, ActionTarget.Self);
@@ -59,7 +58,7 @@ internal static class DancerMitigation
             && frame.Player.IsMoving != true
             && level >= ImprovisationLevel
             && remaining <= ImprovisationLeadMs
-            && FrameQuery.OwnedStatusRemaining(frame, self, ImprovisedFinishStatus) is not > 0
+            && !DancerPolicy.HasStatus(frame, ImprovisedFinishStatus)
             && !PendingEffectQuery.IsActionOnDebounce(frame, Improvisation.Key, 1_500)
             && DancerPolicy.CanStartImprovisation(frame))
         {

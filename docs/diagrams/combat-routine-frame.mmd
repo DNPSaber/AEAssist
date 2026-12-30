@@ -13,7 +13,7 @@ sequenceDiagram
 
     FW->>APP: Update 事件
     APP->>PIPE: 按 Priority 升序逐个调用
-    Note over PIPE: 0 FrameworkDispatcher<br/>1 TimerManager<br/>3 MemApiAction<br/>2、4 空槽（编号不复用）<br/>5 CombatRoutineFrameCoordinator<br/>6 ModuleManager<br/>7 OverlayLayoutFlush（RotationOverlayRenderer）<br/>8 CombatDtrBar
+    Note over PIPE: 0 FrameworkDispatcher<br/>1 TimerManager<br/>3 MemApiAction<br/>2、4 空槽（编号不复用）<br/>5 CombatRoutineFrameCoordinator<br/>6 ModuleManager<br/>7 OverlayLayoutFlush（RotationOverlayRenderer）<br/>8 CombatDtrBar<br/>9 WaymarkPeerDiscoveryService<br/>10 DutyFlowService<br/>11 MovementService<br/>12 LogSanitizerTracker<br/>13 CharacterIdentityService
     PIPE->>COORD: Priority 5 OnFrameworkUpdate
     COORD->>RM: ProcessFrameRequests
     RM-->>COORD: 职业不再匹配就退出当前 ACR；<br/>设置读取出错也退出（不覆盖持久化的选择 key）
@@ -39,7 +39,7 @@ sequenceDiagram
 
         SVC->>SVC: 发布 BurstDisabled / AoeDisabled +<br/>EnemyAoeRecorder / TargetSelector 死亡关闭 / DamageMarkerTracker
         SVC->>SVC: IWorldHintsProvider.Evaluate → 写入 WorldHints、HoldCasts、<br/>MaxCastTimeMs、ForceCancelCast、SuppressActions 与机制预测
-        SVC->>SVC: 合并 NoCastingStatus.json 与 AEAssist4.TriggerNoCasting 停手状态；<br/>开启 AutoAutos 时在倒计时或停手抑制期抑制平 A
+        SVC->>SVC: 合并 NoCastingStatusV2.json 与 AEAssist4.TriggerNoCasting 停手状态；<br/>开启 AutoAutos 时在倒计时或停手抑制期抑制平 A
         SVC->>SVC: ObserveAndManageCast：跟踪读条、处理 ForceCancelCast /<br/>移动断条防抖（CastSettleHold）/ CancelCastOnDeadTarget
         SVC->>SVC: GcdCycleTracker.Advance + 组装 ExecutionHostState
         opt 未死亡、非读图/占用且未停手抑制
@@ -65,7 +65,7 @@ sequenceDiagram
             SCH-->>SVC: 执行门直接返回 LastResult
             Note over SCH,SVC: 暂停时仅跳过 plan 推进、意图选择与动作提交；<br/>结算、超时与窗口计算已完成。
         else 继续决策
-            SCH->>SCH: 构造 CastSubmissionGate（HoldCasts / MaxCastTimeMs / ForceCancelCast）
+            SCH->>SCH: 构造 CastSubmissionGate（HoldCasts / MaxStationaryMs / MaxCastTimeMs / FacingGate / ForceCancelCast）
             SCH->>SCH: SelectIntent(frame, packageFrame, hostState, rotation, castGate)
             Note over SCH: 优先级从高到低：<br/>Forced 请求（可按 InterruptPlan 打断 plan） → 手动热栏（ManualActionQueue）<br/>→ 宿主 Utility → 自动减伤（Mitigation / TankBuster / 副本减伤）<br/>→ 框架共通技能（FrameworkActionDecision） → 自动盾姿（SelectTankStance）<br/>→ 副本特殊技能（DutyActionAutomation） → 激活中的 Plan<br/>→ High 请求 → 延迟共通技能（SelectDeferredUtility） → Resolver 链
             Note over SCH: Plan 只在 combatRelevant 或已激活时推进；<br/>要求关闸本 GCD 周期时重算窗口并本帧不出动作；<br/>Asap oGCD 在 GCD 可提交时可让位一帧给 GCD。<br/>Resolver 链：脱战先跑 Pull；战中或主动攻击授权走 Always → Gcd → Ogcd。

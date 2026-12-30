@@ -942,12 +942,9 @@ internal static class BlackMageGcdRules
             || (ctx.PrecombatEngaging && (ctx.Gauge.InAstralFire || ctx.Gauge.InUmbralIce)))
             return ResolverResult.NoDecision;
 
-        var unattributedAwaitingInstant = !ctx.Gauge.InAstralFire && !ctx.Gauge.InUmbralIce && !ctx.InstantReady
-            && ((ctx.Level >= SwiftcastLevel && ctx.Ready(Swiftcast))
-                || (ctx.Level >= TriplecastLevel && ctx.Ready(Triplecast)));
         if (!ctx.PreserveFireMp
             && !(ctx.Gauge.InUmbralIce && !ctx.IceReadyToLeave)
-            && !unattributedAwaitingInstant
+            && !BlackMageOgcdRules.ShouldYieldScatheForMovementInstant(in ctx)
             && ctx.Level >= ScatheLevel
             && ctx.Mp >= ScatheMpCost
             && ctx.CanUse(Scathe))

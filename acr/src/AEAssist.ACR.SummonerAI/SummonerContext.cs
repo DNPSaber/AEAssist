@@ -146,9 +146,15 @@ internal readonly ref struct SummonerContext
                 return false;
 
             var nextGcdMs = Math.Max(0, Forecast ? Frame.ExecutionWindow.GcdRemainingMs ?? 0 : 0);
+            var hasGarudaFavor = HasStatus(Frame, GarudasFavorStatus);
             var garudaFavorLeft = Remaining(Frame, GarudasFavorStatus);
-            return garudaFavorLeft > nextGcdMs + 2_500
-                && (HasStatus(Frame, GarudasFavorStatus) || Ready(Frame, Slipstream, NativeTarget, Forecast));
+            var effectiveFavorLeft = hasGarudaFavor && garudaFavorLeft == 0
+                ? (Gauge.AttunementType == SummonerAttunement.Garuda && Gauge.AttunementRemainingMs > 0
+                    ? Gauge.AttunementRemainingMs
+                    : long.MaxValue)
+                : garudaFavorLeft;
+            return effectiveFavorLeft > nextGcdMs + 2_500
+                && (hasGarudaFavor || Ready(Frame, Slipstream, NativeTarget, Forecast));
         }
     }
 

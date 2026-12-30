@@ -47,6 +47,7 @@ internal static class RedMageGcdRules
     private static readonly PriorityPhase<RedMageContext>[] Phases =
     [
         PriorityPhase<RedMageContext>.Rule("rdm.gcd.vercure", VercureRule, CanEvaluateVercure),
+        PriorityPhase<RedMageContext>.Rule("rdm.gcd.verraise", VerraiseRule, CanEvaluateVerraise),
         PrecombatPhase,
         PriorityPhase<RedMageContext>.Table(CanEvaluateCombatGcd, FinisherAndMeleeComboRules),
         PriorityPhase<RedMageContext>.Table(CanEvaluateStandardGcd, UrgentProcRules),
@@ -73,6 +74,14 @@ internal static class RedMageGcdRules
         && ctx.AutoHeal
         && ctx.Level >= VercureLevel
         && !ctx.InCombo;
+
+    private static bool CanEvaluateVerraise(in RedMageContext ctx) =>
+        ctx.EvalMode == GcdEvalMode.Execute
+        && ctx.AutoRaise
+        && ctx.Level >= VerraiseLevel
+        && ctx.Frame.Encounter.IsPvp != true
+        && ctx.Frame.Encounter.CountdownRemainingMs is not >= 0
+        && !(ctx.RaiseSkipMeleeCombo && ctx.InCombo);
 
     private static bool CanEvaluatePrecombat(in RedMageContext ctx) =>
         ctx.HasAttackTarget && !ctx.HoldForDualcastPending && ctx.IsPrecombatGcd;
@@ -108,7 +117,8 @@ internal static class RedMageGcdRules
         && ctx.BlackMana >= RepriseManaCost
         && ctx.CanUse(EnchantedReprise);
 
-    // 0a. 战斗中自身或可达队友血量低于阈值时，在非魔元/收尾连击且可站桩或持有瞬发时对血量最低者施放赤治疗。
+    // 0a. 战斗中低于血量阈值时，在非魔元/收尾连击且可站桩或持有瞬发时施放赤治疗：
+    // 若已选中可达且低于阈值的友方目标则优先治疗该目标；否则（未选目标/选敌/选自身）最优先治疗自己，自身安全时再治疗最低血量队友。
     private static ResolverResult VercureRule(in RedMageContext ctx)
     {
         if (!ctx.ReadySelf(Vercure))
@@ -122,15 +132,38 @@ internal static class RedMageGcdRules
             return ResolverResult.NoDecision;
         }
 
-        ulong targetId = 0;
-        var lowest = ctx.HealHpThreshold;
-        if (ctx.Frame.Player is { IsDead: false, ObjectId: not 0 } player
-            && FrameQuery.HpPercent(player) is { } selfHp && selfHp < lowest)
+        var threshold = ctx.HealHpThreshold;
+        var playerId = ctx.Frame.Player.ObjectId;
+        var currentTargetId = ctx.Frame.CurrentTarget.ObjectId ?? 0UL;
+
+        if (currentTargetId != 0 && currentTargetId != playerId)
         {
-            lowest = selfHp;
-            targetId = player.ObjectId;
+            foreach (ref readonly var member in ctx.Frame.Party.Span)
+            {
+                if (member.ObjectId != currentTargetId)
+                    continue;
+
+                if (FrameQuery.HpPercent(member) is { } selectedHp
+                    && selectedHp < threshold
+                    && PartyQuery.IsAllyReachable(ctx.Frame, member, HealRange)
+                    && TargetQuery.IsReachableOrUnknown(ctx.Frame, Vercure.Key, member.ObjectId))
+                {
+                    return IntentBuild.Gcd(Vercure.Key, ActionTarget.ForObjectId(member.ObjectId));
+                }
+
+                break;
+            }
         }
 
+        if (ctx.Frame.Player is { IsDead: false, ObjectId: not 0 } player
+            && FrameQuery.HpPercent(player) is { } selfHp
+            && selfHp < threshold)
+        {
+            return IntentBuild.Gcd(Vercure.Key, ActionTarget.Self);
+        }
+
+        ulong targetId = 0;
+        var lowest = threshold;
         foreach (ref readonly var member in ctx.Frame.Party.Span)
         {
             if (FrameQuery.HpPercent(member) is not { } hp || hp >= lowest
@@ -144,10 +177,60 @@ internal static class RedMageGcdRules
         if (targetId == 0)
             return ResolverResult.NoDecision;
 
-        var target = targetId == ctx.Frame.Player.ObjectId
-            ? ActionTarget.Self
-            : ActionTarget.ForObjectId(targetId);
-        return IntentBuild.Gcd(Vercure.Key, target);
+        return IntentBuild.Gcd(Vercure.Key, ActionTarget.ForObjectId(targetId));
+    }
+
+    // 0a-2. 自动赤复活：遵守复活开关、倒地延迟与魔三连连击保护；持有连续咏唱或即刻咏唱时立即瞬发拉人，
+    // 未持瞬发且不在连击中时优先让位给空闲即刻，或读短条魔法（无敌方目标时对自己读赤治疗）触发连续咏唱。
+    private static ResolverResult VerraiseRule(in RedMageContext ctx)
+    {
+        if (!RedMagePolicy.TryFindRaiseTarget(in ctx, out var targetId))
+            return ResolverResult.NoDecision;
+
+        if (ctx.Dualcast || ctx.Swift)
+            return IntentBuild.Gcd(Verraise.Key, ActionTarget.ForObjectId(targetId));
+
+        if (ctx.DualcastPending
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Swiftcast.Key, 1_500)
+            || ctx.InCombo
+            || ctx.CannotHardcast)
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        // 空闲能力技窗内即刻咏唱就绪时让位给即刻拉人，避免多读一条 2 秒魔法。
+        if (ctx.Level >= SwiftcastLevel
+            && !ctx.Accel
+            && ctx.ReadySelf(Swiftcast)
+            && ctx.Frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false, OgcdQueueOpen: true })
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        if (!ctx.HasAttackTarget)
+        {
+            if (ctx.Level >= VercureLevel
+                && ctx.ReadySelf(Vercure)
+                && (!ctx.Frame.Player.CurrentMp.HasValue || ctx.Mp >= RedMagePolicy.VerraiseMpCost + RedMagePolicy.VercureMpCost))
+            {
+                return IntentBuild.Gcd(Vercure.Key, ActionTarget.Self);
+            }
+
+            return ResolverResult.NoDecision;
+        }
+
+        if (ctx.IsPrecombatGcd)
+            return ResolverResult.NoDecision;
+
+        if (ctx.AoeSpell && RedMagePolicy.PickAoeStarter(in ctx) is { } aoeStarter)
+            return Hit(aoeStarter);
+
+        if (RedMagePolicy.PickSingleProc(in ctx) is { } procStarter)
+            return Hit(procStarter);
+
+        return RedMagePolicy.PickJolt(in ctx) is { } joltStarter
+            ? Hit(joltStarter)
+            : ResolverResult.NoDecision;
     }
 
     // 0b. 脱战且非主动攻击：按目标进战状态执行开怪前衔接 GCD。
@@ -179,7 +262,15 @@ internal static class RedMageGcdRules
         }
 
         if (ctx.CannotHardcast)
-            return ResolverResult.NoDecision;
+        {
+            return ctx.Target.InCombat == true
+                && ctx.AutoReprise
+                && ctx.WhiteMana >= RepriseManaCost
+                && ctx.BlackMana >= RepriseManaCost
+                && ctx.CanUse(EnchantedReprise)
+                ? Hit(EnchantedReprise)
+                : ResolverResult.NoDecision;
+        }
 
         if (ctx.AoeSpell && RedMagePolicy.PickAoeStarter(in ctx) is { } aoeStarter)
             return Hit(aoeStarter);

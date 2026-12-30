@@ -444,6 +444,9 @@ internal readonly ref struct RedMageContext
 
     public bool AutoHeal => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.Heal, false);
     public int HealHpThreshold => RedMagePolicy.ReadHealThresholdPercent(CallbackContext);
+    public bool AutoRaise => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.AutoRaise, true);
+    public long RaiseDelayMs => RedMagePolicy.ReadRaiseDelayMs(CallbackContext);
+    public bool RaiseSkipMeleeCombo => SettingQuery.ReadBoolOrDefault(CallbackContext, RedMageSettings.RaiseSkipMeleeCombo, true);
 
     /// <summary>判断对敌技能在当前帧（或前瞻窗）与原生目标准入下是否就绪（含 AoE 禁用校验）。</summary>
     public bool CanUse(ActionCatalogEntry action) =>

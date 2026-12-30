@@ -241,4 +241,243 @@ public sealed class D02DohnMhegMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void Boss3_FunambulistsFantasia_TightropeGuidesAlongBridgeWithoutCrossingChasmAndRestoresArena()
+    {
+        const ulong lyreEntityId = 0x4000_0400UL;
+        const uint lyreDataId = 0xF63u;
+
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var frameIdx = 1UL;
+
+            var b3Pos = new Vector3(-128.5f, -144.537f, -244f);
+            var lyrePos = new Vector3(-128.5f, -144.537f, -258f);
+            var southSpawn = new Vector2(-128.5f, -228f);
+            var lyreXZ = new Vector2(lyrePos.X, lyrePos.Z);
+            Vector2[] expectedWaypoints =
+            [
+                new(-142.84f, -233.22f),
+                new(-140.86f, -246.25f),
+                new(-129.96f, -242.36f),
+                new(-114.28f, -244.36f),
+                new(-125.78f, -249.36f),
+                new(-123.99f, -254.75f),
+            ];
+
+            EntitySnapshot[] entitiesWithLyre =
+            [
+                MakeBoss(Boss3EntityId, OidBoss3, b3Pos),
+                new(
+                    ObjectId: lyreEntityId,
+                    DataId: lyreDataId,
+                    Category: CombatEntityCategory.Hostile,
+                    PositionYalms: lyrePos,
+                    HitboxRadiusYalms: 1.5f,
+                    FacingRadians: 0f,
+                    IsMoving: false,
+                    IsCasting: false,
+                    CastActionId: null,
+                    CastRemainingMs: null,
+                    IsTargetable: true,
+                    IsHostile: true,
+                    IsDead: false,
+                    InCombat: true,
+                    CurrentHp: 100_000u,
+                    MaxHp: 100_000u,
+                    CurrentMp: 0u,
+                    MaxMp: 0u,
+                    CurrentTargetObjectId: null)
+                {
+                    ObjectKind = EntityObjectKind.BattleNpc
+                }
+            ];
+
+            long nowMs = 60_000L;
+            var nowSec = Step(script, tracker, sink, nowMs, ref frameIdx, southSpawn, Boss3EntityId, entitiesWithLyre,
+            [
+                new CombatEvent(CombatEventKind.CastFinished, Boss3EntityId, 13498u, nowMs, (ushort)1, 1UL)
+            ]);
+
+            var tightropeArena = sink.ArenaBounds;
+            Assert.Equal(ArenaBoundsKind.ComplexPolygon, tightropeArena.Kind);
+            Assert.True(tightropeArena.ContainsPlayer(southSpawn), "South spawn must remain walkable.");
+            Assert.True(tightropeArena.ContainsPlayer(lyreXZ), "Liar's Lyre north platform must remain walkable.");
+            Assert.False(tightropeArena.ContainsPlayer(new Vector2(-128.5f, -244f)), "Chasm center must NOT be walkable.");
+            for (var w = 0; w < expectedWaypoints.Length; w++)
+                Assert.True(tightropeArena.ContainsPlayer(expectedWaypoints[w]), $"Waypoint {w} {expectedWaypoints[w]} must be walkable.");
+
+            // WalkableDomain must reject a straight-line segment across the chasm.
+            var domain = WalkableDomain.FromArena(tightropeArena);
+            Assert.False(WorldHintsAndEdgeLogSystem.IsSegmentSafeForTeleport(
+                in domain,
+                ReadOnlySpan<HazardPrimitive>.Empty,
+                ReadOnlySpan<HazardPrimitive>.Empty,
+                southSpawn,
+                lyreXZ,
+                nowSec,
+                nowSec + 5f,
+                margin: 0.05f,
+                isBlink: false));
+
+            // Simulate a casting Summoner crossing the entire bridge following HybridAvoidanceSolver.
+            var playerPos = southSpawn;
+            var solverCfg = SolverConfig.Default with { TurretModeEnabled = true };
+            var reachedLyre = false;
+            var sawFocusLyre = false;
+
+            for (var step = 0; step < 650; step++)
+            {
+                nowMs += 30L;
+                nowSec = Step(script, tracker, sink, nowMs, ref frameIdx, playerPos, lyreEntityId, entitiesWithLyre, Array.Empty<CombatEvent>());
+                domain = WalkableDomain.FromArena(sink.ArenaBounds);
+
+                var state = new SolverPlayerState
+                {
+                    Position = playerPos,
+                    MoveSpeedYalmsPerSec = 6.0f,
+                    EffectiveGcdSec = 2.5f,
+                    IsCasting = true,
+                    RemainingCastSec = 1.5f,
+                    SlidecastWindowActive = false
+                };
+
+                var result = solver.Solve(
+                    ws,
+                    in domain,
+                    ReadOnlySpan<HazardPrimitive>.Empty,
+                    sink.Goal,
+                    in state,
+                    nowSec,
+                    in solverCfg);
+
+                Assert.True(sink.ArenaBounds.ContainsPlayer(playerPos), $"Step {step}: player stepped into chasm at {playerPos}.");
+
+                if (sink.PriorityTargets.Length > 0 && sink.PriorityTargets[0].ReasonCode == "focus_liars_lyre")
+                    sawFocusLyre = true;
+
+                if (Vector2.DistanceSquared(playerPos, lyreXZ) <= 12f)
+                {
+                    reachedLyre = true;
+                    break;
+                }
+
+                Assert.True(result.PlanNeedsMove && result.MovePermittedNow,
+                    $"Step {step}: casting player stalled at {playerPos}, goal={sink.Goal.TargetPosition}, tier={result.Tier}, regime={result.Regime}.");
+
+                var delta = result.NextWaypoint - playerPos;
+                var dist = delta.Length();
+                Assert.True(dist > 0.001f, $"Step {step}: solver returned zero-length step at {playerPos}.");
+                var stepLen = MathF.Min(dist, 0.15f);
+                playerPos += (delta / dist) * stepLen;
+            }
+
+            Assert.True(reachedLyre, $"Failed to reach Liar's Lyre; final pos={playerPos}.");
+            Assert.True(sawFocusLyre, "Expected focus_liars_lyre priority target near Liar's Lyre.");
+
+            // Knocked back / fallen to south platform from mid-bridge must reset target back to WP[0].
+            nowMs += 100L;
+            Step(script, tracker, sink, nowMs, ref frameIdx, expectedWaypoints[2], lyreEntityId, entitiesWithLyre, Array.Empty<CombatEvent>());
+            Assert.Equal(expectedWaypoints[3], sink.Goal.TargetPosition);
+            nowMs += 100L;
+            Step(script, tracker, sink, nowMs, ref frameIdx, southSpawn, lyreEntityId, entitiesWithLyre, Array.Empty<CombatEvent>());
+            Assert.Equal(expectedWaypoints[0], sink.Goal.TargetPosition);
+
+            // Killing Liar's Lyre interrupts Finale (no CastFinished 15723) and must restore DefaultArena.
+            EntitySnapshot[] entitiesLyreDead =
+            [
+                MakeBoss(Boss3EntityId, OidBoss3, b3Pos),
+                entitiesWithLyre[1] with { IsDead = true, CurrentHp = 0u }
+            ];
+            nowMs += 100L;
+            Step(script, tracker, sink, nowMs, ref frameIdx, lyreXZ, Boss3EntityId, entitiesLyreDead, Array.Empty<CombatEvent>());
+            Assert.Equal(ArenaBoundsKind.Composite, sink.ArenaBounds.Kind);
+            Assert.True(sink.ArenaBounds.ContainsPlayer(new Vector2(-128.5f, -244f)), "DefaultArena must restore chasm center as walkable.");
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void TightMandatoryPointAnchor_KeepsSolverMovingAndPassesTightToleranceToArbiter()
+    {
+        var anchor = new Vector2(10f, 20f);
+        var playerPos = new Vector2(10.20f, 20f); // 0.20y away: inside default 0.25y deadband, outside 0.10y anchor deadband.
+        var goal = GoalSpec.CreatePointAnchor(anchor, deadbandYalms: 0.10f, anchorWeight: 12f, requiresExactOccupancy: true) with
+        {
+            DeadlineSec = 10.25f
+        };
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(anchor, 20f));
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var state = new SolverPlayerState
+        {
+            Position = playerPos,
+            MoveSpeedYalmsPerSec = 6.0f,
+            EffectiveGcdSec = 2.5f
+        };
+
+        var result = solver.Solve(
+            ws,
+            in domain,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            in goal,
+            in state,
+            nowSec: 10f,
+            SolverConfig.Default);
+
+        Assert.True(result.PlanNeedsMove, "Solver must continue moving toward tight 0.10y PointAnchor when 0.20y away.");
+        Assert.True(result.NeedsMove);
+
+        var perception = new PerceptionFrameSnapshot
+        {
+            NowSec = 10f,
+            PlayerPos3D = new Vector3(playerPos.X, 0f, playerPos.Y),
+            PlayerXZ = playerPos,
+            IsFrameExecutable = true
+        };
+        var objective = new CombatObjectiveFrameOutput
+        {
+            SolverGoal = goal,
+            GoalIsMandatory = true,
+            PlayerState = state
+        };
+        var solveOut = new TacticalSolveFrameOutput { Result = result };
+        var latencyBudget = default(LatencyBudgetModel);
+        var gate = default(GuardGateOutput);
+        var actuationOut = default(MechanicsActuationOutput);
+
+        var req = WalkAndFacingArbiterSystem.BuildMicroRequest(
+            in perception,
+            in objective,
+            in solveOut,
+            in domain,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            ReadOnlySpan<ForbiddenFacingArc>.Empty,
+            in latencyBudget,
+            in gate,
+            in actuationOut,
+            controlMove: true,
+            takeoverActive: true,
+            hasActiveHazardOrBranch: false,
+            hasActiveBranchMask: false,
+            mobilityRequestedPreFacing: false,
+            holdPositionForPreFacing: false,
+            effectiveLockedFacingRad: null,
+            safetyMarginYalms: 0.35f);
+
+        Assert.True(req.IsActive);
+        Assert.NotNull(req.ArrivalToleranceYalms);
+        Assert.True(req.ArrivalToleranceYalms!.Value <= 0.15f,
+            $"Expected tight ArrivalToleranceYalms <= 0.15f, got {req.ArrivalToleranceYalms.Value}.");
+    }
 }

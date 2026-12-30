@@ -1,4 +1,4 @@
-# Contracts 公开表面基线（B04）
+# Contracts 公开表面基线
 
 本目录保存 `AEAssist4.CombatRoutine.Contracts` 的反射公开表面快照，供 `ContractsPublicSurfaceTests` 执行“只做加法”的可执行门禁。
 
@@ -6,20 +6,19 @@
 
 | 文件 | 用途 |
 |---|---|
-| `LegacyContractsV2Surface.txt` | 从 B01 冻结的旧 v2 Contracts DLL 反射提取的旧公开表面（基线来源，**只读参考**）。 |
+| `LegacyContractsV2Surface.txt` | 从冻结的旧 v2 Contracts DLL 反射提取的旧公开表面（基线来源，**只读参考**）。 |
 | `CurrentContractsSurface.txt` | 当前 Contracts 公开表面基线；任何公开面变化都必须显式刷新并在 review 中逐行核对。 |
 | `generate-surface.ps1` | 生成工具：直接编译 `../../Contracts/ContractsPublicSurface.cs`（测试与工具共用同一份格式化实现），以临时 `dotnet run` 反射任意 Contracts DLL。 |
 
 ## 旧 v2 表面来源
 
-- 源文件：`artifacts/collaboration/packages/v2-release/host/AEAssist4.CombatRoutine.Contracts.dll`
-  （B01 构建前快照，未重编；同文件已复制为 `../legacy-contracts-v2/AEAssist4.CombatRoutine.Contracts.dll` 供测试运行时复核）。
+- 源文件：`../legacy-contracts-v2/AEAssist4.CombatRoutine.Contracts.dll`（未重编的 v2 快照，供测试运行时复核）。
 - SHA256：`10b9f66b6aae231fe547c9e3f018d0bea0225bcda70251c17c8c00ae4ca7b341`（699392 B）。
 - `LegacyContractsV2Surface.txt` 由下面命令生成（4824 行）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File test/AEAssist4.CombatRoutine.Tests/Assets/contracts-surface/generate-surface.ps1 `
-  -AssemblyPath artifacts/collaboration/packages/v2-release/host/AEAssist4.CombatRoutine.Contracts.dll `
+  -AssemblyPath test/AEAssist4.CombatRoutine.Tests/Assets/legacy-contracts-v2/AEAssist4.CombatRoutine.Contracts.dll `
   -OutputPath test/AEAssist4.CombatRoutine.Tests/Assets/contracts-surface/LegacyContractsV2Surface.txt
 ```
 

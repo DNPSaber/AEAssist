@@ -464,6 +464,25 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "wp_final_drop_approach",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 202.59,
+        "y": -67.18,
+        "z": -15.35
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 184.97,
+          "y": -77.31,
+          "z": 6.92
+        }
+      ],
+      "clearRadiusYalms": 14,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "trans_final_drop",
       "kind": "Transition",
       "label": "final_drop",
@@ -475,18 +494,6 @@
       "toleranceYalms": 1.5,
       "bypassNavmesh": true,
       "directMoveDurationSec": 3,
-      "waypoints": [
-        {
-          "x": 184.97,
-          "y": -77.31,
-          "z": 6.92
-        },
-        {
-          "x": 202.59,
-          "y": -67.18,
-          "z": -15.35
-        }
-      ],
       "expectedDestination": {
         "x": 197.29,
         "y": -92.982,

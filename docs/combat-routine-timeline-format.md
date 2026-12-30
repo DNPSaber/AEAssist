@@ -1,19 +1,19 @@
 # 外部时间轴格式与受控阶段脚本（schemaVersion 4）
 
-外部时间轴（副本轴 + 职业对策轴）归宿主管理，只从官方内容包 `Packs/_official/`（`duties/<dutyKey>/timeline/`）读取：`TimelineSessionCoordinator.EffectiveTimelinesDirectory` 指向 `RuntimePathLayout.OfficialPackDirectory`（开发 `Output/<Config>/Packs/_official/`，生产 `<installDir>/Packs/_official/` 或数据根 `Packs/_official/`），`EffectiveBundledTimelinesDirectory` 恒 `null`（旧 `OfficialTimelineDirectory` 已移除）。旧 `Timelines/` 根（`_baseline` 与第三方仓库）、`timeline-repo.json` 安装语义与 `ResolveTimelinesDirectory` 已退役；无用户/第三方仓库扫描、无旧根回退（历史契约见 [contracts/timeline-repository-v1.md](contracts/timeline-repository-v1.md)）。作者编辑/部署用 Studio 与 Pack v2 内容包布局（`--packs-dir <packsDir> --pack-id <id>`，默认用户包 `local`，`_official` 只读），见 [content-packs.md](content-packs.md)。
+外部时间轴（副本轴 + 职业对策轴）归宿主管理，由 `IContentPackRuntime` 从官方内容包 `Packs/_official/`（`duties/<dutyKey>/timeline/`）及当前角色显式授权的内容包/本地稿解析：`TimelineSessionCoordinator.EffectiveTimelinesDirectory` 指向 `RuntimePathLayout.OfficialPackDirectory`（开发 `Output/<Config>/Packs/_official/`，生产 `<installDir>/Packs/_official/` 或数据根 `Packs/_official/`），`EffectiveBundledTimelinesDirectory` 恒为 `null`。作者编辑与部署使用 Studio 及 Pack v2 内容包布局（`--packs-dir <packsDir> --pack-id <id>`，默认用户包 `local`，`_official` 只读），见 [content-packs.md](content-packs.md)。
 
 结构与字段由共享校验器 `TimelineDocumentValidator`（`src/AEAssist4.CombatRoutine.Contracts/Timeline/TimelineDocumentValidator.cs`）定义，副本轴 `schedule` 解析器为 `TimelineScheduleReader`，受控脚本编译与静态计划提取归 `AEAssist4.Scripting`，宿主运行时由 `EncounterTimelineLoader`、`TimelineSessionCoordinator`、`EncounterSensorHost`、`TimelineScriptHost`、`TimelineInterpreter` 与 `EncounterPhaseTracker` 驱动，行为契约见 `openspec/specs/combat-routine-trigger-timeline/spec.md` 与 `combat-routine-encounter-timeline/spec.md`。
 
-文档为统一 schema 4（直切版本，拒绝 v3 及更早版本），分为纯副本轴（`.encounter.json`）与绑定它的受控 C# 职业对策轴（`.job.json` + `.cs` 脚本）。
+文档采用 schema 4（拒绝 v3 及更早版本），分为纯副本轴（`.encounter.json`）与绑定它的受控 C# 职业对策轴（`.job.json` + `.cs` 脚本）。
 
 ## 目录与选中
 
-- 包层：唯一运行时时间轴来源为官方内容包 `data/packs/_official/duties/<dutyKey>/timeline/`（运行时 `Packs/_official/duties/<dutyKey>/timeline/`）；第三方/用户时间轴仓库已退役，不再有 `<repo>/` 与 `@<仓库id>` 候选。
-- 副本轴：`{PacksRoot}/_official/duties/<dutyKey>/timeline/encounter.json`，由索引 `encounterAxis` 条目登记（`root=bundle`、`path=duties/<dutyKey>/timeline/encounter.json`，`_official` 中 `id == dutyKey`）。
-- 职业对策轴：`{PacksRoot}/_official/duties/<dutyKey>/timeline/jobs/<acrId>/<dutyKey>.job.json`，按 `encounterId` 经 `TryResolveEncounterAxis` 引用**同包**的 `encounter.json`，并校验 `encounterHash`（16 位小写 SHA-256）；平铺阶段脚本位于 `duties/<dutyKey>/timeline/jobs/<acrId>/P*.cs` 并折叠在 `jobAxis.files[{path,sha256,phaseIds}]` 中（不再有独立 `jobScript` 角色）。
-- 归属由顶层 `acrId` 决定，不依赖文件名；候选来自官方包：`jobAxis` 条目（按 `acrId`/`territoryId` 过滤，候选名 = `<dutyKey>.job.json` 文件 stem）与未被职业轴覆盖的独立 `encounterAxis` 条目（encounter-only，按 `territoryId`，候选名 = `encounterId ?? dutyKey`）；标题取自文件，兼容内部来源标识 `_baseline`。同场景多份候选在面板下拉临时选择（不落盘）。
-- 加载仅发生在换 rotation、换场景或用户切换候选时。副本轴 `schedule`（含脚本投影出的 `ProjectedBurstWindows`）发布为 `ICombatTimeline.Current`，阶段状态机快照发布为 `ICombatTimeline.PhaseState`，ACR 下一帧读取生效。
-- 内容包索引与解析（Pack v2，三层惰性加载、无旧根回退）：官方 `data/packs/_official/pack.json`（L0，26,781 B）+ `index/`（293 份 L1/L2 索引文件）承载 **870** 条只读逻辑条目（9 角色，全部 `root=bundle`、`path=global|duties/...`，折叠 1,576 份职业脚本）。`EncounterTimelineLoader` 只从官方包按需加载命中的 L1/L2 分片列候选并经 `TryResolveEncounterAxis`/`TryResolveJobScriptByRelativePath` 校验路径与哈希；保留候选 `Name`/`Title`/`TitleI18n`/`TerritoryId`/内部 `RepositoryId=_baseline`；`NotFound` 原因含 `not-found`、`pack-entry-invalid:*`、`ambiguous-sources`、`overworld-legacy-only`；缓存写用户 `Packs/.cache`。`DutyFlow*`/`EncounterHost` 的消费点、三层解析与边界见 [content-packs.md](content-packs.md)；`global/overworld/` 不入索引（`NotFound("overworld-legacy-only")`），激活未验证。
+- **包层**：官方运行时时间轴位于 `data/packs/_official/duties/<dutyKey>/timeline/`（运行时 `Packs/_official/duties/<dutyKey>/timeline/`），受管包与本地稿按同结构经 `IContentPackRuntime` 角色授权叠加。
+- **副本轴**：`{PackRoot}/duties/<dutyKey>/timeline/encounter.json`，由索引 `encounterAxis` 条目登记（`root=bundle`、`path=duties/<dutyKey>/timeline/encounter.json`，`_official` 中 `id == dutyKey`）。
+- **职业对策轴**：`{PackRoot}/duties/<dutyKey>/timeline/jobs/<acrId>/<dutyKey>.job.json`，按 `encounterId` 经 `TryResolveEncounterAxis` 引用同包 `encounter.json`，并校验 `encounterHash`（16 位小写 SHA-256）；平铺阶段脚本位于 `duties/<dutyKey>/timeline/jobs/<acrId>/P*.cs`，折叠在 `jobAxis.files[{path,sha256,phaseIds}]` 中。
+- **归属与候选**：归属由顶层 `acrId` 决定，不依赖文件名；候选包含匹配的 `jobAxis` 条目（候选名 = 文件 stem `<dutyKey>`）与未被职业轴覆盖的独立 `encounterAxis` 条目（encounter-only，候选名 = `encounterId ?? dutyKey`）；标题取自文档，兼容内部来源标识 `_baseline`。同场景多份候选在面板下拉临时选择（不落盘）。
+- **加载时机**：加载仅发生在换 rotation、换场景或用户切换候选时。副本轴 `schedule`（含脚本投影出的 `ProjectedBurstWindows`）发布为 `ICombatTimeline.Current`，阶段状态机快照发布为 `ICombatTimeline.PhaseState`，ACR 下一帧读取生效。
+- **内容包索引与三层惰性解析**：`EncounterTimelineLoader` 经 `IContentPackRuntime` 与 `ContentPackResolver` 按需加载命中的 L1/L2 分片列候选，并经 `TryResolveEncounterAxis`/`TryResolveJobScriptByRelativePath` 校验路径与 SHA-256 哈希；第三方/本地稿折叠阶段脚本需角色显式授权 `jobAxisScripts`；编译缓存写入用户 `Packs/.cache`。详见 [content-packs.md](content-packs.md)。
 
 ## 顶层字段
 
@@ -39,25 +39,25 @@
 | `scripts` | 是 | 非空相对路径 `.cs` 脚本数组（须位于时间轴目录内，禁止 `..` 穿越） |
 | `id` / `title` / `territoryId` / `evidence` / `unresolved` | 否 | 文档元数据与可选正整数 `territoryId` |
 
-> **说明**：旧式 JSON 行为树（`root` / `variables` / `rules` / `mitigationPlan` / `burstPlan`）与自由脚本接口已移除，出现未知顶层字段将在加载期被拒绝。
+未知顶层字段在加载期被拒绝。
 
 ### 早期静态阶段策略（`schedule.earlyPolicies`）
 
-副本轴 `schedule.earlyPolicies[]` 为可选静态声明（`TimelineEarlyPolicyDeclaration`）：仅在选敌前按阶段、阶段时间窗、队内槽位与感知对象，产出目标偏好、暂缓自动选敌与可撤销预站位；**仅声明、不含任何脚本回调**。JSON 语法、允许的输入/输出、上限与完整拒绝原因见 [contracts/fight-schedule.md](contracts/fight-schedule.md#earlypolicies)。要点：
+副本轴 `schedule.earlyPolicies[]` 为可选静态声明（`TimelineEarlyPolicyDeclaration`）：仅在选敌前按阶段、阶段时间窗、队内槽位与感知对象，产出目标偏好、暂缓自动选敌与可撤销预站位，不含任何脚本回调。JSON 语法、允许的输入/输出、上限与拒绝原因见 [contracts/fight-schedule.md](contracts/fight-schedule.md#earlypolicies)。要点：
 
-- 宿主在装载期（`TimelineInterpreter.Publish`）静态校验；非法声明只停用该策略并记 `TimelineEarlyPolicyDiagnostic`（`EarlyPolicyDiagnostics`），不拒绝整份时间轴，旧 `.cs` 监听与旧调度保持原样。运行期应用/撤销异常会停用该策略（`RuntimeFailure`）并撤销其输出，回退旧调度。
-- 旧 `.cs` 监听仍在选后时点派发；早期策略不产生动作、命令、热键或设置写入，也不执行任意运行期回调。
-- `earlyPolicies` 不参与 `TimelineScheduleHash`：新增或修改它不改变副本轴指纹与 `.job.json` 的 `encounterHash`。
+- 宿主在装载期（`TimelineInterpreter.Publish`）静态校验；非法声明只停用该策略并记 `TimelineEarlyPolicyDiagnostic`（`EarlyPolicyDiagnostics`），不拒绝整份时间轴。运行期应用/撤销异常会停用该策略（`RuntimeFailure`）并撤销其输出。
+- `.cs` 监听在选后时点派发；早期策略不产生动作、命令、热键或设置写入，也不执行任意运行期回调。
+- `earlyPolicies` 不参与 `TimelineScheduleHash`：修改它不改变副本轴指纹与 `.job.json` 的 `encounterHash`。
 
 ### 可选预报伴随文件（`forecast.json` / `<slug>.forecast.json` v1）
 
-副本轴可带同目录伴随文件：包内为 `duties/<dutyKey>/timeline/forecast.json`（与 `encounter.json` 同目录），外部独立 `<slug>.encounter.json` 为 `<slug>.forecast.json`。它仅为只读预报注解，不携带脚本/回调，不是时间轴候选，不参与 `TimelineScheduleHash`（不改变 `.job.json` 的 `encounterHash`）；缺失按旧轴运行。完整 schema、字段约束与 L1 错误码见 [contracts/fight-schedule.md](contracts/fight-schedule.md) 的「可选预报伴随文件」；内容包 `role=forecast` 条目/伴随注解/实际 `TimelineScheduleHash` 的三方绑定由 `validate --level=all --pack data/packs/_official` 校验，当前基线无真实 `forecast.json`（索引 `forecast=0`，仅合成夹具验证）。
+副本轴可带同目录伴随文件：包内为 `duties/<dutyKey>/timeline/forecast.json`（与 `encounter.json` 同目录），外部独立 `<slug>.encounter.json` 为 `<slug>.forecast.json`。它仅为只读预报注解，不携带脚本/回调，不是时间轴候选，不参与 `TimelineScheduleHash`；缺失时按副本轴运行。完整 schema、字段约束与 L1 错误码见 [contracts/fight-schedule.md](contracts/fight-schedule.md) 的「可选预报伴随文件」；内容包 `role=forecast` 条目、伴随注解与实际 `TimelineScheduleHash` 的三方绑定由 `validate --level=all --pack data/packs/_official` 校验（当前官方基线 0 份 `forecast.json`）。
 
-- **Schema v1**：顶层仅 `schemaVersion: 1`、`dutyKey`、`encounterId`、`encounterHash`、`coverage[]`、`windows[]` 与可选 `strategyId`；未知顶层/嵌套字段、未知版本、类型/范围/重复 ID 错误均拒绝整份。`coverage`/`windows` 的 `Ms` 字段相对所在阶段入口、左闭右开；`slots` 为 `MT`/`ST`/`H1`/`H2`/`D1`–`D4` 或 `"*"`。
-- **窗口类型**：`move`（`deadlineMs`、`distanceYalms`、`continuous`）、`disengage`（`minRangeYalms`、`maxRangeYalms`、`targetKey`）、`station`（`anchorKey`）；`coverage` 的 `kind` 同三类，声明计划需求已标注但**不代表几何安全**。
-- **绑定与隔离**：`dutyKey`/`encounterId`/`encounterHash` 须匹配所选副本轴，`phaseId` 须存在于 `phaseGraph`；解析/读取/哈希/阶段失配或歧义 → 整份隔离（`Annotation = null`，记录来源与原因，宿主 Warning），v4 轴、脚本与旧调度/现场提示照常加载；`strategyId` 不匹配为不适用（非错误、非隔离）。运行时尚未传入所选 `strategyId`（带该字段的注解暂不适用，未验证）；`targetKey`/`anchorKey` 的宿主映射亦未接线，解析不到的 `disengage`/`station` 窗口不产生证据（未验证）。时间轴仓库清单的 `role=forecast` 候选未接入；内容包索引的 `role=forecast` 条目由 `--pack` 校验（见 [content-packs.md](content-packs.md)）。
-- **L1**：`TimelineL1Validator` 自动发现同目录伴随文件，读取失败 `L1-FORECAST-READ`，解析/绑定错误为 `L1-FORECAST-*`（如 `-SCHEMA`、`-UNKNOWN-FIELD`、`-INVALID-SLOT`、`-DUPLICATE-ID`、`-HASH-MISMATCH`、`-UNKNOWN-PHASE`），`L1-FORECAST-STRATEGY-MISMATCH` 为 Warning；缺失伴随不产生 finding。
-- **投影与读取**：`EncounterForecastRuntime` 在 `PublishObservation` 后按标量缓存键投影 `EncounterForecastView`/`ActionConstraintView` 并注入 `DecisionView.Forecast`/`Constraints`；支持按对象/代次/来源查询，未知不得当允许。31→30s 等移动预算边界在 `NextWakeAtMs` 唤醒重算（无新事件也重算）；换轴/团灭/run 变化/时钟回退清缓存。投影只读，不提交动作或减伤；`Damage` 归属仅只读信息，`Knockback` 才映射为 `Move`。预报窗口与 `MovementPlan` 等只表示**未来停步意图**/计划需求，不是当前运动约束，也不授权提交；当前可站/可读条另由 B08 当前运动约束（`WorldHints.MaxStationaryMs`/旧保守 `MaxCastTimeMs`、实测移动、800ms 起步锁存与提交门）裁决。
+- **Schema v1**：顶层仅 `schemaVersion: 1`、`dutyKey`、`encounterId`、`encounterHash`、`coverage[]`、`windows[]` 与可选 `strategyId`；未知字段、未知版本、类型/范围/重复 ID 错误均拒绝整份。`coverage`/`windows` 的 `Ms` 字段相对所在阶段入口、左闭右开；`slots` 为 `MT`/`ST`/`H1`/`H2`/`D1`–`D4` 或 `"*"`。
+- **窗口类型**：`move`（`deadlineMs`、`distanceYalms`、`continuous`）、`disengage`（`minRangeYalms`、`maxRangeYalms`、`targetKey`）、`station`（`anchorKey`）；`coverage` 的 `kind` 同三类，声明计划需求已标注但不代表几何安全。
+- **绑定与隔离**：`dutyKey`/`encounterId`/`encounterHash` 须匹配所选副本轴，`phaseId` 须存在于 `phaseGraph`；解析/读取/哈希/阶段失配或歧义 → 整份隔离（`Annotation = null`，宿主记 Warning），v4 轴与脚本照常加载；`strategyId` 不匹配为不适用（非错误、非隔离）。当前运行时未传入所选 `strategyId` 与 `targetKey`/`anchorKey` 映射（带 `strategyId` 的注解按不适用处理，解析不到的 `disengage`/`station` 窗口跳过）。
+- **L1**：`TimelineL1Validator` 自动发现同目录伴随文件，读取失败报 `L1-FORECAST-READ`，解析/绑定错误报 `L1-FORECAST-*`（如 `-SCHEMA`、`-UNKNOWN-FIELD`、`-INVALID-SLOT`、`-DUPLICATE-ID`、`-HASH-MISMATCH`、`-UNKNOWN-PHASE`），`L1-FORECAST-STRATEGY-MISMATCH` 为 Warning；缺失不产生 finding。
+- **投影与读取**：`EncounterForecastRuntime` 在 `PublishObservation` 后按标量缓存键投影 `EncounterForecastView`/`ActionConstraintView` 并注入 `DecisionView.Forecast`/`Constraints`；支持按对象/代次/来源查询，未知不当作允许。31→30s 等移动预算边界在 `NextWakeAtMs` 唤醒重算；换轴/团灭/run 变化/时钟回退清缓存。投影只读，不提交动作或减伤；`Damage` 归属仅只读信息，`Knockback` 映射为 `Move`。预报窗口与 `MovementPlan` 仅表示未来停步意图/计划需求，当前可站/可读条由当前运动约束（`WorldHints.MaxStationaryMs`/保守 `MaxCastTimeMs`、实测移动、800ms 起步锁存与提交门）裁决。
 
 ## 受控阶段脚本契约（`ITimelineJobScript`）
 
@@ -87,7 +87,7 @@ public interface ITimelineJobScript
 ### `ITimelineWatchBuilder` 终端动作
 
 每条监听链可可选附加 `.Note(text)`，并以以下 7 种终端动作之一收尾：
-- `UseCommand(commandName)` / `UseCommand(commandName, argName, value)` / `UseCommand(commandName, params (Name, Value)[])`：可紧跟 `.Confirm(actionKey, timeoutMs, phaseBound)` 追踪同一 `AttemptId` 的执行确认、超时（`UnconfirmedCommands`）、历史截断（`UndecidableConfirmations`）与阶段边界退出（`PhaseBoundScopeExits`）。窗口型监听（`OnMechanic` / `AtPhaseTime`）的命名命令被拒（冷却/资源/目标未就绪等）时在触发窗口内继续重试直至受理或窗口结束，`.RetryUntilWindowEnd()` 可显式声明同一语义（基线脚本统一显式写出）；被拒时按监听下标撤销本次刚挂上的 `.Confirm` 槽位（`job.confirm` 记 `cancelled` / `dispatch_rejected`），同帧同名命令互不误删，受理后重新挂确认。被 `mit.*` 命令监听接管的机制事件由脚本负责，宿主自动减伤不再重复响应同一机制：接管按机制事件粒度判定，脚本只写自保减伤时该事件的团伤通道同样归脚本，不再由自动减伤补其它技能。
+- `UseCommand(commandName)` / `UseCommand(commandName, argName, value)` / `UseCommand(commandName, params (Name, Value)[])`：可紧跟 `.Confirm(actionKey, timeoutMs, phaseBound)` 追踪同一 `AttemptId` 的执行确认、超时（`UnconfirmedCommands`）、历史截断（`UndecidableConfirmations`）与阶段边界退出（`PhaseBoundScopeExits`）。窗口型监听（`OnMechanic` / `AtPhaseTime`）的命名命令被拒（冷却/资源/目标未就绪等）时在触发窗口内继续重试直至受理或窗口结束，`.RetryUntilWindowEnd()` 可显式声明同一语义；被拒时按监听下标撤销本次刚挂上的 `.Confirm` 槽位（`job.confirm` 记 `cancelled` / `dispatch_rejected`），同帧同名命令互不误删，受理后重新挂确认。被 `mit.*` 命令监听接管的机制事件由脚本负责，宿主自动减伤不再重复响应同一机制：接管按机制事件粒度判定，脚本只写自保减伤时该事件的团伤通道同样归脚本，不再由自动减伤补其它技能。
 - `ApplyMutation(mutationKey)`：触发已声明的设置变更（含框架全局 `burst.on` / `burst.off`）。
 - `UseHotkey(hotkeyKey)`：强制触发已声明热键（不检查热键自身条件与开关）。
 - `HoldBurst(maxDurationMs = 60_000, phaseBound = false)` / `ReleaseBurst()`：开启有限期爆发暂缓（绑定阶段边界或最大时长上限）或提前释放。
@@ -96,11 +96,13 @@ public interface ITimelineJobScript
 
 ### 宿主共通命令（`FrameworkHostCommands`）
 
-`UseCommand` / `InvokeCommand` 可直接调用 `FrameworkHostCommands` 中的宿主命令，无需 ACR 声明，自动进入能力清单、API 文档与 L3 参数校验：
+`UseCommand` / `InvokeCommand` 可直接调用 `FrameworkHostCommands` 中的全部 3 项宿主共通命令，无需 ACR 声明，自动进入能力清单、API 文档与 L3 参数校验：
 
-- `host.face.away`（`FrameworkHostCommands.FaceAway`）：在持续时间内每帧把本地玩家转向触发时锁定的当前目标的反方向，只写朝向、不提交动作。参数 `durationMs`（`FrameworkHostCommands.FaceAwayDurationArgument`，传 `TimelineValue.FromDurationMs(...)`）缺省 `2000`、上限 `30000` 毫秒，`0` 立即停止；重叠触发只延长、不缩短。到期、脱战、死亡、循环停用或停止、换轴、重载时间轴、调试跳转或团灭时自动结束。该命令不产生动作尝试，不要接 `.Confirm(...)`。
+- `host.sprint`（`FrameworkHostCommands.Sprint`）：触发宿主共通冲刺动作（带冷却校验，产生动作 attempt）。
+- `host.potion`（`FrameworkHostCommands.Potion`）：按玩家配置触发宿主共通爆发药动作（带持有与冷却校验，产生动作 attempt）。
+- `host.face.away`（`FrameworkHostCommands.FaceAway`）：在持续时间内每帧把本地玩家转向触发时锁定的当前目标的反方向，只写朝向、不提交动作。参数 `durationMs`（`FrameworkHostCommands.FaceAwayDurationArgument`，传 `TimelineValue.FromDurationMs(...)`）缺省 `2000`、上限 `30000` 毫秒，`0` 立即停止；重叠触发只延长、不缩短。到期、脱战、死亡、循环停用或停止、换轴、重载时间轴、调试跳转或团灭时自动结束。该命令不产生动作 attempt，不要接 `.Confirm(...)`。
 - 直接接口：时间轴脚本回调可调用 `ITimelineJobContext.FaceAway(durationMs)` / `StopFaceAway()`；ACR 包可经宿主服务取得 `IFaceAwayControl` 直接调用；外部插件可使用 IPC 端点 `AEAssist4.TriggerFaceAway`（秒）与 `AEAssist4.EndFaceAway`。
-- 手动背对租约只写朝向，不抑制面向目标的动作提交，也不修改游戏自身的「使用技能时自动面向目标」设置；租约期间若同时提交会面向目标的技能，发包瞬间可能被游戏转向目标。需要保持背对时，时间轴应避免同时提交面向目标的动作，或先用现有停手/暂停机制约束动作。
+- 手动背对租约只写朝向，不抑制面向目标的动作提交，也不修改游戏自身的「使用技能时自动面向目标」设置；需要保持背对时，时间轴应避免同时提交面向目标的动作或先用停手/暂停机制约束动作。
 
 ```csharp
 plan.OnBossCast("p1", 12345, TimelineCastStage.Start, occurrence: 1)
@@ -119,7 +121,7 @@ plan.OnBossCast("p1", 12345, TimelineCastStage.Start, occurrence: 1)
 
 ## 可选副本感知脚本契约（`ITimelineEncounterScript`）
 
-`.encounter.json` 可选通过 `scripts[]` 声明至少一个带公共无参构造函数的公共非抽象非泛型类实现 `ITimelineEncounterScript`（仅编译于 `TimelineScriptKind.Encounter` 模式，仅暴露副本感知契约）：
+`.encounter.json` 可选通过 `scripts[]` 声明至少一个带公共无参构造函数的公共非抽象非泛型类实现 `ITimelineEncounterScript`（编译于 `TimelineScriptKind.Encounter` 模式，仅暴露副本感知契约）：
 
 ```csharp
 public interface ITimelineEncounterScript
@@ -143,7 +145,7 @@ public interface ITimelineEncounterScript
 
 ## 编译权限、静态形状规则与熔断器
 
-- **编译权限与入口发现（`TimelineScriptEntryAnalyzer`，`entry-v1`）**：开放完整 BCL（`TRUSTED_PLATFORM_ASSEMBLIES`）、契约程序集及当前进程已加载的宿主/插件/游戏程序集，允许 `unsafe`/指针/`async`/反射/IO/网络/线程/互操作等任意 C# 能力，无编译期 API 拦截或语言改写；仅要求至少存在一个带公共无参构造函数的公共非抽象非泛型入口类实现目标脚本接口（`TLSC007`–`TLSC008`）。
+- **编译权限与入口发现（`TimelineScriptEntryAnalyzer`，`entry-v1`）**：开放完整 BCL（`TRUSTED_PLATFORM_ASSEMBLIES`）、契约程序集及当前进程已加载的宿主/插件/游戏程序集，允许任意 C# 能力，无编译期 API 拦截或语言改写；仅要求至少存在一个带公共无参构造函数的公共非抽象非泛型入口类实现目标脚本接口（`TLSC007`–`TLSC008`）。
 - **形状分析（`TimelineScriptShapeAnalyzer`，`shape-v2`）**：
   - `TLSC001`：`Configure(ITimelineJobPlan)` 仅允许 `const` 局部变量与以 `plan` 为根的平坦链式配置语句，禁止分支、循环、`try`、Lambda 等控制流。
   - `TLSC002`：所有监听链必须以合法终端动作收尾。
@@ -170,4 +172,4 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate
 dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate --level=all --pack data/packs/_official
 ```
 
-`--pack` 与 `--encounter/--job/--file` 互斥；`--json <report>` 写 `ValidationReport`。完整 L1–L5（含 job L2/L3 脚本能力与 L4/L5）仍用逐轴命令（路径为 `data/packs/_official/duties/<dutyKey>/timeline/{encounter.json,jobs/<acrId>/<dutyKey>.job.json}`）；宿主侧索引完整性用 `DutyDataGen validate-pack --pack data/packs/_official`。四个时间轴技能的 `SKILL.md` 已同步只读 `--pack` 入口与 Pack v2 路径（`index` 为仓库专用工具，standalone 技能包只带 Validator）。详见 [content-packs.md](content-packs.md)。
+`--pack` 与 `--encounter/--job/--file` 互斥；`--json <report>` 写 `ValidationReport`。完整 L1–L5（含 job L2/L3 脚本能力与 L4/L5）使用逐轴命令（路径为 `data/packs/_official/duties/<dutyKey>/timeline/{encounter.json,jobs/<acrId>/<dutyKey>.job.json}`）；宿主侧索引完整性使用 `DutyDataGen validate-pack --pack data/packs/_official`。详见 [content-packs.md](content-packs.md)。

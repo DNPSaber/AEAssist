@@ -761,7 +761,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
         || PendingEffectQuery.IsActionOnDebounce(frame, HowlingFist.Key, ChakraDebounceMs);
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>
-        FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, statusId) is > 0;
+        FrameQuery.HasOwnedPlayerStatus(in frame, statusId);
 
     internal static long Remaining(ICombatFrame frame, uint statusId) =>
         FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, statusId) ?? 0;

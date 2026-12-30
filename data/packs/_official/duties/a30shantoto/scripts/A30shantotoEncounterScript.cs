@@ -199,11 +199,13 @@ public sealed class A30shantotoEncounterScript : MultiBossEncounterScript
                 new Vector2(-24f, -690f)
             ];
             private readonly List<Vector2[]> _cutoffs = new(8);
+            private bool _arenaActive;
 
             public SuperiorStoneIIArenaComponent(EncounterModule module) : base(module) { }
 
             public override void Reset()
             {
+                _arenaActive = false;
                 _cutoffs.Clear();
                 Module.ClearArenaModifier(ModIdCutoffs);
             }
@@ -223,11 +225,23 @@ public sealed class A30shantotoEncounterScript : MultiBossEncounterScript
             {
                 if (cast.ActionId == AidSuperiorStoneII && _cutoffs.Count > 0)
                 {
+                    _arenaActive = true;
                     var bounds = ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([BaseRect], _cutoffs));
                     Module.SetArenaModifier(ModIdCutoffs, ModPrioCutoffs, ArenaModifierOp.ReplaceOuter, in bounds);
                 }
                 else if (cast.ActionId == AidGroundbreakingQuake1)
                 {
+                    _arenaActive = false;
+                    _cutoffs.Clear();
+                    Module.ClearArenaModifier(ModIdCutoffs);
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_arenaActive && (!world.HasPrimaryBoss || world.PrimaryBoss.IsDead || !world.Player.InCombat))
+                {
+                    _arenaActive = false;
                     _cutoffs.Clear();
                     Module.ClearArenaModifier(ModIdCutoffs);
                 }

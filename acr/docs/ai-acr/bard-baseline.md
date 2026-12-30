@@ -50,12 +50,6 @@
 - **时间轴、命令与事实（`AcrTimelineView` / `BardAiCommands` / `BardAiRotationEntry`）**：每帧引用对比零分配同步 `ICombatTimeline.Current`，消费 `BurstWindows`、`DotBlacklist` 与不可选中窗口；注册参数化命令（`bard.cut_song`、`bard.set_song_mode`、`bard.set_song_durations`、`bard.hold_action`、`bard.use_buff`、`bard.set_burst_mode`、`bard.force_iron_jaws`、`bard.dump_apex`、`bard.pool_heartbreak`、`bard.set_opener`、`bard.suppress_burst`、`bard.suppress_dot`、`bard.set_dot_mode`、`bard.hold_apex`、`bard.emergency_ceasefire`、`bard.restore_defaults`、`bard.potion`、`util.cleanse.wardens_paean`（支持 `target`/`slot`）、`mit.party.*`、`util.anti_kb`、`util.interrupt`）并发布 6 项事实：`bard.active_song`、`bard.song_remaining_ms`、`bard.soul_voice`、`bard.repertoire`、`bard.in_burst`、`bard.coda_count`。
 - **死亡恢复（`BardRuntimeState`）**：死前已开爆发或进入长 CD 时，复活后锁定爆发直至下一轮 120s 周期或新爆发窗。
 
-## Release x64 基准读数
-
-- `eval-acr`（6 场景，seeds 1,2,3）：rPPS `342.53`（vs 基线 `342.51`，`+0.02`），贡献 `159031.7`（`+11.3`），团辅占比 `30.30%`，`failed=0`；`--suite stress` rPPS `301.81`（`0.00`），`failed=0`。
-- `eval-bard`（15 场景，seeds 1,2,3,4,5）：rPPS `312.62`（vs 基线 `312.59`，`+0.03`，`m2s +0.49`），贡献 `129959.6`（`+18.7`），`failed=0`。
-- `audit-acr --scenario free-390 --horizon-sec 150 --beam-width 96 --potion true --grid`：rPPS `333.17`（Gap `-17.41%`），`20/20 PASS`，`failed=0`。
-
 ## 验证
 
 ```powershell

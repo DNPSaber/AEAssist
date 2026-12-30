@@ -21,7 +21,7 @@
 | `Id` | 稳定职业定义标识 | 识别职业定义 |
 | `Job` | 对应 `JobId` | `JobCatalog.For(JobId)` 主键；`JobGaugeMapping`、`WorldProbe`、`FrameworkActionDecision`、`SimulatedCombatWorld` |
 | `GaugeKind` | 对应 `JobGaugeKind` | `JobCatalog.ForGauge(JobGaugeKind)` 次键；`CombatFramePublisher`、`WorldProbe`、`SimulatedCombatWorld`、`PlayerStatsDebugStateProvider` |
-| `FactsHash` | 职业事实 SHA-256（64 位十六进制，由 `JobFactsHasher.ComputeHash` 计算；保留原 7 参数重载，并提供覆盖 `gaugeRules`/`rateModifiers`/`potencyScalings`/`linearPotencyScalings`/`hitScalings`/`potion`/`customGaugeFields` 的扩展重载） | 宿主运行期不校验；由 `AcrTests` 中的职业事实哈希一致性测试校验 |
+| `FactsHash` | 职业事实 SHA-256（64 位十六进制，由 `JobFactsHasher.ComputeHash` 计算，提供基础 7 参数重载与覆盖 `gaugeRules`/`rateModifiers`/`potencyScalings`/`linearPotencyScalings`/`hitScalings`/`potion`/`customGaugeFields` 的扩展重载） | 宿主运行期不校验；由 `AcrTests` 中的职业事实哈希一致性测试校验 |
 | `World` | `IJobWorld` 实例 | `SimulatedCombatWorld` 与 ACR 测试 |
 | `Client` | `IJobClient` 实例 | 框架层（量谱、钳位诊断、探针、统计面板、自动盾姿、复活技能） |
 

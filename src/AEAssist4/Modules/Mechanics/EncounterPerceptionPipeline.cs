@@ -556,10 +556,10 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             _smoothedVelocityXZ = Vector2.Zero;
             _exposePriorityTargetSource = false;
             _sink.BeginFrame(nowSec, in frame);
-            if (!didResetRun && isDead && !isBetweenAreas)
+            if (!didResetRun && (isDead || isOccupied) && !isBetweenAreas)
             {
-                // 玩家阵亡但仍处于当前副本进程中时继续推进脚本事件观测（仅跳过运动与避险接管），
-                // 避免死亡等待复活期间漏掉 CastStarted/MapEffect/ArenaChanges/Icon 导致复活后场地与机制失明。
+                // 玩家阵亡或处于战中过场/击倒占用态（但未切图）时继续推进脚本事件观测（仅跳过运动与避险接管），
+                // 避免复活等待或首领转阶段过场期间漏掉 CastStarted/MapEffect/ArenaChanges/Icon 导致恢复后场地与机制失明。
                 _encounterHost.EvaluateFrame(in frame, nowSec, unchecked((long)frame.Header.RuntimeSessionId), _sink);
             }
             var earlyLearnedDeathwall = _deathwallLearner is { HasLearnedBounds: true }
@@ -846,6 +846,14 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
                 _encounterHost.ActiveDutyKey,
                 curStageId,
                 _baseHazards.AsSpan(0, baseCount));
+
+            if (activeFloorGrid is { HasData: true, HasCompletedInitialScan: true }
+                && !arena.IsUnbounded
+                && _arenaPhysicsValidator is { IsScriptBoundsFallbackActive: true })
+            {
+                domain = new WalkableDomain(ArenaBounds.CreateUnbounded(), activeCorridorPatch, activeFloorGrid, learnedDeathwall);
+                _lastDomain = domain;
+            }
         }
 
         // 6. 读取玩家免疫/冲刺状态、通用空间驻留锚点/增益阵与队友运动学快照。

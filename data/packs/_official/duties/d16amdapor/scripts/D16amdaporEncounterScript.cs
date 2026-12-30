@@ -72,8 +72,8 @@ public sealed class D16amdaporEncounterScript : MultiBossEncounterScript
 
     private sealed class D162DemonWallModule : EcsEncounterModule
     {
-        // Verified inside planmap.lgb MR 4323387 ((200, -110), hw=30, hl=85) and MR 4323383.
-        private static readonly ArenaBoundsSpec BaseBounds = ArenaBoundsSpec.Rect(new Vector2(200f, -131f), 10f, 21f, 0f);
+        // Verified inside planmap.lgb MR 4323387 ((200, -110), hw=30, hl=85); bg.lgb guardrail pillars sit at X=192/208 -> safe corridor half-width 7.5y.
+        private static readonly ArenaBoundsSpec BaseBounds = ArenaBoundsSpec.Rect(new Vector2(200f, -131f), 7.5f, 21f, 0f);
 
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;

@@ -18,7 +18,6 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     private const uint LucidDreamingId = 7562;
     private const uint LucidDreamingStatusId = 1204;
     private const uint EsunaId = 7568;
-    private const uint AstrologianCollectiveUnconsciousStatusId = 848;
     private const uint SwiftcastStatusId = 167;
     private const uint PelotonId = 7557;
     private const uint PelotonStatusId = 1199;
@@ -106,11 +105,12 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         bool suppressInterrupt = false, bool suppressCleanse = false, bool urgentOnly = false,
         bool acrUsesSwiftcast = false, ulong cleansePartyMask = 0,
         RaiseSelectionMode raiseMode = RaiseSelectionMode.All,
-        long? raidwideAtMs = null, long? tankBusterAtMs = null)
+        long? raidwideAtMs = null, long? tankBusterAtMs = null, bool suppressRaise = false)
     {
         holdFrame = false;
-        // 忍者结印（496）或天地人（1186）激活期间，穿插任意宿主 oGCD（浴血/内丹/亲疏/插言等）均会直接断印出兔头（2272）或打断天地人。
-        if (canUseOgcd && IsNinjaMudraOrTenChiJinActive(in frame))
+        // 引导/结印/舞步保护：忍者结印/天地人、武士默想、骑士武装戍卫、机工火焰喷射器、舞者即兴表演/舞步、占星命运之轮
+        // 激活期间或其 800ms 刚提交宽限期内，穿插任意宿主 oGCD 均会直接断印或打断引导。
+        if (canUseOgcd && HostActionDisruptionGuard.IsActionDisruptive(in frame))
             canUseOgcd = false;
 
         if (canUseOgcd)
@@ -123,7 +123,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
                 return immediate;
         }
         var raise = _raise.Select(frame, canUseOgcd, out holdFrame, holdCasts, acrUsesSwiftcast,
-            raiseMode, raidwideAtMs, tankBusterAtMs);
+            raiseMode, raidwideAtMs, tankBusterAtMs, suppressNormalRaise: suppressRaise);
         if (raise is not null || holdFrame)
             return raise;
         if (!suppressCleanse && SelectCleanse(frame, holdCasts, cleansePartyMask) is { } cleanse)
@@ -133,35 +133,15 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     }
 
     public FrameworkActionChoice? SelectDeferredHardcastRaise(in CombatFrame frame, bool canUseOgcd, out bool holdFrame,
-        bool holdCasts = false, bool acrUsesSwiftcast = false, long? raidwideAtMs = null, long? tankBusterAtMs = null)
+        bool holdCasts = false, bool acrUsesSwiftcast = false, long? raidwideAtMs = null, long? tankBusterAtMs = null,
+        bool suppressRaise = false)
         => _raise.Select(frame, canUseOgcd, out holdFrame, holdCasts, acrUsesSwiftcast,
-            RaiseSelectionMode.HardcastOnly, raidwideAtMs, tankBusterAtMs);
+            RaiseSelectionMode.HardcastOnly, raidwideAtMs, tankBusterAtMs, suppressNormalRaise: suppressRaise);
 
     public FrameworkActionChoice? SelectDeferredUtility(in CombatFrame frame, bool canUseOgcd)
-        => !canUseOgcd || IsNinjaMudraOrTenChiJinActive(in frame)
+        => !canUseOgcd || HostActionDisruptionGuard.IsActionDisruptive(in frame)
             ? null
             : SelectSecondWind(frame) ?? SelectBloodbath(frame) ?? SelectLucidDreaming(frame) ?? SelectPeloton(frame);
-
-    private static bool IsNinjaMudraOrTenChiJinActive(in CombatFrame frame)
-    {
-        if (frame.Player.JobId != JobId.Ninja || frame.Player.ObjectId == 0UL)
-            return false;
-
-        var playerId = frame.Player.ObjectId;
-        var statuses = frame.Statuses.Span;
-        for (var i = 0; i < statuses.Length; i++)
-        {
-            ref readonly var status = ref statuses[i];
-            if (status.TargetObjectId == playerId
-                && status.StatusId is SprintJobGuardrails.NinjaMudraStatusId or SprintJobGuardrails.NinjaTenChiJinStatusId
-                && FrameQuery.IsStatusActive(in status))
-            {
-                return true;
-            }
-        }
-
-        return SprintJobGuardrails.HasRecentMovementCancellingChannelSubmission(in frame);
-    }
 
     private const float TrueNorthApproachWeaveMaxDistanceYalms = 8.0f;
 
@@ -174,7 +154,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             || frame.Encounter.InCombat != true
             || frame.Encounter.IsPvp == true
             || frame.Player is not { Role: JobRole.MeleeDps, IsDead: false, Level: >= JobActionPositional.TrueNorthLevel }
-            || IsNinjaMudraOrTenChiJinActive(in frame)
+            || HostActionDisruptionGuard.IsActionDisruptive(in frame)
             || (!trustPlannerDirective && desiredPositional is not (JobActionPositional.Rear or JobActionPositional.Flank)))
         {
             return null;
@@ -229,7 +209,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             || (emergencyWindow
                 ? JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional)
                 : JobActionPositional.NeedsTrueNorth(frame.Player, in target, desiredPositional, in worldHints, Math.Max(0L, gcdRemainingMs)));
-        if (FrameQuery.Status(in frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId) is { RemainingMs: null or > 0 }
+        if (FrameQuery.HasPlayerStatus(in frame, JobActionPositional.TrueNorthStatusId)
             || hasSubmittedAction?.Invoke(JobActionPositional.TrueNorthActionId) == true
             || IsRecentActiveTrueNorth(in frame)
             || !needsTrueNorth
@@ -265,12 +245,13 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     public FrameworkActionChoice? SelectTankStance(in CombatFrame frame)
     {
         if (!settings.AutoTankStance || frame.Header.SampledAtMs < _tankStanceRetryAtMs || frame.Encounter.IsPvp != false
-            || frame.Player is not { JobId: { } job, Role: JobRole.Tank, IsDead: false })
+            || frame.Player is not { JobId: { } job, Role: JobRole.Tank, IsDead: false }
+            || HostActionDisruptionGuard.IsActionDisruptive(in frame))
             return null;
 
         var stance = JobCatalog.For(job)?.Client.TankStance ?? BaseTankStance(data?.GetBaseJob(job) ?? job);
         // 盾姿是常驻状态，剩余时间为 0 时仍然有效。状态未同步时也拒绝按钮的解除形态。
-        if (stance is not { } entry || FrameQuery.Status(frame, frame.Player.ObjectId, entry.StatusId) is not null
+        if (stance is not { } entry || FrameQuery.HasPlayerStatus(in frame, entry.StatusId)
             || actions.CheckActionChange(entry.ActionId) != entry.ActionId || !CanUse(entry.ActionId))
             return null;
 
@@ -306,7 +287,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             || frame.Player is not { Role: JobRole.MeleeDps, InCombat: true,
                 IsDead: not true, CurrentHp: > 0 and var hp, MaxHp: > 0 and var maxHp }
             || hp * 100L > maxHp * (long)threshold
-            || FrameQuery.Status(frame, frame.Player.ObjectId, BloodbathStatusId) is { RemainingMs: null or > 0 }
+            || FrameQuery.HasPlayerStatus(in frame, BloodbathStatusId)
             || !HasTargetableHostile(in frame)
             || !CanUse(BloodbathId))
             return null;
@@ -332,7 +313,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             || frame.Player is not { Role: JobRole.Healer or JobRole.MagicDps, JobId: not JobId.BlackMage, InCombat: true, IsDead: false,
                 CurrentMp: { } mp, MaxMp: > 0 and var maxMp }
             || mp >= maxMp || mp * 100L > maxMp * (long)threshold
-            || FrameQuery.Status(frame, frame.Player.ObjectId, LucidDreamingStatusId) is { RemainingMs: null or > 0 }
+            || FrameQuery.HasPlayerStatus(in frame, LucidDreamingStatusId)
             || !CanUse(LucidDreamingId))
             return null;
 
@@ -343,14 +324,29 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     {
         if (!settings.AutoPeloton || frame.Header.SampledAtMs < _pelotonRetryAtMs
             || frame.Encounter is not { IsPvp: false, InCombat: false }
+            || !MatchesPelotonScene(frame.Encounter, settings.EffectivePelotonScope)
             || frame.Encounter.CountdownRemainingMs is >= 0
             || frame.Player is not { Role: JobRole.RangedDps, InCombat: false, IsDead: false, IsMoving: true }
-            || FrameQuery.Status(frame, frame.Player.ObjectId, PelotonStatusId) is { RemainingMs: null or > 0 }
+            || FrameQuery.HasPlayerStatus(in frame, PelotonStatusId)
             || !CanUse(PelotonId))
             return null;
 
         return SelfAbility(PelotonKey, PelotonId);
     }
+
+    internal static bool MatchesPelotonScene(EncounterSnapshot encounter, PelotonSceneScope scope) => scope switch
+    {
+        PelotonSceneScope.DutyOnly => IsInDutyScene(in encounter),
+        PelotonSceneScope.DungeonOnly => IsInDutyScene(in encounter)
+            && (encounter.IsDungeon == true || encounter.InDeepDungeon == true),
+        PelotonSceneScope.DutyAndFate => IsInDutyScene(in encounter) || encounter.ActiveFateId is > 0,
+        _ => true
+    };
+
+    private static bool IsInDutyScene(in EncounterSnapshot encounter) =>
+        encounter.DutyState is DutyState.InProgress or DutyState.Complete
+        || encounter.IsDutyStarted is not null
+        || encounter.InDeepDungeon == true;
 
     /// <summary>按职能解析本职业对应的防击退技能 ID（无防击退返回 0）。</summary>
     internal static uint GetAntiKnockbackActionId(JobRole? role) => role switch
@@ -479,8 +475,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         if (!settings.AutoCleanse || frame.Header.SampledAtMs < _esunaRetryAtMs || frame.Encounter.IsPvp != false
             || !window.CanSubmitGcd
             || frame.Player is not { Role: JobRole.Healer, IsDead: false, ObjectId: > 0 and var playerId }
-            || (frame.Player.JobId == JobId.Astrologian
-                && FrameQuery.Status(frame, playerId, AstrologianCollectiveUnconsciousStatusId) is { RemainingMs: null or > 0 })
+            || HostActionDisruptionGuard.IsActionDisruptive(in frame)
             || FrameQuery.RecentlyUsedAction(frame, EsunaKey, EsunaEffectGraceMs))
             return null;
 
@@ -507,7 +502,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         if (!(cooldown <= gcdRemaining + 1))
             return null;
 
-        var instant = FrameQuery.Status(frame, playerId, SwiftcastStatusId) is { RemainingMs: null or > 0 };
+        var instant = FrameQuery.HasPlayerStatus(in frame, SwiftcastStatusId);
         var castTimeMs = instant ? 0L : actions.GetCastTimeMs(EsunaId);
         if (castTimeMs > 0 && (holdCasts || frame.Player.IsMoving == true))
             return null;

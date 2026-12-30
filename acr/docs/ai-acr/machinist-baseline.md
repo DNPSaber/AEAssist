@@ -94,7 +94,7 @@
   - **时间未知（无时间轴或有效预告）**。没有可靠的短命敌群趋势时，低血量目标仍维持常规爆发节奏。毒菌冲击始终跳过黑名单目标，也跳过临近停手／终战（`<= 9s`）的目标。
 - **自动档转场电量**。80 级起，普通暂离前剩余 `<= 7.5s` 留电。若已知后续再无首击机会，当前又能打出首击，则按终战处理。更早时，在最后能自然收尾的插入机会，先取本拍实际选招，再按工具优先级推算空气锚、飞锯、掘地各 20 电和连击三段 10 电。单体和双目标分别计算钻头首层恢复与满层时刻，扣除钻头占用的战技位。群攻按全金属、飞锯和掘地的实际顺序估算，不套用单体满钻保护。按战技复唱、剩余动画锁和插入余量推算回场后首个召唤位置。若届时距下次暂离不超过 7.5s，继续逐段检查，直到有可靠插槽或终战。若只剩短暂接敌，保留最后一段能打出首击的机会。预估在可召唤前会超过 100 电时尝试提前放，恰好补满不算溢出。否则能完整输出就沿用团辅策略，只能部分输出就留电。缺少回场时刻时只计停手前可见的收益。
 - **人偶提前结算**。自动档、开启爆发、86 级起、召唤至少 6s 且人偶仍在场时，才评估超档。宿主动作目录缺少超档时，跳过这项判断并继续处理其他能力技。仅在终战或已知起止的全场不可选中／无敌窗口会损失自然收尾、目标可达且预估收益为正时尝试。仅自身行动受限、只换目标、回场时间未知或会挤掉野火配对超荷时保留自然收尾。若短暂回场后再次全场失效，只有第二段覆盖整个预估末击窗口且计入中间回电仍安全，才尝试超档。按全场目标失效前 4s、终战前 6s 再加延迟和安全余量，选最后可用插槽。计入两次插入之间的帧采样、战技和解锁时间。行动锁只约束玩家何时能下令，判断收尾能否命中时只合并目标不可选中或无敌的连续区间。目标在终战时或其后才返回，视为无法挽回自然收尾。计入超档造成的 15s 共享复唱以及这段时间的回电风险。
-- **打桩枪与王室对撞机之间转场**。用 12s 减人偶量谱剩余时间估算已运行时长。预计全场目标在召唤后 14s 起失效，且失效时点加延迟和安全余量仍早于 15.3s 时，只有量谱剩余不超过 2.5s、预计最多少打两拳且下一插已经来不及时，才尝试挽回王室对撞机。其余情况保留自然收尾。终战本身沿用原有 14s 截止。15.3s 与 2.5s 均为自然动作时序估值。2026-12-20、21 国服 Debug/x64 的 23 场机工士日志中，以召唤确认为起点，129 次双收尾有 128 次末击在 15.319s 或之后，另一次仅 14.565s。未记录主动超档，4s 结算预算不代表实测延迟。边界用例见 [OverdriveWindow](../../test/AEAssist4.CombatRoutine.AcrTests/MachinistCombatRunTests.OverdriveWindow.cs)。
+- **打桩枪与王室对撞机之间转场**。用 12s 减人偶量谱剩余时间估算已运行时长。预计全场目标在召唤后 14s 起失效，且失效时点加延迟和安全余量仍早于 15.3s 时，只有量谱剩余不超过 2.5s、预计最多少打两拳且下一插已经来不及时，才尝试挽回王室对撞机。其余情况保留自然收尾。终战本身沿用原有 14s 截止。15.3s 与 2.5s 均为自然动作时序估值（4s 结算预算为保守模型估值）。边界用例见 [OverdriveWindow](../../test/AEAssist4.CombatRoutine.AcrTests/MachinistCombatRunTests.OverdriveWindow.cs)。
 - **当前边界**。不主动释放火焰喷射器，`ChannelGuard` 保护玩家手动引导。不接入训练模型。模拟世界已建模 4 级巧力之宝药 HQ 与 `Medicated` 1.10x 增伤、人偶在场状态、超档和共享复唱。野火与人偶仍缺逐击伤害结算。
 
 ## 相对爆发时钟
@@ -113,19 +113,12 @@
 
 `MachinistMicroRollout` 用栈上的 `MachinistMiniState`（60 B）预测人偶电量、工具冷却和过热期间的充能溢出，并跟踪实测非过热技速 `LastNormalGcdMs`。实战与离线评估共用 `MachinistTuning` 的 16 项参数，双目标攒层窗默认 50s，团辅前顺延上限默认 5s，`OpenerDcCmPriorityMode` 默认 `1.0`。
 
-## Release x64 基准读数
-
-- `eval-acr`（6 场景，seeds 1,2,3）：rPPS `336.04`（vs 基线 `334.28`，`+1.76` / `+0.53%`，`aoe-3target +10.52`），贡献 `144643.7`（`+226.7`），团辅占比 `26.92%`（`+0.55pp`），`ToolsInSuppPct=35.51`（`+2.08pp`），`DrillOvercapMs=8383.33`（`-833.34ms`），`QueenInSuppPct=51.97`，`WildfireAvgHits=6.00`，`failed=0`。
-- `eval-acr --suite stress`（4 场景，seeds 1,2,3）：rPPS `304.42`（vs 基线 `303.95`，`+0.47` / `+0.15%`），贡献 `91267.2`（`+120.9`），`failed=0`。
-- `audit-acr --scenario free-390 --horizon-sec 150 --beam-width 96 --potion true --grid`：rPPS `339.10`（Gap `3.87%`），`20/20 PASS`，`failed=0`。
-
 ## 验证
 
 ```powershell
-dotnet build AEAssist4.sln -c Debug -p:Platform=x64
-dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.MachinistCombatRunTests -class AEAssist4.CombatRoutine.Tests.MachinistStrategyBenchmarkTests
-dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job mch --acr-dir Output/Debug/ACR --schedules-dir test/AEAssist4.Simulation/Schedules --seeds 1,2,3 --tag final
+dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.MachinistCombatRunTests -class AEAssist4.CombatRoutine.Tests.MachinistStrategyBenchmarkTests
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job mch --acr-dir Output/Release/ACR --schedules-dir test/AEAssist4.Simulation/Schedules --seeds 1,2,3
 ```
 
 技能数据核对官方 [机工士技能指南](https://na.finalfantasyxiv.com/jobguide/machinist/) 与国服客户端；循环参考 The Balance 7.2/7.3 机工攻略。

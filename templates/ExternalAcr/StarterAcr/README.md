@@ -30,6 +30,6 @@ Minimal external Bard (`JobId.Bard`) ACR template referencing AEAssist4 source p
 3. **Deploy or publish**:
 
    - Local testing: copy `.\out\ACR\StarterAcr\` (`StarterAcr.dll`, `AEAssist4.ACR.Common.dll`, optional `StarterAcr.pdb`) into AEAssist4's persistent `ACR\` directory (`%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\ACR\` in production or `Output\Release\ACR\` in dev builds) and click **Reload All ACR** in **Combat Routine → Developer**.
-   - Distribution: share the `ACR\<Name>\` folder (or a zip of it) for users to copy into their `ACR\` directory and reload. The old `acr-repo.json` v1 repository installer and `tools/package-acr-repo.ps1` have been retired; see [docs/contracts/external-acr-repo-v1.md](../../../docs/contracts/external-acr-repo-v1.md) for historical reference only.
+   - Distribution: share the `ACR\<Name>\` folder (or a zip of it) for users to copy into their `ACR\` directory and reload. See [docs/combat-routine-package-authoring.md](../../../docs/combat-routine-package-authoring.md) for full ABI and packaging details.
 
 > **Renaming:** Update `<AssemblyName>` in `StarterAcr.csproj`, `[assembly: CombatRoutinePackage("...", ContractVersion = CombatRoutineContractVersion.Current)]` / `PackageId` in `StarterPackage.cs`, and the deployed folder name together so `ACR/<Name>/<Name>.dll` matches. Keep the explicit `ContractVersion` named argument: omitting it loads the package as v1.

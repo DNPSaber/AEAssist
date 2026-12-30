@@ -198,7 +198,8 @@ internal readonly record struct BlackMageTrackerSnapshot(
 
             return (gauge.UmbralIceStacks >= ElementStackCap || (level < BlizzardIIILevel && effectiveIceMp >= 9_000))
                 && (effectiveIceMp >= 9_000 || iceMpPending)
-                && FrameQuery.Action(frame, Transpose.Key) is { CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } tr
+                && FrameQuery.Action(frame, Transpose.Key) is { ResolvedId: { } resolvedId, CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } tr
+                && resolvedId == Transpose.CanonicalId
                 && tr.CooldownDurationMs - tr.CooldownRemainingMs <= TransposeEffectGraceMs;
         }
 
@@ -213,7 +214,8 @@ internal readonly record struct BlackMageTrackerSnapshot(
             return gauge.AstralFireStacks >= ElementStackCap
                 && (frame.Player.CurrentMp ?? 0) < DespairMinMp
                 && (level < FlareStarLevel || gauge.AstralSoulStacks < AstralSoulCap)
-                && FrameQuery.Action(frame, Transpose.Key) is { CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } tr
+                && FrameQuery.Action(frame, Transpose.Key) is { ResolvedId: { } resolvedId, CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } tr
+                && resolvedId == Transpose.CanonicalId
                 && tr.CooldownDurationMs - tr.CooldownRemainingMs <= TransposeEffectGraceMs;
         }
 
@@ -1104,7 +1106,8 @@ internal sealed class BlackMageTracker
     }
 
     private static bool HasRecentTransposeCooldown(ICombatFrame frame) =>
-        FrameQuery.Action(frame, Transpose.Key) is { CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } transpose
+        FrameQuery.Action(frame, Transpose.Key) is { ResolvedId: { } resolvedId, CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } transpose
+        && resolvedId == Transpose.CanonicalId
         && transpose.CooldownDurationMs - transpose.CooldownRemainingMs <= BlackMageTrackerSnapshot.TransposeEffectGraceMs;
 
     private void ExpireLeases(long nowMs)
@@ -1833,9 +1836,14 @@ internal sealed class BlackMageTracker
         _elementTransitionActionKey = default;
     }
 
+    private static bool IsPermanentOwnedStatus(uint statusId) =>
+        statusId is CircleOfPowerStatus or ThunderheadStatus or FirestarterStatus;
+
     private static bool HasOwnedStatus(ICombatFrame frame, uint statusId)
     {
-        if (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, statusId) is > 0)
+        var permanent = IsPermanentOwnedStatus(statusId);
+        var remaining = FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, statusId);
+        if (permanent ? remaining is >= 0 : remaining is > 0)
             return true;
 
         var playerId = frame.Player.ObjectId;
@@ -1846,7 +1854,7 @@ internal sealed class BlackMageTracker
             if (status.TargetObjectId == playerId
                 && status.SourceObjectId == playerId
                 && status.StatusId == statusId
-                && status.RemainingMs is > 0)
+                && (permanent ? status.RemainingMs is null or >= 0 : status.RemainingMs is > 0))
             {
                 return true;
             }

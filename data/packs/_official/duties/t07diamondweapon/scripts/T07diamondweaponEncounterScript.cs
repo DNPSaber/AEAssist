@@ -126,6 +126,24 @@ public sealed class T07diamondweaponEncounterScript : EcsEncounterModule
     {
         private const ushort ModIdShip = 10;
         private const short ModPrioShip = 20;
+
+        // Shared map (TerritoryType 950/951 -> n4fh, Map 670): 4 deck teleporter pads.
+        private static readonly Vector2[] PadPositions =
+        [
+            new Vector2(111.5f, 110f),
+            new Vector2(111.5f, 90f),
+            new Vector2(88.5f, 110f),
+            new Vector2(88.5f, 90f)
+        ];
+
+        private static readonly Vector2[] PadLandings =
+        [
+            new Vector2(88.5f, 110f),
+            new Vector2(88.5f, 90f),
+            new Vector2(111.5f, 110f),
+            new Vector2(111.5f, 90f)
+        ];
+
         private bool _leftRemains;
         private bool _leftWalkable = true;
         private bool _rightWalkable = true;
@@ -170,6 +188,26 @@ public sealed class T07diamondweaponEncounterScript : EcsEncounterModule
             var elevY = world.Player.PositionYalms.Y;
             sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 0, Bounds = LeftShip, ElevationY = elevY, IsWalkableNow = _leftWalkable });
             sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 1, Bounds = RightShip, ElevationY = elevY, IsWalkableNow = _rightWalkable });
+
+            if (_leftWalkable && _rightWalkable)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    var fromRight = i < 2;
+                    sink.SubmitAffordance(new AffordanceSpec
+                    {
+                        Id = 2400u + (uint)i,
+                        TriggerKind = AffordanceTriggerKind.WalkInZone,
+                        LaunchMode = AffordanceLaunchMode.FixedLanding,
+                        FromIslandId = (byte)(fromRight ? 1 : 0),
+                        ToIslandId = (byte)(fromRight ? 0 : 1),
+                        TriggerXZ = PadPositions[i],
+                        TriggerRadiusYalms = 1f,
+                        LandingXZ = PadLandings[i],
+                        IsPortal = true
+                    });
+                }
+            }
         }
     }
 }

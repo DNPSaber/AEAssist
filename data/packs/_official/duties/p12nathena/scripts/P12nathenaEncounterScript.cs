@@ -162,6 +162,9 @@ public sealed class P12nathenaEncounterScript : EcsEncounterModule
 
         // Explicit 3-bucket ownership for controller/instant/visual IDs and Superchain tether.
         ActivatePersistentComponent(new P12NOwnershipComponent(this));
+
+        // 2x4 destructible tile grid (confirmed by planmap.lgb LVD_gimmick_00) for Gluttony / Palladion / On the Soul.
+        ActivatePersistentComponent(new AthenaArenaTilesComponent(this));
     }
 
     /// <summary>
@@ -568,6 +571,103 @@ public sealed class P12nathenaEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidHelperSetup);
 
             sink.RegisterOwnedTetherId(TetherSuperchain);
+        }
+    }
+
+    /// <summary>
+    /// Tracks P12N 2x4 destructible arena tiles (X={90,110}, Z={85,95,105,115}, each hw=10, hl=5):
+    /// carves cutouts on GluttonyTile (33472) and PalladionHalfSlam (33489),
+    /// and restores full 40x40 bounds on OnTheSoul (33497), wipe, boss death, or leaving combat.
+    /// </summary>
+    private sealed class AthenaArenaTilesComponent : EncounterComponent
+    {
+        private const ushort ModIdTiles = 10;
+        private const short ModPrioTiles = 20;
+        private static readonly Vector2 BaseCenter = new(100f, 100f);
+        private static readonly Vector2[] TileCenters =
+        [
+            new(90f, 85f), new(110f, 85f),
+            new(90f, 95f), new(110f, 95f),
+            new(90f, 105f), new(110f, 105f),
+            new(90f, 115f), new(110f, 115f)
+        ];
+
+        private readonly ArenaCutout[] _cutoutScratch = new ArenaCutout[8];
+        private byte _brokenMask;
+
+        public AthenaArenaTilesComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            _brokenMask = 0;
+            Module.ClearArenaModifier(ModIdTiles);
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec) =>
+            HandleTileEvent(in caster, in cast);
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec) =>
+            HandleTileEvent(in caster, in cast);
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_brokenMask != 0 && (!world.HasPrimaryBoss || world.PrimaryBoss.IsDead || !world.Player.InCombat))
+                Reset();
+        }
+
+        private void HandleTileEvent(in EncounterActor caster, in ActorCastInfo cast)
+        {
+            switch (cast.ActionId)
+            {
+                case AidGluttonyTile:
+                {
+                    var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    if (MathF.Abs(loc.X - BaseCenter.X) > 22f || MathF.Abs(loc.Y - BaseCenter.Y) > 22f)
+                        return;
+                    var col = loc.X < BaseCenter.X ? 0 : 1;
+                    var row = Math.Clamp((int)MathF.Floor((loc.Y - 80f) / 10f), 0, 3);
+                    var nextMask = (byte)(_brokenMask | (1 << (row * 2 + col)));
+                    if (nextMask == 0xFF || nextMask == _brokenMask)
+                        return;
+                    _brokenMask = nextMask;
+                    ApplyBounds();
+                    break;
+                }
+                case AidPalladionHalfSlam:
+                {
+                    var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    var slamMask = loc.Y < BaseCenter.Y ? (byte)0x0F : (byte)0xF0;
+                    var nextMask = (byte)(_brokenMask | slamMask);
+                    if (nextMask == 0xFF || nextMask == _brokenMask)
+                        return;
+                    _brokenMask = nextMask;
+                    ApplyBounds();
+                    break;
+                }
+                case AidOnTheSoul:
+                    if (_brokenMask != 0)
+                        Reset();
+                    break;
+            }
+        }
+
+        private void ApplyBounds()
+        {
+            if (_brokenMask == 0 || _brokenMask == 0xFF)
+            {
+                Module.ClearArenaModifier(ModIdTiles);
+                return;
+            }
+
+            var count = 0;
+            for (var i = 0; i < 8; i++)
+            {
+                if ((_brokenMask & (1 << i)) != 0)
+                    _cutoutScratch[count++] = ArenaCutout.Rect(TileCenters[i], 10f, 5f);
+            }
+
+            var spec = ArenaBoundsSpec.CustomMultiDiff(BaseCenter, 20f, 20f, _cutoutScratch.AsSpan(0, count));
+            Module.SetArenaModifier(ModIdTiles, ModPrioTiles, ArenaModifierOp.ReplaceOuter, in spec);
         }
     }
 }

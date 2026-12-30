@@ -6,7 +6,8 @@
 
 ## 直属类型
 
-`Program.cs` 为顶层入口，声明基准场景、判定接口与模型：`Scenario`、`IFrameScenario`、`IScenarioReport`、`IScenarioFrameClass`、`PublisherScenario`、`TimelineScenario`、`GeometryScenario`、`ActionLookupScenario`、`StatusLookupScenario`、`RotationDecisionScenario`、`ReplacementScenario`、`RotationUiPublishScenario`、`HotkeyIdleScenario`、`HighDensityRaidScenario`、`StatusLayout`、`LookupSource`、`NoopBindingDispatcher`、`NoInput`、`BenchmarkJsonOptions`、`BenchmarkArtifact`、`BenchmarkProfile`、`BaselineFile`、`BaselineProfile`、`BenchmarkOptions`。
+- `Program.cs`：顶层入口，声明 40 档分配基准场景、判定接口与模型（`Scenario`、`IFrameScenario`、`IScenarioReport`、`IScenarioFrameClass`、`PublisherScenario`、`TimelineScenario`、`GeometryScenario`、`ActionLookupScenario`、`StatusLookupScenario`、`RotationDecisionScenario`、`ReplacementScenario`、`RotationUiPublishScenario`、`HotkeyIdleScenario`、`HighDensityRaidScenario`、`StatusLayout`、`LookupSource`、`NoopBindingDispatcher`、`NoInput`、`BenchmarkJsonOptions`、`BenchmarkArtifact`、`BenchmarkProfile`、`BaselineFile`、`BaselineProfile`、`BenchmarkOptions`）。
+- `CollaborationPerfBenchmark.cs`：`CollaborationPerfBenchmark`（含 `PerfHost`/`CandidateBench`/`OutlookBench`/`Options`/`Report` 等），在 Release 下按轮交错运行 A/A 与 B 协作热路径耗时基准（默认 5 轮、预热 10,000 / 测量 100,000 更新，P99 中位数门槛 110%，输出 `artifacts/collaboration/b14-performance.json`）。
 
 ## 目录
 

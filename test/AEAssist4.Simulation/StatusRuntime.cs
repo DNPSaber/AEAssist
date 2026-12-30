@@ -34,6 +34,9 @@ internal readonly record struct StatusRuntime(
 {
     public uint MpPerTick { get; init; }
 
+    /// <summary>为 true 时状态在真机侧无倒计时（常驻状态或场域光环），帧快照持续上报 <c>RemainingMs = 0</c>。</summary>
+    public bool ReportsZeroRemainingMs { get; init; }
+
     /// <summary>有威力且间隔大于 0 才是 DoT；纯 buff/debuff 不跳伤害。</summary>
     public bool IsDot => Potency > 0f && TickIntervalMs > 0;
 

@@ -307,14 +307,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d16amdapor/scripts",
-      "sha256": "408e42b2c107a0fbb8ea4a4cfd4dce6b2fe8c7716a7bd3d3fd9212cc7a5ec6d8",
+      "sha256": "310e84f7b07d36452e4a999297b6fcc402bbae59f68de121f6494fbebcbd92a7",
       "sourceId": "_official",
       "territoryId": 167,
       "scriptDirectory": "duties/d16amdapor/scripts",
       "files": [
         {
           "path": "duties/d16amdapor/scripts/D16amdaporEncounterScript.cs",
-          "sha256": "f35448739f26d587f0c7fbd92e0baaf9a3a3fa32a50aed01c62c4cff15b76942"
+          "sha256": "0fc4250adfe260c0f76c558a7683837dc3572d6919949de7157a37db21567b72"
         }
       ]
     },
@@ -477,14 +477,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d26snowcloak/scripts",
-      "sha256": "3b40e5b3149d287b3b08e4be196f74a1705e70ff8bfde01dd2247e35d425e5ce",
+      "sha256": "f4f1ae2f0c28be963932572b6cbc18381b336cba4da9ddbf0ed5c3176a7c46af",
       "sourceId": "_official",
       "territoryId": 1062,
       "scriptDirectory": "duties/d26snowcloak/scripts",
       "files": [
         {
           "path": "duties/d26snowcloak/scripts/D26snowcloakEncounterScript.cs",
-          "sha256": "375491cf5e9a6a46e08be9828b02bfe15a5322da53aa4396b54bda70fca14c43"
+          "sha256": "83690ef03fb65caed78a06a0b262245db97ba21ccabfa2309dd1c99f579de423"
         }
       ]
     },
@@ -886,14 +886,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/ex4ifrit/scripts",
-      "sha256": "9aa72a23c171c334368e624b6ebea9afd6c48d1bba2ab4666b06f05abb608d60",
+      "sha256": "7bfaf097ad15103f1aef9d833d6a676be6ea09fb55005a79c368a2fdfe6ed2fe",
       "sourceId": "_official",
       "territoryId": 295,
       "scriptDirectory": "duties/ex4ifrit/scripts",
       "files": [
         {
           "path": "duties/ex4ifrit/scripts/Ex4ifritEncounterScript.cs",
-          "sha256": "91a57671d984074d674d9c953a2f42eb1636d6583cce29bd1743612a295eac80"
+          "sha256": "73c70184a61c00f0cb1bfd24f6c52761ce1a8b9583b4cbb7746a78b24b178da2"
         }
       ]
     },

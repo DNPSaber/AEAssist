@@ -104,6 +104,7 @@ public sealed class T02bismarckEncounterScript : EncounterModule, IEncounterScri
             _chainCount = 0;
             _initialized = false;
             _lastShellUp = false;
+            Module.ClearArenaModifier(10);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -140,7 +141,10 @@ public sealed class T02bismarckEncounterScript : EncounterModule, IEncounterScri
             {
                 _initialized = true;
                 _lastShellUp = shellUp;
-                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, shellUp ? ShellBounds : DeckBounds);
+                if (shellUp)
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ShellBounds);
+                else
+                    Module.ClearArenaModifier(10);
             }
         }
 

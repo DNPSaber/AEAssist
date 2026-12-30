@@ -31,7 +31,7 @@ public sealed class UnifiedAcrControlSurfaceTests
     [InlineData("DancerAI", "DancerAI.dll", JobId.Dancer, new[] { "mit.party.shield_samba", "mit.party.improvisation", "mit.party.curing_waltz", "util.anti_kb" }, new string[0])]
     [InlineData("BlackMageAI", "BlackMageAI.dll", JobId.BlackMage, new[] { "mit.party.addle", "mit.self.manaward", "util.anti_kb" }, new[] { "auto-ley-lines", "auto-retrace", "auto-manafont", "auto-triplecast", "auto-swiftcast", "auto-mobility", "save-polyglot" })]
     [InlineData("SummonerAI", "SummonerAI.dll", JobId.Summoner, new[] { "mit.party.addle", "mit.self.radiant_aegis", "util.anti_kb" }, new[] { "auto-swiftcast", "auto-crimson-cyclone" })]
-    [InlineData("RedMageAI", "RedMageAI.dll", JobId.RedMage, new[] { "mit.party.addle", "mit.party.magick_barrier", "util.anti_kb" }, new[] { "auto-corps", "auto-displacement", "heal" })]
+    [InlineData("RedMageAI", "RedMageAI.dll", JobId.RedMage, new[] { "mit.party.addle", "mit.party.magick_barrier", "util.anti_kb" }, new[] { "auto-corps", "auto-displacement", "heal", "auto-raise" })]
     [InlineData("BlueMageAI", "BlueMageAI.dll", JobId.BlueMage, new[] { "mit.party.addle", "mit.party.gobskin", "mit.self.diamondback", "util.cleanse.exuviation", "util.anti_kb" }, new[] { "heal", "moon_flute", "final_sting" })]
     [InlineData("BeastmasterAI", "BeastmasterAI.dll", JobId.Beastmaster, new[] { "util.battlehorn_1", "util.battlehorn_2", "util.battlehorn_3", "mit.self.borrow" }, new[] { "auto-capture", "use-final-sting" })]
     [InlineData("MonkAI", "MonkAI.dll", JobId.Monk, new[] { "mit.party.feint", "mit.party.mantra", "mit.self.riddle_of_earth", "util.true_north", "util.anti_kb" }, new string[0])]

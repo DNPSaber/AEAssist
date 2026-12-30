@@ -114,6 +114,11 @@ public sealed class MovementSetPosTests
         settings.SetPosCooldownSec = float.NaN;
         settings.Normalize();
         Assert.Equal(DutyFlowSettings.DefaultSetPosCooldownSec, settings.SetPosCooldownSec);
+        Assert.True(settings.SetPosPullNpc);
+
+        settings.SetPosPullNpc = false;
+        settings.Normalize();
+        Assert.False(settings.SetPosPullNpc);
     }
 
     [Fact]
@@ -647,11 +652,13 @@ public sealed class MovementSetPosTests
             Assert.Equal(new Vector3(30f, 0f, 0f), world.Player.PositionYalms);
             Assert.False(movementService.IsInTransitLockout);
 
-            // 3. Debug RPC 暴露 movement.mode = "SetPos"。
+            // 3. Debug RPC 暴露 movement.mode = "SetPos"、setPosPullNpc 与 document.requiresDirectTeleport。
             var debugProvider = Assert.Single(provider.GetServices<IDebugStateProvider>().OfType<DutyFlowDebugStateProvider>());
             var json = new JsonObject();
             Assert.True(debugProvider.Project(DutyFlowDebugStateProvider.SectionName, json, DebugProjectionLimits.Default));
             Assert.Equal("SetPos", json["movement"]?["mode"]?.GetValue<string>());
+            Assert.True(json["movement"]?["setPosPullNpc"]?.GetValue<bool>());
+            Assert.False(json["document"]?["requiresDirectTeleport"]?.GetValue<bool>());
         }
         finally
         {
@@ -1025,6 +1032,163 @@ public sealed class MovementSetPosTests
             if (Directory.Exists(flowsDir))
                 Directory.Delete(flowsDir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void MacroSetPosHoldPositionPinsTightlyAgainstGravityAndLandsImmediatelyWithoutCooldownDelay()
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { PositionYalms = new Vector3(0f, 10f, 0f) });
+        var rec = new RecordingMovement(new MockMemApiMovement(world));
+        var arbiter = new MovementArbiter(rec, new MockMemApiNavigation(world));
+
+        var hoverPos = new Vector3(40f, 70f, 0f);
+        var groundPos = new Vector3(40f, 10f, 0f);
+        var holdReq = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: hoverPos,
+            StopDistanceYalms: 1.5f,
+            UseSetPos: true,
+            SetPosCooldownSec: 2.0f,
+            HoldPosition: true);
+
+        // 1. 升空到高空悬停点。
+        var dLift = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in holdReq, nowSec: 1.00f);
+        Assert.True(dLift.TeleportApplied);
+        Assert.Equal(hoverPos, world.Player.PositionYalms);
+        Assert.Equal(1, rec.SetPositionCallCount);
+
+        // 2. 重力下坠仅 0.3y（<= 0.5y 死区）：保持到位，不刷传送。
+        world.SetPlayer(world.Player with { PositionYalms = hoverPos - new Vector3(0f, 0.3f, 0f) });
+        var dSmallDrop = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in holdReq, nowSec: 1.06f);
+        Assert.False(dSmallDrop.TeleportApplied);
+        Assert.True(dSmallDrop.WithinArrivalDeadband);
+        Assert.Equal(1, rec.SetPositionCallCount);
+
+        // 3. 重力下坠 0.8y（> 0.5y 且远小于 5y 普通死区与 4y 滞空断层阈）：即便用户配置 SetPosCooldownSec=2.0s，
+        //    高空重钉也必须迅速生效，防止下坠脱离集合判定高度或触发滞空锁。
+        world.SetPlayer(world.Player with { PositionYalms = hoverPos - new Vector3(0f, 0.8f, 0f) });
+        var dRepin = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in holdReq, nowSec: 1.06f);
+        Assert.True(dRepin.TeleportApplied);
+        Assert.Equal(hoverPos, world.Player.PositionYalms);
+        Assert.Equal(2, rec.SetPositionCallCount);
+
+        // 4. 仅 0.02s 后悬停结束并切回地面目标（HoldPosition=false）：必须立即落地，不受 2.0s SetPosCooldownSec 阻塞！
+        var landReq = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: groundPos,
+            StopDistanceYalms: 1.5f,
+            UseSetPos: true,
+            SetPosCooldownSec: 2.0f,
+            HoldPosition: false);
+        var dLand = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in landReq, nowSec: 1.08f);
+        Assert.True(dLand.TeleportApplied);
+        Assert.Equal(groundPos, world.Player.PositionYalms);
+        Assert.Equal(3, rec.SetPositionCallCount);
+
+        // 5. 落地后的下一次常规地面传送继续遵守完整的 2.0s 冷却。
+        var nextGroundReq = landReq with { Destination3D = new Vector3(70f, 10f, 0f) };
+        var dThrottled = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in nextGroundReq, nowSec: 1.50f);
+        Assert.False(dThrottled.TeleportApplied);
+        Assert.Equal(3, rec.SetPositionCallCount);
+
+        var dAllowed = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in nextGroundReq, nowSec: 3.10f);
+        Assert.True(dAllowed.TeleportApplied);
+        Assert.Equal(4, rec.SetPositionCallCount);
+    }
+
+    [Fact]
+    public void MovementServiceDoesNotFalseTriggerTransitLockoutDuringMidAirHoverGravityDrop()
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { PositionYalms = new Vector3(0f, 10f, 0f) });
+        using var host = new MockDalamudHost(world);
+        var config = new Configuration();
+        config.DutyFlow.Enabled = true;
+        config.DutyFlow.MovementMode = DutyFlowMovementMode.SetPos;
+
+        var mockMovement = new MockMemApiMovement(world);
+        var mockNav = new MockMemApiNavigation(world) { IsAvailable = false };
+        var arbiter = new MovementArbiter(mockMovement, mockNav);
+        var macroSource = new MutableMacroSource();
+        var microSource = new StaticMicroSource();
+        var patchSampler = new RollingPatchSampler(mockNav, new RollingWalkablePatch());
+        var aura = new StubAura();
+        using var service = new MovementService(
+            config,
+            arbiter,
+            patchSampler,
+            microSource,
+            macroSource,
+            new MockMemApiDuty(world),
+            arbiter.MacroNavexController,
+            host.ObjectTable,
+            world.Clock,
+            condition: host.Condition,
+            auras: aura);
+
+        var hoverPos = new Vector3(40f, 70f, 0f);
+        var groundPos = new Vector3(40f, 10f, 0f);
+        macroSource.Current = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: hoverPos,
+            StopDistanceYalms: 1.5f,
+            UseSetPos: true,
+            SetPosCooldownSec: 2.0f,
+            HoldPosition: true);
+
+        // Frame 1: 升空至 Y=70。
+        service.OnFrameworkUpdate();
+        Assert.Equal(hoverPos, world.Player.PositionYalms);
+        Assert.False(service.IsInTransitLockout);
+
+        // Frame 2: 模拟升空后客户端受重力已下坠 2.5y（> 2y 自传送半径）到达 (40, 67.5, 0)：
+        //          绝不能误触发 TransitLockout，且应立刻重钉回 Y=70。
+        world.SetPlayer(world.Player with { PositionYalms = hoverPos - new Vector3(0f, 2.5f, 0f) });
+        world.Advance(60);
+        service.OnFrameworkUpdate();
+        Assert.False(service.IsInTransitLockout);
+        Assert.Equal(hoverPos, world.Player.PositionYalms);
+
+        // Frame 3: 模拟掉帧卡顿导致悬停柱内单帧下坠 6.0y（> 4y 垂直断层阈）：
+        //          仍不得误触发 TransitLockout，且立即重钉回 Y=70。
+        world.SetPlayer(world.Player with { PositionYalms = hoverPos - new Vector3(0f, 6.0f, 0f) });
+        world.Advance(150);
+        service.OnFrameworkUpdate();
+        Assert.False(service.IsInTransitLockout);
+        Assert.Equal(hoverPos, world.Player.PositionYalms);
+
+        // Frame 3b: 先在 hoverPos 稳态采样一帧消费 _selfTeleportArrivalPending（不触发重钉）。
+        world.Advance(50);
+        service.OnFrameworkUpdate();
+        Assert.False(service.IsInTransitLockout);
+
+        // Frame 4: 就在 HoldPosition 从 true 切为 false 准备落地的同一帧出现掉帧卡顿、悬停柱内下坠 5.5y（> 4y 阈值）：
+        //          仍不得误触发 TransitLockout，且落地传送立刻生效！
+        world.SetPlayer(world.Player with { PositionYalms = hoverPos - new Vector3(0f, 5.5f, 0f) });
+        macroSource.Current = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: groundPos,
+            StopDistanceYalms: 1.5f,
+            UseSetPos: true,
+            SetPosCooldownSec: 2.0f,
+            HoldPosition: false);
+        world.Advance(100);
+        service.OnFrameworkUpdate();
+        Assert.False(service.IsInTransitLockout);
+        Assert.Equal(groundPos, world.Player.PositionYalms);
+
+        world.Advance(50);
+        service.OnFrameworkUpdate();
+        Assert.False(service.IsInTransitLockout);
+
+        // Frame 5: 真实跳板 Jumping61 依然必须立即触发 TransitLockout。
+        host.MockCondition.IsJumping61 = true;
+        aura.Flags = PlayerLocomotionFlags.IsSpecialJumping;
+        world.Advance(50);
+        service.OnFrameworkUpdate();
+        Assert.True(service.IsInTransitLockout);
+        Assert.Equal(MovementOwner.TransitLockout, service.CurrentOwner);
     }
 
     private sealed class MutableMacroSource : IMacroMovementSource

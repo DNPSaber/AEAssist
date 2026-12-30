@@ -270,22 +270,25 @@ public sealed partial class SimulatedCombatWorld
         // 每次施加/刷新都换新实例号：旧实例上的 DoT/到期事件按号查不到，自然失效。
         var instanceId = ++_nextStatusInstance;
         var index = IndexOfStatus(_statuses, _statusCount, targetObjectId, status.StatusId);
+        var isPermanent = SimulatedAppliedStatus.IsPermanentDuration(status.DurationMs);
+        var reportsZeroRemaining = isPermanent || status.ReportsZeroRemainingMs;
         var duration = status.DurationMs;
-        if (status.MaximumExtendedDurationMs > 0 && index >= 0 && _statuses[index].SourceObjectId == _player.ObjectId)
+        if (!isPermanent && status.MaximumExtendedDurationMs > 0 && index >= 0 && _statuses[index].SourceObjectId == _player.ObjectId)
             duration = Math.Min(status.MaximumExtendedDurationMs, duration + (_statuses[index].RemainingMs ?? 0));
-        var expiresAtMs = _clock.ElapsedMs + duration;
+        var expiresAtMs = isPermanent ? -1L : _clock.ElapsedMs + duration;
+        var snapshotRemainingMs = reportsZeroRemaining ? 0L : duration;
         if (index >= 0)
         {
             _statuses[index] = _statuses[index] with
             {
                 SourceObjectId = _player.ObjectId,
-                RemainingMs = duration,
+                RemainingMs = snapshotRemainingMs,
                 Stacks = status.Stacks,
                 CanDispel = status.CanDispel
             };
             // 刷新 = 重拍快照（旧面板作废），跳伤害计时也从头起算。
-            _statusRuntimes[index] = RuntimeFor(status, snapshot, expiresAtMs, instanceId);
-            RecordStatusChange(DiagnosticStatusChange.Refreshed, status.StatusId, targetObjectId, duration);
+            _statusRuntimes[index] = RuntimeFor(status, snapshot, expiresAtMs, instanceId, reportsZeroRemaining);
+            RecordStatusChange(DiagnosticStatusChange.Refreshed, status.StatusId, targetObjectId, snapshotRemainingMs);
             if (targetObjectId == _player.ObjectId)
                 OnPlayerStatusAppliedForPositional(status.StatusId);
             if (targetObjectId != _player.ObjectId)
@@ -297,10 +300,10 @@ public sealed partial class SimulatedCombatWorld
         // 若单次提交新增多条状态且中途表满，超容条目静默跳过以避免向调用方抛异常。
         if (_statusCount >= _statuses.Length)
             return;
-        _statusRuntimes[_statusCount] = RuntimeFor(status, snapshot, expiresAtMs, instanceId);
+        _statusRuntimes[_statusCount] = RuntimeFor(status, snapshot, expiresAtMs, instanceId, reportsZeroRemaining);
         _statuses[_statusCount++] = new StatusSnapshot(targetObjectId, status.StatusId, _player.ObjectId,
-            status.DurationMs, status.Stacks) { CanDispel = status.CanDispel };
-        RecordStatusChange(DiagnosticStatusChange.Applied, status.StatusId, targetObjectId, status.DurationMs);
+            snapshotRemainingMs, status.Stacks) { CanDispel = status.CanDispel };
+        RecordStatusChange(DiagnosticStatusChange.Applied, status.StatusId, targetObjectId, snapshotRemainingMs);
         if (targetObjectId == _player.ObjectId)
             OnPlayerStatusAppliedForPositional(status.StatusId);
         if (targetObjectId != _player.ObjectId)
@@ -335,15 +338,24 @@ public sealed partial class SimulatedCombatWorld
     }
 
     private static StatusRuntime RuntimeFor(in SimulatedAppliedStatus status, in CapturedStatusSnapshot snapshot,
-        long expiresAtMs, uint instanceId)
+        long expiresAtMs, uint instanceId, bool reportsZeroRemainingMs)
     {
         if (status.Potency <= 0f)
-            return StatusRuntime.None with { ExpiresAtMs = expiresAtMs, InstanceId = instanceId, MpPerTick = status.MpPerTick };
+        {
+            return StatusRuntime.None with
+            {
+                ExpiresAtMs = expiresAtMs,
+                InstanceId = instanceId,
+                MpPerTick = status.MpPerTick,
+                ReportsZeroRemainingMs = reportsZeroRemainingMs
+            };
+        }
         return new StatusRuntime(snapshot.SnapshotMultiplier, status.Potency, status.TickIntervalMs, 0,
             snapshot.CriticalHitRate, snapshot.CriticalHitMultiplier, snapshot.DirectHitRate, snapshot.DirectHitMultiplier)
         {
             ExpiresAtMs = expiresAtMs,
-            InstanceId = instanceId
+            InstanceId = instanceId,
+            ReportsZeroRemainingMs = reportsZeroRemainingMs
         };
     }
 

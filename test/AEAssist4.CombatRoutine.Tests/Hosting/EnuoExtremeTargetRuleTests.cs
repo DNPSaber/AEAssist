@@ -358,6 +358,125 @@ public sealed class EnuoExtremeTargetRuleTests
         Assert.Null(rule.GetExclusiveTarget(in frame));
     }
 
+    [Fact]
+    public void TargetSelectorIsDamageExcluded_BlocksOtherPlayersDuelAddsSoMultiDotSkipsThem()
+    {
+        // 复现 Issue #356 BRD3 03:06.25s：玩家无「强制死斗」，他人踩塔生成的「死斗」小怪 5365..5372 必须被判为伤害排除，
+        // 避免诗人副目标 DoT（TargetSelection.Collect）给他人免疫小怪上毒。
+        var selectedIds = new List<ulong>();
+        var selector = new TargetSelectorService(
+            EnabledConfiguration(),
+            CreateRecordingTargetApi(selectedIds),
+            [BuiltInDutyTargetRuleCatalog.CreateEnuoExtreme()]);
+
+        var boss = Hostile(BossId, BossDataId, BossNameId, new Vector3(100, 0, 100), hitbox: 12.5f);
+        var otherAdd1 = Hostile(3001, AtkAddDataId, AddNameId, new Vector3(109.6f, 0, 123.1f));
+        var otherAdd2 = Hostile(3002, HealAddDataId, AddNameId, new Vector3(90.4f, 0, 123.1f));
+
+        // 场景 A：玩家未持有「强制死斗」→ 巨影可打，他人「死斗」小怪必须被排除。
+        StatusSnapshot[] noDuelStatuses =
+        [
+            new(otherAdd1.ObjectId, 5365u, null, 0, null),
+            new(otherAdd2.ObjectId, 5367u, null, 0, null),
+        ];
+        var frameNoDuel = BuildFrame(186_250, 186_250, TerritoryId, ContentId, new Vector3(90, 0, 100), BossId,
+            [boss, otherAdd1, otherAdd2], noDuelStatuses);
+
+        selector.TrySelectTarget(in frameNoDuel, out _);
+        Assert.False(selector.IsDamageExcluded(in frameNoDuel, in boss));
+        Assert.True(selector.IsDamageExcluded(in frameNoDuel, in otherAdd1));
+        Assert.True(selector.IsDamageExcluded(in frameNoDuel, in otherAdd2));
+
+        // 验证当宿主将 IsDamageExcluded 实体标为 IsInvincible=true 后，TargetSelection.Collect 仅保留虚无巨影。
+        var projectedEntities = frameNoDuel.Entities.ToArray();
+        for (var i = 0; i < projectedEntities.Length; i++)
+        {
+            if (selector.IsDamageExcluded(in frameNoDuel, in projectedEntities[i]))
+                projectedEntities[i] = projectedEntities[i] with { IsInvincible = true };
+        }
+        var acrFrame = frameNoDuel with { Entities = projectedEntities };
+        Span<ulong> collected = stackalloc ulong[8];
+        var count = TargetSelection.Collect(in acrFrame, collected);
+        Assert.Equal(1, count);
+        Assert.Equal(BossId, collected[0]);
+
+        // 场景 B：玩家持有「强制死斗」5357（配对 5365 / otherAdd1）→ 仅配对小怪放行，巨影与另一小怪均被排除。
+        StatusSnapshot[] duelStatuses =
+        [
+            new(PlayerId, 5357u, null, 0, null),
+            new(otherAdd1.ObjectId, 5365u, null, 0, null),
+            new(otherAdd2.ObjectId, 5367u, null, 0, null),
+        ];
+        var frameInDuel = BuildFrame(212_000, 212_000, TerritoryId, ContentId, new Vector3(109, 0, 120), otherAdd1.ObjectId,
+            [boss, otherAdd1, otherAdd2], duelStatuses);
+
+        selector.TrySelectTarget(in frameInDuel, out _);
+        Assert.False(selector.IsDamageExcluded(in frameInDuel, in otherAdd1));
+        Assert.True(selector.IsDamageExcluded(in frameInDuel, in boss));
+        Assert.True(selector.IsDamageExcluded(in frameInDuel, in otherAdd2));
+    }
+
+    [Fact]
+    public void TargetSelectorIsDamageExcluded_RefreshesMechanicsForbiddenUnderKeepCurrentTargetAndClearsOutOfCombat()
+    {
+        var config = EnabledConfiguration();
+        config.TargetSelector.KeepCurrentTarget = true;
+        var forbiddenSource = new StubMechanicPriorityTargetSource();
+        var selector = new TargetSelectorService(
+            config,
+            CreateRecordingTargetApi([]),
+            dutyRules: [],
+            priorityTargetSource: forbiddenSource);
+
+        var boss = Hostile(BossId, BossDataId, BossNameId, new Vector3(100, 0, 100), hitbox: 12.5f);
+        var forbiddenAdd = Hostile(3001, AtkAddDataId, AddNameId, new Vector3(108, 0, 100));
+        forbiddenSource.SetForbidden(
+        [
+            new PriorityTargetSpec
+            {
+                EntityId = forbiddenAdd.ObjectId,
+                Kind = PriorityTargetKind.Forbidden,
+                Priority = 100,
+                ReasonCode = "gauntlet_forbidden"
+            }
+        ]);
+
+        // KeepCurrentTarget = true 且无 AoE provider（!canScoreAoe）：仍须刷新机制禁打到 IsDamageExcluded。
+        var combatFrame = BuildFrame(186_250, 186_250, TerritoryId, ContentId, new Vector3(90, 0, 100), BossId,
+            [boss, forbiddenAdd], []);
+        Assert.False(selector.TrySelectTarget(in combatFrame, aoe: null, epoch: 1, out _, out _));
+        Assert.False(selector.IsDamageExcluded(in combatFrame, in boss));
+        Assert.True(selector.IsDamageExcluded(in combatFrame, in forbiddenAdd));
+
+        // 脱战且场内无敌对实体后，旧的 _damageExcludedTargets 必须清空，不残留至下一轮。
+        forbiddenSource.SetForbidden([]);
+        var outOfCombatFrame = combatFrame with
+        {
+            Header = new CombatFrameHeader(190_000, TerritoryId, 1),
+            Player = combatFrame.Player with { InCombat = false, CurrentTargetObjectId = null },
+            CurrentTarget = new CurrentTargetSnapshot(null),
+            Encounter = combatFrame.Encounter with { InCombat = false },
+            Entities = ReadOnlyMemory<EntitySnapshot>.Empty,
+            EnemyList = new EnemyListSnapshot(Availability.Available, ReadOnlyMemory<EnemyListEntry>.Empty)
+        };
+        selector.TrySelectTarget(in outOfCombatFrame, aoe: null, epoch: 1, out _, out _);
+        Assert.False(selector.IsDamageExcluded(in combatFrame, in forbiddenAdd));
+    }
+
+    private sealed class StubMechanicPriorityTargetSource : IMechanicPriorityTargetSource
+    {
+        private PriorityTargetSpec[] _forbidden = [];
+        public ReadOnlySpan<PriorityTargetSpec> PriorityTargets => default;
+        public int PriorityTargetCount => 0;
+        public PriorityTargetSpec GetPriorityTarget(int index) => default;
+        public ulong PriorityTargetsFingerprint => 0UL;
+        public ulong PriorityTargetsGeneration => 0UL;
+        public bool SuppressActions => false;
+        public bool ForbidAllTargets => false;
+        public ReadOnlySpan<PriorityTargetSpec> ForbiddenTargets => _forbidden;
+        public void SetForbidden(PriorityTargetSpec[] specs) => _forbidden = specs;
+    }
+
     private static IMemApiTarget CreateRecordingTargetApi(List<ulong> selectedIds) =>
         DispatchProxyStub.Create<IMemApiTarget>((method, args) => method.Name switch
         {

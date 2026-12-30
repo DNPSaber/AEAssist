@@ -131,14 +131,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/a31deathgazehollow/scripts",
-      "sha256": "57b5bf67789f472d0facb56f604445b1022558058862d061cac6c78cf81eaa40",
+      "sha256": "89df9652813c24f71b39b5ca5a3111c5a7c5c4e14500de30af1a8d2dc7f31f80",
       "sourceId": "_official",
       "territoryId": 627,
       "scriptDirectory": "duties/a31deathgazehollow/scripts",
       "files": [
         {
           "path": "duties/a31deathgazehollow/scripts/A31deathgazehollowEncounterScript.cs",
-          "sha256": "c0af526cf03f0e84669ac18e9fb30fb6cc3d9934ac8b55ba0865daf9643a655e"
+          "sha256": "4de37566fcbcb19394e94fe5c96d749237dbc29ef568b3730a0bd831a54f68e4"
         }
       ]
     },
@@ -1159,14 +1159,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/t02bismarck/scripts",
-      "sha256": "060e22afb831d7a03bb57c56f94f0460377b3c1eadf11b01a079d0591540527b",
+      "sha256": "baf3b6caf44d4cec5783d3bc662df9ba05ef3ae8473892c55b44a8b71875c25e",
       "sourceId": "_official",
       "territoryId": 436,
       "scriptDirectory": "duties/t02bismarck/scripts",
       "files": [
         {
           "path": "duties/t02bismarck/scripts/T02bismarckEncounterScript.cs",
-          "sha256": "9766f702db94e8807591d23cb63e88574d1be23eb86ed166db1ac82ab5cca732"
+          "sha256": "245eee92d7a45a505987f347b0f5f793438895feef90bd0d69976d8655be6bcf"
         }
       ]
     },

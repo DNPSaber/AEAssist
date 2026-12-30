@@ -46,9 +46,18 @@ public readonly record struct SimulatedAppliedStatus(
     // 所属脚本化 proc 类别；None 表示不参与脚本与采样。
     SimulatedProcKind Proc = SimulatedProcKind.None)
 {
+    /// <summary>表示无倒计时常驻状态（真机上报 <c>RemainingMs = 0</c> 且不按时间到期）的持续时间哨兵。</summary>
+    public const long PermanentDurationMs = int.MaxValue;
+
+    /// <summary>判断给定持续时间是否表示无倒计时的常驻状态。</summary>
+    public static bool IsPermanentDuration(long durationMs) => durationMs >= PermanentDurationMs;
+
     /// <summary>在全局周期上恢复自身 MP 的固定值。</summary>
     public uint MpPerTick { get; init; }
 
     /// <summary>非零时将本次时长加至已有状态的剩余时长，并按此上限截断。</summary>
     public long MaximumExtendedDurationMs { get; init; }
+
+    /// <summary>为 true 时在模拟帧快照中按真机口径上报 <c>RemainingMs = 0</c>（用于黑魔纹“魔纹加持”等有场域时限但状态条无倒计时的光环）。</summary>
+    public bool ReportsZeroRemainingMs { get; init; }
 }

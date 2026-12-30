@@ -84,6 +84,8 @@ public sealed class CombatRoutineSettings
     public bool PauseOnRaiseDanger { get; set; }
     // 在非战斗移动时自动使用速行。
     public bool AutoPeloton { get; set; }
+    // 自动速行生效的场景范围（默认所有 PvE 场景）。
+    public PelotonSceneScope PelotonScope { get; set; } = PelotonSceneScope.AllPve;
     // 在副本战斗中收到机制或时间轴击退预测时自动使用亲疏自行或沉稳咏唱。
     public bool AutoAntiKnockback { get; set; }
     // 近战职业在非全向目标的身位技能前，仅在 GCD 末段插槽且当前站位未满足背/侧身位时自动使用真北。
@@ -155,6 +157,9 @@ public sealed class CombatRoutineSettings
 
     internal RaiseTargetScope EffectiveRaiseScope => RaiseScope is RaiseTargetScope.PartyAndAlliance or RaiseTargetScope.AllPlayers
         ? RaiseScope : RaiseTargetScope.PartyOnly;
+
+    internal PelotonSceneScope EffectivePelotonScope => Enum.IsDefined(PelotonScope)
+        ? PelotonScope : PelotonSceneScope.AllPve;
 
     internal CombatDutyMode EffectiveDutyMode => Enum.IsDefined(DutyMode)
         ? DutyMode

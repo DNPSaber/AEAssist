@@ -96,6 +96,58 @@ public sealed class CombatHostSystemicFixesTests
     }
 
     [Fact]
+    public void FrameworkActionDecisionSuppressRaiseBlocksNormalRaiseWhileKeepingVariantRaiseIntact()
+    {
+        PhantomActionSlots variantSlots = default;
+        variantSlots[0] = VariantRaiseActionId;
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.ReadPhantomActions) => variantSlots,
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]!,
+            nameof(IMemApiAction.IsReady) => true,
+            nameof(IMemApiAction.IsReadyOnTarget) => true,
+            nameof(IMemApiAction.IsLevelEnough) => true,
+            nameof(IMemApiAction.IsUnlocked) => true,
+            nameof(IMemApiAction.GetActionRange) => 30f,
+            nameof(IMemApiAction.GetCooldownMs) => 0f,
+            nameof(IMemApiAction.IsResourceSufficient) => true,
+            nameof(IMemApiAction.CheckActionRange) => ActionRangeCheck.Ok,
+            nameof(IMemApiAction.GetCastTimeMs) => 8000L,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var settings = new CombatRoutineSettings { AutoRaise = true, AllowHardcastRaise = true };
+        var frame = BuildRaiseFrame(JobId.RedMage, statuses: []);
+
+        // 未抑制时：赤魔法师在常规场景下由宿主选中常规复活（赤复活 / 即刻）。
+        var normalDecision = new FrameworkActionDecision(settings, actions);
+        Assert.NotNull(normalDecision.Select(frame, canUseOgcd: true, out _, suppressRaise: false));
+
+        // 抑制后：ACR 自行接管常规复活时，宿主跳过常规复活且不置位 holdFrame。
+        Assert.Null(normalDecision.Select(frame, canUseOgcd: true, out var holdSuppressed, suppressRaise: true));
+        Assert.False(holdSuppressed);
+
+        // 但在多变迷宫装备多变复活时，即使 suppressRaise = true 仍放行多变复活。
+        var variantDuty = DispatchProxyStub.Create<IMemApiDuty>((method, _) =>
+            method.Name == nameof(IMemApiDuty.InVariantCriterionDungeon)
+                ? true
+                : DispatchProxyStub.Default(method.ReturnType));
+        var variantDecision = new FrameworkActionDecision(
+            settings,
+            actions,
+            dutyActions: new DutyActionSettings
+            {
+                AutoUseVariantActions = true,
+                VariantRaiseAllowHardcast = true,
+                VariantRaiseUseSwiftcast = false,
+                VariantRaiseUseLimitedRaiseII = false
+            },
+            duty: variantDuty);
+        var variantChoice = variantDecision.Select(frame, canUseOgcd: true, out _, suppressRaise: true);
+        Assert.NotNull(variantChoice);
+        Assert.Equal(VariantRaiseActionId, variantChoice!.Value.ActionId);
+    }
+
+    [Fact]
     public void SprintChannelGuardTreatsZeroRemainingMsAsActiveAndNegativeAsExpired()
     {
         var activeAtZero = default(CombatFrame) with

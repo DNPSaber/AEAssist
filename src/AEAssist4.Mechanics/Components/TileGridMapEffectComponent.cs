@@ -345,7 +345,7 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
                     backLengthYalms: cell.HalfHeight,
                     id: VoidzoneIdBase + (uint)i,
                     dangerWeight: 5.0f,
-                    actionId: _config.HazardActionId));
+                    actionId: _config.HazardActionId) with { BlocksKnockbackTransit = true });
             }
             else if (_config.EmitWarnAsHazard && _warnUntilSec[i] > world.NowSec)
             {

@@ -48,14 +48,16 @@ internal sealed class WarriorDebugPanel : PriorityDebugPanelBase
     /// <summary>从当前战斗帧采样战士调试指标（零堆分配静态采样）。</summary>
     internal static WarriorDebugMetrics Sample(ICombatFrame frame)
     {
-        var release = FrameQuery.Status(frame, frame.Player.ObjectId, WarriorJobFacts.ReleaseStatus);
+        var releaseStacks = StatusQuery.TryGetActive(frame, frame.Player.ObjectId, WarriorJobFacts.ReleaseStatus, out var stacks, out _)
+            ? (byte)Math.Clamp(stacks, 0, byte.MaxValue)
+            : (byte)0;
         return new(
             Beast: frame.JobGauge?.Warrior?.Beast ?? 0,
             TempestRemainingMs: Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, WarriorJobFacts.TempestStatus) ?? 0),
-            ReleaseStacks: release is { RemainingMs: null or > 0 } ? release.Value.Stacks ?? 1 : (byte)0,
+            ReleaseStacks: releaseStacks,
             InnerReleaseCooldownMs: Math.Max(0, FrameQuery.Action(frame, WarriorActions.Burst.Key)?.CooldownRemainingMs ?? 0),
             InfuriateCharges: FrameQuery.Action(frame, WarriorActions.Infuriate.Key)?.CurrentCharges ?? 0,
-            HasDefiance: FrameQuery.Status(frame, frame.Player.ObjectId, WarriorJobFacts.DefianceStatus) is not null);
+            HasDefiance: FrameQuery.HasPlayerStatus(in frame, WarriorJobFacts.DefianceStatus));
     }
 
     /// <inheritdoc />

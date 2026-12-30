@@ -8,8 +8,8 @@
 - **暗血与血乱三连**：62–95 级用血溅 / 寂灭消费暗血；68–95 级血乱提供 3 层免费血溅 / 寂灭；96 级及以上血乱开启后依次打出 **血红乱 → 报应 → 戮山**（群体切 **刺穿**）。常规期仅在下一连击或嗜血将溢出 100 暗血时泄出，并在团辅与终战窗口倾泻。
 - **暗黑与魔力管理**：通过暗黑锋 / 暗黑波动（74 级升级为暗影锋 / 暗影波动）维持暗黑 +10% 增伤；暗黑剩余 `<= 5s`（或停手前 `<= 35s`）、持有暗技（`hasDarkArts`）或魔力接近上限（`>= 8800`）时立即释放；其余时间保留 `3000` MP 用于至黑之夜或团辅窗口集中倾泻。
 - **掠影示现与爆发能力技**：暗黑激活后按团辅与时间轴节奏编排爆发窗织入顺位（偶分钟爆发药优先于掠影示现落地并支持起手预对齐；满层 2 充能暗影使者先起转冷却 → 腐秽大地 → 精雕怒斩/吸血深渊按目标周围 5 码命中选群 → 第 2 层暗影使者 → 腐秽黑暗并兼顾临期/停手抢救）；80 暗血以内不因预留暗血空间而延迟血乱（60s CD）起转。
-- **团辅与时间轴对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
-  - 优先读取 `RaidBuffQuery.ActiveRemainingMs` 与 `AcrTimelineView` 爆发窗口（开场前 5s 处起手对齐）；停手前（`<= 2 * gcdMs`，无时间轴时回落 `WorldHints.NextDowntimeInMs`）抢救临期掠影的蔑视并续期暗黑，终战前（`<= 3 * gcdMs`）倾泻所有暗血、暗影使者与剩余魔力。
+- **团辅、微前瞻与时间轴对齐（`BurstWindowSnapshot` + `AcrTimelineView` + `DarkKnightMicroRollout`）**：
+  - 通过 `BurstWindowSnapshot`、`SelfBurstCadenceTracker`、`RaidBuffQuery.ActiveRemainingMs` 与 `AcrTimelineView` 对齐爆发窗口（`OpenerWaitingForBurst` 覆盖 `Max(2 * GcdMs, OpenerDelayMs)` 防止快技速起手抢跑；`LivingShadow` 遵循 `IsTimelineForbidden` 与 `DowntimeInMs > 3 * GcdMs`，`Delirium`/`SaltedEarth`/`CarveAndSpit` 支持 `<= 15s` 有界时间轴等待）；团辅窗口内血乱余量充足时将 1000p/2T 1750p「蔑视」置于血乱三连之前，奇数分钟血乱前 `NeedsBloodRoomBeforeDelirium` 窗口为 `2 * GcdMs`；`NearMpCap` 接入 `DarkKnightMicroRollout.WillMpOvercap`（并保留 `DarkKnightResidualOverride` 离线接缝），停手前（`<= 2 * gcdMs`，无轴回落 `WorldHints.NextDowntimeInMs`）抢救临期蔑视并续期暗黑，终战前（`<= 3 * gcdMs`）倾泻暗血、暗影使者与剩余魔力。
 
 ## 架构、防御与设置
 
@@ -41,23 +41,12 @@
 | `m1s`（515.9s timeline） | `98.5%` | `335.0` | `25.0%` | `0` |
 | `m2s`（573.3s 双目标） | `80.0%` | `180.0` | `12.0%` | `0` |
 
-- **7.58 策略与微前瞻迭代（快技速起手保护 + 停手/时间轴门控 + 蔑视团辅前置 + `WillMpOvercap` 接线）**：
-  - 新增 `OpenerWaitingForBurst`（覆盖 `Max(2 * GcdMs, OpenerDelayMs)`），修复 `< 2.50s` 快技速下掠影示现/血乱/腐秽大地抢跑团辅问题；为 `LivingShadow` 接入 `IsTimelineForbidden` 与 `DowntimeInMs > 3 * GcdMs`，为 `Delirium`/`SaltedEarth`/`CarveAndSpit` 补齐有界时间轴等待（`<= 15s`）及 `SaltedEarth` 停手与 `> 3s` 终战门控。
-  - 将 `NearMpCap` 正式接入 `DarkKnightMicroRollout.WillMpOvercap`（纳入下一拍回蓝、200 MP 自然跳蓝与嗜血/精雕裕度，同时团辅前避免提早泄暗影锋）；奇数分钟血乱前将 `NeedsBloodRoomBeforeDelirium` 放宽至 `2 * GcdMs` 消除 80 暗血溢出，团辅窗口内血乱余量充足时将 1000p/2T 1750p「蔑视」置于血乱三连之前；`FromOgcdContext` 全面迁移至 `StatusQuery.TryGetActive`（消除槽位遮蔽）并修正终战 `ShouldUseBloodSpenderInEndWindow` 凑双血溅逻辑。
-
-| 指标 | 优化前基线 | 当前实测（Release x64） | 变化 |
-|---|---:|---:|---:|
-| `eval-acr` 默认 6 场景均值 `rPPS` | `355.95` | `355.95` | `0.00` (`+0.07pp supp`) |
-| `eval-acr --suite stress` 4 场景均值 `rPPS` | `342.72` | `343.89` | `+1.17` (`+0.34%`, `stress-add-execute +4.90`) |
-| `audit-acr` (`free-390`, 150s, potion) `rPPS` / Gap | `397.73` (`-1.29%`) | `397.73` (`-1.29%`) | `m2s-timeline +2.48` |
-| `audit-acr --grid` 20 格五维证伪 | `20/20 PASS` | `20/20 PASS` | `0 failed` |
-| `DarkKnightCombatRunTests` + `DarkKnightStrategyBenchmarkTests` | — | `88 + 4 PASS` | `0 failed` |
-
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.DarkKnightAI/AEAssist.ACR.DarkKnightAI.csproj -c Debug -p:Platform=x64
-dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr-dir Output/Debug/ACR --acr DarkKnightAI --duration-sec 30
+dotnet build acr/src/AEAssist.ACR.DarkKnightAI/AEAssist.ACR.DarkKnightAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.DarkKnightCombatRunTests -class AEAssist4.CombatRoutine.Tests.DarkKnightStrategyBenchmarkTests
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr-dir Output/Release/ACR --acr DarkKnightAI --duration-sec 30
 ```
 
 动作、威力与状态核对国服 7.58 客户端数据与官方 [暗黑骑士职业指南](https://na.finalfantasyxiv.com/jobguide/darkknight/)。

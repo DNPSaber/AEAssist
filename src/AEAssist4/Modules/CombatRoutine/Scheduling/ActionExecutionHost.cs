@@ -142,8 +142,8 @@ public enum CandidateEngageNeedKind : byte
     LineOfSightBlocked = 2
 }
 
-// 只供调度器为需保持技能身份的自动 GCD 提交和记录拒绝。
-internal interface IExactActionExecutionHost
+// 只供调度器为需保持技能身份的常规战斗动作提交和记录拒绝。
+public interface IExactActionExecutionHost
 {
     bool RequestExactAction(ActionIntent intent, uint actualId, ResolvedActionTarget target);
     void ReportExactActionIdChanged(ActionIntent intent, uint expectedId, uint observedId, ResolvedActionTarget target);

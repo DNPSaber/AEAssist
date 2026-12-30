@@ -47,8 +47,14 @@ public sealed class DutyFlowExpansionCatalog
         /// <summary>解析后的副本显示名称。</summary>
         public readonly string Name;
 
+        /// <summary>配置来源标识（内置为 <c>builtin</c>，其余为仓库/内容包/自定义来源；标题与无流程行为空串）。</summary>
+        public readonly string SourceId;
+
         /// <summary>预格式化的 ImGui 显示与 ID 文本（含 <c>##</c> 后缀）。</summary>
         public readonly string Label;
+
+        /// <summary>预格式化的候选列表快捷开关按钮 ID（仅 <see cref="RowKind.Flow"/> 非空，热路径零分配）。</summary>
+        public readonly string CandidateButtonId;
 
         internal SelectorRow(
             RowKind kind,
@@ -58,7 +64,9 @@ public sealed class DutyFlowExpansionCatalog
             int minLevel,
             DutyFlowDocument? flow,
             string name,
-            string label)
+            string sourceId,
+            string label,
+            string candidateButtonId)
         {
             Kind = kind;
             ExVersion = exVersion;
@@ -67,7 +75,9 @@ public sealed class DutyFlowExpansionCatalog
             MinLevel = minLevel;
             Flow = flow;
             Name = name;
+            SourceId = sourceId;
             Label = label;
+            CandidateButtonId = candidateButtonId;
         }
     }
 
@@ -95,7 +105,9 @@ public sealed class DutyFlowExpansionCatalog
         public readonly string Name;
         public readonly string DutyKey;
         public readonly string LevelToken;
+        public readonly string SourceId;
         public readonly string DisplayLabel;
+        public readonly string CandidateButtonId;
 
         public CatalogEntry(
             bool isFlow,
@@ -107,7 +119,9 @@ public sealed class DutyFlowExpansionCatalog
             string name,
             string dutyKey,
             string levelToken,
-            string displayLabel)
+            string sourceId,
+            string displayLabel,
+            string candidateButtonId)
         {
             IsFlow = isFlow;
             ExVersion = exVersion;
@@ -118,7 +132,9 @@ public sealed class DutyFlowExpansionCatalog
             Name = name;
             DutyKey = dutyKey;
             LevelToken = levelToken;
+            SourceId = sourceId;
             DisplayLabel = displayLabel;
+            CandidateButtonId = candidateButtonId;
         }
     }
 
@@ -133,6 +149,7 @@ public sealed class DutyFlowExpansionCatalog
     private IReadOnlyList<DawnDutyInfo>? _lastDawnRef;
     private int _lastDawnCount = -1;
     private bool _lastIncludedDawn;
+    private string _lastSourceId = string.Empty;
     private byte? _lastFilterExpansion;
     private bool _lastFilterOnlyWithFlow;
     private bool _lastFilterMatchEntryMode;
@@ -187,11 +204,40 @@ public sealed class DutyFlowExpansionCatalog
         string search,
         string languageKey,
         in LabelFormatter formatter)
+        => EnsureUpToDate(
+            flows,
+            data,
+            filterExpansion,
+            filterOnlyWithFlow,
+            filterMatchEntryMode,
+            entryMode,
+            search,
+            languageKey,
+            in formatter,
+            sourceId: string.Empty,
+            allowDawnFallback: true);
+
+    /// <summary>
+    /// 按指定配置来源更新并缓存副本选择行：支持内置与外部配置标签页隔离，稳态下零分配返回 false。
+    /// </summary>
+    public bool EnsureUpToDate(
+        IReadOnlyList<DutyFlowDocument> flows,
+        IMemApiData data,
+        byte? filterExpansion,
+        bool filterOnlyWithFlow,
+        bool filterMatchEntryMode,
+        DutyEntryMode entryMode,
+        string search,
+        string languageKey,
+        in LabelFormatter formatter,
+        string sourceId,
+        bool allowDawnFallback)
     {
-        var includeDawn = !filterOnlyWithFlow;
+        var includeDawn = allowDawnFallback && !filterOnlyWithFlow;
         var dawnDuties = includeDawn ? data.GetDawnSupportedDuties() : Array.Empty<DawnDutyInfo>();
         var normalizedSearch = search ?? string.Empty;
         var normalizedLang = languageKey ?? string.Empty;
+        var normalizedSourceId = string.IsNullOrWhiteSpace(sourceId) ? string.Empty : sourceId.Trim();
 
         var sourceChanged = _dirty
             || _lastIncludedDawn != includeDawn
@@ -199,6 +245,7 @@ public sealed class DutyFlowExpansionCatalog
             || _lastFlowsCount != flows.Count
             || !ReferenceEquals(_lastDawnRef, dawnDuties)
             || _lastDawnCount != dawnDuties.Count
+            || !string.Equals(_lastSourceId, normalizedSourceId, StringComparison.Ordinal)
             || !string.Equals(_lastLanguageKey, normalizedLang, StringComparison.Ordinal);
 
         var filterChanged = sourceChanged
@@ -213,13 +260,14 @@ public sealed class DutyFlowExpansionCatalog
 
         if (sourceChanged)
         {
-            RebuildAllEntries(flows, dawnDuties, data, in formatter);
+            RebuildAllEntries(flows, dawnDuties, data, normalizedSourceId, in formatter);
             _dirty = false;
             _lastFlowsRef = flows;
             _lastFlowsCount = flows.Count;
             _lastDawnRef = dawnDuties;
             _lastDawnCount = dawnDuties.Count;
             _lastIncludedDawn = includeDawn;
+            _lastSourceId = normalizedSourceId;
             _lastLanguageKey = normalizedLang;
         }
 
@@ -236,10 +284,13 @@ public sealed class DutyFlowExpansionCatalog
         IReadOnlyList<DutyFlowDocument> flows,
         IReadOnlyList<DawnDutyInfo> dawnDuties,
         IMemApiData data,
+        string sourceId,
         in LabelFormatter formatter)
     {
         _allEntries.Clear();
         _seenTerritories.Clear();
+        var useScopedSuffix = !string.IsNullOrEmpty(sourceId)
+            && !string.Equals(sourceId, DutyFlowSourceGroup.BuiltInSourceId, StringComparison.OrdinalIgnoreCase);
 
         for (var i = 0; i < flows.Count; i++)
         {
@@ -253,7 +304,8 @@ public sealed class DutyFlowExpansionCatalog
             var exVersion = ResolveExpansion(doc.TerritoryId, doc.MinLevel, data);
             var levelToken = string.Create(CultureInfo.InvariantCulture, $"Lv.{doc.MinLevel}");
             var tags = formatter.FormatModeTags(doc);
-            var label = BuildFlowLabel(levelToken, name, tags, doc.TerritoryId);
+            var label = BuildFlowLabel(levelToken, name, tags, doc.TerritoryId, sourceId, useScopedSuffix);
+            var candidateBtnId = BuildCandidateButtonId(doc.TerritoryId, sourceId, useScopedSuffix);
 
             _allEntries.Add(new CatalogEntry(
                 isFlow: true,
@@ -265,7 +317,9 @@ public sealed class DutyFlowExpansionCatalog
                 name,
                 doc.DutyKey ?? string.Empty,
                 levelToken,
-                label));
+                sourceId,
+                label,
+                candidateBtnId));
         }
 
         for (var i = 0; i < dawnDuties.Count; i++)
@@ -288,7 +342,9 @@ public sealed class DutyFlowExpansionCatalog
                 duty.Name,
                 dutyKey: string.Empty,
                 levelToken,
-                label));
+                sourceId: string.Empty,
+                label,
+                candidateButtonId: string.Empty));
         }
 
         _allEntries.Sort(static (left, right) =>
@@ -351,7 +407,7 @@ public sealed class DutyFlowExpansionCatalog
                 openGroupExVersion = entry.ExVersion;
                 openGroupHeaderIndex = _rows.Count;
                 openGroupCount = 0;
-                _rows.Add(new SelectorRow(RowKind.Header, entry.ExVersion, 0u, 0u, 0, null, string.Empty, string.Empty));
+                _rows.Add(new SelectorRow(RowKind.Header, entry.ExVersion, 0u, 0u, 0, null, string.Empty, string.Empty, string.Empty, string.Empty));
             }
 
             _rows.Add(new SelectorRow(
@@ -362,7 +418,9 @@ public sealed class DutyFlowExpansionCatalog
                 entry.MinLevel,
                 entry.Flow,
                 entry.Name,
-                entry.DisplayLabel));
+                entry.SourceId,
+                entry.DisplayLabel,
+                entry.CandidateButtonId));
             openGroupCount++;
             _matchingDutyCount++;
         }
@@ -382,7 +440,9 @@ public sealed class DutyFlowExpansionCatalog
             0,
             null,
             headerText,
-            headerText);
+            string.Empty,
+            headerText,
+            string.Empty);
     }
 
     private static bool MatchesSearch(in CatalogEntry entry, ReadOnlySpan<char> query)
@@ -394,14 +454,40 @@ public sealed class DutyFlowExpansionCatalog
         return entry.LevelToken.AsSpan().Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
-    private string BuildFlowLabel(string levelToken, string name, string modeTags, uint territoryId)
+    private string BuildFlowLabel(string levelToken, string name, string modeTags, uint territoryId, string sourceId, bool useScopedSuffix)
     {
         _labelBuilder.Clear();
         _labelBuilder.Append('[').Append(levelToken).Append("] ").Append(name);
         if (modeTags.Length > 0)
             _labelBuilder.Append(" [").Append(modeTags).Append(']');
         _labelBuilder.Append("##flow-").Append(territoryId.ToString(CultureInfo.InvariantCulture));
+        if (useScopedSuffix)
+        {
+            _labelBuilder.Append('-');
+            AppendSanitizedIdSegment(_labelBuilder, sourceId);
+        }
         return _labelBuilder.ToString();
+    }
+
+    private string BuildCandidateButtonId(uint territoryId, string sourceId, bool useScopedSuffix)
+    {
+        _labelBuilder.Clear();
+        _labelBuilder.Append("##df-cand-").Append(territoryId.ToString(CultureInfo.InvariantCulture));
+        if (useScopedSuffix)
+        {
+            _labelBuilder.Append('-');
+            AppendSanitizedIdSegment(_labelBuilder, sourceId);
+        }
+        return _labelBuilder.ToString();
+    }
+
+    private static void AppendSanitizedIdSegment(StringBuilder sb, string raw)
+    {
+        for (var i = 0; i < raw.Length; i++)
+        {
+            var ch = raw[i];
+            sb.Append(ch == '#' ? '_' : ch);
+        }
     }
 
     private string BuildDawnLabel(string levelToken, string name, string noFlowTag, uint cfcId)

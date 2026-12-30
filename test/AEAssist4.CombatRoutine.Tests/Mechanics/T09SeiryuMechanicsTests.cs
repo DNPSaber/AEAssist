@@ -278,10 +278,11 @@ public sealed class T09SeiryuMechanicsTests
             }
             Assert.True(seenYang && seenStrength);
 
-            // Phase 2 expansion: CastFinished(14334) expands outer circle to r=44.5f and ResetRun restores r=19.5f.
+            // Phase 2 expansion: CastFinished(14334) expands outer circle to r=44.5f with no split islands, and ResetRun restores r=19.5f.
             Step(module, tracker, sink, 20_000L, ref frameIdx, new Vector2(100f, 108f), entities,
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, AidFifthElement, 20_000L, 3, 3UL)]);
             Assert.Equal(44.5f, sink.ArenaBounds.Param1);
+            Assert.Equal(0, sink.PlatformIslands.Length);
 
             module.ResetRun();
             tracker.Reset();

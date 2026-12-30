@@ -125,11 +125,11 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 ![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)
 
 1. **获取源码**：使用 `git clone` 获取仓库，勿下载 GitHub ZIP（ZIP 内路径为反斜线，macOS Finder 解压会产生含反斜线的异常文件名）。
-2. **构建宿主与 ACR**：`DalamudDevPath` 默认指向 XIVLauncherCN，macOS 请通过命令行参数 `-p:DalamudDevPath=...` 指定 XIV on Mac 的 Dalamud 目录（版本号依实际安装为准），无需改动 `Directory.Build.props`，也不会误提交本地路径。此外需加 `-p:EnableWindowsTargeting=true`；ACR 还需加 `-p:GenerateTimelineApiDocs=false`（Timeline Validator 仅生成时间轴 API 文档，在 macOS 下会因 Windows 目标而崩溃）。
+2. **构建宿主与 ACR**：`DalamudDevPath` 默认指向 XIVLauncherCN，macOS 请通过命令行参数 `-p:DalamudDevPath=...` 指定 XIV on Mac 的 Dalamud 目录（版本号依实际安装为准），无需改动 `Directory.Build.props`，也不会误提交本地路径（非 Windows 下 `EnableWindowsTargeting` 自动启用，`GenerateTimelineApiDocs` 默认 `false`）。
 
    ```bash
-   dotnet build AEAssist4.sln -c Debug -p:Platform=x64 -p:EnableWindowsTargeting=true -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
-   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:EnableWindowsTargeting=true -p:GenerateTimelineApiDocs=false -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+   dotnet build AEAssist4.sln -c Debug -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
    ```
 
 3. **游戏内加载**：在 `/xlsettings` → **Experimental → Dev Plugin Locations** 中添加插件的 Wine 路径 `Z:\Users\<用户>\<仓库路径>\Output\Debug\AEAssist4\AEAssist4.dll`。
@@ -181,10 +181,10 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 | 方向 | 入口与参考文档 |
 | --- | --- |
 | **内置职业循环** | [现有职业包](acr/src/) · [ACR 文档索引](acr/docs/README.md) · [职业动作与量谱契约](docs/contracts/jobs.md) |
-| **外部 ACR 开发** | [外部 ACR 起步模板](templates/ExternalAcr/README.md) · [ACR 编写指南](docs/combat-routine-package-authoring.md) · [外部 ACR 仓库规范（已退役·历史）](docs/contracts/external-acr-repo-v1.md) |
-| **战斗时间轴** | [时间轴格式说明](docs/combat-routine-timeline-format.md) · [时间轴仓库规范（已退役·历史）](docs/contracts/timeline-repository-v1.md) · [内容包与数据分发](docs/content-packs.md) |
-| **宿主架构与界面** | [宿主架构](docs/architecture.md) · [浮岛界面指南](docs/ui-islands.md) · [宿主文档索引](docs/README.md) |
-| **选敌与真机排障** | [自动选敌规则](docs/target-selector.md) · [真机排障指南](docs/field-testing.md) |
+| **外部 ACR 开发** | [外部 ACR 起步模板](templates/ExternalAcr/README.md) · [ACR 编写指南](docs/combat-routine-package-authoring.md) |
+| **战斗时间轴与内容包** | [时间轴格式说明](docs/combat-routine-timeline-format.md) · [内容包与数据分发](docs/content-packs.md) |
+| **机制避险与副本流程** | [机制避险与副本流程](docs/mechanics-and-dutyflow.md) · [自动选敌规则](docs/target-selector.md) |
+| **宿主架构、界面与排障** | [宿主架构](docs/architecture.md) · [浮岛界面指南](docs/ui-islands.md) · [真机排障指南](docs/field-testing.md) · [宿主文档索引](docs/README.md) |
 
 <details>
 <summary><strong>提交前验证</strong></summary>

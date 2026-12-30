@@ -1182,7 +1182,7 @@ internal static class MobilityEdgePlanner
                 if (h.Kind == HazardKind.KnockbackPreImage && h.StartSec >= fromSec - 0.1f && h.StartSec - cfg.SnapshotCushionSec <= toSec)
                 {
                     var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in h, p);
-                    minSdf = MathF.Min(minSdf, CoarseSippPlanner.EvaluateLandingHazardsMinSdf(ws, landing, h.StartSec, cfg));
+                    minSdf = MathF.Min(minSdf, CoarseSippPlanner.EvaluateLandingHazardsMinSdf(ws, p, landing, h.StartSec, cfg));
                 }
             }
         }

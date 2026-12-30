@@ -55,7 +55,10 @@ public sealed class RedMageCombatRunTests
     private const uint MagickBarrierId = 25857;
     private const uint AddleId = 7560;
     private const uint VercureId = 7514;
+    private const uint VerraiseId = 7523;
+    private const uint SwiftcastId = 7561;
     private const ulong InjuredAlly = 50;
+    private const ulong DeadAlly = 60;
     private const uint EmboldenPartyStatusId = 1297;
 
     [Fact]
@@ -138,6 +141,54 @@ public sealed class RedMageCombatRunTests
         var zeroDecision = gcd(zeroCountdownFrame, noCountdownPullCtx);
         Assert.Equal(ResolverOutcome.Execute, zeroDecision.Outcome);
         Assert.Equal("jolt-iii", zeroDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void PrecombatEngagesPulledTargetImmediatelyAndUsesEnchantedRepriseWhileMoving()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:redmage-gcd"];
+
+        var pulledBoss = new EntitySnapshot[]
+        {
+            new EntitySnapshot(Dummy, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 15f), 5.0f, 0f,
+                false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, 901UL)
+            {
+                IsBoss = true
+            }
+        };
+        var unpulledBoss = new EntitySnapshot[]
+        {
+            pulledBoss[0] with { InCombat = false, CurrentTargetObjectId = null }
+        };
+
+        // 1. 他人开怪后自身脱战且站稳：立即读激荡起手。
+        var standingFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: false, entities: pulledBoss);
+        frozen.Update?.Invoke(standingFrame, lifecycleCtx);
+        var standingDecision = gcd(standingFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, standingDecision.Outcome);
+        Assert.Equal("jolt-iii", standingDecision.Intent.ActionKey.Value);
+
+        // 2. 他人开怪后自身移动且持有魔元 >= 5/5：瞬发魔续斩立刻参战，不原地发愣。
+        var movingWithMana = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(10, 10, 0), inCombat: false, entities: pulledBoss);
+        movingWithMana = movingWithMana with { Player = movingWithMana.Player with { IsMoving = true } };
+        frozen.Update?.Invoke(movingWithMana, lifecycleCtx);
+        var movingDecision = gcd(movingWithMana, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, movingDecision.Outcome);
+        Assert.Equal("enchanted-reprise", movingDecision.Intent.ActionKey.Value);
+
+        // 3. 他人开怪后自身移动且魔元不足：不发硬读条。
+        var movingNoMana = standingFrame with { Player = standingFrame.Player with { IsMoving = true } };
+        frozen.Update?.Invoke(movingNoMana, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(movingNoMana, resolverCtx).Outcome);
+
+        // 4. 目标未开怪时即便持有魔元移动也不得误开怪。
+        var unpulledMoving = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(50, 50, 0), inCombat: false, entities: unpulledBoss);
+        unpulledMoving = unpulledMoving with { Player = unpulledMoving.Player with { IsMoving = true } };
+        frozen.Update?.Invoke(unpulledMoving, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(unpulledMoving, resolverCtx).Outcome);
     }
 
     [Theory]
@@ -500,6 +551,373 @@ public sealed class RedMageCombatRunTests
     }
 
     [Fact]
+    public void AutoHealPrioritizesSelfWhenUntargetedEvenIfAllyHasLowerHp()
+    {
+        var frozen = LoadFrozenRotation();
+        var context = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["heal"] = SettingValue.FromBool(true),
+            ["heal-threshold"] = SettingValue.FromFiniteDouble(40)
+        });
+        var lowerAlly = new PartyMemberSnapshot(2, InjuredAlly, JobId.Warrior, 100, 20, 100, 0, 0, false)
+        {
+            PositionYalms = new Vector3(0, 0, 3), IsTargetable = true, Role = JobRole.Tank
+        };
+        var frame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: true, entities: []) with
+        {
+            CurrentTarget = default,
+            Player = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: true).Player with
+            {
+                CurrentTargetObjectId = null,
+                CurrentHp = 35,
+                MaxHp = 100
+            },
+            Party = new[] { lowerAlly }
+        };
+
+        frozen.Update?.Invoke(frame, new LifecycleContext(1, default));
+        var decision = frozen.ResolverHandlers["Gcd:redmage-gcd"](frame, context);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("vercure", decision.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.Self, decision.Intent.Target);
+    }
+
+    [Fact]
+    public void AutoHealPrioritizesSelfWhenTargetingHostileEvenIfAllyHasLowerHp()
+    {
+        var attempts = Run(100, 1, 5_000,
+            prepare: world =>
+            {
+                PlaceAllies(world, (InjuredAlly, 20u, 3f));
+                world.ApplyDamage(world.Player.ObjectId, 65);
+            },
+            configure: ui => Assert.True(ui.SetControl("heal", SettingValue.FromBool(true))));
+
+        var heal = attempts.First(a => a.ActualId == VercureId);
+        Assert.Equal(worldSelfId, heal.TargetObjectId);
+    }
+
+    [Fact]
+    public void AutoHealPrefersExplicitlySelectedInjuredFriendlyTargetOverSelf()
+    {
+        var frozen = LoadFrozenRotation();
+        var context = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["heal"] = SettingValue.FromBool(true),
+            ["heal-threshold"] = SettingValue.FromFiniteDouble(40)
+        });
+        var selectedAlly = new PartyMemberSnapshot(2, InjuredAlly, JobId.Warrior, 100, 35, 100, 0, 0, false)
+        {
+            PositionYalms = new Vector3(0, 0, 3), IsTargetable = true, Role = JobRole.Tank
+        };
+        var lowerAlly = selectedAlly with { Slot = 3, ObjectId = InjuredAlly + 1, CurrentHp = 20 };
+        var baseFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: true);
+        var frame = baseFrame with
+        {
+            CurrentTarget = new CurrentTargetSnapshot(InjuredAlly),
+            Player = baseFrame.Player with { CurrentTargetObjectId = InjuredAlly, CurrentHp = 30, MaxHp = 100 },
+            Party = new[] { selectedAlly, lowerAlly }
+        };
+
+        frozen.Update?.Invoke(frame, new LifecycleContext(1, default));
+        var decision = frozen.ResolverHandlers["Gcd:redmage-gcd"](frame, context);
+        Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+        Assert.Equal("vercure", decision.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(InjuredAlly), decision.Intent.Target);
+    }
+
+    [Fact]
+    public void AutoRaiseSkipsVerraiseWhenToggleDisabledEvenWithHostAutoRaiseOn()
+    {
+        var attempts = Run(100, 1, 6_000,
+            prepare: world =>
+            {
+                PlaceDeadAllies(world, (DeadAlly, JobId.WhiteMage, JobRole.Healer, 5f));
+                world.SetStatuses([new(world.Player.ObjectId, DualcastStatus, world.Player.ObjectId, 15_000, 0)]);
+            },
+            configure: ui =>
+            {
+                Assert.True(ui.SetControl("auto-raise", SettingValue.FromBool(false)));
+                Assert.True(ui.SetSetting("raise-delay-sec", SettingValue.FromFiniteDouble(0)));
+            });
+
+        Assert.DoesNotContain(attempts, a => a.ActualId == VerraiseId);
+    }
+
+    [Fact]
+    public void AutoRaiseWaitsForConfiguredDelayBeforeRaising()
+    {
+        var attempts = Run(100, 1, 8_000,
+            prepare: world => PlaceDeadAllies(world, (DeadAlly, JobId.WhiteMage, JobRole.Healer, 5f)),
+            configure: ui =>
+            {
+                Assert.True(ui.SetControl("auto-raise", SettingValue.FromBool(true)));
+                Assert.True(ui.SetSetting("raise-delay-sec", SettingValue.FromFiniteDouble(3.0)));
+            });
+
+        var raise = Assert.Single(attempts, a => a.ActualId == VerraiseId);
+        Assert.Equal(DeadAlly, raise.TargetObjectId);
+        Assert.True(raise.SubmittedAtMs >= 3_000, $"Expected Verraise after >=3000ms delay, got {raise.SubmittedAtMs}ms.");
+    }
+
+    [Fact]
+    public void AutoRaiseDelayResetsAfterAllyRevivesAndDiesAgain()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var context = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-raise"] = SettingValue.FromBool(true),
+            ["raise-delay-sec"] = SettingValue.FromFiniteDouble(2.0),
+            ["raise-skip-melee-combo"] = SettingValue.FromBool(true)
+        });
+        var gcd = frozen.ResolverHandlers["Gcd:redmage-gcd"];
+
+        var deadAlly = new PartyMemberSnapshot(2, DeadAlly, JobId.WhiteMage, 100, 0, 100, 0, 0, true)
+        {
+            PositionYalms = new Vector3(0, 0, 5), IsTargetable = true, Role = JobRole.Healer
+        };
+        var aliveAlly = deadAlly with { CurrentHp = 100, IsDead = false };
+        StatusSnapshot[] dualcast = [new(1, DualcastStatus, 1, 15_000, 0)];
+
+        CombatFrame FrameAt(long nowMs, PartyMemberSnapshot member) =>
+            BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: true, nowMs: nowMs, statuses: dualcast) with
+            {
+                Party = new[] { member }
+            };
+
+        // 首次观测倒地（t=10s）：尚未到达 2s 延迟，不得拉人。
+        var t10 = FrameAt(10_000, deadAlly);
+        frozen.Update?.Invoke(t10, lifecycleCtx);
+        Assert.NotEqual("verraise", gcd(t10, context).Intent.ActionKey.Value);
+
+        // 队友于 t=12s 复活存活：清空死亡计时。
+        var t12 = FrameAt(12_000, aliveAlly);
+        frozen.Update?.Invoke(t12, lifecycleCtx);
+
+        // 队友于 t=15s 再次倒地：重新计 2s 延迟。
+        var t15 = FrameAt(15_000, deadAlly);
+        frozen.Update?.Invoke(t15, lifecycleCtx);
+        Assert.NotEqual("verraise", gcd(t15, context).Intent.ActionKey.Value);
+
+        // t=16.5s 仍未满 2s 延迟。
+        var t165 = FrameAt(16_500, deadAlly);
+        frozen.Update?.Invoke(t165, lifecycleCtx);
+        Assert.NotEqual("verraise", gcd(t165, context).Intent.ActionKey.Value);
+
+        // t=17.0s 满 2s 延迟：立即用连续咏唱施放赤复活。
+        var t17 = FrameAt(17_000, deadAlly);
+        frozen.Update?.Invoke(t17, lifecycleCtx);
+        var raised = gcd(t17, context);
+        Assert.Equal(ResolverOutcome.Execute, raised.Outcome);
+        Assert.Equal("verraise", raised.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(DeadAlly), raised.Intent.Target);
+    }
+
+    [Fact]
+    public void AutoRaiseDoesNotInterruptMeleeAndFinisherComboByDefault()
+    {
+        var attempts = Run(100, 1, 18_000,
+            prepare: world =>
+            {
+                PlaceDeadAllies(world, (DeadAlly, JobId.WhiteMage, JobRole.Healer, 5f));
+                world.SetGauge(new JobGaugePayload { Kind = JobGaugeKind.RedMage, SchemaVersion = 1, RedMage = new RedMageGauge(50, 50, 0) });
+                Assert.True(world.TryUseAction(EnchantedRiposteId, MemApiActionKind.Action, ResolvedActionTarget.ForObjectId(Dummy)).Succeeded);
+                world.Advance(1_600);
+            },
+            configure: ui =>
+            {
+                Assert.True(ui.SetControl("auto-raise", SettingValue.FromBool(true)));
+                Assert.True(ui.SetSetting("raise-delay-sec", SettingValue.FromFiniteDouble(0)));
+                Assert.True(ui.SetSetting("raise-skip-melee-combo", SettingValue.FromBool(true)));
+            });
+
+        var zwerchhau = attempts.First(a => a.ActualId == EnchantedZwerchhauId);
+        var redoublement = attempts.First(a => a.ActualId == EnchantedRedoublementId);
+        var resolution = attempts.First(a => a.ActualId == ResolutionId);
+        var raise = Assert.Single(attempts, a => a.ActualId == VerraiseId);
+
+        Assert.True(zwerchhau.SubmittedAtMs < redoublement.SubmittedAtMs);
+        Assert.True(redoublement.SubmittedAtMs < resolution.SubmittedAtMs);
+        Assert.True(raise.SubmittedAtMs > resolution.SubmittedAtMs,
+            $"Expected Verraise ({raise.SubmittedAtMs}ms) after Resolution ({resolution.SubmittedAtMs}ms).");
+    }
+
+    [Fact]
+    public void AutoRaiseCanInterruptMeleeComboWhenMeleeProtectionDisabled()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var deadAlly = new PartyMemberSnapshot(2, DeadAlly, JobId.WhiteMage, 100, 0, 100, 0, 0, true)
+        {
+            PositionYalms = new Vector3(0, 0, 5), IsTargetable = true, Role = JobRole.Healer
+        };
+        var frame = BuildResolverFrame(
+            frozen.ActionCatalog,
+            new RedMageGauge(50, 50, 1),
+            inCombat: true,
+            targetDistance: 2.5f,
+            statuses: [new(1, SwiftcastStatus, 1, 10_000, 0)],
+            combo: new ComboSnapshot(EnchantedRiposteId, 25_000)) with
+        {
+            Party = new[] { deadAlly }
+        };
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+
+        var protectedCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-raise"] = SettingValue.FromBool(true),
+            ["raise-delay-sec"] = SettingValue.FromFiniteDouble(0),
+            ["raise-skip-melee-combo"] = SettingValue.FromBool(true)
+        });
+        var protectedDecision = frozen.ResolverHandlers["Gcd:redmage-gcd"](frame, protectedCtx);
+        Assert.Equal("enchanted-zwerchhau", protectedDecision.Intent.ActionKey.Value);
+
+        var unprotectedCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-raise"] = SettingValue.FromBool(true),
+            ["raise-delay-sec"] = SettingValue.FromFiniteDouble(0),
+            ["raise-skip-melee-combo"] = SettingValue.FromBool(false)
+        });
+        var unprotectedDecision = frozen.ResolverHandlers["Gcd:redmage-gcd"](frame, unprotectedCtx);
+        Assert.Equal(ResolverOutcome.Execute, unprotectedDecision.Outcome);
+        Assert.Equal("verraise", unprotectedDecision.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(DeadAlly), unprotectedDecision.Intent.Target);
+    }
+
+    [Fact]
+    public void AutoRaiseDoesNotPopSwiftcastDuringMeleeComboWhenProtected()
+    {
+        var frozen = LoadFrozenRotation();
+        var deadAlly = new PartyMemberSnapshot(2, DeadAlly, JobId.WhiteMage, 100, 0, 100, 0, 0, true)
+        {
+            PositionYalms = new Vector3(0, 0, 5), IsTargetable = true, Role = JobRole.Healer
+        };
+        var frame = BuildResolverFrame(
+            frozen.ActionCatalog,
+            new RedMageGauge(50, 50, 2),
+            inCombat: true,
+            canSubmitGcd: false,
+            canSubmitOgcd: true,
+            combo: new ComboSnapshot(EnchantedZwerchhauId, 25_000)) with
+        {
+            Party = new[] { deadAlly }
+        };
+        frozen.Update?.Invoke(frame, new LifecycleContext(1, default));
+
+        var protectedCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-raise"] = SettingValue.FromBool(true),
+            ["raise-delay-sec"] = SettingValue.FromFiniteDouble(0),
+            ["raise-skip-melee-combo"] = SettingValue.FromBool(true)
+        });
+        var ogcdDecision = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](frame, protectedCtx);
+        Assert.NotEqual("swiftcast", ogcdDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void AutoRaisePrioritizesHealerSkipsPendingRaiseAndCoHealerFinishAndWorksOutOfCombat()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var ctx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-raise"] = SettingValue.FromBool(true),
+            ["raise-delay-sec"] = SettingValue.FromFiniteDouble(0)
+        });
+        var disabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-raise"] = SettingValue.FromBool(false),
+            ["raise-delay-sec"] = SettingValue.FromFiniteDouble(0)
+        });
+
+        var deadTank = new PartyMemberSnapshot(2, DeadAlly, JobId.Warrior, 100, 0, 100, 0, 0, true)
+        {
+            PositionYalms = new Vector3(0, 0, 5), IsTargetable = true, Role = JobRole.Tank
+        };
+        var deadHealer = new PartyMemberSnapshot(3, DeadAlly + 1, JobId.WhiteMage, 100, 0, 100, 0, 0, true)
+        {
+            PositionYalms = new Vector3(0, 0, 5), IsTargetable = true, Role = JobRole.Healer
+        };
+        StatusSnapshot[] dualcast = [new(1, DualcastStatus, 1, 15_000, 0)];
+
+        // 1. 治疗优先于坦克。
+        var bothDead = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: true, statuses: dualcast) with
+        {
+            Party = new[] { deadTank, deadHealer }
+        };
+        frozen.Update?.Invoke(bothDead, lifecycleCtx);
+        var pickHealer = frozen.ResolverHandlers["Gcd:redmage-gcd"](bothDead, ctx);
+        Assert.Equal("verraise", pickHealer.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(DeadAlly + 1), pickHealer.Intent.Target);
+
+        // 2. 治疗已有待确认复活（148）时改为复活坦克。
+        var healerPending = BuildResolverFrame(
+            frozen.ActionCatalog,
+            new RedMageGauge(0, 0, 0),
+            inCombat: true,
+            statuses: [dualcast[0], new(DeadAlly + 1, RaisePendingStatus, 99, 60_000, 0)]) with
+        {
+            Party = new[] { deadTank, deadHealer }
+        };
+        frozen.Update?.Invoke(healerPending, lifecycleCtx);
+        var pickTank = frozen.ResolverHandlers["Gcd:redmage-gcd"](healerPending, ctx);
+        Assert.Equal("verraise", pickTank.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(DeadAlly), pickTank.Intent.Target);
+
+        // 3. 搭档正在对唯一倒地队友读条复活且剩余 <= 2.5s 时跳过。
+        var coHealerEntity = new EntitySnapshot(
+            77, 1, CombatEntityCategory.PartyMember, new Vector3(0, 0, 4), 0.5f, 0f,
+            false, true, 125u, 1_500L, true, false, false, true, 100, 100, 10_000, 10_000, null)
+        {
+            CastTargetObjectId = DeadAlly
+        };
+        var contested = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: true,
+            statuses: dualcast,
+            entities:
+            [
+                new(Dummy, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 5), 0.5f, 0f,
+                    false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null),
+                coHealerEntity
+            ]) with
+        {
+            Party = new[] { deadTank }
+        };
+        frozen.Update?.Invoke(contested, lifecycleCtx);
+        Assert.NotEqual("verraise", frozen.ResolverHandlers["Gcd:redmage-gcd"](contested, ctx).Intent.ActionKey.Value);
+
+        // 4. 战斗中无敌方目标且即刻冷却时，用赤治疗对自己触发连续咏唱准备拉人。
+        var downtimeNoSwift = BuildResolverFrame(
+            frozen.ActionCatalog,
+            new RedMageGauge(0, 0, 0),
+            inCombat: true,
+            entities: [],
+            actionOverride: s => s.ActionKey.Value == "swiftcast"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+                : s) with
+        {
+            Party = new[] { deadHealer }
+        };
+        frozen.Update?.Invoke(downtimeNoSwift, lifecycleCtx);
+        var procDualcast = frozen.ResolverHandlers["Gcd:redmage-gcd"](downtimeNoSwift, ctx);
+        Assert.Equal("vercure", procDualcast.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.Self, procDualcast.Intent.Target);
+
+        // 5. 脱战拉人经 Pull lane 生效并遵守自动赤复活开关。
+        var outOfCombat = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(0, 0, 0), inCombat: false,
+            statuses: dualcast, entities: []) with
+        {
+            Party = new[] { deadHealer }
+        };
+        frozen.Update?.Invoke(outOfCombat, lifecycleCtx);
+        var pullRaise = frozen.ResolverHandlers["Pull:redmage-pull-raise"](outOfCombat, ctx);
+        Assert.Equal(ResolverOutcome.Execute, pullRaise.Outcome);
+        Assert.Equal("verraise", pullRaise.Intent.ActionKey.Value);
+        Assert.Equal(ActionTarget.ForObjectId(DeadAlly + 1), pullRaise.Intent.Target);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Pull:redmage-pull-raise"](outOfCombat, disabledCtx).Outcome);
+    }
+
+    [Fact]
     public void JobDefinitionAndAcrSatisfyFactsHashControlSurfaceLocAndDebugPanelContracts()
     {
         var pack = JobCatalog.For(JobId.RedMage)!;
@@ -542,6 +960,9 @@ public sealed class RedMageCombatRunTests
         Assert.Contains("manaStacks", gaugeFields);
         Assert.NotNull(frozen.Ui);
         Assert.NotEmpty(frozen.Ui.Changelog);
+        Assert.Contains(frozen.Ui.Controls, c => c.Key == "auto-raise" && c.DefaultValue.Bool);
+        Assert.Contains(frozen.Ui.Settings, s => s.Key == "raise-delay-sec" && s.DefaultValue.Number == 2d);
+        Assert.Contains(frozen.Ui.Settings, s => s.Key == "raise-skip-melee-combo" && s.DefaultValue.Bool);
         Assert.Equal(
             ["mit.party.addle", "mit.party.magick_barrier", "util.anti_kb"],
             frozen.Ui.Hotkeys.Select(h => h.Key).ToArray());
@@ -1603,7 +2024,7 @@ public sealed class RedMageCombatRunTests
     {
         var frozen = LoadFrozenRotation();
         var ui = Assert.IsType<RotationUi>(frozen.Ui);
-        Assert.Equal("7.58.2", ui.Changelog[0].Version);
+        Assert.Equal("7.58.3", ui.Changelog[0].Version);
 
         var holdSetting = Assert.Single(ui.Settings, s => s.Key == "hold-displacement-moving");
         Assert.True(holdSetting.DefaultValue.Bool);
@@ -2040,6 +2461,36 @@ public sealed class RedMageCombatRunTests
             };
             entities.Add(new SimEntity(new(id, 0, CombatEntityCategory.PartyMember, new Vector3(x, 0, 0), 0.5f,
                 0, false, false, null, null, true, false, false, true, hp, 100, 10_000, 10_000, null), $"Ally {id}"));
+        }
+
+        world.SetParty(members);
+        world.SetEntities([
+            new SimEntity(new(worldSelfId, 0, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f,
+                0, false, false, null, null, true, false, false, true, 100, 100, 10_000, 10_000, null), "Player"),
+            new SimEntity(new(Dummy, 1, CombatEntityCategory.Hostile, new Vector3(0, 0, 2.5f), 0.5f,
+                0, false, false, null, null, true, true, false, true, 10_000_000, 10_000_000, 0, 0, null, IsDummy: true), "Enemy 0"),
+            .. entities
+        ]);
+    }
+
+    /// <summary>在 prepare 阶段把倒地队友同时写入队伍表与实体表（用于端到端赤复活验证）。</summary>
+    private static void PlaceDeadAllies(SimulatedCombatWorld world, params (ulong Id, JobId Job, JobRole Role, float X)[] allies)
+    {
+        var members = new PartyMemberSnapshot[allies.Length];
+        var entities = new List<SimEntity>();
+        for (var i = 0; i < allies.Length; i++)
+        {
+            var (id, job, role, x) = allies[i];
+            members[i] = new PartyMemberSnapshot((byte)(i + 2), id, job, 100, 0, 100, 0, 10_000, true)
+            {
+                IsTargetable = true, HitboxRadiusYalms = 0.5f,
+                PositionYalms = new Vector3(x, 0, 0), Role = role
+            };
+            entities.Add(new SimEntity(new(id, 0, CombatEntityCategory.PartyMember, new Vector3(x, 0, 0), 0.5f,
+                0, false, false, null, null, true, false, true, true, 0, 100, 0, 10_000, null)
+            {
+                Role = role
+            }, $"DeadAlly {id}"));
         }
 
         world.SetParty(members);

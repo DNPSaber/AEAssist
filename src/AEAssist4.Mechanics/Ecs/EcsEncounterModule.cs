@@ -126,6 +126,45 @@ public abstract class EcsEncounterModule : EncounterModule, IEcsEncounterScript
     }
 
     /// <inheritdoc />
+    protected override void RestoreDefaultArenaBounds()
+    {
+        for (var i = _mechWorld.ArenaModifiers.Count - 1; i >= 0; i--)
+            _mechWorld.MarkDestroyBySlot(_mechWorld.ArenaModifiers.DenseToSlot[i]);
+        _mechWorld.FlushDestroyQueue();
+        for (var g = 0; g < _mechWorld.TileGridCount; g++)
+        {
+            _mechWorld.TileGrids[g].WarnMask = 0u;
+            _mechWorld.TileGrids[g].BrokenMask = 0u;
+        }
+        _mechWorld.DegradedVoidzoneMask = 0u;
+        _mechWorld.EffectiveArenaBounds = DefaultBounds;
+        ArenaCompositionSystem.Run(_mechWorld, _blueprint);
+        base.RestoreDefaultArenaBounds();
+        CurrentBounds = _mechWorld.EffectiveArenaBounds;
+    }
+
+    /// <inheritdoc />
+    internal override bool HasSiblingCastHandlerForAction(uint actionId, EncounterComponent exclude)
+    {
+        if (base.HasSiblingCastHandlerForAction(actionId, exclude))
+            return true;
+        if (actionId == 0u || !_blueprint.TryFindAction(actionId, out var fact))
+            return false;
+        var rules = _blueprint.TriggerRules;
+        for (var i = 0; i < rules.Count; i++)
+        {
+            var r = rules[i];
+            if (r.OnEvent == MechEventKind.CastStarted
+                && r.MatchTag == fact.SemanticTag
+                && r.Action is TriggerActionKind.SpawnHazard or TriggerActionKind.SpawnDelayedWave)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <inheritdoc />
     public override void SetArenaModifier(
         ushort modifierId,
         short priority,

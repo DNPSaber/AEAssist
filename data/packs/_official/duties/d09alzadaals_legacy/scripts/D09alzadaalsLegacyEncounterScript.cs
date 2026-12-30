@@ -66,6 +66,12 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId == AidBillowingBolts && Module.CurrentBounds.HalfLength > 24f)
                     Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ShrunkArena);
             }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if ((!world.Player.InCombat || (world.HasPrimaryBoss && world.PrimaryBoss.IsDead)) && Module.CurrentBounds.HalfLength <= 24f)
+                    Reset();
+            }
         }
 
         private sealed class ManaExplosionComponent : EncounterComponent

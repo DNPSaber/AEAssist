@@ -155,7 +155,7 @@ internal static class CoarseSippPlanner
                         if (h.Kind == HazardKind.KnockbackPreImage && sdf >= 0f)
                         {
                             var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in h, center);
-                            var landingSdf = EvaluateLandingHazardsMinSdf(ws, landing, h.StartSec, cfg);
+                            var landingSdf = EvaluateLandingHazardsMinSdf(ws, center, landing, h.StartSec, cfg);
                             if (landingSdf < sdf)
                                 sdf = landingSdf;
                         }
@@ -639,18 +639,19 @@ internal static class CoarseSippPlanner
             if (h.Kind == HazardKind.KnockbackPreImage && h.StartSec >= fromSec - 0.1f && h.StartSec <= toSec)
             {
                 var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in h, pos);
-                var landingSdf = EvaluateLandingHazardsMinSdf(ws, landing, h.StartSec, cfg);
+                var landingSdf = EvaluateLandingHazardsMinSdf(ws, pos, landing, h.StartSec, cfg);
                 minSdf = MathF.Min(minSdf, landingSdf);
             }
         }
         return minSdf;
     }
 
-    internal static float EvaluateLandingHazardsMinSdf(SolverWorkspace ws, Vector2 landing, float impactSec, in SolverConfig cfg)
+    internal static float EvaluateLandingHazardsMinSdf(SolverWorkspace ws, Vector2 startPos, Vector2 landing, float impactSec, in SolverConfig cfg)
     {
         var minSdf = float.PositiveInfinity;
         var winStart = MathF.Max(0f, impactSec - 0.10f);
         var winEnd = impactSec + 0.60f;
+        var hasSlideSegment = Vector2.DistanceSquared(startPos, landing) > 1e-6f;
         for (var i = 0; i < ws.ActiveHazardCount; i++)
         {
             ref readonly var h = ref ws.Hazards[i];
@@ -660,6 +661,12 @@ internal static class CoarseSippPlanner
             var hWinEnd = MathF.Min(winEnd, h.EndSec);
             var sdf = HazardSweep.EvaluateMinSdf(in h, landing, hWinStart, hWinEnd, cfg.SafetyMarginYalms) - cfg.SafetyMarginYalms;
             minSdf = MathF.Min(minSdf, sdf);
+
+            if (hasSlideSegment && KnockbackPreImage.BlocksTransitDuringKnockback(in h, impactSec))
+            {
+                var transitSdf = KnockbackPreImage.EvaluateTransitMinSdf(in h, startPos, landing, impactSec) - cfg.SafetyMarginYalms;
+                minSdf = float.IsNaN(transitSdf) ? float.NegativeInfinity : MathF.Min(minSdf, transitSdf);
+            }
         }
         return minSdf;
     }

@@ -275,6 +275,144 @@ public sealed class CombatReplayAndToolsRegressionTests
         }
     }
 
+    [Theory]
+    [InlineData(100L, 2L)]
+    [InlineData(2L, null)]
+    public void TriEngineReplayRunnerStacksOnMarkedAllyOnlyAfterDownlink(long sourceId, long? targetId)
+    {
+        const long markerMs = 9_000;
+        const long downlinkMs = 500;
+        // Exercise a scripted marker after several frames of ordinary events.
+        var events = Enumerable.Range(1, 80).Select(i => new ReplayTimelineEvent
+        {
+            Sequence = i, AtMs = i * 100L, Kind = ReplayTimelineEventKind.ActionEffect,
+            SourceActorId = 100, TargetActorId = 1, ActionId = 7,
+        }).ToList();
+        events.Add(new ReplayTimelineEvent
+        {
+            Sequence = events.Count + 1, AtMs = markerMs, Kind = ReplayTimelineEventKind.Headmarker,
+            SourceActorId = sourceId, TargetActorId = targetId, ActionId = 543,
+        });
+
+        var report = RunHeadmarkerReplay(events, markerMs + 4_500, downlinkMs);
+
+        Assert.DoesNotContain(report.Frames, f => f.AtMs < markerMs + downlinkMs && f.MoveTargetX.HasValue);
+        var last = report.Frames[^1];
+        Assert.InRange(Vector2.Distance(new Vector2(last.ServerX, last.ServerZ), new Vector2(-120, -554)), 0f, 4f);
+    }
+
+    [Fact]
+    public void TriEngineReplayRunnerDoesNotRefreshSpreadForUnknownTarget()
+    {
+        var report = RunHeadmarkerReplay(
+        [
+            new ReplayTimelineEvent
+            {
+                Sequence = 1, AtMs = 500, Kind = ReplayTimelineEventKind.Headmarker,
+                SourceActorId = 2, TargetActorId = 0, ActionId = 139,
+            },
+            new ReplayTimelineEvent
+            {
+                Sequence = 2, AtMs = 4_000, Kind = ReplayTimelineEventKind.Headmarker,
+                SourceActorId = 2, TargetActorId = 999, ActionId = 139,
+            },
+        ], durationMs: 8_000, downlinkMs: 500);
+
+        static bool HasAllySpread(TriReplayFrameSnapshot frame) =>
+            frame.Hazards.Any(h => h.Kind == "Circle" && h.X == -120f && h.Z == -554f && h.Param1 == 6f);
+
+        Assert.DoesNotContain(report.Frames, f => f.AtMs < 1_000 && HasAllySpread(f));
+        Assert.Contains(report.Frames, f => f.AtMs >= 1_000 && f.AtMs < 4_000 && HasAllySpread(f));
+        // The 5.1 s spread expires at 5.6 s even though the marker arrives 500 ms late.
+        Assert.Contains(report.Frames, f => f.AtMs is >= 5_250 and <= 5_500 && HasAllySpread(f));
+        Assert.DoesNotContain(report.Frames, f => f.AtMs >= 5_850 && HasAllySpread(f));
+    }
+
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(350L)]
+    public void TriEngineReplayRunnerKeepsGenericSpreadAfterMultipleEffectsInOneTick(long jitterMs)
+    {
+        // With 350 ms of jitter, the fourth event reaches the client before the marker.
+        var report = RunHeadmarkerReplay(
+        [
+            new ReplayTimelineEvent
+            {
+                Sequence = 1, AtMs = 100, Kind = ReplayTimelineEventKind.ActionEffect,
+                SourceActorId = 100, TargetActorId = 1, ActionId = 7,
+            },
+            new ReplayTimelineEvent
+            {
+                Sequence = 2, AtMs = 100, Kind = ReplayTimelineEventKind.ActionEffect,
+                SourceActorId = 100, TargetActorId = 2, ActionId = 7,
+            },
+            new ReplayTimelineEvent
+            {
+                Sequence = 3, AtMs = 500, Kind = ReplayTimelineEventKind.Headmarker,
+                SourceActorId = 100, TargetActorId = 2, ActionId = 139,
+            },
+            new ReplayTimelineEvent
+            {
+                Sequence = 4, AtMs = 550, Kind = ReplayTimelineEventKind.ActionEffect,
+                SourceActorId = 100, TargetActorId = 1, ActionId = 7,
+            },
+        ], durationMs: 2_000, downlinkMs: 500, useTenderValley: false, jitterMs: jitterMs);
+
+        static bool HasGenericSpread(TriReplayFrameSnapshot frame) =>
+            frame.Hazards.Any(h => h.Kind == "Circle" && h.X == -120f && h.Z == -554f && h.Param1 == 5f);
+
+        var arrivalMs = 1_000 + ClientPositionPacketQuantizer.ComputeDeterministicJitterMs(139, 3, jitterMs);
+        Assert.DoesNotContain(report.Frames, f => f.AtMs < arrivalMs && HasGenericSpread(f));
+        Assert.Contains(report.Frames, f => f.AtMs >= arrivalMs && HasGenericSpread(f));
+    }
+
+    private static TriEngineReplayReport RunHeadmarkerReplay(
+        IReadOnlyList<ReplayTimelineEvent> events, long durationMs, long downlinkMs,
+        bool useTenderValley = true, long jitterMs = 0)
+    {
+        var duty = useTenderValley ? "d07tendervalley" : "unknown";
+        var timeline = new ReplayFightTimeline
+        {
+            FightKey = "headmarker",
+            TerritoryId = useTenderValley ? 1203u : 99999u,
+            DurationMs = durationMs,
+            Actors =
+            [
+                new ReplayActorTrack
+                {
+                    ActorId = 1, ObjectId = 0x1000_0001, Kind = ReplayEntityKind.Player,
+                    JobId = JobId.BlackMage, Role = JobRole.MagicDps, PartyPosition = PartyPosition.D4,
+                    Waypoints = [new ReplayActorWaypoint(0, -140, -554, 0)],
+                },
+                new ReplayActorTrack
+                {
+                    ActorId = 2, ObjectId = 0x1000_0002, Kind = ReplayEntityKind.Player,
+                    JobId = JobId.Scholar, Role = JobRole.Healer, PartyPosition = PartyPosition.H2,
+                    Waypoints = [new ReplayActorWaypoint(0, -120, -554, 0)],
+                },
+                new ReplayActorTrack
+                {
+                    ActorId = 100, ObjectId = 0x4000_0001, Kind = ReplayEntityKind.Boss, DataId = useTenderValley ? 0x4164u : 0u,
+                    Waypoints = [new ReplayActorWaypoint(0, -130, -554, 0)],
+                },
+            ],
+            Events = events,
+        };
+
+        var tape = EncounterTapeBuilder.Build(timeline, encounterKey: duty, disableWaymarks: true);
+        return new TriEngineReplayRunner().Run(tape, new TriEngineReplayOptions
+        {
+            ExplicitTargetActorId = 1,
+            EnableAcr = false,
+            EnableTimeline = false,
+            EnableTrust = true,
+            AutoApproachTargetInCombat = false,
+            DutiesDirectory = ReplayActionGeometryFactory.ResolveDutiesDirectory(),
+            ModuleKey = duty,
+            NetworkProfile = NetworkSimulationProfile.ZeroLatency with { DownlinkLatencyMs = downlinkMs, ServerTickJitterMaxMs = jitterMs },
+        });
+    }
+
     [Fact]
     public void TriEngineReplayRunnerEmitsHazardsDespiteManyOutOfCombatHostileHelpers()
     {

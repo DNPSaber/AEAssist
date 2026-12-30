@@ -347,6 +347,48 @@ public sealed class M01NBlackCatMechanicsTests
     }
 
     [Fact]
+    public void ElevateAndEviscerate_UntetherWithZeroTetherId_ClearsStaleTetheredPlayer()
+    {
+        using var loaded = LoadM1NScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+            var allyPos = new Vector2(105f, 105f);
+
+            EntitySnapshot[] entities =
+            [
+                MakeNpc(BossEntityId, BossDataId, new Vector3(100f, 0f, 100f), CombatEntityCategory.Hostile, isTargetable: true, isHostile: true, hitboxRadius: 4f),
+                MakeNpc(AllyId, 0u, new Vector3(allyPos.X, 0f, allyPos.Y), CombatEntityCategory.PartyMember, isTargetable: true)
+            ];
+            PartyMemberSnapshot[] party2 =
+            [
+                new PartyMemberSnapshot(0, LocalPlayerId, JobId.Paladin, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, PositionYalms = new Vector3(95f, 0f, 95f) },
+                new PartyMemberSnapshot(1, AllyId, JobId.Pictomancer, 100, 150_000u, 150_000u, 10_000u, 10_000u, false) { Role = JobRole.RangedDps, PositionYalms = new Vector3(allyPos.X, 0f, allyPos.Y) }
+            ];
+
+            // Tether established with TetherElevateA, then broken via TetherBroken carrying TetherId == 0u and TargetObjectId == 0UL.
+            Step(module, tracker, sink, 120_000L, ref frameIdx, new Vector2(95f, 95f), entities,
+            [
+                new CombatEvent(CombatEventKind.Tether, BossEntityId, TetherElevateA, 120_000L, 4, 1UL, TargetObjectId: AllyId),
+                new CombatEvent(CombatEventKind.TetherBroken, BossEntityId, 0u, 120_100L, 4, 2UL, TargetObjectId: 0UL)
+            ], party: party2);
+
+            // Subsequent Elevate cast without explicit target must NOT fall back to the cleared stale ally tether!
+            Step(module, tracker, sink, 121_000L, ref frameIdx, new Vector2(95f, 95f), entities,
+                [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidElevate, 121_000L, 3, 3UL, TargetObjectId: BossEntityId)], party: party2);
+
+            Assert.Equal(0, sink.Hazards.Length);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
     public void Headmarkers_ClawfulSpreadAndBiscuitMaker_SuppressDuplicatesAndEmitCorrectSemantics()
     {
         using var loaded = LoadM1NScript(out var tempDir);

@@ -27,7 +27,22 @@ internal enum GroundingAnomalyKind
     BossArenaInsetUngrounded = 9,
     RespawnAnchorUngrounded = 10,
     RecoveryReachabilityBroken = 11,
+    TransitionApproachCliff = 12,
+    TransitionDropMissingDirectWalk = 13,
+    DirectWalkWallBlocked = 14,
 }
+
+/// <summary>相邻路点/转场段的三维静态碰撞剖面结果。</summary>
+internal sealed record SegmentProfileResult(
+    bool HasVoidGap,
+    int MaxGapStreak,
+    float MaxStepDropY,
+    float MaxStepRiseY,
+    float TotalDropY,
+    float? DistanceToFirstDropEdgeYalms,
+    bool HasStaticWallBlock,
+    string? WallBlockSource,
+    string Reason);
 
 /// <summary>候选修复置信度层级。</summary>
 internal enum FixConfidenceTier
@@ -543,6 +558,120 @@ internal sealed class SpatialCollisionWorld
             Reason: fixReason);
     }
 
+    /// <summary>检测给定两点间沿线的空洞、断崖阶跃、到首个落差边缘的平地缓冲距离与直走静态墙阻挡。</summary>
+    public SegmentProfileResult AnalyzeSegmentProfile(Vector3 from, Vector3 to, float maxCheckDistYalms = 60.0f)
+    {
+        var dx = to.X - from.X;
+        var dz = to.Z - from.Z;
+        var horizDist = MathF.Sqrt(dx * dx + dz * dz);
+        var totalDropY = from.Y - to.Y;
+        if (horizDist < 0.5f || horizDist > maxCheckDistYalms)
+        {
+            return new SegmentProfileResult(
+                HasVoidGap: false,
+                MaxGapStreak: 0,
+                MaxStepDropY: 0f,
+                MaxStepRiseY: 0f,
+                TotalDropY: totalDropY,
+                DistanceToFirstDropEdgeYalms: null,
+                HasStaticWallBlock: false,
+                WallBlockSource: null,
+                Reason: string.Empty);
+        }
+
+        var steps = Math.Clamp((int)MathF.Ceiling(horizDist / 1.5f), 2, 48);
+        var prevY = from.Y;
+        var gapStreak = 0;
+        var maxGapStreak = 0;
+        var maxStepDrop = 0f;
+        var maxStepRise = 0f;
+        float? firstDropEdgeDist = null;
+        var wallStreak = 0;
+        var hasWallBlock = false;
+        string? wallSource = null;
+        var reasonParts = new List<string>(3);
+
+        for (var i = 1; i <= steps; i++)
+        {
+            var t = (float)i / steps;
+            var distSoFar = horizDist * t;
+            var sx = from.X + dx * t;
+            var sz = from.Z + dz * t;
+            var expectedY = from.Y + (to.Y - from.Y) * t;
+            var hits = QueryVerticalHits(sx, sz);
+            var walkable = FilterWalkableWithHeadroom(hits, out _, out _);
+            var best = SelectBestFloor(walkable, expectedY, prevY);
+            if (best is null)
+            {
+                gapStreak++;
+                if (gapStreak > maxGapStreak)
+                    maxGapStreak = gapStreak;
+                if (!firstDropEdgeDist.HasValue)
+                    firstDropEdgeDist = MathF.Max(0f, distSoFar - (horizDist / steps));
+                continue;
+            }
+
+            var sampleY = best.Value.Y;
+            var drop = prevY - sampleY;
+            var rise = sampleY - prevY;
+            if (drop > maxStepDrop)
+                maxStepDrop = drop;
+            if (rise > maxStepRise)
+                maxStepRise = rise;
+
+            if (!firstDropEdgeDist.HasValue && drop > 3.5f)
+                firstDropEdgeDist = MathF.Max(0f, distSoFar - (horizDist / steps));
+
+            // 仅在有地面支撑的中段采样点探测静态阻挡/PushPlayerOut，排除两端点自身贴墙。
+            if (i < steps)
+            {
+                var clr = CheckClearance(new Vector3(sx, sampleY, sz), probeRadius: 0.45f, ignoreDynamicSgbWalls: true);
+                if (clr.InsideStaticPushOutBox)
+                {
+                    hasWallBlock = true;
+                    wallSource = clr.HitBoxName ?? "pushOutBox";
+                }
+                else if (clr.MinWallDistYalms >= 0f && clr.MinWallDistYalms < 0.35f && MathF.Abs(drop) < 1.5f && MathF.Abs(rise) < 1.5f)
+                {
+                    wallStreak++;
+                    if (wallStreak >= 2 && !hasWallBlock)
+                    {
+                        hasWallBlock = true;
+                        wallSource = clr.NearestWallSource ?? "steepWall";
+                    }
+                }
+                else
+                {
+                    wallStreak = 0;
+                }
+            }
+
+            gapStreak = 0;
+            prevY = sampleY;
+        }
+
+        var hasVoidGap = maxGapStreak >= 2;
+        if (hasVoidGap)
+            reasonParts.Add($"voidGap(streak={maxGapStreak})");
+        if (maxStepDrop > 3.5f)
+            reasonParts.Add($"maxDrop={maxStepDrop:F1}y");
+        if (firstDropEdgeDist.HasValue)
+            reasonParts.Add($"firstEdge={firstDropEdgeDist.Value:F1}y");
+        if (hasWallBlock)
+            reasonParts.Add($"wallBlock={wallSource ?? "static"}");
+
+        return new SegmentProfileResult(
+            HasVoidGap: hasVoidGap,
+            MaxGapStreak: maxGapStreak,
+            MaxStepDropY: maxStepDrop,
+            MaxStepRiseY: maxStepRise,
+            TotalDropY: totalDropY,
+            DistanceToFirstDropEdgeYalms: firstDropEdgeDist,
+            HasStaticWallBlock: hasWallBlock,
+            WallBlockSource: wallSource,
+            Reason: string.Join(", ", reasonParts));
+    }
+
     /// <summary>检测相邻路点连线上是否存在不可行走的悬崖/空洞/陡墙中断。</summary>
     public bool CheckSegmentDiscontinuity(Vector3 from, Vector3 to, out string reason)
     {
@@ -663,7 +792,7 @@ internal sealed class SpatialCollisionWorld
         return false;
     }
 
-    private List<SurfaceHit> FilterWalkableWithHeadroom(List<SurfaceHit> hits, out int rawWalkableCount, out int rejectedByHeadroomCount)
+    internal List<SurfaceHit> FilterWalkableWithHeadroom(List<SurfaceHit> hits, out int rawWalkableCount, out int rejectedByHeadroomCount)
     {
         var result = new List<SurfaceHit>(hits.Count);
         rawWalkableCount = 0;
@@ -723,7 +852,7 @@ internal sealed class SpatialCollisionWorld
         return $"Found {walkable.Count} headroom-valid floor(s) outside ±{VerticalSearchWindowYalms:F0}y window ({rejectedByHeadroomCount} headroom-rejected); nearest Y={nearest.Y:F3} (dY={origY - nearest.Y:+0.000;-0.000;0.000}y, {GetSourceName(nearest.SourceId)}).";
     }
 
-    private static SurfaceHit? SelectBestFloor(List<SurfaceHit> walkable, float origY, float? neighborY)
+    internal static SurfaceHit? SelectBestFloor(List<SurfaceHit> walkable, float origY, float? neighborY)
     {
         if (walkable.Count == 0)
             return null;

@@ -1,6 +1,6 @@
 # AEAssist4.Simulator — 职业无关离线 ImGui 模拟器
 
-`WinExe`（`net10.0-windows`，`x64`），输出至 `Output/<Config>/Simulator/`。脱离 FFXIV 进程运行 Core 与 ACR，并绘制宿主配置窗口与通用模拟控制面板。引用 Core、`AEAssist4.Simulation`、`AEAssist4.Simulator.Mocks` 与 OpenTK 4.9.3；职业数据来自宿主内置的 `AEAssist4.Jobs`，不引用任何 `acr/` 工程。
+`WinExe`（`net10.0-windows`，`x64`），输出至 `Output/<Config>/Simulator/`。脱离 FFXIV 进程运行 Core 与 ACR，并绘制宿主配置窗口与通用模拟控制面板。引用 Core、`AEAssist4.CombatReplay.Core`、`AEAssist4.Simulation`、`AEAssist4.Simulator.Mocks` 与 OpenTK 4.9.3；职业数据来自宿主内置的 `AEAssist4.Jobs`，不引用任何 `acr/` 工程。
 
 ## 目录与直属类型
 

@@ -178,6 +178,8 @@ public sealed partial class SimulatedCombatWorld
     {
         for (var index = 0; index < _statusCount; index++)
         {
+            if (_statusRuntimes[index].ReportsZeroRemainingMs)
+                continue;
             var status = _statuses[index];
             if (status.RemainingMs is not { } remaining)
                 continue;

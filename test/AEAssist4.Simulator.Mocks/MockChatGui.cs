@@ -1,3 +1,4 @@
+using Dalamud.Game.Chat;
 using Dalamud.Game.Gui;
 using Dalamud.Game.Text;
 using Dalamud.Game.Text.SeStringHandling;
@@ -26,6 +27,9 @@ public class MockChatGui : IChatGui
     public void PrintError(SeString message, string? messageTag = null, ushort? tagColor = null) { }
     public void Print(ReadOnlySpan<byte> message, string? messageTag = null, ushort? tagColor = null) { }
     public void PrintError(ReadOnlySpan<byte> message, string? messageTag = null, ushort? tagColor = null) { }
+
+    /// <summary>触发一条模拟的可拦截聊天消息事件，供离线测试验证模块监听链路。</summary>
+    public void RaiseChatMessage(IHandleableChatMessage message) => ChatMessage?.Invoke(message);
 
     public event IChatGui.OnHandleableChatMessageDelegate? ChatMessage;
     public event IChatGui.OnHandleableChatMessageDelegate? CheckMessageHandled;

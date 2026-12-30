@@ -241,6 +241,7 @@ public readonly struct KnockbackPreImage
         var winStart = MathF.Max(nowF, impactSec - 0.10f);
         var winEnd = impactSec + 0.60f;
         var margin = MathF.Max(0f, safetyMarginYalms);
+        var hasSlideSegment = Vector2.DistanceSquared(originPlayerPos, predictedLanding) > 1e-6f;
 
         for (var i = 0; i < hazards.Length; i++)
         {
@@ -254,9 +255,51 @@ public readonly struct KnockbackPreImage
             var he = MathF.Min(winEnd, h.EndSec);
             if (!HazardSweep.IsPointSafeAcross(in h, predictedLanding, hs, he, margin, margin))
                 return KnockbackLandingSafety.LandsInHazard;
+
+            if (hasSlideSegment && BlocksTransitDuringKnockback(in h, impactSec))
+            {
+                var transitSdf = EvaluateTransitMinSdf(in h, originPlayerPos, predictedLanding, impactSec);
+                if (!float.IsFinite(transitSdf) || transitSdf < margin)
+                    return KnockbackLandingSafety.LandsInHazard;
+            }
         }
 
         return KnockbackLandingSafety.Safe;
+    }
+
+    /// <summary>判断危险原语在击退滑行瞬间是否属于不可穿越的持续地面/毒池/屏障危险。</summary>
+    internal static bool BlocksTransitDuringKnockback(in HazardPrimitive h, float impactSec)
+    {
+        if (h.Kind == HazardKind.KnockbackPreImage || h.DangerWeight <= 0f || h.IsInvertedSafeZone)
+            return false;
+        if (h.EndSec <= impactSec || h.StartSec > impactSec + 0.05f)
+            return false;
+        if (h.BlocksKnockbackTransit)
+            return true;
+        if (h.BlinkBarrier.IsDefined && h.BlinkBarrier.EndSec > impactSec && h.BlinkBarrier.StartSec <= impactSec + 0.35f)
+            return true;
+        return h.StartSec <= impactSec && (h.EndSec - h.StartSec) >= 5.0f;
+    }
+
+    /// <summary>计算击退/吸引连续滑行线段 <c>[start, landing]</c> 对持久地面危险的最小有符号距离（零堆分配）。</summary>
+    internal static float EvaluateTransitMinSdf(in HazardPrimitive h, Vector2 start, Vector2 landing, float impactSec)
+    {
+        if (!h.IsMovingOrRotating)
+            return HazardSegmentGeometry.ComputeMinSignedDistance(in h, start, landing);
+
+        const float slideDurationSec = 0.35f;
+        var minSdf = float.PositiveInfinity;
+        for (var k = 0; k <= 2; k++)
+        {
+            var t = impactSec + (slideDurationSec * (k * 0.5f));
+            var projected = h.AtTime(t);
+            var sdf = HazardSegmentGeometry.ComputeMinSignedDistance(in projected, start, landing);
+            if (!float.IsFinite(sdf))
+                return float.NegativeInfinity;
+            if (sdf < minSdf)
+                minSdf = sdf;
+        }
+        return minSdf;
     }
 
     /// <summary>统一计算考虑 <see cref="ScopeShape"/>、<see cref="MinDistanceYalms"/>、<see cref="SafeWalls"/> 与 <see cref="StopAtWall"/>/<see cref="StopAfterWall"/> 的有效击退落点（零堆分配）。</summary>

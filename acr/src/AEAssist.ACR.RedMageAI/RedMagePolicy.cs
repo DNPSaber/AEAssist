@@ -33,6 +33,14 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     private static readonly CandidateTargetEvaluator<AdviceEvalState> OgcdAdviceEvaluator = EvaluateOgcdAdvice;
     private static readonly GcdForecastEvaluator<ForecastEvalState> ForecastEvaluator = EvaluateGcdForecast;
 
+    internal const uint VerraiseMpCost = 2_400u;
+    internal const uint VercureMpCost = 500u;
+    private const uint RaisePendingSpecialStatus = 1140u;
+    private const uint ResurrectionRestrictedStatus = 3380u;
+    private const long RaiseDebounceMs = 1_000L;
+    private const long CoHealerInstantSkipRemainingMs = 2_500L;
+    private const int CoHealerContestPenalty = 100;
+
     private static readonly BurstWindowOptions BurstOptions = new(ExcludePlayerSource: true);
 
     private readonly AcrTimelineView _timeline = new();
@@ -86,7 +94,8 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
             && !dualcastPending
             && frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false, OgcdQueueOpen: true }
             && PickOgcd(frame, aimedAt: null, circleHits: null, context: context, out var idleRuleId) is { Outcome: ResolverOutcome.Execute } idleOgcd
-            && (idleOgcd.Intent.ActionKey != Acceleration.Key && idleOgcd.Intent.ActionKey != Swiftcast.Key
+            && (idleOgcd.Intent.ActionKey != Acceleration.Key
+                && (idleOgcd.Intent.ActionKey != Swiftcast.Key || idleRuleId == RedMageOgcdRules.RaiseSwiftcastRuleId)
                 || frame.Player.IsMoving == true))
         {
             result = ResolverResult.Execute(idleOgcd.Intent with { AllowIdleOgcd = true });
@@ -94,6 +103,72 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         }
 
         return result;
+    }
+
+    /// <summary>脱战且非倒计时期间评估自动赤复活（含即刻与赤治疗起手连续咏唱准备）。</summary>
+    internal ResolverResult PullRaise(ICombatFrame frame, ICallbackContext? context, out string? ruleId)
+    {
+        ruleId = null;
+        if (frame.Encounter.InCombat == true
+            || frame.Encounter.CountdownRemainingMs is >= 0
+            || frame.Encounter.IsPvp == true
+            || !TryState(frame, out var level, out var gauge))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        var trackerSnapshot = _tracker.Snapshot;
+        var ctx = new RedMageContext(
+            frame,
+            context,
+            this,
+            level,
+            in gauge,
+            hasAttackTarget: false,
+            target: default,
+            nativeTarget: null,
+            GcdEvalMode.Execute,
+            isOgcd: false,
+            aimedAt: null,
+            circleHitsInput: null,
+            coneHitsInput: null,
+            in trackerSnapshot);
+
+        if (!TryFindRaiseTarget(in ctx, out var targetId))
+            return ResolverResult.NoDecision;
+
+        var window = frame.ExecutionWindow;
+        if ((ctx.Dualcast || ctx.Swift) && window.CanSubmitGcd)
+        {
+            ruleId = "rdm.pull.verraise";
+            return IntentBuild.Gcd(Verraise.Key, ActionTarget.ForObjectId(targetId));
+        }
+
+        if (ctx.DualcastPending || PendingEffectQuery.IsActionOnDebounce(frame, Swiftcast.Key, 1_500))
+            return ResolverResult.NoDecision;
+
+        if ((window.CanSubmitOgcd || window.CanSubmitIdleOgcd)
+            && ctx.Level >= SwiftcastLevel
+            && !ctx.Dualcast
+            && !ctx.Swift
+            && !ctx.Accel
+            && ctx.ReadySelf(Swiftcast))
+        {
+            ruleId = "rdm.pull.raise-swiftcast";
+            return ResolverResult.Execute(IntentBuild.Ogcd(Swiftcast.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+        }
+
+        if (window.CanSubmitGcd
+            && !ctx.CannotHardcast
+            && ctx.Level >= VercureLevel
+            && ctx.ReadySelf(Vercure)
+            && (!frame.Player.CurrentMp.HasValue || ctx.Mp >= VerraiseMpCost + VercureMpCost))
+        {
+            ruleId = "rdm.pull.raise-vercure";
+            return IntentBuild.Gcd(Vercure.Key, ActionTarget.Self);
+        }
+
+        return ResolverResult.NoDecision;
     }
 
     /// <summary>评估当前帧 oGCD 动作。</summary>
@@ -237,13 +312,13 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
         out string? matchedRuleId)
     {
         if (!TryState(frame, out var level, out var gauge)
-            || frame.Encounter.InCombat != true
-            || !TryAttackTarget(frame, aimedAt, out var target, out var native))
+            || frame.Encounter.InCombat != true)
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
+        var hasTarget = TryAttackTarget(frame, aimedAt, out var target, out var native);
         var trackerSnapshot = _tracker.Snapshot;
         var ctx = new RedMageContext(
             frame,
@@ -251,7 +326,7 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
             this,
             level,
             in gauge,
-            hasAttackTarget: true,
+            hasAttackTarget: hasTarget,
             in target,
             native,
             GcdEvalMode.Execute,
@@ -260,6 +335,14 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
             circleHits,
             coneHitsInput: null,
             in trackerSnapshot);
+
+        if (!hasTarget)
+        {
+            var raiseSwift = RedMageOgcdRules.RaiseSwiftcastRule(in ctx);
+            matchedRuleId = raiseSwift.Outcome == ResolverOutcome.Execute ? RedMageOgcdRules.RaiseSwiftcastRuleId : null;
+            return raiseSwift;
+        }
+
         return RedMageOgcdRules.Evaluate(in ctx, out matchedRuleId);
     }
 
@@ -412,6 +495,168 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     /// <summary>读取布尔设置项；未配置时返回默认值。</summary>
     internal static bool ReadBoolSetting(ICallbackContext? context, string key, bool fallback = true) =>
         SettingQuery.ReadBoolOrDefault(context, key, fallback);
+
+    /// <summary>查询倒地队友首次被观测为死亡的采样时刻（毫秒）。</summary>
+    internal bool TryGetDeadSinceMs(ulong objectId, out long firstDeadAtMs) =>
+        _tracker.TryGetDeadSinceMs(objectId, out firstDeadAtMs);
+
+    /// <summary>读取自动赤复活延迟（毫秒，兼容浮点秒与整数秒，约束在 0–10 秒）。</summary>
+    internal static long ReadRaiseDelayMs(ICallbackContext? context)
+    {
+        if (context is not null && context.TryGetSetting(RedMageSettings.RaiseDelaySec, out var value))
+        {
+            if (value.Kind == SettingValueKind.FiniteDouble && double.IsFinite(value.Number))
+                return (long)Math.Round(Math.Clamp(value.Number, 0d, RedMageSettings.MaxRaiseDelaySec) * 1_000d);
+            if (value.Kind == SettingValueKind.Int64)
+            {
+                var sec = SettingQuery.ReadIntOrDefault(context, RedMageSettings.RaiseDelaySec, (int)RedMageSettings.DefaultRaiseDelaySec);
+                return Math.Clamp(sec, 0, (int)RedMageSettings.MaxRaiseDelaySec) * 1_000L;
+            }
+        }
+
+        return (long)Math.Round(RedMageSettings.DefaultRaiseDelaySec * 1_000d);
+    }
+
+    /// <summary>校验赤复活动作在当前帧是否已解锁、资源足够且处于可用/可入队复唱窗内。</summary>
+    internal static bool IsVerraiseActionReady(ICombatFrame frame)
+    {
+        if (frame.Player.CurrentMp is { } mp && mp < VerraiseMpCost)
+            return false;
+
+        if (FrameQuery.Action(frame, Verraise.Key) is not
+            {
+                Availability: Availability.Available,
+                IsUnlocked: true,
+                ResolvedId: var resolved
+            } state
+            || resolved != Verraise.CanonicalId
+            || state.IsResourceSufficient == false)
+        {
+            return false;
+        }
+
+        if (state.IsUsable == true || state.IsOffCooldown == true)
+            return true;
+
+        var gcdRemaining = Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0L);
+        return state.CooldownRemainingMs is >= 0 and var cd && cd <= gcdRemaining + 1;
+    }
+
+    /// <summary>
+    /// 按赤复活开关、延迟、魔三连保护、状态与射程过滤，选出优先级最高的可复活倒地队友（治疗 &gt; 坦克 &gt; 其他）。
+    /// </summary>
+    internal static bool TryFindRaiseTarget(in RedMageContext ctx, out ulong targetId)
+    {
+        targetId = 0;
+        var frame = ctx.Frame;
+        var playerId = frame.Player.ObjectId;
+        if (!ctx.AutoRaise
+            || ctx.Level < VerraiseLevel
+            || frame.Encounter.IsPvp == true
+            || frame.Player.IsDead == true
+            || frame.Encounter.CountdownRemainingMs is >= 0
+            || (ctx.RaiseSkipMeleeCombo && ctx.InCombo)
+            || FrameQuery.HasStatus(in frame, playerId, ResurrectionRestrictedStatus)
+            || FrameQuery.RecentlyUsedAction(frame, Verraise.Key, RaiseDebounceMs)
+            || !IsVerraiseActionReady(frame))
+        {
+            return false;
+        }
+
+        var delayMs = ctx.RaiseDelayMs;
+        var nowMs = frame.Header.SampledAtMs;
+        var bestPriority = int.MaxValue;
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (member.ObjectId == 0
+                || member.ObjectId == playerId
+                || member is not { IsDead: true, IsTargetable: true }
+                || PartyQuery.IsBlocked(frame, member.ObjectId)
+                || FrameQuery.HitboxDistanceYalms(frame.Player, member) is not { } distance
+                || distance > HealRange
+                || !TargetQuery.IsReachableOrUnknown(frame, Verraise.Key, member.ObjectId)
+                || HasPendingRaiseStatus(frame, member.ObjectId))
+            {
+                continue;
+            }
+
+            if (delayMs > 0
+                && (!ctx.Policy.TryGetDeadSinceMs(member.ObjectId, out var deadSinceMs)
+                    || nowMs - deadSinceMs < delayMs))
+            {
+                continue;
+            }
+
+            var priority = member.Role switch
+            {
+                JobRole.Healer => 0,
+                JobRole.Tank => 1,
+                _ => 2
+            };
+            if (IsAnotherPlayerCastingRaiseOn(frame, member.ObjectId, out var otherRemainMs))
+            {
+                if (otherRemainMs <= CoHealerInstantSkipRemainingMs)
+                    continue;
+                priority += CoHealerContestPenalty;
+            }
+
+            if (priority < bestPriority)
+            {
+                bestPriority = priority;
+                targetId = member.ObjectId;
+            }
+        }
+
+        return targetId != 0;
+    }
+
+    private static bool HasPendingRaiseStatus(ICombatFrame frame, ulong targetId) =>
+        FrameQuery.HasStatus(in frame, targetId, RaisePendingStatus)
+        || FrameQuery.HasStatus(in frame, targetId, RaisePendingSpecialStatus);
+
+    private static bool IsAnotherPlayerCastingRaiseOn(ICombatFrame frame, ulong targetId, out long minRemainingMs)
+    {
+        minRemainingMs = long.MaxValue;
+        if (targetId == 0)
+            return false;
+
+        var selfId = frame.Player.ObjectId;
+        var found = false;
+        foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            if (entity.ObjectId == 0
+                || entity.ObjectId == selfId
+                || entity.IsDead == true
+                || entity.IsHostile == true
+                || entity.IsCasting != true
+                || entity.CastActionId is not { } castActionId
+                || !IsRaiseActionId(castActionId)
+                || entity.CastTargetObjectId != targetId)
+            {
+                continue;
+            }
+
+            found = true;
+            var remaining = entity.CastRemainingMs is >= 0 and var r ? r : long.MaxValue;
+            if (remaining < minRemainingMs)
+                minRemainingMs = remaining;
+        }
+
+        return found;
+    }
+
+    private static bool IsRaiseActionId(uint actionId) => actionId switch
+    {
+        125u => true,   // 复活（白魔/幻术）
+        173u => true,   // 复生（学者/召唤/秘术）
+        3603u => true,  // 生辰（占星）
+        7523u => true,  // 赤复活（赤魔）
+        18317u => true, // 天使的低语（青魔）
+        24287u => true, // 复苏（贤者）
+        29731u => true, // 多变复活
+        29734u => true, // 多变复活 II
+        _ => false
+    };
 
     /// <summary>读取自动赤治疗血量百分比阈值（兼容浮点滑块与整数设置，约束在 1–100）。</summary>
     internal static int ReadHealThresholdPercent(ICallbackContext? context)

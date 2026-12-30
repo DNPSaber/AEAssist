@@ -289,8 +289,8 @@ internal static class DancerOgcdRules
         && ctx.Frame.AutoMitigationEnabled
         && ctx.AutoImprovisation && !ctx.Frame.BurstDisabled && ctx.Level >= ImprovisationLevel
         && ctx.Frame.Player.IsMoving != true
-        && ctx.ImprovisationLeft <= 0
-        && Remaining(ctx.Frame, ImprovisedFinishStatus) <= 0
+        && !HasStatus(ctx.Frame, ImprovisationStatus)
+        && !HasStatus(ctx.Frame, ImprovisedFinishStatus)
         && ctx.FightRemainingMs > 3_000
         && CanStartImprovisation(ctx.Frame)
             ? ResolverResult.Execute(
@@ -310,7 +310,7 @@ internal static class DancerOgcdRules
             && ctx.Frame.Player.IsMoving != true
             && !ctx.InBurst && !ctx.TechReadySoon && ctx.TechCd > 8_000
             && !ctx.FightEnding && !ctx.DowntimeImminent && !ctx.SaveDying
-            && ctx.ImprovisationLeft <= 0 && Remaining(ctx.Frame, ImprovisedFinishStatus) <= 0
+            && !HasStatus(ctx.Frame, ImprovisationStatus) && !HasStatus(ctx.Frame, ImprovisedFinishStatus)
             && window is
             {
                 CanSubmitOgcd: true,

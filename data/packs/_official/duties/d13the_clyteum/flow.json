@@ -536,6 +536,7 @@
         }
       ],
       "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": 759.975,
         "y": 61.04,

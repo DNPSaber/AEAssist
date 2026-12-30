@@ -48,8 +48,8 @@ dotnet build AEAssist4.sln -c Debug -p:Platform=x64
 dotnet build AEAssist4.sln -c Release -p:Platform=x64
 ```
 
-- 新交互在 `test/AEAssist4.Simulator/Automation/Suites/` 补充正反双向步骤（浮层/胶囊/面板放入 `BardThreePopupsSuite`）；纯布局/迁移逻辑在 `test/AEAssist4.CombatRoutine.Tests/Ui/` 单元测试。
-- 自动化基线：共 **26 步**（`BardThreePopupsSuite` 11 + `CombatRoutineMainPanelSuite` 5 + `MainWindowAndHostModulesSuite` 10），`LayoutErrors=0`；须亲自查看生成截图。
+- 新交互在 `test/AEAssist4.Simulator/Automation/Suites/` 对应套件补充正反双向步骤（现含 4 个 `IUiTestSuite`：`MainWindowAndHostModulesSuite` 含 `GlobalSearchSuite`、`CombatRoutineMainPanelSuite`、`BardThreePopupsSuite`、`TankSupportBarSuite`）；纯布局/迁移逻辑在 `test/AEAssist4.CombatRoutine.Tests/Ui/` 单元测试。
+- 自动化验收要求全部套件通过且 `LayoutErrors=0`；须亲自查看生成截图确认视觉细节。
 - 真机必查（模拟器不可覆盖）：毛玻璃与鼠标光、字体清晰度、点游戏画面收起面板、动画手感（编译后在 Dalamud 重载 `Output/Debug/AEAssist4/AEAssist4.dll` 或 `Output/Release/AEAssist4/AEAssist4.dll`）。
 
 ### 4. 收尾

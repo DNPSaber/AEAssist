@@ -101,6 +101,12 @@ public sealed class MovementArbiter
     /// <summary>SetPos 模式最大允许冷却秒数。</summary>
     public const float MaxSetPosCooldownSec = 2.0f;
 
+    /// <summary>SetPos 高空持位（HoldPosition）时的垂直到达死区（yalms），严控在滞空断层阈（4y）以内以防自由落体与误锁。</summary>
+    public const float HoldPositionVerticalDeadbandYalms = 0.5f;
+
+    /// <summary>SetPos 高空持位抗重力重钉的最大冷却秒数，避免用户配置大冷却导致悬停下坠脱离判定区。</summary>
+    public const float HoldPositionRepinMaxCooldownSec = 0.05f;
+
     /// <summary>Clamps stop-flush margin to [35, 100] milliseconds.</summary>
     public static int ClampStopFlushMarginMs(int marginMs) =>
         Math.Clamp(marginMs, MinStopFlushMarginMs, MaxStopFlushMarginMs);
@@ -126,6 +132,8 @@ public sealed class MovementArbiter
     private float _userOverrideHysteresisSec = DefaultUserOverrideHysteresisSec;
     private float _microHoldAfterClearSec = DefaultMicroHoldAfterClearSec;
     private float _lastSetPosSec = float.NegativeInfinity;
+    private bool _lastSetPosWasHoldPosition;
+    private Vector3 _lastSetPosHoldDestination3D;
 
     /// <summary>Constructs the movement arbiter.</summary>
     public MovementArbiter(
@@ -301,6 +309,8 @@ public sealed class MovementArbiter
         _lastManualOverrideEndedSec = float.NegativeInfinity;
         _microHoldUntilSec = float.NegativeInfinity;
         _lastSetPosSec = float.NegativeInfinity;
+        _lastSetPosWasHoldPosition = false;
+        _lastSetPosHoldDestination3D = Vector3.Zero;
         ResetStopFlushAndCastHoldState();
         WasMacroDrivingMovement = false;
         WasMacroTeleportedLastFrame = false;
@@ -374,6 +384,8 @@ public sealed class MovementArbiter
         WasMacroDrivingMovement = false;
         WasMacroTeleportedLastFrame = false;
         LastTeleportDestination3D = null;
+        _lastSetPosWasHoldPosition = false;
+        _lastSetPosHoldDestination3D = Vector3.Zero;
         ResetStopFlushAndCastHoldState();
         LastDecision = default;
         LastLockReason = MovementLockReason.Idle;
@@ -693,8 +705,11 @@ public sealed class MovementArbiter
                         RemainingHysteresisSec: 0f), MovementLockReason.MacroSetPos);
                 }
 
+                var maxArrivalHeightDelta = macro.HoldPosition
+                    ? HoldPositionVerticalDeadbandYalms
+                    : MacroNavexController.MaxArrivalHeightDeltaYalms;
                 var withinSetPosArrival = HorizontalDistance(playerPos3D, macro.Destination3D) <= stopDistance
-                    && MathF.Abs(playerPos3D.Y - macro.Destination3D.Y) <= MacroNavexController.MaxArrivalHeightDeltaYalms;
+                    && MathF.Abs(playerPos3D.Y - macro.Destination3D.Y) <= maxArrivalHeightDelta;
                 if (withinSetPosArrival)
                 {
                     _movement.Stop();
@@ -717,10 +732,22 @@ public sealed class MovementArbiter
                 var cooldownSec = float.IsFinite(macro.SetPosCooldownSec)
                     ? Math.Clamp(macro.SetPosCooldownSec, MinSetPosCooldownSec, MaxSetPosCooldownSec)
                     : DefaultSetPosCooldownSec;
-                if (float.IsFinite(nowSec)
+                // 高空持位抗重力重钉同一锚点时收紧冷却上限防止自由落体；从高空持位切换回地面落点时立即放行落地，避免悬空带战斗态下坠。
+                var isHoldRepin = macro.HoldPosition
+                    && _lastSetPosWasHoldPosition
+                    && HorizontalDistance(macro.Destination3D, _lastSetPosHoldDestination3D) <= stopDistance
+                    && MathF.Abs(macro.Destination3D.Y - _lastSetPosHoldDestination3D.Y) <= HoldPositionVerticalDeadbandYalms;
+                var isExitingHoldPosition = _lastSetPosWasHoldPosition && !macro.HoldPosition;
+                var effectiveCooldownSec = isExitingHoldPosition
+                    ? 0f
+                    : isHoldRepin
+                        ? MathF.Min(cooldownSec, HoldPositionRepinMaxCooldownSec)
+                        : cooldownSec;
+                if (effectiveCooldownSec > 0f
+                    && float.IsFinite(nowSec)
                     && !float.IsNegativeInfinity(_lastSetPosSec)
                     && nowSec >= _lastSetPosSec
-                    && (nowSec - _lastSetPosSec) < cooldownSec)
+                    && (nowSec - _lastSetPosSec) < effectiveCooldownSec)
                 {
                     _movement.Stop();
                     return Record(new MovementArbiterDecision(
@@ -734,6 +761,8 @@ public sealed class MovementArbiter
                 if (_movement.TrySetPosition(macro.Destination3D))
                 {
                     _lastSetPosSec = float.IsFinite(nowSec) ? nowSec : 0f;
+                    _lastSetPosWasHoldPosition = macro.HoldPosition;
+                    _lastSetPosHoldDestination3D = macro.HoldPosition ? macro.Destination3D : Vector3.Zero;
                     LastTeleportDestination3D = macro.Destination3D;
                     WasMacroDrivingMovement = true;
                     WasMacroTeleportedLastFrame = true;

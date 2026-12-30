@@ -462,21 +462,27 @@ internal sealed partial class BlackMagePolicy
         for (var i = 0; i < statuses.Length; i++)
         {
             ref readonly var status = ref statuses[i];
-            if (status.TargetObjectId != playerId || status.SourceObjectId != playerId || status.RemainingMs is <= 0)
+            if (status.TargetObjectId != playerId || status.SourceObjectId != playerId || status.RemainingMs is < 0)
                 continue;
 
             switch (status.StatusId)
             {
                 case SwiftcastStatus:
+                    if (status.RemainingMs is <= 0)
+                        break;
                     mask |= BuffSwiftcast;
                     break;
                 case TriplecastStatus:
                 {
+                    if (status.RemainingMs is <= 0)
+                        break;
                     var stacks = Math.Clamp((int)(status.Stacks ?? 1), 1, 3);
                     mask = (byte)((mask & ~TriplecastStacksMask) | BuffTriplecast | (stacks << TriplecastStacksShift));
                     break;
                 }
                 case LeyLinesStatus:
+                    if (status.RemainingMs is <= 0)
+                        break;
                     mask |= BuffLeyLines;
                     break;
                 case CircleOfPowerStatus:

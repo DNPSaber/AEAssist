@@ -45,6 +45,8 @@ public sealed class ArenaPhysicsValidator
     private MismatchTracker _outsideSolid;
     private MismatchTracker _walkableMissing;
     private MismatchTracker _cutoutSolid;
+    private bool _outsideSolidSustained;
+    private bool _cutoutSolidSustained;
     private bool _hasCachedInsideBlocked;
     private uint _cachedTopologyVersion;
     private ulong _cachedTopologyHash;
@@ -58,6 +60,15 @@ public sealed class ArenaPhysicsValidator
     /// <summary>最近一次上报的不一致类型名称（无告警时为空串）。</summary>
     public string LastMismatchKind { get; private set; } = string.Empty;
 
+    /// <summary>脚本判界外但玩家脚下物理地面实心是否已持续超阈值（独立于日志冷却）。</summary>
+    public bool IsOutsideFloorSolidSustained => _outsideSolidSustained;
+
+    /// <summary>脚本判挖洞但玩家脚下物理地面实心是否已持续超阈值（独立于日志冷却）。</summary>
+    public bool IsCutoutFloorSolidSustained => _cutoutSolidSustained;
+
+    /// <summary>是否应临时放宽脚本外边界限制并回退至物理地面拓扑网格。</summary>
+    public bool IsScriptBoundsFallbackActive => _outsideSolidSustained || _cutoutSolidSustained;
+
     /// <summary>内部诊断：场地内阻断格计数实际重算次数（用于验证缓存命中）。</summary>
     internal int InsideBlockedRecomputeCount { get; private set; }
 
@@ -67,6 +78,8 @@ public sealed class ArenaPhysicsValidator
         _outsideSolid = default;
         _walkableMissing = default;
         _cutoutSolid = default;
+        _outsideSolidSustained = false;
+        _cutoutSolidSustained = false;
         _hasCachedInsideBlocked = false;
         _cachedTopologyVersion = 0u;
         _cachedTopologyHash = 0UL;
@@ -177,6 +190,9 @@ public sealed class ArenaPhysicsValidator
             signedInside,
             insideBlockedCells,
             arenaKind);
+
+        _outsideSolidSustained = _outsideSolid.IsActive && (nowSec - _outsideSolid.StartSec) >= OutsideFloorSolidThresholdSec;
+        _cutoutSolidSustained = _cutoutSolid.IsActive && (nowSec - _cutoutSolid.StartSec) >= CutoutFloorSolidThresholdSec;
     }
 
     private void EvaluateTracker(
@@ -411,6 +427,8 @@ public sealed class ArenaPhysicsValidator
         _walkableMissing.StartSec = 0f;
         _cutoutSolid.IsActive = false;
         _cutoutSolid.StartSec = 0f;
+        _outsideSolidSustained = false;
+        _cutoutSolidSustained = false;
     }
 
     private struct MismatchTracker

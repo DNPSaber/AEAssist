@@ -208,6 +208,113 @@ public sealed class P7NAgdistisMechanicsTests
         }
     }
 
+    private static CombatEvent MakeMapEffect(long nowMs, uint index, uint state, uint seq) =>
+        new(CombatEventKind.MapEffect, 0UL, state, nowMs, 1, seq, AuxiliaryValue: index);
+
+    [Fact]
+    public void MapEffectLifecycle_UnionDuringObol_DynamicBridges_AndRestoresToP1Circle()
+    {
+        using var loaded = LoadP7NScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+            var seq = 1u;
+
+            var arenaCenter = new Vector2(100f, 100f);
+            var outerSouthEdge = new Vector2(100f, 123f);
+            var islandNW = new Vector2(85.71058f, 91.75f);
+            var islandS = new Vector2(100f, 116.5f);
+            var islandNE = new Vector2(114.28942f, 91.75f);
+            var bridgeNMid = (islandNW + islandNE) * 0.5f;
+            var bridgeWMid = (islandNW + islandS) * 0.5f;
+            var bridgeEMid = (islandNE + islandS) * 0.5f;
+
+            EntitySnapshot[] entities = new EntitySnapshot[]
+            {
+                MakeNpc(BossEntityId, BossDataId, new Vector3(100f, 0f, 80f), CombatEntityCategory.Hostile, isTargetable: true, isHostile: true, hitboxRadius: 10f)
+            };
+
+            // 76.9s: MapEffect(0, 0x00020001) -> TransitionUnion (P1 circle + 3 outer islands, no discrete islands yet).
+            Step(module, tracker, sink, 76_900L, ref frameIdx, arenaCenter, entities,
+                [MakeMapEffect(76_900L, 0u, 0x00020001u, seq++)]);
+            Assert.Equal(ArenaBoundsKind.ComplexPolygon, sink.ArenaBounds.Kind);
+            Assert.True(sink.ArenaBounds.ContainsPlayer(arenaCenter));
+            Assert.True(sink.ArenaBounds.ContainsPlayer(outerSouthEdge));
+            Assert.Equal(0, sink.PlatformIslands.Length);
+            Assert.Equal(0, sink.Affordances.Length);
+
+            // 72.8s-equivalent: Bough of Attis (30717) must emit a Rect hazard only, with NO 60y knockback.
+            EntitySnapshot[] slamEntities = new EntitySnapshot[]
+            {
+                MakeNpc(BossEntityId, BossDataId, new Vector3(100f, 0f, 80f), CombatEntityCategory.Hostile, isTargetable: true, isHostile: true, hitboxRadius: 10f),
+                MakeNpc(HelperId, HelperDataId, new Vector3(100f, 0f, 80f), isCasting: true, castActionId: AidSlamKb, castRemainingMs: 5_000L, castTotalMs: 5_000L, castLocation: new Vector3(100f, 0f, 80f))
+            };
+            Step(module, tracker, sink, 77_200L, ref frameIdx, outerSouthEdge, slamEntities,
+                [new CombatEvent(CombatEventKind.CastStarted, HelperId, AidSlamKb, 77_200L, 3, seq++)]);
+            Assert.Equal(0, sink.Knockbacks.Length);
+            Assert.Contains(sink.Hazards.ToArray(), static h => h.Kind == HazardKind.Rect);
+            Step(module, tracker, sink, 82_300L, ref frameIdx, outerSouthEdge, entities,
+                [new CombatEvent(CombatEventKind.CastFinished, HelperId, AidSlamKb, 82_300L, 3, seq++)]);
+
+            // 83.73s: MapEffect(0, 0x00200010) -> SplitIslands with 0 bridges (3 islands, 0 affordances).
+            Step(module, tracker, sink, 83_730L, ref frameIdx, islandS, entities,
+                [MakeMapEffect(83_730L, 0u, 0x00200010u, seq++)]);
+            Assert.Equal(ArenaBoundsKind.ComplexPolygon, sink.ArenaBounds.Kind);
+            Assert.False(sink.ArenaBounds.ContainsPlayer(arenaCenter));
+            Assert.True(sink.ArenaBounds.ContainsPlayer(islandNW));
+            Assert.True(sink.ArenaBounds.ContainsPlayer(islandS));
+            Assert.True(sink.ArenaBounds.ContainsPlayer(islandNE));
+            Assert.False(sink.ArenaBounds.ContainsPlayer(bridgeNMid));
+            Assert.Equal(3, sink.PlatformIslands.Length);
+            Assert.Equal(0, sink.Affordances.Length);
+
+            // 89.54s: All 3 bridges raised (index 1, 2, 3 state 0x00020001) -> 6 bidirectional affordances.
+            Step(module, tracker, sink, 89_540L, ref frameIdx, islandS, entities,
+            [
+                MakeMapEffect(89_540L, 1u, 0x00020001u, seq++),
+                MakeMapEffect(89_540L, 2u, 0x00020001u, seq++),
+                MakeMapEffect(89_540L, 3u, 0x00020001u, seq++)
+            ]);
+            Assert.True(sink.ArenaBounds.ContainsPlayer(bridgeNMid));
+            Assert.True(sink.ArenaBounds.ContainsPlayer(bridgeWMid));
+            Assert.True(sink.ArenaBounds.ContainsPlayer(bridgeEMid));
+            Assert.False(sink.ArenaBounds.ContainsPlayer(arenaCenter));
+            Assert.Equal(3, sink.PlatformIslands.Length);
+            Assert.Equal(6, sink.Affordances.Length);
+
+            // 209.15s: MapEffect(0, 0x02000100) -> central platform rising transition union (center walkable again).
+            Step(module, tracker, sink, 209_150L, ref frameIdx, islandS, entities,
+                [MakeMapEffect(209_150L, 0u, 0x02000100u, seq++)]);
+            Assert.Equal(ArenaBoundsKind.ComplexPolygon, sink.ArenaBounds.Kind);
+            Assert.True(sink.ArenaBounds.ContainsPlayer(arenaCenter));
+            Assert.True(sink.ArenaBounds.ContainsPlayer(outerSouthEdge));
+            Assert.Equal(0, sink.PlatformIslands.Length);
+            Assert.Equal(0, sink.Affordances.Length);
+
+            // 213.69s: MapEffect(0, 0x08000004) + bridges retracted (0x00080004) -> restored P1 20y circle.
+            Step(module, tracker, sink, 213_690L, ref frameIdx, arenaCenter, entities,
+            [
+                MakeMapEffect(213_690L, 0u, 0x08000004u, seq++),
+                MakeMapEffect(213_690L, 1u, 0x00080004u, seq++),
+                MakeMapEffect(213_690L, 2u, 0x00080004u, seq++),
+                MakeMapEffect(213_690L, 3u, 0x00080004u, seq++)
+            ]);
+            Assert.Equal(ArenaBoundsKind.Circle, sink.ArenaBounds.Kind);
+            Assert.Equal(20f, sink.ArenaBounds.Param1);
+            Assert.True(sink.ArenaBounds.ContainsPlayer(arenaCenter));
+            Assert.True(sink.ArenaBounds.ContainsPlayer(new Vector2(102f, 83f)));
+            Assert.Equal(0, sink.PlatformIslands.Length);
+            Assert.Equal(0, sink.Affordances.Length);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
     [Fact]
     public void ImmortalsObol_TransitionsToThreeIslandArenaAndResetsToCircle()
     {

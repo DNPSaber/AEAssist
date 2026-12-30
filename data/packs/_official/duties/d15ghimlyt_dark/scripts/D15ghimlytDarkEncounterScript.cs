@@ -300,6 +300,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
                 _active = false;
                 _startSec = 0f;
                 _endSec = 0f;
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -325,6 +326,8 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
             {
                 if (_active && world.NowSec > _endSec + 1.0f)
                     _active = false;
+                if (_sawNitrospin && (!world.Player.InCombat || (world.HasPrimaryBoss && world.PrimaryBoss.IsDead)))
+                    Reset();
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)

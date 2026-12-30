@@ -50,12 +50,14 @@ internal sealed class PaladinDebugPanel : PriorityDebugPanelBase
     /// <summary>从当前战斗帧采样骑士调试指标（零堆分配静态采样）。</summary>
     internal static PaladinDebugMetrics Sample(ICombatFrame frame)
     {
-        var req = FrameQuery.Status(frame, frame.Player.ObjectId, PaladinJobFacts.RequiescatStatus);
-        var atonementStep = FrameQuery.Status(frame, frame.Player.ObjectId, PaladinJobFacts.SepulchreReadyStatus) is { RemainingMs: null or > 0 }
+        var reqStacks = StatusQuery.TryGetActive(frame, frame.Player.ObjectId, PaladinJobFacts.RequiescatStatus, out var stacks, out _)
+            ? (byte)Math.Clamp(stacks, 0, byte.MaxValue)
+            : (byte)0;
+        var atonementStep = FrameQuery.HasPlayerStatus(in frame, PaladinJobFacts.SepulchreReadyStatus)
             ? (byte)3
-            : FrameQuery.Status(frame, frame.Player.ObjectId, PaladinJobFacts.SupplicationReadyStatus) is { RemainingMs: null or > 0 }
+            : FrameQuery.HasPlayerStatus(in frame, PaladinJobFacts.SupplicationReadyStatus)
                 ? (byte)2
-                : FrameQuery.Status(frame, frame.Player.ObjectId, PaladinJobFacts.AtonementReadyStatus) is { RemainingMs: null or > 0 }
+                : FrameQuery.HasPlayerStatus(in frame, PaladinJobFacts.AtonementReadyStatus)
                     ? (byte)1
                     : (byte)0;
 
@@ -63,11 +65,11 @@ internal sealed class PaladinDebugPanel : PriorityDebugPanelBase
             Oath: frame.JobGauge?.Paladin?.Oath ?? 0,
             FightOrFlightRemainingMs: Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, PaladinJobFacts.FightOrFlightStatus) ?? 0),
             FightOrFlightCooldownMs: Math.Max(0, FrameQuery.Action(frame, PaladinActions.FightOrFlight.Key)?.CooldownRemainingMs ?? 0),
-            RequiescatStacks: req is { RemainingMs: null or > 0 } ? req.Value.Stacks ?? 1 : (byte)0,
+            RequiescatStacks: reqStacks,
             RequiescatCooldownMs: Math.Max(0, FrameQuery.Action(frame, PaladinActions.Requiescat.Key)?.CooldownRemainingMs ?? 0),
             DivineMightRemainingMs: Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, PaladinJobFacts.DivineMightStatus) ?? 0),
             AtonementStep: atonementStep,
-            HasIronWill: FrameQuery.Status(frame, frame.Player.ObjectId, PaladinJobFacts.IronWillStatus) is not null);
+            HasIronWill: FrameQuery.HasPlayerStatus(in frame, PaladinJobFacts.IronWillStatus));
     }
 
     /// <inheritdoc />

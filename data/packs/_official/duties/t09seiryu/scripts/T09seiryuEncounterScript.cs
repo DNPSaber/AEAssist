@@ -151,7 +151,6 @@ public sealed class T09seiryuEncounterScript : EcsEncounterModule
         private const short ModPrioPhase2 = 20;
         private static readonly Vector2 ArenaCenter = new(100f, 100f);
         private static readonly ArenaBoundsSpec OuterWaterBounds = ArenaBoundsSpec.Circle(ArenaCenter, 44.5f);
-        private static readonly ArenaBoundsSpec InnerPlatformBounds = ArenaBoundsSpec.Circle(ArenaCenter, 20f);
         private bool _phase2;
 
         public Phase2ArenaLayersComponent(EncounterModule module) : base(module) { }
@@ -171,12 +170,10 @@ public sealed class T09seiryuEncounterScript : EcsEncounterModule
             }
         }
 
-        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        public override void Update(in EncounterWorldView world)
         {
-            if (!_phase2)
-                return;
-            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 0, Bounds = OuterWaterBounds, ElevationY = -0.8f, IsWalkableNow = true });
-            sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 1, Bounds = InnerPlatformBounds, ElevationY = 0f, IsWalkableNow = true });
+            if (_phase2 && (!world.Player.InCombat || (world.HasPrimaryBoss && world.PrimaryBoss.IsDead)))
+                Reset();
         }
     }
 }

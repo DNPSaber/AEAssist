@@ -103,6 +103,7 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
             ["conditionId"] = snap.SelectedConditionId,
             ["dutyKey"] = snap.SelectedDutyKey,
             ["displayName"] = snap.SelectedDisplayName,
+            ["requiresDirectTeleport"] = _service.ActiveDocumentRequiresDirectTeleport,
             ["filePath"] = meta?.FilePath ?? string.Empty,
             ["sha256"] = meta?.Sha256Hex ?? string.Empty,
             ["byteLength"] = meta?.ByteLength ?? 0L,
@@ -171,6 +172,8 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
         {
             ["mode"] = _configuration.DutyFlow.MovementMode.ToString(),
             ["setPosCooldownSec"] = Finite(_configuration.DutyFlow.SetPosCooldownSec),
+            ["setPosPullNpc"] = _configuration.DutyFlow.SetPosPullNpc,
+            ["setPosPullNpcBypassedByDocument"] = _service.IsSetPosPullNpcBypassedByDocument,
             ["wasMacroTeleported"] = _movementArbiter.WasMacroTeleportedLastFrame,
             ["owner"] = _movementArbiter.Owner.ToString(),
             ["lockReason"] = _movementArbiter.LastLockReason.ToString(),

@@ -18,12 +18,19 @@ internal static class RedMageSettings
     public const string Heal = "heal";
     public const string HealThreshold = "heal-threshold";
     public const double DefaultHealThreshold = 40d;
+    public const string AutoRaise = "auto-raise";
+    public const string RaiseDelaySec = "raise-delay-sec";
+    public const double DefaultRaiseDelaySec = 2d;
+    public const double MaxRaiseDelaySec = 10d;
+    public const string RaiseSkipMeleeCombo = "raise-skip-melee-combo";
 
     public const string MutCustomOpenerOn = "mut.custom_opener.on";
     public const string MutCustomOpenerOff = "mut.custom_opener.off";
     public const string MutHoldDisplacementMovingOn = "mut.hold_displacement_moving.on";
     public const string MutHoldDisplacementMovingOff = "mut.hold_displacement_moving.off";
     public const string MutHealOff = "mut.heal.off";
+    public const string MutAutoRaiseOn = "mut.auto_raise.on";
+    public const string MutAutoRaiseOff = "mut.auto_raise.off";
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -71,12 +78,36 @@ internal static class RedMageSettings
                 defaultValue: true,
                 sectionKey: "ai.rdm.section.actions", // 自动释放
                 descriptionKey: "ai.rdm.auto_reprise_hint")
-            // 治疗：战斗中自身或可达队友血量低于阈值时自动赤治疗（默认关闭，按需开启）。
+            // 治疗：战斗中低于阈值时自动赤治疗（未选友方目标时最优先自己，默认关闭）。
             .AddToggle(Heal, "ai.rdm.heal", "ai.rdm.short.heal", defaultValue: false,
                 sectionKey: "ai.rdm.section.healing", descriptionKey: "ai.rdm.heal_hint", includeInOverlay: true)
             .AddSliderSetting(HealThreshold, "ai.rdm.heal_threshold", DefaultHealThreshold,
                 minimum: 1, maximum: 100, step: 1,
                 sectionKey: "ai.rdm.section.healing", descriptionKey: "ai.rdm.heal_threshold_hint")
+            // 复活：独立控制赤复活开关、倒地延迟与魔三连连击保护。
+            .AddToggle(
+                AutoRaise,
+                "ai.rdm.auto_raise", // 自动赤复活
+                "ai.rdm.short.auto_raise", // 赤复活
+                defaultValue: true,
+                sectionKey: "ai.rdm.section.raise", // 复活
+                descriptionKey: "ai.rdm.auto_raise_hint",
+                includeInOverlay: true)
+            .AddSliderSetting(
+                RaiseDelaySec,
+                "ai.rdm.raise_delay_sec", // 赤复活延迟（秒）
+                DefaultRaiseDelaySec,
+                minimum: 0,
+                maximum: MaxRaiseDelaySec,
+                step: 0.5,
+                sectionKey: "ai.rdm.section.raise", // 复活
+                descriptionKey: "ai.rdm.raise_delay_sec_hint")
+            .AddToggleSetting(
+                RaiseSkipMeleeCombo,
+                "ai.rdm.raise_skip_melee_combo", // 魔三连期间不拉人
+                defaultValue: true,
+                sectionKey: "ai.rdm.section.raise", // 复活
+                descriptionKey: "ai.rdm.raise_skip_melee_combo_hint")
             .AddOverlayHotkey(
                 HotkeyAddle,
                 "ai.rdm.hotkey.addle", // 昏乱
@@ -105,6 +136,12 @@ internal static class RedMageSettings
                 "Hold Corps-a-corps and Displacement while moving",
                 "Allow Corps-a-corps and Displacement while moving")
             .AddMutation(MutHealOff, Heal, SettingValue.FromBool(false), "Keep Auto Vercure disabled by default")
+            .AddBoolMutations(
+                MutAutoRaiseOn,
+                MutAutoRaiseOff,
+                AutoRaise,
+                "Enable automatic Verraise",
+                "Disable automatic Verraise")
             .AddPreset(
                 PresetHighEnd,
                 MutCustomOpenerOn,
@@ -115,6 +152,12 @@ internal static class RedMageSettings
                 MutCustomOpenerOff,
                 MutHoldDisplacementMovingOn,
                 MutHealOff)
+            .AddChangelog(
+                "7.58.3",
+                "2026-12-30",
+                "ai.rdm.changelog.7_58_3.title",
+                "ai.rdm.changelog.7_58_3.vercure",
+                "ai.rdm.changelog.7_58_3.verraise")
             .AddChangelog(
                 "7.58.2",
                 "2026-12-15",

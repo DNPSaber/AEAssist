@@ -38,7 +38,10 @@ public enum DutySelectionMode : byte
     AutoByLevel = 0,
 
     /// <summary>显式指定单个目标副本。</summary>
-    SpecificDuty = 1
+    SpecificDuty = 1,
+
+    /// <summary>自动升级模式：从用户自选候选列表中按等级、装等与准入条件自动择优。</summary>
+    AutoLevelCandidates = 2
 }
 
 /// <summary>热重载后的节点续接模式。</summary>
@@ -178,6 +181,15 @@ public sealed class DutyCyclePlan
     /// <summary>指定副本模式的 DutyKey。</summary>
     public string TargetDutyKey { get; set; } = string.Empty;
 
+    /// <summary>指定副本模式的配置来源标识（空串表示沿用默认分层覆盖优先级）。</summary>
+    public string TargetSourceId { get; set; } = string.Empty;
+
+    /// <summary>自动升级模式的目标等级上限（0 表示不设上限，1..100 表示达到该等级后自动结束循环）。</summary>
+    public int AutoLevelTargetLevel { get; set; }
+
+    /// <summary>自动升级模式的用户自选候选副本列表。</summary>
+    public List<DutyFlowCandidateSpec> AutoLevelCandidates { get; set; } = [];
+
     /// <summary>亲信战友编队策略。</summary>
     public DutyRosterStrategy RosterStrategy { get; set; } = DutyRosterStrategy.GameDefault;
 
@@ -290,6 +302,12 @@ public readonly struct DutyCycleContext
     /// <summary>按 ContentFinderConditionId 查询副本需求装等；null 或返回 0 表示无需求/未知。</summary>
     public Func<uint, int>? DutyItemLevelRequired { get; init; }
 
+    /// <summary>按 ContentFinderConditionId 查询副本是否已解锁；null 表示不做解锁过滤。</summary>
+    public Func<uint, bool>? IsDutyUnlocked { get; init; }
+
+    /// <summary>按候选条目（含精确 SourceId）解析流程文档；null 时回退到目录按 TerritoryId/DutyKey 查找。</summary>
+    public Func<DutyFlowCandidateSpec, DutyFlowDocument?>? ResolveCandidateFlow { get; init; }
+
     /// <summary>对应排本面板当前是否已打开。</summary>
     public bool IsDutyPanelOpen { get; init; }
 
@@ -372,6 +390,7 @@ public sealed class DutyCycleOrchestrator
     private DutyCycleState _state = DutyCycleState.Stopped;
     private DutyFlowDocument? _selectedDocument;
     private uint _selectedConditionId;
+    private string _selectedSourceId = string.Empty;
     private int _completedRuns;
     private bool _abortedCurrentRun;
     private int _consecutiveAbortedRuns;
@@ -412,6 +431,9 @@ public sealed class DutyCycleOrchestrator
     /// <summary>当前选中的 ContentFinderConditionId。</summary>
     public uint SelectedConditionId => _selectedConditionId;
 
+    /// <summary>当前选中的配置来源标识（空串表示默认分层来源）。</summary>
+    public string SelectedSourceId => _selectedSourceId;
+
     /// <summary>当前生效的循环方案。</summary>
     public DutyCyclePlan Plan => _plan;
 
@@ -438,6 +460,7 @@ public sealed class DutyCycleOrchestrator
         _consecutiveAbortedRuns = 0;
         _selectedDocument = null;
         _selectedConditionId = 0u;
+        _selectedSourceId = string.Empty;
         _abortedCurrentRun = false;
         _flowCompletedSec = float.NegativeInfinity;
         _lastFlowCompletedTickSec = float.NegativeInfinity;
@@ -576,6 +599,7 @@ public sealed class DutyCycleOrchestrator
         _prepPlanner.Reset();
         _selectedDocument = null;
         _selectedConditionId = 0u;
+        _selectedSourceId = string.Empty;
         _completedRuns = 0;
         _consecutiveAbortedRuns = 0;
         _abortedCurrentRun = false;
@@ -610,7 +634,7 @@ public sealed class DutyCycleOrchestrator
         out uint conditionId) =>
         TrySelectDutyForLevel(plan, playerLevel, playerItemLevel, dutyItemLevelRequired, out document, out conditionId, out _);
 
-    /// <summary>按等级段规则或显式指定副本解析目标副本，并强制校验入口模式支持性。</summary>
+    /// <summary>按等级段规则、候选列表或显式指定副本解析目标副本，并强制校验入口模式支持性。</summary>
     public bool TrySelectDutyForLevel(
         DutyCyclePlan plan,
         byte playerLevel,
@@ -618,26 +642,70 @@ public sealed class DutyCycleOrchestrator
         Func<uint, int>? dutyItemLevelRequired,
         out DutyFlowDocument document,
         out uint conditionId,
+        out string errorDetail) =>
+        TrySelectDutyForLevel(
+            plan,
+            playerLevel,
+            playerItemLevel,
+            dutyItemLevelRequired,
+            isDutyUnlocked: null,
+            resolveCandidateFlow: null,
+            out document,
+            out conditionId,
+            out _,
+            out errorDetail);
+
+    /// <summary>按等级段规则、候选列表或显式指定副本解析目标副本（支持多来源精确解析与解锁检查）。</summary>
+    public bool TrySelectDutyForLevel(
+        DutyCyclePlan plan,
+        byte playerLevel,
+        int playerItemLevel,
+        Func<uint, int>? dutyItemLevelRequired,
+        Func<uint, bool>? isDutyUnlocked,
+        Func<DutyFlowCandidateSpec, DutyFlowDocument?>? resolveCandidateFlow,
+        out DutyFlowDocument document,
+        out uint conditionId,
+        out string selectedSourceId,
         out string errorDetail)
     {
         ArgumentNullException.ThrowIfNull(plan);
         errorDetail = string.Empty;
+        selectedSourceId = string.Empty;
+
+        DutyFlowDocument? ResolveFromCatalogOrDelegate(DutyFlowCandidateSpec spec)
+        {
+            if (resolveCandidateFlow is not null)
+            {
+                var fromDelegate = resolveCandidateFlow(spec);
+                if (fromDelegate is not null)
+                    return fromDelegate;
+                if (!string.IsNullOrWhiteSpace(spec.SourceId))
+                    return null;
+            }
+
+            if (spec.TerritoryId != 0u && _catalog.TryGetByTerritory(spec.TerritoryId, out var byTerr))
+                return byTerr;
+            if (!string.IsNullOrWhiteSpace(spec.DutyKey) && _catalog.TryGetByDutyKey(spec.DutyKey, out var byKey))
+                return byKey;
+            if (spec.ContentFinderConditionId != 0u && _catalog.TryGetByConditionId(spec.ContentFinderConditionId, out var byCfc))
+                return byCfc;
+            return null;
+        }
 
         if (plan.SelectionMode == DutySelectionMode.SpecificDuty)
         {
-            DutyFlowDocument? specific = null;
-            if (plan.TargetTerritoryId != 0u && _catalog.TryGetByTerritory(plan.TargetTerritoryId, out var byTargetTerr))
-                specific = byTargetTerr;
-            else if (!string.IsNullOrWhiteSpace(plan.TargetDutyKey) && _catalog.TryGetByDutyKey(plan.TargetDutyKey, out var byTargetKey))
-                specific = byTargetKey;
-            else if (plan.TargetConditionId != 0u && _catalog.TryGetByConditionId(plan.TargetConditionId, out var byTargetCfc))
-                specific = byTargetCfc;
+            var specificSpec = new DutyFlowCandidateSpec(
+                plan.TargetSourceId ?? string.Empty,
+                plan.TargetTerritoryId,
+                plan.TargetConditionId,
+                plan.TargetDutyKey ?? string.Empty);
+            var specific = ResolveFromCatalogOrDelegate(specificSpec);
 
             if (specific is null)
             {
                 document = null!;
                 conditionId = 0u;
-                errorDetail = $"Selected duty (territory={plan.TargetTerritoryId}, cfc={plan.TargetConditionId}, key='{plan.TargetDutyKey}') was not found in catalog.";
+                errorDetail = $"Selected duty (source='{specificSpec.SourceId}', territory={plan.TargetTerritoryId}, cfc={plan.TargetConditionId}, key='{plan.TargetDutyKey}') was not found in catalog.";
                 return false;
             }
 
@@ -660,7 +728,52 @@ public sealed class DutyCycleOrchestrator
 
             document = specific;
             conditionId = resolvedCfc;
+            selectedSourceId = specificSpec.SourceId;
             return true;
+        }
+
+        if (plan.SelectionMode == DutySelectionMode.AutoLevelCandidates)
+        {
+            if (ReachedLevelCap(plan, playerLevel))
+            {
+                document = null!;
+                conditionId = 0u;
+                errorDetail = $"Automatic leveling reached target level {plan.AutoLevelTargetLevel} (player level {playerLevel}).";
+                return false;
+            }
+
+            if (plan.AutoLevelCandidates.Count == 0)
+            {
+                document = null!;
+                conditionId = 0u;
+                errorDetail = "No auto-leveling candidates configured.";
+                return false;
+            }
+
+            if (DutyFlowCandidateEvaluator.SelectBestCandidate(
+                    plan.AutoLevelCandidates,
+                    ResolveFromCatalogOrDelegate,
+                    plan.EntryMode,
+                    playerLevel,
+                    playerItemLevel,
+                    plan.AutoLevelTargetLevel,
+                    _flowEngine.HostCapabilities,
+                    dutyItemLevelRequired,
+                    isDutyUnlocked,
+                    out var bestCandidate)
+                && bestCandidate.Document is not null
+                && bestCandidate.ResolvedConditionId != 0u)
+            {
+                document = bestCandidate.Document;
+                conditionId = bestCandidate.ResolvedConditionId;
+                selectedSourceId = bestCandidate.Spec.SourceId;
+                return true;
+            }
+
+            document = null!;
+            conditionId = 0u;
+            errorDetail = $"No eligible candidate in auto-leveling list for level {playerLevel}, average item level {playerItemLevel} and entry mode '{plan.EntryMode}'.";
+            return false;
         }
 
         if (ReachedLevelCap(plan, playerLevel))
@@ -827,7 +940,17 @@ public sealed class DutyCycleOrchestrator
                     return BuildResult(default);
                 }
 
-                if (!TrySelectDutyForLevel(_plan, ctx.PlayerLevel, ctx.PlayerItemLevel, ctx.DutyItemLevelRequired, out var selected, out var conditionId, out var selectError))
+                if (!TrySelectDutyForLevel(
+                        _plan,
+                        ctx.PlayerLevel,
+                        ctx.PlayerItemLevel,
+                        ctx.DutyItemLevelRequired,
+                        ctx.IsDutyUnlocked,
+                        ctx.ResolveCandidateFlow,
+                        out var selected,
+                        out var conditionId,
+                        out var selectedSourceId,
+                        out var selectError))
                     return EnterError(selectError);
 
                 var runnable = _flowEngine.CheckRunnable(selected);
@@ -836,6 +959,7 @@ public sealed class DutyCycleOrchestrator
 
                 _selectedDocument = selected;
                 _selectedConditionId = conditionId;
+                _selectedSourceId = selectedSourceId;
                 _abortedCurrentRun = false;
                 _prepPlanner.BeginPrep(_plan.PrepOptions);
                 TransitionTo(DutyCycleState.Preparing, nowSec);
@@ -1168,6 +1292,28 @@ public sealed class DutyCycleOrchestrator
             _selectedConditionId = actual.ContentFinderConditionId;
         }
 
+        if (string.IsNullOrWhiteSpace(_selectedSourceId))
+        {
+            if (_plan.SelectionMode == DutySelectionMode.SpecificDuty
+                && !string.IsNullOrWhiteSpace(_plan.TargetSourceId)
+                && (_plan.TargetTerritoryId == 0u || _plan.TargetTerritoryId == flowCtx.TerritoryId))
+            {
+                _selectedSourceId = _plan.TargetSourceId.Trim();
+            }
+            else if (_plan.SelectionMode == DutySelectionMode.AutoLevelCandidates)
+            {
+                for (var i = 0; i < _plan.AutoLevelCandidates.Count; i++)
+                {
+                    var cand = _plan.AutoLevelCandidates[i];
+                    if (cand.TerritoryId == flowCtx.TerritoryId && !string.IsNullOrWhiteSpace(cand.SourceId))
+                    {
+                        _selectedSourceId = cand.SourceId.Trim();
+                        break;
+                    }
+                }
+            }
+        }
+
         StartRunningDuty(_selectedDocument, in flowCtx, startedAlreadyInDuty);
     }
 
@@ -1231,8 +1377,12 @@ public sealed class DutyCycleOrchestrator
         return bestIdx;
     }
 
-    private static bool ReachedLevelCap(DutyCyclePlan plan, byte playerLevel)
-        => plan.SelectionMode == DutySelectionMode.AutoByLevel && playerLevel >= 100;
+    private static bool ReachedLevelCap(DutyCyclePlan plan, byte playerLevel) => plan.SelectionMode switch
+    {
+        DutySelectionMode.AutoByLevel => playerLevel >= (plan.AutoLevelTargetLevel > 0 ? plan.AutoLevelTargetLevel : 100),
+        DutySelectionMode.AutoLevelCandidates => plan.AutoLevelTargetLevel > 0 && playerLevel >= plan.AutoLevelTargetLevel,
+        _ => false
+    };
 
     private void OnDutyExited(float nowSec, byte playerLevel)
     {

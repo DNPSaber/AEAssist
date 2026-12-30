@@ -154,7 +154,7 @@ Schedules/m1s.json                       副本轴（schema 4，不含 burstWind
 Schedules/responses/m1s.json             应对轴（通用信封 burstWindows/scheduleHash + 职业专属字段）
 Packs/_official/duties/<dutyKey>/timeline/encounter.json                 官方副本轴（schema 4；唯一运行时内容根）
 Packs/_official/duties/<dutyKey>/timeline/jobs/<acrId>/<dutyKey>.job.json 职业对策轴（通过 encounterId + encounterHash 绑定）+ 平铺 P*.cs
-data/packs/_official/duties/<dutyKey>/timeline/...                       仓库源码布局（运行时 Packs/_official/；旧 Timelines/<repo>/ 已退役）
+data/packs/_official/duties/<dutyKey>/timeline/...                       仓库源码布局（运行时 Packs/_official/）
 ```
 
 1. **宿主与加载方（职业无关）**：`FightScheduleFile.Load`、`EncounterTimelineLoader.Load` 等调用 `TimelineResponseWindows.Bind(schedule, json, origin)`：
@@ -185,7 +185,7 @@ data/packs/_official/duties/<dutyKey>/timeline/...                       仓库�
 - `strategyId`（可选、非空字符串）仅在 `AppliesToStrategy(strategyId)` 时生效。当前运行时装载器未传入所选攻略 ID，带 `strategyId` 的注解按不适用处理（非错误、非隔离，`Annotation = null`）；运行时攻略选择接线未验证。L1 校验同样以 `strategyId: null` 绑定，给出 `L1-FORECAST-STRATEGY-MISMATCH` 警告（非 Error）。
 - 解析失败、文件不可读或超过 2 MB、哈希/身份/阶段失配、歧义 → **整份隔离**：`Annotation` 置空并保留来源与 `ForecastIsolationReason`（宿主记 Warning）；v4 轴、脚本与旧调度/现场提示照常加载，不被拒绝。
 - 内容修订 `ForecastContentRevision` 由副本轴哈希与注解内容 SHA-256 稳定混合（无注解时仍由副本轴哈希派生），与帧/代次无关，用于投影缓存键。
-- 只读：注解不声明脚本/命令/热键/设置写入或任何回调；`EncounterForecastView` 的查询与投影**不提交动作、不提交减伤、不修改帧**。时间轴事件的伤害/减伤归属仅投影为只读 `Damage` 窗口（仅 `Knockback` 映射为 `Move`），不产生减伤请求；完整减伤归属未验证。v3 `WithOutlook` 的只读停步预告已由宿主调度（B12/B13；`OutlookCastPreview`/`IOutlookCastPreviewChannel`），独立于本预报注解：不改变预报/`CanHardcastAt` 语义与提交授权，不证明停稳、不建冻结、不授滑步信用；详见 [combat-routine-package-authoring.md](../combat-routine-package-authoring.md) 的 Outlook 条目。
+- 只读：注解不声明脚本/命令/热键/设置写入或任何回调；`EncounterForecastView` 的查询与投影**不提交动作、不提交减伤、不修改帧**。时间轴事件的伤害/减伤归属仅投影为只读 `Damage` 窗口（仅 `Knockback` 映射为 `Move`），不产生减伤请求。v3 `WithOutlook` 的只读停步预告（`OutlookCastPreview`/`IOutlookCastPreviewChannel`）独立于本预报注解：不改变预报/`CanHardcastAt` 语义与提交授权，不证明停稳、不建冻结、不授滑步信用；详见 [combat-routine-package-authoring.md](../combat-routine-package-authoring.md)。
 
 ### Schema
 
@@ -242,7 +242,7 @@ L1 自动发现同目录 `<slug>.forecast.json` 并按同一 `EncounterForecastD
 - `EncounterForecastRuntime`（配 `EncounterForecastSourceCollector` 与 `EncounterForecastProjector`）在 `PublishObservation` 之后由 `CombatRoutineService.IEncounterForecastSource.ResolveDecisionForecast` 以 `CombatTimelineService` 快照（轴/阶段/停手预报/注解/内容修订）按需投影；`PackageRotationProxy` 把结果注入 `DecisionView.Forecast` / `Constraints`。无可投影来源或会话故障时保留未知默认（`IsAvailable=false`）；视图/约束只读，不得跨回调保存。
 - 收集器把 v4 阶段窗口/事件、现场读条、`WorldHints`（含 `MovementPlan` / 停手 / 特殊模式 / 机动提示）、HP 退场边、当前目标不可选中与注解合成输入，并保持停手、目标无敌、行动锁与普通危险分类；`Mechanics` / `SiteBranch` 来源枚举保留但当前采集器未产出（未验证）。投影器按事件键（`dutyKey` / run / 阶段访问代次 / 事件 ID / occurrence / kind / affectedSubject）去重（现场/显式来源优先），窗口上限 64、每组现场分支 8；溢出只截断投影并把受影响分区标 `Truncated`，不截断原护栏输入。
 - 视界：短期几何 6s、计划 60s、移动/驻留默认预算 30s。`ForecastLimits` 常量与 `EncounterForecastView.Query` / `CanHardcastAt` / `IsTargetableAt` 的未知/允许/受限语义见 `ForecastViews`；**未知不得当允许**；命中硬禁止窗口优先返回 `Blocked`（即使覆盖未知）。当前采集器未产出 `Hazard` 覆盖声明（注解只声明 Movement/Station，Targetable 由 `MovementPlan.HorizonMs` 提供），因此 `HazardCoverage` 保守保持 `Unknown` / `Truncated`；`CanHardcastAt` 仅当 Hazard 完整 `Known` 覆盖读条结束且 `≤ 6s` 时才可 `Allowed`（保守实现，未验证边界）。
-- **与当前运动约束的边界（B08）**：`coverage`/`windows`（`move`/`disengage`/`station`）、`MovementPlan` 与 `MovementPlanIntent` 都是未来停步意图/计划需求，不构成当前运动约束，也不授权提交；当前读条/定身预算与实测停稳由 `MotionConstraintBudget`/`WorldHints.MaxStationaryMs`（纯驻留、无滑步信用；旧 `MaxCastTimeMs` 保守）、800ms `MovementStartLatch` 与 `CastSubmissionGate` 另行裁决。滑步信用仅对确认可滑步的动作单独计算（设计/单测 400ms，求解器默认 450ms 窗口），位置锁/引导不享信用；`CanHardcastAt` 只回答预报视界内的可读条性，不等于提交许可。
+- **与当前运动约束的边界**：`coverage`/`windows`（`move`/`disengage`/`station`）、`MovementPlan` 与 `MovementPlanIntent` 都是未来停步意图/计划需求，不构成当前运动约束，也不授权提交；当前读条/定身预算与实测停稳由 `MotionConstraintBudget`/`WorldHints.MaxStationaryMs`（纯驻留、无滑步信用；`MaxCastTimeMs` 保守）、800ms `MovementStartLatch` 与 `CastSubmissionGate` 裁决。滑步信用仅对确认可滑步的动作单独计算（求解器默认 450ms 窗口），位置锁/引导不享信用；`CanHardcastAt` 只回答预报视界内的可读条性，不等于提交许可。
 - 缓存键为标量 `(ContentRevision, RunGeneration, PhaseVisit, TargetId, PartySlot, ResourceSignature, NextWakeAtMs)`（资源签名为职业 + 当前 MP + 是否有量谱）；无轴、run 变化、时钟回退以及换包/团灭/换轴时清空会话缓存。
 - **31→30s 唤醒**：`Move` / `Disengage` / `Station` 窗口起点超过 `MovementBudgetMs`（30s）时，`NextWakeAtMs` 取 `StartOffsetMs − 30s`；并同时考虑窗口起止、证据到期与短期视界兜底。即使没有新事件，到达 `NextWakeAtMs` 后缓存必然失效并重算（如 31s 处需求在 1s 后唤醒进入 30s 预算）。
 

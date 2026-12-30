@@ -272,8 +272,21 @@ internal static class WalkAndFacingArbiterSystem
                 && objective.EffectiveCombatValue.IsMelee
                 && objective.EffectiveCombatValue.HasCombatTarget
                 && !objective.EffectiveCombatValue.IsWithinAttackRange(playerXZ);
-            var emergencyTol = (isHardDanger || needsTightMeleeArrival) && willMoveThisFrame
-                ? EmergencyArrivalToleranceYalms
+            var tightGoalDeadband = float.PositiveInfinity;
+            if (objective.GoalIsMandatory
+                && goal.Kind == GoalKind.PointAnchor
+                && goal.RequiresExactOccupancy
+                && goal.DeadbandYalms > 0f
+                && goal.DeadbandYalms < MovementArbiter.MinArrivalDeadbandYalms)
+            {
+                tightGoalDeadband = goal.DeadbandYalms;
+            }
+            var emergencyTol = willMoveThisFrame
+                ? ((isHardDanger || needsTightMeleeArrival)
+                    ? EmergencyArrivalToleranceYalms
+                    : (float.IsFinite(tightGoalDeadband)
+                        ? Math.Clamp(tightGoalDeadband, EmergencyArrivalToleranceYalms, MovementArbiter.MinArrivalDeadbandYalms)
+                        : (float?)null))
                 : (float?)null;
             var microRequest = MicroMovementRequest.FromSolverResult(
                 in result,

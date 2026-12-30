@@ -38,6 +38,8 @@ public sealed class VoidzoneComponent : EncounterComponent
 
     /// <summary>当前活跃毒池数。</summary>
     public int ZoneCount => _inner.ZoneCount;
+    /// <summary>当前正在读条中的落下预告数。</summary>
+    public int ActiveCastCount => _inner.ActiveCastCount;
     /// <summary>是否要求实体 RenderFlags == 0 才视为有效地面危险区。</summary>
     public bool RequireZeroRenderFlags => _inner.RequireZeroRenderFlags;
     /// <summary>是否为反转安全区模式。</summary>
@@ -51,6 +53,14 @@ public sealed class VoidzoneComponent : EncounterComponent
     public override void OnActorCreated(in EncounterActor actor, float nowSec) => _inner.OnActorCreated(in actor, nowSec);
     /// <inheritdoc />
     public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => _inner.OnActorDestroyed(in actor, nowSec);
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec) => _inner.OnActorDeath(in actor, nowSec);
+    /// <inheritdoc />
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastStarted(in caster, in cast, nowSec);
+    /// <inheritdoc />
+    public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastFinished(in caster, in cast, nowSec);
+    /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastCancelled(in caster, in cast, nowSec);
     /// <inheritdoc />
     public override void OnActorEState(in EncounterActor actor, ushort state, float nowSec) => _inner.OnActorEState(in actor, state, nowSec);
     /// <inheritdoc />

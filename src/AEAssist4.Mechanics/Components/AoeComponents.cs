@@ -10,6 +10,8 @@ public sealed class Voidzone : EncounterComponent
 
     private const ulong SentinelEventObjId = 0xE0000000UL;
     private const float SentinelMatchDistSq = 0.01f;
+    private const float DefaultCastDurationSec = 4.0f;
+    private const float CastSnapshotLeadSec = 0.35f;
 
     private struct ZoneEntry
     {
@@ -25,12 +27,26 @@ public sealed class Voidzone : EncounterComponent
         public bool IsSentinelEventObj;
     }
 
+    private struct ActiveCastEntry
+    {
+        public ulong CasterId;
+        public ulong TargetEntityId;
+        public uint ActionId;
+        public uint HazardId;
+        public Vector2 OriginXZ;
+        public float StartSec;
+        public float EndSec;
+        public bool TrackTarget;
+    }
+
     private readonly ZoneEntry[] _zones = new ZoneEntry[MaxZones];
+    private readonly ActiveCastEntry[] _activeCasts = new ActiveCastEntry[MaxZones];
     private readonly uint[] _entityDataIds;
     private readonly uint[] _dropActionIds;
     private uint _nextDropSeq = 1u;
     private uint _sentinelGen;
     private int _count;
+    private int _castCount;
 
     /// <summary>构造持久地面危险区组件。</summary>
     public Voidzone(
@@ -81,6 +97,8 @@ public sealed class Voidzone : EncounterComponent
     public bool Inverted { get; }
     /// <summary>当前活跃毒池数。</summary>
     public int ZoneCount => _count;
+    /// <summary>当前正在读条中的落下预告数。</summary>
+    public int ActiveCastCount => _castCount;
 
     private bool HasAnyEntityFilter => EntityDataId != 0u || _entityDataIds.Length > 0;
 
@@ -116,7 +134,9 @@ public sealed class Voidzone : EncounterComponent
     public override void Reset()
     {
         Array.Clear(_zones, 0, _count);
+        Array.Clear(_activeCasts, 0, _castCount);
         _count = 0;
+        _castCount = 0;
         _nextDropSeq = 1u;
         _sentinelGen = 0u;
     }
@@ -132,8 +152,98 @@ public sealed class Voidzone : EncounterComponent
     /// <inheritdoc />
     public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
     {
+        RemoveCastsByCaster(actor.EntityId);
         if (MatchesEntityDataId(actor.DataId) && !IsSentinelEntity(actor.EntityId))
             RemoveByEntity(actor.EntityId);
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec)
+    {
+        RemoveCastsByCaster(actor.EntityId);
+    }
+
+    /// <inheritdoc />
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (!MatchesDropActionId(cast.ActionId) || _castCount >= MaxZones)
+            return;
+
+        // 若同一模块已注册显式读条处理组件（如 SimpleAoeComponent），跳过重复发射预告，仅负责落地持久毒池。
+        if (Module.HasSiblingCastHandlerForAction(cast.ActionId, this))
+            return;
+
+        Vector2 origin;
+        var targetId = 0UL;
+        var trackTarget = false;
+        if (cast.HasLocation)
+        {
+            origin = cast.LocationXZ;
+            if (IsOutOfArenaZeroLocation(origin))
+                return;
+        }
+        else if (cast.TargetEntityId != 0UL && !IsSentinelEntity(cast.TargetEntityId))
+        {
+            if (cast.TargetEntityId == caster.EntityId)
+            {
+                origin = caster.PosXZ;
+            }
+            else
+            {
+                origin = caster.PosXZ;
+                targetId = cast.TargetEntityId;
+                trackTarget = true;
+            }
+        }
+        else
+        {
+            // 无地面坐标且无明确目标实体的裸快照读条不臆造脚下幽灵圈（兼容已有 EventObj/ActionEffect 驱动单测）。
+            return;
+        }
+
+        var castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultCastDurationSec;
+        var startAt = MathF.Max(nowSec, castEnd - CastSnapshotLeadSec);
+
+        // 同一施法者重同步更新，避免重复建槽。
+        for (var i = 0; i < _castCount; i++)
+        {
+            if (_activeCasts[i].CasterId == caster.EntityId && _activeCasts[i].ActionId == cast.ActionId)
+            {
+                _activeCasts[i].OriginXZ = origin;
+                _activeCasts[i].TargetEntityId = targetId;
+                _activeCasts[i].TrackTarget = trackTarget;
+                _activeCasts[i].StartSec = startAt;
+                _activeCasts[i].EndSec = castEnd;
+                return;
+            }
+        }
+
+        var hazardId = cast.ActionId ^ (_nextDropSeq++ * 2654435761u) ^ 0x5A17_9C31u;
+        _activeCasts[_castCount++] = new ActiveCastEntry
+        {
+            CasterId = caster.EntityId,
+            TargetEntityId = targetId,
+            ActionId = cast.ActionId,
+            HazardId = hazardId != 0u ? hazardId : 1u,
+            OriginXZ = origin,
+            StartSec = startAt,
+            EndSec = castEnd,
+            TrackTarget = trackTarget
+        };
+    }
+
+    /// <inheritdoc />
+    public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (MatchesDropActionId(cast.ActionId))
+            RemoveCastByCasterAndAction(caster.EntityId, cast.ActionId);
+    }
+
+    /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (MatchesDropActionId(cast.ActionId))
+            RemoveCastByCasterAndAction(caster.EntityId, cast.ActionId);
     }
 
     /// <inheritdoc />
@@ -166,16 +276,14 @@ public sealed class Voidzone : EncounterComponent
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (!MatchesDropActionId(cast.ActionId) || _count >= MaxZones) return;
+        if (!MatchesDropActionId(cast.ActionId)) return;
+        RemoveCastByCasterAndAction(caster.EntityId, cast.ActionId);
+        if (_count >= MaxZones) return;
         var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
 
         // 防御非地面技能全零默认坐标污染：当 (0,0) 显著落于有界场地外（如 E1N (100,100) 场地上的 (0,0)）时拒绝生成幽灵毒池。
-        if (cast.HasLocation && origin == Vector2.Zero)
-        {
-            var arena = Module.CurrentBounds.ToArenaBounds();
-            if (!arena.IsUnbounded && arena.SignedDistanceInside(Vector2.Zero, applyPlayerInset: false) < -MathF.Max(RadiusYalms + 5f, 15f))
-                return;
-        }
+        if (cast.HasLocation && IsOutOfArenaZeroLocation(origin))
+            return;
 
         // 同点去重：若该位置已存在实测实体毒池或同点投放毒池（<= 0.5y），仅刷新持续时间而非重复叠加。
         for (var i = 0; i < _count; i++)
@@ -227,6 +335,19 @@ public sealed class Voidzone : EncounterComponent
             }
         }
 
+        for (var i = _castCount - 1; i >= 0; i--)
+        {
+            ref var c = ref _activeCasts[i];
+            if (world.NowSec >= c.EndSec)
+            {
+                RemoveCastAt(i);
+            }
+            else if (c.TrackTarget && c.TargetEntityId != 0UL && world.TryFindActor(c.TargetEntityId, out var target))
+            {
+                c.OriginXZ = target.PosXZ;
+            }
+        }
+
         for (var i = _count - 1; i >= 0; i--)
         {
             ref var z = ref _zones[i];
@@ -264,6 +385,7 @@ public sealed class Voidzone : EncounterComponent
     /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
+        var blocksTransit = !Inverted;
         for (var i = 0; i < _count; i++)
         {
             ref readonly var z = ref _zones[i];
@@ -286,18 +408,104 @@ public sealed class Voidzone : EncounterComponent
                     StartSec = z.StartSec,
                     EndSec = z.EndSec,
                     DangerWeight = DangerWeight,
-                    IsInvertedSafeZone = Inverted
+                    IsInvertedSafeZone = Inverted,
+                    BlocksKnockbackTransit = blocksTransit
                 };
             }
             else
             {
                 spec = HazardSpec.Circle(z.OriginXZ, RadiusYalms, z.StartSec, z.EndSec,
-                    HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, DangerWeight, actionId: actionId);
-                if (Inverted)
-                    spec = spec with { IsInvertedSafeZone = true };
+                    HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, DangerWeight, actionId: actionId) with
+                {
+                    IsInvertedSafeZone = Inverted,
+                    BlocksKnockbackTransit = blocksTransit
+                };
             }
             sink.SubmitHazard(in spec);
         }
+
+        // 发射仍在读条中的落下预告（避免 DropActionId 归属抑制 AutoHazardSensor 后读条期全盲）。
+        for (var i = 0; i < _castCount; i++)
+        {
+            ref readonly var c = ref _activeCasts[i];
+            if (world.NowSec >= c.EndSec)
+                continue;
+
+            var origin = c.OriginXZ;
+            var certainty = HazardCertainty.DeterministicStatic;
+            var ownerId = c.CasterId;
+            if (c.TrackTarget && c.TargetEntityId != 0UL)
+            {
+                if (world.TryFindActor(c.TargetEntityId, out var target))
+                    origin = target.PosXZ;
+                ownerId = c.TargetEntityId;
+                certainty = c.TargetEntityId == world.Player.EntityId
+                    ? HazardCertainty.SelfOwnedDynamic
+                    : HazardCertainty.AllyOwnedDynamic;
+            }
+
+            if (HasLiveZoneNear(origin))
+                continue;
+
+            var castSpec = HazardSpec.Circle(
+                origin,
+                RadiusYalms,
+                c.StartSec,
+                c.EndSec,
+                certainty,
+                ownerId,
+                c.HazardId,
+                DangerWeight,
+                actionId: c.ActionId);
+            if (Inverted)
+                castSpec = castSpec with { IsInvertedSafeZone = true };
+            sink.SubmitHazard(in castSpec);
+        }
+    }
+
+    private bool IsOutOfArenaZeroLocation(Vector2 origin)
+    {
+        if (origin != Vector2.Zero)
+            return false;
+        var arena = Module.CurrentBounds.ToArenaBounds();
+        return !arena.IsUnbounded && arena.SignedDistanceInside(Vector2.Zero, applyPlayerInset: false) < -MathF.Max(RadiusYalms + 5f, 15f);
+    }
+
+    private bool HasLiveZoneNear(Vector2 posXZ)
+    {
+        for (var i = 0; i < _count; i++)
+        {
+            if (Vector2.DistanceSquared(_zones[i].OriginXZ, posXZ) <= 0.25f)
+                return true;
+        }
+        return false;
+    }
+
+    private void RemoveCastsByCaster(ulong casterId)
+    {
+        if (casterId == 0UL)
+            return;
+        for (var i = _castCount - 1; i >= 0; i--)
+        {
+            if (_activeCasts[i].CasterId == casterId)
+                RemoveCastAt(i);
+        }
+    }
+
+    private void RemoveCastByCasterAndAction(ulong casterId, uint actionId)
+    {
+        for (var i = _castCount - 1; i >= 0; i--)
+        {
+            if (_activeCasts[i].CasterId == casterId && _activeCasts[i].ActionId == actionId)
+                RemoveCastAt(i);
+        }
+    }
+
+    private void RemoveCastAt(int index)
+    {
+        var remaining = _castCount - index - 1;
+        if (remaining > 0) Array.Copy(_activeCasts, index + 1, _activeCasts, index, remaining);
+        _activeCasts[--_castCount] = default;
     }
 
     private static bool IsSentinelEntity(ulong entityId) => entityId is 0UL or SentinelEventObjId;

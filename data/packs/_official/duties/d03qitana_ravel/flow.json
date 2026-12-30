@@ -440,6 +440,8 @@
         "z": -200.363
       },
       "toleranceYalms": 2.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": 29.881,
         "y": -70.33,
@@ -662,6 +664,8 @@
         "z": -439.23
       },
       "toleranceYalms": 1.5,
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 3,
       "expectedDestination": {
         "x": 26.701,
         "y": -77,

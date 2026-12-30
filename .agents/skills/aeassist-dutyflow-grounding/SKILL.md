@@ -34,7 +34,7 @@ description: 排查和批量修复 AEAssist4 亲信/剧情辅助副本路线（f
 先执行**干跑（`--dry-run`）**，未通过三大门禁前禁止开启 `--fix`：
 
 ```powershell
-# 全量 76 副本干跑（产出 JSON 与 Markdown 报告）
+# 全量副本干跑（产出 JSON 与 Markdown 报告）
 dotnet artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll audit-flows `
   --game "<FFXIV客户端目录>" `
   --data data/packs/_official `
@@ -55,8 +55,8 @@ dotnet artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll audit-f
 
 | 门禁 | 检验目标 | 通过标准 |
 |---|---|---|
-| `Issue338_QitanaRavel_All3` | `d03qitana_ravel` 修前/修后（`2c23eff45`） | 修前检出 `lgb_wp_13`（Airborne）、`lgb_wp_14a`（WallClipped）、`trans_15.waypoints[0]`（Airborne）；修后全净 |
-| `Issue336_MalikahsWell_OpeningWp` | `d04malikahs_well` 修前/修后（`14d6d5a0f`） | 修前检出 `lgb_wp_1`（OffFloor）；修后全净 |
+| `Issue338_QitanaRavel_All3` | `d03qitana_ravel` 历史缺陷基线回放 | 缺陷态检出 `lgb_wp_13`（Airborne）、`lgb_wp_14a`（WallClipped）、`trans_15.waypoints[0]`（Airborne）；现行态全净 |
+| `Issue336_MalikahsWell_OpeningWp` | `d04malikahs_well` 历史缺陷基线回放 | 缺陷态检出 `lgb_wp_1`（OffFloor）；现行态全净 |
 | `MedianAbsDeltaYGate` | 全量节点垂直误差中位数 | `median |ΔY| <= 0.15y`（排除系统性坐标/PCB/SRT 变换错误） |
 
 任一门禁失败时，先排查 `PcbCollisionParser` / `SqpackCollisionLoader` / `SpatialCollisionWorld` 的碰撞源与变换逻辑，禁止继续执行修复。

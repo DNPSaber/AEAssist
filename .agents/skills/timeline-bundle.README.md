@@ -6,7 +6,7 @@ Portable user-facing skill bundle for creating, customizing, iterating on, visua
 
 | Skill | Purpose |
 |---|---|
-| `aeassist4-acr-author` | Create, build, verify, and distribute external AEAssist4 combat routine packages (ACRs) via `ProjectReference` and `ACR/<Name>/` folders (the v1 `acr-repo.json` repository installer is retired). |
+| `aeassist4-acr-author` | Create, build, verify, and distribute external AEAssist4 combat routine packages (ACRs) via `ProjectReference` and `ACR/<Name>/` folders. |
 | `aeassist4-encounter-timeline` | Create or update boss encounter timelines (`.encounter.json`) from FFLogs, Lumina data, or manual phase-graph authoring. |
 | `aeassist4-job-timeline` | Export ACR capability manifests and scaffold phase-scoped C# job timelines (`.job.json` + `scripts/*.cs`). |
 | `aeassist4-timeline-iterate` | Inspect, visualize (HTML Gantt), customize phase-scoped `ITimelineJobScript` C# files, and re-parse/audit across encounter updates. |
@@ -31,13 +31,13 @@ TimelineSkills/
     render_timeline_html.py
   cli/
     AEAssist4.Timeline.Validator.dll   # Offline generator, inspector, studio server, capability exporter, deployer & L1-L5 validator
-  job-profiles/                        # Built-in burst & mitigation profiles (astrologian, bard, blackmage, machinist, paladin, sage, samurai, scholar, warrior, whitemage)
+  job-profiles/                        # Built-in burst & mitigation profiles (all 21 standard combat jobs)
   capabilities/                        # Exported ACR capability manifests (acr-capabilities.<acrId>.json)
 ```
 
 `cli/` is a framework-dependent `net10.0-windows` build packaged from `Output/Tools/Timeline.Validator` (using the local machine's .NET 10 runtime; Roslyn is resolved from the plugin root at runtime so C# timeline scripts compile against the same compiler version as the host).
 
-Supported CLI workflows include `analyze-encounter` / `compose-encounter`, `generate-job` (with optional `--job-casts`), `parse-job`, `audit-mechanics`, `inspect`, `validate --level=all` (L1–L5), `studio`, and `deploy`.
+Supported CLI workflows include `analyze-encounter` / `compose-encounter`, `enrich-encounter`, `sync-encounter`, `generate-job` (with optional `--job-casts`), `parse-job`, `audit-mechanics`, `inspect`, `validate --level=all` (L1–L5), `studio`, and `deploy`.
 
 ## Quick Setup (One-Click Installer)
 
@@ -83,7 +83,7 @@ $env:AEASSIST4_TIMELINE_CLI = (Resolve-Path ./cli/AEAssist4.Timeline.Validator.d
 
 ## Deploying Timelines to AEAssist4
 
-Runtime timeline content lives in the official content pack `Packs/_official/duties/<dutyKey>/timeline/` (source layout `data/packs/_official/duties/<dutyKey>/timeline/`) and ships with the plugin install directory beside `AEAssist4.dll`, `TimelineSkills/`, and `ACR/`. The old `Timelines/<repo>/` roots, `timeline-repo.json` install semantics, and the v1 timeline repository installer are retired: there is no third-party timeline repository scanning, and `--repo`/`--allow-baseline` no longer exist. In local development layouts (`Output/<Config>/`), `Timeline.Validator` and Studio detect `<OutputRoot>/Packs/` and `<OutputRoot>/ACR/` automatically.
+Runtime timeline content lives in the official content pack `Packs/_official/duties/<dutyKey>/timeline/` (source layout `data/packs/_official/duties/<dutyKey>/timeline/`) and ships with the plugin install directory beside `AEAssist4.dll`, `TimelineSkills/`, and `ACR/`. In local development layouts (`Output/<Config>/`), `Timeline.Validator` and Studio detect `<OutputRoot>/Packs/` and `<OutputRoot>/ACR/` automatically.
 
 Use the `deploy` subcommand to validate and write timelines into a user content pack `Packs/<packId>/duties/<dutyKey>/timeline/` (creating `.bak.<timestamp>` backups before overwriting). `--packs-dir` is the writable Packs root (or comes from saved config); `--pack-id` defaults to `local`; `_official` and bundled packs are read-only and rejected:
 

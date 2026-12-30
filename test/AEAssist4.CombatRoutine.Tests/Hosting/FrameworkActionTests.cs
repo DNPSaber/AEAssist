@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json;
+using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
@@ -335,6 +336,79 @@ public sealed class FrameworkActionTests
         }
         else
             Assert.Empty(attempts);
+    }
+
+    [Theory]
+    [InlineData(PelotonSceneScope.AllPve, DutyState.None, null, null, false, null, true)]
+    [InlineData(PelotonSceneScope.AllPve, DutyState.InProgress, true, false, false, null, true)]
+    [InlineData(PelotonSceneScope.DutyOnly, DutyState.None, null, null, false, null, false)]
+    [InlineData(PelotonSceneScope.DutyOnly, DutyState.None, null, null, false, (ushort)42, false)]
+    [InlineData(PelotonSceneScope.DutyOnly, DutyState.InProgress, true, false, false, null, true)]
+    [InlineData(PelotonSceneScope.DutyOnly, DutyState.Complete, true, true, false, null, true)]
+    [InlineData(PelotonSceneScope.DutyOnly, DutyState.None, true, null, false, null, true)]
+    [InlineData(PelotonSceneScope.DutyOnly, DutyState.None, null, null, true, null, true)]
+    [InlineData(PelotonSceneScope.DungeonOnly, DutyState.None, null, null, false, null, false)]
+    [InlineData(PelotonSceneScope.DungeonOnly, DutyState.InProgress, true, false, false, null, false)]
+    [InlineData(PelotonSceneScope.DungeonOnly, DutyState.InProgress, true, true, false, null, true)]
+    [InlineData(PelotonSceneScope.DungeonOnly, DutyState.Complete, true, true, false, null, true)]
+    [InlineData(PelotonSceneScope.DungeonOnly, DutyState.InProgress, true, false, true, null, true)]
+    [InlineData(PelotonSceneScope.DutyAndFate, DutyState.None, null, null, false, null, false)]
+    [InlineData(PelotonSceneScope.DutyAndFate, DutyState.None, null, null, false, (ushort)42, true)]
+    [InlineData(PelotonSceneScope.DutyAndFate, DutyState.InProgress, true, false, false, null, true)]
+    public void AutoPelotonRespectsConfiguredSceneScope(
+        PelotonSceneScope scope,
+        DutyState dutyState,
+        bool? isDutyStarted,
+        bool? isDungeon,
+        bool inDeepDungeon,
+        ushort? activeFateId,
+        bool expected)
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.Bard, Role = JobRole.RangedDps, IsMoving = true, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        world.SetEntities([new(player, "Player")]);
+        world.SetCurrentTarget(null);
+        world.SetEncounter(world.Encounter with
+        {
+            InCombat = false,
+            IsPvp = false,
+            IsLevelSynced = true,
+            SyncedLevel = 100,
+            CountdownRemainingMs = null,
+            DutyState = dutyState,
+            IsDutyStarted = isDutyStarted,
+            IsDungeon = isDungeon,
+            InDeepDungeon = inDeepDungeon,
+            ActiveFateId = activeFateId
+        });
+        world.Declare(SimulatedActionSpec.Ogcd(Peloton, recastMs: 5_000, rangeYalms: 0) with
+        {
+            Level = 20,
+            AppliedStatuses = [new(PelotonStatus, 30_000, Side: SimulatedStatusSide.Self)]
+        });
+
+        var attempts = Run(world, new() { IsEnabled = true, AutoPeloton = true, PelotonScope = scope }, frameCount: 70);
+
+        Assert.Equal(expected ? 1 : 0, world.ActionRequests);
+        if (expected)
+        {
+            var attempt = Assert.Single(attempts);
+            Assert.Equal(Peloton, attempt.ActualId);
+        }
+        else
+            Assert.Empty(attempts);
+    }
+
+    [Fact]
+    public void PelotonScopeDefaultsAndFallsBackToAllPveForInvalidEnumValues()
+    {
+        var settings = new CombatRoutineSettings();
+        Assert.Equal(PelotonSceneScope.AllPve, settings.PelotonScope);
+        Assert.Equal(PelotonSceneScope.AllPve, settings.EffectivePelotonScope);
+
+        settings.PelotonScope = (PelotonSceneScope)99;
+        Assert.Equal(PelotonSceneScope.AllPve, settings.EffectivePelotonScope);
     }
 
     [Theory]
@@ -1012,6 +1086,485 @@ public sealed class FrameworkActionTests
         var attempts = Run(world, new() { IsEnabled = true, AutoCleanse = true });
         Assert.Empty(attempts);
         Assert.Equal(0, world.ActionRequests);
+    }
+
+    [Theory]
+    [InlineData(JobId.Samurai, JobRole.MeleeDps, SprintJobGuardrails.SamuraiMeditateStatusId, 10_000L, 0u, SecondWind)]
+    [InlineData(JobId.Samurai, JobRole.MeleeDps, SprintJobGuardrails.SamuraiMeditateStatusId, 0L, 0u, SecondWind)]
+    [InlineData(JobId.Samurai, JobRole.MeleeDps, 0u, 0L, SprintJobGuardrails.SamuraiMeditateActionId, SecondWind)]
+    [InlineData(JobId.Samurai, JobRole.MeleeDps, SprintJobGuardrails.SamuraiMeditateStatusId, 10_000L, 0u, Bloodbath)]
+    [InlineData(JobId.Samurai, JobRole.MeleeDps, SprintJobGuardrails.SamuraiMeditateStatusId, 10_000L, 0u, FrameworkActionDecision.ArmsLengthId)]
+    [InlineData(JobId.Paladin, JobRole.Tank, SprintJobGuardrails.PaladinPassageOfArmsStatusId, 10_000L, 0u, FrameworkActionDecision.ArmsLengthId)]
+    [InlineData(JobId.Paladin, JobRole.Tank, SprintJobGuardrails.PaladinPassageOfArmsStatusId, 0L, 0u, FrameworkActionDecision.ArmsLengthId)]
+    [InlineData(JobId.Paladin, JobRole.Tank, 0u, 0L, SprintJobGuardrails.PaladinPassageOfArmsActionId, FrameworkActionDecision.ArmsLengthId)]
+    [InlineData(JobId.Paladin, JobRole.Tank, SprintJobGuardrails.PaladinPassageOfArmsStatusId, 10_000L, 0u, 28u)] // 钢铁信念
+    [InlineData(JobId.Machinist, JobRole.RangedDps, SprintJobGuardrails.MachinistFlamethrowerStatusId, 10_000L, 0u, SecondWind)]
+    [InlineData(JobId.Machinist, JobRole.RangedDps, SprintJobGuardrails.MachinistFlamethrowerStatusId, 0L, 0u, SecondWind)]
+    [InlineData(JobId.Machinist, JobRole.RangedDps, 0u, 0L, SprintJobGuardrails.MachinistFlamethrowerActionId, SecondWind)]
+    [InlineData(JobId.Machinist, JobRole.RangedDps, SprintJobGuardrails.MachinistFlamethrowerStatusId, 10_000L, 0u, FrameworkActionDecision.ArmsLengthId)]
+    [InlineData(JobId.Machinist, JobRole.RangedDps, SprintJobGuardrails.MachinistFlamethrowerStatusId, 10_000L, 0u, Peloton)]
+    [InlineData(JobId.Dancer, JobRole.RangedDps, SprintJobGuardrails.DancerImprovisationStatusId, 10_000L, 0u, SecondWind)]
+    [InlineData(JobId.Dancer, JobRole.RangedDps, SprintJobGuardrails.DancerImprovisationStatusId, 0L, 0u, SecondWind)]
+    [InlineData(JobId.Dancer, JobRole.RangedDps, 0u, 0L, SprintJobGuardrails.DancerImprovisationActionId, SecondWind)]
+    [InlineData(JobId.Dancer, JobRole.RangedDps, HostActionDisruptionGuard.DancerStandardStepStatusId, 0L, 0u, SecondWind)]
+    [InlineData(JobId.Dancer, JobRole.RangedDps, HostActionDisruptionGuard.DancerTechnicalStepStatusId, 0L, 0u, Peloton)]
+    [InlineData(JobId.Astrologian, JobRole.Healer, SprintJobGuardrails.AstrologianCollectiveUnconsciousStatusId, 10_000L, 0u, LucidDreaming)]
+    [InlineData(JobId.Astrologian, JobRole.Healer, SprintJobGuardrails.AstrologianCollectiveUnconsciousStatusId, 0L, 0u, LucidDreaming)]
+    [InlineData(JobId.Astrologian, JobRole.Healer, 0u, 0L, SprintJobGuardrails.AstrologianCollectiveUnconsciousActionId, LucidDreaming)]
+    [InlineData(JobId.Astrologian, JobRole.Healer, SprintJobGuardrails.AstrologianCollectiveUnconsciousStatusId, 10_000L, 0u, FrameworkActionDecision.SurecastId)]
+    [InlineData(JobId.Astrologian, JobRole.Healer, 0u, 0L, SprintJobGuardrails.AstrologianCollectiveUnconsciousActionId, Esuna)]
+    public void UnifiedChannelGuardBlocksHostFrameworkActionsForAllChannelsAndRecentSubmissions(
+        JobId job,
+        JobRole role,
+        uint channelStatusId,
+        long channelRemainingMs,
+        uint recentChannelActionId,
+        uint candidateActionId)
+    {
+        const ulong playerId = 100UL;
+        const ulong enemyId = 200UL;
+        var inCombat = candidateActionId != Peloton;
+        var isMoving = candidateActionId == Peloton;
+        var hp = candidateActionId is SecondWind or Bloodbath ? 200u : 1_000u;
+        var mp = candidateActionId == LucidDreaming ? 2_000u : 10_000u;
+        var statuses = new List<StatusSnapshot>();
+        if (channelStatusId != 0u)
+            statuses.Add(new(playerId, channelStatusId, playerId, channelRemainingMs, 1));
+        if (candidateActionId == Esuna)
+            statuses.Add(new(playerId, 9990u, 99UL, 10_000L, 1) { CanDispel = true });
+
+        var history = recentChannelActionId != 0u
+            ? new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(
+                    Sequence: 1,
+                    AttemptId: new(1, 1),
+                    RequestId: null,
+                    ActionKey: new("acr.channel"),
+                    ActualId: recentChannelActionId,
+                    ActorObjectId: playerId,
+                    TargetObjectId: playerId,
+                    TargetLocationYalms: null,
+                    OccurredAtMs: 9_600L,
+                    State: ExecutionHistoryState.Submitted,
+                    Evidence: ExecutionEvidenceKind.RequestAccepted)
+            })
+            : default;
+
+        var frame = default(CombatFrame) with
+        {
+            Header = new(SampledAtMs: 10_000L, TerritoryId: 100u, RuntimeSessionId: 1UL),
+            Player = default(PlayerSnapshot) with
+            {
+                ObjectId = playerId,
+                JobId = job,
+                Role = role,
+                Level = 100,
+                CurrentHp = hp,
+                MaxHp = 1_000u,
+                CurrentMp = mp,
+                MaxMp = 10_000u,
+                PositionYalms = Vector3.Zero,
+                FacingRadians = 0f,
+                IsMoving = isMoving,
+                IsCasting = false,
+                IsDead = false,
+                InCombat = inCombat,
+                CurrentTargetObjectId = enemyId,
+                HitboxRadiusYalms = 0.5f,
+                PartyPosition = PartyPosition.H1
+            },
+            CurrentTarget = new CurrentTargetSnapshot(enemyId),
+            Encounter = default(EncounterSnapshot) with
+            {
+                InCombat = inCombat,
+                CombatElapsedMs = inCombat ? 10_000L : null,
+                DutyState = DutyState.InProgress,
+                IsPvp = false
+            },
+            Entities = new[]
+            {
+                new EntitySnapshot(
+                    playerId, 0u, CombatEntityCategory.Friendly, Vector3.Zero, 0.5f, 0f,
+                    isMoving, false, null, null, true, false, false, inCombat, hp, 1_000u, mp, 10_000u, enemyId),
+                new EntitySnapshot(
+                    enemyId, 500u, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 1f, 0f,
+                    false, false, null, null, true, true, false, inCombat, 100_000, 100_000, 0, 0, playerId)
+            },
+            Party = new[]
+            {
+                new PartyMemberSnapshot(1, playerId, job, 100, hp, 1_000u, mp, 10_000u, false)
+                {
+                    Role = role,
+                    IsTargetable = true,
+                    PositionYalms = Vector3.Zero,
+                    HitboxRadiusYalms = 0.5f
+                }
+            },
+            Statuses = statuses.ToArray(),
+            HasAnyDispellableStatus = candidateActionId == Esuna,
+            ExecutionHistory = history,
+            ExecutionWindow = new ExecutionWindow(
+                GcdCycle: 1, GcdDurationMs: 2_500, GcdRemainingMs: 0, GcdQueueOpenMs: 500,
+                AnimationLockRemainingMs: 0, EstimatedLatencyMs: 50, SafetyMarginMs: 100,
+                WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+                ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+                RemainingWeaveCapacity: 2, CanSubmitGcd: true, OgcdQueueOpen: true, CanSubmitOgcd: true,
+                SecondHalfOpen: false, ClosedForCycle: false)
+        };
+
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]!,
+            nameof(IMemApiAction.IsUnlocked) => true,
+            nameof(IMemApiAction.IsLevelEnough) => true,
+            nameof(IMemApiAction.IsReady) => true,
+            nameof(IMemApiAction.IsReadyOnTarget) => true,
+            nameof(IMemApiAction.IsResourceSufficient) => true,
+            nameof(IMemApiAction.GetCooldownMs) => 0f,
+            nameof(IMemApiAction.GetCastTimeMs) => 0L,
+            nameof(IMemApiAction.GetActionRange) => 30f,
+            nameof(IMemApiAction.CheckActionRange) => ActionRangeCheck.Ok,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var settings = new CombatRoutineSettings
+        {
+            IsEnabled = true,
+            AutoTankStance = candidateActionId == 28u,
+            AutoAntiKnockback = candidateActionId is FrameworkActionDecision.ArmsLengthId or FrameworkActionDecision.SurecastId,
+            AutoCleanse = candidateActionId == Esuna,
+            AutoPeloton = candidateActionId == Peloton,
+            SecondWindHpThresholdPercent = candidateActionId == SecondWind ? 50 : 0,
+            BloodbathHpThresholdPercent = candidateActionId == Bloodbath ? 50 : 0,
+            LucidDreamingMpThresholdPercent = candidateActionId == LucidDreaming ? 80 : 0
+        };
+        var decision = new FrameworkActionDecision(settings, actions);
+        long? kbAtMs = candidateActionId is FrameworkActionDecision.ArmsLengthId or FrameworkActionDecision.SurecastId
+            ? 12_000L
+            : null;
+
+        FrameworkActionChoice? Eval(in CombatFrame targetFrame) => candidateActionId == 28u
+            ? decision.SelectTankStance(in targetFrame)
+            : decision.Select(in targetFrame, canUseOgcd: true, out _, knockbackAtMs: kbAtMs);
+
+        Assert.Null(Eval(in frame));
+        if (candidateActionId is SecondWind or Bloodbath or LucidDreaming or Peloton)
+            Assert.Null(decision.SelectDeferredUtility(in frame, canUseOgcd: true));
+
+        // 清除引导状态并退出宽限期后，宿主共通技能应立即恢复可用。
+        var clearedFrame = frame with
+        {
+            Statuses = candidateActionId == Esuna
+                ? new StatusSnapshot[] { new(playerId, 9990u, 99UL, 10_000L, 1) { CanDispel = true } }
+                : [],
+            ExecutionHistory = default
+        };
+        var resumed = Eval(in clearedFrame);
+        Assert.NotNull(resumed);
+        Assert.Equal(candidateActionId, resumed!.Value.ActionId);
+    }
+
+    [Fact]
+    public void UnifiedChannelGuardBlocksSamuraiTrueNorthDuringMeditateStatusAndGraceWindow()
+    {
+        const ulong playerId = 100UL;
+        const ulong enemyId = 200UL;
+        var baseFrame = default(CombatFrame) with
+        {
+            Header = new(SampledAtMs: 10_000L, TerritoryId: 100u, RuntimeSessionId: 1UL),
+            Player = default(PlayerSnapshot) with
+            {
+                ObjectId = playerId,
+                JobId = JobId.Samurai,
+                Role = JobRole.MeleeDps,
+                Level = 100,
+                CurrentHp = 1_000u,
+                MaxHp = 1_000u,
+                CurrentMp = 10_000u,
+                MaxMp = 10_000u,
+                PositionYalms = new Vector3(0f, 0f, 2f),
+                FacingRadians = 0f,
+                IsMoving = false,
+                IsCasting = false,
+                IsDead = false,
+                InCombat = true,
+                CurrentTargetObjectId = enemyId,
+                HitboxRadiusYalms = 0.5f
+            },
+            CurrentTarget = new CurrentTargetSnapshot(enemyId),
+            Encounter = default(EncounterSnapshot) with
+            {
+                InCombat = true,
+                CombatElapsedMs = 10_000L,
+                DutyState = DutyState.InProgress,
+                IsPvp = false
+            },
+            Entities = new[]
+            {
+                new EntitySnapshot(
+                    enemyId, 500u, CombatEntityCategory.Hostile, Vector3.Zero, 1f, 0f,
+                    false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, playerId)
+            },
+            ExecutionWindow = new ExecutionWindow(
+                GcdCycle: 1, GcdDurationMs: 2_500, GcdRemainingMs: 700, GcdQueueOpenMs: 500,
+                AnimationLockRemainingMs: 0, EstimatedLatencyMs: 50, SafetyMarginMs: 100,
+                WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+                ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+                RemainingWeaveCapacity: 2, CanSubmitGcd: false, OgcdQueueOpen: true, CanSubmitOgcd: true,
+                SecondHalfOpen: false, ClosedForCycle: false)
+        };
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]!,
+            nameof(IMemApiAction.IsUnlocked) => true,
+            nameof(IMemApiAction.IsLevelEnough) => true,
+            nameof(IMemApiAction.IsReady) => true,
+            nameof(IMemApiAction.IsResourceSufficient) => true,
+            nameof(IMemApiAction.GetCooldownMs) => 0f,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var decision = new FrameworkActionDecision(new CombatRoutineSettings { IsEnabled = true, AutoTrueNorth = true }, actions);
+
+        var activeMeditate = baseFrame with
+        {
+            Statuses = new StatusSnapshot[] { new(playerId, SprintJobGuardrails.SamuraiMeditateStatusId, playerId, 0L, 1) }
+        };
+        Assert.Null(decision.SelectTrueNorth(in activeMeditate, JobActionPositional.Rear, trustPlannerDirective: true));
+
+        var recentMeditate = baseFrame with
+        {
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(1, new(1, 1), null, new("sam.meditate"), SprintJobGuardrails.SamuraiMeditateActionId,
+                    playerId, playerId, null, 9_700L, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        Assert.Null(decision.SelectTrueNorth(in recentMeditate, JobActionPositional.Rear, trustPlannerDirective: true));
+
+        var normalChoice = decision.SelectTrueNorth(in baseFrame, JobActionPositional.Rear, trustPlannerDirective: true);
+        Assert.NotNull(normalChoice);
+        Assert.Equal(JobActionPositional.TrueNorthActionId, normalChoice!.Value.ActionId);
+    }
+
+    [Theory]
+    [InlineData(JobId.Astrologian, JobRole.Healer, SprintJobGuardrails.AstrologianCollectiveUnconsciousStatusId, 0L, 0u, false)]
+    [InlineData(JobId.Astrologian, JobRole.Healer, 0u, 0L, SprintJobGuardrails.AstrologianCollectiveUnconsciousActionId, false)]
+    [InlineData(JobId.Samurai, JobRole.MeleeDps, SprintJobGuardrails.SamuraiMeditateStatusId, 10_000L, 0u, false)]
+    [InlineData(JobId.Samurai, JobRole.MeleeDps, 0u, 0L, SprintJobGuardrails.SamuraiMeditateActionId, false)]
+    [InlineData(JobId.Paladin, JobRole.Tank, SprintJobGuardrails.PaladinPassageOfArmsStatusId, 10_000L, 0u, false)]
+    [InlineData(JobId.Machinist, JobRole.RangedDps, SprintJobGuardrails.MachinistFlamethrowerStatusId, 10_000L, 0u, false)]
+    [InlineData(JobId.Dancer, JobRole.RangedDps, SprintJobGuardrails.DancerImprovisationStatusId, 0L, 0u, false)]
+    [InlineData(JobId.Dancer, JobRole.RangedDps, 0u, 0L, 0u, true)]
+    [InlineData(JobId.Ninja, JobRole.MeleeDps, SprintJobGuardrails.NinjaMudraStatusId, 4_000L, 0u, false)]
+    [InlineData(JobId.Ninja, JobRole.MeleeDps, SprintJobGuardrails.NinjaTenChiJinStatusId, 0L, 0u, false)]
+    public void UnifiedChannelGuardBlocksHostRaiseAndVariantRaiseIIAcrossAllJobs(
+        JobId job,
+        JobRole role,
+        uint statusId,
+        long statusRemainingMs,
+        uint recentChannelActionId,
+        bool isDancing)
+    {
+        const ulong playerId = 100UL;
+        const ulong deadAllyId = 200UL;
+        const uint variantRaiseII = 29734u;
+        PhantomActionSlots variantSlots = default;
+        variantSlots[0] = variantRaiseII;
+
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.ReadPhantomActions) => variantSlots,
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]!,
+            nameof(IMemApiAction.IsUnlocked) => true,
+            nameof(IMemApiAction.IsLevelEnough) => true,
+            nameof(IMemApiAction.IsReady) => true,
+            nameof(IMemApiAction.IsReadyOnTarget) => true,
+            nameof(IMemApiAction.IsResourceSufficient) => true,
+            nameof(IMemApiAction.GetCooldownMs) => 0f,
+            nameof(IMemApiAction.GetCastTimeMs) => 8_000L,
+            nameof(IMemApiAction.GetActionRange) => 30f,
+            nameof(IMemApiAction.CheckActionRange) => ActionRangeCheck.Ok,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var duty = DispatchProxyStub.Create<IMemApiDuty>((method, _) =>
+            method.Name == nameof(IMemApiDuty.InVariantCriterionDungeon)
+                ? true
+                : DispatchProxyStub.Default(method.ReturnType));
+        var decision = new FrameworkRaiseDecision(
+            new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, AllowHardcastRaise = true },
+            actions,
+            new DutyActionSettings
+            {
+                AutoUseVariantActions = true,
+                VariantRaiseAllowHardcast = true,
+                VariantRaiseUseSwiftcast = false,
+                VariantRaiseUseLimitedRaiseII = true
+            },
+            duty);
+
+        var baseFrame = default(CombatFrame) with
+        {
+            Header = new(SampledAtMs: 10_000L, TerritoryId: 100u, RuntimeSessionId: 1UL),
+            Player = default(PlayerSnapshot) with
+            {
+                ObjectId = playerId,
+                JobId = job,
+                Role = role,
+                Level = 100,
+                CurrentHp = 1_000u,
+                MaxHp = 1_000u,
+                CurrentMp = 10_000u,
+                MaxMp = 10_000u,
+                PositionYalms = Vector3.Zero,
+                FacingRadians = 0f,
+                IsMoving = false,
+                IsCasting = false,
+                IsDead = false,
+                InCombat = true,
+                HitboxRadiusYalms = 0.5f
+            },
+            Encounter = default(EncounterSnapshot) with
+            {
+                InCombat = true,
+                CombatElapsedMs = 10_000L,
+                DutyState = DutyState.InProgress,
+                IsPvp = false
+            },
+            Party = new[]
+            {
+                new PartyMemberSnapshot(1, playerId, job, 100, 1_000u, 1_000u, 10_000u, 10_000u, false)
+                {
+                    Role = role, IsTargetable = true, PositionYalms = Vector3.Zero, HitboxRadiusYalms = 0.5f
+                },
+                new PartyMemberSnapshot(2, deadAllyId, JobId.WhiteMage, 100, 0u, 1_000u, 0u, 10_000u, true)
+                {
+                    Role = JobRole.Healer, IsTargetable = true, PositionYalms = new Vector3(4f, 0f, 0f), HitboxRadiusYalms = 0.5f
+                }
+            },
+            Entities = new[]
+            {
+                new EntitySnapshot(deadAllyId, 0u, CombatEntityCategory.PartyMember, new Vector3(4f, 0f, 0f), 0.5f, 0f,
+                    false, false, null, null, true, false, true, true, 0u, 1_000u, 0u, 10_000u, null)
+            },
+            ExecutionWindow = new ExecutionWindow(
+                GcdCycle: 1, GcdDurationMs: 2_500, GcdRemainingMs: 0, GcdQueueOpenMs: 500,
+                AnimationLockRemainingMs: 0, EstimatedLatencyMs: 50, SafetyMarginMs: 100,
+                WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+                ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+                RemainingWeaveCapacity: 2, CanSubmitGcd: true, OgcdQueueOpen: true, CanSubmitOgcd: true,
+                SecondHalfOpen: false, ClosedForCycle: false)
+        };
+
+        var guardedFrame = baseFrame with
+        {
+            Statuses = statusId != 0u
+                ? new StatusSnapshot[] { new(playerId, statusId, playerId, statusRemainingMs, 1) }
+                : [],
+            JobGauge = isDancing
+                ? new JobGaugePayload(JobGaugeKind.Dancer, 1, null) { Dancer = new DancerGauge(0, 0, 0, true, 15999) }
+                : null,
+            ExecutionHistory = recentChannelActionId != 0u
+                ? new ExecutionHistory(new[]
+                {
+                    new ExecutionHistoryEntry(1, new(1, 1), null, new("acr.channel"), recentChannelActionId,
+                        playerId, playerId, null, 9_650L, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+                })
+                : default
+        };
+
+        Assert.Null(decision.Select(in guardedFrame, canUseOgcd: true, out var holdBlocked));
+        Assert.False(holdBlocked);
+
+        var resumed = decision.Select(in baseFrame, canUseOgcd: true, out _);
+        Assert.NotNull(resumed);
+        Assert.Equal(variantRaiseII, resumed!.Value.ActionId);
+    }
+
+    [Fact]
+    public void UnifiedChannelGuardDoesNotBlockRedMageDualcastRaiseOrLucidDreaming()
+    {
+        const ulong playerId = 100UL;
+        const ulong deadAllyId = 200UL;
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.ReadPhantomActions) => default(PhantomActionSlots),
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]!,
+            nameof(IMemApiAction.IsUnlocked) => true,
+            nameof(IMemApiAction.IsLevelEnough) => true,
+            nameof(IMemApiAction.IsReady) => true,
+            nameof(IMemApiAction.IsReadyOnTarget) => true,
+            nameof(IMemApiAction.IsResourceSufficient) => true,
+            nameof(IMemApiAction.GetCooldownMs) => 0f,
+            nameof(IMemApiAction.GetCastTimeMs) => 10_000L,
+            nameof(IMemApiAction.GetActionRange) => 30f,
+            nameof(IMemApiAction.CheckActionRange) => ActionRangeCheck.Ok,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var frame = default(CombatFrame) with
+        {
+            Header = new(SampledAtMs: 10_000L, TerritoryId: 100u, RuntimeSessionId: 1UL),
+            Player = default(PlayerSnapshot) with
+            {
+                ObjectId = playerId,
+                JobId = JobId.RedMage,
+                Role = JobRole.MagicDps,
+                Level = 100,
+                CurrentHp = 1_000u,
+                MaxHp = 1_000u,
+                CurrentMp = 5_000u,
+                MaxMp = 10_000u,
+                PositionYalms = Vector3.Zero,
+                FacingRadians = 0f,
+                IsMoving = true,
+                IsCasting = false,
+                IsDead = false,
+                InCombat = true,
+                HitboxRadiusYalms = 0.5f
+            },
+            Encounter = default(EncounterSnapshot) with
+            {
+                InCombat = true,
+                CombatElapsedMs = 10_000L,
+                DutyState = DutyState.InProgress,
+                IsPvp = false
+            },
+            Party = new[]
+            {
+                new PartyMemberSnapshot(1, playerId, JobId.RedMage, 100, 1_000u, 1_000u, 5_000u, 10_000u, false)
+                {
+                    Role = JobRole.MagicDps, IsTargetable = true, PositionYalms = Vector3.Zero, HitboxRadiusYalms = 0.5f
+                },
+                new PartyMemberSnapshot(2, deadAllyId, JobId.WhiteMage, 100, 0u, 1_000u, 0u, 10_000u, true)
+                {
+                    Role = JobRole.Healer, IsTargetable = true, PositionYalms = new Vector3(4f, 0f, 0f), HitboxRadiusYalms = 0.5f
+                }
+            },
+            Entities = new[]
+            {
+                new EntitySnapshot(deadAllyId, 0u, CombatEntityCategory.PartyMember, new Vector3(4f, 0f, 0f), 0.5f, 0f,
+                    false, false, null, null, true, false, true, true, 0u, 1_000u, 0u, 10_000u, null)
+            },
+            Statuses = new StatusSnapshot[]
+            {
+                new(playerId, SprintJobGuardrails.RedMageDualcastStatusId, playerId, 12_000L, 1)
+            },
+            ExecutionWindow = new ExecutionWindow(
+                GcdCycle: 1, GcdDurationMs: 2_500, GcdRemainingMs: 0, GcdQueueOpenMs: 500,
+                AnimationLockRemainingMs: 0, EstimatedLatencyMs: 50, SafetyMarginMs: 100,
+                WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+                ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+                RemainingWeaveCapacity: 2, CanSubmitGcd: true, OgcdQueueOpen: true, CanSubmitOgcd: true,
+                SecondHalfOpen: false, ClosedForCycle: false)
+        };
+
+        Assert.False(HostActionDisruptionGuard.IsActionDisruptive(in frame));
+        var decision = new FrameworkActionDecision(
+            new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, AllowHardcastRaise = false, LucidDreamingMpThresholdPercent = 80 },
+            actions);
+        var raiseChoice = decision.Select(in frame, canUseOgcd: true, out _);
+        Assert.NotNull(raiseChoice);
+        Assert.Equal(7523u, raiseChoice!.Value.ActionId); // 赤复活（利用连咏瞬发）
+        Assert.Equal(0L, raiseChoice.Value.CastTimeMs);
     }
 
     [Theory]

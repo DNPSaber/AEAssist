@@ -34,6 +34,8 @@ internal sealed class TargetSelectorService(
     private readonly HashSet<ulong> _statusGateBypassBuffer = new(8);
     private HashSet<ulong> _excludedTargets = [];
     private HashSet<ulong> _nextExcludedTargets = [];
+    private HashSet<ulong> _damageExcludedTargets = [];
+    private HashSet<ulong> _nextDamageExcludedTargets = [];
     private HashSet<ulong> _preferredTargets = new(8);
     private HashSet<ulong> _nextPreferredTargets = new(8);
     private HashSet<ulong> _blockedTargets = new(16);
@@ -239,6 +241,8 @@ internal sealed class TargetSelectorService(
             || TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown)
         {
             _scope = null;
+            _excludedTargets.Clear();
+            _damageExcludedTargets.Clear();
             _preferredTargets.Clear();
             _blockedTargets.Clear();
             _parriedTargets.Clear();
@@ -286,6 +290,7 @@ internal sealed class TargetSelectorService(
         {
             _scope = scope;
             _excludedTargets.Clear();
+            _damageExcludedTargets.Clear();
             _preferredTargets.Clear();
             _blockedTargets.Clear();
             _parriedTargets.Clear();
@@ -436,15 +441,8 @@ internal sealed class TargetSelectorService(
 
         var keepCurrentHardTarget = settings.KeepCurrentTarget && current is > 0;
         var inCombat = (evalFrame.Encounter.InCombat ?? evalFrame.Player.InCombat) == true;
-        var lockedTargetReplacementRule = keepCurrentHardTarget && settings.Enabled && inCombat
-            && now >= _preserveCurrentUntilMs && !_timelineAutoTargetSuspended && !_externalAutoTargetSuspended
-            && activePrioritySource?.ForbidAllTargets != true
-            && mechanicsHints is not { IsMechanicsSolverActive: true, ForbidAllTargets: true }
-            ? _ranker.GetLockedTargetReplacementRule(in evalFrame) : null;
-        if (keepCurrentHardTarget && lockedTargetReplacementRule is null && !canScoreAoe && !hasActiveRequestedTarget)
-            return useVirtualTarget && ReturnVirtualTarget(in evalFrame, out selectedObjectId);
-
-        // Neutral duty targets may be protected even before combat starts.
+        // Neutral duty targets may be protected even before combat starts; refresh before KeepCurrentTarget early return
+        // so IsDamageExcluded stays current for secondary DoT / AoE filtering even when auto-switching is held.
         var exclusionsChanged = false;
         _nextBlockedTargets.Clear();
         if (inCombat || HasHostileOrInvincibleEntity(frame.Entities.Span))
@@ -452,12 +450,21 @@ internal sealed class TargetSelectorService(
             // 排除目标变化后立即重评硬目标和上一发 AoE 的覆盖范围。
             exclusionsChanged = RefreshExcludedTargets(frame, settings);
         }
-        else if (_excludedTargets.Count > 0 || _preferredTargets.Count > 0)
+        else if (_excludedTargets.Count > 0 || _preferredTargets.Count > 0 || _damageExcludedTargets.Count > 0)
         {
             _excludedTargets.Clear();
+            _damageExcludedTargets.Clear();
             _preferredTargets.Clear();
             exclusionsChanged = true;
         }
+
+        var lockedTargetReplacementRule = keepCurrentHardTarget && settings.Enabled && inCombat
+            && now >= _preserveCurrentUntilMs && !_timelineAutoTargetSuspended && !_externalAutoTargetSuspended
+            && activePrioritySource?.ForbidAllTargets != true
+            && mechanicsHints is not { IsMechanicsSolverActive: true, ForbidAllTargets: true }
+            ? _ranker.GetLockedTargetReplacementRule(in evalFrame) : null;
+        if (keepCurrentHardTarget && lockedTargetReplacementRule is null && !canScoreAoe && !hasActiveRequestedTarget)
+            return useVirtualTarget && ReturnVirtualTarget(in evalFrame, out selectedObjectId);
         var blockedChanged = RefreshBlockedTargets(frame, now);
         var directionalParries = activePrioritySource is not null ? activePrioritySource.DirectionalParries : default;
         var parriedChanged = RefreshParriedTargets(in frame, directionalParries);
@@ -1270,18 +1277,36 @@ internal sealed class TargetSelectorService(
         return false;
     }
 
+    public bool IsDamageExcluded(in CombatFrame frame, in EntitySnapshot entity)
+    {
+        var id = entity.ObjectId;
+        if (id == 0UL || id == frame.Player.ObjectId || entity.IsInvincible || entity.IsHostile != true)
+            return false;
+        if (_damageExcludedTargets.Contains(id))
+            return true;
+        return !_ranker.IsAllowedByDuty(in frame, id);
+    }
+
     private bool RefreshExcludedTargets(in CombatFrame frame, TargetSelectorSettings settings)
     {
         _nextExcludedTargets.Clear();
+        _nextDamageExcludedTargets.Clear();
         _nextPreferredTargets.Clear();
         foreach (ref readonly var entity in frame.Entities.Span)
         {
             // Temporary blocks allow a switch, but never clear the target on their own.
             if (entity.IsInvincible)
                 _nextBlockedTargets.Add(entity.ObjectId);
-            if (entity.CurrentHp == 1 || settings.ExcludeIgnoreMarkedTargets && entity.HasIgnoreMarker
-                || settings.ExcludeTrainingDummies && entity.IsDummy == true)
+            if (entity.CurrentHp == 1)
+            {
                 _nextExcludedTargets.Add(entity.ObjectId);
+                _nextDamageExcludedTargets.Add(entity.ObjectId);
+            }
+            else if (settings.ExcludeIgnoreMarkedTargets && entity.HasIgnoreMarker
+                || settings.ExcludeTrainingDummies && entity.IsDummy == true)
+            {
+                _nextExcludedTargets.Add(entity.ObjectId);
+            }
         }
         if (_statusDamageGate is not null)
         {
@@ -1295,6 +1320,7 @@ internal sealed class TargetSelectorService(
                     continue;
                 }
                 _nextExcludedTargets.Add(candidateId);
+                _nextDamageExcludedTargets.Add(candidateId);
             }
         }
         if (mechanicsHints is { IsMechanicsSolverActive: true })
@@ -1316,6 +1342,9 @@ internal sealed class TargetSelectorService(
         if (excludedChanged)
             (_excludedTargets, _nextExcludedTargets) = (_nextExcludedTargets, _excludedTargets);
 
+        if (!_damageExcludedTargets.SetEquals(_nextDamageExcludedTargets))
+            (_damageExcludedTargets, _nextDamageExcludedTargets) = (_nextDamageExcludedTargets, _damageExcludedTargets);
+
         var preferredChanged = !_preferredTargets.SetEquals(_nextPreferredTargets);
         if (preferredChanged)
             (_preferredTargets, _nextPreferredTargets) = (_nextPreferredTargets, _preferredTargets);
@@ -1335,7 +1364,10 @@ internal sealed class TargetSelectorService(
             {
                 ref readonly var entity = ref entities[i];
                 if (entity.Category == CombatEntityCategory.Hostile || entity.IsHostile == true)
+                {
                     _nextExcludedTargets.Add(entity.ObjectId);
+                    _nextDamageExcludedTargets.Add(entity.ObjectId);
+                }
             }
             return;
         }
@@ -1346,6 +1378,7 @@ internal sealed class TargetSelectorService(
             if (spec.EntityId != 0UL)
             {
                 _nextExcludedTargets.Add(spec.EntityId);
+                _nextDamageExcludedTargets.Add(spec.EntityId);
             }
             else if (spec.DataId != 0u)
             {
@@ -1353,7 +1386,10 @@ internal sealed class TargetSelectorService(
                 {
                     ref readonly var entity = ref entities[i];
                     if (entity.DataId == spec.DataId)
+                    {
                         _nextExcludedTargets.Add(entity.ObjectId);
+                        _nextDamageExcludedTargets.Add(entity.ObjectId);
+                    }
                 }
             }
         }

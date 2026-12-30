@@ -1415,16 +1415,22 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
             public override void Update(in EncounterWorldView world)
             {
                 var px = world.Player.PosXZ.X;
-                if (px > 1f && px < 780f)
+                if (px > 1f && px <= 760f)
                 {
-                    _onShip2 = true;
-                    _escapeActive = false;
-                    ApplyShip2();
+                    if (!_onShip2)
+                    {
+                        _onShip2 = true;
+                        _escapeActive = false;
+                        ApplyShip2();
+                    }
                 }
-                else if (px > 780f && _ship1Stage is >= 1 and <= 3)
+                else if (px >= 780f && _ship1Stage <= 3)
                 {
-                    _onShip2 = false;
-                    ApplyShip1Stage(_ship1Stage);
+                    if (_onShip2)
+                    {
+                        _onShip2 = false;
+                        ApplyShip1Stage(_ship1Stage);
+                    }
                 }
 
                 if (_escapeActive && world.NowSec > _escapeEndSec + 1.0f)
@@ -3209,9 +3215,15 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
 
                 if (index is >= 0x35 and <= 0x3D)
                 {
+                    if (!_phase2)
+                    {
+                        _phase2 = true;
+                        ClearPreShiftPhase1Entries();
+                    }
+
                     var tile = index - 0x35;
                     if (state == 0x00080010u)
-                        AddPlusPattern(tile / 3, tile % 3, mapEffect.ObservedAtSec + (_phase2 ? 11.1f : 10.4f));
+                        AddPlusPattern(tile / 3, tile % 3, mapEffect.ObservedAtSec + 11.1f);
                     else if (state == 0x00020001u)
                         AddTile(tile / 3, tile % 3, mapEffect.ObservedAtSec + 7.8f, AidDuplicate1);
                 }
@@ -3219,6 +3231,16 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
+                if (cast.ActionId == AidVisionsOfParadise)
+                {
+                    if (!_phase2)
+                    {
+                        _phase2 = true;
+                        ClearPreShiftPhase1Entries();
+                    }
+                    return;
+                }
+
                 if (cast.ActionId is not (AidDuplicate1 or AidDuplicate2))
                     return;
 
@@ -3319,6 +3341,15 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
                     ActionId = actionId,
                     FromCast = false
                 };
+            }
+
+            private void ClearPreShiftPhase1Entries()
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (!_entries[i].FromCast && _entries[i].ActionId == AidDuplicate1)
+                        RemoveAt(i);
+                }
             }
 
             private void RemoveAt(int index)

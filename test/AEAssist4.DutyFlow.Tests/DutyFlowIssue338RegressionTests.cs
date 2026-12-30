@@ -135,4 +135,62 @@ public sealed class DutyFlowIssue338RegressionTests
         Assert.Equal(DutyFlowState.RunningNode, advanced.State);
         Assert.Equal("boss_2_d032batsquatch", advanced.NodeId);
     }
+
+    [Fact]
+    public void Node19Trans15WaterfallBypassesNavmeshAndWalksOffBothWaterfallDrops()
+    {
+        var doc = LoadOfficialFlow("d03qitana_ravel");
+        var trans15 = doc.Nodes[19];
+        var trans24 = doc.Nodes[32];
+        Assert.Equal("trans_15", trans15.Id);
+        Assert.True(trans15.BypassNavmesh);
+        Assert.True(trans15.DirectMoveDurationSec >= 3f);
+        Assert.Equal("trans_24", trans24.Id);
+        Assert.True(trans24.BypassNavmesh);
+        Assert.True(trans24.DirectMoveDurationSec >= 3f);
+
+        var engine = new DutyFlowEngine(new RecordingFlowPort());
+        var upperLipPos = new Vector3(37.9f, -20.7f, -167.1f); // Exact stall position from Issue #376 log
+        var midWp = trans15.Waypoints[0].ToVector3();
+        var trans15Pos = trans15.Position.ToVector3();
+        var lowerPoolPos = new Vector3(37.2f, -70.33f, -206f);
+
+        var t = 0f;
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Caster, upperLipPos, nowSec: t).IsValid);
+        Assert.True(engine.JumpToNode(19, upperLipPos, nowSec: t));
+
+        // Drop 1: from upper waterfall lip toward mid-tier waypoint must bypass Navex.
+        t += 0.2f;
+        var step1 = engine.Tick(MakeContext(upperLipPos, nowSec: t));
+        Assert.Equal(DutyFlowState.RunningNode, step1.State);
+        Assert.Equal("trans_15", step1.NodeId);
+        Assert.True(step1.MoveRequest.IsActive);
+        Assert.True(step1.MoveRequest.BypassNavmesh);
+        Assert.Equal(midWp, step1.MoveRequest.TargetPosition);
+
+        // Arriving at mid-tier waypoint advances to trans_15.Position while still bypassing Navex.
+        t += 1f;
+        var step2 = engine.Tick(MakeContext(midWp, nowSec: t));
+        Assert.Equal(DutyFlowState.RunningNode, step2.State);
+        Assert.Equal("trans_15", step2.NodeId);
+        Assert.True(step2.MoveRequest.IsActive);
+        Assert.True(step2.MoveRequest.BypassNavmesh);
+        Assert.Equal(trans15Pos, step2.MoveRequest.TargetPosition);
+
+        // Drop 2: reaching trans_15.Position enters WaitingTransition and drives straight off the edge (Z < -204).
+        t += 1f;
+        var step3 = engine.Tick(MakeContext(trans15Pos, nowSec: t));
+        Assert.Equal(DutyFlowState.WaitingTransition, step3.State);
+        Assert.Equal("trans_15", step3.NodeId);
+        Assert.True(step3.MoveRequest.IsActive);
+        Assert.True(step3.MoveRequest.BypassNavmesh);
+        Assert.True(step3.MoveRequest.DirectMoveDirectionXZ.Y < -0.95f,
+            $"Expected direct heading south-ish toward Z=-204 drop, got {step3.MoveRequest.DirectMoveDirectionXZ}");
+
+        // Landing in the lower pool completes trans_15 and advances to node [20] pull_16.
+        t += 1.5f;
+        var step4 = engine.Tick(MakeContext(lowerPoolPos, nowSec: t));
+        Assert.Equal(DutyFlowState.RunningNode, step4.State);
+        Assert.Equal("pull_16", step4.NodeId);
+    }
 }

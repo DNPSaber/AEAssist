@@ -27,8 +27,7 @@ internal sealed class BeastmasterDebugPanel : PriorityDebugPanelBase
     internal static readonly Func<ICombatFrame, BeastmasterDebugMetrics> SampleMetrics = static frame =>
     {
         var gauge = frame.JobGauge?.Beastmaster;
-        var hasKinship = FrameQuery.Status(frame, frame.Player.ObjectId, BeastmasterJobFacts.KinshipStatus)
-            is { RemainingMs: null or > 0 };
+        var hasKinship = FrameQuery.HasPlayerStatus(in frame, BeastmasterJobFacts.KinshipStatus);
         return new(
             gauge?.TpGauge ?? 0,
             gauge?.PetTpGauge ?? 0,

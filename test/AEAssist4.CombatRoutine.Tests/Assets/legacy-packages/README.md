@@ -1,15 +1,15 @@
-# 旧 v1 / v2 二进制包夹具（B04）
+# 旧 v1 / v2 二进制包夹具
 
 `LegacyBinaryCollaborationTests` 使用**未重编**的旧包验证新宿主仍能装载、选择、调用、热重载、卸载并回收旧 ALC。
 
-## 为什么用预编译最小旧包
+## 预编译最小旧包
 
-B01 留存的真实 v1 `BardAI.dll` 缺 `BardAI.jobpack.dll`（闭包中不存在），无法在宿主内完整加载；真实 v2 包依赖大量旧 ACR 运行库且行为面过宽。B04 只需证明旧 ABI 的装载/回调/生命周期，因此用 B01 冻结的旧 Contracts DLL 预编译两个最小旧包：
+两个最小旧包使用冻结的旧 Contracts DLL 预编译，用于隔离验证旧 ABI 的装载、回调与生命周期：
 
-| 夹具 | 旧 Contracts 来源（B01 冻结，未重编） | Contracts SHA256 | 程序集声明 | 产物 SHA256 |
-|---|---|---|---|---|
-| `LegacyV1Package/LegacyV1Package.dll` | `artifacts/collaboration/packages/v1-bard-20251120/AEAssist4.CombatRoutine.Contracts.dll` | `4246e4872a6eb5ea13e874eec77d184de7d86be99549abdcd178a30168a9f4a1` | `[assembly: CombatRoutinePackage("test.legacy.v1")]`（无 `ContractVersion` 命名参数 → 按 v1） | `52129b2101a9cc9d1148423ada21f9b1923987a825872dfd32931111f56fdb16` |
-| `LegacyV2Package/LegacyV2Package.dll` | `artifacts/collaboration/packages/v2-release/host/AEAssist4.CombatRoutine.Contracts.dll` | `10b9f66b6aae231fe547c9e3f018d0bea0225bcda70251c17c8c00ae4ca7b341` | `[assembly: CombatRoutinePackage("test.legacy.v2", ContractVersion = 2)]` | `487970ce05a2d541516fd506079c60f6f34b7d7722983a07b3211c187c79915c` |
+| 夹具 | 旧 Contracts SHA256 | 程序集声明 | 产物 SHA256 |
+|---|---|---|---|
+| `LegacyV1Package/LegacyV1Package.dll` | `4246e4872a6eb5ea13e874eec77d184de7d86be99549abdcd178a30168a9f4a1` | `[assembly: CombatRoutinePackage("test.legacy.v1")]`（无 `ContractVersion` 命名参数 → 按 v1） | `52129b2101a9cc9d1148423ada21f9b1923987a825872dfd32931111f56fdb16` |
+| `LegacyV2Package/LegacyV2Package.dll` | `10b9f66b6aae231fe547c9e3f018d0bea0225bcda70251c17c8c00ae4ca7b341` | `[assembly: CombatRoutinePackage("test.legacy.v2", ContractVersion = 2)]` | `487970ce05a2d541516fd506079c60f6f34b7d7722983a07b3211c187c79915c` |
 
 两个夹具只引用旧 Contracts 的公开面（`IRoutinePackage`/`Rotation`/`Resolver`/`Command`/生命周期回调；v2 另读旧 `WorldHints` 字段），`Probe.cs` 只用 BCL 的 `AppDomain` 数据向测试回传回调轨迹与程序集弱引用。真实值见 `fixture-manifest.json`（构建脚本自动写出）。
 

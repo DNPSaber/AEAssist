@@ -125,11 +125,11 @@ For more modes and options, see [Simulator Run Modes](docs/combat-routine-simula
 ![Node.js 20+](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)
 
 1. **Clone the repository**: Use `git clone` instead of downloading the GitHub ZIP archive (ZIP paths use backslashes, which macOS Finder extracts as literal filenames containing backslashes).
-2. **Build host and ACR**: `DalamudDevPath` defaults to XIVLauncherCN. On macOS, pass `-p:DalamudDevPath=...` on the command line pointing to your XIV on Mac Dalamud directory (adjust the version number to match your installation) so you do not need to edit `Directory.Build.props` or risk committing local paths. Also pass `-p:EnableWindowsTargeting=true`, and for ACR add `-p:GenerateTimelineApiDocs=false` (Timeline Validator only generates timeline API docs and crashes on macOS when targeting Windows).
+2. **Build host and ACR**: `DalamudDevPath` defaults to XIVLauncherCN. On macOS, pass `-p:DalamudDevPath=...` on the command line pointing to your XIV on Mac Dalamud directory (adjust the version number to match your installation) so you do not need to edit `Directory.Build.props` or risk committing local paths (`EnableWindowsTargeting` is enabled automatically on non-Windows systems and `GenerateTimelineApiDocs` defaults to `false`).
 
    ```bash
-   dotnet build AEAssist4.sln -c Debug -p:Platform=x64 -p:EnableWindowsTargeting=true -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
-   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:EnableWindowsTargeting=true -p:GenerateTimelineApiDocs=false -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+   dotnet build AEAssist4.sln -c Debug -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
    ```
 
 3. **Load in-game**: In `/xlsettings` → **Experimental → Dev Plugin Locations**, add the Wine path `Z:\Users\<user>\<repo-path>\Output\Debug\AEAssist4\AEAssist4.dll`.
@@ -181,10 +181,10 @@ In headless cloud Linux containers or CI environments, you can build both the ho
 | Area | Entry Points & References |
 | --- | --- |
 | **Built-in Job Rotations** | [Existing Job Packages](acr/src/) · [ACR Docs Index](acr/docs/README.md) · [Job Action & Gauge Contracts](docs/contracts/jobs.md) |
-| **External ACR Development** | [External ACR Starter Template](templates/ExternalAcr/README.md) · [ACR Authoring Guide](docs/combat-routine-package-authoring.md) · [External ACR Repository Spec (retired, historical)](docs/contracts/external-acr-repo-v1.md) |
-| **Combat Timelines** | [Timeline Format Reference](docs/combat-routine-timeline-format.md) · [Timeline Repository Spec (retired, historical)](docs/contracts/timeline-repository-v1.md) · [Content Packs & Data Distribution](docs/content-packs.md) |
-| **Host Architecture & UI** | [Host Architecture](docs/architecture.md) · [Floating-Island UI Guide](docs/ui-islands.md) · [Host Docs Index](docs/README.md) |
-| **Targeting & Field Debugging** | [Auto Target Selection Rules](docs/target-selector.md) · [Field Testing Guide](docs/field-testing.md) |
+| **External ACR Development** | [External ACR Starter Template](templates/ExternalAcr/README.md) · [ACR Authoring Guide](docs/combat-routine-package-authoring.md) |
+| **Timelines & Content Packs** | [Timeline Format Reference](docs/combat-routine-timeline-format.md) · [Content Packs & Data Distribution](docs/content-packs.md) |
+| **Mechanics & Duty Flow** | [Mechanics & Duty Flow](docs/mechanics-and-dutyflow.md) · [Auto Target Selection Rules](docs/target-selector.md) |
+| **Host Architecture, UI & Debugging** | [Host Architecture](docs/architecture.md) · [Floating-Island UI Guide](docs/ui-islands.md) · [Field Testing Guide](docs/field-testing.md) · [Host Docs Index](docs/README.md) |
 
 <details>
 <summary><strong>Pre-commit Verification</strong></summary>

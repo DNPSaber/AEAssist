@@ -1,15 +1,15 @@
-# 新增内置职业与迁移策略
+# 内置职业引用与扩展
 
-## 已有职业：只迁移策略
+## 已有职业：引用内置定义
 
-1. 在策略项目中删除对独立职业工程和旧职业契约的引用，改为引用宿主纯库。以下相对路径适用于 `acr/src/AEAssist.ACR.<Job>AI/`，外部仓库按宿主源码位置调整。
+1. 在策略项目中通过 `ProjectReference` 引用宿主纯库（`Private="false"`，不向包目录复制宿主 DLL）。以下相对路径适用于 `acr/src/AEAssist.ACR.<Job>AI/`，外部仓库按宿主源码位置调整：
 
    ```xml
    <ProjectReference Include="../../../src/AEAssist4.Jobs/AEAssist4.Jobs.csproj" Private="false" />
    ```
 
-2. 将职业接口和类型的引用改用 `AEAssist4.Jobs` 及相应职业命名空间。用 `JobCatalog.For(job)` 或 `ForGauge(kind)` 查询，不再扫描目录或注册定义；判断支持情况用 `Has(job)`，枚举用 `All`。
-3. 针对目标宿主版本重新编译策略，清空旧发布目录中的独立职业 DLL，只分发入口 DLL 与私有依赖。不要打包 `AEAssist4.Jobs.dll`。详见[外部 ACR 分发](contracts/external-acr-repo-v1.md)。
+2. 在策略代码中使用 `AEAssist4.Jobs` 及对应职业命名空间，经 `JobCatalog.For(job)` 或 `ForGauge(kind)` 查询定义；判断支持情况用 `Has(job)`，枚举用 `All`。
+3. 构建并部署到 `ACR/<Name>/` 目录，仅分发入口 DLL 与私有依赖，不包含 `AEAssist4.Jobs.dll`（详见 [combat-routine-package-authoring.md](combat-routine-package-authoring.md) 与 [templates/ExternalAcr/README.md](../templates/ExternalAcr/README.md)）。
 
 ## 新职业：扩展宿主
 

@@ -12,7 +12,28 @@ public sealed class MockMemApiDutyControl(SimulatedCombatWorld world) : IMemApiD
     /// <summary>模拟游戏表中已确认的练级迷宫编号。</summary>
     public HashSet<uint> LevelingDungeons { get; } = [];
 
+    /// <summary>模拟尚未解锁的副本 ContentFinderConditionId 集合。</summary>
+    public HashSet<uint> LockedDuties { get; } = [];
+
+    /// <summary>模拟各副本的装等要求（ContentFinderConditionId -> ItemLevelRequired）。</summary>
+    public Dictionary<uint, int> DutyItemLevelRequirements { get; } = [];
+
+    /// <summary>模拟玩家当前平均装等（0 表示未设置）。</summary>
+    public int MockAverageItemLevel { get; set; }
+
+    /// <summary>记录 <see cref="InvalidateItemLevelCache"/> 被调用次数。</summary>
+    public int InvalidateItemLevelCacheCount { get; private set; }
+
     public bool IsLevelingDungeon(uint contentFinderConditionId) => LevelingDungeons.Contains(contentFinderConditionId);
+
+    public bool IsDutyUnlocked(uint contentFinderConditionId) => !LockedDuties.Contains(contentFinderConditionId);
+
+    public int ReadAverageItemLevel() => MockAverageItemLevel;
+
+    public int GetDutyItemLevelRequired(uint contentFinderConditionId) =>
+        DutyItemLevelRequirements.TryGetValue(contentFinderConditionId, out var req) ? req : 0;
+
+    public void InvalidateItemLevelCache() => InvalidateItemLevelCacheCount++;
 
     private readonly List<PendingLootItem> _pendingLoot = [];
     private readonly List<(int Index, LootRollAction Action)> _lootRolls = [];

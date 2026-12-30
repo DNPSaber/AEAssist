@@ -777,4 +777,53 @@ public sealed class Wave0TemporalAndGuardRegressionTests
         Assert.Equal(RealtimeGuardReason.ImminentHazardReflexFallback, compDec.Reason);
         Assert.True(compDec.GuardFallbackActive);
     }
+
+    [Fact]
+    public void Wave0StageRelaxation_WaitsOutsideEarlierBlockingBandBeforeEnteringLaterDonutSafeCenter()
+    {
+        var arena = ArenaBounds.CreateRect(new Vector2(100f, 100f), 18f, 15f);
+        var domain = WalkableDomain.FromArena(arena);
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var cfg = SolverConfig.Default;
+        var goal = GoalSpec.None();
+        var player = new SolverPlayerState { Position = new Vector2(88.4f, 107.3f), MoveSpeedYalmsPerSec = 6f };
+
+        // Wave 0: active sweep band Z in [95, 105] resolving at t=5.07s (does NOT hit player at Z=107.3).
+        // Wave 1: donut centered at (100, 100) (safe interior r<=3 completely inside Wave 0 band) resolving at t=6.89s.
+        var hazards = new[]
+        {
+            HazardPrimitive.CreateRect(new Vector2(82f, 100f), MathF.PI * 0.5f, 36f, 5f, 0f, startSec: 3.57f, endSec: 5.07f, id: 1001u, dangerWeight: 5f),
+            HazardPrimitive.CreateDonut(new Vector2(100f, 100f), 3f, 50f, startSec: 6.39f, endSec: 6.89f, id: 1002u, dangerWeight: 3.5f)
+        };
+
+        var res = solver.Solve(ws, in domain, hazards, in goal, in player, nowSec: 3.70f, in cfg);
+        Assert.NotEqual(SolveTier.Unavoidable, res.Tier);
+        Assert.True(res.TargetPoint.Y >= 105.0f,
+            $"Solver must stay outside active Wave 0 band Z in [95,105] while pre-positioning, got {res.TargetPoint}.");
+    }
+
+    [Fact]
+    public void Wave0StageRelaxation_LongPersistentVoidzoneDoesNotDeferEarlierResolvingDonut()
+    {
+        var arena = ArenaBounds.CreateRect(new Vector2(100f, 100f), 18f, 15f);
+        var domain = WalkableDomain.FromArena(arena);
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var cfg = SolverConfig.Default;
+        var goal = GoalSpec.None();
+        var player = new SolverPlayerState { Position = new Vector2(90f, 100f), MoveSpeedYalmsPerSec = 6f };
+
+        // Persistent voidzone far away (EndSec=60s) must NOT act as an earlier-resolving Wave 0 deferring the donut.
+        var hazards = new[]
+        {
+            HazardPrimitive.CreateCircle(new Vector2(114f, 112f), 4f, startSec: 0f, endSec: 60f, id: 2001u, dangerWeight: 5f),
+            HazardPrimitive.CreateDonut(new Vector2(100f, 100f), 3f, 50f, startSec: 2.5f, endSec: 3.0f, id: 2002u, dangerWeight: 3.5f)
+        };
+
+        var res = solver.Solve(ws, in domain, hazards, in goal, in player, nowSec: 1.0f, in cfg);
+        Assert.NotEqual(SolveTier.Unavoidable, res.Tier);
+        Assert.True(Vector2.Distance(res.TargetPoint, new Vector2(100f, 100f)) <= 3.0f,
+            $"Expected solver to enter donut safe center (100,100), got {res.TargetPoint}.");
+    }
 }

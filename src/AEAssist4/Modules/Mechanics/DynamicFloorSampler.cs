@@ -346,6 +346,15 @@ public sealed class DynamicFloorSampler
                 forceConnectivityRecompute = true;
                 startedNewWave = _probeQueueCount > 0 || _barrierQueueCount > 0;
             }
+            else if (_probeQueueCount == 0
+                && frame.Player.IsDead == false && frame.Encounter.IsBetweenAreas != true
+                && _grid.TryWorldToCell(playerXZ, out var selfGx, out var selfGz)
+                && _grid.GetCellState(selfGx, selfGz) == DynamicFloorCellState.Unknown)
+            {
+                // 玩家落脚格仍为未采样 Unknown 且当前无探测队列时立即补种，避免站定后脚下格永久停留在 Unknown。
+                EnqueueUnboundedSeed(playerXZ);
+                startedNewWave = _probeQueueCount > 0;
+            }
         }
 
         // 检测本帧 MapEffect / LegacyMapEffect 地形变化事件（波次进行中仅合并排期；装饰性高频 MapEffect 经冷却合并）。

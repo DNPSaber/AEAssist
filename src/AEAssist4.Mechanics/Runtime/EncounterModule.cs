@@ -38,6 +38,7 @@ public abstract class EncounterModule
     }
     private readonly ModuleArenaModifierEntry[] _arenaModifiers = new ModuleArenaModifierEntry[MaxModuleArenaModifiers];
     private float _lastFoldPlayerY;
+    private bool _observedInCombat;
 
     /// <summary>构造副本机制模块。</summary>
     protected EncounterModule(ArenaBoundsSpec defaultBounds)
@@ -130,8 +131,58 @@ public abstract class EncounterModule
     /// <summary>模块阶段切换扩展钩子。</summary>
     protected virtual void OnPhaseChanged(string oldPhaseId, string newPhaseId) { }
 
+    /// <summary>是否允许在脱战边沿、团灭或主首领死亡时自动将动态 <see cref="CurrentBounds"/> 恢复为 <see cref="DefaultBounds"/>（默认 true）。</summary>
+    protected virtual bool AutoResetArenaBoundsOutOfCombat => true;
+
     /// <summary>更新当前活跃场地边界。</summary>
     public void SetCurrentBounds(ArenaBoundsSpec bounds) => CurrentBounds = bounds;
+
+    /// <summary>清空全部动态场地修改器并将 <see cref="CurrentBounds"/> 恢复为 <see cref="DefaultBounds"/>（零堆分配）。</summary>
+    protected virtual void RestoreDefaultArenaBounds()
+    {
+        Array.Clear(_arenaModifiers, 0, _arenaModifiers.Length);
+        CurrentBounds = DefaultBounds;
+    }
+
+    /// <summary>检查同模块内是否存在其它显式处理该技能读条的组件（供 <see cref="Voidzone"/> 避免与同 ID 读条组件重复发射预告）。</summary>
+    internal virtual bool HasSiblingCastHandlerForAction(uint actionId, EncounterComponent exclude)
+    {
+        if (actionId == 0u)
+            return false;
+        for (var i = 0; i < _persistentCount; i++)
+        {
+            if (IsSiblingCastHandler(_persistentComponents[i], actionId, exclude))
+                return true;
+        }
+        for (var i = 0; i < _stageCount; i++)
+        {
+            if (IsSiblingCastHandler(_stageComponents[i], actionId, exclude))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsSiblingCastHandler(EncounterComponent component, uint actionId, EncounterComponent exclude)
+    {
+        if (ReferenceEquals(component, exclude))
+            return false;
+        return component switch
+        {
+            SimpleAoeComponent c => c.ActionId == actionId,
+            SpreadFromCastComponent c => c.ActionId == actionId,
+            StackWithCastComponent c => c.ActionId == actionId || c.RepeatActionId == actionId,
+            LineStackComponent c => c.CastActionId == actionId,
+            ChasingAoeComponent c => c.FirstActionId == actionId || c.RepeatActionId == actionId,
+            ExaflareComponent c => c.FirstActionId == actionId || c.RestActionId == actionId,
+            BaitAwayComponent c => c.ActionId == actionId,
+            LineOfSightAoeComponent c => c.ActionId == actionId,
+            CleaveComponent c => c.ActionId == actionId,
+            SharedTankbusterComponent c => c.ActionId == actionId,
+            WildChargeComponent c => c.ActionId == actionId,
+            TwisterComponent c => c.CastActionId == actionId,
+            _ => false
+        };
+    }
 
     /// <summary>幂等设置或覆写声明式场地修改器，并立即按优先级折叠更新 <see cref="CurrentBounds"/>。</summary>
     public virtual void SetArenaModifier(
@@ -338,6 +389,7 @@ public abstract class EncounterModule
         ClearPool(_persistentComponents, ref _persistentCount);
         Array.Clear(_arenaModifiers, 0, _arenaModifiers.Length);
         _lastFoldPlayerY = 0f;
+        _observedInCombat = false;
         RunState.ResetRun();
         StateMachine.Reset();
         CurrentBounds = DefaultBounds;
@@ -345,24 +397,44 @@ public abstract class EncounterModule
         OnInitializeComponents();
     }
 
-    /// <summary>清空全部活跃组件的瞬态危险与运行缓冲（保留当前状态机阶段，供非团灭脱战同步时钟纪元）。</summary>
+    /// <summary>清空全部活跃组件的瞬态危险与运行缓冲（保留当前状态机阶段，并恢复动态场地边界为基准值，供非团灭脱战同步时钟纪元）。</summary>
     public virtual void ResetTransientCombatState()
     {
+        _observedInCombat = false;
         for (var i = 0; i < _persistentCount; i++)
             _persistentComponents[i].Reset();
         for (var i = 0; i < _stageCount; i++)
             _stageComponents[i].Reset();
+        if (AutoResetArenaBoundsOutOfCombat)
+            RestoreDefaultArenaBounds();
     }
 
     /// <summary>每帧推进状态机与全部激活组件（零堆分配）。</summary>
     public virtual void Update(in EncounterWorldView world)
     {
         _lastFoldPlayerY = world.Player.PositionYalms.Y;
+        var shouldAutoRestoreBounds = false;
+        if (world.Player.InCombat)
+        {
+            _observedInCombat = true;
+        }
+        else if (_observedInCombat || world.Player.IsDead)
+        {
+            _observedInCombat = false;
+            shouldAutoRestoreBounds = true;
+        }
+
+        if (world.HasPrimaryBoss && world.PrimaryBoss.IsDead)
+            shouldAutoRestoreBounds = true;
+
         StateMachine.Update(this, in world);
         for (var i = 0; i < _persistentCount; i++)
             _persistentComponents[i].Update(in world);
         for (var i = 0; i < _stageCount; i++)
             _stageComponents[i].Update(in world);
+
+        if (shouldAutoRestoreBounds && AutoResetArenaBoundsOutOfCombat)
+            RestoreDefaultArenaBounds();
     }
 
     /// <summary>判断当前模块对应的战斗或阶段是否已完成（如多小怪全灭，供 <see cref="MultiBossEncounterScript"/> 失活阶段）。</summary>

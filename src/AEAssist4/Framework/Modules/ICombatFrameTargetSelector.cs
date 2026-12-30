@@ -87,4 +87,10 @@ public interface ICombatFrameTargetSelector
 
     /// <summary>令评估节流立即失效，确保下一帧按最新配置重评。</summary>
     void InvalidateEvaluationThrottle() { }
+
+    /// <summary>
+    /// 判定实体在当前帧是否因状态伤害门控、副本选敌规则（如强制死斗/死斗独占排除）或机制禁打而被禁止输出；
+    /// 供宿主在交付给 ACR/调度器前标记 <see cref="EntitySnapshot.IsInvincible"/>，避免副目标 DoT 与 AoE 误伤免疫目标。
+    /// </summary>
+    bool IsDamageExcluded(in CombatFrame frame, in EntitySnapshot entity) => false;
 }

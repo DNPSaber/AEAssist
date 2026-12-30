@@ -22,7 +22,7 @@ namespace AEAssist4.DutyFlow.Repository;
     Justification = "Synchronizes background task tracking, disabled package cache, and per-package in-flight installation guards across worker and framework threads.")]
 [SuppressMessage("AEAssist4", "AEAS0008",
     Justification = "Repository status snapshots and installed metadata record wall-clock UTC timestamps for UI status display.")]
-public sealed class DutyFlowRepositoryService : IDisposable
+public sealed partial class DutyFlowRepositoryService : IDisposable
 {
     private const int MaxHttpResponseBytes = 32 * 1024 * 1024;
     private readonly Configuration _configuration;
@@ -54,7 +54,9 @@ public sealed class DutyFlowRepositoryService : IDisposable
             pathLayout?.CoreDirectory,
             dispatcher,
             handler: null,
-            onRepositoriesChanged: null)
+            onRepositoriesChanged: null,
+            openBrowser: null,
+            authTimeout: null)
     {
     }
 
@@ -65,7 +67,9 @@ public sealed class DutyFlowRepositoryService : IDisposable
         HttpMessageHandler? handler = null,
         FrameworkDispatcher? dispatcher = null,
         string? coreAssemblyDirectory = null,
-        Action? onRepositoriesChanged = null)
+        Action? onRepositoriesChanged = null,
+        Func<Uri, bool>? openBrowser = null,
+        TimeSpan? authTimeout = null)
         : this(
             configuration,
             pluginInterface,
@@ -73,7 +77,9 @@ public sealed class DutyFlowRepositoryService : IDisposable
             coreAssemblyDirectory,
             dispatcher,
             handler,
-            onRepositoriesChanged)
+            onRepositoriesChanged,
+            openBrowser,
+            authTimeout)
     {
     }
 
@@ -84,17 +90,22 @@ public sealed class DutyFlowRepositoryService : IDisposable
         string? coreAssemblyDirectory,
         FrameworkDispatcher? dispatcher,
         HttpMessageHandler? handler,
-        Action? onRepositoriesChanged)
+        Action? onRepositoriesChanged,
+        Func<Uri, bool>? openBrowser,
+        TimeSpan? authTimeout)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _pluginInterface = pluginInterface ?? throw new ArgumentNullException(nameof(pluginInterface));
         _coreAssemblyDirectory = coreAssemblyDirectory;
         _dispatcher = dispatcher;
         _onRepositoriesChangedOverride = onRepositoriesChanged;
+        _openBrowser = openBrowser ?? OpenBrowserDefault;
+        _authTimeout = authTimeout ?? DefaultAuthTimeout;
         ReposRootDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(reposRootDirectory));
 
         _configuration.DutyFlow.Normalize();
         SyncDisabledPackagesCacheLocked();
+        LoadPersistedCredentialsLocked();
 
         _http = new HttpClient(handler ?? CreateDefaultHandler(), disposeHandler: true)
         {
@@ -168,12 +179,17 @@ public sealed class DutyFlowRepositoryService : IDisposable
         if (string.IsNullOrWhiteSpace(url))
             return false;
 
+        CancelAuthorization(url);
+
         lock (_gate)
         {
             var entries = _configuration.DutyFlow.RepositorySources;
             var removed = entries.RemoveAll(e => string.Equals(e.Url, url, StringComparison.OrdinalIgnoreCase));
             if (removed == 0)
                 return false;
+
+            if (_credentials.Remove(url))
+                PersistCredentialsLocked();
 
             _configuration.Save(_pluginInterface);
         }
@@ -485,7 +501,7 @@ public sealed class DutyFlowRepositoryService : IDisposable
                 Uri manifestUri;
                 if (candidate.IsGiteeLatestReleaseApi)
                 {
-                    var releaseJson = await FetchBytesAsync(candidate.Uri, cancellationToken).ConfigureAwait(false);
+                    var releaseJson = await FetchBytesForSourceAsync(url, candidate.Uri, candidate.Uri, cancellationToken).ConfigureAwait(false);
                     if (!DutyFlowRepositoryUrlResolver.TryExtractGiteeReleaseAssetUrl(
                             releaseJson,
                             DutyFlowRepositoryUrlResolver.ManifestFileName,
@@ -501,7 +517,7 @@ public sealed class DutyFlowRepositoryService : IDisposable
                     manifestUri = candidate.Uri;
                 }
 
-                var manifestBytes = await FetchBytesAsync(manifestUri, cancellationToken).ConfigureAwait(false);
+                var manifestBytes = await FetchBytesForSourceAsync(url, manifestUri, manifestUri, cancellationToken).ConfigureAwait(false);
                 if (!DutyFlowRepositoryManifest.TryParse(manifestBytes, out var manifest, out var manifestError))
                 {
                     lastError = manifestError;
@@ -510,6 +526,11 @@ public sealed class DutyFlowRepositoryService : IDisposable
 
                 UpdateSourceState(url, DutyFlowSourceProbeState.Ready, manifest, manifestUri, null);
                 return true;
+            }
+            catch (RepositoryAuthException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                lastError = ex.Message;
+                break;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested && IsTransientOrFormatError(ex))
             {
@@ -634,7 +655,7 @@ public sealed class DutyFlowRepositoryService : IDisposable
                         var downloadUri = candidate.Uri;
                         if (candidate.IsGiteeLatestReleaseApi)
                         {
-                            var releaseJson = await FetchBytesAsync(downloadUri, effectiveToken).ConfigureAwait(false);
+                            var releaseJson = await FetchBytesForSourceAsync(sourceUrl, downloadUri, source.ResolvedManifestUri, effectiveToken).ConfigureAwait(false);
                             if (!DutyFlowRepositoryUrlResolver.TryExtractGiteeReleaseAssetUrl(releaseJson, candidate.AssetName ?? string.Empty, out var resolvedAsset))
                             {
                                 lastError = $"Latest Gitee release does not contain asset '{candidate.AssetName}'.";
@@ -643,7 +664,7 @@ public sealed class DutyFlowRepositoryService : IDisposable
                             downloadUri = resolvedAsset!;
                         }
 
-                        var zipBytes = await FetchBytesAsync(downloadUri, effectiveToken).ConfigureAwait(false);
+                        var zipBytes = await FetchBytesForSourceAsync(sourceUrl, downloadUri, source.ResolvedManifestUri, effectiveToken).ConfigureAwait(false);
                         if (!DutyFlowPackageInstaller.VerifySha256(zipBytes, package.Sha256))
                         {
                             zipIntegrityOrSecurityFailed = true;
@@ -660,6 +681,12 @@ public sealed class DutyFlowRepositoryService : IDisposable
 
                         packageSha256 = package.Sha256;
                         staged = true;
+                        break;
+                    }
+                    catch (RepositoryAuthException ex) when (!effectiveToken.IsCancellationRequested)
+                    {
+                        zipIntegrityOrSecurityFailed = true;
+                        lastError = ex.Message;
                         break;
                     }
                     catch (UnsafeRedirectException ex) when (!effectiveToken.IsCancellationRequested)
@@ -688,7 +715,7 @@ public sealed class DutyFlowRepositoryService : IDisposable
                         if (!DutyFlowRepositoryUrlResolver.TryResolvePackageFileUri(source.ResolvedManifestUri, fileEntry, out var fileUri))
                             throw new InvalidDataException($"Invalid file URL for '{safeRelPath}'.");
 
-                        var fileBytes = await FetchBytesAsync(fileUri!, effectiveToken).ConfigureAwait(false);
+                        var fileBytes = await FetchBytesForSourceAsync(sourceUrl, fileUri!, source.ResolvedManifestUri, effectiveToken).ConfigureAwait(false);
                         if (DutyFlowPackageInstaller.RequiresSha256ForLooseFile(safeRelPath))
                         {
                             if (!DutyFlowPackageInstaller.VerifySha256(fileBytes, fileEntry.Sha256))
@@ -785,6 +812,7 @@ public sealed class DutyFlowRepositoryService : IDisposable
                 return;
 
             _disposed = true;
+            CancelAllActiveAuthFlowsLocked();
             pending = [.. _inFlightTasks];
         }
 
@@ -936,52 +964,6 @@ public sealed class DutyFlowRepositoryService : IDisposable
             _inFlightTasks.Remove(task);
     }
 
-    private async Task<byte[]> FetchBytesAsync(Uri uri, CancellationToken cancellationToken)
-    {
-        if (!DutyFlowRepositoryUrlResolver.IsAllowedHttpUri(uri))
-            throw new UnsafeRedirectException($"Disallowed URL scheme or host: '{uri}'.");
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-
-        var finalUri = response.RequestMessage?.RequestUri;
-        if (finalUri is not null && !DutyFlowRepositoryUrlResolver.IsAllowedHttpUri(finalUri))
-            throw new UnsafeRedirectException($"Blocked unsafe redirect downgrade to '{finalUri}'.");
-
-        var statusCode = (int)response.StatusCode;
-        if (statusCode is >= 300 and <= 399 && response.Headers.Location is { } locationHeader)
-        {
-            var redirectUri = locationHeader.IsAbsoluteUri ? locationHeader : new Uri(uri, locationHeader);
-            if (!DutyFlowRepositoryUrlResolver.IsAllowedHttpUri(redirectUri))
-                throw new UnsafeRedirectException($"Blocked unsafe redirect downgrade to '{redirectUri}'.");
-        }
-
-        response.EnsureSuccessStatusCode();
-
-        if (response.Content.Headers.ContentLength is > MaxHttpResponseBytes)
-            throw new InvalidDataException($"HTTP response exceeds maximum allowed size ({MaxHttpResponseBytes} bytes).");
-
-        var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        await using var _streamScope = stream.ConfigureAwait(false);
-        using var ms = new MemoryStream();
-        var buffer = new byte[16 * 1024];
-        long total = 0;
-        while (true)
-        {
-            var read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (read <= 0)
-                break;
-
-            total += read;
-            if (total > MaxHttpResponseBytes)
-                throw new InvalidDataException($"HTTP response exceeded maximum allowed size ({MaxHttpResponseBytes} bytes).");
-
-            ms.Write(buffer, 0, read);
-        }
-
-        return ms.ToArray();
-    }
-
     private sealed class UnsafeRedirectException(string message) : IOException(message);
 
     private void SyncSourcesFromConfiguration()
@@ -1021,7 +1003,8 @@ public sealed class DutyFlowRepositoryService : IDisposable
                         Manifest: null,
                         ResolvedManifestUri: null,
                         Error: null,
-                        LastProbedAtUtc: null));
+                        LastProbedAtUtc: null,
+                        Auth: BuildInitialAuthSnapshot(entry.Url)));
                 }
             }
 

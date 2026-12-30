@@ -59,7 +59,7 @@ public static class BlackMageActionTable
                 AppliedStatuses =
                 [
                     SelfStatus(LeyLinesStatus, LeyLinesDurationMs),
-                    SelfStatus(CircleOfPowerStatus, LeyLinesDurationMs)
+                    SelfStatus(CircleOfPowerStatus, LeyLinesDurationMs) with { ReportsZeroRemainingMs = true }
                 ]
             },
             Spell(BlizzardIV, BlizzardIVLevel, 300, castMs: 2000),

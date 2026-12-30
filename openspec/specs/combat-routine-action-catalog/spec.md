@@ -67,8 +67,8 @@
 - **WHEN** 用户在宿主设置里为某个属性换了另一件物品
 - **THEN** 紧接着的那次采样就把新物品报作 resolved 身份，且不需要重载 rotation
 
-### Requirement: 常规敌方 GCD 可声明精确动作身份
-目录条目 MAY 通过 `RequiresExactActionId` 声明精确身份，默认关闭。该标志 SHALL 仅用于敌方 GCD，与允许升级或变形的 `RequiresReplacementResolution` 互斥。同一规范 ID 的不同条目 SHALL 声明一致的身份策略。
+### Requirement: 常规战斗技能可声明精确动作身份
+目录条目 MAY 通过 `RequiresExactActionId` 声明精确身份，默认关闭。该标志 SHALL 仅用于敌方或自身目标的 GCD/oGCD，与允许升级或变形的 `RequiresReplacementResolution` 互斥。同一规范 ID 的不同条目 SHALL 声明一致的身份策略。
 
 #### Scenario: 采样或提交时发现非预期替换
 - **WHEN** 常规循环的精确身份动作解析到不同的实际 ID

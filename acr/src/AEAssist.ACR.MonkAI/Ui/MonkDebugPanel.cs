@@ -72,8 +72,9 @@ internal sealed class MonkDebugPanel : PriorityDebugPanelBase
         var blitzResolved = FrameQuery.Action(frame, MasterfulBlitz.Key)?.ResolvedId ?? 0;
         var bothNadi = blitzResolved is PhantomRushId or TornadoKickId;
         var nadi = gauge?.Nadi ?? MonkNadi.None;
-        var pb = FrameQuery.Status(frame, frame.Player.ObjectId, PerfectBalanceStatus);
-        var pbStacks = pb is { RemainingMs: null or > 0 } ? (pb.Value.Stacks ?? (byte)1) : (byte)0;
+        var pbStacks = StatusQuery.TryGetActive(frame, frame.Player.ObjectId, PerfectBalanceStatus, out var pbStacksInt, out _)
+            ? (byte)Math.Clamp(pbStacksInt, 0, byte.MaxValue)
+            : (byte)0;
         var activeForm = pbStacks > 0 ? (byte)5
             : MonkPolicy.HasStatus(frame, FormlessFistStatus) ? (byte)4
             : MonkPolicy.HasStatus(frame, CoeurlFormStatus) ? (byte)3

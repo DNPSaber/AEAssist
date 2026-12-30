@@ -1,9 +1,9 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet("auto", "claude", "antigravity", "codex", "cursor", "all")]
     [string]$Target = "auto",
     [string]$ProjectDir = "",
-    # 用户可写 Packs 根目录（`<packsDir>/<packId>/timeline/...`）；保留旧参数名别名仅作调用兼容。
+    # 用户可写 Packs 根目录（`<packsDir>/<packId>/duties/<dutyKey>/timeline/...`）；保留别名以兼容既有调用。
     [Alias("TimelinesDir")]
     [string]$PacksDir = "",
     [bool]$IncludeAcrAuthor = $true,

@@ -16,7 +16,7 @@ description: 对 AEAssist4 的 C# 代码做「删减 + 工程规范重构」时�
 - **删减力度**：保守（只删零引用）/ 激进（连已关闭实验链、只读探针、历史对照实现一起删，只留生产链路与发布门禁）。
 - **范围**：只动目标工程/包 / 全仓一视同仁（含测试代码，允许删未被断言引用的测试辅助类）。
 
-**文档里的历史归档只保留结论与读数，标清「实现已下线」**，不要把复盘文档删掉（见 [`acr/docs/ai-acr/README.md`](../../../acr/docs/ai-acr/README.md)）。
+文档同步遵守 [`docs/conventions/documentation.md`](../../../docs/conventions/documentation.md)：只写现状，删去已下线实现与失效符号引用，有效结论并入现行参考文档。
 
 ## 1. 建立基线
 
@@ -96,7 +96,7 @@ node .agents/scripts/codemap.mjs index --force
 powershell -NoProfile -ExecutionPolicy Bypass -File docs/conventions/check-agents-chains.ps1
 ```
 
-**历史归档文档不删**，注明「实现已下线」即可；批量替换写 `.py` 文件执行，避免 PowerShell 引号截断。
+清理失效文档引用并按 [`docs/conventions/documentation.md`](../../../docs/conventions/documentation.md) 保持现行参考文档与代码一致；批量替换写 `.py` 文件执行，避免 PowerShell 引号截断。
 
 ## 7. 按工程规范重构
 

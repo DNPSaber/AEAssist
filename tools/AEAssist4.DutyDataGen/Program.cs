@@ -41,6 +41,8 @@ public static class Program
             return Ae4FactDiffCommand.Run(args);
         if (command == "mine-deathwall")
             return DeathwallMineCommand.Run(args);
+        if (command == "audit-navigation")
+            return NavigationAuditCommand.Run(args);
 
         try
         {
@@ -340,5 +342,6 @@ public static class Program
         Ae4FactDiffCommand.PrintUsage();
         RecordingCommand.PrintUsage();
         DeathwallMineCommand.PrintUsage();
+        NavigationAuditCommand.PrintUsage();
     }
 }

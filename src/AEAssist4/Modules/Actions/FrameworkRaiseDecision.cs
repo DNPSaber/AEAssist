@@ -33,7 +33,6 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
     private const uint LivingDeadStatus = 810;
     private const uint WalkingDeadStatus = 811;
     private const uint DoomHealToFullStatus = 1769;
-    private const uint AstrologianCollectiveUnconsciousStatus = 848;
     private const int EmergencyHp = 35;
     private const int StableHp = 55;
     private const int HealerTankEmergencyHp = 45;
@@ -70,7 +69,7 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
 
     public FrameworkActionChoice? Select(in CombatFrame frame, bool canUseOgcd, out bool holdFrame, bool holdCasts = false,
         bool acrUsesSwiftcast = false, RaiseSelectionMode mode = RaiseSelectionMode.All,
-        long? raidwideAtMs = null, long? tankBusterAtMs = null)
+        long? raidwideAtMs = null, long? tankBusterAtMs = null, bool suppressNormalRaise = false)
     {
         holdFrame = false;
         var window = frame.ExecutionWindow;
@@ -80,12 +79,12 @@ internal sealed class FrameworkRaiseDecision(CombatRoutineSettings settings, IMe
             || FrameQuery.RecentlyUsedAction(frame, RaiseKey, StatusLandingMs))
             return null;
 
-        if (job == JobId.Astrologian && HasStatus(frame, frame.Player.ObjectId, AstrologianCollectiveUnconsciousStatus))
+        if (HostActionDisruptionGuard.IsActionDisruptive(in frame))
             return null;
 
         var normalRaiseId = ActionFor(job);
         var resurrectionRestricted = HasStatus(frame, frame.Player.ObjectId, ResurrectionRestrictedStatus);
-        var normalRaiseAllowed = normalRaiseId != 0 && Learned(normalRaiseId)
+        var normalRaiseAllowed = !suppressNormalRaise && normalRaiseId != 0 && Learned(normalRaiseId)
             && !resurrectionRestricted;
         var hasVariantRaise = TrySelectVariantRaise(resurrectionRestricted, out var variantRaiseId);
         var variantRaise = false;

@@ -431,6 +431,18 @@ public sealed class DutyFlowNode
     /// <summary>等待节点：等待超时秒数。</summary>
     public float WaitTimeoutSec { get; set; } = 12f;
 
+    /// <summary>等待节点：超时后是否推进至下一节点而非失败中止。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ContinueOnTimeout { get; set; }
+
+    /// <summary>拉怪锚点/等待节点：推进或等待期间是否忽略战斗状态（不进入战斗保持与自动选敌）。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IgnoreCombat { get; set; }
+
+    /// <summary>等待节点：到达后等待期间是否持续保持目标坐标（供 SetPos 高空/离地等待防下落并按 3D 高度核验集合）。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HoldPositionDuringWait { get; set; }
+
     /// <summary>脚本节点：脚本唯一标识键。</summary>
     public string? ScriptKey { get; set; }
 
@@ -482,6 +494,10 @@ public sealed class DutyFlowDocument
 
     /// <summary>是否显式声明本图全图平坦允许全部坐标海拔为 Y=0。</summary>
     public bool AllowZeroElevation { get; set; }
+
+    /// <summary>是否要求使用副本内直接坐标传送模式（SetPos）执行本流程。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RequiresDirectTeleport { get; set; }
 
     /// <summary>按职能配置的拉怪与等待参数。</summary>
     public List<DutyFlowRoleProfile> RoleProfiles { get; set => field = value ?? []; } = [];

@@ -358,4 +358,75 @@ public sealed class P12NAthenaMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void ArenaTiles_GluttonyAndPalladionCarveCutouts_AndOnTheSoulOrBossDeathRestores()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+            var seq = 1UL;
+
+            // 1. Gluttony tile (33472) breaks NW tile (90, 85).
+            Step(module, tracker, sink, 1_000L, ref frameIdx, new Vector2(100f, 108f), new Vector2(104f, 108f), 0f,
+            [
+                new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 33472u, 1_000L, 0, seq++, TargetObjectId: BossEntityId)
+                {
+                    EffectPositionYalms = new Vector3(90f, 0f, 85f)
+                }
+            ]);
+            Assert.Equal(ArenaShape.CustomDiff, module.CurrentBounds.Shape);
+            Assert.Equal(1, module.CurrentBounds.CutoutCount);
+            var afterGluttony = module.CurrentBounds.ToArenaBounds();
+            Assert.False(afterGluttony.ContainsRawPoint(new Vector2(90f, 85f)));
+            Assert.True(afterGluttony.ContainsRawPoint(new Vector2(110f, 115f)));
+
+            // 2. On the Soul (33497) restores full 40x40 Rect.
+            Step(module, tracker, sink, 2_000L, ref frameIdx, new Vector2(100f, 108f), new Vector2(104f, 108f), 0f,
+            [
+                new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 33497u, 2_000L, 0, seq++, TargetObjectId: BossEntityId)
+            ]);
+            Assert.Equal(ArenaShape.Rect, module.CurrentBounds.Shape);
+
+            // 3. Palladion Half Slam (33489) breaks north half (4 tiles: Z < 100).
+            Step(module, tracker, sink, 3_000L, ref frameIdx, new Vector2(100f, 108f), new Vector2(104f, 108f), 0f,
+            [
+                new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 33489u, 3_000L, 0, seq++, TargetObjectId: BossEntityId)
+                {
+                    EffectPositionYalms = new Vector3(100f, 0f, 90f)
+                }
+            ]);
+            Assert.Equal(ArenaShape.CustomDiff, module.CurrentBounds.Shape);
+            Assert.Equal(4, module.CurrentBounds.CutoutCount);
+            var afterSlam = module.CurrentBounds.ToArenaBounds();
+            Assert.False(afterSlam.ContainsRawPoint(new Vector2(90f, 85f)));
+            Assert.True(afterSlam.ContainsRawPoint(new Vector2(110f, 115f)));
+
+            // 4. Leaving combat / boss dead automatically restores full 40x40 Rect via Update fallback.
+            var deadFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(4_000L, TerritoryP12N, frameIdx++),
+                Player = new PlayerSnapshot(
+                    SelfPlayerId, JobId.Paladin, 90, new Vector3(100f, 0f, 108f), 0f,
+                    120_000u, 120_000u, 10_000u, 10_000u, false, false, null, null, false, false, null)
+                { Role = JobRole.Tank },
+                Entities = Array.Empty<EntitySnapshot>(),
+                Party = Array.Empty<PartyMemberSnapshot>(),
+                Statuses = Array.Empty<StatusSnapshot>(),
+                Events = new CombatEventBatch(3_984L, 4_000L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
+            };
+            var deadWorld = tracker.ProcessFrame(in deadFrame, activeModule: module);
+            sink.BeginFrame(deadWorld.NowSec);
+            module.Update(in deadWorld);
+            Assert.Equal(ArenaShape.Rect, module.CurrentBounds.Shape);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

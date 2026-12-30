@@ -391,6 +391,113 @@ public sealed class HazardAndActionGuardrailsTests : IDisposable
         Assert.Contains(report.Errors, e => e.Contains("HazardSpec.Circle argument 'radiusYalms' must be positive and finite", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void OnUntetheredZeroTolerance_FlagsMissingZeroAndAllowsExplicitZeroGuards()
+    {
+        const string badSource = """
+            using AEAssist4.Mechanics;
+            public sealed class BadUntetherComp : EncounterComponent
+            {
+                private const uint TetherA = 110u;
+                private const uint TetherB = 111u;
+                private bool _active;
+                public BadUntetherComp(EncounterModule m) : base(m) { }
+
+                public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+                {
+                    if (tether.TetherId is not (TetherA or TetherB))
+                        return;
+                    _active = false;
+                }
+            }
+
+            public sealed class BadUntetherPositiveComp : EncounterComponent
+            {
+                private const uint TetherX = 267u;
+                private bool _active;
+                public BadUntetherPositiveComp(EncounterModule m) : base(m) { }
+
+                public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+                {
+                    if (tether.TetherId == TetherX)
+                        _active = false;
+                }
+            }
+            """;
+
+        var (errors, warnings) = RunChecker("bad_untether", badSource);
+        Assert.Empty(warnings);
+        Assert.Equal(2, errors.Count);
+        Assert.All(errors, e => Assert.Contains("[DG_UNTETHERED_MISSING_ZERO]", e, StringComparison.Ordinal));
+
+        const string cleanSource = """
+            using AEAssist4.Mechanics;
+            public sealed class CleanUntetherComp : EncounterComponent
+            {
+                private const uint TetherA = 110u;
+                private const uint TetherB = 111u;
+                private bool _active;
+                public CleanUntetherComp(EncounterModule m) : base(m) { }
+
+                public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+                {
+                    if (tether.TetherId != 0u && tether.TetherId is not (TetherA or TetherB))
+                        return;
+                    _active = false;
+                }
+            }
+
+            public sealed class CleanUntetherLoopComp : EncounterComponent
+            {
+                private readonly uint[] _ids = new uint[4];
+                public CleanUntetherLoopComp(EncounterModule m) : base(m) { }
+
+                public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+                {
+                    for (var i = 0; i < _ids.Length; i++)
+                    {
+                        if (tether.TetherId != 0u && _ids[i] != tether.TetherId)
+                            continue;
+                        _ids[i] = 0u;
+                    }
+                }
+            }
+            """;
+
+        var (cleanErrors, cleanWarnings) = RunChecker("clean_untether", cleanSource);
+        Assert.Empty(cleanErrors);
+        Assert.Empty(cleanWarnings);
+    }
+
+    [Fact]
+    public void ComponentConstructors_FlagInvalidConstantVoidzoneKnockbackAndTetherArgs()
+    {
+        const string badSource = """
+            using System.Numerics;
+            using AEAssist4.Mechanics;
+            public sealed class BadComponentCtorsModule : EncounterModule
+            {
+                public BadComponentCtorsModule() : base(ArenaBoundsSpec.Circle(Vector2.Zero, 20f))
+                {
+                    ActivatePersistentComponent(new VoidzoneComponent(this, radiusYalms: 0f, dropDurationSec: -5f, dangerWeight: 0f, dropActionIds: [0u, 100u]));
+                    ActivatePersistentComponent(new KnockbackComponent(this, actionId: 0u, distanceYalms: 0f, durationSec: -1f));
+                    ActivatePersistentComponent(new TetherComponent(this, 57u, TetherMechanicKind.StretchTether, distanceYalms: -2f, durationSec: 0f));
+                }
+            }
+            """;
+
+        var (errors, _) = RunChecker("bad_ctors", badSource);
+        Assert.Contains(errors, e => e.Contains("VoidzoneComponent argument 'radiusYalms'", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("VoidzoneComponent argument 'dropDurationSec'", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("VoidzoneComponent argument 'dangerWeight'", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("VoidzoneComponent argument 'dropActionIds'", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("KnockbackComponent must not use constant zero/non-positive actionId", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("KnockbackComponent argument 'distanceYalms'", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("KnockbackComponent argument 'durationSec'", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("TetherComponent argument 'distanceYalms'", StringComparison.Ordinal));
+        Assert.Contains(errors, e => e.Contains("TetherComponent argument 'durationSec'", StringComparison.Ordinal));
+    }
+
     private static (List<string> Errors, List<string> Warnings) RunChecker(string groupKey, string source)
     {
         var errors = new List<string>();

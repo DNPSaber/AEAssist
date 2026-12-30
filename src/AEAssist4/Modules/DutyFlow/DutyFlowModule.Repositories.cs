@@ -302,10 +302,36 @@ internal sealed partial class DutyFlowModule
                 UiText.Label(source.Url);
             UiLayout.SameLine();
             DrawRepoSourceStatusBadge(source);
+            DrawRepoSourceAuthBadge(source.Auth);
 
             UiLayout.Spacer();
             if (IslandButton.Draw("##df-src-refresh", App.Loc("dutyflow.repo_refresh"), IslandButtonKind.Bordered, accent, enabled: source.State != DutyFlowSourceProbeState.Probing)) // 刷新
                 repoService.ProbeSource(source.Url);
+
+            if (source.Auth is { } auth)
+            {
+                if (auth.State == DutyFlowSourceAuthState.Authorizing)
+                {
+                    UiLayout.SameLine();
+                    if (IslandButton.Draw("##df-src-auth-cancel", App.Loc("dutyflow.repo_auth_cancel"), IslandButtonKind.Bordered, accent)) // 取消授权
+                        repoService.CancelAuthorization(source.Url);
+                }
+                else if (auth.Descriptor is not null && auth.State is DutyFlowSourceAuthState.Required or DutyFlowSourceAuthState.Failed)
+                {
+                    UiLayout.SameLine();
+                    var authLabel = string.IsNullOrWhiteSpace(auth.Provider)
+                        ? App.Loc("dutyflow.repo_auth_login") // 授权登录
+                        : App.Loc("dutyflow.repo_auth_login_provider", auth.Provider); // 使用 {0} 授权
+                    if (IslandButton.Draw("##df-src-auth-login", authLabel, IslandButtonKind.Primary, accent))
+                        repoService.AuthorizeSource(source.Url);
+                }
+                else if (auth.State == DutyFlowSourceAuthState.Authorized)
+                {
+                    UiLayout.SameLine();
+                    if (IslandButton.Draw("##df-src-auth-signout", App.Loc("dutyflow.repo_auth_signout"), IslandButtonKind.Bordered, accent)) // 退出授权
+                        repoService.SignOutSource(source.Url);
+                }
+            }
 
             UiLayout.SameLine();
             if (DrawRepoDangerAction(
@@ -318,7 +344,17 @@ internal sealed partial class DutyFlowModule
                 repoService.RemoveSource(source.Url);
             }
 
-            if (source.State == DutyFlowSourceProbeState.Failed && !string.IsNullOrWhiteSpace(source.Error))
+            if (source.Auth is { State: DutyFlowSourceAuthState.Authorizing })
+            {
+                UiLayout.Spacer();
+                UiBanner.Info(App.Loc("dutyflow.repo_auth_waiting_hint")); // 已在浏览器打开授权页面，完成确认后将自动刷新仓库。
+            }
+            else if (source.Auth is { State: DutyFlowSourceAuthState.Failed, Error: { Length: > 0 } authErr })
+            {
+                UiLayout.Spacer();
+                UiBanner.Error(authErr);
+            }
+            else if (source.State == DutyFlowSourceProbeState.Failed && !string.IsNullOrWhiteSpace(source.Error))
             {
                 UiLayout.Spacer();
                 UiBanner.Error(source.Error);
@@ -449,6 +485,32 @@ internal sealed partial class DutyFlowModule
                 break;
             default:
                 StatusBadge.Warning(App.Loc("dutyflow.repo_status_idle")); // 未探查
+                break;
+        }
+    }
+
+    private static void DrawRepoSourceAuthBadge(DutyFlowSourceAuthSnapshot? auth)
+    {
+        if (auth is null || auth.State == DutyFlowSourceAuthState.None)
+            return;
+
+        UiLayout.SameLine();
+        switch (auth.State)
+        {
+            case DutyFlowSourceAuthState.Required:
+                StatusBadge.Warning(App.Loc("dutyflow.repo_auth_required")); // 需要授权
+                break;
+            case DutyFlowSourceAuthState.Authorizing:
+                StatusBadge.Info(App.Loc("dutyflow.repo_auth_authorizing")); // 等待授权…
+                break;
+            case DutyFlowSourceAuthState.Authorized:
+                var label = string.IsNullOrWhiteSpace(auth.AccountLabel)
+                    ? App.Loc("dutyflow.repo_auth_authorized") // 已授权
+                    : App.Loc("dutyflow.repo_auth_authorized_as", auth.AccountLabel); // 已授权：{0}
+                StatusBadge.Success(label);
+                break;
+            case DutyFlowSourceAuthState.Failed:
+                StatusBadge.Error(App.Loc("dutyflow.repo_auth_failed")); // 授权失败
                 break;
         }
     }

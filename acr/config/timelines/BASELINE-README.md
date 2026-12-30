@@ -1,13 +1,13 @@
 # 时间轴数据：副本轴与职业对策轴
 
-AEAssist4 的运行时时间轴内容位于官方内容包（Pack v2）**`data/packs/_official/duties/<dutyKey>/timeline/`**（随发布包进入 `Packs/_official/duties/<dutyKey>/timeline/`），与副本机制/流程数据同属每个副本目录 `data/packs/_official/duties/<dutyKey>/`，全局表与词典位于 `data/packs/_official/global/`；旧 `acr/config/timelines/_baseline/`、`data/duties/` 与 Pack v1 `timeline/` 顶层目录均已删除，无旧根回退。本目录（`acr/config/timelines/`）只保留**离线作者资产**：`guides/`、`plans/`、`reports/`、`fights.json`/`fights.tsv`、`_bmr_drafts/`、`tools/` 与本文件，不参与运行时读取。
+AEAssist4 的运行时时间轴内容位于官方内容包（Pack v2）**`data/packs/_official/duties/<dutyKey>/timeline/`**（发布后位于 `Packs/_official/duties/<dutyKey>/timeline/`），与副本机制/流程数据同属 `data/packs/_official/duties/<dutyKey>/`，全局表与词典位于 `data/packs/_official/global/`。本目录（`acr/config/timelines/`）保留**离线作者资产**：`guides/`、`plans/`、`reports/`、`fights.json`/`fights.tsv`、`_bmr_drafts/`、`tools/` 与本文件，不参与运行时读取。
 
 ## 运行时数据（`data/packs/_official/duties/<dutyKey>/timeline/`）
 
 - `duties/<dutyKey>/timeline/encounter.json` —— **副本轴**（`schema v4`）：Boss 技能节拍、读条/生效偏移、严重度、阶段图、判定同步点；可选同目录 `forecast.json`（forecast v1 预报伴随文件）。
 - `duties/<dutyKey>/timeline/jobs/<acrId>/<dutyKey>.job.json` —— **职业对策轴**（`schema v4`）：精简清单绑定 `acrId`、`encounterId`、`encounterHash` 与平铺 `scripts[]`（如 `"P01_P1.cs"`）；同目录平铺 `P*.cs` 实现 `ITimelineJobScript`，声明爆发允许/禁止窗、`OnMechanic` 减伤监听与条件反应分支，`unresolved` 记录待人工确认项；索引层由 `index/timeline/<dutyKey>/<acrId>.shard.json` 的 `jobAxis.files[]` 折叠校验。
-- `global/i18n/game-dict.json` —— 多语言游戏词典（zh-CN / en；由 `sync-timeline-i18n-dict.mjs` 同步到该路径，并在 `pack.json` `static[]` 中登记）。
-- 包版本与校验元数据统一收口至 `pack.json`（`schema: aeassist4-content-pack-v2`，`schemaVersion: 2`）；旧 `timeline-repo.json` 与 v1 时间轴仓库模型（`Timelines/<repo>/`、界面「时间轴仓库」页签、`--repo`/`--allow-baseline`）均已退役，见 [docs/contracts/timeline-repository-v1.md](../../../docs/contracts/timeline-repository-v1.md)。
+- `global/i18n/game-dict.json` —— 多语言游戏词典（zh-CN / en；在 `pack.json` 的 `static[]` 中登记）。
+- 包版本与校验元数据位于 `pack.json`（`schema: aeassist4-content-pack-v2`，`schemaVersion: 2`）。
 
 ## 离线作者资产（本目录）
 
@@ -16,7 +16,7 @@ AEAssist4 的运行时时间轴内容位于官方内容包（Pack v2）**`data/p
 - `reports/` —— 每副本可读报告与 `summary.md`（回放轨迹与事件规模）。
 - `fights.json` / `fights.tsv` —— 覆盖的副本目录（FFLogs encounter id、副本 ID、区域、版本、分类）。
 - `_bmr_drafts/` —— BMR StateMachine 草稿（独立隔离，不进入运行时包）。
-- `tools/` —— 再生成、审计、回放与阶段合成脚本；需要 `--encounter`/默认目录时读 `data/packs/_official/duties/<dutyKey>/timeline/encounter.json`（见 `tools/README.md`）。
+- `tools/` —— 再生成、审计、回放与阶段合成脚本；默认读取 `data/packs/_official/duties/<dutyKey>/timeline/encounter.json`（见 `tools/README.md`）。
 - `README.md` —— 本目录（作者资产）职责与校验入口。
 
 `slug` 例：`m9s`、`ex74`、`ucob`、`fru`、`dmad`；带 P2 的零式终局（M12S 104/105）以分段分析参与 `merge-encounter-parts.py` 合并，不单独分发。
@@ -31,22 +31,22 @@ FF7.4 起全部高难（零式 + 极神）与全版本绝本：
 | 极神 `extreme/` | 7.4 / 7.5 讨伐战 | 格莱杨拉波尔歼殛战 `ex74`、恩欧歼殛战 `ex75` |
 | 绝本 `ultimate` | 4.1–7.5 | 巴哈姆特绝境战 `ucob`、究极神兵绝境战 `uwu`、亚历山大绝境战 `tea`、幻想龙诗绝境战 `dsw2`、欧米茄绝境验证战 `top`、光暗未来绝境战 `fru`、妖星乱舞绝境战 `dmad` |
 
-职业对策轴覆盖全部 21 个高难标准战斗职业 ACR：坦克 `ai.war` / `ai.pld` / `ai.drk` / `ai.gnb`、治疗 `ai.whm` / `ai.sch` / `ai.ast` / `ai.sge`、近战 `ai.mnk` / `ai.drg` / `ai.nin` / `ai.sam` / `ai.rpr` / `ai.vpr`、远敏 `ai.bard` / `ai.mch` / `ai.dnc`、法系 `ai.blm` / `ai.smn` / `ai.rdm` / `ai.pct`（青魔 `ai.blu` 与驯兽师 `ai.bst` 为限职不入高难基线）。包内包含 **13 份副本轴 + 273 份职业对策轴（13 × 21）+ 1,576 份阶段脚本**；离线侧保留 **13 对八位置主计划 + 8 份职业攻略 + 13 份可读报告**；职业对策轴按「`generate-job` 脚手架 / `audit-mechanics` + 人工/AI 精修脚本 + `parse-job` / L1–L5 校验」维护。
+职业对策轴覆盖全部 21 个高难标准战斗职业 ACR：坦克 `ai.war` / `ai.pld` / `ai.drk` / `ai.gnb`、治疗 `ai.whm` / `ai.sch` / `ai.ast` / `ai.sge`、近战 `ai.mnk` / `ai.drg` / `ai.nin` / `ai.sam` / `ai.rpr` / `ai.vpr`、远敏 `ai.bard` / `ai.mch` / `ai.dnc`、法系 `ai.blm` / `ai.smn` / `ai.rdm` / `ai.pct`（青魔 `ai.blu` 与驯兽师 `ai.bst` 为限职不入高难基线）。包内包含 **13 份副本轴 + 273 份职业对策轴（13 × 21）+ 1,576 份阶段脚本**；离线侧保留 **13 对八位置主计划 + 8 份职业攻略 + 13 份可读报告与 1 份 `summary.md`**；职业对策轴按「`generate-job` 脚手架 / `audit-mechanics` + 人工/AI 精修脚本 + `parse-job` / L1–L5 校验」维护。
 
 ## 数据来源与阶段合成流程
 
 1. **FFLogs 采样与归一化（`analyze-encounter`）**：分桶采样击杀日志，归一化时间、剔除宠物/镜像与合成记账条目，可选读取国服游戏数据（`--lumina-json` / `--lumina-dir`）补全中文技能名与读条时长，产出阶段候选与事件序列分析 JSON。
-2. **阶段规格撰写（`specs/<分类>/<slug>.phases.json`）**：人工/AI 依据副本机制语义编写阶段名、`rationale`、`start` 锚点与 `transitions[]` 触发条件。
+2. **阶段规格撰写（`specs/<分类>/<slug>.phases.json`）**：依据副本机制语义编写阶段名、`rationale`、`start` 锚点与 `transitions[]` 触发条件。
 3. **机械合成与校验（`compose-encounter`）**：按每场日志边界切段、重排阶段内偏移并合成 `syncPoints`，通过 L1+L2 后落盘到 `data/packs/_official/duties/<dutyKey>/timeline/encounter.json`（随后重建包索引）。
 4. **独立日志回放（`replay-encounter` / `replay-baselines.py`）**：对照 `specs/<分类>/<slug>.replay.json` 回放原始日志与单次漏读条轨迹，校验阶段顺序一致且入段/时钟误差 `<= 500ms`。
-5. **职业对策轴生成与脚本精修（`audit-mechanics` + `generate-job` + `parse-job`）**：由 `generate-job` 依据 `job-profiles/*.json` 与副本轴生成 `.job.json` 及按阶段组拆分的 `scripts/P*.cs`，结合 `guides/*.md` 印证与 `audit-mechanics` 补齐关键机制监听，再用 `parse-job` / `inspect` 与 L1–L5 校验。
+5. **职业对策轴生成与脚本精修（`audit-mechanics` + `generate-job` + `parse-job`）**：由 `generate-job` 依据 `job-profiles/*.json` 与副本轴生成 `.job.json` 及按阶段组拆分的平铺 `P*.cs`，结合 `guides/*.md` 印证与 `audit-mechanics` 补齐关键机制监听，再用 `parse-job` / `inspect` 与 L1–L5 校验。
 
 ## 八位置（Pos）与换T约定
 
 - **位次过滤（`ForPositions`）**：所有基线脚本通过 `.ForPositions(PartyPosition.MT..D4)` 按八人位次派发监听（坦克 `MT`/`ST`、治疗 `H1`/`H2`、近战 `D1`/`D2`、远敏 `D3`、法系 `D4`），确保不同阵容下雪仇、牵制与团减错峰不重叠。
 - **自动换T开关（`tank_swap`）**：存在强制换T的副本在每个坦克职业的单份阶段脚本中声明 `plan.DeclareOption("tank_swap", "自动换T (挑衅/退避)", "on", "on", "off")`，仅在单份脚本声明以避免重复选项告警（`TLPL015`）；开启时经 `util.provoke` 与 `ShirkOtherTank` 完成成对换T。
 - **单体支援目标参数（`mit.ally.*`）**：通过 `target` 参数指定支援目标，支持 `auto`、`cotank`、`boss_target`、`mt`、`st`（双T互给用 `"cotank"`，治疗定向支援双T死刑分别传 `"mt"`/`"st"`）。
-- **基线非无敌规则**：官方基线脚本严禁无条件 `UseCommand` 调用坦克无敌（`hallowed_ground` / `holmgang` / `superbolide` / `living_dead`）；可无敌处理的死刑走常规减伤并仅在 `.Note(...)` 中注明可选无敌方案。
+- **基线非无敌规则**：官方基线脚本禁止无条件 `UseCommand` 调用坦克无敌（`hallowed_ground` / `holmgang` / `superbolide` / `living_dead`）；可无敌处理的死刑走常规减伤并仅在 `.Note(...)` 中注明可选无敌方案。
 
 ## 校验
 
@@ -75,4 +75,4 @@ dotnet exec Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll val
   `dotnet exec Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll deploy --packs-dir <packsDir> --pack-id local --encounter <enc> --job <job>`
 - 可视化/编辑：`dotnet exec ... studio --packs-dir <packsDir> --bundled-packs-dir <bundledPacksDir>`（Timeline Studio；发现 `<packsRoot>/<packId>/duties/<dutyKey>/timeline/{encounter.json,jobs/<acrId>/<dutyKey>.job.json}`）。
 - 离线推演：`... validate --level=L5` 或 `eval-acr`（职业轴 + ACR 包）。
-- 运行时只读 `Packs/_official/{pack.json,index/,global/,duties/}`；索引、Studio 指针 schemaVersion=2 与旧 v1 退役细节见 [docs/content-packs.md](../../../docs/content-packs.md)。
+- 运行时只读 `Packs/_official/{pack.json,index/,global/,duties/}`；索引与 Studio 指针规范见 [docs/content-packs.md](../../../docs/content-packs.md)。

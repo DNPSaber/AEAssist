@@ -548,6 +548,57 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void ArenaPhysicsValidator_SustainedOutsideAndCutoutFloorSolid_DrivesScriptBoundsFallback()
+    {
+        using var rig = new TestRig();
+        var logPath = BeginFight(rig.Clock);
+        var session = CombatLog.Current!;
+
+        rig.Grid.SetAnchorCenteredAt(Vector2.Zero, 0f);
+        for (var gz = 0; gz < DynamicFloorGrid.GridSide; gz++)
+            for (var gx = 0; gx < DynamicFloorGrid.GridSide; gx++)
+                rig.Grid.SetCellState(gx, gz, DynamicFloorCellState.Walkable, 0f);
+        // 在远端设置物理悬崖，验证降级至 FloorGrid 后仍能拦住真实虚空。
+        rig.Grid.SetCellState(new Vector2(22f, 0f), DynamicFloorCellState.Blocked, 0f);
+        rig.Grid.RecomputeConnectivity(new Vector2(15f, 0f), isArenaUnbounded: false);
+        rig.Grid.HasCompletedInitialScan = true;
+
+        var smallScriptArena = ArenaBounds.CreateRect(Vector2.Zero, halfWidthYalms: 10f, halfLengthYalms: 10f);
+        // 1. 持续 outside+solid 1.5s 后开启降级，并在 15s 日志冷却期间持续保持 true。
+        rig.Validator.Observe(in smallScriptArena, rig.Grid, new Vector2(15f, 0f), nowSec: 1.0f, inCombat: true, bossEngaged: true, "test_duty", "p1");
+        Assert.False(rig.Validator.IsScriptBoundsFallbackActive);
+        rig.Validator.Observe(in smallScriptArena, rig.Grid, new Vector2(15f, 0f), nowSec: 2.6f, inCombat: true, bossEngaged: true, "test_duty", "p1");
+        Assert.True(rig.Validator.IsOutsideFloorSolidSustained);
+        Assert.True(rig.Validator.IsScriptBoundsFallbackActive);
+        rig.Validator.Observe(in smallScriptArena, rig.Grid, new Vector2(15f, 0f), nowSec: 6.0f, inCombat: true, bossEngaged: true, "test_duty", "p1");
+        Assert.True(rig.Validator.IsScriptBoundsFallbackActive);
+
+        var fallbackDomain = new WalkableDomain(ArenaBounds.CreateUnbounded(), null, rig.Grid);
+        Assert.True(fallbackDomain.ContainsWalkable(new Vector2(15f, 0f), 6.0f));
+        Assert.False(fallbackDomain.ContainsWalkable(new Vector2(22f, 0f), 6.0f));
+
+        // 回到脚本场地内当帧立即退出降级。
+        rig.Validator.Observe(in smallScriptArena, rig.Grid, new Vector2(0f, 0f), nowSec: 6.1f, inCombat: true, bossEngaged: true, "test_duty", "p1");
+        Assert.False(rig.Validator.IsOutsideFloorSolidSustained);
+        Assert.False(rig.Validator.IsScriptBoundsFallbackActive);
+
+        // 2. 持续 cutout+solid 2.0s 后同样开启降级，离开洞区当帧立即退出。
+        var hole = ArenaBounds.CreateRect(new Vector2(0f, 0f), halfWidthYalms: 4f, halfLengthYalms: 4f);
+        var cutoutArena = ArenaBounds.CreateComposite(ArenaBounds.CreateRect(Vector2.Zero, halfWidthYalms: 20f, halfLengthYalms: 20f), [hole]);
+        rig.Validator.Observe(in cutoutArena, rig.Grid, new Vector2(0f, 0f), nowSec: 10.0f, inCombat: true, bossEngaged: true, "test_duty", "p1");
+        Assert.False(rig.Validator.IsCutoutFloorSolidSustained);
+        rig.Validator.Observe(in cutoutArena, rig.Grid, new Vector2(0f, 0f), nowSec: 12.1f, inCombat: true, bossEngaged: true, "test_duty", "p1");
+        Assert.True(rig.Validator.IsCutoutFloorSolidSustained);
+        Assert.True(rig.Validator.IsScriptBoundsFallbackActive);
+        rig.Validator.Observe(in cutoutArena, rig.Grid, new Vector2(10f, 0f), nowSec: 12.2f, inCombat: true, bossEngaged: true, "test_duty", "p1");
+        Assert.False(rig.Validator.IsCutoutFloorSolidSustained);
+        Assert.False(rig.Validator.IsScriptBoundsFallbackActive);
+
+        session.EndFight(CombatEndReason.CombatEnded);
+        Assert.True(File.Exists(logPath));
+    }
+
+    [Fact]
     public void DynamicFloorSampler_FlatGroundAirWall_DetectedAndIsolatesConnectivity()
     {
         using var rig = new TestRig();
@@ -1298,5 +1349,38 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
         Assert.Equal(expectReanchor ? DynamicFloorCellState.Walkable : DynamicFloorCellState.Blocked,
             rig.Grid.GetCellState(stairXZ));
         Assert.InRange(rig.Collision.RaycastCount, 0, DynamicFloorSampler.DefaultMaxRaysPerFrame);
+    }
+
+    [Fact]
+    public void DynamicFloorSampler_UnboundedStandingOnUnknownCellWithEmptyQueue_SeedsUnderfoot()
+    {
+        using var rig = new TestRig();
+        var arena = ArenaBounds.CreateUnbounded();
+        var startPos = new Vector3(0f, 0f, 0f);
+        var standingOnUnknown = new Vector3(8f, 0f, 0f);
+        var standingXZ = new Vector2(standingOnUnknown.X, standingOnUnknown.Z);
+
+        // 先在起点左侧建一个封闭孤岛，让初始波次完成且 (8, 0) 保持 Unknown，随后令 (8, 0) 存在地面。
+        var bridgeOpen = false;
+        rig.Collision.SetFloorEvaluator((xz, _) =>
+            (bridgeOpen || xz.X <= 2f)
+                ? (true, 0f, Vector3.UnitY, 1UL)
+                : (false, 0f, Vector3.UnitY, 0UL));
+
+        for (var i = 0; i < 30 && !rig.Grid.HasCompletedInitialScan; i++)
+        {
+            rig.Clock.ElapsedMs = 1_000L + (i * 50L);
+            var f = BuildFrame(rig.Clock.ElapsedMs, startPos, inCombat: false);
+            rig.Sampler.UpdateFrame(in f, in arena, startPos, rig.Clock.ElapsedMs / 1000f, "test_duty", string.Empty, false, false);
+        }
+        Assert.Equal(DynamicFloorCellState.Unknown, rig.Grid.GetCellState(standingXZ));
+
+        // 玩家站在未超过 12y 重锚阈值的 Unknown 格 (8, 0) 上且队列为空：必须立即补种并确认脚下可行走。
+        bridgeOpen = true;
+        rig.Clock.ElapsedMs += 50L;
+        var fStand = BuildFrame(rig.Clock.ElapsedMs, standingOnUnknown, inCombat: false);
+        rig.Sampler.UpdateFrame(in fStand, in arena, standingOnUnknown, rig.Clock.ElapsedMs / 1000f, "test_duty", string.Empty, false, false);
+        Assert.Equal(DynamicFloorCellState.Walkable, rig.Grid.GetCellState(standingXZ));
+        Assert.True(rig.Grid.ContainsConfirmedReachableWalkable(standingXZ, isArenaUnbounded: true));
     }
 }

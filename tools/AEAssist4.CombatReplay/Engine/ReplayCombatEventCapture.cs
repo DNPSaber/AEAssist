@@ -13,6 +13,8 @@ internal sealed class ReplayCombatEventCapture : IMemApiCombatEventCapture
 {
     private readonly Queue<CombatEvent> _pending = new(64);
     private readonly Queue<ExtendedCombatEvent> _extendedPending = new(32);
+    private ulong _captureSequence;
+    private long _lastPendingObservedAtMs;
     private bool _started;
 
     public bool IsActionEffectHookActive => _started;
@@ -29,7 +31,14 @@ internal sealed class ReplayCombatEventCapture : IMemApiCombatEventCapture
     public void EnqueueFrameEvents(IReadOnlyList<CombatEvent> events)
     {
         for (var i = 0; i < events.Count; i++)
-            _pending.Enqueue(events[i]);
+        {
+            var ev = events[i];
+            // The publisher sorts by time first. Only pending events can overtake each other.
+            _lastPendingObservedAtMs = _pending.Count == 0
+                ? ev.ObservedAtMs
+                : Math.Max(_lastPendingObservedAtMs, ev.ObservedAtMs);
+            _pending.Enqueue(ev with { ObservedAtMs = _lastPendingObservedAtMs, SourceSequence = ++_captureSequence });
+        }
     }
 
     /// <summary>向扩展原生事件队列追加本帧扩展事件（如 DirectorUpdate / TargetVfx / SystemLogMessage）。</summary>

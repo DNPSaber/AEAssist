@@ -232,6 +232,7 @@ public sealed class D16AmdaporMechanicsTests
                 new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 1045u, 20_000L, 0, seq++, TargetObjectId: BossEntityId)
             ], out var act2);
             Assert.Equal(ArenaShape.Rect, act2.CurrentBounds.Shape);
+            Assert.InRange(act2.CurrentBounds.HalfWidthOrRadius, 7.0f, 8.0f);
             Assert.Equal(2, s2.Hazards.Length);
             for (var i = 0; i < s2.Hazards.Length; i++)
             {

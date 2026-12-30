@@ -25,5 +25,4 @@ AEAssist4 is open-source: external ACR authors reference the AEAssist4 source tr
    dotnet <TimelineSkills>\cli\AEAssist4.Timeline.Validator.dll verify-acr --acr-dir .\out\ACR --acr MyBardAcr --export-capabilities .\out\caps
    ```
 6. **Distribute as an `ACR/` folder**:
-   - Copy the build output `.\out\ACR\<Name>\` (`<Name>.dll`, `AEAssist4.ACR.Common.dll`, optional `.pdb`) into `ACR/<Name>/` — `%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\ACR\` in production or `Output\<Config>\ACR\` in dev builds — then click **Reload All ACR** in **Combat Routine → Developer**. Users can also unpack your folder into that `ACR\` directory.
-   - The old in-game download flow (`acr-repo.json` v1 repository installer, `tools/package-acr-repo.ps1`, **External ACRs** repository tab) has been retired and is no longer supported; see [docs/contracts/external-acr-repo-v1.md](../../docs/contracts/external-acr-repo-v1.md) for historical reference only.
+   - Copy the build output `.\out\ACR\<Name>\` (`<Name>.dll`, `AEAssist4.ACR.Common.dll`, optional `.pdb`) into `ACR/<Name>/` — `%AppData%\XIVLauncherCN\pluginConfigs\AEAssist4\ACR\` in production or `Output\<Config>\ACR\` in dev builds — then click **Reload All ACR** in **Combat Routine → Developer**. Users can unpack your folder directly into that `ACR\` directory.

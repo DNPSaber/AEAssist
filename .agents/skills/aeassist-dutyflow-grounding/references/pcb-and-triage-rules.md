@@ -8,7 +8,7 @@
 
 | 派生路径 | 剥离规则 | 典型内容 | 备注 |
 |---|---|---|---|
-| `levelDir` | 剥离末段（`/n4d3`） | `bg/{levelDir}/{bg,planmap,planevent,planlive}.lgb` | 76/76 亲信副本均存在 |
+| `levelDir` | 剥离末段（`/n4d3`） | `bg/{levelDir}/{bg,planmap,planevent,planlive}.lgb` | 全量亲信副本均存在 |
 | `zoneDir` | 剥离末两段（`/level/n4d3`） | `bg/{zoneDir}/collision/list.pcb`、`tr*.pcb`、`bgplate/terrain.tera` | **不在** `levelDir` 下；少数纯 LGB/SGB 副本（如 `d05origenics`、`t_x6fa_1200`）缺失 `list.pcb` 与 `terrain.tera` |
 
 ## 2. 静态碰撞二进制格式要点

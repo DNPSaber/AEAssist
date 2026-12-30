@@ -227,6 +227,12 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
                 _kbActive = false;
         }
 
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_onP2 && (!world.Player.InCombat || (world.HasPrimaryBoss && world.PrimaryBoss.IsDead)))
+                Reset();
+        }
+
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             if (_onP2)

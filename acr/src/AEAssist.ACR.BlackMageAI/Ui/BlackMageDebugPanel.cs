@@ -47,8 +47,8 @@ internal sealed class BlackMageDebugPanel : PriorityDebugPanelBase
             gauge?.AstralSoulStacks ?? 0,
             gauge?.EnochianRemainingMs ?? 0,
             gauge?.IsParadoxActive == true,
-            FrameQuery.Status(frame, playerId, BlackMageJobFacts.ThunderheadStatus) is { RemainingMs: null or > 0 },
-            FrameQuery.Status(frame, playerId, BlackMageJobFacts.FirestarterStatus) is { RemainingMs: null or > 0 },
+            FrameQuery.Status(frame, playerId, BlackMageJobFacts.ThunderheadStatus) is { RemainingMs: null or >= 0 },
+            FrameQuery.Status(frame, playerId, BlackMageJobFacts.FirestarterStatus) is { RemainingMs: null or >= 0 },
             Math.Max(0, FrameQuery.OwnedStatusRemaining(frame, playerId, BlackMageJobFacts.LeyLinesStatus) ?? 0),
             Math.Max(0, ll?.CooldownRemainingMs ?? 0),
             ll?.CurrentCharges ?? 0);

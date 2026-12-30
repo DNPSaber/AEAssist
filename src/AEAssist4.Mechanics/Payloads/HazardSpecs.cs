@@ -135,6 +135,9 @@ public readonly struct HazardSpec
     /// <summary>是否仅在击退实际生效时成立（Plan A 防击退或已免疫时自动抑制，确认窗超时自动回退恢复）。</summary>
     public bool KnockbackDependent { get; init; }
 
+    /// <summary>是否阻断击退/吸引滑行路径穿越（持久地面毒池/即死地形为 true，读条预告 AoE 为 false）。</summary>
+    public bool BlocksKnockbackTransit { get; init; }
+
     /// <summary>创建圆形危险规约。</summary>
     public static HazardSpec Circle(
         Vector2 originXZ,
@@ -384,6 +387,8 @@ public readonly struct HazardSpec
             prim = prim with { IsInvertedSafeZone = true };
         if (BlinkBarrier.IsDefined)
             prim = prim with { BlinkBarrier = BlinkBarrier };
+        if (BlocksKnockbackTransit)
+            prim = prim with { BlocksKnockbackTransit = true };
         return prim;
     }
 

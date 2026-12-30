@@ -18,26 +18,12 @@
 - **时间轴字段**：蛇胆/蛇刺/均衡在 `jobGauge` 中公开 `addersgall`（0–3）、`addersting`（0–3）、`eukrasia`（0–1）、`addersgallTimerMs`（0–20000，满蛇胆时为 0）。
 - **控制命令**：`mit.party.kerachole`、`mit.party.holos`、`mit.party.panhaima`、`mit.party.philosophia`、`mit.ally.taurochole`、`mit.ally.haima`、`mit.ally.krasis`、`util.anti_kb`。
 
-## Release 六场景回归汇总（Release x64 `eval-acr`，`seeds=1,2,3`）
-
-- Default Mean `rPPS`：`264.21`（基线 `256.69`，**`+7.52` / `+2.93%`**）| Mean `Contribution`：`114647.0`（基线 `111693.5`，**`+2953.5` / `+2.64%`**）| `Support Share`：`24.70%`（基线 `25.33%`，`-0.63pp`；修复时间轴奇数分钟 `心神风息` 被拦截的 P0 缺陷后新增 3–4 发奇数分钟 `心神风息` 使总贡献分母大幅提升，绝对团辅内贡献同步高于基线）| `Failed`：`0`。
-- Stress Mean `rPPS`：`239.46`（基线 `239.46`，`0.00`）| `Contribution`：`71812.8` | `Failed`：`0`。
-- **`audit-acr --scenario free-390 --horizon-sec 150 --potion true --grid`**：`rPPS 255.47`、`m1s` `254.77`（`+5.70`）、`m2s` `265.65`（`+11.88`）、`aoe-3target` `387.50`（`+16.07`）、`GRID 20/20 PASS`（`minUptime 100.0%`，`Failed = 0`）。
-
-| 场景 | 模式 | rPPS | Contribution | Support Share | GCD CPM | Failed |
-|---|---|---:|---:|---:|---:|---:|
-| `free-390` | reactive | `244.11` | `102628` | `26.8%` | `26.0` | `0` |
-| `lindwurm` | timeline | `244.23` (base `237.12`) | `99627` | `26.6%` | `26.0` | `0` |
-| `m1s` | timeline | `242.24` (base `235.61`) | `134718` | `25.5%` | `25.9` | `0` |
-| `m2s` | timeline | `234.25` (base `226.95`) | `137849` | `19.3%` | `25.1` | `0` |
-| `m3s` | timeline | `242.36` (base `235.56`) | `164152` | `25.1%` | `26.0` | `0` |
-| `aoe-3target` | reactive | `378.09` (base `360.77`) | `48909` | `24.9%` | `30.0` | `0` |
-
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.SageAI/AEAssist.ACR.SageAI.csproj -c Debug -p:Platform=x64
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.SageCombatRunTests -class AEAssist4.CombatRoutine.Tests.SageStrategyBenchmarkTests
+dotnet build acr/src/AEAssist.ACR.SageAI/AEAssist.ACR.SageAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.SageCombatRunTests -class AEAssist4.CombatRoutine.Tests.SageStrategyBenchmarkTests
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job sge --acr-dir Output/Release/ACR --schedules-dir test/AEAssist4.Simulation/Schedules --seeds 1,2,3
 ```
 
 技能 ID、等级、咏唱/复唱、充能层数、射程与状态 ID 均核对自国服 7.58 Lumina 数据（`SGE.json`、`role-actions.json`、`statuses.json` 及 `Action` / `Trait` / `Status` 表）。

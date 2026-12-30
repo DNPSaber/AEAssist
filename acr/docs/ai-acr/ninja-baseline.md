@@ -6,8 +6,7 @@
 
 - **纯优先级调度、栈上微前瞻与 Route A 接缝（`NinjaPolicy` + `NinjaContext` + `NinjaGcdRules` / `NinjaOgcdRules` + `NinjaMicroRollout` + `NinjaResidualOverride`）**：
   - 采用基于 `PriorityChain`、栈上只读求值上下文（`NinjaGcdContext` / `NinjaOgcdContext`）与紧凑值类型微前瞻（`NinjaMiniState` / `NinjaMicroRollout`）的零分配纯优先级链；`NinjaPolicy` 追踪结印意图与倒计时状态并驱动 `NinjaGcdRules` / `NinjaOgcdRules` 求值。
-  - `BurstHoldArriveThresholdMs` 收敛至 `600ms` 消除团辅抢跑，开战持水遁且爆发药就绪前优先抢插 `Potion -> Dokumori -> Bunshin`；引入 `WaitForKunaiHead` 守卫（受 `!HoldBurstForRaid` 约束）避免 `介毒之术` 刚落时抢打非溢层 `雷遁之术` 延后 `百雷铳`/`生杀予夺`，在有时间轴终战窗口时向 1m/2m `百雷铳` 池化双层结印，开场后若 `分身之术` 就绪则由 `OgcdPreDokumoriNinki` 让位分身、爆发期优先在 `Ninki <= 50` 且有富余织入/下 GCD 仍在爆发窗内先交 `命水` 增幅 `是生灭法`；3 目标且已挂 `土遁之术` 时天地人切换 `风魔手里剑(地) → 火遁之术 → 水遁之术` 避免重复落土遁，并融合 `frame.WorldHints.NextDowntimeInMs` 感知停手倒计时；近战拉远（8y–15y）时优先消耗 `Raiton`/`Raiju`/`Phantom Kamaitachi` 并收紧单目标远距蛙（仅 `EffectiveNinki >= 90`/防溢出/终战停手倾泻）；`NinjaResidualOverride` 暴露 `GcdFeatureNames`(33)/`OgcdFeatureNames`(40) 与 `ResolveLaneAndActionCode` 接缝供离线 Route A 验证。
-  - Release x64 实测（`seeds=1,2,3`）：`eval-acr` 6 场景均值 **`428.39 rPPS`**（vs baseline `+1.60` / `+0.37%`, `contrib=190205.6` `+563.6`, `supp=34.84%` `+0.34pp`, `failed=0`）、`--suite stress` **`439.59 rPPS`**（`+0.01`, `failed=0`）、`audit-acr` 150s+药 **`508.63 rPPS`**（`gap 11.94%`, `20/20 PASS`, `m1s-speed1200 +6.06`, `dt-68-75 +7.04`, `aoe-3target +4.67`）。
+  - `BurstHoldArriveThresholdMs` 为 `600ms`，开战持水遁且爆发药就绪前优先抢插 `Potion -> Dokumori -> Bunshin`；`WaitForKunaiHead`（受 `!HoldBurstForRaid` 约束）防止 `介毒之术` 刚落时抢打非溢层 `雷遁之术` 延后 `百雷铳`/`生杀予夺`，在有时间轴终战窗口时向 1m/2m `百雷铳` 池化双层结印，开场后若 `分身之术` 就绪由 `OgcdPreDokumoriNinki` 让位分身，爆发期优先在 `Ninki <= 50` 且有富余织入/下 GCD 仍在爆发窗内先交 `命水` 增幅 `是生灭法`；3 目标且已挂 `土遁之术` 时天地人切换 `风魔手里剑(地) → 火遁之术 → 水遁之术`，并融合 `frame.WorldHints.NextDowntimeInMs` 感知停手倒计时；近战拉远（8y–15y）时优先消耗 `Raiton`/`Raiju`/`Phantom Kamaitachi` 并收紧单目标远距蛙；`NinjaResidualOverride` 暴露 `GcdFeatureNames`(33)/`OgcdFeatureNames`(40) 与 `ResolveLaneAndActionCode` 接缝供离线 Route A 验证。
   - 单体遵循「双刃旋 → 绝风 → 旋风刃 / 强甲破点突」，风缠在 ≤ 2 层（且非爆发窗口内）或 0 层时通过强甲破点突补 2 层（上限 5 层），其余时间打旋风刃消耗 1 层风缠获得 +100 威力。自身周围 5 码内可攻击目标 ≥ 3（或非首领/训练假人小怪 ≥ 2）时切「血雨飞花 → 八卦无刃杀」。
 - **结印与忍术（`Ten` / `Chi` / `Jin` → `Ninjutsu`）**：
   - 60 秒百雷铳/攻其不备真正可用前约 6 秒内才结成「水遁之术」（天→地→人）挂上忍隐，供百雷铳立即触发，避免 20 秒忍隐在等待时间轴窗口时过期；4 人本小怪阶段跳过水遁与百雷铳预铺，改用群体忍术与群体循环；残血收尾（开启 `dungeon-save-burst`）时同样跳过水遁改打火遁/雷遁收尾。
@@ -19,9 +18,8 @@
   - 结印状态或天地人状态下严格禁止穿插能力技、减伤与手动命令，杜绝打断忍术或变兔子；当只剩最后 1 层可用结印（含 `CurrentCharges == 0` 预输入队列窗）且下层来不及赶上水遁预备时为百雷铳留印，时间轴爆发窗前 15s 内（未近溢层）保留结印进团辅。
   - 爆发期真北移至能力技后段，避免抢占爆发药、介毒之术、分身之术与百雷铳的首段能力技织入槽；忍气在距团辅 ≤ 18s 或百雷铳 ≤ 14s 时保留非溢出忍气（近战 1-2 段防溢出上限定 85 / 团辅 2.5s 内非终结技放宽至 90），风缠剩 1 层且剩余战斗 > 5 个 GCD 时用旋风刃收尾避免浪费威力。
   - 4 人本小怪阶段不预铺水遁、不打百雷铳/攻其不备，改用群体忍术与群体循环；开启 `dungeon-save-burst` 时另按怪群健康度与残血收尾门控（`DungeonTrashQuery`）保留介毒之术/夺取、天地人、命水、分身之术、生杀予夺与梦幻三段（高难/Boss/训练假人自动放行）。
-- **团辅与时间轴对齐（`PartyBurstWindow` + `AcrTimelineView`）**：
-  - 优先通过 `PartyBurstWindow.Read` 与 `AcrTimelineView` 统一读取 `RaidBuffQuery` 团辅剩余时长及时间轴的爆发窗/停手/终战信息，并用 `PartyBurstWindow.Phase` 对齐偶数分钟爆发药：开场或团辅即将到来时短暂对齐介毒之术、百雷铳、生杀予夺与天地人；停手或终战前倾泻结印、月影雷兽、残影镰鼬与忍气资源。
-  - FFLogs M9S 调优实测（`v12`，6 场景 × 3 种子）：`Mean rPPS` `415.09 → 427.07`（`+11.98 / +2.89%`），`Mean Contribution` `184094.6 → 189875.7`（`+3.14%`），`Support Share` `34.26% → 34.54%`（`+0.28pp`），`Failed = 0`；开场爆发药从 GCD 17（`18.1s`）前移至 GCD 5（`3.6s`），分身从 `20.1s` 前移至 `6.4s`（FFLogs 中位 `7.4s`），梦幻三段从 `20.7s` 前移至 `11.0s`（FFLogs 中位 `11.6s`），`m1s` 模拟由 `422.84 / 235159.5` 提升至 `433.18 / 240906.9`。
+- **团辅与时间轴对齐（`BurstWindowSnapshot` + `AcrTimelineView`）**：
+  - 通过 `BurstWindowSnapshot.Read`、`SelfBurstCadenceTracker` 与 `AcrTimelineView` 统一读取 `RaidBuffQuery` 团辅剩余时长及时间轴的爆发窗/停手/终战信息，对齐偶数分钟爆发药与介毒之术、百雷铳、生杀予夺、天地人；停手或终战前倾泻结印、月影雷兽、残影镰鼬与忍气资源。
 
 ## 防御、命令、设置与调试面板
 

@@ -826,6 +826,7 @@ public sealed partial class HybridAvoidanceSolver
         ReadOnlySpan<HazardPrimitive> existingFutureHazards,
         float nowSec,
         float earliestThreatSec,
+        float snapshotCushionSec,
         out int wave0Count,
         out int wave0FutureCount,
         out float wave0CutoffSec)
@@ -860,6 +861,40 @@ public sealed partial class HybridAvoidanceSolver
                 continue;
             if (h.StartSec > wave0CutoffSec)
                 deferredCount++;
+        }
+
+        // 当玩家当前仅被较晚波次（Wave 1）命中，而更早结算的 Wave 0（如挡路横扫/大黑手）暂未命中当前位置时，
+        // earliestThreatSec 落在 Wave 1 导致无任何后续波次可降级；仅当先发波次早于 Wave 1 快照至少
+        // max(0.75s, snapshotCushionSec + 0.35s) 结束（确保等先发波次消散后仍有充足窗口应对 Wave 1，
+        // 不把紧邻交错子波误当成独立可等待波次）时，才回退到该先发波次作为 Wave 0 基准。
+        if (deferredCount == 0 && float.IsFinite(earliestThreatSec))
+        {
+            var minInterWaveGapSec = MathF.Max(0.75f, snapshotCushionSec + 0.35f);
+            var earlierWaveStart = float.PositiveInfinity;
+            for (var i = 0; i < ws.ActiveHazardCount; i++)
+            {
+                ref readonly var h = ref ws.Hazards[i];
+                if (h.EndSec <= nowSec || h.DangerWeight <= 0f)
+                    continue;
+                if (h.EndSec > earliestThreatSec - minInterWaveGapSec)
+                    continue;
+                var s = MathF.Max(nowSec, h.StartSec);
+                if (s + 0.5f < earliestThreatSec && s < earlierWaveStart)
+                    earlierWaveStart = s;
+            }
+
+            if (float.IsFinite(earlierWaveStart))
+            {
+                wave0CutoffSec = earlierWaveStart + 0.5f;
+                for (var i = 0; i < rawHazards.Length; i++)
+                {
+                    ref readonly var h = ref rawHazards[i];
+                    if (h.EndSec <= nowSec || h.DangerWeight <= 0f)
+                        continue;
+                    if (h.StartSec > wave0CutoffSec)
+                        deferredCount++;
+                }
+            }
         }
 
         if (deferredCount == 0)

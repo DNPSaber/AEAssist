@@ -3590,7 +3590,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId is not (TetherLightRampantChains or TetherLightRampantCurse))
+            if (tether.TetherId != 0u && tether.TetherId is not (TetherLightRampantChains or TetherLightRampantCurse))
                 return;
 
             for (var i = _linkCount - 1; i >= 0; i--)

@@ -151,6 +151,9 @@ public readonly struct HazardPrimitive
     /// <summary>禁止瞬移穿越此几何的时间窗。普通地面危险保持默认空窗。</summary>
     public BlinkBarrier BlinkBarrier { get; init; }
 
+    /// <summary>是否阻断击退/吸引滑行路径穿越（持久地面毒池/即死地形为 true，读条预告 AoE 为 false）。</summary>
+    public bool BlocksKnockbackTransit { get; init; }
+
     /// <summary>宿主与多波求解共用的朝向判定。即使 ID 相同，也不能合并指向不同区域的预告。</summary>
     public bool HasSameForecastOrientation(in HazardPrimitive other)
     {

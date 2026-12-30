@@ -185,7 +185,7 @@ internal sealed class SagePolicy
     ];
 
     internal static bool IsEukrasiaActive(ICombatFrame frame, SageGauge? gauge) =>
-        gauge?.Eukrasia == true || HasStatus(frame, frame.Player.ObjectId, EukrasiaStatus);
+        gauge?.Eukrasia == true || FrameQuery.HasOwnedPlayerStatus(in frame, EukrasiaStatus);
 
     internal static bool IsEukrasiaPending(ICombatFrame frame, SageGauge? gauge) =>
         IsEukrasiaActive(frame, gauge)

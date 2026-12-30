@@ -33,6 +33,7 @@ public sealed class HazardGeometrySoa
     /// <summary>是否反转安全区语义（形状内部安全、外部危险）。</summary>
     public const byte FlagInvertedSafeZone = 1 << 2;
     private const byte FlagSuppressSpatialPreemptionJitter = 1 << 3;
+    private const byte FlagBlocksKnockbackTransit = 1 << 4;
 
     /// <summary>最大主危险槽容量。</summary>
     public readonly int Capacity;
@@ -235,7 +236,8 @@ public sealed class HazardGeometrySoa
             LoSSafeInsideHitbox = los.SafeInsideHitbox,
             LoSBlockersImpassable = los.BlockersImpassable,
             IsInvertedSafeZone = isInverted,
-            BlinkBarrier = BlinkBarrier[index]
+            BlinkBarrier = BlinkBarrier[index],
+            BlocksKnockbackTransit = (Flags[index] & FlagBlocksKnockbackTransit) != 0
         };
     }
 
@@ -259,6 +261,8 @@ public sealed class HazardGeometrySoa
             flags |= FlagInvertedSafeZone;
         if (h.SuppressSpatialPreemptionJitter)
             flags |= FlagSuppressSpatialPreemptionJitter;
+        if (h.BlocksKnockbackTransit)
+            flags |= FlagBlocksKnockbackTransit;
         Flags[index] = flags;
 
         Id[index] = h.Id;

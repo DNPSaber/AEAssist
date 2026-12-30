@@ -514,11 +514,12 @@ internal static class NinjaGcdRules
         {
             if (IsSealUnlocked(frame, seal))
             {
-                return NinjaPolicy.Ready(frame, seal, forecast)
-                    ? LocalGcd(seal, ActionTarget.Self, prePull: countdown > 0)
-                    : ResolverResult.NoDecision;
+                if (NinjaPolicy.Ready(frame, seal, forecast))
+                    return LocalGcd(seal, ActionTarget.Self, prePull: countdown > 0);
+                if (!IsSealBlockedInReadyMudra(frame, seal, realSeals, seals, hasPendingNinjutsu, forecast))
+                    return ResolverResult.NoDecision;
             }
-            // 下一手印未解锁（如未做地/人印职业任务）：立即回退释放当前已成形的有效忍术，避免在结印态干等 6 秒超时。
+            // 下一手印未解锁（如未做地/人印职业任务，或宿主误报已解锁但空窗仍不可用）：立即回退释放当前已成形的有效忍术，避免在结印态干等 6 秒超时。
         }
 
         if (hasPendingNinjutsu
@@ -576,8 +577,38 @@ internal static class NinjaGcdRules
         return ResolverResult.Execute(gcd.Intent with { ConfirmPolicy = ConfirmPolicy.LocalDispatch });
     }
 
-    private static bool IsSealUnlocked(ICombatFrame frame, in ActionCatalogEntry seal) =>
-        ActionReadyQuery.TryUnlockedResolved(FrameQuery.Action(frame, seal.Key), out _);
+    private static bool IsSealUnlocked(ICombatFrame frame, in ActionCatalogEntry seal)
+    {
+        var state = FrameQuery.Action(frame, seal.Key);
+        if (!ActionReadyQuery.TryUnlockedResolved(state, out _))
+            return false;
+
+        // 未进入结印/天地人且天之印当下可直接施放时，地/人印与天之印共享同一套无目标无资源前置；
+        // 若此时目标印位被客户端判为不可用（如未完成 35/45 级职业任务但宿主未识别 UnlockLink），按未解锁降级。
+        if (!NinjaPolicy.IsMudraOrTcjLocked(frame)
+            && FrameQuery.Action(frame, Ten.Key) is { Availability: Availability.Available, IsUnlocked: true, IsUsable: true }
+            && state is { IsUsable: false })
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsSealBlockedInReadyMudra(
+        ICombatFrame frame,
+        in ActionCatalogEntry seal,
+        byte realSeals,
+        byte predictedSeals,
+        bool hasPendingNinjutsu,
+        bool forecast) =>
+        !forecast
+        && !hasPendingNinjutsu
+        && NinjaPolicy.HasStatus(frame, MudraStatus)
+        && realSeals == predictedSeals
+        && frame.ExecutionWindow.GcdRemainingMs is null or <= 0
+        && frame.ExecutionWindow.AnimationLockRemainingMs is null or <= 0
+        && FrameQuery.Action(frame, seal.Key) is { Availability: Availability.Available, IsUsable: false };
 
     private static bool HasChiUnlocked(ICombatFrame frame, byte level) =>
         level >= ChiLevel && IsSealUnlocked(frame, Chi);

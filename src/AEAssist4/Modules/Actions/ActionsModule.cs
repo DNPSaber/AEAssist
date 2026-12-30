@@ -22,6 +22,7 @@ internal sealed class ActionsModule : IModule
     private const float PotionIconSize = 24f;
 
     private static readonly RaiseTargetScope[] RaiseScopes = Enum.GetValues<RaiseTargetScope>();
+    private static readonly PelotonSceneScope[] PelotonScopes = Enum.GetValues<PelotonSceneScope>();
     private static readonly PotionStat[] PotionStats = Enum.GetValues<PotionStat>();
 
     private readonly Configuration _configuration;
@@ -39,6 +40,7 @@ internal sealed class ActionsModule : IModule
     private readonly Action _drawRecoveryHealing;
     private readonly Action _drawRaiseControl;
     private readonly Action _drawRaiseScopeOptions;
+    private readonly Action _drawPelotonScopeOptions;
     private readonly Action _drawPotionOptions;
     private readonly string[] _potionComboLabels;
     private readonly string[] _potionComboCurrentLabels;
@@ -85,6 +87,7 @@ internal sealed class ActionsModule : IModule
         _drawRecoveryHealing = DrawRecoveryHealingContent;
         _drawRaiseControl = DrawRaiseControlContent;
         _drawRaiseScopeOptions = DrawRaiseScopeOptions;
+        _drawPelotonScopeOptions = DrawPelotonScopeOptions;
         _drawPotionOptions = DrawPotionOptions;
         _potionComboLabels = new string[PotionStats.Length];
         _potionComboCurrentLabels = new string[PotionStats.Length];
@@ -188,7 +191,17 @@ internal sealed class ActionsModule : IModule
                 _changed = true;
             }
         }
-        UiTooltip.ForLast(App.Loc("actions.auto_peloton_hint")); // 自动速行说明
+        UiTooltip.ForLast(App.Loc("actions.auto_peloton_hint")); // 远敏在 PvE 脱战移动时自动开启速行（倒计时或已有效果时跳过）。
+
+        using (UiLayout.Indent())
+        using (UiLayout.Disabled(!autoPeloton))
+        {
+            var selectedPelotonScope = settings.EffectivePelotonScope;
+            var pelotonScopeLabel = SettingSearch.Label("actions.peloton_scope"); // 自动速行场景
+            using (UiLayout.WithLabeledItemWidth(ControlWidth, pelotonScopeLabel))
+                UiSelect.Combo(pelotonScopeLabel, PelotonScopeLabel(selectedPelotonScope), _drawPelotonScopeOptions);
+            UiTooltip.ForLast(App.Loc("actions.peloton_scope_hint")); // 限定自动速行的生效场景，如仅在副本或迷宫内启用。
+        }
 
         var autoAntiKnockback = settings.AutoAntiKnockback;
         if (ConfigCheckbox.Draw(SettingSearch.Label("actions.auto_anti_knockback"), ref autoAntiKnockback)) // 自动防击退
@@ -418,6 +431,21 @@ internal sealed class ActionsModule : IModule
         }
     }
 
+    private void DrawPelotonScopeOptions()
+    {
+        var settings = _configuration.CombatRoutine;
+        var selected = settings.EffectivePelotonScope;
+        for (var i = 0; i < PelotonScopes.Length; i++)
+        {
+            var scope = PelotonScopes[i];
+            if (UiSelect.Selectable(PelotonScopeLabel(scope), scope == selected) && scope != selected)
+            {
+                settings.PelotonScope = scope;
+                _changed = true;
+            }
+        }
+    }
+
     private void DrawPotionCombo(CombatRoutineSettings settings, int statIndex, PotionStat stat, bool isCurrentJobStat)
     {
         var label = isCurrentJobStat ? _potionComboCurrentLabels[statIndex] : _potionComboLabels[statIndex];
@@ -559,6 +587,14 @@ internal sealed class ActionsModule : IModule
         RaiseTargetScope.PartyAndAlliance => App.Loc("actions.raise_scope_party_and_alliance"), // 复活小队和团队成员
         RaiseTargetScope.AllPlayers => App.Loc("actions.raise_scope_all_players"), // 复活所有人
         _ => App.Loc("actions.raise_scope_party_only") // 仅复活小队成员
+    };
+
+    private static string PelotonScopeLabel(PelotonSceneScope scope) => scope switch
+    {
+        PelotonSceneScope.DutyOnly => App.Loc("actions.peloton_scope_duty_only"), // 仅副本内
+        PelotonSceneScope.DungeonOnly => App.Loc("actions.peloton_scope_dungeon_only"), // 仅迷宫与深宫
+        PelotonSceneScope.DutyAndFate => App.Loc("actions.peloton_scope_duty_and_fate"), // 副本与 FATE
+        _ => App.Loc("actions.peloton_scope_all_pve") // 所有 PvE 场景
     };
 
     public void OnSelected() { }

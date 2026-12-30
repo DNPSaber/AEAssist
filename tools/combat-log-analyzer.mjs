@@ -2749,10 +2749,131 @@ Commands:
         [--context N] [--limit N] [--offset N] [--format compact|table|json|jsonl]
   timeline <target> [--fight N] [--phase id] [--json]
   diagnose <target> [--fight N] [--focus all|acr|encounter|job|trust] [--json]
+  audit-trust <target> [--json]
   html <target> [--fight N] [--out path.html]
 
 Time notations (--from, --to, --pt-from, --pt-to):
   ms (1500, -3000) | seconds (12.5s, -5s) | clock (1:23.4, -0:05.0)`)
+}
+
+function collectCombatLogFilesRecursive(rootPath, outFiles) {
+  for (const entry of readdirSync(rootPath, { withFileTypes: true })) {
+    const full = join(rootPath, entry.name)
+    if (entry.isDirectory()) {
+      collectCombatLogFilesRecursive(full, outFiles)
+    } else if (entry.isFile() && /\.(jsonl|zip)$/i.test(entry.name)) {
+      outFiles.push(full)
+    }
+  }
+}
+
+/**
+ * Batch-audits all combat logs under a file, zip archive, or directory (recursively) for trust risks
+ * such as arena mismatches, unplanned hits, and guard fallbacks.
+ */
+export function auditTrustLogs(target, opts = {}) {
+  const resolved = resolve(target)
+  if (!existsSync(resolved))
+    throw new Error(`Target path does not exist: ${target}`)
+
+  const st = statSync(resolved)
+  const fights = []
+  if (st.isFile()) {
+    fights.push(...loadCombatLogs(resolved))
+  } else if (st.isDirectory()) {
+    const files = []
+    collectCombatLogFilesRecursive(resolved, files)
+    files.sort((a, b) => a.localeCompare(b))
+    for (const f of files) {
+      try {
+        fights.push(...loadCombatLogs(f))
+      } catch {
+        // Skip unreadable or non-combat-log archives inside mixed directories.
+      }
+    }
+  } else {
+    throw new Error(`Unsupported path type: ${target}`)
+  }
+
+  const summaries = []
+  const byDutyMap = new Map()
+  let totalArenaMismatches = 0
+  let totalUnplannedHits = 0
+  let flaggedFights = 0
+
+  for (const fight of fights) {
+    const report = diagnoseFight(fight, 'trust', opts)
+    const tr = report.trust
+    const arenaMismatchCount = tr?.arenaMismatches?.count ?? 0
+    const arenaMismatchKinds = tr?.arenaMismatches?.kinds ?? {}
+    const unplannedHitCount = tr?.unplannedHits?.total ?? 0
+    const unplannedActions = (tr?.unplannedHits?.byAction ?? []).map(a => a.actionId)
+    const guardFallbackCount = tr?.guardFallbacks?.count ?? 0
+    const terrainDiffCount = tr?.terrainDiffs?.count ?? 0
+    const mapEffectCount = fight.events.reduce((acc, ev) => acc + (ev.ev === 'MapEffect' || ev.ev === 'combat.map_effect' || (ev.ev === 'enc.event' && ev.d?.kind === 'MapEffect') ? 1 : 0), 0)
+    const riskScore = (arenaMismatchCount * 100) + (unplannedHitCount * 10) + (guardFallbackCount * 2)
+    const dutyKey = tr?.latestContext?.dutyKey ?? fight.meta.dutyName ?? (fight.meta.territoryId ? `T${fight.meta.territoryId}` : 'unknown')
+    const territoryId = fight.meta.territoryId ?? null
+
+    totalArenaMismatches += arenaMismatchCount
+    totalUnplannedHits += unplannedHitCount
+    if (riskScore > 0)
+      flaggedFights++
+
+    summaries.push({
+      fightId: fight.meta.fightId,
+      file: fight.meta.sourceName,
+      dutyKey,
+      territoryId,
+      durationMs: fight.meta.durationMs,
+      arenaMismatchCount,
+      arenaMismatchKinds,
+      unplannedHitCount,
+      unplannedActions,
+      guardFallbackCount,
+      terrainDiffCount,
+      mapEffectCount,
+      riskScore,
+      status: report.status,
+    })
+
+    const cur = byDutyMap.get(dutyKey) ?? {
+      dutyKey,
+      territoryId,
+      fights: 0,
+      flaggedFights: 0,
+      arenaMismatchCount: 0,
+      unplannedHitCount: 0,
+      guardFallbackCount: 0,
+      terrainDiffCount: 0,
+      mapEffectCount: 0,
+      maxRiskScore: 0,
+      totalRiskScore: 0,
+    }
+    cur.fights++
+    if (riskScore > 0) cur.flaggedFights++
+    cur.arenaMismatchCount += arenaMismatchCount
+    cur.unplannedHitCount += unplannedHitCount
+    cur.guardFallbackCount += guardFallbackCount
+    cur.terrainDiffCount += terrainDiffCount
+    cur.mapEffectCount += mapEffectCount
+    cur.maxRiskScore = Math.max(cur.maxRiskScore, riskScore)
+    cur.totalRiskScore += riskScore
+    byDutyMap.set(dutyKey, cur)
+  }
+
+  summaries.sort((a, b) => (b.riskScore - a.riskScore) || a.fightId.localeCompare(b.fightId))
+  const byDuty = [...byDutyMap.values()].sort((a, b) => (b.totalRiskScore - a.totalRiskScore) || a.dutyKey.localeCompare(b.dutyKey))
+
+  return {
+    target: resolved,
+    scannedFights: summaries.length,
+    flaggedFights,
+    totalArenaMismatches,
+    totalUnplannedHits,
+    byDuty,
+    fights: summaries,
+  }
 }
 
 export function runCli(argv) {
@@ -2766,6 +2887,36 @@ export function runCli(argv) {
   const target = positional[1]
   if (!target)
     throw new Error(`Missing <target> argument for "${cmd}"`)
+
+  if (cmd === 'audit-trust') {
+    const diagOpts = flags['game-snapshot'] ? { gameSnapshotPath: flags['game-snapshot'] } : {}
+    const audit = auditTrustLogs(target, diagOpts)
+    if (flags.json) {
+      console.log(JSON.stringify(audit, null, 2))
+      return 0
+    }
+    console.log(`=== Audit Trust: ${audit.target} | scanned=${audit.scannedFights} | flagged=${audit.flaggedFights} | arenaMismatch=${audit.totalArenaMismatches} | unplannedHits=${audit.totalUnplannedHits} ===`)
+    const flagged = audit.fights.filter(f => f.riskScore > 0)
+    if (flagged.length === 0) {
+      console.log('No trust risks detected.')
+      return 0
+    }
+    console.log(renderTable(
+      ['Risk', 'Duty', 'Territory', 'ArenaMismatch', 'UnplannedHit', 'GuardFallback', 'TerrainDiff', 'MapEffect', 'Fight'],
+      flagged.map(f => [
+        f.riskScore,
+        f.dutyKey,
+        f.territoryId ?? '-',
+        f.arenaMismatchCount,
+        f.unplannedHitCount,
+        f.guardFallbackCount,
+        f.terrainDiffCount,
+        f.mapEffectCount,
+        f.file,
+      ]),
+    ))
+    return 0
+  }
 
   const fights = loadCombatLogs(target)
 

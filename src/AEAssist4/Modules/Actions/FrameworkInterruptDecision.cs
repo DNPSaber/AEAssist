@@ -8,11 +8,6 @@ namespace AEAssist4.Actions;
 // 框架按职能选择打断技，优先当前目标、其次选可触达且最先结束的敌方读条，并尊重职业专属引导/跳舞保护。
 internal sealed class FrameworkInterruptDecision(CombatRoutineSettings settings, IMemApiAction actions)
 {
-    private const uint PaladinPassageOfArmsStatusId = 1175u;
-    private const uint MachinistFlamethrowerStatusId = 1205u;
-    private const uint DancerStandardStepStatusId = 1818u;
-    private const uint DancerTechnicalStepStatusId = 1819u;
-    private const uint DancerImprovisationStatusId = 1827u;
     // 剩余读条不足 0.7 秒时不再尝试打断（NPC 快照含 0.3 秒补偿，真实余量约 0.4 秒）：
     // 提交只在动画锁结束后的 oGCD 窗口放行，再短会在请求落地前结束施法。
     private const long MinInterruptRemainingMs = 700;
@@ -38,7 +33,7 @@ internal sealed class FrameworkInterruptDecision(CombatRoutineSettings settings,
     {
         if (!settings.AutoInterrupt || frame.Header.SampledAtMs < _retryAtMs || frame.Encounter.IsPvp != false
             || frame.Player is not { InCombat: true, IsDead: false }
-            || IsProtectedByJobState(in frame))
+            || HostActionDisruptionGuard.IsActionDisruptive(in frame))
         {
             return null;
         }
@@ -86,20 +81,4 @@ internal sealed class FrameworkInterruptDecision(CombatRoutineSettings settings,
                 actionId, Target: selected)
             : null;
     }
-
-    // 职业专属保护：骑士武装戍卫、机工火焰喷射器与舞者跳舞/即兴表演期间跳过自动打断，避免误断引导或破坏舞步。
-    private static bool IsProtectedByJobState(in CombatFrame frame) => frame.Player.JobId switch
-    {
-        JobId.Paladin => HasActiveStatus(in frame, PaladinPassageOfArmsStatusId),
-        JobId.Machinist => HasActiveStatus(in frame, MachinistFlamethrowerStatusId),
-        JobId.Dancer => frame.JobGauge?.Dancer?.IsDancing == true
-            || HasActiveStatus(in frame, DancerStandardStepStatusId)
-            || HasActiveStatus(in frame, DancerTechnicalStepStatusId)
-            || HasActiveStatus(in frame, DancerImprovisationStatusId),
-        _ => false
-    };
-
-    private static bool HasActiveStatus(in CombatFrame frame, uint statusId) =>
-        frame.Player.ObjectId != 0
-        && FrameQuery.Status(frame, frame.Player.ObjectId, statusId) is { RemainingMs: null or > 0 };
 }

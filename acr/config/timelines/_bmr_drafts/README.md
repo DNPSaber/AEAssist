@@ -1,9 +1,9 @@
 # BMR Exported Encounter Timelines (Schema v4 Drafts)
 
-> **Draft Notice**: These files are automatically exported **draft** encounter timelines derived from BossModReborn (BMR) `StateMachineBuilder` definitions. They are kept strictly separate from the curated production timelines in `data/packs/_official/timeline/` and are **not** drop-in replacements for `Packs/_official/timeline/` schedules. Review and refine phase graphs, action names, timings, and windows before promoting any timeline.
+> **Draft Notice**: These files are automatically exported **draft** encounter timelines derived from BossModReborn (BMR) `StateMachineBuilder` definitions. They are kept strictly separate from the curated production timelines in `data/packs/_official/duties/<dutyKey>/timeline/` and are **not** drop-in replacements for `Packs/_official/duties/<dutyKey>/timeline/` schedules. Review and refine phase graphs, action names, timings, and windows before promoting any timeline.
 
 - Source BMR commit: `5497d73c` (`5497d73c5d9759c93aef04bc08bddbae46edad0d`)
-- Export command: `dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll export-bmr-timelines --bmr-dir G:\Work\BossmodReborn --out acr/config/timelines/_bmr_drafts`
+- Export command: `dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll export-bmr-timelines --bmr-dir <path-to-BossmodReborn> --out acr/config/timelines/_bmr_drafts`
 - Total timelines exported: **160** (`128` with cast events, `32` with 0 cast events including `3` containing untargetable windows only)
 - Unique duties covered: **96**
 - Schema v4 validation:

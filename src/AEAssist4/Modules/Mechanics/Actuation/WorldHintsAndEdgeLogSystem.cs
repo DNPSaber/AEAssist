@@ -285,6 +285,20 @@ internal static partial class WorldHintsAndEdgeLogSystem
             safetyMarginYalms,
             cushionSec,
             inActiveStationAnchor: hasStationAnchor && Vector2.Distance(playerXZ, stationCenter) <= stationRadius + 0.15f);
+        var hasNoMechanicThreat = activeHazards.IsEmpty && rawActiveHazards.IsEmpty && futureHazards.IsEmpty
+            && !objective.GoalIsMandatory && objective.HardConstraints.IsEmpty
+            && sink.ActiveBranchMask == 0 && objective.ChoreographyBranchMask == 0
+            && !objective.EffectiveStillness.IsActive && !objective.HasActiveUnexemptLocalKnockback;
+        // 脱战无界场地且无任何机制威胁/强制走位时，未采明或陈旧地面格不应将读条上限锁死为 0ms，
+        // 避免 24 人团本他队开怪后脱战施法职业原地发愣。
+        if (!perception.InCombat
+            && expectedDwellCurrentMs < 0
+            && domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded
+            && hasNoMechanicThreat
+            && !result.NeedsMove && !result.PlanNeedsMove)
+        {
+            expectedDwellCurrentMs = 0;
+        }
         // A missing floor sample can invalidate dwell even when no encounter mechanic requires movement.
         var uncertainFloorOnly = expectedDwellCurrentMs < 0
             && domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded
@@ -292,10 +306,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
             && floor.TryWorldToCell(playerXZ, out var cellX, out var cellZ)
             && floor.GetCellState(cellX, cellZ) == DynamicFloorCellState.Unknown
             && (domain.CorridorPatch is null || domain.CorridorPatch.ContainsWalkable(playerXZ, nowSec))
-            && activeHazards.IsEmpty && rawActiveHazards.IsEmpty && futureHazards.IsEmpty
-            && !objective.GoalIsMandatory && objective.HardConstraints.IsEmpty
-            && sink.ActiveBranchMask == 0 && objective.ChoreographyBranchMask == 0
-            && !objective.EffectiveStillness.IsActive && !objective.HasActiveUnexemptLocalKnockback;
+            && hasNoMechanicThreat;
         var dwellTargetXZ = hasStationAnchor ? stationCenter : result.TargetPoint;
         var expectedDwellTargetMs = EvaluateExpectedSafeDwellMs(
             in domain,

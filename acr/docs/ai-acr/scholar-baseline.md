@@ -27,26 +27,10 @@
 - **治疗保护** 同时适用于自动和快速清豆。自身或治疗范围内的队友处于复活保护（418）、暗骑需要急救、有人血量不高于 55%、坦克血量不高于 65%，或妖精治疗范围内至少 3 人血量不高于 82% 时，暂停能量吸收。治疗技能冷却期间也保留豆子。对 10 秒内的高危团伤和 5 秒内的死刑，以太超流需至少提前 1.5 秒转好才允许清豆。治疗优先于输出，有压力时允许直接续层。
 - **保留 1 颗** 与 **关闭** 是独立的输出偏好。前者在刷新、停手和终战窗口以外保留 1 颗，后者按输出节奏使用全部层数。自动治疗开关独立生效。
 
-## 无头基准快照（Release x64 `eval-acr`，seeds=1,2,3）
-
-下表采用默认自动储备，能量吸收按每分钟次数统计。
-
-| 场景 | Mode | rPPS | Contrib | Supp% | GcdCpm | 能量吸收/分钟 | Failed |
-|---|---|---:|---:|---:|---:|---:|---:|
-| `free-390` | reactive | 204.34 | 91876 | 27.1% | 24.0 | 3.23 | 0 |
-| `lindwurm` | timeline | 204.79 | 89505 | 26.9% | 23.9 | 3.33 | 0 |
-| `m1s` | timeline | 202.87 | 120281 | 25.7% | 24.0 | 3.14 | 0 |
-| `m2s` | timeline | 204.37 | 126225 | 18.3% | 21.6 | 2.75 | 0 |
-| `m3s` | timeline | 201.59 | 145401 | 22.7% | 24.0 | 2.87 | 0 |
-| `aoe-3target` | reactive | 341.12 | 45619 | 23.3% | 24.0 | 3.00 | 0 |
-| **默认场景均值** | — | 226.51 | 103151.1 | 23.99% | — | 3.05 | 0 |
-| **压力场景均值（4 场景）** | — | 200.03 | 63738.5 | 22.93% | — | 3.06 | 0 |
-
-- `audit-acr --scenario free-390 --horizon-sec 150 --potion true --grid` 的 rPPS 为 `208.98`，20/20 场景通过，最低 GCD 覆盖率为 `99.1%`，失败动作数为 `0`。
-
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.ScholarAI/AEAssist.ACR.ScholarAI.csproj -c Debug -p:Platform=x64
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.ScholarCombatRunTests -class AEAssist4.CombatRoutine.Tests.ScholarStrategyBenchmarkTests
+dotnet build acr/src/AEAssist.ACR.ScholarAI/AEAssist.ACR.ScholarAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.ScholarCombatRunTests -class AEAssist4.CombatRoutine.Tests.ScholarStrategyBenchmarkTests
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job sch --acr-dir Output/Release/ACR --schedules-dir test/AEAssist4.Simulation/Schedules --seeds 1,2,3
 ```

@@ -47,7 +47,7 @@
 | DoT 3s 跳伤相位 | 全局 3s 时钟，刷新不重置相位 | `SimulatedCombatWorld.Time.cs`、`SimulatedActionTiming.DefaultDotTickMs` |
 | 歌曲 Repertoire 网格 | 挂在歌自身 3s 计时器上，45s 共 14 次判定（剩 42/39/…/3s），与 DoT 时钟解耦 | `BardGaugeModel.cs` |
 | Hawk's Eye 概率 | 真概率采样（350‰ / 200‰），支持 `SimulatedProcScript` 覆盖 | `BardActionTable.BardDefaults`（heavy-shot 200‰、burst-shot 等 350‰ 的 `ProcPermille`） |
-| 动画锁 | `DefaultAnimationLockMs = 600`（真机 `ActionManager.AnimationLock` 峰值约 589–593ms）；喝药 `1500ms` | `SimulatedActionTiming.DefaultAnimationLockMs`、`BardActionTable.BardPotionAnimationLockMs` |
+| 动画锁 | `DefaultAnimationLockMs = 600`（真机 `ActionManager.AnimationLock` 峰值约 589–593ms）；喝药 `800ms` | `SimulatedActionTiming.DefaultAnimationLockMs`、`BardActionTable.BardPotionAnimationLockMs` |
 | 状态落地延迟 | 服务器固定 `StatusLandDelayMs = 300ms`（`WorldEventKind.StatusLand`），网络抖动不建模 | `SimulatedCombatWorld.StatusLandDelayMs` |
 | 辅助/防御技效果 | Peloton / Warden's Paean / Troubadour / Nature's Minne 仅复唱进表，减伤/治疗/移速效果不进威力账 | `BardActionTable.BardDefaults`（wardens-paean、troubadour 至 peloton 各条） |
 | 药水建模 | 4 级巧力之宝药（item `49235`，status `49`，HQ 复唱 270s，持续 30s），折算 ×1.10 定时增伤 | `BardActionTable.BardPotionItemId` … `BardActionTable.BardPotion`、`BardActionTable.BardDamageModifiers` |

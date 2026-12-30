@@ -1,6 +1,9 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
+using AEAssist4.Framework.Services;
 using AEAssist4.Mechanics;
+using AEAssist4.Simulator.Mocks;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -1082,6 +1085,255 @@ public sealed class A20detectorEncounterScriptTests
 
             Assert.Equal(ArenaBoundsKind.Circle, sink.ArenaBounds.Kind);
             Assert.True(sink.ArenaBounds.ContainsPlayer(new Vector2(-850.4f, -883.3f)));
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Boss2_Ship1ApproachAndSurfaceMissile_StaysInsideShip1Arena()
+    {
+        using var loaded = LoadA20Script(out var cacheDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong playerId = 1001UL;
+            const ulong omegaId = 3001UL;
+
+            var omega = MakeBoss(omegaId, 0x4918u, new Vector3(800f, 380f, 810f));
+
+            // 1. 复现 0005.jsonl：从一号飞艇入口间隙 X=775 靠近后再踏上一号飞艇 (787.534, 789.105)，绝不得被锁死到二号飞艇 (735, 800)。
+            var fApproach = BuildFrame(1_000L, playerId, new Vector3(775f, 380f, 789f), entities: [omega]);
+            var sinkApproach = StepMultiBoss(script, tracker, in fApproach);
+            Assert.InRange(sinkApproach.ArenaBounds.Center.X, 799.9f, 800.1f);
+            Assert.Equal(20f, sinkApproach.ArenaBounds.Param1);
+
+            var fShip1 = BuildFrame(2_000L, playerId, new Vector3(787.534f, 380f, 789.105f), entities: [omega]);
+            var sinkShip1 = StepMultiBoss(script, tracker, in fShip1);
+            Assert.InRange(sinkShip1.ArenaBounds.Center.X, 799.9f, 800.1f);
+            Assert.Equal(20f, sinkShip1.ArenaBounds.Param1);
+            Assert.True(sinkShip1.ArenaBounds.ContainsPlayer(new Vector2(787.534f, 789.105f)));
+
+            // 2. 即使先在二号飞艇 X=735 触发了 Ship2，回到一号飞艇 (stage=0) 时也必须自动恢复一号飞艇边界。
+            var fOnShip2 = BuildFrame(3_000L, playerId, new Vector3(735f, 380f, 800f), entities: [omega]);
+            var sinkOnShip2 = StepMultiBoss(script, tracker, in fOnShip2);
+            Assert.InRange(sinkOnShip2.ArenaBounds.Center.X, 734.9f, 735.1f);
+
+            var fBackShip1 = BuildFrame(4_000L, playerId, new Vector3(787.534f, 380f, 789.105f), entities: [omega]);
+            var sinkBackShip1 = StepMultiBoss(script, tracker, in fBackShip1);
+            Assert.InRange(sinkBackShip1.ArenaBounds.Center.X, 799.9f, 800.1f);
+            Assert.Equal(20f, sinkBackShip1.ArenaBounds.Param1);
+
+            // 3. 复现 0005.jsonl t=65753ms：东侧两发对地导弹 (810, 794) 与 (810, 806) 覆盖至东缘 X=820；
+            // 有界 Ship1 场地生效时，求解器绝不得将 (814.533, 801.276) 的玩家推出东缘 X=820 摔死。
+            var m1 = MakeHelper(3010UL, 0x233Cu, new Vector3(810f, 380f, 794f), facing: 0f,
+                castActionId: 45174u, castRemainingMs: 1_500L, castLocation: new Vector3(810f, 380f, 794f), castRotation: 0f);
+            var m2 = MakeHelper(3011UL, 0x233Cu, new Vector3(810f, 380f, 806f), facing: 0f,
+                castActionId: 45174u, castRemainingMs: 1_500L, castLocation: new Vector3(810f, 380f, 806f), castRotation: 0f);
+            var fMissile = BuildFrame(65_753L, playerId, new Vector3(814.533f, 380f, 801.276f),
+                entities: [omega, m1, m2],
+                events:
+                [
+                    new CombatEvent(CombatEventKind.CastStarted, 3010UL, 45174u, 65_753L, 10, 1) { EffectPositionYalms = new Vector3(810f, 380f, 794f) },
+                    new CombatEvent(CombatEventKind.CastStarted, 3011UL, 45174u, 65_753L, 10, 2) { EffectPositionYalms = new Vector3(810f, 380f, 806f) }
+                ]);
+            var sinkMissile = StepMultiBoss(script, tracker, in fMissile);
+            Assert.True(sinkMissile.HasArenaBounds);
+            Assert.InRange(sinkMissile.ArenaBounds.Center.X, 799.9f, 800.1f);
+
+            var solver = new HybridAvoidanceSolver();
+            var workspace = new SolverWorkspace();
+            var playerState = SolverPlayerState.Standing(new Vector2(814.533f, 801.276f));
+            var domain = WalkableDomain.FromArena(sinkMissile.ArenaBounds);
+            var result = solver.Solve(
+                workspace,
+                in domain,
+                sinkMissile.Hazards,
+                GoalSpec.None(),
+                in playerState,
+                nowSec: 65.753f,
+                config: SolverConfig.CasterTurret);
+            Assert.True(sinkMissile.ArenaBounds.ContainsPlayer(result.TargetPoint),
+                $"Expected escape target inside Ship 1 arena, got ({result.TargetPoint.X:F2}, {result.TargetPoint.Y:F2})");
+            Assert.True(result.TargetPoint.X <= 819.6f,
+                $"Escape target must not walk off Ship 1 East edge (X=820), got X={result.TargetPoint.X:F2}");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public async Task Boss4_Ealdnarche_VisionsOfParadise_ObservedDuringOccupiedCutscene_AndNeverEntersMissingTileBeforeShift()
+    {
+        var tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_t1304_eald_occ_{Guid.NewGuid():N}");
+        try
+        {
+            var config = new Configuration();
+            config.Mechanics.Enabled = true;
+            config.Mechanics.ControlMovement = true;
+            config.Mechanics.CustomDutiesDirectory = Path.Combine(FindRepoRoot(), "data", "packs", "_official");
+
+            var dispatcher = new FrameworkDispatcher();
+            dispatcher.MarkFrameworkThread();
+            using var host = new EncounterHost(config, scriptCacheDirectoryOverride: tempCacheDir, frameworkDispatcher: dispatcher);
+            host.PrewarmTerritoryAsync(TerritoryT1304);
+            var prewarmTask = host.ActivePrewarmTaskForTest;
+            Assert.NotNull(prewarmTask);
+            await prewarmTask!.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            dispatcher.OnFrameworkUpdate();
+            Assert.True(host.IsCustomScriptActive);
+
+            var pipeline = new EncounterPerceptionPipeline(config, host, new AutoHazardSensor(new MockMemApiData()));
+
+            const ulong playerId = 1001UL;
+            const ulong bossId = 5001UL;
+            var boss = MakeBoss(bossId, 0x460Fu, new Vector3(800f, -900f, -800f), facing: 0f);
+            var encounter = new EncounterSnapshot
+            {
+                TerritoryId = TerritoryT1304,
+                DutyState = DutyState.InProgress,
+                IsDutyStarted = true,
+                InCombat = true,
+                InBossBattle = true
+            };
+
+            // 1. 正常进战加载 A24EaldnarcheModule（全 9 砖完整）。
+            var fInit = BuildFrame(150_000L, playerId, new Vector3(800f, -900f, -795f), entities: [boss]) with { Encounter = encounter };
+            var snapInit = pipeline.EnsurePerceivedForFrame(in fInit);
+            Assert.True(snapInit.IsFrameExecutable);
+            Assert.Equal("A24EaldnarcheModule", host.ActiveModuleName);
+
+            // 2. 复现 0009.jsonl t=174799 & t=182348：玩家处于过场击倒占用态（Status 2408 -> isOccupied=true）期间，
+            //    MapEffect 0x24=0x00200040（进入 P2）与 0x1F=0x00040004（挖掉 5 号砖 (816, -800)）到达。
+            //    管线必须保持 IsFrameExecutable=false（不移动），同时照常观测并更新脚本状态。
+            var occupiedStatus = new[] { new StatusSnapshot(playerId, 2408u, bossId, 10_000, 1) };
+            var fOcc1 = BuildFrame(174_799L, playerId, new Vector3(800f, -900f, -795f),
+                entities: [boss],
+                events: [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00200040u, 174_799L, 1, 1, AuxiliaryValue: 0x24u)]) with
+            {
+                Encounter = encounter,
+                Statuses = occupiedStatus
+            };
+            var snapOcc1 = pipeline.EnsurePerceivedForFrame(in fOcc1);
+            Assert.False(snapOcc1.IsFrameExecutable);
+
+            var fOcc2 = BuildFrame(182_348L, playerId, new Vector3(800f, -900f, -795f),
+                entities: [boss],
+                events: [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00040004u, 182_348L, 2, 1, AuxiliaryValue: 0x1Fu)]) with
+            {
+                Encounter = encounter,
+                Statuses = occupiedStatus
+            };
+            var snapOcc2 = pipeline.EnsurePerceivedForFrame(in fOcc2);
+            Assert.False(snapOcc2.IsFrameExecutable);
+
+            // 3. t=182873 解除过场占用后，5 号砖 (816, -800) 必须已作为洞口挖空（(809.33, -794.49) 不可行走）。
+            var fResume = BuildFrame(182_873L, playerId, new Vector3(800f, -900f, -795f), entities: [boss]) with { Encounter = encounter };
+            var snapResume = pipeline.EnsurePerceivedForFrame(in fResume);
+            Assert.True(snapResume.IsFrameExecutable);
+            Assert.Equal(ArenaBoundsKind.Composite, snapResume.Arena.Kind);
+            Assert.False(snapResume.Arena.ContainsRawPoint(new Vector2(816f, -800f)));
+            Assert.False(snapResume.Arena.ContainsPlayer(new Vector2(809.33f, -794.49f)));
+
+            // 4. 复现 t=189744 + t=191049 + t=191142 乐园异象（44405）在 t=198878 地板转移之前的完整序列：
+            //    0x33/0x2C=0x00020001（转移前预告，P2 必须忽略），随后 0x3C=0x00020001（7 号砖将消失）、
+            //    0x3A=0x00080010（5 号砖十字）、0x2C=0x00080010（0 号砖十字）。
+            var fPre = BuildFrame(189_744L, playerId, new Vector3(800f, -900f, -795f),
+                entities: [boss],
+                events:
+                [
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 189_744L, 3, 1, AuxiliaryValue: 0x33u),
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 189_744L, 3, 2, AuxiliaryValue: 0x2Cu)
+                ]) with { Encounter = encounter };
+            pipeline.EnsurePerceivedForFrame(in fPre);
+
+            var fVisions = BuildFrame(191_142L, playerId, new Vector3(800f, -900f, -795f),
+                entities: [boss],
+                events:
+                [
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 191_049L, 4, 1, AuxiliaryValue: 0x3Cu),
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00080010u, 191_049L, 4, 2, AuxiliaryValue: 0x3Au),
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00080010u, 191_049L, 4, 3, AuxiliaryValue: 0x2Cu),
+                    new CombatEvent(CombatEventKind.CastStarted, bossId, 44405u, 191_142L, 4, 4)
+                ]) with { Encounter = encounter };
+            var snapVisions = pipeline.EnsurePerceivedForFrame(in fVisions);
+
+            // 6 号砖 (784, -784) 是真实安全格，绝不得被错误 P1 44408 覆盖；求解器在地板转移前绝不得走入缺失的 5 号砖洞口。
+            var hazards = pipeline.BaseHazards;
+            for (var i = 0; i < hazards.Length; i++)
+            {
+                Assert.True(hazards[i].SignedDistance(new Vector2(784f, -784f)) > 0f,
+                    $"Safe tile 6 (784, -784) must not be covered by false P1 hazard #{i}");
+            }
+
+            var solver = new HybridAvoidanceSolver();
+            var workspace = new SolverWorkspace();
+            var playerState = SolverPlayerState.Standing(new Vector2(800f, -795f));
+            var result = solver.Solve(
+                workspace,
+                snapVisions.Domain,
+                hazards,
+                GoalSpec.None(),
+                in playerState,
+                nowSec: 193.354f,
+                config: SolverConfig.CasterTurret);
+            Assert.True(snapVisions.Arena.ContainsPlayer(result.TargetPoint),
+                $"Solver must stay on existing tiles before floor transfer; got ({result.TargetPoint.X:F2}, {result.TargetPoint.Y:F2})");
+            Assert.False(result.TargetPoint.X >= 808f && result.TargetPoint.Y >= -808f && result.TargetPoint.Y <= -792f,
+                $"Solver must NOT walk into missing Tile 5 hole before floor transfer; got ({result.TargetPoint.X:F2}, {result.TargetPoint.Y:F2})");
+        }
+        finally
+        {
+            TryDeleteTempDir(tempCacheDir);
+        }
+    }
+
+    [Fact]
+    public void Boss4_Ealdnarche_Duplicate_PromotesPhase2AndClearsBogusPreShiftEntriesWhen0x24Missed()
+    {
+        using var loaded = LoadA20Script(out var cacheDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong playerId = 1001UL;
+            const ulong bossId = 5001UL;
+            var boss = MakeBoss(bossId, 0x460Fu, new Vector3(800f, -900f, -800f), facing: 0f);
+
+            // 未收到 0x24=0x00200040 时先收到 P2 转移前 0x33/0x2C=0x00020001。
+            var fPre = BuildFrame(189_744L, playerId, new Vector3(800f, -900f, -795f),
+                entities: [boss],
+                events:
+                [
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 189_744L, 1, 1, AuxiliaryValue: 0x33u),
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 189_744L, 1, 2, AuxiliaryValue: 0x2Cu)
+                ]);
+            StepMultiBoss(script, tracker, in fPre);
+
+            // 随后收到 P2 专属索引 0x3C/0x3A 与 44405 乐园异象：必须自动升级为 P2 并清除错建的 P1 假危险，保留 6 号砖安全。
+            var fShift = BuildFrame(191_142L, playerId, new Vector3(800f, -900f, -795f),
+                entities: [boss],
+                events:
+                [
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 191_049L, 2, 1, AuxiliaryValue: 0x3Cu),
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00080010u, 191_049L, 2, 2, AuxiliaryValue: 0x3Au),
+                    new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00080010u, 191_049L, 2, 3, AuxiliaryValue: 0x2Cu),
+                    new CombatEvent(CombatEventKind.CastStarted, bossId, 44405u, 191_142L, 2, 4)
+                ]);
+            var sink = StepMultiBoss(script, tracker, in fShift);
+            Assert.True(sink.Hazards.Length > 0);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                Assert.True(sink.Hazards[i].SignedDistance(new Vector2(784f, -784f)) > 0f,
+                    $"Tile 6 (784, -784) must stay safe after phase-2 fallback promotion; hazard #{i}");
+            }
         }
         finally
         {

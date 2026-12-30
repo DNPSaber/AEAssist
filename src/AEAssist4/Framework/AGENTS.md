@@ -6,7 +6,7 @@
 
 - `CoreVersionInfo` — 主窗口版本展示与运行版本号。
 - `ReleaseNotes` / `ReleaseNote` — 内嵌发布历史与升级快照；`Windows/ReleaseNotesPage` 展示后记录已读版本。
-- `RuntimePathLayout` — 统一解析安装目录与用户数据目录（`ACR/`、`Packs/`〔`BundledPacksDirectory`/`OfficialPackDirectory`/`LocalPackDirectory`/`OfficialGlobalDirectory`/`OfficialDutiesDirectory`/`LocalDutiesDirectory`〕、`Tools/`、`Log/`，支持 `DataRootOverride`、双层 `Bundled*` 与 `Output/<Cfg>/` 开发布局；旧 `Timelines/`/`Duties/`/`OfficialTimelineDirectory` 已删）。
+- `RuntimePathLayout` — 统一解析安装目录与用户数据目录（`ACR/`、`Packs/`〔`BundledPacksDirectory`/`OfficialPackDirectory`/`LocalPackDirectory`/`OfficialGlobalDirectory`/`OfficialDutiesDirectory`/`LocalDutiesDirectory`〕、`Tools/`、`Log/`，支持 `DataRootOverride`、双层 `Bundled*` 与 `Output/<Cfg>/` 开发布局）。
 
 ## 直属子目录
 

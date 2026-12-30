@@ -5,7 +5,7 @@ description: Analyze AEAssist4 structured combat logs (combat-log-v1 .jsonl, Log
 
 # AEAssist4 Combat Log Analysis
 
-Use `tools/combat-log-analyzer.mjs` (Node >= 20, zero dependencies) when a user shares a `.jsonl` combat log, a `Log/` or `Log/combats/` directory, or a `.zip` archive from `pack-combat-logs.bat`.
+Use `tools/combat-log-analyzer.mjs` (Node >= 20, zero dependencies) when a user shares a `.jsonl` combat log, a `Log/` or `Log/combats/` directory, or a `.zip` archive from `tools/pack-combat-logs.bat`.
 
 - Live plugin state & Debug RPC: see [aeassist-diagnose](../aeassist-diagnose/SKILL.md).
 - Static/L1–L5 timeline verification: see [aeassist4-timeline-verify](../aeassist4-timeline-verify/SKILL.md).
@@ -22,7 +22,7 @@ node tools/combat-log-analyzer.mjs list <target>
 # 2. High-level fight overview (meta, phases, timeline status, action/plan/mit stats, top anomalies)
 node tools/combat-log-analyzer.mjs summary <target> --fight 1
 
-# 3. Automated anomaly detection (focus: all | acr | encounter | job)
+# 3. Automated anomaly detection (focus: all | acr | encounter | job | trust)
 node tools/combat-log-analyzer.mjs diagnose <target> --fight 1 --focus all
 ```
 
@@ -138,4 +138,4 @@ node tools/combat-log-analyzer.mjs html <target> --fight 1 --out artifacts/comba
   - `enc`: `enc.load`, `enc.phase.enter`, `enc.phase.transition`, `enc.phase.sync`, `enc.phase.count`, `enc.phase.reset`, `enc.sensor.var`, `enc.sensor.watch`, `enc.sensor.log`, `enc.sensor.error`, `enc.sensor.trip`, `enc.event`
   - `job`: `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip`
   - `acr`: `acr.log` (`src = <acrFolder>`)
-  - `trust`: `trust.context`, `trust.move.plan`, `trust.sprint.plan`, `trust.hit.unplanned`, `trust.arena_mismatch`, `trust.terrain.diff`, `trust.guard.fallback`, `trust.choreo.stage`, `trust.mobility.exec`, `trust.dutyflow.node`
+  - `trust` / `mechanics`: `trust.context`, `trust.move.plan`, `trust.sprint.plan`, `trust.hit.unplanned`, `trust.arena_mismatch`, `trust.terrain.diff`, `trust.guard.fallback`, `trust.choreo.stage`, `trust.mobility.exec`, `trust.dutyflow.node`

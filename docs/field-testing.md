@@ -49,7 +49,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/debug-rpc-preflight.ps
 | 请求 | 期望 | 说明 |
 |---|---|---|
 | `GET /where`（无令牌） | `401` | 令牌校验生效 |
-| `GET /where`（`Authorization: Bearer` 或 `?token=`） | `200` | 返回已注册 section：`actions`、`identity`、`frame`、`state`、`window`、`scheduler`、`verdicts`、`targetSelection`、`config`、`stats`、`runtime` |
+| `GET /where`（`Authorization: Bearer` 或 `?token=`） | `200` | 返回已注册的 13 个 section：`actions`、`identity`、`frame`、`state`、`window`、`scheduler`、`verdicts`、`targetSelection`、`config`、`stats`、`runtime`、`duty-flow`、`mechanics` |
 | `POST /where` | `405` | 方法校验生效 |
 | `GET /query?path=identity` | `200` | 含 `rotationKey`、`jobId`、`diagnosticsEnabled` |
 | `GET /query?path=verdicts` | 诊断开时 `200`；关时 `404` | 关时 `/snapshot` 的 `failures` 记 `verdicts = NotPublished` |

@@ -309,10 +309,11 @@ public sealed class M01nbiackcatEncounterScript : EcsEncounterModule
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId is not (TetherElevateA or TetherElevateB))
+            if (tether.TetherId != 0u && tether.TetherId is not (TetherElevateA or TetherElevateB))
                 return;
             var otherId = source.DataId == OidBoss ? tether.TargetEntityId : source.EntityId;
-            if (otherId == _tetheredPlayerId)
+            if (otherId == _tetheredPlayerId
+                || (tether.TetherId == 0u && tether.TargetEntityId == 0UL && (source.DataId == OidBoss || source.EntityId == _tetheredPlayerId)))
                 _tetheredPlayerId = 0UL;
         }
 

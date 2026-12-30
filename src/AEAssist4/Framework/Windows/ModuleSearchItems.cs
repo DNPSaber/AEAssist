@@ -10,7 +10,7 @@ internal static class ModuleSearchItems
     internal static void Register(SettingSearchCatalog catalog)
     {
         catalog.Add("actions", 0, "actions.cat_action_control", "actions.auto_tank_stance", "actions.auto_autos",
-            "actions.auto_peloton", "actions.auto_anti_knockback", "actions.auto_true_north");
+            "actions.auto_peloton", "actions.peloton_scope", "actions.auto_anti_knockback", "actions.auto_true_north");
         catalog.Add("actions", 0, "actions.cat_item_control", "config.potion_section", "config.potion_str",
             "config.potion_dex", "config.potion_int", "config.potion_mind");
         catalog.Add("actions", 0, "actions.cat_interrupt_casting", "actions.queue_manual",
@@ -42,7 +42,7 @@ internal static class ModuleSearchItems
             "mechanics.debug_hazard_labels", "mechanics.debug_slot_anchors", "mechanics.debug_corridor_cells");
 
         catalog.Add("dutyflow", 0, "dutyflow.core_card", "dutyflow.enabled", "dutyflow.movement_mode",
-            "dutyflow.setpos_cooldown");
+            "dutyflow.setpos_cooldown", "dutyflow.setpos_pull_npc");
         catalog.Add("dutyflow", 0, "dutyflow.plan_card", "dutyflow.section_duty", "dutyflow.entry_mode",
             "dutyflow.target_auto", "dutyflow.filter_with_flow", "dutyflow.filter_match_mode",
             "dutyflow.run_count", "dutyflow.food");

@@ -310,15 +310,15 @@ public sealed class A31deathgazehollowEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A35DiabolosModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(-350f, -445f), 35f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-350f, -445f), 30f))
         {
             RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
-            // Source: Heavensward/Alliance/A35Diabolos/A35Diabolos.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-350f, -445f), 35f));
+            // Source: Heavensward/Alliance/A35Diabolos/A35Diabolos.cs (LVD_maprange_02 hw=30.4, hl=30.4)
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-350f, -445f), 30f));
             b.Oid(0x1907u, 10, isBoss: true);
             b.SimpleAoe(7180u, HazardShape.Cone, 10.5f, 1.047f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(7186u, HazardShape.Donut, 19.5f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -346,15 +346,15 @@ public sealed class A31deathgazehollowEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public A36DiabolosHollowModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(-350f, -445f), 35f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-350f, -445f), 30f))
         {
             RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
-            // Source: Heavensward/Alliance/A36DiabolosHollow/A36DiabolosHollow.cs
-            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-350f, -445f), 35f));
+            // Source: Heavensward/Alliance/A36DiabolosHollow/A36DiabolosHollow.cs (LVD_maprange_02 hw=30.4, hl=30.4)
+            b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(-350f, -445f), 30f));
             b.Oid(0x1908u, 10, isBoss: true);
             b.SimpleAoe(7201u, HazardShape.Donut, 20f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(7194u, HazardShape.Rect, 43f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);

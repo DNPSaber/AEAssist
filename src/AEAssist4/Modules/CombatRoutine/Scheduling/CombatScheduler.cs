@@ -1248,7 +1248,8 @@ public sealed class CombatScheduler
                 && _plan.State != PlanState.Active
                 && FrameworkRaiseDecision.IsHealerPlayer(packageFrame.Player)
                 && IsHealerOffensiveIntent(rotation, in packageFrame, in resolvedIntent, in hostState)
-                && TrySelectDeferredHardcastRaise(in frame, in packageFrame, in hostState, castGate, out var deferredRaise))
+                && TrySelectDeferredHardcastRaise(in frame, in packageFrame, in hostState, castGate, out var deferredRaise,
+                    suppressRaise: rotation.HasDeclaredSetting("auto-raise")))
                 return deferredRaise;
             // 未声明 ManagesAutoTrueNorth() 的近战 ACR 在全局真北规划器已明确下发 WeaveNow/EarlyWeaveNow 时，
             // 允许宿主真北在当前 oGCD 插槽先于常规 ACR 能力技出手，避免爆发拥挤/双插追击技饿死真北（仍严格让位于 GCD/强制/手动/减伤/防击退）。
@@ -1265,7 +1266,8 @@ public sealed class CombatScheduler
             return new(deferred, DecisionSource.Plan, null, false);
 
         if (!countdownRunning && _plan.State != PlanState.Active
-            && TrySelectDeferredHardcastRaise(in frame, in packageFrame, in hostState, castGate, out var idleDeferredRaise))
+            && TrySelectDeferredHardcastRaise(in frame, in packageFrame, in hostState, castGate, out var idleDeferredRaise,
+                suppressRaise: rotation.HasDeclaredSetting("auto-raise")))
             return idleDeferredRaise;
 
         // 宿主自动真北兜底：未声明 ManagesAutoTrueNorth() 的近战 ACR 在本帧未给出动作时，于末段插槽补发真北。
@@ -1892,7 +1894,8 @@ public sealed class CombatScheduler
                 cleansePartyMask: hostState.CleansePartyMask,
                 raiseMode: raiseMode,
                 raidwideAtMs: hostState.RaidwideAtMs,
-                tankBusterAtMs: hostState.TankBusterAtMs);
+                tankBusterAtMs: hostState.TankBusterAtMs,
+                suppressRaise: rotation?.HasDeclaredSetting("auto-raise") == true);
             if (selection is { } action && !castGate.Blocks(action.Intent.Kind, action.CastTimeMs, action.Intent.ActionKey, action.ActionId)
                 && PrepareFrameworkAction(frame, action) is { Intent: not null } prepared)
             {
@@ -1927,7 +1930,8 @@ public sealed class CombatScheduler
     }
 
     private bool TrySelectDeferredHardcastRaise(in CombatFrame frame, in CombatFrame packageFrame,
-        in ExecutionHostState hostState, CastSubmissionGate castGate, out FrameDecision decision)
+        in ExecutionHostState hostState, CastSubmissionGate castGate, out FrameDecision decision,
+        bool suppressRaise = false)
     {
         decision = default;
         if (_frameworkActionDecision is not { } framework
@@ -1943,7 +1947,8 @@ public sealed class CombatScheduler
             hostState.HoldCasts || hostState.ForceCancelCast,
             _acrDeclaresSwiftcast,
             hostState.RaidwideAtMs,
-            hostState.TankBusterAtMs);
+            hostState.TankBusterAtMs,
+            suppressRaise: suppressRaise);
         if (selection is { } action
             && !castGate.Blocks(action.Intent.Kind, action.CastTimeMs, action.Intent.ActionKey, action.ActionId)
             && PrepareFrameworkAction(frame, action) is { Intent: not null } prepared)
@@ -3065,8 +3070,9 @@ public sealed class CombatScheduler
         }
         var exactId = 0u;
         var exactHost = host as IExactActionExecutionHost;
-        if (decision.Source == DecisionSource.Resolver && !intent.PrePull
-            && intent.Lane == ActionLane.Gcd && intent.Kind == ActionKind.Gcd
+        if (decision.Source is DecisionSource.Resolver or DecisionSource.Pull && !intent.PrePull
+            && ((intent.Lane == ActionLane.Gcd && intent.Kind == ActionKind.Gcd)
+                || (intent.Lane == ActionLane.Ogcd && intent.Kind == ActionKind.Ogcd))
             && rotation?.ActionCatalog.TryGetEntry(intent.ActionKey, out var exactEntry) == true
             && exactEntry.RequiresExactActionId)
         {

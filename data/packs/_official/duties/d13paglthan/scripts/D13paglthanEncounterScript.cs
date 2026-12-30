@@ -62,7 +62,7 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 _onTop = false;
-                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, BottomBounds);
+                Module.ClearArenaModifier(10);
             }
 
             public override void Update(in EncounterWorldView world)
@@ -71,7 +71,10 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                 if (onTop != _onTop)
                 {
                     _onTop = onTop;
-                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, onTop ? TopBounds : BottomBounds);
+                    if (onTop)
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, TopBounds);
+                    else
+                        Module.ClearArenaModifier(10);
                 }
             }
 
@@ -122,6 +125,18 @@ public sealed class D13paglthanEncounterScript : MultiBossEncounterScript
                 if (!_active || world.Player.PositionYalms.Y > LayerSplitY)
                     return;
 
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 0x132C00u,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = 0,
+                    ToIslandId = 1,
+                    TriggerXZ = PadPosXZ,
+                    TriggerRadiusYalms = PadRadiusYalms,
+                    LandingXZ = new Vector2(-175f, 8.5f),
+                    IsPortal = true
+                });
                 sink.SubmitRadarMarker(new RadarMarkerSpec
                 {
                     Id = 0x132C00u,

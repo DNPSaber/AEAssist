@@ -3010,6 +3010,7 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
             private readonly AoeEntry[] _aoes = new AoeEntry[8];
             private int _count;
             private bool _warning;
+            private bool _arenaActive;
             private float _warnEndSec;
 
             public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
@@ -3018,6 +3019,7 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
             {
                 _count = 0;
                 _warning = false;
+                _arenaActive = false;
                 _warnEndSec = 0f;
             }
 
@@ -3060,11 +3062,13 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
                     case AidStart:
                     {
                         _warning = false;
+                        _arenaActive = true;
                         var spec = ArenaBoundsSpec.FromComplexPolygon(CthonicFuryArena);
                         Module.SetArenaModifier(ModIdArena, ModPrioArena, ArenaModifierOp.ReplaceOuter, in spec);
                         break;
                     }
                     case AidEnd:
+                        _arenaActive = false;
                         Module.ClearArenaModifier(ModIdArena);
                         break;
                     case AidCourt:
@@ -3086,6 +3090,11 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
 
             public override void Update(in EncounterWorldView world)
             {
+                if (_arenaActive && (!world.HasPrimaryBoss || world.PrimaryBoss.IsDead || !world.Player.InCombat))
+                {
+                    _arenaActive = false;
+                    Module.ClearArenaModifier(ModIdArena);
+                }
                 if (_warning && world.NowSec > _warnEndSec + 0.5f)
                     _warning = false;
                 for (var i = _count - 1; i >= 0; i--)

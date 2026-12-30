@@ -273,7 +273,11 @@ public sealed partial class HybridAvoidanceSolver
         if (isDirectional)
         {
             var pushVec = kbHazard.Origin * kbHazard.Param1;
-            var landing = selfPos + pushVec;
+            var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in kbHazard, selfPos);
+            var slideVec = landing - selfPos;
+            var slideLen = slideVec.Length();
+            var slideDir = slideLen > 1e-5f ? slideVec / slideLen : kbHazard.Origin;
+            var perp = new Vector2(-slideDir.Y, slideDir.X);
             Span<Vector2> proj = stackalloc Vector2[8];
             for (var i = 0; i < ws.ActiveHazardCount && count < dest.Length; i++)
             {
@@ -286,6 +290,31 @@ public sealed partial class HybridAvoidanceSolver
                     var n = atImpact.EmitEscapeProjections(landing, escapeMargin, proj);
                     for (var k = 0; k < n && count < dest.Length; k++)
                         dest[count++] = domain.ClampWalkable(proj[k] - pushVec, kbHazard.StartSec);
+                }
+                else if (slideLen > 1e-5f
+                    && KnockbackPreImage.BlocksTransitDuringKnockback(in other, kbHazard.StartSec)
+                    && KnockbackPreImage.EvaluateTransitMinSdf(in other, selfPos, landing, kbHazard.StartSec) < escapeMargin)
+                {
+                    var t = Math.Clamp(Vector2.Dot(atImpact.Origin - selfPos, slideDir), 0f, slideLen);
+                    var closestOnSlide = selfPos + (slideDir * t);
+                    var n = atImpact.EmitEscapeProjections(closestOnSlide, escapeMargin, proj);
+                    for (var k = 0; k < n && count < dest.Length; k++)
+                    {
+                        var offset = proj[k] - closestOnSlide;
+                        var lateral = Vector2.Dot(offset, perp);
+                        if (MathF.Abs(lateral) > 0.1f)
+                            dest[count++] = domain.ClampWalkable(selfPos + (perp * lateral), kbHazard.StartSec);
+                        if (count < dest.Length)
+                            dest[count++] = domain.ClampWalkable(selfPos + offset, kbHazard.StartSec);
+                    }
+
+                    var halfSpan = MathF.Max(atImpact.Param1, atImpact.Param2) + escapeMargin + 0.25f;
+                    var signedSide = Vector2.Dot(selfPos - atImpact.Origin, perp);
+                    var centerShift = selfPos - (perp * signedSide);
+                    if (count < dest.Length)
+                        dest[count++] = domain.ClampWalkable(centerShift + (perp * halfSpan), kbHazard.StartSec);
+                    if (count < dest.Length)
+                        dest[count++] = domain.ClampWalkable(centerShift - (perp * halfSpan), kbHazard.StartSec);
                 }
             }
             return count;
@@ -451,9 +480,10 @@ public sealed partial class HybridAvoidanceSolver
         SolverWorkspace ws, in WalkableDomain domain, Vector2 selfPos, float nowSec, float earliestThreatSec,
         float speed, ulong occupiedCircles, in SolverConfig cfg)
     {
-        var evalSec = float.IsFinite(earliestThreatSec) ? MathF.Max(nowSec, earliestThreatSec) : nowSec;
+        var useActiveHorizon = !float.IsFinite(earliestThreatSec);
+        var evalSec = useActiveHorizon ? nowSec : MathF.Max(nowSec, earliestThreatSec);
         var best = selfPos;
-        var bestSdf = AnalyticRefiner.EvaluateMinSdf(ws, selfPos, evalSec, cfg);
+        var bestSdf = EvaluateEmergencyFallbackSdf(ws, selfPos, nowSec, evalSec, useActiveHorizon, in cfg);
         if (float.IsNaN(bestSdf))
             bestSdf = float.NegativeInfinity;
         var minMoveDist = MathF.Max(0.35f, cfg.ArrivalDeadbandYalms);
@@ -474,9 +504,12 @@ public sealed partial class HybridAvoidanceSolver
             var committedValid = domain.ContainsWalkable(committedClamped, evalSec)
                 && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, committedClamped, nowSec, evalSec);
             var prevSdf = committedValid
-                ? AnalyticRefiner.EvaluateMinSdf(ws, committedClamped, evalSec, cfg)
+                ? EvaluateEmergencyFallbackSdf(ws, committedClamped, nowSec, evalSec, useActiveHorizon, in cfg)
                 : float.NaN;
-            if (committedValid && !float.IsNaN(prevSdf) && prevSdf >= bestSdf - EmergencyKeepCommittedMaxLossSdf)
+            if (committedValid
+                && !float.IsNaN(prevSdf)
+                && (bestSdf < 0f || prevSdf >= 0f)
+                && prevSdf >= bestSdf - EmergencyKeepCommittedMaxLossSdf)
             {
                 best = committedClamped;
                 bestSdf = prevSdf;
@@ -510,7 +543,7 @@ public sealed partial class HybridAvoidanceSolver
             }
             for (var k = 0; k < count; k++)
             {
-                if (!TryResolveEmergencyWalkableCandidate(in domain, selfPos, proj[k], nowSec, evalSec, out var c))
+                if (!TryResolveEmergencyWalkableCandidate(ws, in domain, selfPos, proj[k], nowSec, evalSec, in cfg, out var c))
                     continue;
                 var sdf = AnalyticRefiner.EvaluateMinSdf(ws, c, evalSec, cfg);
                 if (float.IsNaN(sdf))
@@ -548,7 +581,7 @@ public sealed partial class HybridAvoidanceSolver
             var trappedCount = EmitTrappedFallbackCandidates(ws, evalSec, escapeMargin, cfg.SnapshotCushionSec, trapped);
             for (var k = 0; k < trappedCount; k++)
             {
-                if (!TryResolveEmergencyWalkableCandidate(in domain, selfPos, trapped[k], nowSec, evalSec, out var c))
+                if (!TryResolveEmergencyWalkableCandidate(ws, in domain, selfPos, trapped[k], nowSec, evalSec, in cfg, out var c))
                     continue;
                 var sdf = AnalyticRefiner.EvaluateMinSdf(ws, c, evalSec, cfg);
                 if (float.IsNaN(sdf))
@@ -584,12 +617,24 @@ public sealed partial class HybridAvoidanceSolver
         if (!domain.ContainsWalkable(best, evalSec)
             || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, best, nowSec, evalSec))
         {
+            var selfSdf = EvaluateEmergencyFallbackSdf(ws, selfPos, nowSec, evalSec, useActiveHorizon, in cfg);
+            if (float.IsNaN(selfSdf))
+                selfSdf = float.NegativeInfinity;
+            var outsideHardBounds = (!domain.Arena.IsUnbounded && !domain.Arena.ContainsRawPoint(selfPos))
+                || (!domain.LearnedDeathwall.IsUnbounded && !domain.LearnedDeathwall.ContainsRawPoint(selfPos));
+            // 位于真实即死边界外时优先寻找安全返场点，无安全点才允许落入有危险的场内；
+            // 已安全站在场内（或无界场地）时严禁因 0.45y 边缘内缩/局部阻断格而把玩家推进活跃危险区。
+            var minFallbackSdf = outsideHardBounds
+                ? float.NegativeInfinity
+                : (selfSdf >= 0f ? 0f : selfSdf - 0.05f);
+
             if (AnalyticRefiner.TryClampSegmentToWalkable(in domain, selfPos, best, nowSec, evalSec, out var safePrefix)
-                && domain.ContainsWalkable(safePrefix, evalSec))
+                && domain.ContainsWalkable(safePrefix, evalSec)
+                && IsEmergencyFallbackHazardAcceptable(ws, selfPos, safePrefix, nowSec, evalSec, useActiveHorizon, in cfg, selfSdf, minFallbackSdf))
             {
                 best = safePrefix;
             }
-            else if (TryFindNearbyWalkable(in domain, selfPos, best, nowSec, evalSec, out var safeBest))
+            else if (TryFindNearbyWalkable(ws, in domain, selfPos, best, nowSec, evalSec, useActiveHorizon, in cfg, minFallbackSdf, out var safeBest))
             {
                 best = safeBest;
             }
@@ -597,7 +642,8 @@ public sealed partial class HybridAvoidanceSolver
             {
                 var clampedBest = domain.ClampWalkable(best, evalSec);
                 if (domain.ContainsWalkable(clampedBest, evalSec)
-                    && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, clampedBest, nowSec, evalSec))
+                    && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, clampedBest, nowSec, evalSec)
+                    && IsEmergencyFallbackHazardAcceptable(ws, selfPos, clampedBest, nowSec, evalSec, useActiveHorizon, in cfg, selfSdf, minFallbackSdf))
                 {
                     best = clampedBest;
                 }
@@ -682,7 +728,7 @@ public sealed partial class HybridAvoidanceSolver
             remainingCandidates -= count;
             for (var k = 0; k < count; k++)
             {
-                if (!TryResolveEmergencyWalkableCandidate(in domain, selfPos, exits[k], nowSec, evalSec, out var c))
+                if (!TryResolveEmergencyWalkableCandidate(ws, in domain, selfPos, exits[k], nowSec, evalSec, in cfg, out var c))
                     continue;
                 var sdf = AnalyticRefiner.EvaluateMinSdf(ws, c, evalSec, cfg);
                 if (float.IsNaN(sdf) || sdf < 0f)
@@ -788,11 +834,13 @@ public sealed partial class HybridAvoidanceSolver
     }
 
     private static bool TryResolveEmergencyWalkableCandidate(
+        SolverWorkspace ws,
         in WalkableDomain domain,
         Vector2 selfPos,
         Vector2 rawCandidate,
         float nowSec,
         float evalSec,
+        in SolverConfig cfg,
         out Vector2 resolved)
     {
         var c = domain.ClampWalkable(rawCandidate, evalSec);
@@ -811,7 +859,7 @@ public sealed partial class HybridAvoidanceSolver
             return true;
         }
 
-        if (TryFindNearbyWalkable(in domain, selfPos, c, nowSec, evalSec, out var nearby))
+        if (TryFindNearbyWalkable(ws, in domain, selfPos, c, nowSec, evalSec, useActiveHorizon: false, in cfg, float.NegativeInfinity, out var nearby))
         {
             resolved = nearby;
             return true;
@@ -883,30 +931,142 @@ public sealed partial class HybridAvoidanceSolver
         return count;
     }
 
+    private static float EvaluateEmergencyFallbackSdf(
+        SolverWorkspace ws,
+        Vector2 point,
+        float nowSec,
+        float evalSec,
+        bool useActiveHorizon,
+        in SolverConfig cfg)
+    {
+        if (!useActiveHorizon)
+            return AnalyticRefiner.EvaluateMinSdf(ws, point, evalSec, cfg);
+
+        // 玩家脚下无即时威胁（earliestThreatSec = +∞）时，不能仅在 nowSec 单点采样（会漏掉 StartSec > nowSec + SnapshotCushionSec 的活跃读条），
+        // 必须覆盖完整活跃视界以防把圈外安全玩家推进 0.5s~1.5s 内的活跃红圈。
+        var horizonSdf = EvaluateHorizonMinSdf(ws, point, nowSec, MathF.Max(cfg.L0HorizonSafeSec, cfg.L0MinDwellSec), cfg, out _);
+        var instantSdf = AnalyticRefiner.EvaluateMinSdf(ws, point, evalSec, cfg);
+        if (float.IsNaN(horizonSdf))
+            return instantSdf;
+        if (float.IsNaN(instantSdf))
+            return horizonSdf;
+        return MathF.Min(horizonSdf, instantSdf);
+    }
+
+    private static bool IsEmergencyFallbackHazardAcceptable(
+        SolverWorkspace ws,
+        Vector2 selfPos,
+        Vector2 candidate,
+        float nowSec,
+        float evalSec,
+        bool useActiveHorizon,
+        in SolverConfig cfg,
+        float selfSdf,
+        float minAcceptableSdf)
+    {
+        var candSdf = EvaluateEmergencyFallbackSdf(ws, candidate, nowSec, evalSec, useActiveHorizon, in cfg);
+        if (float.IsNaN(candSdf) || candSdf < minAcceptableSdf)
+            return false;
+
+        // 起点本身安全时，兜底回拉路径中点亦不得穿切活跃危险区。
+        if (selfSdf >= 0f && minAcceptableSdf >= 0f && Vector2.DistanceSquared(selfPos, candidate) > 0.25f)
+        {
+            var mid = (selfPos + candidate) * 0.5f;
+            var midSdf = EvaluateEmergencyFallbackSdf(ws, mid, nowSec, evalSec, useActiveHorizon, in cfg);
+            if (float.IsNaN(midSdf) || midSdf < 0f)
+                return false;
+        }
+
+        return true;
+    }
+
     private static bool TryFindNearbyWalkable(
+        SolverWorkspace ws,
         in WalkableDomain domain,
         Vector2 selfPos,
         Vector2 origin,
         float startSec,
         float evalSec,
+        bool useActiveHorizon,
+        in SolverConfig cfg,
+        float minAcceptableSdf,
         out Vector2 walkable)
     {
         Span<float> radii = [0.75f, 1.5f, 3.0f, 5.0f, 7.5f];
+        var foundUnsafe = false;
+        var bestUnsafe = origin;
+        var bestUnsafeSdf = float.NegativeInfinity;
+        var bestUnsafeDistSq = float.PositiveInfinity;
+
         for (var rIdx = 0; rIdx < radii.Length; rIdx++)
         {
             var r = radii[rIdx];
+            var foundSafeOnRing = false;
+            var bestSafe = origin;
+            var bestSafeSdf = float.NegativeInfinity;
+            var bestSafeDistSq = float.PositiveInfinity;
+
             for (var d = 0; d < 8; d++)
             {
                 var angle = d * (MathF.PI * 0.25f);
                 var cand = origin + new Vector2(MathF.Cos(angle) * r, MathF.Sin(angle) * r);
-                if (domain.ContainsWalkable(cand, evalSec)
-                    && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, cand, startSec, evalSec))
+                if (!domain.ContainsWalkable(cand, evalSec)
+                    || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, cand, startSec, evalSec))
                 {
-                    walkable = cand;
-                    return true;
+                    continue;
+                }
+
+                var candSdf = EvaluateEmergencyFallbackSdf(ws, cand, startSec, evalSec, useActiveHorizon, in cfg);
+                if (float.IsNaN(candSdf) || candSdf < minAcceptableSdf)
+                    continue;
+
+                var dSq = Vector2.DistanceSquared(selfPos, cand);
+                if (candSdf >= 0f)
+                {
+                    if (minAcceptableSdf >= 0f && dSq > 0.25f)
+                    {
+                        var midSdf = EvaluateEmergencyFallbackSdf(ws, (selfPos + cand) * 0.5f, startSec, evalSec, useActiveHorizon, in cfg);
+                        if (float.IsNaN(midSdf) || midSdf < 0f)
+                            continue;
+                    }
+
+                    if (!foundSafeOnRing
+                        || dSq < bestSafeDistSq - 0.01f
+                        || (MathF.Abs(dSq - bestSafeDistSq) <= 0.01f && candSdf > bestSafeSdf))
+                    {
+                        foundSafeOnRing = true;
+                        bestSafe = cand;
+                        bestSafeSdf = candSdf;
+                        bestSafeDistSq = dSq;
+                    }
+                }
+                else if (!foundSafeOnRing)
+                {
+                    if (!foundUnsafe
+                        || candSdf > bestUnsafeSdf + 0.05f
+                        || (MathF.Abs(candSdf - bestUnsafeSdf) <= 0.05f && dSq < bestUnsafeDistSq - 0.01f))
+                    {
+                        foundUnsafe = true;
+                        bestUnsafe = cand;
+                        bestUnsafeSdf = candSdf;
+                        bestUnsafeDistSq = dSq;
+                    }
                 }
             }
+
+            if (foundSafeOnRing)
+            {
+                walkable = bestSafe;
+                return true;
+            }
         }
+
+        if (foundUnsafe)
+        {
+            walkable = bestUnsafe;
+            return true;
+        }
+
         walkable = origin;
         return false;
     }

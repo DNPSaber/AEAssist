@@ -439,9 +439,10 @@ public sealed partial class HybridAvoidanceSolver
                             var needPositionalMicroStep = activeCount == 0
                                 && combatValue.ComputeEffectivePositionalWeight() > 0.5f
                                 && !combatValue.IsWithinSatisfiedPositionalSector(player.Position);
-                            var moveThreshold = stayMinSdf < 0f
-                                ? UnsafeMoveThresholdYalms
-                                : (outOfAttackRange ? 0.08f : (needPositionalMicroStep ? MathF.Min(config.ArrivalDeadbandYalms, 0.12f) : config.ArrivalDeadbandYalms));
+                            var moveThreshold = ComputeMoveThreshold(
+                                stayMinSdf, outOfAttackRange, needPositionalMicroStep,
+                                goalSatisfiedAtSelf, useLayeredObjective, in goal, in hardConstraints,
+                                config.ArrivalDeadbandYalms);
                             var planNeedsMove = pathLen > moveThreshold || Vector2.Distance(player.Position, finalPt) > moveThreshold;
                             var l2Tier = alreadyMissedSnapshot && planNeedsMove
                                 ? SolveTier.Unavoidable
@@ -521,9 +522,10 @@ public sealed partial class HybridAvoidanceSolver
             var needPositionalMicroStep = activeCount == 0
                 && combatValue.ComputeEffectivePositionalWeight() > 0.5f
                 && !combatValue.IsWithinSatisfiedPositionalSector(player.Position);
-            var moveThreshold = stayMinSdf < 0f
-                ? UnsafeMoveThresholdYalms
-                : (outOfAttackRange ? 0.08f : (needPositionalMicroStep ? MathF.Min(config.ArrivalDeadbandYalms, 0.12f) : config.ArrivalDeadbandYalms));
+            var moveThreshold = ComputeMoveThreshold(
+                stayMinSdf, outOfAttackRange, needPositionalMicroStep,
+                goalSatisfiedAtSelf, useLayeredObjective, in goal, in hardConstraints,
+                config.ArrivalDeadbandYalms);
             var planNeedsMove = dist > moveThreshold;
             var alreadyMissedSnapshot = stayMinSdf < 0f
                 && float.IsFinite(earliestThreatSec)
@@ -646,11 +648,33 @@ public sealed partial class HybridAvoidanceSolver
                 in hardConstraints, in combatValue, useLayeredObjective, usedAftermath: false, stage1CostToGo: bestCtg, combatValueCost: bestCombatCost);
         }
 
+        // 玩家已在完整联合视界、场地与硬约束上全部满足（仅因软输出价值如近战攻击环进入 L0/L1 寻优）时，
+        // 若未找到更优可行点，必须立刻原地 L0Stay，严禁进入 Wave 0 降级把联合安全玩家推进 Wave +1，也严禁跌落 Unavoidable。
+        if (stayMinSdf >= 0f && stayWithinArena && goalSatisfiedAtSelf)
+        {
+            workspace.WaypointCount = 0;
+            var safeStayCtg = workspace.ActiveFutureHazardCount > 0
+                ? MultiWaveLookahead.ComputeTwoStepCostToGo(workspace, in domain, player.Position, nowSec, stage0RefEndSec, in combatValue, in config)
+                : 0f;
+            var safeStayCvCost = combatValue.IsActive
+                ? combatValue.EvaluateCost(player.Position, player.Position, stayMinSdf, safeStayCtg)
+                : 0f;
+            var safeStayStoch = ComputeStochasticSummary(player.Position, in player, speed, effectiveGcdSec, in config, branchRegions, activeBranchMask, resolvedBranchId, hasResolvedBranch);
+            return BuildResult(
+                workspace, in domain, in player, in config, in latencyBudget, nowSec, speed,
+                planNeedsMove: false, target: player.Position, nextWp: player.Position, wpCount: 0,
+                hasWait: false, waitPt: player.Position, waitDur: 0f,
+                deadlineSec: earliestThreatSec, goalDeadlineSec: float.PositiveInfinity,
+                goalSatisfiedAtSelf: true, tier: SolveTier.L0Stay, minSdf: stayMinSdf, evaluated: evaluated,
+                expanded: expandedTotal, retries: retries, startUs: startUs, clock: computeClock, in safeStayStoch,
+                in hardConstraints, in combatValue, useLayeredObjective, usedAftermath: false, stage1CostToGo: safeStayCtg, combatValueCost: safeStayCvCost);
+        }
+
         // 多波阶段降级（Wave 0 优先求生）：当 Wave 0 与后续 Wave +1 联合视界无同时安全解时，
         // 将晚于 Wave 0 截止窗的远期威胁降级为 FutureHazards 做 Cost-to-Go 偏置，优先求解 Wave 0 安全落点，
         // 避免因 T+6s 的半场/月环而放弃 T+0.7s 的分散/点名求生并跌落盲目 Unavoidable。
         if (allowWave0Relaxation && activeCount > 1 && TryBuildWave0RelaxedPass(
-            workspace, hazards, futureHazards, nowSec, earliestThreatSec,
+            workspace, hazards, futureHazards, nowSec, earliestThreatSec, config.SnapshotCushionSec,
             out var wave0Count, out var wave0FutureCount, out var wave0CutoffSec))
         {
             var wave0HorizonSec = MathF.Max(0.5f, wave0CutoffSec - nowSec);
@@ -755,5 +779,65 @@ public sealed partial class HybridAvoidanceSolver
             goalSatisfiedAtSelf: goalSatisfiedAtSelf, tier: SolveTier.Unavoidable, minSdf: AnalyticRefiner.EvaluateMinSdf(workspace, fallbackTarget, emergencyEvalSec, config),
             evaluated: evaluated, expanded: expandedTotal, retries: retries, startUs: startUs, clock: computeClock, in emergStoch,
             in hardConstraints, in combatValue, useLayeredObjective, usedAftermath: false, stage1CostToGo: 0f, combatValueCost: 0f);
+    }
+
+    private static float ComputeMoveThreshold(
+        float stayMinSdf,
+        bool outOfAttackRange,
+        bool needPositionalMicroStep,
+        bool goalSatisfiedAtSelf,
+        bool useLayeredObjective,
+        in GoalSpec goal,
+        in HardConstraintBuffer hardConstraints,
+        float arrivalDeadbandYalms)
+    {
+        if (stayMinSdf < 0f)
+            return UnsafeMoveThresholdYalms;
+
+        var moveThreshold = outOfAttackRange
+            ? 0.08f
+            : (needPositionalMicroStep ? MathF.Min(arrivalDeadbandYalms, 0.12f) : arrivalDeadbandYalms);
+
+        if (!goalSatisfiedAtSelf)
+        {
+            if (useLayeredObjective)
+            {
+                if (TryGetTightPointAnchorDeadband(in hardConstraints, arrivalDeadbandYalms, out var tightDeadband))
+                    moveThreshold = MathF.Min(moveThreshold, MathF.Max(0.08f, tightDeadband));
+            }
+            else if (goal.Kind == GoalKind.PointAnchor
+                     && goal.RequiresExactOccupancy
+                     && goal.DeadbandYalms > 0f
+                     && goal.DeadbandYalms < arrivalDeadbandYalms)
+            {
+                moveThreshold = MathF.Min(moveThreshold, MathF.Max(0.08f, goal.DeadbandYalms));
+            }
+        }
+
+        return moveThreshold;
+    }
+
+    private static bool TryGetTightPointAnchorDeadband(
+        in HardConstraintBuffer hardConstraints,
+        float defaultDeadbandYalms,
+        out float tightDeadbandYalms)
+    {
+        tightDeadbandYalms = float.PositiveInfinity;
+        var found = false;
+        for (var i = 0; i < hardConstraints.Count; i++)
+        {
+            var g = hardConstraints[i].Goal;
+            if (g.Kind == GoalKind.PointAnchor
+                && g.RequiresExactOccupancy
+                && g.DeadbandYalms > 0f
+                && g.DeadbandYalms < defaultDeadbandYalms
+                && g.DeadbandYalms < tightDeadbandYalms)
+            {
+                tightDeadbandYalms = g.DeadbandYalms;
+                found = true;
+            }
+        }
+
+        return found;
     }
 }

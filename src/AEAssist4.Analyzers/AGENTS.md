@@ -1,6 +1,6 @@
 # AEAssist4.Analyzers — 诊断与增量源生成（Roslyn）
 
-`netstandard2.0`、`IsRoslynComponent=true`，无运行时产物。作为 Analyzer 接入宿主生产工程（Core、ImGuiEx、Contracts、Jobs、Scripting、Mechanics、DutyFlow、CombatReplay.Core）、`tools/AEAssist4.Studio` 及 `acr/src/` 生产 ACR 与 `ACR.Common`；其余工具与测试除外。14 条诊断默认 `Error`（13 分析器 + `ModuleStartupGenerator` 的 `AEAS0007`；已删 `AEAS0005`）。
+`netstandard2.0`、`IsRoslynComponent=true`，无运行时产物。作为 Analyzer 接入宿主生产工程（Core、ImGuiEx、Contracts、Jobs、Scripting、Mechanics、DutyFlow、CombatReplay.Core）、`tools/AEAssist4.Studio` 及 `acr/src/` 生产 ACR 与 `ACR.Common`；其余工具与测试除外。14 条诊断（`AEAS0001`–`0004`、`0006`–`0015`）默认 `Error`（13 分析器 + `ModuleStartupGenerator` 的 `AEAS0007`）。
 
 ## 顶层类型
 
@@ -25,7 +25,7 @@
 | `AEAS0010` | 禁线程与阻塞：`Task.Run`/`new Task`/`Start`/`RunSynchronously`/`StartNew`/`Yield`/`Delay`/`ContinueWith`/`TCS`/`Parallel`/`AsParallel`/`ThreadPool`/`Thread`/`Timer`/`Channel`/`Semaphore*`/`Mutex`/`*ResetEvent*`/`CountdownEvent`/`Barrier`/`RWLockSlim`/`SpinWait`/`WaitHandle`/定时 `CTS`、裸 `async Task/ValueTask/void`、`Wait`/`Result`/`GetResult`/`Sleep` |
 | `AEAS0011` | 禁互斥与可变静态：`lock`/`Monitor`（含方法组）/`Lock`/`SpinLock`/`Concurrent.*`/`[ThreadStatic]`/`AsyncLocal`/`ThreadLocal`/`static event`、非私有可变/`volatile`、宿主非私有 `static readonly T[]`（ACR 仅允许声明只读数组规则表）、静态可变集合（含 `SortedList`/`Hashtable`/`ArrayList`/`Collection`/`ObservableCollection`/`StringBuilder` 与浅读；允许 `Array.IndexOf`/`MemoryExtensions`/`Enumerable` 只读查询）；无命名空间豁免 |
 | `AEAS0012` | 禁调用/方法组 `CallbackContextSettingsExtensions.Read*`（忽略 XML `cref`）；改用 `SettingQuery`/`TryGetSetting` |
-| `AEAS0013` | 异步回调安全（独立 ID）：禁隐式 `async void`；`ContinueWith` 须显式非 ambient 调度器并观察异常（`.Exception`/`.Wait`/`.Result`/`.GetAwaiter().GetResult()`）；禁 `new Progress<T>`；后台回调与续体（含委托构造、非委托急切实参、`switch`/`try-catch-finally`/同语句/表达式体）禁调 UI（含 `ImGuiNET.*`）/Dalamud（白名单 `IPluginLog`/`IFramework` 派发）/MemApi/ClientStructs/`Save`；丢弃 `Task.Run`/`RunOnFrameworkThread`/`RunOnTick`（含元组丢弃）须无条件 broad `try/catch`（禁裸 `throw;`） |
+| `AEAS0013` | 异步回调安全：禁隐式 `async void`；`ContinueWith` 须显式非 ambient 调度器并观察异常；禁 `new Progress<T>`；后台回调与续体禁调 UI（含 `ImGuiNET.*`）/Dalamud（白名单 `IPluginLog`/`IFramework` 派发）/MemApi/ClientStructs/`Save`；丢弃 `Task.Run`/`RunOnFrameworkThread`/`RunOnTick` 须无条件 broad `try/catch`（禁裸 `throw;`） |
 | `AEAS0014` | 宿主边界（规则 1–4 逐节点，规则 5 `CompilationEnd`）：禁路径加载程序集（含 `UnsafeLoadFrom`/方法组）；`FFXIVClientStructs` 限 `MemApi/`（含 `global using`）；`IDalamudPluginInterface.GetIpcSubscriber` 限 `MemApi/`；`ImGuiEx` `*Scope` 须异常安全；`HostPreferenceKey` 须有运行时引用（白名单除外） |
 | `AEAS0015` | 禁 ACR（含引用 `ACR.Common` 或实现 `ICombatRoutinePackageHost` 的外部包）调用或方法组 `FrameQuery.Status`；豁免 `StatusQuery`、ACR `*DebugPanel`/`PriorityDebugPanelBase` 及仅读 `.Stacks` |
 
@@ -34,18 +34,18 @@
 - 三生成器统一输出 `#nullable enable` 与 `global::` 全限定名，按需输出 DI/Extensions `using`。`DalamudHostServiceGenerator` 扫 `IDalamudHost`（含 `AllInterfaces`）；`ServiceRegistrationGenerator` 跳过抽象/开放泛型/不可赋值 `[Service]`；`ModuleStartupGenerator` 对无效 `[Module]` 报 `AEAS0007`。
 - `AEAS0001` 匹配 `U+4E00–9FFF`、`U+3400–4DBF`、`U+F900–FAFF`、`U+3000–303F`、`U+FF00–FF60`、`U+FFE0–FFEF`（排半角片假名）与代理对 `U+20000–323AF`；XML 注释与 `'中'` 不触发。
 
-## 约束豁免台账（仅显式 `[SuppressMessage]` / `#pragma`，不按命名空间放行）
+## 约束豁免清单（仅显式 `[SuppressMessage]`）
 
-- **`AEAS0010`/`0011`（宿主）**：`Mechanics`：`AsyncTacticalComputeHost`（0010）。`AEAssist4`：`App`（0011）、`EncounterHost`（0010/0011）、`ContentPackLifecycleService`（0011）、`ContentPackInstallService`（0010/0011）、`ContentPackRuntimeSnapshot.OfficialLazyCache`（0011）、`AtomicJsonStore`（0010/0011）、`DebugRpcServer`（0010）、`CombatLogWriter`（0010）、`OnlineDataCenter`（0010）、`OnlineJsonResource`（0010）、`GitHubContributorsService`（0010）、`EnemyAoeRecorder`（0010）、`MemApiCombatEventCapture`（0010）、`MemApiEnemyActionEffects`（0010）、`MemApiMovement`（0010）、`FrameworkDispatcher`（0011）、`CollectiblePluginLoadContextBase`（0011）、`StudioToolsService`（0010/0011）、`DutyFlowService.AsyncPreviewFlowLoader`（0010/0011）、`DutyFlowScriptHost.AsyncFlowScriptCompiler`（0010/0011）、`DutyFlowRepositoryService`（0010/0011）、`CombatJitPrewarmer`（0010/0011）、`HotkeyFormatter`（0011）、`HotkeyIconResolver`（0011）；方法级：`ContextFreeTask`/`TimelineSessionCoordinator`/`MechanicsSolveDispatcher.PrewarmSolverAsync`/`RotationUiService`/`RotationUiStore`/`RotationManager`（0010）。
-- **`AEAS0011`（`ImGuiEx`）**：`UiAutomationProbe`、`UiAnim`、`UiFx`、`UiGlass`、`UiScroll`、`CardHeightCache`、`IslandPanel`、`NavRailLayout`、`SegmentedTabs`、`UiFont`、`UiInput`、`UiMouse`、`UiWindow`、`UiColors`。
-- **`AEAS0011`（`acr/src/`）**：`BlackMageTuning`、`DancerTuning`、`DarkKnightResidualOverride`、`MachinistTuning`、`MonkResidualOverride`、`NinjaResidualOverride`、`PictomancerTuning`、`ReaperResidualOverride`、`RedMageTuning`、`SamuraiResidualOverride`、`SummonerTuning`、`ViperResidualOverride`、`WarriorResidualOverride`。
-- **`AEAS0008`**：白名单 `Clock`；豁免 `StopwatchComputeClock`、`EncounterSensorHost`、`TimelineScriptHost`、`OnlineJsonResource`、`GitHubContributorsService`、`DutyFlowRepositoryService`、`ContentPackInstallService`；方法级 `CombatLogSession`/`TimelineSessionCoordinator`/`DutyFlowPackageInstaller.PruneStaleFolders`/`ContentPackLifecycleService.PruneStaleFolders`。
+- **`AEAS0010`/`0011`（宿主）**：`Mechanics`：`AsyncTacticalComputeHost`（0010）。`Scripting`：`RoslynScriptCompiler`/`ScriptSharedHelpers`/`TimelineScriptCompiler`（0011）。`AEAssist4`：`App`（0011）、`EncounterHost`（0010/0011）、`ContentPackLifecycleService`（0011）、`ContentPackInstallService`（0010/0011）、`ContentPackLocator`（0011）、`ContentPackResolver`（0011）、`ContentPackRuntimeSnapshot.OfficialLazyCache`（0011）、`AtomicJsonStore`（0010/0011）、`DebugRpcServer`（0010）、`CombatLogWriter`（0010）、`OnlineDataCenter`（0010）、`OnlineJsonResource`（0010）、`GitHubContributorsService`（0010）、`EnemyAoeRecorder`（0010）、`MemApiCombatEventCapture`（0010）、`MemApiEnemyActionEffects`（0010）、`MemApiMovement`（0010）、`ReadOnlyPacketInterceptor`（0010）、`MemApiCombat`/`MemApiDamageVfx`/`MemApiNavigation`（0011）、`VariantActionCatalog`（0011）、`FrameworkDispatcher`（0011）、`CollectiblePluginLoadContextBase`（0011）、`StudioToolsService`（0010/0011）、`SettingSearch`/`UiFontHandles`/`AcrComponentRenderer`（0011）、`DutyFlowService.AsyncPreviewFlowLoader`（0010/0011）、`DutyFlowScriptHost.AsyncFlowScriptCompiler`（0010/0011）、`DutyFlowRepositoryService`（0010/0011）、`CombatJitPrewarmer`（0010/0011）、`HotkeyFormatter`/`HotkeyIconResolver`（0011）；方法级：`ContextFreeTask`/`TimelineSessionCoordinator`/`MechanicsSolveDispatcher.PrewarmSolverAsync`/`RotationUiService`/`RotationUiStore`/`RotationManager`（0010）。
+- **`AEAS0011`（`ImGuiEx`）**：`UiAutomationProbe`、`SettingRow`、`UiAnim`、`UiFx`、`UiGlass`、`UiScroll`、`Card`、`CardHeightCache`、`IslandPanel`、`NavRailLayout`、`SegmentedTabs`、`UiFont`、`UiInput`、`UiMouse`、`UiWindow`、`UiColors`。
+- **`AEAS0011`（`acr/src/`）**：`BlackMageContinuationEngine`、`BlackMageTuning`、`DancerTuning`、`DarkKnightResidualOverride`、`MachinistTuning`、`MonkResidualOverride`、`NinjaResidualOverride`、`PictomancerTuning`、`ReaperResidualOverride`、`RedMageTuning`、`SamuraiResidualOverride`、`SummonerTuning`、`ViperResidualOverride`、`WarriorResidualOverride`。
+- **`AEAS0008`**：白名单 `Clock`；豁免 `StopwatchComputeClock`、`EncounterSensorHost`、`TimelineScriptHost`、`OnlineJsonResource`、`GitHubContributorsService`、`DutyFlowRepositoryService`、`ContentPackInstallService`、`StudioToolsService`；方法级 `CombatLogSession`/`CombatLogToolsLauncher`/`TimelineSessionCoordinator`/`DutyFlowPackageInstaller`/`ContentPackLifecycleService`。
 - **`AEAS0014`**：`CollectiblePluginLoadContextBase`；`AllowlistedUnwiredPreferences`：`AllowMovementActions`、`TargetSwitchDelayMs`。
 - **`AEAS0001`**：`AEAssist4.Jobs/Simulation/SimulatedGaugeField.cs`。
 
 ## 验证
 
-- `NoWarn`：`AEAS0001`、`RS1033`、`RS2008`、`RS1036`；`AEAS0001`–`0015` 均为 `Error` 级别且 3 个源生成器均为 `IIncrementalGenerator`，源码变更与分析器 DLL 变更都会触发增量 `CoreCompile` 重跑（仅核查非 Error 警告基线或排查 `VBCSCompiler` 缓存异常时才需 `-t:Rebuild` / `dotnet build-server shutdown`）。
+- 本工程 `NoWarn`：`RS1033`、`RS2008`、`RS1036`；Roslyn 钉死 `4.8.0`。`AEAS0001`–`0015` 均为 `Error` 级别且 3 个源生成器均为 `IIncrementalGenerator`，源码变更与分析器 DLL 变更均触发增量 `CoreCompile` 重跑。
 - 测试目录：`test/AEAssist4.CombatRoutine.Tests/Analyzers/`（含 `NoFirstSlotStatusQueryAnalyzerTests` 与 `IncrementalGeneratorsTests`）。
 
 ```powershell

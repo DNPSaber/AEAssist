@@ -112,6 +112,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     // 目标准入的只读计数（按结论分桶 + 列表不可用帧数）。
     private TargetSelectionDiagnostics _targetSelectionDiagnostics;
     private LoadedRotation? _rotation;
+    private EntitySnapshot[] _acrEntitiesBuffer = [];
     private ulong? _realCurrentTargetId;
     private CombatFrame? _activeTimelineFrame;
     private TimelineInterpreter? _lastTimelineInterpreter;
@@ -1672,6 +1673,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                 DamageDashMaxRangeYalms = _configuration.CombatRoutine.EffectiveDamageDashMaxRangeYalms(frame.Player.Role)
             };
         }
+        // 将选敌器的伤害排除/副本禁打/状态门控结论同步到 ACR 消费帧的 IsInvincible，防止双目标 DoT（如诗人副目标）与 AoE 计数误伤他人死斗小怪或禁打目标。
+        ApplyDamageExclusionsToFrame(ref frame);
         // 记录总闸七输入变化，区分无动作与被总闸拦截/抑制。
         var gateBits = (IsEnabled ? 1 : 0) | (isDead ? 2 : 0) | (betweenAreas ? 4 : 0) | (occupied ? 8 : 0) | (actionsSuppressed ? 16 : 0) | (playerUntargetable ? 32 : 0) | (raiseInvulnHold ? 64 : 0);
         if (_executionGate.ShouldLog(gateBits, frame.Header.SampledAtMs, 5_000, out var gateSuppressed))
@@ -2823,6 +2826,39 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             if (_targetSelectorFaultGate.ShouldLog(frame.Header.SampledAtMs, 5_000))
                 CoreLogger.Warning($"Target selector failed: {exception}");
         }
+    }
+
+    private void ApplyDamageExclusionsToFrame(ref CombatFrame frame)
+    {
+        if (_targetSelector is not { } selector)
+            return;
+        var entities = frame.Entities.Span;
+        if (entities.IsEmpty)
+            return;
+
+        var firstExcluded = -1;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            if (entity.IsHostile == true && !entity.IsInvincible && selector.IsDamageExcluded(in frame, in entity))
+            {
+                firstExcluded = i;
+                break;
+            }
+        }
+        if (firstExcluded < 0)
+            return;
+
+        if (_acrEntitiesBuffer.Length < entities.Length)
+            _acrEntitiesBuffer = new EntitySnapshot[Math.Max(entities.Length, 32)];
+        entities.CopyTo(_acrEntitiesBuffer);
+        for (var i = firstExcluded; i < entities.Length; i++)
+        {
+            ref var entity = ref _acrEntitiesBuffer[i];
+            if (entity.IsHostile == true && !entity.IsInvincible && selector.IsDamageExcluded(in frame, in entity))
+                entity = entity with { IsInvincible = true };
+        }
+        frame = frame with { Entities = _acrEntitiesBuffer.AsMemory(0, entities.Length) };
     }
 
     private bool EvaluateRaiseInvulnHold(

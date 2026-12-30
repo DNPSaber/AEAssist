@@ -27,6 +27,7 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     private readonly IMemApiReturn _return;
     private readonly DutyFlowTraceBuffer? _trace;
     private readonly IClock? _clock;
+    private readonly Func<bool>? _isDirectTeleportEnabled;
     private Action<bool>? _onSuspendAutoTargetChanged;
     private Action<bool>? _onCombatSuppressedChanged;
     private bool _dialogAnswered;
@@ -42,7 +43,8 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
         DutyFlowTraceBuffer? trace = null,
         IClock? clock = null,
         Action<bool>? onSuspendAutoTargetChanged = null,
-        Action<bool>? onCombatSuppressedChanged = null)
+        Action<bool>? onCombatSuppressedChanged = null,
+        Func<bool>? isDirectTeleportEnabled = null)
     {
         _worldInteraction = worldInteraction;
         _dutyControl = dutyControl;
@@ -52,6 +54,7 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
         _clock = clock;
         _onSuspendAutoTargetChanged = onSuspendAutoTargetChanged;
         _onCombatSuppressedChanged = onCombatSuppressedChanged;
+        _isDirectTeleportEnabled = isDirectTeleportEnabled;
     }
 
     /// <summary>挂载或替换自动选敌挂起状态回调（供集成层衔接 TargetSelectorService）。</summary>
@@ -75,7 +78,11 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
     public DutyFlowPortCallRecord LastCall { get; private set; }
 
     /// <inheritdoc />
-    public DutyFlowCapabilities Capabilities => DutyFlowCapabilities.ConfirmYesNo | DutyFlowCapabilities.UseReturn | DutyFlowCapabilities.RunScripts;
+    public DutyFlowCapabilities Capabilities =>
+        DutyFlowCapabilities.ConfirmYesNo
+        | DutyFlowCapabilities.UseReturn
+        | DutyFlowCapabilities.RunScripts
+        | (_isDirectTeleportEnabled?.Invoke() == true ? DutyFlowCapabilities.DirectTeleport : DutyFlowCapabilities.None);
 
     /// <inheritdoc />
     public DutyFlowPortResult TryInteract(ulong gameObjectId, uint dataId, DutyInteractableKind kind)

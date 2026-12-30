@@ -127,7 +127,8 @@ public readonly record struct DutyFlowMoveRequest(
     Vector2 DeflectDirectionXZ,
     bool ShouldReplan,
     bool BypassNavmesh = false,
-    Vector2 DirectMoveDirectionXZ = default)
+    Vector2 DirectMoveDirectionXZ = default,
+    bool HoldPosition = false)
 {
     /// <summary>空请求（不请求宏观移动）。</summary>
     public static DutyFlowMoveRequest None { get; } = new(
@@ -139,7 +140,8 @@ public readonly record struct DutyFlowMoveRequest(
         DeflectDirectionXZ: Vector2.Zero,
         ShouldReplan: false,
         BypassNavmesh: false,
-        DirectMoveDirectionXZ: Vector2.Zero);
+        DirectMoveDirectionXZ: Vector2.Zero,
+        HoldPosition: false);
 }
 
 /// <summary>单局副本流程状态机唯一状态枚举。</summary>
@@ -318,6 +320,9 @@ public readonly struct DutyFlowContext
 
     /// <summary>上一帧是否由宏观 SetPos 实际执行了坐标传送（用于抑制提前转场单帧跳变误判）。</summary>
     public bool WasMacroTeleportedLastFrame { get; init; }
+
+    /// <summary>当前是否处于 SetPos 传送模式且启用了自动高空拉取亲信 NPC。</summary>
+    public bool EnableSetPosPullNpc { get; init; }
 }
 
 /// <summary>战斗保持或首领场地阶段的战斗站位锚点快照（纯值类型）。</summary>
@@ -372,7 +377,10 @@ public enum DutyFlowCapabilities : byte
     UseReturn = 2,
 
     /// <summary>可以执行自定义流程脚本节点。</summary>
-    RunScripts = 4
+    RunScripts = 4,
+
+    /// <summary>可以使用副本内直接坐标传送（SetPos）。</summary>
+    DirectTeleport = 8
 }
 
 /// <summary>宿主解耦端口接口：除移动外的游戏动作均经此端口执行并显式回报三态结果；移动只通过 <see cref="DutyFlowStepResult.MoveRequest"/> 声明。</summary>

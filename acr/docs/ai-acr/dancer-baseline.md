@@ -77,9 +77,9 @@
 - **自动减伤（`DancerMitigation`）**：先以 `ChannelGuard.IsChanneling(frame, ChannelGuard.DancerImprovisationStatus)` 守卫即兴表演引导状态（引导期间且非起舞时仅允许收尾 `即兴表演结束`，阻止其他减伤打断引导）；识别团伤时优先检查远敏互斥减伤（策动/行吟/防守之桑巴）避免顶掉，可用时施放防守之桑巴；若桑巴冷却且无远敏团减覆盖则补即兴表演并在下一窗口转即兴表演结束，或在临近命中且自身或舞伴周围 5 米内小队掉血时补治疗之华尔兹。
 - **时间轴与团辅感知**：通过 `AcrTimelineView` 消费 `BurstWindows`、停手窗口（`NextDowntimeInMs`，无轴时回退消费 `WorldHints.NextDowntimeInMs`）与终战倾泻（`FightRemainingMs <= 12s`），并结合 `RaidBuffQuery` 感知队友高增伤团辅。内置 `DancerJobDefinition` 对外提供 `esprit`、`feathers`、`completedSteps`、`isDancing`、`nextStepActionId` 五项时间轴与调试字段。
 
-## Phase 4 微前瞻与 16 维 Route B 快照
+## 微前瞻与 16 维调参（`DancerMicroRollout` + `DancerTuning`）
 
-计入舞步实测时长后，默认参数按下表调整。下方 Phase 4 的基准读数对应调整前的参数。
+`DancerMiniState`（48 B `readonly struct`）、`DancerMicroRollout` 与 16 维 `DancerTuning` 协同处理大舞/探戈对齐、伶俐蓄能（`PreTechEspritHoldMs = 30000ms`）与终战 `<= 6 * GcdMs` 收尾；`BestPartner` 在队员字段缺失时回退 `FrameQuery.TryPartyEntity`。核心默认调参如下：
 
 | 参数 | 默认值 | 作用 |
 | --- | ---: | --- |
@@ -88,12 +88,10 @@
 | `FlourishHoldBeforeTechMs` | 4500 | 百花只为即将转好的技巧舞步本体让位 |
 | `StandardFinishSafetyMs` | 3000 | 双色收尾需 3.5 秒，加上停手余量，起跳前需剩余超过 6.5 秒 |
 
-- **架构改进（`DancerMiniState` 48 B + `DancerMicroRollout` + `DancerTuning` 16 维）**：修复 `BestPartner` 在模拟器缺省队员字段时未回退 `FrameQuery.TryPartyEntity` 导致未挂舞伴的问题；按无卡 GCD 顺序对齐大舞/探戈/闭式舞姿，收紧 `PreTechEspritHoldMs = 30000ms` 伶俐蓄能与 `FinishingMove`/`Flourish`/`LastDance` 爆发对齐，并补齐终战 `<= 6*GcdMs` 微前瞻收尾（`Phase4OptimizationRegressionTests` 与 `0.00 B/frame`）。
-- **Release x64 最新基线读数**：`eval-acr` 6 场景均值 `324.28 rPPS`（`0.00` vs 基线，`failed=0`）、`--suite stress` `285.71 rPPS`（`0.00` vs 基线，`failed=0`）；`audit-acr --scenario free-390 --horizon-sec 150 --beam-width 96 --potion true --grid` 含爆发药均值提升 **`323.60 -> 331.85 rPPS`（`+8.25 rPPS`，Oracle 差距 `4.87% -> 2.56%`）**，`20/20 PASS`，`failed=0`。
-
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.DancerAI/AEAssist.ACR.DancerAI.csproj -c Debug -p:Platform=x64
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.DancerCombatRunTests -class AEAssist4.CombatRoutine.Tests.DancerStrategyBenchmarkTests
+dotnet build acr/src/AEAssist.ACR.DancerAI/AEAssist.ACR.DancerAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.DancerCombatRunTests -class AEAssist4.CombatRoutine.Tests.DancerStrategyBenchmarkTests
+dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr --job dnc --acr-dir Output/Release/ACR --schedules-dir test/AEAssist4.Simulation/Schedules --seeds 1,2,3
 ```

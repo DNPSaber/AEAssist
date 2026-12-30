@@ -26,7 +26,7 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 - **状态落地延迟**：`SimulatedCombatWorld.StatusLandDelayMs = 300`。动作在提交时刻捕获资格并入队 `WorldEventKind.StatusLand`，到达 `use + 300ms` 时挂载状态、拍摄 DoT 快照并起算持续时间；帧回填直读世界状态表。
 - **独立确定性采样**：所有概率 proc 经 `SimulatedProcSampler.Judge(seed, source, 绝对时刻, 序号, 分子, 分母)` 裁决，键落在语义位置而非调用次数；单次提交的预检与施加共用同一份 proc 位图（`ProcAllows`）。声明 `SimulatedProcScript` 时由脚本替代采样。
 - **有序择一消耗**：声明 `ConsumeOnlyFirstAvailableStatus` 的动作按序消耗首个在场状态，未声明时消耗全部列举状态。
-- **SAM 默想通道建模（B15b）**：`Meditate`（7497）在动作表以 `GaugeEffects = [SamuraiGaugeModel.MeditateChannelStartEffect]` 作为通道开始信号（不新增量谱槽位）；`SamuraiGaugeModel` 从下一段推进起按 `3s` 结算每跳（+10 剑气 / +1 剑压，钳位 100 / 3，最多 5 跳），`OnPlayerStatusRemoved(1231)` 或任意其他动作立即停止后续跳点、不补发，`ResetToEmpty` 清通道态；`SamuraiSimulationHooks` 在已处于默想状态时拒绝再次引导（`EvaluateCondition(7497)`）。常量与 `FactsHash` 由 `SamuraiJobFacts` 维护（`MeditateTickIntervalMs=3000`、`MeditateMaxTicks=5`、`MeditateKenkiPerTick=10`、`MeditateMeditationPerTick=1`）；真实服务器 tick 相位未对齐（状态落地有 300ms 延迟），每跳/打断/到期/主动取消见 `CollaborationExperimentTests`。
+- **SAM 默想通道建模**：`Meditate`（7497）在动作表以 `GaugeEffects = [SamuraiGaugeModel.MeditateChannelStartEffect]` 作为通道开始信号（不新增量谱槽位）；`SamuraiGaugeModel` 从下一段推进起按 `3s` 结算每跳（+10 剑气 / +1 剑压，钳位 100 / 3，最多 5 跳），`OnPlayerStatusRemoved(1231)` 或任意其他动作立即停止后续跳点、不补发，`ResetToEmpty` 清通道态；`SamuraiSimulationHooks` 在已处于默想状态时拒绝再次引导（`EvaluateCondition(7497)`）。常量与 `FactsHash` 由 `SamuraiJobFacts` 维护（`MeditateTickIntervalMs=3000`、`MeditateMaxTicks=5`、`MeditateKenkiPerTick=10`、`MeditateMeditationPerTick=1`）。
 
 ### 副属性、DoT 快照与记账
 
@@ -60,7 +60,7 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 - **窄口子绑定（`Ports`）**：`ITargetFacts` → `MockTargetFacts(world)`，回答 `MemApiTarget` 中涉及内存与 `BNpcBase` 表的三处读取（`CanUseActionOn`、`ShieldPercent`、`HasPositional`）。
 - **每帧槽抑制**：抑制真实 `MemApiAction` 的 `IFrameworkUpdate` 槽位（优先级 3），避免离线读 `ActionManager` 内存。
 
-### 适配器归属与降级形态（`SimulatorEnvironment.Ledger`，26/26）
+### 适配器归属与降级形态（`SimulatorEnvironment.Ledger`，28/28）
 
 | 接口 | 归属 | 模拟环境形态 |
 |---|---|---|
@@ -78,7 +78,7 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 | `IMemApiIcon` | 整体替换 | `MockMemApiIcon`：图标 ID 返回 `0`、纹理返回 `null`，UI 走降级分支 |
 | `IMemApiJobGauge` | 整体替换 | `MockMemApiJobGauge`：返回世界当前量谱，其余职业返回空值 |
 | `IMemApiDuty` | 整体替换 | `MockMemApiDuty`：随战斗变化字段读世界遭遇快照，副本名与人数为固定夹具 |
-| `IMemApiCombat` | 整体替换 | `MockMemApiCombat`：从世界读取移动、可选中、GCD 剩余与 Boss/训练假人判定（已同步移除 `IsBehind`/`IsFront`/`IsFlanking`/`FaceTarget`/`FaceAwayFromTarget`/`CurrentHpPercent`） |
+| `IMemApiCombat` | 整体替换 | `MockMemApiCombat`：从世界读取移动、可选中、GCD 剩余与 Boss/训练假人判定 |
 | `IMemApiCountdown` | 真实实现（无替身） | 未被离线路径调用 |
 | `IMemApiFieldMarkers` | 整体替换 | `MockMemApiFieldMarkers`：8 槽位内存标点表，默认全未激活 |
 | `IMemApiMovement` | 整体替换 | `MockMemApiMovement`：按 dt × speed 回写玩家坐标与 `IsMoving`，支持按键抢占、`SetFacing` 与 `StopLagMs` |
@@ -88,7 +88,9 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 | `IMemApiEventDialog` | 整体替换 | `MockMemApiEventDialog`：由测试弹出确认框并区分交互前后 |
 | `IMemApiReturn` | 整体替换 | `MockMemApiReturn`：模拟返回确认框与确认结果 |
 | `IMemApiManualActions` | 整体替换 | `MockMemApiManualActions`：空操作替身并支持合成按键注入 |
+| `IMemApiStatus` | 真实实现（无替身） | 读取状态表文本，离线未注入真实客户端表时安全降级 |
 | `IMemApiNavigation` | 整体替换 | `MockMemApiNavigation`：可配置可行走边界、障碍物、自定义路径与 `SessionEpoch` |
+| `IMemApiCollision` | 整体替换 | `MockMemApiCollision`：离线模拟地面与墙体碰撞射线检测及视线查询 |
 
 ## 模拟器运行模式（`AEAssist4.Simulator`）
 
@@ -136,7 +138,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.p
 
 回放输入复用 `AEAssist4.CombatReplay` 的共享核心（`src/AEAssist4.CombatReplay.Core/`：`FflogsCachedFightBundle`、`ReplayFightTimeline`、`ReplayTimelineEvent`、`ReplayInputLoader`），不再维护第二套 FFLogs 解析。`tools/AEAssist4.CombatReplay` 与本仓库模拟器、时间轴校验器共用同一份输入模型。
 
-- `ReplayWorldPlayer`（`test/AEAssist4.Simulation/Replay/`）：把 `ReplayFightTimeline` 按事件时刻、世界内部事件时刻与步长上界切点喂给 `SimulatedCombatWorld`；读条开始与完成、`ActionEffect`、状态、可选中、血量、死亡、天气与入场边全部来自上游时间线。只有开始边、没有完成边的读条走一次性 `CastStarted` 帧事件，不保留实体读条状态，也不伪造完成边。
+- `ReplayWorldPlayer`（`test/AEAssist4.Simulation/Replay/`）：把 `ReplayFightTimeline` 按事件时刻、世界内部事件时刻与步长上界切点喂给 `SimulatedCombatWorld`；读条开始与完成、`ActionEffect`、状态、可选中、血量、死亡、天气与入场边全部来自上游时间轴。只有开始边、没有完成边的读条走一次性 `CastStarted` 帧事件，不保留实体读条状态，也不伪造完成边。
 - 已按 `(AtMs, Sequence)` 排好序的上游事件直接复用，不复制排序；上游轨道的 `SpawnAtMs`/`DespawnAtMs` 与事件时刻一起纳入切点，即使没有独立事件边也能准时触发 `ActorSpawn`/`ActorDespawn`。
 - 帧事件按回放事件时刻打时间戳（不再落在上一个切点）；演员生命周期窗口外的事件不会改状态或触发阶段；`PlayActionTimeline`、`Headmarker`、`Tether`、`MapEffect`、`NpcYell` 与 `ActionEffect` 均走统一帧事件流。回放只装载本场事件、显式生命周期或轨迹涉及的演员，避免多 Pull 报告里大量无关演员放大实体扫描；显式初始实体按开战在场，零长度/倒置生命周期按从未存在处理，`EventObj` 支持同一 ActorId 重生。
 - 开战 0ms 事件与当前时刻状态变化会在当前时刻立即求值；下一排队动作时刻纳入切点，避免世界在事件时刻前切段时提前观测未来帧事件；实体提交保留世界当前不可选中窗口语义。
