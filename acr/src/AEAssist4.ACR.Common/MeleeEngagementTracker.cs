@@ -30,6 +30,12 @@ public readonly record struct MeleeEngagementSnapshot(
     /// <summary>读条顺延缓冲（毫秒）。</summary>
     public const long CastTailBufferMs = 250;
 
+    /// <summary>新进战/切换目标/复活起身且移动趋近时的初始宽限时长（毫秒），避免速度尚未采样前第 1 帧误放低威力远程填充。</summary>
+    public const long InitialApproachGraceMs = 450;
+
+    /// <summary>当前目标首次进入战斗追踪的帧时间戳（毫秒；未追踪时为 <see cref="long.MaxValue"/>）。</summary>
+    public long TrackedSinceMs { get; init; } = long.MaxValue;
+
     /// <summary>返回当前战斗中连续脱离目标近战圈的毫秒数。</summary>
     public long OutOfMeleeDurationMs(ICombatFrame frame) =>
         frame.Encounter.InCombat == true && OutOfMeleeSinceMs != long.MaxValue
@@ -96,8 +102,24 @@ public readonly record struct MeleeEngagementSnapshot(
                 return false;
         }
 
-        // 仅在曾贴身接触该目标且只离开不到 2.5y 时启用短暂防抖；远距离或无贴身前史直接放行。
-        if (!HadMeleeContact || gapYalms >= MicroDisengageMaxGapYalms)
+        // 仅在曾贴身接触该目标且只离开不到 2.5y 时启用短暂防抖；
+        // 无贴身前史时，若刚入战/换目标/复活起身且正在移动而非主动远离，给予短暂初始宽限等待速度采样与进圈（站桩仍立即放行）。
+        if (!HadMeleeContact)
+        {
+            if (frame.Player.IsMoving == true
+                && TrackedSinceMs != long.MaxValue
+                && ClosingSpeedYps > -MinClosingSpeedYps)
+            {
+                var trackedDurationMs = Math.Max(0L, frame.Header.SampledAtMs - TrackedSinceMs);
+                var initialGraceMs = Math.Min(Math.Max(0L, baseHoldMs), InitialApproachGraceMs);
+                if (trackedDurationMs < initialGraceMs)
+                    return false;
+            }
+
+            return true;
+        }
+
+        if (gapYalms >= MicroDisengageMaxGapYalms)
             return true;
 
         if (frame.WorldHints.IsPositionSafe == false
@@ -137,11 +159,15 @@ public struct MeleeEngagementTracker
     private long _prevDistanceAtMs;
     private float _closingSpeedYps;
     private long _outOfMeleeSinceMs;
+    private long _trackedSinceMs;
     private bool _hadMeleeContact;
 
     /// <summary>获取当前帧追踪器只读快照。</summary>
     public readonly MeleeEngagementSnapshot Snapshot =>
-        new(_trackedTargetId, _outOfMeleeSinceMs == 0 ? long.MaxValue : _outOfMeleeSinceMs, _closingSpeedYps, _hadMeleeContact);
+        new(_trackedTargetId, _outOfMeleeSinceMs == 0 ? long.MaxValue : _outOfMeleeSinceMs, _closingSpeedYps, _hadMeleeContact)
+        {
+            TrackedSinceMs = _trackedSinceMs == 0 ? long.MaxValue : _trackedSinceMs
+        };
 
     /// <summary>重置所有跨帧追踪状态。</summary>
     public void Reset()
@@ -193,6 +219,7 @@ public struct MeleeEngagementTracker
             _closingSpeedYps = 0f;
             _hadMeleeContact = dist <= meleeRangeYalms;
             _outOfMeleeSinceMs = long.MaxValue;
+            _trackedSinceMs = nowMs;
             return;
         }
 
@@ -231,6 +258,7 @@ public struct MeleeEngagementTracker
         _prevDistanceAtMs = 0;
         _closingSpeedYps = 0f;
         _outOfMeleeSinceMs = long.MaxValue;
+        _trackedSinceMs = long.MaxValue;
         _hadMeleeContact = false;
     }
 }

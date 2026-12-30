@@ -1078,22 +1078,22 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
         b.BaseArena(bounds);
         // Route 1
         b.SimpleAoe(34217u, HazardShape.Circle, 3f, origin: AoeOriginSource.CastLocation);
-        b.SimpleAoe(34218u, HazardShape.Rect, 40f, 2.5f, origin: AoeOriginSource.SourceActor);
+        b.SimpleAoe(34218u, HazardShape.Rect, 40f, 2.5f, origin: AoeOriginSource.CastLocation);
         // Route 2
         b.SimpleAoe(34200u, HazardShape.Circle, 6f, origin: AoeOriginSource.SourceActor);
-        b.SimpleAoe(34220u, HazardShape.Cone, 22f, 90f * DegToRad, origin: AoeOriginSource.SourceActor);
-        b.SimpleAoe(34203u, HazardShape.Rect, 60f, 15f, origin: AoeOriginSource.SourceActor);
+        b.SimpleAoe(34220u, HazardShape.Cone, 22f, 90f * DegToRad, origin: AoeOriginSource.CastLocation);
+        b.SimpleAoe(34203u, HazardShape.Rect, 60f, 15f, origin: AoeOriginSource.CastLocation);
         // Route 3
         b.SimpleAoe(34212u, HazardShape.Circle, 5f, origin: AoeOriginSource.CastLocation);
-        b.SimpleAoe(34210u, HazardShape.Rect, 40f, 2.5f, origin: AoeOriginSource.SourceActor);
+        b.SimpleAoe(34210u, HazardShape.Rect, 40f, 2.5f, origin: AoeOriginSource.CastLocation);
         // Route 4
         b.SimpleAoe(34214u, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation);
         // Standard mechanics
         b.SimpleAoe(34196u, HazardShape.Circle, 10f, origin: AoeOriginSource.CastLocation);
-        b.SimpleAoe(34204u, HazardShape.Donut, 40f, 6f, origin: AoeOriginSource.SourceActor);
-        b.SimpleAoe(34202u, HazardShape.Rect, 60f, 5f, origin: AoeOriginSource.SourceActor);
-        b.SimpleAoe(34206u, HazardShape.Rect, 60f, 5f, origin: AoeOriginSource.SourceActor);
-        b.SimpleAoe(34207u, HazardShape.Rect, 60f, 5f, origin: AoeOriginSource.SourceActor, dangerWeight: 1.5f);
+        b.SimpleAoe(34204u, HazardShape.Donut, 40f, 6f, origin: AoeOriginSource.CastLocation);
+        b.SimpleAoe(34202u, HazardShape.Rect, 60f, 5f, origin: AoeOriginSource.CastLocation);
+        b.SimpleAoe(34206u, HazardShape.Rect, 60f, 5f, origin: AoeOriginSource.CastLocation);
+        b.SimpleAoe(34207u, HazardShape.Rect, 60f, 5f, origin: AoeOriginSource.CastLocation, dangerWeight: 1.5f);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 34221u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 34219u, severity: 3, hintCode: "raidwide");
     }
@@ -2208,9 +2208,9 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             b.BaseArena(ArenaBoundsSpec.Rect(ShishioCenter, 20f, 20f));
-            b.SimpleAoe(33763u, HazardShape.Rect, 100f, 1f, origin: AoeOriginSource.SourceActor);
-            b.SimpleAoe(33764u, HazardShape.Rect, 100f, 3f, origin: AoeOriginSource.SourceActor);
-            b.SimpleAoe(33765u, HazardShape.Rect, 100f, 6f, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(33763u, HazardShape.Rect, 100f, 1f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33764u, HazardShape.Rect, 100f, 3f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(33765u, HazardShape.Rect, 100f, 6f, origin: AoeOriginSource.CastLocation);
             b.SimpleAoe(33757u, HazardShape.Rect, 60f, 7f, origin: AoeOriginSource.CastLocation);
             b.SimpleAoe(34725u, HazardShape.Rect, 60f, 7f, origin: AoeOriginSource.CastLocation);
             b.SimpleAoe(34732u, HazardShape.Rect, 60f, 7f, origin: AoeOriginSource.CastLocation);

@@ -27,6 +27,7 @@ public sealed class M04NWickedThunderMechanicsTests
     private const uint AidStampedingShell = 35334u;
     private const uint AidStampedingCast = 36150u;
     private const uint AidStampedingTick = 35335u;
+    private const uint AidChargedCannonA = 37553u;
     private const uint AidChargedCannonTick = 37555u;
 
     // Omen-telegraphed actions intentionally left to AutoHazardSensor.
@@ -250,27 +251,37 @@ public sealed class M04NWickedThunderMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(AidStampedingCast, sink.HazardMeta[0].ActionId);
-            Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
-            Assert.True(sink.Hazards[0].StartSec > t0 + 5.0f);
+            // Tick #1 arrives ~0.22s after 36150 starts, so StartSec must warn immediately (not wait until endSec - 0.35s).
+            Assert.True(sink.Hazards[0].StartSec <= t0 + 0.5f);
             Assert.True(sink.Hazards[0].SignedDistance(new Vector2(105f, 100f)) < 0f);
             Assert.True(sink.Hazards[0].SignedDistance(new Vector2(85f, 100f)) > 0f);
 
-            // First 4 ticks keep the 40x30y hazard active; 5th tick clears it cleanly.
+            // All 5 ticks keep the 40x30y hazard active so CombatApproach never walks back onto the doomed floor before 36150 finishes.
             var idle = new[]
             {
                 MakeNpc(BossEntityId, BossDataId, new Vector3(100f, 0f, 80f), CombatEntityCategory.Hostile, isTargetable: true, isHostile: true, hitboxRadius: 5f),
                 MakeNpc(HelperId, HelperDataId, beamOrigin)
             };
-            for (var i = 1; i <= 4; i++)
+            for (var i = 1; i <= 5; i++)
             {
                 Step(module, tracker, sink, 79_800L + i * 1_000L, ref frameIdx, new Vector2(85f, 100f), idle,
                     [new CombatEvent(CombatEventKind.ActionEffect, HelperId, AidStampedingTick, 79_800L + i * 1_000L, 3, (ulong)(1 + i))]);
                 Assert.Equal(1, sink.Hazards.Length);
                 Assert.Equal(AidStampedingTick, sink.HazardMeta[0].ActionId);
             }
-            Step(module, tracker, sink, 84_800L, ref frameIdx, new Vector2(85f, 100f), idle,
-                [new CombatEvent(CombatEventKind.ActionEffect, HelperId, AidStampedingTick, 84_800L, 3, 6UL)]);
+            // Finishing 36150 clears the beam hazard and collapses the East 3/4, shrinking the arena to the West 10y strip (x in [80, 90]).
+            Step(module, tracker, sink, 86_500L, ref frameIdx, new Vector2(85f, 100f), idle,
+                [new CombatEvent(CombatEventKind.CastFinished, HelperId, AidStampedingCast, 86_500L, 3, 7UL)]);
             Assert.Equal(0, sink.Hazards.Length);
+            Assert.Equal(ArenaBoundsKind.Rect, sink.ArenaBounds.Kind);
+            Assert.Equal(new Vector2(85f, 100f), sink.ArenaBounds.Center);
+            Assert.Equal(5f, sink.ArenaBounds.Param1);
+
+            // MapEffect 0x00400004 restores the full 40x40y arena.
+            Step(module, tracker, sink, 133_000L, ref frameIdx, new Vector2(85f, 100f), idle,
+                [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00400004u, 133_000L, 0, 8UL, AuxiliaryValue: 0u)]);
+            Assert.Equal(new Vector2(100f, 100f), sink.ArenaBounds.Center);
+            Assert.Equal(20f, sink.ArenaBounds.Param1);
         }
         finally
         {
@@ -279,7 +290,7 @@ public sealed class M04NWickedThunderMechanicsTests
     }
 
     [Fact]
-    public void ChargedCannonTick_EmitsBeamAndResetsCleanly()
+    public void ChargedCannonTick_EmitsRaidwideHintAndDoesNotEmitDodgeableHazard()
     {
         using var loaded = LoadM4NScript(out var tempDir);
         try
@@ -289,25 +300,22 @@ public sealed class M04NWickedThunderMechanicsTests
             var sink = new EncounterMechanicSink();
             var frameIdx = 1UL;
 
-            var origin = new Vector3(100f, 0f, 80f);
+            var origin = new Vector3(115f, 0f, 80f);
             EntitySnapshot[] entities =
             [
-                MakeNpc(BossEntityId, BossDataId, new Vector3(100f, 0f, 80f), CombatEntityCategory.Hostile, isTargetable: true, isHostile: true, hitboxRadius: 5f),
+                MakeNpc(BossEntityId, BossDataId, new Vector3(115f, 0f, 80f), CombatEntityCategory.Hostile, isTargetable: true, isHostile: true, hitboxRadius: 5f,
+                    isCasting: true, castActionId: AidChargedCannonA, castRemainingMs: 4_700L, castTotalMs: 4_700L),
                 MakeNpc(HelperId, HelperDataId, origin)
             ];
-            Step(module, tracker, sink, 356_100L, ref frameIdx, new Vector2(115f, 100f), entities,
-                [new CombatEvent(CombatEventKind.ActionEffect, HelperId, AidChargedCannonTick, 356_100L, 3, 1UL) { EffectPositionYalms = origin }]);
+            Step(module, tracker, sink, 224_800L, ref frameIdx, new Vector2(115f, 100f), entities,
+                [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidChargedCannonA, 224_800L, 3, 1UL)]);
+            Assert.Contains(sink.KnownRaidwideActionIds.ToArray(), id => id == AidChargedCannonA);
 
-            Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidChargedCannonTick, sink.HazardMeta[0].ActionId);
-            Assert.True(sink.Hazards[0].SignedDistance(new Vector2(100f, 100f)) < 0f);
-            Assert.True(sink.Hazards[0].SignedDistance(new Vector2(115f, 100f)) > 0f);
-
-            module.ResetRun();
-            tracker.Reset();
-            Step(module, tracker, sink, 357_000L, ref frameIdx, new Vector2(115f, 100f), entities, []);
+            // 37555 covers 100% of the remaining 10y strip and must be owned without emitting a cliff-pushing dodgeable Rect.
+            Step(module, tracker, sink, 230_400L, ref frameIdx, new Vector2(115f, 100f), entities,
+                [new CombatEvent(CombatEventKind.ActionEffect, HelperId, AidChargedCannonTick, 230_400L, 3, 2UL) { EffectPositionYalms = origin }]);
             Assert.Equal(0, sink.Hazards.Length);
+            Assert.Contains(AidChargedCannonTick, sink.EngineOwnedActionIds.ToArray());
         }
         finally
         {

@@ -315,7 +315,7 @@ public sealed class D11AntitowerMechanicsTests
             // All 3 SimpleAoe casts have ta=false && range==0 -> SourceActor origin.
             VerifyAoeCases(script, OidZiggy, ZiggyCenter, src, castPos,
             [
-                (31832u, HazardKind.Cone, src, 3f),
+                (31832u, HazardKind.Cone, new Vector2(castPos.X, castPos.Z), 3f),
                 (31839u, HazardKind.Circle, src, 4f),
                 (31838u, HazardKind.Circle, src, 6f)
             ]);

@@ -2557,4 +2557,198 @@ public sealed class AcrCommonTests
         Assert.True(MeleeMitigationQuery.TrySelectFeint(feintFrame, in req, in ReaperActions.Feint, ReaperJobFacts.FeintRange, ReaperJobFacts.FeintStatus, out var feintPrep, isPreparation: true));
         Assert.True(feintPrep.IsPreparation);
     }
+
+    [Fact]
+    public void AcrTimelineViewPhaseGraphGuardsInstanceTargetWindowAndDespawn()
+    {
+        TimelineTarget[] targets =
+        [
+            new TimelineTarget("king_thordan", 12604u, TimelineTargetRole.Focus, 146_520L, 324_844L, [new(146_520L, 180_282L)])
+        ];
+        var phaseGraph = new TimelinePhaseGraph(
+            "p1-door",
+            [
+                new TimelinePhase("p1-door", "Door", null, [], [], [], []),
+                new TimelinePhase("p1", "Thordan", null, [], [], [], [])
+            ]);
+
+        var phaseSchedule = new TimelineSchedule(1_100_000L, [], [], targets, [], [], phaseGraph);
+        var phaseView = new AcrTimelineView();
+        phaseView.SetSchedule(phaseSchedule);
+
+        Assert.True(phaseView.HasPhaseGraph);
+        Assert.Equal((null, long.MaxValue), phaseView.TargetWindow(12604u, 5_000L));
+        Assert.Null(phaseView.TargetDespawnMs(12604u));
+        Assert.Null(phaseView.TargetDespawnMs(12604u, 5_000L));
+
+        // 无相位图静态时间轴仍保持原有目标窗口与退场时间查询语义。
+        var staticSchedule = new TimelineSchedule(400_000L, [], [], targets, [], []);
+        var staticView = new AcrTimelineView();
+        staticView.SetSchedule(staticSchedule);
+
+        Assert.False(staticView.HasPhaseGraph);
+        Assert.Equal((null, 0L), staticView.TargetWindow(12604u, 5_000L));
+        Assert.Equal((324_844L, 20_282L), staticView.TargetWindow(12604u, 160_000L));
+        Assert.Equal(324_844L, staticView.TargetDespawnMs(12604u));
+        Assert.Equal(324_844L, staticView.TargetDespawnMs(12604u, 160_000L));
+    }
+
+    [Fact]
+    public void MitigationTimingCanDeferOneGcdRespectsWeaveCapacityAndGcdRemaining()
+    {
+        var singleWeave = new ExecutionWindow(
+            GcdCycle: 1, GcdDurationMs: 1_500, GcdRemainingMs: 800, GcdQueueOpenMs: 500,
+            AnimationLockRemainingMs: 0, EstimatedLatencyMs: 80, SafetyMarginMs: 100,
+            WeaveLockBudgetMs: 600, WeavesThatFit: 1, AllowedWeaves: 1,
+            ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+            RemainingWeaveCapacity: 1, CanSubmitGcd: false, OgcdQueueOpen: true, CanSubmitOgcd: true,
+            SecondHalfOpen: false, ClosedForCycle: false);
+        // 800 + 600 + 80 + 100 + 650 = 2230ms
+        Assert.True(MitigationTiming.CanDeferOneGcd(in singleWeave, 2_900L));
+        Assert.False(MitigationTiming.CanDeferOneGcd(in singleWeave, 2_230L));
+        Assert.False(MitigationTiming.CanDeferOneGcd(in singleWeave, 1_800L));
+
+        // 2.5s 双插窗剩 >=2 插槽时只需等待本 GCD 第二插槽（600 + 80 + 100 + 650 = 1430ms）。
+        var doubleWeave = singleWeave with { GcdDurationMs = 2_500, GcdRemainingMs = 1_800, WeavesThatFit = 2, AllowedWeaves = 2, RemainingWeaveCapacity = 2 };
+        Assert.True(MitigationTiming.CanDeferOneGcd(in doubleWeave, 1_600L));
+        Assert.False(MitigationTiming.CanDeferOneGcd(in doubleWeave, 1_400L));
+
+        // 指定真实动作生效延迟的重载正常委派。
+        Assert.True(MitigationTiming.CanDeferOneGcdForAction(in singleWeave, 3_000L, ReaperActions.Feint.CanonicalId));
+        Assert.False(MitigationTiming.CanDeferOneGcdForAction(in singleWeave, 1_500L, ReaperActions.Feint.CanonicalId));
+    }
+
+    [Fact]
+    public void DungeonTrashQueryIsDyingDungeonBossAndPackOrBossHonorAllGuards()
+    {
+        var dungeonBossEncounter = BaseEncounter(isPvp: false, isSynced: false, syncedLevel: null) with
+        {
+            InCombat = true,
+            IsDungeon = true,
+            InBossBattle = true
+        };
+        var dyingBoss = HostileEntity(TargetId, new(0, 0, 2)) with { IsBoss = true, CurrentHp = 40_000, MaxHp = 1_000_000 };
+        var healthyBoss = dyingBoss with { CurrentHp = 200_000 };
+        var dummyBoss = dyingBoss with { IsDummy = true };
+
+        var bossFrame = BaseFrame() with { Encounter = dungeonBossEncounter, Entities = new[] { dyingBoss } };
+        Assert.True(DungeonTrashQuery.IsDyingDungeonBoss(bossFrame, in dyingBoss, long.MaxValue));
+        Assert.True(DungeonTrashQuery.IsDyingDungeonPackOrBoss(bossFrame, in dyingBoss, long.MaxValue));
+        Assert.False(DungeonTrashQuery.IsDyingDungeonBoss(bossFrame, in healthyBoss, long.MaxValue));
+        Assert.False(DungeonTrashQuery.IsDyingDungeonBoss(bossFrame, in dummyBoss, long.MaxValue));
+
+        // 关闭四人本留爆发开关、有时间轴剩余时间、或非四人本均不得触发。
+        Assert.False(DungeonTrashQuery.IsDyingDungeonBoss(bossFrame with { DungeonSaveBurstDisabled = true }, in dyingBoss, long.MaxValue));
+        Assert.False(DungeonTrashQuery.IsDyingDungeonPackOrBoss(bossFrame with { DungeonSaveBurstDisabled = true }, in dyingBoss, long.MaxValue));
+        Assert.False(DungeonTrashQuery.IsDyingDungeonBoss(bossFrame, in dyingBoss, 30_000L));
+        Assert.False(DungeonTrashQuery.IsDyingDungeonBoss(bossFrame with { Encounter = dungeonBossEncounter with { IsDungeon = false } }, in dyingBoss, long.MaxValue));
+
+        // 健康四人本小怪波次中选中单只 3% 血量小怪：不得误判为残血 Boss 或残血波次。
+        var trashEncounter = dungeonBossEncounter with { InBossBattle = false };
+        var lowTrash = HostileEntity(TargetId, new(0, 0, 2)) with { IsBoss = false, CurrentHp = 3_000, MaxHp = 100_000, InCombat = true };
+        var healthyTrashA = HostileEntity(TargetId + 1, new(1, 0, 2)) with { IsBoss = false, CurrentHp = 95_000, MaxHp = 100_000, InCombat = true };
+        var healthyTrashB = HostileEntity(TargetId + 2, new(-1, 0, 2)) with { IsBoss = false, CurrentHp = 90_000, MaxHp = 100_000, InCombat = true };
+        var healthyTrashFrame = BaseFrame() with { Encounter = trashEncounter, Entities = new[] { lowTrash, healthyTrashA, healthyTrashB } };
+        Assert.False(DungeonTrashQuery.IsDyingDungeonBoss(healthyTrashFrame, in lowTrash, long.MaxValue));
+        Assert.False(DungeonTrashQuery.IsDyingDungeonPackOrBoss(healthyTrashFrame, in lowTrash, long.MaxValue));
+
+        // 残血小怪波次：IsDyingDungeonPackOrBoss 返回 true。
+        var dyingTrashFrame = BaseFrame() with { Encounter = trashEncounter, Entities = new[] { lowTrash } };
+        Assert.True(DungeonTrashQuery.IsDyingDungeonPackOrBoss(dyingTrashFrame, in lowTrash, long.MaxValue));
+    }
+
+    [Fact]
+    public void MeleeEngagementTrackerInitialMovingGraceOnPullAndPostRaisePreservesStationaryAudit()
+    {
+        var tracker = new MeleeEngagementTracker();
+        static CombatFrame MakeFrame(long nowMs, float playerZ, bool moving, bool isDead = false)
+        {
+            var player = new PlayerSnapshot(1, JobId.Samurai, 100, new System.Numerics.Vector3(0, 0, playerZ), 0, isDead ? 0u : 100u, 100, 10000, 10000, moving)
+            {
+                HitboxRadiusYalms = 0.5f,
+                IsDead = isDead
+            };
+            var boss = new EntitySnapshot(2, 100, CombatEntityCategory.Hostile, System.Numerics.Vector3.Zero, 1.0f, 0, false, false, 0, 0, true, true, false, true, 1000, 1000, 0, 0, 1);
+            return new CombatFrame(
+                new CombatFrameHeader(nowMs, 1, 1),
+                player,
+                new CurrentTargetSnapshot(2),
+                default,
+                new[] { boss },
+                default,
+                null,
+                default,
+                new EncounterSnapshot(true, nowMs, null, 1, 1, DutyState.InProgress, 0, false, false, false, 100),
+                default,
+                default,
+                default,
+                default,
+                default,
+                default);
+        }
+
+        // ① 开怪首帧移动趋近（尚无贴身前史且速度未采样）：450ms 内抑制低威力远程填充，满 450ms 后放行。
+        var pullFrame0 = MakeFrame(1_000, 7.0f, moving: true); // dist = 6.0y
+        tracker.Observe(pullFrame0, pullFrame0.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(pullFrame0, pullFrame0.Entities.Span[0], 6.0f, long.MaxValue, true));
+
+        var pullFrameWait = MakeFrame(1_300, 7.0f, moving: true);
+        tracker.Observe(pullFrameWait, pullFrameWait.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(pullFrameWait, pullFrameWait.Entities.Span[0], 6.0f, long.MaxValue, true));
+
+        var pullFrameExpired = MakeFrame(1_450, 7.0f, moving: true);
+        tracker.Observe(pullFrameExpired, pullFrameExpired.Entities.Span[0], 3.0f);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(pullFrameExpired, pullFrameExpired.Entities.Span[0], 6.0f, long.MaxValue, true));
+
+        // ② 主动远离（负接近速度 <= -1.5y/s）不吃初始宽限，立即放行远程填充。
+        tracker.Reset();
+        var retreat0 = MakeFrame(2_000, 6.0f, moving: true);
+        var retreat1 = MakeFrame(2_100, 6.5f, moving: true); // -5 y/s
+        tracker.Observe(retreat0, retreat0.Entities.Span[0], 3.0f);
+        tracker.Observe(retreat1, retreat1.Entities.Span[0], 3.0f);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(retreat1, retreat1.Entities.Span[0], 5.5f, long.MaxValue, true));
+
+        // ③ 死亡清空后复活起身移动跑回 Boss：重新获得 450ms 初始宽限。
+        var deadFrame = MakeFrame(3_000, 8.0f, moving: false, isDead: true);
+        tracker.Observe(deadFrame, deadFrame.Entities.Span[0], 3.0f);
+        var revivedMoving = MakeFrame(3_200, 8.0f, moving: true, isDead: false);
+        tracker.Observe(revivedMoving, revivedMoving.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(revivedMoving, revivedMoving.Entities.Span[0], 7.0f, long.MaxValue, true));
+    }
+
+    [Fact]
+    public void PendingEffectQueryMatchesManualActionEntriesByActualId()
+    {
+        var meikyoKey = SamuraiActions.MeikyoShisui.Key;
+        var manualMeikyoKey = new ActionCatalogKey($"host.manual.{SamuraiActions.MeikyoShisui.CanonicalId}");
+        var manualSubmitted = new ExecutionHistoryEntry(
+            Sequence: 1,
+            AttemptId: new AttemptId(1, 1),
+            RequestId: null,
+            ActionKey: manualMeikyoKey,
+            ActualId: SamuraiActions.MeikyoShisui.CanonicalId,
+            ActorObjectId: PlayerId,
+            TargetObjectId: PlayerId,
+            TargetLocationYalms: null,
+            OccurredAtMs: 4_800,
+            State: ExecutionHistoryState.Submitted,
+            Evidence: ExecutionEvidenceKind.RequestAccepted);
+        var frame = BaseFrame() with
+        {
+            Header = new(5_000, 1, 1),
+            ActionStates = new[] { ReadyState(SamuraiActions.MeikyoShisui, SamuraiActions.MeikyoShisui.CanonicalId) },
+            ExecutionHistory = new ExecutionHistory(new[] { manualSubmitted })
+        };
+
+        Assert.True(PendingEffectQuery.IsTransitionPending(frame, meikyoKey, 1_500));
+        Assert.True(PendingEffectQuery.IsActionOnDebounce(frame, meikyoKey, 1_500));
+        Assert.False(PendingEffectQuery.WasActionRecentlyRejected(frame, meikyoKey, 500));
+
+        var rejectedFrame = frame with
+        {
+            ExecutionHistory = new ExecutionHistory(new[] { manualSubmitted with { State = ExecutionHistoryState.Rejected } })
+        };
+        Assert.False(PendingEffectQuery.IsTransitionPending(rejectedFrame, meikyoKey, 1_500));
+        Assert.True(PendingEffectQuery.WasActionRecentlyRejected(rejectedFrame, meikyoKey, 500));
+    }
 }

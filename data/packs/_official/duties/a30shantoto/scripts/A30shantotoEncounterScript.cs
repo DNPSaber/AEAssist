@@ -42,13 +42,13 @@ public sealed class A30shantotoEncounterScript : MultiBossEncounterScript
             // Source: Dawntrail/Alliance/A32Alexander/A32Alexander.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, 360f), 25f, 25f));
             b.Oid(0x4D5Cu, 10, isBoss: true);
-            b.SimpleAoe(50130u, HazardShape.Cone, 45f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50478u, HazardShape.Cone, 45f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50132u, HazardShape.Donut, 23f, 10f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50133u, HazardShape.Donut, 36f, 23f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50135u, HazardShape.Donut, 23f, 10f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50136u, HazardShape.Donut, 36f, 23f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50141u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(50130u, HazardShape.Cone, 45f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50478u, HazardShape.Cone, 45f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50132u, HazardShape.Donut, 23f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50133u, HazardShape.Donut, 36f, 23f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50135u, HazardShape.Donut, 23f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50136u, HazardShape.Donut, 36f, 23f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50141u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(50156u, HazardShape.Circle, 18f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(50169u, HazardShape.Donut, 18f, 7f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(50152u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -97,10 +97,10 @@ public sealed class A30shantotoEncounterScript : MultiBossEncounterScript
             // Source: Dawntrail/Alliance/A35ShinryuParadox/A35ShinryuParadox.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(820f, -820f), 30f, 20f));
             b.Oid(0x4D92u, 10, isBoss: true);
-            b.SimpleAoe(49107u, HazardShape.Rect, 50f, 35f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(49110u, HazardShape.Rect, 50f, 35f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(49130u, HazardShape.Rect, 50f, 35f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(49165u, HazardShape.Rect, 60f, 7.5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(49107u, HazardShape.Rect, 50f, 35f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(49110u, HazardShape.Rect, 50f, 35f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(49130u, HazardShape.Rect, 50f, 35f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(49165u, HazardShape.Rect, 60f, 7.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(49168u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(49169u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(49178u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
@@ -152,8 +152,8 @@ public sealed class A30shantotoEncounterScript : MultiBossEncounterScript
             // Source: Dawntrail/Alliance/A30Shantoto/A30Shantoto.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, -720f), 24f, 30f, 0f));
             b.Oid(0x4D9Fu, 10, isBoss: true);
-            b.SimpleAoe(50201u, HazardShape.Donut, 70f, 6f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50202u, HazardShape.Donut, 70f, 6f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(50201u, HazardShape.Donut, 70f, 6f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50202u, HazardShape.Donut, 70f, 6f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(50190u, HazardShape.Rect, 25f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(50188u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(50189u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -268,9 +268,9 @@ public sealed class A30shantotoEncounterScript : MultiBossEncounterScript
             b.SimpleAoe(50321u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(50323u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(50322u, HazardShape.Donut, 50f, 8f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50324u, HazardShape.Donut, 50f, 8f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50353u, HazardShape.Rect, 16f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(50354u, HazardShape.Rect, 16f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(50324u, HazardShape.Donut, 50f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50353u, HazardShape.Rect, 16f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(50354u, HazardShape.Rect, 16f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(50565u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(50332u, HazardShape.Rect, 50f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(50329u, HazardShape.Rect, 50f, 25f, 0f, AoeOriginSource.CastLocation, isCharge: false);

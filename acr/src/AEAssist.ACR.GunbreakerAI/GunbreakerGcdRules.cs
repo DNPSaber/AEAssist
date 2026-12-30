@@ -220,13 +220,15 @@ internal static class GunbreakerGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 8. 基础连击（1-2-3 / AoE 1-2）。
+    // 8. 基础连击（1-2-3 / AoE 1-2）：狮心三连（AmmoStep >= 3）期间禁打基础战技，避免短暂离圈时 5 米恶魔切/恶魔杀断连。
     private static ResolverResult GcdCombo(in GunbreakerGcdContext ctx) =>
-        !ctx.BurstTransitionPending && ctx.Combo is { } comboAction ? WeaponSkill(comboAction, ctx.Hostile) : ResolverResult.NoDecision;
+        !ctx.BurstTransitionPending && ctx.AmmoStep < 3 && ctx.Combo is { } comboAction ? WeaponSkill(comboAction, ctx.Hostile) : ResolverResult.NoDecision;
 
-    // 超出近战范围则使用闪雷弹。
+    // 超出近战范围则使用闪雷弹（受近战接敌追踪防抖门控）。
     private static ResolverResult GcdRangedFallback(in GunbreakerGcdContext ctx) =>
-        !ctx.BurstTransitionPending && ReadyOnTarget(ctx.Frame, LightningShot, ctx.Target, ctx.WithinRangedReach)
+        !ctx.BurstTransitionPending
+        && ctx.AllowLightningShot
+        && ReadyOnTarget(ctx.Frame, LightningShot, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(LightningShot.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
 }

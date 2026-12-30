@@ -189,13 +189,13 @@ public sealed class D04VanguardMechanicsTests
     [InlineData(OidProtector, 37160u, HazardKind.Circle, 3.0f, true)]
     [InlineData(OidProtector, 37350u, HazardKind.Circle, 5.0f, true)]
     [InlineData(OidProtector, 39016u, HazardKind.Circle, 3.0f, false)]
-    [InlineData(OidProtector, 37155u, HazardKind.Rect, 2.5f, true)]
+    [InlineData(OidProtector, 37155u, HazardKind.Rect, 2.5f, false)]
     [InlineData(OidProtector, 37156u, HazardKind.Circle, 2.5f, false)]
-    [InlineData(OidProtector, 37151u, HazardKind.Rect, 3.0f, true)]
-    [InlineData(OidZander, 36581u, HazardKind.Cone, 5.6f, true)]
-    [InlineData(OidZander, 36583u, HazardKind.Cone, 6.8f, true)]
-    [InlineData(OidZander, 36575u, HazardKind.Rect, 10.0f, true)]
-    [InlineData(OidZander, 39240u, HazardKind.Rect, 10.5f, true)]
+    [InlineData(OidProtector, 37151u, HazardKind.Rect, 3.0f, false)]
+    [InlineData(OidZander, 36581u, HazardKind.Cone, 5.6f, false)]
+    [InlineData(OidZander, 36583u, HazardKind.Cone, 6.8f, false)]
+    [InlineData(OidZander, 36575u, HazardKind.Rect, 10.0f, false)]
+    [InlineData(OidZander, 39240u, HazardKind.Rect, 10.5f, false)]
     public void AllThreeBosses_SimpleAoeDurationsAndOrigins_MatchLumina(
         uint bossOid,
         uint actionId,

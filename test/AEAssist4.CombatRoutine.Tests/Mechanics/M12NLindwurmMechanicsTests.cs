@@ -306,7 +306,7 @@ public sealed class M12NLindwurmMechanicsTests
             var wideIdx = FindHazardByAction(sink, AidMindlessFleshWide);
             Assert.True(wideIdx >= 0);
             Assert.Equal(HazardKind.Rect, sink.Hazards[wideIdx].Kind);
-            Assert.Equal(new Vector2(bossPos.X, bossPos.Z), sink.Hazards[wideIdx].Origin);
+            Assert.Equal(new Vector2(decoyCastLoc.X, decoyCastLoc.Z), sink.Hazards[wideIdx].Origin);
             Assert.Equal(30f, sink.Hazards[wideIdx].Param1);
             Assert.Equal(17.5f, sink.Hazards[wideIdx].Param2);
             Assert.InRange(sink.Hazards[wideIdx].EndSec - t0, 15.9f, 16.3f);
@@ -330,7 +330,7 @@ public sealed class M12NLindwurmMechanicsTests
             var rrIdx = FindHazardByAction(sink, AidRavenousReach);
             Assert.True(rrIdx >= 0);
             Assert.Equal(HazardKind.Cone, sink.Hazards[rrIdx].Kind);
-            Assert.Equal(new Vector2(helperPos.X, helperPos.Z), sink.Hazards[rrIdx].Origin);
+            Assert.Equal(new Vector2(decoyCastLoc.X, decoyCastLoc.Z), sink.Hazards[rrIdx].Origin);
             Assert.InRange(sink.Hazards[rrIdx].EndSec - t1, 10.4f, 10.8f);
 
             Step(module, tracker, sink, 128_000L, ref frameIdx, new Vector2(100f, 105f), entities, Array.Empty<CombatEvent>());

@@ -288,10 +288,10 @@ public sealed class T03EndsingerMechanicsTests
             Assert.True(ciIdx >= 0 && edIdx >= 0 && scIdx >= 0);
             Assert.Equal(new Vector2(helperPos.X, helperPos.Z), sink.Hazards[ciIdx].Origin);
             Assert.InRange(sink.Hazards[ciIdx].EndSec - t1, 6.8f, 7.2f);
-            Assert.Equal(new Vector2(bossPos.X, bossPos.Z), sink.Hazards[edIdx].Origin);
+            Assert.Equal(new Vector2(decoyCastLoc.X, decoyCastLoc.Z), sink.Hazards[edIdx].Origin);
             Assert.Equal(40f, sink.Hazards[edIdx].Param3);
             Assert.InRange(sink.Hazards[edIdx].EndSec - t1, 5.8f, 6.2f);
-            Assert.Equal(new Vector2(bossPos.X, bossPos.Z), sink.Hazards[scIdx].Origin);
+            Assert.Equal(new Vector2(decoyCastLoc.X, decoyCastLoc.Z), sink.Hazards[scIdx].Origin);
             Assert.InRange(sink.Hazards[scIdx].EndSec - t1, 4.8f, 5.2f);
 
             // 3. Hubris tankbuster (26195u) on ally tank -> TankBuster hint + DeterministicStatic circle.

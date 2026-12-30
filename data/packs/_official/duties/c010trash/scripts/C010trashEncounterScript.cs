@@ -84,18 +84,18 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             b.BaseArena(BuildArenaBounds());
-            b.SimpleAoe(AidSAtropineSpore, HazardShape.Donut, 40f, 10f, origin: AoeOriginSource.SourceActor);
-            b.SimpleAoe(AidSArborealStorm, HazardShape.Circle, 12f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSAtropineSpore, HazardShape.Donut, 40f, 10f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(AidSArborealStorm, HazardShape.Circle, 12f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 5f);
             b.SimpleAoe(AidSAcornBomb, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 3f);
             b.SimpleAoe(AidSGelidGale, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 3f);
-            b.SimpleAoe(AidSUproot, HazardShape.Circle, 6f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 3f);
-            b.SimpleAoe(AidSRightSweep, HazardShape.Cone, 30f, 105f * DegToRad, origin: AoeOriginSource.SourceActor);
-            b.SimpleAoe(AidSLeftSweep, HazardShape.Cone, 30f, 105f * DegToRad, origin: AoeOriginSource.SourceActor);
-            b.SimpleAoe(AidSCreepingIvy, HazardShape.Cone, 10f, 45f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 3f);
-            b.SimpleAoe(AidSHoneyedLeft, HazardShape.Cone, 30f, 90f * DegToRad, origin: AoeOriginSource.SourceActor);
-            b.SimpleAoe(AidSHoneyedRight, HazardShape.Cone, 30f, 90f * DegToRad, origin: AoeOriginSource.SourceActor);
-            b.SimpleAoe(AidSHoneyedFront, HazardShape.Cone, 30f, 60f * DegToRad, origin: AoeOriginSource.SourceActor);
-            b.SimpleAoe(AidSBloodyCaress, HazardShape.Cone, 12f, 60f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 3f);
+            b.SimpleAoe(AidSUproot, HazardShape.Circle, 6f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 3f);
+            b.SimpleAoe(AidSRightSweep, HazardShape.Cone, 30f, 105f * DegToRad, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(AidSLeftSweep, HazardShape.Cone, 30f, 105f * DegToRad, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(AidSCreepingIvy, HazardShape.Cone, 10f, 45f * DegToRad, origin: AoeOriginSource.CastLocation, defaultDurationSec: 3f);
+            b.SimpleAoe(AidSHoneyedLeft, HazardShape.Cone, 30f, 90f * DegToRad, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(AidSHoneyedRight, HazardShape.Cone, 30f, 90f * DegToRad, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(AidSHoneyedFront, HazardShape.Cone, 30f, 60f * DegToRad, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(AidSBloodyCaress, HazardShape.Cone, 12f, 60f * DegToRad, origin: AoeOriginSource.CastLocation, defaultDurationSec: 3f);
             b.CombatHint(CombatHintKind.TankBuster, actionId: AidSDeracinator, severity: 4, hintCode: "deracinator");
         }
 
@@ -175,12 +175,12 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 29.5f, 29.5f));
-            b.SimpleAoe(AidSFizzlingDusterAoe, HazardShape.Cone, 60f, 22.5f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
-            b.SimpleAoe(AidSFizzlingDusterPuff, HazardShape.Cone, 60f, 22.5f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
-            b.SimpleAoe(AidSSqueakyCleanAoe3E, HazardShape.Cone, 60f, 112.5f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 9.2f);
-            b.SimpleAoe(AidSSqueakyCleanAoe3W, HazardShape.Cone, 60f, 112.5f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 9.2f);
-            b.SimpleAoe(AidSChillingDusterPuff, HazardShape.Cross, 60f, 5f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
-            b.SimpleAoe(AidSBracingDusterPuff, HazardShape.Donut, 60f, 5f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSFizzlingDusterAoe, HazardShape.Cone, 60f, 22.5f * DegToRad, origin: AoeOriginSource.CastLocation, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSFizzlingDusterPuff, HazardShape.Cone, 60f, 22.5f * DegToRad, origin: AoeOriginSource.CastLocation, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSSqueakyCleanAoe3E, HazardShape.Cone, 60f, 112.5f * DegToRad, origin: AoeOriginSource.CastLocation, defaultDurationSec: 9.2f);
+            b.SimpleAoe(AidSSqueakyCleanAoe3W, HazardShape.Cone, 60f, 112.5f * DegToRad, origin: AoeOriginSource.CastLocation, defaultDurationSec: 9.2f);
+            b.SimpleAoe(AidSChillingDusterPuff, HazardShape.Cross, 60f, 5f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 5f);
+            b.SimpleAoe(AidSBracingDusterPuff, HazardShape.Donut, 60f, 5f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 5f);
             b.SimpleAoe(AidSPuffAndTumbleAoe, HazardShape.Circle, 4f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 1.6f);
             b.CombatHint(CombatHintKind.TankBuster, actionId: AidSCarpetBeater, severity: 4, hintCode: "carpet_beater");
             b.CombatHint(CombatHintKind.Raidwide, actionId: AidSTotalWash, severity: 4, hintCode: "total_wash");
@@ -838,8 +838,8 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             b.BaseArena(BuildArenaBounds());
-            b.SimpleAoe(AidSDominionSlash, HazardShape.Cone, 12f, 45f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 3.5f);
-            b.SimpleAoe(AidSBlightedGloom, HazardShape.Circle, 10f, origin: AoeOriginSource.SourceActor);
+            b.SimpleAoe(AidSDominionSlash, HazardShape.Cone, 12f, 45f * DegToRad, origin: AoeOriginSource.CastLocation, defaultDurationSec: 3.5f);
+            b.SimpleAoe(AidSBlightedGloom, HazardShape.Circle, 10f, origin: AoeOriginSource.CastLocation);
             b.CombatHint(CombatHintKind.Raidwide, actionId: AidSInfernalWeight, severity: 4, hintCode: "infernal_weight_slow");
             b.CombatHint(CombatHintKind.HealCheck, actionId: AidSHellsNebula, severity: 5, hintCode: "hells_nebula_hp1");
             b.CombatHint(CombatHintKind.Mitigation, actionId: AidSKingsWill, severity: 3, hintCode: "kings_will_dmg_up");
@@ -912,16 +912,16 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 19.5f, 19.5f));
-            b.SimpleAoe(AidSRushOfMightFront, HazardShape.Cone, 60f, 90f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 10.5f);
-            b.SimpleAoe(AidSRushOfMightBack, HazardShape.Cone, 60f, 90f * DegToRad, origin: AoeOriginSource.SourceActor, defaultDurationSec: 12.5f);
-            b.SimpleAoe(AidSRingOfMight1Out, HazardShape.Circle, 8f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 10f);
-            b.SimpleAoe(AidSRingOfMight2Out, HazardShape.Circle, 13f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 10f);
-            b.SimpleAoe(AidSRingOfMight3Out, HazardShape.Circle, 18f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 10f);
-            b.SimpleAoe(AidSRingOfMight1In, HazardShape.Donut, 30f, 8f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 12f);
-            b.SimpleAoe(AidSRingOfMight2In, HazardShape.Donut, 30f, 13f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 12f);
-            b.SimpleAoe(AidSRingOfMight3In, HazardShape.Donut, 30f, 18f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 12f);
-            b.SimpleAoe(AidSRackAndRuin, HazardShape.Rect, 40f, 2.5f, origin: AoeOriginSource.SourceActor);
-            b.SimpleAoe(AidSSunderedRemains, HazardShape.Circle, 10f, origin: AoeOriginSource.SourceActor, defaultDurationSec: 6f);
+            b.SimpleAoe(AidSRushOfMightFront, HazardShape.Cone, 60f, 90f * DegToRad, origin: AoeOriginSource.CastLocation, defaultDurationSec: 10.5f);
+            b.SimpleAoe(AidSRushOfMightBack, HazardShape.Cone, 60f, 90f * DegToRad, origin: AoeOriginSource.CastLocation, defaultDurationSec: 12.5f);
+            b.SimpleAoe(AidSRingOfMight1Out, HazardShape.Circle, 8f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 10f);
+            b.SimpleAoe(AidSRingOfMight2Out, HazardShape.Circle, 13f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 10f);
+            b.SimpleAoe(AidSRingOfMight3Out, HazardShape.Circle, 18f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 10f);
+            b.SimpleAoe(AidSRingOfMight1In, HazardShape.Donut, 30f, 8f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 12f);
+            b.SimpleAoe(AidSRingOfMight2In, HazardShape.Donut, 30f, 13f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 12f);
+            b.SimpleAoe(AidSRingOfMight3In, HazardShape.Donut, 30f, 18f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 12f);
+            b.SimpleAoe(AidSRackAndRuin, HazardShape.Rect, 40f, 2.5f, origin: AoeOriginSource.CastLocation);
+            b.SimpleAoe(AidSSunderedRemains, HazardShape.Circle, 10f, origin: AoeOriginSource.CastLocation, defaultDurationSec: 6f);
             b.CombatHint(CombatHintKind.Raidwide, actionId: AidSFlashOfSteel, severity: 4, hintCode: "flash_of_steel");
             b.CombatHint(CombatHintKind.TankBuster, actionId: AidSMightySmite, severity: 4, hintCode: "mighty_smite");
             b.CombatHint(CombatHintKind.Raidwide, actionId: AidEnrage, severity: 5, hintCode: "enrage");

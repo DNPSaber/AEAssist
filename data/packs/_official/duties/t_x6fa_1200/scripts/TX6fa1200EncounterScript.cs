@@ -171,15 +171,15 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
             var chasm = ActivatePersistentComponent(new ChasmOfVollokComponent(this));
             ActivatePersistentComponent(new HalfFullComponent(this, chasm));
             // 37741 (Half Circuit): Lumina cast=7.3s, ct=12, er=60, xa=60, ta=false -> SourceActor.
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37741u, HazardShape.Rect, 60f, 30f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37741u, HazardShape.Rect, 60f, 30f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.3f));
             ActivatePersistentComponent(new ForgedTrackComponent(this));
             ActivatePersistentComponent(new DutysEdgeLineStackComponent(this));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 376u, 5.5f, durationSec: 5.3f, clearActionId: 37752u));
             // 37735/37743 (circle r=10) & 37734/37742 (donut 10..30): Lumina cast=7.0s, ta=false -> SourceActor.
             ActivatePersistentComponent(new SimpleAoeComponent(this, 37735u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 37743u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37734u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37742u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37734u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37742u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new OwnedVisualActionSuppressionComponent(this, 37753u));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 37754u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },
@@ -219,6 +219,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
             {
                 _shrunk = false;
                 _warningActive = false;
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -241,7 +242,7 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
                 else if (mapEffect.Index == 0x1B && mapEffect.State == 0x00080004u)
                 {
                     _shrunk = false;
-                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f, 45f * DegToRad));
+                    Module.ClearArenaModifier(10);
                 }
             }
 
@@ -249,6 +250,11 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
             {
                 if (_warningActive && world.NowSec > _warnEndSec + 0.5f)
                     _warningActive = false;
+                if (_shrunk && (!world.Player.InCombat || (world.HasPrimaryBoss && world.PrimaryBoss.IsDead)))
+                {
+                    _shrunk = false;
+                    Module.ClearArenaModifier(10);
+                }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)

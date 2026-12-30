@@ -23,8 +23,8 @@ public sealed partial class CriticalengagementEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 24267u, HazardShape.Cone, 10f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false)); // LeftArmSlash
             ActivatePersistentComponent(new SimpleAoeComponent(this, 24269u, HazardShape.Circle, 24f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false)); // LeftArmWaveAOE (ground-targeted)
             ActivatePersistentComponent(new SimpleAoeComponent(this, 24271u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false)); // RightArmRayNormalAOE
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 24265u, HazardShape.Rect, 100f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false)); // RightArmBlasterFragment
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 24266u, HazardShape.Rect, 100f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false)); // RightArmBlasterBoss
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 24265u, HazardShape.Rect, 100f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false)); // RightArmBlasterFragment
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 24266u, HazardShape.Rect, 100f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false)); // RightArmBlasterBoss
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 0x1EB1A4u, dropActionId: 24275u, dropDurationSec: 30f, dangerWeight: 1.5f, despawnEventState: 7)); // AtomicSphereVoidzone
             ActivatePersistentComponent(new Duel4RightArmCometComponent(this));
             ActivatePersistentComponent(new Duel4LeftArmMetalCutterAoeComponent(this));

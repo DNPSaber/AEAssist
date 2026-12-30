@@ -50,7 +50,7 @@ public sealed class TX6fe1295EncounterScript : EncounterModule, IEncounterScript
         ActivatePersistentComponent(new MementoMoriComponent(this));
         ActivatePersistentComponent(new FearOfDeathAoeComponent(this));
         ActivatePersistentComponent(new ChokingGraspComponent(this));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 44535u, HazardShape.Rect, 100f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 44535u, HazardShape.Rect, 100f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 44536u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 44540u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
         ActivatePersistentComponent(new DelayedCastHintComponent(this, 44538u, 44539u, 2.6f, CombatHintKind.Raidwide, 3, "raidwide"));

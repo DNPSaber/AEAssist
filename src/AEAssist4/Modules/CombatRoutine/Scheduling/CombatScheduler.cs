@@ -1037,7 +1037,8 @@ public sealed class CombatScheduler
         bool MitigationPreparation = false,
         bool ClipGcd = false,
         ResolverCandidateSelection? Candidate = null,
-        bool OverwriteQueuedGcd = false);
+        bool OverwriteQueuedGcd = false,
+        uint ManualBaseActionId = 0);
 
     // 本帧意图的决策来源：决定提交后的反馈路径。
     private enum DecisionSource : byte
@@ -1273,6 +1274,22 @@ public sealed class CombatScheduler
         // 宿主自动真北兜底：未声明 ManagesAutoTrueNorth() 的近战 ACR 在本帧未给出动作时，于末段插槽补发真北。
         if (TryAfterRotationTrueNorth(in packageFrame, in hostState, rotation, out var afterRotationTrueNorth))
             return afterRotationTrueNorth;
+
+        // 单插紧爆发窗（1.5s GCD 剩 ≤1 插槽）或蝰蛇祖灵追击期间被让位的非紧急框架共通技（内丹/浴血/醒梦/速行）：
+        // 若本帧 ACR 未占用该插槽，在此补发，既不抢占核心能力技也不浪费空闲插槽。
+        if (!countdownRunning
+            && _plan.State != PlanState.Active
+            && !LastWindow.ClosedForCycle
+            && _frameworkActionDecision is { } afterRotationFramework
+            && LastWindow.PrePullOpenMs is not > 0
+            && HostActionDisruptionGuard.ShouldDeferNonUrgentUtility(in packageFrame, LastWindow))
+        {
+            var allowOgcd = ExecutionWindowGates.AllowsFrameworkOgcd(LastWindow, hostState);
+            if (afterRotationFramework.SelectDeferredUtility(packageFrame, allowOgcd) is { } deferredUtility
+                && !castGate.Blocks(deferredUtility.Intent.Kind, deferredUtility.CastTimeMs, deferredUtility.Intent.ActionKey, deferredUtility.ActionId)
+                && PrepareFrameworkAction(frame, deferredUtility) is { Intent: not null } preparedUtility)
+                return preparedUtility;
+        }
 
         // 特殊迷宫探索的锐眼追击只在这里补一个能力技：ACR 本帧没有可用动作时才轮到它，
         // 不抢占 ACR 的循环或能力技插槽，也不在激活中的 plan 里占用下一拍插槽。
@@ -1836,7 +1853,8 @@ public sealed class CombatScheduler
                 canOverwriteQueuedGcd: canOverwriteQueuedGcd) is { } manual)
         {
             decision = new(manual.Intent, DecisionSource.ManualAction, null, false, FrozenAction: manual.Frozen,
-                ClipGcd: manual.ClipGcd, OverwriteQueuedGcd: manual.OverwriteQueuedGcd);
+                ClipGcd: manual.ClipGcd, OverwriteQueuedGcd: manual.OverwriteQueuedGcd,
+                ManualBaseActionId: manual.BaseActionId);
             return true;
         }
 
@@ -1885,11 +1903,13 @@ public sealed class CombatScheduler
             var raiseMode = FrameworkRaiseDecision.IsHealerPlayer(packageFrame.Player)
                 ? RaiseSelectionMode.InstantOnly
                 : RaiseSelectionMode.All;
+            var deferNonUrgentUtility = _plan.State == PlanState.Active
+                || (rotation is not null && HostActionDisruptionGuard.ShouldDeferNonUrgentUtility(in packageFrame, LastWindow));
             var selection = framework.Select(packageFrame, allowOgcd, out var holdFrame,
                 hostState.HoldCasts || hostState.ForceCancelCast, hostState.KnockbackAtMs, _hasSubmittedAction,
                 suppressInterrupt: hostState.HoldInterrupt || rotation?.HasDeclaredSetting("auto-interrupt") == true,
                 suppressCleanse: rotation?.HasDeclaredSetting("esuna") == true,
-                urgentOnly: _plan.State == PlanState.Active,
+                urgentOnly: deferNonUrgentUtility,
                 acrUsesSwiftcast: _acrDeclaresSwiftcast,
                 cleansePartyMask: hostState.CleansePartyMask,
                 raiseMode: raiseMode,
@@ -2751,7 +2771,11 @@ public sealed class CombatScheduler
         if (castDeferred)
             return LastResult;
         if (LastResult.Succeeded)
+        {
             NotifyCommittedAction(decision, intent, submittedActionId, hostState.NowMs);
+            if (decision.Source == DecisionSource.ManualAction)
+                _manualActions.NoteSubmitted(decision.ManualBaseActionId, submittedActionId, hostState.NowMs);
+        }
         if (decision.Mitigation is { } mitigation)
             _mitigation?.Record(mitigation.Request, LastResult.AttemptId, hostState.NowMs, decision.MitigationPreparation);
         if (decision.Source == DecisionSource.FrameworkAction && !LastResult.Succeeded)
@@ -3420,7 +3444,11 @@ public sealed class CombatScheduler
             _attempts.BindTerminalRequest(attempt.Id, state, bound, _settleAtMs);
         }
         if (state == ActionAttemptState.Confirmed)
+        {
             _mitigation?.Confirm(attempt.Id, _settleAtMs);
+            if (string.Equals(attempt.Source, ManualActionQueue.Source, StringComparison.Ordinal))
+                _manualActions.NoteConfirmed(attempt.ActualId, _settleAtMs);
+        }
         // 服务器拒绝/超时 = 该次动作失败：记警告日志（含来源），队列已释放，本帧/后续帧的决策管线可再决策。
         if (state is ActionAttemptState.Rejected or ActionAttemptState.TimedOut)
         {

@@ -115,7 +115,7 @@ public static class PendingEffectQuery
             ref readonly var entry = ref entries[i];
             if (entry.OccurredAtMs < sinceMs)
                 break;
-            if (entry.ActionKey != key)
+            if (!FrameQuery.MatchesHistoryActionKey(in frame, key, in entry))
                 continue;
             return entry.State is ExecutionHistoryState.Rejected or ExecutionHistoryState.TimedOut;
         }

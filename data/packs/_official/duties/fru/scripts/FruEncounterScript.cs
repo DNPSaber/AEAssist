@@ -4055,6 +4055,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidSinboundBlizzardAoe);
             sink.RegisterOwnedActionId(AidHiemalStormAoe);
             sink.RegisterOwnedActionId(AidHiemalRay);
+            sink.RegisterOwnedTetherId(TetherHiemalRay);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

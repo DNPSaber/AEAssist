@@ -2712,6 +2712,8 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedActionId(AidVisual);
+                sink.RegisterOwnedActionId(AidPrincelyBlow);
+                sink.RegisterOwnedHeadmarkerId(IconPrincelyBlow);
             }
 
             public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)

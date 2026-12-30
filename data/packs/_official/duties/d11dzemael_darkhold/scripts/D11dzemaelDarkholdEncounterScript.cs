@@ -45,7 +45,7 @@ public sealed class D11dzemaelDarkholdEncounterScript : MultiBossEncounterScript
             // 45568u: Lumina CT=2, ER=10, cast=8.0s, ta=true (fixes default 4.0s truncation).
             ActivatePersistentComponent(new SimpleAoeComponent(this, 45568u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.0f));
             // 45570u: Lumina CT=12, ER=55, XA=10, cast=3.0s, ta=false.
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45570u, HazardShape.Rect, 55f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45570u, HazardShape.Rect, 55f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45569u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -67,8 +67,8 @@ public sealed class D11dzemaelDarkholdEncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Dungeon/D11DzemaelDarkhold/D112Taulurd.cs
             ActivatePersistentComponent(new SimpleAoeComponent(this, 45575u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45572u, HazardShape.Cone, 8f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45571u, HazardShape.Cone, 8f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45572u, HazardShape.Cone, 8f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45571u, HazardShape.Cone, 8f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
         }
     }
 
@@ -89,7 +89,7 @@ public sealed class D11dzemaelDarkholdEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4A8Eu], priority: 1, reasonCode: "corrupted_crystal"));
             ActivatePersistentComponent(new BatraalInvincibilityComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 45583u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45582u, HazardShape.Rect, 60f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45582u, HazardShape.Rect, 60f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             // 45579u: Lumina CT=2, ER=12, cast=5.0s, ta=false (fixes default 4.0s truncation).
             ActivatePersistentComponent(new SimpleAoeComponent(this, 45579u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
         }

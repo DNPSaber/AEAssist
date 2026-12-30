@@ -200,12 +200,12 @@ public sealed class D08StrayboroughDeadwalkMechanicsTests
     }
 
     [Theory]
-    [InlineData(OidLeonogg, AidLeonoggScream, HazardKind.Cone, 20f, 0.524f, 5.0f, 0f, 150f)]
-    [InlineData(OidJackInThePot, AidTricksomeTreat, HazardKind.Circle, 19f, 0f, 3.0f, 17f, -170f)]
-    [InlineData(OidTrUmerei, AidBitterRegretTall, HazardKind.Rect, 50f, 6f, 6.7f, 148f, -433f)]
-    [InlineData(OidTrUmerei, AidBitterRegretWide, HazardKind.Rect, 50f, 8f, 6.0f, 148f, -433f)]
-    [InlineData(OidTrUmerei, AidImpact, HazardKind.Rect, 40f, 2f, 6.0f, 148f, -433f)]
-    [InlineData(OidTrUmerei, AidNegativeRegret, HazardKind.Rect, 40f, 2f, 6.0f, 148f, -433f)]
+    [InlineData(OidLeonogg, AidLeonoggScream, HazardKind.Cone, 20f, 0.524f, 5.0f, 0f, 150f, true)]
+    [InlineData(OidJackInThePot, AidTricksomeTreat, HazardKind.Circle, 19f, 0f, 3.0f, 17f, -170f, false)]
+    [InlineData(OidTrUmerei, AidBitterRegretTall, HazardKind.Rect, 50f, 6f, 6.7f, 148f, -433f, true)]
+    [InlineData(OidTrUmerei, AidBitterRegretWide, HazardKind.Rect, 50f, 8f, 6.0f, 148f, -433f, true)]
+    [InlineData(OidTrUmerei, AidImpact, HazardKind.Rect, 40f, 2f, 6.0f, 148f, -433f, true)]
+    [InlineData(OidTrUmerei, AidNegativeRegret, HazardKind.Rect, 40f, 2f, 6.0f, 148f, -433f, true)]
     public void SimpleAoeRules_UseSourceActorOriginLuminaDurationAndClearOnFinishOrReset(
         uint bossOid,
         uint actionId,
@@ -214,7 +214,8 @@ public sealed class D08StrayboroughDeadwalkMechanicsTests
         float expectedParam2,
         float expectedDurationSec,
         float arenaX,
-        float arenaZ)
+        float arenaZ,
+        bool expectCastLocation)
     {
         using var loaded = LoadScript(out var tempDir);
         try
@@ -251,7 +252,8 @@ public sealed class D08StrayboroughDeadwalkMechanicsTests
             Assert.InRange(hazard.Param1, expectedParam1 - 0.01f, expectedParam1 + 0.01f);
             Assert.InRange(hazard.Param2, expectedParam2 - 0.01f, expectedParam2 + 0.01f);
             Assert.InRange(hazard.EndSec, t0 + expectedDurationSec - 0.05f, t0 + expectedDurationSec + 0.05f);
-            Assert.InRange(Vector2.Distance(hazard.Origin, casterPos), 0f, 0.01f);
+            var expectedOrigin = expectCastLocation ? decoyCastLocation : casterPos;
+            Assert.InRange(Vector2.Distance(hazard.Origin, expectedOrigin), 0f, 0.01f);
 
             active.DispatchCastFinished(helper, cast, t0 + expectedDurationSec);
             Step(script, sink, t0 + expectedDurationSec + 0.05f, actors, party, out _);

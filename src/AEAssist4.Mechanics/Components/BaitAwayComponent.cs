@@ -28,6 +28,7 @@ public sealed class BaitAwayComponent : EncounterComponent
         public float StartSec;
         public float EndSec;
         public BaitTriggerKind TriggerMask;
+        public bool IsUntethered;
     }
 
     private readonly BaitEntry[] _baits = new BaitEntry[MaxBaits];
@@ -63,7 +64,8 @@ public sealed class BaitAwayComponent : EncounterComponent
         float? customRotationRad = null,
         int maxCasts = MaxBaits,
         uint[]? iconIds = null,
-        bool expandBaitCone = false)
+        bool expandBaitCone = false,
+        float untetherGraceSec = 0f)
         : base(module)
     {
         Shape = shape;
@@ -78,6 +80,7 @@ public sealed class BaitAwayComponent : EncounterComponent
         _skipCoveredByActionIds = skipCoveredByActionIds ?? [];
         _skipCoveringRadiusYalms = skipCoveringRadiusYalms;
         DefaultDurationSec = MathF.Max(0.5f, defaultDurationSec);
+        UntetherGraceSec = MathF.Max(0f, untetherGraceSec);
         _centerAtTarget = centerAtTarget;
         _forbiddenPlayers = forbiddenPlayers;
         _offset = offset;
@@ -104,6 +107,8 @@ public sealed class BaitAwayComponent : EncounterComponent
     public bool IsTankBuster { get; }
     /// <summary>默认持续秒数。</summary>
     public float DefaultDurationSec { get; }
+    /// <summary>断线后宽限保留秒数（0 表示立即清除，&gt;0 用于防断线包早于 ActionEffect 结算）。</summary>
+    public float UntetherGraceSec { get; }
 
     /// <inheritdoc />
     public override void Reset()
@@ -265,7 +270,17 @@ public sealed class BaitAwayComponent : EncounterComponent
             var reverseMatch = _baits[i].TargetId == source.EntityId
                 && (tether.TargetEntityId == 0UL || _baits[i].SourceId == tether.TargetEntityId);
             if (directMatch || reverseMatch)
+            {
+                if (UntetherGraceSec > 0f)
+                {
+                    var lingerEnd = nowSec + UntetherGraceSec;
+                    if (!_baits[i].IsUntethered || lingerEnd < _baits[i].EndSec)
+                        _baits[i].EndSec = MathF.Min(_baits[i].StartSec + DefaultDurationSec, lingerEnd);
+                    _baits[i].IsUntethered = true;
+                    continue;
+                }
                 RemoveAt(i);
+            }
         }
     }
 
@@ -615,6 +630,8 @@ public sealed class BaitAwayComponent : EncounterComponent
                 if (mergingCastOntoIconOnly || endSec > _baits[i].EndSec)
                     _baits[i].EndSec = endSec;
                 _baits[i].TriggerMask |= triggerKind;
+                if (triggerKind == BaitTriggerKind.Tether)
+                    _baits[i].IsUntethered = false;
                 return;
             }
 
@@ -628,6 +645,7 @@ public sealed class BaitAwayComponent : EncounterComponent
                 if (endSec > _baits[i].EndSec)
                     _baits[i].EndSec = endSec;
                 _baits[i].TriggerMask |= triggerKind;
+                _baits[i].IsUntethered = false;
                 return;
             }
         }

@@ -165,7 +165,9 @@ internal readonly ref struct PictomancerContext
     public bool Cleave2 => Hits >= 2;
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => HasTarget ? Policy.MeasurePack(Frame, Target) : default;
-    public bool HoldDungeonBurst => Pack.IsDungeonTrash && SaveBurst && !Pack.HasHealthyPack();
+    public bool HoldDungeonBurst => HasTarget
+        && ((Pack.IsDungeonTrash && SaveBurst && !Pack.HasHealthyPack())
+            || DungeonTrashQuery.IsDyingDungeonBoss(Frame, Target, FightRemainingMs));
 
     public bool HasSubtracting => HasStatus(Frame, Subtractive);
     public bool StarryPending =>

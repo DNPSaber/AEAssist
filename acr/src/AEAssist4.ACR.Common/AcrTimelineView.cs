@@ -26,6 +26,9 @@ public sealed class AcrTimelineView
     /// <summary>当前时间轴是否包含有效的副本阶段或事件事实。</summary>
     public bool HasFacts => _timeline.HasFacts;
 
+    /// <summary>当前时间轴是否声明了多阶段相位图（相位图模式下全局静态 Targets 时间戳与实时战斗时钟不对齐）。</summary>
+    public bool HasPhaseGraph => _timeline.PhaseGraph is not null;
+
     /// <summary>时间轴是否包含至少一个扣除禁止窗后仍有效的允许爆发窗口。</summary>
     public bool HasBurstWindows => _liveBurstState.IsLive
         ? _liveBurstState.HasBurstWindows
@@ -499,9 +502,12 @@ public sealed class AcrTimelineView
         return merged.ToArray();
     }
 
-    /// <summary>查询时间轴为特定目标声明的最早离场时刻（未知返回 null）。</summary>
+    /// <summary>查询时间轴为特定目标声明的最早离场时刻（未知或相位图模式下返回 null）。</summary>
     public long? TargetDespawnMs(uint dataId)
     {
+        if (HasPhaseGraph)
+            return null;
+
         var targets = _timeline.Targets;
         for (var i = 0; i < targets.Count; i++)
         {
@@ -513,9 +519,20 @@ public sealed class AcrTimelineView
         return null;
     }
 
-    /// <summary>返回本次登场的退场时间，登场间隔内返回最近一次退场时间。</summary>
+    /// <summary>返回本次登场的退场时间，登场间隔内返回最近一次退场时间（相位图模式下返回 null）。</summary>
     public long? TargetDespawnMs(uint dataId, long timelineNowMs) =>
-        TargetWindow(_timeline.Targets, dataId, timelineNowMs).DespawnMs;
+        TargetWindow(dataId, timelineNowMs).DespawnMs;
+
+    /// <summary>
+    /// 按当前时间轴视图查询目标存活与连续可攻击时长：
+    /// 多阶段相位图（<see cref="HasPhaseGraph"/>）下全局静态 <c>Targets</c> 与实时阶段时钟不对齐，直接返回 <c>(null, long.MaxValue)</c>；
+    /// 非相位图模式委托静态 <see cref="TargetWindow(IReadOnlyList{TimelineTarget}?, uint, long, ulong?, bool)"/>。
+    /// </summary>
+    public (long? DespawnMs, long AvailableRemainingMs) TargetWindow(
+        uint dataId, long timelineNowMs, ulong? objectId = null, bool fallbackToFirst = false) =>
+        HasPhaseGraph
+            ? (null, long.MaxValue)
+            : TargetWindow(_timeline.Targets, dataId, timelineNowMs, objectId, fallbackToFirst);
 
     /// <summary>只按本次登场计算存活时间和连续可攻击时长。</summary>
     public static (long? DespawnMs, long AvailableRemainingMs) TargetWindow(

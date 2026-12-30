@@ -234,8 +234,8 @@ public sealed class D11LapisManalisMechanicsTests
             var gCast = new Vector3(52f, 0f, -564f);
             VerifyAoeCases(script, OidGriffin, GriffinCenter, gSrc, gCast,
             [
-                (32535u, gSrc, 4f),
-                (32787u, gSrc, 4.5f),
+                (32535u, new Vector2(gCast.X, gCast.Z), 4f),
+                (32787u, new Vector2(gCast.X, gCast.Z), 4.5f),
                 (32786u, new Vector2(gCast.X, gCast.Z), 3.5f)
             ]);
 
@@ -267,8 +267,8 @@ public sealed class D11LapisManalisMechanicsTests
                 (32783u, src, 5f),
                 (32697u, src, 5f),
                 (31359u, src, 6f),
-                (32813u, src, 5f),
-                (32814u, src, 5f)
+                (32813u, new Vector2(castPos.X, castPos.Z), 5f),
+                (32814u, new Vector2(castPos.X, castPos.Z), 5f)
             ]);
 
             // Verify 31361u (TargetActor + followSourceActor: true) tracks TargetBoulderId when it moves.
@@ -338,7 +338,7 @@ public sealed class D11LapisManalisMechanicsTests
                 (31136u, new Vector2(castPos.X, castPos.Z), 5f),
                 (31123u, src, 7.5f),
                 (32691u, new Vector2(castPos.X, castPos.Z), 3f),
-                (31113u, src, 5f)
+                (31113u, new Vector2(castPos.X, castPos.Z), 5f)
             ]);
 
             var tracker = new EncounterWorldTracker();

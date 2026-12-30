@@ -11,6 +11,9 @@ namespace AEAssist.ACR.SamuraiAI;
 internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func<IGameLogHost?>? logProvider = null)
 {
     internal const long EnpiPullLeadMs = 500;
+    internal const long MeleePullLeadMs = 300;
+    internal const long PrePullMeikyoMinLeadMs = 1_000;
+    internal const long PrePullMeikyoMaxLeadMs = 14_000;
     internal const long MeikyoGraceMs = 1_500;
     internal const long TrueNorthDebounceMs = 1_500;
     internal const long KenkiGuardMs = 1_500;
@@ -642,7 +645,8 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
         EntitySnapshot? aimedAt,
         out string? matchedRuleId)
     {
-        if (!TryLevel(frame, out var level) || frame.Encounter.InCombat != true)
+        if (!TryLevel(frame, out var level)
+            || (frame.Encounter.InCombat != true && frame.ExecutionWindow.PrePullOpenMs is not > 0))
         {
             matchedRuleId = null;
             return ResolverResult.NoDecision;
@@ -1059,7 +1063,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
             if (entry.State == ExecutionHistoryState.Submitted
                 || (entry.State == ExecutionHistoryState.Confirmed && entry.Evidence != ExecutionEvidenceKind.ActionEffect))
             {
-                pending += KenkiCostOf(entry.ActionKey);
+                pending += KenkiCostOf(in entry);
             }
         }
 
@@ -1076,8 +1080,17 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
         return false;
     }
 
-    private static int KenkiCostOf(ActionCatalogKey key)
+    private static int KenkiCostOf(in ExecutionHistoryEntry entry)
     {
+        var id = entry.ActualId;
+        if (id == Zanshin.CanonicalId)
+            return ZanshinCost;
+        if (id == Senei.CanonicalId || id == Guren.CanonicalId || id == Shinten.CanonicalId || id == Kyuten.CanonicalId)
+            return SeneiGurenCost;
+        if (id == Gyoten.CanonicalId || id == Yaten.CanonicalId)
+            return GyotenCost;
+
+        var key = entry.ActionKey;
         if (key == Zanshin.Key)
             return ZanshinCost;
         if (key == Senei.Key || key == Guren.Key || key == Shinten.Key || key == Kyuten.Key)

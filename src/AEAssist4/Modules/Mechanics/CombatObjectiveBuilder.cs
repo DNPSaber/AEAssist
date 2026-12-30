@@ -795,6 +795,7 @@ public sealed partial class CombatObjectiveBuilder
         var sinkForbiddenArcs = sink.ForbiddenFacingArcs;
         for (var i = 0; i < sinkForbiddenArcs.Length && forbiddenArcCount < _forbiddenArcs.Length; i++)
             _forbiddenArcs[forbiddenArcCount++] = sinkForbiddenArcs[i];
+        TightenCombinedGazeArcs(_forbiddenArcs.AsSpan(0, forbiddenArcCount));
         _forbiddenArcCount = forbiddenArcCount;
 
         var selfFacingRad = perception.SelfFacingRad;
@@ -871,11 +872,15 @@ public sealed partial class CombatObjectiveBuilder
             in frame,
             sink,
             playerXZ,
+            selfFacingRad,
+            in domain,
+            activeHazards,
             nowSec,
+            settings.Coop.SafetyMarginYalms,
             perception.LocalPlayerSlot,
             in latencyBudget,
             _forbiddenArcs.AsSpan(0, gazeArcCount),
-            sinkForbiddenArcs,
+            _forbiddenArcs.AsSpan(gazeArcCount, forbiddenArcCount - gazeArcCount),
             thinIceLocked,
             thinIceFacingRad,
             forcedMarchLocked,

@@ -238,11 +238,11 @@ public sealed class M11nEncounterScript : EcsEncounterModule
 
         // 4. Smashdown & Assault Evolved weapon AoEs (Axe r=8, Scythe donut 5-60, Sword cross 40x5; Lumina ta=false, range=0 -> SourceActor)
         ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownAxeAoe, HazardShape.Circle, 8f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3f, dangerWeight: 2.5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownScytheAoe, HazardShape.Donut, 60f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3f, dangerWeight: 2.5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownSwordAoe, HazardShape.Cross, 40f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3f, dangerWeight: 2.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownScytheAoe, HazardShape.Donut, 60f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3f, dangerWeight: 2.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownSwordAoe, HazardShape.Cross, 40f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3f, dangerWeight: 2.5f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedAxe, HazardShape.Circle, 8f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 2f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedScythe, HazardShape.Donut, 60f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 2f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedSword, HazardShape.Cross, 40f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 2f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedScythe, HazardShape.Donut, 60f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 2f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedSword, HazardShape.Cross, 40f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 2f, dangerWeight: 3f));
 
         // 5. Void Stardust spreads (46025/46027 + HM 630) & Cometite puddles (46026)
         ActivatePersistentComponent(new VoidStardustComponent(this));

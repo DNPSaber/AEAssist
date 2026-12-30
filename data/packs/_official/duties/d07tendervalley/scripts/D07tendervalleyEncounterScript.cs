@@ -59,7 +59,7 @@ public sealed class D07tendervalleyEncounterScript : MultiBossEncounterScript
             // Lesser Serpent (0x41DE) directional rect (CT=12 ER=52 XA=5 -> hw=2.5, cast=7.0s).
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 36750u, HazardShape.Rect, 52f, 2.5f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             // Lesser Serpent (0x41DE) self-centered circle (CT=2 ER=9, cast=7.0s).
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 36749u, HazardShape.Circle, 9f, 0f, 0f,
@@ -184,10 +184,10 @@ public sealed class D07tendervalleyEncounterScript : MultiBossEncounterScript
             // Pipe laser rects (CT=12 ER=40 XA=6 -> hw=3.0, cast=11.5s / 8.5s).
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 36545u, HazardShape.Rect, 40f, 3f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 11.5f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 11.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 36551u, HazardShape.Rect, 40f, 3f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.5f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.5f));
             // Grey bomb explosions (CT=2 ER=10, targetArea=true, cast=11.5s / 8.5s).
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 36401u, HazardShape.Circle, 10f, 0f, 0f,
@@ -235,14 +235,14 @@ public sealed class D07tendervalleyEncounterScript : MultiBossEncounterScript
             // Prickly Left/Right cones (CT=13 ER=36, Omen 578 330deg -> halfAngle=2.88 rad, cast=7.0s).
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 39154u, HazardShape.Cone, 36f, 2.88f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 39155u, HazardShape.Cone, 36f, 2.88f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             // Heavyweight Needles cones (CT=13 ER=36, Omen 561 50deg -> halfAngle=0.436 rad, cast=6.5s).
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 37386u, HazardShape.Cone, 36f, 0.436f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.5f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.5f));
 
             // Verified in FFLogs across all 3 clears: icon 161u fires simultaneously with 37391u (4.7s cast).
             ActivatePersistentComponent(new StackWithCastComponent(

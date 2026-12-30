@@ -3377,8 +3377,8 @@ public sealed partial class Criticalengagement1252EncounterScript
             var surge = ActivatePersistentComponent(new Ce112WindStoneLightSurgeComponent(this));
             ActivatePersistentComponent(new Ce112FastConesComponent(this, surge));
             // Slow cones (41292 AncientAeroIII2, 41293 AncientStoneIII2) are 40y 60-degree cones.
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 41292u, HazardShape.Cone, 40f, 0.5235988f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 41293u, HazardShape.Cone, 40f, 0.5235988f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 41292u, HazardShape.Cone, 40f, 0.5235988f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 41293u, HazardShape.Cone, 40f, 0.5235988f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 41297u, HazardShape.Rect, 60f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 41284u, HazardShape.Circle, 26f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [

@@ -73,8 +73,10 @@ internal readonly ref struct MonkGcdContext
         IsDowntimeNow = timeline.IsDowntimeAt(TimelineNowMs)
             || (queueLeadMs > 0 && DowntimeInMs <= queueLeadMs);
         if (queueLeadMs > 0
+            && !IsDowntimeNow
             && target is { } preQueuedEnemy
-            && policy.TargetAvailableRemainingMs(in preQueuedEnemy, TimelineNowMs) <= queueLeadMs)
+            && policy.TargetAvailableRemainingMs(in preQueuedEnemy, TimelineNowMs) is > 0 and var targetAvailMs
+            && targetAvailMs <= queueLeadMs)
         {
             target = null;
         }
@@ -133,15 +135,29 @@ internal readonly ref struct MonkGcdContext
     public long WindsReplyLeft => MonkPolicy.Remaining(Frame, WindsRuminationStatus);
     public bool DumpSoon => FightEnding || (DowntimeInMs is > 0 && DowntimeInMs <= MonkPolicy.DowntimeDumpGcds * GcdMs);
     public byte PbStacks => MonkPolicy.ReadPerfectBalanceStacks(Frame);
+    public long PbRemainingMs => MonkPolicy.Remaining(Frame, PerfectBalanceStatus);
+    private bool PbExpiringOutOfMelee =>
+        !MeleeReachable
+        && PbStacks > 0
+        && PbRemainingMs is > 0 and var pbRem
+        && pbRem <= GcdMs + MonkPolicy.ProcMarginMs;
+    private bool BlitzExpiringOutOfMelee =>
+        !MeleeReachable
+        && Level >= MasterfulBlitzLevel
+        && _gauge.BlitzRemainingMs is > 0 and var blitzRem
+        && blitzRem <= GcdMs + MonkPolicy.ProcMarginMs;
     public bool ProtectPerfectBalance =>
-        MeleeReachable
-        && !DumpSoon
-        && (PbStacks > 0
+        !DumpSoon
+        && ((PbStacks > 0 && !PbExpiringOutOfMelee)
             || (MonkPolicy.CountBeastChakras(in _gauge) < BeastChakraCount && MonkPolicy.IsPerfectBalanceRecentlyUsed(Frame))
-            || (Level >= MasterfulBlitzLevel && _gauge.BlitzRemainingMs > 0));
+            || (Level >= MasterfulBlitzLevel && _gauge.BlitzRemainingMs > 0 && !BlitzExpiringOutOfMelee));
     public bool HasFormless => MonkPolicy.HasStatus(Frame, FormlessFistStatus);
     public bool ApproachingMeleeSoon => HasTarget
         && _tracker.MeleeEngagement.IsApproachingMeleeSoon(in _target, Distance, MeleeRange);
+    public bool AllowDowntimeFallback =>
+        !HasTarget
+        || _tracker.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+            Frame, in _target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
     public bool AreaOnly => !Frame.AoeDisabled && Hits >= 2 && !MeleeReachable && !NativeMeleeBlocked && !ApproachingMeleeSoon;
     public bool UseAoeCombo => !Frame.AoeDisabled && (Hits >= 3 || AreaOnly);
     // 92 级起三目标仅魔猿用群攻，盗龙与猛豹仍按功力循环；近战够不到时保留群攻兜底。
@@ -199,16 +215,8 @@ internal readonly ref struct MonkGcdContext
             if (Frame.DungeonSaveBurstDisabled || !HasTarget)
                 return false;
 
-            if (Frame.Encounter.IsDungeon == true
-                && FightRemainingMs == long.MaxValue
-                && _target.IsDummy != true
-                && FrameQuery.HpPercent(_target) is <= 5)
-            {
-                return true;
-            }
-
             var pack = Policy.MeasureTrashCached(Frame, in _target);
-            return pack.IsDungeonTrash && pack.IsDyingPack();
+            return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in _target, in pack, FightRemainingMs);
         }
     }
 
@@ -257,10 +265,18 @@ internal readonly ref struct MonkOgcdContext
 
         TimelineNowMs = tracker.TimelineNowMs(frame);
         var ogcdLeadMs = MonkPolicy.QueueLeadMs(frame, ActionKind.Ogcd);
+        GcdMs = MonkPolicy.GcdDuration(frame);
+        FightRemainingMs = timeline.FightRemainingMs(TimelineNowMs);
+        DowntimeInMs = MonkPolicy.EffectiveDowntimeInMs(frame, timeline, TimelineNowMs);
+        IsDowntimeQueueBlocked = ogcdLeadMs > 0 && DowntimeInMs <= ogcdLeadMs;
+
         var target = aimedAt ?? MonkPolicy.AttackTarget(frame);
         if (ogcdLeadMs > 0
+            && !IsDowntimeQueueBlocked
+            && !timeline.IsDowntimeAt(TimelineNowMs)
             && target is { } preQueuedOgcdEnemy
-            && policy.TargetAvailableRemainingMs(in preQueuedOgcdEnemy, TimelineNowMs) <= ogcdLeadMs)
+            && policy.TargetAvailableRemainingMs(in preQueuedOgcdEnemy, TimelineNowMs) is > 0 and var ogcdTargetAvailMs
+            && ogcdTargetAvailMs <= ogcdLeadMs)
         {
             target = null;
         }
@@ -274,11 +290,6 @@ internal readonly ref struct MonkOgcdContext
         NativeMeleeBlocked = WithinMeleeRange
             && target is { } meleeTarget
             && frame.IsActionTargetReachable(Bootshine.Key, meleeTarget.ObjectId) == false;
-
-        GcdMs = MonkPolicy.GcdDuration(frame);
-        FightRemainingMs = timeline.FightRemainingMs(TimelineNowMs);
-        DowntimeInMs = MonkPolicy.EffectiveDowntimeInMs(frame, timeline, TimelineNowMs);
-        IsDowntimeQueueBlocked = ogcdLeadMs > 0 && DowntimeInMs <= ogcdLeadMs;
     }
 
     public MonkPolicy Policy { get; }
@@ -319,12 +330,7 @@ internal readonly ref struct MonkOgcdContext
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
     public bool BossNearlyDead =>
-        SaveBurst
-        && Frame.Encounter.IsDungeon == true
-        && FightRemainingMs == long.MaxValue
-        && HasTarget
-        && _target.IsDummy != true
-        && FrameQuery.HpPercent(_target) is <= 5;
+        HasTarget && DungeonTrashQuery.IsDyingDungeonBoss(Frame, in _target, FightRemainingMs);
     public bool HoldLongTrashBurst => (TrashSave && !Pack.HasHealthyPack()) || BossNearlyDead;
     public bool HoldShortTrashBurst => (TrashSave && Pack.IsDyingPack()) || BossNearlyDead;
     public bool IsDyingNonBossTarget => HasTarget && TargetQuery.IsDyingNonBossTarget(in _target);

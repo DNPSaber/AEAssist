@@ -91,8 +91,8 @@ public sealed class D08fractalcontinuumEncounterScript : MultiBossEncounterScrip
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1135u, HazardShape.Rect, 30.5f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 6.5f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1135u, HazardShape.Rect, 30.5f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 6.5f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
         }
     }
 

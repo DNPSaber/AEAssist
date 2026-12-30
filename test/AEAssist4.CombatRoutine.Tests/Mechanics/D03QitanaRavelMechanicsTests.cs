@@ -177,8 +177,8 @@ public sealed class D03QitanaRavelMechanicsTests
             var tLaser = Step(script, northTracker, northSink, 11_000L, ref frameIdx, northBoss + new Vector2(5f, 0f), northEntities, [laserEv], out _);
             Assert.Equal(1, northSink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, northSink.Hazards[0].Kind);
-            Assert.Equal(northBoss.X, northSink.Hazards[0].Origin.X, precision: 2);
-            Assert.Equal(northBoss.Y, northSink.Hazards[0].Origin.Y, precision: 2);
+            Assert.Equal(100f, northSink.Hazards[0].Origin.X, precision: 2);
+            Assert.Equal(500f, northSink.Hazards[0].Origin.Y, precision: 2);
             Assert.Equal(3.0f, northSink.Hazards[0].EndSec - tLaser, precision: 2);
 
             // South courtyard (planmap.lgb LVD_Gimmick_01 #7927168): statues (+/-17, 421/436) + flow pull_4 (0, 442.07).

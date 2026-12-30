@@ -373,7 +373,7 @@ public sealed class D12SwallowsCompassMechanicsTests
             var castPos = new Vector3(223f, 0f, 62f);
             VerifyAoeCases(script, OidRiverHikagiri, HallwayCenter, src, castPos,
             [
-                (11381u, src, 4f, HazardKind.Donut, 60f, 8f),
+                (11381u, new Vector2(castPos.X, castPos.Z), 4f, HazardKind.Donut, 60f, 8f),
                 (11380u, src, 3f, HazardKind.Circle, 6.45f, null),
                 (11378u, src, 3f, HazardKind.Cone, 16.55f, null)
             ]);

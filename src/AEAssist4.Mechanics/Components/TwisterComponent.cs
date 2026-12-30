@@ -100,6 +100,21 @@ public sealed class TwisterComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId != CastActionId)
+            return;
+        _pendingSnapshot = false;
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec)
+    {
+        if (TwisterActorDataId != 0u && actor.DataId == TwisterActorDataId)
+            RemoveByActor(actor.EntityId);
+    }
+
+    /// <inheritdoc />
     public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
     {
         if (TwisterActorDataId != 0u && actor.DataId == TwisterActorDataId)

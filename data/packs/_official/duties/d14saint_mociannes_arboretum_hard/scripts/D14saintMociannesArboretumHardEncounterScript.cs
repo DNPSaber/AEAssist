@@ -445,7 +445,7 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
             ActivatePersistentComponent(new SimpleAoeComponent(this, 13196u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 12576u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 12604u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12603u, HazardShape.Donut, 20f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12603u, HazardShape.Donut, 20f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 12602u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 13197u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

@@ -362,9 +362,12 @@ internal static class MonkGcdRules
             : ResolverResult.NoDecision;
     }
 
-    // 8. 远离目标且无远程战技时：斗气或演武准备
+    // 8. 远离目标且无远程战技时：避开微退与即将贴脸瞬间，仅在持续离圈时斗气或演武准备
     private static ResolverResult GcdDowntimeFallback(in MonkGcdContext ctx)
     {
+        if (!ctx.AllowDowntimeFallback)
+            return ResolverResult.NoDecision;
+
         var gauge = ctx.Gauge;
         return PickDowntimeGcd(ctx.Frame, ctx.Context, ctx.Level, in gauge);
     }

@@ -62,8 +62,8 @@ public sealed class T03thordanEncounterScript : EcsEncounterModule
         // 4197 (Comet): cast=3.0s, ct=2, er=6, ta=true -> CastLocation.
         ActivatePersistentComponent(new SimpleAoeComponent(this, 4197u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
         // 4193/4192 (Ascalon's Mercy): cast=3.0s, ct=3, ta=false -> SourceActor.
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 4193u, HazardShape.Cone, 34.5f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 4192u, HazardShape.Cone, 34.8f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4193u, HazardShape.Cone, 34.5f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4192u, HazardShape.Cone, 34.8f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1082u, 0x1083u], priority: 10));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1074u, 0x1075u, 0x1076u, 0x1077u, 0x1078u, 0x1079u, 0x107Au, 0x107Bu, 0x107Cu, 0x107Du, 0x107Eu, 0x107Fu], priority: 10));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 21u, 5f, durationSec: 4.1f, clearActionId: 4195u));

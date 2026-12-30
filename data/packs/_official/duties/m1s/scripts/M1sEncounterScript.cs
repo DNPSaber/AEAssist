@@ -1931,6 +1931,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
         private float _stackFirstHitSec;
         private int _tetherHitsInWave;
         private float _tetherFirstHitSec;
+        private readonly ulong[] _tetherSources = new ulong[4];
         private readonly ulong[] _tetherTargets = new ulong[4];
         private int _tetherCount;
         private PartyBitMask _slashingResDownMask;
@@ -1947,6 +1948,7 @@ public sealed class M1sEncounterScript : EcsEncounterModule
             _tetherFirstHitSec = 0f;
             _tetherCount = 0;
             _slashingResDownMask = PartyBitMask.Empty;
+            Array.Clear(_tetherSources);
             Array.Clear(_tetherTargets);
         }
 
@@ -2001,10 +2003,17 @@ public sealed class M1sEncounterScript : EcsEncounterModule
             for (var i = 0; i < _tetherCount; i++)
             {
                 if (_tetherTargets[i] == targetId)
+                {
+                    _tetherSources[i] = source.EntityId;
                     return;
+                }
             }
             if (_tetherCount < _tetherTargets.Length)
-                _tetherTargets[_tetherCount++] = targetId;
+            {
+                _tetherSources[_tetherCount] = source.EntityId;
+                _tetherTargets[_tetherCount] = targetId;
+                _tetherCount++;
+            }
         }
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -2014,9 +2023,16 @@ public sealed class M1sEncounterScript : EcsEncounterModule
             var targetId = source.IsPlayer ? source.EntityId : tether.TargetEntityId;
             for (var i = _tetherCount - 1; i >= 0; i--)
             {
-                if (_tetherTargets[i] == source.EntityId || (targetId != 0UL && _tetherTargets[i] == targetId))
+                var matchBySource = _tetherSources[i] == source.EntityId
+                    && (tether.TargetEntityId == 0UL || _tetherTargets[i] == targetId);
+                var matchByTarget = _tetherTargets[i] == source.EntityId
+                    || (targetId != 0UL && _tetherTargets[i] == targetId);
+                if (matchBySource || matchByTarget)
                 {
-                    _tetherTargets[i] = _tetherTargets[--_tetherCount];
+                    _tetherCount--;
+                    _tetherSources[i] = _tetherSources[_tetherCount];
+                    _tetherTargets[i] = _tetherTargets[_tetherCount];
+                    _tetherSources[_tetherCount] = 0UL;
                     _tetherTargets[_tetherCount] = 0UL;
                 }
             }

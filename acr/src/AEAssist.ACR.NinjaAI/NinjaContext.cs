@@ -214,11 +214,8 @@ internal readonly ref struct NinjaOgcdContext(
     public DungeonPackMetrics Pack => Target is { } targetEnemy ? Policy.MeasureTrashCached(Frame, targetEnemy) : default;
     public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
     public bool BossNearlyDead =>
-        SaveBurst
-        && Frame.Encounter.IsDungeon == true
-        && FightRemainingMs == long.MaxValue
-        && Target is { IsDummy: not true } boss
-        && FrameQuery.HpPercent(boss) is <= 5;
+        Target is { } boss
+        && DungeonTrashQuery.IsDyingDungeonBoss(Frame, in boss, FightRemainingMs);
     private const int TenChiJinSafeDwellMs = 3_200;
 
     public bool HoldLongTrashBurst => (TrashSave && !Pack.HasHealthyPack()) || BossNearlyDead;

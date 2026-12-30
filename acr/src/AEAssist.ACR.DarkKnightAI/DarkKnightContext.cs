@@ -112,10 +112,15 @@ internal readonly ref struct DarkKnightGcdContext(
         && PendingEffectQuery.IsTransitionPending(Frame, BloodWeapon.Key, 1_500);
 
     public DungeonPackMetrics Pack => Policy.GetPackMetrics(Frame, Target);
-    public bool HoldBurstForDyingTrash => !Frame.DungeonSaveBurstDisabled
-        && Pack.IsDyingPack();
+    public bool HoldBurstForDyingTrash => Target is { } t
+        && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in t, Pack, FightRemainingMs);
     public bool RoomBeforeBurst => !HoldBurstForDyingTrash
         && NeedsBloodRoomBeforeDelirium(Frame, Level, Blood, GcdMs, ExpectedSoon);
+
+    public bool AllowUnmend =>
+        Target is { } target
+        && Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+            Frame, in target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
 
     public DarkKnightMiniState BuildMiniState() => DarkKnightMicroRollout.FromGcdContext(in this);
 }
@@ -163,8 +168,8 @@ internal readonly ref struct DarkKnightOgcdContext(
 
     public DungeonPackMetrics Pack => Policy.GetPackMetrics(Frame, Target);
     public bool IsDungeonTrash => Pack.IsDungeonTrash;
-    public bool HoldBurstForDyingTrash => !Frame.DungeonSaveBurstDisabled
-        && Pack.IsDyingPack();
+    public bool HoldBurstForDyingTrash => Target is { } t
+        && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in t, Pack, FightRemainingMs);
 
     public DarkKnightGauge? Gauge => Frame.JobGauge?.DarkKnight;
     public long DarksideMs => Gauge?.DarksideRemainingMs ?? 0;

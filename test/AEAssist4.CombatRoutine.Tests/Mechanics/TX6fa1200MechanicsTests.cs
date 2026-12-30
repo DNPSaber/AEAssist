@@ -395,7 +395,7 @@ public sealed class TX6fa1200MechanicsTests
                 if (aid == AidHalfCircuit)
                 {
                     Assert.Equal(HazardKind.Rect, h.Kind);
-                    Assert.Equal(bossPos, h.Origin);
+                    Assert.Equal(decoyCastLoc, h.Origin);
                     Assert.Equal(7.3f, h.EndSec - t0, 2);
                     matched++;
                 }
@@ -410,7 +410,7 @@ public sealed class TX6fa1200MechanicsTests
                 else if (aid == AidBitterWhirlwindIn || aid == AidHalfCircuitIn)
                 {
                     Assert.Equal(HazardKind.Donut, h.Kind);
-                    Assert.Equal(bossPos, h.Origin);
+                    Assert.Equal(decoyCastLoc, h.Origin);
                     Assert.Equal(30f, h.Param1, 2);
                     Assert.Equal(10f, h.Param2, 2);
                     Assert.Equal(7.0f, h.EndSec - t0, 2);

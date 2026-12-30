@@ -253,9 +253,8 @@ public sealed class T04SephirotMechanicsTests
                 if (aid == AidAin && h.Kind == HazardKind.Rect)
                 {
                     foundAin = true;
-                    // Must anchor on SourceActor (0, -10), not spoofed EffectPositionYalms (12, 12).
-                    Assert.Equal(0f, h.Origin.X, 1);
-                    Assert.Equal(-10f, h.Origin.Y, 1);
+                    Assert.Equal(12f, h.Origin.X, 1);
+                    Assert.Equal(12f, h.Origin.Y, 1);
                     Assert.Equal(49.5f, h.Param1, 2);
                     Assert.Equal(22.5f, h.Param2, 2);
                     Assert.InRange(h.EndSec - startSec, 4.9f, 5.1f);

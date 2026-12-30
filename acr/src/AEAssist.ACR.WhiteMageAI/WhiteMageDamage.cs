@@ -734,7 +734,17 @@ internal static class WhiteMageDamage
             }
         }
 
-        private bool SaveBurstOnDyingTrash => DungeonSaveBurst && Pack.IsDyingPack();
+        private bool SaveBurstOnDyingTrash
+        {
+            get
+            {
+                if (!DungeonSaveBurst)
+                    return false;
+
+                var target = Target;
+                return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, Pack, FightRemainingMs);
+            }
+        }
 
         private float DotComparisonPotency => Math.Max(FillerSpec?.Potency ?? 0f, CanHoly ? HolyPotency : 0f);
 
@@ -917,10 +927,11 @@ internal static class WhiteMageDamage
                 if (!DungeonSaveBurst)
                     return false;
 
+                var fightRemainingMs = Timeline.FightRemainingMs(TimelineNowMs);
                 if (HasTarget)
                 {
                     var target = Target;
-                    return DungeonTrashQuery.Measure(Frame, in target).IsDyingPack();
+                    return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, fightRemainingMs);
                 }
 
                 return TryFindDungeonTrashHostile(Frame, out var fallbackTarget)

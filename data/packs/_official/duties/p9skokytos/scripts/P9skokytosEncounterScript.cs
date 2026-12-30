@@ -49,17 +49,17 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33116u, severity: 2, hintCode: "dualspell_visual_lightning");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33156u, severity: 2, hintCode: "two_minds_ice_fire");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33157u, severity: 2, hintCode: "two_minds_ice_lightning");
-        b.SimpleAoe(33111u, HazardShape.Donut, 40f, 14f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 3f);
-        b.SimpleAoe(33113u, HazardShape.Donut, 40f, 8f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 3f);
+        b.SimpleAoe(33111u, HazardShape.Donut, 40f, 14f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3f);
+        b.SimpleAoe(33113u, HazardShape.Donut, 40f, 8f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3f);
         // Front/Rear Combination cues and Roundhouse/Swinging Kick AoEs
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33127u, severity: 2, hintCode: "front_combo_out");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33128u, severity: 2, hintCode: "front_combo_in");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33129u, severity: 2, hintCode: "rear_combo_out");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33130u, severity: 2, hintCode: "rear_combo_in");
         b.SimpleAoe(33336u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 0.7f);
-        b.SimpleAoe(33337u, HazardShape.Donut, 20f, 8f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 0.7f);
-        b.SimpleAoe(33314u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 0.7f);
-        b.SimpleAoe(33315u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 0.7f);
+        b.SimpleAoe(33337u, HazardShape.Donut, 20f, 8f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 0.7f);
+        b.SimpleAoe(33314u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 0.7f);
+        b.SimpleAoe(33315u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 0.7f);
         // Archaic Demolish and Chimeric Succession / Firestrikes cues
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33133u, severity: 3, hintCode: "archaic_demolish");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 34702u, severity: 2, hintCode: "front_firestrikes");
@@ -71,7 +71,7 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
         b.SimpleAoe(33169u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 3f);
         b.SimpleAoe(33170u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 3f);
         // Thunderbolt proteans (range 40 45-deg cone -> halfAngle 0.393 rad)
-        b.SimpleAoe(33146u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 2f);
+        b.SimpleAoe(33146u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 2f);
         // Levinstrike limit cut icons (1-8) and Ecliptic Meteor comet marker
         b.Icon(79u, 1079, 6f, 10f);
         b.Icon(80u, 1080, 6f, 10f);
@@ -116,8 +116,9 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
         private readonly ulong[] _lcTargetIds = new ulong[8];
         private readonly byte[] _lcOrderBySlot = new byte[8];
         private PartyBitMask _defamMask;
-        private readonly ulong[] _defamPendingIds = new ulong[4];
-        private int _defamPendingCount;
+        private readonly ulong[] _defamIds = new ulong[4];
+        private readonly float[] _defamEnds = new float[4];
+        private int _defamCount;
         private float _lcEndSec;
         private readonly Vector2[] _towerPos = new Vector2[4];
         private readonly float[] _towerEnd = new float[4];
@@ -130,7 +131,9 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
             Array.Clear(_lcTargetIds, 0, 8);
             Array.Clear(_lcOrderBySlot, 0, 8);
             _defamMask = PartyBitMask.Empty;
-            _defamPendingCount = 0;
+            Array.Clear(_defamIds, 0, _defamIds.Length);
+            Array.Clear(_defamEnds, 0, _defamEnds.Length);
+            _defamCount = 0;
             _lcEndSec = 0f;
             _towerCount = 0;
         }
@@ -138,6 +141,9 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
             sink.RegisterOwnedActionId(AidTower);
+            sink.RegisterOwnedActionId(AidDefamationResolve);
+            sink.RegisterOwnedActionId(AidJumpResolve);
+            sink.RegisterOwnedHeadmarkerId(IconDefamation);
             for (uint i = 0; i < 8u; i++)
                 sink.RegisterOwnedHeadmarkerId(IconLimitCutBase + i);
         }
@@ -154,8 +160,21 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
             }
             else if (iconId == IconDefamation)
             {
-                if (_defamPendingCount < _defamPendingIds.Length)
-                    _defamPendingIds[_defamPendingCount++] = resolved;
+                var endSec = nowSec + 15f;
+                for (var i = 0; i < _defamCount; i++)
+                {
+                    if (_defamIds[i] == resolved)
+                    {
+                        _defamEnds[i] = endSec;
+                        return;
+                    }
+                }
+                if (_defamCount < _defamIds.Length)
+                {
+                    _defamIds[_defamCount] = resolved;
+                    _defamEnds[_defamCount] = endSec;
+                    _defamCount++;
+                }
             }
         }
 
@@ -191,8 +210,35 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
         {
             if (cast.ActionId == AidDefamationResolve)
             {
-                _defamMask = PartyBitMask.Empty;
-                _defamPendingCount = 0;
+                var hitId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.EntityId;
+                var removed = false;
+                if (hitId != 0UL)
+                {
+                    for (var i = _defamCount - 1; i >= 0; i--)
+                    {
+                        if (_defamIds[i] == hitId)
+                        {
+                            _defamCount--;
+                            _defamIds[i] = _defamIds[_defamCount];
+                            _defamEnds[i] = _defamEnds[_defamCount];
+                            removed = true;
+                            break;
+                        }
+                    }
+                }
+                if (!removed && _defamCount > 0)
+                {
+                    // Remove earliest-expiring defamation if server did not supply TargetEntityId.
+                    var oldest = 0;
+                    for (var i = 1; i < _defamCount; i++)
+                    {
+                        if (_defamEnds[i] < _defamEnds[oldest])
+                            oldest = i;
+                    }
+                    _defamCount--;
+                    _defamIds[oldest] = _defamIds[_defamCount];
+                    _defamEnds[oldest] = _defamEnds[_defamCount];
+                }
             }
             else if (cast.ActionId == AidJumpResolve && _lcEndSec > nowSec)
             {
@@ -209,13 +255,18 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
                 Array.Clear(_lcOrderBySlot, 0, 8);
                 _lcEndSec = 0f;
             }
-            for (var i = _defamPendingCount - 1; i >= 0; i--)
+            _defamMask = PartyBitMask.Empty;
+            for (var i = _defamCount - 1; i >= 0; i--)
             {
-                if (world.TryFindPartySlot(_defamPendingIds[i], out var s) && (uint)s < 8u)
+                if (now > _defamEnds[i])
                 {
-                    _defamMask = _defamMask.With(s);
-                    _defamPendingIds[i] = _defamPendingIds[--_defamPendingCount];
+                    _defamCount--;
+                    _defamIds[i] = _defamIds[_defamCount];
+                    _defamEnds[i] = _defamEnds[_defamCount];
+                    continue;
                 }
+                if (world.TryFindPartySlot(_defamIds[i], out var s) && (uint)s < 8u)
+                    _defamMask = _defamMask.With(s);
             }
             for (var i = 0; i < 8; i++)
             {
@@ -275,7 +326,8 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
                     SlotCount = count,
                     Slots = slots,
                     ResolveAtSec = earliestEnd,
-                    AllowedPartyMask = allowed
+                    AllowedPartyMask = allowed,
+                    IsSingleSoakerTowerSet = true
                 });
             }
         }

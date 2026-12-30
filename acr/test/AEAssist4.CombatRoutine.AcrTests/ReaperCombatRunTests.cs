@@ -3668,6 +3668,309 @@ public sealed class ReaperCombatRunTests
         Assert.Equal("harpe", flushDecision.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void EnshroudMandatoryWeaveDefersFeintAndBlocksNonLethalArcaneCrestWhileAllowingLethalOverride()
+    {
+        var frozen = FreezeReaperRotation();
+        var ctx = new ResolverContext(1, default);
+
+        CombatFrame BuildEnshroudMitFrame(
+            byte lemure,
+            byte voidShroud,
+            long gcdRemMs = 1_100,
+            int remainingWeaves = 1,
+            uint playerHp = 100_000,
+            StatusSnapshot[]? extraStatuses = null,
+            Func<ActionStateSnapshot, ActionStateSnapshot>? actionOverride = null)
+        {
+            var statuses = new List<StatusSnapshot>
+            {
+                new(1, EnshroudedStatus, 1, 20_000, 1),
+                new(Enemy, DeathsDesignStatus, 1, 25_000, 1),
+            };
+            if (extraStatuses is not null)
+                statuses.AddRange(extraStatuses);
+
+            var baseFrame = BuildReaperFrame(
+                frozen.ActionCatalog,
+                new ReaperGauge(0, 0, voidShroud, lemure, 20_000),
+                isBoss: true,
+                statuses: statuses.ToArray(),
+                actionOverride: actionOverride);
+            return baseFrame with
+            {
+                Header = new(5_000, 1, 1),
+                Player = baseFrame.Player with { CurrentHp = playerHp, MaxHp = 100_000 },
+                ExecutionWindow = baseFrame.ExecutionWindow with
+                {
+                    GcdDurationMs = 1_500,
+                    GcdRemainingMs = gcdRemMs,
+                    RemainingWeaveCapacity = remainingWeaves,
+                    WeaveLockBudgetMs = 600,
+                    EstimatedLatencyMs = 50,
+                    SafetyMarginMs = 50,
+                }
+            };
+        }
+
+        // 1. 附体 2 虚空魂（必插夜游魂切割）且余量 2900ms 足以延后 1 GCD：牵制延后且神秘纹不抢槽，返回 null。
+        var deferFeintFrame = BuildEnshroudMitFrame(lemure: 1, voidShroud: 2);
+        Assert.Null(frozen.Mitigation!(deferFeintFrame, ctx, new MitigationRequest(Enemy, 36448, 7_900)));
+
+        // 2. 附体 2 虚空魂且牵制已覆盖、非致死血量健康：禁止神秘纹抢占单插窗导致漏打夜游魂切割。
+        var blockCrestFrame = BuildEnshroudMitFrame(
+            lemure: 1,
+            voidShroud: 2,
+            extraStatuses: [new(Enemy, FeintStatus, 2, 10_000, 1)]);
+        Assert.Null(frozen.Mitigation!(blockCrestFrame, ctx, new MitigationRequest(Enemy, 36448, 5_800)));
+
+        // 3. 附体 1 虚空魂（空闲单插窗），但下一发收割后即为 2 虚空魂必插窗：牵制在空闲窗施放且 IsPreparation=false，防止下一发补神秘纹抢槽。
+        var freeSlotBeforeMandatory = BuildEnshroudMitFrame(lemure: 2, voidShroud: 1);
+        var feintInFreeSlot = frozen.Mitigation!(freeSlotBeforeMandatory, ctx, new MitigationRequest(Enemy, 36448, 7_200));
+        Assert.NotNull(feintInFreeSlot);
+        Assert.Equal("feint", feintInFreeSlot.Value.ActionKey.Value);
+        Assert.False(feintInFreeSlot.Value.IsPreparation);
+
+        // 4. 附体 2 虚空魂但团伤已迫近（余量 1500ms 无法再延后 1 GCD）：仍施放团队牵制，且不置 IsPreparation。
+        var urgentFeint = frozen.Mitigation!(deferFeintFrame, ctx, new MitigationRequest(Enemy, 36448, 6_500));
+        Assert.NotNull(urgentFeint);
+        Assert.Equal("feint", urgentFeint.Value.ActionKey.Value);
+        Assert.False(urgentFeint.Value.IsPreparation);
+
+        // 5. 附体 2 虚空魂且预测致死或玩家低血量（<=40%）：允许神秘纹紧急越权自保。
+        var lethalReq = new MitigationRequest(Enemy, 36448, 5_900)
+        {
+            Forecast = new IncomingDamageForecast(120_000, 110_000, 100_000, 3)
+        };
+        var lethalCrest = frozen.Mitigation!(blockCrestFrame, ctx, lethalReq);
+        Assert.NotNull(lethalCrest);
+        Assert.Equal("arcane-crest", lethalCrest.Value.ActionKey.Value);
+
+        var criticalHpFrame = BuildEnshroudMitFrame(
+            lemure: 1,
+            voidShroud: 2,
+            playerHp: 35_000,
+            extraStatuses: [new(Enemy, FeintStatus, 2, 10_000, 1)]);
+        var criticalCrest = frozen.Mitigation!(criticalHpFrame, ctx, new MitigationRequest(Enemy, 36448, 5_900));
+        Assert.NotNull(criticalCrest);
+        Assert.Equal("arcane-crest", criticalCrest.Value.ActionKey.Value);
+    }
+
+    [Fact]
+    public void EnshroudLastStackMovingHoldsCommunioWithAmpleTimerAndSalvagesOnlyNearExpiry()
+    {
+        var frozen = FreezeReaperRotation();
+        var lifecycle = new LifecycleContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 连续移动 3s（超过旧 1.6s 阈值），附体剩余 20s 且仅剩 1 层夜游魂：严格等待停步保住团契，禁止打第 5 发收割或勾刃/收获月。
+        CombatFrame BuildMovingLastStackFrame(long sampledAtMs, int enshroudRemMs, bool moving) =>
+            BuildReaperFrame(
+                frozen.ActionCatalog,
+                new ReaperGauge(0, 0, 0, 1, enshroudRemMs),
+                distance: 2.5f,
+                moving: moving,
+                isBoss: true,
+                statuses:
+                [
+                    new(1, EnshroudedStatus, 1, enshroudRemMs, 1),
+                    new(1, SoulsowStatus, 1, int.MaxValue, 1),
+                    new(1, EnhancedHarpeStatus, 1, 10_000, 1),
+                    new(Enemy, DeathsDesignStatus, 1, 20_000, 1),
+                ]) with
+            {
+                Header = new(sampledAtMs, 1, 1)
+            };
+
+        var moveStart = BuildMovingLastStackFrame(5_000, 23_000, moving: true);
+        var moveMid = BuildMovingLastStackFrame(6_500, 21_500, moving: true);
+        var moveSustained = BuildMovingLastStackFrame(8_000, 20_000, moving: true);
+        frozen.Update?.Invoke(moveStart, lifecycle);
+        frozen.Update?.Invoke(moveMid, lifecycle);
+        frozen.Update?.Invoke(moveSustained, lifecycle);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(moveSustained, ctx).Outcome);
+
+        // 2. 停步后立即读出团契。
+        var stopped = BuildMovingLastStackFrame(8_200, 19_800, moving: false);
+        frozen.Update?.Invoke(stopped, lifecycle);
+        var communio = gcd(stopped, ctx);
+        Assert.Equal(ResolverOutcome.Execute, communio.Outcome);
+        Assert.Equal("communio", communio.Intent.ActionKey.Value);
+
+        // 3. 移动中附体仅剩 1.5s（无法站定读完 1.3s 团契）：放行瞬发收割止损。
+        var moveExpiring = BuildMovingLastStackFrame(26_500, 1_500, moving: true);
+        frozen.Update?.Invoke(moveExpiring, lifecycle);
+        var salvage = gcd(moveExpiring, ctx);
+        Assert.Equal(ResolverOutcome.Execute, salvage.Outcome);
+        Assert.Equal("void-reaping", salvage.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ExecutionerAndSoulReaverProtectAgainstOutOfMeleeRangedSkillsUntilUrgentOrExpiring()
+    {
+        var frozen = FreezeReaperRotation();
+        var lifecycle = new LifecycleContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 处刑人（20s 充裕）短暂脱离近战（10y），同时持有收获月、临期强化勾刃、大丰收与非临期完人：全部拦截返回 NoDecision，禁止打断处刑人。
+        var execOutOfMelee = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 10f,
+            moving: false,
+            isBoss: true,
+            statuses:
+            [
+                new(1, ExecutionerStatus, 1, 20_000, 2),
+                new(1, SoulsowStatus, 1, int.MaxValue, 1),
+                new(1, EnhancedHarpeStatus, 1, 2_000, 1),
+                new(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.ImmortalSacrificeStatus, 1, 25_000, 8),
+                new(1, PerfectioParataStatus, 1, 20_000, 1),
+                new(Enemy, DeathsDesignStatus, 1, 20_000, 1),
+            ]);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(execOutOfMelee, ctx).Outcome);
+
+        // 2. 妖异之镰（20s 充裕）脱离 8y 扇形持续 2s，同样禁止用收获月/勾刃/大丰收/完人打断妖异之镰。
+        var reaverOutStart = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 10f,
+            moving: false,
+            isBoss: true,
+            statuses:
+            [
+                new(1, SoulReaverStatus, 1, 20_000, 1),
+                new(1, SoulsowStatus, 1, int.MaxValue, 1),
+                new(1, EnhancedHarpeStatus, 1, 2_000, 1),
+                new(1, AEAssist4.Jobs.Reaper.ReaperJobFacts.ImmortalSacrificeStatus, 1, 25_000, 8),
+                new(1, PerfectioParataStatus, 1, 20_000, 1),
+                new(Enemy, DeathsDesignStatus, 1, 20_000, 1),
+            ]) with { Header = new(5_000, 1, 1) };
+        var reaverOutSustained = reaverOutStart with { Header = new(7_500, 1, 1) };
+        frozen.Update?.Invoke(reaverOutStart, lifecycle);
+        frozen.Update?.Invoke(reaverOutSustained, lifecycle);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(reaverOutSustained, ctx).Outcome);
+
+        // 3. 完人自身即将过期（3s <= 4.5s 且短于处刑人剩余 20s）：允许抢先打出 1300 威力完人。
+        var urgentPerfectio = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 10f,
+            isBoss: true,
+            statuses:
+            [
+                new(1, ExecutionerStatus, 1, 20_000, 1),
+                new(1, PerfectioParataStatus, 1, 3_000, 1),
+                new(Enemy, DeathsDesignStatus, 1, 20_000, 1),
+            ],
+            actionOverride: s => s.CanonicalId is PlentifulHarvestId or HarvestMoonId
+                ? s with { IsUsable = false }
+                : s);
+        var perfectioResult = gcd(urgentPerfectio, ctx);
+        Assert.Equal(ResolverOutcome.Execute, perfectioResult.Outcome);
+        Assert.Equal("perfectio", perfectioResult.Intent.ActionKey.Value);
+
+        // 4. 处刑人自身临期（3s <= GcdMs + 1500）且远离 12y：放行收获月远程止损。
+        var expiringExec = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            distance: 12f,
+            isBoss: true,
+            statuses:
+            [
+                new(1, ExecutionerStatus, 1, 3_000, 1),
+                new(1, SoulsowStatus, 1, int.MaxValue, 1),
+                new(Enemy, DeathsDesignStatus, 1, 20_000, 1),
+            ],
+            actionOverride: s => s.CanonicalId is PerfectioId or PlentifulHarvestId
+                ? s with { IsUsable = false }
+                : s);
+        var harvestSalvage = gcd(expiringExec, ctx);
+        Assert.Equal(ResolverOutcome.Execute, harvestSalvage.Outcome);
+        Assert.Equal("harvest-moon", harvestSalvage.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void DungeonUntimedLowHpBossHoldsBurstWhileDisabledToggleAndNonDungeonBossRelease()
+    {
+        var frozen = FreezeReaperRotation();
+        var gcd = frozen.ResolverHandlers["Gcd:reaper-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:reaper-ogcd"];
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 4 人本无时间轴 Boss 仅剩 2% HP 且开启留爆发：跳过神秘环、夜游魂衣、暴食与死亡烙印刷新。
+        var dyingBossOgcd = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(50, 50, 0, 0, 0),
+            isDungeon: true,
+            inBossBattle: true,
+            isBoss: true,
+            targetHp: 2_000,
+            targetMaxHp: 100_000,
+            statuses: [new(Enemy, DeathsDesignStatus, 1, 20_000, 1)],
+            actionOverride: s => s.CanonicalId is BloodStalkId or UnveiledGibbetId or UnveiledGallowsId or GrimSwatheId
+                ? s with { IsUsable = false }
+                : s);
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(dyingBossOgcd, ctx).Outcome);
+
+        var dyingBossGcd = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 0, 0, 0, 0),
+            isDungeon: true,
+            inBossBattle: true,
+            isBoss: true,
+            targetHp: 2_000,
+            targetMaxHp: 100_000,
+            actionOverride: s => s.CanonicalId is PerfectioId or PlentifulHarvestId or HarvestMoonId or SoulSliceId or SoulScytheId
+                ? s with { IsUsable = false }
+                : s);
+        var dyingGcdResult = gcd(dyingBossGcd, ctx);
+        Assert.Equal(ResolverOutcome.Execute, dyingGcdResult.Outcome);
+        Assert.Equal("slice", dyingGcdResult.Intent.ActionKey.Value);
+
+        // 2. 关闭 4 人本留爆发开关：2% HP Boss 正常释放神秘环与夜游魂衣。
+        var toggleDisabled = dyingBossOgcd with { DungeonSaveBurstDisabled = true };
+        var releasedAc = ogcd(toggleDisabled, ctx);
+        Assert.Equal(ResolverOutcome.Execute, releasedAc.Outcome);
+        Assert.Equal("arcane-circle", releasedAc.Intent.ActionKey.Value);
+
+        var toggleDisabledEnshroud = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(0, 50, 0, 0, 0),
+            isDungeon: true,
+            inBossBattle: true,
+            isBoss: true,
+            targetHp: 2_000,
+            targetMaxHp: 100_000,
+            statuses:
+            [
+                new(1, ArcaneCircleStatus, 1, 15_000, 1),
+                new(Enemy, DeathsDesignStatus, 1, 20_000, 1),
+            ],
+            actionOverride: s => s.CanonicalId == ArcaneCircleId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 90_000 }
+                : s) with { DungeonSaveBurstDisabled = true };
+        var releasedEnshroud = ogcd(toggleDisabledEnshroud, ctx);
+        Assert.Equal(ResolverOutcome.Execute, releasedEnshroud.Outcome);
+        Assert.Equal("enshroud", releasedEnshroud.Intent.ActionKey.Value);
+
+        // 3. 非 4 人本（高难/团本）Boss 仅剩 2% HP：不误停爆发，正常释放神秘环。
+        var raidBossLowHp = BuildReaperFrame(
+            frozen.ActionCatalog,
+            new ReaperGauge(50, 50, 0, 0, 0),
+            isDungeon: false,
+            inBossBattle: true,
+            isBoss: true,
+            targetHp: 2_000,
+            targetMaxHp: 100_000,
+            statuses: [new(Enemy, DeathsDesignStatus, 1, 20_000, 1)]);
+        var raidAc = ogcd(raidBossLowHp, ctx);
+        Assert.Equal(ResolverOutcome.Execute, raidAc.Outcome);
+        Assert.Equal("arcane-circle", raidAc.Intent.ActionKey.Value);
+    }
+
     private sealed class ProbeSink : IJobProbeSink
     {
         public List<string> Rows { get; } = [];

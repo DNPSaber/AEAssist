@@ -69,11 +69,45 @@ internal static class SamuraiOgcdRules
     {
         if (!ctx.InCombat)
         {
+            if (ctx.Frame.ExecutionWindow.PrePullOpenMs is > 0)
+            {
+                var prePull = PrePullMeikyoShisui(in ctx);
+                matchedRuleId = prePull.Outcome == ResolverOutcome.Execute ? "sam.ogcd.prepull-meikyo" : null;
+                return prePull;
+            }
+
             matchedRuleId = null;
             return ResolverResult.NoDecision;
         }
 
         return PriorityChain.EvaluatePhases<SamuraiContext>(Phases, in ctx, out matchedRuleId);
+    }
+
+    // 倒计时预开明镜止水（倒数 14s..1s 之间针对首领/训练假人预开一层明镜，确保起手直接月光/花车并提前起转 55s 充能）。
+    private static ResolverResult PrePullMeikyoShisui(in SamuraiContext ctx)
+    {
+        var countdown = ctx.Frame.ExecutionWindow.PrePullOpenMs;
+        if (countdown is not (> PrePullMeikyoMinLeadMs and <= PrePullMeikyoMaxLeadMs)
+            || ctx.Level < MeikyoShisuiLevel
+            || ctx.Frame.BurstDisabled
+            || ctx.Policy.Experiments.ShouldHoldMeditateChannel(ctx.Frame)
+            || ctx.HasMeikyo
+            || ctx.IsMeikyoPending
+            || ctx.HasTendo
+            || ctx.Target is not { } preTarget
+            || !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in preTarget)
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, MeikyoShisui.Key, MeikyoGraceMs)
+            || !Ready(ctx.Frame, MeikyoShisui))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        return ResolverResult.Execute(
+            IntentBuild.Ogcd(MeikyoShisui.Key, target: ActionTarget.Self).Intent with
+            {
+                PrePull = true,
+                AllowIdleOgcd = true,
+            });
     }
 
     private static bool CanEvaluateOffensiveOgcd(in SamuraiContext ctx) =>
@@ -189,12 +223,13 @@ internal static class SamuraiOgcdRules
             && ctx.SenCount == 0
             && ctx.TimelineNowMs < 5_000
             && (ctx.ApproachingMeleeSoon || ctx.Distance is <= 10f);
-        var dyingNonHighEndBoss = ctx.FightRemainingMs == long.MaxValue
-            && ctx.Frame.Encounter.IsHighEndDuty != true
-            && ctx.SaveBurst
-            && ctx.Target is { IsDummy: not true, IsPlayerCharacter: not true } ikiTarget
-            && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in ikiTarget)
-            && FrameQuery.HpPercent(ikiTarget) is <= 4;
+        var dyingNonHighEndBoss = ctx.DyingDungeonBoss
+            || (ctx.FightRemainingMs == long.MaxValue
+                && ctx.Frame.Encounter.IsHighEndDuty != true
+                && ctx.SaveBurst
+                && ctx.Target is { IsDummy: not true, IsPlayerCharacter: not true } ikiTarget
+                && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in ikiTarget)
+                && FrameQuery.HpPercent(ikiTarget) is <= 4);
         var minFightRemaining = ctx.Level >= ZanshinLevel || ctx.EffectiveKenki < ShintenCost ? 1_500L : 2L * ctx.GcdMs;
         if (!ctx.Frame.BurstDisabled && !ctx.PackDying && !dyingNonHighEndBoss && (ctx.HasUptime || openerApproachUptime) && ctx.EffectiveKenki <= KenkiCap - IkishotenKenkiGain
             && ctx.FightRemainingMs > minFightRemaining && ctx.GlobalDowntimeInMs > 5_000
@@ -284,14 +319,29 @@ internal static class SamuraiOgcdRules
             ctx.ExpectedSoon,
             ctx.Timeline.HasBurstWindows);
         var senAllowed = ctx.SenCount < 3 || endgameTendo;
-        // 避免明镜止水顶掉已起手的刃风/晓风/风光连击，仅在终战天道、真实团辅/时间轴爆发窗、起手无双 buff 或充能即将溢层时放行。
+        // 避免明镜止水顶掉已起手的刃风/晓风/风光连击，仅在终战天道、真实团辅/时间轴爆发窗、起手/复活无双 buff 或充能即将溢层时放行。
         var inPartyOrTimelineBurst = ctx.BurstClock.ActiveRaidBuffRemainingMs > ProcMarginMs
             || ctx.BurstClock.IsTimelineAllowed;
         var comboBlocksMeikyo = midBranchCombo
             || (starterCombo
                 && !inPartyOrTimelineBurst
                 && timeToCapMs > ctx.GcdMs
-                && !(!ctx.HasFugetsu && !ctx.HasFuka && ctx.SenCount == 0 && ctx.TimelineNowMs < 6_000));
+                && !(!ctx.HasFugetsu && !ctx.HasFuka && ctx.SenCount == 0));
+        // 中盘双增益健康且缺雪闪时（0 闪或已有花+月 2 闪），若非充能临溢、爆发末窗或终战天道，暂缓 1-2 GCD 先用常规刃风->雪风拿雪闪，
+        // 避免明镜止水把宝贵层数浪费在 340 威力雪风上。
+        var burstRem = ctx.BurstClock.RemainingMs;
+        var burstEndingSoon = burstRem > 0 && burstRem <= 4L * ctx.GcdMs;
+        var waitForSetsu = ctx.Level >= YukikazeLevel
+            && (ctx.Sen & SamuraiSen.Setsu) == 0
+            && !ctx.UseAoeRotation
+            && ctx.HasFugetsu
+            && ctx.HasFuka
+            && !endgameTendo
+            && !ctx.DumpBeforeFightEnd
+            && !ctx.DowntimeSoon
+            && timeToCapMs > 2L * ctx.GcdMs
+            && !burstEndingSoon
+            && (ctx.SenCount == 0 || ctx.SenCount == 2);
         var openerApproachUptime = ctx.Target is { } openerTarget
             && TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in openerTarget)
             && !ctx.TrashPack.IsDungeonTrash
@@ -301,11 +351,12 @@ internal static class SamuraiOgcdRules
             && ctx.TimelineNowMs < 5_000
             && (ctx.ApproachingMeleeSoon || ctx.Distance is <= 10f);
 
-        if (!ctx.Frame.BurstDisabled && (ctx.HasUptime || openerApproachUptime) && !ctx.HasMeikyo && !ctx.IsMeikyoPending && !ctx.HasTendo
+        if (!ctx.Frame.BurstDisabled && !ctx.DyingDungeonBoss && (ctx.HasUptime || openerApproachUptime) && !ctx.HasMeikyo && !ctx.IsMeikyoPending && !ctx.HasTendo
             && (!comboBlocksMeikyo || endgameTendo)
             && !(ctx.IsDyingNonBossTarget && !nearMeikyoCap)
             && senAllowed && ctx.FightRemainingMs > (endgameTendo ? 1_300L : 2 * ctx.GcdMs) && ctx.GlobalDowntimeInMs > 4_000
             && !waitForHiganbana
+            && !waitForSetsu
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, MeikyoShisui.Key, MeikyoGraceMs)
             && Ready(ctx.Frame, MeikyoShisui)
             && meikyoWindowReady)
@@ -348,7 +399,7 @@ internal static class SamuraiOgcdRules
                         || ctx.FightRemainingMs == long.MaxValue
                         || (ctx.FightRemainingMs % 60_000) > seneiExp + 2_000)));
 
-        if (!ctx.Frame.BurstDisabled && !ctx.PackDying && !urgentZanshinBeforeSenei && ctx.HasUptime
+        if (!ctx.Frame.BurstDisabled && !ctx.PackDying && !ctx.DyingDungeonBoss && !urgentZanshinBeforeSenei && ctx.HasUptime
             && (ctx.HasFugetsu || ctx.DumpBeforeFightEnd) && ctx.EffectiveKenki >= SeneiGurenCost
             && !holdSeneiForBurst)
         {
@@ -378,7 +429,7 @@ internal static class SamuraiOgcdRules
             && zanshinRemaining > 6_000
             && (ctx.ExpectedSoon
                 || (burst.ExpectedWithin(14_000) && burst.CanCarry(zanshinRemaining, 2L * ctx.GcdMs)));
-        if (ctx.HasZanshinReady && ctx.EffectiveKenki >= ZanshinCost
+        if (ctx.HasZanshinReady && !ctx.DyingDungeonBoss && ctx.EffectiveKenki >= ZanshinCost
             && (ctx.HasFugetsu || ctx.DumpBeforeFightEnd || ctx.DowntimeSoon || zanshinRemaining <= 4_000)
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Zanshin.Key, KenkiGuardMs)
             && ReadyOnTarget(ctx.Frame, Zanshin, ctx.Target, ctx.Distance is <= ConeRadius)

@@ -296,7 +296,7 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Dungeon/D26Snowcloak/D262Yeti.cs
             ActivatePersistentComponent(new ConcentricAoeComponent(this, [29586u, 29591u], [0f, 10f], [11f, 40f], intervalSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29585u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29585u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29590u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29589u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.5f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 29592u, 5f, defaultDurationSec: 5f));

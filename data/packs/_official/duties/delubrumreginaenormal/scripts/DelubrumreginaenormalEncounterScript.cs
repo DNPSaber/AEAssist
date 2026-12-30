@@ -55,14 +55,14 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
             b.SimpleAoe(22364u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
             // Left/Right Sided Shockwaves (20y 180-deg cones -> halfAngle 1.571)
-            b.SimpleAoe(22368u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22369u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22370u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22371u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(22368u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22369u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22370u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22371u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
             // Firebreathe rotating cone (60y 90-deg -> halfAngle 0.785)
             b.Action(22361u, 100); // FirebreatheRotationVisual
-            b.SimpleAoe(22362u, HazardShape.Cone, 60f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(22362u, HazardShape.Cone, 60f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.Icon(167u, 101); // RotateCW
             b.Icon(168u, 102); // RotateCCW
         }
@@ -194,7 +194,7 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
             b.CombatHint(CombatHintKind.Raidwide, actionId: 23222u, statusId: 0u, severity: 3, hintCode: "raidwide");
 
             // MercyFourfoldAOE (50y 180-deg cone)
-            b.SimpleAoe(23348u, HazardShape.Cone, 50f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(23348u, HazardShape.Cone, 50f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
             // Tells & Mercy status
             b.Action(23214u, 100); // ScorchingShackle
@@ -262,7 +262,7 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
             // TurretsTour (width 6 -> halfWidth 3)
             b.SimpleAoe(22541u, HazardShape.Rect, 20f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: true);
             b.SimpleAoe(22542u, HazardShape.Rect, 20f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: true);
-            b.SimpleAoe(22543u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(22543u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
             // CoatOfArms & Reversal tells
             b.Action(23187u, 100); // ReversalOfForcesExtra
@@ -302,18 +302,18 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
             b.Action(22917u, 100); // AllegiantArsenalSword
             b.Action(22918u, 101); // AllegiantArsenalBow
             b.Action(22919u, 102); // AllegiantArsenalStaff
-            b.SimpleAoe(22897u, HazardShape.Cone, 70f, 2.356f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22898u, HazardShape.Cone, 70f, 2.356f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(22897u, HazardShape.Cone, 70f, 2.356f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22898u, HazardShape.Cone, 70f, 2.356f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(22899u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
 
             // FlamesOfBozja (45x50 rect -> halfWidth 25)
             b.SimpleAoe(22888u, HazardShape.Rect, 45f, 25f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
             // ShimmeringShot arrows (10x10 rect -> halfWidth 5)
-            b.SimpleAoe(22889u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22890u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22891u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22892u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(22889u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22890u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22891u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22892u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
             // ElementalImpact orbs (20y falloff) & blasts (22y circle)
             b.Action(22880u, 103); // ElementalImpactVisual1
@@ -328,14 +328,14 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
             b.SimpleAoe(22887u, HazardShape.Circle, 22f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
 
             // BladeOfEntropy (40y 180-deg cones -> halfAngle 1.571)
-            b.SimpleAoe(22893u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22894u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22895u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22896u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(23397u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(23398u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(23399u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(23400u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(22893u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22894u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22895u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22896u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(23397u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(23398u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(23399u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(23400u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
             // Temperature statuses
             b.Status(2205u, 110); // RunningHot1
@@ -387,10 +387,10 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
 
             // Chess crosses (60x10 -> halfWidth 5)
             b.Action(22969u, 100); // QueensWill
-            b.SimpleAoe(22970u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22971u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22972u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(22973u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(22970u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22971u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22972u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(22973u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
             // LotsCast bombs (10y circle) & Reversal tell
             b.SimpleAoe(22994u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -400,7 +400,7 @@ public sealed class DelubrumreginaenormalEncounterScript : MultiBossEncounterScr
             // TurretsTour (width 6 -> halfWidth 3)
             b.SimpleAoe(23008u, HazardShape.Rect, 20f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: true);
             b.SimpleAoe(23009u, HazardShape.Rect, 20f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: true);
-            b.SimpleAoe(23010u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(23010u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
             // Movement edicts & indicators
             b.Status(2056u, 110); // MovementIndicator

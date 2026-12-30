@@ -269,20 +269,20 @@ public sealed class DW1d41043MechanicsTests
 
     [Theory]
     [InlineData(0x38CAu, 28775u, HazardKind.Circle, false, 3.0f)]
-    [InlineData(0x38CAu, 28773u, HazardKind.Rect, true, 5.0f)]
-    [InlineData(0x38CDu, 29146u, HazardKind.Cone, true, 3.0f)]
+    [InlineData(0x38CAu, 28773u, HazardKind.Rect, false, 5.0f)]
+    [InlineData(0x38CDu, 29146u, HazardKind.Cone, false, 3.0f)]
     [InlineData(0x38CDu, 28784u, HazardKind.Circle, true, 3.0f)]
-    [InlineData(0x38CDu, 28782u, HazardKind.Donut, true, 5.0f)]
+    [InlineData(0x38CDu, 28782u, HazardKind.Donut, false, 5.0f)]
     [InlineData(0x38CDu, 28781u, HazardKind.Circle, true, 5.0f)]
     [InlineData(0x38CDu, 28779u, HazardKind.Circle, true, 7.0f)]
-    [InlineData(0x38CEu, 28793u, HazardKind.Rect, true, 7.2f)]
+    [InlineData(0x38CEu, 28793u, HazardKind.Rect, false, 7.2f)]
     [InlineData(0x38CEu, 28787u, HazardKind.Circle, true, 7.0f)]
     [InlineData(0x38CEu, 29163u, HazardKind.Circle, true, 5.0f)]
     [InlineData(0x38CEu, 28794u, HazardKind.Circle, true, 7.2f)]
     [InlineData(0x38CEu, 29356u, HazardKind.Circle, true, 7.0f)]
     [InlineData(0x38CEu, 28790u, HazardKind.Circle, true, 4.0f)]
     [InlineData(0x38CEu, 29164u, HazardKind.Circle, true, 4.0f)]
-    [InlineData(0x38CEu, 28797u, HazardKind.Cross, true, 2.5f)]
+    [InlineData(0x38CEu, 28797u, HazardKind.Cross, false, 2.5f)]
     public void AllFifteenSimpleAoe_ExplicitDurationsAndOrigins(
         uint bossOid,
         uint actionId,

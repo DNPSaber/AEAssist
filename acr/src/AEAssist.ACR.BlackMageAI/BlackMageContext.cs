@@ -366,11 +366,7 @@ internal readonly ref struct BlackMageContext
 
     public bool IsUntimedDungeonBossFinish =>
         HasTarget
-        && Frame.Encounter.IsDungeon == true
-        && !IsDungeonTrash
-        && Target.IsDummy != true
-        && FightRemainingMs == long.MaxValue
-        && TargetHpPercent <= DungeonBossFinishHpPercent;
+        && DungeonTrashQuery.IsDyingDungeonBoss(Frame, in _target, FightRemainingMs, DungeonBossFinishHpPercent);
 
     public bool SkipDotForDyingTrash =>
         HasTarget

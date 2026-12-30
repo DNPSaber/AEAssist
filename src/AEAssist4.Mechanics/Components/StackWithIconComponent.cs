@@ -186,7 +186,12 @@ public sealed class StackWithIconComponent : EncounterComponent
                     effectiveForbidden |= PartyBitMask.FromSlot(slot);
             }
         }
-        var selfForbidden = selfSlot >= 0 && effectiveForbidden.Has(selfSlot);
+        var selfHasForbiddenStatus = ForbiddenStatusId != 0u
+            && selfId != 0UL
+            && world.HasStatus(selfId, ForbiddenStatusId);
+        if (selfHasForbiddenStatus && selfSlot >= 0)
+            effectiveForbidden |= PartyBitMask.FromSlot(selfSlot);
+        var selfForbidden = (selfSlot >= 0 && effectiveForbidden.Has(selfSlot)) || selfHasForbiddenStatus;
         var allowedMask = PartyBitMask.All8 & ~effectiveForbidden;
         var hintId = ResolveActionId != 0u ? ResolveActionId : IconId;
 

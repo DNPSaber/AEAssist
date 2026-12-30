@@ -38,11 +38,13 @@ internal sealed class GunbreakerPolicy
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private SelfBurstCadenceTracker _burstCadence;
+    private MeleeEngagementTracker _meleeEngagement;
     // 绝枪自身超火流星阈值是 15%，抑制解除线与其对齐。
     private readonly TankHpToOneTracker _hpToOne = new(15);
     private long _combatStartSampledAtMs = long.MinValue;
 
     internal SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
+    internal MeleeEngagementSnapshot MeleeEngagement => _meleeEngagement.Snapshot;
 
     /// <summary>重置单帧切片缓存与跨帧自身爆发节拍状态。</summary>
     public void Reset()
@@ -51,6 +53,7 @@ internal sealed class GunbreakerPolicy
         _packMemo.Reset();
         _raidMemo.Reset();
         _burstCadence.Reset();
+        _meleeEngagement.Reset();
         _hpToOne.Reset();
         _combatStartSampledAtMs = long.MinValue;
     }
@@ -64,6 +67,7 @@ internal sealed class GunbreakerPolicy
     {
         _ = timeline;
         _hpToOne.Observe(frame);
+        _meleeEngagement.Observe(frame, AttackTarget(frame), MeleeRange);
         var inCombat = frame.Encounter.InCombat == true;
         if (inCombat && _combatStartSampledAtMs == long.MinValue)
             _combatStartSampledAtMs = frame.Header.SampledAtMs;

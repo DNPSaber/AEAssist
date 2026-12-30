@@ -53,13 +53,13 @@ public sealed class D08stigmaEncounterScript : MultiBossEncounterScript
             // CN Lumina verified durations and SourceActor origins (all CT=13 ER=60 Omen=107, ta=false).
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 25376u, HazardShape.Cone, 60f, 1.571f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 25377u, HazardShape.Cone, 60f, 1.571f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 25379u, HazardShape.Cone, 60f, 1.571f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.5f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.5f));
 
             // FFLogs verified: icon 218u fires at 0.0s delta with 25387u (5.0s tankbuster).
             ActivatePersistentComponent(new BaitAwayComponent(
@@ -333,7 +333,7 @@ public sealed class D08stigmaEncounterScript : MultiBossEncounterScript
             // CN Lumina verified durations and SourceActor origins.
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 25521u, HazardShape.Rect, 41f, 4f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.5f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.5f));
             ActivatePersistentComponent(new AssaultCannonRushComponent(this));
             // FFLogs verified: icon 218u fires at 0.0s delta with 25525u tankbuster.
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -999,23 +999,23 @@ public sealed class D08stigmaEncounterScript : MultiBossEncounterScript
                 originSource: AoeOriginSource.SourceActor, isChargeRect: true, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 25642u, HazardShape.Cone, 60f, 1.571f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 25643u, HazardShape.Cone, 60f, 1.571f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 26873u, HazardShape.Circle, 7f, 0f, 0f,
                 originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 25646u, HazardShape.Cone, 40f, 1.047f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 25652u, HazardShape.Circle, 16f, 0f, 0f,
                 originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 10.0f));
             // Keep conservative inner radius 7f pending live hit confirmation (Omen 302 gl_sircle_6010ax).
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 25650u, HazardShape.Donut, 60f, 7f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 10.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 10.0f));
 
             ActivatePersistentComponent(new ForcedMarchComponent(
                 this, 1958u, backwardStatusId: 1959u, leftStatusId: 1960u, rightStatusId: 1961u, marchDistanceYalms: 12f));

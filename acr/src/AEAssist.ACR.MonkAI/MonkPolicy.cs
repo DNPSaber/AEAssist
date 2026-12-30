@@ -195,6 +195,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
+        _timeline.Refresh(timelineSource);
         var ctx = new MonkOgcdContext(
             this,
             frame,
@@ -542,6 +543,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
             return ResolverResult.NoDecision;
         }
 
+        _timeline.Refresh(timelineSource);
         var ctx = new MonkGcdContext(
             this,
             frame,
@@ -670,7 +672,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
 
     internal long TargetAvailableRemainingMs(in EntitySnapshot target, long nowMs) =>
         Math.Min(_timeline.NextDowntimeInMs(nowMs),
-            AcrTimelineView.TargetWindow(timelineSource?.Current?.Targets, target.DataId, nowMs, target.ObjectId,
+            _timeline.TargetWindow(target.DataId, nowMs, target.ObjectId,
                 fallbackToFirst: target.IsDummy == true).AvailableRemainingMs);
 
     internal static bool TryState(ICombatFrame frame, out byte level, out MonkGauge gauge)

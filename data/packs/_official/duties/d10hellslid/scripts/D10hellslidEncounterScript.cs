@@ -254,7 +254,7 @@ public sealed class D10hellslidEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, AidTornado, HazardShape.Circle, 6f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, AidReapersGaleVisual, HazardShape.Circle, 20f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, AidRollingWinds, HazardShape.Rect, 84.2f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidCirclingWinds, HazardShape.Donut, 20f, 10f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidCirclingWinds, HazardShape.Donut, 20f, 10f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, AidThePatientBlade, HazardShape.Cone, 44.2f, 1.571f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidReapersGale, StatusId = 0u, Severity = 3, HintCode = "raidwide" }
@@ -441,7 +441,7 @@ public sealed class D10hellslidEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D10HellsLid/D103Genbu.cs cross-checked with Lumina & FFLogs.
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidHellOfWater, HazardShape.Cross, 50f, 3.5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidHellOfWater, HazardShape.Cross, 50f, 3.5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidHellOfWaves, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidHellOfWavesVisual, StatusId = 0u, Severity = 3, HintCode = "raidwide" }

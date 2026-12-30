@@ -1281,6 +1281,7 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
             {
                 CenterXZ = ArenaCenters[0];
                 _resolved = false;
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnActorCreated(in EncounterActor actor, float nowSec)
@@ -1372,6 +1373,8 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                 sink.RegisterOwnedActionId(AidArcaneArmamentsResolve);
                 sink.RegisterOwnedActionId(AidRavagingAxe);
                 sink.RegisterOwnedActionId(AidRingingQuoits);
+                sink.RegisterOwnedTetherId(TetherAxe);
+                sink.RegisterOwnedTetherId(TetherQuoit);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1908,7 +1911,11 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                 _armamentsActive = false;
             }
 
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidArcaneArmamentsPoisonSpears);
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidArcaneArmamentsPoisonSpears);
+                sink.RegisterOwnedTetherId(TetherWaterSpear);
+            }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
@@ -1994,7 +2001,7 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                     sink.SubmitHazard(HazardSpec.Circle(
                         p.PosXZ, radius, world.NowSec, world.NowSec + 1f,
                         HazardCertainty.DeterministicStatic, p.EntityId,
-                        0x310400u + (uint)i, dangerWeight: 3f));
+                        0x310400u + (uint)i, dangerWeight: 5f));
 
                     if (radius < PuddleMaxRadius - 0.5f)
                     {
@@ -2002,7 +2009,7 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                         sink.SubmitHazard(HazardSpec.Circle(
                             p.PosXZ, PuddleMaxRadius, CalcStart(world.NowSec, maxEnd), maxEnd,
                             HazardCertainty.DeterministicStatic, p.EntityId,
-                            0x310440u + (uint)i, dangerWeight: 0.5f));
+                            0x310440u + (uint)i, dangerWeight: 3f));
                     }
                     if (originCount < origins.Length)
                         origins[originCount++] = p.PosXZ;
@@ -3880,6 +3887,7 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                 sink.RegisterOwnedActionId(AidPetalTravelShort);
                 sink.RegisterOwnedActionId(AidPetalTravelLong);
                 sink.RegisterOwnedActionId(AidPliantPetals);
+                sink.RegisterOwnedTetherId(TetherFlourish);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

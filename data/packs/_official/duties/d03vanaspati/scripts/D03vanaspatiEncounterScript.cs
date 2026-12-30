@@ -49,8 +49,8 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25138u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 9f));
             // LostHope (25143) applies Temporary Misdirection status (BMR watches 1422/2936/3694/3909)
             ActivatePersistentComponent(new MisdirectionComponent(this, 1422u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25139u, HazardShape.Cone, 40f, MathF.PI * 0.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25140u, HazardShape.Cone, 40f, MathF.PI * 0.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25139u, HazardShape.Cone, 40f, MathF.PI * 0.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25140u, HazardShape.Cone, 40f, MathF.PI * 0.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 25141u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25144u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -308,7 +308,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
                     var id = 0x032BB000u ^ unchecked((uint)b.EntityId) ^ unchecked((uint)(b.EntityId >> 32));
                     sink.SubmitHazard(HazardSpec.Circle(
                         b.PosXZ, BubbleRadius, world.NowSec, world.NowSec + 1.0f,
-                        HazardCertainty.DeterministicStatic, b.EntityId, id, dangerWeight: 1.5f));
+                        HazardCertainty.DeterministicStatic, b.EntityId, id, dangerWeight: 5f));
                 }
 
                 // During AetherSprayWater knockback, forbid getting knocked into any bubble

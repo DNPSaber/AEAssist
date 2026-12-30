@@ -85,9 +85,10 @@ public sealed class T12phoenixEncounterScript : EncounterModule, IEncounterScrip
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidRedfire, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2f));
 
-        // Scorched Pinion line (2976u: castSec=3.0, range=100, width=6 -> hw=3, resolve 2977u er=55).
+        // Scorched Pinion line (2976u: CT=8 charge-style line, castSec=3.0, range=100, width=6 -> hw=3, resolve 2977u er=55).
+        // CT=8 CastLocation is the destination endpoint, so anchor origin at SourceActor.
         ActivatePersistentComponent(new SimpleAoeComponent(
-            this, AidScorchedPinionCast, HazardShape.Rect, 55f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            this, AidScorchedPinionCast, HazardShape.Rect, 55f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
 
         // Redfire Plume (2979u: castSec=4.0, ta=true, range=100, er=8).
         ActivatePersistentComponent(new SimpleAoeComponent(

@@ -2930,6 +2930,9 @@ internal sealed class MustardBombComponent : EncounterComponent
     private int _forbiddenCount;
     private readonly ulong[] _debuffIds = new ulong[8];
     private int _debuffCount;
+    private readonly ulong[] _tetherSources = new ulong[8];
+    private readonly ulong[] _tetherPlayers = new ulong[8];
+    private int _tetherPairCount;
 
     public MustardBombComponent(EncounterModule module) : base(module) { }
 
@@ -2938,8 +2941,11 @@ internal sealed class MustardBombComponent : EncounterComponent
         _mech = MechNone;
         _forbiddenCount = 0;
         _debuffCount = 0;
+        _tetherPairCount = 0;
         Array.Clear(_forbiddenIds, 0, _forbiddenIds.Length);
         Array.Clear(_debuffIds, 0, _debuffIds.Length);
+        Array.Clear(_tetherSources, 0, _tetherSources.Length);
+        Array.Clear(_tetherPlayers, 0, _tetherPlayers.Length);
     }
 
     public override void RegisterOwnedIds(IMechanicSink sink)
@@ -2965,6 +2971,21 @@ internal sealed class MustardBombComponent : EncounterComponent
         if (tetheredId == 0UL)
             tetheredId = source.EntityId;
         AddId(_debuffIds, ref _debuffCount, tetheredId);
+        var updated = false;
+        for (var i = 0; i < _tetherPairCount; i++)
+        {
+            if (_tetherSources[i] == source.EntityId && _tetherPlayers[i] == tetheredId)
+            {
+                updated = true;
+                break;
+            }
+        }
+        if (!updated && _tetherPairCount < _tetherSources.Length)
+        {
+            _tetherSources[_tetherPairCount] = source.EntityId;
+            _tetherPlayers[_tetherPairCount] = tetheredId;
+            _tetherPairCount++;
+        }
     }
 
     public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -2974,6 +2995,22 @@ internal sealed class MustardBombComponent : EncounterComponent
             RemoveId(_debuffIds, ref _debuffCount, source.EntityId);
             if (tether.TargetEntityId != 0UL)
                 RemoveId(_debuffIds, ref _debuffCount, tether.TargetEntityId);
+            for (var i = _tetherPairCount - 1; i >= 0; i--)
+            {
+                var matchSource = _tetherSources[i] == source.EntityId
+                    && (tether.TargetEntityId == 0UL || _tetherPlayers[i] == tether.TargetEntityId);
+                var matchPlayer = _tetherPlayers[i] == source.EntityId
+                    || (tether.TargetEntityId != 0UL && _tetherPlayers[i] == tether.TargetEntityId);
+                if (matchSource || matchPlayer)
+                {
+                    RemoveId(_debuffIds, ref _debuffCount, _tetherPlayers[i]);
+                    _tetherPairCount--;
+                    _tetherSources[i] = _tetherSources[_tetherPairCount];
+                    _tetherPlayers[i] = _tetherPlayers[_tetherPairCount];
+                    _tetherSources[_tetherPairCount] = 0UL;
+                    _tetherPlayers[_tetherPairCount] = 0UL;
+                }
+            }
         }
     }
 

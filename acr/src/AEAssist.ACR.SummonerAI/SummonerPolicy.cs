@@ -365,11 +365,8 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
     internal static bool IsDyingDungeonBoss(ICombatFrame frame, in EntitySnapshot target, in DungeonPackMetrics pack,
         long fightRemainingMs, bool saveBurst) =>
         saveBurst
-        && frame.Encounter.IsDungeon == true
-        && fightRemainingMs == long.MaxValue
-        && target.IsDummy != true
         && !pack.IsDungeonTrash
-        && FrameQuery.HpPercent(target) is <= 5;
+        && DungeonTrashQuery.IsDyingDungeonBoss(frame, in target, fightRemainingMs);
 
     internal static bool CanReachMelee(ICombatFrame frame, in EntitySnapshot target) =>
         TargetQuery.CanReach(frame, CrimsonStrike.Key, target, MeleeRange);

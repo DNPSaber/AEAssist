@@ -18,11 +18,14 @@ internal static class ViperMitigation
             return null;
         }
 
-        if (frame.JobGauge?.Viper?.SerpentCombo is ViperSerpentCombo.FirstLegacy
+        var isLethal = request.Severity == TimelineEventSeverity.Lethal
+            || request.Forecast is { Lethal: true };
+        if (!isLethal
+            && frame.JobGauge?.Viper?.SerpentCombo is ViperSerpentCombo.FirstLegacy
                 or ViperSerpentCombo.SecondLegacy
                 or ViperSerpentCombo.ThirdLegacy
                 or ViperSerpentCombo.FourthLegacy
-            && remaining > (frame.ExecutionWindow.GcdRemainingMs ?? 1_700) + MeleeMitigationQuery.MitigationApplicationMs + 600)
+            && MitigationTiming.CanDeferOneGcdForAction(frame.ExecutionWindow, remaining, Feint.CanonicalId))
         {
             return null;
         }

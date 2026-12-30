@@ -193,7 +193,7 @@ public sealed class D10AnamnesisAnyderMechanicsTests
             Assert.InRange(sink.Hazards[i19310].EndSec - t1, 13.8f, 14.2f);
             Assert.Equal(new Vector2(b1Loc.X, b1Loc.Z), sink.Hazards[i20007].Origin);
             Assert.InRange(sink.Hazards[i20007].EndSec - t1, 4.8f, 5.2f);
-            Assert.Equal(new Vector2(b1Pos.X, b1Pos.Z), sink.Hazards[i19307].Origin);
+            Assert.Equal(new Vector2(b1Loc.X, b1Loc.Z), sink.Hazards[i19307].Origin);
             Assert.InRange(sink.Hazards[i19307].EndSec - t1, 2.8f, 3.2f);
             script.ActiveBossModule?.ResetRun();
 
@@ -213,11 +213,11 @@ public sealed class D10AnamnesisAnyderMechanicsTests
             var i19286 = FindHazardByAction(sink, 19286u);
             var i19287 = FindHazardByAction(sink, 19287u);
             Assert.True(i19284 >= 0 && i19286 >= 0 && i19287 >= 0);
-            Assert.Equal(new Vector2(b2Pos.X, b2Pos.Z), sink.Hazards[i19284].Origin);
+            Assert.Equal(new Vector2(b2Loc.X, b2Loc.Z), sink.Hazards[i19284].Origin);
             Assert.InRange(sink.Hazards[i19284].EndSec - t2, 3.8f, 4.2f);
             Assert.Equal(new Vector2(b2Loc.X, b2Loc.Z), sink.Hazards[i19286].Origin);
             Assert.InRange(sink.Hazards[i19286].EndSec - t2, 2.8f, 3.2f);
-            Assert.Equal(new Vector2(b2Pos.X, b2Pos.Z), sink.Hazards[i19287].Origin);
+            Assert.Equal(new Vector2(b2Loc.X, b2Loc.Z), sink.Hazards[i19287].Origin);
             Assert.InRange(sink.Hazards[i19287].EndSec - t2, 3.8f, 4.2f);
             script.ActiveBossModule?.ResetRun();
 
@@ -240,9 +240,9 @@ public sealed class D10AnamnesisAnyderMechanicsTests
             Assert.True(i19339 >= 0 && i19337 >= 0 && i19330 >= 0);
             Assert.Equal(new Vector2(b3Loc.X, b3Loc.Z), sink.Hazards[i19339].Origin);
             Assert.InRange(sink.Hazards[i19339].EndSec - t3, 2.8f, 3.2f);
-            Assert.Equal(new Vector2(b3Pos.X, b3Pos.Z), sink.Hazards[i19337].Origin);
+            Assert.Equal(new Vector2(b3Loc.X, b3Loc.Z), sink.Hazards[i19337].Origin);
             Assert.InRange(sink.Hazards[i19337].EndSec - t3, 4.8f, 5.2f);
-            Assert.Equal(new Vector2(b3Pos.X, b3Pos.Z), sink.Hazards[i19330].Origin);
+            Assert.Equal(new Vector2(b3Loc.X, b3Loc.Z), sink.Hazards[i19330].Origin);
             Assert.InRange(sink.Hazards[i19330].EndSec - t3, 4.8f, 5.2f);
 
             script.ActiveBossModule?.ResetRun();

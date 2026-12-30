@@ -321,7 +321,7 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
                     }
                     else if (_open[i] || !_seduceActive || isOld)
                     {
-                        sink.SubmitHazard(HazardSpec.Circle(_positions[i], 2.5f, world.NowSec, world.NowSec + 1f, id: 8062u + (uint)i, dangerWeight: 1.5f));
+                        sink.SubmitHazard(HazardSpec.Circle(_positions[i], 2.5f, world.NowSec, world.NowSec + 1f, id: 8062u + (uint)i, dangerWeight: 5f));
                     }
                 }
             }

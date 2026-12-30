@@ -1636,6 +1636,32 @@ public sealed class DragoonCombatRunTests
     }
 
     [Fact]
+    public void PhaseGraphCheckpointDoesNotFalselySuppressDotOrTriggerAllTargetsUntargetable()
+    {
+        var graph = new TimelinePhaseGraph("p1-door", [
+            new("p1-door", null, null, [], [], [], []),
+            new("p1", null, null, [new(33_762, 31_184, TimelineWindowFlags.Untargetable)], [], [], []),
+        ]);
+        var schedule = new TimelineSchedule(
+            lengthMs: 1_267_520,
+            segments: [],
+            dotBlacklist: [],
+            targets: [new TimelineTarget("king_thordan", (uint)Enemy, TimelineTargetRole.Focus, 146_520, 324_844, [new(146_520, 180_282)])],
+            burstWindows: [],
+            events: [],
+            phaseGraph: graph);
+
+        var world = World();
+        Assert.True(world.TryUseAction(TrueThrustId, MemActionKind.Action, ResolvedActionTarget.ForObjectId(Enemy)).Succeeded);
+        world.Advance(2_500);
+        world.SetStatuses([new(world.Player.ObjectId, PowerSurgeStatus, world.Player.ObjectId, 25_000, 1)]);
+
+        // 相位图跳门神后全局 Targets 时间尚未到来，龙骑仍须正常补樱花路线（SpiralBlow）而非被误判为即将不可选中而跳 DoT。
+        var attempts = Run(world, 3_000, timeline: new TestCombatTimeline(schedule, new("p1", 5_000, 1)));
+        Assert.Equal(SpiralBlowId, attempts.First(a => a.ActionKind == ActionKind.Gcd).ActualId);
+    }
+
+    [Fact]
     public void StardiverStrictOptionControlsNormalSingleWeaveWhilePreservingUrgentRescue()
     {
         var frozen = LoadFrozenRotation();
@@ -2170,10 +2196,10 @@ public sealed class DragoonCombatRunTests
         public bool IsProactiveAttack => ((ICombatFrame)inner).IsProactiveAttack;
     }
 
-    private sealed class TestCombatTimeline(TimelineSchedule? current) : ICombatTimeline
+    private sealed class TestCombatTimeline(TimelineSchedule? current, TimelinePhaseState phaseState = default) : ICombatTimeline
     {
         public TimelineSchedule? Current => current;
-        public TimelinePhaseState PhaseState => default;
+        public TimelinePhaseState PhaseState => phaseState;
     }
 
     private sealed class TestCallbackContext : ICallbackContext

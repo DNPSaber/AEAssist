@@ -131,7 +131,8 @@ public sealed class Towers : EncounterComponent
     {
         if (ActionId == 0u || cast.ActionId != ActionId) return;
         var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-        AddTower(new TowerSpec
+        var resolveAtSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f;
+        var spec = new TowerSpec
         {
             SourceEntityId = caster.EntityId,
             PosXZ = pos,
@@ -139,12 +140,25 @@ public sealed class Towers : EncounterComponent
             MinSoakers = DefaultMinSoakers,
             MaxSoakers = DefaultMaxSoakers,
             StageIndex = StageIndex,
-            ResolveAtSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f,
+            ResolveAtSec = resolveAtSec,
             Shape = DefaultShape,
             Param2 = DefaultParam2,
             FacingRad = cast.RotationRad,
             AllowedPositions = AllowedPositions
-        });
+        };
+        if (caster.EntityId != 0UL)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_towers[i].SourceEntityId == caster.EntityId
+                    && Vector2.DistanceSquared(_towers[i].PosXZ, pos) <= 0.25f)
+                {
+                    _towers[i] = spec;
+                    return;
+                }
+            }
+        }
+        AddTower(in spec);
     }
 
     /// <inheritdoc />
@@ -153,6 +167,31 @@ public sealed class Towers : EncounterComponent
         if (ActionId == 0u || cast.ActionId != ActionId) return;
         var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
         RemoveTower(caster.EntityId, pos);
+    }
+
+    /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (ActionId == 0u || cast.ActionId != ActionId) return;
+        var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+        RemoveTower(caster.EntityId, pos);
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveBySourceEntity(actor.EntityId);
+
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveBySourceEntity(actor.EntityId);
+
+    private void RemoveBySourceEntity(ulong sourceEntityId)
+    {
+        if (sourceEntityId == 0UL)
+            return;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (_towers[i].SourceEntityId == sourceEntityId)
+                RemoveAt(i);
+        }
     }
 
     /// <inheritdoc />
@@ -276,7 +315,7 @@ public sealed class Towers : EncounterComponent
             var effectiveAllowedPos = tower.AllowedPositions != PartyPositionMask.None ? tower.AllowedPositions : AllowedPositions;
             var effectiveForbidden = tower.ForbiddenSoakers | statusForbidden;
             singleSoakers &= tower is { Shape: HazardShape.Circle, MinSoakers: 1, MaxSoakers: 1, CurrentSoakers: 0 }
-                && effectiveAllowedPos == PartyPositionMask.All
+                && effectiveAllowedPos != PartyPositionMask.None
                 && tower.RadiusYalms > 0f && float.IsFinite(tower.RadiusYalms)
                 && tower.ResolveAtSec > 0f && MathF.Abs(tower.ResolveAtSec - _towers[0].ResolveAtSec) <= 0.15f;
             var selfPosDisallowed = effectiveAllowedPos != PartyPositionMask.All

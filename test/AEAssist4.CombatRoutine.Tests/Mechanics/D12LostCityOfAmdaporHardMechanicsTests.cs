@@ -307,7 +307,7 @@ public sealed class D12LostCityOfAmdaporHardMechanicsTests
                 else if (aid == 5604u)
                 {
                     found5604 = true;
-                    Assert.InRange(sink.Hazards[i].Origin.X, 231.9f, 232.1f);
+                    Assert.InRange(sink.Hazards[i].Origin.X, -0.1f, 0.1f);
                     Assert.InRange(rem, 2.9f, 3.1f);
                 }
                 else if (aid == 5595u)

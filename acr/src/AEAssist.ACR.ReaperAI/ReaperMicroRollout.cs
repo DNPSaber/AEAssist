@@ -151,7 +151,7 @@ internal readonly struct ReaperMiniState
 /// </summary>
 internal static class ReaperMicroRollout
 {
-    private const int SustMoveCommunioBreakMs = 1_600;
+    private const int CommunioMoveSalvageMarginMs = 1_800;
     private const int EnshroudHarpeSafeMarginMs = 4_000;
     private const long ArcaneCircleUsefulWindowMs = 5_000;
 
@@ -261,8 +261,8 @@ internal static class ReaperMicroRollout
     }
 
     /// <summary>
-    /// 推演持续长移动期间（如连续移动 &gt;= 3s 或夜游魂/战斗/停手窗口已不足 2.5-3s），
-    /// 移动中无法读条团契时是否应当释放最后 1 层夜游魂以止损恢复常规 GCD 循环。
+    /// 推演移动中无法读条团契时是否已临近夜游魂/战斗/停手倒计时极限：
+    /// 附体时间充裕时严格等待停步以保住团契与完人，仅在剩余附体或战斗/停手窗口已不足以读完 1.3s 团契时才释放最后 1 层瞬发收割止损。
     /// </summary>
     public static bool ShouldBreakCommunioHoldWhileMoving(in ReaperMiniState state, bool communioUrgent)
     {
@@ -272,8 +272,10 @@ internal static class ReaperMicroRollout
         if (communioUrgent)
             return true;
 
-        var moveThreshold = Math.Max(SustMoveCommunioBreakMs, (int)ReapingGcdMs);
-        return state.MovingDurationMs >= moveThreshold;
+        var communioMinWindowMs = (long)state.GcdRemainingMs + CommunioMoveSalvageMarginMs;
+        return state.EnshroudedRemainingMs <= communioMinWindowMs
+            || state.FightRemainingMs <= communioMinWindowMs
+            || (state.DowntimeInMs > 0 && state.DowntimeInMs <= communioMinWindowMs);
     }
 
     /// <summary>

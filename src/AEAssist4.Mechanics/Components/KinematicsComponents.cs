@@ -446,14 +446,42 @@ public sealed class ForcedMarch : EncounterComponent
         float safetyMarginYalms = 0.5f,
         bool stopAtWall = false)
     {
+        var domain = WalkableDomain.FromArena(arena);
+        return SolveOptimalFacingRad(
+            pos,
+            currentFacing,
+            in domain,
+            directionOffsetRad,
+            marchDistanceYalms,
+            activeHazards,
+            evalSec,
+            safetyMarginYalms,
+            stopAtWall);
+    }
+
+    /// <summary>求解同时满足组合可行走域（含动态地面网格与在线学习即死边界）及避开活跃 AoE 危险的最优强制移动玩家朝向弧度（零堆分配）。</summary>
+    public static float SolveOptimalFacingRad(
+        Vector2 pos,
+        float currentFacing,
+        in WalkableDomain domain,
+        float directionOffsetRad,
+        float marchDistanceYalms,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        float evalSec,
+        float safetyMarginYalms = 0.5f,
+        bool stopAtWall = false)
+    {
         var normCurrent = MechanicsMath.NormalizeSignedAngle(float.IsFinite(currentFacing) ? currentFacing : 0f);
-        if (arena.IsUnbounded && activeHazards.IsEmpty)
+        var hasBoundary = domain.HasWalkableConstraint;
+        if (!hasBoundary && activeHazards.IsEmpty)
             return normCurrent;
 
         var dist = MathF.Max(0.5f, marchDistanceYalms);
         var marchDurationSec = Math.Clamp(dist / 6f, 0.5f, 4f);
         var bestFacing = normCurrent;
         var bestScore = float.NegativeInfinity;
+        var hasGridOrCorridor = domain.FloorGrid is { HasData: true } || domain.CorridorPatch is not null;
+        var startWalkable = hasBoundary && domain.ContainsWalkable(pos, evalSec);
         const int SampleCount = 24;
 
         for (var i = 0; i < SampleCount; i++)
@@ -463,22 +491,49 @@ public sealed class ForcedMarch : EncounterComponent
             var marchDir = MechanicsMath.DirectionFromFacing(candFacing + directionOffsetRad);
             var landing = pos + (marchDir * dist);
             var clampedDist = dist;
-            if (stopAtWall && !arena.IsUnbounded && arena.TryRaycastExit(pos, marchDir, dist, out var exitDist, out var exitPt, applyPlayerInset: true))
+            if (stopAtWall && hasBoundary)
             {
-                landing = exitPt;
-                clampedDist = MathF.Max(0f, exitDist);
+                if (!domain.Arena.IsUnbounded
+                    && domain.Arena.TryRaycastExit(pos, marchDir, clampedDist, out var arenaExitDist, out var arenaExitPt, applyPlayerInset: true))
+                {
+                    landing = arenaExitPt;
+                    clampedDist = MathF.Max(0f, arenaExitDist);
+                }
+                if (!domain.LearnedDeathwall.IsUnbounded
+                    && domain.LearnedDeathwall.TryRaycastExit(pos, marchDir, clampedDist, out var dwExitDist, out var dwExitPt, applyPlayerInset: true)
+                    && dwExitDist < clampedDist)
+                {
+                    landing = dwExitPt;
+                    clampedDist = MathF.Max(0f, dwExitDist);
+                }
+                if (hasGridOrCorridor && startWalkable && !domain.ContainsWalkable(landing, evalSec))
+                {
+                    var lo = 0f;
+                    var hi = 1f;
+                    for (var iter = 0; iter < 8; iter++)
+                    {
+                        var mid = 0.5f * (lo + hi);
+                        var probe = Vector2.Lerp(pos, landing, mid);
+                        if (domain.ContainsWalkable(probe, evalSec))
+                            lo = mid;
+                        else
+                            hi = mid;
+                    }
+                    landing = Vector2.Lerp(pos, landing, lo);
+                    clampedDist *= lo;
+                }
             }
 
-            var endSdf = arena.IsUnbounded ? 10f : arena.SignedDistanceInside(landing, applyPlayerInset: true);
+            var endSdf = hasBoundary ? EvaluateWalkableDomainSdf(in domain, landing, evalSec) : 10f;
 
-            // 检查中段采样，防止路径穿过场地中间空洞。
+            // 检查中段采样，防止路径穿过场地中间空洞、动态地面缺口或即死边界。
             var pathMinSdf = endSdf;
-            if (!arena.IsUnbounded)
+            if (hasBoundary)
             {
                 for (var s = 1; s <= 4; s++)
                 {
                     var pt = pos + (marchDir * (clampedDist * (s * 0.2f)));
-                    var segSdf = arena.SignedDistanceInside(pt, applyPlayerInset: true);
+                    var segSdf = EvaluateWalkableDomainSdf(in domain, pt, evalSec);
                     if (segSdf < pathMinSdf)
                         pathMinSdf = segSdf;
                 }
@@ -520,6 +575,19 @@ public sealed class ForcedMarch : EncounterComponent
         return bestFacing;
     }
 
+    private static float EvaluateWalkableDomainSdf(in WalkableDomain domain, Vector2 pt, float evalSec)
+    {
+        var sdf = domain.Arena.IsUnbounded ? 10f : domain.Arena.SignedDistanceInside(pt, applyPlayerInset: true);
+        if (!domain.LearnedDeathwall.IsUnbounded)
+            sdf = MathF.Min(sdf, domain.LearnedDeathwall.SignedDistanceInside(pt, applyPlayerInset: true));
+        if ((domain.FloorGrid is { HasData: true } || domain.CorridorPatch is not null)
+            && !domain.ContainsWalkable(pt, evalSec))
+        {
+            sdf = MathF.Min(sdf, -10f);
+        }
+        return sdf;
+    }
+
     private static float EvaluateMinHazardSdfInWindow(ReadOnlySpan<HazardPrimitive> hazards, Vector2 pointXZ, float startSec, float endSec)
     {
         var minSdf = float.PositiveInfinity;
@@ -529,8 +597,9 @@ public sealed class ForcedMarch : EncounterComponent
             ref readonly var h = ref hazards[i];
             if (h.DangerWeight <= 0f || h.EndSec <= startSec || h.StartSec > spanEnd)
                 continue;
-            var evalT = MathF.Max(startSec, MathF.Min(h.EndSec, spanEnd));
-            var sdf = h.SignedDistanceAt(pointXZ, evalT);
+            var winStart = MathF.Max(startSec, h.StartSec);
+            var winEnd = MathF.Min(spanEnd, h.EndSec);
+            var sdf = HazardSweep.EvaluateMinSdf(in h, pointXZ, winStart, winEnd);
             if (float.IsNaN(sdf))
                 return float.NegativeInfinity;
             if (sdf < minSdf)

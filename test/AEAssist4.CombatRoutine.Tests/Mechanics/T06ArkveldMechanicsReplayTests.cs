@@ -494,6 +494,23 @@ public sealed class T06ArkveldMechanicsReplayTests
                 }, 384.053f);
             }
 
+            // 0. Pre-Wave 1 (385.0s, +0.95s after towers spawn): soaking must ALREADY be blocked so players do not rush towers early,
+            //    and temporary bait fences must not pollute 43854 into RecentAvoidableHazardActionIds.
+            var sinkPreBait = StepAndEmit(module, in boss, party, selfSlot: 1, nowSec: 385.0f);
+            Assert.Empty(sinkPreBait.SlotAssignments.ToArray());
+            Assert.DoesNotContain(43854u, sinkPreBait.RecentAvoidableHazardActionIds.ToArray());
+            Assert.Contains(sinkPreBait.HazardMeta.ToArray(), m => m.ActionId == 43856u);
+
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(module.CurrentBounds.ToArenaBounds());
+            var cfg = SolverConfig.Default;
+            var prePlayer = SolverPlayerState.Standing(new Vector2(100.0f, 99.0f), 6f);
+            var resPreBait = solver.Solve(ws, in domain, sinkPreBait.Hazards, HardConstraintBuffer.Empty, CombatValueField.None, in prePlayer, 385.0f, in cfg);
+            Assert.NotEqual(SolveTier.Unavoidable, resPreBait.Tier);
+            Assert.True(Vector2.Distance(resPreBait.TargetPoint, new Vector2(101.976f, 89.982f)) > 4.5f,
+                $"Tank must not rush onto tank tower before Wave 1 puddle bait: target={resPreBait.TargetPoint}.");
+
             // 1. Wave 1 水圈（387.040s）开始时暂时屏蔽踩塔并输出 43856 危险圈。
             var puddle1 = MakeActor(1073760002UL, 9020u, new Vector2(96.208f, 99.504f));
             module.DispatchCastStarted(in puddle1, new ActorCastInfo

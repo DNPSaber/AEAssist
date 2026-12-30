@@ -511,7 +511,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new HydroRingComponent(this));
             ActivatePersistentComponent(new AiryBubbleComponent(this));
             ActivatePersistentComponent(new BurstComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36728u, HazardShape.Cone, 24f, 15f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36728u, HazardShape.Cone, 24f, 15f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new WorrisomeWavePlayerComponent(this));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36727u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -534,6 +534,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             {
                 _circleMode = false;
                 _warningActive = false;
+                Module.ClearArenaModifier(10);
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidHydroRing);
@@ -596,6 +597,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             private readonly ulong[] _bubbleIds = new ulong[MaxBubbles];
             private int _count;
             private bool _spawning;
+            private uint _spawningActionId;
 
             public AiryBubbleComponent(EncounterModule module) : base(module) { }
 
@@ -604,18 +606,31 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 Array.Clear(_bubbleIds, 0, _count);
                 _count = 0;
                 _spawning = false;
+                _spawningActionId = 0u;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidBlowingBubbles);
+                sink.RegisterOwnedActionId(AidTroubleBubbles);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 if (cast.ActionId is AidTroubleBubbles or AidBlowingBubbles)
+                {
                     _spawning = true;
+                    _spawningActionId = cast.ActionId;
+                }
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 if (cast.ActionId is AidTroubleBubbles or AidBlowingBubbles)
+                {
                     _spawning = false;
+                    _spawningActionId = 0u;
+                }
             }
 
             public override void OnActorPlayActionTimeline(in EncounterActor actor, ushort timelineId, float nowSec)
@@ -667,7 +682,8 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 {
                     sink.SubmitHazard(HazardSpec.Circle(
                         ArenaCenterXZ, 5f, world.NowSec, world.NowSec + 1.5f,
-                        id: 0x031100u, dangerWeight: 2f));
+                        id: 0x031100u, dangerWeight: 2f,
+                        actionId: _spawningActionId != 0u ? _spawningActionId : AidBlowingBubbles));
                 }
 
                 var endSec = world.NowSec + 1.5f;
@@ -910,15 +926,15 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
         {
             // Source: Dawntrail/Dungeon/D03SkydeepCenote/D032Firearms.cs
             ActivatePersistentComponent(new DynamicDominanceArenaChangeComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38581u, HazardShape.Rect, 42f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.2f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38582u, HazardShape.Rect, 49f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.2f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38583u, HazardShape.Rect, 35f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.2f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38584u, HazardShape.Rect, 36f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38581u, HazardShape.Rect, 42f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38582u, HazardShape.Rect, 49f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38583u, HazardShape.Rect, 35f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38584u, HazardShape.Rect, 36f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.2f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 36450u, 6f, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38660u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38661u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38662u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38663u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38660u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38661u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38662u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38663u, HazardShape.Rect, 10f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36445u, HazardShape.Circle, 35f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 10.9f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 36447u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -940,6 +956,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             {
                 _shrunk = false;
                 _warningActive = false;
+                Module.ClearArenaModifier(11);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

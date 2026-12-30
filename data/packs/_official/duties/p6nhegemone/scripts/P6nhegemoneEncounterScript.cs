@@ -42,8 +42,8 @@ public sealed class P6nhegemoneEncounterScript : EcsEncounterModule
     {
         ActivatePersistentComponent(new StropheIxou(this));
         ActivatePersistentComponent(new Polyominoid(this));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 30809u, HazardShape.Cone, 40f, MathF.PI / 4f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 30810u, HazardShape.Cone, 40f, MathF.PI / 4f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 30809u, HazardShape.Cone, 40f, MathF.PI / 4f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 30810u, HazardShape.Cone, 40f, MathF.PI / 4f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5f));
         var darkAshes = new SpreadFromCastComponent(this, 30815u, 6f, suppressHeadmarkerId: 101u, defaultDurationSec: 8f);
         ActivatePersistentComponent(new Transmission(this, darkAshes));
         ActivatePersistentComponent(darkAshes);

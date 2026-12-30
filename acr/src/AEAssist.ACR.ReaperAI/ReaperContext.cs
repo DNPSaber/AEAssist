@@ -38,7 +38,15 @@ internal readonly ref struct ReaperGcdContext(
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
     public bool SaveTrashBurst => Pack.IsDungeonTrash && SaveBurst;
-    public bool PackDying => SaveTrashBurst && Pack.IsDyingPack();
+    public bool BossNearlyDead => DungeonTrashQuery.IsDyingDungeonBoss(Frame, in Target, FightRemainingMs);
+    public bool PackDying
+    {
+        get
+        {
+            var pack = Pack;
+            return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in Target, in pack, FightRemainingMs);
+        }
+    }
     public bool IsDyingNonBossTarget => TargetQuery.IsDyingNonBossTarget(in Target);
     public bool IsDyingSingleNonBossAdd => IsDyingNonBossTarget && CircleHits <= 1 && ConeHits <= 1;
 
@@ -251,7 +259,15 @@ internal readonly ref struct ReaperOgcdContext(
 
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
-    public bool PackDying => Pack.IsDungeonTrash && SaveBurst && Pack.IsDyingPack();
+    public bool BossNearlyDead => DungeonTrashQuery.IsDyingDungeonBoss(Frame, in Target, FightRemainingMs);
+    public bool PackDying
+    {
+        get
+        {
+            var pack = Pack;
+            return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in Target, in pack, FightRemainingMs);
+        }
+    }
     public bool IsDyingNonBossTarget => TargetQuery.IsDyingNonBossTarget(in Target);
     public bool IsDyingSingleNonBossAdd => IsDyingNonBossTarget && CircleHits <= 1 && ConeHits <= 1;
     public bool AutoArcaneCrestEnabled =>

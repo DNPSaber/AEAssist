@@ -198,19 +198,19 @@ public sealed class D12AetherfontMechanicsTests
     }
 
     [Theory]
-    [InlineData(OidLyngbakr, 33344u, HazardKind.Cone, 5.0f, true)]
+    [InlineData(OidLyngbakr, 33344u, HazardKind.Cone, 5.0f, false)]
     [InlineData(OidArkas, 33365u, HazardKind.Circle, 3.5f, false)]
     [InlineData(OidArkas, 33367u, HazardKind.Circle, 5.5f, false)]
     [InlineData(OidArkas, 33360u, HazardKind.Circle, 6.0f, false)]
     [InlineData(OidArkas, 33362u, HazardKind.Circle, 3.5f, true)]
-    [InlineData(OidArkas, 33363u, HazardKind.Rect, 3.5f, true)]
+    [InlineData(OidArkas, 33363u, HazardKind.Rect, 3.5f, false)]
     [InlineData(OidOctomammoth, 33353u, HazardKind.Circle, 6.0f, true)]
     [InlineData(OidOctomammoth, 33351u, HazardKind.Circle, 10.0f, true)]
-    [InlineData(OidOctomammoth, 33354u, HazardKind.Cone, 10.0f, true)]
-    [InlineData(OidOctomammoth, 34551u, HazardKind.Cone, 16.5f, true)]
-    [InlineData(OidOctomammoth, 33355u, HazardKind.Donut, 4.0f, true)]
-    [InlineData(OidOctomammoth, 33348u, HazardKind.Cone, 9.0f, true)]
-    [InlineData(OidOctomammoth, 33346u, HazardKind.Rect, 3.0f, true)]
+    [InlineData(OidOctomammoth, 33354u, HazardKind.Cone, 10.0f, false)]
+    [InlineData(OidOctomammoth, 34551u, HazardKind.Cone, 16.5f, false)]
+    [InlineData(OidOctomammoth, 33355u, HazardKind.Donut, 4.0f, false)]
+    [InlineData(OidOctomammoth, 33348u, HazardKind.Cone, 9.0f, false)]
+    [InlineData(OidOctomammoth, 33346u, HazardKind.Rect, 3.0f, false)]
     public void BossSimpleAoes_ExplicitDurationsAndOrigins_MatchLumina(
         uint bossOid,
         uint actionId,

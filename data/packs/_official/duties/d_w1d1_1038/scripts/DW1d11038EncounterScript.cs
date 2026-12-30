@@ -56,10 +56,10 @@ public sealed class DW1d11038EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28763u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28763u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28761u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28760u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28762u, HazardShape.Donut, 40f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28762u, HazardShape.Donut, 40f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6f));
         }
     }
 
@@ -91,7 +91,7 @@ public sealed class DW1d11038EncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28546u, HazardShape.Cone, 30f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28546u, HazardShape.Cone, 30f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28544u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 9f));
         }
     }

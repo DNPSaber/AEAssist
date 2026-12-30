@@ -37,16 +37,16 @@ public sealed class Ex6golbezEncounterScript : EcsEncounterModule
         b.SimpleAoe(34540u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
         // PhasesOfTheBlade / PhasesOfTheShadow (22y 180-deg cones -> halfAngle pi/2 = 1.571)
-        b.SimpleAoe(34523u, HazardShape.Cone, 22f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.SimpleAoe(34523u, HazardShape.Cone, 22f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(34546u, HazardShape.Cone, 22f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(34535u, HazardShape.Cone, 22f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.SimpleAoe(34535u, HazardShape.Cone, 22f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(34543u, HazardShape.Cone, 22f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
         // GaleSphere 4-wave rect AOEs (30x5 -> halfWidth 2.5)
-        b.SimpleAoe(33880u, HazardShape.Rect, 30f, 2.5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(33881u, HazardShape.Rect, 30f, 2.5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(33882u, HazardShape.Rect, 30f, 2.5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(33883u, HazardShape.Rect, 30f, 2.5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.SimpleAoe(33880u, HazardShape.Rect, 30f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(33881u, HazardShape.Rect, 30f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(33882u, HazardShape.Rect, 30f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(33883u, HazardShape.Rect, 30f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
         // GaleSphere prepare tells (N/E/W/S ghost telegraph)
         b.Action(33871u, 100);

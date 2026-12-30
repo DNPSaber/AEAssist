@@ -271,8 +271,8 @@ public sealed class D07TwinningMechanicsTests
                 if (aid == AidAugurium)
                 {
                     Assert.Equal(HazardKind.Cone, h.Kind);
-                    Assert.Equal(Boss1Center.X, h.Origin.X, 2);
-                    Assert.Equal(Boss1Center.Y, h.Origin.Y, 2);
+                    Assert.Equal(decoyLoc.X, h.Origin.X, 2);
+                    Assert.Equal(decoyLoc.Z, h.Origin.Y, 2);
                     Assert.Equal(4.0f, h.EndSec - nowSec, 2);
                     seenAugurium = true;
                 }
@@ -365,8 +365,8 @@ public sealed class D07TwinningMechanicsTests
                     Assert.Equal(HazardKind.Rect, h.Kind);
                     Assert.Equal(50f, h.Param1, 2);
                     Assert.Equal(4f, h.Param2, 2);
-                    Assert.Equal(Boss2Center.X, h.Origin.X, 2);
-                    Assert.Equal(Boss2Center.Y, h.Origin.Y, 2);
+                    Assert.Equal(decoyLoc.X, h.Origin.X, 2);
+                    Assert.Equal(decoyLoc.Z, h.Origin.Y, 2);
                     Assert.Equal(5.5f, h.EndSec - nowSec, 2);
                     seenLaserblade = true;
                 }

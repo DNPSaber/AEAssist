@@ -272,7 +272,7 @@ public sealed class D13PaglthanMechanicsTests
 
     [Theory]
     [InlineData(23701u, HazardKind.Circle, false, 5.0f)]
-    [InlineData(23705u, HazardKind.Rect, true, 4.0f)]
+    [InlineData(23705u, HazardKind.Rect, false, 4.0f)]
     [InlineData(23708u, HazardKind.Circle, false, 4.0f)]
     public void Boss2_SimpleAoe_ExplicitDurationsAndOrigins(uint actionId, HazardKind expectedKind, bool expectSourceActor, float expectedDurationSec)
     {
@@ -320,9 +320,9 @@ public sealed class D13PaglthanMechanicsTests
     [Theory]
     [InlineData(23371u, HazardKind.Circle, false, 10.0f)]
     [InlineData(23370u, HazardKind.Circle, false, 10.0f)]
-    [InlineData(23378u, HazardKind.Rect, true, 4.0f)]
+    [InlineData(23378u, HazardKind.Rect, false, 4.0f)]
     [InlineData(23374u, HazardKind.Circle, false, 3.0f)]
-    [InlineData(23385u, HazardKind.Cone, true, 5.0f)]
+    [InlineData(23385u, HazardKind.Cone, false, 5.0f)]
     [InlineData(23368u, HazardKind.Circle, false, 4.0f)]
     [InlineData(24667u, HazardKind.Circle, true, 3.0f)]
     public void Boss3_SimpleAoe_ExplicitDurationsAndOrigins(uint actionId, HazardKind expectedKind, bool expectSourceActor, float expectedDurationSec)

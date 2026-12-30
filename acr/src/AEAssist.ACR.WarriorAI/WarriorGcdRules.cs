@@ -240,6 +240,7 @@ internal static class WarriorGcdRules
 
     private static ResolverResult GcdRangedFallback(in WarriorGcdContext ctx) =>
         (!ctx.HoldComboForBurstTransition || !ctx.WithinCombatReach)
+        && ctx.AllowTomahawk
         && ReadyOnTarget(ctx.Frame, Tomahawk, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(Tomahawk.Key, ctx.Hostile)
             : ResolverResult.NoDecision;

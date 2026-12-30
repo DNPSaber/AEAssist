@@ -70,8 +70,8 @@ public sealed class T07diamondweaponEncounterScript : EcsEncounterModule
         b.SimpleAoe(AidAetherialBullet, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
 
         // No-Omen Claw Swipe deck sweeps (Lumina CT=12, ER=22, XA=42 -> hw=21, cast=0.8s, omen=0).
-        b.SimpleAoe(AidClawSwipeA, HazardShape.Rect, 22f, 21f, 0f, AoeOriginSource.SourceActor, isCharge: false, defaultDurationSec: 0.8f);
-        b.SimpleAoe(AidClawSwipeB, HazardShape.Rect, 22f, 21f, 0f, AoeOriginSource.SourceActor, isCharge: false, defaultDurationSec: 0.8f);
+        b.SimpleAoe(AidClawSwipeA, HazardShape.Rect, 22f, 21f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 0.8f);
+        b.SimpleAoe(AidClawSwipeB, HazardShape.Rect, 22f, 21f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 0.8f);
 
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidAdamantRaidwide, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidDiamondRainCast, statusId: 0u, severity: 3, hintCode: "raidwide");

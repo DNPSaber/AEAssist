@@ -90,7 +90,7 @@ internal readonly ref struct GunbreakerGcdContext(
     // 音速破后的倍攻为自身 5 米圆形范围技，必须按真实圆形命中范围判定，避免开启长臂猿后在 5 米外空放。
     public bool HasCircleTarget => Hits > 0 || (Frame.AoeDisabled && HasHostileInCircle(Frame));
 
-    public bool DoubleDownReady => Level >= DoubleDownLevel && HasCircleTarget && Ammo >= 2 && Ready(Frame, DoubleDown);
+    public bool DoubleDownReady => Level >= DoubleDownLevel && AmmoStep < 3 && HasCircleTarget && Ammo >= 2 && Ready(Frame, DoubleDown);
 
     // 续剑、命运之环和近战精通分别改变烈牙三连的收益；只限制起手，已开连击照常接完。
     public int GnashingTargetLimit => Level switch
@@ -111,9 +111,14 @@ internal readonly ref struct GunbreakerGcdContext(
         && AmmoStep == 0
         && ReadyOnTarget(Frame, ReignOfBeasts, Target, WithinMeleeRange);
 
-    public ActionCatalogEntry? Spender => Ammo >= 1
+    public ActionCatalogEntry? Spender => AmmoStep < 3 && Ammo >= 1
         ? PickCartridgeSpender(Frame, Level, Target, WithinMeleeRange, Hits)
         : null;
+
+    public bool AllowLightningShot =>
+        Target is { } target
+        && Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+            Frame, in target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
 }
 
 /// <summary>单帧只读绝枪战士 oGCD 决策上下文（轻量帧核 + 按需只读属性，零堆分配栈结构体）。</summary>
@@ -253,6 +258,6 @@ internal readonly ref struct GunbreakerOgcdContext(
     public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= TimelineBurstHoldLimitMs;
 
     public DungeonPackMetrics Pack => Policy.GetPackMetrics(Frame, Target);
-    public bool HoldBurstForDyingTrash => !Frame.DungeonSaveBurstDisabled
-        && Pack.IsDyingPack();
+    public bool HoldBurstForDyingTrash => Target is { } t
+        && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in t, Pack, FightRemainingMs);
 }

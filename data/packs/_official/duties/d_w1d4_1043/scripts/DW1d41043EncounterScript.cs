@@ -43,7 +43,7 @@ public sealed class DW1d41043EncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Dungeon/D13CastrumMeridianum/D131BlackEft.cs
             ActivatePersistentComponent(new IncendiarySupportComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28775u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28773u, HazardShape.Rect, 50f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28773u, HazardShape.Rect, 50f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         }
 
         private sealed class IncendiarySupportComponent(EncounterModule module) : EncounterComponent(module)
@@ -118,9 +118,9 @@ public sealed class DW1d41043EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D13CastrumMeridianum/D132MagitekVanguardF1.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29146u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29146u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28784u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28782u, HazardShape.Donut, 30f, 12f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28782u, HazardShape.Donut, 30f, 12f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28781u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28779u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -148,14 +148,14 @@ public sealed class DW1d41043EncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Dungeon/D13CastrumMeridianum/D133Livia.cs
             ActivatePersistentComponent(new ArtificialPlasmaBoostRestComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28793u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28793u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.2f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28787u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f, gateWhileCastingActionIds: [29163u]));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29163u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28794u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.2f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29356u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f, gateWhileCastingActionIds: [28790u]));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28790u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29164u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28797u, HazardShape.Cross, 20f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28797u, HazardShape.Cross, 20f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 28033u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 29352u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

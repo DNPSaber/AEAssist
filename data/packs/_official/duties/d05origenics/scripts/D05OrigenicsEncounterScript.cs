@@ -50,7 +50,7 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Explicit Lumina migrations: 38328 (ta=false, r=0 -> SourceActor, 4.0f), 35428 (ta=true -> CastLocation, 3.0f).
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38328u, HazardShape.Donut, 12f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38328u, HazardShape.Donut, 12f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 35428u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
         }
     }
@@ -466,10 +466,10 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Explicit Lumina migrations: all 4 are ta=false, r=0 -> SourceActor.
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36370u, HazardShape.Cone, 30f, 45f * (MathF.PI / 180f), 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36372u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36365u, HazardShape.Rect, 4f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.7f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36366u, HazardShape.Rect, 40f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36370u, HazardShape.Cone, 30f, 45f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36372u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36365u, HazardShape.Rect, 4f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36366u, HazardShape.Rect, 40f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
             var surgeKb = new KnockbackComponent(this, 36367u, 30f, isRadial: false, isSplitLeftRight: true);
             ActivatePersistentComponent(new DeceiverArenaComponent(this, surgeKb));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 38320u, 5f, suppressHeadmarkerId: 345u, defaultDurationSec: 8f));
@@ -612,11 +612,11 @@ public sealed class D05OrigenicsEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Explicit Lumina migrations: 36428/39233/39072/36431 (ta=false, r=0 -> SourceActor), 36429 (ta=true -> CastLocation).
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36428u, HazardShape.Rect, 70f, 6.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 10.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36428u, HazardShape.Rect, 70f, 6.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 10.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36429u, HazardShape.Circle, 22f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 39233u, HazardShape.Cone, 26f, 90f * (MathF.PI / 180f), 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 39072u, HazardShape.Cone, 26f, 90f * (MathF.PI / 180f), 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 9.8f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36431u, HazardShape.Rect, 33f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 1.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 39233u, HazardShape.Cone, 26f, 90f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 39072u, HazardShape.Cone, 26f, 90f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 9.8f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36431u, HazardShape.Rect, 33f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 1.0f));
             ActivatePersistentComponent(new AmbroseArenaComponent(this));
             // ExtrasensoryExpulsion: localized 4-quadrant directional KB boxes (36433: 20x15 N/S, 36434: 15x20 E/W); no stopAtWall (wall applies Electrocution 3073->3074).
             ActivatePersistentComponent(new KnockbackComponent(this, 36433u, 20f, isRadial: false, scopeRectLengthYalms: 20f, scopeRectHalfWidthYalms: 7.5f));

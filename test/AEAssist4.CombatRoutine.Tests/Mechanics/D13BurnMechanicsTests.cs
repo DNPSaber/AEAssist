@@ -234,7 +234,7 @@ public sealed class D13BurnMechanicsTests
             var castPos = new Vector3(182f, 0f, 184f);
             VerifyAoeCases(script, OidHedetet, HedetetCenter, src, castPos,
             [
-                (12690u, src, 5f, HazardKind.Donut, 40f),
+                (12690u, new Vector2(castPos.X, castPos.Z), 5f, HazardKind.Donut, 40f),
                 (12696u, src, 3f, HazardKind.Circle, 6f),
                 (12695u, src, 3f, HazardKind.Circle, 3f)
             ]);

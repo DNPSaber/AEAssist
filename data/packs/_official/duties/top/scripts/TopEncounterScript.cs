@@ -819,7 +819,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
                     SlotCount = (byte)activeTowers,
                     Slots = towerSlots,
                     ResolveAtSec = resolveSec,
-                    AllowedPartyMask = towerEligible.Bits != 0UL ? towerEligible : PartyBitMask.All8
+                    AllowedPartyMask = towerEligible.Bits != 0UL ? towerEligible : PartyBitMask.All8,
+                    IsSingleSoakerTowerSet = true
                 });
             }
 
@@ -2958,6 +2959,10 @@ public sealed class TopEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidHWBlueRot);
             sink.RegisterOwnedActionId(AidHWTetherBreak);
             sink.RegisterOwnedActionId(AidHWTetherFail);
+            sink.RegisterOwnedTetherId(TetherHWPrepLocal);
+            sink.RegisterOwnedTetherId(TetherHWPrepRemote);
+            sink.RegisterOwnedTetherId(TetherHWLocal);
+            sink.RegisterOwnedTetherId(TetherHWRemote);
             sink.RegisterOwnedActionId(AidCriticalError);
             sink.RegisterOwnedActionId(AidIonEfflux);
         }
@@ -3630,7 +3635,6 @@ public sealed class TopEncounterScript : EcsEncounterModule
         private int _distantJumpsDone;
         private float _activationSec;
         private float _wave2ActivationSec;
-        private PartyBitMask _completedMask;
         private PartyBitMask _firstMask;
         private PartyBitMask _secondMask;
         private bool _omegaMode;
@@ -3649,10 +3653,10 @@ public sealed class TopEncounterScript : EcsEncounterModule
             _distantJumpsDone = 0;
             _activationSec = 0f;
             _wave2ActivationSec = 0f;
-            _completedMask = PartyBitMask.Empty;
             _firstMask = PartyBitMask.Empty;
             _secondMask = PartyBitMask.Empty;
             _omegaMode = false;
+            ResetOmegaPools();
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -3749,7 +3753,6 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 _distantTargetId = 0UL;
                 _nearJumpsDone = 0;
                 _distantJumpsDone = 0;
-                _completedMask = PartyBitMask.Empty;
                 ResetOmegaPools();
             }
         }
@@ -3788,14 +3791,12 @@ public sealed class TopEncounterScript : EcsEncounterModule
             {
                 _nearTargetId = actor.EntityId;
                 _nearJumpsDone = 0;
-                _completedMask = PartyBitMask.Empty;
                 _activationSec = expire;
             }
             else if (status.StatusId == SidHelloDistantWorld)
             {
                 _distantTargetId = actor.EntityId;
                 _distantJumpsDone = 0;
-                _completedMask = PartyBitMask.Empty;
                 _activationSec = expire;
             }
         }
@@ -3816,7 +3817,6 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             _nearWave2Id = 0UL;
                             _nearJumpsDone = 0;
                             _activationSec = _wave2ActivationSec;
-                            _completedMask = PartyBitMask.Empty;
                         }
                         else
                         {
@@ -3836,7 +3836,6 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             _distantWave2Id = 0UL;
                             _distantJumpsDone = 0;
                             _activationSec = _wave2ActivationSec;
-                            _completedMask = PartyBitMask.Empty;
                         }
                         else
                         {

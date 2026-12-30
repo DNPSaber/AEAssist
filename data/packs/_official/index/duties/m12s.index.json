@@ -35,14 +35,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/m12s/scripts",
-      "sha256": "7c03656ee6863af23b96f9d93d4ebc4f9338ac3608c86e76c90848a691462622",
+      "sha256": "3d9e615ffbaad5bd5686a3b3d9299adac8443915c3bec11fd63bda743b6ae00d",
       "sourceId": "_official",
       "territoryId": 1327,
       "scriptDirectory": "duties/m12s/scripts",
       "files": [
         {
           "path": "duties/m12s/scripts/M12sEncounterScript.cs",
-          "sha256": "4b563b831eff8bf5bc8dfd0e438e64002fa9efe694bf236348349fa9651ff627"
+          "sha256": "dc59160508da31503abdf12e9d430b047a9255bdcc8626266e0d0f49ff413198"
         }
       ]
     },

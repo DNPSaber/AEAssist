@@ -310,7 +310,10 @@ public sealed class M11NMechanicsTests
                         continue;
                     found = true;
                     Assert.Equal(kind, hazards[i].Kind);
-                    Assert.Equal(sourcePos, hazards[i].Origin);
+                    var expectedOrigin = kind == HazardKind.Circle
+                        ? sourcePos
+                        : new Vector2(staleCastLoc.X, staleCastLoc.Z);
+                    Assert.Equal(expectedOrigin, hazards[i].Origin);
                     Assert.Equal(p1, hazards[i].Param1, precision: 2);
                     Assert.Equal(p2, hazards[i].Param2, precision: 2);
                     Assert.Equal(t0 + dur, hazards[i].EndSec, precision: 2);

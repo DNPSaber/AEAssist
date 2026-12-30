@@ -202,13 +202,13 @@ public sealed class D09GrandCosmosMechanicsTests
 
     [Theory]
     [InlineData(OidSeeker, 18287u, HazardKind.Circle, 3.0f, false)]
-    [InlineData(OidLeananSith, 18768u, HazardKind.Donut, 4.0f, true)]
+    [InlineData(OidLeananSith, 18768u, HazardKind.Donut, 4.0f, false)]
     [InlineData(OidLeananSith, 18211u, HazardKind.Circle, 5.0f, false)]
     [InlineData(OidLugus, 18279u, HazardKind.Circle, 1.6f, true)]
-    [InlineData(OidLugus, 18268u, HazardKind.Cross, 2.5f, true)]
-    [InlineData(OidLugus, 18275u, HazardKind.Cone, 5.0f, true)]
-    [InlineData(OidLugus, 18274u, HazardKind.Cone, 5.0f, true)]
-    [InlineData(OidLugus, 18273u, HazardKind.Cone, 2.0f, true)]
+    [InlineData(OidLugus, 18268u, HazardKind.Cross, 2.5f, false)]
+    [InlineData(OidLugus, 18275u, HazardKind.Cone, 5.0f, false)]
+    [InlineData(OidLugus, 18274u, HazardKind.Cone, 5.0f, false)]
+    [InlineData(OidLugus, 18273u, HazardKind.Cone, 2.0f, false)]
     public void AllEightSimpleAoes_ExplicitDurationsAndOrigins_MatchLumina(
         uint bossOid,
         uint actionId,

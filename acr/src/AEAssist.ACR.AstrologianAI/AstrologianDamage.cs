@@ -684,7 +684,7 @@ internal static class AstrologianDamage
                     return false;
 
                 var target = Target;
-                return DungeonTrashQuery.Measure(Frame, in target).IsDyingPack();
+                return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, FightRemainingMs);
             }
         }
 

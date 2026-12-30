@@ -793,10 +793,12 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
                 if (tether.TetherId != 0u && tether.TetherId != TetherBaitAway)
                     return;
 
+                var graceEnd = nowSec + 0.5f;
                 for (var i = _count - 1; i >= 0; i--)
                 {
-                    if (_baits[i].SourceId == source.EntityId && (tether.TargetEntityId == 0UL || _baits[i].TargetId == tether.TargetEntityId))
-                        RemoveAt(i);
+                    if ((_baits[i].SourceId == source.EntityId && (tether.TargetEntityId == 0UL || _baits[i].TargetId == tether.TargetEntityId))
+                        || (_baits[i].TargetId == source.EntityId && tether.TargetEntityId == 0UL))
+                        _baits[i].EndSec = MathF.Min(_baits[i].EndSec, graceEnd);
                 }
             }
 

@@ -1272,7 +1272,7 @@ public sealed class SamuraiCombatRunTests
             isDummy: true);
         var prePullDecision = gcd(prePullFrame, emptyCtx);
         Assert.Equal(ResolverOutcome.Execute, prePullDecision.Outcome);
-        Assert.Equal("enpi", prePullDecision.Intent.ActionKey.Value);
+        Assert.Equal("hakaze", prePullDecision.Intent.ActionKey.Value);
 
         var potionAndTrueNorthFrame = BuildSamuraiFrame(
             frozen.ActionCatalog,
@@ -1660,8 +1660,8 @@ public sealed class SamuraiCombatRunTests
         var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
         var ctx = new ResolverContext(1, default);
 
-        // 1. 模拟起手：明镜止水第 1 击打出月光获得风月 + 月闪，目标尚无彼岸花时立即挂彼岸花（居合不耗明镜层数）。
-        var openerAfterGekkoFrame = BuildSamuraiFrame(
+        // 1a. 明镜止水第 1 击打出月光仅获风月、尚缺风花时，优先花车补风花加速而非裸读慢 GCD 彼岸花。
+        var openerAfterGekkoNoFukaFrame = BuildSamuraiFrame(
             frozen.ActionCatalog,
             new SamuraiGauge(50, 0, SamuraiSen.Getsu, SamuraiKaeshi.None),
             isDummy: true,
@@ -1675,6 +1675,21 @@ public sealed class SamuraiCombatRunTests
                 or TendoKaeshiGokenId or TendoKaeshiSetsugekkaId or KaeshiNamikiriId
                 ? s with { IsUsable = false }
                 : s);
+        var openerNeedFuka = gcd(openerAfterGekkoNoFukaFrame, ctx);
+        Assert.Equal(ResolverOutcome.Execute, openerNeedFuka.Outcome);
+        Assert.Equal("kasha", openerNeedFuka.Intent.ActionKey.Value);
+
+        // 1b. 双增益（风月+风花）齐备且明镜持有 1 闪、目标尚无彼岸花时立即挂彼岸花（居合不耗明镜层数）。
+        var openerAfterGekkoFrame = openerAfterGekkoNoFukaFrame with
+        {
+            Statuses = new[]
+            {
+                new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.MeikyoShisuiStatus, 1, 12_000, 2),
+                new StatusSnapshot(1, FugetsuStatus, 1, 38_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 38_000, 1)
+            },
+            StatusIndex = default
+        };
         var openerHiganbana = gcd(openerAfterGekkoFrame, ctx);
         Assert.Equal(ResolverOutcome.Execute, openerHiganbana.Outcome);
         Assert.Equal("higanbana", openerHiganbana.Intent.ActionKey.Value);
@@ -1686,6 +1701,7 @@ public sealed class SamuraiCombatRunTests
             {
                 new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.MeikyoShisuiStatus, 1, 12_000, 2),
                 new StatusSnapshot(1, FugetsuStatus, 1, 38_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 38_000, 1),
                 new StatusSnapshot(Enemy, HiganbanaStatus, 1, 3_000, 1)
             },
             StatusIndex = default
@@ -1694,13 +1710,15 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, meikyoContinue.Outcome);
         Assert.Equal("kasha", meikyoContinue.Intent.ActionKey.Value);
 
-        // 3. 完整起手模拟中，彼岸花在 8 秒内（第 1 击月光之后）即落位，不再拖到 21.5 秒。
+        // 3. 完整起手模拟中，先补齐风月+风花（月光+花车），彼岸花在风花落地后正常挂上。
         var world = World();
-        var attempts = Run(world, 10_000);
+        var attempts = Run(world, 25_000);
         var gekko = attempts.First(a => a.ActualId == GekkoId);
+        var kasha = attempts.First(a => a.ActualId == KashaId);
         var higanbana = attempts.First(a => a.ActualId == HiganbanaId);
         Assert.True(gekko.SubmittedAtMs < higanbana.SubmittedAtMs);
-        Assert.True(higanbana.SubmittedAtMs < 8_000, $"Expected opener Higanbana before 8000ms, got {higanbana.SubmittedAtMs}ms.");
+        Assert.True(kasha.SubmittedAtMs < higanbana.SubmittedAtMs,
+            $"Expected Kasha ({kasha.SubmittedAtMs}ms) before opener Higanbana ({higanbana.SubmittedAtMs}ms).");
     }
 
     [Fact]
@@ -3628,6 +3646,428 @@ public sealed class SamuraiCombatRunTests
         var aoeGyotenRes = ogcd(aoeGyotenFrame, resolverCtx);
         if (aoeGyotenRes.Outcome == ResolverOutcome.Execute)
             Assert.NotEqual("gyoten", aoeGyotenRes.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void CountdownPrePullPopsMeikyoAndNeverFiresMeleeOrMeikyoEnpi()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+
+        // 1. 倒数 12s（1s..14s 窗内）针对 Boss：oGCD 预开明镜止水且标记 PrePull + AllowIdleOgcd。
+        var prePullMeikyoFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 10f,
+            inCombat: false,
+            prePullOpenMs: 12_000,
+            isBoss: true);
+        prePullMeikyoFrame = prePullMeikyoFrame with
+        {
+            ExecutionWindow = prePullMeikyoFrame.ExecutionWindow with { CanSubmitOgcd = true }
+        };
+        var prePullOgcd = ogcd(prePullMeikyoFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, prePullOgcd.Outcome);
+        Assert.Equal("meikyo-shisui", prePullOgcd.Intent.ActionKey.Value);
+        Assert.True(prePullOgcd.Intent.PrePull);
+        Assert.True(prePullOgcd.Intent.AllowIdleOgcd);
+
+        // 2. 近战位内倒数 300ms 且持明镜：打出月光而非燕飞。
+        var meleeWithMeikyoFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 2f,
+            inCombat: false,
+            prePullOpenMs: 300,
+            isBoss: true,
+            statuses: [new StatusSnapshot(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.MeikyoShisuiStatus, 1, 14_000, 3)]);
+        var meleeMeikyoPull = gcd(meleeWithMeikyoFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, meleeMeikyoPull.Outcome);
+        Assert.Equal("gekko", meleeMeikyoPull.Intent.ActionKey.Value);
+        Assert.True(meleeMeikyoPull.Intent.PrePull);
+
+        // 3. 近战位内倒数 400ms（>300ms）：不打燕飞，等待 300ms 窗。
+        var meleeEarlyFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 2f,
+            inCombat: false,
+            prePullOpenMs: 400,
+            isBoss: true);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(meleeEarlyFrame, resolverCtx).Outcome);
+
+        // 4. 远距倒数 300ms 但持明镜或在移动奔向 Boss：同样禁打燕飞。
+        var rangedWithMeikyoFrame = meleeWithMeikyoFrame with
+        {
+            Entities = new[]
+            {
+                new EntitySnapshot(Enemy, (uint)Enemy, CombatEntityCategory.Hostile, new Vector3(11f, 0, 0), 0.5f, 0f,
+                    false, false, null, null, true, false, false, true, 100_000, 100_000, 0, 0, null)
+            },
+            EntityIndex = default
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(rangedWithMeikyoFrame, resolverCtx).Outcome);
+
+        var rangedMovingFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 10f,
+            moving: true,
+            inCombat: false,
+            prePullOpenMs: 300,
+            isBoss: true);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(rangedMovingFrame, resolverCtx).Outcome);
+    }
+
+    [Fact]
+    public void ManualMeikyoAndManualKenkiSpenderSuppressComboDoubleMeikyoAndAccountKenki()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+
+        // 1. 玩家手动按下明镜止水（host.manual.7499 已提交、1233 状态尚未落地）：
+        //    GCD 必须挂起避免打出刃风/阵风 1-2-3 连击，oGCD 也不得重复再交第二层明镜。
+        var manualMeikyoFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+            isBoss: true,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId is IkishotenId or SeneiId or GurenId or ZanshinId or ShohaId
+                or ShintenId or KyutenId or GyotenId or TrueNorthId or HiganbanaId
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }
+                : s) with
+        {
+            Header = new(10_000, 1, 1),
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(
+                    Sequence: 1,
+                    AttemptId: new AttemptId(1, 1),
+                    RequestId: null,
+                    ActionKey: new("host.manual.7499"),
+                    ActualId: MeikyoShisuiId,
+                    ActorObjectId: 1,
+                    TargetObjectId: 1,
+                    TargetLocationYalms: null,
+                    OccurredAtMs: 9_800,
+                    State: ExecutionHistoryState.Submitted,
+                    Evidence: ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(manualMeikyoFrame, resolverCtx).Outcome);
+        var manualMeikyoOgcd = ogcd(manualMeikyoFrame with
+        {
+            ExecutionWindow = manualMeikyoFrame.ExecutionWindow with { CanSubmitGcd = false, CanSubmitOgcd = true, GcdRemainingMs = 1_500 }
+        }, resolverCtx);
+        if (manualMeikyoOgcd.Outcome == ResolverOutcome.Execute)
+            Assert.NotEqual("meikyo-shisui", manualMeikyoOgcd.Intent.ActionKey.Value);
+
+        // 2. 玩家手动按下震天（host.manual.7490 已提交，在途 -25 剑气）：剑气 40 扣除在途 25 后仅余 15，不得再交第二发震天。
+        var manualShintenFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(40, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            isBoss: true,
+            statuses:
+            [
+                new StatusSnapshot(1, FugetsuStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, FukaStatus, 1, 30_000, 1),
+                new StatusSnapshot(1, 786u /* BattleLitany */, 2, 15_000, 1)
+            ],
+            actionOverride: s => s.CanonicalId == ShintenId
+                ? s with { IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 }
+                : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 }) with
+        {
+            Header = new(10_000, 1, 1),
+            ExecutionWindow = BuildSamuraiFrame(frozen.ActionCatalog, new SamuraiGauge(40, 0, SamuraiSen.None, SamuraiKaeshi.None)).ExecutionWindow with
+            {
+                CanSubmitGcd = false,
+                CanSubmitOgcd = true,
+                GcdRemainingMs = 1_500
+            },
+            ExecutionHistory = new ExecutionHistory(new[]
+            {
+                new ExecutionHistoryEntry(
+                    Sequence: 2,
+                    AttemptId: new AttemptId(1, 2),
+                    RequestId: null,
+                    ActionKey: new("host.manual.7490"),
+                    ActualId: ShintenId,
+                    ActorObjectId: 1,
+                    TargetObjectId: Enemy,
+                    TargetLocationYalms: null,
+                    OccurredAtMs: 9_850,
+                    State: ExecutionHistoryState.Submitted,
+                    Evidence: ExecutionEvidenceKind.RequestAccepted)
+            })
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, ogcd(manualShintenFrame, resolverCtx).Outcome);
+    }
+
+    [Fact]
+    public void MidFightMeikyoDefersForSetsuAndNormalComboBuildsYukikazeFirst()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+
+        StatusSnapshot[] healthyWithDot =
+        [
+            new(1, FugetsuStatus, 1, 30_000, 1),
+            new(1, FukaStatus, 1, 30_000, 1),
+            new(1, 786u /* BattleLitany */, 2, 15_000, 1),
+            new(Enemy, HiganbanaStatus, 1, 40_000, 1)
+        ];
+
+        ActionStateSnapshot OnlyMeikyoOneCharge(ActionStateSnapshot state) =>
+            state.CanonicalId == MeikyoShisuiId
+                ? state with { IsUsable = true, IsOffCooldown = true, CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 35_000 }
+                : state.CanonicalId is IkishotenId or SeneiId or GurenId or ZanshinId or ShohaId
+                    or ShintenId or KyutenId or GyotenId or TrueNorthId or HagakureId
+                    ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000 }
+                    : state;
+
+        // 1. 中盘双增益健康、无雪闪（0 闪与花+月 2 闪）且明镜未临溢出：暂缓开明镜，先由常规连击补雪闪。
+        foreach (var sen in new[] { SamuraiSen.None, SamuraiSen.Getsu | SamuraiSen.Ka })
+        {
+            var deferFrame = BuildSamuraiFrame(
+                frozen.ActionCatalog,
+                new SamuraiGauge(0, 0, sen, SamuraiKaeshi.None),
+                isBoss: true,
+                combatElapsedMs: 65_000,
+                statuses: healthyWithDot,
+                actionOverride: OnlyMeikyoOneCharge);
+            var ogcdRes = ogcd(deferFrame with
+            {
+                ExecutionWindow = deferFrame.ExecutionWindow with { CanSubmitGcd = false, CanSubmitOgcd = true, GcdRemainingMs = 1_500 }
+            }, resolverCtx);
+            if (ogcdRes.Outcome == ResolverOutcome.Execute)
+                Assert.NotEqual("meikyo-shisui", ogcdRes.Intent.ActionKey.Value);
+
+            var gyofuBranch = deferFrame with { Player = deferFrame.Player with { Combo = new ComboSnapshot(GyofuId, 20_000) } };
+            var branchGcd = gcd(gyofuBranch, resolverCtx);
+            Assert.Equal(ResolverOutcome.Execute, branchGcd.Outcome);
+            Assert.Equal("yukikaze", branchGcd.Intent.ActionKey.Value);
+        }
+
+        // 2. 拿到雪闪后：立即开明镜，后续层数全打月光/花车（不打雪风）。
+        var withSetsuFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+            isBoss: true,
+            combatElapsedMs: 68_000,
+            statuses: healthyWithDot,
+            actionOverride: OnlyMeikyoOneCharge);
+        var popMeikyo = ogcd(withSetsuFrame with
+        {
+            ExecutionWindow = withSetsuFrame.ExecutionWindow with { CanSubmitGcd = false, CanSubmitOgcd = true, GcdRemainingMs = 1_500 }
+        }, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, popMeikyo.Outcome);
+        Assert.Equal("meikyo-shisui", popMeikyo.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void PostRaiseMissingFugetsuAndFukaPrioritizesMeikyoEvenWithPartyBufferAndStarterCombo()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+
+        ActionStateSnapshot OneMeikyoChargeReady(ActionStateSnapshot state) =>
+            state.CanonicalId == MeikyoShisuiId
+                ? state with { IsUsable = true, IsOffCooldown = true, CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 40_000 }
+                : state.CanonicalId is IkishotenId or SeneiId or GurenId or ZanshinId or ShohaId
+                    or ShintenId or KyutenId or GyotenId or TrueNorthId or HagakureId
+                    ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000 }
+                    : state;
+
+        var baseFrame = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            isBoss: true,
+            combatElapsedMs: 185_000,
+            statuses: [],
+            actionOverride: OneMeikyoChargeReady);
+
+        // 8 人队伍中存在团辅队友（龙骑），复活后双自增益缺失且刚打出晓风（starterCombo），仍必须优先交一层明镜恢复双增益。
+        var partyWithBuffer = new PartyMemberSnapshot[]
+        {
+            new(1, 1, JobId.Samurai, 100, 100_000, 100_000, 10_000, 10_000, false),
+            new(200, 200, JobId.Dragoon, 100, 100_000, 100_000, 10_000, 10_000, false)
+        };
+        var postRaiseFrame = baseFrame with
+        {
+            Player = baseFrame.Player with { Combo = new ComboSnapshot(GyofuId, 25_000) },
+            Party = partyWithBuffer,
+            ExecutionWindow = baseFrame.ExecutionWindow with { CanSubmitGcd = false, CanSubmitOgcd = true, GcdRemainingMs = 1_500 }
+        };
+        frozen.Update?.Invoke(postRaiseFrame, lifecycleCtx);
+        var result = ogcd(postRaiseFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, result.Outcome);
+        Assert.Equal("meikyo-shisui", result.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ThreeSenMovingHoldsMeikyoAndFinisherOvercapWhileAllowingSafeComboPadding()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+
+        StatusSnapshot[] healthyBuffs =
+        [
+            new(1, FugetsuStatus, 1, 30_000, 1),
+            new(1, FukaStatus, 1, 30_000, 1)
+        ];
+
+        ActionStateSnapshot NoInstantFinisher(ActionStateSnapshot s) =>
+            s.CanonicalId is KaeshiGokenId or KaeshiSetsugekkaId or TendoKaeshiGokenId
+                or TendoKaeshiSetsugekkaId or KaeshiNamikiriId or OgiNamikiriId
+                ? s with { IsUsable = false }
+                : s;
+
+        // 1. 3 闪移动中持明镜止水（15s 余量）：不烧明镜层数覆盖 3 闪，等待停步读天道/乱雪月花。
+        var meikyoMovingThreeSen = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu | SamuraiSen.Getsu | SamuraiSen.Ka, SamuraiKaeshi.None),
+            distance: 2f,
+            moving: true,
+            statuses: [.. healthyBuffs, new(1, AEAssist4.Jobs.Samurai.SamuraiJobFacts.MeikyoShisuiStatus, 1, 15_000, 2)],
+            actionOverride: NoInstantFinisher);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(meikyoMovingThreeSen, resolverCtx).Outcome);
+
+        // 2. 3 闪移动中处于阵风 2 段（连段余量充足）：不打月光覆盖 3 闪。
+        var jinpuMovingBase = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.Setsu | SamuraiSen.Getsu | SamuraiSen.Ka, SamuraiKaeshi.None),
+            distance: 2f,
+            moving: true,
+            statuses: healthyBuffs,
+            actionOverride: NoInstantFinisher);
+        var jinpuMovingThreeSen = jinpuMovingBase with { Player = jinpuMovingBase.Player with { Combo = new ComboSnapshot(JinpuId, 20_000) } };
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(jinpuMovingThreeSen, resolverCtx).Outcome);
+
+        // 3. 3 闪移动中处于晓风 1 段：允许不产闪的阵风/士风安全垫步，不打雪风覆盖 3 闪。
+        var gyofuMovingThreeSen = jinpuMovingBase with { Player = jinpuMovingBase.Player with { Combo = new ComboSnapshot(GyofuId, 20_000) } };
+        var padResult = gcd(gyofuMovingThreeSen, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, padResult.Outcome);
+        Assert.True(padResult.Intent.ActionKey.Value is "jinpu" or "shifu",
+            $"Expected Jinpu or Shifu safe padding at 3 Sen while moving, got {padResult.Intent.ActionKey.Value}.");
+    }
+
+    [Fact]
+    public void UntimedDungeonDyingBossHoldsIkishotenMeikyoSeneiAndZanshin()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+
+        StatusSnapshot[] healthyBuffs =
+        [
+            new(1, FugetsuStatus, 1, 30_000, 1),
+            new(1, FukaStatus, 1, 30_000, 1),
+            new(1, 3855u /* ZanshinReady */, 1, 20_000, 1)
+        ];
+
+        CombatFrame BuildDungeonBossOgcdFrame(uint singleReadyActionId, uint targetHp, bool saveBurstDisabled = false)
+        {
+            var frame = BuildSamuraiFrame(
+                frozen.ActionCatalog,
+                new SamuraiGauge(50, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+                isDungeon: true,
+                inBossBattle: true,
+                isBoss: true,
+                isDummy: false,
+                targetHp: targetHp,
+                targetMaxHp: 100_000,
+                statuses: healthyBuffs,
+                actionOverride: s => s.CanonicalId == singleReadyActionId
+                    ? s with { IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0, CurrentCharges = 2, MaximumCharges = 2 }
+                    : s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 30_000 });
+            return frame with
+            {
+                DungeonSaveBurstDisabled = saveBurstDisabled,
+                ExecutionWindow = frame.ExecutionWindow with { CanSubmitGcd = false, CanSubmitOgcd = true, GcdRemainingMs = 1_500 }
+            };
+        }
+
+        foreach (var (actionId, expectedKey) in new[]
+        {
+            (IkishotenId, "ikishoten"),
+            (MeikyoShisuiId, "meikyo-shisui"),
+            (SeneiId, "senei"),
+            (ZanshinId, "zanshin")
+        })
+        {
+            var dyingBoss = BuildDungeonBossOgcdFrame(actionId, targetHp: 4_000, saveBurstDisabled: false);
+            frozen.Update?.Invoke(dyingBoss, lifecycleCtx);
+            var held = ogcd(dyingBoss, resolverCtx);
+            Assert.NotEqual(expectedKey, held.Outcome == ResolverOutcome.Execute ? held.Intent.ActionKey.Value : null);
+
+            var saveBurstOff = BuildDungeonBossOgcdFrame(actionId, targetHp: 4_000, saveBurstDisabled: true);
+            frozen.Update?.Invoke(saveBurstOff, lifecycleCtx);
+            var released = ogcd(saveBurstOff, resolverCtx);
+            Assert.Equal(ResolverOutcome.Execute, released.Outcome);
+            Assert.Equal(expectedKey, released.Intent.ActionKey.Value);
+        }
+    }
+
+    [Fact]
+    public void EnhancedEnpiHoldsWhileRapidlyApproachingMelee()
+    {
+        var frozen = FreezeSamuraiRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var gcd = frozen.ResolverHandlers["Gcd:samurai-gcd"];
+
+        StatusSnapshot[] enhancedStatuses =
+        [
+            new(1, 1236u /* EnhancedEnpiStatus */, 1, 12_000, 1),
+            new(1, FugetsuStatus, 1, 30_000, 1),
+            new(1, FukaStatus, 1, 30_000, 1)
+        ];
+
+        var frame1 = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 5.5f,
+            moving: true,
+            statuses: enhancedStatuses) with
+        {
+            Header = new(10_000, 1, 1)
+        };
+        frozen.Update?.Invoke(frame1, lifecycleCtx);
+
+        var frame2 = BuildSamuraiFrame(
+            frozen.ActionCatalog,
+            new SamuraiGauge(0, 0, SamuraiSen.None, SamuraiKaeshi.None),
+            distance: 4.2f,
+            moving: true,
+            statuses: enhancedStatuses) with
+        {
+            Header = new(10_150, 1, 1)
+        };
+        frozen.Update?.Invoke(frame2, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(frame2, resolverCtx).Outcome);
     }
 
     private static CombatFrame PlacePlayerAtSector(CombatFrame frame, float distanceYalms, byte sector)

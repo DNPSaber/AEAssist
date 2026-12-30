@@ -720,17 +720,28 @@ internal static class ArenaScriptInvariantChecker
     {
         foreach (var node in cls.DescendantNodes(n => n == cls || n is not TypeDeclarationSyntax))
         {
-            if (node is not InvocationExpressionSyntax inv)
-                continue;
-
-            var name = inv.Expression switch
+            if (node is InvocationExpressionSyntax inv)
             {
-                MemberAccessExpressionSyntax ma => ma.Name.Identifier.ValueText,
-                IdentifierNameSyntax id => id.Identifier.ValueText,
-                _ => null
-            };
-            if (name is "SetCurrentBounds" or "SetArenaModifier")
-                return true;
+                var name = inv.Expression switch
+                {
+                    MemberAccessExpressionSyntax ma => ma.Name.Identifier.ValueText,
+                    IdentifierNameSyntax id => id.Identifier.ValueText,
+                    _ => null
+                };
+                if (name is "SetCurrentBounds" or "SetArenaModifier")
+                    return true;
+            }
+            else if (node is AssignmentExpressionSyntax assign)
+            {
+                var leftName = assign.Left switch
+                {
+                    MemberAccessExpressionSyntax ma => ma.Name.Identifier.ValueText,
+                    IdentifierNameSyntax id => id.Identifier.ValueText,
+                    _ => null
+                };
+                if (leftName == "CurrentBounds")
+                    return true;
+            }
         }
         return false;
     }

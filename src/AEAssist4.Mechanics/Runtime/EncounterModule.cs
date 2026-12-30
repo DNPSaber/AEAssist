@@ -180,6 +180,16 @@ public abstract class EncounterModule
             SharedTankbusterComponent c => c.ActionId == actionId,
             WildChargeComponent c => c.ActionId == actionId,
             TwisterComponent c => c.CastActionId == actionId,
+            ConcentricAoeComponent c => c.MatchesActionId(actionId),
+            RotatingAoeComponent c => c.StartActionId == actionId || c.StepActionId == actionId,
+            StrictStackSpreadComponent c => c.TriggerActionId == actionId,
+            StackTogetherComponent c => c.ResolveActionId == actionId,
+            Cleave c => c.ActionId == actionId,
+            Protean c => c.ActionId == actionId,
+            Knockback c => c.ActionId == actionId,
+            KnockbackComponent c => c.ActionId == actionId,
+            Towers c => c.ActionId == actionId,
+            TowerComponent c => c.ActionId == actionId,
             _ => false
         };
     }

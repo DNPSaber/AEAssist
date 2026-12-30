@@ -41,7 +41,7 @@ public sealed class A10lionsEncounterScript : MultiBossEncounterScript
             // Source: Endwalker/Alliance/A11Byregot/A11Byregot.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, 700f), 24.5f, 24.5f));
             b.Oid(0x390Bu, 10, isBoss: true);
-            b.SimpleAoe(29032u, HazardShape.Cone, 90f, 0.393f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(29032u, HazardShape.Cone, 90f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(29044u, HazardShape.Rect, 50f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(29042u, HazardShape.Rect, 50f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(29040u, HazardShape.Rect, 50f, 15f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -81,10 +81,10 @@ public sealed class A10lionsEncounterScript : MultiBossEncounterScript
             // Source: Endwalker/Alliance/A10RhalgrEmissary/A10RhalgrEmissary.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(73.941f, 516.059f), 20f));
             b.Oid(0x38FAu, 10, isBoss: true);
-            b.SimpleAoe(28891u, HazardShape.Cone, 25f, 0.785f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(28891u, HazardShape.Cone, 25f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(28893u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(28894u, HazardShape.Donut, 20f, 10f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(28895u, HazardShape.Donut, 30f, 20f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(28894u, HazardShape.Donut, 20f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(28895u, HazardShape.Donut, 30f, 20f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(28896u, HazardShape.Cone, 50f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(28898u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 28899u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -153,8 +153,8 @@ public sealed class A10lionsEncounterScript : MultiBossEncounterScript
             // Concave hand-shaped custom polygon arena via ComplexPolygonArena
             b.BaseArena(HandArena);
             b.Oid(0x38D6u, 10, isBoss: true);
-            b.SimpleAoe(28847u, HazardShape.Rect, 90f, 20f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(28848u, HazardShape.Rect, 90f, 20f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(28847u, HazardShape.Rect, 90f, 20f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(28848u, HazardShape.Rect, 90f, 20f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(28851u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(29147u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(29152u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -268,8 +268,8 @@ public sealed class A10lionsEncounterScript : MultiBossEncounterScript
             // Source: Endwalker/Alliance/A14Naldthal/A14Naldthal.cs
             b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(750f, -750f), 29f));
             b.Oid(0x3903u, 10, isBoss: true);
-            b.SimpleAoe(28960u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-            b.SimpleAoe(29607u, HazardShape.Donut, 30f, 8f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+            b.SimpleAoe(28960u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.SimpleAoe(29607u, HazardShape.Donut, 30f, 8f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(29609u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(29637u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
             b.SimpleAoe(29638u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);

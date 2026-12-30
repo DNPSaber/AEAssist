@@ -1209,6 +1209,171 @@ public sealed class MonkCombatRunTests
     }
 
     [Fact]
+    public void DsrPhaseGraphCheckpointDoesNotSpamMeditationDuringUptime()
+    {
+        const uint thordanDataId = 12604;
+        var graph = new TimelinePhaseGraph("p1-door", [
+            new("p1-door", null, null, [], [], [], []),
+            new("p1", null, null, [new(33_762, 31_184, TimelineWindowFlags.Untargetable)], [], [], []),
+        ]);
+        var schedule = new TimelineSchedule(
+            lengthMs: 1_267_520,
+            segments: [],
+            dotBlacklist: [],
+            targets: [new TimelineTarget("king_thordan", thordanDataId, TimelineTargetRole.Focus, 146_520, 324_844, [new(146_520, 180_282)])],
+            burstWindows: [],
+            events: [],
+            phaseGraph: graph);
+
+        // 1. 绝龙诗 P2 存档点（p1 活跃于 CombatElapsedMs=5s，静态 targetable 在 146.5s 之后）：
+        // GCD 队列窗内（gcdRemainMs=450ms）且斗气 < 5 时仍须打出常规战技，绝不得误放阴阳斗气或演武。
+        var timeline = new StaticTimeline(schedule) { PhaseState = new("p1", 5_000, 1) };
+        var frozen = LoadFrozenRotation(timeline);
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var thordan = new EntitySnapshot(
+            7, thordanDataId, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 7_439_000, 7_439_000, 0, 0, null)
+        { IsBoss = true };
+        var gauge = new MonkGauge(2, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+
+        var uptimeFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 5_000, combatElapsedMs: 5_000, entities: [thordan]);
+        uptimeFrame = uptimeFrame with
+        {
+            Player = uptimeFrame.Player with { Level = 90 },
+            Encounter = uptimeFrame.Encounter with { IsLevelSynced = true, SyncedLevel = 90 },
+            ExecutionWindow = uptimeFrame.ExecutionWindow with { GcdRemainingMs = 450 }
+        };
+        frozen.Update?.Invoke(uptimeFrame, lifecycleCtx);
+        var uptimeDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](uptimeFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, uptimeDecision.Outcome);
+        Assert.Equal("dragon-kick", uptimeDecision.Intent.ActionKey.Value);
+
+        // 2. 真实进入 p1 阶段内不可选中窗口（PhaseElapsedMs=35s）时，仍正常释放斗气。
+        timeline.PhaseState = new("p1", 35_000, 1);
+        var downtimeFrame = uptimeFrame with
+        {
+            Header = uptimeFrame.Header with { SampledAtMs = 35_000 },
+            Encounter = uptimeFrame.Encounter with { CombatElapsedMs = 35_000 },
+            ExecutionWindow = uptimeFrame.ExecutionWindow with { GcdRemainingMs = 0 }
+        };
+        frozen.Update?.Invoke(downtimeFrame, lifecycleCtx);
+        var downtimeDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](downtimeFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, downtimeDecision.Outcome);
+        Assert.Equal("steeled-meditation", downtimeDecision.Intent.ActionKey.Value);
+
+        // 3. Lv90 15 秒完整模拟：跳过门神后首 15 秒全程输出战技，零阴阳斗气、零演武。
+        var world = World(level: 90);
+        var liveThordan = new SimEntity(new(
+            Enemy, thordanDataId, CombatEntityCategory.Hostile, new Vector3(2.5f, 0f, 0f), 0.5f, 0f,
+            null, false, null, null, true, true, false, true, 1_000_000, 1_000_000, 10_000, 10_000, null)
+        { IsBoss = true }, "King Thordan");
+        world.SetEntities([Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100), liveThordan]);
+        var attempts = RunWithTimeline(world, schedule, 15_000, null);
+        Assert.Contains(attempts, a => a.ActualId is DragonKickId or BootshineId or TwinSnakesId or TrueStrikeId or DemolishId or SnapPunchId);
+        Assert.DoesNotContain(attempts, a => a.ActualId is SteeledMeditationId or ForbiddenMeditationId or FormShiftId);
+    }
+
+    [Fact]
+    public void StaticScheduleClockDriftDoesNotNullLiveTargetOrSpamMeditation()
+    {
+        const uint bossDataId = 12604;
+        var gauge = new MonkGauge(2, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var boss = new EntitySnapshot(
+            7, bossDataId, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 500_000, 1_000_000, 0, 0, null)
+        { IsBoss = true };
+
+        // 非相位图静态轴时钟漂移（Boss 尚未到静态 spawnMs 或已超静态 despawnMs，但实时仍存活可选中且非停手）：不得清空目标误放斗气。
+        foreach (var targetSpec in new[]
+        {
+            new TimelineTarget("early-spawn", bossDataId, TimelineTargetRole.Focus, 146_520, 300_000, [new(146_520, 300_000)]),
+            new TimelineTarget("late-despawn", bossDataId, TimelineTargetRole.Focus, 0, 3_000, [new(0, 3_000)])
+        })
+        {
+            var schedule = new TimelineSchedule(300_000, [], [], [targetSpec], []);
+            var frozen = LoadFrozenRotation(new StaticTimeline(schedule));
+            var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+                nowMs: 5_000, combatElapsedMs: 5_000, entities: [boss]);
+            frame = frame with { ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = 450 } };
+            frozen.Update?.Invoke(frame, new LifecycleContext(1, default));
+            var decision = frozen.ResolverHandlers["Gcd:monk-gcd"](frame, new ResolverContext(1, default));
+            Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+            Assert.Equal("dragon-kick", decision.Intent.ActionKey.Value);
+        }
+
+        // 静态轴正常预告目标即将于 200ms 后离场（<= 450ms GCD 队列窗）时，预入队仍避开目标转入斗气准备。
+        var imminentLeaveSchedule = new TimelineSchedule(
+            60_000, [], [], [new TimelineTarget("leaving", bossDataId, TimelineTargetRole.Focus, 0, 5_200, [new(0, 5_200)])], []);
+        var imminentFrozen = LoadFrozenRotation(new StaticTimeline(imminentLeaveSchedule));
+        var imminentFrame = BuildResolverFrame(imminentFrozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 5_000, combatElapsedMs: 5_000, entities: [boss]);
+        imminentFrame = imminentFrame with { ExecutionWindow = imminentFrame.ExecutionWindow with { GcdRemainingMs = 450 } };
+        imminentFrozen.Update?.Invoke(imminentFrame, new LifecycleContext(1, default));
+        var imminentDecision = imminentFrozen.ResolverHandlers["Gcd:monk-gcd"](imminentFrame, new ResolverContext(1, default));
+        Assert.Equal(ResolverOutcome.Execute, imminentDecision.Outcome);
+        Assert.Equal("steeled-meditation", imminentDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ProtectPerfectBalanceOutOfMeleeAndMicroDisengageAvoidSpuriousMeditation()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:monk-gcd"];
+
+        // 1. 震脚期间短暂拉出近战圈（3.8y，仍在 5y 范围圈内）且震脚时间充裕时：保持震脚保护，不落入 AoE 连击/回应战技/斗气破坏兽形。
+        var outOfMeleeBoss = new EntitySnapshot(
+            7, 7, CombatEntityCategory.Hostile, new Vector3(4.8f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null);
+        var gauge = new MonkGauge(2, MonkBeastChakra.OpoOpo, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var pbOutOfMeleeFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000, entities: [outOfMeleeBoss],
+            statuses:
+            [
+                new(1, PerfectBalanceStatus, 1, 15_000, 2),
+                new(1, FiresRuminationStatus, 1, 10_000, 1)
+            ]);
+        frozen.Update?.Invoke(pbOutOfMeleeFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(pbOutOfMeleeFrame, resolverCtx).Outcome);
+
+        // 2. 震脚即将于 1 个 GCD 内过期且仍够不到近战时，解除保护允许远程回应战技抢救。
+        var pbExpiringFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
+            nowMs: 10_200, combatElapsedMs: 10_200, entities: [outOfMeleeBoss],
+            statuses:
+            [
+                new(1, PerfectBalanceStatus, 1, 1_500, 2),
+                new(1, FiresRuminationStatus, 1, 10_000, 1)
+            ]);
+        frozen.Update?.Invoke(pbExpiringFrame, lifecycleCtx);
+        var salvageDecision = gcd(pbExpiringFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, salvageDecision.Outcome);
+        Assert.Equal("fires-reply", salvageDecision.Intent.ActionKey.Value);
+
+        // 3. 曾贴身输出后短暂微退至 4.0y（< 450ms）不立即误放斗气；持续离圈（>= 450ms）后正常斗气准备。
+        var meleeBoss = outOfMeleeBoss with { PositionYalms = new Vector3(2.5f, 0f, 0f) };
+        var cleanGauge = new MonkGauge(2, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var contactFrame = BuildResolverFrame(frozen.ActionCatalog, cleanGauge, inCombat: true,
+            nowMs: 12_000, combatElapsedMs: 12_000, entities: [meleeBoss]);
+        frozen.Update?.Invoke(contactFrame, lifecycleCtx);
+
+        var microDisengageBoss = outOfMeleeBoss with { PositionYalms = new Vector3(5.0f, 0f, 0f) };
+        var microDisengageFrame = BuildResolverFrame(frozen.ActionCatalog, cleanGauge, inCombat: true,
+            nowMs: 12_150, combatElapsedMs: 12_150, entities: [microDisengageBoss]);
+        frozen.Update?.Invoke(microDisengageFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(microDisengageFrame, resolverCtx).Outcome);
+
+        var sustainedDisengageFrame = BuildResolverFrame(frozen.ActionCatalog, cleanGauge, inCombat: true,
+            nowMs: 12_700, combatElapsedMs: 12_700, entities: [microDisengageBoss]);
+        frozen.Update?.Invoke(sustainedDisengageFrame, lifecycleCtx);
+        var sustainedDecision = gcd(sustainedDisengageFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, sustainedDecision.Outcome);
+        Assert.Equal("steeled-meditation", sustainedDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void PresetsApplyHighEndAndDungeonSettingsWithoutExpandingHotkeys()
     {
         InRotation(World(100), (_, loaded) =>

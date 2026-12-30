@@ -87,22 +87,22 @@ public sealed class P2nhippokamposEncounterScript : EcsEncounterModule
             AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidDissociationRect, HazardShape.Rect, 50f, 10f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSpokenCataractRect2, HazardShape.Rect, 100f, 7.5f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSpokenCataractRect1, HazardShape.Rect, 100f, 7.5f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSpokenCataractCone3, HazardShape.Cone, 60f, 1.571f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSpokenCataractCone2, HazardShape.Cone, 60f, 1.571f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSpokenCataractCone1, HazardShape.Cone, 60f, 1.571f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
         ActivatePersistentComponent(new KnockbackComponent(
             this, AidShockwaveKb, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new StackTogetherComponent(

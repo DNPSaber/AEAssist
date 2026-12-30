@@ -29,7 +29,7 @@ internal static class SamuraiMitigation
             && !PendingEffectQuery.IsActionOnDebounce(frame, ThirdEye.Key, 1_500)
             && SamuraiPolicy.Ready(frame, ThirdEye);
         var feintPreparation = canUseThirdEye
-            && MitigationTiming.CanFollowUp(frame.ExecutionWindow, remaining);
+            && MitigationTiming.CanFollowUp(frame.ExecutionWindow, remaining, ThirdEye.CanonicalId);
 
         if (level >= FeintLevel
             && MeleeMitigationQuery.TrySelectFeint(frame, in request, in Feint, FeintRange, FeintStatus, out var feintAction, isPreparation: feintPreparation))
@@ -43,7 +43,7 @@ internal static class SamuraiMitigation
             var effectiveKenki = Math.Max(0, (frame.JobGauge?.Samurai?.Kenki ?? 0) - SamuraiPolicy.PendingSubmittedKenkiCost(frame));
             var hpPercent = FrameQuery.HpPercent(frame.Player) ?? 100;
             var canDumpKenkiFirst = remaining > 1_800
-                && MitigationTiming.CanFollowUp(frame.ExecutionWindow, remaining)
+                && MitigationTiming.CanDeferOneGcdForAction(frame.ExecutionWindow, remaining, ThirdEye.CanonicalId)
                 && effectiveKenki >= KenkiCap - 5
                 && hpPercent > 70
                 && ((!frame.AoeDisabled

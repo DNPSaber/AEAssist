@@ -230,7 +230,8 @@ public abstract class EcsEncounterModule : EncounterModule, IEcsEncounterScript
                 TargetPartyMask = PartyBitMask.All8,
                 StartSec = hz.StartSec[i],
                 EndSec = hz.EndSec[i],
-                DangerWeight = hz.DangerWeight[i]
+                DangerWeight = hz.DangerWeight[i],
+                BlocksKnockbackTransit = (hz.Flags[i] & 2) != 0
             });
         }
 

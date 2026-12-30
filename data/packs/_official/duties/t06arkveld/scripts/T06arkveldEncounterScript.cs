@@ -127,32 +127,32 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        // Explicit SimpleAoeComponents aligned with CN Lumina cast durations and targetArea origins (all 18 have ta=false -> SourceActor).
+        // Explicit SimpleAoeComponents aligned with CN Lumina cast durations (CastLocation preserves offset helper origins and falls back to SourceActor when HasLocation is false).
         // Steeltail Thrust (60x3)
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 44804u, HazardShape.Rect, 60f, 3f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 3.6f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45064u, HazardShape.Rect, 60f, 3f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 3.0f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 44804u, HazardShape.Rect, 60f, 3f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3.6f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45064u, HazardShape.Rect, 60f, 3f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3.0f, dangerWeight: 3f));
 
         // Wyvern's Ouroblade (180-deg cones)
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 43849u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 7.0f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 43851u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 7.0f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45061u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.0f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45063u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.0f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 43849u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 7.0f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 43851u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 7.0f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45061u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.0f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45063u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.0f, dangerWeight: 3f));
 
         // Wyvern's Radiance Cleave (80x14)
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 43832u, HazardShape.Rect, 80f, 14f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 7.2f, dangerWeight: 3.5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 43833u, HazardShape.Rect, 80f, 14f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 7.2f, dangerWeight: 3.5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45056u, HazardShape.Rect, 80f, 14f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.2f, dangerWeight: 3.5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45059u, HazardShape.Rect, 80f, 14f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.2f, dangerWeight: 3.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 43832u, HazardShape.Rect, 80f, 14f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 7.2f, dangerWeight: 3.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 43833u, HazardShape.Rect, 80f, 14f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 7.2f, dangerWeight: 3.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45056u, HazardShape.Rect, 80f, 14f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.2f, dangerWeight: 3.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45059u, HazardShape.Rect, 80f, 14f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.2f, dangerWeight: 3.5f));
 
         // Chainblade Blow (40x2)
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 43830u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.2f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 43831u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.6f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45050u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.2f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45051u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.6f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45054u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.2f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45055u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.6f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45057u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.2f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 45058u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.6f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 43830u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.2f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 43831u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.6f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45050u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.2f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45051u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.6f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45054u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.2f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45055u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.6f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45057u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.2f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 45058u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.6f, dangerWeight: 3f));
 
         ActivatePersistentComponent(new WyvernsLaserSweepComponent(this));
         ActivatePersistentComponent(new WyvernsRadianceExaflare1Component(this));
@@ -1251,15 +1251,24 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
     /// <summary>
     /// Unified role-filtered dual-tower component for T06Arkveld:
     /// Tank towers (43854, r=4, non-tanks forbidden) and Party towers (43853, r=2, tanks forbidden),
-    /// paired with 43856 bait puddles (r=6) and temporary soak blocking while puddles are baiting.
-    /// Emits a single unified SlotAssignmentSpec with inner soak margin so tanks never stop at r=3.998y
-    /// or ping-pong into non-tank towers.
+    /// paired with 43856 bait puddles (r=6, 2 waves) and soak blocking from tower spawn until
+    /// Wave 2 puddles lock. Emits a single unified SlotAssignmentSpec with inner soak margin so
+    /// tanks never stop at r=3.998y or ping-pong into non-tank towers.
     /// </summary>
     private sealed class GuardianResonanceTowersComponent : EncounterComponent
     {
         private const int MaxTowers = 8;
-        private const int MaxPuddles = 16;
+        private const int MaxPuddles = 24;
         private const float SoakInnerMarginYalms = 0.75f;
+        private const float PuddleRadiusYalms = 6f;
+        private const float PuddleDurationSec = 3.98f;
+        private const float FirstBaitLeadSec = 3.0f;
+        private const float NextBaitCadenceSec = 3.1f;
+        private const float WaveMergeGapSec = 1.2f;
+        private const float Wave2SettleGraceSec = 0.12f;
+        private const float BaitFallbackRemainingSec = 5.5f;
+        private const float TankTowerBlockRadiusYalms = 5.0f;
+        private const float PartyTowerBlockRadiusYalms = 4.5f;
 
         private struct TowerEntry
         {
@@ -1282,7 +1291,10 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
         private int _towerCount;
         private readonly PuddleEntry[] _puddles = new PuddleEntry[MaxPuddles];
         private int _puddleCount;
-        private bool _puddlesStarted;
+        private float _phaseStartSec;
+        private int _puddleWaveCount;
+        private float _lastWaveStartSec = float.NegativeInfinity;
+        private int _currentWaveCastCount;
         private bool _puddlesBaitEnded;
 
         public GuardianResonanceTowersComponent(EncounterModule module) : base(module) { }
@@ -1293,7 +1305,15 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
             _towerCount = 0;
             Array.Clear(_puddles, 0, _puddleCount);
             _puddleCount = 0;
-            _puddlesStarted = false;
+            ResetBaitPhaseState();
+        }
+
+        private void ResetBaitPhaseState()
+        {
+            _phaseStartSec = 0f;
+            _puddleWaveCount = 0;
+            _lastWaveStartSec = float.NegativeInfinity;
+            _currentWaveCastCount = 0;
             _puddlesBaitEnded = false;
         }
 
@@ -1311,38 +1331,41 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
             var id = cast.ActionId;
             if (id is AidTowerTank or AidTowerParty)
             {
-                if (_towerCount < MaxTowers)
+                if (_towerCount == 0)
                 {
-                    _towers[_towerCount++] = new TowerEntry
-                    {
-                        CasterId = caster.EntityId,
-                        ActionId = id,
-                        PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
-                        Radius = id == AidTowerTank ? 4f : 2f,
-                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 12.98f,
-                        IsTankTower = id == AidTowerTank
-                    };
+                    ResetBaitPhaseState();
+                    _phaseStartSec = nowSec;
                 }
+
+                var entry = new TowerEntry
+                {
+                    CasterId = caster.EntityId,
+                    ActionId = id,
+                    PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                    Radius = id == AidTowerTank ? 4f : 2f,
+                    EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 12.98f,
+                    IsTankTower = id == AidTowerTank
+                };
+                UpsertTower(in entry);
             }
             else if (id == AidTowerPuddle)
             {
                 var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 3.98f;
-                if (_puddleCount < MaxPuddles)
+                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + PuddleDurationSec;
+                UpsertPuddle(caster.EntityId, pos, endSec);
+
+                if (_puddleWaveCount == 0 || (nowSec - _lastWaveStartSec) > WaveMergeGapSec)
                 {
-                    _puddles[_puddleCount++] = new PuddleEntry
-                    {
-                        CasterId = caster.EntityId,
-                        PosXZ = pos,
-                        EndSec = endSec
-                    };
+                    _puddleWaveCount++;
+                    _lastWaveStartSec = nowSec;
+                    _currentWaveCastCount = 1;
+                }
+                else
+                {
+                    _currentWaveCastCount++;
                 }
 
-                if (!_puddlesStarted)
-                {
-                    _puddlesStarted = true;
-                }
-                else if (!_puddlesBaitEnded && _towerCount > 0 && (_towers[0].EndSec - nowSec) < 7.5f)
+                if (!_puddlesBaitEnded && _towerCount > 0 && _puddleWaveCount >= 2 && _currentWaveCastCount >= 8)
                 {
                     _puddlesBaitEnded = true;
                 }
@@ -1367,6 +1390,15 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
                 RemovePuddleByCaster(caster.EntityId);
         }
 
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            if (id is AidTowerTank or AidTowerParty)
+                RemoveTowerByCaster(caster.EntityId);
+            else if (id == AidTowerPuddle)
+                RemovePuddleByCaster(caster.EntityId);
+        }
+
         public override void Update(in EncounterWorldView world)
         {
             var now = world.NowSec;
@@ -1382,10 +1414,9 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
             }
             if (_towerCount == 0)
             {
-                _puddlesStarted = false;
-                _puddlesBaitEnded = false;
+                ResetBaitPhaseState();
             }
-            else if (_puddlesStarted && !_puddlesBaitEnded && (_towers[0].EndSec - now) <= 5.5f)
+            else if (!_puddlesBaitEnded && HasBaitPhaseCompleted(now, GetEarliestTowerEndSec(now)))
             {
                 _puddlesBaitEnded = true;
             }
@@ -1402,7 +1433,7 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
                 var endSec = MathF.Max(p.EndSec, now + 0.25f);
                 var startSec = MathF.Max(now, endSec - 0.35f);
                 sink.SubmitHazard(HazardSpec.Circle(
-                    p.PosXZ, 6f, startSec, endSec,
+                    p.PosXZ, PuddleRadiusYalms, startSec, endSec,
                     id: AidTowerPuddle ^ unchecked((uint)p.CasterId * 2654435761u) ^ (uint)(i + 1),
                     dangerWeight: 4.5f, actionId: AidTowerPuddle));
             }
@@ -1418,7 +1449,11 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
             }
             var hasTanks = !tankMask.IsEmpty;
             var nonTankMask = PartyBitMask.All8 & ~tankMask;
-            var blockAll = _puddlesStarted && !_puddlesBaitEnded;
+            var earliestRaw = GetEarliestTowerEndSec(now);
+            var blockAll = !HasBaitPhaseCompleted(now, earliestRaw);
+            var nextBaitSec = _puddleWaveCount == 0
+                ? _phaseStartSec + FirstBaitLeadSec
+                : _lastWaveStartSec + NextBaitCadenceSec;
             var selfSlot = world.PlayerSlot;
 
             var slots = default(SlotCandidateBuffer8);
@@ -1439,10 +1474,16 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
                 var selfForbidden = selfSlot >= 0 && forbidden.Has(selfSlot);
                 if (selfForbidden)
                 {
-                    var hazStart = MathF.Max(now, endSec - 0.50f);
+                    var hazRadius = blockAll
+                        ? (t.IsTankTower ? TankTowerBlockRadiusYalms : PartyTowerBlockRadiusYalms)
+                        : t.Radius;
+                    var hazStart = blockAll
+                        ? MathF.Min(endSec, MathF.Max(now + 0.15f, nextBaitSec - 0.35f))
+                        : MathF.Max(now, endSec - 0.50f);
+                    var hazActionId = blockAll ? AidTowerPuddle : t.ActionId;
                     sink.SubmitHazard(HazardSpec.Circle(
-                        t.PosXZ, t.Radius + (blockAll ? 2.5f : 0f), hazStart, endSec,
-                        id: t.ActionId ^ (uint)(i + 1), dangerWeight: 4f, actionId: t.ActionId));
+                        t.PosXZ, hazRadius, hazStart, endSec,
+                        id: t.ActionId ^ (uint)(i + 1), dangerWeight: 4f, actionId: hazActionId));
                 }
 
                 if (slotCount < 8)
@@ -1477,6 +1518,61 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
             }
         }
 
+        private bool HasBaitPhaseCompleted(float nowSec, float earliestTowerEndSec) =>
+            _puddlesBaitEnded
+            || (_puddleWaveCount >= 2
+                && (_currentWaveCastCount >= 8 || (nowSec - _lastWaveStartSec) >= Wave2SettleGraceSec))
+            || (earliestTowerEndSec - nowSec) <= BaitFallbackRemainingSec;
+
+        private float GetEarliestTowerEndSec(float fallbackNowSec)
+        {
+            var earliest = float.MaxValue;
+            for (var i = 0; i < _towerCount; i++)
+            {
+                if (_towers[i].EndSec < earliest)
+                    earliest = _towers[i].EndSec;
+            }
+            return earliest < float.MaxValue ? earliest : fallbackNowSec;
+        }
+
+        private void UpsertTower(in TowerEntry entry)
+        {
+            for (var i = 0; i < _towerCount; i++)
+            {
+                if (_towers[i].CasterId == entry.CasterId && entry.CasterId != 0UL)
+                {
+                    _towers[i] = entry;
+                    return;
+                }
+            }
+            if (_towerCount < MaxTowers)
+                _towers[_towerCount++] = entry;
+        }
+
+        private void UpsertPuddle(ulong casterId, Vector2 posXZ, float endSec)
+        {
+            if (casterId != 0UL)
+            {
+                for (var i = 0; i < _puddleCount; i++)
+                {
+                    if (_puddles[i].CasterId == casterId)
+                    {
+                        _puddles[i] = new PuddleEntry { CasterId = casterId, PosXZ = posXZ, EndSec = endSec };
+                        return;
+                    }
+                }
+            }
+            if (_puddleCount < MaxPuddles)
+            {
+                _puddles[_puddleCount++] = new PuddleEntry
+                {
+                    CasterId = casterId,
+                    PosXZ = posXZ,
+                    EndSec = endSec
+                };
+            }
+        }
+
         private void RemoveTowerByCaster(ulong casterId)
         {
             for (var i = _towerCount - 1; i >= 0; i--)
@@ -1485,10 +1581,7 @@ public sealed class T06arkveldEncounterScript : EcsEncounterModule
                     RemoveTowerAt(i);
             }
             if (_towerCount == 0)
-            {
-                _puddlesStarted = false;
-                _puddlesBaitEnded = false;
-            }
+                ResetBaitPhaseState();
         }
 
         private void RemovePuddleByCaster(ulong casterId)

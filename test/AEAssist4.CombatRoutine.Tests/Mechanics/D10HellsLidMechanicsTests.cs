@@ -316,7 +316,9 @@ public sealed class D10HellsLidMechanicsTests
                 if (aid is AidTornado or AidRollingWinds or AidCirclingWinds or AidThePatientBlade or AidReapersGaleVisual)
                 {
                     Assert.Equal(5.0f, h.EndSec - t0, 2);
-                    if (aid != AidTornado)
+                    if (aid == AidCirclingWinds)
+                        Assert.Equal(decoyLoc.X, h.Origin.X, 2);
+                    else if (aid != AidTornado)
                         Assert.Equal(Boss2Center.X, h.Origin.X, 2);
                     seen++;
                 }
@@ -377,7 +379,7 @@ public sealed class D10HellsLidMechanicsTests
                 if (sink.HazardMeta[i].ActionId == AidHellOfWater)
                 {
                     Assert.Equal(HazardKind.Cross, sink.Hazards[i].Kind);
-                    Assert.Equal(Boss3Center.X, sink.Hazards[i].Origin.X, 2);
+                    Assert.Equal(decoyLoc.X, sink.Hazards[i].Origin.X, 2);
                     Assert.Equal(3.0f, sink.Hazards[i].EndSec - t0, 2);
                     seenCross = true;
                 }

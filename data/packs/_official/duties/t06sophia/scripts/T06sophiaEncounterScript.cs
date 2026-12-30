@@ -70,7 +70,7 @@ public sealed class T06sophiaEncounterScript : EcsEncounterModule
             HazardShape.Donut,
             20f,
             5f,
-            originSource: AoeOriginSource.SourceActor,
+            originSource: AoeOriginSource.CastLocation,
             defaultDurationSec: 3.0f));
 
         // Aero III (point-blank circle): ct=5, ER=5 (+5y hitbox = 10f), castSec=3.0, omen=1.
@@ -79,7 +79,7 @@ public sealed class T06sophiaEncounterScript : EcsEncounterModule
             AidAeroIII,
             HazardShape.Circle,
             10f,
-            originSource: AoeOriginSource.SourceActor,
+            originSource: AoeOriginSource.CastLocation,
             defaultDurationSec: 3.0f));
 
         // Thunder II (90-degree frontal cone): ct=3, ER=15 (+5y hitbox = 20f), halfAngle=0.785, castSec=3.0, omen=4.
@@ -89,7 +89,7 @@ public sealed class T06sophiaEncounterScript : EcsEncounterModule
             HazardShape.Cone,
             20f,
             0.785f,
-            originSource: AoeOriginSource.SourceActor,
+            originSource: AoeOriginSource.CastLocation,
             defaultDurationSec: 3.0f));
 
         // Demiurge line thrust: ct=4, ER=20 (+0.75y hitbox = 20.75f), xAxis=4 (halfWidth=2f), castSec=3.0, omen=2.
@@ -99,7 +99,7 @@ public sealed class T06sophiaEncounterScript : EcsEncounterModule
             HazardShape.Rect,
             20.75f,
             2f,
-            originSource: AoeOriginSource.SourceActor,
+            originSource: AoeOriginSource.CastLocation,
             defaultDurationSec: 3.0f));
 
         // Quasar proximity meteor (Omen 27): ct=2, ER=15, targetArea=true, castSec=5.0.
@@ -118,7 +118,7 @@ public sealed class T06sophiaEncounterScript : EcsEncounterModule
             HazardShape.Rect,
             55f,
             9f,
-            originSource: AoeOriginSource.SourceActor,
+            originSource: AoeOriginSource.CastLocation,
             defaultDurationSec: 1.0f));
 
         // Onrush (Omen=0, ER=50 > 44y sensor blind spot): ct=4, xAxis=16 (halfWidth=8f), castSec=1.0.
@@ -128,7 +128,7 @@ public sealed class T06sophiaEncounterScript : EcsEncounterModule
             HazardShape.Rect,
             55f,
             8f,
-            originSource: AoeOriginSource.SourceActor,
+            originSource: AoeOriginSource.CastLocation,
             defaultDurationSec: 1.0f));
 
         ActivatePersistentComponent(new DirectionalParryComponent(this, SidDirectionalParry));

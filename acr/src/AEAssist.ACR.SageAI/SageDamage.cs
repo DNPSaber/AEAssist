@@ -570,7 +570,17 @@ internal static class SageDamage
         }
 
         private bool SaveDungeonTrash => DungeonSaveBurst && Pack.IsDungeonTrash;
-        private bool DyingPack => DungeonSaveBurst && Pack.IsDyingPack();
+        private bool DyingPack
+        {
+            get
+            {
+                if (!DungeonSaveBurst || !HasTarget)
+                    return false;
+
+                var target = Target;
+                return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, Pack, FightRemainingMs);
+            }
+        }
 
         private float DosisPotency => SageActionTable.Resolve(Dosis, Level)?.Potency ?? 0f;
 
@@ -920,7 +930,8 @@ internal static class SageDamage
                     return false;
 
                 var target = Target;
-                if (DungeonSaveBurst && DungeonTrashQuery.Measure(Frame, in target).IsDyingPack())
+                if (DungeonSaveBurst
+                    && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, Timeline.FightRemainingMs(TimelineNowMs)))
                     return false;
 
                 var activeRaidRem = RaidBuffQuery.ActiveRemainingMs(Frame, target.ObjectId);
@@ -965,12 +976,13 @@ internal static class SageDamage
                     return false;
 
                 var target = Target;
-                if (DungeonSaveBurst && DungeonTrashQuery.Measure(Frame, in target).IsDyingPack())
+                var fightRemainingMs = Timeline.FightRemainingMs(TimelineNowMs);
+                if (DungeonSaveBurst
+                    && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, fightRemainingMs))
                     return false;
                 if (!ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(Frame, Psyche.Key), NativeTarget))
                     return false;
 
-                var fightRemainingMs = Timeline.FightRemainingMs(TimelineNowMs);
                 var nextDowntimeInMs = Timeline.NextDowntimeInMs(TimelineNowMs);
                 if (fightRemainingMs <= 1500 || nextDowntimeInMs <= 1500)
                     return false;

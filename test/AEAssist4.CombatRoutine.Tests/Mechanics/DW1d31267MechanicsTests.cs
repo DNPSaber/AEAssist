@@ -325,7 +325,7 @@ public sealed class DW1d31267MechanicsTests
                 else if (aid == 42248u)
                 {
                     found42248 = true;
-                    Assert.InRange(sink3.Hazards[i].Origin.X, 235.9f, 236.1f);
+                    Assert.InRange(sink3.Hazards[i].Origin.X, -0.1f, 0.1f);
                     Assert.InRange(rem, 5.9f, 6.1f);
                 }
                 else if (aid == 42246u)

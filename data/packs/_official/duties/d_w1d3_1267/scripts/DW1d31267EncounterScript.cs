@@ -62,7 +62,7 @@ public sealed class DW1d31267EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 42244u, HazardShape.Rect, 60.6f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 42241u, HazardShape.Rect, 60.6f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 20f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 42246u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42248u, HazardShape.Cone, 40f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42248u, HazardShape.Cone, 40f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 42247u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 42242u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

@@ -153,6 +153,7 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
                 ActiveThornState = 0u;
                 _previewState = 0u;
                 _previewEndSec = 0f;
+                Module.ClearArenaModifier(ModIdArena);
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -987,6 +988,7 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
                 _touchdownActive = false;
                 _touchdownCasterId = 0UL;
                 _touchdownEndSec = 0f;
+                Module.ClearArenaModifier(ModIdArena);
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1567,6 +1569,7 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
                 _shrunk = false;
                 _warnActive = false;
                 _warnEndSec = 0f;
+                Module.ClearArenaModifier(ModIdArena);
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -3021,6 +3024,7 @@ public sealed class A10aquariusEncounterScript : MultiBossEncounterScript
                 _warning = false;
                 _arenaActive = false;
                 _warnEndSec = 0f;
+                Module.ClearArenaModifier(ModIdArena);
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)

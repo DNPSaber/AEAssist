@@ -40,12 +40,14 @@ internal sealed class DarkKnightPolicy
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private SelfBurstCadenceTracker _burstCadence;
+    private MeleeEngagementTracker _meleeEngagement;
     private readonly TankHpToOneTracker _hpToOne = new();
     private long _lastOutOfMeleeObservedAtMs = -1;
     private long _outOfMeleeDurationMs;
 
     internal long OutOfMeleeDurationMs => _outOfMeleeDurationMs;
     internal SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
+    internal MeleeEngagementSnapshot MeleeEngagement => _meleeEngagement.Snapshot;
 
     /// <summary>重置单帧切片缓存与跨帧自身爆发节拍状态。</summary>
     public void Reset()
@@ -54,6 +56,7 @@ internal sealed class DarkKnightPolicy
         _packMemo.Reset();
         _raidMemo.Reset();
         _burstCadence.Reset();
+        _meleeEngagement.Reset();
         _hpToOne.Reset();
         _lastOutOfMeleeObservedAtMs = -1;
         _outOfMeleeDurationMs = 0;
@@ -72,11 +75,13 @@ internal sealed class DarkKnightPolicy
         {
             _lastOutOfMeleeObservedAtMs = -1;
             _outOfMeleeDurationMs = 0;
+            _meleeEngagement.Observe(frame, null, MeleeRange);
             _burstCadence.ObserveOwnBurst(frame, false);
             return;
         }
 
         var target = AttackTarget(frame);
+        _meleeEngagement.Observe(frame, target, MeleeRange);
         var nowMs = frame.Header.SampledAtMs;
         if (target is { } enemy && FrameQuery.HitboxDistanceYalms(frame.Player, enemy) is > MeleeRange)
         {

@@ -45,8 +45,8 @@ public sealed class D09alzadaalsLegacyEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SpinningHintsComponent(this));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 28525u, 5f, suppressHeadmarkerId: 96u, defaultDurationSec: 5f));
             ActivatePersistentComponent(new StackWithCastComponent(this, 28527u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 161u, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28529u, HazardShape.Rect, 5f, 20f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28520u, HazardShape.Rect, 60f, 7.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28529u, HazardShape.Rect, 5f, 20f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28520u, HazardShape.Rect, 60f, 7.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 28528u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 28530u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },

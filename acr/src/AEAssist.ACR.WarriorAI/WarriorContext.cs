@@ -134,7 +134,34 @@ internal readonly ref struct WarriorGcdContext
     }
 
     public bool HoldBurstForDyingTrash =>
-        !Frame.DungeonSaveBurstDisabled && Pack.IsDyingPack();
+        HasTarget && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in _target, Pack, FightRemainingMs);
+
+    public bool AllowTomahawk
+    {
+        get
+        {
+            if (!HasTarget)
+                return false;
+
+            var target = _target;
+            // <70 级狂暴（3 层必暴直）会被飞斧消耗：短暂离圈或靠近中且狂暴剩余充足时暂缓飞斧，避免浪费层数。
+            if (HasStatus(Frame, BerserkStatus)
+                && !DumpBeforeFightEnd
+                && !DowntimeSoon
+                && Remaining(Frame, BerserkStatus) > GcdMs + ProcMarginMs)
+            {
+                if (Distance is <= MeleeRange + MeleeEngagementSnapshot.MicroDisengageMaxGapYalms)
+                    return false;
+
+                return Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+                    Frame, in target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange,
+                    baseHoldMs: 1_500, extendedHoldMs: 2_000);
+            }
+
+            return Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+                Frame, in target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
+        }
+    }
 
     public bool IsRendDashUnsafe =>
         Frame.WorldHints.IsDashSafe == false
@@ -300,7 +327,7 @@ internal readonly ref struct WarriorOgcdContext
     }
 
     public bool HoldBurstForDyingTrash =>
-        !Frame.DungeonSaveBurstDisabled && Pack.IsDyingPack();
+        HasTarget && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in _target, Pack, FightRemainingMs);
 
     public bool RoomBeforeRelease => NeedsRoomBeforeRelease(Frame, Level, Beast, GcdMs);
 }

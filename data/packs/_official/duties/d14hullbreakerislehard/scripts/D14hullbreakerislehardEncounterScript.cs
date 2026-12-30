@@ -61,7 +61,7 @@ public sealed class D14hullbreakerislehardEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             // CN Lumina + FFLogs: explicit durations and SourceActor origins for ta=false skills.
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1003u, HazardShape.Circle, 5.55f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1003u, HazardShape.Circle, 5.55f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 6109u, HazardShape.Cone, 6.55f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 6112u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 6110u, HazardShape.Rect, 40.55f, 1.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));

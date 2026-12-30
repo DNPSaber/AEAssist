@@ -241,14 +241,14 @@ public sealed class DD2d21065MechanicsTests
     [Theory]
     [InlineData(0xEA6u, 3889u, HazardKind.Donut, true, 7.0f)]
     [InlineData(0xEA6u, 3893u, HazardKind.Circle, false, 3.0f)]
-    [InlineData(0x3970u, 30190u, HazardKind.Donut, true, 8.0f)]
+    [InlineData(0x3970u, 30190u, HazardKind.Donut, false, 8.0f)]
     [InlineData(0x3970u, 30184u, HazardKind.Circle, true, 10.0f)]
     [InlineData(0x3970u, 30191u, HazardKind.Circle, true, 4.0f)]
-    [InlineData(0x39CAu, 30209u, HazardKind.Rect, true, 4.0f)]
+    [InlineData(0x39CAu, 30209u, HazardKind.Rect, false, 4.0f)]
     [InlineData(0x39CAu, 30200u, HazardKind.Circle, false, 4.0f)]
-    [InlineData(0x39CAu, 30198u, HazardKind.Rect, true, 5.0f)]
-    [InlineData(0x39CAu, 30195u, HazardKind.Rect, true, 3.5f)]
-    [InlineData(0x39CAu, 30197u, HazardKind.Rect, true, 3.5f)]
+    [InlineData(0x39CAu, 30198u, HazardKind.Rect, false, 5.0f)]
+    [InlineData(0x39CAu, 30195u, HazardKind.Rect, false, 3.5f)]
+    [InlineData(0x39CAu, 30197u, HazardKind.Rect, false, 3.5f)]
     public void AllTenSimpleAoe_ExplicitDurationsAndOrigins(
         uint bossOid,
         uint actionId,

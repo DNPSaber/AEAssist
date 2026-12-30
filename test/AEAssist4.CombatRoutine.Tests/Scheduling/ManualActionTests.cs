@@ -390,6 +390,112 @@ public sealed class ManualActionTests
         Assert.Single(host.Requests);
     }
 
+    // GCD 车道采用最新输入覆写（Latest-Wins），避免旧 GCD 按 FIFO 抢发；同时保留 oGCD 车道按键。
+    [Fact]
+    public void ManualGcdPressUsesLatestWinsReplacementWithoutClearingOgcd()
+    {
+        var scheduler = new CombatScheduler(diagnosticsEnabled: true, actions: null, serverActionEffectAvailable: false);
+        var harness = new HeadlessCombatHarness();
+        var host = new ManualHost();
+        using var rotation = new PlanRotation([]);
+
+        Execute(harness, scheduler, host, rotation, 100, 1_300);
+        Assert.True(scheduler.TryQueueManualAction(Press(7480, isGcd: true, target: 7) with { PressedAtMs = 110 }));
+        Assert.True(scheduler.TryQueueManualAction(Press(7499, isGcd: false, target: 1) with { PressedAtMs = 120 }));
+        Assert.True(scheduler.TryQueueManualAction(Press(7481, isGcd: true, target: 7) with { PressedAtMs = 130 }));
+
+        Execute(harness, scheduler, host, rotation, 200, 1_100);
+        Execute(harness, scheduler, host, rotation, 900, 400);
+
+        Assert.Equal(new[] { 7499u, 7481u }, host.Requests.Select(request => request.Id));
+    }
+
+    // 刚提交后的 300ms 残余连按直接丢弃，防止下一发 GCD 误重放；超过宽限期的有意重按正常执行。
+    [Fact]
+    public void ManualTrailingMashWithinWindowIsDroppedWhileIntentionalRepressLaterExecutes()
+    {
+        var scheduler = new CombatScheduler(diagnosticsEnabled: true, actions: null, serverActionEffectAvailable: false);
+        var harness = new HeadlessCombatHarness();
+        var host = new ManualHost();
+        using var rotation = new PlanRotation([]);
+
+        Execute(harness, scheduler, host, rotation, 100, 400);
+        Assert.True(scheduler.TryQueueManualAction(Press(7480, isGcd: true, target: 7) with { PressedAtMs = 110 }));
+        Execute(harness, scheduler, host, rotation, 150, 350);
+        Assert.Equal(new[] { 7480u }, host.Requests.Select(request => request.Id));
+
+        // 150ms 后残余连按（PressedAtMs = 300 <= 150 + 300）：下一周期不得再次打出。
+        Assert.True(scheduler.TryQueueManualAction(Press(7480, isGcd: true, target: 7) with { PressedAtMs = 300 }));
+        Execute(harness, scheduler, host, rotation, 2_200, 350, cycle: 2);
+        Assert.Single(host.Requests);
+
+        // 超过 300ms 宽限期的有意重按（PressedAtMs = 2_100 > 150 + 300）：下一周期正常打出。
+        Assert.True(scheduler.TryQueueManualAction(Press(7480, isGcd: true, target: 7) with { PressedAtMs = 2_100 }));
+        Execute(harness, scheduler, host, rotation, 4_300, 350, cycle: 3);
+        Assert.Equal(new[] { 7480u, 7480u }, host.Requests.Select(request => request.Id));
+    }
+
+    // 排队期间技能变换后回退为不可用基础占位技能（如天道雪月花 36966 -> 居合术 7867）时，立即丢弃而非锁死 GCD 车道 3 秒。
+    [Fact]
+    public void TransformedManualActionThatRevertsToUnavailableBaseDropsImmediatelyWithoutFreezingGcdLane()
+    {
+        const uint baseIaijutsuId = 7867u;
+        const uint tendoSetsugekkaId = 36966u;
+        const uint acrFillerId = 7477u;
+
+        var actions = new RevertedTransformActionStub { ResolvedId = baseIaijutsuId };
+        var scheduler = new CombatScheduler(diagnosticsEnabled: true, actions: actions, serverActionEffectAvailable: false);
+        var harness = new HeadlessCombatHarness();
+        var host = new ManualHost { ManualError = ErrorCode.ActionUnavailable };
+        var acrIntent = Intent(acrFillerId, ActionLane.Gcd);
+        using var rotation = new ScriptedRotation([new("gcd", ResolverLane.Gcd)], [ResolverResult.Execute(acrIntent)]);
+
+        Execute(harness, scheduler, host, rotation, 100, 1_200);
+        Assert.True(scheduler.TryQueueManualAction(new ManualActionPress(
+            baseIaijutsuId, tendoSetsugekkaId, IsGcd: true,
+            ResolvedActionTarget.ForObjectId(7) with { FrozenDataId = 1 },
+            PlayerId: 1, TerritoryId: 1, Job: JobId.Bard, PressedAtMs: 120)));
+
+        // GCD 排队窗打开时 CheckActionChange(7867) 已回退为 7867 且校验返回 ActionUnavailable：
+        // 必须当帧丢弃过时手动按键，绝不置 holdGcdLane 阻塞 ACR GCD。
+        Execute(harness, scheduler, host, rotation, 900, 350);
+        Assert.Equal(acrFillerId, Assert.Single(host.Requests).Id);
+    }
+
+    private sealed class RevertedTransformActionStub : AEAssist4.Framework.MemApi.IMemApiAction
+    {
+        public uint ResolvedId { get; set; }
+        public float AnimationLock => 0f;
+        public uint? SkillSpeed => null;
+        public uint? SpellSpeed => null;
+        public uint? CriticalHit => null;
+        public uint? DirectHit => null;
+        public uint? Determination => null;
+        public bool IsUnlocked(uint spellId) => true;
+        public bool IsReady(uint spellId) => false;
+        public bool AreUseConditionsMet(uint spellId, bool targetSelf = false) => false;
+        public bool IsLevelEnough(uint spellId) => true;
+        public bool IsActionOffCooldown(uint spellId) => false;
+        public bool IsResourceSufficient(uint spellId) => true;
+        public float GetGCDDurationMs() => 2_500f;
+        public float GetRemainingGCDMs() => 0f;
+        public float GetCooldownMs(uint spellId) => 0f;
+        public float GetNextChargeMs(uint spellId) => 0f;
+        public TimeSpan GetRecastTime(uint spellId) => TimeSpan.FromMilliseconds(2_500);
+        public uint CurrentCharges(uint spellId) => 0u;
+        public int MaxCharges(uint spellId) => 1;
+        public uint CheckActionChange(uint spellId) => ResolvedId;
+        public AEAssist4.Framework.MemApi.ActionRangeCheck CheckActionRange(uint spellId, ResolvedActionTarget frozenTarget) => AEAssist4.Framework.MemApi.ActionRangeCheck.Ok;
+        public float GetActionRange(uint spellId) => 20f;
+        public ushort? RecastGroup(uint spellId) => 57;
+        public bool? IsGcdAction(uint spellId) => true;
+        public uint CurrentCastingActionId() => 0u;
+        public long GetCastTimeMs(uint spellId) => 0L;
+        public AEAssist4.Framework.MemApi.ItemStateRead ReadItemState(uint itemId) => default;
+        public AEAssist4.Framework.MemApi.ActionSequenceRead ReadActionSequence() => default;
+        public AEAssist4.Framework.MemApi.ActionUseResult TryUseAction(uint actionId, AEAssist4.Framework.MemApi.NativeActionKind actionKind, ResolvedActionTarget target) => AEAssist4.Framework.MemApi.ActionUseResult.Success;
+    }
+
     private static ManualActionPress Press(uint id, bool isGcd, ulong target)
         => new(id, id, isGcd, ResolvedActionTarget.ForObjectId(target) with { FrozenDataId = 1 },
             PlayerId: 1, TerritoryId: 1, Job: JobId.Bard, PressedAtMs: 100);

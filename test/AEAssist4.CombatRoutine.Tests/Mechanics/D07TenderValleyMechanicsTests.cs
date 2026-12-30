@@ -391,13 +391,13 @@ public sealed class D07TenderValleyMechanicsTests
                     {
                         case AidPricklyLeft:
                             Assert.Equal(HazardKind.Cone, h.Kind);
-                            Assert.Equal(new Vector2(-62f, 468f), h.Origin);
+                            Assert.Equal(new Vector2(-50f, 450f), h.Origin);
                             Assert.Equal(7.0f, dur, 2);
                             matched++;
                             break;
                         case AidHeavyweightNeedles:
                             Assert.Equal(HazardKind.Cone, h.Kind);
-                            Assert.Equal(new Vector2(-65f, 470f), h.Origin);
+                            Assert.Equal(new Vector2(-80f, 460f), h.Origin);
                             Assert.Equal(6.5f, dur, 2);
                             matched++;
                             break;

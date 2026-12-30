@@ -243,7 +243,7 @@ public sealed class T12PhoenixMechanicsTests
                         continue;
                     found = true;
                     Assert.Equal(kind, sink.Hazards[i].Kind);
-                    Assert.Equal(castXZ, sink.Hazards[i].Origin);
+                    Assert.Equal(aid == 2976u ? src : castXZ, sink.Hazards[i].Origin);
                     Assert.Equal(param1, sink.Hazards[i].Param1);
                     Assert.Equal(t0 + dur, sink.Hazards[i].EndSec, precision: 2);
                 }

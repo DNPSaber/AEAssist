@@ -140,7 +140,11 @@ public sealed class D16amdaporEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 1073u, HazardShape.Cone, 35.5f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 584u, HazardShape.Cone, 11.5f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 1.0f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 11.5f, entityDataId: 1486u, dropActionId: 0u));
-            ActivatePersistentComponent(new LineOfSightAoeComponent(this, 1074u, 100f, [], mode: LineOfSightMode.Radial, defaultDurationSec: 7.0f));
+            // Own 1074u (Imminent Catastrophe) as a raidwide hint instead of emitting a zero-blocker 100y LoS killzone
+            // until static statue segmentBlockers are verified from sqpack/LGB.
+            ActivatePersistentComponent(new CombatHintsComponent(this, [
+                new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 1074u, StatusId = 0u, Severity = 4, HintCode = "imminent_catastrophe" },
+            ]));
             // Scoped 1072u cleave to OidAnantaboga so adds cannot emit fake 11.5y cones.
             ActivatePersistentComponent(new CleaveComponent(this, 1072u, HazardShape.Cone, 11.5f, 0.785f, activeOnlyDuringCast: false, enemyOids: [OidAnantaboga], originAtTarget: false));
         }

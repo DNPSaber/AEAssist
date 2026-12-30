@@ -126,6 +126,35 @@ public sealed class WildChargeComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (ActionId == 0u || cast.ActionId != ActionId)
+            return;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (_charges[i].SourceId == 0UL || _charges[i].SourceId == caster.EntityId)
+                RemoveAt(i);
+        }
+    }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveByActor(actor.EntityId);
+
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveByActor(actor.EntityId);
+
+    private void RemoveByActor(ulong actorId)
+    {
+        if (actorId == 0UL)
+            return;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (_charges[i].SourceId == actorId || _charges[i].TargetId == actorId)
+                RemoveAt(i);
+        }
+    }
+
+    /// <inheritdoc />
     public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
     {
         if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)

@@ -165,7 +165,9 @@ internal static class DarkKnightGcdRules
         !ctx.DeliriumPending && ctx.Combo is { } comboAction ? WeaponSkill(comboAction, ctx.Hostile) : ResolverResult.NoDecision;
 
     private static ResolverResult GcdRangedFallback(in DarkKnightGcdContext ctx) =>
-        !ctx.DeliriumPending && ReadyOnTarget(ctx.Frame, Unmend, ctx.Target, ctx.WithinRangedReach)
+        !ctx.DeliriumPending
+        && ctx.AllowUnmend
+        && ReadyOnTarget(ctx.Frame, Unmend, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(Unmend.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
 }

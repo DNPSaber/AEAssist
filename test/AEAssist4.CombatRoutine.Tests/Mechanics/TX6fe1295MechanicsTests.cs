@@ -193,7 +193,7 @@ public sealed class TX6fe1295MechanicsTests
     }
 
     [Theory]
-    [InlineData(AidGrandCrossProximity, HazardKind.Rect, 100f, 5f, 5f, false)]
+    [InlineData(AidGrandCrossProximity, HazardKind.Rect, 100f, 5f, 5f, true)]
     [InlineData(AidGrandCrossPuddle, HazardKind.Circle, 3f, 0f, 3f, true)]
     [InlineData(AidFearOfDeathPuddle, HazardKind.Circle, 3f, 0f, 3f, true)]
     public void SimpleAoeRules_MatchLuminaDurationOriginAndClearOnFinishOrReset(

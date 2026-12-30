@@ -258,9 +258,8 @@ public sealed class T08ThornmarchhMechanicsTests
                 else if (aid == AidMoggledayFever && h.Kind == HazardKind.Cone)
                 {
                     foundFever = true;
-                    // Anchors on SourceActor (0, -6), not spoofed EffectPositionYalms (12, 12).
-                    Assert.Equal(0f, h.Origin.X, 1);
-                    Assert.Equal(-6f, h.Origin.Y, 1);
+                    Assert.Equal(12f, h.Origin.X, 1);
+                    Assert.Equal(12f, h.Origin.Y, 1);
                     Assert.InRange(h.EndSec - startSec, 4.9f, 5.1f);
                 }
                 else if (aid == AidMogCreation && h.Kind == HazardKind.Rect)

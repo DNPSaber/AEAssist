@@ -170,8 +170,13 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId == 0u || tether.TetherId == TetherRush)
-                    Reset();
+                if (!_active || _castStarted || (tether.TetherId != 0u && tether.TetherId != TetherRush))
+                    return;
+                if (_sourceId != 0UL && source.EntityId != _sourceId
+                    && (tether.TargetEntityId == 0UL || tether.TargetEntityId != _targetId)
+                    && source.EntityId != _targetId)
+                    return;
+                _endSec = MathF.Min(_endSec, nowSec + 0.5f);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

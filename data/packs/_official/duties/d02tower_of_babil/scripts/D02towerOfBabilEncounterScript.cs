@@ -54,11 +54,11 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25328u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25323u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25330u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25327u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 9.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25159u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25322u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25157u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25326u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25327u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 9.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25159u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25322u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25157u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25326u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
         }
 
         private sealed class ArenaChangeComponent(EncounterModule module) : EncounterComponent(module)
@@ -115,6 +115,8 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 ClearState();
+                _bossPositive = false;
+                _isRectSplit = false;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -287,8 +289,8 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
             // Source: Endwalker/Dungeon/D02TowerOfBabil/D022Lugae.cs
             ActivatePersistentComponent(new DownpourMagitekChakramComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25335u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25337u, HazardShape.Cross, 40f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25340u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25337u, HazardShape.Cross, 40f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25340u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25338u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -443,10 +445,10 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new CoffinScratchComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25356u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 25352u, 6f, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25357u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 24168u, HazardShape.Rect, 60f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25357u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 24168u, HazardShape.Rect, 60f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new TetherComponent(this, 17u, TetherMechanicKind.StretchTether, distanceYalms: 33f, durationSec: 7.9f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25343u, HazardShape.Rect, 20f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25343u, HazardShape.Rect, 20f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new UpperArenaVoidzoneComponent(this));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25344u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -456,7 +458,7 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
 
         private sealed class ArenaChangeComponent(EncounterModule module) : EncounterComponent(module)
         {
-            public override void Reset() => Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(UpperArenaCenter, 19.5f, 19.5f));
+            public override void Reset() => Module.ClearArenaModifier(10);
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {
@@ -465,7 +467,7 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
                 if (mapEffect.State == 0x00020001u)
                     Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(LowerArenaCenter, 19.5f, 19.5f));
                 else if (mapEffect.State == 0x00080004u)
-                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(UpperArenaCenter, 19.5f, 19.5f));
+                    Module.ClearArenaModifier(10);
             }
         }
 

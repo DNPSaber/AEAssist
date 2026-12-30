@@ -661,7 +661,6 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         private float _faithEndSec;
         private ulong _bladedanceTankId;
         private Vector2 _bladedanceOrigin;
-        private float _bladedanceFacing;
         private float _bladedanceEndSec;
         private ulong _executionTankId;
         private float _executionEndSec;
@@ -670,7 +669,10 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         private ulong _tetherTankTargetId;
         private ulong _tetherSourceId;
         private float _tetherEndSec;
-        private readonly ulong[] _chainPartners = new ulong[8];
+        private bool _tetherUntethered;
+        private readonly ulong[] _chainSrcIds = new ulong[4];
+        private readonly ulong[] _chainDstIds = new ulong[4];
+        private int _chainCount;
         private float _chainEndSec;
         private readonly EventObjTtlTracker _tearTtl = new();
 
@@ -698,7 +700,10 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             _tetherTankTargetId = 0UL;
             _tetherSourceId = 0UL;
             _tetherEndSec = 0f;
-            Array.Clear(_chainPartners, 0, _chainPartners.Length);
+            _tetherUntethered = false;
+            Array.Clear(_chainSrcIds, 0, _chainSrcIds.Length);
+            Array.Clear(_chainDstIds, 0, _chainDstIds.Length);
+            _chainCount = 0;
             _chainEndSec = 0f;
         }
 
@@ -825,14 +830,13 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 case AidHolyShieldBash:
                     _tetherSourceId = 0UL;
                     _tetherTankTargetId = 0UL;
+                    _tetherUntethered = false;
                     _bladedanceTankId = cast.TargetEntityId;
                     _bladedanceOrigin = caster.PosXZ;
-                    _bladedanceFacing = cast.RotationRad;
                     _bladedanceEndSec = nowSec + 5.0f;
                     break;
                 case AidHolyBladedanceAoe:
                     _bladedanceOrigin = caster.PosXZ;
-                    _bladedanceFacing = cast.RotationRad;
                     break;
                 case AidHyperdimensionalSlashAoeRest:
                     _laserCount = 0;
@@ -867,26 +871,54 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 _tetherSourceId = source.EntityId;
                 _tetherTankTargetId = tether.TargetEntityId;
                 _tetherEndSec = nowSec + 8.0f;
+                _tetherUntethered = false;
             }
             else if (tether.TetherId == TetherHeavensflame)
             {
                 _chainEndSec = nowSec + 9.0f;
+                if (source.EntityId != 0UL && tether.TargetEntityId != 0UL)
+                {
+                    for (var i = 0; i < _chainCount; i++)
+                    {
+                        if ((_chainSrcIds[i] == source.EntityId && _chainDstIds[i] == tether.TargetEntityId)
+                            || (_chainSrcIds[i] == tether.TargetEntityId && _chainDstIds[i] == source.EntityId))
+                            return;
+                    }
+                    if (_chainCount < _chainSrcIds.Length)
+                    {
+                        _chainSrcIds[_chainCount] = source.EntityId;
+                        _chainDstIds[_chainCount] = tether.TargetEntityId;
+                        _chainCount++;
+                    }
+                }
             }
         }
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if ((tether.TetherId == 0u || tether.TetherId == TetherHolyShieldBash) && source.EntityId == _tetherSourceId)
+            if ((tether.TetherId == 0u || tether.TetherId == TetherHolyShieldBash) && _tetherSourceId != 0UL && source.EntityId == _tetherSourceId)
             {
-                _tetherSourceId = 0UL;
-                _tetherTankTargetId = 0UL;
+                if (!_tetherUntethered)
+                {
+                    _tetherUntethered = true;
+                    _tetherEndSec = MathF.Min(_tetherEndSec, nowSec + 0.5f);
+                }
             }
             else if (tether.TetherId == 0u || tether.TetherId == TetherHeavensflame)
             {
-                for (var i = 0; i < 8; i++)
+                for (var i = _chainCount - 1; i >= 0; i--)
                 {
-                    if (_chainPartners[i] == source.EntityId || _chainPartners[i] == tether.TargetEntityId)
-                        _chainPartners[i] = 0UL;
+                    var matchSource = _chainSrcIds[i] == source.EntityId || _chainDstIds[i] == source.EntityId;
+                    var matchTarget = tether.TargetEntityId != 0UL
+                        && (_chainSrcIds[i] == tether.TargetEntityId || _chainDstIds[i] == tether.TargetEntityId);
+                    if (matchSource || matchTarget)
+                    {
+                        _chainCount--;
+                        _chainSrcIds[i] = _chainSrcIds[_chainCount];
+                        _chainDstIds[i] = _chainDstIds[_chainCount];
+                        _chainSrcIds[_chainCount] = 0UL;
+                        _chainDstIds[_chainCount] = 0UL;
+                    }
                 }
             }
         }
@@ -953,7 +985,11 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             if (_heavensblazeTargetId != 0UL && now > _heavensblazeEndSec + 0.3f)
                 _heavensblazeTargetId = 0UL;
             if (_tetherSourceId != 0UL && now > _tetherEndSec)
+            {
                 _tetherSourceId = 0UL;
+                _tetherTankTargetId = 0UL;
+                _tetherUntethered = false;
+            }
             if (_heavensflameEndSec > 0f && now > _heavensflameEndSec + 0.5f)
             {
                 _heavensflameEndSec = 0f;
@@ -965,7 +1001,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             if (_chainEndSec > 0f && now > _chainEndSec)
             {
                 _chainEndSec = 0f;
-                Array.Clear(_chainPartners, 0, _chainPartners.Length);
+                _chainCount = 0;
+                Array.Clear(_chainSrcIds, 0, _chainSrcIds.Length);
+                Array.Clear(_chainDstIds, 0, _chainDstIds.Length);
             }
         }
 
@@ -1011,7 +1049,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             {
                 ref readonly var a = ref world.Actors[i];
                 if (a.DataId == OidAetherialTear && !a.IsDead && _tearTtl.IsActive(a.EntityId, now, 45.0f))
-                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 9f, now, now + 0.5f, ownerEntityId: a.EntityId, id: OidAetherialTear, actionId: OidAetherialTear));
+                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 9f, now, now + 0.5f, ownerEntityId: a.EntityId, id: OidAetherialTear ^ unchecked((uint)a.EntityId), actionId: AidHyperdimensionalSlash));
             }
 
             if (_tetherSourceId != 0UL && world.TryFindActor(_tetherSourceId, out var src) && world.TryFindActor(_tetherTankTargetId, out var dst))
@@ -1095,7 +1133,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     var dir = FacingTo(ArenaCenterXZ, lTarget.PosXZ);
                     var cert = lTarget.EntityId == world.Player.EntityId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic;
                     if (!selfLaser || lTarget.EntityId != world.Player.EntityId)
-                        sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ, dir, 70f, 4f, now, _laserEndSec, certainty: cert, ownerEntityId: lTarget.EntityId, id: AidHyperdimensionalSlashAoeIcon, actionId: AidHyperdimensionalSlashAoeIcon));
+                        sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ, dir, 70f, 4f, now, _laserEndSec, certainty: cert, ownerEntityId: lTarget.EntityId, id: AidHyperdimensionalSlashAoeIcon ^ unchecked((uint)(i + 1)), actionId: AidHyperdimensionalSlashAoeIcon));
                 }
                 if (selfLaser)
                 {
@@ -1123,6 +1161,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 });
             }
 
+            var emittedChainBand = false;
             if (_heavensflameEndSec > 0f)
             {
                 var selfSlot = world.PlayerSlot >= 0 ? world.PlayerSlot : 0;
@@ -1132,9 +1171,10 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     if (!world.TryGetPartyMember(s, out var member))
                         continue;
                     if (member.EntityId != world.Player.EntityId)
-                        sink.SubmitHazard(HazardSpec.Circle(member.PosXZ, 10f, now, _heavensflameEndSec, HazardCertainty.AllyOwnedDynamic, member.EntityId, AidHeavensflameAoe, actionId: AidHeavensflameAoe));
+                        sink.SubmitHazard(HazardSpec.Circle(member.PosXZ, 10f, now, _heavensflameEndSec, HazardCertainty.AllyOwnedDynamic, member.EntityId, AidHeavensflameAoe ^ unchecked((uint)(s + 1)), actionId: AidHeavensflameAoe));
                     if (selfIcon != 0 && s != selfSlot && _playStationIcons[s] == selfIcon)
                     {
+                        emittedChainBand = true;
                         sink.SubmitCoupledBand(new CoupledBandSpec
                         {
                             RuleId = AidHeavensflameAoe,
@@ -1146,6 +1186,32 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                             EndSec = _heavensflameEndSec,
                             Weight = 3.0f
                         });
+                    }
+                }
+            }
+
+            if (!emittedChainBand && _chainEndSec > now && _chainCount > 0)
+            {
+                var selfId = world.Player.EntityId;
+                for (var i = 0; i < _chainCount; i++)
+                {
+                    var partnerId = _chainSrcIds[i] == selfId ? _chainDstIds[i]
+                        : _chainDstIds[i] == selfId ? _chainSrcIds[i]
+                        : 0UL;
+                    if (partnerId != 0UL && world.TryFindActor(partnerId, out var partner) && !partner.IsDead)
+                    {
+                        sink.SubmitCoupledBand(new CoupledBandSpec
+                        {
+                            RuleId = AidHeavensflame,
+                            Kind = CoupledBandKind.PairDistanceBand,
+                            PartnerEntityId = partnerId,
+                            AnchorXZ = partner.PosXZ,
+                            MinDistanceYalms = 32f,
+                            StartSec = now,
+                            EndSec = _chainEndSec,
+                            Weight = 3.0f
+                        });
+                        break;
                     }
                 }
             }
@@ -1671,14 +1737,14 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 for (var s = 0; s < 8; s++)
                 {
                     if (world.TryGetPartyMember(s, out var pm) && pm.EntityId != world.Player.EntityId)
-                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 5f, now, _lightningEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidLightningStormAoe, actionId: AidLightningStormAoe));
+                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 5f, now, _lightningEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidLightningStormAoe ^ unchecked((uint)(s + 1)), actionId: AidLightningStormAoe));
                 }
             }
 
             for (var i = 0; i < _spiralCount; i++)
             {
                 if (world.TryFindActor(_spiralKnights[i], out var k))
-                    sink.SubmitHazard(HazardSpec.Rect(k.PosXZ, k.FacingRad, 52f, 8f, now, _spiralEndSec, ownerEntityId: k.EntityId, id: AidSpiralThrust, actionId: AidSpiralThrust));
+                    sink.SubmitHazard(HazardSpec.Rect(k.PosXZ, k.FacingRad, 52f, 8f, now, _spiralEndSec, ownerEntityId: k.EntityId, id: AidSpiralThrust ^ unchecked((uint)(i + 1)), actionId: AidSpiralThrust));
             }
 
             if (_heavyActive)
@@ -1779,7 +1845,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     SlotCount = count,
                     Slots = slots,
                     ResolveAtSec = _towerEnd[0],
-                    AllowedPartyMask = nonTankMask.Bits != 0UL ? nonTankMask : PartyBitMask.All8
+                    AllowedPartyMask = nonTankMask.Bits != 0UL ? nonTankMask : PartyBitMask.All8,
+                    IsSingleSoakerTowerSet = true
                 });
             }
         }
@@ -2165,11 +2232,11 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             {
                 var len = (_chargeTo[i] - _chargeFrom[i]).Length();
                 if (len > 0.5f)
-                    sink.SubmitHazard(HazardSpec.Rect(_chargeFrom[i], FacingTo(_chargeFrom[i], _chargeTo[i]), len, 3f, now, _chargeEnd[i], id: AidShiningBladeP2, actionId: AidShiningBladeP2));
+                    sink.SubmitHazard(HazardSpec.Rect(_chargeFrom[i], FacingTo(_chargeFrom[i], _chargeTo[i]), len, 3f, now, _chargeEnd[i], id: AidShiningBladeP2 ^ unchecked((uint)(i + 1)), actionId: AidShiningBladeP2));
             }
 
             for (var i = 0; i < _stakeCircleCount; i++)
-                sink.SubmitHazard(HazardSpec.Circle(_stakeCircles[i], 7f, now, _stakeCircleEnd[i], id: AidHeavensStakeAoe, actionId: AidHeavensStakeAoe));
+                sink.SubmitHazard(HazardSpec.Circle(_stakeCircles[i], 7f, now, _stakeCircleEnd[i], id: AidHeavensStakeAoe ^ unchecked((uint)(i + 1)), actionId: AidHeavensStakeAoe));
 
             if (_stakeDonutActive)
                 sink.SubmitHazard(HazardSpec.Donut(_stakeDonutOrigin, 15f, 30f, now, _stakeDonutEnd, id: AidHeavensStakeDonut, actionId: AidHeavensStakeDonut));
@@ -2179,7 +2246,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 for (var s = 0; s < 8; s++)
                 {
                     if (world.TryGetPartyMember(s, out var pm) && pm.EntityId != world.Player.EntityId)
-                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 7f, now, _hiemalEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidHiemalStormAoe, actionId: AidHiemalStormAoe));
+                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 7f, now, _hiemalEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidHiemalStormAoe ^ unchecked((uint)(s + 1)), actionId: AidHiemalStormAoe));
                 }
             }
 
@@ -2188,7 +2255,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             {
                 ref readonly var a = ref world.Actors[i];
                 if ((a.DataId == OidVoidzoneFire || a.DataId == OidVoidzoneIce) && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 35.0f))
-                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 7f, now, now + 1.0f, ownerEntityId: a.EntityId, id: a.DataId, actionId: a.DataId));
+                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 7f, now, now + 1.0f, ownerEntityId: a.EntityId, id: a.DataId ^ unchecked((uint)a.EntityId), actionId: AidHiemalStormAoe));
                 else if (a.DataId == OidHolyComet && !a.IsDead)
                     sink.SubmitRadarMarker(new RadarMarkerSpec { Id = 0x968250u, Kind = RadarMarkerKind.CircleRing, PosXZ = a.PosXZ, RadiusYalms = 5f, Label = "COMET", ExpiresAtSec = now + 1.0f });
             }
@@ -2218,7 +2285,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     SlotCount = count,
                     Slots = slots,
                     ResolveAtSec = _towersEndSec,
-                    AllowedPartyMask = PartyBitMask.All8
+                    AllowedPartyMask = PartyBitMask.All8,
+                    IsSingleSoakerTowerSet = true
                 });
             }
         }
@@ -2720,7 +2788,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Cone(_drachenOrigin, _drachenFacing, 13f, MathF.PI * 0.25f, now, _drachenEndSec, id: AidDrachenlanceAoe, actionId: AidDrachenlanceAoe));
 
             for (var i = 0; i < _geirCount; i++)
-                sink.SubmitHazard(HazardSpec.Rect(_geirOrigin[i], _geirFacing[i], 62f, 4f, now, _geirEnd[i], id: AidGeirskogul, actionId: AidGeirskogul));
+                sink.SubmitHazard(HazardSpec.Rect(_geirOrigin[i], _geirFacing[i], 62f, 4f, now, _geirEnd[i], id: AidGeirskogul ^ unchecked((uint)(i + 1)), actionId: AidGeirskogul));
 
             for (var i = 0; i < _predictedGeirCount; i++)
             {
@@ -2734,7 +2802,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     var ds = (pm.PosXZ - drake.PosXZ).LengthSquared();
                     if (ds < bestDist) { bestDist = ds; bestPos = pm.PosXZ; }
                 }
-                sink.SubmitFutureHazard(HazardSpec.Rect(drake.PosXZ, FacingTo(drake.PosXZ, bestPos), 62f, 4f, now, _predictedGeirEnd, ownerEntityId: drake.EntityId, id: AidGeirskogul, actionId: AidGeirskogul));
+                sink.SubmitFutureHazard(HazardSpec.Rect(drake.PosXZ, FacingTo(drake.PosXZ, bestPos), 62f, 4f, now, _predictedGeirEnd, ownerEntityId: drake.EntityId, id: AidGeirskogul ^ unchecked((uint)(i + 17)), actionId: AidGeirskogul));
             }
 
             if (_eyeStackActive && now <= _eyeStackEndSec)
@@ -3295,7 +3363,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             for (var i = 0; i < _spiralCount; i++)
             {
                 if (world.TryFindActor(_spiralSources[i], out var spSrc) && world.TryFindActor(_spiralTargets[i], out var spDst))
-                    sink.SubmitHazard(HazardSpec.Rect(spSrc.PosXZ, FacingTo(spSrc.PosXZ, spDst.PosXZ), 50f, 8f, now, _spiralEndSec, ownerEntityId: spSrc.EntityId, id: AidSpiralPierce, actionId: AidSpiralPierce));
+                    sink.SubmitHazard(HazardSpec.Rect(spSrc.PosXZ, FacingTo(spSrc.PosXZ, spDst.PosXZ), 50f, 8f, now, _spiralEndSec, ownerEntityId: spSrc.EntityId, id: AidSpiralPierce ^ unchecked((uint)(i + 1)), actionId: AidSpiralPierce));
             }
 
             if (_twistingActive)
@@ -3312,15 +3380,15 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 for (var s = 0; s < 8; s++)
                 {
                     if (world.TryGetPartyMember(s, out var pm) && pm.EntityId != world.Player.EntityId)
-                        sink.SubmitHazard(HazardSpec.Cone(_mercyOrigin, FacingTo(_mercyOrigin, pm.PosXZ), 50f, MathF.PI / 12f, now, _mercyEnd, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidAscalonsMercyRevealedAoe, actionId: AidAscalonsMercyRevealedAoe));
+                        sink.SubmitHazard(HazardSpec.Cone(_mercyOrigin, FacingTo(_mercyOrigin, pm.PosXZ), 50f, MathF.PI / 12f, now, _mercyEnd, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidAscalonsMercyRevealedAoe ^ unchecked((uint)(s + 1)), actionId: AidAscalonsMercyRevealedAoe));
                 }
             }
 
             for (var i = 0; i < _liquidCount; i++)
-                sink.SubmitHazard(HazardSpec.Circle(_liquidPos[i], 6f, now, _liquidEnd[i], id: AidLiquidHeaven, actionId: AidLiquidHeaven));
+                sink.SubmitHazard(HazardSpec.Circle(_liquidPos[i], 6f, now, _liquidEnd[i], id: AidLiquidHeaven ^ unchecked((uint)(i + 1)), actionId: AidLiquidHeaven));
 
             for (var i = 0; i < _altarCount; i++)
-                sink.SubmitHazard(HazardSpec.Circle(_altarPos[i], 8f, now, _altarEnd[i], id: AidAltarFlareAoe, actionId: AidAltarFlareAoe));
+                sink.SubmitHazard(HazardSpec.Circle(_altarPos[i], 8f, now, _altarEnd[i], id: AidAltarFlareAoe ^ unchecked((uint)(i + 1)), actionId: AidAltarFlareAoe));
 
             if (_spearActive)
                 sink.SubmitHazard(HazardSpec.Rect(_spearOrigin, _spearFacing, 50f, 5f, now, _spearEnd, id: AidSpearOfTheFuryP5, actionId: AidSpearOfTheFuryP5));
@@ -3368,7 +3436,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     SlotCount = cCount,
                     Slots = cSlots,
                     ResolveAtSec = _cleanseEnd[0],
-                    AllowedPartyMask = _doomMask
+                    AllowedPartyMask = _doomMask,
+                    IsSingleSoakerTowerSet = true
                 });
             }
 
@@ -3379,9 +3448,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             {
                 ref readonly var a = ref world.Actors[i];
                 if (a.DataId == OidVoidzoneTwister && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 12.0f))
-                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 2f, now, now + 1.0f, ownerEntityId: a.EntityId, id: OidVoidzoneTwister, actionId: OidVoidzoneTwister));
+                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 2f, now, now + 1.0f, ownerEntityId: a.EntityId, id: OidVoidzoneTwister ^ unchecked((uint)a.EntityId), actionId: AidTwistingDive));
                 else if (a.DataId == OidVoidzoneLiquidHeaven && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 25.0f))
-                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6f, now, now + 1.0f, ownerEntityId: a.EntityId, id: OidVoidzoneLiquidHeaven, actionId: AidLiquidHeaven));
+                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6f, now, now + 1.0f, ownerEntityId: a.EntityId, id: OidVoidzoneLiquidHeaven ^ unchecked((uint)a.EntityId), actionId: AidLiquidHeaven));
                 else if (a.DataId == OidMeteorCircle && !a.IsDead)
                     sink.SubmitPriorityTarget(new PriorityTargetSpec { EntityId = a.EntityId, DataId = a.DataId, Kind = PriorityTargetKind.FocusAdd, Priority = 90, ReasonCode = "dsw2_p5_meteor" });
             }
@@ -3869,7 +3938,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             {
                 ref readonly var a = ref world.Actors[i];
                 if (a.DataId == OidVoidzoneAkhMorn && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 30.0f))
-                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6f, now, now + 1.0f, ownerEntityId: a.EntityId, id: OidVoidzoneAkhMorn, actionId: OidVoidzoneAkhMorn));
+                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6f, now, now + 1.0f, ownerEntityId: a.EntityId, id: OidVoidzoneAkhMorn ^ unchecked((uint)a.EntityId), actionId: AidAkhMornFirst));
             }
 
             // Wroth Flames: 4 SpreadingFlames (spread), 2 EntangledFlames (2x2-man stacks), 2 blank (pair 1-to-1 with Entangled).

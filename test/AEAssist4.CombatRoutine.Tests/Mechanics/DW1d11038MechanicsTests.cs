@@ -307,7 +307,7 @@ public sealed class DW1d11038MechanicsTests
                 {
                     foundDonut = true;
                     Assert.Equal(HazardKind.Donut, sink.Hazards[i].Kind);
-                    Assert.InRange(sink.Hazards[i].Origin.X, -100.1f, -99.9f);
+                    Assert.InRange(sink.Hazards[i].Origin.X, -0.1f, 0.1f);
                     Assert.InRange(sink.Hazards[i].Param1, 39.9f, 40.1f);
                     Assert.InRange(sink.Hazards[i].Param2, 3.9f, 4.1f);
                     Assert.InRange(rem, 5.9f, 6.1f);

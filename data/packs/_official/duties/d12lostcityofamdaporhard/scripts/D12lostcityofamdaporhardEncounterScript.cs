@@ -156,7 +156,7 @@ public sealed class D12lostcityofamdaporhardEncounterScript : MultiBossEncounter
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new SimpleAoeComponent(this, 5600u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 5604u, HazardShape.Cone, 42.7f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 5604u, HazardShape.Cone, 42.7f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2006868u, dropActionId: 5597u));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x14D4u, 0x14D5u], priority: 10));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 74u, 10f, durationSec: 3.5f, clearActionId: 5595u));

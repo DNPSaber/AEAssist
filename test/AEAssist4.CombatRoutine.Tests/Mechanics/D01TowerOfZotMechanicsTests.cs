@@ -244,7 +244,8 @@ public sealed class D01TowerOfZotMechanicsTests
                 Assert.Equal(4, sink.Hazards.Length);
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    Assert.Equal(pos, sink.Hazards[i].Origin);
+                    var expectedOrigin = sink.HazardMeta[i].ActionId == 25237u ? decoyCastLoc : pos;
+                    Assert.Equal(expectedOrigin, sink.Hazards[i].Origin);
                     Assert.Equal(4.0f, sink.Hazards[i].EndSec - t0, 2);
                 }
                 mod.ResetRun();
@@ -264,8 +265,9 @@ public sealed class D01TowerOfZotMechanicsTests
                 Assert.Equal(2, sink.Hazards.Length);
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    Assert.Equal(pos, sink.Hazards[i].Origin);
-                    var expected = sink.HazardMeta[i].ActionId == 25256u ? 2.0f : 4.0f;
+                    var aid = sink.HazardMeta[i].ActionId;
+                    Assert.Equal(aid == 25256u ? decoyCastLoc : pos, sink.Hazards[i].Origin);
+                    var expected = aid == 25256u ? 2.0f : 4.0f;
                     Assert.Equal(expected, sink.Hazards[i].EndSec - t0, 2);
                 }
                 mod.ResetRun();
@@ -296,7 +298,9 @@ public sealed class D01TowerOfZotMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var aid = sink.HazardMeta[i].ActionId;
-                    var expectedOrigin = aid is 25268u or 25270u or 25269u ? castLoc : pos;
+                    var expectedOrigin = aid is 25268u or 25270u or 25269u
+                        ? castLoc
+                        : (aid is 25267u or 25271u or 25264u or 25263u or 25275u ? decoyCastLoc : pos);
                     var expectedDur = aid switch
                     {
                         25268u => 5.0f,

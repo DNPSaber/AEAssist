@@ -347,11 +347,21 @@ internal static class GroupingGuardrailChecker
                 }
             }
 
+            // Reading actor.PartySlot is only valid when guarded by target == actor.EntityId (directly or via ResolveIconTargetEntityId);
+            // merely touching targetEntityId (e.g. `if (targetEntityId == 0UL) return;`) without verifying actor.EntityId does not make actor.PartySlot safe.
+            if (referencesActorPartySlot && !(referencesTarget && referencesActorEntityId))
+            {
+                var line = method.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                addError(
+                    $"[script:{groupKey}] {relPath}:{line} OnEventIcon references '{actorParam}.PartySlot' without verifying recipient identity via '{targetParam}' == '{actorParam}.EntityId' / ResolveIconTargetEntityId.");
+                continue;
+            }
+
             if (referencesTarget)
                 continue;
 
             // Allow enemy/add-specific handlers explicitly filtered by actor.DataId (when actor.PartySlot is not used).
-            if (referencesActorPartySlot || (referencesActorEntityId && !referencesActorDataId))
+            if (referencesActorEntityId && !referencesActorDataId)
             {
                 var line = method.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                 addError(

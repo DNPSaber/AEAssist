@@ -661,7 +661,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         // 无团辅配合（单人／四人本 Boss）时，若野火即将转好且不会引发钻头充能溢出，保留最后 1 层钻头进野火。
         if (!support.HasPartyCoordination
             && !frame.BurstDisabled
-            && !(pack.IsDungeonTrash && saveBurst && pack.IsDyingPack())
+            && !ctx.SaveDyingTrash
             && attack.Level >= MachinistJobFacts.EnhancedDrillLevel
             && !reassembled
             && ctx.TimelineBurstAllowed
@@ -1200,7 +1200,7 @@ internal sealed class MachinistPolicy(ICombatTimeline? timelineSource = null)
         var nativeTarget = attack.NativeTarget;
         bool Available(ActionCatalogEntry entry) => ReadyForGcd(frame, entry, nativeTarget, forecastMs);
 
-        var saveDyingTrash = pack.IsDungeonTrash && saveBurst && pack.IsDyingPack();
+        var saveDyingTrash = ctx.SaveDyingTrash;
         var bioblasterSkipMs = coverage.Hits <= 3 ? 12_000L : DowntimeBioblasterSkipMs;
         var skipBioblaster = ctx.IsDotBlacklisted
             || ctx.TargetRemainingMs <= bioblasterSkipMs

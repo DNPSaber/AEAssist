@@ -1228,6 +1228,9 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
                     // 团灭 DirectorUpdate 已同步重置小队冷却追踪器。
                 }
 
+                if (CombatLog.IsActive)
+                    LogExtendedNativeEvent(in publishedFrame, in extEv);
+
                 foreach (var preConsumer in _preTargetFrameConsumers)
                 {
                     if (preConsumer is EncounterPerceptionPipeline pipeline)
@@ -3121,5 +3124,101 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             // RotationManager 在选定后立即调用 Enter；之后的停止/重启切换由调度器负责。
             _execution.MarkEntered(true);
         }
+    }
+
+    /// <summary>将扩展原生战斗事件（如 ActorControl 184 TargetVfx、SystemLogMessage）按 combat-log-v1 口径写入 enc.event。</summary>
+    internal static void LogExtendedNativeEvent(in CombatFrame frame, in ExtendedCombatEvent extEv)
+    {
+        if (!CombatLog.IsActive)
+            return;
+
+        if (extEv.Kind == ExtendedCombatEventKind.TargetVfx)
+        {
+            var vfxId = extEv.ActionId != 0u ? extEv.ActionId : extEv.Param1;
+            var list = new List<CombatLogField>(16)
+            {
+                CombatLog.Field("kind", "EventVfx"),
+                CombatLog.Field("actorId", extEv.ActorObjectId),
+                CombatLog.Field("actionId", (long)vfxId),
+                CombatLog.Field("observedAtMs", extEv.ObservedAtMs),
+                extEv.TargetObjectId != 0UL
+                    ? CombatLog.Field("targetId", extEv.TargetObjectId)
+                    : CombatLog.FieldNull("targetId"),
+                CombatLog.Field("aux", (long)extEv.Param2),
+            };
+
+            AppendExtendedEventActorSnapshot(in frame, extEv.ActorObjectId, list);
+            if (extEv.TargetObjectId != 0UL
+                && TryFindActorSnapshot(in frame, extEv.TargetObjectId, out _, out _, out var targetPos, out var targetRot))
+            {
+                if (targetPos is { } tp && IsFiniteVec3(tp))
+                {
+                    list.Add(CombatLog.Field("targetX", Round3(tp.X)));
+                    list.Add(CombatLog.Field("targetY", Round3(tp.Y)));
+                    list.Add(CombatLog.Field("targetZ", Round3(tp.Z)));
+                }
+                if (targetRot is { } tr && float.IsFinite(tr))
+                    list.Add(CombatLog.Field("targetRot", Round3(tr)));
+            }
+
+            CombatLog.Write(
+                CombatLogLevel.Info,
+                CombatLogCategory.Enc,
+                "enc.event",
+                nameof(CombatRoutineService),
+                null,
+                list.ToArray());
+        }
+        else if (extEv.Kind == ExtendedCombatEventKind.SystemLogMessage)
+        {
+            var msgId = extEv.ActionId != 0u ? extEv.ActionId : extEv.Param1;
+            var list = new List<CombatLogField>(14)
+            {
+                CombatLog.Field("kind", "SystemLogMessage"),
+                CombatLog.Field("actorId", extEv.ActorObjectId),
+                CombatLog.Field("actionId", (long)msgId),
+                CombatLog.Field("observedAtMs", extEv.ObservedAtMs),
+                CombatLog.Field("aux", (long)extEv.TargetObjectId),
+            };
+            if (extEv.Param1 != 0u)
+                list.Add(CombatLog.Field("p1", (long)extEv.Param1));
+            if (extEv.Param2 != 0u)
+                list.Add(CombatLog.Field("p2", (long)extEv.Param2));
+            if (extEv.Param3 != 0u)
+                list.Add(CombatLog.Field("p3", (long)extEv.Param3));
+
+            AppendExtendedEventActorSnapshot(in frame, extEv.ActorObjectId, list);
+
+            CombatLog.Write(
+                CombatLogLevel.Info,
+                CombatLogCategory.Enc,
+                "enc.event",
+                nameof(CombatRoutineService),
+                null,
+                list.ToArray());
+        }
+    }
+
+    private static void AppendExtendedEventActorSnapshot(
+        in CombatFrame frame,
+        ulong actorObjectId,
+        List<CombatLogField> list)
+    {
+        if (actorObjectId == 0UL
+            || !TryFindActorSnapshot(in frame, actorObjectId, out var actorEntity, out var actorIsEntity, out var actorPos, out var actorRot))
+        {
+            return;
+        }
+
+        if (actorIsEntity && actorEntity.DataId > 0u)
+            list.Add(CombatLog.Field("actorDataId", (long)actorEntity.DataId));
+        if (actorPos is { } ap && IsFiniteVec3(ap))
+        {
+            list.Add(CombatLog.Field("actorX", Round3(ap.X)));
+            list.Add(CombatLog.Field("actorY", Round3(ap.Y)));
+            list.Add(CombatLog.Field("actorZ", Round3(ap.Z)));
+        }
+        if (actorRot is { } ar && float.IsFinite(ar))
+            list.Add(CombatLog.Field("actorRot", Round3(ar)));
     }
 }

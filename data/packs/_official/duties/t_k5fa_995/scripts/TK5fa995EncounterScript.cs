@@ -33,11 +33,11 @@ public sealed class TK5fa995EncounterScript : EncounterModule, IEncounterScript
         ActivatePersistentComponent(new LightwaveComponent(this));
         ActivatePersistentComponent(new EchoesComponent(this));
         ActivatePersistentComponent(new ParhelicCircleComponent(this));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 26060u, HazardShape.Rect, 45f, 15f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26060u, HazardShape.Rect, 45f, 15f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6f));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 40f, 0.785f, actionId: 26069u, iconId: 0u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5f));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 27738u, 5f, suppressHeadmarkerId: 96u, defaultDurationSec: 5f));
         ActivatePersistentComponent(new StackWithCastComponent(this, 27737u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 161u, defaultDurationSec: 5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 26063u, HazardShape.Rect, 45f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26063u, HazardShape.Rect, 45f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26062u, HazardShape.Rect, 20f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: true, defaultDurationSec: 5.2f));
         ActivatePersistentComponent(new SharedTankbusterComponent(this, 4f, actionId: 26070u, iconId: 259u, defaultDurationSec: 5f));
         ActivatePersistentComponent(new CombatHintsComponent(this, [

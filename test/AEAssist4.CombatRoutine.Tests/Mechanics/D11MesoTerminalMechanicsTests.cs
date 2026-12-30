@@ -218,8 +218,8 @@ public sealed class D11MesoTerminalMechanicsTests
             Assert.True(ContainsId(s1.EngineOwnedActionIds, 43802u));
             Assert.Equal(1, s1.Hazards.Length);
             Assert.Equal(HazardKind.Rect, s1.Hazards[0].Kind);
-            Assert.Equal(b1Pos.X, s1.Hazards[0].Origin.X, precision: 2);
-            Assert.Equal(b1Pos.Y, s1.Hazards[0].Origin.Y, precision: 2);
+            Assert.Equal(290f, s1.Hazards[0].Origin.X, precision: 2);
+            Assert.Equal(30f, s1.Hazards[0].Origin.Y, precision: 2);
             Assert.Equal(5.0f, s1.Hazards[0].EndSec - now1, precision: 2);
             Assert.Equal(43802u, s1.HazardMeta[0].ActionId);
 
@@ -256,8 +256,8 @@ public sealed class D11MesoTerminalMechanicsTests
                 else if (s3.HazardMeta[i].ActionId == 43810u)
                 {
                     Assert.Equal(HazardKind.Rect, s3.Hazards[i].Kind);
-                    Assert.Equal(b3Pos.X, s3.Hazards[i].Origin.X, precision: 2);
-                    Assert.Equal(b3Pos.Y, s3.Hazards[i].Origin.Y, precision: 2);
+                    Assert.Equal(18f, s3.Hazards[i].Origin.X, precision: 2);
+                    Assert.Equal(18f, s3.Hazards[i].Origin.Y, precision: 2);
                     Assert.Equal(5.0f, s3.Hazards[i].EndSec - now3, precision: 2);
                 }
             }

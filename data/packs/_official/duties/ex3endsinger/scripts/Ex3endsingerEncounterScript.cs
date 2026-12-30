@@ -37,7 +37,7 @@ public sealed class Ex3endsingerEncounterScript : EcsEncounterModule
         // Planets (Elegeia / Fatalism): fiery 30y circle, azure KB 25y, head 20y 180-deg cone
         b.SimpleAoe(28666u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(28675u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(28668u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.SimpleAoe(28668u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
         // Planet visual tells
         b.Action(28664u, 100); // FieryStarVisual
@@ -48,14 +48,14 @@ public sealed class Ex3endsingerEncounterScript : EcsEncounterModule
         b.Action(28673u, 105); // FatalismAzureStar2
 
         // Elenchos: center 40x14 (halfWidth 7), sides 40x13x40 (halfWidth 6.5, back 40)
-        b.SimpleAoe(28706u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(28705u, HazardShape.Rect, 40f, 6.5f, 40f, AoeOriginSource.SourceActor, isCharge: false);
+        b.SimpleAoe(28706u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(28705u, HazardShape.Rect, 40f, 6.5f, 40f, AoeOriginSource.CastLocation, isCharge: false);
 
         // Twinsong Aporrhoia: center cone 20y 180-deg, NecroticFluid 15y circle, WaveOfNausea 5-15y donut
-        b.SimpleAoe(28678u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(28689u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.SimpleAoe(28678u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(28689u, HazardShape.Cone, 20f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(28681u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(28682u, HazardShape.Donut, 15f, 5f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.SimpleAoe(28682u, HazardShape.Donut, 15f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.Action(28680u, 106); // AporrhoiaUnforgotten
 
         // Status facts for Twinsong / DespairUnforgotten rewind and echoes
@@ -90,9 +90,12 @@ public sealed class Ex3endsingerEncounterScript : EcsEncounterModule
 
     private sealed class EndsongTetherComponent : EncounterComponent
     {
+        private const uint AidEndsongAoe = 28700u;
+
         private readonly uint _tetherId;
         private readonly float _radiusYalms;
         private readonly ulong[] _sources = new ulong[12];
+        private readonly float[] _expireAtSec = new float[12];
         private int _count;
 
         public EndsongTetherComponent(EncounterModule module, uint tetherId, float radiusYalms) : base(module)
@@ -106,6 +109,7 @@ public sealed class Ex3endsingerEncounterScript : EcsEncounterModule
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
             sink.RegisterOwnedTetherId(_tetherId);
+            sink.RegisterOwnedActionId(AidEndsongAoe);
         }
 
         public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -115,18 +119,55 @@ public sealed class Ex3endsingerEncounterScript : EcsEncounterModule
             for (var i = 0; i < _count; i++)
             {
                 if (_sources[i] == source.EntityId)
+                {
+                    _expireAtSec[i] = 0f;
                     return;
+                }
             }
             if (_count < _sources.Length)
-                _sources[_count++] = source.EntityId;
+            {
+                _sources[_count] = source.EntityId;
+                _expireAtSec[_count] = 0f;
+                _count++;
+            }
         }
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
+            if (tether.TetherId != 0u && tether.TetherId != _tetherId)
+                return;
             for (var i = _count - 1; i >= 0; i--)
             {
-                if (_sources[i] == source.EntityId)
-                    _sources[i] = _sources[--_count];
+                if (_sources[i] == source.EntityId && _expireAtSec[i] <= 0f)
+                    _expireAtSec[i] = nowSec + 0.5f;
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidEndsongAoe)
+                return;
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_sources[i] == caster.EntityId)
+                {
+                    _count--;
+                    _sources[i] = _sources[_count];
+                    _expireAtSec[i] = _expireAtSec[_count];
+                }
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_expireAtSec[i] > 0f && world.NowSec > _expireAtSec[i])
+                {
+                    _count--;
+                    _sources[i] = _sources[_count];
+                    _expireAtSec[i] = _expireAtSec[_count];
+                }
             }
         }
 
@@ -136,7 +177,8 @@ public sealed class Ex3endsingerEncounterScript : EcsEncounterModule
             {
                 if (!world.TryFindActor(_sources[i], out var src) || src.IsDead)
                     continue;
-                sink.SubmitHazard(HazardSpec.Circle(src.PosXZ, _radiusYalms, world.NowSec, world.NowSec + 2f, id: _tetherId ^ unchecked((uint)src.EntityId), actionId: 28700u));
+                var endSec = _expireAtSec[i] > 0f ? MathF.Max(world.NowSec + 0.05f, _expireAtSec[i]) : world.NowSec + 2f;
+                sink.SubmitHazard(HazardSpec.Circle(src.PosXZ, _radiusYalms, world.NowSec, endSec, id: _tetherId ^ unchecked((uint)src.EntityId), actionId: AidEndsongAoe));
             }
         }
     }

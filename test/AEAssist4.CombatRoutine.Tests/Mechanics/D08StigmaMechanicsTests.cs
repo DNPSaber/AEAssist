@@ -318,13 +318,13 @@ public sealed class D08StigmaMechanicsTests
                     var dur = h.EndSec - nowSec;
                     if (sink.HazardMeta[i].ActionId == AidSideCanon)
                     {
-                        Assert.Equal(bossPos, h.Origin);
+                        Assert.Equal(new Vector2(-130f, -120f), h.Origin);
                         Assert.Equal(7.0f, dur, 2);
                         matched++;
                     }
                     else if (sink.HazardMeta[i].ActionId == AidFrontRockets)
                     {
-                        Assert.Equal(bossPos, h.Origin);
+                        Assert.Equal(new Vector2(-130f, -120f), h.Origin);
                         Assert.Equal(7.5f, dur, 2);
                         matched++;
                     }
@@ -360,7 +360,7 @@ public sealed class D08StigmaMechanicsTests
                     var dur = h.EndSec - nowSec;
                     if (sink.HazardMeta[i].ActionId == AidAssaultManeuver)
                     {
-                        Assert.Equal(bossPos, h.Origin);
+                        Assert.Equal(new Vector2(15f, 15f), h.Origin);
                         Assert.Equal(7.5f, dur, 2);
                         matched++;
                     }
@@ -413,7 +413,7 @@ public sealed class D08StigmaMechanicsTests
                             break;
                         case AidElectroDonut:
                             Assert.Equal(HazardKind.Donut, h.Kind);
-                            Assert.Equal(bossPos, h.Origin);
+                            Assert.Equal(new Vector2(15f, 15f), h.Origin);
                             Assert.Equal(60f, h.Param1, 2);
                             Assert.Equal(7f, h.Param2, 2);
                             Assert.Equal(10.0f, dur, 2);

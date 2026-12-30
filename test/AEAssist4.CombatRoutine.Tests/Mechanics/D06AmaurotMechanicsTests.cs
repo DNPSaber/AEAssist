@@ -184,8 +184,8 @@ public sealed class D06AmaurotMechanicsTests
     }
 
     [Theory]
-    [InlineData(OidFirstBeast, 15566u, HazardKind.Cone, 9f, 1.047f, 3.0f, false, -80f, 82f)]
-    [InlineData(OidFirstBeast, 15564u, HazardKind.Rect, 35f, 20f, 8.0f, false, -80f, 82f)]
+    [InlineData(OidFirstBeast, 15566u, HazardKind.Cone, 9f, 1.047f, 3.0f, true, -80f, 82f)]
+    [InlineData(OidFirstBeast, 15564u, HazardKind.Rect, 35f, 20f, 8.0f, true, -80f, 82f)]
     [InlineData(OidFirstBeast, 15562u, HazardKind.Circle, 10f, 0f, 4.5f, true, -80f, 82f)]
     [InlineData(OidFirstBeast, 17108u, HazardKind.Circle, 10f, 0f, 4.5f, true, -80f, 82f)]
     [InlineData(OidFirstBeast, 15565u, HazardKind.Circle, 10f, 0f, 4.0f, false, -80f, 82f)]
@@ -193,7 +193,7 @@ public sealed class D06AmaurotMechanicsTests
     [InlineData(OidFirstBeast, 13642u, HazardKind.Circle, 6f, 0f, 3.5f, true, -80f, 82f)]
     [InlineData(OidBellwether, 16765u, HazardKind.Circle, 5f, 0f, 3.0f, true, 60f, -361f)]
     [InlineData(OidBellwether, 15572u, HazardKind.Circle, 4f, 0f, 4.0f, true, 60f, -361f)]
-    [InlineData(OidBellwether, 15571u, HazardKind.Rect, 40f, 4f, 4.0f, false, 60f, -361f)]
+    [InlineData(OidBellwether, 15571u, HazardKind.Rect, 40f, 4f, 4.0f, true, 60f, -361f)]
     [InlineData(OidTherion, 15586u, HazardKind.Circle, 6f, 0f, 3.0f, true, 0f, -45f)]
     [InlineData(OidTherion, 15578u, HazardKind.Circle, 20f, 0f, 7.0f, true, 0f, -45f)]
     public void AllTwelveSimpleAoeRules_MatchLuminaDurationOriginAndClearOnFinishOrReset(

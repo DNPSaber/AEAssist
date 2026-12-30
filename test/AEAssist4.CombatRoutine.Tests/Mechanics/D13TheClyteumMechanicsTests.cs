@@ -226,8 +226,8 @@ public sealed class D13TheClyteumMechanicsTests
             VerifyAoeCases(script, OidBoss1, Boss1Center, src, castPos,
             [
                 (48898u, new Vector2(castPos.X, castPos.Z), 3f),
-                (50177u, src, 8.5f),
-                (50178u, src, 8.5f)
+                (50177u, new Vector2(castPos.X, castPos.Z), 8.5f),
+                (50178u, new Vector2(castPos.X, castPos.Z), 8.5f)
             ]);
 
             var tracker = new EncounterWorldTracker();
@@ -260,9 +260,9 @@ public sealed class D13TheClyteumMechanicsTests
             var castPos = new Vector3(668f, 0f, -133f);
             VerifyAoeCases(script, OidBoss2, Boss2Center, src, castPos,
             [
-                (50361u, src, 5f),
-                (50400u, src, 3f),
-                (48876u, src, 3f),
+                (50361u, new Vector2(castPos.X, castPos.Z), 5f),
+                (50400u, new Vector2(castPos.X, castPos.Z), 3f),
+                (48876u, new Vector2(castPos.X, castPos.Z), 3f),
                 (48871u, src, 5f)
             ]);
 

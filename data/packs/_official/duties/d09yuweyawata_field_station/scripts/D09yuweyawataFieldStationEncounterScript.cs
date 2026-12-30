@@ -426,6 +426,7 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
                 _warningActive = false;
                 _warningActionId = 0u;
                 _bridgeMode = 0;
+                Module.ClearArenaModifier(10);
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -820,7 +821,11 @@ public sealed class D09yuweyawataFieldStationEncounterScript : MultiBossEncounte
                 _center = center;
             }
 
-            public override void Reset() => _warningActive = false;
+            public override void Reset()
+            {
+                _warningActive = false;
+                Module.ClearArenaModifier(11);
+            }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {

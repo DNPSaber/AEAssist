@@ -363,12 +363,10 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             if (state == 0x00080004u && idx is >= 0x05 and <= 0x08)
             {
                 _activeCutoutCount = 0;
-                _baseCenter = new Vector2(183f, 177f);
                 if (Module is V11GeryonModule ecs)
                 {
                     ecs.ClearArenaModifierSynced(ModIdCutouts);
                     ecs.ClearArenaModifierSynced(ModIdArenaShrink);
-                    ecs.ClearArenaModifierSynced(ModIdRoomSelect);
                 }
             }
         }
@@ -1762,6 +1760,9 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
                 break;
             }
 
+            if (blockerCount == 0)
+                return;
+
             var spec = new LineOfSightShelterSpec
             {
                 Id = 30283u,
@@ -2040,7 +2041,7 @@ public sealed class V1sildihnsubterraneEncounterScript : MultiBossEncounterScrip
             }
             else
             {
-                var hazard = HazardSpec.Circle(_originXZ, 6f, world.NowSec, world.NowSec + 2f, id: 302851u, dangerWeight: 1f, actionId: 30286u);
+                var hazard = HazardSpec.Circle(_originXZ, 6f, world.NowSec, world.NowSec + 2f, id: 302851u, dangerWeight: 5f, actionId: 30286u);
                 sink.SubmitHazard(in hazard);
 
                 if (_activationSec < float.MaxValue * 0.5f)

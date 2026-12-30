@@ -110,11 +110,7 @@ internal readonly ref struct DragoonOgcdContext(
     public DungeonPackMetrics Pack => Policy.MeasureTrashCached(Frame, in Target);
     public bool TrashSave => Pack.IsDungeonTrash && SaveBurst;
     public bool BossNearlyDead =>
-        SaveBurst
-        && Frame.Encounter.IsDungeon == true
-        && FightRemainingMs == long.MaxValue
-        && Target.IsDummy != true
-        && FrameQuery.HpPercent(Target) is <= 5;
+        DungeonTrashQuery.IsDyingDungeonBoss(Frame, in Target, FightRemainingMs);
     public bool HoldLongTrashBurst => (TrashSave && !Pack.HasHealthyPack()) || BossNearlyDead;
     public bool HoldShortTrashBurst => (TrashSave && Pack.IsDyingPack()) || BossNearlyDead;
     public bool IsDyingPack => Pack.IsDyingPack() || BossNearlyDead;

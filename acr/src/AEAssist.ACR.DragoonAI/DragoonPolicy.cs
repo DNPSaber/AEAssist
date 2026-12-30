@@ -612,13 +612,16 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
 
     internal bool IsTargetUntargetableSoon(uint dataId, long nowMs, long windowMs)
     {
-        var window = AcrTimelineView.TargetWindow(timelineSource?.Current?.Targets, dataId, nowMs);
-        return window.DespawnMs <= nowMs + windowMs || window.AvailableRemainingMs < windowMs;
+        var timeline = RefreshTimeline();
+        var window = timeline.TargetWindow(dataId, nowMs);
+        return (window.DespawnMs is { } despawn && despawn <= nowMs + windowMs)
+            || window.AvailableRemainingMs < windowMs;
     }
 
     internal bool AllTargetsUntargetableSoon(long nowMs, long windowMs)
     {
-        if (timelineSource?.Current?.Targets is not { Count: > 0 } targets)
+        var timeline = RefreshTimeline();
+        if (timeline.HasPhaseGraph || timelineSource?.Current?.Targets is not { Count: > 0 } targets)
             return false;
 
         var checkAt = nowMs + windowMs;

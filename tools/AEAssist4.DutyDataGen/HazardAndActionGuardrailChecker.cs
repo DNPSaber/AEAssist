@@ -41,9 +41,12 @@ internal static class HazardAndActionGuardrailChecker
 
             CheckRegisterOwnedCalls(groupKey, src.RelativePath, root, constTable, addError, addWarning);
             CheckHazardFactoryAndBuilderInvocations(groupKey, src.RelativePath, root, constTable, addError);
-            CheckObjectCreations(groupKey, src.RelativePath, root, constTable, addError);
-            CheckOnUntetheredZeroTolerance(groupKey, src.RelativePath, root, constTable, addError);
+            CheckObjectCreations(groupKey, src.RelativePath, root, constTable, addError, addWarning);
+            CheckOnUntetheredZeroTolerance(groupKey, src.RelativePath, root, constTable, addError, addWarning);
             CheckComponentActionIdCrossChecks(groupKey, src.RelativePath, root, constTable, addWarning);
+            CheckComponentIconAndTetherCrossChecks(groupKey, src.RelativePath, root, constTable, addWarning);
+            CheckLoopConstantHazardIds(groupKey, src.RelativePath, root, constTable, addWarning);
+            CheckUnclampedEndSecWithMaxNow(groupKey, src.RelativePath, root, addWarning);
         }
     }
 
@@ -66,10 +69,19 @@ internal static class HazardAndActionGuardrailChecker
                 continue;
 
             var expr = args[0].Expression;
-            if (constTable.TryEvaluateLong(expr, inv, out var idVal) && idVal <= 0L)
+            if (constTable.TryEvaluateLong(expr, inv, out var idVal))
             {
-                var line = GetLine(inv);
-                addError($"[script:{groupKey}] {relPath}:{line} {methodName} must not register constant zero/non-positive ID ({expr}).");
+                if (idVal <= 0L)
+                {
+                    var line = GetLine(inv);
+                    addError($"[script:{groupKey}] {relPath}:{line} {methodName} must not register constant zero/non-positive ID ({expr}).");
+                }
+                else if (methodName == "RegisterOwnedTetherId" && idVal > 1000L)
+                {
+                    var line = GetLine(inv);
+                    addWarning(
+                        $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_ID_RANGE] RegisterOwnedTetherId({idVal}u) exceeds typical FFXIV TetherId range (<=1000); verify this is not an ActionId.");
+                }
             }
         }
 
@@ -290,6 +302,15 @@ internal static class HazardAndActionGuardrailChecker
 
         var isChargeArg = FindArgument(args, 6, "isCharge");
         var isCharge = isChargeArg is not null && TryEvaluateConstantBool(isChargeArg.Expression, out var bVal) && bVal;
+        if (isCharge)
+        {
+            var originArg = FindArgument(args, 5, "originSource");
+            if (originArg is not null && IsExplicitCastLocationOrigin(originArg.Expression))
+            {
+                addError(
+                    $"[script:{groupKey}] {relPath}:{line} [DG_CHARGE_RECT_CAST_LOCATION] {target} sets isCharge=true with explicit AoeOriginSource.CastLocation; charge rectangles must originate at SourceActor.");
+            }
+        }
 
         var shapeArg = FindArgument(args, 1, "shape");
         if (shapeArg is not null && TryEvaluateHazardShape(shapeArg.Expression, out var shape))
@@ -312,7 +333,8 @@ internal static class HazardAndActionGuardrailChecker
         string relPath,
         SyntaxNode root,
         ConstSymbolTable constTable,
-        Action<string> addError)
+        Action<string> addError,
+        Action<string> addWarning)
     {
         foreach (var creation in root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
         {
@@ -339,7 +361,7 @@ internal static class HazardAndActionGuardrailChecker
 
             if (typeName == "TetherComponent" && creation.ArgumentList is { Arguments: var tetherArgs })
             {
-                CheckTetherComponentCtor(groupKey, relPath, line, creation, tetherArgs, constTable, addError);
+                CheckTetherComponentCtor(groupKey, relPath, line, creation, tetherArgs, constTable, addError, addWarning);
                 continue;
             }
 
@@ -400,11 +422,45 @@ internal static class HazardAndActionGuardrailChecker
         SyntaxNode contextNode,
         SeparatedSyntaxList<ArgumentSyntax> args,
         ConstSymbolTable constTable,
-        Action<string> addError)
+        Action<string> addError,
+        Action<string> addWarning)
     {
         const string target = "TetherComponent";
         CheckNonNegativeArg(groupKey, relPath, line, target, args, 3, "distanceYalms", contextNode, constTable, addError);
         CheckPositiveArg(groupKey, relPath, line, target, args, 4, "durationSec", contextNode, constTable, addError);
+
+        var tetherIdArg = FindArgument(args, 1, "tetherId");
+        if (tetherIdArg is not null
+            && constTable.TryEvaluateLong(tetherIdArg.Expression, contextNode, out var tidVal)
+            && tidVal > 1000L)
+        {
+            addWarning(
+                $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_ID_RANGE] {target} tetherId {tidVal}u exceeds typical FFXIV TetherId range (<=1000); verify this is not an ActionId.");
+        }
+
+        var badTetherIdArg = FindArgument(args, 10, "badTetherId");
+        if (badTetherIdArg is not null
+            && constTable.TryEvaluateLong(badTetherIdArg.Expression, contextNode, out var badTidVal)
+            && badTidVal > 1000L)
+        {
+            addWarning(
+                $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_ID_RANGE] {target} badTetherId {badTidVal}u exceeds typical FFXIV TetherId range (<=1000); verify this is not an ActionId.");
+        }
+
+        var aoeShapeArg = FindArgument(args, 12, "aoeShape");
+        if (aoeShapeArg is not null
+            && !aoeShapeArg.Expression.IsKind(SyntaxKind.NullLiteralExpression)
+            && !aoeShapeArg.Expression.IsKind(SyntaxKind.DefaultLiteralExpression))
+        {
+            var graceArg = FindArgument(args, 15, "untetherGraceSec");
+            var missingOrZeroGrace = graceArg is null
+                || (constTable.TryEvaluateDouble(graceArg.Expression, contextNode, out var graceVal) && graceVal <= 0d);
+            if (missingOrZeroGrace)
+            {
+                addWarning(
+                    $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_AOE_ZERO_GRACE] {target} emits AoE ({aoeShapeArg.Expression}) without positive untetherGraceSec; TetherBroken may arrive 100-300ms before ActionEffect.");
+            }
+        }
     }
 
     private static void CheckNoZeroConstantIdArrayArg(
@@ -461,7 +517,8 @@ internal static class HazardAndActionGuardrailChecker
         string relPath,
         SyntaxNode root,
         ConstSymbolTable constTable,
-        Action<string> addError)
+        Action<string> addError,
+        Action<string> addWarning)
     {
         foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
         {
@@ -476,11 +533,14 @@ internal static class HazardAndActionGuardrailChecker
             if (body is null)
                 continue;
 
+            var sourceParamName = method.ParameterList.Parameters[0].Identifier.ValueText;
             var tetherParamName = method.ParameterList.Parameters[1].Identifier.ValueText;
             var tetherIdAliases = CollectTetherIdAliases(body, tetherParamName);
 
-            // Check whether the method explicitly handles or allows TetherId == 0u in any branch/guard.
-            var methodExplicitlyAllowsZero = MethodExplicitlyAllowsZeroTetherId(body, tetherParamName, tetherIdAliases, constTable);
+            // Distinguish an early-return filter guard (`if (tid != 0 && tid != A) return;`)
+            // from an actual zero-handling branch (`if (tid == 0 || tid == A) { ... }`).
+            var methodHasZeroHandlingBranch = MethodHasZeroHandlingBranch(body, tetherParamName, tetherIdAliases, constTable);
+            var methodHasZeroFilterGuard = MethodHasZeroFilterGuard(body, tetherParamName, tetherIdAliases, constTable);
 
             foreach (var ifStmt in body.DescendantNodesAndSelf().OfType<IfStatementSyntax>())
             {
@@ -504,18 +564,65 @@ internal static class HazardAndActionGuardrailChecker
                     }
                 }
                 else if (zeroEval == false
-                    && !methodExplicitlyAllowsZero
+                    && !methodHasZeroHandlingBranch
                     && !ElseChainAcceptsZeroTetherId(ifStmt.Else, tetherParamName, tetherIdAliases, constTable))
                 {
                     var line = GetLine(ifStmt);
-                    addError(
-                        $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered filters TetherId ('{ifStmt.Condition}') without allowing TetherId == 0u.");
+                    var msg = $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered filters TetherId ('{ifStmt.Condition}') without allowing TetherId == 0u.";
+                    if (methodHasZeroFilterGuard)
+                        addWarning(msg);
+                    else
+                        addError(msg);
                 }
             }
+
+            foreach (var sw in body.DescendantNodesAndSelf().OfType<SwitchStatementSyntax>())
+            {
+                if (!IsTetherIdAccess(sw.Expression, tetherParamName, tetherIdAliases))
+                    continue;
+                if (!SwitchStatementAcceptsZero(sw, constTable))
+                {
+                    var line = GetLine(sw);
+                    addWarning(
+                        $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered switch on '{sw.Expression}' lacks a 0u case or non-empty default section.");
+                }
+            }
+
+            foreach (var swExpr in body.DescendantNodesAndSelf().OfType<SwitchExpressionSyntax>())
+            {
+                if (!IsTetherIdAccess(swExpr.GoverningExpression, tetherParamName, tetherIdAliases))
+                    continue;
+                if (!SwitchExpressionAcceptsZero(swExpr, constTable))
+                {
+                    var line = GetLine(swExpr);
+                    addWarning(
+                        $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered switch expression on '{swExpr.GoverningExpression}' lacks a 0u or discard arm.");
+                }
+            }
+
+            CheckOnUntetheredTargetZero(groupKey, relPath, method, body, sourceParamName, tetherParamName, constTable, addWarning);
         }
     }
 
-    private static bool MethodExplicitlyAllowsZeroTetherId(
+    private static bool MethodHasZeroHandlingBranch(
+        SyntaxNode body,
+        string tetherParamName,
+        HashSet<string> aliases,
+        ConstSymbolTable constTable)
+    {
+        foreach (var ifStmt in body.DescendantNodesAndSelf().OfType<IfStatementSyntax>())
+        {
+            if (!ReferencesTetherId(ifStmt.Condition, tetherParamName, aliases))
+                continue;
+            var zeroEval = TryEvaluateTetherIdConditionForZero(
+                ifStmt.Condition, tetherParamName, aliases, ifStmt, constTable);
+            if (!IsSkipOrReturnStatement(ifStmt.Statement) && zeroEval == true)
+                return true;
+        }
+        return false;
+    }
+
+    private static bool MethodHasZeroFilterGuard(
         SyntaxNode body,
         string tetherParamName,
         HashSet<string> aliases,
@@ -529,10 +636,122 @@ internal static class HazardAndActionGuardrailChecker
                 ifStmt.Condition, tetherParamName, aliases, ifStmt, constTable);
             if (IsSkipOrReturnStatement(ifStmt.Statement) && zeroEval == false)
                 return true;
-            if (!IsSkipOrReturnStatement(ifStmt.Statement) && zeroEval == true)
+        }
+        return false;
+    }
+
+    private static bool SwitchStatementAcceptsZero(SwitchStatementSyntax sw, ConstSymbolTable constTable)
+    {
+        foreach (var section in sw.Sections)
+        {
+            var matchesZero = false;
+            foreach (var label in section.Labels)
+            {
+                if (label is DefaultSwitchLabelSyntax)
+                {
+                    matchesZero = true;
+                    break;
+                }
+                if (label is CaseSwitchLabelSyntax caseLabel
+                    && constTable.TryEvaluateLong(caseLabel.Value, caseLabel, out var v)
+                    && v == 0L)
+                {
+                    matchesZero = true;
+                    break;
+                }
+                if (label is CasePatternSwitchLabelSyntax patLabel
+                    && PatternMatchesZero(patLabel.Pattern, patLabel, constTable))
+                {
+                    matchesZero = true;
+                    break;
+                }
+            }
+            if (!matchesZero)
+                continue;
+
+            var hasNonBreakWork = section.Statements.Any(static s =>
+                s is not BreakStatementSyntax and not ReturnStatementSyntax and not ContinueStatementSyntax);
+            if (hasNonBreakWork)
                 return true;
         }
         return false;
+    }
+
+    private static bool SwitchExpressionAcceptsZero(SwitchExpressionSyntax sw, ConstSymbolTable constTable)
+    {
+        foreach (var arm in sw.Arms)
+        {
+            if (arm.Pattern is DiscardPatternSyntax || PatternMatchesZero(arm.Pattern, arm, constTable))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool PatternMatchesZero(PatternSyntax pattern, SyntaxNode contextNode, ConstSymbolTable constTable) =>
+        pattern switch
+        {
+            DiscardPatternSyntax => true,
+            ConstantPatternSyntax cp => constTable.TryEvaluateLong(cp.Expression, contextNode, out var v) && v == 0L,
+            BinaryPatternSyntax bp when bp.IsKind(SyntaxKind.OrPattern) =>
+                PatternMatchesZero(bp.Left, contextNode, constTable) || PatternMatchesZero(bp.Right, contextNode, constTable),
+            ParenthesizedPatternSyntax pp => PatternMatchesZero(pp.Pattern, contextNode, constTable),
+            _ => false
+        };
+
+    private static void CheckOnUntetheredTargetZero(
+        string groupKey,
+        string relPath,
+        MethodDeclarationSyntax method,
+        SyntaxNode body,
+        string sourceParamName,
+        string tetherParamName,
+        ConstSymbolTable constTable,
+        Action<string> addWarning)
+    {
+        var comparesTargetEntityId = false;
+        var checksTargetZero = false;
+        var referencesSourceEntityId = false;
+
+        foreach (var node in body.DescendantNodesAndSelf())
+        {
+            if (node is MemberAccessExpressionSyntax ma
+                && ma.Expression is IdentifierNameSyntax recv)
+            {
+                if (recv.Identifier.ValueText == sourceParamName && ma.Name.Identifier.ValueText == "EntityId")
+                    referencesSourceEntityId = true;
+            }
+            else if (node is BinaryExpressionSyntax bin
+                && (bin.IsKind(SyntaxKind.EqualsExpression) || bin.IsKind(SyntaxKind.NotEqualsExpression)))
+            {
+                var leftIsTarget = IsTargetEntityIdAccess(bin.Left, tetherParamName);
+                var rightIsTarget = IsTargetEntityIdAccess(bin.Right, tetherParamName);
+                if (!leftIsTarget && !rightIsTarget)
+                    continue;
+
+                var other = leftIsTarget ? bin.Right : bin.Left;
+                if (constTable.TryEvaluateLong(other, bin, out var v) && v == 0L)
+                    checksTargetZero = true;
+                else
+                    comparesTargetEntityId = true;
+            }
+        }
+
+        if (comparesTargetEntityId && !checksTargetZero && !referencesSourceEntityId)
+        {
+            var line = GetLine(method);
+            addWarning(
+                $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_TARGET_ZERO] OnUntethered matches '{tetherParamName}.TargetEntityId' without handling TargetEntityId == 0UL or matching '{sourceParamName}.EntityId'.");
+        }
+    }
+
+    private static bool IsTargetEntityIdAccess(ExpressionSyntax expr, string tetherParamName)
+    {
+        while (expr is ParenthesizedExpressionSyntax p)
+            expr = p.Expression;
+        return expr is MemberAccessExpressionSyntax ma
+            && ma.Name.Identifier.ValueText == "TargetEntityId"
+            && ma.Expression is IdentifierNameSyntax recv
+            && recv.Identifier.ValueText == tetherParamName;
     }
 
     private static HashSet<string> CollectTetherIdAliases(SyntaxNode body, string tetherParamName)
@@ -740,6 +959,15 @@ internal static class HazardAndActionGuardrailChecker
 
         var isChargeArg = FindArgument(args, 7, "isChargeRect");
         var isCharge = isChargeArg is not null && TryEvaluateConstantBool(isChargeArg.Expression, out var bVal) && bVal;
+        if (isCharge)
+        {
+            var originArg = FindArgument(args, 6, "originSource");
+            if (originArg is not null && IsExplicitCastLocationOrigin(originArg.Expression))
+            {
+                addError(
+                    $"[script:{groupKey}] {relPath}:{line} [DG_CHARGE_RECT_CAST_LOCATION] {target} sets isChargeRect=true with explicit AoeOriginSource.CastLocation; charge rectangles must originate at SourceActor.");
+            }
+        }
 
         var shapeArg = FindArgument(args, 2, "shape");
         if (shapeArg is not null && TryEvaluateHazardShape(shapeArg.Expression, out var shape))
@@ -756,6 +984,15 @@ internal static class HazardAndActionGuardrailChecker
         CheckFiniteArg(groupKey, relPath, line, target, args, 8, "facingOffsetRad", contextNode, constTable, addError);
         CheckPositiveArg(groupKey, relPath, line, target, args, 9, "defaultDurationSec", contextNode, constTable, addError);
         CheckPositiveArg(groupKey, relPath, line, target, args, 10, "dangerWeight", contextNode, constTable, addError);
+    }
+
+    private static bool IsExplicitCastLocationOrigin(ExpressionSyntax expr)
+    {
+        while (expr is ParenthesizedExpressionSyntax p)
+            expr = p.Expression;
+        return expr is MemberAccessExpressionSyntax ma
+            && ma.Name.Identifier.ValueText == "CastLocation"
+            && GetSimpleTypeName(ma.Expression) == "AoeOriginSource";
     }
 
     private static void CheckHazardSpecInitializer(
@@ -1186,6 +1423,413 @@ internal static class HazardAndActionGuardrailChecker
         }
 
         return owned;
+    }
+
+    private static void CheckComponentIconAndTetherCrossChecks(
+        string groupKey,
+        string relPath,
+        SyntaxNode root,
+        ConstSymbolTable constTable,
+        Action<string> addWarning)
+    {
+        CollectFileWideOwnedIconAndTetherIds(root, constTable, out var fileOwnedIcons, out var fileOwnedTethers);
+
+        foreach (var cls in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
+        {
+            if (!DirectlyInheritsEncounterComponent(cls))
+                continue;
+
+            MethodDeclarationSyntax? onEventIcon = null;
+            MethodDeclarationSyntax? onTethered = null;
+            MethodDeclarationSyntax? registerOwned = null;
+
+            foreach (var m in cls.Members.OfType<MethodDeclarationSyntax>())
+            {
+                if (!HasOverrideModifier(m.Modifiers))
+                    continue;
+                if (m.Identifier.ValueText == "OnEventIcon")
+                    onEventIcon = m;
+                else if (m.Identifier.ValueText == "OnTethered")
+                    onTethered = m;
+                else if (m.Identifier.ValueText == "RegisterOwnedIds")
+                    registerOwned = m;
+            }
+
+            if (registerOwned is null)
+                continue;
+
+            if (onEventIcon is not null && onEventIcon.ParameterList.Parameters.Count >= 2)
+            {
+                var iconParam = onEventIcon.ParameterList.Parameters[1].Identifier.ValueText;
+                var matchedIcons = CollectConstantMatchedIdsForParam(onEventIcon, iconParam, null, constTable);
+                foreach (var (iconId, line) in matchedIcons)
+                {
+                    if (!fileOwnedIcons.Contains(iconId))
+                    {
+                        addWarning(
+                            $"[script:{groupKey}] {relPath}:{line} [DG_UNREGISTERED_ICON_ID] Component '{cls.Identifier.ValueText}' handles headmarker {iconId}u in OnEventIcon, but {iconId}u is never registered via RegisterOwnedHeadmarkerId.");
+                    }
+                }
+            }
+
+            if (onTethered is not null && onTethered.ParameterList.Parameters.Count >= 2)
+            {
+                var tetherParam = onTethered.ParameterList.Parameters[1].Identifier.ValueText;
+                var matchedTethers = CollectConstantMatchedIdsForParam(onTethered, tetherParam, "TetherId", constTable);
+                foreach (var (tetherId, line) in matchedTethers)
+                {
+                    if (!fileOwnedTethers.Contains(tetherId))
+                    {
+                        addWarning(
+                            $"[script:{groupKey}] {relPath}:{line} [DG_UNREGISTERED_TETHER_ID] Component '{cls.Identifier.ValueText}' handles tether {tetherId}u in OnTethered, but {tetherId}u is never registered via RegisterOwnedTetherId.");
+                    }
+                }
+            }
+        }
+    }
+
+    private static void CollectFileWideOwnedIconAndTetherIds(
+        SyntaxNode root,
+        ConstSymbolTable constTable,
+        out HashSet<long> ownedIcons,
+        out HashSet<long> ownedTethers)
+    {
+        ownedIcons = [];
+        ownedTethers = [];
+
+        foreach (var inv in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            var name = GetInvokedMethodName(inv);
+            var args = inv.ArgumentList.Arguments;
+            if (name == "RegisterOwnedHeadmarkerId" && args.Count == 1)
+            {
+                if (constTable.TryEvaluateLong(args[0].Expression, inv, out var id) && id > 0L)
+                    ownedIcons.Add(id);
+            }
+            else if (name == "RegisterOwnedTetherId" && args.Count == 1)
+            {
+                if (constTable.TryEvaluateLong(args[0].Expression, inv, out var id) && id > 0L)
+                    ownedTethers.Add(id);
+            }
+        }
+
+        foreach (var creation in root.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+        {
+            if (creation.ArgumentList is not { Arguments: var args })
+                continue;
+            var typeName = ResolveCreatedTypeName(creation);
+            switch (typeName)
+            {
+                case "SpreadFromIconComponent" or "StackWithIconComponent" or "StackTogetherComponent":
+                    AddConstArgId(FindArgument(args, 1, "iconId"), creation, constTable, ownedIcons);
+                    break;
+                case "BaitAwayComponent":
+                    AddConstArgId(FindArgument(args, 5, "iconId"), creation, constTable, ownedIcons);
+                    AddConstCollectionArgIds(FindArgument(args, 17, "iconIds"), creation, constTable, ownedIcons);
+                    AddConstArgId(FindArgument(args, 6, "tetherId"), creation, constTable, ownedTethers);
+                    break;
+                case "LineStackComponent":
+                    AddConstArgId(FindArgument(args, 1, "iconId"), creation, constTable, ownedIcons);
+                    break;
+                case "WildChargeComponent":
+                    AddConstArgId(FindArgument(args, 2, "iconId"), creation, constTable, ownedIcons);
+                    break;
+                case "ChasingAoeComponent":
+                    AddConstArgId(FindArgument(args, 7, "iconId"), creation, constTable, ownedIcons);
+                    AddConstArgId(FindArgument(args, 8, "tetherId"), creation, constTable, ownedTethers);
+                    break;
+                case "TetherComponent":
+                    AddConstArgId(FindArgument(args, 1, "tetherId"), creation, constTable, ownedTethers);
+                    AddConstArgId(FindArgument(args, 10, "badTetherId"), creation, constTable, ownedTethers);
+                    break;
+                case "Chains":
+                    AddConstArgId(FindArgument(args, 1, "tetherId"), creation, constTable, ownedTethers);
+                    break;
+            }
+        }
+    }
+
+    private static void AddConstArgId(ArgumentSyntax? arg, SyntaxNode contextNode, ConstSymbolTable constTable, HashSet<long> dest)
+    {
+        if (arg is not null && constTable.TryEvaluateLong(arg.Expression, contextNode, out var id) && id > 0L)
+            dest.Add(id);
+    }
+
+    private static void AddConstCollectionArgIds(ArgumentSyntax? arg, SyntaxNode contextNode, ConstSymbolTable constTable, HashSet<long> dest)
+    {
+        if (arg is null)
+            return;
+        foreach (var elem in EnumerateCollectionElements(arg.Expression))
+        {
+            if (constTable.TryEvaluateLong(elem, contextNode, out var id) && id > 0L)
+                dest.Add(id);
+        }
+    }
+
+    private static Dictionary<long, int> CollectConstantMatchedIdsForParam(
+        MethodDeclarationSyntax method,
+        string paramName,
+        string? memberName,
+        ConstSymbolTable constTable)
+    {
+        var result = new Dictionary<long, int>();
+        SyntaxNode? body = (SyntaxNode?)method.Body ?? method.ExpressionBody;
+        if (body is null)
+            return result;
+
+        var aliases = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var decl in body.DescendantNodes().OfType<VariableDeclaratorSyntax>())
+        {
+            if (decl.Initializer is not null && IsParamOrMemberAccess(decl.Initializer.Value, paramName, memberName, aliases))
+                aliases.Add(decl.Identifier.ValueText);
+        }
+
+        foreach (var node in body.DescendantNodes(n => n is not TypeDeclarationSyntax))
+        {
+            if (node is BinaryExpressionSyntax bin
+                && (bin.IsKind(SyntaxKind.EqualsExpression) || bin.IsKind(SyntaxKind.NotEqualsExpression)))
+            {
+                if (IsParamOrMemberAccess(bin.Left, paramName, memberName, aliases)
+                    && constTable.TryEvaluateLong(bin.Right, bin, out var rv) && rv > 0L)
+                {
+                    result.TryAdd(rv, GetLine(bin));
+                }
+                else if (IsParamOrMemberAccess(bin.Right, paramName, memberName, aliases)
+                    && constTable.TryEvaluateLong(bin.Left, bin, out var lv) && lv > 0L)
+                {
+                    result.TryAdd(lv, GetLine(bin));
+                }
+            }
+            else if (node is SwitchStatementSyntax sw
+                && IsParamOrMemberAccess(sw.Expression, paramName, memberName, aliases))
+            {
+                foreach (var section in sw.Sections)
+                {
+                    foreach (var label in section.Labels.OfType<CaseSwitchLabelSyntax>())
+                    {
+                        if (constTable.TryEvaluateLong(label.Value, label, out var cv) && cv > 0L)
+                            result.TryAdd(cv, GetLine(label));
+                    }
+                }
+            }
+            else if (node is IsPatternExpressionSyntax isPat
+                && IsParamOrMemberAccess(isPat.Expression, paramName, memberName, aliases))
+            {
+                CollectPositiveConstPatternIds(isPat.Pattern, isPat, constTable, result);
+            }
+        }
+
+        return result;
+    }
+
+    private static void CollectPositiveConstPatternIds(
+        PatternSyntax pattern,
+        SyntaxNode contextNode,
+        ConstSymbolTable constTable,
+        Dictionary<long, int> dest)
+    {
+        switch (pattern)
+        {
+            case ConstantPatternSyntax cp when constTable.TryEvaluateLong(cp.Expression, contextNode, out var v) && v > 0L:
+                dest.TryAdd(v, GetLine(cp));
+                break;
+            case BinaryPatternSyntax bp:
+                CollectPositiveConstPatternIds(bp.Left, contextNode, constTable, dest);
+                CollectPositiveConstPatternIds(bp.Right, contextNode, constTable, dest);
+                break;
+            case UnaryPatternSyntax up:
+                CollectPositiveConstPatternIds(up.Pattern, contextNode, constTable, dest);
+                break;
+            case ParenthesizedPatternSyntax pp:
+                CollectPositiveConstPatternIds(pp.Pattern, contextNode, constTable, dest);
+                break;
+        }
+    }
+
+    private static bool IsParamOrMemberAccess(
+        ExpressionSyntax expr,
+        string paramName,
+        string? memberName,
+        HashSet<string> aliases)
+    {
+        while (expr is ParenthesizedExpressionSyntax p)
+            expr = p.Expression;
+
+        if (expr is IdentifierNameSyntax id)
+        {
+            var name = id.Identifier.ValueText;
+            if (aliases.Contains(name))
+                return true;
+            return memberName is null && name == paramName;
+        }
+
+        if (memberName is not null
+            && expr is MemberAccessExpressionSyntax ma
+            && ma.Name.Identifier.ValueText == memberName
+            && ma.Expression is IdentifierNameSyntax recv
+            && recv.Identifier.ValueText == paramName)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void CheckLoopConstantHazardIds(
+        string groupKey,
+        string relPath,
+        SyntaxNode root,
+        ConstSymbolTable constTable,
+        Action<string> addWarning)
+    {
+        foreach (var node in root.DescendantNodes())
+        {
+            ExpressionSyntax? idExpr = null;
+            if (node is InvocationExpressionSyntax inv
+                && inv.Expression is MemberAccessExpressionSyntax ma
+                && GetSimpleTypeName(ma.Expression) == "HazardSpec")
+            {
+                idExpr = FindNamedArgument(inv.ArgumentList.Arguments, "id")?.Expression;
+            }
+            else if (node is BaseObjectCreationExpressionSyntax { Initializer: { } init } creation
+                && ResolveCreatedTypeName(creation) == "HazardSpec")
+            {
+                foreach (var assign in init.Expressions.OfType<AssignmentExpressionSyntax>())
+                {
+                    if (GetSimpleTypeName(assign.Left) == "Id")
+                    {
+                        idExpr = assign.Right;
+                        break;
+                    }
+                }
+            }
+
+            if (idExpr is null)
+                continue;
+
+            var enclosingLoop = FindEnclosingLoopInSameMethod(node);
+            if (enclosingLoop is null)
+                continue;
+
+            if (constTable.TryEvaluateLong(idExpr, node, out var constId) && constId > 0L)
+            {
+                var line = GetLine(node);
+                addWarning(
+                    $"[script:{groupKey}] {relPath}:{line} [DG_LOOP_CONST_HAZARD_ID] HazardSpec inside loop uses loop-invariant constant id ({idExpr} = {constId}u); MultiWaveLookahead may deduplicate distinct loop hazards.");
+            }
+        }
+    }
+
+    private static SyntaxNode? FindEnclosingLoopInSameMethod(SyntaxNode node)
+    {
+        for (var cur = node.Parent; cur is not null; cur = cur.Parent)
+        {
+            if (cur is MethodDeclarationSyntax or LocalFunctionStatementSyntax or LambdaExpressionSyntax)
+                return null;
+            if (cur is ForStatementSyntax or ForEachStatementSyntax)
+                return cur;
+        }
+        return null;
+    }
+
+    private static void CheckUnclampedEndSecWithMaxNow(
+        string groupKey,
+        string relPath,
+        SyntaxNode root,
+        Action<string> addWarning)
+    {
+        foreach (var node in root.DescendantNodes())
+        {
+            ExpressionSyntax? startExpr = null;
+            ExpressionSyntax? endExpr = null;
+
+            if (node is InvocationExpressionSyntax inv
+                && inv.Expression is MemberAccessExpressionSyntax ma
+                && GetSimpleTypeName(ma.Expression) == "HazardSpec")
+            {
+                var args = inv.ArgumentList.Arguments;
+                var factory = ma.Name.Identifier.ValueText;
+                (var startPos, var endPos) = factory switch
+                {
+                    "Circle" => (2, 3),
+                    "Donut" => (3, 4),
+                    "Cone" => (4, 5),
+                    "DonutSector" => (5, 6),
+                    "Rect" => (4, 5),
+                    "Cross" => (4, 5),
+                    "Capsule" => (3, 4),
+                    "Polygon" => (1, 2),
+                    _ => (-1, -1)
+                };
+                if (startPos >= 0)
+                {
+                    startExpr = FindArgument(args, startPos, "startSec")?.Expression;
+                    endExpr = FindArgument(args, endPos, "endSec")?.Expression;
+                }
+            }
+            else if (node is BaseObjectCreationExpressionSyntax { Initializer: { } init } creation
+                && ResolveCreatedTypeName(creation) is "HazardSpec" or "LineOfSightShelterSpec")
+            {
+                foreach (var assign in init.Expressions.OfType<AssignmentExpressionSyntax>())
+                {
+                    var prop = GetSimpleTypeName(assign.Left);
+                    if (prop == "StartSec")
+                        startExpr = assign.Right;
+                    else if (prop == "EndSec")
+                        endExpr = assign.Right;
+                }
+            }
+
+            if (startExpr is null || endExpr is null)
+                continue;
+
+            if (IsMathMaxWithNow(startExpr) && IsUnclampedStoredEndSec(endExpr))
+            {
+                var line = GetLine(node);
+                addWarning(
+                    $"[script:{groupKey}] {relPath}:{line} [DG_UNCLAMPED_ENDSEC_WITH_MAX_NOW] StartSec clamps against now ('{startExpr}') while EndSec ('{endExpr}') is unclamped; if now > EndSec, StartSec > EndSec.");
+            }
+        }
+    }
+
+    private static bool IsMathMaxWithNow(ExpressionSyntax expr)
+    {
+        while (expr is ParenthesizedExpressionSyntax p)
+            expr = p.Expression;
+        if (expr is not InvocationExpressionSyntax inv)
+            return false;
+        var name = GetInvokedMethodName(inv);
+        if (name != "Max" || inv.ArgumentList.Arguments.Count != 2)
+            return false;
+        return ContainsNowReference(inv.ArgumentList.Arguments[0].Expression)
+            || ContainsNowReference(inv.ArgumentList.Arguments[1].Expression);
+    }
+
+    private static bool ContainsNowReference(ExpressionSyntax expr)
+    {
+        foreach (var id in expr.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+        {
+            var text = id.Identifier.ValueText;
+            if (text is "NowSec" or "nowSec" or "now")
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsUnclampedStoredEndSec(ExpressionSyntax expr)
+    {
+        while (expr is ParenthesizedExpressionSyntax p)
+            expr = p.Expression;
+        // Flag raw field/element reads like `_endSec` or `_entries[i].EndSec` where StartSec used MathF.Max(now, ...)
+        // (not local variables that may already have been clamped via `var endSec = MathF.Max(now + 0.1f, _endSec)`).
+        return expr switch
+        {
+            IdentifierNameSyntax id => id.Identifier.ValueText.StartsWith('_'),
+            MemberAccessExpressionSyntax ma => ma.Expression is ElementAccessExpressionSyntax or ThisExpressionSyntax
+                || (ma.Expression is IdentifierNameSyntax recv && recv.Identifier.ValueText.StartsWith('_')),
+            ElementAccessExpressionSyntax => true,
+            _ => false
+        };
     }
 
     private static bool IsInsideCastOrActionDrivenContext(SyntaxNode node)

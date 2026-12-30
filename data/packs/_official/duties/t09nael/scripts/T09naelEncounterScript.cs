@@ -417,6 +417,7 @@ public sealed class T09naelEncounterScript : EncounterModule, IEncounterScript
     private sealed class FirehornTetherComponent(EncounterModule module) : EncounterComponent(module)
     {
         private bool _active;
+        private bool _untethered;
         private ulong _sourceId;
         private ulong _targetId;
         private int _tetherCount;
@@ -426,6 +427,7 @@ public sealed class T09naelEncounterScript : EncounterModule, IEncounterScript
         public override void Reset()
         {
             _active = false;
+            _untethered = false;
             _sourceId = 0UL;
             _targetId = 0UL;
             _tetherCount = 0;
@@ -442,6 +444,7 @@ public sealed class T09naelEncounterScript : EncounterModule, IEncounterScript
             if (tether.TetherId != TetherFirehorn || tether.TargetEntityId == 0UL)
                 return;
             _active = true;
+            _untethered = false;
             _sourceId = source.EntityId;
             _targetId = tether.TargetEntityId;
             _tetherCount++;
@@ -453,20 +456,32 @@ public sealed class T09naelEncounterScript : EncounterModule, IEncounterScript
         {
             if (tether.TetherId != 0u && tether.TetherId != TetherFirehorn)
                 return;
-            if (_active && (source.EntityId == _sourceId || tether.TargetEntityId == _targetId))
-                _active = false;
+            var matched = source.EntityId == _sourceId
+                || (tether.TargetEntityId != 0UL && tether.TargetEntityId == _targetId);
+            if (_active && matched && !_untethered)
+            {
+                _untethered = true;
+                _endSec = MathF.Min(_endSec, nowSec + 0.5f);
+            }
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId == AidFireball)
+            {
                 _active = false;
+                _untethered = false;
+            }
         }
 
         public override void Update(in EncounterWorldView world)
         {
-            if (_active && world.NowSec > _endSec + 0.5f)
+            var expiry = _untethered ? _endSec : _endSec + 0.5f;
+            if (_active && world.NowSec > expiry)
+            {
                 _active = false;
+                _untethered = false;
+            }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)

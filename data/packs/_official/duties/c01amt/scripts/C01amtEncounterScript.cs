@@ -2467,8 +2467,24 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == resolveActionId)
-                    _count = 0;
+                if (cast.ActionId != resolveActionId)
+                    return;
+
+                var targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.EntityId;
+                if (targetId != 0UL)
+                {
+                    for (var i = _count - 1; i >= 0; i--)
+                    {
+                        if (_targets[i] == targetId)
+                        {
+                            _count--;
+                            _targets[i] = _targets[_count];
+                            _endSec[i] = _endSec[_count];
+                            return;
+                        }
+                    }
+                }
+                _count = 0;
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -2947,7 +2963,8 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
                     return;
                 for (var i = _count - 1; i >= 0; i--)
                 {
-                    if (_links[i].SourceId == source.EntityId && _links[i].TargetId == tether.TargetEntityId)
+                    if ((_links[i].SourceId == source.EntityId && (tether.TargetEntityId == 0UL || _links[i].TargetId == tether.TargetEntityId))
+                        || (_links[i].TargetId == source.EntityId && (tether.TargetEntityId == 0UL || _links[i].SourceId == tether.TargetEntityId)))
                         _links[i] = _links[--_count];
                 }
             }
@@ -3011,7 +3028,6 @@ public sealed class C01amtEncounterScript : MultiBossEncounterScript
         }
 
         private const uint OidForceOfWillWallTether = 0x4B1Cu;
-        private const uint OidForceOfWillGroundTether = 0x4B1Eu;
         private const uint OidForceOfWillSmall = 0x4B1Bu;
         private const uint OidForceOfWillLarge = 0x4C3Eu;
         private const uint OidRock = 0x4B1Du;

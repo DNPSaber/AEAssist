@@ -38,10 +38,10 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D10AnamnesisAnyder/D102Kyklops.cs
             ActivatePersistentComponent(new TerribleBladeHammerComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 19284u, HazardShape.Cone, 12f, 60f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 19284u, HazardShape.Cone, 12f, 60f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 19285u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 19286u, HazardShape.Rect, 45f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 19287u, HazardShape.Donut, 25f, 8f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 19287u, HazardShape.Donut, 25f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new StackWithCastComponent(this, 19296u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 62u, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 19295u, 5f, suppressHeadmarkerId: 96u, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -225,8 +225,8 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new DrainsComponent(this));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [OidQueensHarpooner], priority: 1, reasonCode: "queens_harpooner"));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 19339u, HazardShape.Cross, 50f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 19337u, HazardShape.Cone, 6f, 45f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 19330u, HazardShape.Cone, 40f, 15f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 19337u, HazardShape.Cone, 6f, 45f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 19330u, HazardShape.Cone, 40f, 15f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new StackWithCastComponent(this, 19328u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 62u, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 19326u, 8f, suppressHeadmarkerId: 135u, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -559,10 +559,10 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 20006u, HazardShape.Rect, 50f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 20007u, HazardShape.Rect, 50f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 19310u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 14.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 19308u, HazardShape.Cone, 9f, 60f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 19317u, HazardShape.Cone, 9f, 60f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 19316u, HazardShape.Cone, 9f, 60f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 19307u, HazardShape.Cone, 9f, 60f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 19308u, HazardShape.Cone, 9f, 60f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 19317u, HazardShape.Cone, 9f, 60f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 19316u, HazardShape.Cone, 9f, 60f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 19307u, HazardShape.Cone, 9f, 60f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 19305u, HeadmarkerId = 198u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 19314u, HeadmarkerId = 198u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },

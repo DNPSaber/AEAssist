@@ -36,8 +36,8 @@ public sealed class D04malikahsWellEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D04MalikahsWell/D043Storge.cs
             ActivatePersistentComponent(new HereticsForkBreakingWheelStreakComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15605u, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15602u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15605u, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15602u, HazardShape.Cross, 60f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15607u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15601u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -257,7 +257,7 @@ public sealed class D04malikahsWellEncounterScript : MultiBossEncounterScript
             // Source: Shadowbringers/Dungeon/D04MalikahsWell/D041GreaterArmadillo.cs
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x2683u], priority: 10, reasonCode: "focus_pack_armadillo"));
             ActivatePersistentComponent(new RightRoundComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15929u, HazardShape.Donut, 20f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15929u, HazardShape.Donut, 20f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new StackWithCastComponent(this, 15590u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15593u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15594u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));

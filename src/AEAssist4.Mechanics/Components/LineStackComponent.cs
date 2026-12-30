@@ -151,6 +151,21 @@ public sealed class LineStackComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (CastActionId == 0u || cast.ActionId != CastActionId)
+            return;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (_stacks[i].CastsRemaining == MaxCasts
+                && (_stacks[i].SourceId == 0UL || _stacks[i].SourceId == caster.EntityId))
+            {
+                RemoveAt(i);
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveByActor(actor.EntityId);
 
     /// <inheritdoc />
@@ -260,7 +275,7 @@ public sealed class LineStackComponent : EncounterComponent
             return;
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (_stacks[i].TargetId == actorId)
+            if (_stacks[i].SourceId == actorId || _stacks[i].TargetId == actorId)
                 RemoveAt(i);
         }
     }
@@ -292,7 +307,12 @@ public sealed class LineStackComponent : EncounterComponent
                     effectiveForbidden |= PartyBitMask.FromSlot(slot);
             }
         }
-        var selfForbidden = selfSlot >= 0 && effectiveForbidden.Has(selfSlot);
+        var selfHasForbiddenStatus = ForbiddenStatusId != 0u
+            && selfId != 0UL
+            && world.HasStatus(selfId, ForbiddenStatusId);
+        if (selfHasForbiddenStatus && selfSlot >= 0)
+            effectiveForbidden |= PartyBitMask.FromSlot(selfSlot);
+        var selfForbidden = (selfSlot >= 0 && effectiveForbidden.Has(selfSlot)) || selfHasForbiddenStatus;
         var allowedMask = PartyBitMask.All8 & ~effectiveForbidden;
         var hintActionId = ResolveActionId != 0u ? ResolveActionId : (CastActionId != 0u ? CastActionId : IconId);
 

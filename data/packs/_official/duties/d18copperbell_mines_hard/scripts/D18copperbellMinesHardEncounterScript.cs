@@ -39,7 +39,7 @@ public sealed class D18copperbellMinesHardEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D18CopperbellMinesHard/D181HecatoncheirMastermind.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 7.71f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 7.71f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 1680u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 10f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 1679u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new CleaveComponent(this, 989u, HazardShape.Cone, 7.9f, 0.524f, activeOnlyDuringCast: false, enemyOids: [0x947u]));

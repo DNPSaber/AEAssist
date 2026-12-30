@@ -72,6 +72,44 @@ public sealed partial class CombatObjectiveBuilder
         return count;
     }
 
+    private const float ProgressiveGazeMaxTightenSourceRad = MathF.PI * 0.45f;
+
+    /// <summary>
+    /// 对合并后的 <c>sink.Gazes</c> + <c>sink.ForbiddenFacingArcs</c> 执行与 <see cref="SyncRealtimeGuard"/> 一致的
+    /// 3+ 眼渐进收紧（0.40π → 0.30π → 0.26π），避免 <see cref="EffectiveFacingConstraints"/> 与实时护栏产生满圆判定分歧。
+    /// </summary>
+    internal static void TightenCombinedGazeArcs(Span<ForbiddenFacingArc> combinedArcs)
+    {
+        if (combinedArcs.Length < 2 || !HasFullCircleGazeCoverage(combinedArcs))
+            return;
+
+        var hasTightenable = false;
+        for (var i = 0; i < combinedArcs.Length; i++)
+        {
+            if (combinedArcs[i].HalfAngleRad <= ProgressiveGazeMaxTightenSourceRad
+                && combinedArcs[i].HalfAngleRad > TightGazeForbiddenHalfAngleRad)
+            {
+                hasTightenable = true;
+                break;
+            }
+        }
+        if (!hasTightenable)
+            return;
+
+        ClampTightenableArcs(combinedArcs, TightGazeForbiddenHalfAngleRad);
+        if (HasFullCircleGazeCoverage(combinedArcs))
+            ClampTightenableArcs(combinedArcs, MinimalGazeForbiddenHalfAngleRad);
+    }
+
+    private static void ClampTightenableArcs(Span<ForbiddenFacingArc> arcs, float maxHalfAngleRad)
+    {
+        for (var i = 0; i < arcs.Length; i++)
+        {
+            if (arcs[i].HalfAngleRad <= ProgressiveGazeMaxTightenSourceRad && arcs[i].HalfAngleRad > maxHalfAngleRad)
+                arcs[i] = arcs[i] with { HalfAngleRad = maxHalfAngleRad };
+        }
+    }
+
     private static void RetightenNormalGazeArcs(
         ReadOnlySpan<KinematicsSpec> gazes,
         Span<ForbiddenFacingArc> dest,
@@ -182,7 +220,11 @@ public sealed partial class CombatObjectiveBuilder
         in CombatFrame frame,
         EncounterMechanicSink sink,
         Vector2 playerXZ,
+        float selfFacingRad,
+        in WalkableDomain domain,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
         float nowSec,
+        float safetyMarginYalms,
         int localPlayerSlot,
         in LatencyBudgetModel budget,
         ReadOnlySpan<ForbiddenFacingArc> gazeArcs,
@@ -194,6 +236,8 @@ public sealed partial class CombatObjectiveBuilder
         bool temporalAnchorLocked,
         float temporalAnchorFacingRad)
     {
+        _ = forcedMarchLocked;
+        _ = forcedMarchFacingRad;
         _ = temporalAnchorFacingRad;
         _facingGate.Begin(nowSec, available: true);
         var runId = frame.Header.RuntimeSessionId;
@@ -249,9 +293,14 @@ public sealed partial class CombatObjectiveBuilder
             var untimed = fm.EndSec <= 0f || !float.IsFinite(fm.EndSec);
             var start = untimed ? nowSec : fm.EndSec - preLockSec;
             var end = untimed ? nowSec + 0.50f : fm.EndSec + 0.25f;
-            var requiredFacing = forcedMarchLocked && fm.SolveOptimalFacing && float.IsFinite(forcedMarchFacingRad)
-                ? forcedMarchFacingRad
-                : fm.DirectionRad;
+            var requiredFacing = ResolveForcedMarchFacingRad(
+                in fm,
+                playerXZ,
+                selfFacingRad,
+                in domain,
+                activeHazards,
+                nowSec,
+                safetyMarginYalms);
             _facingGate.TryAddLock(new FacingLockObservation
             {
                 RequiredFacingRad = requiredFacing,
@@ -887,27 +936,44 @@ public sealed partial class CombatObjectiveBuilder
             return false;
 
         ref readonly var chosen = ref forcedMarches[chosenIndex];
-        if (chosen.SolveOptimalFacing && (!activeHazards.IsEmpty || !domain.Arena.IsUnbounded))
+        lockedFacingRad = ResolveForcedMarchFacingRad(
+            in chosen,
+            playerXZ,
+            currentFacingRad,
+            in domain,
+            activeHazards,
+            nowSec,
+            safetyMarginYalms);
+        return true;
+    }
+
+    private static float ResolveForcedMarchFacingRad(
+        in KinematicsSpec fm,
+        Vector2 playerXZ,
+        float currentFacingRad,
+        in WalkableDomain domain,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        float nowSec,
+        float safetyMarginYalms)
+    {
+        if (fm.SolveOptimalFacing && (!activeHazards.IsEmpty || domain.HasWalkableConstraint))
         {
-            var evalSec = chosen.EndSec > nowSec && float.IsFinite(chosen.EndSec) ? chosen.EndSec : nowSec;
-            var dist = chosen.DistanceYalms > 0f && float.IsFinite(chosen.DistanceYalms) ? chosen.DistanceYalms : 12f;
-            var offset = float.IsFinite(chosen.MarchDirectionOffsetRad) ? chosen.MarchDirectionOffsetRad : 0f;
-            var arena = domain.Arena;
-            lockedFacingRad = ForcedMarch.SolveOptimalFacingRad(
+            var evalSec = fm.EndSec > nowSec && float.IsFinite(fm.EndSec) ? fm.EndSec : nowSec;
+            var dist = fm.DistanceYalms > 0f && float.IsFinite(fm.DistanceYalms) ? fm.DistanceYalms : 12f;
+            var offset = float.IsFinite(fm.MarchDirectionOffsetRad) ? fm.MarchDirectionOffsetRad : 0f;
+            return ForcedMarch.SolveOptimalFacingRad(
                 playerXZ,
                 currentFacingRad,
-                in arena,
+                in domain,
                 offset,
                 dist,
                 activeHazards,
                 evalSec,
                 safetyMarginYalms,
-                stopAtWall: chosen.StopAtWall || chosen.StopAfterWall);
-            return true;
+                stopAtWall: fm.StopAtWall || fm.StopAfterWall);
         }
 
-        lockedFacingRad = chosen.DirectionRad;
-        return true;
+        return fm.DirectionRad;
     }
 
     private static bool TryResolvePreLockTemporalAnchorFacing(
@@ -1101,17 +1167,18 @@ public sealed partial class CombatObjectiveBuilder
         bool stopAtWall = false)
     {
         var dist = float.IsFinite(slideDistanceYalms) && slideDistanceYalms > 0f ? slideDistanceYalms : 0f;
+        var hasBoundary = domain.HasWalkableConstraint;
         if (dist <= 1e-4f || !float.IsFinite(facingRad))
         {
             landingXZ = playerXZ;
-            landingSafe = (domain.Arena.IsUnbounded || domain.ContainsWalkable(playerXZ, evalSec))
+            landingSafe = (!hasBoundary || domain.ContainsWalkable(playerXZ, evalSec))
                 && !IsPointInsideAnyHazard(hazards, playerXZ, evalSec, safetyMarginYalms);
             return;
         }
 
         var dir = MechanicsMath.DirectionFromFacing(facingRad);
         var rawLanding = playerXZ + (dir * dist);
-        if (stopAtWall && !domain.Arena.IsUnbounded && domain.ContainsWalkable(playerXZ, evalSec) && !domain.ContainsWalkable(rawLanding, evalSec))
+        if (stopAtWall && hasBoundary && domain.ContainsWalkable(playerXZ, evalSec) && !domain.ContainsWalkable(rawLanding, evalSec))
         {
             var lo = 0f;
             var hi = 1f;
@@ -1131,8 +1198,37 @@ public sealed partial class CombatObjectiveBuilder
             landingXZ = rawLanding;
         }
 
-        var inBounds = domain.Arena.IsUnbounded || domain.ContainsWalkable(landingXZ, evalSec);
-        landingSafe = inBounds && !IsPointInsideAnyHazard(hazards, landingXZ, evalSec, safetyMarginYalms);
+        var inBounds = !hasBoundary || domain.ContainsWalkable(landingXZ, evalSec);
+        if (!inBounds || IsPointInsideAnyHazard(hazards, landingXZ, evalSec, safetyMarginYalms))
+        {
+            landingSafe = false;
+            return;
+        }
+
+        // 中段采样：防止滑行路径穿越场地空洞、动态地面缺口、学习即死边界或持续毒池。
+        if (hasBoundary)
+        {
+            for (var s = 1; s <= 3; s++)
+            {
+                var probe = Vector2.Lerp(playerXZ, landingXZ, s * 0.25f);
+                if (!domain.ContainsWalkable(probe, evalSec))
+                {
+                    landingSafe = false;
+                    return;
+                }
+            }
+        }
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (KnockbackPreImage.BlocksTransitDuringKnockback(in h, evalSec)
+                && KnockbackPreImage.EvaluateTransitMinSdf(in h, playerXZ, landingXZ, evalSec) < safetyMarginYalms)
+            {
+                landingSafe = false;
+                return;
+            }
+        }
+        landingSafe = true;
     }
 
     /// <summary>

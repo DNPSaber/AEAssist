@@ -237,8 +237,8 @@ public sealed class D11DzemaelDarkholdMechanicsTests
                 else if (aid == AidDreadGazeRect)
                 {
                     foundGaze = true;
-                    Assert.Equal(b1Pos.X, sink.Hazards[i].Origin.X, 1);
-                    Assert.Equal(b1Pos.Y, sink.Hazards[i].Origin.Y, 1);
+                    Assert.Equal(60f, sink.Hazards[i].Origin.X, 1);
+                    Assert.Equal(90f, sink.Hazards[i].Origin.Y, 1);
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 2.5f, 3.3f);
                 }
             }
@@ -264,8 +264,8 @@ public sealed class D11DzemaelDarkholdMechanicsTests
                 if (sink.HazardMeta[i].ActionId == AidDoubleSmash)
                 {
                     foundSmash = true;
-                    Assert.Equal(b2Pos.X, sink.Hazards[i].Origin.X, 1);
-                    Assert.Equal(b2Pos.Y, sink.Hazards[i].Origin.Y, 1);
+                    Assert.Equal(-80f, sink.Hazards[i].Origin.X, 1);
+                    Assert.Equal(-15f, sink.Hazards[i].Origin.Y, 1);
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 2.5f, 3.3f);
                 }
             }

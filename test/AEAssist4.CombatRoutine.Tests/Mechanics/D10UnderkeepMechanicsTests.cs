@@ -193,7 +193,7 @@ public sealed class D10UnderkeepMechanicsTests
             Assert.InRange(sink.Hazards[i43161].EndSec - t1, 5.8f, 6.2f);
             Assert.Equal(new Vector2(b1Loc.X, b1Loc.Z), sink.Hazards[i42546].Origin);
             Assert.InRange(sink.Hazards[i42546].EndSec - t1, 3.8f, 4.2f);
-            Assert.Equal(new Vector2(b1Pos.X, b1Pos.Z), sink.Hazards[i42543].Origin);
+            Assert.Equal(new Vector2(b1Loc.X, b1Loc.Z), sink.Hazards[i42543].Origin);
             Assert.InRange(sink.Hazards[i42543].EndSec - t1, 3.3f, 3.7f);
             script.ActiveBossModule?.ResetRun();
 
@@ -210,7 +210,7 @@ public sealed class D10UnderkeepMechanicsTests
             Assert.True(ContainsId(sink.EngineOwnedActionIds, 43136u));
             var i42573 = FindHazardByAction(sink, 42573u);
             Assert.True(i42573 >= 0);
-            Assert.Equal(new Vector2(b2Pos.X, b2Pos.Z), sink.Hazards[i42573].Origin);
+            Assert.Equal(new Vector2(b2Loc.X, b2Loc.Z), sink.Hazards[i42573].Origin);
             Assert.InRange(sink.Hazards[i42573].EndSec - t2, 4.8f, 5.2f);
             script.ActiveBossModule?.ResetRun();
 
@@ -231,11 +231,11 @@ public sealed class D10UnderkeepMechanicsTests
             var i42521 = FindHazardByAction(sink, 42521u);
             var i43130 = FindHazardByAction(sink, 43130u);
             Assert.True(i42738 >= 0 && i42521 >= 0 && i43130 >= 0);
-            Assert.Equal(new Vector2(b3Pos.X, b3Pos.Z), sink.Hazards[i42738].Origin);
+            Assert.Equal(new Vector2(b3Loc.X, b3Loc.Z), sink.Hazards[i42738].Origin);
             Assert.InRange(sink.Hazards[i42738].EndSec - t3, 4.8f, 5.2f);
-            Assert.Equal(new Vector2(b3Pos.X, b3Pos.Z), sink.Hazards[i42521].Origin);
+            Assert.Equal(new Vector2(b3Loc.X, b3Loc.Z), sink.Hazards[i42521].Origin);
             Assert.InRange(sink.Hazards[i42521].EndSec - t3, 7.1f, 7.5f);
-            Assert.Equal(new Vector2(b3Pos.X, b3Pos.Z), sink.Hazards[i43130].Origin);
+            Assert.Equal(new Vector2(b3Loc.X, b3Loc.Z), sink.Hazards[i43130].Origin);
             Assert.InRange(sink.Hazards[i43130].EndSec - t3, 6.8f, 7.2f);
 
             // ResetRun clears active hazards cleanly.

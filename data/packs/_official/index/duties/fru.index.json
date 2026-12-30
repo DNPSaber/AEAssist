@@ -43,14 +43,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/fru/scripts",
-      "sha256": "fd69a8e23abd4b3e3e184a384b520ace774a68db58fd57281f39cd16e97c2a18",
+      "sha256": "5d065de96271c07273385ae7b99d1650f81b7eac235533c12fe0aebcc96a000b",
       "sourceId": "_official",
       "territoryId": 1238,
       "scriptDirectory": "duties/fru/scripts",
       "files": [
         {
           "path": "duties/fru/scripts/FruEncounterScript.cs",
-          "sha256": "cde96603cd3de98d71cf4450cfe87a5673bc05537caaf6de9c755b0fe911d8fa"
+          "sha256": "f35152a6d5a30b73c1f1c71b9a3b7161aa5b8a33616492190bba28741bcdb560"
         }
       ]
     },

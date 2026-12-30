@@ -255,6 +255,17 @@ internal static class SamuraiMicroRollout
                 || ComputeMeikyoTimeToCapMs(in state) <= 3L * state.GcdMs;
         }
 
+        // 死亡复活或长转场后双自增益（风月+风花）均缺失：即使队伍存在团辅队友，仍优先交一层明镜止水在 2 GCD 内恢复双增益，
+        // 避免用无加速的 6 GCD 常规连击硬打花与月。
+        if (level >= MeikyoShisuiLevel
+            && !state.HasFugetsu
+            && !state.HasFuka
+            && state.MeikyoCharges >= 1
+            && state.FightRemainingMs > 3L * state.GcdMs)
+        {
+            return true;
+        }
+
         // 终战 <= 6 GCD 内若 3 闪已齐但无天道，提前开明镜把雪月花+回返升格为天道雪月花+天道回返（+840 基础威力）。
         if (ShouldPopMeikyoForEndgameTendo(in state, level))
             return true;

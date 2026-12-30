@@ -354,7 +354,7 @@ internal static class PaladinGcdRules
         if (!FrameQuery.CannotHardcast(ctx.Frame) && ReadyOnTarget(ctx.Frame, HolySpirit, ctx.Target, ctx.WithinSpellRange))
             return IntentBuild.Gcd(HolySpirit.Key, ctx.Hostile);
 
-        return ReadyOnTarget(ctx.Frame, ShieldLob, ctx.Target, ctx.WithinRangedReach)
+        return ctx.AllowShieldLob && ReadyOnTarget(ctx.Frame, ShieldLob, ctx.Target, ctx.WithinRangedReach)
             ? IntentBuild.Gcd(ShieldLob.Key, ctx.Hostile)
             : ResolverResult.NoDecision;
     }

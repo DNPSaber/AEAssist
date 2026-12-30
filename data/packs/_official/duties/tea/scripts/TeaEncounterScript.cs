@@ -1195,14 +1195,15 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                 {
                     blockers[blockerCount++] = new LineOfSightBlocker(_iceBlockFallbackXZ, 2.88f);
                 }
+                var propellerEnd = MathF.Max(now + 0.1f, _propellerEndSec);
                 sink.SubmitLineOfSightShelter(new LineOfSightShelterSpec
                 {
                     Id = AidPropellerWind,
                     Mode = LineOfSightMode.Radial,
                     OriginXZ = _propellerOriginXZ,
                     MaxRangeYalms = 50f,
-                    StartSec = MathF.Max(now, _propellerEndSec - 4.5f),
-                    EndSec = _propellerEndSec,
+                    StartSec = MathF.Max(now, propellerEnd - 4.5f),
+                    EndSec = propellerEnd,
                     SafeInsideHitbox = false,
                     BlockersImpassable = true,
                     DangerWeight = 8f,

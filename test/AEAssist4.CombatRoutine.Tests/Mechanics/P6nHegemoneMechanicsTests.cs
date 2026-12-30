@@ -239,7 +239,8 @@ public sealed class P6nHegemoneMechanicsTests
 
             Assert.Equal(actionId, meta.ActionId);
             Assert.Equal(HazardKind.Cone, hazard.Kind);
-            Assert.True(Vector2.Distance(hazard.Origin, helperPos) < 0.1f, $"Expected SourceActor origin {helperPos}, got {hazard.Origin}");
+            var expectedOrigin = new Vector2(decoyCastLoc.X, decoyCastLoc.Z);
+            Assert.True(Vector2.Distance(hazard.Origin, expectedOrigin) < 0.1f, $"Expected CastLocation origin {expectedOrigin}, got {hazard.Origin}");
             Assert.Equal(40f, hazard.Param1, precision: 2);
             Assert.Equal(MathF.PI / 4f, hazard.Param2, precision: 3);
             Assert.InRange(hazard.EndSec - tStart, 4.9f, 5.1f);

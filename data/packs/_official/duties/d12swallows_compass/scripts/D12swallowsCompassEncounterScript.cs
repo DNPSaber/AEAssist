@@ -657,7 +657,14 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
             {
                 if (tether.TetherId != 0u && tether.TetherId != TetherTheLongEnd)
                     return;
-                RemoveBySource(source.EntityId);
+                var graceEnd = nowSec + 0.5f;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_tethers[i].SourceId == source.EntityId
+                        || (tether.TargetEntityId != 0UL && _tethers[i].TargetId == tether.TargetEntityId)
+                        || _tethers[i].TargetId == source.EntityId)
+                        _tethers[i].ActivationSec = MathF.Min(_tethers[i].ActivationSec, graceEnd);
+                }
             }
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -755,7 +762,7 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new HallwayBoundsComponent(this));
             ActivatePersistentComponent(new UpwellComponent(this));
             ActivatePersistentComponent(new AddsPriorityComponent(this, TrashOids, priority: 0, reasonCode: "hallway_trash"));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11381u, HazardShape.Donut, 60f, 8f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11381u, HazardShape.Donut, 60f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 11380u, HazardShape.Circle, 6.45f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 11378u, HazardShape.Cone, 16.55f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -794,6 +801,7 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
                 _initialized = false;
                 _firstHallway = true;
                 _northHalf = true;
+                Module.ClearArenaModifier(10);
             }
 
             public override void Update(in EncounterWorldView world)

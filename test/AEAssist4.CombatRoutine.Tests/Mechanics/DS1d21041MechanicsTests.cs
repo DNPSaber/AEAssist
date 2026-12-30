@@ -298,7 +298,7 @@ public sealed class DS1d21041MechanicsTests
                 if (aid == AidHellbenderCone)
                 {
                     found448 = true;
-                    Assert.Equal(b3Pos.X, sink.Hazards[i].Origin.X, 1);
+                    Assert.Equal(-99f, sink.Hazards[i].Origin.X, 1);
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 2.1f, 2.8f);
                 }
                 else if (aid == AidHellbenderCircle)

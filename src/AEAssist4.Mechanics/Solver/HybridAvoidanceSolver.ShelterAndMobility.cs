@@ -226,6 +226,7 @@ public sealed partial class HybridAvoidanceSolver
         if (kbHazard.KnockbackMode == KnockbackPreImageMode.SplitLeftRight)
         {
             var dirPlus = MechanicsMath.DirectionFromFacing(kbHazard.FacingRadians + (MathF.PI * 0.5f));
+            var selfPushDir = KnockbackPreImage.ResolveSplitLeftRightDirection(kbHazard.Origin, kbHazard.FacingRadians, selfPos);
             var safeHalfSpan = kbHazard.Param2 > kbHazard.Param1 + 1.0f
                 ? MathF.Max(1.0f, kbHazard.Param2 - kbHazard.Param1 - escapeMargin)
                 : 1.0f;
@@ -243,7 +244,14 @@ public sealed partial class HybridAvoidanceSolver
                     dest[count++] = domain.ClampWalkable(bandSeed, kbHazard.StartSec);
                 }
 
-                // 针对同时存在的非击退危险（如中心 Rush 矩形），以场地中心为参考点生成落入击退逆像内的两侧起跳候选。
+                var launch = Vector2.Dot(pushDir, selfPushDir) > 0f ? selfPos : sideSeed;
+                var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in kbHazard, launch);
+                var slideVec = landing - launch;
+                var slideLen = slideVec.Length();
+                var slideDir = slideLen > 1e-5f ? slideVec / slideLen : pushDir;
+                var effectivePush = slideLen > 1e-5f ? slideVec : pushVec;
+
+                // 针对同时存在的非击退危险（如中心 Rush 矩形或穿行毒池），生成避开落点与滑行路径的起跳候选。
                 for (var i = 0; i < ws.ActiveHazardCount && count < dest.Length; i++)
                 {
                     ref readonly var other = ref ws.Hazards[i];
@@ -257,12 +265,18 @@ public sealed partial class HybridAvoidanceSolver
                         for (var k = 0; k < cn && count < dest.Length; k++)
                             dest[count++] = domain.ClampWalkable(proj[k], kbHazard.StartSec);
                     }
-                    var landing = selfPos + pushVec;
                     if (atImpact.SignedDistance(landing) < escapeMargin)
                     {
                         var n = atImpact.EmitEscapeProjections(landing, escapeMargin, proj);
                         for (var k = 0; k < n && count < dest.Length; k++)
-                            dest[count++] = domain.ClampWalkable(proj[k] - pushVec, kbHazard.StartSec);
+                            dest[count++] = domain.ClampWalkable(proj[k] - effectivePush, kbHazard.StartSec);
+                    }
+                    else if (slideLen > 1e-5f
+                        && KnockbackPreImage.BlocksTransitDuringKnockback(in other, kbHazard.StartSec)
+                        && KnockbackPreImage.EvaluateTransitMinSdf(in other, launch, landing, kbHazard.StartSec) < escapeMargin)
+                    {
+                        EmitKnockbackTransitBypassCandidates(
+                            in atImpact, launch, slideDir, slideLen, escapeMargin, in domain, kbHazard.StartSec, proj, dest, ref count);
                     }
                 }
             }
@@ -277,7 +291,6 @@ public sealed partial class HybridAvoidanceSolver
             var slideVec = landing - selfPos;
             var slideLen = slideVec.Length();
             var slideDir = slideLen > 1e-5f ? slideVec / slideLen : kbHazard.Origin;
-            var perp = new Vector2(-slideDir.Y, slideDir.X);
             Span<Vector2> proj = stackalloc Vector2[8];
             for (var i = 0; i < ws.ActiveHazardCount && count < dest.Length; i++)
             {
@@ -295,26 +308,8 @@ public sealed partial class HybridAvoidanceSolver
                     && KnockbackPreImage.BlocksTransitDuringKnockback(in other, kbHazard.StartSec)
                     && KnockbackPreImage.EvaluateTransitMinSdf(in other, selfPos, landing, kbHazard.StartSec) < escapeMargin)
                 {
-                    var t = Math.Clamp(Vector2.Dot(atImpact.Origin - selfPos, slideDir), 0f, slideLen);
-                    var closestOnSlide = selfPos + (slideDir * t);
-                    var n = atImpact.EmitEscapeProjections(closestOnSlide, escapeMargin, proj);
-                    for (var k = 0; k < n && count < dest.Length; k++)
-                    {
-                        var offset = proj[k] - closestOnSlide;
-                        var lateral = Vector2.Dot(offset, perp);
-                        if (MathF.Abs(lateral) > 0.1f)
-                            dest[count++] = domain.ClampWalkable(selfPos + (perp * lateral), kbHazard.StartSec);
-                        if (count < dest.Length)
-                            dest[count++] = domain.ClampWalkable(selfPos + offset, kbHazard.StartSec);
-                    }
-
-                    var halfSpan = MathF.Max(atImpact.Param1, atImpact.Param2) + escapeMargin + 0.25f;
-                    var signedSide = Vector2.Dot(selfPos - atImpact.Origin, perp);
-                    var centerShift = selfPos - (perp * signedSide);
-                    if (count < dest.Length)
-                        dest[count++] = domain.ClampWalkable(centerShift + (perp * halfSpan), kbHazard.StartSec);
-                    if (count < dest.Length)
-                        dest[count++] = domain.ClampWalkable(centerShift - (perp * halfSpan), kbHazard.StartSec);
+                    EmitKnockbackTransitBypassCandidates(
+                        in atImpact, selfPos, slideDir, slideLen, escapeMargin, in domain, kbHazard.StartSec, proj, dest, ref count);
                 }
             }
             return count;
@@ -680,22 +675,71 @@ public sealed partial class HybridAvoidanceSolver
         return isTieBreakCloser || (candSdf > switchThresholdSdf && candSdf > bestSdf);
     }
 
-    // SolverWorkspace.MaxHazards 为 64。每次求解扫描一次，逐候选只遍历实际踩中的圆。
-    private static ulong FindOccupiedSnapshotCircles(SolverWorkspace ws, Vector2 player, float nowSec, in SolverConfig cfg)
+    private static void EmitKnockbackTransitBypassCandidates(
+        in HazardPrimitive atImpact,
+        Vector2 launch,
+        Vector2 slideDir,
+        float slideLen,
+        float escapeMargin,
+        in WalkableDomain domain,
+        float impactSec,
+        Span<Vector2> proj,
+        Span<Vector2> dest,
+        ref int count)
+    {
+        var perp = new Vector2(-slideDir.Y, slideDir.X);
+        var t = Math.Clamp(Vector2.Dot(atImpact.Origin - launch, slideDir), 0f, slideLen);
+        var closestOnSlide = launch + (slideDir * t);
+        var n = atImpact.EmitEscapeProjections(closestOnSlide, escapeMargin, proj);
+        for (var k = 0; k < n && count < dest.Length; k++)
+        {
+            var offset = proj[k] - closestOnSlide;
+            var lateral = Vector2.Dot(offset, perp);
+            if (MathF.Abs(lateral) > 0.1f)
+                dest[count++] = domain.ClampWalkable(launch + (perp * lateral), impactSec);
+            if (count < dest.Length)
+                dest[count++] = domain.ClampWalkable(launch + offset, impactSec);
+        }
+
+        var halfSpan = MathF.Max(atImpact.Param1, atImpact.Param2) + escapeMargin + 0.25f;
+        var signedSide = Vector2.Dot(launch - atImpact.Origin, perp);
+        var centerShift = launch - (perp * signedSide);
+        if (count < dest.Length)
+            dest[count++] = domain.ClampWalkable(centerShift + (perp * halfSpan), impactSec);
+        if (count < dest.Length)
+            dest[count++] = domain.ClampWalkable(centerShift - (perp * halfSpan), impactSec);
+    }
+
+    // SolverWorkspace.MaxHazards 为 64。每次求解扫描一次，收集本帧玩家踩中的全部非移动/非旋转几何快照危险（含 Rect/Cone/Donut/Cross/Polygon 等），
+    // 并同时分离出其中的圆形危险掩码供 ComputeEmergencyEscapePoint 绕墙脱困复用。
+    private static ulong FindOccupiedSnapshotStaticHazards(
+        SolverWorkspace ws,
+        Vector2 player,
+        float nowSec,
+        in SolverConfig cfg,
+        out ulong occupiedCircles)
     {
         var mask = 0UL;
+        occupiedCircles = 0UL;
         for (var i = 0; i < ws.ActiveHazardCount; i++)
         {
             ref readonly var h = ref ws.Hazards[i];
-            if (h.Kind == HazardKind.Circle && !h.IsMovingOrRotating
+            if (h.Kind is HazardKind.KnockbackPreImage or HazardKind.LineOfSight)
+                continue;
+            if (!h.IsMovingOrRotating
                 && h.StartSec - cfg.SnapshotCushionSec <= nowSec && nowSec < h.EndSec
                 && h.SignedDistance(player) < 0f)
-                mask |= 1UL << i;
+            {
+                var bit = 1UL << i;
+                mask |= bit;
+                if (h.Kind == HazardKind.Circle)
+                    occupiedCircles |= bit;
+            }
         }
         return mask;
     }
 
-    private static bool IsInsideExpiredSnapshotCircle(SolverWorkspace ws, ulong mask, Vector2 point, float arriveSec)
+    private static bool IsInsideExpiredSnapshotHazard(SolverWorkspace ws, ulong mask, Vector2 point, float arriveSec)
     {
         while (mask != 0)
         {

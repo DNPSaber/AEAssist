@@ -230,8 +230,8 @@ public sealed class D01HolminsterMechanicsTests
             VerifyAoeCases(script, OidDissonance, DissonanceCenter, src, castPos,
             [
                 (15815u, castXZ, 5f),
-                (15819u, src, 3f),
-                (15822u, src, 8f),
+                (15819u, castXZ, 3f),
+                (15822u, castXZ, 8f),
                 (15816u, castXZ, 3f),
                 (15814u, src, 4.8f)
             ]);
@@ -291,8 +291,8 @@ public sealed class D01HolminsterMechanicsTests
             var castXZ = new Vector2(castPos.X, castPos.Z);
             VerifyAoeCases(script, OidPhilia, PhiliaCenter, src, castPos,
             [
-                (15847u, src, 5f),
-                (15846u, src, 5f),
+                (15847u, castXZ, 5f),
+                (15846u, castXZ, 5f),
                 (16778u, castXZ, 4.5f)
             ]);
 

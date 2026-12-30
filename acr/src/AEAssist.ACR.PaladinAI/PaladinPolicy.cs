@@ -41,10 +41,12 @@ internal sealed class PaladinPolicy
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private SelfBurstCadenceTracker _burstCadence;
+    private MeleeEngagementTracker _meleeEngagement;
     private readonly TankHpToOneTracker _hpToOne = new();
     private long _combatStartSampledAtMs = long.MinValue;
 
     internal SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
+    internal MeleeEngagementSnapshot MeleeEngagement => _meleeEngagement.Snapshot;
 
     public void Reset()
     {
@@ -52,6 +54,7 @@ internal sealed class PaladinPolicy
         _packMemo.Reset();
         _raidMemo.Reset();
         _burstCadence.Reset();
+        _meleeEngagement.Reset();
         _hpToOne.Reset();
         _combatStartSampledAtMs = long.MinValue;
     }
@@ -65,6 +68,8 @@ internal sealed class PaladinPolicy
     {
         _ = timeline;
         _hpToOne.Observe(frame);
+        EntitySnapshot? engageTarget = TargetQuery.TryAttackTarget(frame, out var activeTarget, out _) ? activeTarget : null;
+        _meleeEngagement.Observe(frame, engageTarget, MeleeRange);
         var inCombat = frame.Encounter.InCombat == true;
         if (inCombat && _combatStartSampledAtMs == long.MinValue)
             _combatStartSampledAtMs = frame.Header.SampledAtMs;

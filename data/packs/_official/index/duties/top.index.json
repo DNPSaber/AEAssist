@@ -49,14 +49,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/top/scripts",
-      "sha256": "391e1aaf99b00ca6b9f0c4989363426fb8748db33005ecaae8710f12379b6876",
+      "sha256": "f29c99605d36ec096c69fdcd46c966aa61b345c8f8e7f2e6d6b2f18f194fb767",
       "sourceId": "_official",
       "territoryId": 1122,
       "scriptDirectory": "duties/top/scripts",
       "files": [
         {
           "path": "duties/top/scripts/TopEncounterScript.cs",
-          "sha256": "7080521cdc2e11d7f8e96e472d81cdaa9c4d2d3f3fea323e3a1cfcfeae5d7553"
+          "sha256": "3415fe298dd73f63ec493146645ecf0e5f2b5e1b9e802d7d337fbcac902d7311"
         }
       ]
     },

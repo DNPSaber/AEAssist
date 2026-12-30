@@ -232,14 +232,14 @@ public sealed class DW1d21245MechanicsTests
                 if (aid == 40588u)
                 {
                     found40588 = true;
-                    Assert.InRange(sink.Hazards[i].Origin.X, 29.9f, 30.1f);
-                    Assert.InRange(sink.Hazards[i].Origin.Y, 124.9f, 125.1f);
+                    Assert.InRange(sink.Hazards[i].Origin.X, -0.1f, 0.1f);
+                    Assert.InRange(sink.Hazards[i].Origin.Y, -0.1f, 0.1f);
                     Assert.InRange(rem, 5.9f, 6.1f);
                 }
                 else if (aid == 40589u)
                 {
                     found40589 = true;
-                    Assert.InRange(sink.Hazards[i].Origin.X, 29.9f, 30.1f);
+                    Assert.InRange(sink.Hazards[i].Origin.X, -0.1f, 0.1f);
                     Assert.InRange(rem, 8.9f, 9.1f);
                 }
             }

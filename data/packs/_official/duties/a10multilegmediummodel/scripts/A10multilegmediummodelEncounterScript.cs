@@ -148,6 +148,8 @@ public sealed class A10multilegmediummodelEncounterScript : MultiBossEncounterSc
         {
             private static readonly Vector2[] Centers = [new(-831f, -225f), new(-805f, -270f), new(-779f, -225f)];
 
+            public override void Reset() => Module.ClearArenaModifier(1);
+
             public override void Update(in EncounterWorldView world)
             {
                 if (world.Player.EntityId == 0)

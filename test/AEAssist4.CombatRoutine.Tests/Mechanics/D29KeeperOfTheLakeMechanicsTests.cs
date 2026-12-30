@@ -289,7 +289,7 @@ public sealed class D29KeeperOfTheLakeMechanicsTests
             [
                 (29275u, HazardKind.Circle, b1Source, 8f),
                 (29272u, HazardKind.Circle, b1CastLoc, 5f),
-                (29271u, HazardKind.Rect, b1Source, 5f)
+                (29271u, HazardKind.Rect, b1CastLoc, 5f)
             ]);
 
             var b2Source = GunshipCenter + new Vector2(2f, -3f);
@@ -305,11 +305,11 @@ public sealed class D29KeeperOfTheLakeMechanicsTests
             var b3CastLoc = MidgardCenter + new Vector2(7f, -5f);
             VerifyAoeCases(script, OidMidgardsormr, MidgardCenter, b3Source, new Vector3(b3CastLoc.X, 0f, b3CastLoc.Y),
             [
-                (29889u, HazardKind.Rect, b3Source, 4f),
-                (29280u, HazardKind.Rect, b3Source, 7f),
+                (29889u, HazardKind.Rect, b3CastLoc, 4f),
+                (29280u, HazardKind.Rect, b3CastLoc, 7f),
                 (29888u, HazardKind.Circle, b3Source, 4f),
                 (29278u, HazardKind.Circle, b3Source, 7f),
-                (29279u, HazardKind.DonutSector, b3Source, 7f)
+                (29279u, HazardKind.DonutSector, b3CastLoc, 7f)
             ]);
         }
         finally

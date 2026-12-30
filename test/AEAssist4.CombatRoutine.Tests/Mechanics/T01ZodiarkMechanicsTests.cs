@@ -205,7 +205,7 @@ public sealed class T01ZodiarkMechanicsTests
     }
 
     [Theory]
-    [InlineData(AidAlgedon, HazardKind.Rect, 60f, 15f, 8.0f, false)]
+    [InlineData(AidAlgedon, HazardKind.Rect, 60f, 15f, 8.0f, true)]
     [InlineData(AidAdikia1, HazardKind.Circle, 21f, 0f, 6.9f, false)]
     [InlineData(AidAdikia2, HazardKind.Circle, 21f, 0f, 7.7f, false)]
     [InlineData(AidPhlegethon, HazardKind.Circle, 5f, 0f, 3.5f, true)]

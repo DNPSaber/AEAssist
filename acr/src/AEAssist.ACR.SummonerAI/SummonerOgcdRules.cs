@@ -281,8 +281,8 @@ internal static class SummonerOgcdRules
         if (!smart && !garuda && !ifrit)
             return ResolverResult.NoDecision;
 
-        var holdDyingTarget = (ctx.Pack.IsDungeonTrash && ctx.SaveBurst && ctx.Pack.IsDyingPack())
-            || ctx.HoldDyingBossBurst;
+        var holdDyingTarget = DungeonTrashQuery.IsDyingDungeonPackOrBoss(
+            ctx.Frame, ctx.Target, ctx.Pack, ctx.FightRemainingMs);
 
         var unconstrained = ctx.Policy.PickGcd(
             ctx.Frame,

@@ -231,8 +231,8 @@ public sealed class DY6d11167MechanicsTests
             var castPos = new Vector3(42f, 0f, -88f);
             VerifyAoeCases(script, OidPrimePunutiy, Boss1Center, src, castPos,
             [
-                (36493u, src, 4f),
-                (36494u, src, 5f)
+                (36493u, new Vector2(castPos.X, castPos.Z), 4f),
+                (36494u, new Vector2(castPos.X, castPos.Z), 5f)
             ]);
 
             var tracker = new EncounterWorldTracker();
@@ -281,9 +281,9 @@ public sealed class DY6d11167MechanicsTests
             VerifyAoeCases(script, OidDrowsie, Boss2Center, src, castPos,
             [
                 (36485u, src, 5f),
-                (36475u, src, 5f),
-                (36482u, src, 7f),
-                (36479u, src, 7f),
+                (36475u, new Vector2(castPos.X, castPos.Z), 5f),
+                (36482u, new Vector2(castPos.X, castPos.Z), 7f),
+                (36479u, new Vector2(castPos.X, castPos.Z), 7f),
                 (36478u, src, 3f)
             ]);
 
@@ -313,12 +313,12 @@ public sealed class DY6d11167MechanicsTests
             var castPos = new Vector3(-99f, 0f, 272f);
             VerifyAoeCases(script, OidApollyon, Boss3Center, src, castPos,
             [
-                (36355u, src, 5f),
-                (36358u, src, 4f),
-                (36351u, src, 8f),
+                (36355u, new Vector2(castPos.X, castPos.Z), 5f),
+                (36358u, new Vector2(castPos.X, castPos.Z), 4f),
+                (36351u, new Vector2(castPos.X, castPos.Z), 8f),
                 (36350u, new Vector2(castPos.X, castPos.Z), 5f),
-                (36340u, src, 4f),
-                (36346u, src, 3f)
+                (36340u, new Vector2(castPos.X, castPos.Z), 4f),
+                (36346u, new Vector2(castPos.X, castPos.Z), 3f)
             ]);
 
             var tracker = new EncounterWorldTracker();

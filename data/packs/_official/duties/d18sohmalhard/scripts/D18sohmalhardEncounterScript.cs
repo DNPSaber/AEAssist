@@ -177,7 +177,7 @@ public sealed class D18sohmalhardEncounterScript : MultiBossEncounterScript
                 originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 7234u, HazardShape.Donut, 13.6f, 5f, 0f,
-                originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+                originSource: AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(
                 this, 7233u, HazardShape.Circle, 6.6f, 0f, 0f,
                 originSource: AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));

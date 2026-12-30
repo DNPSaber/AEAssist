@@ -193,12 +193,12 @@ public sealed class D12MatoyasRelictMechanicsTests
     [Theory]
     [InlineData(OidMudman, 21633u, HazardKind.Circle, 6f, 0f, 4.0f, true, -180f, -140f)]
     [InlineData(OidMotherPorxie, 22822u, HazardKind.Rect, 40f, 3f, 3.0f, true, 0f, 0f)]
-    [InlineData(OidMotherPorxie, 22807u, HazardKind.Rect, 50f, 2.5f, 3.0f, false, 0f, 0f)]
+    [InlineData(OidMotherPorxie, 22807u, HazardKind.Rect, 50f, 2.5f, 3.0f, true, 0f, 0f)]
     [InlineData(OidMotherPorxie, 22808u, HazardKind.Circle, 5f, 0f, 3.0f, true, 0f, 0f)]
     [InlineData(OidMotherPorxie, 22806u, HazardKind.Circle, 30f, 0f, 7.0f, true, 0f, 0f)]
-    [InlineData(OidMotherPorxie, 22814u, HazardKind.Donut, 40f, 5f, 10.5f, false, 0f, 0f)]
-    [InlineData(OidMotherPorxie, 22815u, HazardKind.Donut, 40f, 5f, 16.0f, false, 0f, 0f)]
-    [InlineData(OidMotherPorxie, 20045u, HazardKind.Donut, 40f, 5f, 8.0f, false, 0f, 0f)]
+    [InlineData(OidMotherPorxie, 22814u, HazardKind.Donut, 40f, 5f, 10.5f, true, 0f, 0f)]
+    [InlineData(OidMotherPorxie, 22815u, HazardKind.Donut, 40f, 5f, 16.0f, true, 0f, 0f)]
+    [InlineData(OidMotherPorxie, 20045u, HazardKind.Donut, 40f, 5f, 8.0f, true, 0f, 0f)]
     public void AllEightSimpleAoeRules_MatchLuminaDurationOriginAndClearOnFinishOrReset(
         uint bossOid,
         uint actionId,

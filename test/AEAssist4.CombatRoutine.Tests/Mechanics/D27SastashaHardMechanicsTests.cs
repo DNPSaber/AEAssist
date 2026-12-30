@@ -255,7 +255,7 @@ public sealed class D27SastashaHardMechanicsTests
                 var aid = sink.HazardMeta[i].ActionId;
                 if (aid == AidBloodstain)
                 {
-                    Assert.Equal(guardPos.X, h.Origin.X, 2);
+                    Assert.Equal(decoyLoc.X, h.Origin.X, 2);
                     Assert.Equal(2.5f, h.EndSec - t0, 2);
                     seenBloodstain = true;
                 }

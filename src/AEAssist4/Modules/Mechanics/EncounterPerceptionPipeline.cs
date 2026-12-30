@@ -851,8 +851,38 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
                 && !arena.IsUnbounded
                 && _arenaPhysicsValidator is { IsScriptBoundsFallbackActive: true })
             {
-                domain = new WalkableDomain(ArenaBounds.CreateUnbounded(), activeCorridorPatch, activeFloorGrid, learnedDeathwall);
+                arena = ArenaBounds.CreateUnbounded();
+                _lastArenaBounds = arena;
+                domain = new WalkableDomain(arena, activeCorridorPatch, activeFloorGrid, learnedDeathwall);
                 _lastDomain = domain;
+
+                if (baseCount > 0)
+                {
+                    var writeIdx = 0;
+                    for (var i = 0; i < baseCount; i++)
+                    {
+                        if (IsUnsafeUnboundedAutoRaidwideCircle(
+                            in _baseHazards[i],
+                            in _baseHazardMeta[i],
+                            in arena,
+                            hasPlayerPos: true,
+                            playerXZ,
+                            activeFloorGrid,
+                            hasLearnedDeathwall: _deathwallLearner is { HasLearnedBounds: true },
+                            in learnedDeathwall))
+                        {
+                            continue;
+                        }
+                        if (writeIdx != i)
+                        {
+                            _baseHazards[writeIdx] = _baseHazards[i];
+                            _baseHazardMeta[writeIdx] = _baseHazardMeta[i];
+                        }
+                        writeIdx++;
+                    }
+                    baseCount = writeIdx;
+                    _baseHazardCount = baseCount;
+                }
             }
         }
 

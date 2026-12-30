@@ -52,8 +52,8 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
         {
             ActivatePersistentComponent(new MotionTrackerComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 48898u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 50177u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 50178u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 50177u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 50178u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.5f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 48899u, 6f, suppressHeadmarkerId: 139u, defaultDurationSec: 5f));
             ActivatePersistentComponent(new StackWithCastComponent(this, 48901u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
         }
@@ -193,10 +193,10 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new BodyweightTowerComponent(this));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 558u, 5f, durationSec: 5f, clearActionId: 48885u));
             ActivatePersistentComponent(new StackWithCastComponent(this, 48887u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 50361u, HazardShape.Cone, 50f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 50361u, HazardShape.Cone, 50f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new KnockbackComponent(this, 48878u, 8f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 50400u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 48876u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 50400u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48876u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 48871u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 50408u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -212,7 +212,12 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
 
             public BleedingRingComponent(EncounterModule module) : base(module) { }
 
-            public override void Reset() => _ringActive = _enteredFloor = false;
+            public override void Reset()
+            {
+                _ringActive = false;
+                _enteredFloor = false;
+                Module.ClearArenaModifier(RingIndex);
+            }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {

@@ -181,7 +181,8 @@ public sealed class P12s1athenaEncounterScript : MultiBossEncounterScript
                         SlotCount = count,
                         Slots = slots,
                         ResolveAtSec = earliestEnd,
-                        AllowedPartyMask = PartyBitMask.All8
+                        AllowedPartyMask = PartyBitMask.All8,
+                        IsSingleSoakerTowerSet = true
                     });
                 }
 

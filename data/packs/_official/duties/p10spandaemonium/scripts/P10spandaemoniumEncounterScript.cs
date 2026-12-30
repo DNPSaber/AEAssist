@@ -62,7 +62,7 @@ public sealed class P10spandaemoniumEncounterScript : EcsEncounterModule
         b.SimpleAoe(33430u, HazardShape.Cone, 50f, 0.175f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
         // Pandaemoniac Turrets / Jade Passage beams
-        b.SimpleAoe(33420u, HazardShape.Rect, 80f, 1f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 1f);
+        b.SimpleAoe(33420u, HazardShape.Rect, 80f, 1f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 1f);
         // Harrowing Hell (33423-33428, 34489-34492) is handled as an 8-man tank-front wild charge stack by HarrowingHellComponent.
         b.CombatHint(CombatHintKind.Raidwide, actionId: 33428u, severity: 4, hintCode: "harrowing_hell_knockback");
         // Meltdown target selection cue

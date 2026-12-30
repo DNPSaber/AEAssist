@@ -36,8 +36,8 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Endwalker/Dungeon/D11LapisManalis/D110AlbusGriffin.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32535u, HazardShape.Cone, 9f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32787u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32535u, HazardShape.Cone, 9f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32787u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 32786u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 32785u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
@@ -66,8 +66,8 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 32697u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 31359u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 31361u, HazardShape.Circle, 17f, 0f, 0f, AoeOriginSource.TargetActor, isChargeRect: false, defaultDurationSec: 5f, followSourceActor: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32813u, HazardShape.Rect, 80f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32814u, HazardShape.Rect, 80f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32813u, HazardShape.Rect, 80f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32814u, HazardShape.Rect, 80f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 31365u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },
             ]));
@@ -607,7 +607,7 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 31123u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.5f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 50f, 0.262f, actionId: 0u, iconId: 0u, tetherId: 1u, isTankBuster: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 32691u, HazardShape.Cone, 50f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31113u, HazardShape.Cone, 50f, 0.262f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31113u, HazardShape.Cone, 50f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 31139u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 31110u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

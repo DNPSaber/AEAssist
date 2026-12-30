@@ -34,10 +34,13 @@ internal static class DancerMitigation
             return null;
         }
 
+        var isLethal = request.Severity == TimelineEventSeverity.Lethal
+            || request.Forecast is { Lethal: true };
         var coveredByRanged = RangedMitigationQuery.IsCoveredByRangedPartyMitigation(frame, remaining);
         var sambaPending = PendingEffectQuery.IsActionOnDebounce(frame, ShieldSamba.Key, 1_500);
         if (!coveredByRanged
             && !sambaPending
+            && (!gauge.IsDancing || isLethal)
             && level >= ShieldSambaLevel
             && FrameQuery.ActionReady(frame, ShieldSamba.Key))
         {
@@ -68,7 +71,8 @@ internal static class DancerMitigation
             };
         }
 
-        if (level >= CuringWaltzLevel
+        if ((!gauge.IsDancing || isLethal)
+            && level >= CuringWaltzLevel
             && remaining <= CuringWaltzLeadMs
             && FrameQuery.ActionReady(frame, CuringWaltz.Key)
             && NeedsCuringWaltz(frame))

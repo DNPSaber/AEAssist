@@ -373,8 +373,8 @@ public sealed class D10FellCourtOfTroiaMechanicsTests
                 {
                     coneFound = true;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
-                    Assert.Equal(b2Pos.X, sink.Hazards[i].Origin.X, 1);
-                    Assert.Equal(b2Pos.Y, sink.Hazards[i].Origin.Y, 1);
+                    Assert.Equal(12f, sink.Hazards[i].Origin.X, 1);
+                    Assert.Equal(-135f, sink.Hazards[i].Origin.Y, 1);
                 }
             }
             Assert.True(coneFound, "Beatrice 29822u cone must emit from SourceActor");
@@ -412,8 +412,8 @@ public sealed class D10FellCourtOfTroiaMechanicsTests
                 if (sink.HazardMeta[i].ActionId == AidBlightedSweep)
                 {
                     foundSweep = true;
-                    Assert.Equal(b3Pos.X, sink.Hazards[i].Origin.X, 1);
-                    Assert.Equal(b3Pos.Y, sink.Hazards[i].Origin.Y, 1);
+                    Assert.Equal(-20f, sink.Hazards[i].Origin.X, 1);
+                    Assert.Equal(-280f, sink.Hazards[i].Origin.Y, 1);
                 }
                 else if (sink.HazardMeta[i].ActionId == AidRottenRampageSpread && MathF.Abs(sink.Hazards[i].Param1 - 7f) < 0.05f)
                 {

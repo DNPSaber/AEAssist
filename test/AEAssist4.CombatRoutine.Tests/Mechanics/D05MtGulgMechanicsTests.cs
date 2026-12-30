@@ -347,7 +347,7 @@ public sealed class D05MtGulgMechanicsTests
                             matched++;
                             break;
                         case AidLumenInfinitum:
-                            Assert.Equal(bossPos, h.Origin);
+                            Assert.Equal(new Vector2(199f, -150f), h.Origin);
                             Assert.Equal(3.7f, dur, 2);
                             matched++;
                             break;
@@ -384,7 +384,7 @@ public sealed class D05MtGulgMechanicsTests
                     ],
                     out var apathyModule);
                 Assert.Equal(1, sink.Hazards.Length);
-                Assert.Equal(pos, sink.Hazards[0].Origin);
+                Assert.Equal(new Vector2(-110f, -160f), sink.Hazards[0].Origin);
                 Assert.Equal(5.0f, sink.Hazards[0].EndSec - nowSec, 2);
                 apathyModule.ResetRun();
             }
@@ -415,7 +415,7 @@ public sealed class D05MtGulgMechanicsTests
                     }
                     else if (sink.HazardMeta[i].ActionId == AidRayShot)
                     {
-                        Assert.Equal(pos, sink.Hazards[i].Origin);
+                        Assert.Equal(new Vector2(-225f, 190f), sink.Hazards[i].Origin);
                         Assert.Equal(4.0f, dur, 2);
                         matched++;
                     }

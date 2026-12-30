@@ -52,9 +52,9 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D05MtGulg/D051ForgivenCruelty.cs
             // Durations and origins verified against CN Lumina (T822).
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15616u, HazardShape.Cone, 25f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 17153u, HazardShape.Cone, 25f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 16818u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15616u, HazardShape.Cone, 25f, MathF.PI / 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 17153u, HazardShape.Cone, 25f, MathF.PI / 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16818u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.7f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15619u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15613u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -251,11 +251,11 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new PenancePianissimoComponent(this));
             ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 0x27D0u, dropActionId: 0u));
             ActivatePersistentComponent(new GoldChaserComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15642u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15643u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15648u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 18025u, HazardShape.Donut, 32f, 18f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15641u, HazardShape.Donut, 16f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15642u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15643u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15648u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 18025u, HazardShape.Donut, 32f, 18f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15641u, HazardShape.Donut, 16f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15638u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15640u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15649u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
@@ -276,6 +276,8 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 Module.ClearArenaModifier(10);
             }
 
+            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(15644u);
+
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 if (cast.ActionId == 15644u)
@@ -291,7 +293,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 if (state == 0x00040008u)
                 {
                     _shifted = false;
-                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultArena);
+                    Module.ClearArenaModifier(10);
                 }
                 else if (state == 0x00010002u)
                 {
@@ -422,8 +424,8 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D05MtGulg/D052ForgivenApathy.cs
             ActivatePersistentComponent(new CorridorArenaComponent(this, 2));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 16245u, HazardShape.Cone, 60f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 16814u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16245u, HazardShape.Cone, 60f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16814u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 16815u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));
@@ -445,8 +447,8 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             // Source: Shadowbringers/Dungeon/D05MtGulg/D050ForgivenPrejudice.cs
             ActivatePersistentComponent(new CorridorArenaComponent(this, 1));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x28F2u, 0x28F1u, 0x28EFu, 0x28EEu], priority: 10, reasonCode: "focus_prejudice_pack"));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 16813u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 16814u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16813u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16814u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 16815u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));
@@ -570,9 +572,9 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Shadowbringers/Dungeon/D05MtGulg/D054ForgivenRevelry.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 16248u, HazardShape.Rect, 30f, 7.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 16250u, HazardShape.Rect, 30f, 7.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 16251u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16248u, HazardShape.Rect, 30f, 7.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16250u, HazardShape.Rect, 30f, 7.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16251u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
         }
     }
 }

@@ -78,7 +78,7 @@ public sealed class T04sephirotEncounterScript : EcsEncounterModule
             AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidAin, HazardShape.Rect, 49.5f, 22.5f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new BaitAwayComponent(
             this, HazardShape.Cone, 60.5f, 0.262f,
             actionId: AidEarthShaker, iconId: IconEarthShaker, tetherId: 0u, isTankBuster: false));

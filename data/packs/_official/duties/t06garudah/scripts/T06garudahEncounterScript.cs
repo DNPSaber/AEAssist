@@ -90,7 +90,7 @@ public sealed class T06garudahEncounterScript : EcsEncounterModule
             11.7f,
             0.785f,
             0f,
-            AoeOriginSource.SourceActor,
+            AoeOriginSource.CastLocation,
             isChargeRect: false,
             defaultDurationSec: 2.5f));
 

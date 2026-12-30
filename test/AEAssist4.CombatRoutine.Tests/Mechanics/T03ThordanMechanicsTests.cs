@@ -294,7 +294,7 @@ public sealed class T03ThordanMechanicsTests
                 }
                 else if (aid == AidMercy1)
                 {
-                    Assert.Equal(bossPos, h.Origin);
+                    Assert.Equal(decoyCastLoc, h.Origin);
                     Assert.Equal(3.0f, h.EndSec - t0, 2);
                     matched++;
                 }

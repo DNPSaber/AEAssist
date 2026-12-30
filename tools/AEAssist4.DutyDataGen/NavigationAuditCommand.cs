@@ -1115,9 +1115,11 @@ internal static class NavigationAuditCommand
     {
         foreach (var method in ownMethods)
         {
-            foreach (var creation in method.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
+            foreach (var creation in method.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
             {
-                if (GetSimpleTypeName(creation.Type) != "GoalHintSpec" || creation.Initializer is null)
+                if (creation.Initializer is null)
+                    continue;
+                if (creation is ObjectCreationExpressionSyntax oc && GetSimpleTypeName(oc.Type) != "GoalHintSpec")
                     continue;
 
                 var isPointAnchor = false;
@@ -1169,6 +1171,51 @@ internal static class NavigationAuditCommand
                         FilePath: relPath,
                         Line: line,
                         Message: $"Mandatory PointAnchor has tight tolerance ({effectiveTol.Value:F2}y < {TightPointAnchorDeadbandThreshold:F2}y) without RequiresExactOccupancy = true."));
+                }
+            }
+
+            foreach (var inv in method.DescendantNodes().OfType<InvocationExpressionSyntax>())
+            {
+                if (inv.Expression is not MemberAccessExpressionSyntax ma
+                    || ma.Name.Identifier.ValueText != "CreatePointAnchor"
+                    || ma.Expression is not TypeSyntax receiverType
+                    || GetSimpleTypeName(receiverType) != "GoalSpec")
+                {
+                    continue;
+                }
+
+                var args = inv.ArgumentList.Arguments;
+                var explicitExactFalse = false;
+                float? deadbandVal = null;
+                for (var i = 0; i < args.Count; i++)
+                {
+                    var arg = args[i];
+                    var name = arg.NameColon?.Name.Identifier.ValueText;
+                    if (name == "requiresExactOccupancy" || (name is null && i == 4))
+                    {
+                        if (arg.Expression.IsKind(SyntaxKind.FalseLiteralExpression))
+                            explicitExactFalse = true;
+                    }
+                    else if (name == "deadbandYalms" || (name is null && i == 1))
+                    {
+                        if (TryEvaluateFloatLiteral(arg.Expression, out var db))
+                            deadbandVal = db;
+                    }
+                }
+
+                if (explicitExactFalse && deadbandVal.HasValue && deadbandVal.Value > 0f && deadbandVal.Value < TightPointAnchorDeadbandThreshold)
+                {
+                    var line = inv.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                    findings.Add(new NavigationScriptFinding(
+                        Severity: "Medium",
+                        Code: "NAV_TIGHT_POINT_ANCHOR_MISSING_EXACT",
+                        DutyKey: dutyKey,
+                        TerritoryId: territoryId,
+                        ModuleName: moduleName,
+                        ComponentName: componentName,
+                        FilePath: relPath,
+                        Line: line,
+                        Message: $"GoalSpec.CreatePointAnchor has tight tolerance ({deadbandVal.Value:F2}y < {TightPointAnchorDeadbandThreshold:F2}y) with requiresExactOccupancy = false."));
                 }
             }
         }

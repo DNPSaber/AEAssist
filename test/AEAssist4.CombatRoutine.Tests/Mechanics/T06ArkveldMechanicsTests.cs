@@ -251,7 +251,7 @@ public sealed class T06ArkveldMechanicsTests
             var cleaveIdx = FindHazardByAction(sink, AidRadianceCleave1);
             Assert.True(cleaveIdx >= 0);
             Assert.Equal(HazardKind.Rect, sink.Hazards[cleaveIdx].Kind);
-            Assert.Equal(new Vector2(bossPos.X, bossPos.Z), sink.Hazards[cleaveIdx].Origin);
+            Assert.Equal(new Vector2(decoyCastLoc.X, decoyCastLoc.Z), sink.Hazards[cleaveIdx].Origin);
             Assert.Equal(80f, sink.Hazards[cleaveIdx].Param1);
             Assert.Equal(14f, sink.Hazards[cleaveIdx].Param2);
             Assert.InRange(sink.Hazards[cleaveIdx].EndSec - t0, 7.0f, 7.4f);
@@ -274,11 +274,11 @@ public sealed class T06ArkveldMechanicsTests
             var chainIdx = FindHazardByAction(sink, AidChainblade2);
             var tailIdx = FindHazardByAction(sink, AidSteeltail2);
             Assert.True(ouroIdx >= 0 && chainIdx >= 0 && tailIdx >= 0);
-            Assert.Equal(new Vector2(bossPos.X, bossPos.Z), sink.Hazards[ouroIdx].Origin);
+            Assert.Equal(new Vector2(decoyCastLoc.X, decoyCastLoc.Z), sink.Hazards[ouroIdx].Origin);
             Assert.InRange(sink.Hazards[ouroIdx].EndSec - t1, 6.8f, 7.2f);
-            Assert.Equal(new Vector2(bossPos.X, bossPos.Z), sink.Hazards[chainIdx].Origin);
+            Assert.Equal(new Vector2(decoyCastLoc.X, decoyCastLoc.Z), sink.Hazards[chainIdx].Origin);
             Assert.InRange(sink.Hazards[chainIdx].EndSec - t1, 6.4f, 6.8f);
-            Assert.Equal(new Vector2(bossPos.X, bossPos.Z), sink.Hazards[tailIdx].Origin);
+            Assert.Equal(new Vector2(decoyCastLoc.X, decoyCastLoc.Z), sink.Hazards[tailIdx].Origin);
             Assert.InRange(sink.Hazards[tailIdx].EndSec - t1, 2.8f, 3.2f);
 
             // 3. ResetRun clears all active hazards cleanly.

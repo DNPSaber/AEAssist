@@ -184,7 +184,7 @@ public static class FrameQuery
 
     /// <summary>窗口内指定动作键（可选匹配目标 ObjectId）是否存在尚未被同一 <see cref="AttemptId"/> 终态失败覆盖的活跃记录；零堆分配。</summary>
     public static bool HasRecentActiveAction<TFrame>(in TFrame frame, ActionCatalogKey key, long windowMs, ulong? targetObjectId = null) where TFrame : ICombatFrame
-        => TryFindLatestActiveEntryForKey(frame.ExecutionHistory.Entries.Span, key, frame.Header.SampledAtMs - windowMs, targetObjectId, out _);
+        => TryFindLatestActiveEntryForKey(in frame, frame.ExecutionHistory.Entries.Span, key, frame.Header.SampledAtMs - windowMs, targetObjectId, out _);
 
     /// <summary>在窗口内查找多个动作键中各自最新且仍活跃（Submitted/Confirmed，未被同一 <see cref="AttemptId"/> 终态失败覆盖）的记录里序号最大者；零堆分配。</summary>
     public static bool TryFindLatestActiveAction<TFrame>(in TFrame frame, ReadOnlySpan<ActionCatalogKey> keys, long windowMs, out ExecutionHistoryEntry entry) where TFrame : ICombatFrame
@@ -198,7 +198,7 @@ public static class FrameQuery
         var found = false;
         for (var i = 0; i < keys.Length; i++)
         {
-            if (!TryFindLatestActiveEntryForKey(entries, keys[i], sinceMs, targetObjectId: null, out var candidate))
+            if (!TryFindLatestActiveEntryForKey(in frame, entries, keys[i], sinceMs, targetObjectId: null, out var candidate))
                 continue;
             if (!found || candidate.Sequence > entry.Sequence)
             {
@@ -230,19 +230,57 @@ public static class FrameQuery
     private static bool IsActiveHistoryState(ExecutionHistoryState state)
         => state is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed;
 
-    private static bool TryFindLatestActiveEntryForKey(
+    /// <summary>判断历史条目是否来自宿主手动热栏队列（<c>host.manual.&lt;actualId&gt;</c>）。</summary>
+    internal static bool IsManualActionKey(ActionCatalogKey actionKey)
+        => actionKey.Value is { } value && value.StartsWith("host.manual.", StringComparison.Ordinal);
+
+    /// <summary>
+    /// 判断执行历史条目是否匹配指定目录动作键：
+    /// 除精确键匹配外，也允许 <c>host.manual.&lt;actualId&gt;</c> 手动提交按当前帧 <see cref="ActionStateSnapshot"/> 的
+    /// <see cref="ActionStateSnapshot.CanonicalId"/> 或 <see cref="ActionStateSnapshot.ResolvedId"/> 命中对应目录键。
+    /// </summary>
+    public static bool MatchesHistoryActionKey<TFrame>(in TFrame frame, ActionCatalogKey key, in ExecutionHistoryEntry entry) where TFrame : ICombatFrame
+    {
+        if (entry.ActionKey == key)
+            return true;
+
+        if (entry.ActualId == 0 || !IsManualActionKey(entry.ActionKey))
+            return false;
+
+        if (Action(frame, key) is not { } state)
+            return false;
+
+        return entry.ActualId == state.CanonicalId || (state.ResolvedId is > 0 and var resolvedId && entry.ActualId == resolvedId);
+    }
+
+    private static bool TryFindLatestActiveEntryForKey<TFrame>(
+        in TFrame frame,
         ReadOnlySpan<ExecutionHistoryEntry> entries,
         ActionCatalogKey key,
         long sinceMs,
         ulong? targetObjectId,
-        out ExecutionHistoryEntry latest)
+        out ExecutionHistoryEntry latest) where TFrame : ICombatFrame
     {
         latest = default;
+        uint canonicalId = 0;
+        uint resolvedId = 0;
+        if (Action(frame, key) is { } actionState)
+        {
+            canonicalId = actionState.CanonicalId;
+            resolvedId = actionState.ResolvedId ?? 0;
+        }
+
         var found = false;
         for (var i = 0; i < entries.Length; i++)
         {
             ref readonly var candidate = ref entries[i];
-            if (candidate.ActionKey != key || candidate.OccurredAtMs < sinceMs)
+            if (candidate.OccurredAtMs < sinceMs)
+                continue;
+            var matchesKey = candidate.ActionKey == key
+                || (candidate.ActualId != 0
+                    && (candidate.ActualId == canonicalId || candidate.ActualId == resolvedId)
+                    && IsManualActionKey(candidate.ActionKey));
+            if (!matchesKey)
                 continue;
             if (targetObjectId is { } expectedTarget && candidate.TargetObjectId != expectedTarget)
                 continue;

@@ -288,7 +288,7 @@ public sealed class DR2d21066MechanicsTests
             var castPos = new Vector3(6f, 0f, -94f);
             VerifyAoeCases(script, OidAdelphel, AdelphelCenter, src, castPos,
             [
-                (1099u, src, 2.5f, HazardKind.Circle, 5f, null)
+                (1099u, new Vector2(castPos.X, castPos.Z), 2.5f, HazardKind.Circle, 5f, null)
             ]);
             VerifyScopedCleaves(script, OidAdelphel, AdelphelCenter, [(4125u, 10.2f, 0.785f)]);
 
@@ -328,7 +328,7 @@ public sealed class DR2d21066MechanicsTests
                 (4139u, castXZ, 3f, HazardKind.DonutSector, 17.5f, 12.5f),
                 (4138u, castXZ, 3f, HazardKind.DonutSector, 12.5f, 7.5f),
                 (4137u, castXZ, 3f, HazardKind.DonutSector, 7.5f, 2.5f),
-                (1135u, src, 2.5f, HazardKind.Rect, 30.5f, 1f)
+                (1135u, castXZ, 2.5f, HazardKind.Rect, 30.5f, 1f)
             ]);
             VerifyScopedCleaves(script, OidGrinnaux, GrinnauxCenter,
             [

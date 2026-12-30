@@ -231,7 +231,7 @@ public sealed class D04MalikahsWellMechanicsTests
             var castXZ = new Vector2(castPos.X, castPos.Z);
             VerifyAoeCases(script, OidArmadillo, ArmadilloCenter, src, castPos,
             [
-                (15929u, src, 3.5f),
+                (15929u, castXZ, 3.5f),
                 (15593u, castXZ, 3f),
                 (15594u, castXZ, 3f)
             ]);
@@ -319,8 +319,8 @@ public sealed class D04MalikahsWellMechanicsTests
             var castPos = new Vector3(203f, 0f, -88f);
             VerifyAoeCases(script, OidStorge, StorgeCenter, src, castPos,
             [
-                (15605u, src, 5f),
-                (15602u, src, 5f),
+                (15605u, new Vector2(castPos.X, castPos.Z), 5f),
+                (15602u, new Vector2(castPos.X, castPos.Z), 5f),
                 (15607u, src, 2.5f)
             ]);
 

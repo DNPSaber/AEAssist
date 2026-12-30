@@ -8,6 +8,24 @@ internal static class HostActionDisruptionGuard
 {
     public const uint DancerStandardStepStatusId = 1818u;
     public const uint DancerTechnicalStepStatusId = 1819u;
+    internal const long TightBurstGcdMaxMs = 1_700L;
+
+    /// <summary>
+    /// 判断当前是否处于单插紧爆发窗口（1.5s 复唱且仅剩 ≤1 插槽，如钐镰客夜游魂附体、机工超荷、赤魔近战连、召唤迦楼罗）
+    /// 或蝰蛇剑士必插祖灵追击（第一至第四传承），此时宿主非紧急共通技能（内丹/浴血/醒梦/速行）应让位于 ACR 能力技，
+    /// 若本帧 ACR 未占用该插槽再由后置兜底补发。
+    /// </summary>
+    public static bool ShouldDeferNonUrgentUtility(in CombatFrame frame, in ExecutionWindow window)
+    {
+        if (window.GcdDurationMs is > 0 and <= TightBurstGcdMaxMs && window.RemainingWeaveCapacity <= 1)
+            return true;
+
+        return frame.Player.JobId == JobId.Viper
+            && frame.JobGauge?.Viper?.SerpentCombo is ViperSerpentCombo.FirstLegacy
+                or ViperSerpentCombo.SecondLegacy
+                or ViperSerpentCombo.ThirdLegacy
+                or ViperSerpentCombo.FourthLegacy;
+    }
 
     /// <summary>
     /// 零分配判断本地玩家当前是否处于会被宿主共通技能打断或破坏的状态：

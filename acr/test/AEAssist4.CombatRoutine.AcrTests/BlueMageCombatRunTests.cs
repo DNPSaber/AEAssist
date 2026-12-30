@@ -231,6 +231,40 @@ public sealed class BlueMageCombatRunTests
     }
 
     [Fact]
+    public void PhaseGraphCheckpointAndStaticClockDriftDoNotBlockBlueMageRotation()
+    {
+        // 1. 相位图跳过门神后全局 Targets 尚未出现时，青魔仍正常施法与织入进攻能力技。
+        var graph = new TimelinePhaseGraph("p1-door", [
+            new("p1-door", null, null, [], [], [], []),
+            new("p1", null, null, [new(33_762, 31_184, TimelineWindowFlags.Untargetable)], [], [], []),
+        ]);
+        var phaseSchedule = new TimelineSchedule(
+            1_267_520,
+            [],
+            [],
+            [new TimelineTarget("king_thordan", (uint)Enemy, TimelineTargetRole.Focus, 146_520, 324_844, [new(146_520, 180_282)])],
+            [],
+            [],
+            graph);
+        var phaseWorld = CreateBlueMageWorld(80);
+        var phaseRun = Run(phaseWorld, 15_000, timeline: new StaticCombatTimeline(phaseSchedule, new("p1", 5_000, 1)));
+        Assert.Contains(phaseRun, a => a.ActionKind == ActionKind.Gcd);
+        Assert.Contains(phaseRun, a => a.ActionKind == ActionKind.Ogcd);
+
+        // 2. 静态非相位图时间轴时钟漂移（Boss 超出静态 despawnMs 仍存活且非停手）：不得阻断青魔正常输出。
+        var driftSchedule = new TimelineSchedule(
+            60_000,
+            [],
+            [],
+            [new TimelineTarget("boss", (uint)Enemy, TimelineTargetRole.Focus, 0, 1_000, [new(0, 1_000)])],
+            []);
+        var driftWorld = CreateBlueMageWorld(80);
+        var driftRun = Run(driftWorld, 15_000, timeline: new StaticCombatTimeline(driftSchedule));
+        Assert.Contains(driftRun, a => a.ActionKind == ActionKind.Gcd && a.SubmittedAtMs >= 2_000);
+        Assert.Contains(driftRun, a => a.ActionKind == ActionKind.Ogcd && a.SubmittedAtMs >= 2_000);
+    }
+
+    [Fact]
     public void MitigationAndStandardCommandsExecuteReadyActions()
     {
         var world = CreateBlueMageWorld(80);
@@ -1288,9 +1322,9 @@ public sealed class BlueMageCombatRunTests
             new(true, false, isPaused, inCombat, NoKeys, false, false, false);
     }
 
-    private sealed class StaticCombatTimeline(TimelineSchedule? current) : ICombatTimeline
+    private sealed class StaticCombatTimeline(TimelineSchedule? current, TimelinePhaseState phaseState = default) : ICombatTimeline
     {
         public TimelineSchedule? Current => current;
-        public TimelinePhaseState PhaseState => default;
+        public TimelinePhaseState PhaseState => phaseState;
     }
 }

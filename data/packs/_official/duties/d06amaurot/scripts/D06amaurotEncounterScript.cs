@@ -39,8 +39,8 @@ public sealed class D06amaurotEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D06Amaurot/D061TheFirstBeast.cs
             ActivatePersistentComponent(new MeteorsComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15566u, HazardShape.Cone, 9f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15564u, HazardShape.Rect, 35f, 20f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15566u, HazardShape.Cone, 9f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15564u, HazardShape.Rect, 35f, 20f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15562u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 17108u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15565u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
@@ -175,7 +175,7 @@ public sealed class D06amaurotEncounterScript : MultiBossEncounterScript
             // Source: Shadowbringers/Dungeon/D06Amaurot/D062Bellwether.cs
             ActivatePersistentComponent(new SimpleAoeComponent(this, 16765u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15572u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15571u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15571u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15567u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15568u, StatusId = 0u, Severity = 5, HintCode = "enrage" },
@@ -316,7 +316,7 @@ public sealed class D06amaurotEncounterScript : MultiBossEncounterScript
                     {
                         if (!_breaking[i] || _broken[i])
                             continue;
-                        var plat = HazardSpec.Rect(AlcovePositions[i], 0f, 2f, 2f, world.NowSec, world.NowSec + 6f, backLengthYalms: 2f, id: 0x63000000u ^ (uint)i, dangerWeight: 1f);
+                        var plat = HazardSpec.Rect(AlcovePositions[i], 0f, 2f, 2f, world.NowSec, world.NowSec + 6f, backLengthYalms: 2f, id: 0x63000000u ^ (uint)i, dangerWeight: 5f);
                         sink.SubmitHazard(in plat);
                     }
                 }

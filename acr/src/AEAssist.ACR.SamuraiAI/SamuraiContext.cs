@@ -256,6 +256,7 @@ internal readonly ref struct SamuraiContext
 
     public bool SaveTrashBurst => HasTarget && TrashPack.IsDungeonTrash && SaveBurst;
     public bool PackDying => SaveTrashBurst && TrashPack.IsDyingPack();
+    public bool DyingDungeonBoss => HasTarget && DungeonTrashQuery.IsDyingDungeonBoss(Frame, in _target, FightRemainingMs);
 
     // 小怪（非 Boss/训练假人/玩家）默认不挂彼岸花，避免 60 秒 DoT 的持续伤害打不满；
     // 只有最大生命足够高的厚血小怪（团本精英、高难 add、副本厚血小怪）才值得挂，

@@ -4,12 +4,17 @@ using System.Runtime.Loader;
 using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs.Beastmaster;
+using AEAssist4.Jobs.Dancer;
 using AEAssist4.Jobs.DarkKnight;
 using AEAssist4.Jobs.Gunbreaker;
 using AEAssist4.Jobs.Machinist;
 using AEAssist4.Jobs.Monk;
+using AEAssist4.Jobs.Pictomancer;
 using AEAssist4.Jobs.Samurai;
+using AEAssist4.Jobs.Scholar;
+using AEAssist4.Jobs.Viper;
 using AEAssist4.Jobs.Warrior;
+using AEAssist4.Jobs.WhiteMage;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -569,6 +574,423 @@ public sealed class AcrSystemicFixesTests
         Assert.Equal(ResolverOutcome.Execute, meleeFallback.Outcome);
         Assert.Equal(WarriorActions.HeavySwing.Key, meleeFallback.Intent.ActionKey);
         Assert.Equal(SecondEnemyId, meleeFallback.Intent.Target.Value);
+    }
+
+    [Fact]
+    public void MachinistOverheatDefersNonLethalMitigationWhenMandatoryWeaveDueAndAllowsUrgentOrLethal()
+    {
+        using var loaded = LoadAcr("MachinistAI", "MachinistAI.dll");
+        var catalog = loaded.Frozen.ActionCatalog;
+        var overheatGauge = new JobGaugePayload(JobGaugeKind.Machinist, 1, null)
+        {
+            Machinist = new MachinistGauge(Heat: 0, Battery: 0, IsOverheated: true, IsRobotActive: false, OverheatRemainingMs: 6_000, RobotRemainingMs: 0, LastSummonBatteryPower: 0),
+        };
+        var baseFrame = BuildFrame(
+            JobId.Machinist,
+            100,
+            catalog,
+            overheatGauge,
+            new Vector3(0f, 0f, 10f),
+            enabledOnly: [MachinistActions.Tactician.Key, MachinistActions.Gauss.Key],
+            canSubmitGcd: false,
+            canSubmitOgcd: true);
+        var overheatWindow = baseFrame.ExecutionWindow with
+        {
+            GcdDurationMs = 1_500,
+            GcdRemainingMs = 1_200,
+            RemainingWeaveCapacity = 1,
+            WeaveLockBudgetMs = 600,
+            EstimatedLatencyMs = 50,
+            SafetyMarginMs = 50,
+        };
+        var cappedStates = baseFrame.ActionStates.ToArray();
+        for (var i = 0; i < cappedStates.Length; i++)
+        {
+            if (cappedStates[i].ActionKey == MachinistActions.Gauss.Key)
+                cappedStates[i] = cappedStates[i] with { CurrentCharges = 3, MaximumCharges = 3, NextChargeRemainingMs = 0 };
+        }
+
+        var cappedFrame = baseFrame with { ActionStates = cappedStates, ExecutionWindow = overheatWindow };
+        var ctx = new ResolverContext(1, default);
+
+        // 1. 过热 1.5s 单插窗且双炎弹满层即将溢层，距命中 3.5s 可安全延后一拍：非致死策动应让位。
+        var deferrableReq = new MitigationRequest(EnemyId, 1001, cappedFrame.Header.SampledAtMs + 3_500);
+        Assert.Null(loaded.Frozen.Mitigation!(cappedFrame, ctx, deferrableReq));
+
+        // 2. 距命中仅 1.8s（无法延后一拍）：即使过热溢层也必须立刻交出策动。
+        var urgentReq = new MitigationRequest(EnemyId, 1001, cappedFrame.Header.SampledAtMs + 1_800);
+        var urgentAction = loaded.Frozen.Mitigation!(cappedFrame, ctx, urgentReq);
+        Assert.NotNull(urgentAction);
+        Assert.Equal(MachinistActions.Tactician.Key, urgentAction.Value.ActionKey);
+
+        // 3. 致死伤害：即使可延后也不让位，立即交出策动。
+        var lethalReq = deferrableReq with { Severity = TimelineEventSeverity.Lethal };
+        var lethalAction = loaded.Frozen.Mitigation!(cappedFrame, ctx, lethalReq);
+        Assert.NotNull(lethalAction);
+        Assert.Equal(MachinistActions.Tactician.Key, lethalAction.Value.ActionKey);
+
+        // 4. 过热但双炎弹/将死未临近溢层且野火在冷却：不延迟策动。
+        var safeStates = baseFrame.ActionStates.ToArray();
+        for (var i = 0; i < safeStates.Length; i++)
+        {
+            if (safeStates[i].ActionKey == MachinistActions.Gauss.Key)
+                safeStates[i] = safeStates[i] with { CurrentCharges = 1, MaximumCharges = 3, NextChargeRemainingMs = 25_000 };
+        }
+
+        var safeFrame = baseFrame with { ActionStates = safeStates, ExecutionWindow = overheatWindow };
+        var safeAction = loaded.Frozen.Mitigation!(safeFrame, ctx, deferrableReq);
+        Assert.NotNull(safeAction);
+        Assert.Equal(MachinistActions.Tactician.Key, safeAction.Value.ActionKey);
+    }
+
+    [Fact]
+    public void DancerMitigationGuardsShieldSambaAndCuringWaltzWhileDancingUnlessLethal()
+    {
+        using var loaded = LoadAcr("DancerAI", "DancerAI.dll");
+        var catalog = loaded.Frozen.ActionCatalog;
+        var dancingGauge = new JobGaugePayload(JobGaugeKind.Dancer, 1, null)
+        {
+            Dancer = new DancerGauge(Esprit: 0, Feathers: 0, CompletedSteps: 1, IsDancing: true, NextStepActionId: 15999),
+        };
+        var baseFrame = BuildFrame(
+            JobId.Dancer,
+            100,
+            catalog,
+            dancingGauge,
+            new Vector3(0f, 0f, 10f),
+            enabledOnly: [DancerActions.ShieldSamba.Key, DancerActions.CuringWaltz.Key],
+            canSubmitGcd: false,
+            canSubmitOgcd: true);
+        var injuredDancingFrame = baseFrame with
+        {
+            Player = baseFrame.Player with { CurrentHp = 50_000, MaxHp = 100_000 },
+        };
+        var ctx = new ResolverContext(1, default);
+        var req = new MitigationRequest(EnemyId, 2001, injuredDancingFrame.Header.SampledAtMs + 1_500);
+
+        // 1. 跳舞中遇非致死伤害：禁止用防守之桑巴/治疗之华尔兹卡 1.0s 舞步。
+        Assert.Null(loaded.Frozen.Mitigation!(injuredDancingFrame, ctx, req));
+
+        // 2. 跳舞中遇致死伤害：允许立刻交出防守之桑巴保命。
+        var lethalAction = loaded.Frozen.Mitigation!(injuredDancingFrame, ctx, req with { Severity = TimelineEventSeverity.Lethal });
+        Assert.NotNull(lethalAction);
+        Assert.Equal(DancerActions.ShieldSamba.Key, lethalAction.Value.ActionKey);
+
+        // 3. 非跳舞状态：正常交出防守之桑巴。
+        var idleGauge = new JobGaugePayload(JobGaugeKind.Dancer, 1, null)
+        {
+            Dancer = new DancerGauge(Esprit: 0, Feathers: 0, CompletedSteps: 0, IsDancing: false, NextStepActionId: 0),
+        };
+        var idleAction = loaded.Frozen.Mitigation!(injuredDancingFrame with { JobGauge = idleGauge }, ctx, req);
+        Assert.NotNull(idleAction);
+        Assert.Equal(DancerActions.ShieldSamba.Key, idleAction.Value.ActionKey);
+    }
+
+    [Fact]
+    public void GunbreakerReignComboStepProtectsAgainstOutOfMeleeDoubleDownAndFatedCircle()
+    {
+        using var loaded = LoadAcr("GunbreakerAI", "GunbreakerAI.dll");
+        var catalog = loaded.Frozen.ActionCatalog;
+        StatusSnapshot[] noMercyBuff = [new(PlayerId, GunbreakerJobFacts.NoMercyStatus, PlayerId, 18_000, 1)];
+        // 两名敌人位于 5.0y 处（hitbox 0.5 + 玩家 0.5 -> 净距 4.0y，处于 3.1-5.0y 自身圆范围但超出 3.0y 单体近战）。
+        EntitySnapshot[] twoEnemiesAtFourYalms =
+        [
+            HostileEntity(EnemyId, new Vector3(0f, 0f, 5.0f), isBoss: true),
+            HostileEntity(SecondEnemyId, new Vector3(0.5f, 0f, 5.0f), isBoss: false),
+        ];
+
+        foreach (byte step in new byte[] { 3, 4 })
+        {
+            var reignGauge = new JobGaugePayload(JobGaugeKind.Gunbreaker, 1, null)
+            {
+                Gunbreaker = new GunbreakerGauge(Ammo: 3, AmmoComboStep: step),
+            };
+            var frame = BuildFrame(
+                JobId.Gunbreaker,
+                100,
+                catalog,
+                reignGauge,
+                new Vector3(0f, 0f, 5.0f),
+                statuses: noMercyBuff,
+                enabledOnly:
+                [
+                    GunbreakerActions.DoubleDown.Key,
+                    GunbreakerActions.FatedCircle.Key,
+                    GunbreakerActions.DemonSlice.Key,
+                    GunbreakerActions.NobleBlood.Key,
+                    GunbreakerActions.LionHeart.Key,
+                ],
+                canSubmitGcd: true,
+                canSubmitOgcd: false) with
+            {
+                Entities = twoEnemiesAtFourYalms,
+                EntityIndex = default,
+            };
+
+            var res = EvaluateLane(loaded.Frozen, ResolverLane.Gcd, frame);
+            Assert.NotEqual(GunbreakerActions.DoubleDown.Key, res.Intent.ActionKey);
+            Assert.NotEqual(GunbreakerActions.FatedCircle.Key, res.Intent.ActionKey);
+            Assert.NotEqual(GunbreakerActions.DemonSlice.Key, res.Intent.ActionKey);
+        }
+
+        // AmmoComboStep == 0 时同一站位正常放行倍攻。
+        var neutralGauge = new JobGaugePayload(JobGaugeKind.Gunbreaker, 1, null)
+        {
+            Gunbreaker = new GunbreakerGauge(Ammo: 3, AmmoComboStep: 0),
+        };
+        var normalFrame = BuildFrame(
+            JobId.Gunbreaker,
+            100,
+            catalog,
+            neutralGauge,
+            new Vector3(0f, 0f, 5.0f),
+            statuses: noMercyBuff,
+            enabledOnly: [GunbreakerActions.DoubleDown.Key, GunbreakerActions.FatedCircle.Key],
+            canSubmitGcd: true,
+            canSubmitOgcd: false) with
+        {
+            Entities = twoEnemiesAtFourYalms,
+            EntityIndex = default,
+        };
+        var normalRes = EvaluateLane(loaded.Frozen, ResolverLane.Gcd, normalFrame);
+        Assert.Equal(ResolverOutcome.Execute, normalRes.Outcome);
+        Assert.Equal(GunbreakerActions.DoubleDown.Key, normalRes.Intent.ActionKey);
+    }
+
+    [Fact]
+    public void ViperCountdownPullNeverUsesWrithingSnapWithinMeleeAndMitigationDefersDuringLegacy()
+    {
+        using var loaded = LoadAcr("ViperAI", "ViperAI.dll");
+        var catalog = loaded.Frozen.ActionCatalog;
+        var emptyGauge = new JobGaugePayload(JobGaugeKind.Viper, 1, null)
+        {
+            Viper = new ViperGauge(0, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None),
+        };
+
+        // 1. 倒计时剩余 300ms、近战圈内（净距 2.0y）：禁止用低威力飞蛇之牙开怪。
+        var nearCountdownFrame = BuildFrame(
+            JobId.Viper,
+            100,
+            catalog,
+            emptyGauge,
+            new Vector3(0f, 0f, 3.0f),
+            enabledOnly: [ViperActions.WrithingSnap.Key, ViperActions.SteelFangs.Key],
+            canSubmitGcd: true,
+            canSubmitOgcd: false);
+        nearCountdownFrame = nearCountdownFrame with
+        {
+            Player = nearCountdownFrame.Player with { InCombat = false },
+            Encounter = nearCountdownFrame.Encounter with { InCombat = false, CombatElapsedMs = null, CountdownRemainingMs = 300 },
+            ExecutionWindow = nearCountdownFrame.ExecutionWindow with { PrePullOpenMs = 300 },
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, EvaluateLane(loaded.Frozen, ResolverLane.Gcd, nearCountdownFrame).Outcome);
+
+        // 2. 倒计时剩余 300ms、近战圈外（净距 10.0y）：允许飞蛇之牙预拉开怪。
+        var farCountdownFrame = nearCountdownFrame with
+        {
+            Entities = new[] { HostileEntity(EnemyId, new Vector3(0f, 0f, 11.0f), isBoss: true) with { InCombat = false } },
+            EntityIndex = default,
+        };
+        var farPull = EvaluateLane(loaded.Frozen, ResolverLane.Gcd, farCountdownFrame);
+        Assert.Equal(ResolverOutcome.Execute, farPull.Outcome);
+        Assert.Equal(ViperActions.WrithingSnap.Key, farPull.Intent.ActionKey);
+        Assert.True(farPull.Intent.PrePull);
+
+        // 3. 祖灵传承待插窗内通过 MitigationTiming.CanDeferOneGcd 延后非致死牵制，临近命中时立即交出。
+        var legacyGauge = new JobGaugePayload(JobGaugeKind.Viper, 1, null)
+        {
+            Viper = new ViperGauge(0, 0, 3, ViperDreadCombo.None, ViperSerpentCombo.FirstLegacy),
+        };
+        var legacyFrame = BuildFrame(
+            JobId.Viper,
+            100,
+            catalog,
+            legacyGauge,
+            new Vector3(0f, 0f, 3.0f),
+            enabledOnly: [ViperActions.Feint.Key],
+            canSubmitGcd: false,
+            canSubmitOgcd: true);
+        legacyFrame = legacyFrame with
+        {
+            ExecutionWindow = legacyFrame.ExecutionWindow with
+            {
+                GcdDurationMs = 1_500,
+                GcdRemainingMs = 1_200,
+                RemainingWeaveCapacity = 1,
+                WeaveLockBudgetMs = 600,
+            },
+        };
+        var ctx = new ResolverContext(1, default);
+        Assert.Null(loaded.Frozen.Mitigation!(legacyFrame, ctx, new MitigationRequest(EnemyId, 3001, legacyFrame.Header.SampledAtMs + 3_500)));
+        var urgentFeint = loaded.Frozen.Mitigation!(legacyFrame, ctx, new MitigationRequest(EnemyId, 3001, legacyFrame.Header.SampledAtMs + 1_500));
+        Assert.NotNull(urgentFeint);
+        Assert.Equal(ViperActions.Feint.Key, urgentFeint.Value.ActionKey);
+    }
+
+    [Fact]
+    public void WarriorLowLevelBerserkHoldsTomahawkOnBriefDisengageButAllowsLongDisengage()
+    {
+        using var loaded = LoadAcr("WarriorAI", "WarriorAI.dll");
+        var catalog = loaded.Frozen.ActionCatalog;
+        var gauge = new JobGaugePayload(JobGaugeKind.Warrior, 1, null) { Warrior = new WarriorGauge(Beast: 0) };
+        StatusSnapshot[] berserkBuff =
+        [
+            new(PlayerId, WarriorJobFacts.BerserkStatus, PlayerId, 12_000, 3),
+            new(PlayerId, WarriorJobFacts.TempestStatus, PlayerId, 20_000, 1),
+        ];
+
+        // 1. <70 级狂暴激活且短暂离圈至 4.2y（hitbox 0.5+0.5，圆心 5.2y -> 净距 4.2y <= 5.5y）：不交飞斧浪费狂暴层数。
+        var briefFrame = BuildFrame(
+            JobId.Warrior,
+            60,
+            catalog,
+            gauge,
+            new Vector3(0f, 0f, 5.2f),
+            statuses: berserkBuff,
+            enabledOnly: [WarriorActions.Tomahawk.Key, WarriorActions.HeavySwing.Key],
+            canSubmitGcd: true,
+            canSubmitOgcd: false);
+        Assert.Equal(ResolverOutcome.NoDecision, EvaluateLane(loaded.Frozen, ResolverLane.Gcd, briefFrame).Outcome);
+
+        // 2. 远距离脱圈至 12y 站桩：正常放行飞斧避免空转。
+        var farFrame = BuildFrame(
+            JobId.Warrior,
+            60,
+            catalog,
+            gauge,
+            new Vector3(0f, 0f, 13.0f),
+            statuses: berserkBuff,
+            enabledOnly: [WarriorActions.Tomahawk.Key, WarriorActions.HeavySwing.Key],
+            canSubmitGcd: true,
+            canSubmitOgcd: false);
+        var farRes = EvaluateLane(loaded.Frozen, ResolverLane.Gcd, farFrame);
+        Assert.Equal(ResolverOutcome.Execute, farRes.Outcome);
+        Assert.Equal(WarriorActions.Tomahawk.Key, farRes.Intent.ActionKey);
+    }
+
+    [Fact]
+    public void DyingUntimedDungeonBossHoldsMajorBurstAcrossRepresentativeJobsWithoutAffectingRaidOrDisabledToggle()
+    {
+        // 1. 绝枪战士（坦克）：4% 血量无时间轴 4 人本首领保留无情，团本或关闭道中留爆发时正常交出。
+        AssertDyingDungeonBossHoldsBurst(
+            "GunbreakerAI",
+            "GunbreakerAI.dll",
+            JobId.Gunbreaker,
+            new JobGaugePayload(JobGaugeKind.Gunbreaker, 1, null) { Gunbreaker = new GunbreakerGauge(Ammo: 3, AmmoComboStep: 0) },
+            [GunbreakerActions.NoMercy.Key],
+            GunbreakerActions.NoMercy.Key,
+            new Vector3(0f, 0f, 3.0f));
+
+        // 2. 蝰蛇剑士（近战 DPS）：4% 血量无时间轴 4 人本首领保留蛇行之怒。
+        AssertDyingDungeonBossHoldsBurst(
+            "ViperAI",
+            "ViperAI.dll",
+            JobId.Viper,
+            new JobGaugePayload(JobGaugeKind.Viper, 1, null) { Viper = new ViperGauge(0, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None) },
+            [ViperActions.SerpentsIre.Key],
+            ViperActions.SerpentsIre.Key,
+            new Vector3(0f, 0f, 3.0f));
+
+        // 3. 机工士（远敏 DPS）：4% 血量无时间轴 4 人本首领保留枪管加热。
+        AssertDyingDungeonBossHoldsBurst(
+            "MachinistAI",
+            "MachinistAI.dll",
+            JobId.Machinist,
+            new JobGaugePayload(JobGaugeKind.Machinist, 1, null) { Machinist = new MachinistGauge(0, 0, false, false, 0, 0, 0) },
+            [MachinistActions.Barrel.Key],
+            MachinistActions.Barrel.Key,
+            new Vector3(0f, 0f, 10.0f));
+
+        // 4. 绘灵法师（法系 DPS）：4% 血量无时间轴 4 人本首领保留星空构想。
+        AssertDyingDungeonBossHoldsBurst(
+            "PictomancerAI",
+            "PictomancerAI.dll",
+            JobId.Pictomancer,
+            new JobGaugePayload(JobGaugeKind.Pictomancer, 1, null)
+            {
+                Pictomancer = new PictomancerGauge(0, 0, PictomancerCanvasFlags.Landscape, PictomancerCreatureFlags.None),
+            },
+            [PictomancerActions.StarryMuse.Key],
+            PictomancerActions.StarryMuse.Key,
+            new Vector3(0f, 0f, 10.0f));
+
+        // 5. 学者（治疗）：4% 血量无时间轴 4 人本首领保留连环计。
+        AssertDyingDungeonBossHoldsBurst(
+            "ScholarAI",
+            "ScholarAI.dll",
+            JobId.Scholar,
+            new JobGaugePayload(JobGaugeKind.Scholar, 1, null) { Scholar = new ScholarGauge(3, 0, 0, ScholarDismissedFairy.None) { HasPet = true } },
+            [ScholarActions.ChainStratagem.Key],
+            ScholarActions.ChainStratagem.Key,
+            new Vector3(0f, 0f, 10.0f));
+
+        // 6. 白魔法师（治疗）：4% 血量无时间轴 4 人本首领保留神速咏唱。
+        AssertDyingDungeonBossHoldsBurst(
+            "WhiteMageAI",
+            "WhiteMageAI.dll",
+            JobId.WhiteMage,
+            new JobGaugePayload(JobGaugeKind.WhiteMage, 1, null) { WhiteMage = new WhiteMageGauge(0, 0, 0) },
+            [WhiteMageActions.Presence.Key],
+            WhiteMageActions.Presence.Key,
+            new Vector3(0f, 0f, 10.0f));
+    }
+
+    private static void AssertDyingDungeonBossHoldsBurst(
+        string folder,
+        string assemblyName,
+        JobId job,
+        JobGaugePayload gauge,
+        ActionCatalogKey[] enabledOnly,
+        ActionCatalogKey expectedBurstKey,
+        Vector3 enemyPosition)
+    {
+        using var loaded = LoadAcr(folder, assemblyName);
+        var baseFrame = BuildFrame(
+            job,
+            100,
+            loaded.Frozen.ActionCatalog,
+            gauge,
+            enemyPosition,
+            enabledOnly: enabledOnly,
+            canSubmitGcd: false,
+            canSubmitOgcd: true);
+        var dyingBoss = HostileEntity(EnemyId, enemyPosition, isBoss: true) with
+        {
+            CurrentHp = 400_000,
+            MaxHp = 10_000_000,
+        };
+
+        var dungeonEncounter = baseFrame.Encounter with
+        {
+            IsDungeon = true,
+            IsHighEndDuty = false,
+            InBossBattle = true,
+            DutyMode = default,
+        };
+        var dyingDungeonFrame = baseFrame with
+        {
+            Encounter = dungeonEncounter,
+            Entities = new[] { dyingBoss },
+            EntityIndex = default,
+            DungeonSaveBurstDisabled = false,
+            ExecutionWindow = baseFrame.ExecutionWindow with { SecondHalfOpen = true },
+        };
+        Assert.NotEqual(expectedBurstKey, EvaluateLane(loaded.Frozen, ResolverLane.Ogcd, dyingDungeonFrame).Intent.ActionKey);
+
+        // 非 4 人本高难首领在 4% 血量时绝不停爆发。
+        var raidBossFrame = dyingDungeonFrame with
+        {
+            Encounter = baseFrame.Encounter with { IsDungeon = false, IsHighEndDuty = true, InBossBattle = true },
+        };
+        var raidRes = EvaluateLane(loaded.Frozen, ResolverLane.Ogcd, raidBossFrame);
+        Assert.Equal(ResolverOutcome.Execute, raidRes.Outcome);
+        Assert.Equal(expectedBurstKey, raidRes.Intent.ActionKey);
+
+        // 4 人本首领但玩家关闭「道中留爆发」时正常交爆发。
+        var toggleDisabledFrame = dyingDungeonFrame with { DungeonSaveBurstDisabled = true };
+        var toggleRes = EvaluateLane(loaded.Frozen, ResolverLane.Ogcd, toggleDisabledFrame);
+        Assert.Equal(ResolverOutcome.Execute, toggleRes.Outcome);
+        Assert.Equal(expectedBurstKey, toggleRes.Intent.ActionKey);
     }
 
     private static CombatFrame BuildFrame(

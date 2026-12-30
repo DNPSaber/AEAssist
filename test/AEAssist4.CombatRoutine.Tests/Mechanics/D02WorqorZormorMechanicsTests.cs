@@ -239,7 +239,7 @@ public sealed class D02WorqorZormorMechanicsTests
                     out var mod);
                 Assert.Equal(1, sink.Hazards.Length);
                 Assert.Equal(36278u, sink.HazardMeta[0].ActionId);
-                Assert.Equal(pos, sink.Hazards[0].Origin);
+                Assert.Equal(decoyCastLoc, sink.Hazards[0].Origin);
                 Assert.Equal(4.0f, sink.Hazards[0].EndSec - t0, 2);
                 mod.ResetRun();
             }
@@ -261,8 +261,9 @@ public sealed class D02WorqorZormorMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var aid = sink.HazardMeta[i].ActionId;
-                    if (aid is 36294u or 36293u) { Assert.Equal(pos, sink.Hazards[i].Origin); Assert.Equal(5.0f, sink.Hazards[i].EndSec - t0, 2); }
-                    else if (aid == 36290u) { Assert.Equal(pos, sink.Hazards[i].Origin); Assert.Equal(4.0f, sink.Hazards[i].EndSec - t0, 2); }
+                    if (aid == 36294u) { Assert.Equal(decoyCastLoc, sink.Hazards[i].Origin); Assert.Equal(5.0f, sink.Hazards[i].EndSec - t0, 2); }
+                    else if (aid == 36293u) { Assert.Equal(pos, sink.Hazards[i].Origin); Assert.Equal(5.0f, sink.Hazards[i].EndSec - t0, 2); }
+                    else if (aid == 36290u) { Assert.Equal(decoyCastLoc, sink.Hazards[i].Origin); Assert.Equal(4.0f, sink.Hazards[i].EndSec - t0, 2); }
                     else if (aid == 36295u) { Assert.Equal(6.0f, sink.Hazards[i].EndSec - t0, 2); }
                 }
                 mod.ResetRun();
@@ -279,7 +280,7 @@ public sealed class D02WorqorZormorMechanicsTests
                     out var mod);
                 Assert.Equal(1, sink.Hazards.Length);
                 Assert.Equal(36302u, sink.HazardMeta[0].ActionId);
-                Assert.Equal(pos, sink.Hazards[0].Origin);
+                Assert.Equal(decoyCastLoc, sink.Hazards[0].Origin);
                 Assert.Equal(6.8f, sink.Hazards[0].EndSec - t0, 2);
 
                 mod.ResetRun();

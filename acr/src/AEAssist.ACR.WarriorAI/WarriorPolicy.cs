@@ -45,9 +45,11 @@ internal sealed class WarriorPolicy
     private FrameSliceMemo<EntitySnapshot, DungeonPackMetrics> _packMemo;
     private FrameSliceMemo<StatusSnapshot, long> _raidMemo;
     private SelfBurstCadenceTracker _burstCadence;
+    private MeleeEngagementTracker _meleeEngagement;
     private readonly TankHpToOneTracker _hpToOne = new();
 
     internal SelfBurstCadenceSnapshot BurstCadence => _burstCadence.Snapshot;
+    internal MeleeEngagementSnapshot MeleeEngagement => _meleeEngagement.Snapshot;
 
     public void Reset()
     {
@@ -55,6 +57,7 @@ internal sealed class WarriorPolicy
         _packMemo.Reset();
         _raidMemo.Reset();
         _burstCadence.Reset();
+        _meleeEngagement.Reset();
         _hpToOne.Reset();
     }
 
@@ -67,6 +70,8 @@ internal sealed class WarriorPolicy
     {
         _ = timeline;
         _hpToOne.Observe(frame);
+        EntitySnapshot? engageTarget = TargetQuery.TryAttackTarget(frame, out var activeTarget, out _) ? activeTarget : null;
+        _meleeEngagement.Observe(frame, engageTarget, MeleeRange);
         var ownBurstActive = frame.Encounter.InCombat == true
             && (HasStatus(frame, ReleaseStatus)
                 || HasStatus(frame, BerserkStatus)

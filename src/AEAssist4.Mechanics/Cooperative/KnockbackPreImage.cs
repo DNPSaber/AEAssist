@@ -268,7 +268,7 @@ public readonly struct KnockbackPreImage
     }
 
     /// <summary>判断危险原语在击退滑行瞬间是否属于不可穿越的持续地面/毒池/屏障危险。</summary>
-    internal static bool BlocksTransitDuringKnockback(in HazardPrimitive h, float impactSec)
+    public static bool BlocksTransitDuringKnockback(in HazardPrimitive h, float impactSec)
     {
         if (h.Kind == HazardKind.KnockbackPreImage || h.DangerWeight <= 0f || h.IsInvertedSafeZone)
             return false;
@@ -282,7 +282,7 @@ public readonly struct KnockbackPreImage
     }
 
     /// <summary>计算击退/吸引连续滑行线段 <c>[start, landing]</c> 对持久地面危险的最小有符号距离（零堆分配）。</summary>
-    internal static float EvaluateTransitMinSdf(in HazardPrimitive h, Vector2 start, Vector2 landing, float impactSec)
+    public static float EvaluateTransitMinSdf(in HazardPrimitive h, Vector2 start, Vector2 landing, float impactSec)
     {
         if (!h.IsMovingOrRotating)
             return HazardSegmentGeometry.ComputeMinSignedDistance(in h, start, landing);

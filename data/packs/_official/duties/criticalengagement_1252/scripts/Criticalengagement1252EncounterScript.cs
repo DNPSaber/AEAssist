@@ -540,8 +540,8 @@ public sealed partial class Criticalengagement1252EncounterScript : MultiBossEnc
         {
             // Source: Dawntrail/Foray/FATE/BrainDrain.cs
             ActivatePersistentComponent(new BrainDrainTripleFlightCycloneComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42000u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42001u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42000u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42001u, HazardShape.Cone, 40f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new Gaze(this, 42003u, invertLookAt: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 42004u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 42018u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));

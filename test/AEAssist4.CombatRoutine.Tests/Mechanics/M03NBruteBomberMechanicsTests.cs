@@ -214,18 +214,19 @@ public sealed class M03NBruteBomberMechanicsTests
     }
 
     [Theory]
-    [InlineData(AidFoulBreath, HazardKind.Cone, 40f, 2.356f, 5f)]
-    [InlineData(AidBombarainInnerDonut, HazardKind.Donut, 16f, 8f, 7f)]
-    [InlineData(AidBombarainOuterDonut, HazardKind.Donut, 24f, 16f, 9f)]
-    [InlineData(AidBombarainPuddle, HazardKind.Circle, 6f, 0f, 3f)]
-    [InlineData(AidBrutalLariat1, HazardKind.Rect, 50f, 17f, 6.1f)]
-    [InlineData(AidBrutalLariat2, HazardKind.Rect, 50f, 17f, 6.1f)]
+    [InlineData(AidFoulBreath, HazardKind.Cone, 40f, 2.356f, 5f, true)]
+    [InlineData(AidBombarainInnerDonut, HazardKind.Donut, 16f, 8f, 7f, true)]
+    [InlineData(AidBombarainOuterDonut, HazardKind.Donut, 24f, 16f, 9f, true)]
+    [InlineData(AidBombarainPuddle, HazardKind.Circle, 6f, 0f, 3f, false)]
+    [InlineData(AidBrutalLariat1, HazardKind.Rect, 50f, 17f, 6.1f, true)]
+    [InlineData(AidBrutalLariat2, HazardKind.Rect, 50f, 17f, 6.1f, true)]
     public void MigratedSimpleAoe_UsesSourceActorOriginLuminaDurationAndClearsOnFinish(
         uint actionId,
         HazardKind expectedKind,
         float expectedParam1,
         float expectedParam2,
-        float expectedDurationSec)
+        float expectedDurationSec,
+        bool expectCastLocation)
     {
         using var loaded = LoadM3NScript(out var tempDir);
         try
@@ -262,7 +263,8 @@ public sealed class M03NBruteBomberMechanicsTests
             Assert.InRange(hazard.Param1, expectedParam1 - 0.01f, expectedParam1 + 0.01f);
             Assert.InRange(hazard.Param2, expectedParam2 - 0.01f, expectedParam2 + 0.01f);
             Assert.InRange(hazard.EndSec, t0 + expectedDurationSec - 0.05f, t0 + expectedDurationSec + 0.05f);
-            Assert.InRange(Vector2.Distance(hazard.Origin, casterPos), 0f, 0.01f);
+            var expectedOrigin = expectCastLocation ? castLocation : casterPos;
+            Assert.InRange(Vector2.Distance(hazard.Origin, expectedOrigin), 0f, 0.01f);
 
             module.DispatchCastFinished(helper, cast, t0 + expectedDurationSec);
             Step(module, sink, t0 + expectedDurationSec + 0.05f, actors, party);

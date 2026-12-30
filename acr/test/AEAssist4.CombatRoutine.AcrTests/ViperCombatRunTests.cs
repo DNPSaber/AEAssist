@@ -846,6 +846,7 @@ public sealed class ViperCombatRunTests
         var prePullFrame = BuildViperFrame(
             frozen.ActionCatalog,
             new ViperGauge(0, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None),
+            distance: 10f,
             inCombat: false,
             prePullOpenMs: 300,
             isDummy: true,

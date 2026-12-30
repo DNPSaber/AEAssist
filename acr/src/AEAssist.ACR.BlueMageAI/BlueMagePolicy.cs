@@ -337,14 +337,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
             return false;
 
         var pack = MeasurePack(frame, in target);
-        if (pack.IsDyingPack())
-            return true;
-
-        return frame.Encounter.IsDungeon == true
-            && !pack.IsDungeonTrash
-            && target.IsDummy != true
-            && fightRemainingMs == long.MaxValue
-            && (FrameQuery.HpPercent(target) ?? 100) <= 5;
+        return DungeonTrashQuery.IsDyingDungeonPackOrBoss(frame, in target, in pack, fightRemainingMs);
     }
 
     internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
@@ -355,9 +348,14 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         return nextIn <= 35_000 && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
     }
 
-    internal long TargetAvailableRemainingMs(in EntitySnapshot target, long nowMs, long nextDowntimeInMs) =>
-        Math.Min(nextDowntimeInMs,
-            AcrTimelineView.TargetWindow(timelineSource?.Current?.Targets, target.DataId, nowMs, target.ObjectId).AvailableRemainingMs);
+    internal long TargetAvailableRemainingMs(in EntitySnapshot target, long nowMs, long nextDowntimeInMs)
+    {
+        var targetAvailable = _timeline.TargetWindow(target.DataId, nowMs, target.ObjectId).AvailableRemainingMs;
+        // 非停手窗口内若静态目标表因时钟漂移返回 0，说明静态时间与真实存活目标脱节，不按已退场拦截实时目标。
+        if (targetAvailable == 0L && nextDowntimeInMs > 0L && !_timeline.IsDowntimeAt(nowMs))
+            return nextDowntimeInMs;
+        return Math.Min(nextDowntimeInMs, targetAvailable);
+    }
 
     private void EnsureForecastMemoFrameConsistency(ICombatFrame frame, ICallbackContext? context)
     {

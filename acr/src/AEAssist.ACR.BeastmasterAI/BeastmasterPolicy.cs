@@ -254,20 +254,31 @@ internal static class BeastmasterPolicy
         AcrTimelineView? timeline,
         TimelineSchedule? schedule,
         in EntitySnapshot target,
-        long nowMs) =>
-        Math.Min(timeline?.NextDowntimeInMs(nowMs) ?? long.MaxValue,
-            AcrTimelineView.TargetWindow(schedule?.Targets, target.DataId, nowMs, target.ObjectId).AvailableRemainingMs);
+        long nowMs)
+    {
+        var targetAvail = timeline is not null
+            ? timeline.TargetWindow(target.DataId, nowMs, target.ObjectId).AvailableRemainingMs
+            : (schedule?.PhaseGraph is not null
+                ? long.MaxValue
+                : AcrTimelineView.TargetWindow(schedule?.Targets, target.DataId, nowMs, target.ObjectId).AvailableRemainingMs);
+        return Math.Min(timeline?.NextDowntimeInMs(nowMs) ?? long.MaxValue, targetAvail);
+    }
 
     internal static bool IsDyingDungeonPack(
         ICombatFrame frame,
         ICallbackContext? context,
         EntitySnapshot? target,
-        BeastmasterDefense? defense = null) =>
-        target is { } packTarget
-        && !frame.DungeonSaveBurstDisabled
-        && (defense is not null
+        BeastmasterDefense? defense = null,
+        long fightRemainingMs = long.MaxValue)
+    {
+        if (target is not { } packTarget || frame.DungeonSaveBurstDisabled)
+            return false;
+
+        var pack = defense is not null
             ? defense.MeasurePack(frame, in packTarget)
-            : DungeonTrashQuery.Measure(frame, packTarget)).IsDyingPack();
+            : DungeonTrashQuery.Measure(frame, packTarget);
+        return DungeonTrashQuery.IsDyingDungeonPackOrBoss(frame, in packTarget, in pack, fightRemainingMs);
+    }
 
     internal static bool ReadyOnTarget(
         ICombatFrame frame,

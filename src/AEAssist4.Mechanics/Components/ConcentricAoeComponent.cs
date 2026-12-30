@@ -57,6 +57,18 @@ public sealed class ConcentricAoeComponent : EncounterComponent
     /// <summary>首个活跃环序号（-1 表示未激活）。</summary>
     public int CurrentStepIndex => _seqCount > 0 ? _sequences[0].CurrentIndex : -1;
 
+    internal bool MatchesActionId(uint actionId)
+    {
+        if (actionId == 0u)
+            return false;
+        for (var i = 0; i < _actionIds.Length; i++)
+        {
+            if (_actionIds[i] == actionId)
+                return true;
+        }
+        return false;
+    }
+
     /// <inheritdoc />
     public override void Reset()
     {

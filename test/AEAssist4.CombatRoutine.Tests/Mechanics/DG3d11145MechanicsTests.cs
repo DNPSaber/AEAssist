@@ -311,8 +311,8 @@ public sealed class DG3d11145MechanicsTests
             // Both 33463u (cone) and 33460u (rect) have ta=false && range==0 -> SourceActor origin.
             VerifyAoeCases(script, OidSubjectNumberXXIV, SubjectXXIVCenter, src, castPos,
             [
-                (33463u, src, 4f),
-                (33460u, src, 4f)
+                (33463u, new Vector2(castPos.X, castPos.Z), 4f),
+                (33460u, new Vector2(castPos.X, castPos.Z), 4f)
             ]);
 
             var tracker = new EncounterWorldTracker();

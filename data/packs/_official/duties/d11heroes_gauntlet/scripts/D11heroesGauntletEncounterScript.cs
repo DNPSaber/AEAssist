@@ -37,7 +37,7 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
             // Source: Shadowbringers/Dungeon/D11HeroesGauntlet/D111SpectralThief.cs
             // Verified against CN Lumina and FFLogs v2 (diff=10, VxhDP3RgL2GQFk74#16):
             // 20439 (3.0s, ta=false -> SourceActor); HM 169 (8x) == 21455 (6.0s); HM 198 (3+1=4x) == 20427 + 20318 TB.
-            var cowardsCunning = ActivatePersistentComponent(new SimpleAoeComponent(this, 20439u, HazardShape.Rect, 60f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            var cowardsCunning = ActivatePersistentComponent(new SimpleAoeComponent(this, 20439u, HazardShape.Rect, 60f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new VacuumBladePapercutterComponent(this, cowardsCunning));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 21455u, 5f, suppressHeadmarkerId: 169u, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -186,7 +186,7 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 9.25f, 0f, actionId: 20323u, iconId: 23u, tetherId: 0u, isTankBuster: false));
             // 20317 (5.0s, ta=true -> CastLocation); 20321 (5.0s, ta=false -> SourceActor); HM 198 == 20318 TB.
             ActivatePersistentComponent(new SimpleAoeComponent(this, 20317u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 20321u, HazardShape.Cone, 40f, 60f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 20321u, HazardShape.Cone, 40f, 60f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Cleanse, ActionId = 0u, StatusId = 910u, Severity = 4, HintCode = "cleanse" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 20320u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -1000,7 +1000,7 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
                 {
                     for (var i = 0; i < _count; i++)
                     {
-                        var spec = HazardSpec.Circle(_craters[i], CraterRadiusYalms, world.NowSec, world.NowSec + 1f, id: 0x113C00u + (uint)i, dangerWeight: 1.5f);
+                        var spec = HazardSpec.Circle(_craters[i], CraterRadiusYalms, world.NowSec, world.NowSec + 1f, id: 0x113C00u + (uint)i, dangerWeight: 5f);
                         sink.SubmitHazard(in spec);
                     }
                     return;

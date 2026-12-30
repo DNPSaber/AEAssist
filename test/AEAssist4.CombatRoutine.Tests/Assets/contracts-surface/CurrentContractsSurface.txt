@@ -2073,6 +2073,7 @@ method|AEAssist4.CombatRoutine.Contracts.FrameQuery|public static bool IsCurrent
 method|AEAssist4.CombatRoutine.Contracts.FrameQuery|public static bool IsPositionUnsafe<TFrame>(in TFrame frame)
 method|AEAssist4.CombatRoutine.Contracts.FrameQuery|public static bool IsStatusActive(in AEAssist4.CombatRoutine.Contracts.StatusSnapshot status)
 method|AEAssist4.CombatRoutine.Contracts.FrameQuery|public static bool IsTurretCastAllowed<TFrame>(in TFrame frame)
+method|AEAssist4.CombatRoutine.Contracts.FrameQuery|public static bool MatchesHistoryActionKey<TFrame>(in TFrame frame, AEAssist4.CombatRoutine.Contracts.ActionCatalogKey key, in AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry entry)
 method|AEAssist4.CombatRoutine.Contracts.FrameQuery|public static bool RecentlyUsedAction<TFrame>(in TFrame frame, AEAssist4.CombatRoutine.Contracts.ActionCatalogKey key, long windowMs)
 method|AEAssist4.CombatRoutine.Contracts.FrameQuery|public static bool TryCurrentEntity<TFrame>(in TFrame frame, out AEAssist4.CombatRoutine.Contracts.EntitySnapshot entity)
 method|AEAssist4.CombatRoutine.Contracts.FrameQuery|public static bool TryFindEntity<TFrame>(in TFrame frame, ulong objectId, out AEAssist4.CombatRoutine.Contracts.EntitySnapshot entity)

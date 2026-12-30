@@ -319,7 +319,7 @@ public sealed class D26SnowcloakMechanicsTests
             var yetiCast = new Vector3(-93f, 0f, -110f);
             VerifyAoeCases(script, OidYeti, YetiCenter, yetiSrc, yetiCast,
             [
-                (29585u, yetiSrc, HazardKind.Cone, 3f),
+                (29585u, new Vector2(yetiCast.X, yetiCast.Z), HazardKind.Cone, 3f),
                 (29590u, yetiSrc, HazardKind.Circle, 7f),
                 (29589u, yetiSrc, HazardKind.Circle, 6.5f)
             ]);

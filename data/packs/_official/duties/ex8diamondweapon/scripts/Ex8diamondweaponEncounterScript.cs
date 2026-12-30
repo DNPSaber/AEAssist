@@ -46,8 +46,8 @@ public sealed class Ex8diamondweaponEncounterScript : EcsEncounterModule
         b.CombatHint(CombatHintKind.Raidwide, actionId: 24487u, statusId: 0u, severity: 3, hintCode: "raidwide");
 
         // ClawSwipe rects (22x42 -> halfWidth 21)
-        b.SimpleAoe(24514u, HazardShape.Rect, 22f, 21f, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(24515u, HazardShape.Rect, 22f, 21f, 0f, AoeOriginSource.SourceActor, isCharge: false);
+        b.SimpleAoe(24514u, HazardShape.Rect, 22f, 21f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(24515u, HazardShape.Rect, 22f, 21f, 0f, AoeOriginSource.CastLocation, isCharge: false);
 
         // AetherialBullet rects (40x5 -> halfWidth 2.5)
         b.SimpleAoe(24491u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);

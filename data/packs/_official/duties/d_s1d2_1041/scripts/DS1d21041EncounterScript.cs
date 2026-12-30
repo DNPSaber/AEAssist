@@ -43,7 +43,7 @@ public sealed class DS1d21041EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D07Brayflox/D074Aiatar.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28660u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28660u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             // 28658u: Lumina cast=9.0s, ta=false (fixes default 4.0s truncation).
             ActivatePersistentComponent(new SimpleAoeComponent(this, 28658u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 9.0f));
             // 28657u: Lumina cast=5.0s, ta=false (fixes default 4.0s truncation).
@@ -115,8 +115,8 @@ public sealed class DS1d21041EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x428u], priority: 20, reasonCode: "queer_bubble"));
             ActivatePersistentComponent(new PlayerBoundHintComponent(this));
             ActivatePersistentComponent(new AiatarTouchdownComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29618u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 448u, HazardShape.Cone, 8f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29618u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 448u, HazardShape.Cone, 8f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 982u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
             // Restrict 980u (Bogball, CT=2, range=25, er=6) target-centered cleave to Hellbender (0x1ABu) so Queer Bubble (0x428u) never emits a 6y circle.
             ActivatePersistentComponent(new CleaveComponent(this, 980u, HazardShape.Circle, 6f, 0f, activeOnlyDuringCast: false, enemyOids: [0x1ABu], originAtTarget: true));

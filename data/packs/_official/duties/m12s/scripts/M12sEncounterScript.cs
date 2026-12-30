@@ -870,7 +870,7 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _count; i++)
                 {
                     var snapStart = MathF.Max(world.NowSec, _endSec[i] - 0.35f);
-                    sink.SubmitHazard(HazardSpec.Circle(_origins[i], 12f, snapStart, _endSec[i], id: AidBurst, actionId: AidBurst));
+                    sink.SubmitHazard(HazardSpec.Circle(_origins[i], 12f, snapStart, _endSec[i], id: AidBurst ^ unchecked((uint)(i + 1)), actionId: AidBurst));
                 }
             }
         }
@@ -2019,19 +2019,19 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                     var fissureSnapStart = MathF.Max(world.NowSec, _aoeEndSec - 0.35f);
                     if (_pattern == 1)
                     {
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(100f, 95f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(85f, 85f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(115f, 85f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(85f, 105f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(115f, 105f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(100f, 95f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 1u, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(85f, 85f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 2u, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(115f, 85f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 3u, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(85f, 105f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 4u, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(115f, 105f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 5u, actionId: AidFeralFission));
                     }
                     else if (_pattern == 2)
                     {
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(100f, 85f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(100f, 95f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(100f, 105f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(85f, 95f), 0f, 10f, 5f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
-                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(115f, 95f), 0f, 10f, 5f, fissureSnapStart, _aoeEndSec, id: AidFeralFission, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(100f, 85f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 1u, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(100f, 95f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 2u, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(100f, 105f), 0f, 10f, 10f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 3u, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(85f, 95f), 0f, 10f, 5f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 4u, actionId: AidFeralFission));
+                        sink.SubmitHazard(HazardSpec.Rect(new Vector2(115f, 95f), 0f, 10f, 5f, fissureSnapStart, _aoeEndSec, id: AidFeralFission ^ 5u, actionId: AidFeralFission));
                     }
                 }
 
@@ -2045,7 +2045,7 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                         sink.SubmitHazard(HazardSpec.Circle(
                             m.PosXZ, 9f, mitoticSnapStart, _mitoticExpiry[i],
                             isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                            ownerEntityId: m.EntityId, id: AidDramaticLysis1, actionId: AidDramaticLysis1));
+                            ownerEntityId: m.EntityId, id: AidDramaticLysis1 ^ unchecked((uint)(i + 1)), actionId: AidDramaticLysis1));
                     }
                 }
 
@@ -2178,7 +2178,7 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                     var facing = MathF.Atan2(dir.X, dir.Y);
                     var dragonEnd = MathF.Max(_dragonEnd[i], world.NowSec + 0.5f);
                     var dragonSnapStart = MathF.Max(world.NowSec, dragonEnd - 0.35f);
-                    sink.SubmitHazard(HazardSpec.Rect(_dragonPos[i], facing, 60f, 5f, dragonSnapStart, dragonEnd, id: AidSplitScourge1, actionId: AidSplitScourge1));
+                    sink.SubmitHazard(HazardSpec.Rect(_dragonPos[i], facing, 60f, 5f, dragonSnapStart, dragonEnd, id: AidSplitScourge1 ^ unchecked((uint)(i + 1)), actionId: AidSplitScourge1));
                 }
 
                 if (_venomousEndSec > world.NowSec)
@@ -2217,14 +2217,14 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                         if (xs[i] < ArenaCenterXZ.X && world.TryGetPartyMember(slots[i], out var w))
                             sink.SubmitHazard(HazardSpec.Circle(w.PosXZ, 5f, venSnapStart, _venomousEndSec,
                                 w.EntityId == world.Player.EntityId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                                ownerEntityId: w.EntityId, id: AidVenomousScourge, actionId: AidVenomousScourge));
+                                ownerEntityId: w.EntityId, id: AidVenomousScourge ^ unchecked((uint)(slots[i] + 1)), actionId: AidVenomousScourge));
                     }
                     for (var i = count - 1; i >= 0 && i >= count - 3; i--)
                     {
                         if (xs[i] > ArenaCenterXZ.X && world.TryGetPartyMember(slots[i], out var e))
                             sink.SubmitHazard(HazardSpec.Circle(e.PosXZ, 5f, venSnapStart, _venomousEndSec,
                                 e.EntityId == world.Player.EntityId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                                ownerEntityId: e.EntityId, id: AidVenomousScourge, actionId: AidVenomousScourge));
+                                ownerEntityId: e.EntityId, id: AidVenomousScourge ^ unchecked((uint)(slots[i] + 9)), actionId: AidVenomousScourge));
                     }
                 }
             }
@@ -2526,10 +2526,10 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                     {
                         var serpEnd = MathF.Max(_serpEnd[0], world.NowSec + 0.3f);
                         var serpSnapStart = MathF.Max(world.NowSec, serpEnd - 0.35f);
-                        sink.SubmitHazard(HazardSpec.Rect(_serpPos[0], 0f, 30f, 10f, serpSnapStart, serpEnd, id: AidSerp2, actionId: AidSerp2));
+                        sink.SubmitHazard(HazardSpec.Rect(_serpPos[0], 0f, 30f, 10f, serpSnapStart, serpEnd, id: AidSerp2 ^ 1u, actionId: AidSerp2));
                     }
                     if (_serpCount > 1 && _serpEnd[1] - world.NowSec <= PreviewSec)
-                        sink.SubmitFutureHazard(HazardSpec.Rect(_serpPos[1], 0f, 30f, 10f, MathF.Max(_serpEnd[0], world.NowSec), _serpEnd[1], id: AidSerp2, actionId: AidSerp2));
+                        sink.SubmitFutureHazard(HazardSpec.Rect(_serpPos[1], 0f, 30f, 10f, MathF.Max(_serpEnd[0], world.NowSec), _serpEnd[1], id: AidSerp2 ^ 2u, actionId: AidSerp2));
                 }
 
                 if (_kbCount > 0)
@@ -2812,9 +2812,10 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var c = ref _casts[i];
                     var snapStart = MathF.Max(world.NowSec, c.EndSec - 0.35f);
+                    var castId = c.ActionId ^ ((uint)(i + 1) << 20);
                     var h = c.Shape == HazardShape.Cone
-                        ? HazardSpec.Cone(c.Origin, c.Facing, c.Param1, c.Param2, snapStart, c.EndSec, id: c.ActionId, actionId: c.ActionId)
-                        : HazardSpec.Circle(c.Origin, c.Param1, snapStart, c.EndSec, id: c.ActionId, actionId: c.ActionId);
+                        ? HazardSpec.Cone(c.Origin, c.Facing, c.Param1, c.Param2, snapStart, c.EndSec, id: castId, actionId: c.ActionId)
+                        : HazardSpec.Circle(c.Origin, c.Param1, snapStart, c.EndSec, id: castId, actionId: c.ActionId);
                     sink.SubmitHazard(in h);
                 }
 
@@ -3792,7 +3793,7 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
                             sink.SubmitHazard(HazardSpec.Circle(
                                 m.PosXZ, 5f, snapStart, end,
                                 m.EntityId == world.Player.EntityId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                                ownerEntityId: m.EntityId, id: AidFirefallSplash, actionId: AidFirefallSplash));
+                                ownerEntityId: m.EntityId, id: AidFirefallSplash ^ unchecked((uint)(i + 1)), actionId: AidFirefallSplash));
                         }
                     }
                 }

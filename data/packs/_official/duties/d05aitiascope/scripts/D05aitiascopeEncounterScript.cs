@@ -45,8 +45,8 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 9f, 1.047f, actionId: 25673u, iconId: 0u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25676u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new StackWithCastComponent(this, 25677u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25674u, HazardShape.Cone, 40f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25668u, HazardShape.Cone, 20f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25674u, HazardShape.Cone, 40f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25668u, HazardShape.Cone, 20f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25672u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -178,8 +178,8 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(arenaChanges);
             ActivatePersistentComponent(new ShieldSkewerComponent(this, arenaChanges));
             ActivatePersistentComponent(shrapnel);
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25687u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25679u, HazardShape.Rect, 14f, 20f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25687u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25679u, HazardShape.Rect, 14f, 20f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25685u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 25686u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -198,6 +198,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
             public override void Reset()
             {
                 SafespotsActive = false;
+                _northwest = false;
                 _open = false;
                 _preferEast = null;
                 _skewerEndSec = 0f;
@@ -227,7 +228,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                 }
                 else if (mapEffect.State == 0x00200010u && mapEffect.Index is >= 1 and <= 4)
                 {
-                    // 1+4 为西北、东南，2+3 为西南、东北。此时墙仍封闭，约 7.3 秒后才开口。
+                    // 1+4 = NW/SE, 2+3 = SW/NE; walls stay closed until ~7.3s later.
                     _northwest = mapEffect.Index is 1 or 4;
                     SafespotsActive = true;
                     if (_skewerEndSec <= mapEffect.ObservedAtSec)
@@ -257,7 +258,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                 if (!SafespotsActive)
                     return;
 
-                // 结算可能晚于读条预估。只延长本帧输出，保留 Update 的原始超时基准。
+                // Resolution may lag past cast estimate; extend output only while keeping Update timeout intact.
                 var end = MathF.Max(world.NowSec + 0.01f, _skewerEndSec);
                 var west = new Vector2(_open ? 2f : 7f, _northwest ? 136f : 152f);
                 var east = new Vector2(_open ? 20f : 15f, _northwest ? 152f : 136f);
@@ -275,7 +276,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                     IsMandatory = true
                 });
 
-                // 开口前整个走廊都在盾穿范围内，先对齐缺口，避免提前把走廊判为无路可走。
+                // Before opening, the whole hallway is in Skewer range; align with the opening to avoid dead-end calls.
                 if (_open)
                 {
                     var spec = HazardSpec.Rect(ArenaCenter, 0f, 19.5f, 7f, MathF.Max(world.NowSec, end - 0.35f), end, backLengthYalms: 19.5f, id: 25680u, dangerWeight: 2f, actionId: 25680u);
@@ -286,7 +287,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
 
         private sealed class ShieldSkewerComponent(EncounterModule module, ArenaChangesComponent arenaChanges) : EncounterComponent(module)
         {
-            private readonly SimpleAoeComponent _inner = new(module, 25680u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 11f);
+            private readonly SimpleAoeComponent _inner = new(module, 25680u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 11f);
 
             public override void Reset() => _inner.Reset();
             public override void RegisterOwnedIds(IMechanicSink sink) => _inner.RegisterOwnedIds(sink);
@@ -363,7 +364,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                     if (world.NowSec > _blasts[i].EndSec + 1.5f)
                         Remove(i);
 
-                // 同一批标记在落弹后仍可能留场，不能再次装载整组预测。
+                // Markers from the same batch may linger after impact; do not reload the whole prediction batch.
                 const float epsRad = 0.1f * (MathF.PI / 180f);
                 for (var i = 0; i < world.Actors.Length; i++)
                 {
@@ -393,7 +394,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId != 25684u || !cast.HasLocation)
                     return;
 
-                // 三波落弹相隔约半秒。逐枚用实际读条校准，未看到标记时也能直接记录。
+                // Three impact waves are ~0.5s apart; calibrate each from live casts and record even without markers.
                 var i = 0;
                 while (i < _count && Vector2.DistanceSquared(_blasts[i].Position, cast.LocationXZ) > 1f)
                     i++;
@@ -486,13 +487,13 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
         {
             // Source: Endwalker/Dungeon/D05Aitiascope/D053Amon.cs
             ActivatePersistentComponent(new CurtainCallArenaChangeComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25691u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25692u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 11f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25691u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25692u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 11f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25690u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25697u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25696u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25697u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25696u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25704u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25695u, HazardShape.Rect, 70f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25695u, HazardShape.Rect, 70f, 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 27756u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 14.7f));
             ActivatePersistentComponent(new LineOfSightAoeComponent(
                 this,

@@ -40,7 +40,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Endwalker/Dungeon/D12Aetherfont/D120HaamOtodus.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33991u, HazardShape.Cone, 16f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33991u, HazardShape.Cone, 16f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 33992u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
         }
     }
@@ -58,7 +58,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Endwalker/Dungeon/D12Aetherfont/D120HaamHalonid.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33991u, HazardShape.Cone, 16f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33991u, HazardShape.Cone, 16f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
         }
     }
 
@@ -85,7 +85,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new ExplosiveResonantFrequencyComponent(this));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 33342u, 5f, suppressHeadmarkerId: 96u, defaultDurationSec: 5f));
             ActivatePersistentComponent(new StackWithCastComponent(this, 33343u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 161u, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33344u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33344u, HazardShape.Cone, 40f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 33338u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 33335u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -218,7 +218,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Endwalker/Dungeon/D12Aetherfont/D120HaamTroll.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33994u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33994u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
         }
     }
 
@@ -236,7 +236,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
         {
             // Source: Endwalker/Dungeon/D12Aetherfont/D120HaamCrystal.cs
             ActivatePersistentComponent(new SimpleAoeComponent(this, 33993u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33995u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33995u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
         }
     }
 
@@ -273,7 +273,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 34321u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 34714u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 33362u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33363u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33363u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new StackWithIconComponent(this, 161u, 34712u, 6f, durationSec: 5.2f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 34605u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -508,7 +508,7 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Endwalker/Dungeon/D12Aetherfont/D120HaamForlorn.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33996u, HazardShape.Rect, 12f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33996u, HazardShape.Rect, 12f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
         }
     }
 
@@ -535,12 +535,12 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x3EAAu], priority: 1, kind: PriorityTargetKind.FocusAdd, reasonCode: "boss_priority"));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 33353u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 33351u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 10f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33354u, HazardShape.Cone, 35f, 1.571f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 10f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34551u, HazardShape.Cone, 35f, 1.571f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 16.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33354u, HazardShape.Cone, 35f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 10f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 34551u, HazardShape.Cone, 35f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 16.5f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 34436u, 6f, suppressHeadmarkerId: 139u, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33355u, HazardShape.Donut, 26f, 20f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33348u, HazardShape.Cone, 16f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 9f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33346u, HazardShape.Rect, 22f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33355u, HazardShape.Donut, 26f, 20f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33348u, HazardShape.Cone, 16f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 9f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33346u, HazardShape.Rect, 22f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 33356u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));

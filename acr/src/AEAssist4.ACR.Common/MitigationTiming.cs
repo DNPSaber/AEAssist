@@ -23,6 +23,25 @@ public static class MitigationTiming
     public static bool CanFollowUp(in ExecutionWindow window, long remainingMs, uint actionId) =>
         CanFollowUpWithDelayMs(in window, remainingMs, GetApplicationDelayMs(actionId));
 
+    /// <summary>
+    /// 判断当前减伤能否安全延后至下一可用织入槽（本 GCD 剩余插槽或下一发 GCD 后的织入窗），
+    /// 避免在 1.5s 紧爆发或必插追击窗内抢占职业核心能力技槽位。
+    /// </summary>
+    public static bool CanDeferOneGcd(in ExecutionWindow window, long remainingMs, long applicationMs = DefaultApplicationMs)
+    {
+        var weaveDelay = (window.WeaveLockBudgetMs ?? 600L)
+            + (window.EstimatedLatencyMs ?? 0L)
+            + (window.SafetyMarginMs ?? 0L);
+        var gcdWait = window.RemainingWeaveCapacity >= 2
+            ? 0L
+            : Math.Max(0L, window.GcdRemainingMs ?? window.GcdDurationMs ?? 1_500L);
+        return remainingMs > gcdWait + weaveDelay + applicationMs;
+    }
+
+    /// <summary>按指定动作在 <see cref="ActionApplicationDelayCatalog"/> 中的真实生效延迟判断当前减伤能否安全延后至下一可用织入槽。</summary>
+    public static bool CanDeferOneGcdForAction(in ExecutionWindow window, long remainingMs, uint actionId) =>
+        CanDeferOneGcd(in window, remainingMs, GetApplicationDelayMs(actionId));
+
     private static bool CanFollowUpWithDelayMs(in ExecutionWindow window, long remainingMs, long applicationMs)
     {
         const long minimumLeadMs = 1_600;

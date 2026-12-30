@@ -25,6 +25,8 @@ public sealed class TowerComponent : EncounterComponent
         _inner = new Towers(module, actionId, defaultRadiusYalms, defaultMinSoakers, defaultMaxSoakers, stageIndex, defaultShape, defaultParam2, prioritizeInsufficient, allowedPositions, forbiddenStatusId);
     }
 
+    /// <summary>触发动作 ID。</summary>
+    public uint ActionId => _inner.ActionId;
     /// <summary>当前活跃塔数。</summary>
     public int TowerCount => _inner.TowerCount;
     /// <summary>默认塔形状。</summary>
@@ -48,6 +50,12 @@ public sealed class TowerComponent : EncounterComponent
     public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastStarted(in caster, in cast, nowSec);
     /// <inheritdoc />
     public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastFinished(in caster, in cast, nowSec);
+    /// <inheritdoc />
+    public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastCancelled(in caster, in cast, nowSec);
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec) => _inner.OnActorDeath(in actor, nowSec);
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => _inner.OnActorDestroyed(in actor, nowSec);
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world) => _inner.Update(in world);
     /// <inheritdoc />

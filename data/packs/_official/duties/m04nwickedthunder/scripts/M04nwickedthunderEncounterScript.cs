@@ -29,10 +29,12 @@ public sealed class M04nwickedthunderEncounterScript : EcsEncounterModule
     public const uint AidBewitchingFlightShell = 36326u;   // Bewitching Flight boss shell (6s)
     public const uint AidBewitchingFlightLine = 37560u;    // No-Omen line (7s, 40x5y)
     public const uint AidShadowsSabbathShell = 39871u;     // Clone spawn shell (3s)
+    public const uint AidShadowsSabbathSparkR = 39429u;    // Clone 180-deg cleave (0.7s, timeline 0x11D6/0x11D7)
+    public const uint AidShadowsSabbathSparkL = 39439u;    // Clone 180-deg cleave (0.7s, timeline 0x11D8/0x11D9)
 
-    // Stampeding Thunder (40x30y platform-cleave laser + 5 ticks).
+    // Stampeding Thunder (40x30y platform-cleave laser + 5 ticks + floor collapse).
     public const uint AidStampedingShell = 35334u;
-    public const uint AidStampedingCast = 36150u;          // CastType=12, 40x30y, Omen 2 (7.3s)
+    public const uint AidStampedingCast = 36150u;          // CastType=12, 40x30y, Omen 2 (7.0s)
     public const uint AidStampedingTick = 35335u;          // No-Omen resolve tick (40x30y, 5 hits)
 
     // Wicked Cannon / Multi-fold Blast shells & no-Omen resolves.
@@ -49,10 +51,14 @@ public sealed class M04nwickedthunderEncounterScript : EcsEncounterModule
     public const uint AidWickedCannonD = 39852u;           // No-Omen 40x10y
     public const uint AidWickedCannonE = 39870u;           // No-Omen 40x10y
 
-    // Wicked Special / Charged Cannon (5s cast -> sustained 40x10y laser pulses).
-    public const uint AidChargedCannonA = 37553u;          // CastType=1, 5s
-    public const uint AidChargedCannonB = 37554u;          // CastType=1, 5s
-    public const uint AidChargedCannonTick = 37555u;       // No-Omen 40x10y (up to 10 ticks)
+    // Wicked Special / Charged Cannon (5s cast -> unavoidable full-platform 40x10y raidwide pulses).
+    public const uint AidChargedCannonHelper = 37102u;     // Helper telegraph action
+    public const uint AidChargedCannonA = 37553u;          // CastType=1, 5s raidwide laser
+    public const uint AidChargedCannonB = 37554u;          // CastType=1, 5s raidwide laser
+    public const uint AidChargedCannonTick = 37555u;       // Unavoidable full-strip tick (up to 10 ticks)
+
+    internal const ushort ModIdStampedingSplit = 1;
+    internal const short ModPrioStampedingSplit = 10;
 
     // Verified headmarkers (from FFLogs J8w2kHzAYpnBcGfC#1 & 3dQ1gtwBc7yxaNC4#5).
     public const uint IconSoulLeapStack = 161u;            // 0x00A1 (retained with 37569u)
@@ -77,7 +83,31 @@ public sealed class M04nwickedthunderEncounterScript : EcsEncounterModule
         b.SimpleAoe(AidWickedFire, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.SimpleAoe(AidBewitchingFlightLine, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidWrathOfZeus, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidChargedCannonA, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidChargedCannonB, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.TankBuster, actionId: AidWickedJolt, statusId: 0u, severity: 4, hintCode: "tankbuster");
+    }
+
+    internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds)
+    {
+        SetArenaModifier(modifierId, priority, op, in bounds);
+        TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, float.NaN);
+        MechWorld.FlushDestroyQueue();
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
+    internal void ClearArenaModifierSynced(ushort modifierId)
+    {
+        ClearArenaModifier(modifierId);
+        var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+        if (idx >= 0)
+        {
+            MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+            MechWorld.FlushDestroyQueue();
+        }
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
     }
 
     protected override void OnInitializeComponents()
@@ -102,15 +132,17 @@ public sealed class M04nwickedthunderEncounterScript : EcsEncounterModule
             this, HazardShape.Rect, 60f, 2.5f,
             actionId: AidWickedJolt, iconId: IconWickedJoltTankbuster,
             isTankBuster: true, defaultDurationSec: 5.2f));
-        // Stampeding Thunder: 40x30y cast + 5-tick no-Omen beam hold.
+        // Stampeding Thunder: 37547/37548 early telegraph + 40x30y cast + 5-tick hold + dynamic floor collapse.
         ActivatePersistentComponent(new StampedingThunderComponent(this));
+        // Shadows' Sabbath: Wicked Replica PlayActionTimeline 4566/4568 -> 39429/39439 180-deg clone cleaves.
+        ActivatePersistentComponent(new ShadowsSabbathComponent(this));
         // Charged Cannon + Multi-fold Blast shells & no-Omen beam ownership.
         ActivatePersistentComponent(new CannonAndShellComponent(this));
     }
 
     /// <summary>
-    /// Tracks Stampeding Thunder (35334 shell, 36150 40x30y cast, 35335 5-hit no-Omen beam)
-    /// so the 30y-wide beam stays enforced across all 5 resolve ticks with delayed snapshot StartSec.
+    /// Tracks Stampeding Thunder (37547/37548 telegraph, 35334 shell, 36150 40x30y cast, 35335 5-hit no-Omen beam)
+    /// and dynamic floor collapse/restore via MapEffect (0x00200010 / 0x00020001 -> 10y strip; 0x00400004 / 0x00800004 -> full).
     /// </summary>
     private sealed class StampedingThunderComponent : EncounterComponent
     {
@@ -118,13 +150,14 @@ public sealed class M04nwickedthunderEncounterScript : EcsEncounterModule
         private const float BeamHalfWidthYalms = 15f;
         private const float SnapshotWindowSec = 0.35f;
         private const float HoldAfterTickSec = 1.4f;
-        private const int MaxExpectedTicks = 5;
 
         private bool _active;
+        private bool _arenaShrunk;
         private ulong _casterId;
         private Vector2 _originXZ;
         private float _facingRad;
-        private float _endSec;
+        private float _firstTickSec;
+        private float _castEndSec;
         private int _ticksSeen;
 
         public StampedingThunderComponent(EncounterModule module) : base(module) { }
@@ -137,58 +170,127 @@ public sealed class M04nwickedthunderEncounterScript : EcsEncounterModule
             _casterId = 0UL;
             _originXZ = Vector2.Zero;
             _facingRad = 0f;
-            _endSec = 0f;
+            _firstTickSec = 0f;
+            _castEndSec = 0f;
             _ticksSeen = 0;
+            ClearFloorCollapse();
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
+            sink.RegisterOwnedActionId(AidRightRoll);
+            sink.RegisterOwnedActionId(AidLeftRoll);
             sink.RegisterOwnedActionId(AidStampedingShell);
             sink.RegisterOwnedActionId(AidStampedingCast);
             sink.RegisterOwnedActionId(AidStampedingTick);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.Index != 0x00)
+                return;
+            if (mapEffect.State == 0x00200010u)
+            {
+                _active = false;
+                ApplyFloorCollapse(isEastSafe: true);
+            }
+            else if (mapEffect.State == 0x00020001u)
+            {
+                _active = false;
+                ApplyFloorCollapse(isEastSafe: false);
+            }
+            else if (mapEffect.State is 0x00400004u or 0x00800004u)
+            {
+                ClearFloorCollapse();
+            }
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId != AidStampedingCast)
                 return;
+            var wasActive = _active;
             _active = true;
             _casterId = caster.EntityId;
             _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
             _facingRad = cast.RotationRad;
-            _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7.3f;
-            _ticksSeen = 0;
+            _castEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7.0f;
+            _firstTickSec = wasActive
+                ? MathF.Min(_firstTickSec, nowSec + 0.25f)
+                : nowSec + 0.25f;
+            if (!wasActive)
+                _ticksSeen = 0;
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidStampedingCast)
+                return;
+            var isEastSafe = _originXZ.X < 100f;
+            _active = false;
+            ApplyFloorCollapse(isEastSafe);
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
+            if (cast.ActionId is AidRightRoll or AidLeftRoll)
+            {
+                var offsetX = cast.ActionId == AidRightRoll ? -5f : 5f;
+                _active = true;
+                _casterId = caster.EntityId;
+                _originXZ = new Vector2(caster.PosXZ.X + offsetX, caster.PosXZ.Y);
+                _facingRad = cast.RotationRad;
+                _firstTickSec = nowSec + 2.35f;
+                _castEndSec = nowSec + 9.4f;
+                _ticksSeen = 0;
+                return;
+            }
+
+            if (cast.ActionId == AidStampedingCast)
+            {
+                var isEastSafe = _originXZ.X < 100f;
+                _active = false;
+                ApplyFloorCollapse(isEastSafe);
+                return;
+            }
+
             if (cast.ActionId != AidStampedingTick)
                 return;
+
+            var wasActive = _active;
             _active = true;
             _casterId = caster.EntityId;
             if (cast.HasLocation)
                 _originXZ = cast.LocationXZ;
             else if (_originXZ == Vector2.Zero)
                 _originXZ = caster.PosXZ;
-            if (MathF.Abs(cast.RotationRad) > 1e-5f || !_active)
+            if (MathF.Abs(cast.RotationRad) > 1e-5f || !wasActive)
                 _facingRad = cast.RotationRad;
             _ticksSeen++;
-            if (_ticksSeen >= MaxExpectedTicks)
-                Reset();
-            else
-                _endSec = nowSec + HoldAfterTickSec;
+            // Hold beam through all 5 ticks until 36150 finishes and floor collapses.
+            _castEndSec = MathF.Max(_castEndSec, nowSec + HoldAfterTickSec);
         }
 
         public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId == AidStampedingCast)
-                Reset();
+            {
+                _active = false;
+                _ticksSeen = 0;
+            }
         }
 
         public override void Update(in EncounterWorldView world)
         {
-            if (_active && world.NowSec > _endSec + 0.5f)
-                Reset();
+            if (_active && world.NowSec > _castEndSec + 1.0f)
+            {
+                _active = false;
+                _ticksSeen = 0;
+            }
+            if (_arenaShrunk && (!world.Player.InCombat || (world.HasPrimaryBoss && world.PrimaryBoss.IsDead)))
+            {
+                ClearFloorCollapse();
+            }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -197,8 +299,8 @@ public sealed class M04nwickedthunderEncounterScript : EcsEncounterModule
                 return;
             var startSec = _ticksSeen > 0
                 ? world.NowSec
-                : MathF.Max(world.NowSec, _endSec - SnapshotWindowSec);
-            var endSec = MathF.Max(startSec + 0.1f, _endSec);
+                : MathF.Max(world.NowSec, _firstTickSec - SnapshotWindowSec);
+            var endSec = MathF.Max(startSec + 0.1f, MathF.Max(world.NowSec + 1.5f, _castEndSec));
             sink.SubmitHazard(HazardSpec.Rect(
                 originXZ: _originXZ,
                 facingRad: _facingRad,
@@ -207,97 +309,240 @@ public sealed class M04nwickedthunderEncounterScript : EcsEncounterModule
                 startSec: startSec,
                 endSec: endSec,
                 ownerEntityId: _casterId,
+                id: AidStampedingCast,
                 dangerWeight: 4f,
                 actionId: _ticksSeen > 0 ? AidStampedingTick : AidStampedingCast));
+        }
+
+        private void ApplyFloorCollapse(bool isEastSafe)
+        {
+            _arenaShrunk = true;
+            if (Module is M04nwickedthunderEncounterScript script)
+            {
+                var splitBounds = ArenaBoundsSpec.Rect(new Vector2(isEastSafe ? 115f : 85f, 100f), 5f, 20f);
+                script.SetArenaModifierSynced(ModIdStampedingSplit, ModPrioStampedingSplit, ArenaModifierOp.ReplaceOuter, in splitBounds);
+            }
+        }
+
+        private void ClearFloorCollapse()
+        {
+            _arenaShrunk = false;
+            if (Module is M04nwickedthunderEncounterScript script)
+                script.ClearArenaModifierSynced(ModIdStampedingSplit);
         }
     }
 
     /// <summary>
-    /// Owns Wicked Bolt cast shell (37570), Bewitching Flight / Shadows Sabbath shells,
-    /// Multi-fold Blast shells, and no-Omen 40x10y cannon resolves (emitting an active beam
-    /// during sustained Charged Cannon ticks 37555). Does not fabricate unverified cannon-tilt MapEffects.
+    /// Tracks Shadows' Sabbath Wicked Replica 180-degree cleaves via PlayActionTimeline (4566/4568 -> 39429/39439).
     /// </summary>
-    private sealed class CannonAndShellComponent : EncounterComponent
+    private sealed class ShadowsSabbathComponent : EncounterComponent
     {
-        private const float CannonLengthYalms = 40f;
-        private const float CannonHalfWidthYalms = 5f;
-        private const float HoldAfterTickSec = 1.3f;
+        private const float HalfPi = MathF.PI * 0.5f;
+        private const float SnapshotWindowSec = 0.35f;
 
-        private bool _beamActive;
-        private ulong _beamCasterId;
-        private Vector2 _beamOriginXZ;
-        private float _beamFacingRad;
-        private float _beamEndSec;
-        private uint _beamActionId;
+        private struct CloneCleave
+        {
+            public ulong CasterId;
+            public uint ActionId;
+            public Vector2 OriginXZ;
+            public float FacingRad;
+            public float EndSec;
+        }
 
-        public CannonAndShellComponent(EncounterModule module) : base(module) { }
+        private readonly CloneCleave[] _cones = new CloneCleave[8];
+        private int _count;
+
+        public ShadowsSabbathComponent(EncounterModule module) : base(module) { }
 
         public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
 
-        public override void Reset()
+        public override void Reset() => _count = 0;
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
         {
-            _beamActive = false;
-            _beamCasterId = 0UL;
-            _beamOriginXZ = Vector2.Zero;
-            _beamFacingRad = 0f;
-            _beamEndSec = 0f;
-            _beamActionId = 0u;
+            sink.RegisterOwnedActionId(AidShadowsSabbathShell);
+            sink.RegisterOwnedActionId(AidShadowsSabbathSparkR);
+            sink.RegisterOwnedActionId(AidShadowsSabbathSparkL);
         }
+
+        public override void OnActorPlayActionTimeline(in EncounterActor actor, ushort timelineId, float nowSec)
+        {
+            if (actor.DataId != OidReplica)
+                return;
+
+            int offset;
+            float delay;
+            switch (timelineId)
+            {
+                case 0x11D6: offset = -1; delay = 7.1f; break;
+                case 0x11D7: offset = -1; delay = 15.2f; break;
+                case 0x11D8: offset = 1; delay = 7.1f; break;
+                case 0x11D9: offset = 1; delay = 15.2f; break;
+                default: return;
+            }
+
+            if (_count >= _cones.Length)
+                return;
+            var endSec = nowSec + delay;
+            var insertAt = _count;
+            while (insertAt > 0 && _cones[insertAt - 1].EndSec > endSec)
+            {
+                _cones[insertAt] = _cones[insertAt - 1];
+                insertAt--;
+            }
+            _cones[insertAt] = new CloneCleave
+            {
+                CasterId = actor.EntityId,
+                ActionId = offset < 0 ? AidShadowsSabbathSparkR : AidShadowsSabbathSparkL,
+                OriginXZ = actor.PosXZ,
+                FacingRad = MechanicsMath.NormalizeSignedAngle(actor.FacingRad + (offset * HalfPi)),
+                EndSec = endSec
+            };
+            _count++;
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is not (AidShadowsSabbathSparkR or AidShadowsSabbathSparkL))
+                return;
+            var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 0.7f;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_cones[i].CasterId == caster.EntityId)
+                {
+                    _cones[i].ActionId = cast.ActionId;
+                    _cones[i].OriginXZ = origin;
+                    _cones[i].FacingRad = cast.RotationRad;
+                    _cones[i].EndSec = endSec;
+                    return;
+                }
+            }
+            if (_count < _cones.Length)
+            {
+                _cones[_count++] = new CloneCleave
+                {
+                    CasterId = caster.EntityId,
+                    ActionId = cast.ActionId,
+                    OriginXZ = origin,
+                    FacingRad = cast.RotationRad,
+                    EndSec = endSec
+                };
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidShadowsSabbathSparkR or AidShadowsSabbathSparkL)
+                RemoveMatching(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidShadowsSabbathSparkR or AidShadowsSabbathSparkL)
+                RemoveMatching(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidShadowsSabbathSparkR or AidShadowsSabbathSparkL)
+                RemoveMatching(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            while (_count > 0 && world.NowSec > _cones[0].EndSec + 1.5f)
+                RemoveAt(0);
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_count <= 0)
+                return;
+
+            var waveCutoff = _cones[0].EndSec + 1.0f;
+            var activeEnd = 0;
+            while (activeEnd < _count && _cones[activeEnd].EndSec <= waveCutoff)
+            {
+                ref readonly var c = ref _cones[activeEnd];
+                var endSec = MathF.Max(world.NowSec + 0.1f, c.EndSec);
+                var startSec = MathF.Max(world.NowSec, endSec - SnapshotWindowSec);
+                sink.SubmitHazard(HazardSpec.Cone(
+                    c.OriginXZ, c.FacingRad, 60f, HalfPi, startSec, endSec,
+                    ownerEntityId: c.CasterId,
+                    id: c.ActionId ^ unchecked((uint)(activeEnd + 1)),
+                    dangerWeight: 3f,
+                    actionId: c.ActionId));
+                activeEnd++;
+            }
+
+            if (activeEnd < _count)
+            {
+                var nextCutoff = _cones[activeEnd].EndSec + 1.0f;
+                for (var i = activeEnd; i < _count && _cones[i].EndSec <= nextCutoff; i++)
+                {
+                    ref readonly var c = ref _cones[i];
+                    var endSec = MathF.Max(world.NowSec + 0.1f, c.EndSec);
+                    var startSec = MathF.Max(world.NowSec, endSec - SnapshotWindowSec);
+                    sink.SubmitFutureHazard(HazardSpec.Cone(
+                        c.OriginXZ, c.FacingRad, 60f, HalfPi, startSec, endSec,
+                        ownerEntityId: c.CasterId,
+                        id: c.ActionId ^ unchecked((uint)(i + 1)),
+                        dangerWeight: 2.5f,
+                        actionId: c.ActionId));
+                }
+            }
+        }
+
+        private void RemoveMatching(ulong casterId, Vector2 pos)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_cones[i].CasterId == casterId || Vector2.DistanceSquared(_cones[i].OriginXZ, pos) <= 4f)
+                {
+                    RemoveAt(i);
+                    return;
+                }
+            }
+        }
+
+        private void RemoveAt(int idx)
+        {
+            _count--;
+            for (var i = idx; i < _count; i++)
+                _cones[i] = _cones[i + 1];
+        }
+    }
+
+    /// <summary>
+    /// Owns Wicked Bolt cast shell (37570), Bewitching Flight shell, Charged Cannon raidwide laser IDs
+    /// (37102/37553/37554/37555 cover 100% of the shrunk 10y strip and must not emit dodgeable rects),
+    /// and Multi-fold Blast shells/resolves (TargetVfx IDs deferred pending live capture).
+    /// </summary>
+    private sealed class CannonAndShellComponent : EncounterComponent
+    {
+        public CannonAndShellComponent(EncounterModule module) : base(module) { }
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
             sink.RegisterOwnedActionId(AidWickedBoltShell);
             sink.RegisterOwnedActionId(AidBewitchingFlightShell);
-            sink.RegisterOwnedActionId(AidShadowsSabbathShell);
             sink.RegisterOwnedActionId(AidThreefoldBlast);
             sink.RegisterOwnedActionId(AidFourfoldBlastA);
             sink.RegisterOwnedActionId(AidFourfoldBlastB);
             sink.RegisterOwnedActionId(AidFivefoldBlastA);
             sink.RegisterOwnedActionId(AidFivefoldBlastB);
-            sink.RegisterOwnedActionId(AidRightRoll);
-            sink.RegisterOwnedActionId(AidLeftRoll);
             sink.RegisterOwnedActionId(AidWickedCannonA);
             sink.RegisterOwnedActionId(AidWickedCannonB);
             sink.RegisterOwnedActionId(AidWickedCannonC);
             sink.RegisterOwnedActionId(AidWickedCannonD);
             sink.RegisterOwnedActionId(AidWickedCannonE);
+            sink.RegisterOwnedActionId(AidChargedCannonHelper);
             sink.RegisterOwnedActionId(AidChargedCannonA);
             sink.RegisterOwnedActionId(AidChargedCannonB);
             sink.RegisterOwnedActionId(AidChargedCannonTick);
-        }
-
-        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
-        {
-            if (cast.ActionId != AidChargedCannonTick)
-                return;
-            _beamActive = true;
-            _beamCasterId = caster.EntityId;
-            _beamOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-            _beamFacingRad = cast.RotationRad;
-            _beamEndSec = nowSec + HoldAfterTickSec;
-            _beamActionId = AidChargedCannonTick;
-        }
-
-        public override void Update(in EncounterWorldView world)
-        {
-            if (_beamActive && world.NowSec > _beamEndSec + 0.2f)
-                Reset();
-        }
-
-        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
-        {
-            if (!_beamActive)
-                return;
-            sink.SubmitHazard(HazardSpec.Rect(
-                originXZ: _beamOriginXZ,
-                facingRad: _beamFacingRad,
-                lengthYalms: CannonLengthYalms,
-                halfWidthYalms: CannonHalfWidthYalms,
-                startSec: world.NowSec,
-                endSec: MathF.Max(world.NowSec + 0.1f, _beamEndSec),
-                ownerEntityId: _beamCasterId,
-                dangerWeight: 3f,
-                actionId: _beamActionId));
         }
     }
 }

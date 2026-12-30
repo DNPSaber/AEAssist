@@ -50,14 +50,14 @@ public sealed class T03endsingerEncounterScript : EcsEncounterModule
         // Explicit SimpleAoeComponents aligned with CN Lumina cast durations and targetArea origins (ta=false -> SourceActor).
         ActivatePersistentComponent(new SimpleAoeComponent(this, 24142u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26199u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 9.0f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 26619u, HazardShape.Rect, 40f, 14f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26619u, HazardShape.Rect, 40f, 14f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26182u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26188u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 2.0f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 26174u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 26175u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 4.0f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 26179u, HazardShape.Rect, 40f, 6.5f, 40f, AoeOriginSource.SourceActor, defaultDurationSec: 6.0f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 26180u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.0f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 26164u, HazardShape.Rect, 80f, 11f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26174u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26175u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 4.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26179u, HazardShape.Rect, 40f, 6.5f, 40f, AoeOriginSource.CastLocation, defaultDurationSec: 6.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26180u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26164u, HazardShape.Rect, 80f, 11f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26158u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 7.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26171u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 2.0f));
 

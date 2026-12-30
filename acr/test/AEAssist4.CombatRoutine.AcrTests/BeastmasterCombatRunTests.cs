@@ -360,6 +360,56 @@ public sealed class BeastmasterCombatRunTests
     }
 
     [Fact]
+    public void PhaseGraphCheckpointStaticDriftAndDyingDungeonBossRespectSharedRules()
+    {
+        // 1. 相位图跳过门神后全局 Targets 时间尚未到来：驯兽师仍正常推进 GCD/oGCD 循环。
+        var graph = new TimelinePhaseGraph("p1-door", [
+            new("p1-door", null, null, [], [], [], []),
+            new("p1", null, null, [new(33_762, 31_184, TimelineWindowFlags.Untargetable)], [], [], []),
+        ]);
+        var phaseSchedule = new TimelineSchedule(
+            1_267_520,
+            [],
+            [],
+            [new TimelineTarget("king_thordan", (uint)Enemy, TimelineTargetRole.Focus, 146_520, 324_844, [new(146_520, 180_282)])],
+            [],
+            [],
+            graph);
+        var phaseWorld = World(level: 50, isDummy: false);
+        var phaseRun = RunWithTimeline(phaseWorld, phaseSchedule, 8_000, null);
+        Assert.Contains(phaseRun, a => a.ActualId is BiteId or ShieldSplitterId or SmashId);
+
+        // 2. 静态非相位图时间轴时钟漂移（Boss 超出静态 despawnMs 仍存活且非停手）：不得在预入队窗阻断攻击。
+        var driftSchedule = new TimelineSchedule(
+            60_000,
+            [],
+            [],
+            [new TimelineTarget("boss", (uint)Enemy, TimelineTargetRole.Focus, 0, 1_000, [new(0, 1_000)])],
+            []);
+        var driftWorld = World(level: 50, isDummy: false);
+        var driftRun = RunWithTimeline(driftWorld, driftSchedule, 6_000, null);
+        Assert.Contains(driftRun, a => a.ActionKind == ActionKind.Gcd && a.SubmittedAtMs >= 2_000);
+
+        // 3. 无时间轴 4 人本残血 Boss（<=5% HP）保留爆发消耗技（SignatureMove / Encouragement / Cheering），基础近战连击照常。
+        var bossWorld = World(level: 50, enemyHp: 4_000, enemyMaxHp: 100_000, isDummy: false);
+        bossWorld.SetEncounter(bossWorld.Encounter with { IsDungeon = true, InBossBattle = true });
+        bossWorld.SetEntities([
+            Entity(bossWorld.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 10_000, 10_000, isDummy: false),
+            new SimEntity(new(
+                Enemy, (uint)Enemy, CombatEntityCategory.Hostile, new Vector3(2.5f, 0, 0), 0.5f, 0,
+                null, false, null, null, true, true, false, true, 4_000, 100_000, 10_000, 10_000, null, IsDummy: false)
+            { IsBoss = true }, "Dungeon Boss")
+        ]);
+        bossWorld.SetGauge(new JobGaugePayload(JobGaugeKind.Beastmaster, 1, null)
+        {
+            Beastmaster = new BeastmasterGauge { ActiveBattlehorn = 1, TpGauge = 100, PetTpGauge = 100 }
+        });
+        var bossRun = Run(bossWorld, 4_000);
+        Assert.Contains(bossRun, a => a.ActualId is BiteId or ShieldSplitterId or SmashId);
+        Assert.DoesNotContain(bossRun, a => a.ActualId is SignatureMoveId or EncouragementId or CheeringId);
+    }
+
+    [Fact]
     public void EmptyResolverContextFallsBackToDeclaredDefaultsWithoutThrowing()
     {
         var (_, _, frozen, _) = LoadPackageAndExport();

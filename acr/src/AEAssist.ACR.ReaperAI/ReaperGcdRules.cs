@@ -86,7 +86,7 @@ internal static class ReaperGcdRules
         var communioFinishWindowMs = ctx.GcdLeadMs + 1_350;
         var canFinishCommunioCast = ctx.FightRemainingMs >= communioFinishWindowMs
             && (ctx.DowntimeInMs <= 0 || ctx.DowntimeInMs >= communioFinishWindowMs)
-            && !(ctx.CannotCastCommunio && ctx.Gauge.EnshroudedRemainingMs <= 1_800);
+            && !(ctx.CannotCastCommunio && ctx.Gauge.EnshroudedRemainingMs <= ctx.GcdLeadMs + 1_800);
         var hasPerfectioOcculta = ctx.Level >= PerfectioLevel && ctx.HasPerfectioOcculta;
         var delayUrgentForOblatio = ctx.Gauge.LemureShroud >= 2
             && ReaperPolicy.HasStatus(ctx.Frame, OblatioStatus)
@@ -173,11 +173,13 @@ internal static class ReaperGcdRules
         return PickEnshroudFallback(
             in ctx,
             !reserveLastStackForCommunio && (ctx.HasSoulReaver || ctx.HasExecutioner),
-            allowEnshroudHarpe,
+            allowHarpe: !reserveLastStackForCommunio,
+            allowHardcastHarpe: allowEnshroudHarpe,
+            allowHarvestMoon: !reserveLastStackForCommunio && !ctx.PackDying,
             VoidReaping.Key);
     }
 
-    // 2. 处刑人连段（暴食 96+）：不可被其他战技打断，超距时仅允许远程魔法或等待，禁止穿透普通战技。
+    // 2. 处刑人连段（暴食 96+）：会被任意其他战技或魔法打断，短暂脱离近战时等待进圈或扇形可达，严禁被远程战技/魔法顶掉。
     private static ResolverResult GcdExecutioner(in ReaperGcdContext ctx)
     {
         if (ctx.Enshrouded || !ctx.HasExecutioner)
@@ -226,7 +228,7 @@ internal static class ReaperGcdRules
         return PickReaverOutOfMeleeFallback(in ctx);
     }
 
-    // 3. 妖异之镰（隐匿/束缚挥割/76-95 暴食）：同样先泄完以免被普通战技顶掉，超距时禁止穿透普通战技。
+    // 3. 妖异之镰（隐匿/束缚挥割/76-95 暴食）：同样会被任意其他战技或魔法打断，短暂超距时等待进圈，严禁被远程战技/魔法顶掉。
     private static ResolverResult GcdSoulReaver(in ReaperGcdContext ctx)
     {
         if (ctx.Enshrouded || ctx.HasExecutioner || !ctx.HasSoulReaver)
@@ -525,7 +527,7 @@ internal static class ReaperGcdRules
         if (ctx.IsPostComboLocked)
             return ResolverResult.NoDecision;
 
-        return PickRangedFallback(in ctx, allowHardcastHarpe: true, allowHarvestMoon: !ctx.PackDying);
+        return PickRangedFallback(in ctx, allowHarpe: true, allowHardcastHarpe: true, allowHarvestMoon: !ctx.PackDying);
     }
 
     private static bool PreferRearWhenUnbuffed(in ReaperGcdContext ctx)
@@ -653,7 +655,18 @@ internal static class ReaperGcdRules
 
     private static ResolverResult PickReaverOutOfMeleeFallback(in ReaperGcdContext ctx)
     {
-        if (ctx.PerfectioLeft > ctx.NextGcdMs
+        // 妖异之镰 / 处刑人会被任意其他战技或魔法（含完人、大丰收、收获月、勾刃/强化勾刃）立即打断：
+        // 短暂脱离近战时等待进圈或扇形可达，仅在完人临期、终战/停手或自身层数即将过期时才允许远程兜底。
+        var procStatusId = ctx.HasExecutioner ? ExecutionerStatus : SoulReaverStatus;
+        var procRemainingMs = ReaperPolicy.Remaining(ctx.Frame, procStatusId);
+        var procExpiring = procRemainingMs > 0 && procRemainingMs <= ctx.GcdMs + 1_500;
+        var canBreakProcForRanged = ctx.FightEnding || ctx.DowntimeSoon || procExpiring;
+
+        var perfectioUrgent = ctx.PerfectioLeft > ctx.NextGcdMs
+            && ctx.PerfectioLeft <= UrgentProcMs
+            && (procRemainingMs <= 0 || ctx.PerfectioLeft < procRemainingMs);
+        if ((canBreakProcForRanged || perfectioUrgent)
+            && ctx.PerfectioLeft > ctx.NextGcdMs
             && (ctx.DdRemaining > 0 || ctx.RecentlyAppliedDd || ctx.PackDying || ctx.FightRemainingMs <= 4_000 || ctx.PerfectioLeft <= UrgentProcMs)
             && ReaperPolicy.PickReplacement(ctx.Frame, Perfectio, Communio, ctx.Native, ctx.Forecast) is { } perfectio
             && ReaperPolicy.CanReach(ctx.Frame, perfectio, ctx.Target, ctx.WithinRanged))
@@ -661,30 +674,49 @@ internal static class ReaperGcdRules
             return ReaperPolicy.GcdIntent(perfectio, ctx.Hostile);
         }
 
-        if (ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
+        if (canBreakProcForRanged
+            && ReaperPolicy.HasStatus(ctx.Frame, ImmortalSacrificeStatus)
             && !ReaperPolicy.HasStatus(ctx.Frame, BloodsownCircleStatus)
             && ReaperPolicy.ReadyOnTarget(ctx.Frame, PlentifulHarvest, ctx.Target, ctx.Distance is <= PlentifulLineRange, ctx.Native, ctx.Forecast))
         {
             return ReaperPolicy.GcdIntent(PlentifulHarvest, ctx.Hostile);
         }
 
-        var allowHarpeSustainedDisengage = !ctx.Moving
-            && !ctx.HasExecutioner
-            && ctx.HasSoulReaver
-            && ctx.Distance is > ConeRange and <= RangedRange
-            && ctx.OutOfConeDurationMs >= 1_500L;
-        return PickEnshroudFallback(in ctx, ReaperPolicy.HasStatus(ctx.Frame, EnshroudedStatus), allowHardcastHarpe: allowHarpeSustainedDisengage, Gibbet.Key);
+        if (!canBreakProcForRanged)
+        {
+            return PickEnshroudFallback(
+                in ctx,
+                ReaperPolicy.HasStatus(ctx.Frame, EnshroudedStatus),
+                allowHarpe: false,
+                allowHardcastHarpe: false,
+                allowHarvestMoon: false,
+                Gibbet.Key);
+        }
+
+        var allowHardcastHarpe = !ctx.Moving && ctx.Distance is > ConeRange and <= RangedRange;
+        return PickEnshroudFallback(
+            in ctx,
+            ReaperPolicy.HasStatus(ctx.Frame, EnshroudedStatus),
+            allowHarpe: true,
+            allowHardcastHarpe: allowHardcastHarpe,
+            allowHarvestMoon: !ctx.PackDying,
+            Gibbet.Key);
     }
 
     // 兜底防死锁：若因异常状态叠加（如魂衣与妖异之镰共存）导致近战可达时消耗技仍全部不可用，回退常规战技打破死锁。
     private static ResolverResult PickEnshroudFallback(
         in ReaperGcdContext ctx,
         bool canBreakDeadlock,
+        bool allowHarpe,
         bool allowHardcastHarpe,
+        bool allowHarvestMoon,
         ActionCatalogKey reachabilityKey)
     {
-        if (PickRangedFallback(in ctx, allowHardcastHarpe: allowHardcastHarpe, allowHarvestMoon: !ctx.PackDying) is { Outcome: ResolverOutcome.Execute } ranged)
+        if (PickRangedFallback(in ctx, allowHarpe: allowHarpe, allowHardcastHarpe: allowHardcastHarpe, allowHarvestMoon: allowHarvestMoon)
+            is { Outcome: ResolverOutcome.Execute } ranged)
+        {
             return ranged;
+        }
 
         if (canBreakDeadlock
             && ctx.WithinMelee
@@ -699,16 +731,19 @@ internal static class ReaperGcdRules
 
     private static ResolverResult PickRangedFallback(
         in ReaperGcdContext ctx,
+        bool allowHarpe,
         bool allowHardcastHarpe,
         bool allowHarvestMoon)
     {
-        var enhancedHarpeLeft = ReaperPolicy.Remaining(ctx.Frame, EnhancedHarpeStatus);
-        var hasEnhancedHarpe = enhancedHarpeLeft > 0 || ReaperPolicy.HasStatus(ctx.Frame, EnhancedHarpeStatus);
-        var expiringEnhancedHarpe = enhancedHarpeLeft is > 0 and <= 3_000 && !ctx.FightEnding && !ctx.DowntimeSoon;
-        if (expiringEnhancedHarpe
-            && ReaperPolicy.ReadyOnTarget(ctx.Frame, Harpe, ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast))
+        if (allowHarpe)
         {
-            return ReaperPolicy.GcdIntent(Harpe, ctx.Hostile);
+            var enhancedHarpeLeft = ReaperPolicy.Remaining(ctx.Frame, EnhancedHarpeStatus);
+            var expiringEnhancedHarpe = enhancedHarpeLeft is > 0 and <= 3_000 && !ctx.FightEnding && !ctx.DowntimeSoon;
+            if (expiringEnhancedHarpe
+                && ReaperPolicy.ReadyOnTarget(ctx.Frame, Harpe, ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast))
+            {
+                return ReaperPolicy.GcdIntent(Harpe, ctx.Hostile);
+            }
         }
 
         if (allowHarvestMoon && ReaperPolicy.HasStatus(ctx.Frame, SoulsowStatus)
@@ -719,10 +754,15 @@ internal static class ReaperGcdRules
             return IntentBuild.Gcd(HarvestMoon.Key, ctx.Hostile);
         }
 
-        if (((!ctx.Moving && allowHardcastHarpe && ctx.AllowHardcastHarpe) || hasEnhancedHarpe)
-            && ReaperPolicy.ReadyOnTarget(ctx.Frame, Harpe, ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast))
+        if (allowHarpe)
         {
-            return ReaperPolicy.GcdIntent(Harpe, ctx.Hostile);
+            var hasEnhancedHarpe = ReaperPolicy.Remaining(ctx.Frame, EnhancedHarpeStatus) > 0
+                || ReaperPolicy.HasStatus(ctx.Frame, EnhancedHarpeStatus);
+            if (((!ctx.Moving && allowHardcastHarpe && ctx.AllowHardcastHarpe) || hasEnhancedHarpe)
+                && ReaperPolicy.ReadyOnTarget(ctx.Frame, Harpe, ctx.Target, ctx.WithinRanged, ctx.Native, ctx.Forecast))
+            {
+                return ReaperPolicy.GcdIntent(Harpe, ctx.Hostile);
+            }
         }
 
         return ResolverResult.NoDecision;

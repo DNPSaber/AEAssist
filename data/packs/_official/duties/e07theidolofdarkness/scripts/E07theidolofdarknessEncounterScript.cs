@@ -325,6 +325,7 @@ public sealed class E07theidolofdarknessEncounterScript : EcsEncounterModule
             public ulong SourceId;
             public ulong TargetId;
             public float EndSec;
+            public bool Untethered;
         }
 
         private readonly StakeEntry[] _baits = new StakeEntry[MaxBaits];
@@ -367,6 +368,7 @@ public sealed class E07theidolofdarknessEncounterScript : EcsEncounterModule
                 {
                     _baits[i].SourceId = srcId;
                     _baits[i].EndSec = endSec;
+                    _baits[i].Untethered = false;
                     return;
                 }
             }
@@ -431,8 +433,11 @@ public sealed class E07theidolofdarknessEncounterScript : EcsEncounterModule
                     && (tether.TargetEntityId == 0UL || _baits[i].TargetId == tether.TargetEntityId);
                 var matchReverse = _baits[i].TargetId == source.EntityId
                     && (tether.TargetEntityId == 0UL || _baits[i].SourceId == tether.TargetEntityId);
-                if (matchDirect || matchReverse)
-                    RemoveAt(i);
+                if ((matchDirect || matchReverse) && !_baits[i].Untethered)
+                {
+                    _baits[i].Untethered = true;
+                    _baits[i].EndSec = MathF.Min(_baits[i].EndSec, nowSec + 0.5f);
+                }
             }
         }
 
@@ -449,7 +454,8 @@ public sealed class E07theidolofdarknessEncounterScript : EcsEncounterModule
         {
             for (var i = _count - 1; i >= 0; i--)
             {
-                if (world.NowSec > _baits[i].EndSec + 0.5f)
+                var expiry = _baits[i].Untethered ? _baits[i].EndSec : _baits[i].EndSec + 0.5f;
+                if (world.NowSec > expiry)
                 {
                     RemoveAt(i);
                     continue;

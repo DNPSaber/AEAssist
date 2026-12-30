@@ -249,7 +249,9 @@ public sealed class D08AkadaemiaAnyderMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var aid = sink.HazardMeta[i].ActionId;
-                    var expectedOrigin = aid is 15882u or 15883u ? castLoc : pos;
+                    var expectedOrigin = aid is 15882u or 15883u
+                        ? castLoc
+                        : (aid == 15881u ? decoyCastLoc : pos);
                     var expectedDur = aid switch { 15882u or 15883u => 8.0f, 15881u => 3.5f, _ => 4.0f };
                     Assert.Equal(expectedOrigin, sink.Hazards[i].Origin);
                     Assert.Equal(expectedDur, sink.Hazards[i].EndSec - t0, 2);
@@ -274,7 +276,7 @@ public sealed class D08AkadaemiaAnyderMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var aid = sink.HazardMeta[i].ActionId;
-                    var expectedOrigin = aid == 15900u ? castLoc : pos;
+                    var expectedOrigin = aid == 15900u ? castLoc : decoyCastLoc;
                     var expectedDur = aid switch { 15900u => 4.7f, 15903u => 15.0f, _ => 5.0f };
                     Assert.Equal(expectedOrigin, sink.Hazards[i].Origin);
                     Assert.Equal(expectedDur, sink.Hazards[i].EndSec - t0, 2);

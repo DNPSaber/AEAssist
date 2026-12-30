@@ -95,34 +95,34 @@ public sealed class T05rubicanteEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new RubicanteOwnershipComponent(this));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSweepingImmolation1, HazardShape.Cone, 20f, 1.571f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSweepingImmolation2, HazardShape.Cone, 20f, 1.571f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidShatteringHeatDash, HazardShape.Rect, 60f, 3f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidFlamerakeRect2, HazardShape.Rect, 8f, 20f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.8f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.8f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidFlamerakeRect3, HazardShape.Rect, 8f, 20f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.8f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.8f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidFlamerakeRect1, HazardShape.Rect, 40f, 6f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 1.8f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 1.8f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidGhastlyWindCone, HazardShape.Cone, 40f, 0.524f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidFiresOfWrathAoe, HazardShape.Circle, 5f, 0f, 0f,
             AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidRadialFlagrationCone, HazardShape.Cone, 21f, 0.262f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidConflagrationRect, HazardShape.Rect, 40f, 5f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSpikeOfFlameAoe, HazardShape.Circle, 5f, 0f, 0f,
             AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
@@ -134,14 +134,15 @@ public sealed class T05rubicanteEncounterScript : EcsEncounterModule
             AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidPurgationRect, HazardShape.Rect, 20f, 20f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.0f));
         ActivatePersistentComponent(new StackWithCastComponent(
             this, AidTotalImmolationStack, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5.5f));
         ActivatePersistentComponent(new SpreadFromCastComponent(
             this, AidTotalImmolationSpread, 5f, defaultDurationSec: 5.5f));
         ActivatePersistentComponent(new BaitAwayComponent(
             this, HazardShape.Cone, 60f, 1.047f, actionId: AidDualfireCone, iconId: IconDualfire,
-            tetherId: 0u, isTankBuster: true, defaultDurationSec: 5.5f));
+            tetherId: 0u, isTankBuster: true, defaultDurationSec: 6.5f));
+        ActivatePersistentComponent(new ShatteringHeatProteanComponent(this));
         ActivatePersistentComponent(new SpreadFromCastComponent(
             this, AidFlamespireSpread, 5f, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SpreadFromCastComponent(
@@ -165,8 +166,85 @@ public sealed class T05rubicanteEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidFlamespireCast);
             sink.RegisterOwnedActionId(AidFlamerakeCast);
             sink.RegisterOwnedActionId(AidFlamerakeHelper);
+        }
+    }
+
+    /// <summary>
+    /// Tracks Shattering Heat (31974 cast -> 8 clones at center firing 31976 40x6y protean lines toward each player).
+    /// </summary>
+    private sealed class ShatteringHeatProteanComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        private bool _active;
+        private Vector2 _originXZ;
+        private float _endSec;
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset()
+        {
+            _active = false;
+            _originXZ = Vector2.Zero;
+            _endSec = 0f;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
             sink.RegisterOwnedActionId(AidShatteringHeatCast);
             sink.RegisterOwnedActionId(AidShatteringHeatInstant);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidShatteringHeatCast)
+                return;
+            _active = true;
+            _originXZ = caster.PosXZ;
+            _endSec = cast.EndSec > nowSec ? cast.EndSec + 0.35f : nowSec + 5.1f;
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidShatteringHeatCast)
+                _active = false;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidShatteringHeatInstant)
+                _active = false;
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_active && world.NowSec > _endSec + 0.5f)
+                _active = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_active)
+                return;
+            var endSec = MathF.Max(world.NowSec + 0.1f, _endSec);
+            var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                ref readonly var m = ref world.Party[i];
+                if (m.EntityId == 0UL || m.IsDead || m.EntityId == world.Player.EntityId)
+                    continue;
+                var facing = MechanicsMath.FacingBetween(_originXZ, m.PosXZ);
+                sink.SubmitHazard(HazardSpec.Rect(
+                    originXZ: _originXZ,
+                    facingRad: facing,
+                    lengthYalms: 40f,
+                    halfWidthYalms: 3f,
+                    startSec: startSec,
+                    endSec: endSec,
+                    certainty: HazardCertainty.AllyOwnedDynamic,
+                    ownerEntityId: m.EntityId,
+                    id: AidShatteringHeatInstant ^ unchecked((uint)(i + 1)),
+                    dangerWeight: 2.5f,
+                    actionId: AidShatteringHeatInstant));
+            }
         }
     }
 }

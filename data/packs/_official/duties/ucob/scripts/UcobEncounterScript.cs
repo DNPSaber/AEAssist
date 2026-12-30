@@ -625,12 +625,12 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                 if (a.DataId == OidVoidzoneLiquidHell && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 40.0f))
                 {
                     sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6.0f, now, now + 1.5f,
-                        ownerEntityId: a.EntityId, id: AidLiquidHell, dangerWeight: 5f, actionId: AidLiquidHell));
+                        ownerEntityId: a.EntityId, id: AidLiquidHell ^ unchecked((uint)a.EntityId), dangerWeight: 5f, actionId: AidLiquidHell));
                 }
                 else if (a.DataId == OidOviform && !a.IsDead && _hatchEndSec > now)
                 {
                     sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 3.0f, now, now + 1.0f,
-                        ownerEntityId: a.EntityId, id: AidHatch, dangerWeight: 6f, actionId: AidHatch));
+                        ownerEntityId: a.EntityId, id: AidHatch ^ unchecked((uint)a.EntityId), dangerWeight: 6f, actionId: AidHatch));
                 }
             }
 
@@ -1368,7 +1368,7 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                 if (a.DataId == OidVoidzoneHypernova && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 20.0f))
                 {
                     sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 5.0f, now, now + 1.5f,
-                        ownerEntityId: a.EntityId, id: AidHypernova, dangerWeight: 6f, actionId: AidHypernova));
+                        ownerEntityId: a.EntityId, id: AidHypernova ^ unchecked((uint)a.EntityId), dangerWeight: 6f, actionId: AidHypernova));
                 }
                 else if (a.DataId == OidVoidzoneSalvation && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 15.0f) && _doomMask.Bits != 0UL)
                 {
@@ -1746,12 +1746,12 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                 if (a.DataId == OidBahamutMoon && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 35.0f))
                 {
                     sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 8.0f, now, now + 1.5f,
-                        ownerEntityId: a.EntityId, id: AidSeventhUmbralEra, dangerWeight: 6f, actionId: AidSeventhUmbralEra));
+                        ownerEntityId: a.EntityId, id: AidSeventhUmbralEra ^ unchecked((uint)a.EntityId), dangerWeight: 6f, actionId: AidSeventhUmbralEra));
                 }
                 else if (a.DataId == OidVoidzoneEarthShaker && a.EventState != 7 && _voidzoneTtl.IsActive(a.EntityId, now, 20.0f))
                 {
                     sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 5.0f, now, now + 1.5f,
-                        ownerEntityId: a.EntityId, id: AidEarthShakerAoe, dangerWeight: 5f, actionId: AidEarthShakerAoe));
+                        ownerEntityId: a.EntityId, id: AidEarthShakerAoe ^ unchecked((uint)a.EntityId), dangerWeight: 5f, actionId: AidEarthShakerAoe));
                 }
             }
         }
@@ -2122,7 +2122,8 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                     SlotCount = (byte)towerCount,
                     Slots = slots,
                     ResolveAtSec = earliestTowerEnd > now ? earliestTowerEnd : now + 4f,
-                    AllowedPartyMask = towerAllowed.Bits != 0UL ? towerAllowed : PartyBitMask.All8
+                    AllowedPartyMask = towerAllowed.Bits != 0UL ? towerAllowed : PartyBitMask.All8,
+                    IsSingleSoakerTowerSet = true
                 });
             }
 

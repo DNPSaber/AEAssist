@@ -220,7 +220,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
             // Source: Heavensward/Dungeon/D15Xelphatol/D150SiegeGobbue.cs
             ActivatePersistentComponent(new SiegeGobbueCorridorSelectorComponent(this, ModIdArena2, ModPrioArena2));
             ActivatePersistentComponent(new SiegeGobbueArenaChangeComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 7.08f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 7.08f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 6625u, HazardShape.Cone, 20.85f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 6625u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
@@ -334,7 +334,7 @@ public sealed class D15xelphatolEncounterScript : MultiBossEncounterScript
             // Note: BMR state machine is TrivialPhase with Overpower/Gust plus trash/key completion check.
             ActivatePersistentComponent(new SwiftbeakCorridorSelectorComponent(this, ModIdHighRidge, ModPrioHighRidge));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 6627u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 7.08f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 7.08f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
         }
 
         /// <summary>Switches between Bone Key corridor and Airstone ridge (non-overlapping with all boss arenas).</summary>

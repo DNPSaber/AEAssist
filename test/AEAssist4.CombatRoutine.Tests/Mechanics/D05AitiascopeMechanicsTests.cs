@@ -228,8 +228,8 @@ public sealed class D05AitiascopeMechanicsTests
             VerifyAoeCases(script, OidLivia, LiviaCenter, src, castPos,
             [
                 (25676u, new Vector2(castPos.X, castPos.Z), 4f),
-                (25674u, src, 5f),
-                (25668u, src, 7f)
+                (25674u, new Vector2(castPos.X, castPos.Z), 5f),
+                (25668u, new Vector2(castPos.X, castPos.Z), 7f)
             ]);
 
             var tracker = new EncounterWorldTracker();
@@ -258,9 +258,9 @@ public sealed class D05AitiascopeMechanicsTests
             var castPos = new Vector3(18f, 0f, 152f);
             VerifyAoeCases(script, OidRhitahtyn, RhitahtynCenter, src, castPos,
             [
-                (25687u, src, 3f),
-                (25679u, src, 4f),
-                (25680u, src, 11f)
+                (25687u, new Vector2(castPos.X, castPos.Z), 3f),
+                (25679u, new Vector2(castPos.X, castPos.Z), 4f),
+                (25680u, new Vector2(castPos.X, castPos.Z), 11f)
             ]);
 
             var tracker = new EncounterWorldTracker();
@@ -291,13 +291,13 @@ public sealed class D05AitiascopeMechanicsTests
             var castXZ = new Vector2(castPos.X, castPos.Z);
             VerifyAoeCases(script, OidAmon, AmonCenter, src, castPos,
             [
-                (25691u, src, 5f),
-                (25692u, src, 11f),
+                (25691u, castXZ, 5f),
+                (25692u, castXZ, 11f),
                 (25690u, castXZ, 5f),
-                (25697u, src, 7f),
-                (25696u, src, 7f),
+                (25697u, castXZ, 7f),
+                (25696u, castXZ, 7f),
                 (25704u, castXZ, 4f),
-                (25695u, src, 8f),
+                (25695u, castXZ, 8f),
                 (27756u, src, 14.7f)
             ]);
 

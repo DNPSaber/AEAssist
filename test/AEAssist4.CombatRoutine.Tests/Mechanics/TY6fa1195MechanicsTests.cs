@@ -216,8 +216,8 @@ public sealed class TY6fa1195MechanicsTests
     }
 
     [Theory]
-    [InlineData(36195u, HazardKind.Cone, 40f, 10f, 5.0f, true)]
-    [InlineData(36158u, HazardKind.Cone, 24f, 90f, 7.3f, true)]
+    [InlineData(36195u, HazardKind.Cone, 40f, 10f, 5.0f, false)]
+    [InlineData(36158u, HazardKind.Cone, 24f, 90f, 7.3f, false)]
     [InlineData(36191u, HazardKind.Circle, 6f, 0f, 3.0f, false)]
     [InlineData(39129u, HazardKind.Circle, 6f, 0f, 9.7f, false)]
     public void SimpleAoe_ExplicitDurationsAndOrigins_MatchLumina(

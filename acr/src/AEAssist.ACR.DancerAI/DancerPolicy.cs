@@ -459,15 +459,7 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
             return false;
 
         var pack = MeasurePack(frame, in target);
-        if (pack.IsDungeonTrash)
-            return pack.IsDyingPack();
-
-        return frame.Encounter.IsDungeon == true
-            && fightRemainingMs == long.MaxValue
-            && target.IsDummy != true
-            && target.CurrentHp is { } hp
-            && target.MaxHp is > 0 and var maxHp
-            && hp * 100L <= maxHp * 5L;
+        return DungeonTrashQuery.IsDyingDungeonPackOrBoss(frame, in target, in pack, fightRemainingMs);
     }
 
     internal ResolverResult PickDanceGcd(ICombatFrame frame, DancerGauge gauge, in DancerTrackerSnapshot tracker, bool forecast)

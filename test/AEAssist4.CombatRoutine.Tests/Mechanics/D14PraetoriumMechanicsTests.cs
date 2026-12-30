@@ -227,12 +227,12 @@ public sealed class D14PraetoriumMechanicsTests
     }
 
     [Theory]
-    [InlineData(0x3872u, 28473u, HazardKind.Cone, true, 5.0f)]
+    [InlineData(0x3872u, 28473u, HazardKind.Cone, false, 5.0f)]
     [InlineData(0x3872u, 28470u, HazardKind.Circle, false, 9.0f)]
     [InlineData(0x3872u, 28469u, HazardKind.Circle, false, 7.0f)]
     [InlineData(0x3873u, 28481u, HazardKind.Circle, true, 3.5f)]
-    [InlineData(0x3873u, 28478u, HazardKind.Cone, true, 7.0f)]
-    [InlineData(0x3873u, 28482u, HazardKind.Cone, true, 3.0f)]
+    [InlineData(0x3873u, 28478u, HazardKind.Cone, false, 7.0f)]
+    [InlineData(0x3873u, 28482u, HazardKind.Cone, false, 3.0f)]
     [InlineData(0x3875u, 29052u, HazardKind.Circle, false, 5.0f)]
     public void AllSevenSimpleAoe_ExplicitDurationsAndOrigins(
         uint bossOid,

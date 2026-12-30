@@ -1755,24 +1755,49 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
 
     /// <summary>
     /// Tracks GuardianResonanceTowers (43921 tank tower r=4, 43920 party tower r=2, 43922 fail)
-    /// and temporarily blocks all soaking during initial GuardianResonanceAOE (43923) baits.
+    /// and GuardianResonanceAOE (43923 yellow baited puddles, r=6, 3 waves).
+    /// Blocks soaking from tower spawn until all 3 yellow puddle waves lock, emits all active
+    /// 43923 puddles, and keeps non-overlapping bait clearances around towers during baiting.
     /// </summary>
     private sealed class GuardianResonanceTowersComponent : EncounterComponent
     {
         private const int MaxTowers = 8;
+        private const int MaxPuddles = 24;
+        private const float PuddleRadiusYalms = 6f;
+        private const float PuddleDurationSec = 2.7f;
+        private const float FirstBaitLeadSec = 3.0f;
+        private const float NextBaitCadenceSec = 2.5f;
+        private const float WaveMergeGapSec = 1.2f;
+        private const float Wave3SettleGraceSec = 0.12f;
+        private const float BaitFallbackRemainingSec = 2.3f;
+        private const float TankTowerBlockRadiusYalms = 5.0f;
+        private const float PartyTowerBlockRadiusYalms = 4.5f;
 
         private struct TowerEntry
         {
             public ulong CasterId;
+            public uint ActionId;
             public Vector2 PosXZ;
             public float Radius;
             public float EndSec;
             public bool IsTankTower;
         }
 
+        private struct PuddleEntry
+        {
+            public ulong CasterId;
+            public Vector2 PosXZ;
+            public float EndSec;
+        }
+
         private readonly TowerEntry[] _towers = new TowerEntry[MaxTowers];
         private int _count;
-        private bool _aoesStarted;
+        private readonly PuddleEntry[] _puddles = new PuddleEntry[MaxPuddles];
+        private int _puddleCount;
+        private float _phaseStartSec;
+        private int _puddleWaveCount;
+        private float _lastWaveStartSec = float.NegativeInfinity;
+        private int _currentWaveCastCount;
         private bool _aoesEnded;
 
         public GuardianResonanceTowersComponent(EncounterModule module) : base(module) { }
@@ -1781,7 +1806,17 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         {
             Array.Clear(_towers, 0, _count);
             _count = 0;
-            _aoesStarted = false;
+            Array.Clear(_puddles, 0, _puddleCount);
+            _puddleCount = 0;
+            ResetBaitPhaseState();
+        }
+
+        private void ResetBaitPhaseState()
+        {
+            _phaseStartSec = 0f;
+            _puddleWaveCount = 0;
+            _lastWaveStartSec = float.NegativeInfinity;
+            _currentWaveCastCount = 0;
             _aoesEnded = false;
         }
 
@@ -1798,72 +1833,112 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             var id = cast.ActionId;
             if (id is AidGuardianResonanceTower1 or AidGuardianResonanceTower2)
             {
-                if (_count < MaxTowers)
+                if (_count == 0)
                 {
-                    _towers[_count++] = new TowerEntry
-                    {
-                        CasterId = caster.EntityId,
-                        PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
-                        Radius = id == AidGuardianResonanceTower1 ? 4f : 2f,
-                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 11f,
-                        IsTankTower = id == AidGuardianResonanceTower1
-                    };
+                    ResetBaitPhaseState();
+                    _phaseStartSec = nowSec;
                 }
+
+                var entry = new TowerEntry
+                {
+                    CasterId = caster.EntityId,
+                    ActionId = id,
+                    PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                    Radius = id == AidGuardianResonanceTower1 ? 4f : 2f,
+                    EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 10.7f,
+                    IsTankTower = id == AidGuardianResonanceTower1
+                };
+                UpsertTower(in entry);
             }
             else if (id == AidGuardianResonanceAoe)
             {
-                if (!_aoesStarted)
+                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + PuddleDurationSec;
+                UpsertPuddle(caster.EntityId, pos, endSec);
+
+                if (_puddleWaveCount == 0 || (nowSec - _lastWaveStartSec) > WaveMergeGapSec)
                 {
-                    _aoesStarted = true;
+                    _puddleWaveCount++;
+                    _lastWaveStartSec = nowSec;
+                    _currentWaveCastCount = 1;
                 }
-                else if (!_aoesEnded && _count > 0 && (_towers[0].EndSec - nowSec) < 4f)
+                else
+                {
+                    _currentWaveCastCount++;
+                }
+
+                if (!_aoesEnded && _count > 0 && _puddleWaveCount >= 3 && _currentWaveCastCount >= 8)
                 {
                     _aoesEnded = true;
                 }
             }
         }
 
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            if (id is AidGuardianResonanceTower1 or AidGuardianResonanceTower2)
+                RemoveTowerByCaster(caster.EntityId);
+            else if (id == AidGuardianResonanceAoe)
+                RemovePuddleByCaster(caster.EntityId);
+        }
+
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId is AidGuardianResonanceTower1 or AidGuardianResonanceTower2)
-            {
-                for (var i = _count - 1; i >= 0; i--)
-                {
-                    if (_towers[i].CasterId == caster.EntityId)
-                    {
-                        var rem = _count - i - 1;
-                        if (rem > 0) Array.Copy(_towers, i + 1, _towers, i, rem);
-                        _towers[--_count] = default;
-                    }
-                }
-                if (_count == 0)
-                {
-                    _aoesStarted = false;
-                    _aoesEnded = false;
-                }
-            }
+            var id = cast.ActionId;
+            if (id is AidGuardianResonanceTower1 or AidGuardianResonanceTower2)
+                RemoveTowerByCaster(caster.EntityId);
+            else if (id == AidGuardianResonanceAoe)
+                RemovePuddleByCaster(caster.EntityId);
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var id = cast.ActionId;
+            if (id is AidGuardianResonanceTower1 or AidGuardianResonanceTower2)
+                RemoveTowerByCaster(caster.EntityId);
+            else if (id == AidGuardianResonanceAoe)
+                RemovePuddleByCaster(caster.EntityId);
         }
 
         public override void Update(in EncounterWorldView world)
         {
+            var now = world.NowSec;
             for (var i = _count - 1; i >= 0; i--)
             {
-                if (world.NowSec > _towers[i].EndSec + 1.0f)
-                {
-                    var rem = _count - i - 1;
-                    if (rem > 0) Array.Copy(_towers, i + 1, _towers, i, rem);
-                    _towers[--_count] = default;
-                }
+                if (now > _towers[i].EndSec + 1.2f)
+                    RemoveTowerAt(i);
+            }
+            for (var i = _puddleCount - 1; i >= 0; i--)
+            {
+                if (now > _puddles[i].EndSec + 1.0f)
+                    RemovePuddleAt(i);
             }
             if (_count == 0)
             {
-                _aoesStarted = false;
-                _aoesEnded = false;
+                ResetBaitPhaseState();
+            }
+            else if (!_aoesEnded && HasBaitPhaseCompleted(now, GetEarliestTowerEndSec(now)))
+            {
+                _aoesEnded = true;
             }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            var now = world.NowSec;
+
+            for (var i = 0; i < _puddleCount; i++)
+            {
+                ref readonly var p = ref _puddles[i];
+                var endSec = MathF.Max(p.EndSec, now + 0.25f);
+                var startSec = MathF.Max(now, endSec - 0.35f);
+                sink.SubmitHazard(HazardSpec.Circle(
+                    p.PosXZ, PuddleRadiusYalms, startSec, endSec,
+                    id: AidGuardianResonanceAoe ^ unchecked((uint)p.CasterId * 2654435761u) ^ (uint)(i + 1),
+                    dangerWeight: 4.5f, actionId: AidGuardianResonanceAoe));
+            }
+
             if (_count == 0)
                 return;
 
@@ -1875,7 +1950,11 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                     tankMask = tankMask.With(slot);
             }
             var nonTankMask = PartyBitMask.All8 & ~tankMask;
-            var blockAll = _aoesStarted && !_aoesEnded;
+            var earliestRaw = GetEarliestTowerEndSec(now);
+            var blockAll = !HasBaitPhaseCompleted(now, earliestRaw);
+            var nextBaitSec = _puddleWaveCount == 0
+                ? _phaseStartSec + FirstBaitLeadSec
+                : _lastWaveStartSec + NextBaitCadenceSec;
             var selfSlot = world.PlayerSlot;
 
             var slots = default(SlotCandidateBuffer8);
@@ -1890,8 +1969,9 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var t = ref _towers[i];
-                if (t.EndSec < earliest)
-                    earliest = t.EndSec;
+                var endSec = MathF.Max(t.EndSec, now + 0.25f);
+                if (endSec < earliest)
+                    earliest = endSec;
 
                 var forbidden = blockAll
                     ? PartyBitMask.All8
@@ -1900,9 +1980,16 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 var selfForbidden = selfSlot >= 0 && forbidden.Has(selfSlot);
                 if (selfForbidden)
                 {
+                    var hazRadius = blockAll
+                        ? (t.IsTankTower ? TankTowerBlockRadiusYalms : PartyTowerBlockRadiusYalms)
+                        : t.Radius;
+                    var hazStart = blockAll
+                        ? MathF.Min(endSec, MathF.Max(now + 0.15f, nextBaitSec - 0.35f))
+                        : MathF.Max(now, endSec - 0.35f);
+                    var hazActionId = blockAll ? AidGuardianResonanceAoe : t.ActionId;
                     sink.SubmitHazard(HazardSpec.Circle(
-                        t.PosXZ, t.Radius + (blockAll ? 4.5f : 0f), world.NowSec, t.EndSec,
-                        id: AidGuardianResonanceTower1 ^ (uint)(i + 1), dangerWeight: 4f, actionId: t.IsTankTower ? AidGuardianResonanceTower1 : AidGuardianResonanceTower2));
+                        t.PosXZ, hazRadius, hazStart, endSec,
+                        id: t.ActionId ^ (uint)(i + 1), dangerWeight: 4f, actionId: hazActionId));
                 }
 
                 if (slotCount < 8)
@@ -1944,6 +2031,95 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                     IsSingleSoakerTowerSet = true
                 });
             }
+        }
+
+        private bool HasBaitPhaseCompleted(float nowSec, float earliestTowerEndSec) =>
+            _aoesEnded
+            || (_puddleWaveCount >= 3
+                && (_currentWaveCastCount >= 8 || (nowSec - _lastWaveStartSec) >= Wave3SettleGraceSec))
+            || (earliestTowerEndSec - nowSec) <= BaitFallbackRemainingSec;
+
+        private float GetEarliestTowerEndSec(float fallbackNowSec)
+        {
+            var earliest = float.MaxValue;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_towers[i].EndSec < earliest)
+                    earliest = _towers[i].EndSec;
+            }
+            return earliest < float.MaxValue ? earliest : fallbackNowSec;
+        }
+
+        private void UpsertTower(in TowerEntry entry)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_towers[i].CasterId == entry.CasterId && entry.CasterId != 0UL)
+                {
+                    _towers[i] = entry;
+                    return;
+                }
+            }
+            if (_count < MaxTowers)
+                _towers[_count++] = entry;
+        }
+
+        private void UpsertPuddle(ulong casterId, Vector2 posXZ, float endSec)
+        {
+            if (casterId != 0UL)
+            {
+                for (var i = 0; i < _puddleCount; i++)
+                {
+                    if (_puddles[i].CasterId == casterId)
+                    {
+                        _puddles[i] = new PuddleEntry { CasterId = casterId, PosXZ = posXZ, EndSec = endSec };
+                        return;
+                    }
+                }
+            }
+            if (_puddleCount < MaxPuddles)
+            {
+                _puddles[_puddleCount++] = new PuddleEntry
+                {
+                    CasterId = casterId,
+                    PosXZ = posXZ,
+                    EndSec = endSec
+                };
+            }
+        }
+
+        private void RemoveTowerByCaster(ulong casterId)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_towers[i].CasterId == casterId)
+                    RemoveTowerAt(i);
+            }
+            if (_count == 0)
+                ResetBaitPhaseState();
+        }
+
+        private void RemovePuddleByCaster(ulong casterId)
+        {
+            for (var i = _puddleCount - 1; i >= 0; i--)
+            {
+                if (_puddles[i].CasterId == casterId)
+                    RemovePuddleAt(i);
+            }
+        }
+
+        private void RemoveTowerAt(int index)
+        {
+            var rem = _count - index - 1;
+            if (rem > 0) Array.Copy(_towers, index + 1, _towers, index, rem);
+            _towers[--_count] = default;
+        }
+
+        private void RemovePuddleAt(int index)
+        {
+            var rem = _puddleCount - index - 1;
+            if (rem > 0) Array.Copy(_puddles, index + 1, _puddles, index, rem);
+            _puddles[--_puddleCount] = default;
         }
     }
 

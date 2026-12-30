@@ -100,7 +100,8 @@ public readonly ref struct BardContext
     public bool AutoMitigationEnabled => Frame.AutoMitigationEnabled;
     public bool HoldApex => Control.HoldApex;
     public bool DungeonSaveBurst => !Frame.DungeonSaveBurstDisabled;
-    public bool SaveBurstOnDyingTrash => Targets.Pack.IsDungeonTrash && DungeonSaveBurst && Targets.Pack.IsDyingPack();
+    public bool SaveBurstOnDyingTrash => Targets.HasPrimary
+        && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, Targets.Primary, Targets.Pack, FightRemainingMs);
     public bool SkipDotOnLargeTrashPack => !Frame.AoeDisabled && Targets.Pack.IsDungeonTrash && DungeonSaveBurst && Targets.Pack.AliveCombatEnemies >= 4;
     public long IronJawsSafetyMs => _settings.IronJawsSafetyMs;
     public byte BurstStartGcd => Control.OpenerOverride ?? _settings.BurstStartGcd;

@@ -208,7 +208,7 @@ public sealed class D06DeadEndsMechanicsTests
             var i25934 = FindHazardByAction(sink, 25934u);
             var i25927 = FindHazardByAction(sink, 25927u);
             Assert.True(i28352 >= 0 && i25934 >= 0 && i25927 >= 0);
-            Assert.Equal(new Vector2(b2Pos.X, b2Pos.Z), sink.Hazards[i28352].Origin);
+            Assert.Equal(new Vector2(b2Decoy.X, b2Decoy.Z), sink.Hazards[i28352].Origin);
             Assert.InRange(sink.Hazards[i28352].EndSec - t2, 4.8f, 5.2f);
             Assert.Equal(new Vector2(b2Pos.X, b2Pos.Z), sink.Hazards[i25934].Origin);
             Assert.InRange(sink.Hazards[i25934].EndSec - t2, 6.8f, 7.2f);
@@ -234,11 +234,11 @@ public sealed class D06DeadEndsMechanicsTests
             var i25951 = FindHazardByAction(sink, 25951u);
             var i25939 = FindHazardByAction(sink, 25939u);
             Assert.True(i25943 >= 0 && i25940 >= 0 && i25951 >= 0 && i25939 >= 0);
-            Assert.Equal(new Vector2(b3Pos.X, b3Pos.Z), sink.Hazards[i25943].Origin);
+            Assert.Equal(new Vector2(b3Decoy.X, b3Decoy.Z), sink.Hazards[i25943].Origin);
             Assert.InRange(sink.Hazards[i25943].EndSec - t3, 6.8f, 7.2f);
-            Assert.Equal(new Vector2(b3Pos.X, b3Pos.Z), sink.Hazards[i25940].Origin);
+            Assert.Equal(new Vector2(b3Decoy.X, b3Decoy.Z), sink.Hazards[i25940].Origin);
             Assert.InRange(sink.Hazards[i25940].EndSec - t3, 3.8f, 4.2f);
-            Assert.Equal(new Vector2(b3Pos.X, b3Pos.Z), sink.Hazards[i25951].Origin);
+            Assert.Equal(new Vector2(b3Decoy.X, b3Decoy.Z), sink.Hazards[i25951].Origin);
             Assert.InRange(sink.Hazards[i25951].EndSec - t3, 2.8f, 3.2f);
             Assert.Equal(new Vector2(b3Pos.X, b3Pos.Z), sink.Hazards[i25939].Origin);
             Assert.InRange(sink.Hazards[i25939].EndSec - t3, 5.8f, 6.2f);

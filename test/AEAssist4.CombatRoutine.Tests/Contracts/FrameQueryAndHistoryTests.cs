@@ -358,6 +358,58 @@ public sealed class FrameQueryAndHistoryTests
         Assert.Equal(0L, minAllocated);
     }
 
+    [Fact]
+    public void ManualActionHistoryMatchesCatalogKeyByCanonicalOrResolvedId()
+    {
+        var meikyoKey = new ActionCatalogKey("meikyo-shisui");
+        var iaijutsuKey = new ActionCatalogKey("iaijutsu");
+        var manualMeikyoKey = new ActionCatalogKey("host.manual.7499");
+        var manualTendoKey = new ActionCatalogKey("host.manual.36966");
+        var unrelatedOtherKey = new ActionCatalogKey("other.action");
+
+        ActionStateSnapshot[] actionStates =
+        [
+            new(meikyoKey, Availability.Available, 7499, 7499, true, true, 0, 55_000, 1, 2, 20_000, 0, 600, null, null, ActionTargetCompatibility.Self, true, true),
+            new(iaijutsuKey, Availability.Available, 7867, 36966, true, true, 0, 2_500, 1, 1, 0, 1_300, 600, null, null, ActionTargetCompatibility.Hostile, true, true)
+        ];
+        ExecutionHistoryEntry[] entries =
+        [
+            Entry(1, manualMeikyoKey, actualId: 7499, occurredAtMs: 9_800, ExecutionHistoryState.Submitted, targetId: 1UL),
+            Entry(2, manualTendoKey, actualId: 36966, occurredAtMs: 9_900, ExecutionHistoryState.Confirmed, targetId: 7UL),
+            Entry(3, unrelatedOtherKey, actualId: 7499, occurredAtMs: 9_950, ExecutionHistoryState.Submitted, targetId: 1UL)
+        ];
+
+        var frame = default(CombatFrame) with
+        {
+            Header = new CombatFrameHeader(10_000, 1, 1),
+            ActionStates = actionStates,
+            ExecutionHistory = new ExecutionHistory(entries)
+        };
+
+        Assert.True(FrameQuery.MatchesHistoryActionKey(in frame, meikyoKey, in entries[0]));
+        Assert.True(FrameQuery.MatchesHistoryActionKey(in frame, iaijutsuKey, in entries[1]));
+        Assert.False(FrameQuery.MatchesHistoryActionKey(in frame, meikyoKey, in entries[2]));
+
+        Assert.True(FrameQuery.RecentlyUsedAction(in frame, meikyoKey, 500));
+        Assert.True(FrameQuery.HasRecentActiveAction(in frame, meikyoKey, 500, targetObjectId: 1UL));
+        Assert.False(FrameQuery.HasRecentActiveAction(in frame, meikyoKey, 500, targetObjectId: 9UL));
+        Assert.True(FrameQuery.HasRecentActiveAction(in frame, iaijutsuKey, 500, targetObjectId: 7UL));
+
+        ReadOnlySpan<ActionCatalogKey> keys = [meikyoKey, iaijutsuKey];
+        Assert.True(FrameQuery.TryFindLatestActiveAction(in frame, keys, 500, out var latest));
+        Assert.Equal(2L, latest.Sequence);
+        Assert.Equal(36966u, latest.ActualId);
+
+        // 同一手动 AttemptId 后续被拒绝后，活跃判定应归假。
+        ExecutionHistoryEntry[] rejectedEntries =
+        [
+            Entry(1, manualMeikyoKey, actualId: 7499, occurredAtMs: 9_800, ExecutionHistoryState.Submitted, targetId: 1UL, attemptSeq: 10),
+            Entry(2, manualMeikyoKey, actualId: 7499, occurredAtMs: 9_850, ExecutionHistoryState.Rejected, targetId: 1UL, attemptSeq: 10)
+        ];
+        var rejectedFrame = frame with { ExecutionHistory = new ExecutionHistory(rejectedEntries) };
+        Assert.False(FrameQuery.RecentlyUsedAction(in rejectedFrame, meikyoKey, 500));
+    }
+
     private static ExecutionHistoryEntry Entry(
         long sequence,
         ActionCatalogKey key,

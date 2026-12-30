@@ -2716,6 +2716,7 @@ public sealed class M11sEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidFearsomeFireball);
             sink.RegisterOwnedActionId(AidTripleTyrannhilation2);
             sink.RegisterOwnedActionId(AidShockwave);
+            sink.RegisterOwnedActionId(AidCometExplosion);
             sink.RegisterOwnedActionId(AidCometDestroyed);
             sink.RegisterOwnedActionId(AidTripleTyrannhilationEnd);
         }
@@ -2724,6 +2725,7 @@ public sealed class M11sEncounterScript : EcsEncounterModule
         {
             if (cast.ActionId == AidTripleTyrannhilation2)
             {
+                _consumedCount = 0;
                 _losActive = true;
                 _cometsVisible = true;
                 _casterId = caster.EntityId;
@@ -2738,8 +2740,9 @@ public sealed class M11sEncounterScript : EcsEncounterModule
             {
                 case AidCometExplosion:
                 case AidCometDestroyed:
-                    if (_consumedCount < _consumedIds.Length && !IsConsumed(caster.EntityId))
-                        _consumedIds[_consumedCount++] = caster.EntityId;
+                    MarkConsumed(caster.EntityId);
+                    if (cast.TargetEntityId != 0UL)
+                        MarkConsumed(cast.TargetEntityId);
                     break;
                 case AidShockwave:
                     if (_losActive)
@@ -2789,17 +2792,18 @@ public sealed class M11sEncounterScript : EcsEncounterModule
                 });
             }
 
-            if (!_losActive)
+            if (!_losActive || blockerCount == 0)
                 return;
 
+            var endSec = MathF.Max(world.NowSec + 0.1f, _endSec);
             var spec = new LineOfSightShelterSpec
             {
                 Id = AidTripleTyrannhilation2,
                 Mode = LineOfSightMode.Radial,
                 OriginXZ = _originXZ,
                 MaxRangeYalms = 60f,
-                StartSec = MathF.Max(world.NowSec, _endSec - 0.5f),
-                EndSec = _endSec,
+                StartSec = MathF.Max(world.NowSec, endSec - 0.5f),
+                EndSec = endSec,
                 SafeInsideHitbox = false,
                 BlockersImpassable = true,
                 DangerWeight = 6f,
@@ -2809,6 +2813,13 @@ public sealed class M11sEncounterScript : EcsEncounterModule
                 BlockerCount = blockerCount
             };
             sink.SubmitLineOfSightShelter(in spec);
+        }
+
+        private void MarkConsumed(ulong id)
+        {
+            if (id == 0UL || _consumedCount >= _consumedIds.Length || IsConsumed(id))
+                return;
+            _consumedIds[_consumedCount++] = id;
         }
 
         private bool IsConsumed(ulong id)

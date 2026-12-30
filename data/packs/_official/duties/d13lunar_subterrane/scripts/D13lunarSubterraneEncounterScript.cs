@@ -420,11 +420,11 @@ public sealed class D13lunarSubterraneEncounterScript : MultiBossEncounterScript
             // Source: Endwalker/Dungeon/D13LunarSubterrane/D133Durante.cs
             ActivatePersistentComponent(new ArenaChangeComponent(this));
             ActivatePersistentComponent(new DuplicitousBatteryComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 34996u, HazardShape.Cone, 30f, 0.262f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 34996u, HazardShape.Cone, 30f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 34995u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 35002u, HazardShape.Circle, 25f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36056u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 35009u, HazardShape.Cone, 50f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36056u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 35009u, HazardShape.Cone, 50f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new LineStackComponent(this, 0u, 35008u, lengthYalms: 50f, halfWidthYalms: 2.5f, durationSec: 5.4f, castActionId: 14588u));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 35882u, 6f, suppressHeadmarkerId: 139u, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 35005u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 12f));

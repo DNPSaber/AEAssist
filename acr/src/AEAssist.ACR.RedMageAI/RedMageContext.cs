@@ -192,7 +192,8 @@ internal readonly ref struct RedMageContext
 
             var target = Target;
             var pack = Policy.MeasurePack(Frame, in target);
-            return pack.IsDungeonTrash && !pack.HasHealthyPack();
+            return (pack.IsDungeonTrash && !pack.HasHealthyPack())
+                || DungeonTrashQuery.IsDyingDungeonBoss(Frame, in target, FightRemainingMs);
         }
     }
 
@@ -205,7 +206,7 @@ internal readonly ref struct RedMageContext
 
             var target = Target;
             var pack = Policy.MeasurePack(Frame, in target);
-            return pack.IsDungeonTrash && pack.IsDyingPack();
+            return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, in pack, FightRemainingMs);
         }
     }
 

@@ -671,6 +671,13 @@ public readonly struct WalkableDomain : IWalkableDomain
     /// <summary>可选运行时在线学习的逻辑即死边界（默认 Unbounded）。</summary>
     public ArenaBounds LearnedDeathwall { get; }
 
+    /// <summary>是否存在任意有效可行走边界约束（脚本场地边界、在线学习即死边界、走廊补丁或已有数据的动态地面网格）。</summary>
+    public bool HasWalkableConstraint =>
+        !Arena.IsUnbounded
+        || !LearnedDeathwall.IsUnbounded
+        || CorridorPatch is not null
+        || FloorGrid is { HasData: true };
+
     /// <summary>从固定场地快速构造。</summary>
     public static WalkableDomain FromArena(ArenaBounds arena) => new(arena, null, null);
     /// <summary>从走廊滚动补丁快速构造。</summary>

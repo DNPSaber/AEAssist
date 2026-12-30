@@ -82,6 +82,11 @@ internal readonly ref struct PaladinGcdContext
     public bool BurstTransitionPending => FightOrFlightPending || RequiescatPending;
 
     public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(Frame, Target, Timeline, TimelineNowMs, InOwnBurst);
+
+    public bool AllowShieldLob =>
+        HasTarget
+        && Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+            Frame, in _target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
 }
 
 /// <summary>
@@ -182,5 +187,5 @@ internal readonly ref struct PaladinOgcdContext
     }
 
     public bool HoldBurstForDyingTrash =>
-        !Frame.DungeonSaveBurstDisabled && Pack.IsDyingPack();
+        HasTarget && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in _target, Pack, FightRemainingMs);
 }

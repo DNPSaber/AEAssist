@@ -1567,6 +1567,82 @@ public sealed class FrameworkActionTests
         Assert.Equal(0L, raiseChoice.Value.CastTimeMs);
     }
 
+    [Fact]
+    public void TightSingleWeaveBurstAndViperLegacyDeferNonUrgentHostUtilityToAfterRotation()
+    {
+        var tightWindow = new ExecutionWindow(
+            GcdCycle: 1, GcdDurationMs: 1_500, GcdRemainingMs: 1_000, GcdQueueOpenMs: 500,
+            AnimationLockRemainingMs: 0, EstimatedLatencyMs: 50, SafetyMarginMs: 100,
+            WeaveLockBudgetMs: 600, WeavesThatFit: 1, AllowedWeaves: 1,
+            ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+            RemainingWeaveCapacity: 1, CanSubmitGcd: false, OgcdQueueOpen: true, CanSubmitOgcd: true,
+            SecondHalfOpen: false, ClosedForCycle: false);
+        var normalWindow = tightWindow with { GcdDurationMs = 2_500, GcdRemainingMs = 1_800, WeavesThatFit = 2, AllowedWeaves = 2, RemainingWeaveCapacity = 2 };
+
+        var rprFrame = default(CombatFrame) with { Player = default(PlayerSnapshot) with { JobId = JobId.Reaper, Role = JobRole.MeleeDps } };
+        var vprLegacyFrame = default(CombatFrame) with
+        {
+            Player = default(PlayerSnapshot) with { JobId = JobId.Viper, Role = JobRole.MeleeDps },
+            JobGauge = new JobGaugePayload { Viper = new ViperGauge(0, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.FirstLegacy) }
+        };
+        var vprNormalFrame = default(CombatFrame) with
+        {
+            Player = default(PlayerSnapshot) with { JobId = JobId.Viper, Role = JobRole.MeleeDps },
+            JobGauge = new JobGaugePayload { Viper = new ViperGauge(0, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None) }
+        };
+
+        Assert.True(HostActionDisruptionGuard.ShouldDeferNonUrgentUtility(in rprFrame, in tightWindow));
+        Assert.False(HostActionDisruptionGuard.ShouldDeferNonUrgentUtility(in rprFrame, in normalWindow));
+        Assert.True(HostActionDisruptionGuard.ShouldDeferNonUrgentUtility(in vprLegacyFrame, in normalWindow));
+        Assert.False(HostActionDisruptionGuard.ShouldDeferNonUrgentUtility(in vprNormalFrame, in normalWindow));
+
+        // 1.5s 单插紧爆发窗（如附体）：ACR 有能力技时优先放行 ACR，内丹让位不抢槽。
+        var settings = new CombatRoutineSettings { IsEnabled = true, SecondWindHpThresholdPercent = 50, BloodbathHpThresholdPercent = 0 };
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.Reaper, Role = JobRole.MeleeDps, Level = 100, CurrentHp = 300, MaxHp = 1_000 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var playerEntity));
+        world.SetEntities([new(playerEntity, "Player")]);
+        world.SetEncounter(world.Encounter with { InCombat = true, IsPvp = false });
+        world.DeclareRange([
+            SimulatedActionSpec.Ogcd(SecondWind, recastMs: 120_000, rangeYalms: 0) with { Level = 8 },
+            SimulatedActionSpec.Ogcd(24399, recastMs: 1_000, rangeYalms: 3) with { Level = 86 }
+        ]);
+        var frameworkDecision = new FrameworkActionDecision(settings, world);
+        var scheduler = new CombatScheduler(settings, aoeActions: null, frameworkActionDecision: frameworkDecision);
+        var host = new Host();
+        var sliceIntent = SchedulerScaffold.Intent(24399, ActionLane.Ogcd);
+        using var busyAcr = new ScriptedRotation(
+            [new("ogcd", ResolverLane.Ogcd)],
+            [ResolverResult.Execute(sliceIntent)]);
+
+        var baseFrame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(1_000, 1, 1),
+            Player = new PlayerSnapshot(world.Player.ObjectId, JobId.Reaper, 100, Vector3.Zero, 0, 300, 1_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.MeleeDps, IsDead = false, InCombat = true
+            },
+            CurrentTarget = new CurrentTargetSnapshot(7),
+            Entities = new[]
+            {
+                new EntitySnapshot(world.Player.ObjectId, 0u, CombatEntityCategory.PartyMember, Vector3.Zero, 0.5f, 0f,
+                    false, false, null, null, true, false, false, true, 300u, 1_000u, 10_000u, 10_000u, null)
+            },
+            Encounter = new EncounterSnapshot(true, 5_000, null, 1, 1, DutyState.InProgress, 0, false, false, false, 100)
+        };
+        var tightHostState = SchedulerScaffold.State(1_000, gcd: 1_000, duration: 1_500) with { ActorId = world.Player.ObjectId };
+        var busyResult = scheduler.ExecuteFrame(baseFrame, tightHostState, host, busyAcr, enabled: true, paused: false);
+        Assert.True(busyResult.Succeeded);
+        Assert.Equal(24399u, Assert.Single(scheduler.Attempts).ActualId);
+
+        // 同一 1.5s 单插窗若 ACR 本帧无能力技要插，后置兜底自动补发内丹，不浪费空闲槽位。
+        var idleScheduler = new CombatScheduler(settings, aoeActions: null, frameworkActionDecision: new FrameworkActionDecision(settings, world));
+        using var idleAcr = new ScriptedRotation([new("ogcd", ResolverLane.Ogcd)], [ResolverResult.NoDecision]);
+        var idleResult = idleScheduler.ExecuteFrame(baseFrame, tightHostState, host, idleAcr, enabled: true, paused: false);
+        Assert.True(idleResult.Succeeded);
+        Assert.Equal(SecondWind, Assert.Single(idleScheduler.Attempts).ActualId);
+    }
+
     [Theory]
     [InlineData(JobId.WhiteMage, 0b1010UL, 20UL)] // 标记 2 与 4 号位：H1 选 2 号位
     [InlineData(JobId.Scholar, 0b1010UL, 22UL)]   // 标记 2 与 4 号位：H2 选 4 号位

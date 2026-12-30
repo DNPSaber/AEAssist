@@ -317,7 +317,7 @@ public sealed class DD2d31109MechanicsTests
                 (3535u, HazardKind.Circle, b3CastLoc, 3f, 5f, 0f),
                 (3529u, HazardKind.Circle, b3Source, 4f, 15f, 0f),
                 // Donut HazardPrimitive stores outerRadius in Param1 (25f) and innerRadius in Param2 (12f).
-                (3528u, HazardKind.Donut, b3Source, 3f, 25f, 12f)
+                (3528u, HazardKind.Donut, b3CastLoc, 3f, 25f, 12f)
             ]);
         }
         finally

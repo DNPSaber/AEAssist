@@ -82,19 +82,19 @@ public sealed class T08thornmarchhEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new ThornmarchOwnershipComponent(this));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidMogCreation, HazardShape.Rect, 50f, 5f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidMogComet, HazardShape.Circle, 6f, 0f, 0f,
             AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidPomStoneDonut, HazardShape.Donut, 20f, 10f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidMoggledayFever, HazardShape.Cone, 30f, 1.047f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidKuponzeSwipe, HazardShape.Cone, 20f, 0.785f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSpinningMogshield, HazardShape.Circle, 6f, 0f, 0f,
             AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));

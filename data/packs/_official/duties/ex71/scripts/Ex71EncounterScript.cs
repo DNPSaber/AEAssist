@@ -1166,7 +1166,7 @@ public sealed class Ex71EncounterScript : EcsEncounterModule
             // Resync exact server-authoritative facing and end time when the delayed 30505 casts begin.
             for (var i = 0; i < _aoeCount; i++)
             {
-                if (_aoes[i].CasterId == caster.EntityId && MathF.Abs(_aoes[i].FacingRad - cast.RotationRad) < 0.25f)
+                if (_aoes[i].CasterId == caster.EntityId && MathF.Abs(MechanicsMath.NormalizeSignedAngle(_aoes[i].FacingRad - cast.RotationRad)) < 0.25f)
                 {
                     _aoes[i].OriginXZ = caster.PosXZ;
                     _aoes[i].FacingRad = cast.RotationRad;

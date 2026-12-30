@@ -13,8 +13,11 @@ internal sealed class ManualActionQueue
         => MovementActionCatalog.TryGet(actionId, out var spec) && spec.AllowManualClipGcd;
 
     public const string Source = "manual-hotbar";
+    internal const long TrailingMashWindowMs = 300L;
     private const int Capacity = 4;
-    private readonly List<(ManualActionPress Press, ActionIntent Intent)> _pending = new(Capacity);
+    private readonly List<(ManualActionPress Press, ActionIntent Intent, uint OriginalActualId)> _pending = new(Capacity);
+    private readonly (uint BaseActionId, uint ActualId, long AtMs)[] _recentSubmissions = new (uint, uint, long)[Capacity];
+    private int _recentSubmissionCount;
 
     /// <summary>是否存在尚未被选中的手操热栏请求（手动锁让权：Outlook 预告不调用/撤销）。</summary>
     public bool HasPending => _pending.Count > 0;
@@ -31,7 +34,10 @@ internal sealed class ManualActionQueue
 
         var scope = (frame.Header.RuntimeSessionId, frame.Player.ObjectId, frame.Header.TerritoryId, job);
         if (_scope != scope)
+        {
             _pending.Clear();
+            _recentSubmissionCount = 0;
+        }
         _scope = scope;
     }
 
@@ -39,6 +45,41 @@ internal sealed class ManualActionQueue
     {
         _scope = null;
         _pending.Clear();
+        _recentSubmissionCount = 0;
+    }
+
+    /// <summary>记录刚成功提交的手动按键，并清理队列中同基础技能的残余连按。</summary>
+    public void NoteSubmitted(uint baseActionId, uint actualId, long submittedAtMs)
+    {
+        if (baseActionId == 0 && actualId == 0)
+            return;
+
+        RecordRecent(baseActionId, actualId, submittedAtMs);
+        PruneTrailingMashes(baseActionId, actualId, submittedAtMs);
+    }
+
+    /// <summary>记录手动按键已获服务器确认，刷新残余连按抑制窗口并清理队列中同技能的残余连按。</summary>
+    public void NoteConfirmed(uint actualId, long confirmedAtMs)
+    {
+        if (actualId == 0)
+            return;
+
+        uint matchedBaseId = 0;
+        for (var i = 0; i < _recentSubmissionCount; i++)
+        {
+            if (_recentSubmissions[i].ActualId == actualId)
+            {
+                matchedBaseId = _recentSubmissions[i].BaseActionId;
+                if (confirmedAtMs > _recentSubmissions[i].AtMs)
+                    _recentSubmissions[i] = (matchedBaseId, actualId, confirmedAtMs);
+                break;
+            }
+        }
+
+        if (matchedBaseId == 0)
+            RecordRecent(0, actualId, confirmedAtMs);
+
+        PruneTrailingMashes(matchedBaseId, actualId, confirmedAtMs);
     }
 
     public bool TryEnqueue(ManualActionPress press)
@@ -60,30 +101,46 @@ internal sealed class ManualActionQueue
             return false;
         }
 
+        var replaced = false;
         for (var i = _pending.Count - 1; i >= 0; i--)
         {
             var queued = _pending[i];
             if (press.PressedAtMs >= queued.Intent.DeadlineMs)
-                _pending.RemoveAt(i);
-            else if (queued.Press.BaseActionId == press.BaseActionId)
             {
-                // 连按只保留一份，重新选中目标后按键则以这次输入为准。
-                _pending[i] = (press, BuildIntent(press));
-                if (CombatLog.IsActive)
-                {
-                    CombatLog.Debug(
-                        CombatLogCategory.Req,
-                        "req.manual.enqueue",
-                        nameof(ManualActionQueue),
-                        null,
-                        CombatLog.Field("baseActionId", press.BaseActionId),
-                        CombatLog.Field("actualId", press.ActualId),
-                        CombatLog.Field("targetId", press.Target.ObjectId),
-                        CombatLog.Field("isGcd", press.IsGcd),
-                        CombatLog.Field("replaced", true));
-                }
-                return true;
+                _pending.RemoveAt(i);
+                continue;
             }
+
+            if (queued.Press.BaseActionId == press.BaseActionId || (press.IsGcd && queued.Press.IsGcd))
+            {
+                // 同键连按或同 GCD 车道的新输入一律以最新按键覆写旧项，避免过时 GCD 按 FIFO 抢发。
+                if (!replaced)
+                {
+                    _pending[i] = (press, BuildIntent(press), press.ActualId);
+                    replaced = true;
+                }
+                else
+                {
+                    _pending.RemoveAt(i);
+                }
+            }
+        }
+        if (replaced)
+        {
+            if (CombatLog.IsActive)
+            {
+                CombatLog.Debug(
+                    CombatLogCategory.Req,
+                    "req.manual.enqueue",
+                    nameof(ManualActionQueue),
+                    null,
+                    CombatLog.Field("baseActionId", press.BaseActionId),
+                    CombatLog.Field("actualId", press.ActualId),
+                    CombatLog.Field("targetId", press.Target.ObjectId),
+                    CombatLog.Field("isGcd", press.IsGcd),
+                    CombatLog.Field("replaced", true));
+            }
+            return true;
         }
         if (_pending.Count >= Capacity)
         {
@@ -100,7 +157,7 @@ internal sealed class ManualActionQueue
             }
             return false;
         }
-        _pending.Add((press, BuildIntent(press)));
+        _pending.Add((press, BuildIntent(press), press.ActualId));
         if (CombatLog.IsActive)
         {
             CombatLog.Debug(
@@ -117,7 +174,7 @@ internal sealed class ManualActionQueue
         return true;
     }
 
-    public (ActionIntent Intent, FrozenSubmission Frozen, bool ClipGcd, bool OverwriteQueuedGcd)? Select(
+    public (ActionIntent Intent, FrozenSubmission Frozen, bool ClipGcd, bool OverwriteQueuedGcd, uint BaseActionId)? Select(
         in ExecutionWindow window,
         in ExecutionHostState state,
         IManualActionExecutionHost host,
@@ -137,10 +194,17 @@ internal sealed class ManualActionQueue
 
         for (var i = 0; i < _pending.Count;)
         {
-            var (press, intent) = _pending[i];
+            var (press, intent, originalActualId) = _pending[i];
             if (state.NowMs >= intent.DeadlineMs)
             {
                 LogManualDrop("expired", press.ActualId, intent.ActionKey.Value);
+                _pending.RemoveAt(i);
+                continue;
+            }
+
+            if (IsTrailingMash(in press))
+            {
+                LogManualDrop("trailing_mash", press.ActualId, intent.ActionKey.Value);
                 _pending.RemoveAt(i);
                 continue;
             }
@@ -167,7 +231,7 @@ internal sealed class ManualActionQueue
 
                     press = press with { ActualId = resolvedId };
                     intent = BuildIntent(press, intent.DeadlineMs);
-                    _pending[i] = (press, intent);
+                    _pending[i] = (press, intent, originalActualId);
                 }
             }
 
@@ -193,6 +257,13 @@ internal sealed class ManualActionQueue
                 continue;
             }
             var error = host.ValidateManualAction(intent, press.ActualId, press.Target, overwriteQueuedGcd);
+            if (error == ErrorCode.ActionUnavailable && press.ActualId != originalActualId)
+            {
+                // 排队期间发生技能变换且变换后不可用（如居合术/忍术回退为不可用的基础占位技能）：立即丢弃，绝不锁死 GCD 车道 3 秒。
+                LogManualDrop("transformed_unavailable", press.ActualId, intent.ActionKey.Value);
+                _pending.RemoveAt(i);
+                continue;
+            }
             if (error is ErrorCode.ActionUnavailable or ErrorCode.OutOfRange or ErrorCode.LineOfSightBlocked or ErrorCode.WindowUnavailable)
             {
                 if (press.IsGcd && gcdWindowReadyOrNear && error is ErrorCode.WindowUnavailable or ErrorCode.ActionUnavailable)
@@ -205,7 +276,7 @@ internal sealed class ManualActionQueue
                 return (intent, new FrozenSubmission(ErrorCode.None, press.ActualId, press.Target)
                 {
                     ExpectedCastTimeMs = castTime ?? actions?.GetCastTimeMs(press.ActualId) ?? 0
-                }, clipGcd, overwriteQueuedGcd);
+                }, clipGcd, overwriteQueuedGcd, press.BaseActionId);
             if (CombatLog.IsActive)
             {
                 CombatLog.Debug(
@@ -220,6 +291,67 @@ internal sealed class ManualActionQueue
             }
         }
         return null;
+    }
+
+    private void RecordRecent(uint baseActionId, uint actualId, long atMs)
+    {
+        for (var i = 0; i < _recentSubmissionCount; i++)
+        {
+            if ((baseActionId != 0 && _recentSubmissions[i].BaseActionId == baseActionId)
+                || (actualId != 0 && _recentSubmissions[i].ActualId == actualId))
+            {
+                _recentSubmissions[i] = (
+                    baseActionId != 0 ? baseActionId : _recentSubmissions[i].BaseActionId,
+                    actualId != 0 ? actualId : _recentSubmissions[i].ActualId,
+                    Math.Max(_recentSubmissions[i].AtMs, atMs));
+                return;
+            }
+        }
+
+        if (_recentSubmissionCount < _recentSubmissions.Length)
+        {
+            _recentSubmissions[_recentSubmissionCount++] = (baseActionId, actualId, atMs);
+            return;
+        }
+
+        var oldestIndex = 0;
+        for (var i = 1; i < _recentSubmissions.Length; i++)
+        {
+            if (_recentSubmissions[i].AtMs < _recentSubmissions[oldestIndex].AtMs)
+                oldestIndex = i;
+        }
+        _recentSubmissions[oldestIndex] = (baseActionId, actualId, atMs);
+    }
+
+    private void PruneTrailingMashes(uint baseActionId, uint actualId, long atMs)
+    {
+        var cutoffMs = atMs + TrailingMashWindowMs;
+        for (var i = _pending.Count - 1; i >= 0; i--)
+        {
+            var (press, intent, _) = _pending[i];
+            if (press.PressedAtMs > cutoffMs)
+                continue;
+            if ((baseActionId != 0 && press.BaseActionId == baseActionId)
+                || (actualId != 0 && press.ActualId == actualId))
+            {
+                LogManualDrop("trailing_mash", press.ActualId, intent.ActionKey.Value);
+                _pending.RemoveAt(i);
+            }
+        }
+    }
+
+    private bool IsTrailingMash(in ManualActionPress press)
+    {
+        for (var i = 0; i < _recentSubmissionCount; i++)
+        {
+            var recent = _recentSubmissions[i];
+            if (press.PressedAtMs > recent.AtMs + TrailingMashWindowMs)
+                continue;
+            if ((recent.BaseActionId != 0 && recent.BaseActionId == press.BaseActionId)
+                || (recent.ActualId != 0 && recent.ActualId == press.ActualId))
+                return true;
+        }
+        return false;
     }
 
     private static void LogManualDrop(string reason, uint actualId, string actionKey)

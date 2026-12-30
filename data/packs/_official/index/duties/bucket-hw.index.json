@@ -284,14 +284,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d06aetherochemical_research_facility/scripts",
-      "sha256": "79838c98c011574bf2a984a5d12a42eb83a5a3381c2b57b43e14f68688502045",
+      "sha256": "9f78e315634d8a6aebe0687b306e5eed77c66ee793a43888f0fcf9bb8f28c27c",
       "sourceId": "_official",
       "territoryId": 1110,
       "scriptDirectory": "duties/d06aetherochemical_research_facility/scripts",
       "files": [
         {
           "path": "duties/d06aetherochemical_research_facility/scripts/D06aetherochemicalResearchFacilityEncounterScript.cs",
-          "sha256": "bd70dc0defab74292b2751cb068555846ccb9426f70cc03856dcc7c1be7fdf1b"
+          "sha256": "8a0af8d006e07e86df247abcc18018ed72abafd7e4db18609b130fb1bcaff5f9"
         }
       ]
     },
@@ -329,14 +329,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d08fractalcontinuum/scripts",
-      "sha256": "fe80a6ca7264dd7fa6a17d9a34cf16746cbdd996f89b5b4c1166d1cf2398bcc6",
+      "sha256": "561cd22ba964da409e60ecbb8bd9c4db0b779057d533d8533d623eb7058cebc2",
       "sourceId": "_official",
       "territoryId": 430,
       "scriptDirectory": "duties/d08fractalcontinuum/scripts",
       "files": [
         {
           "path": "duties/d08fractalcontinuum/scripts/D08fractalcontinuumEncounterScript.cs",
-          "sha256": "e41f22368079ada7eed154268114e60ccc04fcab965bfa042fa56560b354aca6"
+          "sha256": "26b765dbad638822d6675afe60b163729bdf526b43e1af38b8563e39c68ce130"
         }
       ]
     },
@@ -380,14 +380,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d11antitower/scripts",
-      "sha256": "8a251add94e73d9121eca67b9ac82bd0828502d17dc42e02c38d3eec114abe73",
+      "sha256": "d9c8286b2293505594482ef0624fa0d0becf723bc535848be0a30285efcb8765",
       "sourceId": "_official",
       "territoryId": 1111,
       "scriptDirectory": "duties/d11antitower/scripts",
       "files": [
         {
           "path": "duties/d11antitower/scripts/D11antitowerEncounterScript.cs",
-          "sha256": "e222c85a59370745984acf5bb74d6ba23466b7d7b3b29464bfc5bde415aa5ebc"
+          "sha256": "56aa8347b2239b29a49358c064e0b09f86a4d3797e1618ce7dc6b94c596b9bde"
         }
       ]
     },
@@ -408,14 +408,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d12lostcityofamdaporhard/scripts",
-      "sha256": "33d06b7e870b2ceb5d0335f384c6d8f3d79508f807296868aa80591aa9b30390",
+      "sha256": "dfcd5f9badc1250aa43f4332397c782f4675023206ac21769fe6b64968a747ec",
       "sourceId": "_official",
       "territoryId": 519,
       "scriptDirectory": "duties/d12lostcityofamdaporhard/scripts",
       "files": [
         {
           "path": "duties/d12lostcityofamdaporhard/scripts/D12lostcityofamdaporhardEncounterScript.cs",
-          "sha256": "9814e4403c9d01f3ab69241378da0d9e10b3de623a20d9a943e82a62446c4681"
+          "sha256": "f468a53101431c3ff8f5afaf023d03a070af615126d43d7191b0db6eaa3ed22e"
         }
       ]
     },
@@ -425,14 +425,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d13sohr_khai/scripts",
-      "sha256": "5f10c66e66d3e150b24c23fcaafb88ea60db7b7b8a3f7635609a07b8d0816c01",
+      "sha256": "9555b66dc37aa3755f8d4a807d08fdce2e87627309b7fafd6c7c792ee764da8a",
       "sourceId": "_official",
       "territoryId": 1112,
       "scriptDirectory": "duties/d13sohr_khai/scripts",
       "files": [
         {
           "path": "duties/d13sohr_khai/scripts/D13sohrKhaiEncounterScript.cs",
-          "sha256": "5ca314917e1f576d0bc48d1ce311997e13a5866c10a838c4d388ef1d26c251dd"
+          "sha256": "2bce9deb0a39a7e2952de071c71201f8840b550c508901b35f41216df4540892"
         }
       ]
     },
@@ -453,14 +453,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d14hullbreakerislehard/scripts",
-      "sha256": "f973a0e7169dd117be5212669ccf25eb23a0f12ce01411e347f8666d762016e3",
+      "sha256": "c429fb2b2b6184d2d42b20a2a3a84160d17cc98fea61b1228ddea4625005adeb",
       "sourceId": "_official",
       "territoryId": 557,
       "scriptDirectory": "duties/d14hullbreakerislehard/scripts",
       "files": [
         {
           "path": "duties/d14hullbreakerislehard/scripts/D14hullbreakerislehardEncounterScript.cs",
-          "sha256": "fa308ff39d16ade4e1d0b9c3585ebe551ad9d58a1bdffa32bb13f7e21069affa"
+          "sha256": "eea56fa155dc3a766020e81b642ca4553c083f4a50d64402b4bda71e984e7743"
         }
       ]
     },
@@ -470,14 +470,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d15xelphatol/scripts",
-      "sha256": "2605dfdbdd2b46f67ec6179f7403febb29ee9fc2e7b4f54c422dc6770b54016e",
+      "sha256": "9822c37800a30140379421c506f7ee0d30b4ce66f8baa4d63183159314ad4937",
       "sourceId": "_official",
       "territoryId": 1113,
       "scriptDirectory": "duties/d15xelphatol/scripts",
       "files": [
         {
           "path": "duties/d15xelphatol/scripts/D15xelphatolEncounterScript.cs",
-          "sha256": "d2d98b821e53fe1ed6ae7e197f4705ad7f6e96d08370647f12857bc539b14211"
+          "sha256": "81357d0c301ae532df16f88e69f46ed4e3a0ec4de8bec320d4720805c04380b7"
         }
       ]
     },
@@ -543,14 +543,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d18sohmalhard/scripts",
-      "sha256": "a7d9f74bd1bd09a1dc360766138c291cfde7edd65d2c2cf906b0288a24be4b88",
+      "sha256": "a946c0dd36b44f5930bca6ef09fcf5826b825a7422e1ae316331f2e140f81b18",
       "sourceId": "_official",
       "territoryId": 617,
       "scriptDirectory": "duties/d18sohmalhard/scripts",
       "files": [
         {
           "path": "duties/d18sohmalhard/scripts/D18sohmalhardEncounterScript.cs",
-          "sha256": "edb40e931f794c9acce26da7b4d04380d57f13f710eee0e00ae0d007d67677cb"
+          "sha256": "b3461fdbc833df1fb64e789b38672fc8dd0018ce599cebcfe77e91ebae6fd719"
         }
       ]
     },
@@ -588,14 +588,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d_d2d2_1065/scripts",
-      "sha256": "48042cd6d275aa98b0982c00628d985d190394e85b6509189d6536e448b3b956",
+      "sha256": "ab7604e807db9d208d0ff30212b279d23841e882e000cbae5194ec00dda38c1d",
       "sourceId": "_official",
       "territoryId": 1065,
       "scriptDirectory": "duties/d_d2d2_1065/scripts",
       "files": [
         {
           "path": "duties/d_d2d2_1065/scripts/DD2d21065EncounterScript.cs",
-          "sha256": "b4a72ec3252778ba708499e58f36c06f3ee4e511dd548021c422d95e41122db9"
+          "sha256": "c05bf294336f5a191112efd4a96ee1f07da8fd4ab1ac80f31f60cca842678013"
         }
       ]
     },
@@ -616,14 +616,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d_d2d3_1109/scripts",
-      "sha256": "9d5de089aa074798edba8a6383646b785cf8ec1ab8ca75dbdcd823c7afd3f239",
+      "sha256": "65092ac9fc900b75791bce41e3b797f09ffd96f6a62f1a78669ebdd42d0167ec",
       "sourceId": "_official",
       "territoryId": 1109,
       "scriptDirectory": "duties/d_d2d3_1109/scripts",
       "files": [
         {
           "path": "duties/d_d2d3_1109/scripts/DD2d31109EncounterScript.cs",
-          "sha256": "8d3069e33da783a77fb90434ed4d01438ac767739cd9e3a9e6e41a3afe9131cf"
+          "sha256": "a24a38146d88a458aaaa39f9dac278a657c5a42715569f811ec78480e721cf65"
         }
       ]
     },
@@ -644,14 +644,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d_r2d1_1366/scripts",
-      "sha256": "d0db02f56e4a42674eaac6284c08f706fe59098b1633d73bced8805f9cb6cd0e",
+      "sha256": "1c235175af1059b57b9faec2bc55ed5a604f43996df463a1b416b51357e216aa",
       "sourceId": "_official",
       "territoryId": 1366,
       "scriptDirectory": "duties/d_r2d1_1366/scripts",
       "files": [
         {
           "path": "duties/d_r2d1_1366/scripts/DR2d11366EncounterScript.cs",
-          "sha256": "8581957795a6a5e9c32444f35c69f70642413b1d97854fe53b7910f8153eb9b7"
+          "sha256": "dc01c5187bd44a71d6914b60068b93d37ecab65a509b064260dd8264a3986233"
         }
       ]
     },
@@ -672,14 +672,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d_r2d2_1066/scripts",
-      "sha256": "c42c027706af540c191d4d03f03d53d7ca141fa336e0d6ad0c5a16f1adf6b434",
+      "sha256": "fc7a03cafbadc1df1b9129da7daa218581e67341a5ddad57055306dbd65bd6c6",
       "sourceId": "_official",
       "territoryId": 1066,
       "scriptDirectory": "duties/d_r2d2_1066/scripts",
       "files": [
         {
           "path": "duties/d_r2d2_1066/scripts/DR2d21066EncounterScript.cs",
-          "sha256": "700e73d46841e35eb9836955f1e25c20d237d0f27a0079faff20ea7f6e6a20ee"
+          "sha256": "afbea8d59d5eff76697afdfe0927ec91e1b0cec0af611ee6946fbc05287659f7"
         }
       ]
     },
@@ -1159,14 +1159,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/t02bismarck/scripts",
-      "sha256": "baf3b6caf44d4cec5783d3bc662df9ba05ef3ae8473892c55b44a8b71875c25e",
+      "sha256": "6ceb6b3f1981fef72787d8cb7069f7d5d337cd2d3497d5a310b6a096fb74a993",
       "sourceId": "_official",
       "territoryId": 436,
       "scriptDirectory": "duties/t02bismarck/scripts",
       "files": [
         {
           "path": "duties/t02bismarck/scripts/T02bismarckEncounterScript.cs",
-          "sha256": "245eee92d7a45a505987f347b0f5f793438895feef90bd0d69976d8655be6bcf"
+          "sha256": "8c54b70acda7b570775b4a8d47a33e16a02ff7abb29ea818c324f669d88cdeed"
         }
       ]
     },
@@ -1176,14 +1176,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/t03thordan/scripts",
-      "sha256": "9c92df59a79898f495c995b6cec33acce891fca91d86cd86860f9d83e95122c8",
+      "sha256": "67842e450ebdbd4a0127a29843843f893bb5119ef2fe96b2e5741b83be8134e9",
       "sourceId": "_official",
       "territoryId": 437,
       "scriptDirectory": "duties/t03thordan/scripts",
       "files": [
         {
           "path": "duties/t03thordan/scripts/T03thordanEncounterScript.cs",
-          "sha256": "ca3c742fd8297f73645bf226e6bf99b448359ca96b2f35d23678355177989de7"
+          "sha256": "31c7283ea1de21a43a1082f22d0e4c9c67271ab9d22d24d9969a77ce39ba153f"
         }
       ]
     },
@@ -1193,14 +1193,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/t04sephirot/scripts",
-      "sha256": "6ecd249c80976ac126d80d4efaa8048fcd2ea11d336d71072a29bc12799a6c1e",
+      "sha256": "5fef48e904c071749dd6530da6746186784a79b43c63709b6e00a7d92fa3c1d8",
       "sourceId": "_official",
       "territoryId": 517,
       "scriptDirectory": "duties/t04sephirot/scripts",
       "files": [
         {
           "path": "duties/t04sephirot/scripts/T04sephirotEncounterScript.cs",
-          "sha256": "142bcb9d962f22a0c85f3b6b66bc781954516a1de4e691c744dc29c4ad082eaa"
+          "sha256": "857fd457217f12cc237c513c9ab9a0aa1fe4f4d6ac36f7d3fbd35f00b8c8c129"
         }
       ]
     },
@@ -1227,14 +1227,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/t06sophia/scripts",
-      "sha256": "927c577bcf6c3c5ade95e87fcdb088468f56921b9ca1e8a40809bcc84e69005d",
+      "sha256": "9d0d71d13fe4fd7d90808f3eaa8d9c3afe7e8969ef4e6b727c3583e7d04f56b7",
       "sourceId": "_official",
       "territoryId": 576,
       "scriptDirectory": "duties/t06sophia/scripts",
       "files": [
         {
           "path": "duties/t06sophia/scripts/T06sophiaEncounterScript.cs",
-          "sha256": "a686b1def7c8e985235c2426741d74c6494792b004e941b3d281d70e4dcd02f4"
+          "sha256": "6c18bff5a08221e1796abc66f6ee5fe3cb4dabb4c72048a1ef620934474b981e"
         }
       ]
     },

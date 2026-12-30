@@ -74,11 +74,21 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
         {
             private const uint IconId = 22u;
             private const uint TetherId = 61u;
+            private ulong _sourceId;
             private ulong _targetId;
             private float _endSec;
 
-            public override void Reset() => _targetId = 0UL;
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedHeadmarkerId(IconId);
+            public override void Reset()
+            {
+                _sourceId = 0UL;
+                _targetId = 0UL;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedHeadmarkerId(IconId);
+                sink.RegisterOwnedTetherId(TetherId);
+            }
 
             public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
             {
@@ -89,16 +99,30 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
                 }
             }
 
+            public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+            {
+                if (tether.TetherId == TetherId && (tether.TargetEntityId == _targetId || (_targetId == 0UL && tether.TargetEntityId != 0UL)))
+                    _sourceId = source.EntityId;
+            }
+
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if ((tether.TetherId == 0u || tether.TetherId == TetherId) && tether.TargetEntityId == _targetId)
+                if ((tether.TetherId == 0u || tether.TetherId == TetherId)
+                    && (tether.TargetEntityId == _targetId
+                        || (tether.TargetEntityId == 0UL && source.EntityId != 0UL && (source.EntityId == _sourceId || source.EntityId == _targetId))))
+                {
+                    _sourceId = 0UL;
                     _targetId = 0UL;
+                }
             }
 
             public override void Update(in EncounterWorldView world)
             {
                 if (_targetId != 0UL && world.NowSec > _endSec + 1f)
+                {
+                    _sourceId = 0UL;
                     _targetId = 0UL;
+                }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)

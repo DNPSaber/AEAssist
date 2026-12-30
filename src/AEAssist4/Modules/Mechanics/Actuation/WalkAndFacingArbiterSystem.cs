@@ -281,6 +281,18 @@ internal static class WalkAndFacingArbiterSystem
             {
                 tightGoalDeadband = goal.DeadbandYalms;
             }
+            for (var i = 0; i < objective.HardConstraints.Count; i++)
+            {
+                var hc = objective.HardConstraints[i].Goal;
+                if (hc.Kind == GoalKind.PointAnchor
+                    && hc.RequiresExactOccupancy
+                    && hc.DeadbandYalms > 0f
+                    && hc.DeadbandYalms < MovementArbiter.MinArrivalDeadbandYalms
+                    && hc.DeadbandYalms < tightGoalDeadband)
+                {
+                    tightGoalDeadband = hc.DeadbandYalms;
+                }
+            }
             var emergencyTol = willMoveThisFrame
                 ? ((isHardDanger || needsTightMeleeArrival)
                     ? EmergencyArrivalToleranceYalms

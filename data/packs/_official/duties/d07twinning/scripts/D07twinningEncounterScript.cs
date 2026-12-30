@@ -117,7 +117,7 @@ public sealed class D07twinningEncounterScript : MultiBossEncounterScript
                 HazardShape.Cone,
                 12f,
                 1.047f,
-                originSource: AoeOriginSource.SourceActor,
+                originSource: AoeOriginSource.CastLocation,
                 defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = AidBeastlyRoar, StatusId = 0u, Severity = 3, HintCode = "raidwide" }
@@ -449,7 +449,7 @@ public sealed class D07twinningEncounterScript : MultiBossEncounterScript
                 HazardShape.Rect,
                 50f,
                 4f,
-                originSource: AoeOriginSource.SourceActor,
+                originSource: AoeOriginSource.CastLocation,
                 defaultDurationSec: 5.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = AidThunderBeam, StatusId = 0u, Severity = 4, HintCode = "tankbuster" }

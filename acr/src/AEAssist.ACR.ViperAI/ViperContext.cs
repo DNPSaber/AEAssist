@@ -99,7 +99,7 @@ internal readonly ref struct ViperContext
     }
 
     public bool SaveTrashBurst => HasTarget && TrashPack.IsDungeonTrash && SaveBurst;
-    public bool PackDying => TrashPack.IsDungeonTrash && SaveBurst && TrashPack.IsDyingPack();
+    public bool PackDying => HasTarget && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in Target, TrashPack, FightRemainingMs);
     public bool IsDyingNonBossTarget => HasTarget && TargetQuery.IsDyingNonBossTarget(in Target);
 
     public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : NormalRecastMs;

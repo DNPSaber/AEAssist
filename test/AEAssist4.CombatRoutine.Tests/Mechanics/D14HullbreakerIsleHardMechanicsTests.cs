@@ -200,7 +200,7 @@ public sealed class D14HullbreakerIsleHardMechanicsTests
                 if (aid == 1003u)
                 {
                     Assert.Equal(3.5f, s1.Hazards[i].EndSec - now1, precision: 2);
-                    Assert.Equal(p1.X, s1.Hazards[i].Origin.X, precision: 2);
+                    Assert.Equal(240f, s1.Hazards[i].Origin.X, precision: 2);
                 }
                 else if (aid == 6110u)
                 {

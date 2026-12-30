@@ -45,7 +45,7 @@ public sealed class T01zodiarkEncounterScript : EcsEncounterModule
     {
         ActivatePersistentComponent(new ParadigmAstralFlowComponent(this));
         // Verified against CN Lumina (26579/25512/26585 ta=false -> SourceActor; 26574 ta=true -> CastLocation).
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 26579u, HazardShape.Rect, 60f, 15f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 8f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26579u, HazardShape.Rect, 60f, 15f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 8f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 25512u, HazardShape.Circle, 21f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 6.9f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26585u, HazardShape.Circle, 21f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 7.7f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 26574u, HazardShape.Circle, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3.5f));

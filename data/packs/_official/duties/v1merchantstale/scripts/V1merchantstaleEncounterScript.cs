@@ -212,6 +212,23 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
                     Reset();
             }
 
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_activeCount == 0)
+                    return;
+                for (var i = 0; i < 6; i++)
+                {
+                    if (_rowActive[i] && world.NowSec > _rowStartSec[i] + 15f)
+                    {
+                        _rowActive[i] = false;
+                        _rowStartSec[i] = 0f;
+                        _activeCount--;
+                    }
+                }
+                if (_activeCount == 0)
+                    _hitCounter = 0;
+            }
+
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (_activeCount == 0)
@@ -707,6 +724,7 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedActionId(AidVoyage);
+                sink.RegisterOwnedTetherId(TetherChartCourse);
             }
 
             public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -901,6 +919,7 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             {
                 sink.RegisterOwnedActionId(AidCarpetRide);
                 sink.RegisterOwnedActionId(AidSunCirclet);
+                sink.RegisterOwnedTetherId(TetherFireflight);
             }
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
@@ -1441,7 +1460,7 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
                     if (a.DataId != OidSirenSphere || a.IsDead || a.RenderFlags != 0u || a.EventState == 7)
                         continue;
                     var id = OidSirenSphere ^ unchecked((uint)a.EntityId);
-                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 2f, world.NowSec, world.NowSec + 1f, ownerEntityId: a.EntityId, id: id, dangerWeight: 1.5f));
+                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 2f, world.NowSec, world.NowSec + 1f, ownerEntityId: a.EntityId, id: id, dangerWeight: 5f));
                 }
             }
         }
@@ -1980,7 +1999,7 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
             {
                 if ((cast.ActionId != AidNearTide && cast.ActionId != AidFarTide) || _count + 2 > MaxEntries)
                     return;
-                var origin = caster.PosXZ;
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 var activation = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
                 var firstInner = cast.ActionId == AidNearTide;
                 _steps[_count++] = new TideStep { IsInner = firstInner, OriginXZ = origin, ActivateAtSec = activation };
@@ -3061,7 +3080,7 @@ public sealed class V1merchantstaleEncounterScript : MultiBossEncounterScript
                     if (a.DataId != OidAiryBubble || a.IsDead || a.RenderFlags != 0u || a.EventState == 7)
                         continue;
                     var id = OidAiryBubble ^ unchecked((uint)a.EntityId);
-                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 5f, world.NowSec, world.NowSec + 1f, ownerEntityId: a.EntityId, id: id, dangerWeight: 1.5f));
+                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 5f, world.NowSec, world.NowSec + 1f, ownerEntityId: a.EntityId, id: id, dangerWeight: 5f));
                 }
             }
         }

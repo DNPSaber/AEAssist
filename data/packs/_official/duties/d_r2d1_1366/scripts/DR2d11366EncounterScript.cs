@@ -344,6 +344,9 @@ public sealed class DR2d11366EncounterScript : MultiBossEncounterScript
                     blockers[blockerCount++] = new LineOfSightBlocker(actor.PosXZ, actor.HitboxRadius > 0.1f ? actor.HitboxRadius : 2.5f);
                 }
 
+                if (blockerCount == 0)
+                    return;
+
                 var shelter = new LineOfSightShelterSpec
                 {
                     Id = AidImprison,

@@ -72,7 +72,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             // Source: Heavensward/Dungeon/D06AetherochemicalResearchFacility/D060Trash1.cs
             ActivatePersistentComponent(new HeadSpinCleaveComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 609u, HazardShape.Cone, 7.5f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33030u, HazardShape.Cone, 16f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33030u, HazardShape.Cone, 16f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
         }
 
         /// <summary>Headspin1 (4665, ScrambledPaladin 0xF5A) and Headspin2 (4664, ScrambledEngineer 0xF59) R5.225 cleaves hidden from Tank/Melee.</summary>
@@ -159,7 +159,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4316u, HazardShape.Cone, 31.65f, 2.094f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4315u, HazardShape.Rect, 61.65f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4318u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4321u, HazardShape.Rect, 50f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4321u, HazardShape.Rect, 50f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 50f, 2f, actionId: 4321u, iconId: 0u, tetherId: 17u, isTankBuster: false));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4322u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -184,10 +184,10 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             ActivatePersistentComponent(new BiocultureHoleComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 917u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4519u, HazardShape.Cone, 9f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3343u, HazardShape.Circle, 9.7f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3342u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3341u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3340u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3343u, HazardShape.Circle, 9.7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3342u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3341u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3340u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4464u, HazardShape.Circle, 7.5f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4666u, HazardShape.Cone, 6.9f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4703u, HazardShape.Cone, 7f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
@@ -848,7 +848,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             ActivatePersistentComponent(new LahabreaStarsComponent(this));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 32688u, 6f));
             ActivatePersistentComponent(new EventCastLineStackComponent(this, markerActionId: 31892u, resolveActionId: 33029u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 6.2f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32790u, HazardShape.Cone, 40f, 1.309f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32790u, HazardShape.Cone, 40f, 1.309f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 31885u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -935,6 +935,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
                 sink.RegisterOwnedActionId(AidFireSphereAoe);
                 sink.RegisterOwnedActionId(AidFireSpherePrime1);
                 sink.RegisterOwnedActionId(AidFireSpherePrimeAoe);
+                sink.RegisterOwnedTetherId(TetherStar);
             }
 
             public override void OnActorCreated(in EncounterActor actor, float nowSec)
@@ -1193,14 +1194,14 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             ActivatePersistentComponent(new BurningChainsComponent(this));
             ActivatePersistentComponent(new EventCastLineStackComponent(this, markerActionId: 31907u, resolveActionId: 32555u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 5.2f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 31921u, 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31923u, HazardShape.Cross, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31924u, HazardShape.Cross, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31923u, HazardShape.Cross, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31924u, HazardShape.Cross, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 31909u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31915u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31916u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31917u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31918u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31919u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31915u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31916u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31917u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31918u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31919u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 31911u, iconId: 0u, tetherId: 0u, isTankBuster: true));
             ActivatePersistentComponent(new StackWithIconComponent(this, 161u, 31904u, 6f, durationSec: 5f));
             // AncientCircle: icon 384 -> no-cast 31901, range 10-20 donut stack.

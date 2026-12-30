@@ -81,7 +81,7 @@ public sealed class P5nprotocarbuncleEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new ProtoCarbuncleOwnershipComponent(this));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidSearingRayCone, HazardShape.Cone, 45f, 1.571f, 0f,
-            AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
         ActivatePersistentComponent(new SimpleAoeComponent(
             this, AidTopazRayAoe, HazardShape.Circle, 4f, 0f, 0f,
             AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.5f));

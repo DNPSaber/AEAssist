@@ -393,7 +393,8 @@ internal readonly ref struct MachinistContext
 
     public bool IsDungeonTrash => Pack.IsDungeonTrash && SaveBurst;
 
-    public bool SaveDyingTrash => IsDungeonTrash && Pack.IsDyingPack();
+    public bool SaveDyingTrash => HasAttack
+        && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, Attack.Target, Pack, FightRemainingMs);
 
     public long FreeHeatRemainingMs =>
         FrameQuery.OwnedStatusRemaining(Frame, Frame.Player.ObjectId, MachinistJobFacts.Hypercharged) ?? 0;

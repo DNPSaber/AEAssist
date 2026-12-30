@@ -575,6 +575,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
             {
                 _lastInBelly = false;
                 _initialized = false;
+                Module.ClearArenaModifier(10);
             }
 
             public override void Update(in EncounterWorldView world)
@@ -1844,6 +1845,7 @@ public sealed class A31angramainyuEncounterScript : MultiBossEncounterScript
             {
                 Array.Clear(_glowingUpperIds, 0, _glowingCount);
                 _glowingCount = 0;
+                Module.ClearArenaModifier(11);
             }
 
             public override void OnActorEAnim(in EncounterActor actor, ushort param1, ushort param2, float nowSec)

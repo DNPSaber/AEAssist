@@ -393,10 +393,10 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37147u, HazardShape.Rect, 50f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.7f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37139u, HazardShape.Rect, 50f, 8f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37133u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37340u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f, maxCasts: 5));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37147u, HazardShape.Rect, 50f, 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37139u, HazardShape.Rect, 50f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37133u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37340u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6f, maxCasts: 5));
             ActivatePersistentComponent(new LineStackComponent(this, 0u, 37143u, lengthYalms: 80f, halfWidthYalms: 2.5f, durationSec: 5f, castActionId: 37144u));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 37146u, 8f, suppressHeadmarkerId: 196u));
             ActivatePersistentComponent(new GhostlyGuiseAndTetherComponent(this));
@@ -947,7 +947,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36531u, HazardShape.Cone, 20f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f, maxCasts: 4));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36531u, HazardShape.Cone, 20f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f, maxCasts: 4));
             ActivatePersistentComponent(new ChasingAoeComponent(this, 39686u, 39687u, 4f, intervalSec: 1.6f, numHits: 5, iconId: 197u, tetherId: 0u, initialDelaySec: 0f, moveDistanceYalms: 3f, shape: HazardShape.Circle, param2: 0f));
         }
     }

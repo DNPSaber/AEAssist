@@ -262,7 +262,7 @@ public sealed class D18CopperbellMinesHardMechanicsTests
             var castXZ = new Vector2(castPos.X, castPos.Z);
             VerifyAoeCases(script, OidMastermind, MastermindCenter, src, castPos,
             [
-                (720u, src, HazardKind.Cone, 2.5f),
+                (720u, castXZ, HazardKind.Cone, 2.5f),
                 (1680u, src, HazardKind.Circle, 10f),
                 (1679u, castXZ, HazardKind.Circle, 3.5f)
             ]);

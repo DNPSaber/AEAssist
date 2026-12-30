@@ -97,7 +97,7 @@ public sealed class D27sastashahardEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D27SastashaHard/D272CaptainMadison.cs cross-checked with CN Lumina and planmap.lgb MR 4768073.
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidBloodstain, HazardShape.Circle, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidBloodstain, HazardShape.Circle, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, AidRive, HazardShape.Rect, 30.5f, 1f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = AidWater, StatusId = 0u, Severity = 4, HintCode = "tankbuster" }

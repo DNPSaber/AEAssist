@@ -204,14 +204,15 @@ public sealed class TK5fa995MechanicsTests
     }
 
     [Theory]
-    [InlineData(26060u, 45f, 15f, 6.0f)]
-    [InlineData(26063u, 45f, 3f, 5.0f)]
-    [InlineData(26062u, 12f, 3f, 5.2f)]
+    [InlineData(26060u, 45f, 15f, 6.0f, true)]
+    [InlineData(26063u, 45f, 3f, 5.0f, true)]
+    [InlineData(26062u, 12f, 3f, 5.2f, false)]
     public void SimpleAoe_ExplicitDurationsAndSourceActorOrigin_MatchLumina(
         uint actionId,
         float expectedLength,
         float expectedHalfWidth,
-        float expectedDurationSec)
+        float expectedDurationSec,
+        bool expectCastLocation)
     {
         var loaded = LoadScript(out var tempDir);
         try
@@ -238,7 +239,8 @@ public sealed class TK5fa995MechanicsTests
             var h = sink.Hazards[0];
             Assert.Equal(actionId, sink.HazardMeta[0].ActionId);
             Assert.Equal(HazardKind.Rect, h.Kind);
-            Assert.True(Vector2.Distance(h.Origin, casterPos) < 0.1f, $"Expected SourceActor origin {casterPos}, got {h.Origin}");
+            var expectedOrigin = expectCastLocation ? castLocXZ : casterPos;
+            Assert.True(Vector2.Distance(h.Origin, expectedOrigin) < 0.1f, $"Expected origin {expectedOrigin}, got {h.Origin}");
             Assert.Equal(expectedLength, h.Param1, precision: 1);
             Assert.Equal(expectedHalfWidth, h.Param2, precision: 2);
             Assert.InRange(h.EndSec - tStart, expectedDurationSec - 0.1f, expectedDurationSec + 0.1f);

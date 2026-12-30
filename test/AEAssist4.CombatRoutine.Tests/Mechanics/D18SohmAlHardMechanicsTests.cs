@@ -340,7 +340,7 @@ public sealed class D18SohmAlHardMechanicsTests
                             break;
                         case AidHiss:
                             Assert.Equal(HazardKind.Donut, h.Kind);
-                            Assert.Equal(bossPos, h.Origin);
+                            Assert.Equal(new Vector2(140f, -290f), h.Origin);
                             Assert.Equal(13.6f, h.Param1, 2);
                             Assert.Equal(5f, h.Param2, 2);
                             Assert.Equal(3.0f, dur, 2);

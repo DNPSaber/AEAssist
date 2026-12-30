@@ -305,7 +305,7 @@ public sealed class TEnuo1361MechanicsTests
                 {
                     foundWave = true;
                     Assert.Equal(HazardKind.Rect, hazards[i].Kind);
-                    Assert.Equal(sourcePos, hazards[i].Origin);
+                    Assert.Equal(new Vector2(staleCastLoc.X, staleCastLoc.Z), hazards[i].Origin);
                     Assert.Equal(t0 + 3f, hazards[i].EndSec, precision: 2);
                 }
             }

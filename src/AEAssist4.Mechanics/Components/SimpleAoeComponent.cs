@@ -29,6 +29,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
     private struct ActiveCast
     {
         public ulong CasterId;
+        public ulong TargetId;
         public uint HazardId;
         public Vector2 OriginXZ;
         public Vector2 SecondaryXZ;
@@ -38,6 +39,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
         public float EndSec;
         public float ActivateAtSec;
         public bool IsDelayedQueueItem;
+        public bool TargetOriginResolved;
     }
 
     private readonly ActiveCast[] _casts = new ActiveCast[MaxActiveCasts];
@@ -61,7 +63,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
         float param1,
         float param2 = 0f,
         float param3 = 0f,
-        AoeOriginSource originSource = AoeOriginSource.SourceActor,
+        AoeOriginSource originSource = AoeOriginSource.CastLocation,
         bool isChargeRect = false,
         float facingOffsetRad = 0f,
         float defaultDurationSec = 4f,
@@ -151,7 +153,10 @@ public sealed class SimpleAoeComponent : EncounterComponent
 
         var startPos = caster.PosXZ;
         var castLoc = cast.HasLocation ? cast.LocationXZ : startPos;
-        var origin = OriginSource == AoeOriginSource.CastLocation ? castLoc : startPos;
+        var targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+        var origin = IsChargeRect
+            ? startPos
+            : (OriginSource is AoeOriginSource.CastLocation or AoeOriginSource.TargetActor ? castLoc : startPos);
         var facing = cast.RotationRad + FacingOffsetRad;
         var lengthOverride = Param1;
 
@@ -177,6 +182,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
         _casts[_count++] = new ActiveCast
         {
             CasterId = caster.EntityId,
+            TargetId = targetId,
             HazardId = id,
             OriginXZ = origin,
             SecondaryXZ = castLoc,
@@ -185,7 +191,8 @@ public sealed class SimpleAoeComponent : EncounterComponent
             StartSec = startAt,
             ActivateAtSec = activateAt,
             EndSec = endAt,
-            IsDelayedQueueItem = isDelayed
+            IsDelayedQueueItem = isDelayed,
+            TargetOriginResolved = false
         };
     }
 
@@ -297,17 +304,20 @@ public sealed class SimpleAoeComponent : EncounterComponent
                 continue;
             }
 
-            if (FollowSourceActor && hasLiveCaster)
+            if (OriginSource == AoeOriginSource.TargetActor && (FollowSourceActor || !c.TargetOriginResolved))
             {
-                if (OriginSource == AoeOriginSource.SourceActor)
-                {
-                    c.OriginXZ = actor.PosXZ;
-                    c.FacingRad = actor.FacingRad + FacingOffsetRad;
-                }
-                else if (OriginSource == AoeOriginSource.TargetActor && actor.CastTargetId != 0UL && world.TryFindActor(actor.CastTargetId, out var tgt))
+                var resolvedTargetId = hasLiveCaster && actor.CastTargetId != 0UL ? actor.CastTargetId : c.TargetId;
+                if (resolvedTargetId != 0UL && world.TryFindActor(resolvedTargetId, out var tgt))
                 {
                     c.OriginXZ = tgt.PosXZ;
+                    c.TargetId = resolvedTargetId;
+                    c.TargetOriginResolved = true;
                 }
+            }
+            else if (FollowSourceActor && hasLiveCaster && OriginSource == AoeOriginSource.SourceActor)
+            {
+                c.OriginXZ = actor.PosXZ;
+                c.FacingRad = actor.FacingRad + FacingOffsetRad;
             }
         }
     }

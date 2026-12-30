@@ -184,10 +184,10 @@ public sealed class D09AlzadaalsLegacyMechanicsTests
     }
 
     [Theory]
-    [InlineData(OidAmbujam, 29467u, HazardKind.Circle, 8f, 0f, 7.0f, 124.05f, -89.88f)]
-    [InlineData(OidAmbujam, 29556u, HazardKind.Circle, 8f, 0f, 7.0f, 124.05f, -89.88f)]
-    [InlineData(OidKapikulu, 28529u, HazardKind.Rect, 5f, 20f, 5.0f, 110f, -68f)]
-    [InlineData(OidKapikulu, 28520u, HazardKind.Rect, 60f, 7.5f, 5.5f, 110f, -68f)]
+    [InlineData(OidAmbujam, 29467u, HazardKind.Circle, 8f, 0f, 7.0f, 124.05f, -89.88f, false)]
+    [InlineData(OidAmbujam, 29556u, HazardKind.Circle, 8f, 0f, 7.0f, 124.05f, -89.88f, false)]
+    [InlineData(OidKapikulu, 28529u, HazardKind.Rect, 5f, 20f, 5.0f, 110f, -68f, true)]
+    [InlineData(OidKapikulu, 28520u, HazardKind.Rect, 60f, 7.5f, 5.5f, 110f, -68f, true)]
     public void SimpleAoeRules_UseSourceActorOriginLuminaDurationAndClearOnFinishOrReset(
         uint bossOid,
         uint actionId,
@@ -196,7 +196,8 @@ public sealed class D09AlzadaalsLegacyMechanicsTests
         float expectedParam2,
         float expectedDurationSec,
         float arenaX,
-        float arenaZ)
+        float arenaZ,
+        bool expectCastLocation)
     {
         using var loaded = LoadScript(out var tempDir);
         try
@@ -233,7 +234,8 @@ public sealed class D09AlzadaalsLegacyMechanicsTests
             Assert.InRange(hazard.Param1, expectedParam1 - 0.01f, expectedParam1 + 0.01f);
             Assert.InRange(hazard.Param2, expectedParam2 - 0.01f, expectedParam2 + 0.01f);
             Assert.InRange(hazard.EndSec, t0 + expectedDurationSec - 0.05f, t0 + expectedDurationSec + 0.05f);
-            Assert.InRange(Vector2.Distance(hazard.Origin, casterPos), 0f, 0.01f);
+            var expectedOrigin = expectCastLocation ? decoyCastLocation : casterPos;
+            Assert.InRange(Vector2.Distance(hazard.Origin, expectedOrigin), 0f, 0.01f);
 
             active.DispatchCastFinished(helper, cast, t0 + expectedDurationSec);
             Step(script, sink, t0 + expectedDurationSec + 0.05f, actors, party, out _);

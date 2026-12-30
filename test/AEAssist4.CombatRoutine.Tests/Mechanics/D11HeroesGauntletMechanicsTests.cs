@@ -247,7 +247,7 @@ public sealed class D11HeroesGauntletMechanicsTests
                     out var mod);
                 Assert.Equal(1, sink.Hazards.Length);
                 Assert.Equal(20439u, sink.HazardMeta[0].ActionId);
-                Assert.Equal(pos, sink.Hazards[0].Origin);
+                Assert.Equal(decoyCastLoc, sink.Hazards[0].Origin);
                 Assert.Equal(3.0f, sink.Hazards[0].EndSec - t0, 2);
                 mod.ResetRun();
             }
@@ -268,7 +268,7 @@ public sealed class D11HeroesGauntletMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var aid = sink.HazardMeta[i].ActionId;
-                    Assert.Equal(aid == 20317u ? castLoc : pos, sink.Hazards[i].Origin);
+                    Assert.Equal(aid == 20317u ? castLoc : decoyCastLoc, sink.Hazards[i].Origin);
                     Assert.Equal(5.0f, sink.Hazards[i].EndSec - t0, 2);
                 }
                 mod.ResetRun();

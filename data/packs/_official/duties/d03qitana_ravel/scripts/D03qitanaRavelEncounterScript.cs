@@ -299,9 +299,9 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Shadowbringers/Dungeon/D03QitanaRavel/D033Eros.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15522u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15526u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15527u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15522u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15526u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15527u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15518u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.7f));
             ActivatePersistentComponent(new ErosPoisonKinematicsComponent(this));
             ActivatePersistentComponent(new StackWithCastComponent(this, 15525u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
@@ -735,7 +735,7 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D03QitanaRavel/D030RonkanDreamer.cs
             ActivatePersistentComponent(new WrathOfTheRonkaComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15923u, HazardShape.Rect, 15f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15923u, HazardShape.Rect, 15f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 17387u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 17433u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },

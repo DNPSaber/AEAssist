@@ -234,7 +234,7 @@ public sealed class T02BismarckMechanicsTests
             var expected = new (uint Aid, Vector2 Origin, float Dur)[]
             {
                 (AidGale, new Vector2(castPos.X, castPos.Z), 2.5f),
-                (AidWingbeat, sourcePos, 2.5f),
+                (AidWingbeat, new Vector2(castPos.X, castPos.Z), 2.5f),
                 (AidSavageTear, new Vector2(castPos.X, castPos.Z), 3f),
                 (AidThunderAnvil, new Vector2(castPos.X, castPos.Z), 3f),
                 (AidLightning, new Vector2(castPos.X, castPos.Z), 4f),

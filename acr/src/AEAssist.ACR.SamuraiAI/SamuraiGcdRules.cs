@@ -86,25 +86,47 @@ internal static class SamuraiGcdRules
         CanEvaluateCombatGcd(in ctx) && ctx.HasMeikyo;
 
     private static bool CanEvaluateSenCombo(in SamuraiContext ctx) =>
-        CanEvaluateCombatGcd(in ctx) && !ctx.IsMeikyoPending;
+        CanEvaluateCombatGcd(in ctx) && !ctx.HasMeikyo && !ctx.IsMeikyoPending;
 
     // 0a. 默想通道引导锁：引导中或刚起手尚未落地期间挂起当前 lane，防止打断默想。
     // 自动实验默想已请求退出时释放（手动默想始终保留原有 ChannelGuard 保护）。
     private static ResolverResult ChannelGuardRule(in SamuraiContext ctx) =>
         ctx.Policy.Experiments.ShouldHoldMeditateChannel(ctx.Frame) ? ResolverResult.StopLane : ResolverResult.NoDecision;
 
-    // 0b. 倒计时开怪燕飞（提前 500ms 且仅针对 Boss/训练假人）。
+    // 0b. 倒计时开怪：近战位内绝不打燕飞（<=300ms 有明镜打月光/花车、无明镜打刃风/晓风）；明镜在身/在途或移动接近期间同样禁打燕飞。
     private static ResolverResult CountdownPullRule(in SamuraiContext ctx)
     {
         var countdown = ctx.Frame.ExecutionWindow.PrePullOpenMs;
-        if (countdown is not > 0 || countdown > EnpiPullLeadMs || ctx.Target is not { } preTarget)
+        if (countdown is not > 0 || ctx.Target is not { } preTarget
+            || !TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in preTarget))
+        {
+            return ResolverResult.NoDecision;
+        }
+
+        if (ctx.WithinMelee)
+        {
+            if (countdown > MeleePullLeadMs || ctx.IsMeikyoPending)
+                return ResolverResult.NoDecision;
+
+            if (ctx.HasMeikyo)
+            {
+                if (ctx.Level >= GekkoLevel && ReadyOnTarget(ctx.Frame, Gekko, preTarget, withinRange: true))
+                    return IntentBuild.Gcd(Gekko.Key, ctx.Hostile, prePull: true);
+                if (ctx.Level >= KashaLevel && ReadyOnTarget(ctx.Frame, Kasha, preTarget, withinRange: true))
+                    return IntentBuild.Gcd(Kasha.Key, ctx.Hostile, prePull: true);
+            }
+
+            if (ReadyOnTarget(ctx.Frame, Hakaze, preTarget, withinRange: true))
+                return IntentBuild.Gcd(Hakaze.Key, ctx.Hostile, prePull: true);
+
+            return ResolverResult.NoDecision;
+        }
+
+        if (ctx.HasMeikyo || ctx.IsMeikyoPending || ctx.Frame.Player.IsMoving == true || countdown > EnpiPullLeadMs)
             return ResolverResult.NoDecision;
 
-        if (TargetQuery.IsBossOrHighEndTarget(ctx.Frame, in preTarget)
-            && ReadyOnTarget(ctx.Frame, preTarget, ctx.Distance is <= EnpiRange, Enpi))
-        {
+        if (ReadyOnTarget(ctx.Frame, preTarget, ctx.Distance is <= EnpiRange, Enpi))
             return IntentBuild.Gcd(Enpi.Key, ctx.Hostile, prePull: true);
-        }
 
         return ResolverResult.NoDecision;
     }
@@ -279,6 +301,7 @@ internal static class SamuraiGcdRules
             && ctx.SenCount == 1
             && (!hasHiganbanaDot || (!ctx.HasMeikyo && !ctx.IsMeikyoPending) || urgentMeikyoRefresh)
             && ctx.HasFugetsu
+            && ctx.HasFuka
             && ctx.NeedsHiganbana
             && ReadyOnTarget(ctx.Frame, Higanbana, ctx.Target, ctx.Distance is <= IaijutsuRange, ctx.Forecast))
         {
@@ -291,6 +314,7 @@ internal static class SamuraiGcdRules
             && !ctx.HasMeikyo
             && !ctx.IsMeikyoPending
             && ctx.HasFugetsu
+            && ctx.HasFuka
             && ctx.Level >= HiganbanaLevel
             && !ctx.PackDying
             && ctx.GokenHits < 3
@@ -344,27 +368,67 @@ internal static class SamuraiGcdRules
         return false;
     }
 
-    // 6. 明镜止水期间直接按缺闪优先级打出高威结尾战技，同时补齐风月/风花；近战不可达时降级 2+ 目标群体收尾。
+    // 6. 明镜止水期间直接按缺闪优先级打出高威结尾战技，同时补齐风月/风花；3 闪移动暂缓居合且明镜/双增益健康时不盲烧明镜覆盖三闪；
+    //    近战不可达时降级 2+ 目标群体收尾或非接近远程燕飞（燕飞不消耗明镜层数）。
     private static ResolverResult MeikyoCombo(in SamuraiContext ctx)
     {
+        if (ctx.SenCount == 3
+            && ctx.CannotCastIaijutsu
+            && ctx.HasFugetsu
+            && ctx.HasFuka
+            && !ctx.DumpBeforeFightEnd
+            && !ctx.DowntimeSoon
+            && ctx.Distance is <= IaijutsuRange
+            && Remaining(ctx.Frame, MeikyoShisuiStatus) > ctx.GcdMs + 1_000)
+        {
+            return ResolverResult.NoDecision;
+        }
+
         var meikyoSkill = PickMeikyoWeaponskill(ctx.Frame, ctx.Level, ctx.Target, ctx.WithinMelee,
             ctx.Sen, ctx.UseAoeRotation, ctx.CircleHits, ctx.ApproachingMeleeSoon, ctx.DumpBeforeFightEnd, ctx.Forecast);
-        return meikyoSkill is { } selectedMeikyo
-            ? WeaponSkill(selectedMeikyo, ctx.Hostile)
-            : ResolverResult.NoDecision;
-    }
+        if (meikyoSkill is { } selectedMeikyo)
+            return WeaponSkill(selectedMeikyo, ctx.Hostile);
 
-    // 7. 常规连击：维持风月/风花与三闪循环；离开近战且持强化燕飞时优先 270 威力远程战技。
-    private static ResolverResult NormalCombo(in SamuraiContext ctx)
-    {
-        if (!ctx.MeleeReach && HasStatus(ctx.Frame, EnhancedEnpiStatus) && (ctx.Frame.AoeDisabled || ctx.CircleHits < 3)
+        if (!ctx.MeleeReach
+            && ctx.AllowUnenhancedEnpi
             && ReadyOnTarget(ctx.Frame, Enpi, ctx.Target, ctx.Distance is <= EnpiRange, ctx.Forecast))
         {
             return IntentBuild.Gcd(Enpi.Key, ctx.Hostile);
         }
 
+        return ResolverResult.NoDecision;
+    }
+
+    // 7. 常规连击：维持风月/风花与三闪循环；离开近战、非明镜且非即将回圈时优先 270 威力强化燕飞。
+    private static ResolverResult NormalCombo(in SamuraiContext ctx)
+    {
+        if (!ctx.MeleeReach
+            && !ctx.HasMeikyo
+            && !ctx.ApproachingMeleeSoon
+            && HasStatus(ctx.Frame, EnhancedEnpiStatus)
+            && (ctx.Frame.AoeDisabled || ctx.CircleHits < 3)
+            && ReadyOnTarget(ctx.Frame, Enpi, ctx.Target, ctx.Distance is <= EnpiRange, ctx.Forecast))
+        {
+            return IntentBuild.Gcd(Enpi.Key, ctx.Hostile);
+        }
+
+        var meikyoReadyOrSoon = false;
+        if (!ctx.Frame.BurstDisabled
+            && !ctx.HasTendo
+            && !ctx.PackDying
+            && !ctx.DyingDungeonBoss
+            && ctx.Level >= MeikyoShisuiLevel
+            && FrameQuery.Action(ctx.Frame, MeikyoShisui.Key) is { IsUnlocked: true } meikyoState)
+        {
+            var charges = meikyoState.CurrentCharges ?? 0;
+            var maxCharges = meikyoState.MaximumCharges ?? (byte)(ctx.Level >= EnhancedMeikyoShisuiLevel ? 2 : 1);
+            meikyoReadyOrSoon = (charges >= 1 && (ctx.Level < EnhancedMeikyoShisuiLevel || maxCharges >= 2))
+                || (charges == 0 && meikyoState.NextChargeRemainingMs is > 0 and var nextMs && nextMs <= 2L * ctx.GcdMs);
+        }
+
         var comboSkill = PickNormalCombo(ctx.Frame, ctx.Target, ctx.Level, ctx.Distance, ctx.WithinMelee,
-            ctx.Sen, ctx.SenCount, ctx.NeedsHiganbanaPrep, ctx.UseAoeRotation, ctx.CircleHits, ctx.ApproachingMeleeSoon, ctx.Forecast);
+            ctx.Sen, ctx.SenCount, ctx.NeedsHiganbanaPrep, ctx.UseAoeRotation, ctx.CircleHits, ctx.ApproachingMeleeSoon,
+            ctx.CannotCastIaijutsu, ctx.DumpBeforeFightEnd, ctx.DowntimeSoon, ctx.GcdMs, meikyoReadyOrSoon, ctx.Forecast);
         return comboSkill is { } selectedCombo
             ? WeaponSkill(selectedCombo, ctx.Hostile)
             : ResolverResult.NoDecision;
@@ -374,7 +438,8 @@ internal static class SamuraiGcdRules
     private static ResolverResult EnpiFallback(in SamuraiContext ctx)
     {
         if (!ctx.MeleeReach
-            && (HasStatus(ctx.Frame, EnhancedEnpiStatus) || ctx.AllowUnenhancedEnpi)
+            && ((HasStatus(ctx.Frame, EnhancedEnpiStatus) && !ctx.HasMeikyo && !ctx.ApproachingMeleeSoon)
+                || ctx.AllowUnenhancedEnpi)
             && ReadyOnTarget(ctx.Frame, Enpi, ctx.Target, ctx.Distance is <= EnpiRange, ctx.Forecast))
             return IntentBuild.Gcd(Enpi.Key, ctx.Hostile);
 
@@ -516,9 +581,23 @@ internal static class SamuraiGcdRules
         bool useAoe,
         int circleHits,
         bool approachingMeleeSoon,
+        bool cannotCastIaijutsu,
+        bool dumpBeforeFightEnd,
+        bool downtimeSoon,
+        long gcdMs,
+        bool meikyoReadyOrSoon,
         bool forecast)
     {
-        var lastCombo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
+        var hasCombo = frame.Player.Combo is { RemainingMs: > 0 };
+        var comboRemainingMs = hasCombo ? frame.Player.Combo!.Value.RemainingMs : 0L;
+        var lastCombo = hasCombo ? frame.Player.Combo!.Value.LastActionId : 0u;
+        var holdThreeSenOvercap = senCount == 3
+            && cannotCastIaijutsu
+            && !dumpBeforeFightEnd
+            && !downtimeSoon
+            && distance is <= IaijutsuRange
+            && (level < JinpuLevel || Remaining(frame, FugetsuStatus) > gcdMs + 1_500)
+            && (level < ShifuLevel || Remaining(frame, FukaStatus) > gcdMs + 1_500);
 
         // AoE 续段（风雅 / 风光 -> 满月 / 樱花）：单首领或超距单目标时不续群攻，避免把小怪残留连段打在单首领上。
         var allowAoeComboContinue = circleHits >= 2
@@ -531,11 +610,11 @@ internal static class SamuraiGcdRules
             return aoeFinisher;
         }
 
-        // 单体 3 段收尾（阵风 -> 月光，士风 -> 花车）
+        // 单体 3 段收尾（阵风 -> 月光，士风 -> 花车）：3 闪移动暂缓居合且连段/双增益未临期时暂不覆盖三闪。
         if (lastCombo == Jinpu.CanonicalId && level >= GekkoLevel && ReadyOnTarget(frame, Gekko, target, withinMelee, forecast))
-            return Gekko;
+            return holdThreeSenOvercap && comboRemainingMs > gcdMs + 1_500 ? null : Gekko;
         if (lastCombo == Shifu.CanonicalId && level >= KashaLevel && ReadyOnTarget(frame, Kasha, target, withinMelee, forecast))
-            return Kasha;
+            return holdThreeSenOvercap && comboRemainingMs > gcdMs + 1_500 ? null : Kasha;
 
         // 单体 2 段分歧（刃风/晓风 -> 阵风 / 士风 / 雪风）
         if (lastCombo == Hakaze.CanonicalId || lastCombo == GyofuId)
@@ -548,8 +627,22 @@ internal static class SamuraiGcdRules
             if (level >= ShifuLevel && !HasStatus(frame, FukaStatus) && ReadyOnTarget(frame, Shifu, target, withinMelee, forecast))
                 return Shifu;
 
-            // 双 buff 充足且需快速打 1 闪彼岸花时优先雪风（仅需 2 GCD）。
-            if (senCount == 0 && needsHiganbana && fugetsuMs > 12_000 && fukaMs > 12_000
+            // 3 闪移动垫步：仅选不产闪的阵风/士风续增益，不打雪风覆盖三闪。
+            if (holdThreeSenOvercap)
+            {
+                if (level >= ShifuLevel && fukaMs < fugetsuMs && ReadyOnTarget(frame, Shifu, target, withinMelee, forecast))
+                    return Shifu;
+                if (level >= JinpuLevel && ReadyOnTarget(frame, Jinpu, target, withinMelee, forecast))
+                    return Jinpu;
+                if (level >= ShifuLevel && ReadyOnTarget(frame, Shifu, target, withinMelee, forecast))
+                    return Shifu;
+                return null;
+            }
+
+            // 双 buff 充足且需快速打 1 闪彼岸花、或明镜即将可用/冷却将好且缺雪闪时优先雪风（2 GCD 拿雪闪，避免明镜浪费层数打雪风）。
+            if ((sen & SamuraiSen.Setsu) == 0
+                && fugetsuMs > 12_000 && fukaMs > 12_000
+                && ((senCount == 0 && needsHiganbana) || meikyoReadyOrSoon)
                 && level >= YukikazeLevel && ReadyOnTarget(frame, Yukikaze, target, withinMelee, forecast))
             {
                 return Yukikaze;

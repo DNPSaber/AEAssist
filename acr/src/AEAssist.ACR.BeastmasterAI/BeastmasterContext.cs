@@ -37,7 +37,8 @@ internal readonly ref struct BeastmasterGcdContext(
     public float EffectiveCaptureRange => ApplyPreQueueMargin ? MathF.Max(0.5f, CaptureRange - PreQueueRangeBufferYalms) : CaptureRange;
     public bool WithinMeleeRange => Distance is { } meleeDistance && meleeDistance <= EffectiveMeleeRange;
     public ActionTarget Hostile => Target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
-    public bool PackDying => IsDyingDungeonPack(Frame, ResolverContext, Target, Defense);
+    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public bool PackDying => IsDyingDungeonPack(Frame, ResolverContext, Target, Defense, FightRemainingMs);
     public BeastmasterGauge? Gauge => Frame.JobGauge?.Beastmaster;
     public uint ComboLastActionId => Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
     public bool IsSignatureMovePending => Defense.IsSignatureMovePending(Frame, Gauge);
@@ -58,10 +59,11 @@ internal readonly ref struct BeastmasterGcdContext(
             if (queueLeadMs == 0)
                 return true;
 
-            var targetAvailableMs = Target is { } liveTarget
-                ? TargetAvailableRemainingMs(Timeline, Schedule, liveTarget, nowMs)
-                : 0L;
-            return targetAvailableMs > queueLeadMs + TargetExitSafetyMs;
+            if (Target is not { } liveTarget)
+                return false;
+
+            var targetAvailableMs = TargetAvailableRemainingMs(Timeline, Schedule, liveTarget, nowMs);
+            return targetAvailableMs == 0L || targetAvailableMs > queueLeadMs + TargetExitSafetyMs;
         }
     }
 }
@@ -89,7 +91,7 @@ internal readonly ref struct BeastmasterOgcdContext(
     public bool Melee => CanReach(Frame, BeastmasterActions.Smash, Target, Distance is <= MeleeRange);
     public ActionTarget Hostile => Target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
     public int Hits => NearbyTargets(Frame, Target);
-    public bool PackDying => IsDyingDungeonPack(Frame, ResolverContext, Target, Defense);
+    public bool PackDying => IsDyingDungeonPack(Frame, ResolverContext, Target, Defense, FightRemainingMs);
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => BeastmasterPolicy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
@@ -124,10 +126,11 @@ internal readonly ref struct BeastmasterOgcdContext(
             if (queueLeadMs == 0)
                 return true;
 
-            var targetAvailableMs = Target is { } liveTarget
-                ? TargetAvailableRemainingMs(Timeline, Schedule, liveTarget, nowMs)
-                : 0L;
-            return targetAvailableMs > queueLeadMs + TargetExitSafetyMs;
+            if (Target is not { } liveTarget)
+                return false;
+
+            var targetAvailableMs = TargetAvailableRemainingMs(Timeline, Schedule, liveTarget, nowMs);
+            return targetAvailableMs == 0L || targetAvailableMs > queueLeadMs + TargetExitSafetyMs;
         }
     }
 }

@@ -258,7 +258,7 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
                 Assert.Equal(1, sink.Hazards.Length);
                 Assert.Equal(25745u, sink.HazardMeta[0].ActionId);
                 Assert.Equal(HazardKind.Cross, sink.Hazards[0].Kind);
-                Assert.Equal(pos, sink.Hazards[0].Origin);
+                Assert.Equal(decoyCastLoc, sink.Hazards[0].Origin);
                 Assert.Equal(10.0f, sink.Hazards[0].EndSec - t0, 2);
                 mod.ResetRun();
             }
@@ -283,7 +283,9 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var aid = sink.HazardMeta[i].ActionId;
-                    var expectedOrigin = aid is 25906u or 25898u or 25901u ? castLoc : pos;
+                    var expectedOrigin = aid is 25906u or 25898u or 25901u
+                        ? castLoc
+                        : (aid is 27837u or 25889u ? decoyCastLoc : pos);
                     var expectedDur = aid switch
                     {
                         25891u => 5.0f,

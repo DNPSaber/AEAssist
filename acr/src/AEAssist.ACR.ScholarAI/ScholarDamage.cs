@@ -454,7 +454,17 @@ internal static class ScholarDamage
             }
         }
 
-        private bool HoldBurstForDyingTrash => DungeonSaveBurst && Pack.IsDyingPack();
+        private bool HoldBurstForDyingTrash
+        {
+            get
+            {
+                if (!DungeonSaveBurst || !HasTarget)
+                    return false;
+
+                var target = Target;
+                return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, Pack, FightRemainingMs);
+            }
+        }
         private bool HoldLowHpTrashDot => DungeonSaveBurst && Pack.IsDungeonTrash;
 
         public bool CanArtOfWar
@@ -705,8 +715,11 @@ internal static class ScholarDamage
         {
             get
             {
+                if (!DungeonSaveBurst || !HasTarget)
+                    return false;
+
                 var target = Target;
-                return DungeonSaveBurst && DungeonTrashQuery.Measure(Frame, in target).IsDyingPack();
+                return DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, FightRemainingMs);
             }
         }
 

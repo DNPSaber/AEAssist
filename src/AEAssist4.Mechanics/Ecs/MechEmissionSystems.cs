@@ -111,6 +111,9 @@ public static class ArenaCompositionSystem
         {
             if (am.Op[i] != ArenaModifierOp.AddCutout)
                 continue;
+            var reqY = am.RequiredPlayerYBelow[i];
+            if (!float.IsNaN(reqY) && playerY >= reqY)
+                continue;
             if (cutoutCount < ArenaBoundsSpec.MaxCutouts)
                 cutouts[cutoutCount++] = am.Cutout[i];
             else
@@ -152,9 +155,6 @@ public static class ArenaCompositionSystem
                         new Vector2(cell.CenterX, cell.CenterZ), cell.HalfWidth, cell.HalfHeight, cell.RotationRad);
                 }
             }
-
-            if (cutoutCount > 0)
-                effective = effective.WithCutouts(cutouts[..cutoutCount]);
         }
         else
         {
@@ -195,6 +195,9 @@ public static class ArenaCompositionSystem
                 }
             }
         }
+
+        if (cutoutCount > 0)
+            effective = effective.WithCutouts(cutouts[..cutoutCount]);
 
         world.EffectiveArenaBounds = effective;
         world.DegradedVoidzoneMask = degradedMask;

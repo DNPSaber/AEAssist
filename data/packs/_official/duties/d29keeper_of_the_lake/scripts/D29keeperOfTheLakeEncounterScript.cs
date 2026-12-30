@@ -44,7 +44,7 @@ public sealed class D29keeperOfTheLakeEncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Dungeon/D29KeeperOfTheLake/D291Einhander.cs
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29275u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29272u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29271u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29271u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 29620u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 29273u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -151,12 +151,12 @@ public sealed class D29keeperOfTheLakeEncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Dungeon/D29KeeperOfTheLake/D293Midgardsormr.cs
             ActivatePersistentComponent(new StackWithCastComponent(this, 29283u, 6f, repeatActionId: 29284u, repeatCount: 4, defaultDurationSec: 5f));
             ActivatePersistentComponent(new ConcentricAoeComponent(this, [29286u, 29287u, 29288u], [0f, 6f, 12f], [6f, 12f, 20f], intervalSec: 2f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29889u, HazardShape.Rect, 40f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29280u, HazardShape.Rect, 40f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29889u, HazardShape.Rect, 40f, 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29280u, HazardShape.Rect, 40f, 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29888u, HazardShape.Circle, 22f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 29278u, HazardShape.Circle, 22f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new MirageAdmonishmentComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29279u, HazardShape.DonutSector, 39f, 20.5f, 1.571f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29279u, HazardShape.DonutSector, 39f, 20.5f, 1.571f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new DisgustDelayedRaidwideComponent(this));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 29602u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },

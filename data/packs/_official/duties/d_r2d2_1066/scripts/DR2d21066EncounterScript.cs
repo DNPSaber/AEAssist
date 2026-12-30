@@ -37,7 +37,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
             // Source: Heavensward/Dungeon/D04TheVault/D041SerAdelphel.cs
             ActivatePersistentComponent(new BrightSphereComponent(this));
             ActivatePersistentComponent(new ShiningBladeComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1099u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1099u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 4131u, iconId: 32u, tetherId: 0u, isTankBuster: false));
             ActivatePersistentComponent(new CleaveComponent(this, 4125u, HazardShape.Cone, 10.2f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x1051u]));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -242,7 +242,7 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4139u, HazardShape.DonutSector, 17.5f, 12.5f, 1.571f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4138u, HazardShape.DonutSector, 12.5f, 7.5f, 1.571f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 4137u, HazardShape.DonutSector, 7.5f, 2.5f, 1.571f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1135u, HazardShape.Rect, 30.5f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1135u, HazardShape.Rect, 30.5f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new KnockbackComponent(this, 4135u, 20f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 7f, entityDataId: 4181u, dropActionId: 0u));
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2003393u, dropActionId: 4140u));

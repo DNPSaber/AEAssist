@@ -1134,10 +1134,10 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new ThinIceComponent(this, statusId: 911u, slideDistanceYalms: 11f, stopAtWall: true));
             ActivatePersistentComponent(new ExaflareComponent(this, firstActionId: 32129u, restActionId: 32130u, radiusYalms: 6f, stepDistanceYalms: 6.8f, intervalSec: 1.0f, totalExplosions: 5));
             ActivatePersistentComponent(new AkhMornComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32136u, HazardShape.Rect, 50f, 11f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32137u, HazardShape.Rect, 50f, 11f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32131u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32134u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32136u, HazardShape.Rect, 50f, 11f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32137u, HazardShape.Rect, 50f, 11f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32131u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32134u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 311u, 6f, durationSec: 6f, clearActionId: 32139u));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 32135u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [

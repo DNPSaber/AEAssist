@@ -336,7 +336,7 @@ public sealed class D14SaintMociannesArboretumHardMechanicsTests
                 (13196u, src, HazardKind.Circle, 3f),
                 (12576u, src, HazardKind.Circle, 5f),
                 (12604u, castXZ, HazardKind.Cone, 8f),
-                (12603u, src, HazardKind.Donut, 5f),
+                (12603u, castXZ, HazardKind.Donut, 5f),
                 (12602u, src, HazardKind.Circle, 5f)
             ]);
 

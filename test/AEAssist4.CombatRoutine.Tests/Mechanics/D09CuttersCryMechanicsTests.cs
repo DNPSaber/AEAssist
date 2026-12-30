@@ -299,7 +299,7 @@ public sealed class D09CuttersCryMechanicsTests
             VerifyAoeCases(script, OidChimera, ChimeraCenter, src, castPos,
             [
                 (44245u, castXZ, 3f, HazardKind.Circle, 5f, null),
-                (44238u, src, 4.5f, HazardKind.Donut, 30f, 8f),
+                (44238u, castXZ, 4.5f, HazardKind.Donut, 30f, 8f),
                 (44237u, src, 3f, HazardKind.Circle, 9.7f, null),
                 (44242u, src, 2f, HazardKind.Cone, 9.7f, null),
                 (44243u, src, 2f, HazardKind.Cone, 9.7f, null)

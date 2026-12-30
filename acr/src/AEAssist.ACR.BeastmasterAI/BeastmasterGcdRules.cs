@@ -86,7 +86,7 @@ internal static class BeastmasterGcdRules
         if (ctx.IsSignatureMovePending)
             return ResolverResult.StopLane;
 
-        if (IsDyingDungeonPack(ctx.Frame, ctx.ResolverContext, target, ctx.Defense))
+        if (ctx.PackDying)
             return ResolverResult.NoDecision;
 
         var withinMeleeRange = FrameQuery.HitboxDistanceYalms(ctx.Frame.Player, target) is { } dist

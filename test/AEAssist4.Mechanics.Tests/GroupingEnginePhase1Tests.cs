@@ -678,4 +678,74 @@ public sealed class GroupingEnginePhase1Tests
         Assert.Equal(SlotRebindReason.BlockedByCommitLock, lockedStill.RebindReason);
         Assert.Equal(0, lockedStill.SelfSlotIndex);
     }
+
+    [Fact]
+    public void CombinatorialSlotSolver_SingleSoakerTowerWithPreferredPosition_RebindsWhenCommittedSlotBecomesUnreachable()
+    {
+        // Reproduces ex_mh SAM_0001 t0=163004 +8064ms:
+        // 2 tank towers (PreferredPosition MT/ST) + 4 party towers (NonTanksMask) route through the
+        // isSingleSoakerTowerRule Hungarian path. When self's committed tower becomes kinematically
+        // unreachable (21.1y away with 2.6s left -> max reach 15.6y) while an eligible open tower is
+        // 0.9y away, the solver must break commitment and rebind to the reachable tower.
+        var party = BuildStandardParty(selfSlot: 4); // D1
+        var tankMask = PartyBitMask.FromSlot(0).With(1);
+        var nonTankMask = PartyBitMask.All8 & ~tankMask;
+        const PartyPositionMask TanksMask = PartyPositionMask.MT | PartyPositionMask.ST;
+        const PartyPositionMask NonTanksMask =
+            PartyPositionMask.H1 | PartyPositionMask.H2 |
+            PartyPositionMask.D1 | PartyPositionMask.D2 |
+            PartyPositionMask.D3 | PartyPositionMask.D4;
+
+        var slots = default(SlotCandidateBuffer8);
+        slots[0] = new SlotCandidateSpec { SlotIndex = 0, AnchorXZ = new Vector2(101.98f, 89.98f), CoreRadiusYalms = 4f, PreferredPosition = PartyPosition.MT, AllowedPositions = TanksMask, ForbiddenPartyMask = nonTankMask, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+        slots[1] = new SlotCandidateSpec { SlotIndex = 1, AnchorXZ = new Vector2(96.00f, 112.00f), CoreRadiusYalms = 4f, PreferredPosition = PartyPosition.ST, AllowedPositions = TanksMask, ForbiddenPartyMask = nonTankMask, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+        slots[2] = new SlotCandidateSpec { SlotIndex = 2, AnchorXZ = new Vector2(89.98f, 92.00f), CoreRadiusYalms = 2f, AllowedPositions = NonTanksMask, ForbiddenPartyMask = tankMask, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+        slots[3] = new SlotCandidateSpec { SlotIndex = 3, AnchorXZ = new Vector2(107.99f, 107.99f), CoreRadiusYalms = 2f, AllowedPositions = NonTanksMask, ForbiddenPartyMask = tankMask, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+        slots[4] = new SlotCandidateSpec { SlotIndex = 4, AnchorXZ = new Vector2(109.97f, 97.98f), CoreRadiusYalms = 2f, AllowedPositions = NonTanksMask, ForbiddenPartyMask = tankMask, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+        slots[5] = new SlotCandidateSpec { SlotIndex = 5, AnchorXZ = new Vector2(88.00f, 103.99f), CoreRadiusYalms = 2f, AllowedPositions = NonTanksMask, ForbiddenPartyMask = tankMask, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+
+        var rule = new SlotAssignmentSpec
+        {
+            RuleId = 43921u,
+            StageIndex = 0,
+            Mode = SlotAssignmentMode.PriorityQueue,
+            SlotCount = 6,
+            Slots = slots,
+            ResolveAtSec = 173.7f,
+            AllowedPartyMask = PartyBitMask.All8,
+            IsSingleSoakerTowerSet = true
+        };
+
+        // Initial positions: D1 (slot 4) near east tower (109.97, 97.98) -> commits to slot 4.
+        var members = BuildSlotMembers(party, selfSlot: 4);
+        members[0] = members[0] with { PositionXZ = new Vector2(102f, 91f) };
+        members[1] = members[1] with { PositionXZ = new Vector2(96f, 111f) };
+        members[2] = members[2] with { PositionXZ = new Vector2(90f, 93f) };
+        members[3] = members[3] with { PositionXZ = new Vector2(108f, 107f) };
+        members[4] = members[4] with { PositionXZ = new Vector2(107.24f, 102.29f) }; // self D1
+        members[5] = members[5] with { PositionXZ = new Vector2(100f, 100f) };
+        members[6] = members[6] with { PositionXZ = new Vector2(100f, 102f) };
+        members[7] = members[7] with { PositionXZ = new Vector2(99f, 99f) };
+
+        var solver = new CombinatorialSlotSolver();
+        var init = solver.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 163.0f);
+        Assert.Equal(4, init.SelfSlotIndex);
+        Assert.Equal(SlotRebindReason.InitialAssignment, init.RebindReason);
+
+        // Negative case: D1 moves 6y away from slot 4 while still well within reach (remaining=5.7s -> maxReach=34.2y) -> keeps slot 4.
+        members[4] = members[4] with { PositionXZ = new Vector2(104.0f, 98.0f) };
+        var stillReachable = solver.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 168.0f);
+        Assert.Equal(4, stillReachable.SelfSlotIndex);
+        Assert.False(stillReachable.DidRebindSelf);
+
+        // Positive case: D1 is displaced to west side (87.875, 103.224), 21.1y from slot 4 with remaining=2.6s (unreachable!),
+        // while slot 5 (88.00, 103.99) is 0.78y away and open -> rebinds to slot 5.
+        members[4] = members[4] with { PositionXZ = new Vector2(87.875f, 103.224f) };
+        members[5] = members[5] with { PositionXZ = new Vector2(109.5f, 98.2f) }; // ally covers east tower
+        var rebound = solver.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 171.1f);
+        Assert.True(rebound.DidRebindSelf);
+        Assert.Equal(SlotRebindReason.TowerOccupancyChanged, rebound.RebindReason);
+        Assert.Equal(5, rebound.SelfSlotIndex);
+        Assert.True(Vector2.Distance(rebound.SelfAnchorXZ, new Vector2(88.00f, 103.99f)) < 0.05f);
+    }
 }

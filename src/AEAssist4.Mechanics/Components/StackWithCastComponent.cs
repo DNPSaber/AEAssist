@@ -144,7 +144,8 @@ public sealed class StackWithCastComponent : EncounterComponent
             return;
         // A remaining group marker must not become a solo stack as the others resolve.
         _singlePartyStack = _count == 0 && !IsDonutStack && RepeatCount == 1
-            && MinSize == 0 && MaxSize == int.MaxValue && ForbiddenPlayers.IsEmpty;
+            && MinSize == 0 && MaxSize == int.MaxValue
+            && ForbiddenPlayers.IsEmpty && _dynamicForbiddenPlayers.IsEmpty && ForbiddenStatusId == 0u;
         _stacks[_count++] = new StackEntry
         {
             CasterId = caster.EntityId,
@@ -226,7 +227,12 @@ public sealed class StackWithCastComponent : EncounterComponent
                     effectiveForbidden |= PartyBitMask.FromSlot(slot);
             }
         }
-        var selfForbidden = selfSlot >= 0 && effectiveForbidden.Has(selfSlot);
+        var selfHasForbiddenStatus = ForbiddenStatusId != 0u
+            && selfId != 0UL
+            && world.HasStatus(selfId, ForbiddenStatusId);
+        if (selfHasForbiddenStatus && selfSlot >= 0)
+            effectiveForbidden |= PartyBitMask.FromSlot(selfSlot);
+        var selfForbidden = (selfSlot >= 0 && effectiveForbidden.Has(selfSlot)) || selfHasForbiddenStatus;
         var allowedMask = PartyBitMask.All8 & ~effectiveForbidden;
 
         Span<int> validIndices = stackalloc int[MaxStacks];

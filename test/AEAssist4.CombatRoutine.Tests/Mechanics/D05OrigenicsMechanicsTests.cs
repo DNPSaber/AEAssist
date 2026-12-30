@@ -264,7 +264,7 @@ public sealed class D05OrigenicsMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var aid = sink.HazardMeta[i].ActionId;
-                    if (aid == 38328u) { Assert.Equal(pos, sink.Hazards[i].Origin); Assert.Equal(4.0f, sink.Hazards[i].EndSec - t0, 2); }
+                    if (aid == 38328u) { Assert.Equal(decoyCastLoc, sink.Hazards[i].Origin); Assert.Equal(4.0f, sink.Hazards[i].EndSec - t0, 2); }
                     else if (aid == 35428u) { Assert.Equal(castLoc, sink.Hazards[i].Origin); Assert.Equal(3.0f, sink.Hazards[i].EndSec - t0, 2); }
                 }
                 mod.ResetRun();
@@ -286,7 +286,7 @@ public sealed class D05OrigenicsMechanicsTests
                 Assert.Equal(4, sink.Hazards.Length);
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    Assert.Equal(pos, sink.Hazards[i].Origin);
+                    Assert.Equal(decoyCastLoc, sink.Hazards[i].Origin);
                     var expected = sink.HazardMeta[i].ActionId switch { 36370u => 8.0f, 36365u => 4.7f, _ => 5.0f };
                     Assert.Equal(expected, sink.Hazards[i].EndSec - t0, 2);
                 }
@@ -312,7 +312,7 @@ public sealed class D05OrigenicsMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var aid = sink.HazardMeta[i].ActionId;
-                    var expectedOrigin = aid == 36429u ? castLoc : pos;
+                    var expectedOrigin = aid == 36429u ? castLoc : decoyCastLoc;
                     var expectedDur = aid switch { 36428u => 10.0f, 36429u => 6.0f, 39233u => 5.0f, 39072u => 9.8f, _ => 1.0f };
                     Assert.Equal(expectedOrigin, sink.Hazards[i].Origin);
                     Assert.Equal(expectedDur, sink.Hazards[i].EndSec - t0, 2);

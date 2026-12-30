@@ -834,6 +834,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
         private Vector2 _pulseOrigin;
         private float _pulseStartSec;
         private float _pulseEndSec;
+        private readonly ulong[] _pulseSources = new ulong[8];
         private readonly ulong[] _pulseTargets = new ulong[8];
         private int _pulseTargetCount;
         private int _pulseCasts;
@@ -870,6 +871,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             Array.Clear(_aoes, 0, _aoeCount);
             _aoeCount = 0;
             _pulseActive = false;
+            Array.Clear(_pulseSources, 0, _pulseSources.Length);
             Array.Clear(_pulseTargets, 0, _pulseTargets.Length);
             _pulseTargetCount = 0;
             _pulseCasts = 0;
@@ -955,12 +957,17 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 {
                     if (_pulseTargets[i] == tether.TargetEntityId)
                     {
+                        _pulseSources[i] = source.EntityId;
                         found = true;
                         break;
                     }
                 }
                 if (!found && _pulseTargetCount < _pulseTargets.Length)
-                    _pulseTargets[_pulseTargetCount++] = tether.TargetEntityId;
+                {
+                    _pulseSources[_pulseTargetCount] = source.EntityId;
+                    _pulseTargets[_pulseTargetCount] = tether.TargetEntityId;
+                    _pulseTargetCount++;
+                }
             }
         }
 
@@ -971,10 +978,16 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             var matched = false;
             for (var i = _pulseTargetCount - 1; i >= 0; i--)
             {
-                if (_pulseTargets[i] == tether.TargetEntityId)
+                var matchTarget = tether.TargetEntityId != 0UL && _pulseTargets[i] == tether.TargetEntityId;
+                var matchSource = _pulseSources[i] == source.EntityId
+                    && (tether.TargetEntityId == 0UL || _pulseTargets[i] == tether.TargetEntityId);
+                var matchReverse = _pulseTargets[i] == source.EntityId;
+                if (matchTarget || matchSource || matchReverse)
                 {
                     _pulseTargetCount--;
+                    _pulseSources[i] = _pulseSources[_pulseTargetCount];
                     _pulseTargets[i] = _pulseTargets[_pulseTargetCount];
+                    _pulseSources[_pulseTargetCount] = 0UL;
                     _pulseTargets[_pulseTargetCount] = 0UL;
                     matched = true;
                 }
@@ -1226,7 +1239,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                     var facing = MechanicsMath.FacingBetween(_wcOrigin, m.PosXZ);
                     sink.SubmitHazard(HazardSpec.Rect(
                         _wcOrigin, facing, 100f, 3f, _wcStartSec, _wcEndSec,
-                        certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: m.EntityId, id: AidWaveCannon, dangerWeight: 2.5f, actionId: AidWaveCannon));
+                        certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: m.EntityId, id: AidWaveCannon ^ unchecked((uint)(i + 1)), dangerWeight: 2.5f, actionId: AidWaveCannon));
                 }
             }
 
@@ -1703,7 +1716,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 ref readonly var p = ref _puddles[i];
                 if (!_puddlesInverted)
                 {
-                    sink.SubmitHazard(HazardSpec.Circle(p.PosXZ, 5f, now, now + 5f, id: OidGravitasPuddles, dangerWeight: 2.5f, actionId: AidGravitas));
+                    sink.SubmitHazard(HazardSpec.Circle(p.PosXZ, 5f, now, now + 5f, id: OidGravitasPuddles ^ unchecked((uint)(i + 1)), dangerWeight: 2.5f, actionId: AidGravitas));
                 }
                 else
                 {
@@ -1757,7 +1770,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             for (var i = 0; i < _waveCount; i++)
             {
                 ref readonly var w = ref _waves[i];
-                sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ, w.FacingRad, 40f, 20f, w.StartSec, w.EndSec, id: AidGravitationalWave, dangerWeight: 3f, actionId: AidGravitationalWave));
+                sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ, w.FacingRad, 40f, 20f, w.StartSec, w.EndSec, id: AidGravitationalWave ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: AidGravitationalWave));
             }
 
             var stackSlots = default(SlotCandidateBuffer8);
@@ -2628,12 +2641,12 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 var endNow = MathF.Max(now + 2.5f, _trineStartSec + 4f);
                 for (var i = 0; i < currCount; i++)
                 {
-                    sink.SubmitHazard(HazardSpec.Circle(_trineCenters[i], 6f, now, endNow, id: AidTrine, dangerWeight: 3f, actionId: AidTrine));
+                    sink.SubmitHazard(HazardSpec.Circle(_trineCenters[i], 6f, now, endNow, id: AidTrine ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: AidTrine));
                 }
                 var futureEnd = Math.Min(currCount + nextWave, _trineCount);
                 for (var i = currCount; i < futureEnd; i++)
                 {
-                    sink.SubmitFutureHazard(HazardSpec.Circle(_trineCenters[i], 6f, endNow, endNow + 2.5f, id: AidTrine, dangerWeight: 2f, actionId: AidTrine));
+                    sink.SubmitFutureHazard(HazardSpec.Circle(_trineCenters[i], 6f, endNow, endNow + 2.5f, id: AidTrine ^ unchecked((uint)(i + 1)), dangerWeight: 2f, actionId: AidTrine));
                 }
             }
         }
@@ -3164,12 +3177,12 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             for (var i = 0; i < currentCount; i++)
             {
                 ref readonly var c = ref _implosions[i];
-                sink.SubmitHazard(HazardSpec.Cone(c.Origin, c.Facing, 40f, 45f * DegToRad, c.StartSec, c.EndSec, id: AidShockwave, dangerWeight: 3f, actionId: AidShockwave));
+                sink.SubmitHazard(HazardSpec.Cone(c.Origin, c.Facing, 40f, 45f * DegToRad, c.StartSec, c.EndSec, id: AidShockwave ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: AidShockwave));
             }
             for (var i = currentCount; i < Math.Min(4, _implosionCount); i++)
             {
                 ref readonly var c = ref _implosions[i];
-                sink.SubmitFutureHazard(HazardSpec.Cone(c.Origin, c.Facing, 40f, 45f * DegToRad, c.StartSec, c.EndSec, id: AidShockwave, dangerWeight: 2f, actionId: AidShockwave));
+                sink.SubmitFutureHazard(HazardSpec.Cone(c.Origin, c.Facing, 40f, 45f * DegToRad, c.StartSec, c.EndSec, id: AidShockwave ^ unchecked((uint)(i + 1)), dangerWeight: 2f, actionId: AidShockwave));
             }
 
             if (_nextElement == 1 && _waterCrystalId != 0UL)
@@ -3208,9 +3221,9 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 if (debuffMask.Has(p.PartySlot))
                 {
                     if (isWater)
-                        sink.SubmitHazard(HazardSpec.Donut(p.PosXZ, 4f, 10f, now, hitEnd, HazardCertainty.AllyOwnedDynamic, p.EntityId, AidStraySpray, dangerWeight: 2.5f, actionId: AidStraySpray));
+                        sink.SubmitHazard(HazardSpec.Donut(p.PosXZ, 4f, 10f, now, hitEnd, HazardCertainty.AllyOwnedDynamic, p.EntityId, AidStraySpray ^ unchecked((uint)(i + 1)), dangerWeight: 2.5f, actionId: AidStraySpray));
                     else
-                        sink.SubmitHazard(HazardSpec.Circle(p.PosXZ, 5f, now, hitEnd, HazardCertainty.AllyOwnedDynamic, p.EntityId, AidStrayFlames, dangerWeight: 2.5f, actionId: AidStrayFlames));
+                        sink.SubmitHazard(HazardSpec.Circle(p.PosXZ, 5f, now, hitEnd, HazardCertainty.AllyOwnedDynamic, p.EntityId, AidStrayFlames ^ unchecked((uint)(i + 1)), dangerWeight: 2.5f, actionId: AidStrayFlames));
                 }
             }
 
@@ -3504,6 +3517,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             public ulong BlackHoleId;
             public Vector2 Origin;
             public ulong TargetId;
+            public float ExpireAtSec;
         }
 
         private readonly HandAoe[] _hands = new HandAoe[8];
@@ -3599,6 +3613,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 {
                     _tethers[i].TargetId = tether.TargetEntityId;
                     _tethers[i].Origin = source.PosXZ;
+                    _tethers[i].ExpireAtSec = 0f;
                     return;
                 }
             }
@@ -3608,7 +3623,8 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 {
                     BlackHoleId = source.EntityId,
                     Origin = source.PosXZ,
-                    TargetId = tether.TargetEntityId
+                    TargetId = tether.TargetEntityId,
+                    ExpireAtSec = 0f
                 };
             }
         }
@@ -3619,11 +3635,8 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 return;
             for (var i = _tetherCount - 1; i >= 0; i--)
             {
-                if (_tethers[i].BlackHoleId == source.EntityId)
-                {
-                    _tetherCount--;
-                    _tethers[i] = _tethers[_tetherCount];
-                }
+                if (_tethers[i].BlackHoleId == source.EntityId && _tethers[i].ExpireAtSec <= 0f)
+                    _tethers[i].ExpireAtSec = nowSec + 0.5f;
             }
         }
 
@@ -3661,11 +3674,31 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             {
                 _slapBaitActive = false;
             }
+            else if (cast.ActionId == AidNothingness)
+            {
+                for (var i = _tetherCount - 1; i >= 0; i--)
+                {
+                    if (_tethers[i].BlackHoleId == caster.EntityId
+                        || (cast.TargetEntityId != 0UL && _tethers[i].TargetId == cast.TargetEntityId))
+                    {
+                        _tetherCount--;
+                        _tethers[i] = _tethers[_tetherCount];
+                    }
+                }
+            }
         }
 
         public override void Update(in EncounterWorldView world)
         {
             var now = world.NowSec;
+            for (var i = _tetherCount - 1; i >= 0; i--)
+            {
+                if (_tethers[i].ExpireAtSec > 0f && now > _tethers[i].ExpireAtSec)
+                {
+                    _tetherCount--;
+                    _tethers[i] = _tethers[_tetherCount];
+                }
+            }
             for (var i = _handCount - 1; i >= 0; i--)
             {
                 if (now > _hands[i].EndSec + 0.5f)
@@ -3700,7 +3733,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             for (var i = 0; i < _handCount; i++)
             {
                 ref readonly var h = ref _hands[i];
-                sink.SubmitHazard(HazardSpec.Circle(h.Center, h.Radius, h.StartSec, h.EndSec, id: AidSlapHappyBigAOE, dangerWeight: 3f, actionId: AidSlapHappyBigAOE));
+                sink.SubmitHazard(HazardSpec.Circle(h.Center, h.Radius, h.StartSec, h.EndSec, id: AidSlapHappyBigAOE ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: AidSlapHappyBigAOE));
             }
             if (_slapBaitActive)
             {
@@ -3722,7 +3755,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                     (bh.RenderFlags & 0x800u) == 0u &&
                     (bh.PosXZ - ArenaCenterXZ).LengthSquared() <= 900f)
                 {
-                    sink.SubmitHazard(HazardSpec.Circle(bh.PosXZ, 2f, now, now + 4f, id: OidBlackHole, dangerWeight: 3f, actionId: AidBlackHole));
+                    sink.SubmitHazard(HazardSpec.Circle(bh.PosXZ, 2f, now, now + 4f, id: OidBlackHole ^ unchecked((uint)bh.EntityId), dangerWeight: 3f, actionId: AidBlackHole));
                 }
             }
 
@@ -3734,7 +3767,8 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 if (t.TargetId != world.Player.EntityId)
                 {
                     var f = MechanicsMath.FacingBetween(t.Origin, tgt.PosXZ);
-                    sink.SubmitHazard(HazardSpec.Rect(t.Origin, f, 125f, 3f, now, now + 3f, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: t.TargetId, id: AidNothingness, dangerWeight: 3f, actionId: AidNothingness));
+                    var endSec = t.ExpireAtSec > 0f ? MathF.Max(now + 0.05f, t.ExpireAtSec) : now + 3f;
+                    sink.SubmitHazard(HazardSpec.Rect(t.Origin, f, 125f, 3f, now, endSec, certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: t.TargetId, id: AidNothingness ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: AidNothingness));
                 }
             }
         }
@@ -3941,7 +3975,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             for (var i = 0; i < _blizzardCount; i++)
             {
                 ref readonly var b = ref _blizzards[i];
-                sink.SubmitHazard(HazardSpec.Circle(b.PosXZ, 6f, b.StartSec, b.EndSec, id: AidBlizzardIIIBaitCast, dangerWeight: 2.5f, actionId: AidBlizzardIIIBaitCast));
+                sink.SubmitHazard(HazardSpec.Circle(b.PosXZ, 6f, b.StartSec, b.EndSec, id: AidBlizzardIIIBaitCast ^ unchecked((uint)(i + 1)), dangerWeight: 2.5f, actionId: AidBlizzardIIIBaitCast));
             }
 
             if (_moveActive)
@@ -3978,7 +4012,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             if (_bigBangActive)
             {
                 for (var i = 0; i < _bigBangCount; i++)
-                    sink.SubmitHazard(HazardSpec.Circle(_bigBangLocs[i], 6f, _bigBangStartSec, _bigBangEndSec, id: AidBigBang, dangerWeight: 3f, actionId: AidBigBang));
+                    sink.SubmitHazard(HazardSpec.Circle(_bigBangLocs[i], 6f, _bigBangStartSec, _bigBangEndSec, id: AidBigBang ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: AidBigBang));
             }
 
             if (_moleCount > 0)
@@ -4303,7 +4337,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 {
                     var isSpread = _gcDebuffTruth[s];
                     if (isSpread && s != world.PlayerSlot)
-                        sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, 8f, now, _forkedEnd[s], HazardCertainty.AllyOwnedDynamic, m.EntityId, AidForkedLightningReal, dangerWeight: 2.5f, actionId: AidForkedLightningReal));
+                        sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, 8f, now, _forkedEnd[s], HazardCertainty.AllyOwnedDynamic, m.EntityId, AidForkedLightningReal ^ unchecked((uint)(s + 1)), dangerWeight: 2.5f, actionId: AidForkedLightningReal));
                     else if (!isSpread)
                     {
                         singleStackGoal = new GoalHintSpec { Kind = GoalHintKind.StackOnAlly, TargetXZ = m.PosXZ, RadiusYalms = 6f, TargetEntityId = m.EntityId, TargetPartyMask = PartyBitMask.All8, Weight = 2.5f, StartSec = now, EndSec = _forkedEnd[s], IsMandatory = false };
@@ -4317,7 +4351,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 {
                     var isStack = _gcDebuffTruth[s];
                     if (!isStack && s != world.PlayerSlot)
-                        sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, 8f, now, _waterEnd[s], HazardCertainty.AllyOwnedDynamic, m.EntityId, AidCompressedWaterFake, dangerWeight: 2.5f, actionId: AidCompressedWaterFake));
+                        sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, 8f, now, _waterEnd[s], HazardCertainty.AllyOwnedDynamic, m.EntityId, AidCompressedWaterFake ^ unchecked((uint)(s + 1)), dangerWeight: 2.5f, actionId: AidCompressedWaterFake));
                     else if (isStack)
                     {
                         singleStackGoal = new GoalHintSpec { Kind = GoalHintKind.StackOnAlly, TargetXZ = m.PosXZ, RadiusYalms = 6f, TargetEntityId = m.EntityId, TargetPartyMask = PartyBitMask.All8, Weight = 2.5f, StartSec = now, EndSec = _waterEnd[s], IsMandatory = false };
@@ -4326,6 +4360,22 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                             stackSlots[stackCount++] = new SlotCandidateSpec { SlotIndex = (byte)stackCount, AnchorXZ = m.PosXZ, CoreRadiusYalms = 6f, AllowedPositions = PartyPositionMask.All, IsVitalSlot = false };
                         }
                     }
+                }
+                if (_entropyP4End[s] > now && (_entropyP4End[s] - now) <= 7f && s != world.PlayerSlot)
+                {
+                    var isDonut = !_tiDebuffTruth[s];
+                    if (isDonut)
+                        sink.SubmitHazard(HazardSpec.Donut(m.PosXZ, 4f, 10f, now, _entropyP4End[s], HazardCertainty.AllyOwnedDynamic, m.EntityId, AidP4Inferno1 ^ unchecked((uint)(s + 1)), dangerWeight: 2.5f, actionId: AidP4Inferno1));
+                    else
+                        sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, 5f, now, _entropyP4End[s], HazardCertainty.AllyOwnedDynamic, m.EntityId, AidP4Inferno1 ^ unchecked((uint)(s + 1)), dangerWeight: 2.5f, actionId: AidP4Inferno1));
+                }
+                if (_fluidP4End[s] > now && (_fluidP4End[s] - now) <= 7f && s != world.PlayerSlot)
+                {
+                    var isDonut = _tiDebuffTruth[s];
+                    if (isDonut)
+                        sink.SubmitHazard(HazardSpec.Donut(m.PosXZ, 4f, 10f, now, _fluidP4End[s], HazardCertainty.AllyOwnedDynamic, m.EntityId, AidP4Tsunami1 ^ unchecked((uint)(s + 1)), dangerWeight: 2.5f, actionId: AidP4Tsunami1));
+                    else
+                        sink.SubmitHazard(HazardSpec.Circle(m.PosXZ, 5f, now, _fluidP4End[s], HazardCertainty.AllyOwnedDynamic, m.EntityId, AidP4Tsunami1 ^ unchecked((uint)(s + 1)), dangerWeight: 2.5f, actionId: AidP4Tsunami1));
                 }
             }
             if (stackCount == 1)

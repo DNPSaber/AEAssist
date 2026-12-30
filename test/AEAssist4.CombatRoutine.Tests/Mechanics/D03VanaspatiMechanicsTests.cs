@@ -204,9 +204,9 @@ public sealed class D03VanaspatiMechanicsTests
             Assert.True(i25138 >= 0 && i25139 >= 0 && i25140 >= 0);
             Assert.Equal(new Vector2(b1Pos.X, b1Pos.Z), sink.Hazards[i25138].Origin);
             Assert.InRange(sink.Hazards[i25138].EndSec - t1, 8.8f, 9.2f);
-            Assert.Equal(new Vector2(b1Pos.X, b1Pos.Z), sink.Hazards[i25139].Origin);
+            Assert.Equal(new Vector2(decoyLoc.X, decoyLoc.Z), sink.Hazards[i25139].Origin);
             Assert.InRange(sink.Hazards[i25139].EndSec - t1, 7.8f, 8.2f);
-            Assert.Equal(new Vector2(b1Pos.X, b1Pos.Z), sink.Hazards[i25140].Origin);
+            Assert.Equal(new Vector2(decoyLoc.X, decoyLoc.Z), sink.Hazards[i25140].Origin);
             Assert.InRange(sink.Hazards[i25140].EndSec - t1, 7.8f, 8.2f);
             script.ActiveBossModule?.ResetRun();
 

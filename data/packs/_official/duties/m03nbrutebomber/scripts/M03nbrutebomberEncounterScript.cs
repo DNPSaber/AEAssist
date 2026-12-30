@@ -42,12 +42,12 @@ public sealed class M03nbrutebomberEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new LariatCombo(this));
         ActivatePersistentComponent(new InfernalSpin(this));
         // Verified against CN Lumina (ta=false -> SourceActor) and live FFLogs diff=100 reports.
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 37813u, HazardShape.Cone, 40f, 2.356f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 37838u, HazardShape.Donut, 16f, 8f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 7f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 37839u, HazardShape.Donut, 24f, 16f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 9f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 37813u, HazardShape.Cone, 40f, 2.356f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 37838u, HazardShape.Donut, 16f, 8f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 7f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 37839u, HazardShape.Donut, 24f, 16f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 9f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 38541u, HazardShape.Circle, 6f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 39638u, HazardShape.Rect, 50f, 17f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 6.1f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 39639u, HazardShape.Rect, 50f, 17f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 6.1f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 39638u, HazardShape.Rect, 50f, 17f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 6.1f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 39639u, HazardShape.Rect, 50f, 17f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 6.1f));
         ActivatePersistentComponent(new StackWithCastComponent(this, 37929u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 161u));
         ActivatePersistentComponent(new SharedTankbusterComponent(this, 6f, actionId: 37845u, iconId: 259u));
     }
