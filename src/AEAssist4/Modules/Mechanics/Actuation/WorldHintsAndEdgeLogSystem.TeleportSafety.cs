@@ -732,16 +732,8 @@ internal static partial class WorldHintsAndEdgeLogSystem
     }
 
     /// <summary>判断两位职能站位是否分属不同轻锐小队（LP1: MT/H1/D1/D3 vs LP2: ST/H2/D2/D4）。</summary>
-    internal static bool AreOppositeLightParties(PartyPosition a, PartyPosition b)
-    {
-        if (a == PartyPosition.None || b == PartyPosition.None)
-            return false;
-        var aGroup1 = a is PartyPosition.MT or PartyPosition.H1 or PartyPosition.D1 or PartyPosition.D3;
-        var aGroup2 = a is PartyPosition.ST or PartyPosition.H2 or PartyPosition.D2 or PartyPosition.D4;
-        var bGroup1 = b is PartyPosition.MT or PartyPosition.H1 or PartyPosition.D1 or PartyPosition.D3;
-        var bGroup2 = b is PartyPosition.ST or PartyPosition.H2 or PartyPosition.D2 or PartyPosition.D4;
-        return (aGroup1 && bGroup2) || (aGroup2 && bGroup1);
-    }
+    internal static bool AreOppositeLightParties(PartyPosition a, PartyPosition b) =>
+        PartyGroupHelper.AreOppositeLightParties(a, b);
 
     /// <summary>判断当前是否处于双奶/多组分组分摊机制窗内。</summary>
     internal static bool IsGroupedStackMechanicActive(EncounterMechanicSink? sink, in GoalSpec effectiveGoal, float nowSec)

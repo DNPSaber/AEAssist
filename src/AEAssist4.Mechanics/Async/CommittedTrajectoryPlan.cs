@@ -123,7 +123,7 @@ public sealed class CommittedTrajectoryPlan
     public TrajectorySegment ActiveTransitionSegment;
     /// <summary>Stage 0 是否采用了「火中取栗（等待旧威胁结算后跨入）」时空解。</summary>
     public bool UsedAftermathCandidate;
-    /// <summary>Stage 0 目标点对应的 Stage +1/+2 前瞻 Cost-to-Go 估计值（雅尔姆等效）。</summary>
+    /// <summary>Stage 0 目标点对应的 Stage +1/+2 前瞻 Cost-to-Go 估计值（yalms 等效）。</summary>
     public float Stage1CostToGoYalms;
     /// <summary>Stage 0 目标点满足的硬约束条数。</summary>
     public int SatisfiedHardConstraintCount;

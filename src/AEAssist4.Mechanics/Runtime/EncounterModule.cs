@@ -20,8 +20,11 @@ public abstract class EncounterModule
 
     private IMechanicLogger _logger = NullMechanicLogger.Instance;
     private DutyStrategyCatalog? _strategyCatalog;
+    private DutyStrategyCatalog? _externalStrategyCatalog;
+    private DutyWaymarksDocument? _externalWaymarks;
     private DutyStrategyRuntime _activeStrategy = DutyStrategyRuntime.Default;
     private bool _strategiesInitialized;
+    private bool _usingExternalStrategyCatalog;
 
     private const int MaxModuleArenaModifiers = 16;
     private struct ModuleArenaModifierEntry
@@ -104,11 +107,20 @@ public abstract class EncounterModule
     /// <summary>策略切换后的扩展钩子。</summary>
     protected virtual void OnStrategyChanged(DutyStrategyRuntime activeStrategy) { }
 
+    /// <summary>注入宿主已加载的声明式攻略目录与标点集（未覆写 BuildStrategyCatalog 的模块自动采用）。</summary>
+    public void AttachExternalStrategyCatalog(DutyStrategyCatalog? catalog, DutyWaymarksDocument? waymarks = null)
+    {
+        _externalStrategyCatalog = catalog;
+        _externalWaymarks = waymarks;
+        if (_strategiesInitialized && (_usingExternalStrategyCatalog || _strategyCatalog is null || !_strategyCatalog.HasStrategies))
+            _strategiesInitialized = false;
+    }
+
     /// <summary>应用指定副本攻略选择。</summary>
     public void ApplyStrategySelection(DutyStrategySelection? selection)
     {
         EnsureStrategiesInitialized();
-        _activeStrategy = _strategyCatalog!.CreateRuntime(selection);
+        _activeStrategy = _strategyCatalog!.CreateRuntime(selection, _externalWaymarks);
         OnStrategyChanged(_activeStrategy);
     }
 
@@ -404,9 +416,24 @@ public abstract class EncounterModule
         if (_strategiesInitialized)
             return;
         _strategiesInitialized = true;
-        _strategyCatalog = BuildStrategyCatalog() ?? DutyStrategyCatalog.Empty;
+        var built = BuildStrategyCatalog();
+        if (built is { HasStrategies: true })
+        {
+            _strategyCatalog = built;
+            _usingExternalStrategyCatalog = false;
+        }
+        else if (_externalStrategyCatalog is not null)
+        {
+            _strategyCatalog = _externalStrategyCatalog;
+            _usingExternalStrategyCatalog = true;
+        }
+        else
+        {
+            _strategyCatalog = built ?? DutyStrategyCatalog.Empty;
+            _usingExternalStrategyCatalog = false;
+        }
         _activeStrategy = _strategyCatalog.HasStrategies
-            ? _strategyCatalog.CreateRuntime(null)
+            ? _strategyCatalog.CreateRuntime(null, _externalWaymarks)
             : DutyStrategyRuntime.Default;
     }
 

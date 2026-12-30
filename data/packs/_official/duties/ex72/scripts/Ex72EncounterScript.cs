@@ -191,6 +191,38 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         CurrentBounds = MechWorld.EffectiveArenaBounds;
     }
 
+    private static void RecordIconTarget(ulong[] ids, ref int count, ref byte fallbackMask, in EncounterActor actor, ulong targetEntityId)
+    {
+        var resolvedId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+        if (resolvedId != 0UL)
+        {
+            var exists = false;
+            for (var i = 0; i < count; i++)
+            {
+                if (ids[i] == resolvedId)
+                {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists && count < ids.Length)
+                ids[count++] = resolvedId;
+        }
+        if (resolvedId == actor.EntityId && (uint)actor.PartySlot < 8u)
+            fallbackMask |= (byte)(1 << actor.PartySlot);
+    }
+
+    private static byte ResolveIconMask(in EncounterWorldView world, ulong[] ids, int count, byte fallbackMask)
+    {
+        var mask = fallbackMask;
+        for (var i = 0; i < count; i++)
+        {
+            if (world.TryFindPartySlot(ids[i], out var slot) && (uint)slot < 8u)
+                mask |= (byte)(1 << slot);
+        }
+        return mask;
+    }
+
     protected override void OnInitializeComponents()
     {
         base.OnInitializeComponents();
@@ -210,7 +242,14 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new AlexandrianThunderIIComponent(this));
         ActivatePersistentComponent(new AlexandrianThunderIVComponent(this));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, AidAlexandrianThunderIIISpread, 4f));
-        ActivatePersistentComponent(new StackWithIconComponent(this, IconAlexandrianBanishII, AidAlexandrianBanishII, 4f, durationSec: 5.8f));
+        ActivatePersistentComponent(new StackWithIconComponent(
+            this,
+            IconAlexandrianBanishII,
+            AidAlexandrianBanishII,
+            4f,
+            durationSec: 5.8f,
+            groupingMode: PartyGroupingMode.PartnerPairs,
+            partnerPreset: PartnerPairPreset.SupportMelee));
         ActivatePersistentComponent(new EmblazonComponent(this));
         ActivatePersistentComponent(new DonutSectorTowersComponent(this));
         ActivatePersistentComponent(new ThornyVineComponent(this));
@@ -571,6 +610,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         private int _towerCount;
         private float _towerEndSec;
         private byte _towerForbiddenMask;
+        private readonly ulong[] _towerForbiddenIds = new ulong[8];
+        private int _towerForbiddenCount;
 
         public BlessedBarricadeComponent(EncounterModule module) : base(module) { }
 
@@ -582,6 +623,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             _towerCount = 0;
             _towerEndSec = 0f;
             _towerForbiddenMask = 0;
+            _towerForbiddenCount = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -621,8 +663,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
-            if (iconId == IconSpearpointPush && (uint)actor.PartySlot < 8u)
-                _towerForbiddenMask |= (byte)(1 << actor.PartySlot);
+            if (iconId == IconSpearpointPush)
+                RecordIconTarget(_towerForbiddenIds, ref _towerForbiddenCount, ref _towerForbiddenMask, in actor, targetEntityId);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -652,10 +694,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             if (cast.ActionId is AidSpearpointPush1 or AidSpearpointPush2)
                 _aoeCount = 0;
             else if (cast.ActionId == AidExplosion2)
-            {
-                _towerCount = 0;
-                _towerForbiddenMask = 0;
-            }
+                RemoveTowerNear(cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
         }
 
         public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -663,9 +702,30 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             if (cast.ActionId is AidSpearpointPush1 or AidSpearpointPush2)
                 _aoeCount = 0;
             else if (cast.ActionId == AidExplosion2)
+                RemoveTowerNear(cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+        }
+
+        private void RemoveTowerNear(Vector2 pos)
+        {
+            var removed = false;
+            for (var i = _towerCount - 1; i >= 0; i--)
             {
-                _towerCount = 0;
+                if (Vector2.DistanceSquared(_towers[i], pos) <= 6.25f)
+                {
+                    var rem = _towerCount - i - 1;
+                    if (rem > 0)
+                        Array.Copy(_towers, i + 1, _towers, i, rem);
+                    _towers[--_towerCount] = default;
+                    removed = true;
+                    break;
+                }
+            }
+            if (!removed && _towerCount > 0)
+                _towerCount--;
+            if (_towerCount == 0)
+            {
                 _towerForbiddenMask = 0;
+                _towerForbiddenCount = 0;
             }
         }
 
@@ -693,7 +753,10 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             if (_towerCount > 0 && world.NowSec > _towerEndSec + 0.5f)
                 _towerCount = 0;
             if (_baitCount == 0 && _towerCount == 0)
+            {
                 _towerForbiddenMask = 0;
+                _towerForbiddenCount = 0;
+            }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -737,19 +800,38 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
 
             if (_towerCount > 0)
             {
+                var forbiddenMask = ResolveIconMask(in world, _towerForbiddenIds, _towerForbiddenCount, _towerForbiddenMask);
                 var selfSlot = world.PlayerSlot;
-                if (selfSlot < 0 || (_towerForbiddenMask & (1 << selfSlot)) == 0)
+                var selfForbidden = selfSlot >= 0 && (forbiddenMask & (1 << selfSlot)) != 0;
+                if (selfForbidden)
                 {
-                    var slots = default(SlotCandidateBuffer8);
                     for (var i = 0; i < _towerCount; i++)
                     {
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            _towers[i], 3f, world.NowSec, _towerEndSec,
+                            id: (uint)(72125 + i), dangerWeight: 4f, actionId: AidExplosion2));
+                    }
+                }
+                else
+                {
+                    var slots = default(SlotCandidateBuffer8);
+                    var hasSplitLR = _towerCount == 2
+                        && (_towers[0].X < ArenaCenterXZ.X) != (_towers[1].X < ArenaCenterXZ.X);
+                    for (var i = 0; i < _towerCount; i++)
+                    {
+                        var allowedPos = hasSplitLR
+                            ? (_towers[i].X < ArenaCenterXZ.X ? PartyGroupHelper.SupportsMask : PartyGroupHelper.DpsMask)
+                            : PartyPositionMask.All;
                         slots[i] = new SlotCandidateSpec
                         {
                             SlotIndex = (byte)i,
                             AnchorXZ = _towers[i],
                             CoreRadiusYalms = 3f,
-                            ForbiddenPartyMask = new PartyBitMask(_towerForbiddenMask),
-                            IsVitalSlot = true
+                            AllowedPositions = allowedPos,
+                            ForbiddenPartyMask = new PartyBitMask(forbiddenMask),
+                            IsVitalSlot = true,
+                            MinSoakers = 3,
+                            MaxSoakers = 3
                         };
                     }
                     sink.SubmitSlotAssignment(new SlotAssignmentSpec
@@ -760,7 +842,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                         SlotCount = (byte)_towerCount,
                         Slots = slots,
                         ResolveAtSec = _towerEndSec,
-                        AllowedPartyMask = new PartyBitMask((byte)(~_towerForbiddenMask))
+                        AllowedPartyMask = new PartyBitMask((byte)(~forbiddenMask))
                     });
                 }
             }
@@ -801,6 +883,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         private int _towerCount;
         private float _towerEndSec;
         private byte _towerForbiddenMask;
+        private readonly ulong[] _towerForbiddenIds = new ulong[8];
+        private int _towerForbiddenCount;
 
         public ShockAndTowers1Component(EncounterModule module) : base(module) { }
 
@@ -815,6 +899,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             _towerCount = 0;
             _towerEndSec = 0f;
             _towerForbiddenMask = 0;
+            _towerForbiddenCount = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -840,13 +925,14 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             if (iconId is not (IconShockCircle or IconShockDonut))
                 return;
             var isDonut = iconId == IconShockDonut;
-            if (!isDonut && (uint)actor.PartySlot < 8u)
-                _towerForbiddenMask |= (byte)(1 << actor.PartySlot);
+            var resolvedId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+            if (!isDonut)
+                RecordIconTarget(_towerForbiddenIds, ref _towerForbiddenCount, ref _towerForbiddenMask, in actor, targetEntityId);
             if (_baitCount < _baits.Length)
             {
                 _baits[_baitCount++] = new ShockBait
                 {
-                    TargetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId,
+                    TargetId = resolvedId,
                     IsDonut = isDonut,
                     EndSec = nowSec + 8f
                 };
@@ -866,8 +952,27 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         {
             if (cast.ActionId == AidExplosion1)
             {
-                _towerCount = 0;
-                _towerForbiddenMask = 0;
+                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var removed = false;
+                for (var i = _towerCount - 1; i >= 0; i--)
+                {
+                    if (Vector2.DistanceSquared(_towers[i], pos) <= 6.25f)
+                    {
+                        var rem = _towerCount - i - 1;
+                        if (rem > 0)
+                            Array.Copy(_towers, i + 1, _towers, i, rem);
+                        _towers[--_towerCount] = default;
+                        removed = true;
+                        break;
+                    }
+                }
+                if (!removed && _towerCount > 0)
+                    _towerCount--;
+                if (_towerCount == 0)
+                {
+                    _towerForbiddenMask = 0;
+                    _towerForbiddenCount = 0;
+                }
             }
         }
 
@@ -917,9 +1022,13 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             {
                 _towerCount = 0;
                 _towerForbiddenMask = 0;
+                _towerForbiddenCount = 0;
             }
             if (_baitCount == 0 && _towerCount == 0)
+            {
                 _towerForbiddenMask = 0;
+                _towerForbiddenCount = 0;
+            }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -951,8 +1060,19 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
 
             if (_towerCount > 0)
             {
+                var forbiddenMask = ResolveIconMask(in world, _towerForbiddenIds, _towerForbiddenCount, _towerForbiddenMask);
                 var selfSlot = world.PlayerSlot;
-                if (selfSlot < 0 || (_towerForbiddenMask & (1 << selfSlot)) == 0)
+                var selfForbidden = selfSlot >= 0 && (forbiddenMask & (1 << selfSlot)) != 0;
+                if (selfForbidden)
+                {
+                    for (var i = 0; i < _towerCount; i++)
+                    {
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            _towers[i], 3f, world.NowSec, _towerEndSec,
+                            id: (uint)(72245 + i), dangerWeight: 4f, actionId: AidExplosion1));
+                    }
+                }
+                else
                 {
                     var slots = default(SlotCandidateBuffer8);
                     for (var i = 0; i < _towerCount; i++)
@@ -962,7 +1082,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                             SlotIndex = (byte)i,
                             AnchorXZ = _towers[i],
                             CoreRadiusYalms = 3f,
-                            ForbiddenPartyMask = new PartyBitMask(_towerForbiddenMask),
+                            AllowedPositions = PartyPositionMask.All,
+                            ForbiddenPartyMask = new PartyBitMask(forbiddenMask),
                             IsVitalSlot = true
                         };
                     }
@@ -974,7 +1095,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                         SlotCount = (byte)_towerCount,
                         Slots = slots,
                         ResolveAtSec = _towerEndSec,
-                        AllowedPartyMask = new PartyBitMask((byte)(~_towerForbiddenMask))
+                        AllowedPartyMask = new PartyBitMask((byte)(~forbiddenMask)),
+                        IsSingleSoakerTowerSet = true
                     });
                 }
             }
@@ -1243,7 +1365,40 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 return;
             }
 
-            // Wave 1 (nobody carries Slash Res Down yet): emit cones for the currently baited OTHER allies.
+            // Wave 1 (nobody carries Slash Res Down yet): guide TH (Supports) to bait wave 1 and DPS to stay opposite,
+            // while emitting cones for the currently baited OTHER allies.
+            var selfIsSupport = world.Player.Role is JobRole.Tank or JobRole.Healer;
+            var wantBaitWave1 = selfIsSupport;
+            var wave1TargetR = wantBaitWave1
+                ? (isNear ? 3.5f : 9.5f)
+                : (isNear ? 9.5f : 3.5f);
+
+            Span<float> sameRoleAngles = stackalloc float[4];
+            var sameRoleCount = 0;
+            for (var i = 0; i < world.Party.Length && sameRoleCount < 4; i++)
+            {
+                ref readonly var m = ref world.Party[i];
+                if (m.IsDead || m.EntityId == selfId)
+                    continue;
+                var mIsSupport = m.Role is JobRole.Tank or JobRole.Healer;
+                if (mIsSupport == selfIsSupport)
+                    sameRoleAngles[sameRoleCount++] = MechanicsMath.FacingBetween(bossPos, m.PosXZ);
+            }
+            var selfAngleW1 = Vector2.DistanceSquared(selfPos, bossPos) > 0.04f
+                ? MechanicsMath.FacingBetween(bossPos, selfPos)
+                : 0f;
+            var bestAngleW1 = PickSafeBaitAngle(selfAngleW1, sameRoleAngles[..sameRoleCount], 26f * DegToRad);
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.PointAnchor,
+                TargetXZ = bossPos + MechanicsMath.DirectionFromFacing(bestAngleW1) * wave1TargetR,
+                RadiusYalms = 1.8f,
+                Weight = 3.0f,
+                StartSec = world.NowSec,
+                EndSec = _activationSec,
+                IsMandatory = false
+            });
+
             var betterThanSelf = 0;
             for (var i = 0; i < otherCount; i++)
             {
@@ -1638,7 +1793,11 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         private int _towerCount;
         private float _endSec;
         private byte _allowedMask;
+        private readonly ulong[] _allowedIds = new ulong[8];
+        private int _allowedCount;
         private byte _thunderIIIMask;
+        private readonly ulong[] _thunderIIIIds = new ulong[8];
+        private int _thunderIIICount;
         private int _emblazonCount;
         private bool _pattern2;
         public Vector2 WedgeCenterDirection;
@@ -1650,7 +1809,9 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             _towerCount = 0;
             _endSec = 0f;
             _allowedMask = 0;
+            _allowedCount = 0;
             _thunderIIIMask = 0;
+            _thunderIIICount = 0;
             _emblazonCount = 0;
             _pattern2 = false;
             WedgeCenterDirection = Vector2.Zero;
@@ -1720,8 +1881,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         {
             if (iconId == IconEmblazon)
             {
-                if ((uint)actor.PartySlot < 8u)
-                    _allowedMask |= (byte)(1 << actor.PartySlot);
+                RecordIconTarget(_allowedIds, ref _allowedCount, ref _allowedMask, in actor, targetEntityId);
                 _emblazonCount++;
                 if (_towerCount == 0)
                 {
@@ -1752,22 +1912,68 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                     }
                 }
             }
-            else if (iconId == IconAlexandrianThunderIII && (uint)actor.PartySlot < 8u)
+            else if (iconId == IconAlexandrianThunderIII)
             {
-                _thunderIIIMask |= (byte)(1 << actor.PartySlot);
+                RecordIconTarget(_thunderIIIIds, ref _thunderIIICount, ref _thunderIIIMask, in actor, targetEntityId);
             }
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId == AidEmblazon)
+            if (cast.ActionId != AidEmblazon)
+                return;
+
+            var targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.EntityId;
+            if (targetId != 0UL && _allowedCount > 1)
             {
-                _towerCount = 0;
-                _allowedMask = 0;
-                _thunderIIIMask = 0;
-                _emblazonCount = 0;
-                _pattern2 = false;
+                for (var i = _allowedCount - 1; i >= 0; i--)
+                {
+                    if (_allowedIds[i] == targetId)
+                    {
+                        var last = --_allowedCount;
+                        if (i < last)
+                            _allowedIds[i] = _allowedIds[last];
+                        _allowedIds[last] = 0UL;
+                        break;
+                    }
+                }
+                if (_towerCount > 1)
+                {
+                    var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    var bestIdx = -1;
+                    var bestDistSq = 25f;
+                    for (var i = 0; i < _towerCount; i++)
+                    {
+                        var r = _towers[i].IsOuter ? 12f : 5f;
+                        var anchor = ArenaCenterXZ + MechanicsMath.DirectionFromFacing(TileAnglesRad[_towers[i].TileIdx]) * r;
+                        var dSq = Vector2.DistanceSquared(anchor, pos);
+                        if (dSq < bestDistSq)
+                        {
+                            bestDistSq = dSq;
+                            bestIdx = i;
+                        }
+                    }
+                    if (bestIdx >= 0)
+                    {
+                        var rem = _towerCount - bestIdx - 1;
+                        if (rem > 0)
+                            Array.Copy(_towers, bestIdx + 1, _towers, bestIdx, rem);
+                        _towers[--_towerCount] = default;
+                    }
+                }
+                if (_emblazonCount > 0)
+                    _emblazonCount--;
+                if (_allowedCount > 0 && _towerCount > 0)
+                    return;
             }
+
+            _towerCount = 0;
+            _allowedMask = 0;
+            _allowedCount = 0;
+            _thunderIIIMask = 0;
+            _thunderIIICount = 0;
+            _emblazonCount = 0;
+            _pattern2 = false;
         }
 
         public override void Update(in EncounterWorldView world)
@@ -1776,17 +1982,20 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             {
                 _towerCount = 0;
                 _allowedMask = 0;
+                _allowedCount = 0;
                 _thunderIIIMask = 0;
+                _thunderIIICount = 0;
                 _emblazonCount = 0;
             }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            var allowedMask = ResolveIconMask(in world, _allowedIds, _allowedCount, _allowedMask);
             var selfSlot = world.PlayerSlot;
-            if (_towerCount == 0 || (selfSlot >= 0 && (_allowedMask & (1 << selfSlot)) == 0))
+            if (_towerCount == 0 || (selfSlot >= 0 && (allowedMask & (1 << selfSlot)) == 0))
                 return;
-            var forbidden = (byte)(~_allowedMask);
+            var forbidden = (byte)(~allowedMask);
             var slots = default(SlotCandidateBuffer8);
             for (var i = 0; i < _towerCount; i++)
             {
@@ -1810,7 +2019,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 SlotCount = (byte)_towerCount,
                 Slots = slots,
                 ResolveAtSec = _endSec,
-                AllowedPartyMask = new PartyBitMask(_allowedMask)
+                AllowedPartyMask = new PartyBitMask(allowedMask),
+                IsSingleSoakerTowerSet = true
             });
         }
 
@@ -1836,6 +2046,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         private int _towerCount;
         private float _endSec;
         private byte _forbiddenMask;
+        private readonly ulong[] _forbiddenIds = new ulong[8];
+        private int _forbiddenCount;
 
         public bool HasActiveTowers => _towerCount > 0;
 
@@ -1846,6 +2058,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             _towerCount = 0;
             _endSec = 0f;
             _forbiddenMask = 0;
+            _forbiddenCount = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1855,8 +2068,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
-            if (iconId == IconEmblazon && (uint)actor.PartySlot < 8u)
-                _forbiddenMask |= (byte)(1 << actor.PartySlot);
+            if (iconId == IconEmblazon)
+                RecordIconTarget(_forbiddenIds, ref _forbiddenCount, ref _forbiddenMask, in actor, targetEntityId);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1874,8 +2087,24 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             }
             if (mapEffect.State == 0x00080004u && (mapEffect.Index is (>= 0x14 and <= 0x1B) or (>= 0x2D and <= 0x34)))
             {
-                _towerCount = 0;
-                _forbiddenMask = 0;
+                var isOuter = mapEffect.Index <= 0x1B;
+                var tileIdx = isOuter ? mapEffect.Index - 0x14 : mapEffect.Index - 0x2D;
+                for (var i = _towerCount - 1; i >= 0; i--)
+                {
+                    if (_towers[i].IsOuter == isOuter && _towers[i].TileIdx == tileIdx)
+                    {
+                        var rem = _towerCount - i - 1;
+                        if (rem > 0)
+                            Array.Copy(_towers, i + 1, _towers, i, rem);
+                        _towers[--_towerCount] = default;
+                        break;
+                    }
+                }
+                if (_towerCount == 0)
+                {
+                    _forbiddenMask = 0;
+                    _forbiddenCount = 0;
+                }
                 return;
             }
             if (mapEffect.State != 0x00020001u || _towerCount >= _towers.Length)
@@ -1894,10 +2123,37 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId == AidExplosionDonutSectorTower)
+            if (cast.ActionId != AidExplosionDonutSectorTower)
+                return;
+            var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var bestIdx = -1;
+            var bestDistSq = 25f;
+            for (var i = 0; i < _towerCount; i++)
             {
-                _towerCount = 0;
+                var r = _towers[i].IsOuter ? 12f : 5f;
+                var anchor = ArenaCenterXZ + MechanicsMath.DirectionFromFacing(TileAnglesRad[_towers[i].TileIdx]) * r;
+                var dSq = Vector2.DistanceSquared(anchor, pos);
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx >= 0)
+            {
+                var rem = _towerCount - bestIdx - 1;
+                if (rem > 0)
+                    Array.Copy(_towers, bestIdx + 1, _towers, bestIdx, rem);
+                _towers[--_towerCount] = default;
+            }
+            else if (_towerCount > 0)
+            {
+                _towerCount--;
+            }
+            if (_towerCount == 0)
+            {
                 _forbiddenMask = 0;
+                _forbiddenCount = 0;
             }
         }
 
@@ -1907,6 +2163,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             {
                 _towerCount = 0;
                 _forbiddenMask = 0;
+                _forbiddenCount = 0;
             }
         }
 
@@ -1914,8 +2171,9 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         {
             if (_towerCount == 0)
                 return;
+            var forbiddenMask = ResolveIconMask(in world, _forbiddenIds, _forbiddenCount, _forbiddenMask);
             var selfSlot = world.PlayerSlot;
-            if (selfSlot >= 0 && (_forbiddenMask & (1 << selfSlot)) != 0)
+            if (selfSlot >= 0 && (forbiddenMask & (1 << selfSlot)) != 0)
                 return;
             var slots = default(SlotCandidateBuffer8);
             for (var i = 0; i < _towerCount; i++)
@@ -1928,7 +2186,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                     SlotIndex = (byte)i,
                     AnchorXZ = anchor,
                     CoreRadiusYalms = isOuter ? 2.5f : 1.4f,
-                    ForbiddenPartyMask = new PartyBitMask(_forbiddenMask),
+                    ForbiddenPartyMask = new PartyBitMask(forbiddenMask),
                     IsVitalSlot = true
                 };
             }
@@ -1940,7 +2198,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 SlotCount = (byte)_towerCount,
                 Slots = slots,
                 ResolveAtSec = _endSec,
-                AllowedPartyMask = new PartyBitMask((byte)(~_forbiddenMask))
+                AllowedPartyMask = new PartyBitMask((byte)(~forbiddenMask)),
+                IsSingleSoakerTowerSet = true
             });
         }
     }
@@ -1950,9 +2209,16 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
     // -------------------------------------------------------------------------
     private sealed class ThornyVineComponent : EncounterComponent
     {
+        private struct VineTether
+        {
+            public ulong SourceId;
+            public ulong TargetId;
+        }
+
+        private readonly VineTether[] _tethers = new VineTether[8];
+        private int _tetherCount;
         private bool _active;
         private float _endSec;
-        private ulong _partnerId;
         private bool _tethersAssigned;
 
         public ThornyVineComponent(EncounterModule module) : base(module) { }
@@ -1961,7 +2227,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
         {
             _active = false;
             _endSec = 0f;
-            _partnerId = 0UL;
+            _tetherCount = 0;
             _tethersAssigned = false;
         }
 
@@ -1978,6 +2244,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             {
                 _active = true;
                 _tethersAssigned = false;
+                _tetherCount = 0;
                 _endSec = nowSec + 8f;
             }
         }
@@ -1998,21 +2265,46 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             _tethersAssigned = true;
             _active = true;
             _endSec = nowSec + 6f;
-            if (source.IsPlayer)
-                _partnerId = tether.TargetEntityId;
+            var srcId = source.EntityId;
+            var dstId = tether.TargetEntityId;
+            if (srcId == 0UL || dstId == 0UL)
+                return;
+            for (var i = 0; i < _tetherCount; i++)
+            {
+                if ((_tethers[i].SourceId == srcId && _tethers[i].TargetId == dstId)
+                    || (_tethers[i].SourceId == dstId && _tethers[i].TargetId == srcId))
+                    return;
+            }
+            if (_tetherCount < _tethers.Length)
+                _tethers[_tetherCount++] = new VineTether { SourceId = srcId, TargetId = dstId };
         }
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId == 0u || tether.TetherId == TetherThornyVine)
+            if (tether.TetherId != 0u && tether.TetherId != TetherThornyVine)
+                return;
+            var srcId = source.EntityId;
+            var dstId = tether.TargetEntityId;
+            if (srcId == 0UL && dstId == 0UL)
             {
-                if (source.IsPlayer || tether.TargetEntityId == _partnerId)
-                    _partnerId = 0UL;
-                if (tether.TetherId != 0u || source.IsPlayer || tether.TargetEntityId == 0UL)
+                _tetherCount = 0;
+            }
+            else
+            {
+                for (var i = _tetherCount - 1; i >= 0; i--)
                 {
-                    _active = false;
-                    _tethersAssigned = false;
+                    var match = dstId != 0UL
+                        ? ((_tethers[i].SourceId == srcId && _tethers[i].TargetId == dstId)
+                            || (_tethers[i].SourceId == dstId && _tethers[i].TargetId == srcId))
+                        : (_tethers[i].SourceId == srcId || _tethers[i].TargetId == srcId);
+                    if (match)
+                        _tethers[i] = _tethers[--_tetherCount];
                 }
+            }
+            if (_tetherCount == 0 && _tethersAssigned)
+            {
+                _active = false;
+                _tethersAssigned = false;
             }
         }
 
@@ -2022,7 +2314,7 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             {
                 _active = false;
                 _tethersAssigned = false;
-                _partnerId = 0UL;
+                _tetherCount = 0;
             }
         }
 
@@ -2049,7 +2341,23 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 return;
             }
 
-            if (_partnerId != 0UL && world.TryFindActor(_partnerId, out var partner))
+            var selfId = world.Player.EntityId;
+            var partnerId = 0UL;
+            for (var i = 0; i < _tetherCount; i++)
+            {
+                if (_tethers[i].SourceId == selfId)
+                {
+                    partnerId = _tethers[i].TargetId;
+                    break;
+                }
+                if (_tethers[i].TargetId == selfId)
+                {
+                    partnerId = _tethers[i].SourceId;
+                    break;
+                }
+            }
+
+            if (partnerId != 0UL && world.TryFindActor(partnerId, out var partner))
             {
                 sink.SubmitCoupledBand(new CoupledBandSpec
                 {
@@ -2110,8 +2418,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             if (iconId != IconAlexandrianBanishIII)
                 return;
             _active = true;
-            _targetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
-            _targetSlot = actor.PartySlot;
+            _targetId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+            _targetSlot = _targetId == actor.EntityId ? actor.PartySlot : -1;
             _endSec = nowSec + 5.0f;
 
             var tiles = Module.FindComponent<FloorTilesAndArenaComponent>();
@@ -2137,7 +2445,8 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 return;
 
             var selfId = world.Player.EntityId;
-            if (world.PlayerSlot == _targetSlot || _targetId == selfId)
+            var targetSlot = world.TryFindPartySlot(_targetId, out var resolvedSlot) ? resolvedSlot : _targetSlot;
+            if (_targetId == selfId || (targetSlot >= 0 && world.PlayerSlot == targetSlot))
             {
                 if (_longestLen > 0)
                 {

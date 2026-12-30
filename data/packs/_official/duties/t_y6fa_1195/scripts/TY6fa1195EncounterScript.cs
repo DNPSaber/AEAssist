@@ -916,19 +916,25 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
             }
 
             var selfSlot = world.PlayerSlot;
-            var forbidden = PartyBitMask.Empty;
+            var allowed = PartyBitMask.Empty;
             for (var i = 0; i < world.Party.Length; i++)
             {
                 ref readonly var p = ref world.Party[i];
-                var slot = p.PartySlot >= 0 ? p.PartySlot : i;
-                if (p.Role != JobRole.Tank)
-                    forbidden = forbidden.With(slot);
+                if (p.Role == JobRole.Tank)
+                {
+                    var slot = p.PartySlot >= 0 ? p.PartySlot : i;
+                    if ((uint)slot < 8u)
+                        allowed = allowed.With(slot);
+                }
             }
-            var allowed = PartyBitMask.All8 & ~forbidden;
+            if (selfSlot >= 0)
+                allowed = allowed.With(selfSlot);
+            if (allowed.IsEmpty)
+                allowed = PartyBitMask.All8;
 
-            for (var i = 0; i < _count; i++)
+            if (_count == 1)
             {
-                ref readonly var t = ref _towers[i];
+                ref readonly var t = ref _towers[0];
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.SoakDisk,
@@ -940,19 +946,60 @@ public sealed class TY6fa1195EncounterScript : EncounterModule, IEncounterScript
                     EndSec = t.EndSec,
                     IsMandatory = true
                 });
-
-                if (_kbActive && (_kbEndSec - world.NowSec) < 5f && Vector2.DistanceSquared(world.Player.PosXZ, t.PosXZ) <= 36f)
+            }
+            else
+            {
+                var slotCount = Math.Min(_count, 8);
+                var slots = default(SlotCandidateBuffer8);
+                var earliestEndSec = float.MaxValue;
+                for (var i = 0; i < slotCount; i++)
                 {
-                    sink.SubmitCombatHint(new CombatHintSpec
+                    ref readonly var t = ref _towers[i];
+                    if (t.EndSec < earliestEndSec)
+                        earliestEndSec = t.EndSec;
+                    slots[i] = new SlotCandidateSpec
                     {
-                        Kind = CombatHintKind.Mitigation,
-                        SourceEntityId = world.PrimaryBoss.EntityId,
-                        TargetEntityId = world.Player.EntityId,
-                        ActionOrStatusId = AidKb,
-                        TriggerAtSec = _kbEndSec,
-                        Severity = 4,
-                        HintCode = "armslength"
-                    });
+                        SlotIndex = (byte)i,
+                        AnchorXZ = t.PosXZ,
+                        CoreRadiusYalms = 6f,
+                        AllowedPositions = PartyPositionMask.All,
+                        IsVitalSlot = true,
+                        MinSoakers = 1,
+                        MaxSoakers = 1
+                    };
+                }
+
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidTower,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)slotCount,
+                    Slots = slots,
+                    ResolveAtSec = earliestEndSec,
+                    AllowedPartyMask = allowed,
+                    IsSingleSoakerTowerSet = true
+                });
+            }
+
+            if (_kbActive && (_kbEndSec - world.NowSec) < 5f)
+            {
+                for (var i = 0; i < _count; i++)
+                {
+                    if (Vector2.DistanceSquared(world.Player.PosXZ, _towers[i].PosXZ) <= 36f)
+                    {
+                        sink.SubmitCombatHint(new CombatHintSpec
+                        {
+                            Kind = CombatHintKind.Mitigation,
+                            SourceEntityId = world.PrimaryBoss.EntityId,
+                            TargetEntityId = world.Player.EntityId,
+                            ActionOrStatusId = AidKb,
+                            TriggerAtSec = _kbEndSec,
+                            Severity = 4,
+                            HintCode = "armslength"
+                        });
+                        break;
+                    }
                 }
             }
         }

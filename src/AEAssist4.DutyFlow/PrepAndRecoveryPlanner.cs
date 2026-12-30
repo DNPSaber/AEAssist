@@ -125,10 +125,10 @@ public sealed class DutyPrepOptions
     /// <summary>触发修理的最低耐久百分比阈值（0..99）。</summary>
     public int RepairThresholdPercent { get; set; } = 30;
 
-    /// <summary>搜索附近修理 NPC 的最大半径（雅尔姆）。</summary>
+    /// <summary>搜索附近修理 NPC 的最大半径（yalms）。</summary>
     public float RepairNpcSearchRangeYalms { get; set; } = 25f;
 
-    /// <summary>接近修理 NPC 的最大交互距离（雅尔姆）。</summary>
+    /// <summary>接近修理 NPC 的最大交互距离（yalms）。</summary>
     public float RepairNpcInteractDistanceYalms { get; set; } = 3.5f;
 
     /// <summary>走向修理 NPC 的超时秒数。</summary>

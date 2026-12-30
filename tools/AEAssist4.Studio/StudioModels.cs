@@ -244,7 +244,7 @@ public sealed record FlowNodeDto
     /// <summary>可选显示标签。</summary>
     public string? Label { get; init; }
 
-    /// <summary>到达容差半径（雅尔姆）。</summary>
+    /// <summary>到达容差半径（yalms）。</summary>
     public float? ToleranceYalms { get; init; }
 
     /// <summary>默认后继节点 ID。</summary>

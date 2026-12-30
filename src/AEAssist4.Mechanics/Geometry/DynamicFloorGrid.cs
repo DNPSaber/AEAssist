@@ -50,13 +50,13 @@ public sealed partial class DynamicFloorGrid
     public const int GridSide = 48;
     /// <summary>网格总格数（2304）。</summary>
     public const int CellCount = GridSide * GridSide;
-    /// <summary>单格边长（雅尔姆）。</summary>
+    /// <summary>单格边长（yalms）。</summary>
     public const float CellSizeYalms = 1.25f;
-    /// <summary>网格覆盖总边长（雅尔姆，60y）。</summary>
+    /// <summary>网格覆盖总边长（yalms，60y）。</summary>
     public const float GridExtentYalms = GridSide * CellSizeYalms;
-    /// <summary>玩家与悬崖/阻断格 AABB 的默认精确净空距离（雅尔姆）。</summary>
+    /// <summary>玩家与悬崖/阻断格 AABB 的默认精确净空距离（yalms）。</summary>
     public const float DefaultPlayerEdgeInsetYalms = 0.45f;
-    /// <summary>触发整张网格失效重置的垂直高度变化阈值（雅尔姆）。</summary>
+    /// <summary>触发整张网格失效重置的垂直高度变化阈值（yalms）。</summary>
     public const float FloorElevationResetThresholdYalms = 2.0f;
 
     private const ushort NoSafeCell = ushort.MaxValue;

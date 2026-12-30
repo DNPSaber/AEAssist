@@ -52,10 +52,7 @@ public sealed class Ex7zurvanEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1935u], priority: 10));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1934u], priority: 10));
         ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2007716u, dropActionId: 0u));
-        var wc_7282 = new WildChargeComponent(this, 7282u, 5f, lengthYalms: 50f, iconId: 0u);
-        wc_7282.SetPlayerRole(0, WildChargePlayerRole.Target);
-        wc_7282.SetPlayerRole(1, WildChargePlayerRole.Share);
-        ActivatePersistentComponent(wc_7282);
+        ActivatePersistentComponent(new WildChargeComponent(this, 7282u, 5f, lengthYalms: 50f, iconId: 0u));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 55.27f, 5f, actionId: 7283u, iconId: 0u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new CleaveComponent(this, 7279u, HazardShape.Circle, 5f, 0f, activeOnlyDuringCast: false, enemyOids: [0x1931u], originAtTarget: true));
     }

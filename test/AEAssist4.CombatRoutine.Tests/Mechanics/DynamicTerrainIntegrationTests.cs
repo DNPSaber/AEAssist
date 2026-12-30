@@ -1252,4 +1252,51 @@ public sealed class DynamicTerrainIntegrationTests : IDisposable
         Assert.False(rig.Grid.HasData);
         Assert.Equal(0, rig.Sampler.LastFrameStats.RaysIssued);
     }
+
+    [Theory]
+    [InlineData(630.58f, true)]
+    [InlineData(625.0f, false)]
+    public void DynamicFloorSampler_UnboundedDownwardStairBlockedCell_ReanchorsOnlyWhenGrounded(
+        float floorYAtStair, bool expectReanchor)
+    {
+        using var rig = new TestRig();
+        var arena = ArenaBounds.CreateUnbounded();
+        const float topY = 631.666f;
+        const float stairPlayerY = 630.58f;
+        var topPos = new Vector3(0.132f, topY, -10.891f);
+        var stairPos = new Vector3(0.132f, stairPlayerY, -8.77f);
+        var stairXZ = new Vector2(stairPos.X, stairPos.Z);
+        var currentStairFloorY = floorYAtStair;
+
+        rig.Collision.SetFloorEvaluator((xz, _) =>
+            xz.Y < -9.5f
+                ? (true, topY, Vector3.UnitY, 1UL)
+                : (true, currentStairFloorY, Vector3.UnitY, 1UL));
+
+        // 先在楼梯顶端建立基准高度，将下方楼梯格预先扫成 Blocked。
+        currentStairFloorY = 625.0f;
+        for (var i = 0; i < 12 && rig.Grid.GetCellState(stairXZ) != DynamicFloorCellState.Blocked; i++)
+        {
+            rig.Clock.ElapsedMs = 1_000L + (i * 50L);
+            var topFrame = BuildFrame(rig.Clock.ElapsedMs, topPos, inCombat: false);
+            rig.Sampler.UpdateFrame(in topFrame, in arena, topPos, rig.Clock.ElapsedMs / 1000f,
+                "test_duty", string.Empty, false, false);
+        }
+
+        Assert.Equal(DynamicFloorCellState.Blocked, rig.Grid.GetCellState(stairXZ));
+        Assert.Equal(topY, rig.Grid.AnchorElevationY, 3);
+
+        // 玩家走到楼梯坡面：脚下实测着地才重锚，滞空不得污染基准高度。
+        currentStairFloorY = floorYAtStair;
+        rig.Collision.ResetStats();
+        rig.Clock.ElapsedMs += 250L;
+        var stairFrame = BuildFrame(rig.Clock.ElapsedMs, stairPos, inCombat: true);
+        rig.Sampler.UpdateFrame(in stairFrame, in arena, stairPos, rig.Clock.ElapsedMs / 1000f,
+            "test_duty", string.Empty, false, false);
+
+        Assert.Equal(expectReanchor ? stairPlayerY : topY, rig.Grid.AnchorElevationY, 3);
+        Assert.Equal(expectReanchor ? DynamicFloorCellState.Walkable : DynamicFloorCellState.Blocked,
+            rig.Grid.GetCellState(stairXZ));
+        Assert.InRange(rig.Collision.RaycastCount, 0, DynamicFloorSampler.DefaultMaxRaysPerFrame);
+    }
 }

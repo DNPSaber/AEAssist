@@ -1504,20 +1504,66 @@ public sealed partial class Criticalengagement1252EncounterScript
         {
             if (_count == 0 || world.Player.Role != JobRole.Tank)
                 return;
-            for (var i = 0; i < _count; i++)
+
+            var allowed = PartyBitMask.Empty;
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                ref readonly var p = ref world.Party[i];
+                if (p.Role == JobRole.Tank)
+                {
+                    var slot = p.PartySlot >= 0 ? p.PartySlot : i;
+                    if ((uint)slot < 8u)
+                        allowed = allowed.With(slot);
+                }
+            }
+            if (world.PlayerSlot >= 0)
+                allowed = allowed.With(world.PlayerSlot);
+            if (allowed.IsEmpty)
+                allowed = PartyBitMask.All8;
+
+            if (_count == 1)
             {
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.SoakDisk,
-                    TargetXZ = _towers[i],
+                    TargetXZ = _towers[0],
                     RadiusYalms = 5f,
                     Weight = 12f,
                     StartSec = _startSec,
                     EndSec = _endSec,
                     IsMandatory = true,
-                    TargetPartyMask = PartyBitMask.All8
+                    TargetPartyMask = allowed
                 });
+                return;
             }
+
+            var slotCount = Math.Min(_count, 8);
+            var slots = default(SlotCandidateBuffer8);
+            for (var i = 0; i < slotCount; i++)
+            {
+                slots[i] = new SlotCandidateSpec
+                {
+                    SlotIndex = (byte)i,
+                    AnchorXZ = _towers[i],
+                    CoreRadiusYalms = 5f,
+                    AllowedPositions = PartyPositionMask.All,
+                    IsVitalSlot = true,
+                    MinSoakers = 1,
+                    MaxSoakers = 1
+                };
+            }
+
+            sink.SubmitSlotAssignment(new SlotAssignmentSpec
+            {
+                RuleId = 42432u,
+                StageIndex = 0,
+                Mode = SlotAssignmentMode.PriorityQueue,
+                SlotCount = (byte)slotCount,
+                Slots = slots,
+                ResolveAtSec = _endSec,
+                AllowedPartyMask = allowed,
+                IsSingleSoakerTowerSet = true
+            });
         }
     }
 

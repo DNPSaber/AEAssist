@@ -83,7 +83,7 @@ public sealed class Knockback : EncounterComponent
     public bool StopAtWall { get; }
     /// <summary>穿过墙体后是否立刻终止位移。</summary>
     public bool StopAfterWall { get; }
-    /// <summary>最小击退距离（雅尔姆）。</summary>
+    /// <summary>最小击退距离（yalms）。</summary>
     public float MinDistanceYalms { get; }
     /// <summary>是否为反向/垂直拉扯（<c>DirBackward</c>）。</summary>
     public bool IsPerpendicularPull { get; }
@@ -508,7 +508,7 @@ public sealed class Gaze : EncounterComponent
     public uint ActionId { get; }
     /// <summary>是否反向直视。</summary>
     public bool InvertLookAt { get; }
-    /// <summary>凝视最大作用距离（雅尔姆，0 表示无限制）。</summary>
+    /// <summary>凝视最大作用距离（yalms，0 表示无限制）。</summary>
     public float RangeYalms { get; }
     /// <summary>参考朝向偏移弧度（用于开放弱点朝向对齐等机制）。</summary>
     public float ForwardOffsetRad { get; }

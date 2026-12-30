@@ -54,12 +54,6 @@ public sealed class Ex3thordanEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2004777u, dropActionId: 0u));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1461u], priority: 10));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1462u], priority: 10));
-        var wc_5271 = new WildChargeComponent(this, 5271u, 3f, lengthYalms: 50f, iconId: 0u);
-        wc_5271.SetPlayerRole(0, WildChargePlayerRole.Target);
-        wc_5271.SetPlayerRole(1, WildChargePlayerRole.Target);
-        wc_5271.SetPlayerRole(2, WildChargePlayerRole.ShareNotFirst);
-        wc_5271.SetPlayerRole(3, WildChargePlayerRole.Share);
-        wc_5271.SetPlayerRole(4, WildChargePlayerRole.Avoid);
-        ActivatePersistentComponent(wc_5271);
+        ActivatePersistentComponent(new WildChargeComponent(this, 5271u, 3f, lengthYalms: 50f, iconId: 0u));
     }
 }

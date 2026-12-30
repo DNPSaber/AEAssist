@@ -108,6 +108,11 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private readonly ulong[] _enemySpikesTargetIds = new ulong[MaxEnemySpikesTargets];
     private readonly uint[] _statusesToCancel = new uint[MaxStatusesToCancel];
     private float _expectedSoakExpirySec = float.NegativeInfinity;
+    private int _localPlayerSlot = -1;
+    private ulong _localPlayerEntityId;
+    private readonly ulong[] _framePartyEntityIds = new ulong[8];
+    private readonly Vector2[] _framePartyPositions = new Vector2[8];
+    private int _framePartyCount;
     private readonly PlatformIslandSpec[] _platformIslands = new PlatformIslandSpec[MaxPlatformIslands];
     private readonly AffordanceSpec[] _affordances = new AffordanceSpec[MaxAffordances];
     private readonly TraversalStateBinding[] _stateBindings = new TraversalStateBinding[MaxStateBindings];
@@ -486,7 +491,7 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     /// <inheritdoc />
     public void SubmitLineOfSightShelter(in LineOfSightShelterSpec spec)
     {
-        if (_hazardCount >= _hazards.Length)
+        if (_hazardCount >= _hazards.Length || ExcludesLocalPlayer(spec.TargetPartyMask))
             return;
 
         var prim = spec.ToHazardPrimitive();
@@ -657,6 +662,9 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     /// <summary>Clears all frame-local buffers before calling Emit/ProcessFrame.</summary>
     public void BeginFrame(float nowSec)
     {
+        _localPlayerSlot = -1;
+        _localPlayerEntityId = 0UL;
+        _framePartyCount = 0;
         if (nowSec <= 0f || nowSec < _nowSec - 1f)
         {
             _knownRaidwideCount = 0;

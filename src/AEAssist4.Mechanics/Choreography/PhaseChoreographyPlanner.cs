@@ -35,11 +35,11 @@ public readonly struct PhaseChoreographyInput
     public PartyPosition LocalPartyPosition { get; init; }
     /// <summary>本地玩家当前 XZ 坐标。</summary>
     public Vector2 PlayerXZ { get; init; }
-    /// <summary>本地玩家当前移动速度（雅尔姆/秒）。</summary>
+    /// <summary>本地玩家当前移动速度（yalms/s）。</summary>
     public float MoveSpeedYalmsPerSec { get; init; }
     /// <summary>网络判定快照缓冲（秒）。</summary>
     public float SnapshotCushionSec { get; init; }
-    /// <summary>安全边距阈值（雅尔姆）。</summary>
+    /// <summary>安全边距阈值（yalms）。</summary>
     public float SafetyMarginYalms { get; init; }
     /// <summary>场地几何中心 XZ 坐标。</summary>
     public Vector2 ArenaCenterXZ { get; init; }
@@ -49,7 +49,7 @@ public readonly struct PhaseChoreographyInput
     public Vector2 TargetXZ { get; init; }
     /// <summary>战斗目标朝向弧度（游戏约定 <c>(sin f, cos f)</c>）。</summary>
     public float TargetFacingRad { get; init; }
-    /// <summary>战斗目标目标圈半径（雅尔姆）。</summary>
+    /// <summary>战斗目标目标圈半径（yalms）。</summary>
     public float TargetHitboxRadiusYalms { get; init; }
     /// <summary>运行时传感器是否已下发动态槽位或硬目标。</summary>
     public bool HasDynamicSlotOrGoal { get; init; }
@@ -68,7 +68,7 @@ public readonly struct PhaseChoreographyEvaluation
     public string CueId { get; init; }
     /// <summary>解析后的目标世界 XZ 坐标（固定锚点模式有效）。</summary>
     public Vector2 ResolvedAnchorXZ { get; init; }
-    /// <summary>到达容差半径（雅尔姆）。</summary>
+    /// <summary>到达容差半径（yalms）。</summary>
     public float ToleranceYalms { get; init; }
     /// <summary>距离机制结算的剩余秒数。</summary>
     public float TimeToResolveSec { get; init; }

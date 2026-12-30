@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
@@ -7,6 +8,7 @@ using AEAssist4.Jobs;
 using AEAssist4.Jobs.Samurai;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
+using AEAssist4.TargetSelector;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 using Xunit;
@@ -307,6 +309,174 @@ public sealed class CombatRoutineIpcProviderTests
         Assert.Equal(0f, world.Player.FacingRadians);
     }
 
+    [Fact]
+    public void ProactiveAttackIpcGetsSetsPersistsAndControlsOutOfCombatEngagement()
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { Job = JobId.Samurai, Role = JobRole.MeleeDps, Level = 100 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var target = player with
+        {
+            ObjectId = 9,
+            DataId = 200,
+            Category = CombatEntityCategory.Hostile,
+            IsHostile = true,
+            IsTargetable = true,
+            IsDead = false,
+            InCombat = false,
+            CurrentHp = 100,
+            MaxHp = 100,
+            PositionYalms = new Vector3(0f, 0f, 2f),
+        };
+        world.SetEntities([new(player, "Player"), new(target, "Dummy")]);
+        world.SetCurrentTarget(9);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = false, IsPvp = false, DutyState = DutyState.None });
+        world.Declare(SimulatedActionSpec.Gcd(SamuraiActions.Hakaze.CanonicalId, rangeYalms: 3f));
+
+        var ipc = new InMemoryIpcHub();
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true, ProactiveAttackEnabled = false }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, ipc.Plugins,
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+        service.IsEnabled = true;
+
+        Assert.False(ipc.InvokeGetProactiveAttackEnabled());
+        Assert.Equal(0, ipc.SaveConfigCalls);
+
+        // 未加载 ACR 时 autorotationActive 与 isActive 均为 false。
+        using (var doc = JsonDocument.Parse(ipc.InvokeGetProactiveAttackState()))
+        {
+            Assert.False(doc.RootElement.GetProperty("enabled").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("autorotationActive").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("isEnabled").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("isPaused").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("isStopped").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("isActive").GetBoolean());
+        }
+
+        InstallSamuraiGcdRotation(service);
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+
+        // 脱战且主动攻击关闭时，不发起攻击。
+        var requestsBefore = world.ActionRequests;
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.Equal(requestsBefore, world.ActionRequests);
+
+        // 幂等写 false 不触发写盘。
+        ipc.InvokeSetProactiveAttackEnabled(false);
+        Assert.Equal(0, ipc.SaveConfigCalls);
+
+        // 通过 IPC 开启主动攻击后应写盘且不影响运行态，下一脱战帧立即出手。
+        ipc.InvokeSetProactiveAttackEnabled(true);
+        Assert.True(ipc.InvokeGetProactiveAttackEnabled());
+        Assert.True(config.CombatRoutine.ProactiveAttackEnabled);
+        Assert.Equal(1, ipc.SaveConfigCalls);
+        ipc.InvokeSetProactiveAttackEnabled(true);
+        Assert.Equal(1, ipc.SaveConfigCalls);
+
+        using (var doc = JsonDocument.Parse(ipc.InvokeGetProactiveAttackState()))
+        {
+            Assert.True(doc.RootElement.GetProperty("enabled").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("autorotationActive").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("isActive").GetBoolean());
+        }
+
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        Assert.True(world.ActionRequests > requestsBefore);
+
+        // 暂停与停止不污染 enabled，但会使 autorotationActive 与 isActive 为 false。
+        service.IsPaused = true;
+        using (var doc = JsonDocument.Parse(ipc.InvokeGetProactiveAttackState()))
+        {
+            Assert.True(doc.RootElement.GetProperty("enabled").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("autorotationActive").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("isPaused").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("isActive").GetBoolean());
+        }
+
+        service.IsPaused = false;
+        service.IsStopped = true;
+        using (var doc = JsonDocument.Parse(ipc.InvokeGetProactiveAttackState()))
+        {
+            Assert.True(doc.RootElement.GetProperty("enabled").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("autorotationActive").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("isStopped").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("isActive").GetBoolean());
+        }
+
+        // Dispose 后正确注销全部主动攻击通道。
+        service.Dispose();
+        Assert.False(ipc.IsRegistered(CombatRoutineIpcProvider.GetProactiveAttackEnabledChannel));
+        Assert.False(ipc.IsRegistered(CombatRoutineIpcProvider.SetProactiveAttackEnabledChannel));
+        Assert.False(ipc.IsRegistered(CombatRoutineIpcProvider.GetProactiveAttackStateChannel));
+    }
+
+    [Fact]
+    public void TargetSelectorIpcRegisteredAndDisposedWithCombatRoutineService()
+    {
+        var world = new SimulatedCombatWorld();
+        var ipc = new InMemoryIpcHub();
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true },
+            TargetSelector = new TargetSelectorSettings { Enabled = false, Priority = TargetSelectorPriority.Nearest },
+        };
+        var targetApi = DispatchProxyStub.Create<IMemApiTarget>((method, _) => method.Name switch
+        {
+            nameof(IMemApiTarget.CanAttackUnflaggedBattleNpc) => false,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var selector = new TargetSelectorService(config, targetApi, []);
+        var auras = CombatRoutineServiceStubs.Aura();
+        var service = new CombatRoutineService(
+            world, auras, CombatRoutineServiceStubs.Client(), world, config, ipc.Plugins,
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras),
+            targetSelector: selector);
+
+        Assert.True(ipc.IsRegistered(TargetSelectorIpcProvider.GetEnabledChannel));
+        Assert.True(ipc.IsRegistered(TargetSelectorIpcProvider.SetEnabledChannel));
+        Assert.True(ipc.IsRegistered(TargetSelectorIpcProvider.GetPriorityChannel));
+        Assert.True(ipc.IsRegistered(TargetSelectorIpcProvider.SetPriorityChannel));
+        Assert.True(ipc.IsRegistered(TargetSelectorIpcProvider.GetConfigChannel));
+        Assert.True(ipc.IsRegistered(TargetSelectorIpcProvider.SetConfigChannel));
+        Assert.True(ipc.IsRegistered(TargetSelectorIpcProvider.GetStateChannel));
+
+        Assert.False(ipc.InvokeGetTargetSelectorEnabled());
+        ipc.InvokeSetTargetSelectorEnabled(true);
+        Assert.True(config.TargetSelector.Enabled);
+        Assert.True(ipc.InvokeSetTargetSelectorPriority((int)TargetSelectorPriority.LowestCurrentHp));
+        Assert.Equal((int)TargetSelectorPriority.LowestCurrentHp, ipc.InvokeGetTargetSelectorPriority());
+
+        selector.SetExternalSuspendAutoTarget(true);
+        using (var doc = JsonDocument.Parse(ipc.InvokeGetTargetSelectorState()))
+        {
+            Assert.True(doc.RootElement.GetProperty("enabled").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("isExternalSuspended").GetBoolean());
+            Assert.True(doc.RootElement.GetProperty("isSuspended").GetBoolean());
+            Assert.False(doc.RootElement.GetProperty("isActive").GetBoolean());
+            Assert.Equal("LowestCurrentHp", doc.RootElement.GetProperty("priorityName").GetString());
+        }
+
+        service.Dispose();
+        Assert.False(ipc.IsRegistered(TargetSelectorIpcProvider.GetEnabledChannel));
+        Assert.False(ipc.IsRegistered(TargetSelectorIpcProvider.SetEnabledChannel));
+        Assert.False(ipc.IsRegistered(TargetSelectorIpcProvider.GetPriorityChannel));
+        Assert.False(ipc.IsRegistered(TargetSelectorIpcProvider.SetPriorityChannel));
+        Assert.False(ipc.IsRegistered(TargetSelectorIpcProvider.GetConfigChannel));
+        Assert.False(ipc.IsRegistered(TargetSelectorIpcProvider.SetConfigChannel));
+        Assert.False(ipc.IsRegistered(TargetSelectorIpcProvider.GetStateChannel));
+    }
+
     private sealed class FixedWorldProjection : IMemApiWorldProjection
     {
         public bool TryGetProjection(out WorldProjection projection)
@@ -398,9 +568,41 @@ public sealed class CombatRoutineIpcProviderTests
         private Action? _endNoCasting;
         private Action<float>? _triggerFaceAway;
         private Action? _endFaceAway;
+        private Func<bool>? _getProactiveAttackEnabled;
+        private Action<bool>? _setProactiveAttackEnabled;
+        private Func<string>? _getProactiveAttackState;
+        private Func<bool>? _getTargetSelectorEnabled;
+        private Action<bool>? _setTargetSelectorEnabled;
+        private Func<int>? _getTargetSelectorPriority;
+        private Func<int, bool>? _setTargetSelectorPriority;
+        private Func<string>? _getTargetSelectorConfig;
+        private Func<string, bool>? _setTargetSelectorConfig;
+        private Func<string>? _getTargetSelectorState;
 
+        public int SaveConfigCalls { get; private set; }
         public List<byte> PositionalChanges { get; } = [];
         public IDalamudPluginInterface Plugins { get; }
+
+        public bool IsRegistered(string channel) => channel switch
+        {
+            CombatRoutineIpcProvider.AutorotationActiveChannel => _autorotationActive is not null,
+            CombatRoutineIpcProvider.GetDesiredPositionalChannel => _getDesiredPositional is not null,
+            CombatRoutineIpcProvider.TriggerNoCastingChannel => _triggerNoCasting is not null,
+            CombatRoutineIpcProvider.EndNoCastingChannel => _endNoCasting is not null,
+            CombatRoutineIpcProvider.TriggerFaceAwayChannel => _triggerFaceAway is not null,
+            CombatRoutineIpcProvider.EndFaceAwayChannel => _endFaceAway is not null,
+            CombatRoutineIpcProvider.GetProactiveAttackEnabledChannel => _getProactiveAttackEnabled is not null,
+            CombatRoutineIpcProvider.SetProactiveAttackEnabledChannel => _setProactiveAttackEnabled is not null,
+            CombatRoutineIpcProvider.GetProactiveAttackStateChannel => _getProactiveAttackState is not null,
+            TargetSelectorIpcProvider.GetEnabledChannel => _getTargetSelectorEnabled is not null,
+            TargetSelectorIpcProvider.SetEnabledChannel => _setTargetSelectorEnabled is not null,
+            TargetSelectorIpcProvider.GetPriorityChannel => _getTargetSelectorPriority is not null,
+            TargetSelectorIpcProvider.SetPriorityChannel => _setTargetSelectorPriority is not null,
+            TargetSelectorIpcProvider.GetConfigChannel => _getTargetSelectorConfig is not null,
+            TargetSelectorIpcProvider.SetConfigChannel => _setTargetSelectorConfig is not null,
+            TargetSelectorIpcProvider.GetStateChannel => _getTargetSelectorState is not null,
+            _ => false,
+        };
 
         public InMemoryIpcHub()
         {
@@ -494,11 +696,22 @@ public sealed class CombatRoutineIpcProviderTests
                         return DispatchProxyStub.Default(method.ReturnType);
                 }
             });
+            var getProactiveAttackProvider = CreateFuncProvider<bool>(f => _getProactiveAttackEnabled = f, () => _getProactiveAttackEnabled = null);
+            var setProactiveAttackProvider = CreateActionProvider<bool>(a => _setProactiveAttackEnabled = a, () => _setProactiveAttackEnabled = null);
+            var getProactiveAttackStateProvider = CreateFuncProvider<string>(f => _getProactiveAttackState = f, () => _getProactiveAttackState = null);
+            var getTargetSelectorEnabledProvider = CreateFuncProvider<bool>(f => _getTargetSelectorEnabled = f, () => _getTargetSelectorEnabled = null);
+            var setTargetSelectorEnabledProvider = CreateActionProvider<bool>(a => _setTargetSelectorEnabled = a, () => _setTargetSelectorEnabled = null);
+            var getTargetSelectorPriorityProvider = CreateFuncProvider<int>(f => _getTargetSelectorPriority = f, () => _getTargetSelectorPriority = null);
+            var setTargetSelectorPriorityProvider = CreateFunc1Provider<int, bool>(f => _setTargetSelectorPriority = f, () => _setTargetSelectorPriority = null);
+            var getTargetSelectorConfigProvider = CreateFuncProvider<string>(f => _getTargetSelectorConfig = f, () => _getTargetSelectorConfig = null);
+            var setTargetSelectorConfigProvider = CreateFunc1Provider<string, bool>(f => _setTargetSelectorConfig = f, () => _setTargetSelectorConfig = null);
+            var getTargetSelectorStateProvider = CreateFuncProvider<string>(f => _getTargetSelectorState = f, () => _getTargetSelectorState = null);
 
             Plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) => method.Name switch
             {
                 "GetPluginConfigDirectory" => Path.GetTempPath(),
                 "get_InstalledPlugins" => Array.Empty<IExposedPlugin>(),
+                "SavePluginConfig" => RecordSave(),
                 "GetIpcProvider" => args?[0] switch
                 {
                     CombatRoutineIpcProvider.AutorotationActiveChannel => autorotationProvider,
@@ -508,11 +721,75 @@ public sealed class CombatRoutineIpcProviderTests
                     CombatRoutineIpcProvider.EndNoCastingChannel => endProvider,
                     CombatRoutineIpcProvider.TriggerFaceAwayChannel => triggerFaceAwayProvider,
                     CombatRoutineIpcProvider.EndFaceAwayChannel => endFaceAwayProvider,
+                    CombatRoutineIpcProvider.GetProactiveAttackEnabledChannel => getProactiveAttackProvider,
+                    CombatRoutineIpcProvider.SetProactiveAttackEnabledChannel => setProactiveAttackProvider,
+                    CombatRoutineIpcProvider.GetProactiveAttackStateChannel => getProactiveAttackStateProvider,
+                    TargetSelectorIpcProvider.GetEnabledChannel => getTargetSelectorEnabledProvider,
+                    TargetSelectorIpcProvider.SetEnabledChannel => setTargetSelectorEnabledProvider,
+                    TargetSelectorIpcProvider.GetPriorityChannel => getTargetSelectorPriorityProvider,
+                    TargetSelectorIpcProvider.SetPriorityChannel => setTargetSelectorPriorityProvider,
+                    TargetSelectorIpcProvider.GetConfigChannel => getTargetSelectorConfigProvider,
+                    TargetSelectorIpcProvider.SetConfigChannel => setTargetSelectorConfigProvider,
+                    TargetSelectorIpcProvider.GetStateChannel => getTargetSelectorStateProvider,
                     _ => throw new NotImplementedException()
                 },
                 _ => DispatchProxyStub.Default(method.ReturnType)
             });
         }
+
+        private object? RecordSave()
+        {
+            SaveConfigCalls++;
+            return null;
+        }
+
+        private static ICallGateProvider<TRet> CreateFuncProvider<TRet>(Action<Func<TRet>> register, Action unregister) =>
+            DispatchProxyStub.Create<ICallGateProvider<TRet>>((method, args) =>
+            {
+                switch (method.Name)
+                {
+                    case "RegisterFunc":
+                        register((Func<TRet>)args![0]!);
+                        return true;
+                    case "UnregisterFunc":
+                        unregister();
+                        return null;
+                    default:
+                        return DispatchProxyStub.Default(method.ReturnType);
+                }
+            });
+
+        private static ICallGateProvider<T1, TRet> CreateFunc1Provider<T1, TRet>(Action<Func<T1, TRet>> register, Action unregister) =>
+            DispatchProxyStub.Create<ICallGateProvider<T1, TRet>>((method, args) =>
+            {
+                switch (method.Name)
+                {
+                    case "RegisterFunc":
+                        register((Func<T1, TRet>)args![0]!);
+                        return true;
+                    case "UnregisterFunc":
+                        unregister();
+                        return null;
+                    default:
+                        return DispatchProxyStub.Default(method.ReturnType);
+                }
+            });
+
+        private static ICallGateProvider<T1, object?> CreateActionProvider<T1>(Action<Action<T1>> register, Action unregister) =>
+            DispatchProxyStub.Create<ICallGateProvider<T1, object?>>((method, args) =>
+            {
+                switch (method.Name)
+                {
+                    case "RegisterAction":
+                        register((Action<T1>)args![0]!);
+                        return true;
+                    case "UnregisterAction":
+                        unregister();
+                        return null;
+                    default:
+                        return DispatchProxyStub.Default(method.ReturnType);
+                }
+            });
 
         public bool InvokeAutorotationActive() => _autorotationActive?.Invoke() ?? false;
         public byte InvokeGetDesiredPositional() => _getDesiredPositional?.Invoke() ?? 0;
@@ -520,5 +797,15 @@ public sealed class CombatRoutineIpcProviderTests
         public void InvokeEndNoCasting() => _endNoCasting?.Invoke();
         public void InvokeTriggerFaceAway(float durationSeconds) => _triggerFaceAway?.Invoke(durationSeconds);
         public void InvokeEndFaceAway() => _endFaceAway?.Invoke();
+        public bool InvokeGetProactiveAttackEnabled() => _getProactiveAttackEnabled?.Invoke() ?? false;
+        public void InvokeSetProactiveAttackEnabled(bool enabled) => _setProactiveAttackEnabled?.Invoke(enabled);
+        public string InvokeGetProactiveAttackState() => _getProactiveAttackState?.Invoke() ?? "{}";
+        public bool InvokeGetTargetSelectorEnabled() => _getTargetSelectorEnabled?.Invoke() ?? false;
+        public void InvokeSetTargetSelectorEnabled(bool enabled) => _setTargetSelectorEnabled?.Invoke(enabled);
+        public int InvokeGetTargetSelectorPriority() => _getTargetSelectorPriority?.Invoke() ?? 0;
+        public bool InvokeSetTargetSelectorPriority(int priority) => _setTargetSelectorPriority?.Invoke(priority) ?? false;
+        public string InvokeGetTargetSelectorConfig() => _getTargetSelectorConfig?.Invoke() ?? "{}";
+        public bool InvokeSetTargetSelectorConfig(string json) => _setTargetSelectorConfig?.Invoke(json) ?? false;
+        public string InvokeGetTargetSelectorState() => _getTargetSelectorState?.Invoke() ?? "{}";
     }
 }

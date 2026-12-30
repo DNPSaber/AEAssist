@@ -15,7 +15,7 @@ public enum RadarOrientationMode
 /// <summary>
 /// 纯逻辑世界坐标（FFXIV XZ 平面：<c>+X</c> 东、<c>+Z</c> 南、朝向 <c>rot</c> 对应 <c>(sin rot, cos rot)</c>）
 /// 与 2D 雷达画布屏幕像素坐标的双向映射结构体。零原生 ImGui 依赖，可直接用于无头单元测试。
-/// DPI 缩放严格仅乘一次：逻辑像素尺寸、内边距与每雅尔姆逻辑像素倍率均统一乘以 <see cref="DpiScale"/>。
+/// DPI 缩放严格仅乘一次：逻辑像素尺寸、内边距与每 yalm 逻辑像素倍率均统一乘以 <see cref="DpiScale"/>。
 /// </summary>
 public readonly struct RadarCanvasTransform
 {
@@ -122,7 +122,7 @@ public readonly struct RadarCanvasTransform
         (_sinRot, _cosRot) = MathF.SinCos(_rotationRadians);
     }
 
-    /// <summary>按逻辑尺寸与每雅尔姆基础逻辑像素创建坐标映射；<paramref name="dpiScale"/> 严格仅乘一次。</summary>
+    /// <summary>按逻辑尺寸与每 yalm 基础逻辑像素创建坐标映射；<paramref name="dpiScale"/> 严格仅乘一次。</summary>
     public static RadarCanvasTransform Create(
         Vector2 canvasMinScreen,
         Vector2 logicalSize,

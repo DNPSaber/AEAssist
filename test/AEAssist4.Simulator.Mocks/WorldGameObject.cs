@@ -383,7 +383,7 @@ public static class WorldObjectReader
         return false;
     }
 
-    /// <summary>对象到本地玩家的距离（雅尔姆）。位置读不到的两侧都报 `Vector3.Zero`，所以这里不会失败。</summary>
+    /// <summary>对象到本地玩家的距离（yalms）。位置读不到的两侧都报 `Vector3.Zero`，所以这里不会失败。</summary>
     public static float DistanceToPlayer(SimulatedCombatWorld world, WorldGameObject obj) =>
         Vector3.Distance(obj.Position, world.Player.PositionYalms);
 

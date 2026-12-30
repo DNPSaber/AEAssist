@@ -2929,6 +2929,65 @@ public sealed class BlackMageCombatRunTests
         Assert.Equal("fire-iii", f3pDecision.Intent.ActionKey.Value);
     }
 
+    [Theory]
+    [InlineData(1211u, 1)] // 三连咏唱
+    [InlineData(167u, 1)]  // 即刻咏唱
+    public void Af1WithoutFirestarterAndWithInstantPrefersParadoxThenFirestarterFireIII(uint instantStatusId, byte stacks)
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 1. AF1 + 3 UH + 10k MP + 火悖论（无火苗）且身上挂有三连/即刻：优先打固有瞬发悖论拿火苗，不浪费瞬发直打火三。
+        var af1ParadoxFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 15_000, true, false, true, true),
+            mp: 10_000, inCombat: true, nowMs: 50_600, combatElapsedMs: 50_600,
+            statuses: [new(1, instantStatusId, 1, 8_000, stacks)], canSubmitGcd: true, canSubmitOgcd: false);
+        frozen.Update?.Invoke(af1ParadoxFrame, lifecycleCtx);
+        var paradoxDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](af1ParadoxFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, paradoxDecision.Outcome);
+        Assert.Equal("paradox", paradoxDecision.Intent.ActionKey.Value);
+
+        // 2. 悖论产出火苗后仍留有三连/即刻：以火苗爆炎进 AF3。
+        var af1F3pFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 12_500, false, false, true, true),
+            mp: 8_400, inCombat: true, nowMs: 53_100, combatElapsedMs: 53_100,
+            statuses: [new(1, 165, 1, 30_000, 1), new(1, instantStatusId, 1, 5_500, stacks)],
+            canSubmitGcd: true, canSubmitOgcd: false);
+        frozen.Update?.Invoke(af1F3pFrame, lifecycleCtx);
+        var f3pDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](af1F3pFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, f3pDecision.Outcome);
+        Assert.Equal("fire-iii", f3pDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void ExpiringTriplecastInsideGcdQueueWindowDoesNotHardcastFireIIIInAf1WithoutParadox()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var af1NoParadox = new BlackMageGauge(0, 0, 1, 3, 0, 15_000, false, false, true, true);
+
+        // 1. GCD 排队窗内剩余 350ms，三连仅剩 200ms（<= 350 + 150）：落地时三连已到期，禁止按瞬发误打火三。
+        var expiringBase = BuildResolverFrame(frozen.ActionCatalog, af1NoParadox,
+            mp: 10_000, inCombat: true, nowMs: 60_000, combatElapsedMs: 60_000,
+            statuses: [new(1, 1211, 1, 200, 1)], canSubmitGcd: true, canSubmitOgcd: false);
+        var expiringFrame = expiringBase with { ExecutionWindow = expiringBase.ExecutionWindow with { GcdRemainingMs = 350 } };
+        frozen.Update?.Invoke(expiringFrame, lifecycleCtx);
+        var expiringDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](expiringFrame, resolverCtx);
+        AssertNotAction(expiringDecision, "fire-iii");
+
+        // 2. 对照正例：同状态下三连剩余 2000ms（> 350 + 150），可安全作为瞬发打火三。
+        var validBase = BuildResolverFrame(frozen.ActionCatalog, af1NoParadox,
+            mp: 10_000, inCombat: true, nowMs: 60_000, combatElapsedMs: 60_000,
+            statuses: [new(1, 1211, 1, 2_000, 1)], canSubmitGcd: true, canSubmitOgcd: false);
+        var validFrame = validBase with { ExecutionWindow = validBase.ExecutionWindow with { GcdRemainingMs = 350 } };
+        frozen.Update?.Invoke(validFrame, lifecycleCtx);
+        var validDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](validFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, validDecision.Outcome);
+        Assert.Equal("fire-iii", validDecision.Intent.ActionKey.Value);
+    }
+
     [Fact]
     public void BeforeManafontMiniIceSkipsBlizzardIIIAndIVWhenManafontIsImminent()
     {

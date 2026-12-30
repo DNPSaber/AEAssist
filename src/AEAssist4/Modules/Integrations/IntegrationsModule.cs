@@ -55,6 +55,16 @@ internal sealed class IntegrationsModule : IModule
         UiText.Bullet(App.Loc("integrations.ipc_end_no_casting"));      // AEAssist4.EndNoCasting
         UiText.Bullet(App.Loc("integrations.ipc_trigger_face_away"));   // AEAssist4.TriggerFaceAway
         UiText.Bullet(App.Loc("integrations.ipc_end_face_away"));       // AEAssist4.EndFaceAway
+        UiText.Bullet(App.Loc("integrations.ipc_get_proactive_attack"));       // AEAssist4.GetProactiveAttackEnabled
+        UiText.Bullet(App.Loc("integrations.ipc_set_proactive_attack"));       // AEAssist4.SetProactiveAttackEnabled
+        UiText.Bullet(App.Loc("integrations.ipc_get_proactive_attack_state")); // AEAssist4.GetProactiveAttackState
+        UiText.Bullet(App.Loc("integrations.ipc_get_target_selector"));        // AEAssist4.GetTargetSelectorEnabled
+        UiText.Bullet(App.Loc("integrations.ipc_set_target_selector"));        // AEAssist4.SetTargetSelectorEnabled
+        UiText.Bullet(App.Loc("integrations.ipc_get_target_selector_priority")); // AEAssist4.GetTargetSelectorPriority
+        UiText.Bullet(App.Loc("integrations.ipc_set_target_selector_priority")); // AEAssist4.SetTargetSelectorPriority
+        UiText.Bullet(App.Loc("integrations.ipc_get_target_selector_config"));   // AEAssist4.GetTargetSelectorConfig
+        UiText.Bullet(App.Loc("integrations.ipc_set_target_selector_config"));   // AEAssist4.SetTargetSelectorConfig
+        UiText.Bullet(App.Loc("integrations.ipc_get_target_selector_state"));    // AEAssist4.GetTargetSelectorState
     }
 
     private void DrawAcrIpcContent()

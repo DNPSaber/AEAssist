@@ -50,11 +50,11 @@ public static class JobActionPositional
     public const long DefaultTrueNorthDebounceMs = 1_500;
     /// <summary>距离停手低于该阈值（毫秒）时不开启自动真北，避免浪费充能。</summary>
     public const long DefaultTrueNorthMinDowntimeMs = 1_500;
-    /// <summary>玩家常规奔跑移速（雅尔姆/秒），用于无状态身位外推。</summary>
+    /// <summary>玩家常规奔跑移速（yalms/s），用于无状态身位外推。</summary>
     public const float DefaultMovementSpeedYalmsPerSecond = 6.0f;
-    /// <summary>距离目标圆心低于该阈值（雅尔姆）时跳过跑位外推，避免穿心翻转误触发。</summary>
+    /// <summary>距离目标圆心低于该阈值（yalms）时跳过跑位外推，避免穿心翻转误触发。</summary>
     public const float MinExtrapolationCenterDistanceYalms = 1.0f;
-    /// <summary>使用速度向量外推时的最小水平速度阈值（雅尔姆/秒）。</summary>
+    /// <summary>使用速度向量外推时的最小水平速度阈值（yalms/s）。</summary>
     public const float MinVelocityExtrapolationSpeedYalmsPerSecond = 0.5f;
     /// <summary>紧急真北救场窗下限（毫秒）：允许最多微卡约 0.2s GCD 以保住 ≥50 威力身位。</summary>
     public const long EmergencyTrueNorthMinGcdRemainingMs = 550;

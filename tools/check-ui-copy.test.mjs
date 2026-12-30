@@ -54,7 +54,9 @@ test('flags forbidden terminology while allowing official trial name', () => {
       't.tl': '时间线',
       't.dm': '卫月',
       't.rt': '轮换',
-      't.ok_hint': '自动识别高难或日常（含木人讨伐歼灭战）。',
+      't.ym': '距离上限（雅尔姆）',
+      't.yd_hint': '仅在目标处于 3 码内时自动释放。',
+      't.ok_hint': '自动识别高难或日常（含木人讨伐歼灭战），状态码 {0}。',
     },
     {
       't.hk': 'Hotkey',
@@ -64,12 +66,15 @@ test('flags forbidden terminology while allowing official trial name', () => {
       't.tl': 'Timeline',
       't.dm': 'Dalamud',
       't.rt': 'Rotation',
-      't.ok_hint': 'Detects high-end duties including Stone, Sky, Sea.',
+      't.ym': 'Max Range (yalms)',
+      't.yd_hint': 'Only casts within 3y.',
+      't.ok_hint': 'Detects high-end duties including Stone, Sky, Sea (code {0}).',
     },
   )
-  for (const term of ['快捷键', '疾跑', '木人', '意念药', '时间线', '卫月', '轮换']) {
+  for (const term of ['快捷键', '疾跑', '木人', '意念药', '时间线', '卫月', '轮换', '雅尔姆']) {
     assert.ok(bad.some(e => e.includes(`「${term}」`)), `Expected error for ${term}, got: ${bad.join('; ')}`)
   }
+  assert.ok(bad.some(e => e.includes('t.yd_hint') && e.includes('距离单位禁用「码」')), `Expected error for distance 码, got: ${bad.join('; ')}`)
   assert.ok(!bad.some(e => e.includes('t.ok_hint')))
 })
 

@@ -1114,6 +1114,109 @@ public sealed class MovementAuditRegressionTests
         Assert.Equal(snapped, ordinary.NextWaypoint);
     }
 
+    [Theory]
+    [InlineData("macro_navex", false, true, false)]
+    [InlineData("macro_setpos", false, true, true)]
+    [InlineData("no_macro", false, false, false)]
+    [InlineData("combat_without_cp", true, true, false)]
+    public void IdleCorridorFloorConflictWithNullCorridorPatch_YieldsOutOfCombatAndHoldsInCombatWithoutCp(
+        string mode, bool inCombat, bool hasMacro, bool useSetPos)
+    {
+        var playerPosition = new Vector3(0.132f, 630.58f, -8.77f);
+        var playerXZ = new Vector2(playerPosition.X, playerPosition.Z);
+        var destPosition = new Vector3(0.132f, 631.666f, -10.891f);
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with { PositionYalms = playerPosition });
+        using var host = new MockDalamudHost(world);
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.DutyFlow.Enabled = true;
+
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world) { IsAvailable = true, IsGroundReady = true };
+        var macroController = new MacroNavexController(navigation);
+        var arbiter = new MovementArbiter(movement, navigation, macroController);
+        var condition = new MutableConditionStub();
+        condition.SetFlag(ConditionFlag.InCombat, inCombat);
+        var patch = new RollingWalkablePatch();
+        var sampler = new RollingPatchSampler(navigation, patch);
+        var floor = new DynamicFloorGrid();
+        floor.SetAnchorCenteredAt(playerXZ, playerPosition.Y);
+        Assert.True(floor.SetCellState(playerXZ, DynamicFloorCellState.Blocked));
+        var domain = new WalkableDomain(ArenaBounds.CreateUnbounded(), corridorPatch: null, floorGrid: floor);
+        Assert.False(domain.ContainsWalkable(playerXZ, 0f));
+
+        var microSource = new StubMicroSource();
+        var macroSource = new StubMacroSource
+        {
+            LatestMacroRequest = new MacroMovementRequest(
+                IsActive: hasMacro,
+                Destination3D: destPosition,
+                StopDistanceYalms: 0.5f,
+                UseSetPos: useSetPos)
+        };
+        using var service = new MovementService(
+            config, arbiter, sampler, microSource, macroSource, new MockMemApiDuty(world),
+            macroController, host.ObjectTable, world.Clock, navigation: navigation, condition: condition);
+
+        var perception = new PerceptionFrameSnapshot
+        {
+            IsFrameExecutable = true,
+            InCombat = inCombat,
+            NowSec = 1.0f,
+            PlayerPos3D = playerPosition,
+            PlayerXZ = playerXZ
+        };
+        var objective = new CombatObjectiveFrameOutput
+        {
+            IsTurretMode = true,
+            PlayerState = new SolverPlayerState { Position = playerXZ }
+        };
+        var solveOut = new TacticalSolveFrameOutput
+        {
+            Domain = domain,
+            Result = new SolverResult
+            {
+                PlanNeedsMove = true,
+                NeedsMove = true,
+                MovePermittedNow = false,
+                NextWaypoint = playerXZ + new Vector2(0f, 1.5f),
+                Tier = SolveTier.L0Analytic
+            }
+        };
+        var budget = LatencyBudgetModel.Default;
+        var gate = new GuardGateOutput();
+        var actuation = new MechanicsActuationOutput();
+
+        microSource.LatestMicroRequest = WalkAndFacingArbiterSystem.BuildMicroRequest(
+            in perception, in objective, in solveOut, in domain,
+            [], [], in budget, in gate, in actuation,
+            controlMove: true, takeoverActive: false,
+            hasActiveHazardOrBranch: false, hasActiveBranchMask: false,
+            mobilityRequestedPreFacing: false, holdPositionForPreFacing: false,
+            effectiveLockedFacingRad: null, safetyMarginYalms: 0.25f);
+
+        Assert.True(microSource.LatestMicroRequest.RequiresVerifiedPath);
+        Assert.False(microSource.LatestMicroRequest.HoldPosition);
+        Assert.False(microSource.LatestMicroRequest.HasActiveHazard);
+        Assert.Equal(inCombat, microSource.LatestMicroRequest.CombatOnlyVerifiedPath);
+
+        world.Advance(200);
+        service.OnFrameworkUpdate();
+
+        if (mode is "macro_navex" or "macro_setpos")
+        {
+            Assert.Equal(MovementOwner.MacroNavex, service.CurrentOwner);
+            Assert.True(useSetPos ? arbiter.WasMacroTeleportedLastFrame : movement.IsOverrideActive);
+        }
+        else
+        {
+            Assert.Equal(MovementOwner.MicroSolver, service.CurrentOwner);
+            Assert.False(movement.IsOverrideActive);
+        }
+    }
+
     private sealed class TrackingAsyncNavStub : IMemApiNavigation
     {
         private readonly Dictionary<ulong, NavigationPlanInfo> _plans = [];

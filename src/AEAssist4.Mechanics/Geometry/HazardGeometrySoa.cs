@@ -106,7 +106,7 @@ public sealed class HazardGeometrySoa
     public readonly KnockbackPreImageExtras[] PreImageExtrasPool;
 
     /// <summary>构造指定容量的平面 SOA 危险容器。</summary>
-    public HazardGeometrySoa(int capacity, int polygonPoolCapacity = 8, int loSPoolCapacity = 4, int preImagePoolCapacity = 4)
+    public HazardGeometrySoa(int capacity, int polygonPoolCapacity = 8, int loSPoolCapacity = 8, int preImagePoolCapacity = 4)
     {
         if (capacity <= 0)
             throw new ArgumentOutOfRangeException(nameof(capacity));

@@ -23,55 +23,55 @@ public sealed class DutyFlowRecorder
 {
     private readonly IClock _clock;
 
-    /// <summary>自动采样直行段最大水平间距（雅尔姆）。</summary>
+    /// <summary>自动采样直行段最大水平间距（yalms）。</summary>
     public const float AutoSampleHorizontalYalms = 42f;
 
-    /// <summary>自动采样最小高度差（雅尔姆，保护斜坡/楼梯地形高度）。</summary>
+    /// <summary>自动采样最小高度差（yalms，保护斜坡/楼梯地形高度）。</summary>
     public const float AutoSampleVerticalYalms = 3f;
 
     /// <summary>实时节点判定方向转折点的最小水平转向角（度）。</summary>
     public const float AutoSampleTurnAngleDegrees = 25f;
 
-    /// <summary>实时节点建立直线段朝向所需的最小位移（雅尔姆）。</summary>
+    /// <summary>实时节点建立直线段朝向所需的最小位移（yalms）。</summary>
     public const float AutoSampleTurnMinLegYalms = 4f;
 
-    /// <summary>实时节点确认拐弯所需的拐后位移（雅尔姆，抑制小幅抖动）。</summary>
+    /// <summary>实时节点确认拐弯所需的拐后位移（yalms，抑制小幅抖动）。</summary>
     public const float AutoSampleTurnConfirmYalms = 2.5f;
 
-    /// <summary>实时节点允许偏离直行射线的最大横向偏移（雅尔姆，兼顾缓弯）。</summary>
+    /// <summary>实时节点允许偏离直行射线的最大横向偏移（yalms，兼顾缓弯）。</summary>
     public const float AutoSampleLateralDeviationYalms = 3f;
 
     /// <summary>实时节点判定坡度变化的最小三维夹角（度）。</summary>
     public const float AutoSampleSlopeChangeDegrees = 18f;
 
-    /// <summary>实时节点判定坡度变化的最小高度差（雅尔姆）。</summary>
+    /// <summary>实时节点判定坡度变化的最小高度差（yalms）。</summary>
     public const float AutoSampleSlopeMinDeltaY = 1.0f;
 
-    /// <summary>原始录制采样在直行段的最大水平间距（雅尔姆；严格小于瞬移检测阈值，避免误判为跳点）。</summary>
+    /// <summary>原始录制采样在直行段的最大水平间距（yalms；严格小于瞬移检测阈值，避免误判为跳点）。</summary>
     public const float RawStraightSampleYalms = 10f;
 
-    /// <summary>原始录制采样的高度变化保护阈值（雅尔姆）。</summary>
+    /// <summary>原始录制采样的高度变化保护阈值（yalms）。</summary>
     public const float RawVerticalSampleYalms = 2.5f;
 
     /// <summary>原始录制采样判定方向转折点的最小水平转向角（度）。</summary>
     public const float RawTurnAngleDegrees = 20f;
 
-    /// <summary>原始录制采样建立直线段朝向所需的最小位移（雅尔姆）。</summary>
+    /// <summary>原始录制采样建立直线段朝向所需的最小位移（yalms）。</summary>
     public const float RawTurnMinLegYalms = 2.5f;
 
-    /// <summary>原始录制采样确认拐弯所需的拐后位移（雅尔姆）。</summary>
+    /// <summary>原始录制采样确认拐弯所需的拐后位移（yalms）。</summary>
     public const float RawTurnConfirmYalms = 1.8f;
 
-    /// <summary>原始录制采样允许偏离直行射线的最大横向偏移（雅尔姆）。</summary>
+    /// <summary>原始录制采样允许偏离直行射线的最大横向偏移（yalms）。</summary>
     public const float RawLateralDeviationYalms = 1.8f;
 
     /// <summary>原始录制采样判定坡度变化的最小三维夹角（度）。</summary>
     public const float RawSlopeChangeDegrees = 15f;
 
-    /// <summary>原始录制采样判定坡度变化的最小高度差（雅尔姆）。</summary>
+    /// <summary>原始录制采样判定坡度变化的最小高度差（yalms）。</summary>
     public const float RawSlopeMinDeltaY = 0.8f;
 
-    /// <summary>单帧位移超过该阈值视为瞬移/捷径（雅尔姆）。</summary>
+    /// <summary>单帧位移超过该阈值视为瞬移/捷径（yalms）。</summary>
     public const float TeleportDetectYalms = 12f;
 
     private const float AutoSampleAlignBandYalms = 0.75f;

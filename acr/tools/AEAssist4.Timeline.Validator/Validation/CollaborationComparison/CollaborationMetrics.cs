@@ -84,7 +84,7 @@ public static class CollaborationMetrics
         return distance;
     }
 
-    /// <summary>按同时间戳帧比较位置轨迹：返回候选相对基线的最大偏差（雅尔姆）与步行距离差。</summary>
+    /// <summary>按同时间戳帧比较位置轨迹：返回候选相对基线的最大偏差（yalms）与步行距离差。</summary>
     public static (double MaxDeviationYalms, double DistanceDeltaYalms) ComparePosition(
         IReadOnlyList<CollaborationFrameSample> baseline,
         IReadOnlyList<CollaborationFrameSample> candidate)

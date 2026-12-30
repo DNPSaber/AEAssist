@@ -659,4 +659,151 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
         var ui = DispatchProxyStub.Create<IRotationUiSession>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         ((ICombatRoutineHost)service).SetCurrentRotation(new LoadedRotation("int-range-feedback", "int-range-feedback.dll", proxy, ui, metadata.Identity, sessionKey));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InCombatCorridorStairBlockedCell_DoesNotDeadlockCombatPositioningAndYieldsToRealHazard(bool pathAvailable)
+    {
+        WriteFlow("""
+            { "id": "wp_17", "kind": "PullAnchor", "position": { "x": 0.132, "y": 631.666, "z": -10.891 }, "clearRadiusYalms": 14 }
+            """);
+
+        var start = new Vector3(0.132f, 630.58f, -8.77f);
+        var startXZ = new Vector2(start.X, start.Z);
+        var firstWaypoint = new Vector3(0.132f, 630.0f, -4.0f);
+        var micro = new TestMicroSource();
+        var macro = new TestMacroSource();
+        var world = new SimulatedCombatWorld();
+        var provider = BuildProvider(world, out var config, services =>
+        {
+            services.AddSingleton<IMicroMovementSource>(micro);
+            services.AddSingleton<IMacroMovementSource>(macro);
+        });
+        config.DutyFlow.EnableNonBossCombatMovement = true;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+
+        var routine = provider.GetRequiredService<CombatRoutineService>();
+        var duty = provider.GetRequiredService<DutyFlowService>();
+        var movement = provider.GetRequiredService<MovementService>();
+        var arbiter = provider.GetRequiredService<MovementArbiter>();
+        var positioning = provider.GetRequiredService<CombatPositioningController>();
+        var mechanics = provider.GetRequiredService<MechanicsCoordinator>();
+        var mockMovement = Assert.IsType<MockMemApiMovement>(provider.GetRequiredService<IMemApiMovement>());
+        var mockNav = Assert.IsType<MockMemApiNavigation>(provider.GetRequiredService<IMemApiNavigation>());
+        mockNav.IsAvailable = true;
+        mockNav.CustomPathPlanner = (from, to) => pathAvailable ? [from, firstWaypoint, to] : null;
+
+        world.SetHeader(Territory, 1);
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Dancer,
+            Role = JobRole.RangedDps,
+            Level = 100,
+            PositionYalms = start
+        });
+        world.SetParty([MakePartyTank(NpcTankId, new Vector3(0.5f, 630.0f, 32.0f), inCombat: true)]);
+        world.SetEntities([]);
+        world.SetCurrentTarget(null);
+        world.SetEncounter(default(EncounterSnapshot) with
+        {
+            InCombat = true,
+            IsPvp = false,
+            DutyState = DutyState.InProgress,
+            IsDutyStarted = true
+        });
+
+        var floor = new DynamicFloorGrid();
+        floor.SetAnchorCenteredAt(startXZ, start.Y);
+        Assert.True(floor.SetCellState(startXZ, DynamicFloorCellState.Blocked));
+        var domain = new WalkableDomain(ArenaBounds.CreateUnbounded(), corridorPatch: null, floorGrid: floor);
+
+        MicroMovementRequest BuildCorridorBlockedMicro()
+        {
+            var perception = new PerceptionFrameSnapshot
+            {
+                IsFrameExecutable = true,
+                InCombat = true,
+                NowSec = world.Clock.ElapsedMs / 1000f,
+                PlayerPos3D = world.Player.PositionYalms,
+                PlayerXZ = new Vector2(world.Player.PositionYalms.X, world.Player.PositionYalms.Z)
+            };
+            var objective = new CombatObjectiveFrameOutput
+            {
+                IsTurretMode = false,
+                PlayerState = new SolverPlayerState { Position = perception.PlayerXZ }
+            };
+            var solveOut = new TacticalSolveFrameOutput
+            {
+                Domain = domain,
+                Result = new SolverResult
+                {
+                    PlanNeedsMove = true,
+                    NeedsMove = true,
+                    MovePermittedNow = false,
+                    NextWaypoint = perception.PlayerXZ + new Vector2(0f, 1.5f),
+                    Tier = SolveTier.L0Analytic
+                }
+            };
+            var budget = LatencyBudgetModel.Default;
+            var gate = new GuardGateOutput();
+            var actuation = new MechanicsActuationOutput();
+            return WalkAndFacingArbiterSystem.BuildMicroRequest(
+                in perception, in objective, in solveOut, in domain,
+                [], [], in budget, in gate, in actuation,
+                controlMove: true, takeoverActive: false,
+                hasActiveHazardOrBranch: false, hasActiveBranchMask: false,
+                mobilityRequestedPreFacing: false, holdPositionForPreFacing: false,
+                effectiveLockedFacingRad: null, safetyMarginYalms: 0.25f);
+        }
+
+        duty.StartCycle();
+        for (var i = 0; i < 6; i++)
+        {
+            StepCombatFrame(provider, world, routine);
+            micro.LatestMicroRequest = BuildCorridorBlockedMicro();
+            Assert.True(micro.LatestMicroRequest.RequiresVerifiedPath);
+            Assert.True(micro.LatestMicroRequest.CombatOnlyVerifiedPath);
+            Assert.False(micro.LatestMicroRequest.HoldPosition);
+            Assert.False(micro.LatestMicroRequest.HasActiveHazard);
+            ((IFrameworkUpdate)duty).OnFrameworkUpdate();
+            ((IFrameworkUpdate)movement).OnFrameworkUpdate();
+        }
+
+        Assert.True(duty.CurrentDutyContext.IsNonBossCombatHold);
+        Assert.NotEqual("YieldToPlanarMechanics", positioning.LastDiagnostics.SkipReason);
+        Assert.Equal(MovementOwner.CombatPositioning, arbiter.Owner);
+        if (!pathAvailable)
+        {
+            Assert.False(mockMovement.IsOverrideActive);
+            Assert.Equal(start, world.Player.PositionYalms);
+            return;
+        }
+
+        Assert.True(mockNav.PlanCreateCount > 0);
+        Assert.True(mockMovement.IsOverrideActive);
+        Assert.Equal(firstWaypoint, mockMovement.DesiredDestination);
+
+        // 一旦出现真实危险区，MicroSolver 必须立即抢占战斗走位。
+        var mockData = Assert.IsType<MockMemApiData>(provider.GetRequiredService<IMemApiData>());
+        mockData.SetActionGeometry(EnemyAoeActionId,
+            new ActionGeometryInfo(CastType: 2, EffectRange: 5, XAxisModifier: 0, Range: 40, TargetArea: true, OmenId: 1));
+        world.SetEntities([
+            new SimEntity(MakeHostile(205UL, world.Player.PositionYalms, inCombat: true) with
+            {
+                IsCasting = true,
+                CastActionId = EnemyAoeActionId,
+                CastRemainingMs = 1800
+            }, "AoeHazardCaster")
+        ]);
+        StepCombatFrame(provider, world, routine);
+        micro.LatestMicroRequest = mechanics.LatestMicroRequest;
+        Assert.True(micro.LatestMicroRequest.IsActive);
+        ((IFrameworkUpdate)duty).OnFrameworkUpdate();
+        ((IFrameworkUpdate)movement).OnFrameworkUpdate();
+        Assert.Equal(MovementOwner.MicroSolver, arbiter.Owner);
+        Assert.True(mockMovement.IsOverrideActive);
+    }
 }

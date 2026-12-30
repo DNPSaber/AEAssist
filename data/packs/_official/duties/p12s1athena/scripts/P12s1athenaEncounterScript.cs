@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -51,8 +52,154 @@ public sealed class P12s1athenaEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new TowerComponent(this, 33554u, defaultRadiusYalms: 3f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
+            ActivatePersistentComponent(new P12S1TowerAndLimitCutComponent(this));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2002922u, dropActionId: 33526u));
+        }
+
+        private sealed class P12S1TowerAndLimitCutComponent : EncounterComponent
+        {
+            private const uint AidTower = 33554u;
+            private const uint IconLimitCutBase = 79u;
+
+            private readonly Vector2[] _towerPos = new Vector2[4];
+            private readonly float[] _towerEnd = new float[4];
+            private int _towerCount;
+            private readonly ulong[] _lcTargetIds = new ulong[8];
+            private readonly byte[] _lcOrderBySlot = new byte[8];
+            private float _lcEndSec;
+
+            public P12S1TowerAndLimitCutComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset()
+            {
+                _towerCount = 0;
+                Array.Clear(_lcTargetIds, 0, 8);
+                Array.Clear(_lcOrderBySlot, 0, 8);
+                _lcEndSec = 0f;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidTower);
+                for (uint i = 0; i < 8u; i++)
+                    sink.RegisterOwnedHeadmarkerId(IconLimitCutBase + i);
+            }
+
+            public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+            {
+                if (iconId is < IconLimitCutBase or > (IconLimitCutBase + 7u))
+                    return;
+                var resolved = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+                if (resolved == 0UL)
+                    return;
+                _lcTargetIds[iconId - IconLimitCutBase] = resolved;
+                _lcEndSec = nowSec + 32f;
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidTower && _towerCount < _towerPos.Length)
+                {
+                    _towerPos[_towerCount] = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    _towerEnd[_towerCount] = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.0f;
+                    _towerCount++;
+                }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidTower)
+                {
+                    var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    for (var i = _towerCount - 1; i >= 0; i--)
+                    {
+                        if (Vector2.DistanceSquared(_towerPos[i], pos) < 4f)
+                        {
+                            _towerCount--;
+                            _towerPos[i] = _towerPos[_towerCount];
+                            _towerEnd[i] = _towerEnd[_towerCount];
+                            break;
+                        }
+                    }
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                var now = world.NowSec;
+                if (_lcEndSec > 0f && now > _lcEndSec)
+                {
+                    Array.Clear(_lcTargetIds, 0, 8);
+                    Array.Clear(_lcOrderBySlot, 0, 8);
+                    _lcEndSec = 0f;
+                }
+                for (var i = 0; i < 8; i++)
+                {
+                    if (_lcTargetIds[i] != 0UL && world.TryFindPartySlot(_lcTargetIds[i], out var slot) && (uint)slot < 8u)
+                        _lcOrderBySlot[slot] = (byte)(i + 1);
+                }
+                for (var i = _towerCount - 1; i >= 0; i--)
+                {
+                    if (now > _towerEnd[i] + 0.3f)
+                    {
+                        _towerCount--;
+                        _towerPos[i] = _towerPos[_towerCount];
+                        _towerEnd[i] = _towerEnd[_towerCount];
+                    }
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var now = world.NowSec;
+                if (_towerCount > 0)
+                {
+                    var slots = default(SlotCandidateBuffer8);
+                    var count = (byte)Math.Min(_towerCount, 4);
+                    var earliestEnd = _towerEnd[0];
+                    // Prefer Support/DPS light-party role separation for Paradigma towers (MinSoakers=1, MaxSoakers=1).
+                    for (var i = 0; i < count; i++)
+                    {
+                        if (_towerEnd[i] < earliestEnd) earliestEnd = _towerEnd[i];
+                        var isWest = _towerPos[i].X < 100f;
+                        slots[i] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)i,
+                            AnchorXZ = _towerPos[i],
+                            CoreRadiusYalms = 3.0f,
+                            AllowedPositions = count == 2 ? (isWest ? ChoreographyParsing.Group1Mask : ChoreographyParsing.Group2Mask) : PartyPositionMask.All,
+                            IsVitalSlot = true,
+                            MinSoakers = 1,
+                            MaxSoakers = 1
+                        };
+                    }
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = AidTower,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = count,
+                        Slots = slots,
+                        ResolveAtSec = earliestEnd,
+                        AllowedPartyMask = PartyBitMask.All8
+                    });
+                }
+
+                if (_lcEndSec > now && (uint)world.PlayerSlot < 8u && _lcOrderBySlot[world.PlayerSlot] != 0)
+                {
+                    // Emit Limit Cut spread spacing around other marked players so odd/even baits stay separated.
+                    for (var s = 0; s < 8; s++)
+                    {
+                        if (s == world.PlayerSlot || _lcOrderBySlot[s] == 0 || !world.TryGetPartyMember(s, out var pm) || !pm.IsAlive)
+                            continue;
+                        if ((_lcOrderBySlot[s] & 1) == (_lcOrderBySlot[world.PlayerSlot] & 1))
+                        {
+                            sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 4f, now, MathF.Min(_lcEndSec, now + 2.5f),
+                                HazardCertainty.AllyOwnedDynamic, pm.EntityId, IconLimitCutBase + (uint)s, dangerWeight: 1.5f, actionId: AidTower));
+                        }
+                    }
+                }
+            }
         }
     }
 

@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -96,12 +97,188 @@ public sealed class P9skokytosEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 468u, 6f, durationSec: 5f, clearActionId: 33106u));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 330u, 20f, durationSec: 6f, clearActionId: 33152u));
         ActivatePersistentComponent(new ArchaicRockbreakerShockwaveComponent(this));
-        ActivatePersistentComponent(new StackWithCastComponent(this, 33122u, 6f));
-        ActivatePersistentComponent(new StackWithCastComponent(this, 33134u, 6f));
-        ActivatePersistentComponent(new StackWithCastComponent(this, 33144u, 6f));
-        ActivatePersistentComponent(new StackWithCastComponent(this, 34707u, 6f));
-        ActivatePersistentComponent(new StackWithCastComponent(this, 34708u, 6f));
-        ActivatePersistentComponent(new TowerComponent(this, 33153u, defaultRadiusYalms: 3f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
+        ActivatePersistentComponent(new StackWithCastComponent(this, 33122u, 6f, minSize: 2, maxSize: 2, groupingMode: PartyGroupingMode.PartnerPairs));
+        ActivatePersistentComponent(new StackWithCastComponent(this, 33134u, 6f, minSize: 4, maxSize: 4, groupingMode: PartyGroupingMode.LightParty));
+        ActivatePersistentComponent(new StackWithCastComponent(this, 33144u, 6f, minSize: 2, maxSize: 2, groupingMode: PartyGroupingMode.PartnerPairs));
+        ActivatePersistentComponent(new StackWithCastComponent(this, 34707u, 6f, minSize: 2, maxSize: 4, groupingMode: PartyGroupingMode.Auto));
+        ActivatePersistentComponent(new StackWithCastComponent(this, 34708u, 6f, minSize: 2, maxSize: 4, groupingMode: PartyGroupingMode.Auto));
+        ActivatePersistentComponent(new LevinstrikeLimitCutComponent(this));
+    }
+
+    private sealed class LevinstrikeLimitCutComponent : EncounterComponent
+    {
+        private const uint IconLimitCutBase = 79u;
+        private const uint IconDefamation = 330u;
+        private const uint AidTower = 33153u;
+        private const uint AidDefamationResolve = 33152u;
+        private const uint AidJumpResolve = 33151u;
+
+        private readonly ulong[] _lcTargetIds = new ulong[8];
+        private readonly byte[] _lcOrderBySlot = new byte[8];
+        private PartyBitMask _defamMask;
+        private readonly ulong[] _defamPendingIds = new ulong[4];
+        private int _defamPendingCount;
+        private float _lcEndSec;
+        private readonly Vector2[] _towerPos = new Vector2[4];
+        private readonly float[] _towerEnd = new float[4];
+        private int _towerCount;
+
+        public LevinstrikeLimitCutComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_lcTargetIds, 0, 8);
+            Array.Clear(_lcOrderBySlot, 0, 8);
+            _defamMask = PartyBitMask.Empty;
+            _defamPendingCount = 0;
+            _lcEndSec = 0f;
+            _towerCount = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidTower);
+            for (uint i = 0; i < 8u; i++)
+                sink.RegisterOwnedHeadmarkerId(IconLimitCutBase + i);
+        }
+
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+        {
+            var resolved = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+            if (resolved == 0UL)
+                return;
+            if (iconId is >= IconLimitCutBase and <= (IconLimitCutBase + 7u))
+            {
+                _lcTargetIds[iconId - IconLimitCutBase] = resolved;
+                _lcEndSec = nowSec + 28f;
+            }
+            else if (iconId == IconDefamation)
+            {
+                if (_defamPendingCount < _defamPendingIds.Length)
+                    _defamPendingIds[_defamPendingCount++] = resolved;
+            }
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidTower && _towerCount < _towerPos.Length)
+            {
+                _towerPos[_towerCount] = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _towerEnd[_towerCount] = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.0f;
+                _towerCount++;
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidTower)
+            {
+                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                for (var i = _towerCount - 1; i >= 0; i--)
+                {
+                    if (Vector2.DistanceSquared(_towerPos[i], pos) < 4f)
+                    {
+                        _towerCount--;
+                        _towerPos[i] = _towerPos[_towerCount];
+                        _towerEnd[i] = _towerEnd[_towerCount];
+                        break;
+                    }
+                }
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidDefamationResolve)
+            {
+                _defamMask = PartyBitMask.Empty;
+                _defamPendingCount = 0;
+            }
+            else if (cast.ActionId == AidJumpResolve && _lcEndSec > nowSec)
+            {
+                _lcEndSec = MathF.Max(_lcEndSec, nowSec + 8f);
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            var now = world.NowSec;
+            if (_lcEndSec > 0f && now > _lcEndSec)
+            {
+                Array.Clear(_lcTargetIds, 0, 8);
+                Array.Clear(_lcOrderBySlot, 0, 8);
+                _lcEndSec = 0f;
+            }
+            for (var i = _defamPendingCount - 1; i >= 0; i--)
+            {
+                if (world.TryFindPartySlot(_defamPendingIds[i], out var s) && (uint)s < 8u)
+                {
+                    _defamMask = _defamMask.With(s);
+                    _defamPendingIds[i] = _defamPendingIds[--_defamPendingCount];
+                }
+            }
+            for (var i = 0; i < 8; i++)
+            {
+                if (_lcTargetIds[i] != 0UL && world.TryFindPartySlot(_lcTargetIds[i], out var s) && (uint)s < 8u)
+                    _lcOrderBySlot[s] = (byte)(i + 1);
+            }
+            for (var i = _towerCount - 1; i >= 0; i--)
+            {
+                if (now > _towerEnd[i] + 0.3f)
+                {
+                    _towerCount--;
+                    _towerPos[i] = _towerPos[_towerCount];
+                    _towerEnd[i] = _towerEnd[_towerCount];
+                }
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            var now = world.NowSec;
+            if (_towerCount > 0)
+            {
+                // Exclude defamation holders and Limit Cut odd-numbered fire-orb jumpers from soaking Shock towers.
+                var forbidden = _defamMask;
+                for (var s = 0; s < 8; s++)
+                {
+                    if (_lcOrderBySlot[s] is 1 or 3 or 5 or 7)
+                        forbidden = forbidden.With(s);
+                }
+                var allowed = PartyBitMask.All8 & ~forbidden;
+                if (allowed.Bits == 0UL)
+                    allowed = PartyBitMask.All8;
+
+                var slots = default(SlotCandidateBuffer8);
+                var count = (byte)Math.Min(_towerCount, 4);
+                var earliestEnd = _towerEnd[0];
+                for (var i = 0; i < count; i++)
+                {
+                    if (_towerEnd[i] < earliestEnd) earliestEnd = _towerEnd[i];
+                    slots[i] = new SlotCandidateSpec
+                    {
+                        SlotIndex = (byte)i,
+                        AnchorXZ = _towerPos[i],
+                        CoreRadiusYalms = 3.0f,
+                        AllowedPositions = PartyPositionMask.All,
+                        ForbiddenPartyMask = forbidden,
+                        IsVitalSlot = true,
+                        MinSoakers = 1,
+                        MaxSoakers = 1
+                    };
+                }
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidTower,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = count,
+                    Slots = slots,
+                    ResolveAtSec = earliestEnd,
+                    AllowedPartyMask = allowed
+                });
+            }
+        }
     }
 
     private sealed class ArchaicRockbreakerShockwaveComponent : EncounterComponent

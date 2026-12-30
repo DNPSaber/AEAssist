@@ -28,7 +28,7 @@ public readonly record struct SimulatedActionSpec(
     float RecastMs,
     // 满充能层数。无充能动作是 1。
     byte Charges,
-    // 射程（雅尔姆），用于目标距离校验。
+    // 射程（yalms），用于目标距离校验。
     float RangeYalms,
     // 魔力消耗。
     uint ResourceCost,
@@ -63,7 +63,7 @@ public readonly record struct SimulatedActionSpec(
     public long FixedAdditionalGcdMs { get; init; }
     /// <summary>此魔法的 GCD 复唱按场景的咏唱速度缩放。</summary>
     public bool UsesSpellSpeed { get; init; }
-    /// <summary>AoE 半径（雅尔姆，0 为单体）；非零时对主目标以外半径内的可选中敌对实体结算范围伤害。</summary>
+    /// <summary>AoE 半径（yalms，0 为单体）；非零时对主目标以外半径内的可选中敌对实体结算范围伤害。</summary>
     public float AoeRadiusYalms { get; init; }
     /// <summary>范围直伤在次要目标上的威力倍率。</summary>
     public float AoeSecondaryPotencyMultiplier { get; init; } = 1f;

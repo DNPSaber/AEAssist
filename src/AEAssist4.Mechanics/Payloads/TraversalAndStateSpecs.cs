@@ -123,7 +123,7 @@ public readonly struct DutyActionSlotState
     /// <summary>是否为地面指定目标区域技能。</summary>
     public bool IsTargetArea { get; init; }
 
-    /// <summary>有效射程（雅尔姆）。</summary>
+    /// <summary>有效射程（yalms）。</summary>
     public float RangeYalms { get; init; }
 
     /// <summary>有效技能 ID（优先 <see cref="AdjustedActionId"/>）。</summary>
@@ -181,7 +181,7 @@ public struct TraversalStateSnapshot
     /// <summary>是否已显式绑定具体平台岛屿。</summary>
     public readonly bool HasExplicitIsland => _currentIslandIdPlusOne != 0;
 
-    /// <summary>当前世界高度 Y（雅尔姆）。</summary>
+    /// <summary>当前世界高度 Y（yalms）。</summary>
     public float ElevationY { get; set; }
 
     /// <summary>是否处于弹跳滞空/传送/动作锁定不可控移动期。</summary>
@@ -222,7 +222,7 @@ public struct TraversalStateSnapshot
 /// <summary>单个离散平台岛屿规约（支持多层垂直叠置与定时塌陷）。</summary>
 public readonly struct PlatformIslandSpec
 {
-    /// <summary>默认高度匹配容差（雅尔姆）。</summary>
+    /// <summary>默认高度匹配容差（yalms）。</summary>
     public const float DefaultElevationToleranceY = 2.5f;
 
     /// <summary>平台岛屿唯一编号（0..11）。</summary>
@@ -231,10 +231,10 @@ public readonly struct PlatformIslandSpec
     /// <summary>本岛屿独立可行走二维边界。</summary>
     public ArenaBoundsSpec Bounds { get; init; }
 
-    /// <summary>平台基准高度 Y（雅尔姆）。</summary>
+    /// <summary>平台基准高度 Y（yalms）。</summary>
     public float ElevationY { get; init; }
 
-    /// <summary>高度归属判定容差（雅尔姆；&lt;= 0 时采用默认 2.5y）。</summary>
+    /// <summary>高度归属判定容差（yalms；&lt;= 0 时采用默认 2.5y）。</summary>
     public float ElevationToleranceY { get; init; }
 
     /// <summary>当前时刻是否可行走。</summary>
@@ -243,7 +243,7 @@ public readonly struct PlatformIslandSpec
     /// <summary>预计塌陷/失效绝对时刻（秒；&lt;= 0 或非有限值表示不会塌陷）。</summary>
     public float CollapseAtSec { get; init; }
 
-    /// <summary>有效高度匹配容差（雅尔姆）。</summary>
+    /// <summary>有效高度匹配容差（yalms）。</summary>
     public float EffectiveElevationToleranceY => ElevationToleranceY > 0f ? ElevationToleranceY : DefaultElevationToleranceY;
 
     /// <summary>判断岛屿在给定绝对时刻是否仍可行走。</summary>
@@ -315,7 +315,7 @@ public readonly struct AffordanceSpec
     /// <summary>触发点世界 XZ 坐标。</summary>
     public Vector2 TriggerXZ { get; init; }
 
-    /// <summary>触发有效半径（雅尔姆）。</summary>
+    /// <summary>触发有效半径（yalms）。</summary>
     public float TriggerRadiusYalms { get; init; }
 
     /// <summary>关联交互实体 ObjectId（0 表示静态或未绑定）。</summary>
@@ -360,22 +360,22 @@ public readonly struct AffordanceSpec
         init => _hasLandingXZ = value;
     }
 
-    /// <summary>定向/径向弹射水平距离（雅尔姆）。</summary>
+    /// <summary>定向/径向弹射水平距离（yalms）。</summary>
     public float LaunchDistanceYalms { get; init; }
 
-    /// <summary>起跳/触发点高度 Y（雅尔姆；<see cref="HasStartY"/> 为 false 时回退至起点岛屿高度）。</summary>
+    /// <summary>起跳/触发点高度 Y（yalms；<see cref="HasStartY"/> 为 false 时回退至起点岛屿高度）。</summary>
     public float StartY { get; init; }
 
     /// <summary>是否显式指定了 <see cref="StartY"/>（允许真实高度 <c>Y = 0</c>）。</summary>
     public bool HasStartY { get; init; }
 
-    /// <summary>落点高度 Y（雅尔姆；<see cref="HasEndY"/> 为 false 时回退至目标岛屿高度）。</summary>
+    /// <summary>落点高度 Y（yalms；<see cref="HasEndY"/> 为 false 时回退至目标岛屿高度）。</summary>
     public float EndY { get; init; }
 
     /// <summary>是否显式指定了 <see cref="EndY"/>（允许真实高度 <c>Y = 0</c>）。</summary>
     public bool HasEndY { get; init; }
 
-    /// <summary>弹跳抛物线额外弧顶抬升高度（雅尔姆；0 表示由渲染层自动估算）。</summary>
+    /// <summary>弹跳抛物线额外弧顶抬升高度（yalms；0 表示由渲染层自动估算）。</summary>
     public float ArcApexLiftY { get; init; }
 
     /// <summary>受本次状态操作影响的遍历状态位掩码。</summary>

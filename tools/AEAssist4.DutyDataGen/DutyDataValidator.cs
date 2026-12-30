@@ -272,12 +272,16 @@ public static partial class DutyDataValidator
                     manifestByScriptDir[Path.TrimEndingDirectorySeparator(Path.GetFullPath(scriptDir))] = entry;
             }
 
-            var stratIds = !string.IsNullOrWhiteSpace(entry.StrategiesFile)
+            var stratResult = !string.IsNullOrWhiteSpace(entry.StrategiesFile)
                 ? ValidateStrategiesFile(fullRoot, entry, report)
-                : null;
+                : default;
 
+            DutyWaymarksDocument? waymarksDoc = null;
             if (!string.IsNullOrWhiteSpace(entry.WaymarksFile))
-                ValidateWaymarksFile(fullRoot, entry, meta, stratIds, report);
+                waymarksDoc = ValidateWaymarksFile(fullRoot, entry, meta, stratResult.Ids, report);
+
+            if (stratResult.Doc is not null)
+                GroupingGuardrailChecker.ValidateStrategiesIntegrity(entry.DutyKey, stratResult.Doc, waymarksDoc, report.Errors.Add);
         }
 
         if (filterSet is not null && matchedKeys is not null)
@@ -449,21 +453,21 @@ public static partial class DutyDataValidator
         return byKey;
     }
 
-    private static HashSet<string>? ValidateStrategiesFile(string rootDir, DutyManifestEntry entry, DutyDataValidationReport report)
+    private static (DutyStrategiesDocument? Doc, HashSet<string>? Ids) ValidateStrategiesFile(string rootDir, DutyManifestEntry entry, DutyDataValidationReport report)
     {
         var full = ResolveContainedPath(rootDir, entry.StrategiesFile, $"{entry.DutyKey}:strategiesFile", report);
         if (full is null)
-            return null;
+            return default;
 
         if (!File.Exists(full))
         {
             report.Errors.Add($"[{entry.DutyKey}] Missing strategies file: {entry.StrategiesFile}");
-            return null;
+            return default;
         }
 
         var doc = TryDeserialize(full, MechanicsJsonContext.Default.DutyStrategiesDocument, $"{entry.DutyKey}:strategies", report);
         if (doc is null)
-            return null;
+            return default;
 
         report.StrategyFileCount++;
         if (doc.SchemaVersion != DutyManifest.CurrentSchemaVersion)
@@ -474,15 +478,15 @@ public static partial class DutyDataValidator
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in doc.Strategies)
         {
-            if (string.IsNullOrWhiteSpace(s.StrategyId))
+            if (s is null || string.IsNullOrWhiteSpace(s.StrategyId))
                 report.Errors.Add($"[{entry.DutyKey}] Strategy entry has empty strategyId.");
             else if (!ids.Add(s.StrategyId))
                 report.Errors.Add($"[{entry.DutyKey}] Duplicate strategyId: {s.StrategyId}");
         }
-        return ids;
+        return (doc, ids);
     }
 
-    private static void ValidateWaymarksFile(
+    private static DutyWaymarksDocument? ValidateWaymarksFile(
         string rootDir,
         DutyManifestEntry entry,
         DutyMetadataEntry meta,
@@ -491,17 +495,17 @@ public static partial class DutyDataValidator
     {
         var full = ResolveContainedPath(rootDir, entry.WaymarksFile, $"{entry.DutyKey}:waymarksFile", report);
         if (full is null)
-            return;
+            return null;
 
         if (!File.Exists(full))
         {
             report.Errors.Add($"[{entry.DutyKey}] Missing waymarks file: {entry.WaymarksFile}");
-            return;
+            return null;
         }
 
         var doc = TryDeserialize(full, MechanicsJsonContext.Default.DutyWaymarksDocument, $"{entry.DutyKey}:waymarks", report);
         if (doc is null)
-            return;
+            return null;
 
         report.WaymarkFileCount++;
         if (doc.SchemaVersion != DutyManifest.CurrentSchemaVersion)
@@ -533,6 +537,8 @@ public static partial class DutyDataValidator
                     report.Errors.Add($"[{entry.DutyKey}] Strategy '{sid}' has no matching waymark preset.");
             }
         }
+
+        return doc;
     }
 
     private static HashSet<string> ValidateFlows(
@@ -797,6 +803,7 @@ public static partial class DutyDataValidator
                     ArenaScriptInvariantChecker.CheckRuntimeInstance(group.GroupKey, instance, errors.Enqueue, warnings.Enqueue);
                     ArenaScriptInvariantChecker.CheckSyntaxTrees(group.GroupKey, sources, errors.Enqueue, warnings.Enqueue);
                     CheckEmptyRegisterBossCalls(group.GroupKey, sources, errors.Enqueue);
+                    GroupingGuardrailChecker.CheckSyntaxTrees(group.GroupKey, sources, errors.Enqueue);
                 }
                 catch (Exception ex)
                 {
@@ -1089,6 +1096,7 @@ public static partial class DutyDataValidator
                     ArenaScriptInvariantChecker.CheckRuntimeInstance($"overworld:{group.GroupKey}", instance, errors.Enqueue, warnings.Enqueue);
                     ArenaScriptInvariantChecker.CheckSyntaxTrees($"overworld:{group.GroupKey}", sources, errors.Enqueue, warnings.Enqueue);
                     CheckEmptyRegisterBossCalls($"overworld:{group.GroupKey}", sources, errors.Enqueue);
+                    GroupingGuardrailChecker.CheckSyntaxTrees($"overworld:{group.GroupKey}", sources, errors.Enqueue);
                 }
                 catch (Exception ex)
                 {

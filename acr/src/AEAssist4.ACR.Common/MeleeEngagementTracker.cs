@@ -15,10 +15,10 @@ public readonly record struct MeleeEngagementSnapshot(
     /// <summary>默认近圈贴近预计进圈耗时阈值（差距 &lt; 2.5y 时为 0.85s）。</summary>
     public const float NearApproachEtaSec = 0.85f;
 
-    /// <summary>最小有效相对接近速度（雅尔姆/秒）。</summary>
+    /// <summary>最小有效相对接近速度（yalms/s）。</summary>
     public const float MinClosingSpeedYps = 1.5f;
 
-    /// <summary>微退防抖适用的最大近战圈外差距（雅尔姆，即 3.0y + 2.5y = 5.5y）。</summary>
+    /// <summary>微退防抖适用的最大近战圈外差距（yalms，即 3.0y + 2.5y = 5.5y）。</summary>
     public const float MicroDisengageMaxGapYalms = 2.5f;
 
     /// <summary>判断为 Boss 即将停手/上天的倒计时阈值（毫秒）。</summary>

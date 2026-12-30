@@ -26,7 +26,8 @@ public static class StackGatherHelper
         out float gatherRadiusYalms,
         bool isDonutStack = false,
         float donutInnerRadiusYalms = 0f,
-        ReadOnlySpan<Vector2> avoidOtherStackCenters = default)
+        ReadOnlySpan<Vector2> avoidOtherStackCenters = default,
+        PartyPositionMask allowedPositions = PartyPositionMask.All)
     {
         gatherCenterXZ = default;
         gatherRadiusYalms = 0f;
@@ -53,6 +54,9 @@ public static class StackGatherHelper
             if (member.EntityId == 0UL || member.EntityId == selfId || member.IsDead)
                 continue;
             if (member.PartySlot >= 0 && forbiddenPlayers.Has(member.PartySlot))
+                continue;
+            if (allowedPositions != PartyPositionMask.All && member.PartyPosition != PartyPosition.None
+                && (allowedPositions & member.PartyPosition.ToMask()) == PartyPositionMask.None)
                 continue;
             if (ContainsEntityId(excludedEntityIds, member.EntityId))
                 continue;
@@ -86,7 +90,8 @@ public static class StackGatherHelper
         out Vector2 gatherCenterXZ,
         out float minAlongYalms,
         PartyBitMask forbiddenPlayers = default,
-        ReadOnlySpan<ulong> excludedEntityIds = default)
+        ReadOnlySpan<ulong> excludedEntityIds = default,
+        PartyPositionMask allowedPositions = PartyPositionMask.All)
     {
         gatherCenterXZ = default;
         minAlongYalms = 1.5f;
@@ -98,7 +103,8 @@ public static class StackGatherHelper
                 forbiddenPlayers,
                 excludedEntityIds,
                 out gatherCenterXZ,
-                out _))
+                out _,
+                allowedPositions: allowedPositions))
         {
             return false;
         }

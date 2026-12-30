@@ -1057,14 +1057,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/ex3thordan/scripts",
-      "sha256": "869e6403b77ed2f23f8d091bfe879af48d847f89a1623ab98d6eec8a986c8368",
+      "sha256": "77732bd6813cdfd8336e597208d53020cd152b0ad9551aa27a17aa17aba8f153",
       "sourceId": "_official",
       "territoryId": 448,
       "scriptDirectory": "duties/ex3thordan/scripts",
       "files": [
         {
           "path": "duties/ex3thordan/scripts/Ex3thordanEncounterScript.cs",
-          "sha256": "b1d3555e3e77e89405ad561296e7cb7812fd7771309a65acb2361dd5fea331fa"
+          "sha256": "ad013a1160e569d8705f9dcf310d0f1f81522b5f67bd3ec0bf95738cbf1c2db3"
         }
       ]
     },
@@ -1125,14 +1125,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/ex7zurvan/scripts",
-      "sha256": "17a1a09d76d05b66fcded2d033f85c1814714afcb5eac3a98d856c4f5c5b1002",
+      "sha256": "fa067abf62b1777ffec2b453404025a77ddf61dd77c6544143bfb7a7d4a70477",
       "sourceId": "_official",
       "territoryId": 638,
       "scriptDirectory": "duties/ex7zurvan/scripts",
       "files": [
         {
           "path": "duties/ex7zurvan/scripts/Ex7zurvanEncounterScript.cs",
-          "sha256": "f6c814db3d6a22f073fb8e88f709e48e99e6be398e8edbf15a543cdbf05e05d9"
+          "sha256": "1040219bb79c7f6df935a97625d83c16b1839d04ce9702abda0707aec1203e1b"
         }
       ]
     },

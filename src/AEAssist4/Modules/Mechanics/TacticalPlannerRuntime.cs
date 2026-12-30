@@ -20,7 +20,7 @@ public readonly struct TacticalSolveFrameOutput
     public int FutureHazardCount { get; init; }
     /// <summary>最终合并了求解器/实时护栏定向弹跳垫锁向后的有效锁向弧度。</summary>
     public float? EffectiveLockedFacingRad { get; init; }
-    /// <summary>本帧求解器收敛后实际体现的有效额外安全余量（雅尔姆，供诊断与回归观测）。</summary>
+    /// <summary>本帧求解器收敛后实际体现的有效额外安全余量（yalms，供诊断与回归观测）。</summary>
     public float EffectiveExtraClearanceYalms { get; init; }
 }
 
@@ -103,7 +103,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
     /// <summary>最近一帧实时护栏决策快照。</summary>
     public RealtimeGuardDecision LastGuardDecision => _solveDispatcher.LastGuardDecision;
 
-    /// <summary>最近一帧动态收敛后体现的有效额外安全余量（雅尔姆）。</summary>
+    /// <summary>最近一帧动态收敛后体现的有效额外安全余量（yalms）。</summary>
     public float LastEffectiveExtraClearanceYalms { get; private set; }
 
     /// <summary>累计观测到的非计划吃伤次数。</summary>

@@ -84,7 +84,7 @@ public readonly record struct CombatEvent(
     /// <summary>附加参数 4（多字段事件负载）。</summary>
     public uint Param4 { get; init; }
 
-    /// <summary>技能效果施放坐标（雅尔姆，部分多目标/地面 AoE 效果由客户端提供）；不可用时为 null。</summary>
+    /// <summary>技能效果施放坐标（yalms，部分多目标/地面 AoE 效果由客户端提供）；不可用时为 null。</summary>
     public Vector3? EffectPositionYalms { get; init; }
 
     /// <summary>本事件的作用目标列表是否命中本地玩家（多目标 ActionEffect 扫描全部目标位）。</summary>

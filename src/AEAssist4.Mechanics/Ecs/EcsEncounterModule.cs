@@ -57,6 +57,10 @@ public abstract class EcsEncounterModule : EncounterModule, IEcsEncounterScript
     public virtual void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
 
     /// <inheritdoc />
+    public virtual void AttachStrategyCatalog(DutyStrategyCatalog? catalog, DutyWaymarksDocument? waymarks = null) =>
+        AttachExternalStrategyCatalog(catalog, waymarks);
+
+    /// <inheritdoc />
     public override void ResetRun()
     {
         _mechWorld.ResetRun();

@@ -1087,19 +1087,72 @@ public sealed partial class Criticalengagement1252EncounterScript
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            for (var i = 0; i < _count; i++)
+            if (_count == 0)
+                return;
+
+            if (_count == 1)
             {
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.SoakDisk,
-                    TargetXZ = _towers[i].PosXZ,
+                    TargetXZ = _towers[0].PosXZ,
                     RadiusYalms = 3f,
                     Weight = 2f,
                     StartSec = world.NowSec,
                     EndSec = world.NowSec + 10f,
                     IsMandatory = false
                 });
+                return;
             }
+
+            var slots = default(SlotCandidateBuffer8);
+            Span<bool> picked = stackalloc bool[16];
+            byte slotCount = 0;
+            var playerPos = world.Player.PosXZ;
+
+            while (slotCount < 8 && slotCount < _count)
+            {
+                var bestIdx = -1;
+                var bestDistSq = float.MaxValue;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (picked[i])
+                        continue;
+                    var distSq = Vector2.DistanceSquared(playerPos, _towers[i].PosXZ);
+                    if (distSq < bestDistSq)
+                    {
+                        bestDistSq = distSq;
+                        bestIdx = i;
+                    }
+                }
+                if (bestIdx < 0)
+                    break;
+                picked[bestIdx] = true;
+                slots[slotCount] = new SlotCandidateSpec
+                {
+                    SlotIndex = slotCount,
+                    AnchorXZ = _towers[bestIdx].PosXZ,
+                    CoreRadiusYalms = 3f,
+                    AllowedPositions = PartyPositionMask.All,
+                    IsVitalSlot = false
+                };
+                slotCount++;
+            }
+
+            if (slotCount == 0)
+                return;
+
+            sink.SubmitSlotAssignment(new SlotAssignmentSpec
+            {
+                RuleId = OidTower,
+                StageIndex = 0,
+                Mode = SlotAssignmentMode.PriorityQueue,
+                SlotCount = slotCount,
+                Slots = slots,
+                ResolveAtSec = world.NowSec + 10f,
+                AllowedPartyMask = PartyBitMask.All8,
+                IsSingleSoakerTowerSet = true
+            });
         }
 
         private void RemoveAt(int index)
@@ -2767,8 +2820,9 @@ public sealed partial class Criticalengagement1252EncounterScript
                 return;
             if (_aoeCount == 0)
                 _birdCount = 0;
+            var birdId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
             if (_birdCount < _birdIds.Length)
-                _birdIds[_birdCount++] = actor.EntityId;
+                _birdIds[_birdCount++] = birdId;
             if (_numCasts != 1)
             {
                 _pendingInit = true;

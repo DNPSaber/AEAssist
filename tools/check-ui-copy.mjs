@@ -16,6 +16,7 @@ const FORBIDDEN_TERMS = [
   ['时间线', '时间轴'],
   ['卫月', 'Dalamud（或省略）'],
   ['轮换', '循环 / 战斗循环'],
+  ['雅尔姆', '米'],
   ['意念药', '爆发药'],
   ['意力药', '爆发药'],
   ['意力之宝药', '爆发药'],
@@ -132,6 +133,9 @@ export function validateLocPair(label, zhObj, enObj, options = {}) {
     const withoutTrialName = zhVal.replaceAll('木人讨伐歼灭战', '')
     if (withoutTrialName.includes('木人')) {
       errors.push(`${label}:${key}: 禁用词「木人」，请改用「训练假人」`)
+    }
+    if (/\d\s*码/.test(zhVal)) {
+      errors.push(`${label}:${key}: 距离单位禁用「码」，请改用「米」`)
     }
     for (const [bad, good] of FORBIDDEN_TERMS) {
       if (zhVal.includes(bad)) {

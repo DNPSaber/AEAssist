@@ -41,7 +41,7 @@ public sealed class CombatRoutineSettings
 
     // 允许手动插队的固定方向位移技能卡 GCD。
     public bool ClipGcdOnManualMovement { get; set; }
-    // 有伤害的目标突进技能自动释放时允许的最大位移距离（雅尔姆）；0 表示不限制，未设置时使用默认值 5。
+    // 有伤害的目标突进技能自动释放时允许的最大位移距离（yalms）；0 表示不限制，未设置时使用默认值 5。
     public float? DamageDashMaxRangeYalms { get; set; }
     // 自动释放或排入队列的技能是否在游戏原生热键栏上播放模拟按压动画（默认开启）。
     public bool SimulateHotbarPress { get; set; } = true;

@@ -37,7 +37,7 @@ public readonly struct KnockbackPreImageExtras
     public bool StopAtWall { get; init; }
     /// <summary>穿过安全墙/边界后是否立即终止位移。</summary>
     public bool StopAfterWall { get; init; }
-    /// <summary>最小击退距离（雅尔姆）。</summary>
+    /// <summary>最小击退距离（yalms）。</summary>
     public float MinDistanceYalms { get; init; }
     /// <summary>可选击退作用范围限制形状（仅在此形状内的玩家受击退影响）。</summary>
     public HazardSpec? ScopeShape { get; init; }
@@ -85,7 +85,7 @@ public readonly struct KinematicsSpec
     /// <summary>方向弧度（定向击退 / 强制移动偏移角，游戏约定 <c>(sin f, cos f)</c>）。</summary>
     public float DirectionRad { get; init; }
 
-    /// <summary>位移距离（击退 / 强制移动 / 冰滑距离，雅尔姆；负值表示吸引）。</summary>
+    /// <summary>位移距离（击退 / 强制移动 / 冰滑距离，yalms；负值表示吸引）。</summary>
     public float DistanceYalms { get; init; }
 
     /// <summary>生效起始时刻（秒）。</summary>
@@ -115,7 +115,7 @@ public readonly struct KinematicsSpec
     /// <summary>击退穿过安全墙/边界后是否立刻终止。</summary>
     public bool StopAfterWall { get; init; }
 
-    /// <summary>最小击退距离（雅尔姆）。</summary>
+    /// <summary>最小击退距离（yalms）。</summary>
     public float MinDistanceYalms { get; init; }
 
     /// <summary>是否为反向/垂直拉扯（<c>DirBackward</c>）。</summary>
@@ -193,7 +193,7 @@ public readonly struct SprintWindowSpec
     /// <summary>最晚须开启疾跑时刻（秒）。</summary>
     public float EndSec { get; init; }
 
-    /// <summary>预计需覆盖的最小位移距离（雅尔姆）。</summary>
+    /// <summary>预计需覆盖的最小位移距离（yalms）。</summary>
     public float MinDistanceYalms { get; init; }
 
     /// <summary>ASCII 原因编码（零中文）。</summary>
@@ -264,7 +264,7 @@ public readonly struct RadarMarkerSpec
     /// <summary>终点坐标（仅 <see cref="RadarMarkerKind.LineLink"/> 使用）。</summary>
     public Vector2 SecondaryXZ { get; init; }
 
-    /// <summary>半径（雅尔姆）。</summary>
+    /// <summary>半径（yalms）。</summary>
     public float RadiusYalms { get; init; }
 
     /// <summary>RGBA 打包颜色（默认 0 由宿主配色）。</summary>

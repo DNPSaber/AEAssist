@@ -421,9 +421,9 @@ public readonly struct ArenaCutout
 {
     /// <summary>挖空洞中心 XZ 坐标。</summary>
     public Vector2 CenterXZ { get; init; }
-    /// <summary>圆形半径或矩形半宽（雅尔姆）。</summary>
+    /// <summary>圆形半径或矩形半宽（yalms）。</summary>
     public float Radius { get; init; }
-    /// <summary>矩形半长（雅尔姆，仅 <see cref="IsRect"/> 为 true 时有效）。</summary>
+    /// <summary>矩形半长（yalms，仅 <see cref="IsRect"/> 为 true 时有效）。</summary>
     public float HalfLength { get; init; }
     /// <summary>矩形旋转弧度。</summary>
     public float RotationRad { get; init; }
@@ -792,10 +792,10 @@ public readonly struct GoalHintSpec
     /// <summary>直线分摊走廊起点 XZ 坐标（如首领位置；仅 <see cref="GoalHintKind.LineStack"/> 使用）。</summary>
     public Vector2 OriginXZ { get; init; }
 
-    /// <summary>直线分摊沿射线最大长度（雅尔姆；&lt;= 0 时按起点至目标距离自动推导）。</summary>
+    /// <summary>直线分摊沿射线最大长度（yalms；&lt;= 0 时按起点至目标距离自动推导）。</summary>
     public float LengthYalms { get; init; }
 
-    /// <summary>直线分摊沿射线最小距离（雅尔姆，避开站入首领中心；&lt;= 0 时默认 1.5y）。</summary>
+    /// <summary>直线分摊沿射线最小距离（yalms，避开站入首领中心；&lt;= 0 时默认 1.5y）。</summary>
     public float MinAlongYalms { get; init; }
 
     /// <summary>作用半径（踩塔半径 / 分摊半径 / 直线分摊半宽 / 远离最小距离）。</summary>
@@ -819,7 +819,7 @@ public readonly struct GoalHintSpec
     /// <summary>生效结束时刻（秒）。</summary>
     public float EndSec { get; init; }
 
-    /// <summary>到达死区半径（雅尔姆）。</summary>
+    /// <summary>到达死区半径（yalms）。</summary>
     public float DeadbandYalms { get; init; }
 
     /// <summary>是否为必达硬目标。</summary>

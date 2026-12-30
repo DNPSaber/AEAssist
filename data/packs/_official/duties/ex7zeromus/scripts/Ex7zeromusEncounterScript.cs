@@ -135,8 +135,7 @@ public sealed class Ex7zeromusEncounterScript : EcsEncounterModule
         // Flow of the Abyss: Akh Rhai spread (icon 23 -> 35700), Umbral Rays stack (icon 62 -> 35702/36154), Umbral Prism pair stack (icon 211 -> 35703)
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 23u, 5f, durationSec: 5f, clearActionId: 35700u));
         ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 0u, dropActionId: 35700u, dropDurationSec: 8f));
-        ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 35702u, 6f, durationSec: 5.1f));
-        ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 36154u, 6f, durationSec: 5.1f));
+        ActivatePersistentComponent(new UmbralRaysStackComponent(this));
         ActivatePersistentComponent(new StackWithIconComponent(this, 211u, 35703u, 5f, durationSec: 5f));
     }
 
@@ -321,5 +320,43 @@ public sealed class Ex7zeromusEncounterScript : EcsEncounterModule
                 }
             }
         }
+    }
+
+    private sealed class UmbralRaysStackComponent : EncounterComponent
+    {
+        private const uint PrimaryResolveActionId = 35702u;
+        private const uint SecondaryResolveActionId = 36154u;
+        private readonly StackWithIconComponent _inner;
+
+        public UmbralRaysStackComponent(EncounterModule module) : base(module)
+        {
+            _inner = new StackWithIconComponent(module, 62u, PrimaryResolveActionId, 6f, durationSec: 5.1f);
+        }
+
+        public override void Reset() => _inner.Reset();
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            _inner.RegisterOwnedIds(sink);
+            sink.RegisterOwnedActionId(SecondaryResolveActionId);
+        }
+
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec) =>
+            _inner.OnEventIcon(in actor, iconId, targetEntityId, nowSec);
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == SecondaryResolveActionId)
+            {
+                var normalized = cast with { ActionId = PrimaryResolveActionId };
+                _inner.OnEventCast(in caster, in normalized, nowSec);
+                return;
+            }
+            _inner.OnEventCast(in caster, in cast, nowSec);
+        }
+
+        public override void Update(in EncounterWorldView world) => _inner.Update(in world);
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink) => _inner.Emit(in world, sink);
     }
 }

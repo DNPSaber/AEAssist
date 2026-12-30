@@ -197,7 +197,7 @@ public sealed record CollaborationFightMetrics(
     int InputsRequired,
     int LatencySamples);
 
-/// <summary>逐场差异：候选减基线；位置偏差为同时间戳帧的二维欧氏距离最大值（雅尔姆）。</summary>
+/// <summary>逐场差异：候选减基线；位置偏差为同时间戳帧的二维欧氏距离最大值（yalms）。</summary>
 public sealed record CollaborationFightDelta(
     double CoverageRateDelta,
     int AvoidableHitsDelta,

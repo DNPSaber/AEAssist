@@ -19,6 +19,9 @@ public sealed partial class HuntEncounterModule : EncounterModule, IEncounterScr
 
     public void ApplyStrategy(DutyStrategySelection? selection) => ApplyStrategySelection(selection);
 
+    public void AttachStrategyCatalog(DutyStrategyCatalog? catalog, DutyWaymarksDocument? waymarks = null) =>
+        AttachExternalStrategyCatalog(catalog, waymarks);
+
     protected override void OnInitializeComponents()
     {
         if (!RegisterDawntrail(DataId) && !RegisterEndwalker(DataId)

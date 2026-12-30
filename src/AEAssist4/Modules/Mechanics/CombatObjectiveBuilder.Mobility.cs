@@ -53,7 +53,8 @@ public sealed partial class CombatObjectiveBuilder
         bool goalIsMandatory = false,
         in HardConstraintBuffer hardConstraints = default,
         PartyPosition selfPartyPosition = PartyPosition.None,
-        bool suppressPartyStack = false)
+        bool suppressPartyStack = false,
+        in PartyRosterSnapshot partyRoster = default)
     {
         if (policy == MobilityExecutionPolicy.Disabled
             || frame.Player.JobId is not { } job
@@ -84,7 +85,7 @@ public sealed partial class CombatObjectiveBuilder
             var runtimeCount = PopulateMobilityRuntimes(jobAbilities, playerLevel, frameStates, actions, runtimes);
             Span<uint> activeStatuses = stackalloc uint[32];
             var statusCount = CollectPlayerStatusIds(in frame, activeStatuses);
-            var env = BuildMobilityEnvironment(in frame, playerXZ, in domain, activeHazards, nowSec, safetyMargin, allyKinematics);
+            var env = BuildMobilityEnvironment(in frame, playerXZ, in domain, activeHazards, nowSec, safetyMargin, allyKinematics, in partyRoster);
 
             normalCount = JobMobilityProfile.QueryAvailable(
                 job, playerLevel, nowMs, MobilityUsageFlags.All, policy, normalUrgency, in lease,
@@ -109,7 +110,7 @@ public sealed partial class CombatObjectiveBuilder
         for (var i = 0; i < normalCount && buffer.Count < MobilityOptionBuffer.MaxOptions; i++)
             AppendCandidateOptions(in frame, playerXZ, in domain, activeHazards, nowSec, safetyMargin, in lease, in normalBuf[i],
                 isSurvivalOnly: false, allyKinematics, sink, in combatValue, rawHazards, snapshotCushionSec, hasAvoidanceContext, hasRequiredPosition, solverHorizonSec,
-                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, suppressPartyStack, ref buffer);
+                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, suppressPartyStack, in partyRoster, ref buffer);
 
         for (var i = 0; i < emergencyCount && buffer.Count < MobilityOptionBuffer.MaxOptions; i++)
         {
@@ -118,7 +119,7 @@ public sealed partial class CombatObjectiveBuilder
                 continue;
             AppendCandidateOptions(in frame, playerXZ, in domain, activeHazards, nowSec, safetyMargin, in lease, in cand,
                 isSurvivalOnly: true, allyKinematics, sink, in combatValue, rawHazards, snapshotCushionSec, hasAvoidanceContext, hasRequiredPosition, solverHorizonSec,
-                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, suppressPartyStack, ref buffer);
+                in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, suppressPartyStack, in partyRoster, ref buffer);
         }
 
         return buffer;
@@ -147,6 +148,7 @@ public sealed partial class CombatObjectiveBuilder
         in HardConstraintBuffer hardConstraints,
         PartyPosition selfPartyPosition,
         bool suppressPartyStack,
+        in PartyRosterSnapshot partyRoster,
         ref MobilityOptionBuffer buffer)
     {
         var spec = candidate.Spec;
@@ -282,7 +284,7 @@ public sealed partial class CombatObjectiveBuilder
                 var allyCount = CollectSafeAlliesForMobility(
                     in frame, playerXZ, minAllyDist, maxRange, in domain, activeHazards, nowSec, safetyMargin,
                     allyKinematics, allyIds, allyPositions, allyHitboxes, sink, raw, future, snapshotCushionSec,
-                    in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, effectiveSurvivalOnly);
+                    in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, effectiveSurvivalOnly, in partyRoster);
                 for (var ai = 0; ai < allyCount && buffer.Count < MobilityOptionBuffer.MaxOptions; ai++)
                 {
                     buffer.TryAdd(new MobilityEdgeOption
@@ -435,7 +437,7 @@ public sealed partial class CombatObjectiveBuilder
                     var dualCount = CollectSafeAlliesForMobility(
                         in frame, playerXZ, minDualAllyDist, maxRange, in domain, activeHazards, nowSec, safetyMargin,
                         allyKinematics, dualAllyIds, dualAllyPositions, dualAllyHitboxes, sink, raw, future, snapshotCushionSec,
-                        in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, isSurvivalOnly);
+                        in effectiveGoal, goalIsMandatory, in hardConstraints, selfPartyPosition, isSurvivalOnly, in partyRoster);
                     for (var ai = 0; ai < dualCount && buffer.Count < MobilityOptionBuffer.MaxOptions; ai++)
                     {
                         buffer.TryAdd(new MobilityEdgeOption
@@ -598,7 +600,8 @@ public sealed partial class CombatObjectiveBuilder
         ReadOnlySpan<HazardPrimitive> activeHazards,
         float nowSec,
         float safetyMargin,
-        AllyKinematicsTracker? allyKinematics = null)
+        AllyKinematicsTracker? allyKinematics = null,
+        in PartyRosterSnapshot partyRoster = default)
     {
         var entities = frame.Entities.Span;
         var playerId = frame.Player.ObjectId;
@@ -606,7 +609,7 @@ public sealed partial class CombatObjectiveBuilder
         Span<ulong> probeIds = stackalloc ulong[1];
         Span<Vector2> probePos = stackalloc Vector2[1];
         Span<float> probeHitbox = stackalloc float[1];
-        var hasSafeAlly = CollectSafeAlliesForMobility(in frame, playerXZ, 1.5f, 25f, in domain, activeHazards, nowSec, safetyMargin, allyKinematics, probeIds, probePos, probeHitbox) > 0;
+        var hasSafeAlly = CollectSafeAlliesForMobility(in frame, playerXZ, 1.5f, 25f, in domain, activeHazards, nowSec, safetyMargin, allyKinematics, probeIds, probePos, probeHitbox, partyRoster: in partyRoster) > 0;
         var hasSelfStationAnchor = TryFindOwnedEntityPosition(entities, playerId, JobStationCatalog.LeyLinesAnchorDataId, out _);
         var hasHellsGate = TryFindOwnedEntityPosition(entities, playerId, JobStationCatalog.HellsGateAnchorDataId, out _);
         var hasLotd = false;
@@ -723,7 +726,8 @@ public sealed partial class CombatObjectiveBuilder
         bool goalIsMandatory = false,
         in HardConstraintBuffer hardConstraints = default,
         PartyPosition selfPartyPosition = PartyPosition.None,
-        bool allowSurvivalOnlyConstraintDeferral = false)
+        bool allowSurvivalOnlyConstraintDeferral = false,
+        in PartyRosterSnapshot partyRoster = default)
     {
         const float AllyLeadSec = 0.5f;
         const float AllySafeHorizonSec = 4.0f;
@@ -732,7 +736,9 @@ public sealed partial class CombatObjectiveBuilder
             return 0;
 
         var playerId = frame.Player.ObjectId;
-        var effectiveSelfPos = selfPartyPosition != PartyPosition.None ? selfPartyPosition : frame.Player.PartyPosition;
+        var effectiveSelfPos = selfPartyPosition != PartyPosition.None
+            ? selfPartyPosition
+            : (partyRoster.SelfPosition != PartyPosition.None ? partyRoster.SelfPosition : frame.Player.PartyPosition);
         var groupedStackActive = WorldHintsAndEdgeLogSystem.IsGroupedStackMechanicActive(sink, in effectiveGoal, nowSec);
         var hasSpatialConstraints = goalIsMandatory || !hardConstraints.IsEmpty || (sink is not null && sink.ActiveBranchMask != 0);
         var minRangeSq = minRangeYalms * minRangeYalms;
@@ -814,8 +820,11 @@ public sealed partial class CombatObjectiveBuilder
             }
             if (WorldHintsAndEdgeLogSystem.IsLandingInsideOtherSlotAnchor(sink, in effectiveGoal, in hardConstraints, landingXZ))
                 continue;
+            var allyPartyPos = partyRoster.TryGetPosition(m.ObjectId, out var resolvedAllyPos)
+                ? resolvedAllyPos
+                : m.ResolvedPartyPosition;
             if (groupedStackActive
-                && WorldHintsAndEdgeLogSystem.AreOppositeLightParties(effectiveSelfPos, m.ResolvedPartyPosition)
+                && PartyGroupHelper.AreOppositeLightParties(effectiveSelfPos, allyPartyPos)
                 && !WorldHintsAndEdgeLogSystem.AreMandatorySpatialConstraintsSatisfied(in effectiveGoal, goalIsMandatory, in hardConstraints, landingXZ, nowSec))
             {
                 continue;

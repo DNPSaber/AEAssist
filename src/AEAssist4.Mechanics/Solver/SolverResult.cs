@@ -238,7 +238,7 @@ public readonly struct SolverResult
     public long ElapsedMicroseconds { get; init; }
     /// <summary>是否采用了「火中取栗（等待旧威胁结算后跨入）」时空候选解。</summary>
     public bool UsedAftermathCandidate { get; init; }
-    /// <summary>目标点对应的 Stage +1/+2 前瞻 Cost-to-Go 估计值（雅尔姆等效）。</summary>
+    /// <summary>目标点对应的 Stage +1/+2 前瞻 Cost-to-Go 估计值（yalms 等效）。</summary>
     public float Stage1CostToGoYalms { get; init; }
     /// <summary>目标点满足的硬约束条数。</summary>
     public int SatisfiedHardConstraintCount { get; init; }

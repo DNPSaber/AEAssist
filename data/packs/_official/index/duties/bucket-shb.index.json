@@ -96,7 +96,7 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/criticalengagement/scripts",
-      "sha256": "1203140ea45ecc53b5a71d841dbcc3fefc8eda0c7adecdb37953349846e79a83",
+      "sha256": "344cbaea0e4055a8c124717dce7eb9fa729c99282b6e6b07ec7186524feb555e",
       "sourceId": "_official",
       "territoryId": 975,
       "scriptDirectory": "duties/criticalengagement/scripts",
@@ -111,7 +111,7 @@
         },
         {
           "path": "duties/criticalengagement/scripts/CriticalengagementEncounterScript.Duels.cs",
-          "sha256": "06bac776e4ea51e2c4366b23ee80b5ca649ea2c7cfe234b4f34774e99172f6cc"
+          "sha256": "42494e63b7ece4c3f0cc100e1d001f1166e4ab221a6a85195f6988f4869e8b0b"
         },
         {
           "path": "duties/criticalengagement/scripts/CriticalengagementEncounterScript.Skirmishes.cs",
@@ -488,14 +488,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/delubrumreginaesavage/scripts",
-      "sha256": "36a2b1eccae416886c53f17686cc9d9c720bcbe8e15acd49b7ac504779826e35",
+      "sha256": "990a8463a0dd301745047f2a0bc5c08c9fce2b42d51510134091414b9cd98939",
       "sourceId": "_official",
       "territoryId": 937,
       "scriptDirectory": "duties/delubrumreginaesavage/scripts",
       "files": [
         {
           "path": "duties/delubrumreginaesavage/scripts/DelubrumreginaesavageEncounterScript.cs",
-          "sha256": "fa3f2e3cd38f53306ebaf00dc26ed9aa804133170c13709c55364ffebce851bf"
+          "sha256": "57bf250aea02b9c54233b1f6ff6252f5b55d6d6ea6d1670cec5bb1f3cf9785f3"
         }
       ]
     },

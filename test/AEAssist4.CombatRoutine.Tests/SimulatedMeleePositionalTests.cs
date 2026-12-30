@@ -183,14 +183,14 @@ public sealed class SimulatedMeleePositionalTests
         var driver = new MeleeEncounterDriver(world, MeleeEncounterPresets.BossChase);
         Assert.True(world.EnforcePositionals);
 
-        // Boss 突然跳到 12 雅尔姆外。
+        // Boss 突然跳到 12 yalms 外。
         var movedBoss = world.Entities[0] with
         {
             Snapshot = world.Entities[0].Snapshot with { PositionYalms = new Vector3(0f, 0f, 12f) }
         };
         world.SetEntities([movedBoss]);
 
-        // 推进 500ms（5 步 × 100ms）：6 yalms/s 移动 3 雅尔姆，仍在奔跑中（IsMoving = true）。
+        // 推进 500ms（5 步 × 100ms）：6 yalms/s 移动 3 yalms，仍在奔跑中（IsMoving = true）。
         for (var i = 0; i < 5; i++)
         {
             world.Advance(100);

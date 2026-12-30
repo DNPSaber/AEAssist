@@ -72,7 +72,7 @@ public readonly record struct PlayerSnapshot(
     JobId? JobId,
     // 等级。
     byte? Level,
-    // 位置（雅尔姆）。
+    // 位置（yalms）。
     Vector3? PositionYalms,
     // 面向弧度（游戏约定：朝向 f 对应方向 (sin f, cos f)，可直接喂给 Geometry 的各形状判定）。
     float? FacingRadians,
@@ -101,9 +101,9 @@ public readonly record struct PlayerSnapshot(
 {
     /// <summary>职业职能（按职业消歧后的 1 坦克 / 2 近战 / 3 远程物理 / 4 治疗 / 5 法系）；null 表示未知。</summary>
     public JobRole? Role { get; init; }
-    /// <summary>碰撞箱半径（雅尔姆）。</summary>
+    /// <summary>碰撞箱半径（yalms）。</summary>
     public float? HitboxRadiusYalms { get; init; }
-    /// <summary>玩家实时位移速度向量（雅尔姆/秒，由相邻帧坐标差计算）；null 表示来源未提供或本帧无法可靠估计。</summary>
+    /// <summary>玩家实时位移速度向量（yalms/s，由相邻帧坐标差计算）；null 表示来源未提供或本帧无法可靠估计。</summary>
     public Vector3? VelocityYalmsPerSecond { get; init; }
     /// <summary>当前连击状态；null 表示不可读，空快照表示无连击。</summary>
     public ComboSnapshot? Combo { get; init; }
@@ -146,11 +146,11 @@ public readonly record struct PartyMemberSnapshot(
 {
     /// <summary>职业职能（按职业消歧后的 1 坦克 / 2 近战 / 3 远程物理 / 4 治疗 / 5 法系）；null 表示未知。</summary>
     public JobRole? Role { get; init; }
-    /// <summary>位置（雅尔姆）。</summary>
+    /// <summary>位置（yalms）。</summary>
     public Vector3? PositionYalms { get; init; }
     /// <summary>面向弧度（方向为 (sin f, 0, cos f)）。</summary>
     public float? FacingRadians { get; init; }
-    /// <summary>碰撞箱半径（雅尔姆）。</summary>
+    /// <summary>碰撞箱半径（yalms）。</summary>
     public float? HitboxRadiusYalms { get; init; }
     /// <summary>是否在读条。</summary>
     public bool? IsCasting { get; init; }
@@ -176,9 +176,9 @@ public readonly record struct EntitySnapshot(
     uint DataId,
     // 敌对分类。
     CombatEntityCategory Category,
-    // 位置（雅尔姆）。
+    // 位置（yalms）。
     Vector3? PositionYalms,
-    // 碰撞箱半径（雅尔姆）。
+    // 碰撞箱半径（yalms）。
     float? HitboxRadiusYalms,
     // 面向弧度（游戏约定：朝向 f 对应方向 (sin f, cos f)，可直接喂给 Geometry 的各形状判定）。
     float? FacingRadians,
@@ -239,7 +239,7 @@ public readonly record struct EntitySnapshot(
     public bool HasIgnoreMarker { get; init; }
     /// <summary>是否为无身位全向单位（BNpcBase.IsOmnidirectional）；非战斗 NPC 或未采样时为 null。</summary>
     public bool? IsOmnidirectional { get; init; }
-    /// <summary>当前读条的目标地面坐标（雅尔姆，源自原生 <c>CastInfo.TargetLocation</c>）；未读条或不可用时为 null。</summary>
+    /// <summary>当前读条的目标地面坐标（yalms，源自原生 <c>CastInfo.TargetLocation</c>）；未读条或不可用时为 null。</summary>
     public Vector3? CastLocation { get; init; }
     /// <summary>当前读条锁定的面向弧度（源自原生 <c>CastInfo.Rotation</c>）；未读条或不可用时为 null。</summary>
     public float? CastRotation { get; init; }

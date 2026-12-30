@@ -1229,8 +1229,30 @@ public sealed class DutyFlowEngine
                 return false;
         }
 
-        // 2. 相邻 PullAnchor 走廊段前向衔接：玩家已越过当前锚点进入 currentNode -> next 的走廊段（含坡道爬升后已位于 next 同楼层）。
+        // 2. 相邻 PullAnchor -> 非电梯/非返回 Transition：若玩家已落到目标楼层/落点且不在原锚点附近，直接衔接以防同坐标回拉。
         var nextNode = _document.Nodes[_nodeIndex + 1];
+        if (nextNode.Kind == DutyFlowNodeKind.Transition
+            && !nextNode.UseReturnSpell
+            && !IsVerticalLiftTransition(nextNode)
+            && nextNode.ExpectedDestination is { } transDest)
+        {
+            var transPos = nextNode.Position.ToVector3();
+            var destPos = transDest.ToVector3();
+            var notNearCurrent = !IsWithinHeight(playerPos, currPos, MathF.Max(currentNode.ToleranceYalms, 6f), MaxArrivalHeightDeltaYalms);
+            var spanEnough = Vector3.DistanceSquared(transPos, destPos) >= 12f * 12f
+                || MathF.Abs(transPos.Y - destPos.Y) > CrossFloorDeltaYalms;
+            var landedOnDestFloor = MathF.Abs(transPos.Y - destPos.Y) > CrossFloorDeltaYalms
+                && MathF.Abs(playerPos.Y - transPos.Y) > CrossFloorDeltaYalms
+                && MathF.Abs(playerPos.Y - destPos.Y) <= MaxArrivalHeightDeltaYalms;
+            var reachedDest = IsWithinHeight(playerPos, destPos, MathF.Max(nextNode.ToleranceYalms, 4f), MaxArrivalHeightDeltaYalms);
+            if (notNearCurrent && spanEnough && (landedOnDestFloor || reachedDest))
+            {
+                AdvanceDirectlyToNode(_nodeIndex + 1, playerPos, ctx.NowSec);
+                return true;
+            }
+        }
+
+        // 3. 相邻 PullAnchor 走廊段前向衔接：玩家已越过当前锚点进入 currentNode -> next 的走廊段（含坡道爬升后已位于 next 同楼层）。
         if (nextNode.Kind != DutyFlowNodeKind.PullAnchor)
             return false;
 
@@ -2983,9 +3005,13 @@ public sealed class DutyFlowEngine
         // 无 DataId 步行踩点转场若到位后超过 3 秒仍未进入过图读条，不再静止干等超时，重新贴近节点坐标并交替微步轻推。
         if (node.DataId == 0u && !node.UseReturnSpell && elapsed >= WalkThroughTransitionNudgeDelaySec)
         {
+            var maxNudgeRadius = WalkThroughTransitionNudgeOffsetYalms + 0.5f;
+            var isNearAnchor = HorizontalDistanceSquared(ctx.PlayerPosition, node.Position.ToVector3())
+                <= maxNudgeRadius * maxNudgeRadius;
+            var useDirectNudge = directWalkTransition || isNearAnchor;
             var nudgeTarget = ComputeWalkThroughNudgeTarget(node, ctx.PlayerPosition, elapsed);
             var nudgeDirXZ = new Vector2(nudgeTarget.X - ctx.PlayerPosition.X, nudgeTarget.Z - ctx.PlayerPosition.Z);
-            var nudgeHeading = nudgeDirXZ.LengthSquared() > 1e-4f
+            var nudgeHeading = useDirectNudge && nudgeDirXZ.LengthSquared() > 1e-4f
                 ? Vector2.Normalize(nudgeDirXZ)
                 : Vector2.Zero;
             return IssueMoveWithWatchdog(
@@ -2993,7 +3019,7 @@ public sealed class DutyFlowEngine
                 nudgeTarget,
                 stopDist: 0.15f,
                 requestSprint: false,
-                bypassNavmesh: directWalkTransition,
+                bypassNavmesh: useDirectNudge,
                 directMoveDirectionXZ: nudgeHeading);
         }
 

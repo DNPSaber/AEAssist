@@ -730,14 +730,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/ex7suzaku/scripts",
-      "sha256": "3e93563e0b08badceb6539d1fff2197b45e8e3d3226f9ee1c69c6c84464d8410",
+      "sha256": "06d7019aa2d0b224c355ddc149ecd1acea9060323e231219674c2dbbf4d273b0",
       "sourceId": "_official",
       "territoryId": 811,
       "scriptDirectory": "duties/ex7suzaku/scripts",
       "files": [
         {
           "path": "duties/ex7suzaku/scripts/Ex7suzakuEncounterScript.cs",
-          "sha256": "74a54e87cc8305cfc0b25030630082b17380f77ad28d2cef867f109819ac66fa"
+          "sha256": "d1d7aa33d94e67426ed29b7da3319b6d197a4278a48e77c5fda95cd50522cde5"
         }
       ]
     },

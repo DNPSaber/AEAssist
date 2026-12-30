@@ -51,7 +51,7 @@ public readonly struct FieldWaymarkSnapshot
     /// <summary>判断指定枚举槽位是否已放置标点。</summary>
     public bool IsActive(FieldWaymarkSlot slot) => IsActive((int)slot);
 
-    /// <summary>读取指定槽位的标点世界坐标（雅尔姆）；未激活或越界返回 false。</summary>
+    /// <summary>读取指定槽位的标点世界坐标（yalms）；未激活或越界返回 false。</summary>
     public bool TryGet(int slot, out Vector3 positionYalms)
     {
         if (!IsActive(slot))
@@ -64,7 +64,7 @@ public readonly struct FieldWaymarkSnapshot
         return true;
     }
 
-    /// <summary>读取指定枚举槽位的标点世界坐标（雅尔姆）；未激活返回 false。</summary>
+    /// <summary>读取指定枚举槽位的标点世界坐标（yalms）；未激活返回 false。</summary>
     public bool TryGet(FieldWaymarkSlot slot, out Vector3 positionYalms) => TryGet((int)slot, out positionYalms);
 
     /// <summary>返回设置指定槽位后的新快照（值语义，零堆分配）。</summary>

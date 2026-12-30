@@ -139,7 +139,7 @@ JSON 示例：
 |---|---|---|
 | `targetPreference`（`targetPriority` / `preferTarget`） | `preference`（必填非默认）：`nearest` / `highestMaxHp` / `lowestMaxHp` / `highestCurrentHp` / `lowestCurrentHp` | 选敌优先级偏好；选前生效并阶段绑定 |
 | `suppressAutoTarget`（`suspendAutoTarget` / `holdAutoTarget`） | `suppress` 或 `suppressAutoTarget`（bool，默认 `true`） | 暂缓自动选敌；只能为 `true`（`false` 为 `InvalidEffect`），条件解除即恢复 |
-| `prePosition`（`preposition`） | `x` / `z`（有限坐标，雅尔姆）、`toleranceYalms`（默认 `1.5`，`> 0`）、`maxDetourYalms`（默认 `0`，`≥ 0`）、`ttlMs`（默认 `10000`，`> 0`）、`phaseBound`（默认 `true`，必须为 `true`）、`anchorAtPerceivedObject`（默认 `false`，为真时须有 `perceivedObject` 条件） | 向炮台引导通道写入可撤销预站位；TTL 到期、条件解除或切阶段即撤销 |
+| `prePosition`（`preposition`） | `x` / `z`（有限坐标，yalms）、`toleranceYalms`（默认 `1.5`，`> 0`）、`maxDetourYalms`（默认 `0`，`≥ 0`）、`ttlMs`（默认 `10000`，`> 0`）、`phaseBound`（默认 `true`，必须为 `true`）、`anchorAtPerceivedObject`（默认 `false`，为真时须有 `perceivedObject` 条件） | 向炮台引导通道写入可撤销预站位；TTL 到期、条件解除或切阶段即撤销 |
 
 禁止输出（`ForbiddenOutput`）：`command`、`hotkey`、`settingWrite`（`mutation`）、`runtimeCallback`（`callback` / `run` / `poll`）；未知输出为 `UnsupportedOutput`。拒绝原因还包括 `ParseError`、`MissingId`、`DuplicateId`、`MissingPhase`、`PhaseNotDeclared`、`InvalidCondition`、`InvalidEffect`、`TooManyPolicies` / `TooManyConditions` / `TooManyEffects`、`EmptyPolicy`、`RuntimeFailure`。
 

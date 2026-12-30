@@ -157,63 +157,104 @@ public sealed class WildChargeComponent : EncounterComponent
     {
         var selfSlot = world.PlayerSlot;
         var selfRole = ResolveEffectiveSelfRole(in world, selfSlot);
+        if (selfRole == WildChargePlayerRole.Ignore)
+            return;
 
-        for (var i = 0; i < _count; i++)
+        if (selfRole == WildChargePlayerRole.Avoid)
         {
-            ref readonly var ch = ref _charges[i];
-            if (ch.TargetId == 0UL || !world.TryFindActor(ch.TargetId, out var target))
-                continue;
-            var srcPos = ch.SourceId != 0UL && ch.SourceId != ch.TargetId && world.TryFindActor(ch.SourceId, out var src)
-                ? src.PosXZ
-                : (world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : target.PosXZ);
-
-            var dir = MechanicsMath.NormalizeOrDefault(target.PosXZ - srcPos, new Vector2(0f, 1f));
-            var dist = Vector2.Distance(srcPos, target.PosXZ);
-            var isTargetSelf = ch.TargetId == world.Player.EntityId;
-            var effectiveRole = isTargetSelf && selfRole == WildChargePlayerRole.Share
-                ? WildChargePlayerRole.Target
-                : selfRole;
-
-            if (effectiveRole == WildChargePlayerRole.Ignore)
-                continue;
-
-            if (effectiveRole == WildChargePlayerRole.Avoid)
+            for (var i = 0; i < _count; i++)
             {
+                ref readonly var ch = ref _charges[i];
+                if (ch.TargetId == 0UL || !world.TryFindActor(ch.TargetId, out var target))
+                    continue;
+                var srcPos = ch.SourceId != 0UL && ch.SourceId != ch.TargetId && world.TryFindActor(ch.SourceId, out var src)
+                    ? src.PosXZ
+                    : (world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : target.PosXZ);
+                var dir = MechanicsMath.NormalizeOrDefault(target.PosXZ - srcPos, new Vector2(0f, 1f));
                 var facing = MechanicsMath.FacingFromDirection(dir);
                 var startSec = MathF.Max(world.NowSec, ch.EndSec - 0.35f);
                 var hzId = (ActionId != 0u ? ActionId : IconId) ^ unchecked((uint)ch.TargetId) ^ (uint)(i * 131);
                 sink.SubmitHazard(HazardSpec.Rect(
                     srcPos, facing, LengthYalms, HalfWidthYalms, startSec, ch.EndSec,
                     certainty: HazardCertainty.DeterministicStatic, ownerEntityId: ch.TargetId, id: hzId, dangerWeight: 4f, actionId: ActionId));
-                continue;
             }
-
-            Vector2 goalPos;
-            if (effectiveRole is WildChargePlayerRole.TargetNotFirst or WildChargePlayerRole.ShareNotFirst)
-            {
-                goalPos = target.PosXZ + (dir * 2.5f);
-            }
-            else if (world.Player.Role == JobRole.Tank)
-            {
-                goalPos = Inverse ? target.PosXZ + (dir * 2.5f) : srcPos + (dir * MathF.Max(2f, dist * 0.4f));
-            }
-            else
-            {
-                goalPos = Inverse ? srcPos + (dir * MathF.Max(2f, dist * 0.6f)) : target.PosXZ + (dir * 2.5f);
-            }
-
-            sink.SubmitGoal(new GoalHintSpec
-            {
-                Kind = GoalHintKind.PointAnchor,
-                TargetXZ = goalPos,
-                RadiusYalms = MathF.Max(1f, HalfWidthYalms * 0.7f),
-                Weight = 5f,
-                StartSec = ch.StartSec,
-                EndSec = ch.EndSec,
-                DeadbandYalms = 1.0f,
-                IsMandatory = true
-            });
+            return;
         }
+
+        // 多路并发狂野冲锋：仅选择本机所属分组（优先自身目标→同轻锐→最近），其余路发射矩形排斥危险，杜绝循环覆盖 SubmitGoal。
+        var chosenIdx = -1;
+        var chosenPriority = int.MaxValue;
+        var chosenDistSq = float.PositiveInfinity;
+        for (var i = 0; i < _count; i++)
+        {
+            ref readonly var ch = ref _charges[i];
+            if (ch.TargetId == 0UL || !world.TryFindActor(ch.TargetId, out var target))
+                continue;
+            var isTargetSelf = ch.TargetId == world.Player.EntityId;
+            var sameLp = PartyGroupHelper.AreSameLightParty(world.Player.PartyPosition, target.PartyPosition);
+            var priority = isTargetSelf ? 0 : (sameLp ? 1 : 2);
+            var dSq = Vector2.DistanceSquared(world.Player.PosXZ, target.PosXZ);
+            if (priority < chosenPriority || (priority == chosenPriority && dSq < chosenDistSq))
+            {
+                chosenIdx = i;
+                chosenPriority = priority;
+                chosenDistSq = dSq;
+            }
+        }
+
+        if (chosenIdx < 0)
+            return;
+
+        for (var i = 0; i < _count; i++)
+        {
+            if (i == chosenIdx)
+                continue;
+            ref readonly var other = ref _charges[i];
+            if (other.TargetId == 0UL || !world.TryFindActor(other.TargetId, out var otherTarget))
+                continue;
+            var otherSrcPos = other.SourceId != 0UL && other.SourceId != other.TargetId && world.TryFindActor(other.SourceId, out var otherSrc)
+                ? otherSrc.PosXZ
+                : (world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : otherTarget.PosXZ);
+            var otherDir = MechanicsMath.NormalizeOrDefault(otherTarget.PosXZ - otherSrcPos, new Vector2(0f, 1f));
+            var otherFacing = MechanicsMath.FacingFromDirection(otherDir);
+            var otherStartSec = MathF.Max(world.NowSec, other.EndSec - 0.35f);
+            var hzId = (ActionId != 0u ? ActionId : IconId) ^ unchecked((uint)other.TargetId) ^ (uint)(i * 131);
+            sink.SubmitHazard(HazardSpec.Rect(
+                otherSrcPos, otherFacing, LengthYalms, HalfWidthYalms, otherStartSec, other.EndSec,
+                certainty: HazardCertainty.DeterministicStatic, ownerEntityId: other.TargetId, id: hzId, dangerWeight: 4f, actionId: ActionId));
+        }
+
+        ref readonly var chosen = ref _charges[chosenIdx];
+        if (!world.TryFindActor(chosen.TargetId, out var chosenTarget))
+            return;
+        var chosenSrcPos = chosen.SourceId != 0UL && chosen.SourceId != chosen.TargetId && world.TryFindActor(chosen.SourceId, out var chosenSrc)
+            ? chosenSrc.PosXZ
+            : (world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : chosenTarget.PosXZ);
+        var chosenDir = MechanicsMath.NormalizeOrDefault(chosenTarget.PosXZ - chosenSrcPos, new Vector2(0f, 1f));
+        var chosenDist = Vector2.Distance(chosenSrcPos, chosenTarget.PosXZ);
+        var effectiveRole = chosen.TargetId == world.Player.EntityId && selfRole == WildChargePlayerRole.Share
+            ? WildChargePlayerRole.Target
+            : selfRole;
+
+        Vector2 goalPos;
+        if (effectiveRole is WildChargePlayerRole.TargetNotFirst or WildChargePlayerRole.ShareNotFirst)
+            goalPos = chosenTarget.PosXZ + (chosenDir * 2.5f);
+        else if (world.Player.Role == JobRole.Tank)
+            goalPos = Inverse ? chosenTarget.PosXZ + (chosenDir * 2.5f) : chosenSrcPos + (chosenDir * MathF.Max(2f, chosenDist * 0.4f));
+        else
+            goalPos = Inverse ? chosenSrcPos + (chosenDir * MathF.Max(2f, chosenDist * 0.6f)) : chosenTarget.PosXZ + (chosenDir * 2.5f);
+
+        sink.SubmitGoal(new GoalHintSpec
+        {
+            Kind = GoalHintKind.PointAnchor,
+            TargetXZ = goalPos,
+            RadiusYalms = MathF.Max(1f, HalfWidthYalms * 0.7f),
+            Weight = 5f,
+            StartSec = chosen.StartSec,
+            EndSec = chosen.EndSec,
+            DeadbandYalms = 1.0f,
+            IsMandatory = true
+        });
     }
 
     private WildChargePlayerRole ResolveEffectiveSelfRole(in EncounterWorldView world, int selfSlot) =>

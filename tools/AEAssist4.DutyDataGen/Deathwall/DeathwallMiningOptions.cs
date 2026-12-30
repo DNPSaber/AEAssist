@@ -33,7 +33,7 @@ public sealed class DeathwallNegativeRuleConfig
     /// <summary>可选覆盖近期敌方归因攻击排除窗口（毫秒）。</summary>
     public long? RecentAttackWindowMs { get; set; }
 
-    /// <summary>可选覆盖负样本内缩安全余量（雅尔姆）。</summary>
+    /// <summary>可选覆盖负样本内缩安全余量（yalms）。</summary>
     public float? NegativeSafetyInsetYalms { get; set; }
 }
 
@@ -52,13 +52,13 @@ public sealed class DeathwallMiningOptions
     /// <summary>判定无近期敌方归因攻击的时间窗口（毫秒）。</summary>
     public long RecentAttackWindowMs { get; set; } = 1500L;
 
-    /// <summary>从负样本触墙上界向内保守收缩的安全余量（雅尔姆）。</summary>
+    /// <summary>从负样本触墙上界向内保守收缩的安全余量（yalms）。</summary>
     public float NegativeSafetyInsetYalms { get; set; } = 0.5f;
 
-    /// <summary>高置信度要求的内外界最大间隙（雅尔姆）。</summary>
+    /// <summary>高置信度要求的内外界最大间隙（yalms）。</summary>
     public float HighConfidenceGapYalms { get; set; } = 1.0f;
 
-    /// <summary>中置信度要求的内外界最大间隙（雅尔姆）。</summary>
+    /// <summary>中置信度要求的内外界最大间隙（yalms）。</summary>
     public float MediumConfidenceGapYalms { get; set; } = 2.5f;
 
     /// <summary>单个分段达到高置信度所需的最少正样本数。</summary>
@@ -76,7 +76,7 @@ public sealed class DeathwallMiningOptions
     /// <summary>环境伤害视为致死伤害的血量占比阈值。</summary>
     public float LethalDamageHpRatioThreshold { get; set; } = 0.85f;
 
-    /// <summary>分段聚类与变化判定的几何容差（雅尔姆）。</summary>
+    /// <summary>分段聚类与变化判定的几何容差（yalms）。</summary>
     public float MergeToleranceYalms { get; set; } = 0.75f;
 
     /// <summary>轨迹均匀重采样间隔（毫秒）。</summary>

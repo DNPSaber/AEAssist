@@ -89,7 +89,7 @@ public sealed class TetherComponent : EncounterComponent
     public bool TanksOnlyIntercept { get; }
     /// <summary>关联伤害技能 ActionId（可选，用于归属注册）。</summary>
     public uint ActionId { get; }
-    /// <summary>锁链模式下相对初始连线间距的最小拉断增量（雅尔姆）。</summary>
+    /// <summary>锁链模式下相对初始连线间距的最小拉断增量（yalms）。</summary>
     public float RelativeBreakDeltaYalms { get; }
     /// <summary>锁链模式下是否始终按初始间距 + <see cref="RelativeBreakDeltaYalms"/> 计算拉断距离。</summary>
     public bool UseRelativeBreakDistance { get; }
@@ -216,6 +216,22 @@ public sealed class TetherComponent : EncounterComponent
     {
         var selfId = world.Player.EntityId;
         var hasKbImmunity = KnockbackImmunity && world.HasKnockbackImmunity(selfId);
+        var selfAlreadyHoldingTether = false;
+        if (Kind is TetherMechanicKind.InterceptTether or TetherMechanicKind.TankbusterTether)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_tethers[i].TargetId == selfId)
+                {
+                    selfAlreadyHoldingTether = true;
+                    break;
+                }
+            }
+        }
+        var bestInterceptIdx = -1;
+        var bestInterceptPriority = int.MaxValue;
+        var bestInterceptDistSq = float.PositiveInfinity;
+        Vector2 bestInterceptMid = default;
 
         for (var i = 0; i < _count; i++)
         {
@@ -271,22 +287,24 @@ public sealed class TetherComponent : EncounterComponent
 
             if (Kind is TetherMechanicKind.InterceptTether or TetherMechanicKind.TankbusterTether)
             {
+                if (selfAlreadyHoldingTether)
+                    continue;
                 if (TanksOnlyIntercept && world.Player.Role != JobRole.Tank)
                     continue;
                 if (t.TargetId == selfId)
                     continue;
                 var mid = Vector2.Lerp(src.PosXZ, dst.PosXZ, 0.5f);
-                sink.SubmitGoal(new GoalHintSpec
+                var targetIsTank = dst.Role == JobRole.Tank;
+                var sameLp = PartyGroupHelper.AreSameLightParty(world.Player.PartyPosition, dst.PartyPosition);
+                var prio = (targetIsTank ? 2 : 0) + (sameLp ? 0 : 1);
+                var dSq = Vector2.DistanceSquared(world.Player.PosXZ, mid);
+                if (prio < bestInterceptPriority || (prio == bestInterceptPriority && dSq < bestInterceptDistSq))
                 {
-                    Kind = GoalHintKind.PointAnchor,
-                    TargetXZ = mid,
-                    RadiusYalms = 1.5f,
-                    Weight = 6f,
-                    StartSec = t.StartSec,
-                    EndSec = t.EndSec,
-                    DeadbandYalms = 1.0f,
-                    IsMandatory = true
-                });
+                    bestInterceptIdx = i;
+                    bestInterceptPriority = prio;
+                    bestInterceptDistSq = dSq;
+                    bestInterceptMid = mid;
+                }
                 continue;
             }
 
@@ -361,6 +379,22 @@ public sealed class TetherComponent : EncounterComponent
                     IsMandatory = true
                 });
             }
+        }
+
+        if (bestInterceptIdx >= 0)
+        {
+            ref readonly var chosen = ref _tethers[bestInterceptIdx];
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.PointAnchor,
+                TargetXZ = bestInterceptMid,
+                RadiusYalms = 1.5f,
+                Weight = 6f,
+                StartSec = chosen.StartSec,
+                EndSec = chosen.EndSec,
+                DeadbandYalms = 1.0f,
+                IsMandatory = true
+            });
         }
     }
 

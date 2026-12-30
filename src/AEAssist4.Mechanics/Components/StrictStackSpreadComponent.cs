@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Mechanics;
 
@@ -13,6 +14,8 @@ public sealed class StrictStackSpreadComponent : EncounterComponent
 
     private readonly Vector2[] _slotTargets = new Vector2[MaxSlots];
     private readonly bool[] _slotActive = new bool[MaxSlots];
+    private readonly Vector2[] _positionTargets = new Vector2[9];
+    private readonly bool[] _positionActive = new bool[9];
     private bool _active;
     private float _startSec;
     private float _endSec;
@@ -52,6 +55,16 @@ public sealed class StrictStackSpreadComponent : EncounterComponent
         _slotActive[partySlot] = true;
     }
 
+    /// <summary>按确定性职能站位（MT..D4）指定专属安全目标坐标（优于易受进本顺序影响的 partySlot）。</summary>
+    public void SetPositionDestination(PartyPosition position, Vector2 destinationXZ)
+    {
+        var idx = (int)position;
+        if (position is < PartyPosition.MT or > PartyPosition.D4 || (uint)idx >= (uint)_positionTargets.Length)
+            return;
+        _positionTargets[idx] = destinationXZ;
+        _positionActive[idx] = true;
+    }
+
     /// <summary>手动激活当前站位模式。</summary>
     public void Activate(float nowSec, float durationSec = 0f)
     {
@@ -71,6 +84,8 @@ public sealed class StrictStackSpreadComponent : EncounterComponent
         _endSec = 0f;
         Array.Clear(_slotActive, 0, _slotActive.Length);
         Array.Clear(_slotTargets, 0, _slotTargets.Length);
+        Array.Clear(_positionActive, 0, _positionActive.Length);
+        Array.Clear(_positionTargets, 0, _positionTargets.Length);
     }
 
     /// <inheritdoc />
@@ -116,16 +131,28 @@ public sealed class StrictStackSpreadComponent : EncounterComponent
     {
         if (!_active)
             return;
+        var posIdx = (int)world.Player.PartyPosition;
         var slot = world.PlayerSlot;
-        if ((uint)slot >= MaxSlots || !_slotActive[slot])
+        Vector2 targetXZ;
+        if (world.Player.PartyPosition is >= PartyPosition.MT and <= PartyPosition.D4 && _positionActive[posIdx])
+        {
+            targetXZ = _positionTargets[posIdx];
+        }
+        else if ((uint)slot < MaxSlots && _slotActive[slot])
+        {
+            targetXZ = _slotTargets[slot];
+        }
+        else
+        {
             return;
+        }
 
         sink.SubmitGoal(new GoalHintSpec
         {
             Kind = GoalHintKind.PointAnchor,
-            TargetXZ = _slotTargets[slot],
+            TargetXZ = targetXZ,
             RadiusYalms = GoalRadiusYalms,
-            TargetPartyMask = PartyBitMask.FromSlot(slot),
+            TargetPartyMask = (uint)slot < MaxSlots ? PartyBitMask.FromSlot(slot) : PartyBitMask.All8,
             Weight = Weight,
             StartSec = _startSec,
             EndSec = _endSec,

@@ -130,6 +130,37 @@ public readonly ref struct EncounterWorldView
         return false;
     }
 
+    /// <summary>按 ObjectId 在小队与场内实体中查找世界 XZ 坐标（零堆分配）。</summary>
+    public bool TryFindActorPosition(ulong entityId, out Vector2 posXZ)
+    {
+        if (TryFindActor(entityId, out var actor))
+        {
+            posXZ = actor.PosXZ;
+            return true;
+        }
+        posXZ = default;
+        return false;
+    }
+
+    /// <summary>解析头顶标点（Cat 34）的权威目标实体 ID（优先 targetEntityId，缺失时回退 actor.EntityId）。</summary>
+    public static ulong ResolveIconTargetEntityId(in EncounterActor actor, ulong targetEntityId) =>
+        targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+
+    /// <summary>解析头顶标点（Cat 34）的权威目标小队槽位（避免 Boss 作为 actor 时误读 PartySlot == -1）。</summary>
+    public bool TryResolveIconTargetSlot(in EncounterActor actor, ulong targetEntityId, out int slot, out ulong resolvedEntityId)
+    {
+        resolvedEntityId = ResolveIconTargetEntityId(in actor, targetEntityId);
+        if (TryFindPartySlot(resolvedEntityId, out slot))
+            return true;
+        if (resolvedEntityId == actor.EntityId && actor.PartySlot >= 0)
+        {
+            slot = actor.PartySlot;
+            return true;
+        }
+        slot = -1;
+        return false;
+    }
+
     /// <summary>按 ObjectId 查找 0-based 小队槽位。</summary>
     public bool TryFindPartySlot(ulong entityId, out int slot)
     {

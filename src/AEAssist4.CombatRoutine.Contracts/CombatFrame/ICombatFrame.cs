@@ -61,7 +61,7 @@ public interface ICombatFrame
     bool AoeDisabled => false;
     /// <summary>框架当前关闭四人本道中残血留爆发（默认 false 表示开启留爆发）。</summary>
     bool DungeonSaveBurstDisabled => false;
-    /// <summary>宿主发布的自动带伤害目标突进技能最大距离（雅尔姆）；null 或 0 表示不限制。</summary>
+    /// <summary>宿主发布的自动带伤害目标突进技能最大距离（yalms）；null 或 0 表示不限制。</summary>
     float? DamageDashMaxRangeYalms => null;
     /// <summary>双方脱战且宿主授权当前目标的常规决策。仅在常规解析器回调期间为真，不改变战斗事实或计时。</summary>
     bool IsProactiveAttack => false;

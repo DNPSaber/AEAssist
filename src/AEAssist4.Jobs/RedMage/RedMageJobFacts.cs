@@ -68,7 +68,7 @@ public static class RedMageJobFacts
 
     public const float SpellRange = 25;
     public const float MeleeRange = 3;
-    /// <summary>魔元化状态下的近战三连强化射程（雅尔姆，对应 BossModReborn RDM GetAdjustedRange）。</summary>
+    /// <summary>魔元化状态下的近战三连强化射程（yalms，对应 BossModReborn RDM GetAdjustedRange）。</summary>
     public const float ManaficationMeleeRange = 25;
     public const float DisplacementRange = 5;
     public const float MoulinetRange = 8;
@@ -132,7 +132,7 @@ public static class RedMageJobFacts
     public const uint LucidDreamingStatus = 1204;
     public const uint RaisePendingStatus = 148;
 
-    /// <summary>根据是否持有魔元化状态返回赤魔近战三连的实际可用射程（雅尔姆）。</summary>
+    /// <summary>根据是否持有魔元化状态返回赤魔近战三连的实际可用射程（yalms）。</summary>
     public static float GetAdjustedMeleeRange(bool hasManafication) =>
         hasManafication ? ManaficationMeleeRange : MeleeRange;
 

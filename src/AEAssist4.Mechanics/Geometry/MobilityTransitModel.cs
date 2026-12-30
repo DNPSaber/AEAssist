@@ -9,7 +9,7 @@ public static class MobilityTransitModel
     /// <summary>瞬移（Blink）默认穿越耗时（秒）。</summary>
     public const float BlinkDurationSec = 0.08f;
 
-    /// <summary>直线滑步（SlideDash）默认位移速度（雅尔姆/秒）。</summary>
+    /// <summary>直线滑步（SlideDash）默认位移速度（yalms/s）。</summary>
     public const float SlideDashSpeedYps = 28.0f;
 
     /// <summary>直线滑步最短穿越耗时（秒）。</summary>

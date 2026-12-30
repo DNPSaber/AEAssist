@@ -209,7 +209,7 @@ public sealed class DutyFlowRoleProfile
     /// <summary>默认拉怪策略。</summary>
     public DutyPullPolicy PullPolicy { get; set; } = DutyPullPolicy.NpcTankLead;
 
-    /// <summary>与 NPC 治疗保持的最大允许距离（雅尔姆）。</summary>
+    /// <summary>与 NPC 治疗保持的最大允许距离（yalms）。</summary>
     public float MaxHealerDistanceYalms { get; set; } = 25f;
 
     /// <summary>相对 NPC 坦克的前后跟进偏移（正值领跑，负值跟进）。</summary>
@@ -218,7 +218,7 @@ public sealed class DutyFlowRoleProfile
     /// <summary>引到仇恨时是否向坦克靠拢交接仇恨。</summary>
     public bool DragAggroToTank { get; set; } = true;
 
-    /// <summary>进入接敌或开怪的触发距离（雅尔姆）。</summary>
+    /// <summary>进入接敌或开怪的触发距离（yalms）。</summary>
     public float EngageDistanceYalms { get; set; } = 18f;
 
     /// <summary>开怪前等待治疗最低 MP 比例（0..1）。</summary>
@@ -302,13 +302,13 @@ public sealed class DutyFlowArenaBounds
     /// <summary>场地中心三维坐标。</summary>
     public DutyFlowVector3 Center { get; init; }
 
-    /// <summary>圆形场地半径（雅尔姆）。</summary>
+    /// <summary>圆形场地半径（yalms）。</summary>
     public float Radius { get; init; }
 
-    /// <summary>矩形场地半宽（雅尔姆）。</summary>
+    /// <summary>矩形场地半宽（yalms）。</summary>
     public float HalfWidth { get; init; }
 
-    /// <summary>矩形场地半深（雅尔姆）。</summary>
+    /// <summary>矩形场地半深（yalms）。</summary>
     public float HalfDepth { get; init; }
 
     /// <summary>矩形场地旋转角（弧度）。</summary>
@@ -341,7 +341,7 @@ public sealed class DutyFlowNode
     /// <summary>精确三维目标坐标。</summary>
     public DutyFlowVector3 Position { get; set; }
 
-    /// <summary>到达容差半径（雅尔姆）。</summary>
+    /// <summary>到达容差半径（yalms）。</summary>
     public float ToleranceYalms { get; set; } = 2.5f;
 
     /// <summary>显式后继节点 ID（留空则按数组顺序推进至下一节点）。</summary>
@@ -350,7 +350,7 @@ public sealed class DutyFlowNode
     /// <summary>拉怪锚点：沿途可选推进路点。</summary>
     public List<DutyFlowVector3> Waypoints { get; set => field = value ?? []; } = [];
 
-    /// <summary>拉怪锚点：清怪判定半径（雅尔姆）。</summary>
+    /// <summary>拉怪锚点：清怪判定半径（yalms）。</summary>
     public float ClearRadiusYalms { get; set; } = 18f;
 
     /// <summary>拉怪锚点：可选覆写拉怪策略。</summary>
@@ -368,10 +368,10 @@ public sealed class DutyFlowNode
     /// <summary>交互节点：是否允许在战斗中直接交互。</summary>
     public bool AllowInCombat { get; set; }
 
-    /// <summary>交互节点：最大允许交互距离（雅尔姆）。</summary>
+    /// <summary>交互节点：最大允许交互距离（yalms）。</summary>
     public float MaxInteractDistanceYalms { get; set; } = 3.5f;
 
-    /// <summary>交互节点：搜索目标物件的最大半径（雅尔姆）。</summary>
+    /// <summary>交互节点：搜索目标物件的最大半径（yalms）。</summary>
     public float SearchRadiusYalms { get; set; } = 15f;
 
     /// <summary>交互节点：交互/确认弹窗总超时秒数。</summary>
@@ -407,13 +407,13 @@ public sealed class DutyFlowNode
     /// <summary>Boss 节点：开战前是否等待小队成员入场。</summary>
     public bool WaitForParty { get; set; } = true;
 
-    /// <summary>Boss/等待节点：小队集合阈值距离（雅尔姆）。</summary>
+    /// <summary>Boss/等待节点：小队集合阈值距离（yalms）。</summary>
     public float PartyGatherDistanceYalms { get; set; } = 18f;
 
     /// <summary>捷径/转场节点：预期落点三维坐标（可选，用于确认传送成功）。</summary>
     public DutyFlowVector3? ExpectedDestination { get; set; }
 
-    /// <summary>捷径/转场节点：转场确认最小位移距离（雅尔姆）。</summary>
+    /// <summary>捷径/转场节点：转场确认最小位移距离（yalms）。</summary>
     public float TransitionMinDisplacementYalms { get; set; } = 12f;
 
     /// <summary>捷径/转场节点：转场等待超时秒数。</summary>

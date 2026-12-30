@@ -185,14 +185,324 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new ClamorousChaseComponent(this));
         ActivatePersistentComponent(new WyvernsWealComponent(this));
         ActivatePersistentComponent(new OurobladeAndSteeltailComponent(this));
-        ActivatePersistentComponent(new StackWithCastComponent(this, AidWhiteFlash, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-        ActivatePersistentComponent(new StackWithCastComponent(this, AidDragonspark, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+        ActivatePersistentComponent(new ArkveldNorthSouthStackComponent(this, AidWhiteFlash, 6f));
+        ActivatePersistentComponent(new ArkveldNorthSouthStackComponent(this, AidDragonspark, 6f));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, AidWildEnergy, 6f));
         ActivatePersistentComponent(new StackWithIconComponent(this, IconChainbladeCharge, AidChainbladeCharge, 6f, durationSec: 8.4f));
     }
 
     internal static Vector2 OrthoL(Vector2 v) => new(v.Y, -v.X);
     internal static Vector2 OrthoR(Vector2 v) => new(-v.Y, v.X);
+
+    /// <summary>
+    /// Handles WhiteFlash (43906) and Dragonspark (43907) dual 4-4 stacks using Game8 North (MT/H1/D1/D2)
+    /// vs South (ST/H2/D3/D4) grouping, with fallback to standard LightParty grouping and DeterministicStatic avoidance.
+    /// </summary>
+    private sealed class ArkveldNorthSouthStackComponent : EncounterComponent
+    {
+        private const int MaxStacks = 4;
+        private const PartyPositionMask NorthGroupMask =
+            PartyPositionMask.MT | PartyPositionMask.H1 | PartyPositionMask.D1 | PartyPositionMask.D2;
+        private const PartyPositionMask SouthGroupMask =
+            PartyPositionMask.ST | PartyPositionMask.H2 | PartyPositionMask.D3 | PartyPositionMask.D4;
+
+        private struct StackEntry
+        {
+            public ulong CasterId;
+            public ulong TargetId;
+            public float StartSec;
+            public float EndSec;
+        }
+
+        private readonly uint _actionId;
+        private readonly float _radiusYalms;
+        private readonly StackEntry[] _stacks = new StackEntry[MaxStacks];
+        private int _count;
+
+        public ArkveldNorthSouthStackComponent(EncounterModule module, uint actionId, float radiusYalms) : base(module)
+        {
+            _actionId = actionId;
+            _radiusYalms = radiusYalms;
+        }
+
+        public override void Reset()
+        {
+            Array.Clear(_stacks, 0, _count);
+            _count = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(_actionId);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != _actionId)
+                return;
+            var targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_stacks[i].CasterId == caster.EntityId && _stacks[i].TargetId == targetId)
+                {
+                    _stacks[i].StartSec = nowSec;
+                    _stacks[i].EndSec = endSec;
+                    return;
+                }
+            }
+            if (_count < MaxStacks)
+            {
+                _stacks[_count++] = new StackEntry
+                {
+                    CasterId = caster.EntityId,
+                    TargetId = targetId,
+                    StartSec = nowSec,
+                    EndSec = endSec
+                };
+            }
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != _actionId)
+                return;
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_stacks[i].CasterId == caster.EntityId)
+                    RemoveAt(i);
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (_count == 0 || cast.ActionId != _actionId)
+                return;
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                var matchCaster = _stacks[i].CasterId != 0UL && _stacks[i].CasterId == caster.EntityId;
+                var matchTarget = cast.TargetEntityId != 0UL && _stacks[i].TargetId == cast.TargetEntityId;
+                if (!matchCaster && !matchTarget && _count > 1)
+                    continue;
+                RemoveAt(i);
+                return;
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _stacks[i].EndSec + 1.0f)
+                    RemoveAt(i);
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_count == 0)
+                return;
+
+            var selfId = world.Player.EntityId;
+            var selfSlot = world.PlayerSlot;
+            Span<ulong> carrierIds = stackalloc ulong[MaxStacks];
+            Span<Vector2> carrierPos = stackalloc Vector2[MaxStacks];
+            Span<PartyPosition> carrierPartyPos = stackalloc PartyPosition[MaxStacks];
+            Span<int> carrierSlots = stackalloc int[MaxStacks];
+            Span<float> carrierStart = stackalloc float[MaxStacks];
+            Span<float> carrierEnd = stackalloc float[MaxStacks];
+            var validCount = 0;
+            var selfCarrierIdx = -1;
+
+            for (var i = 0; i < _count; i++)
+            {
+                ref readonly var s = ref _stacks[i];
+                if (s.TargetId == 0UL)
+                    continue;
+                Vector2 pos;
+                PartyPosition pPos;
+                if (s.TargetId == selfId)
+                {
+                    if (world.Player.IsDead)
+                        continue;
+                    pos = world.Player.PosXZ;
+                    pPos = world.Player.PartyPosition;
+                    selfCarrierIdx = validCount;
+                }
+                else if (world.TryFindActor(s.TargetId, out var target) && !target.IsDead)
+                {
+                    pos = target.PosXZ;
+                    pPos = target.PartyPosition;
+                }
+                else
+                {
+                    continue;
+                }
+
+                carrierIds[validCount] = s.TargetId;
+                carrierPos[validCount] = pos;
+                carrierPartyPos[validCount] = pPos;
+                carrierSlots[validCount] = world.TryFindPartySlot(s.TargetId, out var cSlot) ? cSlot : -1;
+                carrierStart[validCount] = s.StartSec;
+                carrierEnd[validCount] = s.EndSec;
+                validCount++;
+            }
+
+            if (validCount == 0)
+                return;
+
+            if (selfCarrierIdx >= 0)
+            {
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = CombatHintKind.PersonalDamage,
+                    TargetEntityId = selfId,
+                    TargetPartyMask = PartyBitMask.All8,
+                    ActionOrStatusId = _actionId,
+                    TriggerAtSec = MathF.Max(world.NowSec, carrierEnd[selfCarrierIdx]),
+                    Severity = 3,
+                    HintCode = "stack_soak"
+                });
+                for (var c = 0; c < validCount; c++)
+                {
+                    if (c == selfCarrierIdx)
+                        continue;
+                    var hazStart = MathF.Max(world.NowSec, carrierEnd[c] - 0.35f);
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        carrierPos[c], _radiusYalms, hazStart, carrierEnd[c],
+                        HazardCertainty.DeterministicStatic, carrierIds[c], _actionId ^ (uint)(c + 1),
+                        dangerWeight: 2.5f, actionId: _actionId));
+                }
+                return;
+            }
+
+            if (validCount == 1)
+            {
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.StackOnAlly,
+                    TargetXZ = carrierPos[0],
+                    RadiusYalms = MathF.Max(1f, _radiusYalms * 0.8f),
+                    TargetEntityId = carrierIds[0],
+                    TargetPartyMask = PartyBitMask.All8,
+                    Weight = 5f,
+                    StartSec = carrierStart[0],
+                    EndSec = carrierEnd[0],
+                    IsMandatory = true
+                });
+                return;
+            }
+
+            // Game8 North (MT/H1/D1/D2) vs South (ST/H2/D3/D4) split when 2 carriers split North/South;
+            // fallback to standard LightParty grouping otherwise.
+            var useNorthSouth = false;
+            var g0Mask = PartyPositionMask.All;
+            var g1Mask = PartyPositionMask.All;
+            if (validCount == 2)
+            {
+                var p0 = ResolveNorthSouthMask(carrierPartyPos[0]);
+                var p1 = ResolveNorthSouthMask(carrierPartyPos[1]);
+                if (p0 != PartyPositionMask.None && p1 != PartyPositionMask.None && p0 != p1)
+                {
+                    useNorthSouth = true;
+                    g0Mask = p0;
+                    g1Mask = p1;
+                }
+            }
+
+            var slots = default(SlotCandidateBuffer8);
+            var slotAllowed = PartyBitMask.All8;
+            var selfPosBit = world.Player.PartyPosition != PartyPosition.None
+                ? world.Player.PartyPosition.ToMask()
+                : PartyPositionMask.None;
+            var myCarrierIdx = -1;
+            var hasGrouping = false;
+            var earliestEnd = float.PositiveInfinity;
+
+            for (var c = 0; c < validCount; c++)
+            {
+                if (carrierEnd[c] < earliestEnd)
+                    earliestEnd = carrierEnd[c];
+                if ((uint)carrierSlots[c] < 8u && carrierSlots[c] != selfSlot)
+                    slotAllowed = slotAllowed.Without(carrierSlots[c]);
+
+                PartyPositionMask groupMask;
+                bool resolved;
+                if (useNorthSouth)
+                {
+                    groupMask = c == 0 ? g0Mask : g1Mask;
+                    resolved = true;
+                }
+                else
+                {
+                    resolved = PartyGroupHelper.TryResolveCarrierGroupMask(
+                        PartyGroupingMode.LightParty, carrierPartyPos[..validCount], c, out groupMask);
+                }
+
+                if (resolved)
+                {
+                    hasGrouping = true;
+                    if (selfPosBit != PartyPositionMask.None && (groupMask & selfPosBit) != PartyPositionMask.None)
+                        myCarrierIdx = c;
+                }
+
+                slots[c] = new SlotCandidateSpec
+                {
+                    SlotIndex = (byte)c,
+                    AnchorXZ = carrierPos[c],
+                    CoreRadiusYalms = MathF.Max(1f, _radiusYalms * 0.8f),
+                    AllowedPositions = resolved ? groupMask : PartyPositionMask.All,
+                    IsVitalSlot = true,
+                    MinSoakers = 3,
+                    MaxSoakers = 3
+                };
+            }
+
+            if (hasGrouping && myCarrierIdx >= 0)
+            {
+                for (var c = 0; c < validCount; c++)
+                {
+                    if (c == myCarrierIdx)
+                        continue;
+                    var hazStart = MathF.Max(world.NowSec, carrierEnd[c] - 0.35f);
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        carrierPos[c], _radiusYalms, hazStart, carrierEnd[c],
+                        HazardCertainty.DeterministicStatic, carrierIds[c], _actionId ^ (uint)(c + 1),
+                        dangerWeight: 2.5f, actionId: _actionId));
+                }
+            }
+
+            sink.SubmitSlotAssignment(new SlotAssignmentSpec
+            {
+                RuleId = _actionId,
+                StageIndex = 0,
+                Mode = SlotAssignmentMode.RoleBalancedPairStack,
+                SlotCount = (byte)validCount,
+                Slots = slots,
+                ResolveAtSec = earliestEnd,
+                AllowedPartyMask = slotAllowed
+            });
+        }
+
+        private static PartyPositionMask ResolveNorthSouthMask(PartyPosition pos)
+        {
+            if (pos == PartyPosition.None)
+                return PartyPositionMask.None;
+            var bit = pos.ToMask();
+            if ((NorthGroupMask & bit) != PartyPositionMask.None)
+                return NorthGroupMask;
+            if ((SouthGroupMask & bit) != PartyPositionMask.None)
+                return SouthGroupMask;
+            return PartyPositionMask.None;
+        }
+
+        private void RemoveAt(int index)
+        {
+            var rem = _count - index - 1;
+            if (rem > 0) Array.Copy(_stacks, index + 1, _stacks, index, rem);
+            _stacks[--_count] = default;
+        }
+    }
 
     /// <summary>
     /// Tracks all 16 ChainbladeBlow rects (40x2) and the 2-step WyvernsRadianceCleave rects (80x14).
@@ -1193,8 +1503,9 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             var tankMask = PartyBitMask.Empty;
             for (var i = 0; i < world.Party.Length; i++)
             {
-                if (world.Party[i].Role == JobRole.Tank)
-                    tankMask = tankMask.With(i);
+                var slot = world.Party[i].PartySlot >= 0 ? world.Party[i].PartySlot : i;
+                if ((uint)slot < 8u && world.Party[i].Role == JobRole.Tank)
+                    tankMask = tankMask.With(slot);
             }
             var nonTankMask = PartyBitMask.All8 & ~tankMask;
             var blockAll = _aoesStarted && !_aoesEnded;
@@ -1203,6 +1514,11 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             var slots = default(SlotCandidateBuffer8);
             byte slotCount = 0;
             var earliest = float.MaxValue;
+            const PartyPositionMask TanksMask = PartyPositionMask.MT | PartyPositionMask.ST;
+            const PartyPositionMask NonTanksMask =
+                PartyPositionMask.H1 | PartyPositionMask.H2 |
+                PartyPositionMask.D1 | PartyPositionMask.D2 |
+                PartyPositionMask.D3 | PartyPositionMask.D4;
 
             for (var i = 0; i < _count; i++)
             {
@@ -1224,12 +1540,20 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
 
                 if (slotCount < 8)
                 {
+                    // Game8 tank tower convention: MT takes North/West tower, ST takes South/East tower.
+                    var prefPos = PartyPosition.None;
+                    if (t.IsTankTower)
+                    {
+                        var isNw = (t.PosXZ.X - ArenaCenterXZ.X) + (t.PosXZ.Y - ArenaCenterXZ.Y) <= 0f;
+                        prefPos = isNw ? PartyPosition.MT : PartyPosition.ST;
+                    }
                     slots[slotCount] = new SlotCandidateSpec
                     {
                         SlotIndex = slotCount,
                         AnchorXZ = t.PosXZ,
                         CoreRadiusYalms = t.Radius,
-                        AllowedPositions = PartyPositionMask.All,
+                        PreferredPosition = prefPos,
+                        AllowedPositions = t.IsTankTower ? TanksMask : NonTanksMask,
                         ForbiddenPartyMask = forbidden,
                         IsVitalSlot = true
                     };
@@ -1247,7 +1571,8 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                     SlotCount = slotCount,
                     Slots = slots,
                     ResolveAtSec = earliest,
-                    AllowedPartyMask = PartyBitMask.All8
+                    AllowedPartyMask = PartyBitMask.All8,
+                    IsSingleSoakerTowerSet = true
                 });
             }
         }
@@ -1596,7 +1921,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         {
             if (iconId is < Icon1 or > Icon8)
                 return;
-            var recipientId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+            var recipientId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
             if (recipientId == 0UL)
                 return;
             var orderIndex = iconId - Icon1;
@@ -1668,17 +1993,15 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                         Weight = 5f,
                         StartSec = world.NowSec,
                         EndSec = world.NowSec + 3f,
-                        IsMandatory = false
+                        IsMandatory = true
                     });
                 }
             }
 
             for (var i = 0; i < world.Party.Length; i++)
             {
-                if (i == selfSlot)
-                    continue;
                 ref readonly var p = ref world.Party[i];
-                if (p.IsDead)
+                if (p.EntityId == selfId || (selfSlot >= 0 && p.PartySlot == selfSlot) || p.IsDead)
                     continue;
                 var o = FindOrder(p.EntityId);
                 if (o == 0 || o <= (uint)_numCasts || o > (uint)(_numCasts + 4))

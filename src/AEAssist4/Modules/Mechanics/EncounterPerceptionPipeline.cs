@@ -32,7 +32,7 @@ public readonly struct PerceptionFrameSnapshot
     public float NowSec { get; init; }
     /// <summary>当前单调帧时间戳（毫秒）。</summary>
     public long NowMs { get; init; }
-    /// <summary>当前配置的硬安全边距（雅尔姆）。</summary>
+    /// <summary>当前配置的硬安全边距（yalms）。</summary>
     public float SafetyMarginYalms { get; init; }
     /// <summary>玩家 3D 世界坐标。</summary>
     public Vector3 PlayerPos3D { get; init; }
@@ -124,6 +124,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
     private readonly MechanicsPluginConflictGuard? _conflictGuard;
 
     private readonly EncounterMechanicSink _sink = new();
+    private readonly PartyPositionOverrideTable _partyPositionOverrides = new();
     private readonly BossArenaGate _arenaGate = new();
     private readonly AllyKinematicsTracker _allyKinematics = new();
     private readonly HazardPrimitive[] _baseHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
@@ -192,6 +193,9 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
     public bool RequiresFullFrameSampling =>
         _conflictGuard?.EnforceAutoDisableIfBlocked(_configuration) != true
         && _configuration.Mechanics.ComputeIsEffectivelyActive();
+
+    /// <summary>队内站位覆写表（支持显式指定队友 MT..D4 映射）。</summary>
+    public PartyPositionOverrideTable PartyPositionOverrides => _partyPositionOverrides;
 
     /// <summary>当前帧收集到的机制接收槽只读引用。</summary>
     internal EncounterMechanicSink Sink => _sink;
@@ -551,7 +555,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             _hasLastPlayerPos = false;
             _smoothedVelocityXZ = Vector2.Zero;
             _exposePriorityTargetSource = false;
-            _sink.BeginFrame(nowSec);
+            _sink.BeginFrame(nowSec, in frame);
             if (!didResetRun && isDead && !isBetweenAreas)
             {
                 // 玩家阵亡但仍处于当前副本进程中时继续推进脚本事件观测（仅跳过运动与避险接管），
@@ -597,7 +601,8 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         LastHasNearbyHostiles = HasAnyHostile(in frame);
 
         // 1. 推进活跃副本声明式引擎或自定义 C# 脚本（严格早于自动选敌）。
-        _sink.BeginFrame(nowSec);
+        _encounterHost.SetPartyPositionOverrides(_partyPositionOverrides);
+        _sink.BeginFrame(nowSec, in frame);
         var hasEncounterEngine = _encounterHost.EvaluateFrame(
             in frame,
             nowSec,
@@ -648,9 +653,10 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             _sink.SubmitKinematicsOverride(in autoGazeSpecs[i]);
 
         // 2c. 当副本脚本未下发任何目标/分摊时，为通用分摊头标注入安全的 StackOnAlly 承伤目标，避免未脚本化副本漏分摊。
+        var earlyPartyRoster = PartyPositionResolver.ResolveDeterministic(in frame, _partyPositionOverrides);
         if (!_sink.HasGoal
             && _sink.ActiveStackGoalTargetId == 0UL
-            && _hazardSensor.TryBuildAutoStackGoal(in frame, nowSec, out var autoStackGoal))
+            && _hazardSensor.TryBuildAutoStackGoal(in frame, nowSec, out var autoStackGoal, in earlyPartyRoster, _sink))
         {
             _sink.SubmitGoal(in autoStackGoal);
         }
@@ -851,7 +857,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         var valueZones = CollectStationValueZones(in frame, entities, playerPos3D);
         var hasStationAnchor = valueZones.TryGetPrimarySelfAnchor(out var primaryStation);
 
-        var partyRoster = PartyPositionResolver.ResolveDeterministic(in frame);
+        var partyRoster = earlyPartyRoster;
         var effectiveRole = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role);
         var localPartyPos = ResolveLocalPartyPosition(partyRoster.SelfPosition, effectiveRole);
         UpdateAllyKinematics(in frame, entities, nowSec);

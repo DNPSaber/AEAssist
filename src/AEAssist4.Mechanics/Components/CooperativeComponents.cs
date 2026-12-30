@@ -321,11 +321,13 @@ public sealed class Protean : EncounterComponent
         var slots = default(SlotCandidateBuffer8);
         for (var i = 0; i < slotCount; i++)
         {
+            var pos = (PartyPosition)(i + 1);
+            var dir = PartyGroupHelper.GetStandardClockDirectionXZ(pos);
             slots[i] = new SlotCandidateSpec
             {
                 SlotIndex = (byte)i,
-                AnchorXZ = _originXZ + (MechanicsMath.DirectionFromFacing((MechanicsMath.TwoPi / slotCount) * i) * ClockSpotRadiusYalms),
-                CoreRadiusYalms = 1.5f, PreferredPosition = (PartyPosition)(i + 1), AllowedPositions = PartyPositionMask.All
+                AnchorXZ = _originXZ + (dir * ClockSpotRadiusYalms),
+                CoreRadiusYalms = 1.5f, PreferredPosition = pos, AllowedPositions = PartyPositionMask.All
             };
         }
         sink.SubmitSlotAssignment(new SlotAssignmentSpec

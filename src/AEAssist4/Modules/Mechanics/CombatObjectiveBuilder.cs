@@ -774,7 +774,8 @@ public sealed partial class CombatObjectiveBuilder
             nowSec,
             settings.Coop.SafetyMarginYalms,
             _resolvedHazards.AsSpan(0, SolverWorkspace.MaxHazards),
-            _coopVisuals);
+            _coopVisuals,
+            selfEntityId: frame.Player.ObjectId);
         _resolvedHazardCount = coopOut.ResolvedHazardCount;
         _pendingAntiKnockbackCount = 0;
         // 仅保留本地玩家等待免疫的条目。普通走位仍使用上面的 Plan A 仲裁结果。
@@ -1428,7 +1429,8 @@ public sealed partial class CombatObjectiveBuilder
                 selfPartyPosition: perception.LocalPartyPosition,
                 suppressPartyStack: isCombatPaused || hasActiveUnexemptLocalKb || facingPreLockActive || choreographyBranchMask != 0
                     || isUserManualOverride || inPostManualSettle || isCastingOutsideSlidecast || isMovementCancellingChannelActive
-                    || effectiveStillness.IsActive || misdirectionActive || forbiddenArcCount != 0 || hasRecentMobilityAction);
+                    || effectiveStillness.IsActive || misdirectionActive || forbiddenArcCount != 0 || hasRecentMobilityAction,
+                partyRoster: perception.PartyRoster);
 
         var needsReEngageMobility = effectiveCombatValue.IsActive
             && effectiveCombatValue.IsMelee

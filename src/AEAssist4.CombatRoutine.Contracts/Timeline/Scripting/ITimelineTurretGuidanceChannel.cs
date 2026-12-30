@@ -4,9 +4,9 @@ namespace AEAssist4.CombatRoutine.Contracts;
 
 /// <summary>时间轴下发的炮台预站位锚点引导（零堆分配只读值类型）。</summary>
 /// <param name="Active">锚点引导是否处于激活状态。</param>
-/// <param name="AnchorYalms">目标世界坐标（雅尔姆）。</param>
-/// <param name="ToleranceYalms">到达容差半径（雅尔姆）。</param>
-/// <param name="MaxDetourYalms">允许的最大绕行距离（雅尔姆；0 表示不限制）。</param>
+/// <param name="AnchorYalms">目标世界坐标（yalms）。</param>
+/// <param name="ToleranceYalms">到达容差半径（yalms）。</param>
+/// <param name="MaxDetourYalms">允许的最大绕行距离（yalms；0 表示不限制）。</param>
 /// <param name="PhaseBound">是否绑定当前阶段边界（切阶段自动清除）。</param>
 /// <param name="ExpiresAtMs">过期时间戳（毫秒）。</param>
 /// <param name="EntryTransitionCount">写入时的阶段切换计数快照。</param>

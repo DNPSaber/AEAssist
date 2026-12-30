@@ -75,7 +75,7 @@ public readonly struct KnockbackPreImage
     public bool StopAtWall { get; init; }
     /// <summary>穿过安全墙或边界后是否立即终止位移。</summary>
     public bool StopAfterWall { get; init; }
-    /// <summary>最小击退距离（雅尔姆）。</summary>
+    /// <summary>最小击退距离（yalms）。</summary>
     public float MinDistanceYalms { get; init; }
     /// <summary>安全墙阻挡线段缓冲（最多 8 条）。</summary>
     public SafeWallSegmentBuffer8 SafeWalls { get; init; }

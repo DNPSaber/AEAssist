@@ -2,6 +2,31 @@ using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Framework.Modules;
 
+/// <summary>目标选择器对外暴露的只读运行时状态摘要。</summary>
+public readonly record struct TargetSelectorRuntimeState(
+    bool IsExternalSuspended,
+    bool IsTimelineSuspended,
+    string ActiveScene,
+    ulong AutomaticTargetObjectId,
+    ulong VirtualAttackTargetObjectId,
+    bool LastSelectionIsVirtualTarget,
+    bool LastSwitchTriggeredByDutyRule,
+    string? LastSwitchDutyRuleNameKey,
+    TimelineTargetPriority TimelinePriorityOverride)
+{
+    /// <summary>无活动目标选择器或未评估时的默认只读状态。</summary>
+    public static TargetSelectorRuntimeState Empty { get; } = new(
+        IsExternalSuspended: false,
+        IsTimelineSuspended: false,
+        ActiveScene: "None",
+        AutomaticTargetObjectId: 0UL,
+        VirtualAttackTargetObjectId: 0UL,
+        LastSelectionIsVirtualTarget: false,
+        LastSwitchTriggeredByDutyRule: false,
+        LastSwitchDutyRuleNameKey: null,
+        TimelinePriorityOverride: TimelineTargetPriority.Default);
+}
+
 // 框架在完整采样后、循环决策前调用的目标选择模块入口。
 public interface ICombatFrameTargetSelector
 {
@@ -50,4 +75,16 @@ public interface ICombatFrameTargetSelector
 
     /// <summary>最近一次 <see cref="TrySelectTarget"/> 返回的是否为不改动游戏硬目标的虚拟攻击目标。</summary>
     bool LastSelectionIsVirtualTarget => false;
+
+    /// <summary>当前目标选择器的只读运行时状态摘要。</summary>
+    TargetSelectorRuntimeState RuntimeState => TargetSelectorRuntimeState.Empty with
+    {
+        IsExternalSuspended = IsExternalAutoTargetSuspended,
+        LastSelectionIsVirtualTarget = LastSelectionIsVirtualTarget,
+        LastSwitchTriggeredByDutyRule = LastSwitchTriggeredByDutyRule,
+        LastSwitchDutyRuleNameKey = LastSwitchDutyRuleNameKey,
+    };
+
+    /// <summary>令评估节流立即失效，确保下一帧按最新配置重评。</summary>
+    void InvalidateEvaluationThrottle() { }
 }

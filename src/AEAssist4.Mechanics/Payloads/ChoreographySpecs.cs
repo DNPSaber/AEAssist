@@ -73,7 +73,7 @@ public readonly struct SlotCandidateSpec
     /// <summary>槽位世界锚点（X, Z）。</summary>
     public Vector2 AnchorXZ { get; init; }
 
-    /// <summary>核心占用半径（雅尔姆）。</summary>
+    /// <summary>核心占用半径（yalms）。</summary>
     public float CoreRadiusYalms { get; init; }
 
     /// <summary>配对符号。</summary>
@@ -96,6 +96,12 @@ public readonly struct SlotCandidateSpec
 
     /// <summary>槽位输出保持（Uptime）职能亲和偏好。</summary>
     public SlotUptimeAffinity UptimeAffinity { get; init; }
+
+    /// <summary>该槽位最小容纳人数（0 或 1 表示单人）。</summary>
+    public byte MinSoakers { get; init; }
+
+    /// <summary>该槽位最大容纳人数（0 表示默认等于 MinSoakers 或 1）。</summary>
+    public byte MaxSoakers { get; init; }
 }
 
 /// <summary>8 槽位定长内联缓冲（零堆分配）。</summary>
@@ -159,13 +165,13 @@ public readonly struct CoupledBandSpec
     /// <summary>固定锚点 XZ 坐标。</summary>
     public Vector2 AnchorXZ { get; init; }
 
-    /// <summary>最小允许距离（雅尔姆）。</summary>
+    /// <summary>最小允许距离（yalms）。</summary>
     public float MinDistanceYalms { get; init; }
 
-    /// <summary>最大允许距离（雅尔姆，0 表示无上限）。</summary>
+    /// <summary>最大允许距离（yalms，0 表示无上限）。</summary>
     public float MaxDistanceYalms { get; init; }
 
-    /// <summary>额外排斥/膨胀半径（雅尔姆）。</summary>
+    /// <summary>额外排斥/膨胀半径（yalms）。</summary>
     public float ExclusionRadiusYalms { get; init; }
 
     /// <summary>生效起始时刻（秒）。</summary>
@@ -205,7 +211,7 @@ public readonly struct TemporalAnchorSpec
     /// <summary>定身前锁向截止时刻（秒）。</summary>
     public float FreezeBeforeSec { get; init; }
 
-    /// <summary>锚点容差半径（雅尔姆）。</summary>
+    /// <summary>锚点容差半径（yalms）。</summary>
     public float AnchorRadiusYalms { get; init; }
 }
 
@@ -255,7 +261,7 @@ public readonly struct DebuffWaveSpec
     /// <summary>波次建议聚集/避让参考点（X, Z）。</summary>
     public Vector2 TargetXZ { get; init; }
 
-    /// <summary>波次影响半径（雅尔姆）。</summary>
+    /// <summary>波次影响半径（yalms）。</summary>
     public float RadiusYalms { get; init; }
 
     /// <summary>波次结算时刻（秒）。</summary>
@@ -269,6 +275,9 @@ public readonly struct DebuffWaveSpec
 
     /// <summary>是否需要康复净化。</summary>
     public bool CleanseRequired { get; init; }
+
+    /// <summary>为 true 时仅记录波次元数据与净化掩码，不自动发射分散危险圈或中心分摊目标。</summary>
+    public bool IsMetadataOnly { get; init; }
 }
 
 /// <summary>穿尾行进波（地火 / 追踪连爆）规约（纯值类型）。</summary>
@@ -286,10 +295,10 @@ public readonly struct TrailingWaveSpec
     /// <summary>行进单位方向向量（X, Z）。</summary>
     public Vector2 DirectionXZ { get; init; }
 
-    /// <summary>单次爆炸半径（雅尔姆）。</summary>
+    /// <summary>单次爆炸半径（yalms）。</summary>
     public float RadiusYalms { get; init; }
 
-    /// <summary>相邻两步前进距离（雅尔姆）。</summary>
+    /// <summary>相邻两步前进距离（yalms）。</summary>
     public float StepDistanceYalms { get; init; }
 
     /// <summary>相邻两步间隔（秒）。</summary>

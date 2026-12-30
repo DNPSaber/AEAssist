@@ -407,16 +407,16 @@ public sealed class TimelineScriptHost : IDisposable
     /// <summary>本帧是否缓冲了炮台预站位锚点清除请求。</summary>
     public bool PendingTurretPrePosClear => _pendingTurretPrePosClear;
 
-    /// <summary>当前缓冲炮台预站位锚点 X 坐标（雅尔姆）。</summary>
+    /// <summary>当前缓冲炮台预站位锚点 X 坐标（yalms）。</summary>
     public float PendingTurretPrePosX => _pendingTurretPrePosX;
 
-    /// <summary>当前缓冲炮台预站位锚点 Z 坐标（雅尔姆）。</summary>
+    /// <summary>当前缓冲炮台预站位锚点 Z 坐标（yalms）。</summary>
     public float PendingTurretPrePosZ => _pendingTurretPrePosZ;
 
-    /// <summary>当前缓冲炮台预站位锚点容差半径（雅尔姆）。</summary>
+    /// <summary>当前缓冲炮台预站位锚点容差半径（yalms）。</summary>
     public float PendingTurretPrePosTolerance => _pendingTurretPrePosTolerance;
 
-    /// <summary>当前缓冲炮台预站位锚点最大绕行距离（雅尔姆）。</summary>
+    /// <summary>当前缓冲炮台预站位锚点最大绕行距离（yalms）。</summary>
     public float PendingTurretPrePosMaxDetour => _pendingTurretPrePosMaxDetour;
 
     /// <summary>当前缓冲炮台预站位锚点的 TTL（毫秒）。</summary>
@@ -449,7 +449,7 @@ public sealed class TimelineScriptHost : IDisposable
     /// <summary>当前缓冲待更新的自动选敌切换时机策略（null 表示本帧未请求）。</summary>
     public TimelineTargetSwitchPolicy? PendingTargetSwitchPolicy => _pendingTargetSwitchPolicy;
 
-    /// <summary>当前缓冲自动选敌切换策略的最大射程限制（雅尔姆；0 表示默认射程）。</summary>
+    /// <summary>当前缓冲自动选敌切换策略的最大射程限制（yalms；0 表示默认射程）。</summary>
     public float PendingTargetSwitchMaxRangeYalms => _pendingTargetSwitchMaxRangeYalms;
 
     /// <summary>当前缓冲自动选敌切换策略是否绑定阶段边界。</summary>

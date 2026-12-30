@@ -20,6 +20,7 @@ public sealed class StackWithIconComponent : EncounterComponent
     private readonly StackEntry[] _stacks = new StackEntry[MaxStacks];
     private int _count;
     private bool _singlePartyStack;
+    private PartyBitMask _dynamicForbiddenPlayers;
 
     /// <summary>构造头顶标点分摊组件。</summary>
     public StackWithIconComponent(
@@ -33,7 +34,10 @@ public sealed class StackWithIconComponent : EncounterComponent
         float donutInnerRadiusYalms = 0f,
         int minSize = 0,
         int maxSize = int.MaxValue,
-        PartyBitMask forbiddenPlayers = default)
+        PartyBitMask forbiddenPlayers = default,
+        PartyGroupingMode groupingMode = PartyGroupingMode.Auto,
+        PartnerPairPreset partnerPreset = PartnerPairPreset.SupportMelee,
+        uint forbiddenStatusId = 0u)
         : base(module)
     {
         IconId = iconId;
@@ -46,6 +50,9 @@ public sealed class StackWithIconComponent : EncounterComponent
         MinSize = Math.Max(0, minSize);
         MaxSize = maxSize > 0 ? maxSize : int.MaxValue;
         ForbiddenPlayers = forbiddenPlayers;
+        GroupingMode = groupingMode;
+        PartnerPreset = partnerPreset;
+        ForbiddenStatusId = forbiddenStatusId;
     }
 
     /// <summary>头顶标点 ID。</summary>
@@ -68,6 +75,18 @@ public sealed class StackWithIconComponent : EncounterComponent
     public int MaxSize { get; }
     /// <summary>禁止参与分摊的队员位掩码。</summary>
     public PartyBitMask ForbiddenPlayers { get; }
+    /// <summary>并发分摊分组模式。</summary>
+    public PartyGroupingMode GroupingMode { get; }
+    /// <summary>4×2 搭档配对预设。</summary>
+    public PartnerPairPreset PartnerPreset { get; }
+    /// <summary>持有该状态时自动禁止参与分摊（0 表示不启用）。</summary>
+    public uint ForbiddenStatusId { get; }
+    /// <summary>动态覆盖禁止分摊的队员掩码（与构造期 <see cref="ForbiddenPlayers"/> 取并集）。</summary>
+    public void SetForbiddenPlayers(PartyBitMask mask) => _dynamicForbiddenPlayers = mask;
+    /// <summary>动态追加单个禁止分摊队员槽位（0..7）。</summary>
+    public void AddForbiddenPlayer(int partySlot) { if ((uint)partySlot < 8u) _dynamicForbiddenPlayers |= PartyBitMask.FromSlot(partySlot); }
+    /// <summary>清空动态禁止分摊掩码。</summary>
+    public void ClearDynamicForbiddenPlayers() => _dynamicForbiddenPlayers = PartyBitMask.Empty;
     /// <summary>当前活跃分摊数量。</summary>
     public int ActiveCount => _count;
 
@@ -77,6 +96,7 @@ public sealed class StackWithIconComponent : EncounterComponent
         Array.Clear(_stacks, 0, _count);
         _count = 0;
         _singlePartyStack = false;
+        _dynamicForbiddenPlayers = PartyBitMask.Empty;
     }
 
     /// <inheritdoc />
@@ -155,13 +175,25 @@ public sealed class StackWithIconComponent : EncounterComponent
 
         var selfId = world.Player.EntityId;
         var selfSlot = world.PlayerSlot;
-        var selfForbidden = selfSlot >= 0 && ForbiddenPlayers.Has(selfSlot);
-        var allowedMask = PartyBitMask.All8 & ~ForbiddenPlayers;
+        var effectiveForbidden = ForbiddenPlayers | _dynamicForbiddenPlayers;
+        if (ForbiddenStatusId != 0u)
+        {
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                ref readonly var m = ref world.Party[i];
+                var slot = m.PartySlot >= 0 ? m.PartySlot : i;
+                if ((uint)slot < 8u && m.EntityId != 0UL && world.HasStatus(m.EntityId, ForbiddenStatusId))
+                    effectiveForbidden |= PartyBitMask.FromSlot(slot);
+            }
+        }
+        var selfForbidden = selfSlot >= 0 && effectiveForbidden.Has(selfSlot);
+        var allowedMask = PartyBitMask.All8 & ~effectiveForbidden;
         var hintId = ResolveActionId != 0u ? ResolveActionId : IconId;
 
         Span<int> validIndices = stackalloc int[MaxStacks];
         Span<ulong> stackTargetIds = stackalloc ulong[MaxStacks];
         Span<Vector2> stackTargetPos = stackalloc Vector2[MaxStacks];
+        Span<PartyPosition> carrierPositions = stackalloc PartyPosition[MaxStacks];
         var validCount = 0;
         var selfValidIdx = -1;
 
@@ -173,11 +205,13 @@ public sealed class StackWithIconComponent : EncounterComponent
 
             var isSelf = s.TargetId == selfId;
             Vector2 pos;
+            PartyPosition carrierPos;
             if (isSelf)
             {
                 if (world.Player.IsDead)
                     continue;
                 pos = world.Player.PosXZ;
+                carrierPos = world.Player.PartyPosition;
             }
             else if (!world.TryFindActor(s.TargetId, out var target) || target.IsDead)
             {
@@ -186,6 +220,7 @@ public sealed class StackWithIconComponent : EncounterComponent
             else
             {
                 pos = target.PosXZ;
+                carrierPos = target.PartyPosition;
             }
 
             if (isSelf)
@@ -193,6 +228,7 @@ public sealed class StackWithIconComponent : EncounterComponent
             validIndices[validCount] = i;
             stackTargetIds[validCount] = s.TargetId;
             stackTargetPos[validCount] = pos;
+            carrierPositions[validCount] = carrierPos;
             validCount++;
         }
 
@@ -252,16 +288,21 @@ public sealed class StackWithIconComponent : EncounterComponent
             if (!selfForbidden)
             {
                 ref readonly var selfEntry = ref _stacks[validIndices[selfValidIdx]];
+                var selfAllowedGroup = PartyGroupHelper.TryResolveCarrierGroupMask(
+                    GroupingMode, carrierPositions[..validCount], selfValidIdx, out var selfGm, PartnerPreset)
+                    ? selfGm
+                    : PartyPositionMask.All;
                 if (StackGatherHelper.TryResolveSelfGatherTarget(
                         in world,
                         RadiusYalms,
-                        ForbiddenPlayers,
+                        effectiveForbidden,
                         stackTargetIds[..validCount],
                         out var gatherCenter,
                         out var gatherRadius,
                         IsDonutStack,
                         DonutInnerRadiusYalms,
-                        otherCenters[..otherCount]))
+                        otherCenters[..otherCount],
+                        allowedPositions: selfAllowedGroup))
                 {
                     sink.SubmitGoal(new GoalHintSpec
                     {
@@ -329,50 +370,61 @@ public sealed class StackWithIconComponent : EncounterComponent
         var slots = default(SlotCandidateBuffer8);
         var slotAllowed = allowedMask;
         var earliestEndSec = float.PositiveInfinity;
-
-        var lpMask0 = PartyPositionMask.None;
-        var lpMask1 = PartyPositionMask.None;
-        if (validCount == 2)
-        {
-            if (world.TryFindActor(stackTargetIds[0], out var carrier0))
-                lpMask0 = ResolveLightPartyMask(carrier0.PartyPosition);
-            if (world.TryFindActor(stackTargetIds[1], out var carrier1))
-                lpMask1 = ResolveLightPartyMask(carrier1.PartyPosition);
-        }
-        var hasOppositeLightParties = validCount == 2
-            && lpMask0 != PartyPositionMask.None
-            && lpMask1 != PartyPositionMask.None
-            && lpMask0 != lpMask1;
+        var selfPosBit = world.Player.PartyPosition != PartyPosition.None
+            ? world.Player.PartyPosition.ToMask()
+            : PartyPositionMask.None;
+        var myCarrierIdx = -1;
+        var hasGrouping = false;
+        var rawMinSoak = MinSize > 0 ? Math.Clamp(MinSize, 1, 8) : 0;
+        var rawMaxSoak = MaxSize > 0 && MaxSize <= 8 ? MaxSize : 0;
 
         for (var v = 0; v < validCount; v++)
         {
             ref readonly var s = ref _stacks[validIndices[v]];
             if (s.EndSec < earliestEndSec)
                 earliestEndSec = s.EndSec;
-            if (world.TryFindPartySlot(s.TargetId, out var carrierSlot) && carrierSlot != selfSlot)
+            var carrierExcluded = world.TryFindPartySlot(s.TargetId, out var carrierSlot) && carrierSlot != selfSlot;
+            if (carrierExcluded)
                 slotAllowed = slotAllowed.Without(carrierSlot);
+            var minSoakByte = rawMinSoak > 0
+                ? (byte)(carrierExcluded ? Math.Clamp(rawMinSoak - 1, 1, 8) : rawMinSoak)
+                : (byte)0;
+            var maxSoakByte = rawMaxSoak > 0
+                ? (byte)(carrierExcluded ? Math.Clamp(rawMaxSoak - 1, 1, 8) : rawMaxSoak)
+                : (byte)0;
+
+            var resolved = PartyGroupHelper.TryResolveCarrierGroupMask(
+                GroupingMode, carrierPositions[..validCount], v, out var groupMask, PartnerPreset);
+            if (resolved)
+            {
+                hasGrouping = true;
+                if (selfPosBit != PartyPositionMask.None && (groupMask & selfPosBit) != PartyPositionMask.None)
+                    myCarrierIdx = v;
+            }
 
             slots[v] = new SlotCandidateSpec
             {
                 SlotIndex = (byte)v,
                 AnchorXZ = stackTargetPos[v],
                 CoreRadiusYalms = goalRadius,
-                AllowedPositions = hasOppositeLightParties ? (v == 0 ? lpMask0 : lpMask1) : PartyPositionMask.All,
-                ForbiddenPartyMask = ForbiddenPlayers,
-                IsVitalSlot = true
+                AllowedPositions = resolved ? groupMask : PartyPositionMask.All,
+                ForbiddenPartyMask = effectiveForbidden,
+                IsVitalSlot = true,
+                MinSoakers = minSoakByte,
+                MaxSoakers = maxSoakByte
             };
         }
 
-        if (hasOppositeLightParties)
+        if (hasGrouping && myCarrierIdx >= 0)
         {
-            var selfLpMask = ResolveLightPartyMask(world.Player.PartyPosition);
-            if (selfLpMask != PartyPositionMask.None)
+            for (var v = 0; v < validCount; v++)
             {
-                var oppIdx = lpMask0 == selfLpMask ? 1 : 0;
-                ref readonly var opp = ref _stacks[validIndices[oppIdx]];
+                if (v == myCarrierIdx)
+                    continue;
+                ref readonly var opp = ref _stacks[validIndices[v]];
                 var oppStart = MathF.Max(world.NowSec, opp.EndSec - 0.35f);
                 sink.SubmitHazard(HazardSpec.Circle(
-                    stackTargetPos[oppIdx], RadiusYalms, oppStart, opp.EndSec,
+                    stackTargetPos[v], RadiusYalms, oppStart, opp.EndSec,
                     HazardCertainty.DeterministicStatic, opp.TargetId, hintId ^ unchecked((uint)opp.TargetId), dangerWeight: 2f, actionId: ResolveActionId));
             }
         }
@@ -387,18 +439,6 @@ public sealed class StackWithIconComponent : EncounterComponent
             ResolveAtSec = earliestEndSec,
             AllowedPartyMask = slotAllowed
         });
-    }
-
-    private static PartyPositionMask ResolveLightPartyMask(PartyPosition pos)
-    {
-        if (pos == PartyPosition.None)
-            return PartyPositionMask.None;
-        var bit = pos.ToMask();
-        if ((ChoreographyParsing.Group1Mask & bit) != PartyPositionMask.None)
-            return ChoreographyParsing.Group1Mask;
-        if ((ChoreographyParsing.Group2Mask & bit) != PartyPositionMask.None)
-            return ChoreographyParsing.Group2Mask;
-        return PartyPositionMask.None;
     }
 
     private void RemoveAt(int index)

@@ -32,13 +32,13 @@ public readonly record struct NoCastingStatusRule(uint StatusId, NoCastingStopMo
     /// <summary>结束前提前停手窗口的最大允许值（毫秒）。</summary>
     public const int MaxLeadMs = 10_000;
 
-    /// <summary>危险区半径/长度上限（雅尔姆）。</summary>
+    /// <summary>危险区半径/长度上限（yalms）。</summary>
     public const float MaxHazardRange = 100f;
 
     /// <summary>危险区形状；None 表示不启用判定。</summary>
     public NoCastingHazardKind HazardKind { get; init; }
 
-    /// <summary>FacingCone 的长度或 SelfCircle 的半径（雅尔姆）。</summary>
+    /// <summary>FacingCone 的长度或 SelfCircle 的半径（yalms）。</summary>
     public float HazardRange { get; init; }
 
     /// <summary>FacingCone 的半角（角度，0–180）。</summary>

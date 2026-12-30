@@ -31,7 +31,7 @@ public sealed class RollingPatchSampler
     /// <summary>玩家高度层变化超过该阈值时刷新局部滚动位图，防止多层副本跨层缓存污染。</summary>
     public const float ElevationInvalidationDeltaYalms = 2.0f;
 
-    /// <summary>斜坡/阶梯地面网格探测使用的垂直半盒高度（雅尔姆）。</summary>
+    /// <summary>斜坡/阶梯地面网格探测使用的垂直半盒高度（yalms）。</summary>
     public const float SlopeProbeHalfExtentYalms = 3.5f;
 
     private readonly IMemApiNavigation _navigation;

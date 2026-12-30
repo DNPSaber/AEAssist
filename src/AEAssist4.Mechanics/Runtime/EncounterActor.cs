@@ -14,7 +14,7 @@ public readonly struct EncounterActor
     public uint BattleNpcNameId { get; init; }
     /// <summary>阵营分类。</summary>
     public CombatEntityCategory Category { get; init; }
-    /// <summary>三维世界坐标（雅尔姆）。</summary>
+    /// <summary>三维世界坐标（yalms）。</summary>
     public Vector3 PositionYalms { get; init; }
     /// <summary>XZ 平面二维坐标。</summary>
     public Vector2 PosXZ => new(PositionYalms.X, PositionYalms.Z);

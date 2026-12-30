@@ -37,7 +37,7 @@ internal sealed unsafe class MemApiMovement(
 {
     internal enum MovementBasis : byte { Unavailable, Character, Camera }
 
-    // FFXIV 角色基础移动速度常量（雅尔姆/秒）。
+    // FFXIV 角色基础移动速度常量（yalms/s）。
     private const float BaseRunSpeedYalms = 6.0f;
     private const float WalkSpeedYalms = 2.4f;
     private const float SprintSpeedMultiplier = 1.3f;

@@ -16,10 +16,10 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     /// <summary>停止移动后的最小驻留防抖时长（秒）。</summary>
     public const float StopHoldDurationSec = 0.5f;
 
-    /// <summary>进入 Navex 寻路模式的水平距离迟滞上限（雅尔姆）。</summary>
+    /// <summary>进入 Navex 寻路模式的水平距离迟滞上限（yalms）。</summary>
     public const float NavexEnterDistanceYalms = 10.5f;
 
-    /// <summary>退出 Navex 寻路回切直行的水平距离迟滞下限（雅尔姆）。</summary>
+    /// <summary>退出 Navex 寻路回切直行的水平距离迟滞下限（yalms）。</summary>
     public const float NavexExitDistanceYalms = 7.5f;
 
     /// <summary>视线恢复清晰后退出 Navex 模式前需连续保持的最短时长（秒）。</summary>
@@ -31,13 +31,13 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     /// <summary>Navex 寻路期间锁定锚点实体移动超过该距离才重算落点，避免随玩家移动旋转漂移。</summary>
     public const float NavexAnchorRecomputeMoveYalms = 2.0f;
 
-    /// <summary>触发 Navex 寻路与 3D 高度差覆写的最小高度差（雅尔姆）。</summary>
+    /// <summary>触发 Navex 寻路与 3D 高度差覆写的最小高度差（yalms）。</summary>
     public const float NavexHeightDeltaThresholdYalms = 2.0f;
 
-    /// <summary>触发亲信坦克兜底跟随的水平距离阈值（雅尔姆）。</summary>
+    /// <summary>触发亲信坦克兜底跟随的水平距离阈值（yalms）。</summary>
     public const float NpcTankFallbackDistanceYalms = 12.0f;
 
-    /// <summary>亲信坦克兜底跟随时的后方错位距离（雅尔姆）。</summary>
+    /// <summary>亲信坦克兜底跟随时的后方错位距离（yalms）。</summary>
     public const float NpcTankTrailOffsetYalms = 4.0f;
 
     /// <summary>技能超距/视线受阻反馈有效时长（毫秒）。</summary>

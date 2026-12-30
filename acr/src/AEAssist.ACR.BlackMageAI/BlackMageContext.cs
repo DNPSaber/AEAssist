@@ -213,7 +213,7 @@ internal readonly ref struct BlackMageContext
     public bool TriplecastActive => (PlayerBuffs & BlackMagePolicy.BuffTriplecast) != 0;
     public byte TriplecastStacks => (byte)((PlayerBuffs & BlackMagePolicy.TriplecastStacksMask) >> BlackMagePolicy.TriplecastStacksShift);
     public byte ActiveInstantStacks => (byte)((SwiftcastActive ? 1 : 0) + TriplecastStacks);
-    public bool InstantReady => TriplecastActive || SwiftcastActive;
+    public bool InstantReady => BlackMagePolicy.HasUsableInstantForNextGcd(Frame, PlayerBuffs);
     public bool LeyLinesActive => (PlayerBuffs & BlackMagePolicy.BuffLeyLines) != 0;
     public bool CircleOfPowerActive => (PlayerBuffs & BlackMagePolicy.BuffCircleOfPower) != 0;
     public bool HasLeyLinesHaste =>

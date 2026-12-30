@@ -1480,7 +1480,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     halfAngle,
                     _startSec,
                     _endSec,
-                    certainty: HazardCertainty.AllyOwnedDynamic,
+                    certainty: HazardCertainty.DeterministicStatic,
                     ownerEntityId: other.EntityId,
                     id: castActionId + (uint)c,
                     dangerWeight: 2.5f,
@@ -1617,10 +1617,12 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             if (iconId != IconWildChargeSingle && iconId != IconWildChargeDouble)
                 return;
 
+            var resolvedTarget = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+            var isPartyLike = !actor.IsHostile && (actor.PartySlot >= 0 || actor.IsPlayer || actor.IsNpcBuddy || actor.Category == CombatEntityCategory.PartyMember);
             _wcActive = true;
             _wcSingle = iconId == IconWildChargeSingle;
-            _wcSourceId = actor.EntityId;
-            _wcTargetId = targetEntityId;
+            _wcSourceId = actor.EntityId == resolvedTarget || isPartyLike ? 0UL : actor.EntityId;
+            _wcTargetId = resolvedTarget;
             _wcStartSec = nowSec;
             _wcEndSec = nowSec + 6.0f;
         }
@@ -1723,7 +1725,14 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 }
             }
 
-            if (_wcActive && world.TryFindActor(_wcSourceId, out var src))
+            EncounterActor src = default;
+            var hasWcSrc = _wcSourceId != 0UL && world.TryFindActor(_wcSourceId, out src);
+            if (!hasWcSrc && world.HasPrimaryBoss)
+            {
+                src = world.PrimaryBoss;
+                hasWcSrc = true;
+            }
+            if (_wcActive && hasWcSrc)
             {
                 var wcSlots = default(SlotCandidateBuffer8);
                 var wcCount = 0;
@@ -1776,7 +1785,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                             3f,
                             hazStart,
                             _wcEndSec,
-                            certainty: HazardCertainty.AllyOwnedDynamic,
+                            certainty: HazardCertainty.DeterministicStatic,
                             ownerEntityId: m.EntityId,
                             id: AidGreatReturnToNothing + (uint)wcCount,
                             dangerWeight: 2.5f,
@@ -2395,6 +2404,8 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         private readonly ulong[] _knownChaserIds = new ulong[MaxChasers * 2];
         private int _knownChaserCount;
         private PartyBitMask _markedTargets;
+        private readonly ulong[] _markedTargetIds = new ulong[8];
+        private int _markedTargetCount;
 
         public Ex75NaughtHuntsComponent(EncounterModule module) : base(module) { }
 
@@ -2405,6 +2416,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             Array.Clear(_knownChaserIds, 0, _knownChaserIds.Length);
             _knownChaserCount = 0;
             _markedTargets = PartyBitMask.Empty;
+            _markedTargetCount = 0;
         }
 
         private bool HasSeenChaser(ulong sourceId)
@@ -2440,7 +2452,22 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         {
             if (iconId != IconNaughtHuntTarget)
                 return;
-            if (actor.PartySlot >= 0)
+            var resolvedId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+            if (resolvedId != 0UL)
+            {
+                var exists = false;
+                for (var i = 0; i < _markedTargetCount; i++)
+                {
+                    if (_markedTargetIds[i] == resolvedId)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists && _markedTargetCount < _markedTargetIds.Length)
+                    _markedTargetIds[_markedTargetCount++] = resolvedId;
+            }
+            if (resolvedId == actor.EntityId && (uint)actor.PartySlot < 8u)
                 _markedTargets = _markedTargets.With(actor.PartySlot);
         }
 
@@ -2583,7 +2610,10 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     remaining++;
             }
             if (remaining == 0 && actor.DataId == OidNaughtHuntChaser)
+            {
                 _markedTargets = PartyBitMask.Empty;
+                _markedTargetCount = 0;
+            }
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -2653,6 +2683,11 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
         public override void Update(in EncounterWorldView world)
         {
+            for (var i = 0; i < _markedTargetCount; i++)
+            {
+                if (world.TryFindPartySlot(_markedTargetIds[i], out var slot) && (uint)slot < 8u)
+                    _markedTargets = _markedTargets.With(slot);
+            }
             for (var i = 0; i < MaxChasers; i++)
             {
                 if (_chasers[i].Active && world.NowSec > _chasers[i].NextAtSec + 3.5f)

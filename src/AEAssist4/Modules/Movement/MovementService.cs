@@ -301,9 +301,6 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         var nowSec = nowMs / 1000f;
         var inCombat = (_condition is not null && _condition[ConditionFlag.InCombat])
             || (_auras is not null && _auras.IsInCombat());
-        // 实时战斗标志可早于避险快照到达，放行前重新确认脱战。
-        if (micro.RequiresVerifiedPath && (inCombat || (_condition is null && _auras is null)))
-            micro = micro with { RequiresVerifiedPath = false, HoldPosition = true, HasActiveHazard = true };
 
         var microWantsControl = micro.IsActive
             || micro.HoldPosition
@@ -359,6 +356,23 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
         {
             _combatPositioning?.Reset();
             ResetCombatPositioningLogState();
+        }
+
+        var combatPositioningOwnsVerifiedRoute = combatPositioningReq.IsActive
+            || combatPositioningReq.SuppressMacroFallback;
+        // 实时战斗标志可早于避险快照到达，或战斗中无 CombatPositioning 接管时，严禁把地面约束放行给脱战宏导航；
+        // 仅当帧停步（HoldPosition = true），不置 HasActiveHazard 以免自激续期 _microHoldUntilSec 导致 CombatPositioning 永久 YieldToPlanarMechanics。
+        if (micro.RequiresVerifiedPath
+            && !combatPositioningOwnsVerifiedRoute
+            && (micro.CombatOnlyVerifiedPath || inCombat || (_condition is null && _auras is null)))
+        {
+            micro = micro with
+            {
+                RequiresVerifiedPath = false,
+                CombatOnlyVerifiedPath = false,
+                HoldPosition = true,
+                HasActiveHazard = false
+            };
         }
 
         var isCastingOutsideSlidecast = IsCastingOutsideSlidecast(player)

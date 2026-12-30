@@ -2088,6 +2088,9 @@ public sealed class DmadEncounterScript : EcsEncounterModule
 
         // 0=none, 1=spread, 2=cone, 3=stack
         private readonly byte[] _shapes = new byte[8];
+        private readonly ulong[] _shapeEntityIds = new ulong[8];
+        private readonly byte[] _shapeKinds = new byte[8];
+        private int _shapeCount;
         private readonly ulong[] _clones = new ulong[4];
         private int _cloneCount;
         private byte _endingBait; // 0=none, 1=far (FuturesEnd), 2=close (PastsEnd)
@@ -2104,6 +2107,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             _currentSet = 1;
             _pathCasts = 0;
             Array.Clear(_shapes, 0, 8);
+            _shapeCount = 0;
             _cloneCount = 0;
             _endingBait = 0;
             _endingLocked = true;
@@ -2151,7 +2155,29 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 IconTowerStack => 3,
                 _ => 0
             };
-            if (shape != 0 && actor.PartySlot >= 0 && actor.PartySlot < 8)
+            if (shape == 0)
+                return;
+            var resolvedId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+            if (resolvedId != 0UL)
+            {
+                var found = false;
+                for (var i = 0; i < _shapeCount; i++)
+                {
+                    if (_shapeEntityIds[i] == resolvedId)
+                    {
+                        _shapeKinds[i] = shape;
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found && _shapeCount < _shapeEntityIds.Length)
+                {
+                    _shapeEntityIds[_shapeCount] = resolvedId;
+                    _shapeKinds[_shapeCount] = shape;
+                    _shapeCount++;
+                }
+            }
+            if (resolvedId == actor.EntityId && (uint)actor.PartySlot < 8u)
                 _shapes[actor.PartySlot] = shape;
         }
 
@@ -2265,6 +2291,13 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                     ResolveAtSec = _towers[0].EndSec,
                     AllowedPartyMask = PartyBitMask.All8
                 });
+
+                // Resolve pending icon targets to party slots before reading _shapes.
+                for (var i = 0; i < _shapeCount; i++)
+                {
+                    if (world.TryFindPartySlot(_shapeEntityIds[i], out var slot) && (uint)slot < 8u)
+                        _shapes[slot] = _shapeKinds[i];
+                }
 
                 // Emit active shape baits inside towers (cone/spread/stack).
                 for (var i = 0; i < world.Party.Length; i++)
@@ -3204,6 +3237,8 @@ public sealed class DmadEncounterScript : EcsEncounterModule
         private float _stepAngleRad;
         private readonly int[] _orbNumbers = new int[8];
         private readonly float[] _orbEndSec = new float[8];
+        private readonly ulong[] _orbEntityIds = new ulong[8];
+        private readonly float[] _orbEndSecByNum = new float[8];
         private bool _lcActive;
         private int _lcCasts;
 
@@ -3223,6 +3258,8 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             {
                 _orbNumbers[i] = -1;
                 _orbEndSec[i] = 0f;
+                _orbEntityIds[i] = 0UL;
+                _orbEndSecByNum[i] = 0f;
                 _windDir[i] = 0;
             }
             _lcActive = false;
@@ -3260,11 +3297,22 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                 IconOrbNumber8 => 7,
                 _ => -1
             };
-            if (num >= 0 && actor.PartySlot >= 0 && actor.PartySlot < 8)
+            if (num >= 0)
             {
-                _orbNumbers[actor.PartySlot] = num;
-                _orbEndSec[actor.PartySlot] = nowSec + 12.1f + 0.2f * num;
-                _lcActive = true;
+                var endSec = nowSec + 12.1f + 0.2f * num;
+                var resolvedId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+                if (resolvedId != 0UL)
+                {
+                    _orbEntityIds[num] = resolvedId;
+                    _orbEndSecByNum[num] = endSec;
+                    _lcActive = true;
+                }
+                if (resolvedId == actor.EntityId && (uint)actor.PartySlot < 8u)
+                {
+                    _orbNumbers[actor.PartySlot] = num;
+                    _orbEndSec[actor.PartySlot] = endSec;
+                    _lcActive = true;
+                }
             }
         }
 
@@ -3339,6 +3387,15 @@ public sealed class DmadEncounterScript : EcsEncounterModule
             var now = world.NowSec;
             if (_lcActive && _hasStart && _stepAngleRad != 0f)
             {
+                for (var num = 0; num < 8; num++)
+                {
+                    var eid = _orbEntityIds[num];
+                    if (eid != 0UL && world.TryFindPartySlot(eid, out var slot) && (uint)slot < 8u)
+                    {
+                        _orbNumbers[slot] = num;
+                        _orbEndSec[slot] = _orbEndSecByNum[num];
+                    }
+                }
                 var rel = _startPos - ArenaCenterXZ;
                 for (var s = 0; s < 8; s++)
                 {

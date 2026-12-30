@@ -33,7 +33,7 @@ public readonly record struct ActionStateSnapshot(
     long? AnimationLockMs,
     // 复唱组：同组的动作共用复唱计时，作者据此判断"这一发和刚才那发是不是同一个（该不该去重）"。
     ushort? RecastGroup,
-    // 射程（雅尔姆）。
+    // 射程（yalms）。
     float? RangeYalms,
     // 目标兼容性（自目标/敌人/地面等）。
     ActionTargetCompatibility? TargetCompatibility,

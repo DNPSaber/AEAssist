@@ -113,21 +113,26 @@ public sealed partial class CriticalengagementEncounterScript
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            if (_count == 0)
+                return;
+
+            var bestIdx = 0;
+            var bestEndSec = _towers[0].EndSec;
+            var bestDistSq = Vector2.DistanceSquared(world.Player.PosXZ, _towers[0].OriginXZ);
+
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var t = ref _towers[i];
-                sink.SubmitGoal(new GoalHintSpec
+                if (i > 0)
                 {
-                    Kind = GoalHintKind.SoakDisk,
-                    TargetXZ = t.OriginXZ,
-                    RadiusYalms = TowerRadius,
-                    Weight = 4f,
-                    StartSec = t.StartSec,
-                    EndSec = t.EndSec,
-                    DeadbandYalms = 1f,
-                    IsMandatory = true,
-                    TargetPartyMask = PartyBitMask.All8
-                });
+                    var distSq = Vector2.DistanceSquared(world.Player.PosXZ, t.OriginXZ);
+                    if (t.EndSec < bestEndSec - 0.1f || (MathF.Abs(t.EndSec - bestEndSec) <= 0.1f && distSq < bestDistSq))
+                    {
+                        bestIdx = i;
+                        bestEndSec = t.EndSec;
+                        bestDistSq = distSq;
+                    }
+                }
                 sink.SubmitKinematicsOverride(new KinematicsSpec
                 {
                     Kind = KinematicsKind.Knockback,
@@ -150,6 +155,20 @@ public sealed partial class CriticalengagementEncounterScript
                     TargetPartyMask = PartyBitMask.All8
                 });
             }
+
+            ref readonly var chosen = ref _towers[bestIdx];
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.SoakDisk,
+                TargetXZ = chosen.OriginXZ,
+                RadiusYalms = TowerRadius,
+                Weight = 4f,
+                StartSec = chosen.StartSec,
+                EndSec = chosen.EndSec,
+                DeadbandYalms = 1f,
+                IsMandatory = true,
+                TargetPartyMask = PartyBitMask.All8
+            });
         }
 
         private void RemoveMatch(ulong casterId, uint actionId)
@@ -718,33 +737,42 @@ public sealed partial class CriticalengagementEncounterScript
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            for (var i = 0; i < _count; i++)
+            if (_count == 0)
+                return;
+
+            var bestIdx = 0;
+            var bestDistSq = Vector2.DistanceSquared(world.Player.PosXZ, _mines[0]);
+            for (var i = 1; i < _count; i++)
             {
-                sink.SubmitGoal(new GoalHintSpec
+                var distSq = Vector2.DistanceSquared(world.Player.PosXZ, _mines[i]);
+                if (distSq < bestDistSq)
                 {
-                    Kind = GoalHintKind.SoakDisk,
-                    TargetXZ = _mines[i],
-                    RadiusYalms = TowerRadius,
-                    Weight = 3f,
-                    StartSec = world.NowSec,
-                    EndSec = world.NowSec + 10f,
-                    DeadbandYalms = 0.8f,
-                    IsMandatory = true,
-                    TargetPartyMask = PartyBitMask.All8
-                });
+                    bestDistSq = distSq;
+                    bestIdx = i;
+                }
             }
-            if (_count > 0)
+
+            sink.SubmitGoal(new GoalHintSpec
             {
-                sink.SubmitCombatHint(new CombatHintSpec
-                {
-                    Kind = CombatHintKind.Mitigation,
-                    ActionOrStatusId = AidActivateBlueMine,
-                    TriggerAtSec = world.NowSec + 5f,
-                    Severity = 2,
-                    HintCode = "soak_blue_mine",
-                    TargetPartyMask = PartyBitMask.All8
-                });
-            }
+                Kind = GoalHintKind.SoakDisk,
+                TargetXZ = _mines[bestIdx],
+                RadiusYalms = TowerRadius,
+                Weight = 3f,
+                StartSec = world.NowSec,
+                EndSec = world.NowSec + 10f,
+                DeadbandYalms = 0.8f,
+                IsMandatory = true,
+                TargetPartyMask = PartyBitMask.All8
+            });
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.Mitigation,
+                ActionOrStatusId = AidActivateBlueMine,
+                TriggerAtSec = world.NowSec + 5f,
+                Severity = 2,
+                HintCode = "soak_blue_mine",
+                TargetPartyMask = PartyBitMask.All8
+            });
         }
 
         private void RemoveAt(int index)

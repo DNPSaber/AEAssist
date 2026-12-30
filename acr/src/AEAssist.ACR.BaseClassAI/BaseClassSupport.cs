@@ -9,7 +9,7 @@ internal static class BaseClassSupport
     /// <summary>基础职业循环有效等级上限。</summary>
     public const byte MaxLevelCap = 30;
 
-    /// <summary>近战常规攻击距离（雅尔姆）。</summary>
+    /// <summary>近战常规攻击距离（yalms）。</summary>
     public const float MeleeRange = 3f;
 
     /// <summary>即刻咏唱状态 ID。</summary>

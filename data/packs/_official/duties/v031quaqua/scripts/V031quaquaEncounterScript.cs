@@ -4900,14 +4900,16 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                 if (rot == 0f)
                     return;
 
-                var idx = GetOrCreate(actor.EntityId, actor.PartySlot);
+                var resolvedId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+                var initialSlot = resolvedId == actor.EntityId ? actor.PartySlot : -1;
+                var idx = GetOrCreate(resolvedId, initialSlot);
                 if (idx < 0)
                     return;
 
                 ref var s = ref _states[idx];
                 var count = s.RotationCount == 0 ? 1 : s.RotationCount;
                 s.RotationRad = rot * count;
-                s.SafeDirRad = _analysis.GetSafeDir(actor.EntityId, actor.PartySlot) + s.RotationRad;
+                s.SafeDirRad = _analysis.GetSafeDir(resolvedId, s.Slot) + s.RotationRad;
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -4942,6 +4944,16 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
             {
                 if (!_showEye && !_active)
                     return;
+
+                for (var i = 0; i < _stateCount; i++)
+                {
+                    if (_states[i].Slot < 0 && world.TryFindPartySlot(_states[i].EntityId, out var resolvedSlot))
+                    {
+                        _states[i].Slot = resolvedSlot;
+                        if (_states[i].RotationRad != 0f)
+                            _states[i].SafeDirRad = _analysis.GetSafeDir(_states[i].EntityId, resolvedSlot) + _states[i].RotationRad;
+                    }
+                }
 
                 var selfId = world.Player.EntityId;
                 var selfSlot = world.PlayerSlot;
@@ -4998,8 +5010,14 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
             {
                 for (var i = 0; i < _stateCount; i++)
                 {
-                    if (_states[i].EntityId == entityId || (slot >= 0 && _states[i].Slot == slot))
+                    if ((entityId != 0UL && _states[i].EntityId == entityId) || (slot >= 0 && _states[i].Slot == slot))
+                    {
+                        if (_states[i].EntityId == 0UL && entityId != 0UL)
+                            _states[i].EntityId = entityId;
+                        if (_states[i].Slot < 0 && slot >= 0)
+                            _states[i].Slot = slot;
                         return i;
+                    }
                 }
                 if (_stateCount >= MaxEntries)
                     return -1;
@@ -5133,7 +5151,9 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                 if (rot == 0f)
                     return;
 
-                var idx = GetOrCreate(actor.EntityId, actor.PartySlot);
+                var resolvedId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+                var initialSlot = resolvedId == actor.EntityId ? actor.PartySlot : -1;
+                var idx = GetOrCreate(resolvedId, initialSlot);
                 if (idx < 0)
                     return;
 
@@ -5145,6 +5165,12 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
             {
                 if (!_armed)
                     return;
+
+                for (var i = 0; i < _stateCount; i++)
+                {
+                    if (_states[i].Slot < 0 && world.TryFindPartySlot(_states[i].EntityId, out var resolvedSlot))
+                        _states[i].Slot = resolvedSlot;
+                }
 
                 var selfId = world.Player.EntityId;
                 var selfSlot = world.PlayerSlot;
@@ -5241,8 +5267,14 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
             {
                 for (var i = 0; i < _stateCount; i++)
                 {
-                    if (_states[i].EntityId == entityId || (slot >= 0 && _states[i].Slot == slot))
+                    if ((entityId != 0UL && _states[i].EntityId == entityId) || (slot >= 0 && _states[i].Slot == slot))
+                    {
+                        if (_states[i].EntityId == 0UL && entityId != 0UL)
+                            _states[i].EntityId = entityId;
+                        if (_states[i].Slot < 0 && slot >= 0)
+                            _states[i].Slot = slot;
                         return i;
+                    }
                 }
                 if (_stateCount >= MaxEntries)
                     return -1;

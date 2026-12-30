@@ -24,13 +24,13 @@ public readonly record struct BardTargetInfo(
 /// <summary>零分配目标分析器：准入主目标、筛选第二焦点 DoT 目标并统计诗人 5y 圆 / 12y 扇形命中数。</summary>
 public static class BardTargetAnalyzer
 {
-    /// <summary>诗人远程战技与能力技基础射程（雅尔姆）。</summary>
+    /// <summary>诗人远程战技与能力技基础射程（yalms）。</summary>
     public const float WeaponRangeYalms = 25f;
 
-    /// <summary>影噬箭 / 死亡箭雨圆形范围半径（雅尔姆）。</summary>
+    /// <summary>影噬箭 / 死亡箭雨圆形范围半径（yalms）。</summary>
     public const float AoeCircleRadiusYalms = 5f;
 
-    /// <summary>百首龙牙箭扇形射程（雅尔姆）。</summary>
+    /// <summary>百首龙牙箭扇形射程（yalms）。</summary>
     public const float AoeConeRangeYalms = 12f;
 
     /// <summary>百首龙牙箭扇形半角（90° 扇形 = π/4 弧度）。</summary>

@@ -425,11 +425,11 @@ internal static class BlackMageGcdRules
                 return Hit(mfPoly);
         }
 
-        if (!ctx.PrecombatEngaging && (ctx.Firestarter || ctx.InstantReady) && mp >= DespairMinMp && gauge.AstralFireStacks < ElementStackCap
+        if (!ctx.PrecombatEngaging && ctx.Firestarter && mp >= DespairMinMp && gauge.AstralFireStacks < ElementStackCap
             && level >= FireIIILevel && ctx.CanUse(FireIII))
             return Hit(FireIII);
 
-        // 7.58 无火苗出冰（UI3+3UH -> Transpose(AF1)）：先打 AF1 悖论（540p 瞬发，保 3 灵极心并赠火苗），下发接 AF1 火苗爆炎进 AF3。
+        // 7.58 无火苗出冰（UI3+3UH -> Transpose(AF1)）：即使持有三连/即刻，仍优先打 AF1 悖论（540p 固有瞬发，保 3 灵极心并赠火苗），下发接火苗爆炎进 AF3。
         if (!ctx.PrecombatEngaging
             && !ctx.Firestarter
             && gauge.AstralFireStacks < ElementStackCap
@@ -438,6 +438,10 @@ internal static class BlackMageGcdRules
             && mp >= ParadoxAfMpCost
             && ctx.CanUse(Paradox))
             return Hit(Paradox);
+
+        if (!ctx.PrecombatEngaging && ctx.InstantReady && mp >= DespairMinMp && gauge.AstralFireStacks < ElementStackCap
+            && level >= FireIIILevel && ctx.CanUse(FireIII))
+            return Hit(FireIII);
 
         if (level >= FireIVLevel)
         {

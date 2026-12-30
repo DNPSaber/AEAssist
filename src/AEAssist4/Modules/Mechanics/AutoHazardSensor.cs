@@ -798,6 +798,17 @@ public sealed partial class AutoHazardSensor
     /// 在无脚本目标接管时，为已观测到的通用分摊头标构造安全的 <see cref="GoalHintKind.StackOnAlly"/> 承伤目标（零堆分配）。
     /// </summary>
     public bool TryBuildAutoStackGoal(in CombatFrame frame, float nowSec, out GoalHintSpec goal)
+        => TryBuildAutoStackGoal(in frame, nowSec, out goal, default, sink: null);
+
+    /// <summary>
+    /// 在无脚本目标接管时，结合小队职能站位快照为通用分摊头标构造分组安全的 <see cref="GoalHintKind.StackOnAlly"/> 目标（零堆分配）。
+    /// </summary>
+    public bool TryBuildAutoStackGoal(
+        in CombatFrame frame,
+        float nowSec,
+        out GoalHintSpec goal,
+        in PartyRosterSnapshot partyRoster,
+        EncounterMechanicSink? sink = null)
     {
         goal = default;
         if (_stackCarrierCount == 0 || frame.Player.InCombat != true || frame.Player.IsDead == true)
@@ -807,15 +818,21 @@ public sealed partial class AutoHazardSensor
         var entities = frame.Entities.Span;
         var party = frame.Party.Span;
         var player = frame.Player;
+        var selfPartyPos = partyRoster.SelfPosition != PartyPosition.None
+            ? partyRoster.SelfPosition
+            : player.PartyPosition;
 
         var selfIdx = -1;
         var selfPos = default(Vector2);
         var bestAllyIdx = -1;
+        var bestAllySameLp = false;
         var bestAllyExpire = float.PositiveInfinity;
         Vector2 bestAllyPos = default;
 
         Span<ulong> activeCarrierIds = stackalloc ulong[MaxTrackedStackCarriers];
         Span<Vector2> otherCarrierPositions = stackalloc Vector2[MaxTrackedStackCarriers];
+        Span<int> otherCarrierIndices = stackalloc int[MaxTrackedStackCarriers];
+        Span<PartyPosition> otherCarrierPartyPos = stackalloc PartyPosition[MaxTrackedStackCarriers];
         var activeCarrierCount = 0;
         var otherCarrierPosCount = 0;
 
@@ -842,12 +859,23 @@ public sealed partial class AutoHazardSensor
                 continue;
             }
 
+            var carrierPartyPos = partyRoster.GetPosition(carrier.TargetEntityId);
             if (otherCarrierPosCount < otherCarrierPositions.Length)
-                otherCarrierPositions[otherCarrierPosCount++] = pos;
+            {
+                otherCarrierPositions[otherCarrierPosCount] = pos;
+                otherCarrierIndices[otherCarrierPosCount] = i;
+                otherCarrierPartyPos[otherCarrierPosCount] = carrierPartyPos;
+                otherCarrierPosCount++;
+            }
 
-            if (bestAllyIdx < 0 || carrier.ExpireAtSec < bestAllyExpire)
+            var sameLp = PartyGroupHelper.AreSameLightParty(selfPartyPos, carrierPartyPos);
+            var better = bestAllyIdx < 0
+                || (sameLp && !bestAllySameLp)
+                || (sameLp == bestAllySameLp && carrier.ExpireAtSec < bestAllyExpire);
+            if (better)
             {
                 bestAllyIdx = i;
+                bestAllySameLp = sameLp;
                 bestAllyExpire = carrier.ExpireAtSec;
                 bestAllyPos = pos;
             }
@@ -855,6 +883,24 @@ public sealed partial class AutoHazardSensor
 
         if (selfIdx >= 0)
         {
+            if (sink is not null && otherCarrierPosCount > 0)
+            {
+                for (var k = 0; k < otherCarrierPosCount; k++)
+                {
+                    ref readonly var opp = ref _stackCarriers[otherCarrierIndices[k]];
+                    var oppStart = MathF.Max(nowSec, opp.ExpireAtSec - 0.35f);
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        otherCarrierPositions[k],
+                        DefaultAutoStackRadiusYalms,
+                        oppStart,
+                        opp.ExpireAtSec,
+                        HazardCertainty.DeterministicStatic,
+                        opp.TargetEntityId,
+                        0xA574_0000u ^ unchecked((uint)opp.TargetEntityId),
+                        dangerWeight: 2f));
+                }
+            }
+
             ref readonly var selfCarrier = ref _stackCarriers[selfIdx];
             if (StackGatherHelper.TryResolveSelfGatherTarget(
                     playerId,
@@ -900,6 +946,29 @@ public sealed partial class AutoHazardSensor
 
         if (bestAllyIdx < 0)
             return false;
+
+        if (sink is not null && otherCarrierPosCount >= 2)
+        {
+            for (var k = 0; k < otherCarrierPosCount; k++)
+            {
+                var idx = otherCarrierIndices[k];
+                if (idx == bestAllyIdx)
+                    continue;
+                if (bestAllySameLp && !PartyGroupHelper.AreOppositeLightParties(selfPartyPos, otherCarrierPartyPos[k]))
+                    continue;
+                ref readonly var opp = ref _stackCarriers[idx];
+                var oppStart = MathF.Max(nowSec, opp.ExpireAtSec - 0.35f);
+                sink.SubmitHazard(HazardSpec.Circle(
+                    otherCarrierPositions[k],
+                    DefaultAutoStackRadiusYalms,
+                    oppStart,
+                    opp.ExpireAtSec,
+                    HazardCertainty.DeterministicStatic,
+                    opp.TargetEntityId,
+                    0xA574_0000u ^ unchecked((uint)opp.TargetEntityId),
+                    dangerWeight: 2f));
+            }
+        }
 
         ref readonly var chosen = ref _stackCarriers[bestAllyIdx];
         goal = new GoalHintSpec

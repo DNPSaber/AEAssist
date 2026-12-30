@@ -34,7 +34,7 @@ public readonly struct StuckWatchdogConfig
         JumpCooldownSec = 2.0f
     };
 
-    /// <summary>视为产生有效位移的最小水平距离（雅尔姆）。</summary>
+    /// <summary>视为产生有效位移的最小水平距离（yalms）。</summary>
     public float MinProgressYalms { get; init; }
 
     /// <summary>触发第一段微偏方向的连续无进展时长（秒）。</summary>

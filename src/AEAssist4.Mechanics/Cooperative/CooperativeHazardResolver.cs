@@ -109,7 +109,8 @@ public sealed class CooperativeHazardResolver
         float nowSec,
         float safetyMarginYalms,
         Span<HazardPrimitive> outResolvedHazards,
-        Span<CooperativeHazardVisual> outVisuals)
+        Span<CooperativeHazardVisual> outVisuals,
+        ulong selfEntityId = 0UL)
     {
         var selfSpeed = selfSpeedYalmsPerSec > 0.1f ? selfSpeedYalmsPerSec : 6.0f;
         var resolvedCount = 0; var visualCount = 0;
@@ -135,6 +136,8 @@ public sealed class CooperativeHazardResolver
             {
                 ref readonly var h = ref rawHazards[i];
                 if (h.EndSec <= nowSec || h.DangerWeight <= 0f || h.Certainty != HazardCertainty.AllyOwnedDynamic || h.OwnerEntityId == 0UL)
+                    continue;
+                if (selfEntityId != 0UL && h.OwnerEntityId == selfEntityId)
                     continue;
                 var activationSec = ComputeActivationSec(in h, nowSec);
                 if ((activationSec - nowSec) > multiAllyLeadSec)
@@ -165,6 +168,7 @@ public sealed class CooperativeHazardResolver
 
             // 自身携带的动态危险（如自身分散圈/自身连线）无法通过远离自身躲避，绝不可作为避险障碍输入求解器。
             if (h.Certainty == HazardCertainty.SelfOwnedDynamic) continue;
+            if (h.Certainty == HazardCertainty.AllyOwnedDynamic && selfEntityId != 0UL && h.OwnerEntityId == selfEntityId) continue;
 
             if (h.Certainty != HazardCertainty.AllyOwnedDynamic || !options.Enabled)
             {

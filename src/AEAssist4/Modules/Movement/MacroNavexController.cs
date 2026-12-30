@@ -158,7 +158,7 @@ public sealed class MacroNavexController
         _wasGroundReady = _navigation.IsAvailable && _navigation.IsGroundReady;
     }
 
-    /// <summary>统一钳位到达容差至 [0.25, 10.0] 雅尔姆，供控制器与仲裁器共用。</summary>
+    /// <summary>统一钳位到达容差至 [0.25, 10.0] yalms，供控制器与仲裁器共用。</summary>
     internal static float ClampTolerance(float toleranceYalms) =>
         float.IsFinite(toleranceYalms) ? Math.Clamp(toleranceYalms, MinArrivalToleranceYalms, MaxArrivalToleranceYalms) : 0.35f;
 

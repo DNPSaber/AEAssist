@@ -255,7 +255,7 @@ internal sealed partial class BlackMagePolicy
         if (!Catalog.TryGetEntry(key, out var entry))
             return false;
         var buffs = GetPlayerBuffMask(frame);
-        var instantReady = (buffs & (BuffSwiftcast | BuffTriplecast)) != 0;
+        var instantReady = HasUsableInstantForNextGcd(frame, buffs);
         var firestarter = (buffs & BuffFirestarter) != 0;
         var thunderhead = (buffs & BuffThunderhead) != 0;
         if (instantReady || (key == FireIII.Key && firestarter))

@@ -121,17 +121,17 @@ public readonly struct PositionalCoordinatorOutput
 /// </summary>
 public sealed class PositionalExecutionCoordinator
 {
-    /// <summary>无未来威胁时的平静帧身位步行上限（雅尔姆）。</summary>
+    /// <summary>无未来威胁时的平静帧身位步行上限（yalms）。</summary>
     public const float CalmWalkMaxDistanceYalms = 3.5f;
-    /// <summary>存在未来预告威胁时的平静帧身位步行上限（雅尔姆）。</summary>
+    /// <summary>存在未来预告威胁时的平静帧身位步行上限（yalms）。</summary>
     public const float FutureHazardWalkMaxDistanceYalms = 2.0f;
-    /// <summary>已进入步行承诺后的距离上限滞回余量（雅尔姆），防止边界抖动打断步行。</summary>
+    /// <summary>已进入步行承诺后的距离上限滞回余量（yalms），防止边界抖动打断步行。</summary>
     public const float CommittedWalkDistanceHysteresisYalms = 0.35f;
     /// <summary>主身位触发平静帧步行的最大提前窗口（毫秒）。</summary>
     public const int WalkTriggerLeadMs = 1_400;
     /// <summary>瞬发无身位填充 Step[0] 允许向 Step[1] 预站位的最大剩余时间（毫秒）。</summary>
     public const int InstantFillerStep0MaxEtaMs = 500;
-    /// <summary>瞬发无身位填充向 Step[1] 预站位的最大步行距离（雅尔姆）。</summary>
+    /// <summary>瞬发无身位填充向 Step[1] 预站位的最大步行距离（yalms）。</summary>
     public const float InstantFillerMaxWalkYalms = 2.2f;
     /// <summary>活跃威胁结束后的身位步行静默稳定期（毫秒）。</summary>
     public const long PostHazardSettleMs = 500L;

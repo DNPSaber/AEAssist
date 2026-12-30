@@ -61,7 +61,7 @@
             {
               "roles": [
                 "MT",
-                "D1"
+                "ST"
               ],
               "anchor": {
                 "frame": "ArenaCenter",
@@ -72,37 +72,27 @@
             },
             {
               "roles": [
-                "ST",
-                "D2"
+                "H1",
+                "D1",
+                "D3"
               ],
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 8,
-                "clockwiseDeg": 90,
+                "clockwiseDeg": 210,
                 "toleranceYalms": 1.4
               }
             },
             {
               "roles": [
                 "H2",
+                "D2",
                 "D4"
               ],
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 8,
-                "clockwiseDeg": 180,
-                "toleranceYalms": 1.4
-              }
-            },
-            {
-              "roles": [
-                "H1",
-                "D3"
-              ],
-              "anchor": {
-                "frame": "ArenaCenter",
-                "radiusYalms": 8,
-                "clockwiseDeg": 270,
+                "clockwiseDeg": 150,
                 "toleranceYalms": 1.4
               }
             }
@@ -699,7 +689,7 @@
             {
               "roles": [
                 "MT",
-                "D3"
+                "ST"
               ],
               "anchor": {
                 "frame": "ArenaCenter",
@@ -710,37 +700,27 @@
             },
             {
               "roles": [
-                "ST",
-                "D4"
+                "H1",
+                "D1",
+                "D3"
               ],
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 8,
-                "clockwiseDeg": 90,
+                "clockwiseDeg": 210,
                 "toleranceYalms": 1.4
               }
             },
             {
               "roles": [
                 "H2",
-                "D2"
+                "D2",
+                "D4"
               ],
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 8,
-                "clockwiseDeg": 180,
-                "toleranceYalms": 1.4
-              }
-            },
-            {
-              "roles": [
-                "H1",
-                "D1"
-              ],
-              "anchor": {
-                "frame": "ArenaCenter",
-                "radiusYalms": 8,
-                "clockwiseDeg": 270,
+                "clockwiseDeg": 150,
                 "toleranceYalms": 1.4
               }
             }
@@ -791,7 +771,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 12.5,
-                "clockwiseDeg": 90,
+                "clockwiseDeg": 180,
                 "toleranceYalms": 1.5
               }
             },
@@ -802,7 +782,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 12.5,
-                "clockwiseDeg": 135,
+                "clockwiseDeg": 90,
                 "toleranceYalms": 1.5
               }
             },
@@ -813,7 +793,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 12.5,
-                "clockwiseDeg": 180,
+                "clockwiseDeg": 135,
                 "toleranceYalms": 1.5
               }
             },
@@ -824,7 +804,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 12.5,
-                "clockwiseDeg": 225,
+                "clockwiseDeg": 270,
                 "toleranceYalms": 1.5
               }
             },
@@ -835,7 +815,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 12.5,
-                "clockwiseDeg": 270,
+                "clockwiseDeg": 225,
                 "toleranceYalms": 1.5
               }
             },
@@ -974,7 +954,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "B",
+                "waymark": "C",
                 "toleranceYalms": 1.5
               }
             },
@@ -984,7 +964,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "2",
+                "waymark": "B",
                 "toleranceYalms": 1.5
               }
             },
@@ -994,7 +974,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "C",
+                "waymark": "2",
                 "toleranceYalms": 1.5
               }
             },
@@ -1004,7 +984,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "3",
+                "waymark": "D",
                 "toleranceYalms": 1.5
               }
             },
@@ -1014,7 +994,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "D",
+                "waymark": "3",
                 "toleranceYalms": 1.5
               }
             },
@@ -1115,7 +1095,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11,
-                "clockwiseDeg": 90,
+                "clockwiseDeg": 180,
                 "toleranceYalms": 1.4
               }
             },
@@ -1126,7 +1106,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11,
-                "clockwiseDeg": 135,
+                "clockwiseDeg": 90,
                 "toleranceYalms": 1.4
               }
             },
@@ -1137,7 +1117,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11,
-                "clockwiseDeg": 180,
+                "clockwiseDeg": 135,
                 "toleranceYalms": 1.4
               }
             },
@@ -1148,7 +1128,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11,
-                "clockwiseDeg": 225,
+                "clockwiseDeg": 270,
                 "toleranceYalms": 1.4
               }
             },
@@ -1159,7 +1139,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11,
-                "clockwiseDeg": 270,
+                "clockwiseDeg": 225,
                 "toleranceYalms": 1.4
               }
             },
@@ -1220,7 +1200,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "B",
+                "waymark": "C",
                 "toleranceYalms": 1.5
               }
             },
@@ -1230,7 +1210,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "2",
+                "waymark": "B",
                 "toleranceYalms": 1.5
               }
             },
@@ -1240,7 +1220,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "C",
+                "waymark": "2",
                 "toleranceYalms": 1.5
               }
             },
@@ -1250,7 +1230,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "3",
+                "waymark": "D",
                 "toleranceYalms": 1.5
               }
             },
@@ -1260,7 +1240,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "D",
+                "waymark": "3",
                 "toleranceYalms": 1.5
               }
             },
@@ -1337,19 +1317,7 @@
             {
               "roles": [
                 "MT",
-                "D1"
-              ],
-              "anchor": {
-                "frame": "ArenaCenter",
-                "radiusYalms": 8,
-                "clockwiseDeg": 270,
-                "toleranceYalms": 1.4
-              }
-            },
-            {
-              "roles": [
-                "H1",
-                "D3"
+                "ST"
               ],
               "anchor": {
                 "frame": "ArenaCenter",
@@ -1360,25 +1328,27 @@
             },
             {
               "roles": [
-                "ST",
-                "D2"
+                "H1",
+                "D1",
+                "D3"
               ],
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 8,
-                "clockwiseDeg": 90,
+                "clockwiseDeg": 210,
                 "toleranceYalms": 1.4
               }
             },
             {
               "roles": [
                 "H2",
+                "D2",
                 "D4"
               ],
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 8,
-                "clockwiseDeg": 180,
+                "clockwiseDeg": 150,
                 "toleranceYalms": 1.4
               }
             }
@@ -1407,7 +1377,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 12.5,
-                "clockwiseDeg": 315,
+                "clockwiseDeg": 0,
                 "toleranceYalms": 1.5
               }
             },
@@ -1418,7 +1388,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 12.5,
-                "clockwiseDeg": 45,
+                "clockwiseDeg": 180,
                 "toleranceYalms": 1.5
               }
             },
@@ -1451,7 +1421,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 12.5,
-                "clockwiseDeg": 180,
+                "clockwiseDeg": 45,
                 "toleranceYalms": 1.5
               }
             },
@@ -1484,7 +1454,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 12.5,
-                "clockwiseDeg": 0,
+                "clockwiseDeg": 315,
                 "toleranceYalms": 1.5
               }
             }
@@ -1592,7 +1562,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "4",
+                "waymark": "A",
                 "toleranceYalms": 1.5
               }
             },
@@ -1602,7 +1572,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "1",
+                "waymark": "C",
                 "toleranceYalms": 1.5
               }
             },
@@ -1632,7 +1602,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "C",
+                "waymark": "1",
                 "toleranceYalms": 1.5
               }
             },
@@ -1662,7 +1632,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "A",
+                "waymark": "4",
                 "toleranceYalms": 1.5
               }
             }
@@ -1731,7 +1701,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11,
-                "clockwiseDeg": 315,
+                "clockwiseDeg": 0,
                 "toleranceYalms": 1.4
               }
             },
@@ -1742,7 +1712,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11,
-                "clockwiseDeg": 45,
+                "clockwiseDeg": 180,
                 "toleranceYalms": 1.4
               }
             },
@@ -1775,7 +1745,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11,
-                "clockwiseDeg": 180,
+                "clockwiseDeg": 45,
                 "toleranceYalms": 1.4
               }
             },
@@ -1808,7 +1778,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11,
-                "clockwiseDeg": 0,
+                "clockwiseDeg": 315,
                 "toleranceYalms": 1.4
               }
             }
@@ -1838,7 +1808,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "4",
+                "waymark": "A",
                 "toleranceYalms": 1.5
               }
             },
@@ -1848,7 +1818,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "1",
+                "waymark": "C",
                 "toleranceYalms": 1.5
               }
             },
@@ -1878,7 +1848,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "C",
+                "waymark": "1",
                 "toleranceYalms": 1.5
               }
             },
@@ -1908,7 +1878,7 @@
               ],
               "anchor": {
                 "frame": "Waymark",
-                "waymark": "A",
+                "waymark": "4",
                 "toleranceYalms": 1.5
               }
             }

@@ -109,7 +109,7 @@ internal static class DutyFlowGeometry
     }
 
     /// <summary>
-    /// 计算从场地内起点沿水平单位方向 <paramref name="dirX"/>/<paramref name="dirZ"/> 到场地边界的距离（雅尔姆）；
+    /// 计算从场地内起点沿水平单位方向 <paramref name="dirX"/>/<paramref name="dirZ"/> 到场地边界的距离（yalms）；
     /// 若起点已在边界外或无固定边界则返回 <c>0</c>。
     /// </summary>
     public static float ComputeDistanceToArenaBoundaryXZ(

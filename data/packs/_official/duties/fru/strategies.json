@@ -88,7 +88,7 @@
           "softStartWeight": 0.45,
           "softPeakWeight": 3.0,
           "yieldOnDynamicSlot": true,
-          "handoffActionIds": [40144, 40145, 40148],
+          "handoffActionIds": [40154, 40155, 40158],
           "assignments": [
             {
               "roles": ["Group1"],
@@ -257,7 +257,7 @@
           "softStartWeight": 0.45,
           "softPeakWeight": 3.0,
           "yieldOnDynamicSlot": true,
-          "handoffActionIds": [40144, 40145, 40148],
+          "handoffActionIds": [40154, 40155, 40158],
           "assignments": [
             {
               "roles": ["Group1"],
@@ -426,7 +426,7 @@
           "softStartWeight": 0.45,
           "softPeakWeight": 3.0,
           "yieldOnDynamicSlot": true,
-          "handoffActionIds": [40144, 40145, 40148],
+          "handoffActionIds": [40154, 40155, 40158],
           "assignments": [
             {
               "roles": ["Group1"],

@@ -55,7 +55,7 @@ public readonly struct DutyFlowValidationOptions
         MinNodesForElevationCheck = 3
     };
 
-    /// <summary>非传送/转场节点间允许的最大水平直连距离（雅尔姆）。</summary>
+    /// <summary>非传送/转场节点间允许的最大水平直连距离（yalms）。</summary>
     public float MaxAdjacentJumpYalms { get; init; }
 
     /// <summary>判定海拔是否为 0 的绝对误差阈值。</summary>

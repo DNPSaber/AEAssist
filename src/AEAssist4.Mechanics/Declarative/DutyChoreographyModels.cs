@@ -35,11 +35,11 @@ public sealed class ChoreographyAnchorDto
     [JsonPropertyName("frame")]
     public string Frame { get; set; } = "ArenaCenter";
 
-    /// <summary>东向/世界 X 偏移（雅尔姆）。</summary>
+    /// <summary>东向/世界 X 偏移（yalms）。</summary>
     [JsonPropertyName("x")]
     public float X { get; set; }
 
-    /// <summary>南向/世界 Z 偏移（雅尔姆）。</summary>
+    /// <summary>南向/世界 Z 偏移（yalms）。</summary>
     [JsonPropertyName("z")]
     public float Z { get; set; }
 
@@ -47,11 +47,11 @@ public sealed class ChoreographyAnchorDto
     [JsonPropertyName("waymark")]
     public string? Waymark { get; set; }
 
-    /// <summary>极坐标半径（雅尔姆）。</summary>
+    /// <summary>极坐标半径（yalms）。</summary>
     [JsonPropertyName("radiusYalms")]
     public float RadiusYalms { get; set; }
 
-    /// <summary>目标圈外扩偏移（雅尔姆；仅目标相对坐标系有效，优先于 <see cref="RadiusYalms"/>）。</summary>
+    /// <summary>目标圈外扩偏移（yalms；仅目标相对坐标系有效，优先于 <see cref="RadiusYalms"/>）。</summary>
     [JsonPropertyName("hitboxOffsetYalms")]
     public float? HitboxOffsetYalms { get; set; }
 
@@ -59,7 +59,7 @@ public sealed class ChoreographyAnchorDto
     [JsonPropertyName("clockwiseDeg")]
     public float ClockwiseDeg { get; set; }
 
-    /// <summary>到达容差半径（雅尔姆，默认 1.2y）。</summary>
+    /// <summary>到达容差半径（yalms，默认 1.2y）。</summary>
     [JsonPropertyName("toleranceYalms")]
     public float ToleranceYalms { get; set; } = 1.2f;
 }
@@ -147,15 +147,15 @@ public readonly struct BakedAnchorSpec
     public float WaymarkWorldZ { get; init; }
     /// <summary>标点是否成功解析。</summary>
     public bool HasResolvedWaymark { get; init; }
-    /// <summary>极坐标半径（雅尔姆）。</summary>
+    /// <summary>极坐标半径（yalms）。</summary>
     public float RadiusYalms { get; init; }
     /// <summary>是否启用了目标圈外扩偏移。</summary>
     public bool HasHitboxOffset { get; init; }
-    /// <summary>目标圈外扩偏移（雅尔姆）。</summary>
+    /// <summary>目标圈外扩偏移（yalms）。</summary>
     public float HitboxOffsetYalms { get; init; }
     /// <summary>顺时针弧度角。</summary>
     public float ClockwiseRad { get; init; }
-    /// <summary>到达容差半径（雅尔姆，已钳制 &gt;= 0.25f）。</summary>
+    /// <summary>到达容差半径（yalms，已钳制 &gt;= 0.25f）。</summary>
     public float ToleranceYalms { get; init; }
 }
 

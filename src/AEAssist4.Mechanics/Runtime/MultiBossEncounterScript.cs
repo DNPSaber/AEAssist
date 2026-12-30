@@ -191,6 +191,13 @@ public abstract class MultiBossEncounterScript : IEncounterScript
     }
 
     /// <inheritdoc />
+    public virtual void AttachStrategyCatalog(DutyStrategyCatalog? catalog, DutyWaymarksDocument? waymarks = null)
+    {
+        for (var i = 0; i < _stages.Count; i++)
+            _stages[i].Module.AttachExternalStrategyCatalog(catalog, waymarks);
+    }
+
+    /// <inheritdoc />
     public virtual void Update(in EncounterWorldView world)
     {
         SyncActiveBoss(in world);

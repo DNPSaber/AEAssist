@@ -61,7 +61,7 @@ public readonly struct DutyFlowScriptResult
     /// <summary>移动目标三维坐标（用于 <see cref="DutyFlowScriptCommandKind.MoveTo"/>）。</summary>
     public Vector3 TargetPosition { get; init; }
 
-    /// <summary>移动到达停止距离（雅尔姆）。</summary>
+    /// <summary>移动到达停止距离（yalms）。</summary>
     public float StopDistanceYalms { get; init; }
 
     /// <summary>是否声明绕过导航网格直走。</summary>
@@ -85,10 +85,10 @@ public readonly struct DutyFlowScriptResult
     /// <summary>交互后是否必须确认 SelectYesno 弹窗。</summary>
     public bool RequiresYesNo { get; init; }
 
-    /// <summary>搜索交互物件的最大半径（雅尔姆）。</summary>
+    /// <summary>搜索交互物件的最大半径（yalms）。</summary>
     public float SearchRadiusYalms { get; init; }
 
-    /// <summary>允许发起交互的最大距离（雅尔姆）。</summary>
+    /// <summary>允许发起交互的最大距离（yalms）。</summary>
     public float MaxInteractDistanceYalms { get; init; }
 
     /// <summary>未找到物件或靠近前使用的回退坐标。</summary>
@@ -110,7 +110,7 @@ public readonly struct DutyFlowScriptResult
 
     /// <summary>构造移动指令。</summary>
     /// <param name="targetPosition">目标三维坐标。</param>
-    /// <param name="stopDistanceYalms">停止距离（雅尔姆）。</param>
+    /// <param name="stopDistanceYalms">停止距离（yalms）。</param>
     /// <param name="bypassNavmesh">是否声明绕过导航网格。</param>
     /// <param name="shouldJump">是否请求跳跃。</param>
     /// <param name="requestSprint">是否请求疾跑。</param>
@@ -133,8 +133,8 @@ public readonly struct DutyFlowScriptResult
     /// <param name="dataId">目标交互物件 DataId。</param>
     /// <param name="kind">目标物件语义类别。</param>
     /// <param name="requiresYesNo">是否需要确认 SelectYesno 弹窗。</param>
-    /// <param name="searchRadiusYalms">搜索半径（雅尔姆）。</param>
-    /// <param name="maxInteractDistanceYalms">最大交互距离（雅尔姆）。</param>
+    /// <param name="searchRadiusYalms">搜索半径（yalms）。</param>
+    /// <param name="maxInteractDistanceYalms">最大交互距离（yalms）。</param>
     /// <param name="fallbackPosition">可选回退坐标。</param>
     /// <param name="targetGameObjectId">可选指定目标交互物件的 64 位 GameObjectId（0 表示按 DataId 搜索）。</param>
     public static DutyFlowScriptResult Interact(

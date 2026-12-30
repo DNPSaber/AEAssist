@@ -333,11 +333,52 @@ public sealed partial class CombatObjectiveBuilder
 
         var hasSlotGoal = false;
         var written = 0;
+        Span<int> seenStages = stackalloc int[CombinatorialSlotSolver.MaxStages];
+        Span<uint> seenRuleIds = stackalloc uint[CombinatorialSlotSolver.MaxStages];
+        var seenCount = 0;
         var nextCap = Math.Min(nextStageAnchors.Length, nextStageDeadlines.Length);
         for (var ord = 0; ord < specCount && written < _slotDebugEntries.Length; ord++)
         {
             ref readonly var rule = ref specs[sortedOrder[ord]];
-            var sr = _slotSolver.Solve(in rule, strategyRuntime, _slotMembers.AsSpan(0, memberCount), nowSec);
+            var effectiveRule = rule;
+            var stageIdx = Math.Clamp((int)rule.StageIndex, 0, CombinatorialSlotSolver.MaxStages - 1);
+            var samePairSeen = false;
+            for (var k = 0; k < seenCount; k++)
+            {
+                if (seenStages[k] == stageIdx && seenRuleIds[k] == rule.RuleId)
+                {
+                    samePairSeen = true;
+                    break;
+                }
+            }
+            if (samePairSeen)
+            {
+                for (var s = 0; s < CombinatorialSlotSolver.MaxStages; s++)
+                {
+                    var candidateUsed = false;
+                    for (var k = 0; k < seenCount; k++)
+                    {
+                        if (seenStages[k] == s && seenRuleIds[k] == rule.RuleId)
+                        {
+                            candidateUsed = true;
+                            break;
+                        }
+                    }
+                    if (!candidateUsed)
+                    {
+                        stageIdx = s;
+                        effectiveRule = rule with { StageIndex = (byte)s };
+                        break;
+                    }
+                }
+            }
+            if (seenCount < seenStages.Length)
+            {
+                seenStages[seenCount] = stageIdx;
+                seenRuleIds[seenCount] = rule.RuleId;
+                seenCount++;
+            }
+            var sr = _slotSolver.Solve(in effectiveRule, strategyRuntime, _slotMembers.AsSpan(0, memberCount), nowSec);
             _slotSolver.TryGetStageDebugState(sr.StageIndex, rule.RuleId, nowSec, out _, out _, out _, out _, out _, out var tabuMask);
             _slotDebugEntries[written++] = new SlotDebugEntry(
                 sr.StageIndex,

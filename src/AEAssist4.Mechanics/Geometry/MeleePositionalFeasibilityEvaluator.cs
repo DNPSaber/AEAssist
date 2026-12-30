@@ -42,10 +42,10 @@ public readonly record struct MeleePositionalFeasibilityResult
     /// <summary>非全向普通目标的背面是否被场地墙或不可行走地形封锁（此时应停止向背面绕墙，但绝不抑制真北与侧面走位）。</summary>
     public bool IsRearWallBlocked { get; init; }
 
-    /// <summary>步行抵达主身位所需估算路径距离（雅尔姆；-1 表示不可达/被封锁，0 表示已在安全合法扇区或无身位要求）。</summary>
+    /// <summary>步行抵达主身位所需估算路径距离（yalms；-1 表示不可达/被封锁，0 表示已在安全合法扇区或无身位要求）。</summary>
     public float WalkDistanceToRequiredYalms { get; init; }
 
-    /// <summary>步行抵达首个前瞻身位步骤（如无身位填充后的 Step[1]）所需估算路径距离（雅尔姆；-1 表示不可达，0 表示已到位）。</summary>
+    /// <summary>步行抵达首个前瞻身位步骤（如无身位填充后的 Step[1]）所需估算路径距离（yalms；-1 表示不可达，0 表示已到位）。</summary>
     public float WalkDistanceToHorizonRequiredYalms { get; init; }
 
     /// <summary>步行抵达主身位时选出的最佳安全目标点 XZ（仅当 <see cref="HasBestSafePositionalPoint"/> 为 true 时有效）。</summary>

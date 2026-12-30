@@ -84,11 +84,24 @@ internal sealed class TargetSelectorService(
     private bool _timelineSwitchPolicyPhaseBound;
     private bool _lastSwitchTriggeredByDutyRule;
     private string? _lastSwitchDutyRuleNameKey;
+    private SmartTargetScene? _lastScene;
 
     public bool LastSwitchTriggeredByDutyRule => _lastSwitchTriggeredByDutyRule;
     public string? LastSwitchDutyRuleNameKey => _lastSwitchDutyRuleNameKey;
     public bool LastSelectionIsVirtualTarget => _lastSelectionIsVirtualTarget;
     public bool IsExternalAutoTargetSuspended => _externalAutoTargetSuspended;
+    public TargetSelectorRuntimeState RuntimeState => new(
+        _externalAutoTargetSuspended,
+        _timelineAutoTargetSuspended,
+        _lastScene?.ToString() ?? "None",
+        _automaticTarget?.ObjectId ?? 0UL,
+        _virtualAttackTarget?.ObjectId ?? 0UL,
+        _lastSelectionIsVirtualTarget,
+        _lastSwitchTriggeredByDutyRule,
+        _lastSwitchDutyRuleNameKey,
+        _timelinePriorityOverride);
+
+    public void InvalidateEvaluationThrottle() => _nextEvaluationAtMs = 0;
 
     internal static IEnumerable<IDutyTargetRule> MergeDutyRules(
         IEnumerable<IDutyTargetRule> dutyRules,
@@ -236,6 +249,7 @@ internal sealed class TargetSelectorService(
             ClearManualHoldPrioritySnapshot();
             _aoeDecision = default;
             _aoeHostileCount = 0;
+            _lastScene = null;
             return false;
         }
 
@@ -391,6 +405,7 @@ internal sealed class TargetSelectorService(
             _nextEvaluationAtMs = now;
             _aoeDecision = default;
             _aoeHostileCount = 0;
+            _lastScene = null;
             return false;
         }
 
@@ -686,6 +701,7 @@ internal sealed class TargetSelectorService(
         _aoeDecision = default;
         _aoeHostileCount = 0;
         var context = SmartTargetContext.Resolve(evalFrame);
+        _lastScene = context.Scene;
         var timelineTargets = (_explicitTimelineSchedule ?? timeline?.Current)?.Targets;
         var priorityOverride = MapTimelinePriority(_timelinePriorityOverride);
         // 手动点选保留仅压制同级常规目标切换，当前目标已死/无敌/1HP/不可伤/被定向格挡时不阻塞强制切火。

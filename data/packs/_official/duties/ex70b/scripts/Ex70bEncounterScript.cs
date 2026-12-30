@@ -118,7 +118,14 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 8f, 0f, actionId: 39228u, iconId: 0u, tetherId: TetherRegicidalRage, isTankBuster: true, defaultDurationSec: 8.0f));
         ActivatePersistentComponent(new TetherComponent(this, TetherRegicidalRage, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
         ActivatePersistentComponent(new TetherComponent(this, TetherBurningChains, TetherMechanicKind.Chains, distanceYalms: 20f));
-        ActivatePersistentComponent(new StackWithCastComponent(this, 37775u, 4f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+        ActivatePersistentComponent(new StackWithCastComponent(
+            this,
+            37775u,
+            4f,
+            isDonutStack: false,
+            donutInnerRadiusYalms: 0f,
+            groupingMode: PartyGroupingMode.PartnerPairs,
+            partnerPreset: PartnerPairPreset.SupportMelee));
         ActivatePersistentComponent(new LineStackComponent(this, 0u, 38055u, lengthYalms: 100f, halfWidthYalms: 4f, durationSec: 5.3f, castActionId: 35567u));
     }
 
@@ -1219,67 +1226,81 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
             if (!_turmoilTargets.IsEmpty)
             {
                 var selfSlot = world.PlayerSlot;
-                var targetMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8;
-                var stackSlots = default(SlotCandidateBuffer8);
-                var stackCount = 0;
-                GoalHintSpec singleGoal = default;
+                var selfId = world.Player.EntityId;
+                var selfHasTurmoil = selfSlot >= 0 && _turmoilTargets.Has(selfSlot);
+                var selfRank = GetCongaRank(world.Player.PartyPosition, selfSlot);
+
+                var leadCarrierIdx = -1;
+                var leadRank = int.MaxValue;
+
                 for (var i = 0; i < world.Party.Length; i++)
                 {
                     ref readonly var m = ref world.Party[i];
-                    if (m.IsDead || m.PartySlot < 0 || !_turmoilTargets.Has(m.PartySlot))
+                    var slot = m.PartySlot >= 0 ? m.PartySlot : i;
+                    if (m.IsDead || (uint)slot >= 8u || !_turmoilTargets.Has(slot))
                         continue;
 
                     sink.SubmitRadarMarker(new RadarMarkerSpec
                     {
-                        Id = 72700u + (uint)m.PartySlot,
+                        Id = 72700u + (uint)slot,
                         Kind = RadarMarkerKind.CircleRing,
                         PosXZ = m.PosXZ,
                         RadiusYalms = 8f,
                         Label = "stack"
                     });
 
-                    if (m.PartySlot != selfSlot)
+                    var rank = GetCongaRank(m.PartyPosition, slot);
+                    if (rank < leadRank)
                     {
-                        singleGoal = new GoalHintSpec
-                        {
-                            Kind = GoalHintKind.StackOnAlly,
-                            TargetXZ = m.PosXZ,
-                            RadiusYalms = 6f,
-                            TargetEntityId = m.EntityId,
-                            TargetPartyMask = targetMask,
-                            Weight = 3f,
-                            StartSec = world.NowSec,
-                            EndSec = world.NowSec + 1.5f,
-                            DeadbandYalms = 1.5f,
-                            IsMandatory = false
-                        };
-                        if (stackCount < 8)
-                        {
-                            stackSlots[stackCount] = new SlotCandidateSpec
-                            {
-                                SlotIndex = (byte)stackCount,
-                                AnchorXZ = m.PosXZ,
-                                CoreRadiusYalms = 6f,
-                                AllowedPositions = PartyPositionMask.All,
-                                IsVitalSlot = false
-                            };
-                            stackCount++;
-                        }
+                        leadRank = rank;
+                        leadCarrierIdx = i;
+                    }
+
+                    if (selfHasTurmoil && m.EntityId != selfId)
+                    {
+                        // Congaline: turmoil carriers must cross the line sequentially, never stacking on another carrier.
+                        var hazWeight = rank < selfRank ? 3.5f : 2.0f;
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            m.PosXZ,
+                            4f,
+                            world.NowSec,
+                            world.NowSec + 1.5f,
+                            HazardCertainty.AllyOwnedDynamic,
+                            m.EntityId,
+                            72740u + (uint)slot,
+                            dangerWeight: hazWeight,
+                            actionId: 37781u));
                     }
                 }
-                if (stackCount == 1)
-                    sink.SubmitGoal(in singleGoal);
-                else if (stackCount >= 2)
+
+                if (selfHasTurmoil)
                 {
-                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    sink.SubmitCombatHint(new CombatHintSpec
                     {
-                        RuleId = 72700u,
-                        StageIndex = 0,
-                        Mode = SlotAssignmentMode.PriorityQueue,
-                        SlotCount = (byte)stackCount,
-                        Slots = stackSlots,
-                        ResolveAtSec = world.NowSec + 1.5f,
-                        AllowedPartyMask = targetMask
+                        Kind = CombatHintKind.PersonalDamage,
+                        TargetEntityId = selfId,
+                        TargetPartyMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8,
+                        ActionOrStatusId = 37781u,
+                        TriggerAtSec = world.NowSec + 1.5f,
+                        Severity = 3,
+                        HintCode = "turmoil_queue"
+                    });
+                }
+                else if (leadCarrierIdx >= 0)
+                {
+                    ref readonly var lead = ref world.Party[leadCarrierIdx];
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = lead.PosXZ,
+                        RadiusYalms = 6f,
+                        TargetEntityId = lead.EntityId,
+                        TargetPartyMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8,
+                        Weight = 4.5f,
+                        StartSec = world.NowSec,
+                        EndSec = world.NowSec + 1.5f,
+                        DeadbandYalms = 1.5f,
+                        IsMandatory = true
                     });
                 }
             }
@@ -1302,6 +1323,19 @@ public sealed class Ex70bEncounterScript : EcsEncounterModule
                 });
             }
         }
+
+        private static int GetCongaRank(PartyPosition pos, int fallbackSlot) => pos switch
+        {
+            PartyPosition.MT => 0,
+            PartyPosition.ST => 1,
+            PartyPosition.D1 => 2,
+            PartyPosition.D2 => 3,
+            PartyPosition.H1 => 4,
+            PartyPosition.H2 => 5,
+            PartyPosition.D3 => 6,
+            PartyPosition.D4 => 7,
+            _ => 8 + Math.Max(0, fallbackSlot)
+        };
 
         private void EmitWave(int waveOrder, Vector2 center, float startSec, float endSec, bool isFuture, uint idBase, IMechanicSink sink)
         {

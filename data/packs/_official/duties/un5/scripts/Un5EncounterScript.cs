@@ -1492,53 +1492,139 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                 }
             }
 
-            // Atomic Ray 2-player stacks (Icon 93, 6y).
-            var stackSlots = default(SlotCandidateBuffer8);
-            var stackCount = 0;
-            GoalHintSpec singleStackGoal = default;
-            for (var i = 0; i < _atomicCount; i++)
+            // Atomic Ray 2-player partner stacks (Icon 93, 6y, 4x2 pairs).
+            Span<ulong> atomicIds = stackalloc ulong[4];
+            Span<Vector2> atomicPos = stackalloc Vector2[4];
+            Span<PartyPosition> atomicPartyPos = stackalloc PartyPosition[4];
+            Span<int> atomicSlots = stackalloc int[4];
+            Span<float> atomicEnd = stackalloc float[4];
+            var atomicValidCount = 0;
+            var selfAtomicIdx = -1;
+            var selfId = world.Player.EntityId;
+            var selfSlot = world.PlayerSlot;
+
+            for (var i = 0; i < _atomicCount && atomicValidCount < 4; i++)
             {
-                if (world.TryFindActor(_atomicTargets[i], out var t))
+                if (!world.TryFindActor(_atomicTargets[i], out var t) || t.IsDead)
+                    continue;
+                if (t.EntityId == selfId)
+                    selfAtomicIdx = atomicValidCount;
+                atomicIds[atomicValidCount] = t.EntityId;
+                atomicPos[atomicValidCount] = t.PosXZ;
+                atomicPartyPos[atomicValidCount] = t.PartyPosition;
+                atomicSlots[atomicValidCount] = world.TryFindPartySlot(t.EntityId, out var cSlot) ? cSlot : -1;
+                atomicEnd[atomicValidCount] = _atomicEnd[i];
+                atomicValidCount++;
+            }
+
+            if (atomicValidCount > 0)
+            {
+                if (selfAtomicIdx >= 0)
                 {
-                    singleStackGoal = new GoalHintSpec
+                    sink.SubmitCombatHint(new CombatHintSpec
                     {
-                        Kind = GoalHintKind.StackOnAlly,
-                        TargetXZ = t.PosXZ,
-                        TargetEntityId = t.EntityId,
-                        RadiusYalms = 6f,
-                        Weight = 3f,
-                        StartSec = now,
-                        EndSec = _atomicEnd[i],
-                        TargetPartyMask = PartyBitMask.All8
-                    };
-                    if (stackCount < 8)
+                        Kind = CombatHintKind.PersonalDamage,
+                        TargetEntityId = selfId,
+                        TargetPartyMask = PartyBitMask.All8,
+                        ActionOrStatusId = AidAtomicRay,
+                        TriggerAtSec = MathF.Max(now, atomicEnd[selfAtomicIdx]),
+                        Severity = 3,
+                        HintCode = "stack_soak"
+                    });
+                    for (var c = 0; c < atomicValidCount; c++)
                     {
-                        stackSlots[stackCount] = new SlotCandidateSpec
-                        {
-                            SlotIndex = (byte)stackCount,
-                            AnchorXZ = t.PosXZ,
-                            CoreRadiusYalms = 6f,
-                            AllowedPositions = PartyPositionMask.All,
-                            IsVitalSlot = false
-                        };
-                        stackCount++;
+                        if (c == selfAtomicIdx)
+                            continue;
+                        var hazStart = MathF.Max(now, atomicEnd[c] - 0.35f);
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            atomicPos[c], 6f, hazStart, atomicEnd[c],
+                            HazardCertainty.DeterministicStatic, atomicIds[c], AidAtomicRay ^ (uint)(c + 1),
+                            dangerWeight: 2.5f, actionId: AidAtomicRay));
                     }
                 }
-            }
-            if (stackCount == 1)
-                sink.SubmitGoal(in singleStackGoal);
-            else if (stackCount >= 2)
-            {
-                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                else if (atomicValidCount == 1)
                 {
-                    RuleId = AidAtomicRay,
-                    StageIndex = 0,
-                    Mode = SlotAssignmentMode.PriorityQueue,
-                    SlotCount = (byte)stackCount,
-                    Slots = stackSlots,
-                    ResolveAtSec = singleStackGoal.EndSec,
-                    AllowedPartyMask = PartyBitMask.All8
-                });
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = atomicPos[0],
+                        TargetEntityId = atomicIds[0],
+                        RadiusYalms = 4.8f,
+                        Weight = 5f,
+                        StartSec = now,
+                        EndSec = atomicEnd[0],
+                        TargetPartyMask = PartyBitMask.All8,
+                        IsMandatory = true
+                    });
+                }
+                else
+                {
+                    var stackSlots = default(SlotCandidateBuffer8);
+                    var slotAllowed = PartyBitMask.All8;
+                    var selfPosBit = world.Player.PartyPosition != PartyPosition.None
+                        ? world.Player.PartyPosition.ToMask()
+                        : PartyPositionMask.None;
+                    var myCarrierIdx = -1;
+                    var hasGrouping = false;
+                    var earliestEnd = float.PositiveInfinity;
+
+                    for (var c = 0; c < atomicValidCount; c++)
+                    {
+                        if (atomicEnd[c] < earliestEnd)
+                            earliestEnd = atomicEnd[c];
+                        if ((uint)atomicSlots[c] < 8u && atomicSlots[c] != selfSlot)
+                            slotAllowed = slotAllowed.Without(atomicSlots[c]);
+
+                        var resolved = PartyGroupHelper.TryResolveCarrierGroupMask(
+                            PartyGroupingMode.PartnerPairs,
+                            atomicPartyPos[..atomicValidCount],
+                            c,
+                            out var groupMask,
+                            PartnerPairPreset.SupportMelee);
+                        if (resolved)
+                        {
+                            hasGrouping = true;
+                            if (selfPosBit != PartyPositionMask.None && (groupMask & selfPosBit) != PartyPositionMask.None)
+                                myCarrierIdx = c;
+                        }
+
+                        stackSlots[c] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)c,
+                            AnchorXZ = atomicPos[c],
+                            CoreRadiusYalms = 4.8f,
+                            AllowedPositions = resolved ? groupMask : PartyPositionMask.All,
+                            IsVitalSlot = true,
+                            MinSoakers = 1,
+                            MaxSoakers = 1
+                        };
+                    }
+
+                    if (hasGrouping && myCarrierIdx >= 0)
+                    {
+                        for (var c = 0; c < atomicValidCount; c++)
+                        {
+                            if (c == myCarrierIdx)
+                                continue;
+                            var hazStart = MathF.Max(now, atomicEnd[c] - 0.35f);
+                            sink.SubmitHazard(HazardSpec.Circle(
+                                atomicPos[c], 6f, hazStart, atomicEnd[c],
+                                HazardCertainty.DeterministicStatic, atomicIds[c], AidAtomicRay ^ (uint)(c + 1),
+                                dangerWeight: 2.5f, actionId: AidAtomicRay));
+                        }
+                    }
+
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = AidAtomicRay,
+                        StageIndex = 0,
+                        Mode = SlotAssignmentMode.RoleBalancedPairStack,
+                        SlotCount = (byte)atomicValidCount,
+                        Slots = stackSlots,
+                        ResolveAtSec = earliestEnd,
+                        AllowedPartyMask = slotAllowed
+                    });
+                }
             }
 
             // Doom Puddle & Jump Pads (P3).

@@ -68,7 +68,7 @@ public static class AcrStressFixtures
             or (>= 134_000 and < 144_000)
             or (>= 190_000 and < 200_000);
 
-    /// <summary>返回 <see cref="StressProfileKind.MeleeDisengage"/> 在给定战斗时刻的目标判定框距离（雅尔姆）。</summary>
+    /// <summary>返回 <see cref="StressProfileKind.MeleeDisengage"/> 在给定战斗时刻的目标判定框距离（yalms）。</summary>
     public static float DesiredHitboxDistance(long nowMs) => nowMs switch
     {
         >= 25_000 and < 35_000 => 8.0f,

@@ -35,7 +35,7 @@ public sealed class WorldProjectionTests
     [Fact]
     public void KeepsBothEndpointsWhenRearBandCrossesBottomEdge()
     {
-        // 目标半径 8 雅尔姆，内弧在画面内，外弧越过 1080 像素的下边界。
+        // 目标半径 8 yalms，内弧在画面内，外弧越过 1080 像素的下边界。
         var matrix = new Matrix4x4(1f / 16f, 0, 0, 0, 0, 0, 0, 0, 0, 1f / 9f, 0, 0, 0, 0, 0.5f, 1);
         var projection = new WorldProjection(matrix, new Vector2(1920, 1080));
 

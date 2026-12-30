@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -90,6 +91,74 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 22391u, 4f));
             ActivatePersistentComponent(new KnockbackComponent(this, 23349u, 30f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 23363u, 30f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new Drs3SpitFlameComponent(this));
+        }
+
+        private sealed class Drs3SpitFlameComponent : EncounterComponent
+        {
+            private const uint IconBase = 79u;
+            private readonly ulong[] _orderIds = new ulong[4];
+            private int _nextIdx;
+            private float _endSec;
+
+            public Drs3SpitFlameComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset()
+            {
+                Array.Clear(_orderIds, 0, 4);
+                _nextIdx = 0;
+                _endSec = 0f;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                for (uint i = 0; i < 4u; i++)
+                    sink.RegisterOwnedHeadmarkerId(IconBase + i);
+            }
+
+            public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+            {
+                if (iconId is < IconBase or > (IconBase + 3u))
+                    return;
+                var resolved = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+                if (resolved == 0UL)
+                    return;
+                _orderIds[iconId - IconBase] = resolved;
+                if (_endSec <= nowSec)
+                    _nextIdx = 0;
+                _endSec = nowSec + 14.0f;
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 22391u && _endSec > nowSec && _nextIdx < 4)
+                    _nextIdx++;
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_endSec > 0f && (world.NowSec > _endSec || _nextIdx >= 4))
+                {
+                    Array.Clear(_orderIds, 0, 4);
+                    _nextIdx = 0;
+                    _endSec = 0f;
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var now = world.NowSec;
+                if (_endSec <= now)
+                    return;
+                for (var i = _nextIdx; i < 4; i++)
+                {
+                    var id = _orderIds[i];
+                    if (id == 0UL || id == world.Player.EntityId || !world.TryFindActor(id, out var target) || !target.IsAlive)
+                        continue;
+                    sink.SubmitHazard(HazardSpec.Circle(target.PosXZ, 4.5f, now, MathF.Min(_endSec, now + 3.0f),
+                        HazardCertainty.AllyOwnedDynamic, target.EntityId, IconBase + (uint)i, dangerWeight: i == _nextIdx ? 2.5f : 1.5f, actionId: 22391u));
+                }
+            }
         }
     }
 
@@ -353,7 +422,37 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
             // BalefulOnslaught tankbusters & IronImpact line stack
             ActivatePersistentComponent(new SharedTankbusterComponent(this, 10f, actionId: 23253u, iconId: 0u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 10f, 0.785f, actionId: 23254u, iconId: 0u, tetherId: 0u, isTankBuster: true));
-            ActivatePersistentComponent(new LineStackComponent(this, 0u, 23250u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 5f, castActionId: 23250u));
+            ActivatePersistentComponent(new LineStackComponent(this, 0u, 23250u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 5f, castActionId: 23250u, minStackSize: 4, groupingMode: PartyGroupingMode.LightParty));
+            ActivatePersistentComponent(new Drs1ScorchingShackleComponent(this));
+        }
+
+        private sealed class Drs1ScorchingShackleComponent : EncounterComponent
+        {
+            private float _shackleEndSec;
+            public Drs1ScorchingShackleComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset() => _shackleEndSec = 0f;
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 23243u)
+                    _shackleEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.0f;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_shackleEndSec <= world.NowSec)
+                    return;
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = CombatHintKind.Mitigation,
+                    ActionOrStatusId = 23243u,
+                    TargetPartyMask = PartyBitMask.All8,
+                    TriggerAtSec = _shackleEndSec,
+                    Severity = 3,
+                    HintCode = "drs1_scorching_shackle"
+                });
+            }
         }
     }
 
@@ -436,6 +535,7 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
             ActivatePersistentComponent(new KnockbackComponent(this, 22555u, 10f, isRadial: true, ignoreImmunity: true, isDrawIn: false));
             ActivatePersistentComponent(new TetherComponent(this, 136u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
             ActivatePersistentComponent(new TetherComponent(this, 137u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+            ActivatePersistentComponent(new DrsAboveBoardStatusComponent(this));
         }
     }
 
@@ -489,6 +589,61 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         {
             ActivatePersistentComponent(new SharedTankbusterComponent(this, 5f, actionId: 23477u, iconId: 0u));
             ActivatePersistentComponent(new SharedTankbusterComponent(this, 5f, actionId: 22862u, iconId: 0u));
+            ActivatePersistentComponent(new Drs6ElementalImpactComponent(this));
+        }
+
+        private sealed class Drs6ElementalImpactComponent : EncounterComponent
+        {
+            private readonly Vector2[] _impactPos = new Vector2[4];
+            private readonly float[] _impactEnd = new float[4];
+            private int _count;
+
+            public Drs6ElementalImpactComponent(EncounterModule module) : base(module) { }
+
+            public override void Reset() => _count = 0;
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId is not (22825u or 22827u))
+                    return;
+                if (_count < _impactPos.Length)
+                {
+                    _impactPos[_count] = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    _impactEnd[_count] = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5.0f;
+                    _count++;
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                var now = world.NowSec;
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (now > _impactEnd[i] + 0.3f)
+                    {
+                        _count--;
+                        _impactPos[i] = _impactPos[_count];
+                        _impactEnd[i] = _impactEnd[_count];
+                    }
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var now = world.NowSec;
+                for (var i = 0; i < _count; i++)
+                {
+                    sink.SubmitRadarMarker(new RadarMarkerSpec
+                    {
+                        Id = 0x592900u + (uint)i,
+                        Kind = RadarMarkerKind.CircleRing,
+                        PosXZ = _impactPos[i],
+                        RadiusYalms = 6f,
+                        Label = "TEMP-ORB",
+                        ExpiresAtSec = _impactEnd[i]
+                    });
+                }
+            }
         }
     }
 
@@ -570,6 +725,102 @@ public sealed class DelubrumreginaesavageEncounterScript : MultiBossEncounterScr
         {
             ActivatePersistentComponent(new KnockbackComponent(this, 23044u, 10f, isRadial: true, ignoreImmunity: true, isDrawIn: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 23031u, 15f, isRadial: false, ignoreImmunity: false, isDrawIn: false, isSplitLeftRight: true));
+            ActivatePersistentComponent(new DrsAboveBoardStatusComponent(this));
+        }
+    }
+
+    private sealed class DrsAboveBoardStatusComponent : EncounterComponent
+    {
+        private bool _playerLong;
+        private bool _playerShort;
+        private bool _reversed;
+        private float _aboveEndSec;
+        private int _edictSteps;
+        private float _edictEndSec;
+
+        public DrsAboveBoardStatusComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            _playerLong = false;
+            _playerShort = false;
+            _reversed = false;
+            _aboveEndSec = 0f;
+            _edictSteps = 0;
+            _edictEndSec = 0f;
+        }
+
+        public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (!actor.IsPlayer)
+                return;
+            var endSec = nowSec + MathF.Max(1.0f, status.RemainingSec);
+            switch (status.StatusId)
+            {
+                case 2426u: _playerLong = true; _aboveEndSec = endSec; break;
+                case 2427u: _playerShort = true; _aboveEndSec = endSec; break;
+                case 2447u: _reversed = true; _aboveEndSec = MathF.Max(_aboveEndSec, endSec); break;
+                case 2474u:
+                case 2477u:
+                    _edictSteps = 2; _edictEndSec = endSec; break;
+                case 2475u:
+                case 2478u:
+                    _edictSteps = 3; _edictEndSec = endSec; break;
+                case 2476u:
+                case 2479u:
+                    _edictSteps = 4; _edictEndSec = endSec; break;
+            }
+        }
+
+        public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (!actor.IsPlayer)
+                return;
+            switch (status.StatusId)
+            {
+                case 2426u: _playerLong = false; break;
+                case 2427u: _playerShort = false; break;
+                case 2447u: _reversed = false; break;
+                case 2474u:
+                case 2475u:
+                case 2476u:
+                case 2477u:
+                case 2478u:
+                case 2479u:
+                    _edictSteps = 0;
+                    _edictEndSec = 0f;
+                    break;
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            var now = world.NowSec;
+            if ((_playerLong || _playerShort) && _aboveEndSec > now)
+            {
+                var effectiveLong = _reversed ? !_playerLong : _playerLong;
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = CombatHintKind.Mitigation,
+                    ActionOrStatusId = effectiveLong ? 2426u : 2427u,
+                    TargetPartyMask = (uint)world.PlayerSlot < 8u ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                    TriggerAtSec = _aboveEndSec,
+                    Severity = 3,
+                    HintCode = effectiveLong ? "drs_above_board_long" : "drs_above_board_short"
+                });
+            }
+            if (_edictSteps > 0 && _edictEndSec > now)
+            {
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = CombatHintKind.Mitigation,
+                    ActionOrStatusId = 2474u,
+                    TargetPartyMask = (uint)world.PlayerSlot < 8u ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                    TriggerAtSec = _edictEndSec,
+                    Severity = 3,
+                    HintCode = _edictSteps switch { 2 => "drs_edict_2", 3 => "drs_edict_3", _ => "drs_edict_4" }
+                });
+            }
         }
     }
 }

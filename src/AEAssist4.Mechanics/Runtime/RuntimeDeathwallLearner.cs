@@ -11,10 +11,10 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed class RuntimeDeathwallLearner
 {
-    /// <summary>触边点向内保守收缩的默认安全余量（雅尔姆）。</summary>
+    /// <summary>触边点向内保守收缩的默认安全余量（yalms）。</summary>
     public const float DefaultSafetyInsetYalms = 0.8f;
 
-    /// <summary>学习到的圆形半径或矩形半宽下限（雅尔姆），防止异常数据过度塌缩。</summary>
+    /// <summary>学习到的圆形半径或矩形半宽下限（yalms），防止异常数据过度塌缩。</summary>
     public const float MinLearnedRadiusYalms = 5.0f;
 
     /// <summary>排除近期敌方直接攻击归因的时间窗口（秒）。</summary>
@@ -23,7 +23,7 @@ public sealed class RuntimeDeathwallLearner
     /// <summary>同一小队成员触发触边收紧的冷却间隔（秒）。</summary>
     public const float MemberHitCooldownSec = 2.0f;
 
-    /// <summary>触发健康队友越界自愈的外越边距（雅尔姆）。</summary>
+    /// <summary>触发健康队友越界自愈的外越边距（yalms）。</summary>
     public const float SelfHealOutsideMarginYalms = 1.2f;
 
     /// <summary>常规情况下健康队友持续安全越界触发自愈的时长（秒）。</summary>

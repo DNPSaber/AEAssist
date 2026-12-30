@@ -124,6 +124,10 @@ public sealed class EncounterHost : IDisposable
     private float _activeOverworldMissingSinceSec;
     private readonly HashSet<(string EntryKey, int ReloadVersion)> _failedOverworldKeys = [];
     private int _failedOverworldCount;
+    private PartyPositionOverrideTable? _partyPositionOverrides;
+
+    /// <summary>设置队内站位覆写表（供感知管线或 UI 传入队友 MT..D4 显式映射）。</summary>
+    public void SetPartyPositionOverrides(PartyPositionOverrideTable? overrides) => _partyPositionOverrides = overrides;
 
     private sealed record PendingCompileLog(string DutyKey, bool Succeeded, double ElapsedMs, int DiagnosticCount, string? Error);
 
@@ -537,7 +541,7 @@ public sealed class EncounterHost : IDisposable
         try
         {
             PushLiveFrameMarkersToWorld(in frame);
-            var world = _worldTracker.ProcessFrame(in frame, activeModule: activeModule, isAntiKnockbackPlanned: isAntiKnockbackPlanned);
+            var world = _worldTracker.ProcessFrame(in frame, activeModule: activeModule, partyOverrides: _partyPositionOverrides, isAntiKnockbackPlanned: isAntiKnockbackPlanned);
             if (newlyActivatedModule && _prewarmEventCount > 0)
                 ReplayBufferedPrewarmEvents(activeModule!, nowSec);
             var timeOffsetSec = nowSec - world.NowSec;
@@ -802,6 +806,7 @@ public sealed class EncounterHost : IDisposable
         var selection = _configuration.Mechanics.GetEffectiveSelection(_activeDutyKey);
         _activeStrategyId = selection.StrategyId;
         _activeStrategyRuntime = _activeStrategies.CreateRuntime(selection, _activeWaymarks);
+        _activeScriptResult?.Script?.AttachStrategyCatalog(_activeStrategies, _activeWaymarks);
         _activeScriptResult?.Script?.ApplyStrategy(selection);
     }
 
@@ -1321,7 +1326,10 @@ public sealed class EncounterHost : IDisposable
                 token.ThrowIfCancellationRequested();
                 var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
                 if (loaded.Succeeded && loaded.Script is not null)
+                {
+                    loaded.Script.AttachStrategyCatalog(DutyStrategyCatalog.Empty, null);
                     loaded.Script.ApplyStrategy(selection);
+                }
 
                 PendingPrewarmCommit commit;
                 if (loaded.Succeeded && loaded.Script is not null)
@@ -1873,7 +1881,10 @@ public sealed class EncounterHost : IDisposable
 
             var elapsedMs = Math.Max(0L, (_computeClock?.ElapsedMicroseconds ?? startUs) - startUs) / 1000.0;
             if (loaded.Succeeded && loaded.Script is not null)
+            {
+                loaded.Script.AttachStrategyCatalog(strategies, waymarks);
                 loaded.Script.ApplyStrategy(selection);
+            }
 
             PendingPrewarmCommit commit;
             if (loaded.Succeeded && loaded.Script is not null)
@@ -2120,6 +2131,7 @@ public sealed class EncounterHost : IDisposable
             var effectiveSelection = _configuration.Mechanics.GetEffectiveSelection(_activeDutyKey);
             _activeStrategyId = effectiveSelection.StrategyId;
             _activeStrategyRuntime = _activeStrategies.CreateRuntime(effectiveSelection, _activeWaymarks);
+            _activeScriptResult?.Script?.AttachStrategyCatalog(_activeStrategies, _activeWaymarks);
             _activeScriptResult?.Script?.ApplyStrategy(effectiveSelection);
             FlushPendingCompileLog();
         }

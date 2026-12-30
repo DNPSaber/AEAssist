@@ -68,7 +68,7 @@ public readonly struct DisplacementExpectation
     public Vector2 OriginXZ { get; init; }
     /// <summary>预期落点/区域中心 XZ。</summary>
     public Vector2 ExpectedLandingXZ { get; init; }
-    /// <summary>预期落点区域半径（雅尔姆）。</summary>
+    /// <summary>预期落点区域半径（yalms）。</summary>
     public float ExpectedRadiusYalms { get; init; }
     /// <summary>到期时刻（毫秒）；取 attempt 截止与在途保护期限较早者。</summary>
     public long ExpiryMs { get; init; }
@@ -86,11 +86,11 @@ public readonly struct DisplacementExpectation
 /// </summary>
 public sealed class DisplacementAttributionTracker
 {
-    /// <summary>起点判定容差（雅尔姆）：坐标变化不超过该值视为尚未离开起点。</summary>
+    /// <summary>起点判定容差（yalms）：坐标变化不超过该值视为尚未离开起点。</summary>
     public const float OriginToleranceYalms = 0.08f;
-    /// <summary>沿预期方向的路径横向容差（雅尔姆）；超出视为被击退/换位等其它移动。</summary>
+    /// <summary>沿预期方向的路径横向容差（yalms）；超出视为被击退/换位等其它移动。</summary>
     public const float PathLateralToleranceYalms = 0.75f;
-    /// <summary>默认预期落点半径（雅尔姆）。</summary>
+    /// <summary>默认预期落点半径（yalms）。</summary>
     public const float DefaultLandingRadiusYalms = 0.6f;
 
     private DisplacementExpectation _expectation;

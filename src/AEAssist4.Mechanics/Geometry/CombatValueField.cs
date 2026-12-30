@@ -52,9 +52,9 @@ public readonly struct CombatValueBreakdown
 /// </summary>
 public readonly struct CombatValueField
 {
-    /// <summary>标准近战延伸射程（雅尔姆）。</summary>
+    /// <summary>标准近战延伸射程（yalms）。</summary>
     public const float DefaultMeleeReachYalms = 3.0f;
-    /// <summary>标准远程最大射程（雅尔姆）。</summary>
+    /// <summary>标准远程最大射程（yalms）。</summary>
     public const float DefaultRangedMaxRangeYalms = 25.0f;
     /// <summary>默认近战出环瞬时断档惩罚（远大于软余量上限，严守零 DPS 损失原则）。</summary>
     public const float DefaultMeleeOutOfRangeCliff = 14.0f;
@@ -95,13 +95,13 @@ public readonly struct CombatValueField
     public Vector2 TargetPositionXZ { get; init; }
     /// <summary>攻击目标朝向弧度（游戏约定 <c>(sin f, cos f)</c>）。</summary>
     public float TargetFacingRad { get; init; }
-    /// <summary>攻击目标目标圈半径（雅尔姆）。</summary>
+    /// <summary>攻击目标目标圈半径（yalms）。</summary>
     public float TargetHitboxRadiusYalms { get; init; }
-    /// <summary>近战额外延伸距离（雅尔姆；&lt;= 0 时取默认 3.0y）。</summary>
+    /// <summary>近战额外延伸距离（yalms；&lt;= 0 时取默认 3.0y）。</summary>
     public float MeleeReachYalms { get; init; }
-    /// <summary>远程/法系最大攻击距离（雅尔姆；&lt;= 0 时取默认 25.0y）。</summary>
+    /// <summary>远程/法系最大攻击距离（yalms；&lt;= 0 时取默认 25.0y）。</summary>
     public float RangedMaxRangeYalms { get; init; }
-    /// <summary>期望最小攻击半径（雅尔姆；避免完全重合目标圆心导致身位抖动）。</summary>
+    /// <summary>期望最小攻击半径（yalms；避免完全重合目标圆心导致身位抖动）。</summary>
     public float MinPreferredRangeYalms { get; init; }
 
     /// <summary>最小移动距离代价权重。</summary>
@@ -136,7 +136,7 @@ public readonly struct CombatValueField
     public bool IsCasting { get; init; }
     /// <summary>当前读条剩余时间（秒）。</summary>
     public float RemainingCastSec { get; init; }
-    /// <summary>不打断读条可滑步覆盖的距离上限（雅尔姆）。</summary>
+    /// <summary>不打断读条可滑步覆盖的距离上限（yalms）。</summary>
     public float SlidecastReachYalms { get; init; }
     /// <summary>被迫打断当前读条的惩罚权重。</summary>
     public float CastInterruptPenalty { get; init; }
@@ -158,7 +158,7 @@ public readonly struct CombatValueField
     /// <summary>Stage +1/+2 Cost-to-Go 前瞻代价权重。</summary>
     public float Stage1CostToGoWeight { get; init; }
 
-    /// <summary>软边缘安全余量阈值（雅尔姆）。</summary>
+    /// <summary>软边缘安全余量阈值（yalms）。</summary>
     public float SoftMarginYalms { get; init; }
     /// <summary>软边缘余量惩罚权重。</summary>
     public float SoftMarginWeight { get; init; }

@@ -101,7 +101,7 @@ public sealed class KnockbackComponent : EncounterComponent
     public bool StopAtWall => _inner.StopAtWall;
     /// <summary>穿过墙体后是否立刻终止。</summary>
     public bool StopAfterWall => _inner.StopAfterWall;
-    /// <summary>最小击退距离（雅尔姆）。</summary>
+    /// <summary>最小击退距离（yalms）。</summary>
     public float MinDistanceYalms => _inner.MinDistanceYalms;
     /// <summary>当前活跃击退来源数量。</summary>
     public int ActiveSourceCount => _inner.ActiveSourceCount;

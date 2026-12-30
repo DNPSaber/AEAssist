@@ -106,7 +106,7 @@ public static class DragoonActionTable
                 ConsumedStatuses = [EnhancedPiercingTalonStatus]
             },
 
-            // 直线群体 3 段连击（10×4 雅尔姆）
+            // 直线群体 3 段连击（10×4 yalms）
             Line(Weapon(DoomSpike, DoomSpikeLevel, 110, DoomSpikeLineLength), DoomSpikeLineLength) with
             {
                 ComboDurationMs = ComboDurationMs

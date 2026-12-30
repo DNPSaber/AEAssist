@@ -29,7 +29,7 @@ public interface IMemApiMovement
     /// <summary>触发一次合法跳跃动作（通用动作 Jump）；成功发起返回 true。</summary>
     bool TryJump();
 
-    /// <summary>读取玩家当前水平移动速度（雅尔姆/秒）；不可读时返回 null。</summary>
+    /// <summary>读取玩家当前水平移动速度（yalms/s）；不可读时返回 null。</summary>
     float? GetMovementSpeed();
 
     /// <summary>仅经原生 <c>RMIWalk</c> 原始输入与 <c>InputManager</c> 检测玩家当前是否手动移动（用于抢占仲裁）。</summary>

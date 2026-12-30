@@ -13,10 +13,10 @@ namespace AEAssist4.Simulator.Mocks;
 /// </summary>
 public sealed class MockMemApiMovement : IMemApiMovement
 {
-    /// <summary>默认常速水平移动速度（雅尔姆/秒）。</summary>
+    /// <summary>默认常速水平移动速度（yalms/s）。</summary>
     public const float DefaultBaseMovementSpeedYalmsPerSec = 6.0f;
 
-    /// <summary>疾跑状态（StatusId=50）下的水平移动速度（雅尔姆/秒）。</summary>
+    /// <summary>疾跑状态（StatusId=50）下的水平移动速度（yalms/s）。</summary>
     public const float DefaultSprintMovementSpeedYalmsPerSec = 7.8f;
 
     private const float SprintSpeedMultiplier = 1.3f;
@@ -74,7 +74,7 @@ public sealed class MockMemApiMovement : IMemApiMovement
     /// <summary>跳板飞行期间检测到合成移动覆盖仍处于激活态的步进次数（用于验证防抢方向逻辑）。</summary>
     public int MidFlightOverrideAttemptCount { get; private set; }
 
-    /// <summary>模拟水平移动速度（雅尔姆/秒）：默认 6.0f，联动玩家冲刺状态（50）动态返回 7.8f / 6.0f。</summary>
+    /// <summary>模拟水平移动速度（yalms/s）：默认 6.0f，联动玩家冲刺状态（50）动态返回 7.8f / 6.0f。</summary>
     public float MovementSpeedYalmsPerSec
     {
         get => ResolveEffectiveMovementSpeed();

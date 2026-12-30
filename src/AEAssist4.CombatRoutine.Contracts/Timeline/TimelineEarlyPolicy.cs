@@ -145,19 +145,19 @@ public sealed record TimelineEarlyPolicyEffect
     /// <summary>是否暂缓自动选敌（仅 <see cref="TimelineEarlyPolicyEffectKind.SuppressAutoTarget"/> 使用）。</summary>
     public bool SuppressAutoTarget { get; init; } = true;
 
-    /// <summary>预站位锚点 X（雅尔姆；<see cref="AnchorAtPerceivedObject"/> 为真时相对感知对象位置）。</summary>
+    /// <summary>预站位锚点 X（yalms；<see cref="AnchorAtPerceivedObject"/> 为真时相对感知对象位置）。</summary>
     public float AnchorX { get; init; }
 
-    /// <summary>预站位锚点 Z（雅尔姆）。</summary>
+    /// <summary>预站位锚点 Z（yalms）。</summary>
     public float AnchorZ { get; init; }
 
     /// <summary>是否以条件命中的感知对象位置作为锚点（而不是固定坐标）。</summary>
     public bool AnchorAtPerceivedObject { get; init; }
 
-    /// <summary>预站位容差（雅尔姆）。</summary>
+    /// <summary>预站位容差（yalms）。</summary>
     public float ToleranceYalms { get; init; } = 1.5f;
 
-    /// <summary>预站位最大绕行距离（雅尔姆；0 表示不限制）。</summary>
+    /// <summary>预站位最大绕行距离（yalms；0 表示不限制）。</summary>
     public float MaxDetourYalms { get; init; }
 
     /// <summary>预站位 TTL（毫秒）；到期或条件解除即撤销。</summary>

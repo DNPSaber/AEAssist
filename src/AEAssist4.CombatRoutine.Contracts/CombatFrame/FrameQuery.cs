@@ -445,15 +445,15 @@ public static class FrameQuery
     /// <summary>实体魔力百分比（0-100，向下取整）。最大值缺失或 &lt;= 0 时返回 null。</summary>
     public static int? MpPercent(in EntitySnapshot entity) => Percent(entity.CurrentMp, entity.MaxMp);
 
-    /// <summary>玩家到队友的 hitbox-aware 距离（雅尔姆，下限 0）；位置或 hitbox 读不到返回 null。</summary>
+    /// <summary>玩家到队友的 hitbox-aware 距离（yalms，下限 0）；位置或 hitbox 读不到返回 null。</summary>
     public static float? HitboxDistanceYalms(in PlayerSnapshot player, in PartyMemberSnapshot member)
         => HitboxDistance(player.PositionYalms, player.HitboxRadiusYalms, member.PositionYalms, member.HitboxRadiusYalms);
 
-    /// <summary>玩家到实体的 hitbox-aware 距离（雅尔姆，下限 0）；位置或 hitbox 读不到返回 null。</summary>
+    /// <summary>玩家到实体的 hitbox-aware 距离（yalms，下限 0）；位置或 hitbox 读不到返回 null。</summary>
     public static float? HitboxDistanceYalms(in PlayerSnapshot player, in EntitySnapshot entity)
         => HitboxDistance(player.PositionYalms, player.HitboxRadiusYalms, entity.PositionYalms, entity.HitboxRadiusYalms);
 
-    /// <summary>两个实体之间的 hitbox-aware 距离（雅尔姆，下限 0）；位置或 hitbox 读不到返回 null。</summary>
+    /// <summary>两个实体之间的 hitbox-aware 距离（yalms，下限 0）；位置或 hitbox 读不到返回 null。</summary>
     public static float? HitboxDistanceYalms(in EntitySnapshot first, in EntitySnapshot second)
         => HitboxDistance(first.PositionYalms, first.HitboxRadiusYalms, second.PositionYalms, second.HitboxRadiusYalms);
 

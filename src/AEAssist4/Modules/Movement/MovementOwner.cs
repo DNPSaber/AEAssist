@@ -46,6 +46,9 @@ public readonly record struct MicroMovementRequest(
     /// <summary>脱战走廊脚下地面存疑。仅允许跟随已核验的寻路结果，本身不请求避险接管。</summary>
     internal bool RequiresVerifiedPath { get; init; }
 
+    /// <summary>战斗中无危险走廊地面存疑：仅允许 CombatPositioning 沿已核验路径移动，不得放行给脱战宏导航。</summary>
+    internal bool CombatOnlyVerifiedPath { get; init; }
+
     /// <summary>Empty micro movement request.</summary>
     public static MicroMovementRequest None => default;
 

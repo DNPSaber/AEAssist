@@ -72,7 +72,7 @@ public readonly struct DutyFlowActor
     /// <summary>是否处于战斗状态。</summary>
     public bool InCombat { get; init; }
 
-    /// <summary>碰撞箱半径（雅尔姆）。</summary>
+    /// <summary>碰撞箱半径（yalms）。</summary>
     public float HitboxRadiusYalms { get; init; }
 
     /// <summary>是否为首领单位。</summary>

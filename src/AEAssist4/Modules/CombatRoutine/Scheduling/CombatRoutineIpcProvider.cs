@@ -13,6 +13,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
     internal const string EndNoCastingChannel = "AEAssist4.EndNoCasting";
     internal const string TriggerFaceAwayChannel = "AEAssist4.TriggerFaceAway";
     internal const string EndFaceAwayChannel = "AEAssist4.EndFaceAway";
+    internal const string GetProactiveAttackEnabledChannel = "AEAssist4.GetProactiveAttackEnabled";
+    internal const string SetProactiveAttackEnabledChannel = "AEAssist4.SetProactiveAttackEnabled";
+    internal const string GetProactiveAttackStateChannel = "AEAssist4.GetProactiveAttackState";
 
     private readonly ICallGateProvider<bool>? _autorotationActive;
     private readonly ICallGateProvider<byte>? _getDesiredPositional;
@@ -21,6 +24,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
     private readonly ICallGateProvider<object?>? _endNoCasting;
     private readonly ICallGateProvider<float, object?>? _triggerFaceAway;
     private readonly ICallGateProvider<object?>? _endFaceAway;
+    private readonly ICallGateProvider<bool>? _getProactiveAttackEnabled;
+    private readonly ICallGateProvider<bool, object?>? _setProactiveAttackEnabled;
+    private readonly ICallGateProvider<string>? _getProactiveAttackState;
     private byte _desiredPositional;
     private bool _disposed;
 
@@ -30,7 +36,10 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         Action<float> triggerNoCasting,
         Action endNoCasting,
         Action<float>? triggerFaceAway = null,
-        Action? endFaceAway = null)
+        Action? endFaceAway = null,
+        Func<bool>? getProactiveAttackEnabled = null,
+        Action<bool>? setProactiveAttackEnabled = null,
+        Func<string>? getProactiveAttackState = null)
     {
         ArgumentNullException.ThrowIfNull(plugins);
         ArgumentNullException.ThrowIfNull(isAutorotationActive);
@@ -118,6 +127,52 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
                 _endFaceAway = null;
             }
         }
+
+        if (getProactiveAttackEnabled is not null)
+        {
+            try
+            {
+                _getProactiveAttackEnabled = plugins.GetIpcProvider<bool>(GetProactiveAttackEnabledChannel);
+                _getProactiveAttackEnabled.RegisterFunc(() => !_disposed && getProactiveAttackEnabled());
+            }
+            catch (Exception ex)
+            {
+                AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{GetProactiveAttackEnabledChannel}': {ex.Message}");
+                _getProactiveAttackEnabled = null;
+            }
+        }
+
+        if (setProactiveAttackEnabled is not null)
+        {
+            try
+            {
+                _setProactiveAttackEnabled = plugins.GetIpcProvider<bool, object?>(SetProactiveAttackEnabledChannel);
+                _setProactiveAttackEnabled.RegisterAction(enabled =>
+                {
+                    if (!_disposed)
+                        setProactiveAttackEnabled(enabled);
+                });
+            }
+            catch (Exception ex)
+            {
+                AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{SetProactiveAttackEnabledChannel}': {ex.Message}");
+                _setProactiveAttackEnabled = null;
+            }
+        }
+
+        if (getProactiveAttackState is not null)
+        {
+            try
+            {
+                _getProactiveAttackState = plugins.GetIpcProvider<string>(GetProactiveAttackStateChannel);
+                _getProactiveAttackState.RegisterFunc(() => _disposed ? "{}" : getProactiveAttackState());
+            }
+            catch (Exception ex)
+            {
+                AEAssist4.Framework.Log.CoreLogger.Warning($"IPC registration failed for '{GetProactiveAttackStateChannel}': {ex.Message}");
+                _getProactiveAttackState = null;
+            }
+        }
     }
 
     public byte DesiredPositional => Volatile.Read(ref _desiredPositional);
@@ -164,6 +219,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         TryUnregisterAction(_endNoCasting);
         TryUnregisterAction(_triggerFaceAway);
         TryUnregisterAction(_endFaceAway);
+        TryUnregisterFunc(_getProactiveAttackEnabled);
+        TryUnregisterAction(_setProactiveAttackEnabled);
+        TryUnregisterFunc(_getProactiveAttackState);
     }
 
     private static void TryUnregisterFunc<TRet>(ICallGateProvider<TRet>? provider)

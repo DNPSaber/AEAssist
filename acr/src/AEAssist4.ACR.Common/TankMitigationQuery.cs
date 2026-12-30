@@ -24,7 +24,7 @@ public static class TankMitigationQuery
     /// <summary>短窗个人减伤（4s 额外减伤或 6–7s 护盾/格挡）的最佳开启窗口上限（毫秒）。</summary>
     public const long ShortMitigationWindowMs = 2_400;
 
-    /// <summary>默认近身雪仇范围半径（雅尔姆）。</summary>
+    /// <summary>默认近身雪仇范围半径（yalms）。</summary>
     public const float ReprisalRadiusYalms = 5f;
 
     /// <summary>读取自动减伤是否允许自动使用坦克无敌；设置缺失或类型不符时按默认开启处理。</summary>

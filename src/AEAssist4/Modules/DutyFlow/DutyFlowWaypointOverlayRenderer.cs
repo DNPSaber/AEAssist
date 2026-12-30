@@ -20,13 +20,13 @@ namespace AEAssist4.DutyFlow;
 [Service(typeof(IUiOverlayRenderer))]
 public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
 {
-    /// <summary>非当前节点的水平渲染裁剪距离上限（雅尔姆）。</summary>
+    /// <summary>非当前节点的水平渲染裁剪距离上限（yalms）。</summary>
     internal const float MaxRenderHorizontalDistanceYalms = 120f;
 
-    /// <summary>非当前节点的高度差渲染裁剪上限（雅尔姆）。</summary>
+    /// <summary>非当前节点的高度差渲染裁剪上限（yalms）。</summary>
     internal const float MaxRenderHeightDeltaYalms = 25f;
 
-    /// <summary>节点与玩家高度差超过该值时在标签上追加 dY 提示（雅尔姆）。</summary>
+    /// <summary>节点与玩家高度差超过该值时在标签上追加 dY 提示（yalms）。</summary>
     internal const float CrossFloorBadgeThresholdYalms = 5f;
 
     /// <summary>单帧最多绘制的 3D 文字标签数量上限。</summary>

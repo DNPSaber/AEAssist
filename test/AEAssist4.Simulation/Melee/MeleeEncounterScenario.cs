@@ -20,13 +20,13 @@ public sealed record MeleeEncounterScenario(string Name)
     /// <summary>是否自动追击移动或跳跃的目标。</summary>
     public bool ChaseBoss { get; init; } = true;
 
-    /// <summary>玩家移动速度（雅尔姆/秒），默认 6.0 对齐游戏内常态战斗移速。</summary>
+    /// <summary>玩家移动速度（yalms/s），默认 6.0 对齐游戏内常态战斗移速。</summary>
     public float MoveSpeedYalmsPerSec { get; init; } = 6.0f;
 
-    /// <summary>贴近目标时保持的碰撞箱外缘距离（雅尔姆），默认 2.0（近战射程 3.0 内留出裕量）。</summary>
+    /// <summary>贴近目标时保持的碰撞箱外缘距离（yalms），默认 2.0（近战射程 3.0 内留出裕量）。</summary>
     public float PreferredRangeOffsetYalms { get; init; } = 2.0f;
 
-    /// <summary>统计近战贴身率所使用的近战有效射程阈值（雅尔姆）。</summary>
+    /// <summary>统计近战贴身率所使用的近战有效射程阈值（yalms）。</summary>
     public float MeleeRangeYalms { get; init; } = 3.0f;
 
     /// <summary>无机制锁身位且未指定期望身位时，玩家默认站立的身位扇区。</summary>

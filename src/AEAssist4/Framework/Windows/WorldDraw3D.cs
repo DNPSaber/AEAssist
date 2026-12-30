@@ -13,7 +13,7 @@ namespace AEAssist4.Framework.Windows;
 /// </summary>
 internal static class WorldDraw3D
 {
-    /// <summary>贴地几何的垂直抬升量（雅尔姆），避免线段陷入地板或角色脚底。</summary>
+    /// <summary>贴地几何的垂直抬升量（yalms），避免线段陷入地板或角色脚底。</summary>
     public const float GroundLiftY = 0.08f;
 
     /// <summary>深色描边衬底的默认最大不透明度。</summary>
@@ -300,7 +300,7 @@ internal static class WorldDraw3D
     }
 
     /// <summary>
-    /// 计算 3D 弹跳抛物线弧的默认中点抬升高度（雅尔姆）：按起终点水平距离的 0.28 倍并钳制于 <c>[2.5, 7.5]</c>。
+    /// 计算 3D 弹跳抛物线弧的默认中点抬升高度（yalms）：按起终点水平距离的 0.28 倍并钳制于 <c>[2.5, 7.5]</c>。
     /// </summary>
     public static float ComputeDefaultArcApexLiftY(Vector3 startWorld, Vector3 endWorld)
     {

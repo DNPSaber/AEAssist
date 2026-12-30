@@ -108,7 +108,7 @@ public readonly struct TrajectoryActionMeta
     public TraversalStateMask ExpectedStateAfter { get; init; }
     /// <summary>动作对遍历状态执行的操作类型。</summary>
     public AffordanceStateOp StateOp { get; init; }
-    /// <summary>触发有效半径（雅尔姆）。</summary>
+    /// <summary>触发有效半径（yalms）。</summary>
     public float TriggerRadiusYalms { get; init; }
     /// <summary>最早允许触发的绝对时刻（秒）。</summary>
     public float EarliestTriggerSec { get; init; }
@@ -180,11 +180,11 @@ public readonly struct TrajectorySegment
     public float SlackSec { get; init; }
     /// <summary>轨迹段语义与可视化标志位。</summary>
     public TrajectorySegmentFlags Flags { get; init; }
-    /// <summary>起点高度 Y（雅尔姆；<see cref="float.NaN"/> 表示回退至玩家当前高度）。</summary>
+    /// <summary>起点高度 Y（yalms；<see cref="float.NaN"/> 表示回退至玩家当前高度）。</summary>
     public float StartY { get; init; }
-    /// <summary>终点高度 Y（雅尔姆；<see cref="float.NaN"/> 表示回退至玩家当前高度）。</summary>
+    /// <summary>终点高度 Y（yalms；<see cref="float.NaN"/> 表示回退至玩家当前高度）。</summary>
     public float EndY { get; init; }
-    /// <summary>弹跳抛物线额外弧顶抬升高度（雅尔姆；0 表示自动估算）。</summary>
+    /// <summary>弹跳抛物线额外弧顶抬升高度（yalms；0 表示自动估算）。</summary>
     public float ArcApexLiftY { get; init; }
     /// <summary>非平面过渡动作元数据（常规步行/等待段为默认空值）。</summary>
     public TrajectoryActionMeta ActionMeta { get; init; }
@@ -310,9 +310,9 @@ public readonly struct BranchSafeRegion
     public byte SlidecastAllowanceSteps { get; init; }
     /// <summary>安全区中心 XZ（X, Z）。</summary>
     public Vector2 SafeCenterXZ { get; init; }
-    /// <summary>安全区外半径（雅尔姆；0 且内半径为 0 表示点安全锚点）。</summary>
+    /// <summary>安全区外半径（yalms；0 且内半径为 0 表示点安全锚点）。</summary>
     public float SafeRadiusYalms { get; init; }
-    /// <summary>安全区内半径（雅尔姆；用于月环/外环安全带）。</summary>
+    /// <summary>安全区内半径（yalms；用于月环/外环安全带）。</summary>
     public float InnerRadiusYalms { get; init; }
     /// <summary>分支先验概率权重（未归一化时按活跃分支自动归一化）。</summary>
     public float Probability { get; init; }

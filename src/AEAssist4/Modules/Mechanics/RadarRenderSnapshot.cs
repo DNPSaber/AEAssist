@@ -137,7 +137,7 @@ public sealed class RadarRenderSnapshot
     /// <summary>有效动态物理阻断格数量。</summary>
     public int DynamicBlockedCellCount { get; set; }
 
-    /// <summary>动态物理阻断格边长（雅尔姆）。</summary>
+    /// <summary>动态物理阻断格边长（yalms）。</summary>
     public float DynamicFloorCellSizeYalms { get; set; } = DynamicFloorGrid.CellSizeYalms;
 
     /// <summary>与 <see cref="DynamicBlockedCells"/> 对应的缓存拓扑版本号（-1 表示未缓存或已失效）。</summary>
@@ -191,7 +191,7 @@ public sealed class RadarRenderSnapshot
     /// <summary>最早威胁或强制目标的绝对死线时刻（秒；无威胁为正无穷）。</summary>
     public float EarliestThreatSec { get; set; } = float.PositiveInfinity;
 
-    /// <summary>规划折线总路径长度（雅尔姆）。</summary>
+    /// <summary>规划折线总路径长度（yalms）。</summary>
     public float PathLengthYalms { get; set; }
 
     /// <summary>预计按当前移速完成路径的耗时（秒）。</summary>
@@ -218,7 +218,7 @@ public sealed class RadarRenderSnapshot
     /// <summary>防击退免疫状态剩余秒数（无时长上限时为正无穷）。</summary>
     public float AntiKnockbackImmunityRemainingSec { get; set; }
 
-    /// <summary>玩家当前估算移速（雅尔姆/秒）。</summary>
+    /// <summary>玩家当前估算移速（yalms/s）。</summary>
     public float MoveSpeedYalmsPerSec { get; set; } = 6.0f;
 
     /// <summary>Latest solver tier.</summary>
@@ -257,7 +257,7 @@ public sealed class RadarRenderSnapshot
     /// <summary>当前帧阶段编排目标坐标 XZ。</summary>
     public Vector2 ChoreographyAnchorXZ { get; set; }
 
-    /// <summary>当前帧阶段编排到达容差（雅尔姆）。</summary>
+    /// <summary>当前帧阶段编排到达容差（yalms）。</summary>
     public float ChoreographyToleranceYalms { get; set; }
 
     /// <summary>Active duty key (empty if none).</summary>

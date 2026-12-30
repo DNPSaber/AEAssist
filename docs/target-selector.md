@@ -27,7 +27,7 @@ Dalamud 服务器信息栏（DTR Bar）的 `AEAssist4` 条目同时显示战斗�
 
 通用规则与节流：
 
-- **距离与排除**：上限固定为 30 雅尔姆（水平命中圈间距）。已死亡、不可选中、超距、近期视线被阻挡、当前 HP 为 1，以及带有在线无敌名单（`OnlineDataCenter.InvincibleStatus`，来源 `AEAssistDev/Resources/InvincibleStatus.json`，断网沿用缓存；含剩余时间为 0 的常驻效果）状态的敌人均不参与选敌与 AoE 选优。
+- **距离与排除**：上限固定为 30 米（水平命中圈间距）。已死亡、不可选中、超距、近期视线被阻挡、当前 HP 为 1，以及带有在线无敌名单（`OnlineDataCenter.InvincibleStatus`，来源 `AEAssistDev/Resources/InvincibleStatus.json`，断网沿用缓存；含剩余时间为 0 的常驻效果）状态的敌人均不参与选敌与 AoE 选优。
 - **无敌期间**，宿主每帧根据状态设置 `EntitySnapshot.IsInvincible`，关闭自动选敌时也生效。职业循环暂停对该目标的攻击，继续处理资源、治疗、减伤和机制。没有合格目标时保持选中。开启「当前有目标时不切换」时，仅允许内置副本规则指定的转火。无敌解除后目标立即恢复攻击资格。
 - 提交自动攻击前，宿主按最终目标复查无敌状态。手动点击按钮与使用快捷键遵循相同的目标规则。打断、挑衅、治疗用途的魂灵风息等不依赖伤害的动作可通过 `ActionIntent.AllowInvincibleTarget` 保留敌方目标，仍须满足距离、可选中和技能可用性等条件。
 - 多变迷宫和新月岛的自动输出技能也跳过无敌目标。近战暂停对该目标追侧背和自动使用真北，场上没有可伤害的敌人时不自动使用浴血。方向招架和机制避险仍按各自条件处理。
@@ -43,10 +43,10 @@ Dalamud 服务器信息栏（DTR Bar）的 `AEAssist4` 条目同时显示战斗�
 | 1 | 深层迷宫 | `InDeepDungeon == true`。默认只选已进战敌人（含其他玩家拉进战斗的敌人），同级按距离最近排序。开启「深层迷宫允许选择未进战敌人」后，仅在没有合格的已进战目标时才选择最近的未进战敌人。 |
 | 2 | FATE | `ActiveFateId > 0`；仅选同 FATE ID 的敌对单位，优先级为敌对列表内 > 正在攻击自己 > 其他，同组按当前生命值最低排序；无候选时等待。 |
 | 3 | 普通副本 | `DutyState == InProgress`、`IsDutyStarted.HasValue` 或 `ContentId > 0`；等起始圈解开后选敌，先比较副本机制优先级，再按攻击标记与 `Priority` 排序。带 `ContentId` 的正式副本战斗中允许已进战且正以本队成员为目标的列表外敌人，以及原始敌对标志缺失但能被热分裂弹指定的战斗 NPC；敌对列表不可用或脱战时可按实体快照回退。 |
-| 4 | 野外精英狩猎 | 存在存活且可选中的非 FATE 狩猎怪（`NotoriousMonster` 核对 BaseId 与 NameId）且计入高度差的命中圈间距 ≤ 20 雅尔姆时进入；仅选狩猎怪，当前已选中狩猎怪保留距离放宽至 25 雅尔姆。 |
-| 5 | 普通野外与房区 | 优先敌对列表内以自己为目标的敌人，再按距离排序。敌对列表为空且未勾选「排除训练假人」时，可选中 30 雅尔姆内的训练假人（含住宅区训练假人，由 `MemApiCombat.IsDummy` 按 `NameId == 541` 识别）。 |
+| 4 | 野外精英狩猎 | 存在存活且可选中的非 FATE 狩猎怪（`NotoriousMonster` 核对 BaseId 与 NameId）且计入高度差的命中圈间距 ≤ 20 米时进入；仅选狩猎怪，当前已选中狩猎怪保留距离放宽至 25 米。 |
+| 5 | 普通野外与房区 | 优先敌对列表内以自己为目标的敌人，再按距离排序。敌对列表为空且未勾选「排除训练假人」时，可选中 30 米内的训练假人（含住宅区训练假人，由 `MemApiCombat.IsDummy` 按 `NameId == 541` 识别）。 |
 
-深层迷宫的未进战备选只用于硬目标，要求明确读到敌人未进战，仍遵守 30 雅尔姆、无敌、禁止标记、视线与副本排除规则。备选不会参与 AoE 选优。手动选敌保护与「当前有目标时不切换」仍生效。切换此选项不会更改「主动攻击」。
+深层迷宫的未进战备选只用于硬目标，要求明确读到敌人未进战，仍遵守 30 米、无敌、禁止标记、视线与副本排除规则。备选不会参与 AoE 选优。手动选敌保护与「当前有目标时不切换」仍生效。切换此选项不会更改「主动攻击」。
 
 野外挖宝触发无 `ContentId` 的副本绑定时，带宝箱标记的敌对怪物（`IsTreasureHuntEnemy`）在进入敌对列表前亦可入选；其余非机制目标与非本队交战目标仍严格受敌对列表约束，且不启用无敌对标志战斗 NPC 通道或列表不可用/脱战回退，避免收尾或间隙误切周围普通野怪。
 
@@ -86,7 +86,7 @@ ACR 通过 `.AoeTargeting((frame, context, targets) => decision)` 结合 `AEAssi
 | `CreateMandragoraCrew()` | 10 个挖宝副本（区域 558/712/725/794/879/924/1000/1123/1209/1279） | `BattleNpcNameOrderRule`：按 `BNpcName` 连续 ID 顺序独占锁定（洋葱 → 茄子 → 蒜头 → 番茄 → 王后），当前顺位存活期间仅考虑该单位，清完恢复常规选敌。 |
 | `CreateWindurstAlexander()` | 温达斯第三巡行（区域 1368，内容 1117） | `DataIdTargetRule`：戈耳狄系统（`DataId` 19805）带绝对防御状态 5377 时排除、无盾时优先级 +1；亚历山大（`DataId` 19804）带状态 5376 时排除。读取帧内状态（含剩余时间 0），移除后立即恢复。 |
 | `CreatePilgrimsTraverse()` | 朝圣交错路 91–100 层（1290/1041）、卓异的悲寂歼灭战（1333/1065）与深想战（1311/1063） | `DataIdTargetRule`：卓异的悲寂（`DataId` 18666/18670）要求玩家带光之回音（4560），被侵蚀的食罪灵（18667/18671）要求暗之回音（4559）；不满足或目标停在 1 HP 时排除。 |
-| `CreateMesoTerminal()` | 永久幽界中央终端老二（区域 1292，内容 1028） | 「罪犯被捕」α/β/γ/δ（4542–4545）分别对应处刑人（`DataId` 18576–18579）。优先选对应处刑人 12 雅尔姆内的焦热刑具（18642），包括未标为敌对的刑具。开启「当前有目标时不切换」时，战斗中仅允许从对应处刑人切到本牢房的有效刑具，仍保留手动选敌的 1.2 秒宽限。获得「破狱」（4550）后可打全部处刑人。开场未分配时跳过带「捉拿罪犯」（4546–4549）的处刑人。 |
+| `CreateMesoTerminal()` | 永久幽界中央终端老二（区域 1292，内容 1028） | 「罪犯被捕」α/β/γ/δ（4542–4545）分别对应处刑人（`DataId` 18576–18579）。优先选对应处刑人 12 米内的焦热刑具（18642），包括未标为敌对的刑具。开启「当前有目标时不切换」时，战斗中仅允许从对应处刑人切到本牢房的有效刑具，仍保留手动选敌的 1.2 秒宽限。获得「破狱」（4550）后可打全部处刑人。开场未分配时跳过带「捉拿罪犯」（4546–4549）的处刑人。 |
 | `CreateEnuoExtreme()` | 恩欧歼殛战（区域 1362，内容 1116） | `StatusPairTargetRule`：P2 踩塔携带「强制死斗」（5357–5364）期间按偏移量一对一独占锁定配对的「死斗」（5365–5372）小怪并排除其他目标（目标已死或锁 1 HP 时抑制空独占）；未携带时排除其他队友的决斗小怪。 |
 
 ## 状态说明驱动的伤害限制
@@ -99,3 +99,27 @@ ACR 通过 `.AoeTargeting((frame, context, targets) => decision)` 结合 `AEAssi
 - **玩家无法伤害指定目标**：说明为「对某的攻击无效」（英文 `ineffective against targets X`、`dealing of damage to X`）的玩家状态，按目标名或目标状态名排除对应目标（例如愤怒/悲叹、防护程序M/F）。
 
 解析只使用状态表的文本（客户端当前语言，已适配简中与英文）；读不到文本、语言不匹配或未命中任何说明句式时不会排除目标。限制随帧内状态实时变化，目标恢复可伤害后立即回到候选。
+
+## 外部 IPC 接口
+
+插件启动后自动注册以下 `AEAssist4.*` Dalamud IPC 端点，仅使用 BCL 基元类型（`bool`、`int`、`string`、`object?`），供外部插件查询运行状态与修改持久化配置。
+
+### 主动攻击 IPC
+
+| 通道名 | 签名 | 说明 |
+|---|---|---|
+| `AEAssist4.GetProactiveAttackEnabled` | `Func<bool>` | 返回主动攻击开关状态（卸载后返回 `false`） |
+| `AEAssist4.SetProactiveAttackEnabled` | `Action<bool>` | 设置主动攻击开关；值变化时保存配置并写入日志，不影响调度启停/暂停状态 |
+| `AEAssist4.GetProactiveAttackState` | `Func<string>` | 返回 JSON 对象（卸载后返回 `"{}"`）：`enabled`、`autorotationActive`、`isEnabled`、`isPaused`、`isStopped`、`isActive`（`enabled && autorotationActive`） |
+
+### 目标选择器 IPC
+
+| 通道名 | 签名 | 说明 |
+|---|---|---|
+| `AEAssist4.GetTargetSelectorEnabled` | `Func<bool>` | 返回自动选敌总开关状态（卸载后返回 `false`） |
+| `AEAssist4.SetTargetSelectorEnabled` | `Action<bool>` | 设置自动选敌总开关；值变化时保存配置并令 150 ms 评估节流立即失效 |
+| `AEAssist4.GetTargetSelectorPriority` | `Func<int>` | 返回归一后的固定选敌优先级（`0=Nearest`、`1=HighestMaxHp`、`2=LowestMaxHp`、`3=HighestCurrentHp`、`4=LowestCurrentHp`；非法值归一为 `0`） |
+| `AEAssist4.SetTargetSelectorPriority` | `Func<int, bool>` | 校验整数是否属于 `0–4`；非法或卸载后返回 `false` 且不修改配置，合法返回 `true`（变更时保存配置并失效节流） |
+| `AEAssist4.GetTargetSelectorConfig` | `Func<string>` | 返回包含全部 9 个可写配置字段的 JSON 对象（可直接回传 `SetTargetSelectorConfig`）：`enabled`、`disableOnDeath`、`prioritizeAttackMarkers`、`excludeIgnoreMarkedTargets`、`excludeTrainingDummies`、`allowUnengagedInDeepDungeon`、`keepCurrentTarget`、`attackEnemiesWhileTargetingAlly`、`priority`（`int` 0–4） |
+| `AEAssist4.SetTargetSelectorConfig` | `Func<string, bool>` | 接收 JSON 对象执行局部更新（Merge Patch），键名大小写不敏感；`priority` 同时支持整数 `0–4` 与枚举名字符串（忽略 `_`/`-` 且大小写不敏感，如 `"Nearest"`、`"near"`、`"highest_max_hp"`）。先全量校验所有键名、类型与值范围，任一非法（含未知键）或卸载后返回 `false` 且原子不改写任何字段、不落盘；合法且有变化时一次性保存配置并失效节流，空对象 `{}` 或全部同值时幂等返回 `true` 不重复写盘 |
+| `AEAssist4.GetTargetSelectorState` | `Func<string>` | 返回运行状态与嵌套 `config` 对象的 JSON：`enabled`、`isActive`（`enabled && !isSuspended`）、`isSuspended`（`isExternalSuspended \|\| isTimelineSuspended`）、`isExternalSuspended`、`isTimelineSuspended`、`activeScene`（`"None"`/`"Fixed"`/`"Fate"`/`"Hunt"`/`"DeepDungeon"`/`"Field"`）、`automaticTargetObjectId`、`virtualAttackTargetObjectId`、`lastSelectionIsVirtualTarget`、`lastSwitchTriggeredByDutyRule`、`lastSwitchDutyRuleNameKey`、`priority`、`priorityName`、`timelinePriorityOverride`、`config` |

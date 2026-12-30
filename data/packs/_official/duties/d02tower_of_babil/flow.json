@@ -189,11 +189,18 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": -299.982,
+        "x": -299.852,
         "y": -175,
-        "z": 33.615
+        "z": 16.5
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -299.982,
+          "y": -175,
+          "z": 33.615
+        }
+      ],
       "expectedDestination": {
         "x": 399.827,
         "y": 0.002,
@@ -239,11 +246,18 @@
       "kind": "Transition",
       "label": "area_transition",
       "position": {
-        "x": 399.909,
+        "x": 400,
         "y": 0,
-        "z": -153.362
+        "z": -152.2
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 400,
+          "y": 0,
+          "z": -160
+        }
+      ],
       "expectedDestination": {
         "x": 334.776,
         "y": 0,

@@ -680,7 +680,7 @@ internal sealed class HostCommandService : IDisposable
                 return;
             }
 
-            if (TryParsePriority(mode, out var priority))
+            if (TargetSelectorPriorityExtensions.TryParse(mode, out var priority))
             {
                 SetTargetPriority(settings, priority);
                 return;
@@ -728,36 +728,6 @@ internal sealed class HostCommandService : IDisposable
 
     private void PrintTargetUsage() =>
         HostChatFormatter.Print(_chatGui, _localization.Translate("command.target_usage")); // 目标选择器命令用法提示
-
-    private static bool TryParsePriority(string token, out TargetSelectorPriority priority)
-    {
-        var normalized = token
-            .Replace("_", string.Empty, StringComparison.Ordinal)
-            .Replace("-", string.Empty, StringComparison.Ordinal)
-            .ToLowerInvariant();
-        switch (normalized)
-        {
-            case "nearest":
-            case "near":
-                priority = TargetSelectorPriority.Nearest;
-                return true;
-            case "highestmaxhp":
-                priority = TargetSelectorPriority.HighestMaxHp;
-                return true;
-            case "lowestmaxhp":
-                priority = TargetSelectorPriority.LowestMaxHp;
-                return true;
-            case "highestcurrenthp":
-                priority = TargetSelectorPriority.HighestCurrentHp;
-                return true;
-            case "lowestcurrenthp":
-                priority = TargetSelectorPriority.LowestCurrentHp;
-                return true;
-            default:
-                priority = default;
-                return false;
-        }
-    }
 
     public void Dispose()
     {

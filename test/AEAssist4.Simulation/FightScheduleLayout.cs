@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace AEAssist4.Simulation;
 
-/// <summary>某个时间轴目标在战斗毫秒 <see cref="AtMs"/> 起所在的平面位置（X/Z，单位雅尔姆）。</summary>
+/// <summary>某个时间轴目标在战斗毫秒 <see cref="AtMs"/> 起所在的平面位置（X/Z，单位 yalms）。</summary>
 public readonly record struct TargetKeyframe(long AtMs, float X, float Z);
 
 /// <summary>

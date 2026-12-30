@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Numerics;
+using System.Text.Json.Nodes;
 using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
@@ -14,6 +15,7 @@ using AEAssist4.Framework.OnlineData;
 using AEAssist4.Framework.Services;
 using AEAssist4.Jobs;
 using AEAssist4.Mechanics;
+using AEAssist4.TargetSelector;
 using Dalamud.Game.DutyState;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
@@ -67,6 +69,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
     private readonly MechanicsActuationCoordinator? _mechanicsActuation;
     private bool _frameConsumersNotified;
     private readonly CombatRoutineIpcProvider _ipcProvider;
+    private readonly TargetSelectorIpcProvider _targetSelectorIpcProvider;
     private readonly OnlineDataCenter? _onlineData;
     private readonly GcdCycleTracker _gcdCycles = new();
     private readonly DutyActionAutomation _dutyActions;
@@ -265,7 +268,11 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             TriggerExternalNoCasting,
             EndExternalNoCasting,
             TriggerExternalFaceAway,
-            EndExternalFaceAway);
+            EndExternalFaceAway,
+            () => IsProactiveAttackEnabled,
+            enabled => IsProactiveAttackEnabled = enabled,
+            BuildProactiveAttackStateJson);
+        _targetSelectorIpcProvider = new(pluginInterface, configuration, targetSelector);
         _source = source;
         _nativeSource = source as MemApiCombatFrameSnapshotSource;
         _dutyActions = new(configuration, actions, data, _duty);
@@ -2968,6 +2975,22 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
     private void EndExternalFaceAway() => FaceAwayController.Stop();
 
+    private string BuildProactiveAttackStateJson()
+    {
+        var enabled = IsProactiveAttackEnabled;
+        var autorotationActive = IsAutorotationActive;
+        var state = new JsonObject
+        {
+            ["enabled"] = enabled,
+            ["autorotationActive"] = autorotationActive,
+            ["isEnabled"] = IsEnabled,
+            ["isPaused"] = IsPaused,
+            ["isStopped"] = IsStopped,
+            ["isActive"] = enabled && autorotationActive,
+        };
+        return state.ToJsonString();
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -2988,6 +3011,7 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         if (_dutyState is not null)
             _dutyState.DutyWiped -= OnDutyWiped;
         _ipcProvider?.Dispose();
+        _targetSelectorIpcProvider?.Dispose();
         _timelineCoordinator?.Dispose();
     }
 

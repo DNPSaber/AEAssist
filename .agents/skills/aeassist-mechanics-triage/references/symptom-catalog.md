@@ -108,6 +108,12 @@
 - **日志信号**　`trust.move.plan` 的 `hazards` 数翻倍且来源含 `AutoCast`，与队友实际安全站位矛盾（假身常具独立 `ActionId`、不同 `DataId`、隐藏 `Status`/`PlayActionTimeline` 或 `MapEffect` 状态）；击退阶段 `ToHazardPrimitive()` 丢失安全墙或局部作用范围，导致几乎全场判 `OutOfBounds` 或多向击退冲突不发走位计划。
 - **核查不变量**　对零伤害假身/辅助咏唱的独立 `ActionId` 显式通过 `RegisterOwnedActionId` 认领抑制；`KnockbackPreImageExtras`（`SafeWalls`/`StopAtWall`/`StopAfterWall`/`MinDistanceYalms`/`ScopeShape`）须经 `HazardPrimitive` 与 `HazardGeometrySoa` 冷池无损透传至求解器（`SignedDistance`、`ComputeLandingPointFromPrimitive`、候选投影），禁止仅在 `EvaluateLandingSafety` 生效。见 `D05OrigenicsIssue341RegressionTests`。
 
+### 1.19 多波/多施法者视线遮挡（LoS）单槽覆写与无差别清空
+- **现象特征**：多波正交或错峰并发的同 `ActionId` 视线遮挡技能（如极北造物院尾王赫尔墨斯文集 `27836`）中，玩家在第一波结算前 ~1s 突然离开第一波阴影安全区吃满第一波，并在第一波结束瞬间离开仍剩数秒的第二波安全区吃满第二波。
+- **日志信号**：`CastStarted` 中第二波在第一波结算前以相同 `ActionId`、不同方向开读，第一波 `CastFinished` 早于第二波结算数秒；`LineOfSightAoeComponent` 若为单槽则覆写前波方向与时间，且无差别清空后波。
+- **易踩陷阱**：直接按所有施法者并发发射多份完全同波矩形阴影会占用 `HazardGeometrySoa.LoSPool`（默认容量曾为 4），需在组件 `Emit` 中按 `EndSec` 升序对同波等价施法者（全场平行平面矩形或近原点径向）去重合并，并保留 `ActionId` 归因与读条末帧保活。
+- **核查不变量**：`LineOfSightAoeComponent` 按 `CasterId` 多槽追踪并发施法（上限 `MaxActiveCasts`），`OnCastFinished`/`OnCastCancelled`/`OnActorDeath`/`OnActorDestroyed` 仅清理对应施法者；`Update` 对仍读同技能的施法者续期；`Emit` 输出合并后的独立波次并显式携带 `ActionId`。见 `LineOfSightMultiWaveRegressionTests`。
+
 ---
 
 ## 层 2–3：目标构造、纯库几何与多波求解层

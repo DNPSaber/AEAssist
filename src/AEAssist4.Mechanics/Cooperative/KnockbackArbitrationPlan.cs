@@ -24,7 +24,7 @@ public readonly struct KnockbackArbitrationInput
 {
     /// <summary>默认 Plan A 回退至避险的安全倒计时阈值（秒）。</summary>
     public const float DefaultFallbackThresholdSec = 1.2f;
-    /// <summary>默认防击退冷却机会成本折算（雅尔姆等效，避免无净收益时白白交出长冷却防击退）。</summary>
+    /// <summary>默认防击退冷却机会成本折算（yalms 等效，避免无净收益时白白交出长冷却防击退）。</summary>
     public const float DefaultAntiKbOpportunityCostYalms = 1.5f;
 
     /// <summary>待仲裁的击退解析逆像描述。</summary>
@@ -59,16 +59,16 @@ public readonly struct KnockbackArbitrationInput
     public bool HasNextSafeZoneTarget { get; init; }
     /// <summary>下一阶段安全区中心坐标 XZ。</summary>
     public Vector2 NextSafeZoneCenterXZ { get; init; }
-    /// <summary>下一阶段安全区半径（雅尔姆）。</summary>
+    /// <summary>下一阶段安全区半径（yalms）。</summary>
     public float NextSafeZoneRadiusYalms { get; init; }
 
-    /// <summary>安全边距（雅尔姆；&lt;= 0 时取默认 0.25y）。</summary>
+    /// <summary>安全边距（yalms；&lt;= 0 时取默认 0.25y）。</summary>
     public float SafetyMarginYalms { get; init; }
     /// <summary>Plan A 未见免疫 Buff 时的强制回退倒计时阈值（秒；&lt;= 0 时取默认 1.2s）。</summary>
     public float FallbackThresholdSec { get; init; }
     /// <summary>免疫覆写与网络延迟缓冲（秒；&lt;= 0 时取默认 0.30s）。</summary>
     public float LatencyBufferSec { get; init; }
-    /// <summary>防击退冷却机会成本折算（雅尔姆等效；&lt; 0 时取默认 1.5y）。</summary>
+    /// <summary>防击退冷却机会成本折算（yalms 等效；&lt; 0 时取默认 1.5y）。</summary>
     public float AntiKbCooldownOpportunityCostYalms { get; init; }
 }
 
@@ -93,7 +93,7 @@ public readonly struct KnockbackArbitrationPlan
     public bool PlanAFeasible { get; init; }
     /// <summary>Plan A 建议站位坐标 XZ。</summary>
     public Vector2 PlanAPositionXZ { get; init; }
-    /// <summary>Plan A 所需总移动距离（含结算后前往下一安全区/近战环的步行距离，雅尔姆）。</summary>
+    /// <summary>Plan A 所需总移动距离（含结算后前往下一安全区/近战环的步行距离，yalms）。</summary>
     public float PlanAMoveDistanceYalms { get; init; }
     /// <summary>Plan A 预计损失的 GCD 当量。</summary>
     public float PlanALostGcds { get; init; }
@@ -108,11 +108,11 @@ public readonly struct KnockbackArbitrationPlan
     public Vector2 PlanBLandingPositionXZ { get; init; }
     /// <summary>Plan B 预测落点安全性。</summary>
     public KnockbackLandingSafety PlanBLandingSafety { get; init; }
-    /// <summary>Plan B 起跳前预定位移动距离（雅尔姆）。</summary>
+    /// <summary>Plan B 起跳前预定位移动距离（yalms）。</summary>
     public float PlanBPreMoveDistanceYalms { get; init; }
-    /// <summary>Plan B 落地后返回攻击环或进入下一安全区的恢复移动距离（雅尔姆）。</summary>
+    /// <summary>Plan B 落地后返回攻击环或进入下一安全区的恢复移动距离（yalms）。</summary>
     public float PlanBPostRecoveryMoveYalms { get; init; }
-    /// <summary>Plan B 累计总移动距离（预定位 + 落地恢复，雅尔姆）。</summary>
+    /// <summary>Plan B 累计总移动距离（预定位 + 落地恢复，yalms）。</summary>
     public float PlanBTotalMoveDistanceYalms { get; init; }
     /// <summary>Plan B 预计损失的 GCD 当量。</summary>
     public float PlanBLostGcds { get; init; }
@@ -121,7 +121,7 @@ public readonly struct KnockbackArbitrationPlan
     /// <summary>Plan B 落点是否直接落入攻击环或下一安全区（顺推直达）。</summary>
     public bool PlanBLandsInTargetOrNextSafeZone { get; init; }
 
-    /// <summary>所选方案相对备选方案净节省的移动距离（雅尔姆，>= 0）。</summary>
+    /// <summary>所选方案相对备选方案净节省的移动距离（yalms，>= 0）。</summary>
     public float NetSavedMoveDistanceYalms { get; init; }
     /// <summary>所选方案相对备选方案净保住的 GCD 当量（>= 0）。</summary>
     public float NetSavedGcds { get; init; }

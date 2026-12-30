@@ -11,16 +11,24 @@ namespace AEAssist4.Mechanics;
 public sealed class LineStackComponent : EncounterComponent
 {
     private const float SnapshotWindowSec = 0.35f;
+    /// <summary>最大并发直线分摊数量。</summary>
+    public const int MaxStacks = 4;
 
-    private bool _active;
-    private ulong _sourceId;
-    private ulong _targetId;
-    private float _startSec;
-    private float _endSec;
+    private struct LineStackEntry
+    {
+        public ulong SourceId;
+        public ulong TargetId;
+        public float StartSec;
+        public float EndSec;
+        public int CastsRemaining;
+    }
+
+    private readonly LineStackEntry[] _stacks = new LineStackEntry[MaxStacks];
+    private int _count;
     private readonly uint[] _protectObstacleDataIds;
     private readonly uint[] _skipCoveredByActionIds;
     private readonly float _skipCoveringRadiusYalms;
-    private int _castsRemaining;
+    private PartyBitMask _dynamicForbiddenPlayers;
 
     /// <summary>构造直线分摊组件。</summary>
     public LineStackComponent(
@@ -36,7 +44,10 @@ public sealed class LineStackComponent : EncounterComponent
         uint castActionId = 0u,
         int maxCasts = 1,
         int minStackSize = 0,
-        bool markerIsFinalTarget = true)
+        bool markerIsFinalTarget = true,
+        PartyBitMask forbiddenPlayers = default,
+        PartyGroupingMode groupingMode = PartyGroupingMode.Auto,
+        uint forbiddenStatusId = 0u)
         : base(module)
     {
         IconId = iconId;
@@ -51,6 +62,9 @@ public sealed class LineStackComponent : EncounterComponent
         MaxCasts = Math.Max(1, maxCasts);
         MinStackSize = Math.Max(0, minStackSize);
         MarkerIsFinalTarget = markerIsFinalTarget;
+        ForbiddenPlayers = forbiddenPlayers;
+        GroupingMode = groupingMode;
+        ForbiddenStatusId = forbiddenStatusId;
     }
 
     /// <summary>头顶标点 ID。</summary>
@@ -71,18 +85,31 @@ public sealed class LineStackComponent : EncounterComponent
     public int MinStackSize { get; }
     /// <summary>头顶标点目标是否为最终目标（false 时表示头标在施法起点或需按施法方向修正）。</summary>
     public bool MarkerIsFinalTarget { get; }
+    /// <summary>禁止参与直线分摊的队员位掩码。</summary>
+    public PartyBitMask ForbiddenPlayers { get; }
+    /// <summary>并发直线分摊分组模式。</summary>
+    public PartyGroupingMode GroupingMode { get; }
+    /// <summary>持有该状态时自动禁止参与分摊（0 表示不启用）。</summary>
+    public uint ForbiddenStatusId { get; }
+    /// <summary>动态覆盖禁止分摊的队员掩码。</summary>
+    public void SetForbiddenPlayers(PartyBitMask mask) => _dynamicForbiddenPlayers = mask;
+    /// <summary>动态追加单个禁止分摊队员槽位（0..7）。</summary>
+    public void AddForbiddenPlayer(int partySlot) { if ((uint)partySlot < 8u) _dynamicForbiddenPlayers |= PartyBitMask.FromSlot(partySlot); }
+    /// <summary>清空动态禁止分摊掩码。</summary>
+    public void ClearDynamicForbiddenPlayers() => _dynamicForbiddenPlayers = PartyBitMask.Empty;
     /// <summary>剩余结算次数。</summary>
-    public int CastsRemaining => _castsRemaining;
+    public int CastsRemaining => _count > 0 ? _stacks[0].CastsRemaining : 0;
+    /// <summary>当前活跃直线分摊数。</summary>
+    public int ActiveCount => _count;
     /// <summary>当前是否活跃。</summary>
-    public bool IsStackActive => _active;
+    public bool IsStackActive => _count > 0;
 
     /// <inheritdoc />
     public override void Reset()
     {
-        _active = false;
-        _sourceId = 0UL;
-        _targetId = 0UL;
-        _castsRemaining = 0;
+        Array.Clear(_stacks, 0, _count);
+        _count = 0;
+        _dynamicForbiddenPlayers = PartyBitMask.Empty;
     }
 
     /// <inheritdoc />
@@ -101,15 +128,9 @@ public sealed class LineStackComponent : EncounterComponent
     {
         if (IconId == 0u || iconId != IconId || targetEntityId == 0UL)
             return;
-        // 同一目标已由咏唱绑定的施法者保持不变；新头标事件清除残留旧 _sourceId 且绝不把被点名队员记为施法者。
-        var preserveSource = _active && _sourceId != 0UL && _targetId == targetEntityId;
-        _active = true;
-        if (!preserveSource)
-            _sourceId = actor.EntityId == targetEntityId || IsPartyLikeActor(in actor) ? 0UL : actor.EntityId;
-        _targetId = targetEntityId;
-        _startSec = nowSec;
-        _endSec = nowSec + DurationSec;
-        _castsRemaining = MaxCasts;
+        // 同一目标已由咏唱绑定的施法者保持不变；新头标事件清除残留旧 SourceId 且绝不把被点名队员记为施法者。
+        var inferredSource = actor.EntityId == targetEntityId || IsPartyLikeActor(in actor) ? 0UL : actor.EntityId;
+        UpsertEntry(inferredSource, targetEntityId, nowSec, nowSec + DurationSec, preserveExistingSource: true);
     }
 
     private static bool IsPartyLikeActor(in EncounterActor actor) =>
@@ -124,83 +145,241 @@ public sealed class LineStackComponent : EncounterComponent
     {
         if (CastActionId == 0u || cast.ActionId != CastActionId)
             return;
-        _active = true;
-        _sourceId = caster.EntityId;
-        _targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
-        _startSec = nowSec;
-        _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DurationSec;
-        _castsRemaining = MaxCasts;
+        var targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+        var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DurationSec;
+        UpsertEntry(caster.EntityId, targetId, nowSec, endSec, preserveExistingSource: false);
     }
+
+    /// <inheritdoc />
+    public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveByActor(actor.EntityId);
+
+    /// <inheritdoc />
+    public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveByActor(actor.EntityId);
 
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (!_active || ResolveActionId == 0u || cast.ActionId != ResolveActionId)
+        if (_count == 0 || ResolveActionId == 0u || cast.ActionId != ResolveActionId)
             return;
-        _castsRemaining--;
-        if (_castsRemaining <= 0)
-            _active = false;
+        var matchedIdx = -1;
+        if (cast.TargetEntityId != 0UL)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_stacks[i].TargetId == cast.TargetEntityId)
+                {
+                    matchedIdx = i;
+                    break;
+                }
+            }
+        }
+        if (matchedIdx < 0)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                var matchCaster = _stacks[i].SourceId != 0UL && _stacks[i].SourceId == caster.EntityId;
+                if (matchCaster || _count == 1)
+                {
+                    matchedIdx = i;
+                    break;
+                }
+            }
+        }
+        if (matchedIdx < 0)
+            return;
+        _stacks[matchedIdx].CastsRemaining--;
+        if (_stacks[matchedIdx].CastsRemaining <= 0)
+            RemoveAt(matchedIdx);
         else
-            _endSec = nowSec + DurationSec;
+            _stacks[matchedIdx].EndSec = nowSec + DurationSec;
     }
 
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
-        if (_active && world.NowSec > _endSec + 0.50f)
-            _active = false;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (world.NowSec > _stacks[i].EndSec + 0.50f)
+                RemoveAt(i);
+        }
+    }
+
+    private void UpsertEntry(ulong sourceId, ulong targetId, float startSec, float endSec, bool preserveExistingSource)
+    {
+        if (targetId == 0UL)
+            return;
+        for (var i = 0; i < _count; i++)
+        {
+            if (_stacks[i].TargetId == targetId)
+            {
+                if (!preserveExistingSource || _stacks[i].SourceId == 0UL)
+                    _stacks[i].SourceId = sourceId;
+                _stacks[i].StartSec = startSec;
+                _stacks[i].EndSec = endSec;
+                _stacks[i].CastsRemaining = MaxCasts;
+                return;
+            }
+        }
+        if (_count >= MaxStacks)
+            return;
+        _stacks[_count++] = new LineStackEntry
+        {
+            SourceId = sourceId,
+            TargetId = targetId,
+            StartSec = startSec,
+            EndSec = endSec,
+            CastsRemaining = MaxCasts
+        };
+    }
+
+    private void RemoveByActor(ulong actorId)
+    {
+        if (actorId == 0UL)
+            return;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (_stacks[i].TargetId == actorId)
+                RemoveAt(i);
+        }
+    }
+
+    private void RemoveAt(int index)
+    {
+        var remaining = _count - index - 1;
+        if (remaining > 0)
+            Array.Copy(_stacks, index + 1, _stacks, index, remaining);
+        _stacks[--_count] = default;
     }
 
     /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (!_active || _targetId == 0UL)
+        if (_count == 0)
             return;
 
-        Vector2 sourcePos;
-        if (_sourceId != 0UL && world.TryFindActor(_sourceId, out var src))
-            sourcePos = src.PosXZ;
-        else if (world.HasPrimaryBoss)
-            sourcePos = world.PrimaryBoss.PosXZ;
-        else
-            return;
-
-        var isSelfTarget = _targetId == world.Player.EntityId;
-        EncounterActor target = default;
-        if (isSelfTarget)
+        var selfId = world.Player.EntityId;
+        var selfSlot = world.PlayerSlot;
+        var effectiveForbidden = ForbiddenPlayers | _dynamicForbiddenPlayers;
+        if (ForbiddenStatusId != 0u)
         {
-            if (world.Player.IsDead)
-                return;
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                ref readonly var m = ref world.Party[i];
+                var slot = m.PartySlot >= 0 ? m.PartySlot : i;
+                if ((uint)slot < 8u && m.EntityId != 0UL && world.HasStatus(m.EntityId, ForbiddenStatusId))
+                    effectiveForbidden |= PartyBitMask.FromSlot(slot);
+            }
         }
-        else if (!world.TryFindActor(_targetId, out target) || target.IsDead)
+        var selfForbidden = selfSlot >= 0 && effectiveForbidden.Has(selfSlot);
+        var allowedMask = PartyBitMask.All8 & ~effectiveForbidden;
+        var hintActionId = ResolveActionId != 0u ? ResolveActionId : (CastActionId != 0u ? CastActionId : IconId);
+
+        Span<int> validIdx = stackalloc int[MaxStacks];
+        Span<ulong> targetIds = stackalloc ulong[MaxStacks];
+        Span<Vector2> sourcePositions = stackalloc Vector2[MaxStacks];
+        Span<Vector2> targetPositions = stackalloc Vector2[MaxStacks];
+        Span<PartyPosition> carrierPositions = stackalloc PartyPosition[MaxStacks];
+        var validCount = 0;
+        var selfValidIdx = -1;
+
+        for (var i = 0; i < _count; i++)
         {
+            ref readonly var st = ref _stacks[i];
+            if (st.TargetId == 0UL)
+                continue;
+
+            Vector2 sourcePos;
+            if (st.SourceId != 0UL && world.TryFindActor(st.SourceId, out var src))
+                sourcePos = src.PosXZ;
+            else if (world.HasPrimaryBoss)
+                sourcePos = world.PrimaryBoss.PosXZ;
+            else
+                continue;
+
+            var isSelf = st.TargetId == selfId;
+            Vector2 targetPos;
+            PartyPosition carrierPos;
+            if (isSelf)
+            {
+                if (world.Player.IsDead)
+                    continue;
+                targetPos = world.Player.PosXZ;
+                carrierPos = world.Player.PartyPosition;
+            }
+            else if (!world.TryFindActor(st.TargetId, out var target) || target.IsDead)
+            {
+                continue;
+            }
+            else
+            {
+                targetPos = target.PosXZ;
+                carrierPos = target.PartyPosition;
+            }
+
+            if (isSelf)
+                selfValidIdx = validCount;
+            validIdx[validCount] = i;
+            targetIds[validCount] = st.TargetId;
+            sourcePositions[validCount] = sourcePos;
+            targetPositions[validCount] = targetPos;
+            carrierPositions[validCount] = carrierPos;
+            validCount++;
+        }
+
+        if (validCount == 0)
+            return;
+
+        for (var v = 0; v < validCount; v++)
+        {
+            ref readonly var st = ref _stacks[validIdx[v]];
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.PersonalDamage,
+                TargetEntityId = st.TargetId,
+                TargetPartyMask = allowedMask,
+                ActionOrStatusId = hintActionId,
+                TriggerAtSec = MathF.Max(world.NowSec, st.EndSec),
+                Severity = 3,
+                HintCode = "line_stack_soak"
+            });
+        }
+
+        if (selfForbidden)
+        {
+            for (var v = 0; v < validCount; v++)
+            {
+                ref readonly var st = ref _stacks[validIdx[v]];
+                EmitLineAvoidHazard(sink, sourcePositions[v], targetPositions[v], st.TargetId, st.EndSec, world.NowSec, hintActionId);
+            }
             return;
         }
 
-        sink.SubmitCombatHint(new CombatHintSpec
+        if (selfValidIdx >= 0)
         {
-            Kind = CombatHintKind.PersonalDamage,
-            TargetEntityId = _targetId,
-            TargetPartyMask = PartyBitMask.All8,
-            ActionOrStatusId = ResolveActionId != 0u ? ResolveActionId : (CastActionId != 0u ? CastActionId : IconId),
-            TriggerAtSec = MathF.Max(world.NowSec, _endSec),
-            Severity = 3,
-            HintCode = "line_stack_soak"
-        });
-
-        if (isSelfTarget)
-        {
+            ref readonly var selfSt = ref _stacks[validIdx[selfValidIdx]];
+            var sourcePos = sourcePositions[selfValidIdx];
             if (_protectObstacleDataIds.Length > 0)
             {
-                var protectStart = MathF.Max(world.NowSec, _endSec - SnapshotWindowSec);
+                var protectStart = MathF.Max(world.NowSec, selfSt.EndSec - SnapshotWindowSec);
                 ObstacleProtectionHelper.EmitLineStackProtectionCones(
                     in world, sink, sourcePos, _protectObstacleDataIds, HalfWidthYalms, LengthYalms * 2f,
-                    protectStart, _endSec, (ResolveActionId != 0u ? ResolveActionId : IconId) ^ 0x53000000u,
+                    protectStart, selfSt.EndSec, (ResolveActionId != 0u ? ResolveActionId : IconId) ^ 0x53000000u,
                     _skipCoveredByActionIds, _skipCoveringRadiusYalms,
                     actionId: 0u);
             }
 
-            Span<ulong> selfExcluded = [world.Player.EntityId];
+            for (var v = 0; v < validCount; v++)
+            {
+                if (v == selfValidIdx)
+                    continue;
+                ref readonly var other = ref _stacks[validIdx[v]];
+                EmitLineAvoidHazard(sink, sourcePositions[v], targetPositions[v], other.TargetId, other.EndSec, world.NowSec, hintActionId);
+            }
+
+            var selfAllowedGroup = PartyGroupHelper.TryResolveCarrierGroupMask(
+                GroupingMode, carrierPositions[..validCount], selfValidIdx, out var gm)
+                ? gm
+                : PartyPositionMask.All;
             if (StackGatherHelper.TryResolveSelfLineStackTarget(
                     in world,
                     sourcePos,
@@ -208,7 +387,9 @@ public sealed class LineStackComponent : EncounterComponent
                     LengthYalms,
                     out var gatherCenter,
                     out var minAlong,
-                    excludedEntityIds: selfExcluded))
+                    forbiddenPlayers: effectiveForbidden,
+                    excludedEntityIds: targetIds[..validCount],
+                    allowedPositions: selfAllowedGroup))
             {
                 sink.SubmitGoal(new GoalHintSpec
                 {
@@ -219,30 +400,97 @@ public sealed class LineStackComponent : EncounterComponent
                     LengthYalms = LengthYalms,
                     MinAlongYalms = minAlong,
                     TargetEntityId = 0UL,
-                    TargetPartyMask = PartyBitMask.All8,
+                    TargetPartyMask = allowedMask,
                     Weight = 5f,
-                    StartSec = _startSec,
-                    EndSec = _endSec,
+                    StartSec = selfSt.StartSec,
+                    EndSec = selfSt.EndSec,
                     IsMandatory = true
                 });
             }
             return;
         }
 
+        var chosenIdx = 0;
+        if (validCount >= 2)
+        {
+            chosenIdx = -1;
+            var selfPosBit = world.Player.PartyPosition != PartyPosition.None
+                ? world.Player.PartyPosition.ToMask()
+                : PartyPositionMask.None;
+            for (var v = 0; v < validCount; v++)
+            {
+                if (PartyGroupHelper.TryResolveCarrierGroupMask(GroupingMode, carrierPositions[..validCount], v, out var gm)
+                    && selfPosBit != PartyPositionMask.None
+                    && (gm & selfPosBit) != PartyPositionMask.None)
+                {
+                    chosenIdx = v;
+                    break;
+                }
+            }
+            if (chosenIdx < 0)
+            {
+                chosenIdx = 0;
+                var bestDistSq = Vector2.DistanceSquared(world.Player.PosXZ, targetPositions[0]);
+                for (var v = 1; v < validCount; v++)
+                {
+                    var dSq = Vector2.DistanceSquared(world.Player.PosXZ, targetPositions[v]);
+                    if (dSq < bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        chosenIdx = v;
+                    }
+                }
+            }
+
+            for (var v = 0; v < validCount; v++)
+            {
+                if (v == chosenIdx)
+                    continue;
+                ref readonly var other = ref _stacks[validIdx[v]];
+                EmitLineAvoidHazard(sink, sourcePositions[v], targetPositions[v], other.TargetId, other.EndSec, world.NowSec, hintActionId);
+            }
+        }
+
+        ref readonly var chosen = ref _stacks[validIdx[chosenIdx]];
         sink.SubmitGoal(new GoalHintSpec
         {
             Kind = GoalHintKind.LineStack,
-            OriginXZ = sourcePos,
-            TargetXZ = target.PosXZ,
+            OriginXZ = sourcePositions[chosenIdx],
+            TargetXZ = targetPositions[chosenIdx],
             RadiusYalms = MathF.Max(1f, HalfWidthYalms),
             LengthYalms = LengthYalms,
             MinAlongYalms = 1.5f,
-            TargetEntityId = _targetId,
-            TargetPartyMask = PartyBitMask.All8,
+            TargetEntityId = chosen.TargetId,
+            TargetPartyMask = allowedMask,
             Weight = 5f,
-            StartSec = _startSec,
-            EndSec = _endSec,
+            StartSec = chosen.StartSec,
+            EndSec = chosen.EndSec,
             IsMandatory = true
         });
+    }
+
+    private void EmitLineAvoidHazard(
+        IMechanicSink sink,
+        Vector2 sourcePos,
+        Vector2 targetPos,
+        ulong targetId,
+        float endSec,
+        float nowSec,
+        uint hintActionId)
+    {
+        var facing = MechanicsMath.FacingBetween(sourcePos, targetPos);
+        var startSec = MathF.Max(nowSec, endSec - SnapshotWindowSec);
+        sink.SubmitHazard(HazardSpec.Rect(
+            sourcePos,
+            facing,
+            LengthYalms,
+            HalfWidthYalms,
+            startSec,
+            endSec,
+            certainty: HazardCertainty.DeterministicStatic,
+            ownerEntityId: targetId,
+            id: hintActionId ^ unchecked((uint)targetId) ^ 0x4C53_0000u,
+            dangerWeight: 2f,
+            actionId: ResolveActionId));
     }
 }

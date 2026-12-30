@@ -8,6 +8,18 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed class LineOfSightAoeComponent : EncounterComponent
 {
+    /// <summary>最大并发活跃视线遮挡施法槽位数。</summary>
+    public const int MaxActiveCasts = 16;
+
+    private struct ActiveCast
+    {
+        public ulong CasterId;
+        public Vector2 OriginXZ;
+        public float FacingRad;
+        public float StartSec;
+        public float EndSec;
+    }
+
     private readonly uint[] _blockerDataIds;
     private readonly LineOfSightSegmentBlocker[] _segmentBlockers;
     private readonly byte? _excludeAnimState1;
@@ -22,13 +34,9 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
     private readonly bool _blockersImpassable;
     private readonly LineOfSightMode _mode;
 
-    private bool _active;
+    private readonly ActiveCast[] _casts = new ActiveCast[MaxActiveCasts];
+    private int _count;
     private bool _mapEffectGateOpen;
-    private ulong _casterId;
-    private Vector2 _originXZ;
-    private float _facingRad;
-    private float _startSec;
-    private float _endSec;
 
     /// <summary>构造视线遮挡 AoE 组件。</summary>
     public LineOfSightAoeComponent(
@@ -70,16 +78,18 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
 
     /// <summary>触发动作 ID。</summary>
     public uint ActionId { get; }
-    /// <summary>最大射程（雅尔姆）。</summary>
+    /// <summary>最大射程（yalms）。</summary>
     public float MaxRangeYalms { get; }
     /// <summary>当前是否处于激活读条期。</summary>
-    public bool IsCastActive => _active;
+    public bool IsCastActive => _count > 0;
+    /// <summary>当前活跃视线遮挡施法槽位数。</summary>
+    public int ActiveCount => _count;
 
     /// <inheritdoc />
     public override void Reset()
     {
-        _active = false;
-        _casterId = 0UL;
+        Array.Clear(_casts, 0, _count);
+        _count = 0;
         _mapEffectGateOpen = !_gateMapEffectIndex.HasValue;
     }
 
@@ -103,53 +113,120 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
         if (cast.ActionId != ActionId)
             return;
 
-        _active = true;
-        _casterId = caster.EntityId;
-        _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-        _facingRad = cast.RotationRad;
-        _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + _defaultDurationSec;
-        _startSec = MathF.Max(nowSec, _endSec - 0.35f);
+        var originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+        var facingRad = cast.RotationRad;
+        var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + _defaultDurationSec;
+        var startSec = MathF.Max(nowSec, endSec - 0.35f);
+
+        if (caster.EntityId != 0UL)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_casts[i].CasterId == caster.EntityId)
+                {
+                    _casts[i] = new ActiveCast
+                    {
+                        CasterId = caster.EntityId,
+                        OriginXZ = originXZ,
+                        FacingRad = facingRad,
+                        StartSec = startSec,
+                        EndSec = endSec
+                    };
+                    return;
+                }
+            }
+        }
+
+        var entry = new ActiveCast
+        {
+            CasterId = caster.EntityId,
+            OriginXZ = originXZ,
+            FacingRad = facingRad,
+            StartSec = startSec,
+            EndSec = endSec
+        };
+
+        if (_count < MaxActiveCasts)
+        {
+            _casts[_count++] = entry;
+            return;
+        }
+
+        // 槽位已满时覆盖最早结束的一条，避免丢失最新波次。
+        var earliestIdx = FindEarliestEndIndex();
+        _casts[earliestIdx] = entry;
     }
 
     /// <inheritdoc />
     public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
         if (cast.ActionId == ActionId)
-            _active = false;
+            RemoveCastsByCaster(caster.EntityId);
     }
 
     /// <inheritdoc />
     public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
         if (cast.ActionId == ActionId)
-            _active = false;
+            RemoveCastsByCaster(caster.EntityId);
     }
 
     /// <inheritdoc />
     public override void OnActorDeath(in EncounterActor actor, float nowSec)
     {
-        if (_active && _casterId == actor.EntityId)
-            _active = false;
+        if (actor.EntityId != 0UL)
+            RemoveCastsByCaster(actor.EntityId);
     }
 
     /// <inheritdoc />
     public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
     {
-        if (_active && _casterId == actor.EntityId)
-            _active = false;
+        if (actor.EntityId != 0UL)
+            RemoveCastsByCaster(actor.EntityId);
     }
 
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
-        if (_active && world.NowSec > _endSec + 0.15f)
-            _active = false;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            ref var c = ref _casts[i];
+            EncounterActor actor = default;
+            var hasLiveCaster = c.CasterId != 0UL && world.TryFindActor(c.CasterId, out actor);
+            var stillCastingSame = hasLiveCaster && actor.IsCasting && actor.CastActionId == ActionId;
+
+            if (stillCastingSame)
+            {
+                if (actor.CastRemainingSec > 0.05f)
+                {
+                    var liveEnd = world.NowSec + actor.CastRemainingSec;
+                    if (liveEnd > c.EndSec)
+                    {
+                        c.EndSec = liveEnd;
+                        c.StartSec = MathF.Max(world.NowSec, liveEnd - 0.35f);
+                    }
+                }
+                else if (world.NowSec >= c.EndSec)
+                {
+                    c.EndSec = world.NowSec + 0.25f;
+                }
+            }
+
+            if (hasLiveCaster && actor.IsDead)
+            {
+                RemoveAt(i);
+                continue;
+            }
+
+            if (world.NowSec > c.EndSec + 0.15f && !stillCastingSame)
+                RemoveAt(i);
+        }
     }
 
     /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (!_active)
+        if (_count == 0)
             return;
 
         var blockers = default(LineOfSightBlockerBuffer16);
@@ -176,26 +253,152 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
                 segBlockers[segBlockerCount++] = _segmentBlockers[i];
         }
 
-        var spec = new LineOfSightShelterSpec
+        // 按 EndSec 升序做零分配插入排序，确保首波 ID 兼容 ActionId 且最早波次优先发射。
+        Span<int> order = stackalloc int[MaxActiveCasts];
+        for (var i = 0; i < _count; i++)
+            order[i] = i;
+        for (var i = 1; i < _count; i++)
         {
-            Id = ActionId,
-            Mode = _mode,
-            OriginXZ = _originXZ,
-            MaxRangeYalms = MaxRangeYalms,
-            FacingRad = _facingRad,
-            HalfWidthYalms = _halfWidthYalms,
-            StartSec = _startSec,
-            EndSec = _endSec,
-            SafeInsideHitbox = _safeInsideHitbox,
-            BlockersImpassable = _blockersImpassable,
-            DangerWeight = _dangerWeight,
-            OwnerEntityId = _casterId,
-            TargetPartyMask = PartyBitMask.All8,
-            Blockers = blockers,
-            BlockerCount = blockerCount,
-            SegmentBlockers = segBlockers,
-            SegmentBlockerCount = segBlockerCount
-        };
-        sink.SubmitLineOfSightShelter(in spec);
+            var key = order[i];
+            var keyEnd = _casts[key].EndSec;
+            var j = i - 1;
+            while (j >= 0 && _casts[order[j]].EndSec > keyEnd)
+            {
+                order[j + 1] = order[j];
+                j--;
+            }
+            order[j + 1] = key;
+        }
+
+        Span<bool> consumed = stackalloc bool[MaxActiveCasts];
+        var waveIndex = 0u;
+        for (var o = 0; o < _count; o++)
+        {
+            if (consumed[o])
+                continue;
+
+            consumed[o] = true;
+            ref readonly var rep = ref _casts[order[o]];
+            var originXZ = rep.OriginXZ;
+            var facingRad = rep.FacingRad;
+            var startSec = rep.StartSec;
+            var endSec = rep.EndSec;
+            var ownerId = rep.CasterId;
+            var rectDir = _mode == LineOfSightMode.Rect && _halfWidthYalms <= 0f
+                ? HazardPrimitive.DirectionFromFacing(facingRad)
+                : Vector2.Zero;
+
+            for (var j = o + 1; j < _count; j++)
+            {
+                if (consumed[j])
+                    continue;
+
+                ref readonly var other = ref _casts[order[j]];
+                if (!CanMergeWave(originXZ, facingRad, endSec, rectDir, in other))
+                    continue;
+
+                consumed[j] = true;
+                // 若同波平行平面波存在更靠后的原点，取更靠后者以覆盖完整射程。
+                if (_mode == LineOfSightMode.Rect && _halfWidthYalms <= 0f
+                    && Vector2.Dot(other.OriginXZ - originXZ, rectDir) < 0f)
+                {
+                    originXZ = other.OriginXZ;
+                }
+                if (other.StartSec < startSec)
+                    startSec = other.StartSec;
+                if (other.EndSec > endSec)
+                    endSec = other.EndSec;
+            }
+
+            var specId = waveIndex == 0u ? ActionId : ActionId ^ (waveIndex * 2654435761u);
+            var spec = new LineOfSightShelterSpec
+            {
+                Id = specId,
+                ActionId = ActionId,
+                Mode = _mode,
+                OriginXZ = originXZ,
+                MaxRangeYalms = MaxRangeYalms,
+                FacingRad = facingRad,
+                HalfWidthYalms = _halfWidthYalms,
+                StartSec = startSec,
+                EndSec = endSec,
+                SafeInsideHitbox = _safeInsideHitbox,
+                BlockersImpassable = _blockersImpassable,
+                DangerWeight = _dangerWeight,
+                OwnerEntityId = ownerId,
+                TargetPartyMask = PartyBitMask.All8,
+                Blockers = blockers,
+                BlockerCount = blockerCount,
+                SegmentBlockers = segBlockers,
+                SegmentBlockerCount = segBlockerCount
+            };
+            sink.SubmitLineOfSightShelter(in spec);
+            waveIndex++;
+        }
+    }
+
+    private bool CanMergeWave(Vector2 repOrigin, float repFacing, float repEndSec, Vector2 rectDir, in ActiveCast other)
+    {
+        if (MathF.Abs(other.EndSec - repEndSec) > 0.35f)
+            return false;
+        if (MathF.Abs(MechanicsMath.AngleDelta(repFacing, other.FacingRad)) > 0.05f)
+            return false;
+
+        if (_mode == LineOfSightMode.Rect && _halfWidthYalms <= 0f)
+            return MathF.Abs(Vector2.Dot(other.OriginXZ - repOrigin, rectDir)) <= 2.0f;
+
+        return Vector2.DistanceSquared(other.OriginXZ, repOrigin) <= 0.25f;
+    }
+
+    private void RemoveCastsByCaster(ulong casterId)
+    {
+        if (_count == 0)
+            return;
+
+        if (casterId != 0UL)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_casts[i].CasterId == casterId)
+                    RemoveAt(i);
+            }
+            return;
+        }
+
+        // 兼容无实体 ID 的合成测试桩：优先移除 CasterId==0 的槽位，否则仅移除最早结束的单条。
+        var removedZero = false;
+        for (var i = _count - 1; i >= 0; i--)
+        {
+            if (_casts[i].CasterId == 0UL)
+            {
+                RemoveAt(i);
+                removedZero = true;
+            }
+        }
+        if (!removedZero && _count > 0)
+            RemoveAt(FindEarliestEndIndex());
+    }
+
+    private int FindEarliestEndIndex()
+    {
+        var earliestIdx = 0;
+        var earliestEnd = _casts[0].EndSec;
+        for (var i = 1; i < _count; i++)
+        {
+            if (_casts[i].EndSec < earliestEnd)
+            {
+                earliestEnd = _casts[i].EndSec;
+                earliestIdx = i;
+            }
+        }
+        return earliestIdx;
+    }
+
+    private void RemoveAt(int index)
+    {
+        var remaining = _count - index - 1;
+        if (remaining > 0)
+            Array.Copy(_casts, index + 1, _casts, index, remaining);
+        _casts[--_count] = default;
     }
 }

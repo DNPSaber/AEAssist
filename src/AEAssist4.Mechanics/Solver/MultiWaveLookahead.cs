@@ -23,7 +23,7 @@ internal static class MultiWaveLookahead
     private const float WaveClusterSpanSec = 1.35f;
     /// <summary>默认 Stage +1 Cost-to-Go 权重（未启用 CombatValueField 时使用）。</summary>
     public const float DefaultStage1CostToGoWeight = 0.85f;
-    /// <summary>非炮台职业温和场边回避起始距离（雅尔姆）。</summary>
+    /// <summary>非炮台职业温和场边回避起始距离（yalms）。</summary>
     private const float GeneralOuterRimAvoidanceDistanceYalms = 3.0f;
     /// <summary>非炮台职业温和场边回避权重（每贴边 1y 等效代价，最高 1.8y）。</summary>
     private const float GeneralOuterRimAvoidanceWeight = 0.6f;
@@ -621,7 +621,7 @@ internal static class MultiWaveLookahead
         dest[count++] = pt;
     }
 
-    /// <summary>外圈目标抑制边缘惩罚的场地边界距阈值（雅尔姆）。</summary>
+    /// <summary>外圈目标抑制边缘惩罚的场地边界距阈值（yalms）。</summary>
     internal const float OuterRimGoalSuppressMarginYalms = 5.5f;
 
     /// <summary>

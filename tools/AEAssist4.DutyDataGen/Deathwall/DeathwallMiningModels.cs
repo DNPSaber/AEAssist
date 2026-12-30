@@ -116,13 +116,13 @@ public sealed class DeathwallNegativeSample
     /// <summary>采样 Z 坐标。</summary>
     public float Z { get; init; }
 
-    /// <summary>距场地中心径向距离（雅尔姆）。</summary>
+    /// <summary>距场地中心径向距离（yalms）。</summary>
     public float RadialDistanceYalms { get; init; }
 
-    /// <summary>局部矩形宽轴绝对投影距离（雅尔姆）。</summary>
+    /// <summary>局部矩形宽轴绝对投影距离（yalms）。</summary>
     public float LocalAbsU { get; init; }
 
-    /// <summary>局部矩形长轴绝对投影距离（雅尔姆）。</summary>
+    /// <summary>局部矩形长轴绝对投影距离（yalms）。</summary>
     public float LocalAbsV { get; init; }
 
     /// <summary>证据类型。</summary>
@@ -156,10 +156,10 @@ public sealed class MinedVoidCutout
     /// <summary>挖空洞中心 Z 坐标。</summary>
     public float CenterZ { get; init; }
 
-    /// <summary>圆形洞半径或矩形裂隙半宽（雅尔姆）。</summary>
+    /// <summary>圆形洞半径或矩形裂隙半宽（yalms）。</summary>
     public float RadiusOrHalfWidthYalms { get; init; }
 
-    /// <summary>矩形裂隙半长（雅尔姆；圆形洞为 0）。</summary>
+    /// <summary>矩形裂隙半长（yalms；圆形洞为 0）。</summary>
     public float HalfLengthYalms { get; init; }
 
     /// <summary>矩形裂隙旋转弧度。</summary>
@@ -196,34 +196,34 @@ public sealed class MinedBoundsCandidate
     /// <summary>旋转角度（弧度，矩形有效）。</summary>
     public float RotationRad { get; init; }
 
-    /// <summary>圆形正样本安全内界 R_in（雅尔姆）。</summary>
+    /// <summary>圆形正样本安全内界 R_in（yalms）。</summary>
     public float InnerBoundYalms { get; init; }
 
-    /// <summary>圆形负样本触墙外界 R_out（雅尔姆，无负样本时为 null）。</summary>
+    /// <summary>圆形负样本触墙外界 R_out（yalms，无负样本时为 null）。</summary>
     public float? OuterBoundYalms { get; init; }
 
-    /// <summary>圆形推荐安全半径（雅尔姆）。</summary>
+    /// <summary>圆形推荐安全半径（yalms）。</summary>
     public float RecommendedRadiusYalms { get; init; }
 
-    /// <summary>矩形正样本宽轴内界（雅尔姆）。</summary>
+    /// <summary>矩形正样本宽轴内界（yalms）。</summary>
     public float? InnerHalfWidthYalms { get; init; }
 
-    /// <summary>矩形正样本长轴内界（雅尔姆）。</summary>
+    /// <summary>矩形正样本长轴内界（yalms）。</summary>
     public float? InnerHalfLengthYalms { get; init; }
 
-    /// <summary>矩形负样本宽轴外界（雅尔姆）。</summary>
+    /// <summary>矩形负样本宽轴外界（yalms）。</summary>
     public float? OuterHalfWidthYalms { get; init; }
 
-    /// <summary>矩形负样本长轴外界（雅尔姆）。</summary>
+    /// <summary>矩形负样本长轴外界（yalms）。</summary>
     public float? OuterHalfLengthYalms { get; init; }
 
-    /// <summary>矩形推荐半宽（雅尔姆）。</summary>
+    /// <summary>矩形推荐半宽（yalms）。</summary>
     public float? RecommendedHalfWidthYalms { get; init; }
 
-    /// <summary>矩形推荐半长（雅尔姆）。</summary>
+    /// <summary>矩形推荐半长（yalms）。</summary>
     public float? RecommendedHalfLengthYalms { get; init; }
 
-    /// <summary>内外夹逼间隙（雅尔姆，无负样本时为 null）。</summary>
+    /// <summary>内外夹逼间隙（yalms，无负样本时为 null）。</summary>
     public float? GapYalms { get; init; }
 
     /// <summary>置信度等级。</summary>

@@ -98,7 +98,7 @@ public sealed class StatusToDataIdCellRule
     public uint BypassAllPlayerStatusId { get; init; }
     /// <summary>关联牢狱旁优先刑具 DataId（0 表示无）。</summary>
     public uint ProximityAddDataId { get; init; }
-    /// <summary>刑具与配对处刑人的最大归属距离（雅尔姆）。</summary>
+    /// <summary>刑具与配对处刑人的最大归属距离（yalms）。</summary>
     public float ProximityRangeYalms { get; init; } = 12f;
     /// <summary>归属刑具的优先级加成。</summary>
     public int ProximityAddPriority { get; init; } = 1;

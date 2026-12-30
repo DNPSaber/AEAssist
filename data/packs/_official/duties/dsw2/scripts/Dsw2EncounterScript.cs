@@ -386,6 +386,65 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         return actor.IsPlayer ? 0 : -1;
     }
 
+    private static void AddPendingIconTarget(ulong[] pendingIds, ref int pendingCount, ulong targetId)
+    {
+        if (targetId == 0UL)
+            return;
+        for (var i = 0; i < pendingCount; i++)
+        {
+            if (pendingIds[i] == targetId)
+                return;
+        }
+        if (pendingCount < pendingIds.Length)
+            pendingIds[pendingCount++] = targetId;
+    }
+
+    private static void AddPendingIconValue(ulong[] pendingIds, int[] pendingVals, ref int pendingCount, ulong targetId, int value)
+    {
+        if (targetId == 0UL)
+            return;
+        for (var i = 0; i < pendingCount; i++)
+        {
+            if (pendingIds[i] == targetId)
+            {
+                pendingVals[i] = value;
+                return;
+            }
+        }
+        if (pendingCount < pendingIds.Length)
+        {
+            pendingIds[pendingCount] = targetId;
+            pendingVals[pendingCount] = value;
+            pendingCount++;
+        }
+    }
+
+    private static void FlushPendingIconMask(in EncounterWorldView world, ulong[] pendingIds, ref int pendingCount, ref PartyBitMask mask)
+    {
+        for (var i = pendingCount - 1; i >= 0; i--)
+        {
+            if (world.TryFindPartySlot(pendingIds[i], out var slot) && (uint)slot < 8u)
+            {
+                mask = mask.With(slot);
+                pendingIds[i] = pendingIds[--pendingCount];
+            }
+        }
+    }
+
+    private static void FlushPendingIconValues(in EncounterWorldView world, ulong[] pendingIds, int[] pendingVals, ref int pendingCount, int[] targetValues)
+    {
+        for (var i = pendingCount - 1; i >= 0; i--)
+        {
+            if (world.TryFindPartySlot(pendingIds[i], out var slot) && (uint)slot < 8u)
+            {
+                targetValues[slot] = pendingVals[i];
+                pendingCount--;
+                pendingIds[i] = pendingIds[pendingCount];
+                pendingVals[i] = pendingVals[pendingCount];
+            }
+        }
+    }
+
     private static float ResolveEndSec(in ActorCastInfo cast, float nowSec, float fallbackSec)
     {
         return cast.EndSec > nowSec + 0.05f ? cast.EndSec : nowSec + fallbackSec;
@@ -592,6 +651,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         private int _laserCount;
         private float _laserEndSec;
         private readonly int[] _playStationIcons = new int[8];
+        private readonly ulong[] _psPendingIds = new ulong[8];
+        private readonly int[] _psPendingCodes = new int[8];
+        private int _psPendingCount;
         private float _heavensflameEndSec;
         private bool _faithActive;
         private Vector2 _faithOrigin;
@@ -624,6 +686,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             _laserCount = 0;
             _laserEndSec = 0f;
             Array.Clear(_playStationIcons, 0, _playStationIcons.Length);
+            _psPendingCount = 0;
             _heavensflameEndSec = 0f;
             _faithActive = false;
             _bladedanceTankId = 0UL;
@@ -830,29 +893,35 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
+            var resolvedTargetId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
             switch (iconId)
             {
                 case IconHyperdimensionalSlash:
                     _laserEndSec = nowSec + 6.0f;
-                    if (_laserCount < _laserTargetIds.Length)
+                    if (resolvedTargetId != 0UL && _laserCount < _laserTargetIds.Length)
                     {
                         var exists = false;
                         for (var i = 0; i < _laserCount; i++)
-                            if (_laserTargetIds[i] == actor.EntityId) exists = true;
-                        if (!exists) _laserTargetIds[_laserCount++] = actor.EntityId;
+                            if (_laserTargetIds[i] == resolvedTargetId) exists = true;
+                        if (!exists) _laserTargetIds[_laserCount++] = resolvedTargetId;
                     }
                     break;
                 case IconHeavensflameCircle:
                 case IconHeavensflameTriangle:
                 case IconHeavensflameSquare:
                 case IconHeavensflameCross:
-                    var slot = ResolveSlot(in actor);
-                    if ((uint)slot < 8u)
+                    var code = (int)(iconId - IconHeavensflameCircle + 1u);
+                    if (targetEntityId != 0UL && targetEntityId != actor.EntityId)
                     {
-                        var code = (int)(iconId - IconHeavensflameCircle + 1u);
-                        _playStationIcons[slot] = code;
-                        _heavensflameEndSec = nowSec + 10.0f;
+                        AddPendingIconValue(_psPendingIds, _psPendingCodes, ref _psPendingCount, targetEntityId, code);
                     }
+                    else
+                    {
+                        var slot = ResolveSlot(in actor);
+                        if ((uint)slot < 8u)
+                            _playStationIcons[slot] = code;
+                    }
+                    _heavensflameEndSec = nowSec + 10.0f;
                     break;
             }
         }
@@ -888,8 +957,11 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             if (_heavensflameEndSec > 0f && now > _heavensflameEndSec + 0.5f)
             {
                 _heavensflameEndSec = 0f;
+                _psPendingCount = 0;
                 Array.Clear(_playStationIcons, 0, _playStationIcons.Length);
             }
+            if (_psPendingCount > 0)
+                FlushPendingIconValues(in world, _psPendingIds, _psPendingCodes, ref _psPendingCount, _playStationIcons);
             if (_chainEndSec > 0f && now > _chainEndSec)
             {
                 _chainEndSec = 0f;
@@ -952,12 +1024,64 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Cone(_bladedanceOrigin, FacingTo(_bladedanceOrigin, bdTank.PosXZ), 16f, MathF.PI * 0.25f, now, _bladedanceEndSec, id: AidHolyBladedanceAoe, actionId: AidHolyBladedanceAoe));
             }
 
+            if (_psPendingCount > 0)
+                FlushPendingIconValues(in world, _psPendingIds, _psPendingCodes, ref _psPendingCount, _playStationIcons);
+
             if (_heavensblazeTargetId != 0UL && world.TryFindActor(_heavensblazeTargetId, out var hbTarget))
             {
-                var stackMask = PartyBitMask.All8;
-                if (_bladedanceTankId != 0UL && world.TryFindPartySlot(_bladedanceTankId, out var bdSlot))
-                    stackMask = stackMask.Without(bdSlot);
-                sink.SubmitHazard(HazardSpec.Circle(hbTarget.PosXZ, 4f, now, _heavensblazeEndSec, HazardCertainty.AllyOwnedDynamic, _heavensblazeTargetId, AidHeavensblaze, targetPartyMask: stackMask, actionId: AidHeavensblaze));
+                var forbiddenMask = PartyBitMask.Empty;
+                if (_bladedanceTankId != 0UL && world.TryFindPartySlot(_bladedanceTankId, out var bdSlot) && (uint)bdSlot < 8u)
+                    forbiddenMask = forbiddenMask.With(bdSlot);
+                var stackMask = PartyBitMask.All8 & ~forbiddenMask;
+                var selfSlot = world.PlayerSlot;
+                var selfForbidden = (_bladedanceTankId != 0UL && _bladedanceTankId == world.Player.EntityId)
+                    || ((uint)selfSlot < 8u && forbiddenMask.Has(selfSlot));
+
+                if (selfForbidden)
+                {
+                    var hazStart = MathF.Max(now, _heavensblazeEndSec - 0.35f);
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        hbTarget.PosXZ, 4f, hazStart, _heavensblazeEndSec,
+                        HazardCertainty.DeterministicStatic, _heavensblazeTargetId, AidHeavensblaze,
+                        dangerWeight: 3f, targetPartyMask: forbiddenMask, actionId: AidHeavensblaze));
+                }
+                else if (_heavensblazeTargetId == world.Player.EntityId)
+                {
+                    Span<ulong> excluded = stackalloc ulong[1];
+                    excluded[0] = _heavensblazeTargetId;
+                    if (StackGatherHelper.TryResolveSelfGatherTarget(
+                            in world, 4f, forbiddenMask, excluded, out var gatherCenter, out var gatherRadius))
+                    {
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.StackOnAlly,
+                            TargetXZ = gatherCenter,
+                            RadiusYalms = gatherRadius,
+                            TargetEntityId = 0UL,
+                            TargetPartyMask = stackMask,
+                            Weight = 5.5f,
+                            StartSec = now,
+                            EndSec = _heavensblazeEndSec,
+                            IsMandatory = true
+                        });
+                    }
+                }
+                else
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = hbTarget.PosXZ,
+                        RadiusYalms = 3.2f,
+                        TargetEntityId = _heavensblazeTargetId,
+                        IsPartyStack = true,
+                        TargetPartyMask = stackMask,
+                        Weight = 5.5f,
+                        StartSec = now,
+                        EndSec = _heavensblazeEndSec,
+                        IsMandatory = true
+                    });
+                }
             }
 
             if (_laserCount > 0)
@@ -1458,10 +1582,17 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
-            if (iconId == IconSkywardLeapP2 && _leapCount < _leapTargets.Length)
+            if (iconId == IconSkywardLeapP2)
             {
-                _leapTargets[_leapCount++] = actor.EntityId;
-                _leapEndSec = nowSec + 6.5f;
+                var resolvedTargetId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+                if (resolvedTargetId != 0UL && _leapCount < _leapTargets.Length)
+                {
+                    var exists = false;
+                    for (var i = 0; i < _leapCount; i++)
+                        if (_leapTargets[i] == resolvedTargetId) exists = true;
+                    if (!exists) _leapTargets[_leapCount++] = resolvedTargetId;
+                    _leapEndSec = nowSec + 6.5f;
+                }
             }
         }
 
@@ -1574,14 +1705,56 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
 
             if (_rageActive)
             {
+                var excludedMask = PartyBitMask.Empty;
+                for (var s = 0; s < 8; s++)
+                {
+                    if (world.TryGetPartyMember(s, out var pm) && pm.IsAlive && pm.Role == JobRole.Tank)
+                        excludedMask = excludedMask.With(s);
+                }
+                for (var i = 0; i < _leapCount; i++)
+                {
+                    if (world.TryFindPartySlot(_leapTargets[i], out var ls) && (uint)ls < 8u)
+                        excludedMask = excludedMask.With(ls);
+                }
+                var stackMask = PartyBitMask.All8 & ~excludedMask;
+                var selfSlot = world.PlayerSlot;
+                if ((uint)selfSlot < 8u && !excludedMask.Has(selfSlot))
+                {
+                    Span<ulong> excludedIds = stackalloc ulong[1];
+                    excludedIds[0] = world.Player.EntityId;
+                    if (StackGatherHelper.TryResolveSelfGatherTarget(
+                            in world, 6f, excludedMask, excludedIds, out var gatherCenter, out var gatherRadius))
+                    {
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.StackOnAlly,
+                            TargetXZ = gatherCenter,
+                            RadiusYalms = gatherRadius,
+                            TargetEntityId = 0UL,
+                            IsPartyStack = true,
+                            TargetPartyMask = stackMask,
+                            Weight = 4.5f,
+                            StartSec = now,
+                            EndSec = _rageEndSec,
+                            IsMandatory = true
+                        });
+                    }
+                }
                 sink.SubmitCombatHint(new CombatHintSpec { Kind = CombatHintKind.Mitigation, ActionOrStatusId = AidDragonsRageAoe, TriggerAtSec = _rageEndSec, Severity = 3, HintCode = "dsw2_p2_dragons_rage" });
             }
 
             for (var i = 0; i < _voidzoneCount; i++)
                 sink.SubmitHazard(HazardSpec.Circle(_voidzones[i], 9f, now, _voidzoneEnd[i], id: AidDimensionalCollapseAoe, actionId: AidDimensionalCollapseAoe));
 
-            if (_towerCount > 0 && world.Player.Role != JobRole.Tank)
+            if (_towerCount > 0)
             {
+                var tankMask = PartyBitMask.Empty;
+                for (var s = 0; s < 8; s++)
+                {
+                    if (world.TryGetPartyMember(s, out var pm) && pm.IsAlive && pm.Role == JobRole.Tank)
+                        tankMask = tankMask.With(s);
+                }
+                var nonTankMask = PartyBitMask.All8 & ~tankMask;
                 var slots = default(SlotCandidateBuffer8);
                 var count = (byte)Math.Min(_towerCount, 8);
                 for (var i = 0; i < count; i++)
@@ -1591,8 +1764,11 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                         SlotIndex = (byte)i,
                         AnchorXZ = _towers[i],
                         CoreRadiusYalms = 3f,
-                        AllowedPositions = PartyPositionMask.All,
-                        IsVitalSlot = true
+                        AllowedPositions = PartyPositionMask.All & ~(PartyPositionMask.MT | PartyPositionMask.ST),
+                        ForbiddenPartyMask = tankMask,
+                        IsVitalSlot = true,
+                        MinSoakers = 1,
+                        MaxSoakers = 1
                     };
                 }
                 sink.SubmitSlotAssignment(new SlotAssignmentSpec
@@ -1603,7 +1779,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     SlotCount = count,
                     Slots = slots,
                     ResolveAtSec = _towerEnd[0],
-                    AllowedPartyMask = PartyBitMask.All8
+                    AllowedPartyMask = nonTankMask.Bits != 0UL ? nonTankMask : PartyBitMask.All8
                 });
             }
         }
@@ -1738,15 +1914,16 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
+            var resolvedTargetId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
             if (iconId == IconSacredSever1)
             {
-                _severTargets[0] = actor.EntityId;
+                _severTargets[0] = resolvedTargetId;
                 _severCasts = 0;
                 _severEndSec = nowSec + 8.0f;
             }
             else if (iconId == IconSacredSever2)
             {
-                _severTargets[1] = actor.EntityId;
+                _severTargets[1] = resolvedTargetId;
                 _severCasts = 0;
                 _severEndSec = nowSec + 8.0f;
             }
@@ -1833,9 +2010,156 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 sink.SubmitForbiddenFacingArc(new ForbiddenFacingArc { CenterAngleRad = eyeAng, HalfAngleRad = MathF.PI * 0.25f, ActivateAtSec = now, ExpireAtSec = _gazeEndSec });
             }
 
-            var severIdx = _severCasts & 1;
-            if (_severTargets[severIdx] != 0UL && world.TryFindActor(_severTargets[severIdx], out var st))
-                sink.SubmitHazard(HazardSpec.Circle(st.PosXZ, 6f, now, _severEndSec, HazardCertainty.AllyOwnedDynamic, st.EntityId, AidSacredSever, actionId: AidSacredSever));
+            Span<ulong> severIds = stackalloc ulong[2];
+            Span<Vector2> severPos = stackalloc Vector2[2];
+            Span<PartyPosition> severPartyPos = stackalloc PartyPosition[2];
+            var severCount = 0;
+            var selfSeverIdx = -1;
+            for (var i = 0; i < 2; i++)
+            {
+                if (_severTargets[i] != 0UL && world.TryFindActor(_severTargets[i], out var st) && st.IsAlive)
+                {
+                    if (st.EntityId == world.Player.EntityId)
+                        selfSeverIdx = severCount;
+                    severIds[severCount] = st.EntityId;
+                    severPos[severCount] = st.PosXZ;
+                    severPartyPos[severCount] = st.PartyPosition;
+                    severCount++;
+                }
+            }
+
+            if (severCount == 1)
+            {
+                if (selfSeverIdx == 0)
+                {
+                    if (StackGatherHelper.TryResolveSelfGatherTarget(
+                            in world, 6f, PartyBitMask.Empty, severIds[..1], out var gatherCenter, out var gatherRadius))
+                    {
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.StackOnAlly,
+                            TargetXZ = gatherCenter,
+                            RadiusYalms = gatherRadius,
+                            TargetEntityId = 0UL,
+                            TargetPartyMask = PartyBitMask.All8,
+                            Weight = 5.5f,
+                            StartSec = now,
+                            EndSec = _severEndSec,
+                            IsMandatory = true
+                        });
+                    }
+                }
+                else
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = severPos[0],
+                        RadiusYalms = 4.8f,
+                        TargetEntityId = severIds[0],
+                        IsPartyStack = true,
+                        TargetPartyMask = PartyBitMask.All8,
+                        Weight = 5.5f,
+                        StartSec = now,
+                        EndSec = _severEndSec,
+                        IsMandatory = true
+                    });
+                }
+            }
+            else if (severCount == 2)
+            {
+                if (selfSeverIdx >= 0)
+                {
+                    var otherIdx = 1 - selfSeverIdx;
+                    var hazStart = MathF.Max(now, _severEndSec - 0.35f);
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        severPos[otherIdx], 6f, hazStart, _severEndSec,
+                        HazardCertainty.DeterministicStatic, severIds[otherIdx],
+                        AidSacredSever ^ unchecked((uint)severIds[otherIdx]),
+                        dangerWeight: 3f, actionId: AidSacredSever));
+
+                    var selfAllowedGroup = PartyGroupHelper.TryResolveCarrierGroupMask(
+                        PartyGroupingMode.Auto, severPartyPos[..2], selfSeverIdx, out var selfGm)
+                        ? selfGm
+                        : PartyPositionMask.All;
+                    Span<Vector2> otherCenters = stackalloc Vector2[1];
+                    otherCenters[0] = severPos[otherIdx];
+                    if (StackGatherHelper.TryResolveSelfGatherTarget(
+                            in world, 6f, PartyBitMask.Empty, severIds[..2],
+                            out var gatherCenter, out var gatherRadius,
+                            avoidOtherStackCenters: otherCenters,
+                            allowedPositions: selfAllowedGroup))
+                    {
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.StackOnAlly,
+                            TargetXZ = gatherCenter,
+                            RadiusYalms = gatherRadius,
+                            TargetEntityId = 0UL,
+                            TargetPartyMask = PartyBitMask.All8,
+                            Weight = 5.5f,
+                            StartSec = now,
+                            EndSec = _severEndSec,
+                            IsMandatory = true
+                        });
+                    }
+                }
+                else
+                {
+                    var severSlots = default(SlotCandidateBuffer8);
+                    var slotAllowed = PartyBitMask.All8;
+                    var selfPosBit = world.Player.PartyPosition != PartyPosition.None
+                        ? world.Player.PartyPosition.ToMask()
+                        : PartyPositionMask.None;
+                    var myCarrierIdx = -1;
+                    var hasGrouping = false;
+                    for (var v = 0; v < 2; v++)
+                    {
+                        if (world.TryFindPartySlot(severIds[v], out var cSlot) && (uint)cSlot < 8u && cSlot != world.PlayerSlot)
+                            slotAllowed = slotAllowed.Without(cSlot);
+                        var resolved = PartyGroupHelper.TryResolveCarrierGroupMask(
+                            PartyGroupingMode.Auto, severPartyPos[..2], v, out var groupMask);
+                        if (resolved)
+                        {
+                            hasGrouping = true;
+                            if (selfPosBit != PartyPositionMask.None && (groupMask & selfPosBit) != PartyPositionMask.None)
+                                myCarrierIdx = v;
+                        }
+                        severSlots[v] = new SlotCandidateSpec
+                        {
+                            SlotIndex = (byte)v,
+                            AnchorXZ = severPos[v],
+                            CoreRadiusYalms = 4.8f,
+                            AllowedPositions = resolved ? groupMask : PartyPositionMask.All,
+                            IsVitalSlot = true,
+                            MinSoakers = 3,
+                            MaxSoakers = 3
+                        };
+                    }
+
+                    if (hasGrouping && myCarrierIdx >= 0)
+                    {
+                        var oppIdx = 1 - myCarrierIdx;
+                        var oppStart = MathF.Max(now, _severEndSec - 0.35f);
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            severPos[oppIdx], 6f, oppStart, _severEndSec,
+                            HazardCertainty.DeterministicStatic, severIds[oppIdx],
+                            AidSacredSever ^ unchecked((uint)severIds[oppIdx]),
+                            dangerWeight: 3f, actionId: AidSacredSever));
+                    }
+
+                    sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                    {
+                        RuleId = AidSacredSever,
+                        StageIndex = 1,
+                        Mode = SlotAssignmentMode.PriorityQueue,
+                        SlotCount = 2,
+                        Slots = severSlots,
+                        ResolveAtSec = _severEndSec,
+                        AllowedPartyMask = slotAllowed
+                    });
+                }
+            }
 
             for (var i = 0; i < _chargeCount; i++)
             {
@@ -1881,7 +2205,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                         AnchorXZ = _towers[i],
                         CoreRadiusYalms = 3f,
                         AllowedPositions = PartyPositionMask.All,
-                        IsVitalSlot = true
+                        IsVitalSlot = true,
+                        MinSoakers = 1,
+                        MaxSoakers = 1
                     };
                 }
                 sink.SubmitSlotAssignment(new SlotAssignmentSpec
@@ -1904,6 +2230,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         private bool _active;
         private float _endSec;
         private PartyBitMask _preyMask;
+        private readonly ulong[] _preyPendingIds = new ulong[8];
+        private int _preyPendingCount;
         public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
 
         public Dsw2P2SanctityMeteorComponent(EncounterModule module) : base(module) { }
@@ -1913,6 +2241,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             _active = false;
             _endSec = 0f;
             _preyMask = PartyBitMask.Empty;
+            _preyPendingCount = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1937,9 +2266,16 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
 
             _active = true;
             _endSec = nowSec + 12.0f;
-            var slot = ResolveSlot(in actor);
-            if ((uint)slot < 8u)
-                _preyMask = _preyMask.With(slot);
+            if (targetEntityId != 0UL && targetEntityId != actor.EntityId)
+            {
+                AddPendingIconTarget(_preyPendingIds, ref _preyPendingCount, targetEntityId);
+            }
+            else
+            {
+                var slot = ResolveSlot(in actor);
+                if ((uint)slot < 8u)
+                    _preyMask = _preyMask.With(slot);
+            }
         }
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
@@ -1958,12 +2294,16 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         {
             if (_active && world.NowSec > _endSec + 0.2f)
                 Reset();
+            else if (_preyPendingCount > 0)
+                FlushPendingIconMask(in world, _preyPendingIds, ref _preyPendingCount, ref _preyMask);
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             if (!_active)
                 return;
+            if (_preyPendingCount > 0)
+                FlushPendingIconMask(in world, _preyPendingIds, ref _preyPendingCount, ref _preyMask);
 
             var strategy = Module.ActiveStrategy;
             var rule = strategy.GetOption("p2.sanctity_meteor", "CnWild_Clockwise");
@@ -1997,7 +2337,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 sink.SubmitSlotAssignment(new SlotAssignmentSpec
                 {
                     RuleId = AidSanctityOfTheWard + 1u,
-                    StageIndex = 0,
+                    StageIndex = 2,
                     Mode = SlotAssignmentMode.PriorityQueue,
                     SlotCount = preyCount,
                     Slots = preySlots,
@@ -2041,15 +2381,18 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     PairGroupId = (byte)(i & 3),
                     PreferredPosition = pref,
                     AllowedPositions = PartyPositionMask.All,
+                    ForbiddenPartyMask = hasPrey ? _preyMask : PartyBitMask.Empty,
                     IsVitalSlot = true,
-                    UptimeAffinity = affinity
+                    UptimeAffinity = affinity,
+                    MinSoakers = 1,
+                    MaxSoakers = 1
                 };
             }
 
             sink.SubmitSlotAssignment(new SlotAssignmentSpec
             {
                 RuleId = AidSanctityOfTheWard,
-                StageIndex = 0,
+                StageIndex = 3,
                 Mode = SlotAssignmentMode.PriorityQueue,
                 SlotCount = 8,
                 Slots = safeSlots,
@@ -2089,6 +2432,11 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
     {
         private readonly int[] _jumpOrder = new int[8];
         private readonly int[] _jumpDir = new int[8];
+        private PartyBitMask _jumpVulnMask;
+        private int _jumpWave;
+        private bool _eyeStackActive;
+        private ulong _eyeStackTargetId;
+        private float _eyeStackEndSec;
         private bool _gnashActive;
         private bool _gnashFirst;
         private Vector2 _gnashOrigin;
@@ -2104,6 +2452,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         private int _geirCount;
         private readonly Vector2[] _towerPos = new Vector2[4];
         private readonly float[] _towerEnd = new float[4];
+        private readonly byte[] _towerSoakers = new byte[4];
         private int _towerCount;
         private readonly ulong[] _predictedGeirDrakes = new ulong[4];
         private int _predictedGeirCount;
@@ -2121,6 +2470,11 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         {
             Array.Clear(_jumpOrder, 0, 8);
             Array.Clear(_jumpDir, 0, 8);
+            _jumpVulnMask = PartyBitMask.Empty;
+            _jumpWave = 0;
+            _eyeStackActive = false;
+            _eyeStackTargetId = 0UL;
+            _eyeStackEndSec = 0f;
             _gnashActive = false;
             _drachenActive = false;
             _geirCount = 0;
@@ -2136,6 +2490,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidDarkSpineshatterDive);
             sink.RegisterOwnedActionId(AidDarkElusiveJump);
             sink.RegisterOwnedActionId(AidDarkdragonDive);
+            sink.RegisterOwnedActionId(AidEyeOfTheTyrant);
             sink.RegisterOwnedActionId(AidGnashAndLash);
             sink.RegisterOwnedActionId(AidLashAndGnash);
             sink.RegisterOwnedActionId(AidGnashingWheel);
@@ -2156,7 +2511,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             if ((uint)slot >= 8u) return;
             switch (status.StatusId)
             {
-                case SidJump1: _jumpOrder[slot] = 1; break;
+                case SidJump1: _jumpOrder[slot] = 1; _jumpWave = Math.Max(_jumpWave, 1); break;
                 case SidJump2: _jumpOrder[slot] = 2; break;
                 case SidJump3: _jumpOrder[slot] = 3; break;
                 case SidJumpBackward: _jumpDir[slot] = -1; break;
@@ -2170,6 +2525,15 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
             switch (cast.ActionId)
             {
+                case AidDiveFromGrace:
+                    _jumpVulnMask = PartyBitMask.Empty;
+                    _jumpWave = 1;
+                    break;
+                case AidEyeOfTheTyrant:
+                    _eyeStackActive = true;
+                    _eyeStackTargetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+                    _eyeStackEndSec = ResolveEndSec(in cast, nowSec, 5.0f);
+                    break;
                 case AidGnashAndLash:
                 case AidLashAndGnash:
                     _gnashActive = true;
@@ -2201,8 +2565,16 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 case AidDarkdragonDive4:
                     if (_towerCount < _towerPos.Length)
                     {
+                        var reqSoakers = cast.ActionId switch
+                        {
+                            AidDarkdragonDive2 => (byte)2,
+                            AidDarkdragonDive3 => (byte)3,
+                            AidDarkdragonDive4 => (byte)4,
+                            _ => (byte)1
+                        };
                         _towerPos[_towerCount] = pos;
                         _towerEnd[_towerCount] = ResolveEndSec(in cast, nowSec, 2.5f);
+                        _towerSoakers[_towerCount] = reqSoakers;
                         _towerCount++;
                     }
                     break;
@@ -2215,6 +2587,10 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             {
                 _predictedGeirDrakes[_predictedGeirCount++] = caster.EntityId;
                 _predictedGeirEnd = nowSec + 3.5f;
+            }
+            else if (cast.ActionId == AidEyeOfTheTyrant)
+            {
+                _eyeStackActive = false;
             }
             else if (cast.ActionId == AidDrachenlanceAoe)
             {
@@ -2230,6 +2606,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         {
             switch (cast.ActionId)
             {
+                case AidEyeOfTheTyrant:
+                    _eyeStackActive = false;
+                    break;
                 case AidGnashingWheel:
                 case AidLashingWheel:
                     if (_gnashActive)
@@ -2249,11 +2628,19 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 case AidDarkHighJump:
                 case AidDarkSpineshatterDive:
                 case AidDarkElusiveJump:
+                    var jSlot = ResolveSlot(in caster);
+                    if ((uint)jSlot < 8u)
+                    {
+                        _jumpVulnMask = _jumpVulnMask.With(jSlot);
+                        if (_jumpOrder[jSlot] >= _jumpWave)
+                            _jumpWave = _jumpOrder[jSlot] + 1;
+                    }
                     if (_towerCount < _towerPos.Length)
                     {
                         var offset = cast.ActionId == AidDarkHighJump ? Vector2.Zero : MechanicsMath.DirectionFromFacing(cast.RotationRad) * 14f;
                         _towerPos[_towerCount] = caster.PosXZ + offset;
                         _towerEnd[_towerCount] = nowSec + 5.0f;
+                        _towerSoakers[_towerCount] = 1;
                         _towerCount++;
                     }
                     break;
@@ -2277,6 +2664,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         public override void Update(in EncounterWorldView world)
         {
             var now = world.NowSec;
+            if (_eyeStackActive && now > _eyeStackEndSec + 0.5f) _eyeStackActive = false;
             if (_gnashActive && now > MathF.Max(_gnashEnd1, _gnashEnd2) + 0.5f) _gnashActive = false;
             if (_drachenActive && now > _drachenEndSec + 0.2f) _drachenActive = false;
             for (var i = _geirCount - 1; i >= 0; i--)
@@ -2296,7 +2684,15 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     _towerCount--;
                     _towerPos[i] = _towerPos[_towerCount];
                     _towerEnd[i] = _towerEnd[_towerCount];
+                    _towerSoakers[i] = _towerSoakers[_towerCount];
                 }
+            }
+            if (_towerCount == 0 && _jumpWave > 3)
+            {
+                Array.Clear(_jumpOrder, 0, 8);
+                Array.Clear(_jumpDir, 0, 8);
+                _jumpVulnMask = PartyBitMask.Empty;
+                _jumpWave = 0;
             }
             if (_predictedGeirCount > 0 && now > _predictedGeirEnd) _predictedGeirCount = 0;
             if (_soulTetherActive && now > _soulTetherEnd) _soulTetherActive = false;
@@ -2341,15 +2737,138 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 sink.SubmitFutureHazard(HazardSpec.Rect(drake.PosXZ, FacingTo(drake.PosXZ, bestPos), 62f, 4f, now, _predictedGeirEnd, ownerEntityId: drake.EntityId, id: AidGeirskogul, actionId: AidGeirskogul));
             }
 
+            if (_eyeStackActive && now <= _eyeStackEndSec)
+            {
+                var forbiddenStack = PartyBitMask.Empty;
+                for (var s = 0; s < 8; s++)
+                {
+                    if (_jumpWave > 0 && _jumpOrder[s] == _jumpWave)
+                        forbiddenStack = forbiddenStack.With(s);
+                }
+                var selfSlot = world.PlayerSlot;
+                if ((uint)selfSlot < 8u && !forbiddenStack.Has(selfSlot))
+                {
+                    if (_eyeStackTargetId != 0UL && _eyeStackTargetId != world.Player.EntityId && world.TryFindActor(_eyeStackTargetId, out var eyeTgt))
+                    {
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.StackOnAlly,
+                            TargetXZ = eyeTgt.PosXZ,
+                            RadiusYalms = 3.5f,
+                            TargetEntityId = eyeTgt.EntityId,
+                            IsPartyStack = true,
+                            TargetPartyMask = PartyBitMask.All8 & ~forbiddenStack,
+                            Weight = 5.0f,
+                            StartSec = now,
+                            EndSec = _eyeStackEndSec,
+                            IsMandatory = true
+                        });
+                    }
+                    else
+                    {
+                        Span<ulong> excluded = stackalloc ulong[1];
+                        excluded[0] = world.Player.EntityId;
+                        if (StackGatherHelper.TryResolveSelfGatherTarget(
+                                in world, 6f, forbiddenStack, excluded, out var gatherCenter, out var gatherRadius))
+                        {
+                            sink.SubmitGoal(new GoalHintSpec
+                            {
+                                Kind = GoalHintKind.StackOnAlly,
+                                TargetXZ = gatherCenter,
+                                RadiusYalms = gatherRadius,
+                                TargetEntityId = 0UL,
+                                IsPartyStack = true,
+                                TargetPartyMask = PartyBitMask.All8 & ~forbiddenStack,
+                                Weight = 5.0f,
+                                StartSec = now,
+                                EndSec = _eyeStackEndSec,
+                                IsMandatory = true
+                            });
+                        }
+                    }
+                }
+            }
+
             if (_towerCount > 0)
             {
-                var slots = default(SlotCandidateBuffer8);
-                var count = (byte)Math.Min(_towerCount, 8);
+                var strategy = Module.ActiveStrategy;
+                var towerPrio = strategy.GetOption("p3.nidhogg_tower_priority", "standard_roles");
+                var isGame8 = string.Equals(towerPrio, "game8", StringComparison.OrdinalIgnoreCase);
+                var roleOrder = strategy.RolePriorityOrder;
+
+                var count = (byte)Math.Min(_towerCount, 4);
+                var isMultiSoaker = false;
                 for (var i = 0; i < count; i++)
                 {
-                    slots[i] = new SlotCandidateSpec { SlotIndex = (byte)i, AnchorXZ = _towerPos[i], CoreRadiusYalms = 5f, AllowedPositions = PartyPositionMask.All, IsVitalSlot = true };
+                    if (_towerSoakers[i] > 1)
+                        isMultiSoaker = true;
                 }
-                sink.SubmitSlotAssignment(new SlotAssignmentSpec { RuleId = AidDarkdragonDive, StageIndex = 0, Mode = SlotAssignmentMode.PriorityQueue, SlotCount = count, Slots = slots, ResolveAtSec = _towerEnd[0], AllowedPartyMask = PartyBitMask.All8 });
+
+                // Sort towers CW from North (standard_roles) or CCW (game8) for stable priority assignment.
+                Span<int> idxOrder = stackalloc int[4];
+                Span<float> sortKey = stackalloc float[4];
+                for (var i = 0; i < count; i++)
+                {
+                    idxOrder[i] = i;
+                    var off = _towerPos[i] - ArenaCenterXZ;
+                    var cw = MathF.Atan2(off.X, -off.Y);
+                    if (cw < 0f) cw += MathF.PI * 2f;
+                    sortKey[i] = isGame8 ? ((MathF.PI * 2f) - cw) : cw;
+                }
+                for (var i = 0; i < count - 1; i++)
+                {
+                    for (var j = i + 1; j < count; j++)
+                    {
+                        if (sortKey[j] < sortKey[i])
+                        {
+                            (sortKey[i], sortKey[j]) = (sortKey[j], sortKey[i]);
+                            (idxOrder[i], idxOrder[j]) = (idxOrder[j], idxOrder[i]);
+                        }
+                    }
+                }
+
+                var allowedMask = PartyBitMask.All8;
+                if (!isMultiSoaker && _jumpVulnMask.Bits != 0UL)
+                {
+                    var candidate = PartyBitMask.All8 & ~_jumpVulnMask;
+                    if (candidate.Bits != 0UL)
+                        allowedMask = candidate;
+                }
+
+                var slots = default(SlotCandidateBuffer8);
+                var soakerCursor = 0;
+                var earliestEnd = _towerEnd[idxOrder[0]];
+                for (var i = 0; i < count; i++)
+                {
+                    var ti = idxOrder[i];
+                    if (_towerEnd[ti] < earliestEnd)
+                        earliestEnd = _towerEnd[ti];
+                    var req = (byte)Math.Clamp((int)_towerSoakers[ti], 1, 8);
+                    var pref = roleOrder[Math.Min(soakerCursor, roleOrder.Length - 1)];
+                    soakerCursor += req;
+                    slots[i] = new SlotCandidateSpec
+                    {
+                        SlotIndex = (byte)i,
+                        AnchorXZ = _towerPos[ti],
+                        CoreRadiusYalms = 4.5f,
+                        PreferredPosition = pref,
+                        AllowedPositions = PartyPositionMask.All,
+                        ForbiddenPartyMask = (!isMultiSoaker && _jumpVulnMask.Bits != 0UL) ? _jumpVulnMask : PartyBitMask.Empty,
+                        IsVitalSlot = true,
+                        MinSoakers = req,
+                        MaxSoakers = req
+                    };
+                }
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidDarkdragonDive,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = count,
+                    Slots = slots,
+                    ResolveAtSec = earliestEnd,
+                    AllowedPartyMask = allowedMask
+                });
             }
 
             if (_soulTetherActive && world.TryFindActor(_soulTetherTargetId, out var stTarget))
@@ -2450,12 +2969,64 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
 
             if (_mirageActive)
             {
+                // Mirage Dive baits the 2 farthest alive players not yet hit in this sequence.
+                var origin = world.PrimaryBoss.PosXZ.LengthSquared() > 1f ? world.PrimaryBoss.PosXZ : ArenaCenterXZ;
+                Span<int> farSlots = stackalloc int[2];
+                Span<float> farDistSq = stackalloc float[2];
+                farSlots[0] = farSlots[1] = -1;
+                farDistSq[0] = farDistSq[1] = -1f;
                 for (var s = 0; s < 8; s++)
                 {
-                    if (((_clawMask.Bits >> s) & 1UL) == 0UL || !world.TryGetPartyMember(s, out var pm))
+                    if (!world.TryGetPartyMember(s, out var pm) || !pm.IsAlive)
                         continue;
-                    if (pm.EntityId != world.Player.EntityId)
-                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 4f, now, _mirageEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidMirageDiveAoe, actionId: AidMirageDiveAoe));
+                    var alreadyHit = false;
+                    for (var r = 0; r < _mirageCount; r++)
+                    {
+                        if (_mirageRecent[r] == pm.EntityId) { alreadyHit = true; break; }
+                    }
+                    if (alreadyHit)
+                        continue;
+                    var dSq = Vector2.DistanceSquared(origin, pm.PosXZ);
+                    if (dSq > farDistSq[0])
+                    {
+                        farDistSq[1] = farDistSq[0];
+                        farSlots[1] = farSlots[0];
+                        farDistSq[0] = dSq;
+                        farSlots[0] = s;
+                    }
+                    else if (dSq > farDistSq[1])
+                    {
+                        farDistSq[1] = dSq;
+                        farSlots[1] = s;
+                    }
+                }
+
+                for (var k = 0; k < 2; k++)
+                {
+                    if (farSlots[k] >= 0 && world.TryGetPartyMember(farSlots[k], out var baiter) && baiter.EntityId != world.Player.EntityId)
+                    {
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            baiter.PosXZ, 4f, now, _mirageEndSec,
+                            HazardCertainty.AllyOwnedDynamic, baiter.EntityId,
+                            AidMirageDiveAoe + (uint)k, actionId: AidMirageDiveAoe));
+                    }
+                }
+            }
+            else if (_clawMask.Bits != 0UL || _fangMask.Bits != 0UL)
+            {
+                // Keep same-color Hatebound players separated (Claw=Red, Fang=Blue) while enabling opposite-color swap.
+                var selfSlot = world.PlayerSlot;
+                var sameMask = (uint)selfSlot < 8u && _clawMask.Has(selfSlot)
+                    ? _clawMask
+                    : ((uint)selfSlot < 8u && _fangMask.Has(selfSlot) ? _fangMask : PartyBitMask.Empty);
+                if (sameMask.Bits != 0UL)
+                {
+                    for (var s = 0; s < 8; s++)
+                    {
+                        if (!sameMask.Has(s) || !world.TryGetPartyMember(s, out var pm) || pm.EntityId == world.Player.EntityId)
+                            continue;
+                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 3.5f, now, now + 1.5f, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidFlareStar + (uint)s, dangerWeight: 1.5f, actionId: AidFlareStar));
+                    }
                 }
             }
         }
@@ -2609,14 +3180,15 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
+            var resolvedTargetId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
             if (iconId == IconSkywardLeapP5)
             {
-                _leapTargetId = actor.EntityId;
+                _leapTargetId = resolvedTargetId;
                 _leapEndSec = nowSec + 6.4f;
             }
             else if (iconId == IconCauterize)
             {
-                _cauterizeBaitId = actor.EntityId;
+                _cauterizeBaitId = resolvedTargetId;
             }
         }
 
@@ -2652,6 +3224,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     break;
                 case AidChainLightning:
                     _chainEndSec = nowSec + 5.0f;
+                    var clSlot = ResolveSlot(in caster);
+                    if ((uint)clSlot < 8u)
+                        _chainMask = _chainMask.With(clSlot);
                     break;
                 case AidChainLightningAoe:
                     _chainMask = PartyBitMask.Empty;
@@ -2749,8 +3324,52 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             if (_spearActive)
                 sink.SubmitHazard(HazardSpec.Rect(_spearOrigin, _spearFacing, 50f, 5f, now, _spearEnd, id: AidSpearOfTheFuryP5, actionId: AidSpearOfTheFuryP5));
 
+            if (_chainEndSec > now)
+            {
+                var useMask = _chainMask.Bits != 0UL;
+                for (var s = 0; s < 8; s++)
+                {
+                    if (useMask && !_chainMask.Has(s))
+                        continue;
+                    if (!world.TryGetPartyMember(s, out var pm) || !pm.IsAlive || pm.EntityId == world.Player.EntityId)
+                        continue;
+                    sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 5f, now, _chainEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidChainLightningAoe + (uint)s, dangerWeight: 2.2f, actionId: AidChainLightningAoe));
+                }
+            }
+
             for (var i = 0; i < _cleanseCount; i++)
                 sink.SubmitRadarMarker(new RadarMarkerSpec { Id = 0x968500u + (uint)i, Kind = RadarMarkerKind.CircleRing, PosXZ = _cleansePos[i], RadiusYalms = 4f, Label = "CLEANSE", ExpiresAtSec = _cleanseEnd[i] });
+
+            if (_cleanseCount > 0 && _doomMask.Bits != 0UL)
+            {
+                var cSlots = default(SlotCandidateBuffer8);
+                var cCount = (byte)Math.Min(_cleanseCount, 4);
+                var nonDoomMask = PartyBitMask.All8 & ~_doomMask;
+                for (var i = 0; i < cCount; i++)
+                {
+                    cSlots[i] = new SlotCandidateSpec
+                    {
+                        SlotIndex = (byte)i,
+                        AnchorXZ = _cleansePos[i],
+                        CoreRadiusYalms = 3.5f,
+                        AllowedPositions = PartyPositionMask.All,
+                        ForbiddenPartyMask = nonDoomMask,
+                        IsVitalSlot = true,
+                        MinSoakers = 1,
+                        MaxSoakers = 1
+                    };
+                }
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidWingsOfSalvationAoe,
+                    StageIndex = 2,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = cCount,
+                    Slots = cSlots,
+                    ResolveAtSec = _cleanseEnd[0],
+                    AllowedPartyMask = _doomMask
+                });
+            }
 
             if (_doomMask.Bits != 0UL)
                 sink.SubmitCombatHint(new CombatHintSpec { Kind = CombatHintKind.Cleanse, ActionOrStatusId = SidDoom, TargetPartyMask = _doomMask, TriggerAtSec = now + 4.0f, Severity = 4, HintCode = "dsw2_p5_doom" });
@@ -2944,7 +3563,57 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Rect(_cauterizeHOrigin, _cauterizeHFacing, 80f, 11f, now, _cauterizeHEnd, id: AidCauterizeH, actionId: AidCauterizeH));
 
             if (_akhAfahActive)
+            {
+                // 2 x 4-man Light Party stacks (G1 vs G2); avoid opposite Light Party cluster.
+                var myLpMask = PartyGroupHelper.ResolveLightPartyMask(world.Player.PartyPosition);
+                if (myLpMask != PartyPositionMask.None)
+                {
+                    var oppCenter = Vector2.Zero;
+                    var oppCount = 0;
+                    for (var s = 0; s < 8; s++)
+                    {
+                        if (!world.TryGetPartyMember(s, out var pm) || !pm.IsAlive)
+                            continue;
+                        if (PartyGroupHelper.AreOppositeLightParties(world.Player.PartyPosition, pm.PartyPosition))
+                        {
+                            oppCenter += pm.PosXZ;
+                            oppCount++;
+                        }
+                    }
+
+                    Span<Vector2> avoidCenters = stackalloc Vector2[1];
+                    var avoidCount = 0;
+                    if (oppCount > 0)
+                    {
+                        var oppPos = oppCenter / oppCount;
+                        avoidCenters[avoidCount++] = oppPos;
+                        sink.SubmitHazard(HazardSpec.Circle(oppPos, 5.5f, MathF.Max(now, _akhAfahEnd - 0.35f), _akhAfahEnd, HazardCertainty.DeterministicStatic, 0UL, AidAkhAfahHAoe, dangerWeight: 2.5f, actionId: AidAkhAfahHAoe));
+                    }
+
+                    Span<ulong> excluded = stackalloc ulong[1];
+                    excluded[0] = world.Player.EntityId;
+                    if (StackGatherHelper.TryResolveSelfGatherTarget(
+                            in world, 6f, PartyBitMask.Empty, excluded,
+                            out var gatherCenter, out var gatherRadius,
+                            avoidOtherStackCenters: avoidCenters[..avoidCount],
+                            allowedPositions: myLpMask))
+                    {
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.StackOnAlly,
+                            TargetXZ = gatherCenter,
+                            RadiusYalms = gatherRadius,
+                            TargetEntityId = 0UL,
+                            TargetPartyMask = PartyBitMask.All8,
+                            Weight = 4.5f,
+                            StartSec = now,
+                            EndSec = _akhAfahEnd,
+                            IsMandatory = true
+                        });
+                    }
+                }
                 sink.SubmitCombatHint(new CombatHintSpec { Kind = CombatHintKind.HealCheck, ActionOrStatusId = AidAkhAfahNAoe, TriggerAtSec = _akhAfahEnd, Severity = 4, HintCode = "dsw2_p6_akh_afah_hp" });
+            }
 
             for (var i = 0; i < _breathCount; i++)
             {
@@ -3172,7 +3841,28 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Rect(_hotTailOrigin, _hotTailFacing, 50f, 8f, now, _hotTailEnd, id: AidHotTailAoe, actionId: AidHotTailAoe));
 
             if (_akhMornActive)
+            {
+                Span<ulong> excluded = stackalloc ulong[1];
+                excluded[0] = world.Player.EntityId;
+                if (StackGatherHelper.TryResolveSelfGatherTarget(
+                        in world, 6f, PartyBitMask.Empty, excluded, out var amCenter, out var amRadius))
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = amCenter,
+                        RadiusYalms = amRadius,
+                        TargetEntityId = 0UL,
+                        IsPartyStack = true,
+                        TargetPartyMask = PartyBitMask.All8,
+                        Weight = 4.5f,
+                        StartSec = now,
+                        EndSec = _akhMornEnd,
+                        IsMandatory = true
+                    });
+                }
                 sink.SubmitCombatHint(new CombatHintSpec { Kind = CombatHintKind.Mitigation, ActionOrStatusId = AidAkhMornFirst, TriggerAtSec = _akhMornEnd, Severity = 4, HintCode = "dsw2_p6_akh_morn" });
+            }
 
             for (var i = 0; i < world.Actors.Length; i++)
             {
@@ -3181,18 +3871,150 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6f, now, now + 1.0f, ownerEntityId: a.EntityId, id: OidVoidzoneAkhMorn, actionId: OidVoidzoneAkhMorn));
             }
 
-            if (_spreadMask.Bits != 0UL)
+            // Wroth Flames: 4 SpreadingFlames (spread), 2 EntangledFlames (2x2-man stacks), 2 blank (pair 1-to-1 with Entangled).
+            if (_spreadMask.Bits != 0UL || _entangledMask.Bits != 0UL)
             {
+                var selfSlot = world.PlayerSlot;
+                var selfIsSpread = (uint)selfSlot < 8u && _spreadMask.Has(selfSlot);
+
                 for (var s = 0; s < 8; s++)
                 {
-                    if (((_spreadMask.Bits >> s) & 1UL) == 0UL || !world.TryGetPartyMember(s, out var pm)) continue;
+                    if (!_spreadMask.Has(s) || !world.TryGetPartyMember(s, out var pm) || !pm.IsAlive)
+                        continue;
                     if (pm.EntityId != world.Player.EntityId)
-                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 5f, now, _flamesEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidSpreadingFlames, actionId: AidSpreadingFlames));
+                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 5f, now, _flamesEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidSpreadingFlames + (uint)s, dangerWeight: 2.2f, actionId: AidSpreadingFlames));
+                }
+
+                Span<ulong> entIds = stackalloc ulong[4];
+                Span<Vector2> entPos = stackalloc Vector2[4];
+                var entCount = 0;
+                var selfEntIdx = -1;
+                var activeEntMask = PartyBitMask.Empty;
+                for (var s = 0; s < 8 && entCount < 4; s++)
+                {
+                    if (!_entangledMask.Has(s) || !world.TryGetPartyMember(s, out var pm) || !pm.IsAlive)
+                        continue;
+                    if (pm.EntityId == world.Player.EntityId)
+                        selfEntIdx = entCount;
+                    entIds[entCount] = pm.EntityId;
+                    entPos[entCount] = pm.PosXZ;
+                    activeEntMask = activeEntMask.With(s);
+                    entCount++;
+                }
+
+                if (entCount > 0)
+                {
+                    var blankMask = PartyBitMask.All8 & ~_spreadMask & ~activeEntMask;
+                    if (selfIsSpread)
+                    {
+                        for (var v = 0; v < entCount; v++)
+                        {
+                            sink.SubmitHazard(HazardSpec.Circle(
+                                entPos[v], 5f, MathF.Max(now, _flamesEndSec - 0.35f), _flamesEndSec,
+                                HazardCertainty.DeterministicStatic, entIds[v],
+                                AidEntangledFlames + (uint)v, dangerWeight: 2.6f, targetPartyMask: _spreadMask, actionId: AidEntangledFlames));
+                        }
+                    }
+                    else if (selfEntIdx >= 0)
+                    {
+                        Span<Vector2> otherStacks = stackalloc Vector2[3];
+                        var otherCount = 0;
+                        for (var v = 0; v < entCount; v++)
+                        {
+                            if (v == selfEntIdx)
+                                continue;
+                            otherStacks[otherCount++] = entPos[v];
+                            sink.SubmitHazard(HazardSpec.Circle(
+                                entPos[v], 5f, MathF.Max(now, _flamesEndSec - 0.35f), _flamesEndSec,
+                                HazardCertainty.DeterministicStatic, entIds[v],
+                                AidEntangledFlames + (uint)v, dangerWeight: 2.8f, actionId: AidEntangledFlames));
+                        }
+
+                        if (StackGatherHelper.TryResolveSelfGatherTarget(
+                                in world, 5f, _spreadMask | activeEntMask, entIds[..entCount],
+                                out var gatherCenter, out var gatherRadius,
+                                avoidOtherStackCenters: otherStacks[..otherCount]))
+                        {
+                            sink.SubmitGoal(new GoalHintSpec
+                            {
+                                Kind = GoalHintKind.StackOnAlly,
+                                TargetXZ = gatherCenter,
+                                RadiusYalms = gatherRadius,
+                                TargetEntityId = 0UL,
+                                TargetPartyMask = activeEntMask,
+                                Weight = 4.5f,
+                                StartSec = now,
+                                EndSec = _flamesEndSec,
+                                IsMandatory = true
+                            });
+                        }
+                    }
+                    else if (entCount == 1)
+                    {
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.StackOnAlly,
+                            TargetXZ = entPos[0],
+                            RadiusYalms = 3.0f,
+                            TargetEntityId = entIds[0],
+                            TargetPartyMask = blankMask,
+                            Weight = 5.0f,
+                            StartSec = now,
+                            EndSec = _flamesEndSec,
+                            IsMandatory = true
+                        });
+                    }
+                    else
+                    {
+                        // Blank players pair 1-to-1 with the 2 EntangledFlames carriers and avoid the opposite stack.
+                        var nearestIdx = 0;
+                        var bestDistSq = Vector2.DistanceSquared(world.Player.PosXZ, entPos[0]);
+                        for (var v = 1; v < entCount; v++)
+                        {
+                            var dSq = Vector2.DistanceSquared(world.Player.PosXZ, entPos[v]);
+                            if (dSq < bestDistSq)
+                            {
+                                bestDistSq = dSq;
+                                nearestIdx = v;
+                            }
+                        }
+
+                        var eSlots = default(SlotCandidateBuffer8);
+                        for (var v = 0; v < entCount; v++)
+                        {
+                            eSlots[v] = new SlotCandidateSpec
+                            {
+                                SlotIndex = (byte)v,
+                                AnchorXZ = entPos[v],
+                                CoreRadiusYalms = 3.0f,
+                                AllowedPositions = PartyPositionMask.All,
+                                ForbiddenPartyMask = _spreadMask | activeEntMask,
+                                IsVitalSlot = true,
+                                MinSoakers = 1,
+                                MaxSoakers = 1
+                            };
+                            if (v != nearestIdx)
+                            {
+                                sink.SubmitHazard(HazardSpec.Circle(
+                                    entPos[v], 4.5f, MathF.Max(now, _flamesEndSec - 0.35f), _flamesEndSec,
+                                    HazardCertainty.DeterministicStatic, entIds[v],
+                                    AidEntangledFlames + 8u + (uint)v, dangerWeight: 2.2f, actionId: AidEntangledFlames));
+                            }
+                        }
+                        sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                        {
+                            RuleId = AidEntangledFlames,
+                            StageIndex = 1,
+                            Mode = SlotAssignmentMode.PriorityQueue,
+                            SlotCount = (byte)entCount,
+                            Slots = eSlots,
+                            ResolveAtSec = _flamesEndSec,
+                            AllowedPartyMask = blankMask
+                        });
+                    }
+                    sink.SubmitCombatHint(new CombatHintSpec { Kind = CombatHintKind.Mitigation, ActionOrStatusId = AidEntangledFlames, TargetPartyMask = activeEntMask, TriggerAtSec = _flamesEndSec, Severity = 3, HintCode = "dsw2_p6_entangled" });
                 }
             }
-
-            if (_entangledMask.Bits != 0UL)
-                sink.SubmitCombatHint(new CombatHintSpec { Kind = CombatHintKind.Mitigation, ActionOrStatusId = AidEntangledFlames, TargetPartyMask = _entangledMask, TriggerAtSec = _flamesEndSec, Severity = 3, HintCode = "dsw2_p6_entangled" });
 
             if (_touchdownActive)
             {
@@ -3216,9 +4038,15 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
     /// <summary>Preserved P6 Mortal Vow tracker using module-private RunState.</summary>
     private sealed class Dsw2P6MortalVowTracker : EncounterComponent
     {
+        private float _vowEndSec;
         public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
 
         public Dsw2P6MortalVowTracker(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            _vowEndSec = 0f;
+        }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
@@ -3232,6 +4060,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             {
                 RunState.SetEntityId("dsw2_mortal_vow_holder", actor.EntityId);
                 RunState.SetInt64("dsw2_mortal_vow_progress", RunState.GetInt64("dsw2_mortal_vow_progress") + 1L);
+                _vowEndSec = nowSec + MathF.Max(1.0f, status.RemainingSec);
             }
             else if (status.StatusId == SidMortalAtonement && (uint)actor.PartySlot < 8u)
             {
@@ -3249,9 +4078,10 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             var holderId = RunState.GetEntityId("dsw2_mortal_vow_holder");
-            if (holderId == 0UL || !world.TryFindActor(holderId, out var holder))
+            if (holderId == 0UL || !world.TryFindActor(holderId, out var holder) || !holder.IsAlive)
                 return;
 
+            var now = world.NowSec;
             sink.SubmitRadarMarker(new RadarMarkerSpec
             {
                 Id = 0x968600u,
@@ -3259,8 +4089,29 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 PosXZ = holder.PosXZ,
                 RadiusYalms = 3.5f,
                 Label = "VOW",
-                ExpiresAtSec = world.NowSec + 1.0f
+                ExpiresAtSec = now + 1.0f
             });
+
+            if (_vowEndSec <= now || _vowEndSec - now > 6.5f)
+                return;
+
+            var atonementMask = RunState.GetBitMask("dsw2_mortal_atonement_mask");
+            var selfSlot = world.PlayerSlot;
+            var selfHasAtonement = (uint)selfSlot < 8u && atonementMask.Has(selfSlot);
+
+            if (holderId == world.Player.EntityId)
+            {
+                for (var s = 0; s < 8; s++)
+                {
+                    if (!atonementMask.Has(s) || !world.TryGetPartyMember(s, out var pm) || !pm.IsAlive || pm.EntityId == holderId)
+                        continue;
+                    sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 4.5f, now, _vowEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidMortalVowPass + (uint)s, dangerWeight: 2.2f, actionId: AidMortalVowPass));
+                }
+            }
+            else if (selfHasAtonement)
+            {
+                sink.SubmitHazard(HazardSpec.Circle(holder.PosXZ, 4.5f, now, _vowEndSec, HazardCertainty.AllyOwnedDynamic, holderId, AidMortalVowPass, dangerWeight: 2.8f, targetPartyMask: atonementMask, actionId: AidMortalVowPass));
+            }
         }
     }
 
@@ -3285,6 +4136,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         private bool _trinityActive;
         private float _trinityEnd;
         private readonly Vector2[] _akhTowers = new Vector2[4];
+        private readonly bool[] _akhTowerIsTank = new bool[4];
         private int _akhTowerCount;
         private float _akhTowerEnd;
         private readonly Vector2[] _gigaPos = new Vector2[3];
@@ -3361,7 +4213,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 case AidAkhMornsEdgeAoeFirstTanks:
                     if (_akhTowerCount < _akhTowers.Length)
                     {
-                        _akhTowers[_akhTowerCount++] = pos;
+                        _akhTowers[_akhTowerCount] = pos;
+                        _akhTowerIsTank[_akhTowerCount] = cast.ActionId == AidAkhMornsEdgeAoeFirstTanks;
+                        _akhTowerCount++;
                         _akhTowerEnd = ResolveEndSec(in cast, nowSec, 6.7f);
                     }
                     break;
@@ -3528,20 +4382,71 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
 
             if (_akhTowerCount > 0)
             {
+                var tankMask = PartyBitMask.Empty;
+                for (var s = 0; s < 8; s++)
+                {
+                    if (world.TryGetPartyMember(s, out var pm) && pm.IsAlive && pm.Role == JobRole.Tank)
+                        tankMask = tankMask.With(s);
+                }
+                var nonTankMask = PartyBitMask.All8 & ~tankMask;
                 var slots = default(SlotCandidateBuffer8);
-                var count = (byte)Math.Min(_akhTowerCount, 8);
+                var count = (byte)Math.Min(_akhTowerCount, 4);
                 for (var i = 0; i < count; i++)
-                    slots[i] = new SlotCandidateSpec { SlotIndex = (byte)i, AnchorXZ = _akhTowers[i], CoreRadiusYalms = 4f, AllowedPositions = PartyPositionMask.All, IsVitalSlot = true };
-                sink.SubmitSlotAssignment(new SlotAssignmentSpec { RuleId = AidAkhMornsEdge, StageIndex = 0, Mode = SlotAssignmentMode.PriorityQueue, SlotCount = count, Slots = slots, ResolveAtSec = _akhTowerEnd, AllowedPartyMask = PartyBitMask.All8 });
+                {
+                    var isTankTower = _akhTowerIsTank[i];
+                    slots[i] = new SlotCandidateSpec
+                    {
+                        SlotIndex = (byte)i,
+                        AnchorXZ = _akhTowers[i],
+                        CoreRadiusYalms = 4f,
+                        AllowedPositions = isTankTower
+                            ? (PartyPositionMask.MT | PartyPositionMask.ST)
+                            : (PartyPositionMask.All & ~(PartyPositionMask.MT | PartyPositionMask.ST)),
+                        ForbiddenPartyMask = isTankTower ? nonTankMask : tankMask,
+                        IsVitalSlot = true,
+                        MinSoakers = (byte)(isTankTower ? 2 : 3),
+                        MaxSoakers = (byte)(isTankTower ? 2 : 3)
+                    };
+                }
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidAkhMornsEdge,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = count,
+                    Slots = slots,
+                    ResolveAtSec = _akhTowerEnd,
+                    AllowedPartyMask = PartyBitMask.All8
+                });
             }
 
             if (_mornTowerCount > 0)
             {
                 var slots = default(SlotCandidateBuffer8);
-                var count = (byte)Math.Min(_mornTowerCount, 8);
+                var count = (byte)Math.Min(_mornTowerCount, 4);
                 for (var i = 0; i < count; i++)
-                    slots[i] = new SlotCandidateSpec { SlotIndex = (byte)i, AnchorXZ = _mornTowers[i], CoreRadiusYalms = 4f, AllowedPositions = PartyPositionMask.All, IsVitalSlot = true };
-                sink.SubmitSlotAssignment(new SlotAssignmentSpec { RuleId = AidMornAfahsEdge, StageIndex = 0, Mode = SlotAssignmentMode.PriorityQueue, SlotCount = count, Slots = slots, ResolveAtSec = _mornTowerEnd, AllowedPartyMask = PartyBitMask.All8 });
+                {
+                    slots[i] = new SlotCandidateSpec
+                    {
+                        SlotIndex = (byte)i,
+                        AnchorXZ = _mornTowers[i],
+                        CoreRadiusYalms = 4f,
+                        AllowedPositions = PartyPositionMask.All,
+                        IsVitalSlot = true,
+                        MinSoakers = 2,
+                        MaxSoakers = 3
+                    };
+                }
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidMornAfahsEdge,
+                    StageIndex = 1,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = count,
+                    Slots = slots,
+                    ResolveAtSec = _mornTowerEnd,
+                    AllowedPartyMask = PartyBitMask.All8
+                });
             }
 
             if (_trinityActive)

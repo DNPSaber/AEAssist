@@ -12,7 +12,7 @@ public sealed class MockMemApiWorldInteraction(SimulatedCombatWorld world) : IMe
 {
     private readonly List<ulong> _interactedEntityIds = [];
 
-    /// <summary>最大合法交互距离（雅尔姆），默认 5.0f。</summary>
+    /// <summary>最大合法交互距离（yalms），默认 5.0f。</summary>
     public float MaxInteractDistanceYalms { get; set; } = 5.0f;
 
     /// <summary>对宝箱执行交互后是否自动将其标为不可选中/不可交互（模拟已开启）。</summary>

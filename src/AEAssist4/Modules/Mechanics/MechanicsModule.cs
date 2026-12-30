@@ -318,7 +318,7 @@ internal sealed class MechanicsModule : IModule
                     _changed = true;
                 }
             }
-            UiTooltip.ForLast(_localization.Translate("mechanics.extra_safety_clearance_hint")); // 躲避时在危险区边缘外额外留出的距离（雅尔姆），空间紧张时自动缩小距离（0 最小边距）。
+            UiTooltip.ForLast(_localization.Translate("mechanics.extra_safety_clearance_hint")); // 躲避时在危险区边缘外额外留出的距离（米），空间紧张时自动缩小距离（0 最小边距）。
 
             var asyncEnabled = settings.AsyncSolverEnabled;
             if (ConfigCheckbox.Draw(SettingSearch.Label("mechanics.async_solver"), ref asyncEnabled)) // 启用后台异步求解
@@ -393,7 +393,7 @@ internal sealed class MechanicsModule : IModule
                     _changed = true;
                 }
                 SettingSearch.MarkLastItem("mechanics.radar_show_range_rings");
-                UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_range_rings_hint")); // 在雷达中心（无场地边界时为主角周围）显示 5 雅尔姆与 10 雅尔姆同心距离参考环及十字准线。
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_range_rings_hint")); // 在雷达中心（无场地边界时为主角周围）显示 5 米与 10 米同心距离参考环及十字准线。
 
                 var clickThroughLabel = _localization.Translate("mechanics.radar_click_through"); // 鼠标穿透
                 if (CanPlaceNextCheckboxOnSameLine(clickThroughLabel))

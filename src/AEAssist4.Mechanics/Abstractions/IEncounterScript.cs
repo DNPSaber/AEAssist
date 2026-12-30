@@ -18,6 +18,9 @@ public interface IEncounterScript
     /// <summary>应用指定攻略选择（传 null 恢复默认策略）。</summary>
     void ApplyStrategy(DutyStrategySelection? selection);
 
+    /// <summary>注入宿主已加载的声明式攻略目录与标点集，供未覆写 BuildStrategyCatalog 的脚本共享。</summary>
+    void AttachStrategyCatalog(DutyStrategyCatalog? catalog, DutyWaymarksDocument? waymarks = null) { }
+
     /// <summary>每帧推进内部逻辑（热路径 0 B 堆分配）。</summary>
     void Update(in EncounterWorldView world);
 

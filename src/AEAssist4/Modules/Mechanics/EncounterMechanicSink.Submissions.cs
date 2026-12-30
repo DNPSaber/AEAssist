@@ -42,9 +42,64 @@ public sealed partial class EncounterMechanicSink
         ? new BlinkBarrier(ShiftTime(barrier.StartSec), ShiftTime(barrier.EndSec))
         : default;
 
+    /// <summary>带当前帧快照上下文的 <see cref="BeginFrame(float)"/>，启用 TargetPartyMask 本地玩家过滤与搭档坐标解析。</summary>
+    public void BeginFrame(float nowSec, in CombatFrame frame)
+    {
+        BeginFrame(nowSec);
+        var selfId = frame.Player.ObjectId;
+        _localPlayerEntityId = selfId;
+        var slot = -1;
+        var pCount = 0;
+        var partySpan = frame.Party.Span;
+        for (var i = 0; i < partySpan.Length && pCount < _framePartyEntityIds.Length; i++)
+        {
+            ref readonly var member = ref partySpan[i];
+            if (member.ObjectId == 0UL)
+                continue;
+            if (member.ObjectId == selfId)
+                slot = pCount;
+            _framePartyEntityIds[pCount] = member.ObjectId;
+            _framePartyPositions[pCount] = member.PositionYalms is { } mp
+                ? new Vector2(mp.X, mp.Z)
+                : (member.ObjectId == selfId && frame.Player.PositionYalms is { } pp ? new Vector2(pp.X, pp.Z) : default);
+            pCount++;
+        }
+
+        if (slot < 0 && selfId != 0UL && pCount < _framePartyEntityIds.Length)
+        {
+            slot = pCount;
+            _framePartyEntityIds[pCount] = selfId;
+            _framePartyPositions[pCount] = frame.Player.PositionYalms is { } pp ? new Vector2(pp.X, pp.Z) : default;
+            pCount++;
+        }
+
+        _localPlayerSlot = slot;
+        _framePartyCount = pCount;
+    }
+
+    private bool ExcludesLocalPlayer(PartyBitMask mask) =>
+        !mask.IsEmpty && _localPlayerSlot >= 0 && !mask.Has(_localPlayerSlot);
+
+    private bool TryResolveFramePartyPos(ulong entityId, out Vector2 posXZ)
+    {
+        if (entityId != 0UL)
+        {
+            for (var i = 0; i < _framePartyCount; i++)
+            {
+                if (_framePartyEntityIds[i] == entityId)
+                {
+                    posXZ = _framePartyPositions[i];
+                    return posXZ != Vector2.Zero;
+                }
+            }
+        }
+        posXZ = default;
+        return false;
+    }
+
     private void AddHazardCore(in HazardSpec hazard)
     {
-        if (_hazardCount >= _hazards.Length)
+        if (_hazardCount >= _hazards.Length || ExcludesLocalPlayer(hazard.TargetPartyMask))
             return;
 
         _hazards[_hazardCount] = hazard.ToPrimitive();
@@ -69,7 +124,7 @@ public sealed partial class EncounterMechanicSink
     /// <summary>提交后续波次（Stage +1/+2）的未来威胁，供多波 Cost-to-Go 前瞻与延迟位移校验使用（零堆分配）。</summary>
     public void SubmitFutureHazard(in HazardSpec hazard)
     {
-        if (_futureHazardCount >= _futureHazards.Length)
+        if (_futureHazardCount >= _futureHazards.Length || ExcludesLocalPlayer(hazard.TargetPartyMask))
             return;
 
         if (_timeOffsetSec == 0f)
@@ -129,6 +184,11 @@ public sealed partial class EncounterMechanicSink
 
     private void SetGoalCore(in GoalHintSpec goal)
     {
+        if (ExcludesLocalPlayer(goal.TargetPartyMask))
+            return;
+        if (HasGoal && GoalIsMandatory && !goal.IsMandatory)
+            return;
+
         // Walk immediately. Let staggered group markers arrive before authorizing an ally dash.
         const float stackConfirmationSec = 0.2f;
         var submittedPartyStack = goal.IsPartyStack && goal.Kind == GoalHintKind.StackOnAlly
@@ -235,6 +295,12 @@ public sealed partial class EncounterMechanicSink
                 EndSec = ShiftTime(band.EndSec)
             };
 
+        if (shifted.AnchorXZ == Vector2.Zero && shifted.PartnerEntityId != 0UL
+            && TryResolveFramePartyPos(shifted.PartnerEntityId, out var resolvedPartnerPos))
+        {
+            shifted = shifted with { AnchorXZ = resolvedPartnerPos };
+        }
+
         if (_coupledBandCount < _coupledBands.Length)
             _coupledBands[_coupledBandCount++] = shifted;
 
@@ -268,7 +334,7 @@ public sealed partial class EncounterMechanicSink
                 actionId: shifted.ActionId));
         }
 
-        if (shifted.Kind == CoupledBandKind.PairDistanceBand && shifted.MaxDistanceYalms > radius + 0.1f && !HasGoal)
+        if (shifted.Kind == CoupledBandKind.PairDistanceBand && shifted.MaxDistanceYalms > radius + 0.1f && (!HasGoal || !GoalIsMandatory))
         {
             SetGoalCore(new GoalHintSpec
             {
@@ -361,20 +427,31 @@ public sealed partial class EncounterMechanicSink
         if (shifted.CleanseRequired)
             ShouldCleanseMask |= (byte)(shifted.AffectedPartyMask.Bits & 0xFFu);
 
+        if (shifted.IsMetadataOnly)
+            return;
+
         if (shifted.RequiresSpread && shifted.RadiusYalms > 0f)
         {
-            AddHazardCore(HazardSpec.Circle(
-                shifted.TargetXZ,
-                shifted.RadiusYalms,
-                startSec,
-                endSec,
-                certainty: HazardCertainty.DeterministicStatic,
-                id: shifted.WaveId,
-                dangerWeight: 1f,
-                targetPartyMask: shifted.AffectedPartyMask));
+            var isSelfOnlySpread = _localPlayerSlot >= 0
+                && shifted.AffectedPartyMask.Bits == PartyBitMask.FromSlot(_localPlayerSlot).Bits;
+            if (!isSelfOnlySpread)
+            {
+                var hazardMask = (shifted.AffectedPartyMask.IsEmpty || shifted.AffectedPartyMask.Bits == PartyBitMask.All8.Bits)
+                    ? PartyBitMask.All8
+                    : (PartyBitMask.All8 & ~shifted.AffectedPartyMask);
+                AddHazardCore(HazardSpec.Circle(
+                    shifted.TargetXZ,
+                    shifted.RadiusYalms,
+                    startSec,
+                    endSec,
+                    certainty: HazardCertainty.DeterministicStatic,
+                    id: shifted.WaveId,
+                    dangerWeight: 1f,
+                    targetPartyMask: hazardMask));
+            }
         }
 
-        if (shifted.RequiresStack && !HasGoal)
+        if (shifted.RequiresStack && !HasGoal && shifted.TargetXZ != Vector2.Zero && !ExcludesLocalPlayer(shifted.AffectedPartyMask))
         {
             SetGoalCore(new GoalHintSpec
             {

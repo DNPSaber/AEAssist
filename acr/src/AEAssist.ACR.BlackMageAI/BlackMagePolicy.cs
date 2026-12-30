@@ -24,6 +24,7 @@ internal sealed partial class BlackMagePolicy
     internal const int TriplecastStacksShift = 5;
     internal const byte TriplecastStacksMask = 0b0110_0000;
     internal const byte BuffCircleOfPower = 1 << 7;
+    internal const long InstantExpirySafetyMarginMs = 150L;
 
     private readonly record struct AdviceEvalState(
         BlackMagePolicy Policy,
@@ -164,7 +165,7 @@ internal sealed partial class BlackMagePolicy
             return false;
 
         var buffs = GetPlayerBuffMask(frame);
-        var instantReady = (buffs & (BuffSwiftcast | BuffTriplecast)) != 0;
+        var instantReady = HasUsableInstantForNextGcd(frame, buffs);
         var firestarter = (buffs & BuffFirestarter) != 0;
         var thunderhead = (buffs & BuffThunderhead) != 0;
         var castMs = BlackMageContext.ResolveEffectiveCastTimeMs(
@@ -461,7 +462,7 @@ internal sealed partial class BlackMagePolicy
         for (var i = 0; i < statuses.Length; i++)
         {
             ref readonly var status = ref statuses[i];
-            if (status.TargetObjectId != playerId || status.SourceObjectId != playerId)
+            if (status.TargetObjectId != playerId || status.SourceObjectId != playerId || status.RemainingMs is <= 0)
                 continue;
 
             switch (status.StatusId)
@@ -492,6 +493,30 @@ internal sealed partial class BlackMagePolicy
         }
 
         return _playerBuffMemo.Store(frame.Header, frame.Statuses, mask, playerId);
+    }
+
+    /// <summary>校验即刻/三连剩余时间是否足以覆盖当前 GCD 排队窗与安全余量，避免排队落地时过期导致硬读。</summary>
+    internal static bool HasUsableInstantForNextGcd(ICombatFrame frame, byte playerBuffs)
+    {
+        if ((playerBuffs & (BuffSwiftcast | BuffTriplecast)) == 0)
+            return false;
+
+        var playerId = frame.Player.ObjectId;
+        var minRemainingMs = Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0L) + InstantExpirySafetyMarginMs;
+        var statuses = frame.Statuses.Span;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var status = ref statuses[i];
+            if (status.TargetObjectId != playerId || status.SourceObjectId != playerId)
+                continue;
+            if (status.StatusId is SwiftcastStatus or TriplecastStatus
+                && (status.RemainingMs is null || status.RemainingMs > minRemainingMs))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     internal long GetDotRemainingMs(ICombatFrame frame, ulong targetId)

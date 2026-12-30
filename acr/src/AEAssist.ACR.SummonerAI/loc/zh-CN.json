@@ -17,7 +17,7 @@
   "ai.smn.smart_swiftcast": "智能即刻",
   "ai.smn.smart_swiftcast_hint": "移动缺瞬发、停手前读不完或团辅将结束时按需使用即刻咏唱。需要开启自动即刻；关闭后风神或火神仍可触发。",
   "ai.smn.crimson_cyclone_melee_only": "深红旋风仅近战距离释放",
-  "ai.smn.crimson_cyclone_melee_only_hint": "仅在目标处于 3 码近战距离内时自动释放深红旋风。",
+  "ai.smn.crimson_cyclone_melee_only_hint": "仅在目标处于 3 米近战距离内时自动释放深红旋风。",
   "ai.smn.hold_crimson_cyclone_moving": "移动时暂停深红旋风突进",
   "ai.smn.hold_crimson_cyclone_moving_hint": "移动且火神余量充足时暂缓深红旋风，防跑位误突进（临近过期仍会释放）。",
   "ai.smn.hotkey.addle": "昏乱",

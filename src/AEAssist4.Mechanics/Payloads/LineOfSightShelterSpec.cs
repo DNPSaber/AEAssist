@@ -18,7 +18,7 @@ public readonly struct LineOfSightBlocker
     /// <summary>遮挡体中心 XZ 坐标。</summary>
     public Vector2 CenterXZ { get; init; }
 
-    /// <summary>遮挡体碰撞半径（雅尔姆）。</summary>
+    /// <summary>遮挡体碰撞半径（yalms）。</summary>
     public float RadiusYalms { get; init; }
 
     /// <summary>构造视线遮挡体。</summary>
@@ -43,7 +43,7 @@ public readonly struct LineOfSightSegmentBlocker
     public Vector2 A { get; init; }
     /// <summary>线段终点 XZ。</summary>
     public Vector2 B { get; init; }
-    /// <summary>墙体半厚度（雅尔姆）。</summary>
+    /// <summary>墙体半厚度（yalms）。</summary>
     public float HalfThicknessYalms { get; init; }
 
     /// <summary>构造线段视线遮挡墙。</summary>
@@ -85,7 +85,7 @@ public readonly struct LineOfSightShelterSpec
     /// <summary>危险来源原点 XZ 坐标（径向模式为施法原点，矩形模式为基准原点）。</summary>
     public Vector2 OriginXZ { get; init; }
 
-    /// <summary>危险最大射程（雅尔姆）。</summary>
+    /// <summary>危险最大射程（yalms）。</summary>
     public float MaxRangeYalms { get; init; }
 
     /// <summary>矩形模式阴影朝向弧度（游戏约定 <c>(sin f, cos f)</c>）。</summary>

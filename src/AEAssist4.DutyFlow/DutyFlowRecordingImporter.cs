@@ -11,7 +11,7 @@ public sealed class DutyFlowRecordingImportOptions
 {
     public DutyEntryMode? EntryMode { get; set; }
 
-    /// <summary>直行段（方向变化小）相邻航点的最大兜底间距（雅尔姆），默认 32。</summary>
+    /// <summary>直行段（方向变化小）相邻航点的最大兜底间距（yalms），默认 32。</summary>
     public float RouteStepYalms { get; set; } = 32f;
 
     public float TeleportDistanceYalms { get; set; } = 12f;
@@ -20,7 +20,7 @@ public sealed class DutyFlowRecordingImportOptions
     public float RouteClearRadiusYalms { get; set; } = 18f;
 
     /// <summary>
-    /// 生成路线时相邻节点 Position 的最大水平距离（雅尔姆），默认 80。
+    /// 生成路线时相邻节点 Position 的最大水平距离（yalms），默认 80。
     /// 长走廊会切成多个 PullAnchor，避免超过校验器的相邻节点距离上限。
     /// </summary>
     public float MaxRouteSegmentYalms { get; set; } = 80f;
@@ -28,13 +28,13 @@ public sealed class DutyFlowRecordingImportOptions
     /// <summary>判定为方向转折点的最小水平转向角（度），默认 22。</summary>
     public float TurnAngleDegrees { get; set; } = 22f;
 
-    /// <summary>折线简化允许的最大水平偏离容差（雅尔姆），默认 1.5。</summary>
+    /// <summary>折线简化允许的最大水平偏离容差（yalms），默认 1.5。</summary>
     public float SimplifyToleranceYalms { get; set; } = 1.5f;
 
-    /// <summary>折线简化允许的最大高度偏离容差（雅尔姆，保护斜坡起止点），默认 0.75。</summary>
+    /// <summary>折线简化允许的最大高度偏离容差（yalms，保护斜坡起止点），默认 0.75。</summary>
     public float VerticalSimplifyToleranceYalms { get; set; } = 0.75f;
 
-    /// <summary>坡度/楼梯保护：相邻保留航点允许的最大高度差（雅尔姆），默认 3。</summary>
+    /// <summary>坡度/楼梯保护：相邻保留航点允许的最大高度差（yalms），默认 3。</summary>
     public float MaxVerticalStepYalms { get; set; } = 3f;
 
     /// <summary>导入后自动生成步骤可读名称时使用的语言（默认简体中文）。</summary>

@@ -1170,7 +1170,7 @@ internal sealed partial class RotationPanel
                 onReset: _configuration.CombatRoutine.DamageDashMaxRangeYalms.HasValue
                     ? () => { _configuration.CombatRoutine.DamageDashMaxRangeYalms = null; SaveConfiguration(); }
                     : null,
-                resetTooltip: App.Loc("combat.damage_dash_max_range_reset_hint"))) // 自动突进伤害技能距离上限（雅尔姆）
+                resetTooltip: App.Loc("combat.damage_dash_max_range_reset_hint"))) // 自动突进伤害技能距离上限（米）
         {
             _configuration.CombatRoutine.DamageDashMaxRangeYalms = damageDashRange;
             SaveConfiguration();

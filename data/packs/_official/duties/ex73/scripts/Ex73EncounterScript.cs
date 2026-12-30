@@ -1686,7 +1686,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                                 AnchorXZ = a.OriginXZ,
                                 CoreRadiusYalms = 21f,
                                 AllowedPositions = PartyPositionMask.All,
-                                IsVitalSlot = false
+                                IsVitalSlot = false,
+                                MinSoakers = 4,
+                                MaxSoakers = 8
                             };
                             anchorCount++;
                         }
@@ -1701,7 +1703,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 {
                     RuleId = AidAetherblightCircle,
                     StageIndex = 0,
-                    Mode = SlotAssignmentMode.PriorityQueue,
+                    Mode = SlotAssignmentMode.RoleBalancedPairStack,
                     SlotCount = (byte)anchorCount,
                     Slots = anchorSlots,
                     ResolveAtSec = firstEnd,
@@ -1814,12 +1816,18 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
             var halfAngle = (_isLightParty ? 15f : 10f) * DegToRad;
             var actionId = _isLightParty ? AidShockwaveLp : AidShockwavePs;
+            var groupingMode = _isLightParty ? PartyGroupingMode.LightParty : PartyGroupingMode.PartnerPairs;
             var selfId = world.Player.EntityId;
-            var selfIsBait = false;
-            var nearestIdx = -1;
-            var nearestDistSq = float.MaxValue;
+            var selfPartyPos = world.Player.PartyPosition;
+            var selfPosBit = selfPartyPos != PartyPosition.None ? selfPartyPos.ToMask() : PartyPositionMask.None;
 
-            for (var i = 0; i < world.Party.Length; i++)
+            Span<ulong> baitIds = stackalloc ulong[8];
+            Span<Vector2> baitPos = stackalloc Vector2[8];
+            Span<PartyPosition> baitPartyPos = stackalloc PartyPosition[8];
+            var baitCount = 0;
+            var selfBaitIdx = -1;
+
+            for (var i = 0; i < world.Party.Length && baitCount < 8; i++)
             {
                 ref readonly var p = ref world.Party[i];
                 if (p.IsDead || p.PositionYalms.Y < -100f)
@@ -1830,36 +1838,87 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 if (!isBaitTarget)
                     continue;
                 if (p.EntityId == selfId)
+                    selfBaitIdx = baitCount;
+                baitIds[baitCount] = p.EntityId;
+                baitPos[baitCount] = p.PosXZ;
+                baitPartyPos[baitCount] = p.PartyPosition;
+                baitCount++;
+            }
+
+            if (baitCount == 0)
+                return;
+
+            var myBaitIdx = selfBaitIdx;
+            if (myBaitIdx < 0 && selfPosBit != PartyPositionMask.None)
+            {
+                for (var b = 0; b < baitCount; b++)
                 {
-                    selfIsBait = true;
-                    continue;
-                }
-                var dSq = Vector2.DistanceSquared(p.PosXZ, world.Player.PosXZ);
-                if (dSq < nearestDistSq)
-                {
-                    nearestDistSq = dSq;
-                    nearestIdx = i;
+                    if (PartyGroupHelper.TryResolveCarrierGroupMask(
+                            groupingMode, baitPartyPos[..baitCount], b, out var groupMask, PartnerPairPreset.SupportMelee)
+                        && (groupMask & selfPosBit) != PartyPositionMask.None)
+                    {
+                        myBaitIdx = b;
+                        break;
+                    }
                 }
             }
 
-            // If self is not a baiter, skip the closest ally stack-group bait cone so DPS is not pushed out of the stack;
-            // emit remaining group cones as DeterministicStatic so SRD does not drop them.
-            for (var i = 0; i < world.Party.Length; i++)
+            if (myBaitIdx < 0)
             {
-                ref readonly var p = ref world.Party[i];
-                if (p.IsDead || p.EntityId == selfId || p.PositionYalms.Y < -100f)
+                var nearestDistSq = float.MaxValue;
+                for (var b = 0; b < baitCount; b++)
+                {
+                    var dSq = Vector2.DistanceSquared(baitPos[b], world.Player.PosXZ);
+                    if (dSq < nearestDistSq)
+                    {
+                        nearestDistSq = dSq;
+                        myBaitIdx = b;
+                    }
+                }
+            }
+
+            // Emit DeterministicStatic cone hazards for every opposite/other group baiter so groups never overlap.
+            for (var b = 0; b < baitCount; b++)
+            {
+                if (b == myBaitIdx)
                     continue;
-                var isBaitTarget = _isLightParty
-                    ? p.Role == JobRole.Tank
-                    : (p.Role == JobRole.Tank || p.Role == JobRole.Healer);
-                if (!isBaitTarget)
-                    continue;
-                if (!selfIsBait && i == nearestIdx)
-                    continue;
-                var facing = MechanicsMath.FacingBetween(source.PosXZ, p.PosXZ);
+                var facing = MechanicsMath.FacingBetween(source.PosXZ, baitPos[b]);
                 sink.SubmitHazard(HazardSpec.Cone(
                     source.PosXZ, facing, 100f, halfAngle, _startSec, _endSec,
-                    HazardCertainty.DeterministicStatic, 0UL, actionId ^ (uint)i, dangerWeight: 1.5f, actionId: actionId));
+                    HazardCertainty.DeterministicStatic, baitIds[b], actionId ^ (uint)(b + 1), dangerWeight: 2.0f, actionId: actionId));
+            }
+
+            // Emit explicit stack goal into our assigned group's baiter cone (when self is not the baiter).
+            if (myBaitIdx >= 0)
+            {
+                sink.SubmitCombatHint(new CombatHintSpec
+                {
+                    Kind = CombatHintKind.PersonalDamage,
+                    TargetEntityId = baitIds[myBaitIdx],
+                    TargetPartyMask = PartyBitMask.All8,
+                    ActionOrStatusId = actionId,
+                    TriggerAtSec = MathF.Max(world.NowSec, _endSec),
+                    Severity = 3,
+                    HintCode = "stack_soak"
+                });
+
+                if (selfBaitIdx < 0)
+                {
+                    var distFromSource = Vector2.Distance(source.PosXZ, baitPos[myBaitIdx]);
+                    var stackRadius = Math.Clamp(distFromSource * MathF.Sin(halfAngle) * 0.7f, 1.5f, 3.0f);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = baitPos[myBaitIdx],
+                        RadiusYalms = stackRadius,
+                        TargetEntityId = baitIds[myBaitIdx],
+                        TargetPartyMask = PartyBitMask.All8,
+                        Weight = 5f,
+                        StartSec = _startSec,
+                        EndSec = _endSec,
+                        IsMandatory = true
+                    });
+                }
             }
         }
 
@@ -1916,6 +1975,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         private readonly TowerEntry[] _towers = new TowerEntry[MaxTowers];
         private int _towerCount;
         private PartyBitMask _towerForbidden;
+        private readonly ulong[] _towerForbiddenIds = new ulong[8];
+        private int _towerForbiddenCount;
 
         private readonly CircleEntry[] _circles = new CircleEntry[MaxCircles];
         private int _circleCount;
@@ -1934,6 +1995,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             Array.Clear(_towers, 0, _towerCount);
             _towerCount = 0;
             _towerForbidden = PartyBitMask.Empty;
+            _towerForbiddenCount = 0;
             Array.Clear(_circles, 0, _circleCount);
             _circleCount = 0;
             _proxActive = false;
@@ -1988,7 +2050,24 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
-            if (iconId == IconGrandCross && actor.PartySlot >= 0)
+            if (iconId != IconGrandCross)
+                return;
+            var resolvedId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+            if (resolvedId != 0UL)
+            {
+                var exists = false;
+                for (var i = 0; i < _towerForbiddenCount; i++)
+                {
+                    if (_towerForbiddenIds[i] == resolvedId)
+                    {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists && _towerForbiddenCount < _towerForbiddenIds.Length)
+                    _towerForbiddenIds[_towerForbiddenCount++] = resolvedId;
+            }
+            if (resolvedId == actor.EntityId && (uint)actor.PartySlot < 8u)
                 _towerForbidden = _towerForbidden.With(actor.PartySlot);
         }
 
@@ -2116,7 +2195,10 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     if (!removed && _towerCount > 0)
                         RemoveTowerAt(0);
                     if (_towerCount == 0)
+                    {
                         _towerForbidden = PartyBitMask.Empty;
+                        _towerForbiddenCount = 0;
+                    }
                     break;
                 }
                 case AidGrandCrossProximity:
@@ -2148,6 +2230,11 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             {
                 if (world.NowSec > _towers[i].EndSec + 1.0f)
                     RemoveTowerAt(i);
+            }
+            if (_towerCount == 0 && _towerForbiddenCount > 0 && _circleCount == 0)
+            {
+                _towerForbidden = PartyBitMask.Empty;
+                _towerForbiddenCount = 0;
             }
             for (var i = _circleCount - 1; i >= 0; i--)
             {
@@ -2184,8 +2271,14 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
             if (_towerCount > 0)
             {
+                var towerForbidden = _towerForbidden;
+                for (var i = 0; i < _towerForbiddenCount; i++)
+                {
+                    if (world.TryFindPartySlot(_towerForbiddenIds[i], out var slot) && (uint)slot < 8u)
+                        towerForbidden = towerForbidden.With(slot);
+                }
                 var selfSlot = world.PlayerSlot;
-                var selfForbidden = selfSlot >= 0 && _towerForbidden.Has(selfSlot);
+                var selfForbidden = selfSlot >= 0 && towerForbidden.Has(selfSlot);
                 var slots = default(SlotCandidateBuffer8);
                 byte slotCount = 0;
                 var earliest = float.MaxValue;
@@ -2207,7 +2300,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                             AnchorXZ = t.PosXZ,
                             CoreRadiusYalms = 3f,
                             AllowedPositions = PartyPositionMask.All,
-                            ForbiddenPartyMask = _towerForbidden,
+                            ForbiddenPartyMask = towerForbidden,
                             IsVitalSlot = true
                         };
                         slotCount++;
@@ -2223,7 +2316,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                         SlotCount = slotCount,
                         Slots = slots,
                         ResolveAtSec = earliest,
-                        AllowedPartyMask = PartyBitMask.All8 & ~_towerForbidden
+                        AllowedPartyMask = PartyBitMask.All8 & ~towerForbidden,
+                        IsSingleSoakerTowerSet = true
                     });
                 }
             }
@@ -2571,6 +2665,25 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             byte slotCount = 0;
             var earliest = float.MaxValue;
 
+            var allowedMask = PartyBitMask.All8 & ~_forbidden;
+            if (isSplitArena)
+            {
+                var sideMask = PartyBitMask.Empty;
+                for (var i = 0; i < world.Party.Length; i++)
+                {
+                    ref readonly var m = ref world.Party[i];
+                    var slot = m.PartySlot >= 0 ? m.PartySlot : i;
+                    if ((uint)slot >= 8u || m.IsDead || m.PositionYalms.Y < -100f)
+                        continue;
+                    var memberOnWest = m.PosXZ.X < ArenaCenterXZ.X;
+                    if (memberOnWest == playerOnWest)
+                        sideMask = sideMask.With(slot);
+                }
+                if (!sideMask.IsEmpty)
+                    allowedMask &= sideMask;
+            }
+
+            var allSingleSoakers = true;
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var t = ref _towers[i];
@@ -2585,6 +2698,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     continue;
                 if (slotCount < 8)
                 {
+                    var minS = (byte)Math.Clamp(t.MinSoakers, 1, 8);
+                    if (minS > 1)
+                        allSingleSoakers = false;
                     slots[slotCount] = new SlotCandidateSpec
                     {
                         SlotIndex = slotCount,
@@ -2592,7 +2708,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                         CoreRadiusYalms = 3f,
                         AllowedPositions = PartyPositionMask.All,
                         ForbiddenPartyMask = _forbidden,
-                        IsVitalSlot = true
+                        IsVitalSlot = true,
+                        MinSoakers = minS,
+                        MaxSoakers = minS
                     };
                     slotCount++;
                 }
@@ -2608,7 +2726,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     SlotCount = slotCount,
                     Slots = slots,
                     ResolveAtSec = earliest,
-                    AllowedPartyMask = PartyBitMask.All8 & ~_forbidden
+                    AllowedPartyMask = allowedMask,
+                    IsSingleSoakerTowerSet = allSingleSoakers
                 });
             }
         }
