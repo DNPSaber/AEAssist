@@ -304,10 +304,9 @@ public sealed class BaitAwayComponent : EncounterComponent
                     break;
                 }
             }
-            else if (world.HasPrimaryBoss && world.PrimaryBoss.IsAlive && world.PrimaryBoss.EntityId != bait.TargetId)
-            {
-                bait.SourceId = world.PrimaryBoss.EntityId;
-            }
+            // IconSourceDataId == 0 时保持 SourceId 为 0UL，避免把头标引导预绑死到 PrimaryBoss.EntityId
+            // 导致匿名 Helper 施放结算 ActionEffect 时 OnEventCast 因 sourceId != caster.EntityId 漏清；
+            // Emit 与 TryResolveDirectionalSource 会在渲染和定向引导时动态回退到 PrimaryBoss。
         }
     }
 
@@ -333,10 +332,15 @@ public sealed class BaitAwayComponent : EncounterComponent
             if (IsTankBuster)
             {
                 var tbMask = world.TryFindPartySlot(b.TargetId, out var tbSlot) ? PartyBitMask.FromSlot(tbSlot) : PartyBitMask.Empty;
+                var hintSourceId = b.SourceId != 0UL
+                    ? b.SourceId
+                    : (IconSourceDataId == 0u && world.HasPrimaryBoss && world.PrimaryBoss.IsAlive && world.PrimaryBoss.EntityId != b.TargetId
+                        ? world.PrimaryBoss.EntityId
+                        : 0UL);
                 sink.SubmitCombatHint(new CombatHintSpec
                 {
                     Kind = CombatHintKind.TankBuster,
-                    SourceEntityId = b.SourceId,
+                    SourceEntityId = hintSourceId,
                     TargetEntityId = b.TargetId,
                     TargetPartyMask = tbMask,
                     ActionOrStatusId = primaryTriggerId,

@@ -39,14 +39,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/ex74/scripts",
-      "sha256": "d71820e521862566b577ef6befa4d00c75b77ff957b8b67d309aa5a345c40207",
+      "sha256": "8e0bed58b7d68fc9fcce2e96d3012558048ae6b3d1da8b2239b853e2a90ffd1c",
       "sourceId": "_official",
       "territoryId": 1308,
       "scriptDirectory": "duties/ex74/scripts",
       "files": [
         {
           "path": "duties/ex74/scripts/Ex74EncounterScript.cs",
-          "sha256": "04de6a541cf62fe829a3be929fcb5681c9eb0a16bd53a9623fd474e2300a8ee7"
+          "sha256": "2ba45603b271594af401c95faab8723eff0338726bb3a0c6a4eeaf8586e2e0ba"
         }
       ]
     },
@@ -56,7 +56,7 @@
       "variant": "cn_moogle",
       "root": "bundle",
       "path": "duties/ex74/strategies.json",
-      "sha256": "51892f23c635604b473661514a07b3a2b2f9aa61ed9bb05f82c3be70b7687ad7",
+      "sha256": "a30fa2185d225993b96cff1c52c5cf1c802d2c230a84dedaea7b786c49d6b2ba",
       "sourceId": "_official",
       "strategyId": "cn_moogle"
     },
@@ -66,7 +66,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/ex74/strategies.json",
-      "sha256": "51892f23c635604b473661514a07b3a2b2f9aa61ed9bb05f82c3be70b7687ad7",
+      "sha256": "a30fa2185d225993b96cff1c52c5cf1c802d2c230a84dedaea7b786c49d6b2ba",
       "sourceId": "_official",
       "strategyId": "default"
     },
@@ -76,7 +76,7 @@
       "variant": "game8",
       "root": "bundle",
       "path": "duties/ex74/strategies.json",
-      "sha256": "51892f23c635604b473661514a07b3a2b2f9aa61ed9bb05f82c3be70b7687ad7",
+      "sha256": "a30fa2185d225993b96cff1c52c5cf1c802d2c230a84dedaea7b786c49d6b2ba",
       "sourceId": "_official",
       "strategyId": "game8"
     },

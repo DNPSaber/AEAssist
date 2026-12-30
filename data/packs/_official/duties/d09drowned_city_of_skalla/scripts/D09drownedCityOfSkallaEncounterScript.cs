@@ -324,8 +324,8 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
             ActivatePersistentComponent(new InvincibleStatusComponent(this, 325u));
             ActivatePersistentComponent(new ShatterstoneComponent(this));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1FADu], priority: 10));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9817u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9815u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9817u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9815u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 9819u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 9818u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -534,11 +534,11 @@ public sealed class D09drownedCityOfSkallaEncounterScript : MultiBossEncounterSc
         {
             // Source: Stormblood/Dungeon/D09DrownedCityOfSkalla/D093HrodricPoisonTongue.cs
             ActivatePersistentComponent(new ChaosBaitsComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9826u, HazardShape.Rect, 65f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9826u, HazardShape.Rect, 65f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new Gaze(this, 9829u, invertLookAt: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9828u, HazardShape.Circle, 17f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9827u, HazardShape.Cone, 50f, 0.698f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9825u, HazardShape.Cone, 17f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9828u, HazardShape.Circle, 17f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9827u, HazardShape.Cone, 50f, 0.698f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9825u, HazardShape.Cone, 17f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
         }
 
         /// <summary>Handles Ring/Circle/Cross of Chaos headmarker baits and edge/center positioning hints.</summary>

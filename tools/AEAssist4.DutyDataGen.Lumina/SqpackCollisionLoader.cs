@@ -31,10 +31,18 @@ internal sealed record CollisionLoadSummary(
     int BadOffsets,
     List<string> Warnings);
 
+/// <summary>从关卡 LGB 提取的复活起点环、入口捷径水晶与出生/出口标记（零 Lumina 类型依赖，供贴地与团灭恢复审计复用）。</summary>
+internal sealed record TerritoryRecoveryMarkers(
+    List<Vector3> StartRings,
+    List<Vector3> EntranceShortcuts,
+    List<Vector3> SpawnPopRanges,
+    List<Vector3> ExitPoints);
+
 /// <summary>单个副本加载完成后的完整碰撞世界与摘要。</summary>
 internal sealed record LoadedCollisionWorld(
     SpatialCollisionWorld World,
-    CollisionLoadSummary Summary);
+    CollisionLoadSummary Summary,
+    TerritoryRecoveryMarkers? RecoveryMarkers = null);
 
 /// <summary>
 /// 从 FFXIV sqpack 提取单个 TerritoryId 的全量静态碰撞数据（list.pcb/tr*.pcb、terrain.tera、LGB 与递归 SGB）。
@@ -150,10 +158,16 @@ internal sealed class SqpackCollisionLoader
         var uniqueAssetPcbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var bgReplaceCount = 0;
         var bgBoxOnlyCount = 0;
+        var startRings = new List<Vector3>();
+        var entranceShortcuts = new List<Vector3>();
+        var spawnPopRanges = new List<Vector3>();
+        var exitPoints = new List<Vector3>();
 
         string[] lgbNames = ["bg.lgb", "planmap.lgb", "planevent.lgb", "planlive.lgb"];
         foreach (var lgbName in lgbNames)
         {
+            var isPlanLgb = string.Equals(lgbName, "planmap.lgb", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(lgbName, "planevent.lgb", StringComparison.OrdinalIgnoreCase);
             var lgbPath = $"bg/{levelDir}/{lgbName}";
             if (!_gameData.FileExists(lgbPath))
                 continue;
@@ -178,6 +192,29 @@ internal sealed class SqpackCollisionLoader
                 var layerIsDynamicBox = IsDynamicBoxLayerOrName(layerName, string.Empty);
                 foreach (var obj in layer.InstanceObjects)
                 {
+                    if (isPlanLgb)
+                    {
+                        var topPos = Program.ToSys(obj.Transform.Translation);
+                        if (Program.IsFinite(topPos))
+                        {
+                            if (obj.AssetType == LayerEntryType.PopRange)
+                            {
+                                spawnPopRanges.Add(topPos);
+                            }
+                            else if (obj.AssetType == LayerEntryType.EventObject
+                                && obj.Object is LayerCommon.EventInstanceObject eio)
+                            {
+                                var baseId = eio.ParentData.BaseId;
+                                if (baseId == Program.StartRingEObjId)
+                                    startRings.Add(topPos);
+                                else if (baseId == Program.ShortcutEObjId)
+                                    entranceShortcuts.Add(topPos);
+                                else if (baseId == Program.ExitPointEObjId)
+                                    exitPoints.Add(topPos);
+                            }
+                        }
+                    }
+
                     WalkInstanceObject(
                         lgbName,
                         layerName,
@@ -239,7 +276,8 @@ internal sealed class SqpackCollisionLoader
             BadOffsets: stats.BadOffsets,
             Warnings: warnings);
 
-        return new LoadedCollisionWorld(world, summary);
+        var markers = new TerritoryRecoveryMarkers(startRings, entranceShortcuts, spawnPopRanges, exitPoints);
+        return new LoadedCollisionWorld(world, summary, markers);
     }
 
     private void WalkInstanceObject(

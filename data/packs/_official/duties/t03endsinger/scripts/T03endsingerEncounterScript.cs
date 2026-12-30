@@ -26,18 +26,7 @@ public sealed class T03endsingerEncounterScript : EcsEncounterModule
         // Source: Endwalker/Trial/T03Endsinger/T03Endsinger.cs
         b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 20f));
         b.Oid(0x34F3u, 10, isBoss: true);
-        b.SimpleAoe(24142u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26199u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26619u, HazardShape.Rect, 40f, 14f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26182u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26188u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26174u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26175u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26179u, HazardShape.Rect, 40f, 6.5f, 40f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26180u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26164u, HazardShape.Rect, 80f, 11f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26158u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26171u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        // Real AoE hazards are registered as explicit SimpleAoeComponents in RegisterComponents.
         b.CombatHint(CombatHintKind.Raidwide, actionId: 26207u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 26208u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 26209u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -58,10 +47,24 @@ public sealed class T03endsingerEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, 26205u, 6f));
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, 26197u, 6f));
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, 26190u, 6f));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 26195u, iconId: 0u, tetherId: 0u, isTankBuster: true));
+        // Explicit SimpleAoeComponents aligned with CN Lumina cast durations and targetArea origins (ta=false -> SourceActor).
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 24142u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26199u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 9.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26619u, HazardShape.Rect, 40f, 14f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26182u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26188u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 2.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26174u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26175u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 4.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26179u, HazardShape.Rect, 40f, 6.5f, 40f, AoeOriginSource.SourceActor, defaultDurationSec: 6.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26180u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 6.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26164u, HazardShape.Rect, 80f, 11f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26158u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 7.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26171u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 2.0f));
+
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, 26205u, 6f, defaultDurationSec: 5.0f));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, 26197u, 6f, defaultDurationSec: 5.0f));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, 26190u, 6f, defaultDurationSec: 5.0f));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 26195u, iconId: 0u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new KnockbackComponent(this, 27754u, 13f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
         ActivatePersistentComponent(new EkstasisExpandingPoolsComponent(this));
     }

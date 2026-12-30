@@ -74,8 +74,8 @@ public sealed class CombatReplayOptions
     /// <summary>网络 10Hz + 双向 150ms 延迟仿真配置。</summary>
     public NetworkSimulationProfile NetworkProfile { get; init; } = NetworkSimulationProfile.Standard150Ms;
 
-    /// <summary>是否启用双轨异步求解器（默认 true）。</summary>
-    public bool AsyncSolverEnabled { get; init; } = true;
+    /// <summary>是否启用双轨异步求解器（虚拟时钟回放默认 false，避免真实后台线程与虚拟时钟竞态）。</summary>
+    public bool AsyncSolverEnabled { get; init; } = false;
 
     /// <summary>常规跑速（yalms/s，默认 6.0）。</summary>
     public float MoveSpeedYalmsPerSec { get; init; } = 6.0f;

@@ -41,9 +41,9 @@ public sealed class DW1d21245EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D04Halatali/D041Firemane.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 40592u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 40588u, HazardShape.Cone, 60f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 40589u, HazardShape.Cone, 60f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 40592u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 40588u, HazardShape.Cone, 60f, 0.393f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 40589u, HazardShape.Cone, 60f, 0.393f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 9f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 40591u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));
@@ -65,7 +65,7 @@ public sealed class DW1d21245EncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Dungeon/D04Halatali/D043Tangata.cs
             ActivatePersistentComponent(new PlainPoundComponent(this));
             ActivatePersistentComponent(new BurningWardAvoidComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 41123u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 41123u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 40602u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));
@@ -99,7 +99,7 @@ public sealed class DW1d21245EncounterScript : MultiBossEncounterScript
             {
                 if (cast.ActionId != PlainPoundId)
                     return;
-                // The whole sequence shares the opener's center. Effect packets can carry a placeholder location.
+                // The whole sequence shares the opener's center. Effect packets can carry a near-origin location.
                 _centerXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 _step = 0;
                 _nextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
@@ -204,7 +204,7 @@ public sealed class DW1d21245EncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Dungeon/D04Halatali/D042ThunderclapGuivre.cs
             ActivatePersistentComponent(new HydroelectricShockComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 40595u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 40595u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 40594u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));

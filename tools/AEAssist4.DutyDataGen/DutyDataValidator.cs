@@ -804,6 +804,7 @@ public static partial class DutyDataValidator
                     ArenaScriptInvariantChecker.CheckSyntaxTrees(group.GroupKey, sources, errors.Enqueue, warnings.Enqueue);
                     CheckEmptyRegisterBossCalls(group.GroupKey, sources, errors.Enqueue);
                     GroupingGuardrailChecker.CheckSyntaxTrees(group.GroupKey, sources, errors.Enqueue);
+                    HazardAndActionGuardrailChecker.CheckSyntaxTrees(group.GroupKey, sources, errors.Enqueue, warnings.Enqueue);
                 }
                 catch (Exception ex)
                 {
@@ -1097,6 +1098,7 @@ public static partial class DutyDataValidator
                     ArenaScriptInvariantChecker.CheckSyntaxTrees($"overworld:{group.GroupKey}", sources, errors.Enqueue, warnings.Enqueue);
                     CheckEmptyRegisterBossCalls($"overworld:{group.GroupKey}", sources, errors.Enqueue);
                     GroupingGuardrailChecker.CheckSyntaxTrees($"overworld:{group.GroupKey}", sources, errors.Enqueue);
+                    HazardAndActionGuardrailChecker.CheckSyntaxTrees($"overworld:{group.GroupKey}", sources, errors.Enqueue, warnings.Enqueue);
                 }
                 catch (Exception ex)
                 {

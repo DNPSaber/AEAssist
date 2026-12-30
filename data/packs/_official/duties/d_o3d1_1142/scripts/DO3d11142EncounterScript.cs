@@ -35,9 +35,9 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D01SirensongSea/D011Lugat.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8026u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8027u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8022u, HazardShape.Cone, 24.5f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8026u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8027u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8022u, HazardShape.Cone, 24.5f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 8023u, 5f, durationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 8024u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -123,6 +123,7 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
         private sealed class ShadowFlowComponent(EncounterModule module, Vector2 center) : EncounterComponent(module)
         {
             private const uint ShadowFlowConeActionId = 8031u;
+            private const uint ShadowFlowCircleActionId = 8034u;
             private const uint GrovellerDataId = 0x1AFDu;
             private const float ConeHalfAngle = 23f * MathF.PI / 180f;
 
@@ -140,7 +141,11 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
                 _captureCircles = false;
             }
 
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(ShadowFlowConeActionId);
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(ShadowFlowConeActionId);
+                sink.RegisterOwnedActionId(ShadowFlowCircleActionId);
+            }
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
@@ -182,7 +187,7 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < _coneCount; i++)
                     sink.SubmitHazard(HazardSpec.Cone(center, _coneAngles[i], 22f, ConeHalfAngle, startSec, _endSec, id: ShadowFlowConeActionId + (uint)i, actionId: ShadowFlowConeActionId));
                 for (var i = 0; i < _circleCount; i++)
-                    sink.SubmitHazard(HazardSpec.Circle(_circles[i], 6f, startSec, _endSec, id: 8034u + (uint)i, actionId: 8034u));
+                    sink.SubmitHazard(HazardSpec.Circle(_circles[i], 6f, startSec, _endSec, id: ShadowFlowCircleActionId + (uint)i, actionId: ShadowFlowCircleActionId));
             }
         }
     }
@@ -205,7 +210,7 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new VirginTearsArenaChangeComponent(this, ArenaCenter));
             ActivatePersistentComponent(new ForcedMarchComponent(this, forwardStatusId: 1257u, backwardStatusId: 3629u, marchDistanceYalms: 12f));
             ActivatePersistentComponent(new MorbidMarchHintComponent(this, ArenaCenter));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8040u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8040u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 7f, entityDataId: 2007808u, dropActionId: 0u));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 8039u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

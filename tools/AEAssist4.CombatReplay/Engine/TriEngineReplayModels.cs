@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using AEAssist4.CombatReplay.Adjudication;
 using AEAssist4.CombatReplay.Evaluation;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -122,6 +123,9 @@ public sealed record TriEngineReplayOptions
 
     /// <summary>是否开启异步求解器（离线虚拟时钟回放默认同步求解，保证并行评测 100% 确定性；可用 <c>--async-solver</c> 显式开启）。</summary>
     public bool AsyncSolverEnabled { get; init; } = false;
+
+    /// <summary>是否开启真机录制决策对照模式（汇总 <see cref="LiveParitySummary"/>）。</summary>
+    public bool DiffLive { get; init; }
 
     /// <summary>裁判模式（默认遇致死继续记账）。</summary>
     public AdjudicationMode AdjudicationMode { get; init; } = AdjudicationMode.ContinueAndPenalize;
@@ -522,4 +526,20 @@ public sealed class TriEngineReplayReport
     /// <summary>统一四轴自动化评测报告（机制零失误、输出保持、极速转火、移动精简与位移收益）。</summary>
     [JsonPropertyName("fourAxisReport")]
     public FourAxisEvaluationReport? FourAxisReport { get; init; }
+
+    /// <summary>真机录制决策与回放仿真一致性对比汇总（仅开启 <see cref="TriEngineReplayOptions.DiffLive"/> 或日志包含 <c>trust.*</c> 记录时生成）。</summary>
+    [JsonPropertyName("liveParity")]
+    public LiveParitySummary? LiveParity { get; init; }
+
+    /// <summary>多人协作分项违例明细（塔/分摊/分散/连线/死墙）。</summary>
+    [JsonPropertyName("coopBreakdown")]
+    public CoopViolationBreakdown? CoopBreakdown { get; init; }
 }
+
+/// <summary>多人协作分项违例明细统计。</summary>
+public sealed record CoopViolationBreakdown(
+    [property: JsonPropertyName("tower")] int Tower,
+    [property: JsonPropertyName("stack")] int Stack,
+    [property: JsonPropertyName("spread")] int Spread,
+    [property: JsonPropertyName("tether")] int Tether,
+    [property: JsonPropertyName("deathwall")] int Deathwall);

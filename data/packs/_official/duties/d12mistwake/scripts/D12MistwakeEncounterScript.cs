@@ -59,10 +59,7 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             b.BaseArena(BaseOuterBounds);
-            // ThunderIIAOE (43332): range 5 ground circles
-            b.SimpleAoe(43332u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
-            // Petribreath (43335): range 30 120-degree cone (half-angle 60 deg)
-            b.SimpleAoe(43335u, HazardShape.Cone, 30f, 60f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
+            // Real AoE hazards are registered as explicit SimpleAoeComponents in RegisterComponents.
             b.CombatHint(CombatHintKind.Raidwide, actionId: 43327u, severity: 3, hintCode: "d121_earthquake");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 43329u, severity: 4, hintCode: "d121_thunder_iii");
         }
@@ -75,6 +72,11 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            // ThunderIIAOE (43332): range 5 ground circles (CT=2, ta=true, cast=5.0s)
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 43332u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.0f));
+            // Petribreath (43335): range 30 120-degree cone (CT=13, r=50, cast=5.0s)
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 43335u, HazardShape.Cone, 30f, 60f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.0f));
+
             // Dynamic 13-rock cutouts (MapEffect 0x07..0x13 + rock actor destruction tracking)
             ActivatePersistentComponent(new ArenaObstacleTracker(this, BaseOuterBounds, RockDataIds, RockCutouts));
 
@@ -149,9 +151,7 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             b.BaseArena(BuildBounds());
-            // ThunderclapConcerto1/2 (45337 / 45342): range 40 300-degree cone (half-angle 150 deg), Helper cast location
-            b.SimpleAoe(45337u, HazardShape.Cone, 40f, 150f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
-            b.SimpleAoe(45342u, HazardShape.Cone, 40f, 150f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
+            // Real AoE hazards are registered as explicit SimpleAoeComponents in RegisterComponents.
             b.CombatHint(CombatHintKind.Raidwide, actionId: 45351u, severity: 3, hintCode: "d122_thunder_iv");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 45345u, severity: 3, hintCode: "d122_bio_ii");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 45356u, severity: 4, hintCode: "d122_shockbolt");
@@ -165,6 +165,10 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            // ThunderclapConcerto1/2 (45337 / 45342): range 40 300-degree cone (CT=13, cast=5.5s, helper cast location)
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45337u, HazardShape.Cone, 40f, 150f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45342u, HazardShape.Cone, 40f, 150f * (MathF.PI / 180f), 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
+
             // Thunder (45343): range 5 spread, suppress headmarker 376
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 45343u, 5f, suppressHeadmarkerId: 376u, defaultDurationSec: 5f));
 
@@ -339,11 +343,7 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             b.BaseArena(BuildInitialBounds());
-            b.SimpleAoe(45293u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5f);
-            b.SimpleAoe(45296u, HazardShape.Rect, 92f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
-            b.SimpleAoe(45297u, HazardShape.Rect, 92f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
-            b.SimpleAoe(45298u, HazardShape.Rect, 92f, 3f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 5.5f);
-            b.SimpleAoe(45302u, HazardShape.Rect, 40f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false, defaultDurationSec: 6f);
+            // Real AoE hazards are registered as explicit SimpleAoeComponents in RegisterComponents.
             b.CombatHint(CombatHintKind.Raidwide, actionId: 45291u, severity: 3, hintCode: "d123_thunderspark");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 45305u, severity: 4, hintCode: "d123_golden_talons");
         }
@@ -356,6 +356,14 @@ public sealed class D12MistwakeEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            // 45293: CT=2, r=0, ta=false self-centered circle (5.0s -> SourceActor).
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45293u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
+            // 45296..45298 / 45302: CT=12 helper casts parked at center with real origin in CastLocation (proven by MistwakeBoss2And3RegressionTests).
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45296u, HazardShape.Rect, 92f, 3f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45297u, HazardShape.Rect, 92f, 3f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45298u, HazardShape.Rect, 92f, 3f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45302u, HazardShape.Rect, 40f, 5f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 6.0f));
+
             // ArenaChange: Thunderspark (45291) donut warning (20..30) -> MapEffect 0x17=0x00020001 shrink to R20
             ActivatePersistentComponent(new ThundergustArenaChangeComponent(this));
 

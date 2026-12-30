@@ -1,0 +1,534 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m4s",
+  "strategies": [
+    {
+      "dutyKey": "m4s",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "witch_hunt.order": "supports_first",
+        "ion_cluster.current_aim": "north_south",
+        "sunrise.towers_cannons": "support_sw_dps_ne",
+        "mustard_bomb.takers": "tanks"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 140000,
+          "tag": "m4s_ion_cluster_sprint_default",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p2",
+          "offsetMs": 390000,
+          "tag": "m4s_sunrise_sabbath_sprint_default",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m4s_witch_hunt_clock",
+          "phaseId": "p1",
+          "resolveOffsetMs": 35000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            38368,
+            38369,
+            38373
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m4s_sunrise_lp_split",
+          "phaseId": "p2",
+          "resolveOffsetMs": 395000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            39610
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m4s",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        1,
+        3,
+        5,
+        7,
+        2,
+        4,
+        6,
+        8
+      ],
+      "options": {
+        "witch_hunt.order": "supports_first",
+        "ion_cluster.current_aim": "north_south",
+        "sunrise.towers_cannons": "support_sw_dps_ne",
+        "mustard_bomb.takers": "tanks"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 140000,
+          "tag": "m4s_ion_cluster_sprint_game8",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p2",
+          "offsetMs": 390000,
+          "tag": "m4s_sunrise_sabbath_sprint_game8",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m4s_witch_hunt_clock",
+          "phaseId": "p1",
+          "resolveOffsetMs": 35000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            38368,
+            38369,
+            38373
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m4s_sunrise_lp_split",
+          "phaseId": "p2",
+          "resolveOffsetMs": 395000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            39610
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m4s",
+      "strategyId": "cn_moogle",
+      "displayName": "CN Moogle",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        5,
+        7,
+        4,
+        2,
+        6,
+        8
+      ],
+      "options": {
+        "witch_hunt.order": "dps_first",
+        "ion_cluster.current_aim": "south_north",
+        "sunrise.towers_cannons": "support_nw_dps_se",
+        "mustard_bomb.takers": "tanks"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 140000,
+          "tag": "m4s_ion_cluster_sprint_cn_moogle",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p2",
+          "offsetMs": 390000,
+          "tag": "m4s_sunrise_sabbath_sprint_cn_moogle",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m4s_witch_hunt_clock",
+          "phaseId": "p1",
+          "resolveOffsetMs": 35000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            38368,
+            38369,
+            38373
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m4s_sunrise_lp_split",
+          "phaseId": "p2",
+          "resolveOffsetMs": 395000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            39610
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

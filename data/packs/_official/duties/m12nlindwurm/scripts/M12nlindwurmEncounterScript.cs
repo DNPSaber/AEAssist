@@ -29,24 +29,9 @@ public sealed class M12nlindwurmEncounterScript : EcsEncounterModule
         b.Status(2056u, 200);
         b.Status(2518u, 201);
         b.Status(4751u, 202);
-        // BloodshedLeft/Right telegraphs and SerpentineScourge resolve (30x20 rect)
+        // BloodshedLeft/Right telegraphs; real AoE hazards are registered as explicit SimpleAoeComponents below.
         b.Action(46181u, 100, HazardShape.Rect, 30f, 10f, 0f, AoeOriginSource.CastLocation);
         b.Action(46182u, 101, HazardShape.Rect, 30f, 10f, 0f, AoeOriginSource.CastLocation);
-        b.SimpleAoe(47547u, HazardShape.Rect, 30f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(46191u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        // DirectedGrotesquerie HemorrhagicProjection cone (range 60, 30 deg)
-        b.SimpleAoe(46213u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(48095u, HazardShape.Rect, 30f, 17.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(48090u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(48091u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(48092u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(48093u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(48094u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(46202u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(46203u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(46207u, HazardShape.Rect, 30f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(46205u, HazardShape.Rect, 15f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(46189u, HazardShape.Cone, 35f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 48096u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 48097u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 46228u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -60,16 +45,34 @@ public sealed class M12nlindwurmEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        // Explicit SimpleAoeComponents aligned with CN Lumina cast durations and targetArea origins (ta=false -> SourceActor).
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 47547u, HazardShape.Rect, 30f, 10f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 2.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 46191u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 2.5f));
+        // DirectedGrotesquerie HemorrhagicProjection instant cone (cast=0s, range 60, 30 deg).
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 46213u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 0.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 48095u, HazardShape.Rect, 30f, 17.5f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 16.1f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 48090u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 4.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 48091u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 48092u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 7.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 48093u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 8.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 48094u, HazardShape.Rect, 30f, 4f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 10.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 46202u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 46203u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.CastLocation, defaultDurationSec: 3.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 46207u, HazardShape.Rect, 30f, 5f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 46205u, HazardShape.Rect, 15f, 5f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 4.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 46189u, HazardShape.Cone, 35f, 1.047f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 10.6f));
+
         ActivatePersistentComponent(new BrokenFloor(this));
         ActivatePersistentComponent(new CruelCoil(this));
         ActivatePersistentComponent(new StackWithIconComponent(this, 93u, 46212u, 6f, durationSec: 5f));
         ActivatePersistentComponent(new CellExplosionSpreadComponent(this));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 376u, 5f, durationSec: 5f, clearActionId: 46208u));
         ActivatePersistentComponent(new ForcedMarchComponent(this, 4747u, backwardStatusId: 4748u, leftStatusId: 0u, rightStatusId: 0u, marchDistanceYalms: 15f));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 46227u, iconId: 344u, tetherId: 0u, isTankBuster: false));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 46227u, iconId: 344u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5.0f));
         ActivatePersistentComponent(new CombatHintsComponent(this, [
             new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 47552u, ResolveActionId = 47557u, Severity = 3, HintCode = "raidwide" },
             new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 47549u, ResolveActionId = 47557u, Severity = 3, HintCode = "raidwide" },
+            new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 46226u, ResolveActionId = 46227u, Severity = 4, HintCode = "tankbuster" },
         ]));
         ActivatePersistentComponent(new OwnedHeadmarkersComponent(this));
     }

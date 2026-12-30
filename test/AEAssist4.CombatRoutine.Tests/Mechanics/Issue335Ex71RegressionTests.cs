@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
 using Xunit;
@@ -48,6 +49,19 @@ public sealed class Issue335Ex71RegressionTests
         Assert.True(loaded.Succeeded, $"Ex71 script compile failed: {loaded.ErrorSummary}");
         Assert.NotNull(loaded.Script);
         return loaded;
+    }
+
+    private static (DutyStrategiesDocument Strat, DutyWaymarksDocument Waymarks) AttachEx71Strategies(EncounterModule module)
+    {
+        var root = FindRepoRoot();
+        var stratPath = Path.Combine(root, "data", "packs", "_official", "duties", "ex71", "strategies.json");
+        var wmPath = Path.Combine(root, "data", "packs", "_official", "duties", "ex71", "waymarks.json");
+        var stratDoc = JsonSerializer.Deserialize(File.ReadAllText(stratPath), MechanicsJsonContext.Default.DutyStrategiesDocument);
+        var wmDoc = JsonSerializer.Deserialize(File.ReadAllText(wmPath), MechanicsJsonContext.Default.DutyWaymarksDocument);
+        Assert.NotNull(stratDoc);
+        Assert.NotNull(wmDoc);
+        module.AttachExternalStrategyCatalog(new DutyStrategyCatalog(stratDoc!.Strategies), wmDoc);
+        return (stratDoc, wmDoc!);
     }
 
     private static void TryDeleteTempDir(string path)
@@ -486,6 +500,348 @@ public sealed class Issue335Ex71RegressionTests
             var earthArena = module.CurrentBounds.ToArenaBounds();
             Assert.True(earthArena.ContainsRawPoint(new Vector2(88.0f, 102.739f)), "Earth2 south edge must contain (88.0, 102.739).");
             Assert.False(earthArena.ContainsRawPoint(new Vector2(100.0f, 94.0f)), "Earth2 center void (100, 94) must be outside.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P0_RaisedTribute_Emits80x8LineStack_SkipsSelfGoal_AndIceDartAvoidsLine()
+    {
+        using var loaded = LoadEx71Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = CreateBoss(new Vector2(100f, 80f));
+            var party = BuildParty(d3Pos: new Vector2(100f, 98f), mtPos: new Vector2(100f, 106f));
+
+            // 1. RaisedTribute (Icon 524) on MT -> D3 must get 80x8 (halfW=4) LineStack (SoakCorridor) from boss through MT.
+            module.DispatchEventIcon(in boss, 524u, MtId, 260.0f);
+            var allyView = BuildView(module, boss, party, 261.0f);
+            var allySink = RunEmit(module, in allyView);
+            Assert.True(allySink.HasGoal);
+            Assert.True(allySink.GoalIsMandatory);
+            Assert.Equal(GoalKind.SoakCorridor, allySink.Goal.Kind);
+            Assert.Equal(MtId, allySink.Goal.TargetEntityId);
+            Assert.Equal(4f, allySink.Goal.MaxRangeYalms, precision: 2);
+            Assert.Equal(80f, allySink.Goal.CorridorLengthYalms, precision: 2);
+            Assert.True(Vector2.Distance(allySink.Goal.TargetPosition, boss.PosXZ) < 0.05f);
+
+            // 2. When D3 also carries TetherIceDart (89), D3 must NOT stack in RaisedTribute and instead gets an 80x4 rect hazard to avoid it.
+            module.DispatchTethered(in party[6], new ActorTetherEvent { TetherId = 89u, TargetEntityId = BossId }, 261.1f);
+            var dartView = BuildView(module, boss, party, 261.5f);
+            var dartSink = RunEmit(module, in dartView);
+            Assert.False(dartSink.HasGoal);
+            var hasRtLineHazard = false;
+            for (var i = 0; i < dartSink.Hazards.Length; i++)
+            {
+                if (dartSink.HazardMeta[i].ActionId == 41024u && dartSink.Hazards[i].Kind == HazardKind.Rect)
+                    hasRtLineHazard = true;
+            }
+            Assert.True(hasRtLineHazard, "IceDart carrier must get an 80x4 Rect hazard for RaisedTribute (41024).");
+
+            // 3. When RaisedTribute targets local player (D3), must NOT emit a self-goal.
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 41023u, TargetEntityId = D3Id }, 262.0f);
+            module.DispatchEventIcon(in boss, 524u, D3Id, 265.0f);
+            var selfView = BuildView(module, boss, party, 266.0f);
+            var selfSink = RunEmit(module, in selfView);
+            Assert.False(selfSink.HasGoal, "RaisedTribute target must not receive a self-chasing goal.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P0_IceDart_TracksMultipleTargetsAndClearsPerTarget()
+    {
+        using var loaded = LoadEx71Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = CreateBoss();
+            var party = BuildParty(d3Pos: new Vector2(100f, 98f), mtPos: new Vector2(88f, 90f), stPos: new Vector2(112f, 90f));
+
+            module.DispatchTethered(in party[0], new ActorTetherEvent { TetherId = 89u, TargetEntityId = BossId }, 250.0f);
+            module.DispatchTethered(in party[1], new ActorTetherEvent { TetherId = 89u, TargetEntityId = BossId }, 250.0f);
+
+            var bothView = BuildView(module, boss, party, 251.0f);
+            var bothSink = RunEmit(module, in bothView);
+            var dartHazards = 0;
+            for (var i = 0; i < bothSink.Hazards.Length; i++)
+            {
+                if (bothSink.HazardMeta[i].ActionId == 41023u)
+                    dartHazards++;
+            }
+            Assert.Equal(2, dartHazards);
+
+            // Clearing MT's IceDart must NOT wipe ST's IceDart.
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 41023u, TargetEntityId = MtId }, 253.0f);
+            var oneView = BuildView(module, boss, party, 253.2f);
+            var oneSink = RunEmit(module, in oneView);
+            var remaining = 0;
+            ulong remainingOwner = 0UL;
+            for (var i = 0; i < oneSink.Hazards.Length; i++)
+            {
+                if (oneSink.HazardMeta[i].ActionId == 41023u)
+                {
+                    remaining++;
+                    remainingOwner = oneSink.Hazards[i].OwnerEntityId;
+                }
+            }
+            Assert.Equal(1, remaining);
+            Assert.Equal(StId, remainingOwner);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P0_LawsOfIce_Simultaneous8PlayerIconsPreservesLocalPlayerFreezing()
+    {
+        using var loaded = LoadEx71Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = CreateBoss();
+            var party = BuildParty(d3Pos: new Vector2(100f, 95f));
+
+            // Dispatch Icon 554 to local player FIRST, then 7 allies in the same frame via boss source.
+            module.DispatchEventIcon(in boss, 554u, D3Id, 240.0f);
+            for (var i = 0; i < party.Length; i++)
+            {
+                if (party[i].EntityId != D3Id)
+                    module.DispatchEventIcon(in boss, 554u, party[i].EntityId, 240.0f);
+            }
+
+            var view = BuildView(module, boss, party, 240.2f);
+            var sink = RunEmit(module, in view);
+            Assert.Equal(WorldSpecialMode.Freezing, sink.ImminentSpecialMode);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P0_AbsoluteAuthority_PerCastKindClear_AndMultiHeelAvoidsFlare()
+    {
+        using var loaded = LoadEx71Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = CreateBoss();
+            // Place Flare carrier H2 very close to D3, and non-Flare Heel holder D1 slightly further.
+            var party = BuildParty(
+                d3Pos: new Vector2(100f, 95f),
+                mtPos: new Vector2(85f, 85f),
+                stPos: new Vector2(110f, 96f),
+                h1Pos: new Vector2(90f, 96f),
+                h2Pos: new Vector2(101f, 95f),
+                d1Pos: new Vector2(96f, 95f),
+                d2Pos: new Vector2(108f, 98f));
+
+            module.DispatchStatusGain(in party[0], new ActorStatusEvent { StatusId = 4186u, RemainingSec = 10f }, 360.0f); // MT Flare
+            module.DispatchStatusGain(in party[3], new ActorStatusEvent { StatusId = 4186u, RemainingSec = 10f }, 360.0f); // H2 Flare
+            module.DispatchStatusGain(in party[2], new ActorStatusEvent { StatusId = 4187u, RemainingSec = 10f }, 360.0f); // H1 Boot
+            module.DispatchStatusGain(in party[1], new ActorStatusEvent { StatusId = 4187u, RemainingSec = 10f }, 360.0f); // ST Boot
+
+            // First Flare resolves on MT -> H2 Flare AND both Boots (H1/ST) MUST survive!
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 41030u, TargetEntityId = MtId }, 365.0f);
+            var afterMtFlareView = BuildView(module, boss, party, 365.2f);
+            var afterMtFlareSink = RunEmit(module, in afterMtFlareView);
+            var flareHazardCount = 0;
+            for (var i = 0; i < afterMtFlareSink.Hazards.Length; i++)
+                if (afterMtFlareSink.HazardMeta[i].ActionId == 41030u) flareHazardCount++;
+            Assert.Equal(1, flareHazardCount);
+            Assert.True(afterMtFlareSink.SlotAssignments.Length >= 1);
+            Assert.Equal(41031u, afterMtFlareSink.SlotAssignments[0].RuleId);
+            Assert.Equal(2, afterMtFlareSink.SlotAssignments[0].SlotCount);
+
+            // First Boot resolves on H1 -> ST Boot AND H2 Flare MUST survive!
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 41031u, TargetEntityId = H1Id }, 365.5f);
+            var afterH1BootView = BuildView(module, boss, party, 365.6f);
+            var afterH1BootSink = RunEmit(module, in afterH1BootView);
+            var flareStillThere = false;
+            for (var i = 0; i < afterH1BootSink.Hazards.Length; i++)
+                if (afterH1BootSink.HazardMeta[i].ActionId == 41030u) flareStillThere = true;
+            Assert.True(flareStillThere, "Clearing one Boot must not wipe remaining Flare.");
+            Assert.True(afterH1BootSink.HasGoal && afterH1BootSink.Goal.TargetEntityId == StId);
+
+            // Clear remaining Boot, then apply Heel (4188) to both D1 and D2 while H2 still holds Flare.
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 41031u, TargetEntityId = StId }, 366.0f);
+            module.DispatchStatusGain(in party[4], new ActorStatusEvent { StatusId = 4188u, RemainingSec = 5f }, 366.1f); // D1 Heel
+            module.DispatchStatusGain(in party[5], new ActorStatusEvent { StatusId = 4188u, RemainingSec = 5f }, 366.1f); // D2 Heel
+            var heelView = BuildView(module, boss, party, 366.2f);
+            var heelSink = RunEmit(module, in heelView);
+            Assert.True(heelSink.HasGoal);
+            Assert.Equal(D1Id, heelSink.Goal.TargetEntityId);
+            Assert.NotEqual(H2Id, heelSink.Goal.TargetEntityId);
+
+            // If local player carries Flare (view as H2, selfIdx=3), must get StayOutside, NOT Heel StackOnAlly!
+            var flareSelfView = BuildView(module, boss, party, 366.2f, selfIdx: 3);
+            var flareSelfSink = RunEmit(module, in flareSelfView);
+            Assert.True(flareSelfSink.HasGoal);
+            Assert.Equal(GoalKind.StayOutside, flareSelfSink.Goal.Kind);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P0_DivideAndConquer_PartyMemberIconSourceFallsBackToPrimaryBoss()
+    {
+        using var loaded = LoadEx71Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = CreateBoss(new Vector2(100f, 80f));
+            var party = BuildParty(d3Pos: new Vector2(110f, 95f));
+
+            // Dispatch Icon 521 where actor is the party member (D3), NOT the boss!
+            module.DispatchEventIcon(in party[6], 521u, D3Id, 120.0f);
+            var view = BuildView(module, boss, party, 120.2f);
+            var sink = RunEmit(module, in view);
+
+            var expectedFacing = MechanicsMath.FacingBetween(boss.PosXZ, party[6].PosXZ);
+            var foundBait = false;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                if (sink.HazardMeta[i].ActionId == 40984u)
+                {
+                    foundBait = true;
+                    Assert.True(Vector2.Distance(sink.Hazards[i].Origin, boss.PosXZ) < 0.05f, "Bait origin must fall back to primary boss when icon actor is a party member.");
+                    Assert.True(MathF.Abs(sink.Hazards[i].FacingRadians - expectedFacing) < 0.05f);
+                }
+            }
+            Assert.True(foundBait);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P1_EarthTowers_BidirectionalGravityRay_IceBridgeFallback_OwnedIds_AndSimpleAoeDurations()
+    {
+        using var loaded = LoadEx71Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var ecs = Assert.IsAssignableFrom<EcsEncounterModule>(module);
+            var boss = CreateBoss();
+            var party = BuildParty(d3Pos: new Vector2(88f, 95f), d1Pos: new Vector2(110f, 92f));
+
+            // 1. SimpleAoe explicit CN Lumina defaultDurationSec
+            var dur41027 = 0f;
+            var dur41046 = 0f;
+            foreach (var a in ecs.Blueprint.Actions)
+            {
+                if (a.ActionId == 41027u) dur41027 = a.DefaultDurationSec;
+                if (a.ActionId == 41046u) dur41046 = a.DefaultDurationSec;
+            }
+            Assert.Equal(4.0f, dur41027, precision: 2);
+            Assert.Equal(5.0f, dur41046, precision: 2);
+
+            // 2. Earth Wave 1 towers: IsSingleSoakerTowerSet=true, MinSoakers=1, MaxSoakers=1 + bidirectional GravityRay (boss->D1)
+            module.DispatchDirectorUpdate(new DirectorUpdateEvent { UpdateId = DirectorArenaUpdateId, Param1 = 0x04u, ObservedAtSec = 140f });
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 41000u, EndSec = 158f }, 141f);
+            module.DispatchTethered(in boss, new ActorTetherEvent { TetherId = 17u, TargetEntityId = D1Id }, 142f);
+            var earthView = BuildView(module, boss, party, 143f);
+            var earthSink = RunEmit(module, in earthView);
+            Assert.True(earthSink.SlotAssignments.Length >= 1);
+            var towerSpec = earthSink.SlotAssignments[0];
+            Assert.Equal(71500u, towerSpec.RuleId);
+            Assert.True(towerSpec.IsSingleSoakerTowerSet);
+            Assert.Equal(1, towerSpec.Slots[0].MinSoakers);
+            Assert.Equal(1, towerSpec.Slots[0].MaxSoakers);
+            var foundRay = false;
+            for (var i = 0; i < earthSink.Hazards.Length; i++)
+                if (earthSink.HazardMeta[i].ActionId == 41005u && earthSink.Hazards[i].OwnerEntityId == D1Id) foundRay = true;
+            Assert.True(foundRay, "Bidirectional TetherGravityRay (boss->D1) must emit GravityRay cone targeting D1.");
+
+            // 3. All newly registered owned IDs present
+            uint[] expectedOwnedActions = [40979u, 40981u, 40983u, 40995u, 41003u, 41013u, 41021u, 41025u, 41026u, 41028u, 41042u, 41045u, 41050u];
+            foreach (var aid in expectedOwnedActions)
+                Assert.True(Contains(earthSink.EngineOwnedActionIds, aid), $"Expected owned ActionId {aid}.");
+            Assert.True(Contains(earthSink.EngineOwnedHeadmarkerIds, 218u), "Expected owned IconProsecutionOfWar (218).");
+
+            // 4. Ice bridge connectivity: when both West bridges (0x04/0x05) are destroyed, Rush safe spot for West player stays on West island!
+            module.DispatchDirectorUpdate(new DirectorUpdateEvent { UpdateId = DirectorArenaUpdateId, Param1 = 0x08u, ObservedAtSec = 250f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x04, State = 0x00800004u, ObservedAtSec = 251f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x05, State = 0x00800004u, ObservedAtSec = 251f });
+            var icePillar = new EncounterActor { EntityId = 5555UL, DataId = 0x467Fu, PositionYalms = new Vector3(88f, 0f, 108f) };
+            module.DispatchCastStarted(in icePillar, new ActorCastInfo { ActionId = 41015u, EndSec = 262f }, 252f);
+            module.DispatchTethered(in icePillar, new ActorTetherEvent { TetherId = 57u, TargetEntityId = D3Id }, 252.5f);
+            var iceView = BuildView(module, boss, party, 253f, extraActors: [icePillar]);
+            var iceSink = RunEmit(module, in iceView);
+            Assert.True(iceSink.HasGoal);
+            Assert.True(iceSink.Goal.TargetPosition.X <= 92f, $"Broken West bridges must keep West player's Rush goal on West island (X<=92), got {iceSink.Goal.TargetPosition}.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2Strategies_Ex71StrategiesAndWaymarks_ValidSchema_AndRuntimeOptions()
+    {
+        using var loaded = LoadEx71Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var (stratDoc, wmDoc) = AttachEx71Strategies(module);
+
+            Assert.Equal("ex71", stratDoc.DutyKey);
+            Assert.Equal(1017u, wmDoc.MapId);
+            Assert.Equal(3, stratDoc.Strategies.Count);
+            Assert.Equal(3, wmDoc.Presets.Count);
+
+            foreach (var p in stratDoc.Strategies)
+            {
+                Assert.Equal(8, p.RolePriorityOrder.Count);
+                Assert.Equal(8, p.RolePriorityOrder.Distinct().Count());
+                var preset = wmDoc.Presets.First(w => string.Equals(w.StrategyId, p.StrategyId, StringComparison.OrdinalIgnoreCase));
+                Assert.Equal(1017u, preset.MapId);
+                foreach (var cue in p.Choreography)
+                {
+                    foreach (var assign in cue.Assignments)
+                    {
+                        if (assign.Anchor is not null && string.Equals(assign.Anchor.Frame, "Waymark", StringComparison.OrdinalIgnoreCase))
+                            Assert.True(preset.Marks.ContainsKey(assign.Anchor.Waymark!), $"Missing waymark {assign.Anchor.Waymark} in preset {p.StrategyId}.");
+                    }
+                }
+            }
+
+            // Switch to game8 (groups.sides=g1_east, earth.towers=clock_priority) -> Aethertithe G1 hint moves East!
+            var ecs = Assert.IsAssignableFrom<EcsEncounterModule>(module);
+            var boss = CreateBoss();
+            var party = BuildParty(d3Pos: new Vector2(100f, 95f));
+            ecs.ApplyStrategy(new DutyStrategySelection { StrategyId = "game8" });
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 40972u, EndSec = 15f }, 12f);
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x00, State = 0x08000100u, ObservedAtSec = 29f });
+            var game8View = BuildView(module, boss, party, 29.5f);
+            var game8Sink = RunEmit(module, in game8View);
+            Assert.True(game8Sink.HasGoal);
+            Assert.True(game8Sink.Goal.TargetPosition.X > 100f, $"Under game8 (g1_east), D3 (G1) hint must move East (X>100), got {game8Sink.Goal.TargetPosition}.");
+
+            // Earth towers under game8 (clock_priority) open AllowedPositions to All.
+            module.DispatchDirectorUpdate(new DirectorUpdateEvent { UpdateId = DirectorArenaUpdateId, Param1 = 0x04u, ObservedAtSec = 140f });
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 41000u, EndSec = 158f }, 141f);
+            var earthGame8View = BuildView(module, boss, party, 143f);
+            var earthGame8Sink = RunEmit(module, in earthGame8View);
+            Assert.True(earthGame8Sink.SlotAssignments.Length >= 1);
+            Assert.Equal(PartyPositionMask.All, earthGame8Sink.SlotAssignments[0].Slots[0].AllowedPositions);
         }
         finally
         {

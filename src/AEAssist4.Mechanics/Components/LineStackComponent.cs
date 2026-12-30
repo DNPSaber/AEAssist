@@ -159,6 +159,18 @@ public sealed class LineStackComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
+        // 支持 0.0s 瞬发点名提示技能（CastActionId != ResolveActionId）仅触发 OnEventCast 时激活直线分摊。
+        if (CastActionId != 0u && CastActionId != ResolveActionId && cast.ActionId == CastActionId)
+        {
+            var cueTargetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+            if (cueTargetId != 0UL && !HasEntryForTarget(cueTargetId))
+            {
+                var inferredSource = caster.EntityId == cueTargetId || IsPartyLikeActor(in caster) ? 0UL : caster.EntityId;
+                UpsertEntry(inferredSource, cueTargetId, nowSec, nowSec + DurationSec, preserveExistingSource: false);
+            }
+            return;
+        }
+
         if (_count == 0 || ResolveActionId == 0u || cast.ActionId != ResolveActionId)
             return;
         var matchedIdx = -1;
@@ -202,6 +214,16 @@ public sealed class LineStackComponent : EncounterComponent
             if (world.NowSec > _stacks[i].EndSec + 0.50f)
                 RemoveAt(i);
         }
+    }
+
+    private bool HasEntryForTarget(ulong targetId)
+    {
+        for (var i = 0; i < _count; i++)
+        {
+            if (_stacks[i].TargetId == targetId)
+                return true;
+        }
+        return false;
     }
 
     private void UpsertEntry(ulong sourceId, ulong targetId, float startSec, float endSec, bool preserveExistingSource)

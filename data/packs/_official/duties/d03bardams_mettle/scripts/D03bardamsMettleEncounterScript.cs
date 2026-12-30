@@ -45,8 +45,8 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 42.8f, 0.785f,
                 actionId: 7951u, iconId: 16u, defaultDurationSec: 5.4f) { IconSourceDataId = BossDataId });
             ActivatePersistentComponent(new Gaze(this, 7949u, invertLookAt: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7953u, HazardShape.Rect, 40.5f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7954u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7953u, HazardShape.Rect, 40.5f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7954u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 7946u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -117,12 +117,12 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D03BardamsMettle/D031Garula.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9394u, HazardShape.Circle, 3.7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7932u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9394u, HazardShape.Circle, 3.7f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7932u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: true, defaultDurationSec: 4.5f));
             ActivatePersistentComponent(new RushChargeComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9395u, HazardShape.Cone, 29.15f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7927u, HazardShape.Cone, 13f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7955u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9395u, HazardShape.Cone, 29.15f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7927u, HazardShape.Cone, 13f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7955u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 1.5f));
         }
 
         /// <summary>Garula's Rush charge tether: clears when boss stops casting, keeps target at >=23y and others out of line.</summary>
@@ -254,14 +254,14 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new HeavyStrikeComponent(this));
             ActivatePersistentComponent(new TremblorComponent(this));
             ActivatePersistentComponent(new ChasingAoeComponent(this, 9597u, 9598u, 4f, intervalSec: 1.5f, numHits: 9, iconId: 197u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7934u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9600u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7934u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9600u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new TowerComponent(this, 7937u, defaultRadiusYalms: 3f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
             ActivatePersistentComponent(new StackWithIconComponent(this, 58u, 9601u, 20f, durationSec: 3.5f, isDonutStack: true, donutInnerRadiusYalms: 10f));
             ActivatePersistentComponent(new Gaze(this, 7940u, invertLookAt: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9599u, HazardShape.Rect, 46.25f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9597u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 9598u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9599u, HazardShape.Rect, 46.25f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9597u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 9598u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 1.5f));
         }
 
         /// <summary>Forbids attacking all targets during the Hunter of Bardam trial.</summary>

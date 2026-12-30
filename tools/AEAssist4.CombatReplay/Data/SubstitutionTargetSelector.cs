@@ -149,8 +149,9 @@ public static class SubstitutionTargetSelector
         var eligible = candidates.Where(c => c.IsEligible).ToList();
         if (chosen is null && eligible.Count == 0)
         {
-            // 若全员都有死亡记录，仅能降级选阵亡最少者并显式标注 DirtyReplayWarning。
-            chosen = candidates.OrderBy(c => c.DeathCount).ThenByDescending(c => c.ActiveTimeRatio).First();
+            // 若全员都有死亡记录，未指定职业时优先沿用日志本机玩家，否则降级选阵亡最少者并显式标注 DirtyReplayWarning。
+            chosen = (!requestedJobId.HasValue ? candidates.FirstOrDefault(IsLoggedLocalPlayer) : null)
+                ?? candidates.OrderBy(c => c.DeathCount).ThenByDescending(c => c.ActiveTimeRatio).First();
             var fallbackDesiredJob = requestedJobId ?? chosen.JobId;
             var fallbackDesiredRole = ReplayInputLoader.ResolveJobRole(fallbackDesiredJob);
             fidelity = chosen.JobId == fallbackDesiredJob
@@ -163,45 +164,67 @@ public static class SubstitutionTargetSelector
 
         if (chosen is null)
         {
-            var desiredJob = requestedJobId ?? eligible[0].JobId;
-            var desiredRole = ReplayInputLoader.ResolveJobRole(desiredJob);
-            var desiredSubRole = ClassifySubRole(desiredJob, PartyPosition.None, desiredRole);
+            var defaultCandidate = eligible.FirstOrDefault(IsLoggedLocalPlayer)
+                ?? eligible.FirstOrDefault(static c => c.PartyPosition != PartyPosition.None)
+                ?? eligible[0];
 
-            // Tier 1: ExactJob
-            chosen = eligible
-                .Where(c => c.JobId == desiredJob)
-                .OrderByDescending(c => c.CastCount)
-                .FirstOrDefault();
-            if (chosen is not null)
+            if (!requestedJobId.HasValue && IsLoggedLocalPlayer(defaultCandidate))
             {
+                chosen = defaultCandidate;
                 fidelity = SubstitutionFidelity.ExactJob;
             }
             else
             {
-                // Tier 2: SameSubRole
+                var desiredJob = requestedJobId ?? defaultCandidate.JobId;
+                var desiredRole = ReplayInputLoader.ResolveJobRole(desiredJob);
+                var desiredSubRole = ClassifySubRole(desiredJob, PartyPosition.None, desiredRole);
+
+                // Tier 1: ExactJob
                 chosen = eligible
-                    .Where(c => c.SubRole == desiredSubRole && desiredSubRole != JobSubRole.None)
-                    .OrderByDescending(c => c.CastCount)
+                    .Where(c => c.JobId == desiredJob)
+                    .OrderByDescending(IsLoggedLocalPlayer)
+                    .ThenByDescending(static c => c.PartyPosition != PartyPosition.None)
+                    .ThenByDescending(c => c.CastCount)
                     .FirstOrDefault();
                 if (chosen is not null)
                 {
-                    fidelity = SubstitutionFidelity.SameSubRole;
+                    fidelity = SubstitutionFidelity.ExactJob;
                 }
                 else
                 {
-                    // Tier 3: SameRole
+                    // Tier 2: SameSubRole
                     chosen = eligible
-                        .Where(c => c.Role == desiredRole && desiredRole != JobRole.None)
-                        .OrderByDescending(c => c.CastCount)
+                        .Where(c => c.SubRole == desiredSubRole && desiredSubRole != JobSubRole.None)
+                        .OrderByDescending(IsLoggedLocalPlayer)
+                        .ThenByDescending(static c => c.PartyPosition != PartyPosition.None)
+                        .ThenByDescending(c => c.CastCount)
                         .FirstOrDefault();
                     if (chosen is not null)
                     {
-                        fidelity = SubstitutionFidelity.SameRole;
+                        fidelity = SubstitutionFidelity.SameSubRole;
                     }
                     else
                     {
-                        chosen = eligible.OrderByDescending(c => c.CastCount).First();
-                        fidelity = SubstitutionFidelity.CrossRole;
+                        // Tier 3: SameRole
+                        chosen = eligible
+                            .Where(c => c.Role == desiredRole && desiredRole != JobRole.None)
+                            .OrderByDescending(IsLoggedLocalPlayer)
+                            .ThenByDescending(static c => c.PartyPosition != PartyPosition.None)
+                            .ThenByDescending(c => c.CastCount)
+                            .FirstOrDefault();
+                        if (chosen is not null)
+                        {
+                            fidelity = SubstitutionFidelity.SameRole;
+                        }
+                        else
+                        {
+                            chosen = eligible
+                                .OrderByDescending(IsLoggedLocalPlayer)
+                                .ThenByDescending(static c => c.PartyPosition != PartyPosition.None)
+                                .ThenByDescending(c => c.CastCount)
+                                .First();
+                            fidelity = SubstitutionFidelity.CrossRole;
+                        }
                     }
                 }
             }
@@ -291,6 +314,10 @@ public static class SubstitutionTargetSelector
             CastEvents = casts,
         };
     }
+
+    private static bool IsLoggedLocalPlayer(SubstitutionCandidate candidate) =>
+        string.Equals(candidate.Name, "[PLAYER]", StringComparison.Ordinal)
+        || string.Equals(candidate.Name, "LocalPlayer", StringComparison.Ordinal);
 
     /// <summary>归类职业所属子职能。</summary>
     public static JobSubRole ClassifySubRole(JobId jobId, PartyPosition pos, JobRole role) => jobId switch

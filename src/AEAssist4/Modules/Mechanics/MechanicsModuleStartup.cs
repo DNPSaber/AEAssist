@@ -60,6 +60,13 @@ internal sealed class MechanicsModuleStartup : IModuleStartup
         services.TryAddSingleton<IMicroMovementSource>(static sp => sp.GetRequiredService<MechanicsCoordinator>());
         services.TryAddSingleton<IMechanicsRadarStateSource>(static sp => sp.GetRequiredService<MechanicsCoordinator>());
 
+        services.TryAddSingleton(static sp => new MechanicsIpcProvider(
+            sp.GetRequiredService<Dalamud.Plugin.IDalamudPluginInterface>(),
+            sp.GetRequiredService<Configuration>(),
+            sp.GetRequiredService<MechanicsCoordinator>(),
+            sp.GetService<MovementArbiter>(),
+            sp.GetService<MechanicsPluginConflictGuard>()));
+
         services.TryAddSingleton<MechanicsModule>();
         services.AddSingleton<IModule>(static sp => sp.GetRequiredService<MechanicsModule>());
     }

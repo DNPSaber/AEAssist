@@ -38,6 +38,12 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
     public const uint AidPsychokinesis = 45668u;
     public const uint AidPlummet = 45669u;
     public const uint AidArcaneRevelation = 47527u;
+    public const uint AidDerailmentSiegeShell1 = 45648u;
+    public const uint AidDerailmentSiegeShell2 = 45700u;
+    public const uint AidDerailmentSiegeShell3 = 45701u;
+    public const uint AidDerailShell1 = 45709u;
+    public const uint AidDerailShell2 = 46489u;
+    public const uint AidDerailShell3 = 46490u;
     public const uint AidDerailEnrageVisual = 45710u;
 
     public const uint SidUpHigh = 4721u;
@@ -52,6 +58,10 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
     private bool _electrayJpSides;
     private bool _electrayCnLpRows;
     private bool _plummetWaymark;
+    private bool _arcaneRevForce44;
+
+    private static float DelayedStart(float nowSec, float endSec, float leadSec = 0.35f) =>
+        MathF.Max(nowSec, endSec - leadSec);
 
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
@@ -78,6 +88,9 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
 
         var plummetOpt = strategy.GetOption("p5.plummet", "std_safe");
         _plummetWaymark = string.Equals(plummetOpt, "jp_waymark", StringComparison.OrdinalIgnoreCase);
+
+        var arcaneRevOpt = strategy.GetOption("p4.arcane_revelation", "2_6");
+        _arcaneRevForce44 = string.Equals(arcaneRevOpt, "4_4", StringComparison.OrdinalIgnoreCase);
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
@@ -90,6 +103,12 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidPsychokinesis, severity: 2, hintCode: "psychokinesis");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidTurretCrossing, severity: 2, hintCode: "turret_crossing");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidArcaneRevelation, severity: 2, hintCode: "arcane_revelation");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidDerailmentSiegeShell1, severity: 3, hintCode: "derailment_siege");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidDerailmentSiegeShell2, severity: 3, hintCode: "derailment_siege");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidDerailmentSiegeShell3, severity: 3, hintCode: "derailment_siege");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidDerailShell1, severity: 3, hintCode: "derail");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidDerailShell2, severity: 3, hintCode: "derail");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidDerailShell3, severity: 3, hintCode: "derail");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidDerailEnrageVisual, severity: 5, hintCode: "enrage");
     }
 
@@ -894,7 +913,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     0f,
                     10f,
                     10f,
-                    _blastpipeStartSec,
+                    DelayedStart(world.NowSec, _blastpipeEndSec),
                     _blastpipeEndSec,
                     id: AidBlastpipe,
                     dangerWeight: 2.5f,
@@ -911,7 +930,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     b.FacingRad,
                     b.Length,
                     2.5f,
-                    b.StartSec,
+                    DelayedStart(world.NowSec, b.EndSec),
                     b.EndSec,
                     id: AidPlasmaBeam1 + (uint)i,
                     dangerWeight: 2.0f,
@@ -935,6 +954,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
             {
                 if (_storedOverdraught == 1)
                 {
+                    var spreadStart = DelayedStart(world.NowSec, _overdraughtEndSec);
                     for (var i = 0; i < world.Party.Length; i++)
                     {
                         ref readonly var m = ref world.Party[i];
@@ -944,7 +964,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                         sink.SubmitHazard(HazardSpec.Circle(
                             m.PosXZ,
                             5f,
-                            _overdraughtStartSec,
+                            spreadStart,
                             _overdraughtEndSec,
                             certainty: isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                             ownerEntityId: m.EntityId,
@@ -1156,7 +1176,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
         private Vector2 _raySource;
         private float _rayStartSec;
         private float _rayEndSec;
-        private ulong _rayTargetId;
+        private readonly ulong[] _rayTargetIds = new ulong[4];
+        private int _rayTargetCount;
 
         private bool _stackActive;
         private bool _spreadActive;
@@ -1175,7 +1196,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
             _ghostTrainPos = Vector2.Zero;
             _nextRotationRad = 0f;
             _hasRaySource = false;
-            _rayTargetId = 0UL;
+            Array.Clear(_rayTargetIds, 0, _rayTargetIds.Length);
+            _rayTargetCount = 0;
             _stackActive = false;
             _spreadActive = false;
         }
@@ -1226,8 +1248,34 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     break;
                 }
                 case IconAetherialRay:
-                    _rayTargetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+                {
+                    if (_rayTargetCount > 0 && nowSec > _rayEndSec + 0.25f)
+                    {
+                        Array.Clear(_rayTargetIds, 0, _rayTargetIds.Length);
+                        _rayTargetCount = 0;
+                    }
+                    var id = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+                    if (id != 0UL)
+                    {
+                        var exists = false;
+                        for (var i = 0; i < _rayTargetCount; i++)
+                        {
+                            if (_rayTargetIds[i] == id)
+                            {
+                                exists = true;
+                                break;
+                            }
+                        }
+                        if (!exists && _rayTargetCount < _rayTargetIds.Length)
+                            _rayTargetIds[_rayTargetCount++] = id;
+                    }
+                    if (_rayEndSec <= nowSec)
+                    {
+                        _rayStartSec = nowSec;
+                        _rayEndSec = nowSec + 7.7f;
+                    }
                     break;
+                }
                 case IconAetherosote:
                     _stackActive = true;
                     _ssStartSec = nowSec;
@@ -1254,8 +1302,32 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     _arena.SetCar(3u);
                     break;
                 case AidAetherialRay:
-                    _rayTargetId = 0UL;
-                    _hasRaySource = false;
+                    if (_rayTargetCount > 0)
+                    {
+                        var removed = false;
+                        if (cast.TargetEntityId != 0UL)
+                        {
+                            for (var i = 0; i < _rayTargetCount; i++)
+                            {
+                                if (_rayTargetIds[i] == cast.TargetEntityId)
+                                {
+                                    for (var j = i + 1; j < _rayTargetCount; j++)
+                                        _rayTargetIds[j - 1] = _rayTargetIds[j];
+                                    _rayTargetIds[_rayTargetCount - 1] = 0UL;
+                                    _rayTargetCount--;
+                                    removed = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!removed && _rayTargetCount > 0)
+                        {
+                            _rayTargetIds[_rayTargetCount - 1] = 0UL;
+                            _rayTargetCount--;
+                        }
+                    }
+                    if (_rayTargetCount == 0)
+                        _hasRaySource = false;
                     break;
                 case AidAetherosote:
                     _stackActive = false;
@@ -1281,9 +1353,10 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
 
             if (_runawayActive && world.NowSec > _runawayEndSec + 1.0f)
                 _runawayActive = false;
-            if (_rayTargetId != 0UL && world.NowSec > _rayEndSec + 0.5f)
+            if ((_rayTargetCount > 0 || _hasRaySource) && world.NowSec > _rayEndSec + 0.5f)
             {
-                _rayTargetId = 0UL;
+                Array.Clear(_rayTargetIds, 0, _rayTargetIds.Length);
+                _rayTargetCount = 0;
                 _hasRaySource = false;
             }
             if ((_stackActive || _spreadActive) && world.NowSec > _ssEndSec + 0.5f)
@@ -1308,31 +1381,39 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 });
             }
 
-            if (_hasRaySource && _rayTargetId != 0UL && world.TryFindActor(_rayTargetId, out var tgt))
+            if (_rayTargetCount > 0 && (_hasRaySource || _hasGhostTrainPos))
             {
-                var facing = MechanicsMath.FacingBetween(_raySource, tgt.PosXZ);
-                sink.SubmitHazard(HazardSpec.Cone(
-                    _raySource,
-                    facing,
-                    50f,
-                    ConeHalfAngleRad,
-                    _rayStartSec,
-                    _rayEndSec,
-                    certainty: _rayTargetId == world.Player.EntityId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                    ownerEntityId: _rayTargetId,
-                    id: AidAetherialRay,
-                    dangerWeight: 2.5f,
-                    actionId: AidAetherialRay));
-                sink.SubmitCombatHint(new CombatHintSpec
+                var rayOrigin = _hasRaySource ? _raySource : _ghostTrainPos;
+                var rayStart = DelayedStart(world.NowSec, _rayEndSec);
+                for (var i = 0; i < _rayTargetCount; i++)
                 {
-                    Kind = CombatHintKind.TankBuster,
-                    TargetEntityId = _rayTargetId,
-                    ActionOrStatusId = AidAetherialRay,
-                    TriggerAtSec = _rayEndSec,
-                    Severity = 4,
-                    HintCode = "aetherial_ray",
-                    TargetPartyMask = PartyBitMask.All8
-                });
+                    var targetId = _rayTargetIds[i];
+                    if (!world.TryFindActor(targetId, out var tgt))
+                        continue;
+                    var facing = MechanicsMath.FacingBetween(rayOrigin, tgt.PosXZ);
+                    sink.SubmitHazard(HazardSpec.Cone(
+                        rayOrigin,
+                        facing,
+                        50f,
+                        ConeHalfAngleRad,
+                        rayStart,
+                        _rayEndSec,
+                        certainty: targetId == world.Player.EntityId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
+                        ownerEntityId: targetId,
+                        id: AidAetherialRay + (uint)i,
+                        dangerWeight: 2.5f,
+                        actionId: AidAetherialRay));
+                    sink.SubmitCombatHint(new CombatHintSpec
+                    {
+                        Kind = CombatHintKind.TankBuster,
+                        TargetEntityId = targetId,
+                        ActionOrStatusId = AidAetherialRay,
+                        TriggerAtSec = _rayEndSec,
+                        Severity = 4,
+                        HintCode = "aetherial_ray",
+                        TargetPartyMask = PartyBitMask.All8
+                    });
+                }
             }
 
             if (_stackActive)
@@ -1481,6 +1562,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
 
             if (_spreadActive)
             {
+                var spreadStart = DelayedStart(world.NowSec, _ssEndSec);
                 for (var i = 0; i < world.Party.Length; i++)
                 {
                     ref readonly var m = ref world.Party[i];
@@ -1490,7 +1572,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(
                         m.PosXZ,
                         6f,
-                        _ssStartSec,
+                        spreadStart,
                         _ssEndSec,
                         certainty: isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                         ownerEntityId: m.EntityId,
@@ -1528,6 +1610,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
         private struct TowerEntry
         {
             public bool Active;
+            public ulong CasterId;
             public Vector2 PosXZ;
             public float StartSec;
             public float EndSec;
@@ -1599,12 +1682,18 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
         {
             sink.RegisterOwnedActionId(AidShockwaveVisual);
             sink.RegisterOwnedActionId(AidShockwave);
+            sink.RegisterOwnedActionId(AidDerailmentSiegeShell1);
+            sink.RegisterOwnedActionId(AidDerailmentSiegeShell2);
+            sink.RegisterOwnedActionId(AidDerailmentSiegeShell3);
             sink.RegisterOwnedActionId(AidDerailmentSiegeVisual5);
             sink.RegisterOwnedActionId(AidDerailmentSiegeVisual6);
             sink.RegisterOwnedActionId(AidDerailmentSiegeVisual7);
             sink.RegisterOwnedActionId(AidDerailmentSiegeVisual8);
             sink.RegisterOwnedActionId(AidDerailmentSiege1);
             sink.RegisterOwnedActionId(AidDerailmentSiege2);
+            sink.RegisterOwnedActionId(AidDerailShell1);
+            sink.RegisterOwnedActionId(AidDerailShell2);
+            sink.RegisterOwnedActionId(AidDerailShell3);
             sink.RegisterOwnedActionId(AidDerail1);
             sink.RegisterOwnedActionId(AidDerail2);
             sink.RegisterOwnedActionId(AidThirdRailVisual);
@@ -1628,8 +1717,18 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 case AidDerailmentSiegeVisual6:
                 case AidDerailmentSiegeVisual7:
                 case AidDerailmentSiegeVisual8:
-                    AddTower(cast.HasLocation ? cast.LocationXZ : caster.PosXZ, nowSec, nowSec + 7.1f);
+                {
+                    var defaultDur = cast.ActionId switch
+                    {
+                        AidDerailmentSiegeVisual5 => 10f,
+                        AidDerailmentSiegeVisual6 => 11f,
+                        AidDerailmentSiegeVisual7 => 12f,
+                        _ => 13f
+                    };
+                    var towerEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + defaultDur;
+                    AddTower(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ, nowSec, towerEnd);
                     break;
+                }
                 case AidDerail1:
                 case AidDerail2:
                     _derailActive = true;
@@ -1670,6 +1769,12 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
         {
             switch (cast.ActionId)
             {
+                case AidDerailmentSiegeVisual5:
+                case AidDerailmentSiegeVisual6:
+                case AidDerailmentSiegeVisual7:
+                case AidDerailmentSiegeVisual8:
+                    ClearTowerByCaster(caster.EntityId);
+                    break;
                 case AidDerail1:
                 case AidDerail2:
                     _derailActive = false;
@@ -1691,10 +1796,16 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
             }
         }
 
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidDerailmentSiegeVisual5 or AidDerailmentSiegeVisual6 or AidDerailmentSiegeVisual7 or AidDerailmentSiegeVisual8)
+                ClearTowerByCaster(caster.EntityId);
+        }
+
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
             if (iconId == IconPlummet)
-                AddPlummet(targetEntityId != 0UL ? targetEntityId : actor.EntityId, nowSec, nowSec + 5.0f);
+                AddPlummet(EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId), nowSec, nowSec + 5.0f);
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1712,12 +1823,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     _thirdRailBaitActive = true;
                     _thirdRailBaitEndSec = nowSec + 4.0f;
                     break;
-                case AidDerailmentSiegeVisual5:
-                case AidDerailmentSiegeVisual6:
-                case AidDerailmentSiegeVisual7:
-                case AidDerailmentSiegeVisual8:
-                case AidDerailmentSiege1:
                 case AidDerailmentSiege2:
+                    // Multi-hit tower: 45706 fires N-1 intermediate hits; clear only on final hit 45707 or cast finish.
                     Array.Clear(_towers, 0, _towers.Length);
                     break;
                 case AidHeadlight:
@@ -1798,7 +1905,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     _derailFacing,
                     30f,
                     10f,
-                    _derailStartSec,
+                    DelayedStart(world.NowSec, _derailEndSec, 0.50f),
                     _derailEndSec,
                     id: AidDerail1,
                     dangerWeight: 2.5f,
@@ -1879,7 +1986,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Circle(
                     p.PosXZ,
                     4f,
-                    p.StartSec,
+                    DelayedStart(world.NowSec, p.EndSec),
                     p.EndSec,
                     id: AidThirdRail + (uint)i,
                     dangerWeight: 2.0f,
@@ -1939,7 +2046,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     }
                     if (playerHigh)
                     {
-                        EmitPlatformHazards(_breath0StartSec, _breath0EndSec, sink);
+                        EmitPlatformHazards(DelayedStart(world.NowSec, _breath0EndSec, 0.50f), _breath0EndSec, sink);
                     }
                 }
                 else
@@ -1988,7 +2095,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Circle(
                     tgt.PosXZ,
                     8f,
-                    pl.StartSec,
+                    DelayedStart(world.NowSec, pl.EndSec),
                     pl.EndSec,
                     certainty: isSelf ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                     ownerEntityId: pl.TargetId,
@@ -2012,7 +2119,19 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 };
                 if (_script._plummetWaymark && wmSlot >= 0 && world.TryGetWaymark(wmSlot, out var wmPos))
                 {
-                    spreadAnchor = new Vector2(wmPos.X, wmPos.Z);
+                    var wmXZ = new Vector2(wmPos.X, wmPos.Z);
+                    var activeCenter = _arena.CarCenterXZ;
+                    var dxActive = MathF.Abs(wmXZ.X - activeCenter.X);
+                    var dzActive = MathF.Abs(wmXZ.Y - activeCenter.Y);
+                    if (dxActive > 12f || dzActive > 16f)
+                    {
+                        // Project Car 1 waymark delta onto the active train car so Car 2-6 waymarks stay inside bounds.
+                        var delta = wmXZ - Ex74ArenaChangesComponent.ComputeCarCenter(1u);
+                        wmXZ = (MathF.Abs(delta.X) <= 12f && MathF.Abs(delta.Y) <= 16f)
+                            ? activeCenter + delta
+                            : activeCenter + (PartyGroupHelper.GetStandardClockDirectionXZ(world.Player.PartyPosition) * 8.5f);
+                    }
+                    spreadAnchor = wmXZ;
                 }
                 else
                 {
@@ -2046,16 +2165,41 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
             }
         }
 
-        private void AddTower(Vector2 pos, float startSec, float endSec)
+        private void AddTower(ulong casterId, Vector2 pos, float startSec, float endSec)
         {
+            for (var i = 0; i < MaxTowers; i++)
+            {
+                if (_towers[i].Active && casterId != 0UL && _towers[i].CasterId == casterId)
+                {
+                    _towers[i].PosXZ = pos;
+                    _towers[i].StartSec = startSec;
+                    _towers[i].EndSec = endSec;
+                    return;
+                }
+            }
             for (var i = 0; i < MaxTowers; i++)
             {
                 if (!_towers[i].Active)
                 {
-                    _towers[i] = new TowerEntry { Active = true, PosXZ = pos, StartSec = startSec, EndSec = endSec };
+                    _towers[i] = new TowerEntry { Active = true, CasterId = casterId, PosXZ = pos, StartSec = startSec, EndSec = endSec };
                     return;
                 }
             }
+        }
+
+        private void ClearTowerByCaster(ulong casterId)
+        {
+            var matched = false;
+            for (var i = 0; i < MaxTowers; i++)
+            {
+                if (_towers[i].Active && casterId != 0UL && _towers[i].CasterId == casterId)
+                {
+                    _towers[i].Active = false;
+                    matched = true;
+                }
+            }
+            if (!matched)
+                Array.Clear(_towers, 0, _towers.Length);
         }
 
         private void AddPuddle(ulong casterId, Vector2 pos, bool isHigh, float startSec, float endSec)
@@ -2108,6 +2252,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
             new(4.8f, 0f),
         ];
 
+        private readonly Ex74EncounterScript _script;
         private bool _hasPrevIndicator;
         private Vector2 _prevIndicatorPos;
         private int _advance;
@@ -2123,7 +2268,10 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
         private float _stackEndSec;
         private float _lastPlasmaResolveSec;
 
-        public Ex74ArcaneRevelationComponent(EncounterModule module) : base(module) { }
+        public Ex74ArcaneRevelationComponent(Ex74EncounterScript module) : base(module)
+        {
+            _script = module;
+        }
 
         public override void Reset()
         {
@@ -2241,7 +2389,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 sink.SubmitHazard(HazardSpec.Circle(
                     _aoePos,
                     16f,
-                    _aoeStartSec,
+                    DelayedStart(world.NowSec, _aoeEndSec, 0.50f),
                     _aoeEndSec,
                     id: AidHailOfThunder1,
                     dangerWeight: 2.5f,
@@ -2337,7 +2485,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                             PartyPositionMask.D1 | PartyPositionMask.D2 |
                             PartyPositionMask.D3 | PartyPositionMask.D4;
 
-                        var useTankAndSixSplit = carrierCount == 2 && tankCarrierIdx >= 0 && nonTankCarrierIdx >= 0;
+                        var useTankAndSixSplit = !_script._arcaneRevForce44 && carrierCount == 2 && tankCarrierIdx >= 0 && nonTankCarrierIdx >= 0;
                         var slots = default(SlotCandidateBuffer8);
                         var slotAllowed = PartyBitMask.All8;
                         var selfIsTank = world.Player.Role == JobRole.Tank;
@@ -2440,8 +2588,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
 
         private void QueueConductorStack(float startSec, float endSec)
         {
-            if (_conductors.IsEmpty)
-                return;
+            // Queue unconditionally so SID 4719 arriving slightly after 45656..45658 still resolves the stack cleanly.
             _stackQueueCount++;
             _stackStartSec = startSec;
             _stackEndSec = endSec;
@@ -2559,7 +2706,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     e.FacingRad,
                     e.Length,
                     2.5f,
-                    e.StartSec,
+                    DelayedStart(world.NowSec, e.EndSec),
                     e.EndSec,
                     id: e.ActionId + (uint)i,
                     dangerWeight: 2.0f,

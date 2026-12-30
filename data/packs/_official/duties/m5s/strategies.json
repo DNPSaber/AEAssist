@@ -1,0 +1,531 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m5s",
+  "strategies": [
+    {
+      "dutyKey": "m5s",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "ab_side.split": "std_lp",
+        "disco.spots": "clock_cw",
+        "get_down.order": "th_first_cw"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 145000,
+          "tag": "m5s_disco_infernal_sprint_default",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p1",
+          "offsetMs": 285000,
+          "tag": "m5s_lets_dance_sprint_default",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m5s_ab_side_lp_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 42000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            42880,
+            42881,
+            42883,
+            42884
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m5s_get_down_clock_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 225000,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            39908,
+            42852
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m5s",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "ab_side.split": "game8_lp",
+        "disco.spots": "game8_clock",
+        "get_down.order": "dps_first_ccw"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 145000,
+          "tag": "m5s_disco_infernal_sprint_game8",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p1",
+          "offsetMs": 285000,
+          "tag": "m5s_lets_dance_sprint_game8",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m5s_ab_side_lp_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 42000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            42880,
+            42881,
+            42883,
+            42884
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m5s_get_down_clock_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 225000,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            39908,
+            42852
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m5s",
+      "strategyId": "cn_moogle",
+      "displayName": "CN Moogle",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        5,
+        7,
+        4,
+        2,
+        6,
+        8
+      ],
+      "options": {
+        "ab_side.split": "cn_lp",
+        "disco.spots": "cn_th_dps",
+        "get_down.order": "cn_clock_cw"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 145000,
+          "tag": "m5s_disco_infernal_sprint_cn_moogle",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p1",
+          "offsetMs": 285000,
+          "tag": "m5s_lets_dance_sprint_cn_moogle",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m5s_ab_side_lp_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 42000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            42880,
+            42881,
+            42883,
+            42884
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m5s_get_down_clock_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 225000,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            39908,
+            42852
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

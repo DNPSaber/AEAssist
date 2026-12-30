@@ -238,6 +238,8 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
     {
         if (_config.HazardActionId != 0u)
             sink.RegisterOwnedActionId(_config.HazardActionId);
+        if (_config.ResetAllOnCastFinishedActionId != 0u)
+            sink.RegisterOwnedActionId(_config.ResetAllOnCastFinishedActionId);
     }
 
     /// <inheritdoc />

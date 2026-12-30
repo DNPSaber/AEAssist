@@ -687,7 +687,8 @@ public sealed class TacticalPlannerRuntime : IDisposable
         }
 
         var ec = 0;
-        snap.Entities[ec++] = new RadarEntityItem(playerXZ, snap.SelfFacingRad, 0.5f, false, true, true);
+        // 0 弧度表示正南，朝向缺失时只让雷达图标省略箭头，保留快照原有的默认值。
+        snap.Entities[ec++] = new RadarEntityItem(playerXZ, frame.Player.FacingRadians ?? float.NaN, 0.5f, false, true, true);
         var entities = frame.Entities.Span;
         for (var i = 0; i < entities.Length && ec < RadarRenderSnapshot.MaxEntities; i++)
         {

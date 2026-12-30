@@ -164,6 +164,9 @@ public abstract class EcsEncounterModule : EncounterModule, IEcsEncounterScript
         var ownedIcons = _mechWorld.OwnedIconIds;
         for (var i = 0; i < ownedIcons.Length; i++)
             sink.RegisterOwnedHeadmarkerId(ownedIcons[i]);
+        var ownedTethers = _mechWorld.OwnedTetherIds;
+        for (var i = 0; i < ownedTethers.Length; i++)
+            sink.RegisterOwnedTetherId(ownedTethers[i]);
 
         base.Emit(in world, sink);
 

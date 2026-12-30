@@ -35,11 +35,11 @@ public sealed class D04domaCastleEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D04DomaCastle/D041MagitekRearguard.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8351u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8351u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8352u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 0.9f, entityDataId: 7118u, dropActionId: 0u));
-            ActivatePersistentComponent(new CleaveComponent(this, 8349u, HazardShape.Rect, 43.5f, 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8353u, HazardShape.Rect, 45.9f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 8349u, HazardShape.Rect, 43.5f, 3f, activeOnlyDuringCast: false, enemyOids: [0x1BCCu]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8353u, HazardShape.Rect, 45.9f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
         }
     }
 
@@ -59,7 +59,7 @@ public sealed class D04domaCastleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new ChainMineComponent(this, gateActionId: 0u));
             ActivatePersistentComponent(new TowerComponent(this, 8357u, defaultRadiusYalms: 6f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
             ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 8355u, 6f, durationSec: 5.1f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8354u, HazardShape.Circle, 8.24f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8354u, HazardShape.Circle, 8.24f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
         }
     }
 
@@ -83,8 +83,8 @@ public sealed class D04domaCastleEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new GunsawComponent(this));
             ActivatePersistentComponent(new ThermobaricChargeBaitComponent(this, ArenaCenter));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 99u, 6f, durationSec: 4f, clearActionId: 8365u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8369u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8367u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8369u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: true, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8367u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 10f));
         }
     }
 
@@ -107,6 +107,12 @@ public sealed class D04domaCastleEncounterScript : MultiBossEncounterScript
         {
             _count = 0;
             _gateCasts = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedTetherId(TetherId);
+            sink.RegisterOwnedActionId(9287u);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -283,6 +289,8 @@ public sealed class D04domaCastleEncounterScript : MultiBossEncounterScript
         private float _endSec;
 
         public override void Reset() => _targetId = 0UL;
+
+        public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(8366u);
 
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {

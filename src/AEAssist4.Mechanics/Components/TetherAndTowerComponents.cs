@@ -30,6 +30,8 @@ public readonly struct TowerSpec
     public float FacingRad { get; init; }
     /// <summary>当前已站在塔内的队友人数（用于 <c>prioritizeInsufficient</c> 排序）。</summary>
     public int CurrentSoakers { get; init; }
+    /// <summary>允许踩该塔的职能位掩码（默认 None 继承组件设置或全体允许）。</summary>
+    public PartyPositionMask AllowedPositions { get; init; }
 }
 
 /// <summary>
@@ -56,7 +58,9 @@ public sealed class Towers : EncounterComponent
         byte stageIndex = 0,
         HazardShape defaultShape = HazardShape.Circle,
         float defaultParam2 = 0f,
-        bool prioritizeInsufficient = false)
+        bool prioritizeInsufficient = false,
+        PartyPositionMask allowedPositions = PartyPositionMask.All,
+        uint forbiddenStatusId = 0u)
         : base(module)
     {
         ActionId = actionId;
@@ -67,6 +71,8 @@ public sealed class Towers : EncounterComponent
         DefaultShape = defaultShape;
         DefaultParam2 = MathF.Max(0f, defaultParam2);
         PrioritizeInsufficient = prioritizeInsufficient;
+        AllowedPositions = allowedPositions == PartyPositionMask.None ? PartyPositionMask.All : allowedPositions;
+        ForbiddenStatusId = forbiddenStatusId;
     }
 
     /// <summary>关联动作 ID。</summary>
@@ -79,6 +85,10 @@ public sealed class Towers : EncounterComponent
     public float DefaultParam2 { get; }
     /// <summary>是否优先引导至当前人数不足的塔。</summary>
     public bool PrioritizeInsufficient { get; }
+    /// <summary>默认允许踩塔的职能位掩码。</summary>
+    public PartyPositionMask AllowedPositions { get; }
+    /// <summary>持有该状态时自动禁止踩塔（0 表示不启用）。</summary>
+    public uint ForbiddenStatusId { get; }
     /// <summary>默认最小人数。</summary>
     public int DefaultMinSoakers { get; }
     /// <summary>默认最大人数。</summary>
@@ -132,7 +142,8 @@ public sealed class Towers : EncounterComponent
             ResolveAtSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f,
             Shape = DefaultShape,
             Param2 = DefaultParam2,
-            FacingRad = cast.RotationRad
+            FacingRad = cast.RotationRad,
+            AllowedPositions = AllowedPositions
         });
     }
 
@@ -152,6 +163,87 @@ public sealed class Towers : EncounterComponent
             if (world.NowSec > _towers[i].ResolveAtSec + 0.15f)
                 RemoveAt(i);
         }
+
+        if (!PrioritizeInsufficient || _count == 0 || world.Party.Length == 0)
+            return;
+
+        var statusForbidden = ResolveStatusForbiddenMask(in world);
+        for (var i = 0; i < _count; i++)
+        {
+            ref readonly var tower = ref _towers[i];
+            var effectiveAllowedPos = tower.AllowedPositions != PartyPositionMask.None ? tower.AllowedPositions : AllowedPositions;
+            var effectiveForbidden = tower.ForbiddenSoakers | statusForbidden;
+            var liveSoakers = 0;
+            for (var p = 0; p < world.Party.Length; p++)
+            {
+                ref readonly var member = ref world.Party[p];
+                if (member.IsDead || member.EntityId == 0UL || member.EntityId == world.Player.EntityId)
+                    continue;
+                var slot = member.PartySlot >= 0 ? member.PartySlot : p;
+                if ((uint)slot < 8u && effectiveForbidden.Has(slot))
+                    continue;
+                if (effectiveAllowedPos != PartyPositionMask.All
+                    && member.PartyPosition != PartyPosition.None
+                    && (effectiveAllowedPos & member.PartyPosition.ToMask()) == PartyPositionMask.None)
+                {
+                    continue;
+                }
+                if (IsPointInsideTower(in tower, member.PosXZ))
+                    liveSoakers++;
+            }
+            _towers[i] = tower with { CurrentSoakers = liveSoakers };
+        }
+    }
+
+    private PartyBitMask ResolveStatusForbiddenMask(in EncounterWorldView world)
+    {
+        var mask = PartyBitMask.Empty;
+        if (ForbiddenStatusId == 0u)
+            return mask;
+        for (var i = 0; i < world.Party.Length; i++)
+        {
+            ref readonly var m = ref world.Party[i];
+            var slot = m.PartySlot >= 0 ? m.PartySlot : i;
+            if ((uint)slot < 8u && m.EntityId != 0UL && world.HasStatus(m.EntityId, ForbiddenStatusId))
+                mask |= PartyBitMask.FromSlot(slot);
+        }
+        if (world.PlayerSlot >= 0 && world.Player.EntityId != 0UL && world.HasStatus(world.Player.EntityId, ForbiddenStatusId))
+            mask |= PartyBitMask.FromSlot(world.PlayerSlot);
+        return mask;
+    }
+
+    private static bool IsPointInsideTower(in TowerSpec tower, Vector2 posXZ)
+    {
+        var delta = posXZ - tower.PosXZ;
+        var distSq = delta.LengthSquared();
+        var r = MathF.Max(0.5f, tower.RadiusYalms);
+        switch (tower.Shape)
+        {
+            case HazardShape.Donut:
+            {
+                var inner = MathF.Max(0f, tower.Param2);
+                return distSq <= r * r && distSq >= inner * inner;
+            }
+            case HazardShape.Rect:
+            {
+                var fwd = MechanicsMath.DirectionFromFacing(tower.FacingRad);
+                var right = new Vector2(-fwd.Y, fwd.X);
+                var along = Vector2.Dot(delta, fwd);
+                var lateral = MathF.Abs(Vector2.Dot(delta, right));
+                var halfW = tower.Param2 > 0.1f ? tower.Param2 : r;
+                return along >= -0.25f && along <= r && lateral <= halfW;
+            }
+            case HazardShape.Cone:
+            {
+                if (distSq > r * r) return false;
+                if (distSq <= 1e-6f) return true;
+                var ang = MechanicsMath.FacingFromDirection(delta);
+                var halfAngle = tower.Param2 > 0.01f ? tower.Param2 : MathF.PI * 0.25f;
+                return MathF.Abs(MechanicsMath.AngleDelta(tower.FacingRad, ang)) <= halfAngle;
+            }
+            default:
+                return distSq <= r * r;
+        }
     }
 
     /// <inheritdoc />
@@ -167,20 +259,30 @@ public sealed class Towers : EncounterComponent
         if (_count == 0) return;
 
         var selfSlot = world.PlayerSlot;
-        var slots = default(SlotCandidateBuffer8);
+        var selfPosBit = world.Player.PartyPosition != PartyPosition.None
+            ? world.Player.PartyPosition.ToMask()
+            : PartyPositionMask.None;
+        var statusForbidden = ResolveStatusForbiddenMask(in world);
+        var slots = default(SlotCandidateBuffer16);
         byte slotCount = 0;
         var earliestSec = float.MaxValue;
         var singleEligibleIdx = -1;
         var selfEligibleCount = 0;
-        var singleSoakers = !PrioritizeInsufficient && _count <= 8;
+        var singleSoakers = !PrioritizeInsufficient && _count <= MaxTowers;
 
         for (var i = 0; i < _count; i++)
         {
             ref readonly var tower = ref _towers[i];
+            var effectiveAllowedPos = tower.AllowedPositions != PartyPositionMask.None ? tower.AllowedPositions : AllowedPositions;
+            var effectiveForbidden = tower.ForbiddenSoakers | statusForbidden;
             singleSoakers &= tower is { Shape: HazardShape.Circle, MinSoakers: 1, MaxSoakers: 1, CurrentSoakers: 0 }
+                && effectiveAllowedPos == PartyPositionMask.All
                 && tower.RadiusYalms > 0f && float.IsFinite(tower.RadiusYalms)
                 && tower.ResolveAtSec > 0f && MathF.Abs(tower.ResolveAtSec - _towers[0].ResolveAtSec) <= 0.15f;
-            var selfForbidden = selfSlot >= 0 && tower.ForbiddenSoakers.Has(selfSlot);
+            var selfPosDisallowed = effectiveAllowedPos != PartyPositionMask.All
+                && selfPosBit != PartyPositionMask.None
+                && (effectiveAllowedPos & selfPosBit) == PartyPositionMask.None;
+            var selfForbidden = (selfSlot >= 0 && effectiveForbidden.Has(selfSlot)) || selfPosDisallowed;
             if (selfForbidden)
             {
                 var hazardId = tower.SourceEntityId != 0UL
@@ -212,8 +314,8 @@ public sealed class Towers : EncounterComponent
 
             if (tower.ResolveAtSec < earliestSec) earliestSec = tower.ResolveAtSec;
 
-            // MECH-011：每个塔独立携带 ForbiddenPartyMask，绝不因为本机被单塔禁止而剔除全局 AllowedPartyMask。
-            if (slotCount < 8)
+            // MECH-011：每个塔独立携带 ForbiddenPartyMask 与 AllowedPositions，支持最多 16 槽。
+            if (slotCount < MaxTowers)
             {
                 var coreR = tower.Shape == HazardShape.Rect && tower.Param2 > 0.5f
                     ? MathF.Min(tower.RadiusYalms, tower.Param2)
@@ -224,8 +326,8 @@ public sealed class Towers : EncounterComponent
                     SlotIndex = slotCount,
                     AnchorXZ = tower.PosXZ,
                     CoreRadiusYalms = coreR,
-                    AllowedPositions = PartyPositionMask.All,
-                    ForbiddenPartyMask = tower.ForbiddenSoakers,
+                    AllowedPositions = effectiveAllowedPos,
+                    ForbiddenPartyMask = effectiveForbidden,
                     IsVitalSlot = !PrioritizeInsufficient || shortfall > 0,
                     MinSoakers = (byte)Math.Clamp(tower.MinSoakers, 1, 8),
                     MaxSoakers = (byte)Math.Clamp(Math.Max(tower.MinSoakers, tower.MaxSoakers), 1, 8)
@@ -247,7 +349,7 @@ public sealed class Towers : EncounterComponent
                 Kind = GoalHintKind.SoakDisk,
                 TargetXZ = chosen.PosXZ,
                 RadiusYalms = soakRadius,
-                TargetPartyMask = PartyBitMask.All8 & ~chosen.ForbiddenSoakers,
+                TargetPartyMask = PartyBitMask.All8 & ~(chosen.ForbiddenSoakers | statusForbidden),
                 Weight = 7f,
                 StartSec = world.NowSec,
                 EndSec = chosen.ResolveAtSec,

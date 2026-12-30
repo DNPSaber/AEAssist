@@ -1467,4 +1467,214 @@ public sealed class DutyFlowAuditFixesTests
         });
         Assert.Equal("lever_control_terminal_11", afterWarp.NodeId);
     }
+
+    [Fact]
+    public void DohnMhegCorridorEventRangeWaypointsPreventSetPosSkip()
+    {
+        var flowPath = Path.Combine(FindRepoDutiesDirectory(), "d02dohn_mheg", "flow.json");
+        var doc = JsonSerializer.Deserialize(File.ReadAllText(flowPath), DutyFlowJsonContext.Default.DutyFlowDocument);
+        Assert.NotNull(doc);
+        var validation = DutyFlowValidator.Validate(doc!);
+        Assert.Empty(validation.Issues);
+
+        var pull8 = doc!.Nodes.Single(n => n.Id == "pull_8");
+        var pull10 = doc.Nodes.Single(n => n.Id == "pull_10");
+        var pull11 = doc.Nodes.Single(n => n.Id == "pull_11");
+        var wp13 = doc.Nodes.Single(n => n.Id == "wp_13");
+
+        Assert.Contains(pull8.Waypoints, wp =>
+            MathF.Abs(wp.X - (-31.09f)) < 0.01f && MathF.Abs(wp.Y - 1.917f) < 0.01f && MathF.Abs(wp.Z - (-83.63f)) < 0.01f);
+        Assert.True(pull10.Waypoints.Count >= 2);
+        Assert.Equal(new Vector3(-76.1f, 15.368f, -155.1f), pull10.Waypoints[0].ToVector3());
+        Assert.Equal(new Vector3(-71.235f, 16.183f, -168.812f), pull10.Waypoints[1].ToVector3());
+        Assert.Equal(new Vector3(-26.48f, 13.797f, -216.79f), pull11.Waypoints[^1].ToVector3());
+        Assert.Contains(wp13.Waypoints, wp =>
+            MathF.Abs(wp.X - 7.79f) < 0.01f && MathF.Abs(wp.Y - 22.751f) < 0.01f && MathF.Abs(wp.Z - (-306.66f)) < 0.01f);
+
+        // 模拟 SetPos 从 chest_9 推进到 pull_10：首跳必须先踩入 EventRange id=7878184 贴地路点，绝不直接跨到 (-71.235, 16.183, -168.812)。
+        var chest9Pos = new Vector3(-54.491f, 1.747f, -105.262f);
+        var port = new StubFlowPort();
+        var engine = new DutyFlowEngine(port);
+        var startResult = engine.Start(doc, DutyFlowRoleCategory.Caster, chest9Pos, nowSec: 0f);
+        Assert.True(startResult.IsValid, string.Join("; ", startResult.Issues.Select(i => i.Message)));
+        var pull10Index = doc.Nodes.FindIndex(n => n.Id == "pull_10");
+        Assert.True(pull10Index >= 0);
+        Assert.True(engine.JumpToNode(pull10Index, chest9Pos, nowSec: 0f));
+
+        var step1 = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 1f, TerritoryId = 821u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = chest9Pos
+        });
+        Assert.True(step1.MoveRequest.IsActive);
+        Assert.Equal(new Vector3(-76.1f, 15.368f, -155.1f), step1.MoveRequest.TargetPosition);
+
+        var step2 = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 1.5f, TerritoryId = 821u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(-76.1f, 15.368f, -155.1f)
+        });
+        Assert.True(step2.MoveRequest.IsActive);
+        Assert.Equal(new Vector3(-71.235f, 16.183f, -168.812f), step2.MoveRequest.TargetPosition);
+
+        var step3 = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 2f, TerritoryId = 821u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = new Vector3(-71.235f, 16.183f, -168.812f)
+        });
+        Assert.True(step3.MoveRequest.IsActive);
+        Assert.Equal(pull10.Position.ToVector3(), step3.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void DohnMhegShellCrown_NoEffectAtOuterInteractRangeStepsCloserAndSucceeds()
+    {
+        var flowPath = Path.Combine(FindRepoDutiesDirectory(), "d02dohn_mheg", "flow.json");
+        var doc = JsonSerializer.Deserialize(File.ReadAllText(flowPath), DutyFlowJsonContext.Default.DutyFlowDocument);
+        Assert.NotNull(doc);
+        var crownNode = doc!.Nodes.Single(n => n.Id == "generic_18");
+        var crownPos = crownNode.Position.ToVector3();
+        var outerPos = crownPos + new Vector3(0f, 0f, 4.5f);
+        var closePos = crownPos + new Vector3(0f, 0f, 2.0f);
+        var playerPos = outerPos;
+        var crownActive = true;
+
+        var port = new StubFlowPort
+        {
+            OnInteract = (_, _, _) =>
+            {
+                if (Vector3.Distance(playerPos, crownPos) <= 2.5f)
+                    crownActive = false;
+                return DutyFlowPortResult.Succeeded;
+            }
+        };
+        var engine = new DutyFlowEngine(port);
+        var startResult = engine.Start(doc, DutyFlowRoleCategory.Caster, outerPos, nowSec: 0f);
+        Assert.True(startResult.IsValid, string.Join("; ", startResult.Issues.Select(i => i.Message)));
+        var crownIndex = doc.Nodes.FindIndex(n => n.Id == "generic_18");
+        Assert.True(crownIndex >= 0);
+        Assert.True(engine.JumpToNode(crownIndex, outerPos, nowSec: 0f));
+
+        DutyFlowActor MakeCrown() => new()
+        {
+            GameObjectId = 1073770437UL,
+            DataId = 2009760u,
+            Kind = DutyFlowActorKind.Interactable,
+            Position = crownPos,
+            HitboxRadiusYalms = 1.5f,
+            IsInteractable = crownActive
+        };
+
+        // 1. 停在 Hitbox 膨胀后的外沿 4.5y 处首次交互无效果。
+        var first = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 1.0f, TerritoryId = 821u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = playerPos, NearbyActors = new[] { MakeCrown() }
+        });
+        Assert.Equal(DutyFlowState.Interacting, first.State);
+        Assert.Single(port.InteractCalls);
+        Assert.True(crownActive);
+
+        // 2. 超过 SubmittedInteractRetryIntervalSec (3s) 仍无反应：引擎自动切换至 RunningNode 递进贴近贝壳王冠，不原地干等 15s。
+        var stepIn = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 4.1f, TerritoryId = 821u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = playerPos, NearbyActors = new[] { MakeCrown() }
+        });
+        Assert.Equal(DutyFlowState.RunningNode, stepIn.State);
+        Assert.True(stepIn.MoveRequest.IsActive);
+        Assert.Equal(crownPos, stepIn.MoveRequest.TargetPosition);
+        Assert.Single(port.InteractCalls);
+
+        // 3. 玩家移动到 2.0y，静置 0.25s 后再次交互成功并推进至 pull_19。
+        playerPos = closePos;
+        var settle = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 4.5f, TerritoryId = 821u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = playerPos, NearbyActors = new[] { MakeCrown() }
+        });
+        Assert.Equal(DutyFlowState.Interacting, settle.State);
+        Assert.Single(port.InteractCalls);
+
+        engine.Tick(new DutyFlowContext
+        {
+            NowSec = 4.8f, TerritoryId = 821u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = playerPos, NearbyActors = new[] { MakeCrown() }
+        });
+        Assert.Equal(2, port.InteractCalls.Count);
+        Assert.False(crownActive);
+
+        var done = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 4.9f, TerritoryId = 821u, InDuty = true, IsDutyStarted = true,
+            PlayerPosition = playerPos, NearbyActors = new[] { MakeCrown() }
+        });
+        Assert.Equal("pull_19", done.NodeId);
+    }
+
+    [Fact]
+    public void InteractStepIn_WhenPhysicallyBlockedByCollision_LocksLimitAndRetriesUntilTimeout()
+    {
+        var gatePos = new Vector3(10f, 0f, 0f);
+        var blockedPos = new Vector3(10f, 0f, 3.8f);
+        var port = new StubFlowPort();
+        var doc = new DutyFlowDocument
+        {
+            TerritoryId = 821u,
+            DutyKey = "blocked_gate_test",
+            Nodes =
+            [
+                new DutyFlowNode
+                {
+                    Id = "big_gate",
+                    Kind = DutyFlowNodeKind.Interactable,
+                    InteractableKind = DutyInteractableKind.Door,
+                    DataId = 2001000u,
+                    Position = DutyFlowVector3.FromVector3(gatePos),
+                    MaxInteractDistanceYalms = 3.5f,
+                    InteractTimeoutSec = 10f
+                },
+                new DutyFlowNode
+                {
+                    Id = "after",
+                    Position = new DutyFlowVector3(20f, 0f, 0f)
+                }
+            ]
+        };
+        var gateActor = new DutyFlowActor
+        {
+            GameObjectId = 9001UL,
+            DataId = 2001000u,
+            Kind = DutyFlowActorKind.Interactable,
+            Position = gatePos,
+            HitboxRadiusYalms = 3.0f,
+            IsInteractable = true
+        };
+        var engine = new DutyFlowEngine(port);
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, blockedPos, nowSec: 0f).IsValid);
+
+        DutyFlowStepResult last = default;
+        var sawStepInMove = false;
+        var sawStoppedRetryingAfterBlock = false;
+        for (var now = 1.0f; now <= 12.0f; now += 0.25f)
+        {
+            last = engine.Tick(new DutyFlowContext
+            {
+                NowSec = now, TerritoryId = 821u, InDuty = true, IsDutyStarted = true,
+                PlayerPosition = blockedPos, NearbyActors = new[] { gateActor }
+            });
+            if (last.State == DutyFlowState.RunningNode && last.MoveRequest.IsActive)
+                sawStepInMove = true;
+            if (sawStepInMove && last.State == DutyFlowState.Interacting && port.InteractCalls.Count >= 2)
+                sawStoppedRetryingAfterBlock = true;
+            if (last.State == DutyFlowState.Failed)
+                break;
+        }
+
+        Assert.True(sawStepInMove);
+        Assert.True(sawStoppedRetryingAfterBlock);
+        Assert.Equal(DutyFlowState.Failed, last.State);
+        Assert.Equal(DutyFlowFailureReason.InteractTimeout, last.FailureReason);
+        Assert.True(port.InteractCalls.Count >= 2);
+    }
 }

@@ -11,24 +11,44 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed partial class CombatObjectiveBuilder
 {
-    /// <summary>构造凝视禁止朝向弧段集合（零堆分配）。</summary>
+    /// <summary>计算单条凝视规约的禁止朝向弧中心角（支持 <c>ForwardOffsetRad</c> 定向偏移，同时兼容自动凝视径向回退）。</summary>
+    internal static float ComputeGazeForbiddenCenterRad(in KinematicsSpec gaze, Vector2 playerXZ)
+    {
+        var toOrigin = gaze.OriginXZ - playerXZ;
+        float baseAngle;
+        if (toOrigin.LengthSquared() > 1e-6f)
+        {
+            var angleToOrigin = MathF.Atan2(toOrigin.X, toOrigin.Y);
+            // 自动凝视（IsRadial = true）把 DirectionRad 留作零距离回退角；组件/脚本凝视（IsRadial = false）以 DirectionRad 传递 ForwardOffsetRad。
+            var forwardOffset = !gaze.IsRadial && float.IsFinite(gaze.DirectionRad) ? gaze.DirectionRad : 0f;
+            baseAngle = angleToOrigin - forwardOffset;
+        }
+        else
+        {
+            baseAngle = float.IsFinite(gaze.DirectionRad) ? gaze.DirectionRad : 0f;
+        }
+
+        var invertLookAt = gaze.ExtraParam != 0;
+        return invertLookAt
+            ? MechanicsMath.WrapAngleRad(baseAngle + MathF.PI)
+            : MechanicsMath.WrapAngleRad(baseAngle);
+    }
+
+    /// <summary>构造凝视禁止朝向弧段集合（零堆分配；3+ 眼宽弧覆满整圆时渐进收紧 0.40π → 0.30π → 0.26π）。</summary>
     internal static int BuildGazeForbiddenArcs(
         ReadOnlySpan<KinematicsSpec> gazes,
         Vector2 playerXZ,
         Span<ForbiddenFacingArc> dest)
     {
         var count = 0;
+        var hasNormalGaze = false;
         for (var i = 0; i < gazes.Length && count < dest.Length; i++)
         {
             ref readonly var gaze = ref gazes[i];
-            var toOrigin = gaze.OriginXZ - playerXZ;
-            var angleToOrigin = toOrigin.LengthSquared() > 1e-6f
-                ? MathF.Atan2(toOrigin.X, toOrigin.Y)
-                : (float.IsFinite(gaze.DirectionRad) ? gaze.DirectionRad : 0f);
             var invertLookAt = gaze.ExtraParam != 0;
-            var centerAngle = invertLookAt
-                ? MechanicsMath.WrapAngleRad(angleToOrigin + MathF.PI)
-                : MechanicsMath.WrapAngleRad(angleToOrigin);
+            if (!invertLookAt)
+                hasNormalGaze = true;
+            var centerAngle = ComputeGazeForbiddenCenterRad(in gaze, playerXZ);
             var halfAngle = invertLookAt
                 ? InvertGazeForbiddenHalfAngleRad
                 : DefaultGazeForbiddenHalfAngleRad;
@@ -42,7 +62,116 @@ public sealed partial class CombatObjectiveBuilder
             };
         }
 
+        if (count >= 2 && hasNormalGaze && HasFullCircleGazeCoverage(dest[..count]))
+        {
+            RetightenNormalGazeArcs(gazes, dest, count, TightGazeForbiddenHalfAngleRad);
+            if (HasFullCircleGazeCoverage(dest[..count]))
+                RetightenNormalGazeArcs(gazes, dest, count, MinimalGazeForbiddenHalfAngleRad);
+        }
+
         return count;
+    }
+
+    private static void RetightenNormalGazeArcs(
+        ReadOnlySpan<KinematicsSpec> gazes,
+        Span<ForbiddenFacingArc> dest,
+        int count,
+        float halfAngleRad)
+    {
+        for (var i = 0; i < count && i < gazes.Length; i++)
+        {
+            if (gazes[i].ExtraParam == 0)
+                dest[i] = dest[i] with { HalfAngleRad = halfAngleRad };
+        }
+    }
+
+    private static bool HasFullCircleGazeCoverage(ReadOnlySpan<ForbiddenFacingArc> arcs)
+    {
+        if (arcs.Length < 2)
+            return false;
+
+        Span<float> starts = stackalloc float[64];
+        Span<float> ends = stackalloc float[64];
+        for (var anchor = 0; anchor < arcs.Length; anchor++)
+        {
+            var probeSec = arcs[anchor].ActivateAtSec;
+            var rawCount = 0;
+            for (var i = 0; i < arcs.Length; i++)
+            {
+                ref readonly var arc = ref arcs[i];
+                if (arc.HalfAngleRad <= 1e-5f)
+                    continue;
+                // 同波次并发凝视（窗口与锚点重合）才合并判满圆。
+                if (float.IsFinite(probeSec) && float.IsFinite(arc.ActivateAtSec) && float.IsFinite(arc.ExpireAtSec)
+                    && (probeSec < arc.ActivateAtSec - 0.30f || probeSec > arc.ExpireAtSec))
+                {
+                    continue;
+                }
+                var half = Math.Clamp(arc.HalfAngleRad, 0f, MathF.PI);
+                if (half >= MathF.PI - 1e-4f)
+                    return true;
+                var c = MechanicsMath.WrapAngleRad(arc.CenterAngleRad);
+                var s = c - half;
+                var e = c + half;
+                if (s < -MathF.PI)
+                {
+                    if (rawCount < starts.Length) { starts[rawCount] = s + MechanicsMath.TwoPi; ends[rawCount] = MathF.PI; rawCount++; }
+                    if (rawCount < starts.Length) { starts[rawCount] = -MathF.PI; ends[rawCount] = e; rawCount++; }
+                }
+                else if (e > MathF.PI)
+                {
+                    if (rawCount < starts.Length) { starts[rawCount] = s; ends[rawCount] = MathF.PI; rawCount++; }
+                    if (rawCount < starts.Length) { starts[rawCount] = -MathF.PI; ends[rawCount] = e - MechanicsMath.TwoPi; rawCount++; }
+                }
+                else if (rawCount < starts.Length)
+                {
+                    starts[rawCount] = s;
+                    ends[rawCount] = e;
+                    rawCount++;
+                }
+            }
+
+            if (rawCount == 0)
+                continue;
+
+            for (var i = 1; i < rawCount; i++)
+            {
+                var ks = starts[i];
+                var ke = ends[i];
+                var j = i - 1;
+                while (j >= 0 && starts[j] > ks)
+                {
+                    starts[j + 1] = starts[j];
+                    ends[j + 1] = ends[j];
+                    j--;
+                }
+                starts[j + 1] = ks;
+                ends[j + 1] = ke;
+            }
+
+            var mergedStart = starts[0];
+            var mergedEnd = ends[0];
+            var covered = 0f;
+            for (var i = 1; i < rawCount; i++)
+            {
+                if (starts[i] <= mergedEnd + 1e-4f)
+                {
+                    if (ends[i] > mergedEnd)
+                        mergedEnd = ends[i];
+                }
+                else
+                {
+                    covered += mergedEnd - mergedStart;
+                    mergedStart = starts[i];
+                    mergedEnd = ends[i];
+                }
+            }
+            covered += mergedEnd - mergedStart;
+            if (covered >= MechanicsMath.TwoPi - 1e-3f)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -65,7 +194,6 @@ public sealed partial class CombatObjectiveBuilder
         bool temporalAnchorLocked,
         float temporalAnchorFacingRad)
     {
-        _ = forcedMarchFacingRad;
         _ = temporalAnchorFacingRad;
         _facingGate.Begin(nowSec, available: true);
         var runId = frame.Header.RuntimeSessionId;
@@ -121,9 +249,12 @@ public sealed partial class CombatObjectiveBuilder
             var untimed = fm.EndSec <= 0f || !float.IsFinite(fm.EndSec);
             var start = untimed ? nowSec : fm.EndSec - preLockSec;
             var end = untimed ? nowSec + 0.50f : fm.EndSec + 0.25f;
+            var requiredFacing = forcedMarchLocked && fm.SolveOptimalFacing && float.IsFinite(forcedMarchFacingRad)
+                ? forcedMarchFacingRad
+                : fm.DirectionRad;
             _facingGate.TryAddLock(new FacingLockObservation
             {
-                RequiredFacingRad = fm.DirectionRad,
+                RequiredFacingRad = requiredFacing,
                 ToleranceRad = FacingPreLockToleranceRad,
                 StartSec = start,
                 EndSec = end,
@@ -213,14 +344,8 @@ public sealed partial class CombatObjectiveBuilder
         for (var i = 0; i < gazes.Length; i++)
         {
             ref readonly var gaze = ref gazes[i];
-            var toOrigin = gaze.OriginXZ - playerXZ;
-            var angleToOrigin = toOrigin.LengthSquared() > 1e-6f
-                ? MathF.Atan2(toOrigin.X, toOrigin.Y)
-                : (float.IsFinite(gaze.DirectionRad) ? gaze.DirectionRad : 0f);
             var reverse = gaze.ExtraParam != 0;
-            var center = reverse
-                ? MechanicsMath.WrapAngleRad(angleToOrigin + MathF.PI)
-                : MechanicsMath.WrapAngleRad(angleToOrigin);
+            var center = ComputeGazeForbiddenCenterRad(in gaze, playerXZ);
             if (MathF.Abs(MechanicsMath.WrapAngleRad(center - arc.CenterAngleRad)) > 1e-3f)
                 continue;
             if (MathF.Abs((gaze.EndSec + 0.25f) - arc.ExpireAtSec) > 1e-3f)
@@ -722,17 +847,22 @@ public sealed partial class CombatObjectiveBuilder
         RangeYalms = raw.RangeYalms
     };
 
-    private static bool TryResolvePreLockForcedMarchFacing(
+    internal static bool TryResolvePreLockForcedMarchFacing(
         ReadOnlySpan<KinematicsSpec> forcedMarches,
         int localPlayerSlot,
+        Vector2 playerXZ,
+        float currentFacingRad,
+        in WalkableDomain domain,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
         float nowSec,
+        float safetyMarginYalms,
         in LatencyBudgetModel budget,
         out float lockedFacingRad)
     {
         lockedFacingRad = 0f;
         var preLockSec = budget.ComputeFacingPreLockSec(isReturnStun: false);
         var earliestEnd = float.PositiveInfinity;
-        var found = false;
+        var chosenIndex = -1;
         for (var i = 0; i < forcedMarches.Length; i++)
         {
             ref readonly var fm = ref forcedMarches[i];
@@ -746,15 +876,38 @@ public sealed partial class CombatObjectiveBuilder
                 continue;
 
             var sortKey = untimed ? nowSec : fm.EndSec;
-            if (!found || sortKey < earliestEnd)
+            if (chosenIndex < 0 || sortKey < earliestEnd)
             {
-                found = true;
+                chosenIndex = i;
                 earliestEnd = sortKey;
-                lockedFacingRad = fm.DirectionRad;
             }
         }
 
-        return found;
+        if (chosenIndex < 0)
+            return false;
+
+        ref readonly var chosen = ref forcedMarches[chosenIndex];
+        if (chosen.SolveOptimalFacing && (!activeHazards.IsEmpty || !domain.Arena.IsUnbounded))
+        {
+            var evalSec = chosen.EndSec > nowSec && float.IsFinite(chosen.EndSec) ? chosen.EndSec : nowSec;
+            var dist = chosen.DistanceYalms > 0f && float.IsFinite(chosen.DistanceYalms) ? chosen.DistanceYalms : 12f;
+            var offset = float.IsFinite(chosen.MarchDirectionOffsetRad) ? chosen.MarchDirectionOffsetRad : 0f;
+            var arena = domain.Arena;
+            lockedFacingRad = ForcedMarch.SolveOptimalFacingRad(
+                playerXZ,
+                currentFacingRad,
+                in arena,
+                offset,
+                dist,
+                activeHazards,
+                evalSec,
+                safetyMarginYalms,
+                stopAtWall: chosen.StopAtWall || chosen.StopAfterWall);
+            return true;
+        }
+
+        lockedFacingRad = chosen.DirectionRad;
+        return true;
     }
 
     private static bool TryResolvePreLockTemporalAnchorFacing(

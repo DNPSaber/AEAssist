@@ -1289,7 +1289,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                     IsPvp = false,
                     TerritoryId = 1193u
                 });
-                session.World.SetPlayer(savedPlayer with { PositionYalms = new Vector3(0f, 0f, 4f) });
+                session.World.SetPlayer(savedPlayer with { PositionYalms = new Vector3(0f, 0f, 4f), FacingRadians = MathF.PI * 0.5f });
                 session.World.SetParty([
                     new PartyMemberSnapshot(1, savedPlayer.ObjectId, savedPlayer.Job, savedPlayer.Level, 100_000, 100_000, 10_000, 10_000, false)
                     {
@@ -1344,7 +1344,9 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                     castLocation: new Vector3(1.5f, 0f, 3.5f),
                     castRotation: 0f);
 
-                // 通过 UI 开关开启 2D 战术雷达。
+                // 卡片完全在视口外时不绘制内部控件，先滚到雷达卡片再定位开关。
+                var radarCard = session.Locate(MainWin, UiWidgetRole.Card, idContains: "mechanics_radar_card");
+                radarCard.ScrollIntoView();
                 var radarSwitch = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_enabled"));
                 radarSwitch.ExpectChecked(false);
                 radarSwitch.Click();
@@ -1356,6 +1358,8 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 Require(coordinator.TryGetSnapshot(out var liveSnap), "Expected MechanicsCoordinator to publish a live radar snapshot");
                 Require(liveSnap.HazardCount >= 1, $"Expected >= 1 radar hazard from boss cast, got {liveSnap.HazardCount}");
                 Require(liveSnap.EntityCount >= 2, $"Expected >= 2 radar entities, got {liveSnap.EntityCount}");
+                var self = liveSnap.Entities.Take(liveSnap.EntityCount).Single(e => e.IsSelf);
+                Require(MathF.Abs(self.FacingRad - MathF.PI * 0.5f) < 0.001f, "Radar lost the player's eastward facing");
 
                 var radarWinSnap = session.RequireWindow(RadarWin);
                 Require(radarWinSnap.Visible && radarWinSnap.Size.X >= 180f && radarWinSnap.Size.Y >= 180f,
@@ -1477,7 +1481,8 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                     session.StepFrame(2);
                     Require(!mechanics.Enabled, "Clicking disabled mechanics.enabled must not enable Mechanics during plugin conflict");
 
-                    var conflictRadarBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_enabled")).ScrollIntoView();
+                    radarCard.ScrollIntoView();
+                    var conflictRadarBox = radarSwitch.ScrollIntoView();
                     Require(conflictRadarBox.Visible && conflictRadarBox.Checked == false && !conflictRadarBox.Enabled,
                         "mechanics.radar_enabled checkbox must be visible, unchecked, and disabled during plugin conflict");
                     session.Input.MoveMouse(conflictRadarBox.Center);
@@ -1506,6 +1511,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                     Require(!mechanics.Enabled, "Mechanics.Enabled should toggle back off after conflict plugin is removed");
 
                     // 恢复雷达开关供后续空态渲染验证使用。
+                    radarCard.ScrollIntoView();
                     radarSwitch.Click();
                     Require(mechanics.Radar.Enabled, "Mechanics.Radar.Enabled did not restore after conflict plugin removal");
                     session.AdvanceWorld(ticks: 2, stepMs: 50);
@@ -1547,6 +1553,8 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.World.SetParty(savedParty);
                 session.World.SetCurrentTarget(savedTarget);
                 session.StepFrame(2);
+                // 右侧滚动区由各页共用，别把雷达卡片的滚动位置带到下一页。
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##mechanics-tabs-0").ScrollIntoView();
             }
 
             session.ArrangeWindow(MainWin, 40f, 40f, 920f, 620f);

@@ -5,29 +5,55 @@ using AEAssist4.Mechanics;
 namespace AEAssist4.DutyScripts.M06nsugarriot;
 
 /// <summary>
-/// Generated ECS encounter script from BossModReborn CFC 1021 for duty 'm06nsugarriot' (Territory 1258).
+/// AAC Cruiserweight M2 (Normal) - Sugar Riot (Territory 1258, CFC 1021).
+/// Zero-allocation ECS encounter script with exact 40x40y arena bounds, PaintedFloor terrain mechanics,
+/// multi-hit Pudding Party stack, dual Color Riot tankbusters, Taste of Fire/Thunder headmarkers,
+/// Mousse Touch-Up spread, and explicit Lumina cast timings for Lightning Bolt and Spray Pain.
 /// </summary>
 public sealed class M06nsugarriotEncounterScript : EcsEncounterModule
 {
     public const string Key = "m06nsugarriot";
     public const uint MapTerritoryId = 1258u;
+    public const uint OidBoss = 0x4799u;
+
+    public static readonly Vector2 ArenaCenterXZ = new(100f, 100f);
+    public const float ArenaHalfExtentYalms = 20f;
+    public static readonly ArenaBoundsSpec BaseArenaBounds =
+        ArenaBoundsSpec.Rect(ArenaCenterXZ, ArenaHalfExtentYalms, ArenaHalfExtentYalms);
+
+    // Action IDs (CN Lumina + FFLogs v2 Normal diff=100; strictly excluding M6S 42614..42690)
+    public const uint AidTasteOfFire = 42588u;
+    public const uint AidTasteOfThunder = 42590u;
+    public const uint AidLightningBolt = 42597u;
+    public const uint AidSprayPain = 42603u;
+    public const uint AidPuddingParty = 42606u;
+    public const uint AidMousseMural = 42607u;
+    public const uint AidWarmBomb = 42609u;
+    public const uint AidCoolBomb = 42610u;
+    public const uint AidMousseTouchUp = 42613u;
+
+    // Headmarker IDs (FFLogs v2 Normal diff=100 across 2 live kills)
+    public const uint IconMousseTouchUp = 139u;
+    public const uint IconPuddingParty = 305u;
+    public const uint IconColorRiotTankBuster = 342u;
+    public const uint IconTasteOfFire = 588u;
+    public const uint IconTasteOfThunder = 589u;
 
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
     public M06nsugarriotEncounterScript()
-        : base(ArenaBoundsSpec.Unbounded())
+        : base(BaseArenaBounds)
     {
         RegisterComponents();
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
-        // Source: Dawntrail/Raid/M06NSugarRiot/M06NSugarRiot.cs
-        b.BaseArena(ArenaBoundsSpec.Unbounded());
-        b.Oid(0x4799u, 10, isBoss: true);
-        b.SimpleAoe(42597u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 42607u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        // Source: Dawntrail/Raid/M06NSugarRiot/M06NSugarRiot.cs + CN Lumina + FFLogs v2 (T1258/C1021)
+        b.BaseArena(BaseArenaBounds);
+        b.Oid(OidBoss, 10, isBoss: true);
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidMousseMural, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
     protected override void OnInitializeComponents()
@@ -39,12 +65,42 @@ public sealed class M06nsugarriotEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new PaintedFloor(this));
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, 42590u, 6f));
-        ActivatePersistentComponent(new StackWithCastComponent(this, 42588u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, 42613u, 6f));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 4f, 0f, actionId: 42610u, iconId: 0u, tetherId: 0u, isTankBuster: false));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 4f, 0f, actionId: 42609u, iconId: 0u, tetherId: 0u, isTankBuster: true));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 42603u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 10));
+        ActivatePersistentComponent(new SpreadFromCastComponent(
+            this, AidTasteOfThunder, 6f,
+            suppressHeadmarkerId: IconTasteOfThunder,
+            defaultDurationSec: 6f));
+        ActivatePersistentComponent(new StackWithCastComponent(
+            this, AidTasteOfFire, 6f,
+            isDonutStack: false, donutInnerRadiusYalms: 0f,
+            suppressHeadmarkerId: IconTasteOfFire,
+            defaultDurationSec: 6f));
+        ActivatePersistentComponent(new StackWithIconComponent(
+            this, IconPuddingParty, AidPuddingParty, 6f,
+            durationSec: 5.5f, repeatCount: 6));
+        ActivatePersistentComponent(new SpreadFromCastComponent(
+            this, AidMousseTouchUp, 6f,
+            suppressHeadmarkerId: IconMousseTouchUp,
+            defaultDurationSec: 5f));
+        ActivatePersistentComponent(new BaitAwayComponent(
+            this, HazardShape.Circle, 4f, 0f,
+            actionId: AidCoolBomb, iconId: 0u, tetherId: 0u,
+            isTankBuster: true, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new BaitAwayComponent(
+            this, HazardShape.Circle, 4f, 0f,
+            actionId: AidWarmBomb, iconId: 0u, tetherId: 0u,
+            isTankBuster: true, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new CombatHintsComponent(this,
+        [
+            new CombatHintRule { Kind = CombatHintKind.TankBuster, HeadmarkerId = IconColorRiotTankBuster }
+        ]));
+        ActivatePersistentComponent(new SimpleAoeComponent(
+            this, AidLightningBolt, HazardShape.Circle, 4f, 0f, 0f,
+            AoeOriginSource.CastLocation, isChargeRect: false,
+            defaultDurationSec: 3f, maxCasts: 32));
+        ActivatePersistentComponent(new SimpleAoeComponent(
+            this, AidSprayPain, HazardShape.Circle, 10f, 0f, 0f,
+            AoeOriginSource.SourceActor, isChargeRect: false,
+            defaultDurationSec: 7f, maxCasts: 32));
     }
 
     private sealed class PaintedFloor(EncounterModule module) : EncounterComponent(module)

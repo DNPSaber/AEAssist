@@ -6,7 +6,7 @@
 
 - `Program.cs` — CLI 入口与命令路由：`validate`、`index`、`validate-pack`、`generate-from-recording`、`import-bmr`、`export-*` 等。
 - `DutyDataValidator.cs` — `validate --data data/packs/_official` 资产校验（自动兼容 `<packRoot>/duties` 归一到 `<packRoot>`；并行 Roslyn 编译、`ScriptSafetyPolicy.CreateTrustEcsPolicy()`、实例化校验、遗留 `facts/` 与 `*.facts.json` 检查；`--duty`/`--all`/`--no-script-cache`/`--strict-warnings`）。
-- `ArenaScriptInvariantChecker.cs` / `RecordingCommand.cs` — 场地脚本不变量检查、录制导入与路线生成/校验。
+- `ArenaScriptInvariantChecker.cs` / `GroupingGuardrailChecker.cs` / `HazardAndActionGuardrailChecker.cs` / `RecordingCommand.cs` — 场地脚本两级不变量、分组机制/攻略护栏、危险原语常量几何与 `ActionId`/`RegisterOwnedActionId` 归属护栏、录制导入与路线生成/校验。
 - `Bmr/` — BossModReborn AST 解析、ECS/旧式脚本生成、审计与转场导出（`BmrEcsScriptEmitter`、`BmrAstParser*`、`BmrFact*`、`BmrTimelineExporter`）。
 - `Deathwall/` — 死亡之墙边界挖掘与 C# 发射（`DeathwallMineCommand`、`DeathwallBoundaryMiner`）。
 - `ContentPacks/` — Pack v2 三层 Merkle 索引：`ContentPackIndexModels`、`ContentPackIndexBuilder`、`ContentPackIndexCodec`、`ContentPackPathPolicy`、`ContentPackPackValidator`、`ContentPackCommand`；`index`/`validate-pack` 子命令。

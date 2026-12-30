@@ -545,7 +545,7 @@ public sealed class T06ArkveldMechanicsReplayTests
     public void ExMhClamorousChase_OnEventIcon_ResolvesTargetEntityIdWhenActorIsBoss()
     {
         // 回归验证姐妹本 ex_mh ClamorousChaseComponent.OnEventIcon（Symptom 1.13）：
-        // 当 actor 为 Boss（PartySlot=-1）且 targetEntityId 为本机玩家时，仍能正确分配 1 号顺位点 (80, 100)。
+        // 当 actor 为 Boss（PartySlot=-1）且 targetEntityId 为本机玩家时，仍能正确分配 1 号顺位点 (82.5, 100)（默认 diamond_cw 安全内缩半径 17.5y）。
         using var loaded = LoadScript("ex_mh", "ExMhEncounterScript.cs", out var cacheDir);
         try
         {
@@ -561,13 +561,13 @@ public sealed class T06ArkveldMechanicsReplayTests
                 d3Pos: new Vector2(96f, 96f),
                 d4Pos: new Vector2(104f, 96f));
 
-            // AidClamorousChaseVisual1 = 43958u (CCW), Icon1 = 404u -> spot (80, 100).
+            // AidClamorousChaseVisual1 = 43958u (CCW), Icon1 = 404u -> spot (82.5, 100) at default 17.5y diamond radius.
             module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 43958u, StartSec = 10f, EndSec = 15f }, 10f);
             module.DispatchEventIcon(in boss, 404u, SelfStId, 10.5f);
 
             var sink = StepAndEmit(module, in boss, party, selfSlot: 1, nowSec: 11f);
             Assert.True(sink.HasGoal, "ClamorousChase must emit a goal when OnEventIcon carries targetEntityId on a boss-sourced event.");
-            Assert.True(Vector2.Distance(sink.Goal.TargetPosition, new Vector2(80f, 100f)) < 0.1f, $"Expected CCW #1 spot (80, 100), got {sink.Goal.TargetPosition}.");
+            Assert.True(Vector2.Distance(sink.Goal.TargetPosition, new Vector2(82.5f, 100f)) < 0.1f, $"Expected CCW #1 spot (82.5, 100), got {sink.Goal.TargetPosition}.");
         }
         finally
         {

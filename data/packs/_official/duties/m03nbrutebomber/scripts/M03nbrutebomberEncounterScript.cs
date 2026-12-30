@@ -27,12 +27,6 @@ public sealed class M03nbrutebomberEncounterScript : EcsEncounterModule
         // Source: Dawntrail/Raid/M03NBruteBomber/M3NBruteBomber.cs
         b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 15f, 15f));
         b.Oid(0x42C2u, 10, isBoss: true);
-        b.SimpleAoe(37813u, HazardShape.Cone, 40f, 2.356f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(37838u, HazardShape.Donut, 16f, 8f, defaultDurationSec: 7f);
-        b.SimpleAoe(37839u, HazardShape.Donut, 24f, 16f, defaultDurationSec: 9f);
-        b.SimpleAoe(38541u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(39638u, HazardShape.Rect, 50f, 17f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(39639u, HazardShape.Rect, 50f, 17f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 37846u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
@@ -47,8 +41,15 @@ public sealed class M03nbrutebomberEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new BarbarousBarrage(this));
         ActivatePersistentComponent(new LariatCombo(this));
         ActivatePersistentComponent(new InfernalSpin(this));
-        ActivatePersistentComponent(new StackWithCastComponent(this, 37929u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-        ActivatePersistentComponent(new SharedTankbusterComponent(this, 6f, actionId: 37845u, iconId: 0u));
+        // Verified against CN Lumina (ta=false -> SourceActor) and live FFLogs diff=100 reports.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 37813u, HazardShape.Cone, 40f, 2.356f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 37838u, HazardShape.Donut, 16f, 8f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 7f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 37839u, HazardShape.Donut, 24f, 16f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 9f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 38541u, HazardShape.Circle, 6f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 39638u, HazardShape.Rect, 50f, 17f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 6.1f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 39639u, HazardShape.Rect, 50f, 17f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 6.1f));
+        ActivatePersistentComponent(new StackWithCastComponent(this, 37929u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 161u));
+        ActivatePersistentComponent(new SharedTankbusterComponent(this, 6f, actionId: 37845u, iconId: 259u));
     }
 
     private sealed class BarbarousBarrage(EncounterModule module) : EncounterComponent(module)

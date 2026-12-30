@@ -236,13 +236,13 @@ public sealed class M11nEncounterScript : EcsEncounterModule
         // 3. Crown of Arcadia split-edge trim rects when arena is wider than 40x40
         ActivatePersistentComponent(new CrownOfArcadiaEdgeComponent(this, arena));
 
-        // 4. Smashdown & Assault Evolved weapon AoEs (Axe r=8, Scythe donut 5-60, Sword cross 40x5)
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownAxeAoe, HazardShape.Circle, 8f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3f, dangerWeight: 2.5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownScytheAoe, HazardShape.Donut, 60f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3f, dangerWeight: 2.5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownSwordAoe, HazardShape.Cross, 40f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3f, dangerWeight: 2.5f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedAxe, HazardShape.Circle, 8f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 2f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedScythe, HazardShape.Donut, 60f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 2f, dangerWeight: 3f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedSword, HazardShape.Cross, 40f, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 2f, dangerWeight: 3f));
+        // 4. Smashdown & Assault Evolved weapon AoEs (Axe r=8, Scythe donut 5-60, Sword cross 40x5; Lumina ta=false, range=0 -> SourceActor)
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownAxeAoe, HazardShape.Circle, 8f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3f, dangerWeight: 2.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownScytheAoe, HazardShape.Donut, 60f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3f, dangerWeight: 2.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidSmashdownSwordAoe, HazardShape.Cross, 40f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3f, dangerWeight: 2.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedAxe, HazardShape.Circle, 8f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 2f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedScythe, HazardShape.Donut, 60f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 2f, dangerWeight: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidAssaultEvolvedSword, HazardShape.Cross, 40f, 5f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 2f, dangerWeight: 3f));
 
         // 5. Void Stardust spreads (46025/46027 + HM 630) & Cometite puddles (46026)
         ActivatePersistentComponent(new VoidStardustComponent(this));
@@ -250,7 +250,7 @@ public sealed class M11nEncounterScript : EcsEncounterModule
 
         // 6. Raw Steel shared tankbuster (HM 600 / 46017) + Impact spreads (HM 311 / 46018)
         ActivatePersistentComponent(new SharedTankbusterComponent(this, 6f, actionId: AidRawSteelSharedHit, iconId: IconRawSteelSharedTankbuster, defaultDurationSec: 5.7f));
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, AidImpact, 6f, suppressHeadmarkerId: IconRawSteelSpread, defaultDurationSec: 6.2f));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, AidImpact, 6f, suppressHeadmarkerId: IconRawSteelSpread, defaultDurationSec: 6.5f));
 
         // 7. Dance of Domination lines (46035/47033) & Majestic Meteorain lines (46059)
         ActivatePersistentComponent(new MultiRectAoeComponent(this, ExplosionLineIds, 60f, 5f, 0f, 8, 6f));

@@ -49,9 +49,9 @@ public sealed class D13burnEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D13Burn/D131Hedetet.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12690u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12696u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12695u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12690u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12696u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12695u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new LineOfSightAoeComponent(this, 12689u, 40f, DimCrystalDataIds, mode: LineOfSightMode.Radial, defaultDurationSec: 5f));
             // Shardstrike spread protects DimCrystal obstacles (radius 5.0 + hitbox 1.6 = 6.6y).
             ActivatePersistentComponent(new SpreadFromIconComponent(
@@ -189,7 +189,7 @@ public sealed class D13burnEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x23ADu], priority: 10));
             ActivatePersistentComponent(new ThrottleComponent(this));
             ActivatePersistentComponent(new VoidzoneComponent(this, 2.5f, entityDataId: 2009583u, dropActionId: 0u, despawnEventState: 7));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11640u, HazardShape.Rect, 33f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11640u, HazardShape.Rect, 33f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 11636u, iconId: 2u, tetherId: 0u, isTankBuster: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 11634u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -322,8 +322,8 @@ public sealed class D13burnEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new InstantBaitAwayComponent(this, iconId: 26u, clearActionId: 12620u, isRect: false, param1: 21f, param2: 60f * (MathF.PI / 180f), durationSec: 4.1f));
             ActivatePersistentComponent(new InstantBaitAwayComponent(this, iconId: 14u, clearActionId: 12621u, isRect: true, param1: 40f, param2: 3f, durationSec: 6.1f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2000659u, dropActionId: 0u, despawnEventState: 7));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12618u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12613u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12618u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12613u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 12619u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));

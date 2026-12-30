@@ -47,8 +47,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     private long _submissionGeneration;
     private long _lastPreemptionEdgeHash;
     private long _lastCorePreemptionEdgeHash;
-    private long _lastP0CancelGen;
-    private int _p0InFlight;
+    private long _inFlightP0CancelGen;
     private float _estimatedSolveLatencyMs;
     private long _completedSolveCount;
     private long _preemptedSolveCount;
@@ -96,7 +95,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
     /// <inheritdoc />
     public long LastSolveDurationMicroseconds => Volatile.Read(ref _lastSolveDurationUs);
     /// <summary>是否存在在途 P0 关键求解。</summary>
-    public bool IsP0InFlight => Volatile.Read(ref _p0InFlight) != 0;
+    public bool IsP0InFlight => Volatile.Read(ref _inFlightP0CancelGen) != 0L;
 
     /// <summary>惰性启动后台求解线程（幂等；已释放则忽略；快速重启复用原工作线程避免并发争用 SPSC 通道）。</summary>
     public void Start()
@@ -134,8 +133,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             return;
 
         _cancellation.AdvanceGeneration();
-        Volatile.Write(ref _lastP0CancelGen, 0L);
-        Volatile.Write(ref _p0InFlight, 0);
+        Volatile.Write(ref _inFlightP0CancelGen, 0L);
         SignalWorkerSafe();
     }
 
@@ -169,7 +167,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
         var prevCoreEdgeHash = Volatile.Read(ref _lastCorePreemptionEdgeHash);
         var isFullTopologyEdge = fullEdgeHash != prevFullEdgeHash;
         var isCoreTopologyEdge = coreEdgeHash != prevCoreEdgeHash;
-        var p0InFlight = Volatile.Read(ref _p0InFlight) != 0;
+        var p0InFlight = Volatile.Read(ref _inFlightP0CancelGen) != 0L;
 
         long cancelGen;
         if (priority == ComputeTriggerPriority.P0Critical && (isCoreTopologyEdge || !p0InFlight))
@@ -177,8 +175,7 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             Volatile.Write(ref _lastPreemptionEdgeHash, fullEdgeHash);
             Volatile.Write(ref _lastCorePreemptionEdgeHash, coreEdgeHash);
             cancelGen = _cancellation.AdvanceGeneration();
-            Volatile.Write(ref _lastP0CancelGen, cancelGen);
-            Volatile.Write(ref _p0InFlight, 1);
+            Volatile.Write(ref _inFlightP0CancelGen, cancelGen);
         }
         else if (isFullTopologyEdge)
         {
@@ -251,9 +248,8 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
         Interlocked.Increment(ref _epoch);
         Volatile.Write(ref _lastPreemptionEdgeHash, 0L);
         Volatile.Write(ref _lastCorePreemptionEdgeHash, 0L);
-        Volatile.Write(ref _lastP0CancelGen, 0L);
-        Volatile.Write(ref _p0InFlight, 0);
         _cancellation.AdvanceGeneration();
+        Volatile.Write(ref _inFlightP0CancelGen, 0L);
     }
 
     /// <summary>非阻塞释放并通知后台线程退出（绝不在主线程 Join）。</summary>
@@ -262,9 +258,8 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
         var state = Interlocked.Exchange(ref _workerState, Disposed);
         if (state == Disposed)
             return;
-        Volatile.Write(ref _lastP0CancelGen, 0L);
-        Volatile.Write(ref _p0InFlight, 0);
         _cancellation.MarkDisposed();
+        Volatile.Write(ref _inFlightP0CancelGen, 0L);
         if (state == Stopped)
             _wakeSignal.Dispose();
         else
@@ -336,12 +331,8 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             output.Clear();
             Interlocked.Increment(ref _failedSolveCount);
             _logger.Log(MechanicLogLevel.Warning, $"[AsyncTacticalComputeHost] Kernel exception on gen={input.Generation}: {ex.GetType().Name}: {ex.Message}");
-            if (!token.IsCancellationRequested
-                && Volatile.Read(ref _p0InFlight) != 0
-                && input.CancelGeneration >= Volatile.Read(ref _lastP0CancelGen))
-            {
-                Volatile.Write(ref _p0InFlight, 0);
-            }
+            if (!token.IsCancellationRequested)
+                ClearInFlightP0UpTo(input.CancelGeneration);
             return;
         }
 
@@ -354,12 +345,8 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
             return;
         }
 
-        // 若 P2Periodic 覆盖了尚未消费的 P0Critical 写槽，其 CancelGeneration >= _lastP0CancelGen；完成后同样必须解除在途锁存。
-        if (Volatile.Read(ref _p0InFlight) != 0
-            && input.CancelGeneration >= Volatile.Read(ref _lastP0CancelGen))
-        {
-            Volatile.Write(ref _p0InFlight, 0);
-        }
+        // 若 P2Periodic 覆盖了尚未消费的 P0Critical 写槽，其 CancelGeneration >= 在途 P0 代际；仅按代际匹配 CAS 清除，不覆盖并发到达的更新 P0。
+        ClearInFlightP0UpTo(input.CancelGeneration);
 
         output.SolveDurationMicroseconds = elapsedUs;
         output.WasPreempted = false;
@@ -376,6 +363,18 @@ public sealed class AsyncTacticalComputeHost : ITacticalComputeExecutor
         Volatile.Write(ref _lastSolveDurationUs, elapsedUs);
         _outputChannel.PublishWriteSlot();
         Interlocked.Increment(ref _completedSolveCount);
+    }
+
+    private void ClearInFlightP0UpTo(long completedCancelGen)
+    {
+        var cur = Volatile.Read(ref _inFlightP0CancelGen);
+        while (cur != 0L && cur <= completedCancelGen)
+        {
+            var prev = Interlocked.CompareExchange(ref _inFlightP0CancelGen, 0L, cur);
+            if (prev == cur)
+                return;
+            cur = prev;
+        }
     }
 
     private void UpdateLatencyEstimate(float sampleMs)

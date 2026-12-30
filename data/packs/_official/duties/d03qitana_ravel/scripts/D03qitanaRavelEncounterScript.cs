@@ -47,9 +47,9 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D03QitanaRavel/D031Lozatl.cs
             ActivatePersistentComponent(new RonkanLightComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15498u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15504u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15503u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15498u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15504u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15503u, HazardShape.Rect, 60f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15499u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15497u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -136,9 +136,9 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D03QitanaRavel/D032Batsquatch.cs
             ActivatePersistentComponent(new TowerfallComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15509u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15510u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15511u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15509u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15510u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15511u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15505u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15507u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -299,9 +299,9 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Shadowbringers/Dungeon/D03QitanaRavel/D033Eros.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15522u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15526u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15527u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15522u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15526u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15527u, HazardShape.Cone, 60f, MathF.PI / 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.5f));
             ActivatePersistentComponent(new KnockbackComponent(this, 17168u, 50f, isRadial: true, ignoreImmunity: false, isDrawIn: true));
             ActivatePersistentComponent(new KnockbackComponent(this, 15520u, 35f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
             ActivatePersistentComponent(new StackWithCastComponent(this, 15525u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
@@ -372,20 +372,86 @@ public sealed class D03qitanaRavelEncounterScript : MultiBossEncounterScript
 
     private sealed class D030RonkanDreamerModule : EncounterModule
     {
+        private const ushort CourtyardModifierId = 0x0823;
+        private const uint OidRonkanDreamer = 0x2A40u;
+
+        // Verified against planmap.lgb LVD_Gimmick_01 EventRanges (7927166 north, 7927168 south)
+        // enclosing all 8 Wrath of the Ronka statues (+/-17, 627/642 and +/-17, 421/436) and flow.json pull_1/pull_4.
+        private static readonly ArenaBoundsSpec NorthCourtyardBounds =
+            ArenaBoundsSpec.Rect(new Vector2(0.01f, 638.98f), 18.45f, 22.5f, 0f);
+        private static readonly ArenaBoundsSpec SouthCourtyardBounds =
+            ArenaBoundsSpec.Rect(new Vector2(0.01f, 432.78f), 18.45f, 22.5f, 0f);
+
+        private static readonly ArenaBoundsSpec[] Courtyards =
+        [
+            NorthCourtyardBounds,
+            SouthCourtyardBounds
+        ];
+
+        private static readonly ArenaBounds[] CachedCourtyards =
+        [
+            NorthCourtyardBounds.ToArenaBounds(),
+            SouthCourtyardBounds.ToArenaBounds()
+        ];
+
+        private int _activeCourtyardIndex;
+
         public D030RonkanDreamerModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(NorthCourtyardBounds)
         {
             RegisterComponents();
         }
 
         protected override void OnInitializeComponents() => RegisterComponents();
 
+        public override void ResetRun()
+        {
+            _activeCourtyardIndex = 0;
+            base.ResetRun();
+        }
+
+        public override void ResetTransientCombatState()
+        {
+            _activeCourtyardIndex = 0;
+            base.ResetTransientCombatState();
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            var refPos = world.Player.PosXZ;
+            var hasRef = world.Player.EntityId != 0UL;
+            for (var i = 0; i < world.Actors.Length; i++)
+            {
+                ref readonly var actor = ref world.Actors[i];
+                if (actor.DataId == OidRonkanDreamer && actor.IsHostile && !actor.IsDead)
+                {
+                    refPos = actor.PosXZ;
+                    hasRef = true;
+                    break;
+                }
+            }
+
+            if (hasRef)
+            {
+                var northDist = CachedCourtyards[0].SignedDistanceInside(refPos, applyPlayerInset: false);
+                var southDist = CachedCourtyards[1].SignedDistanceInside(refPos, applyPlayerInset: false);
+                var bestIdx = southDist > northDist ? 1 : 0;
+                if (bestIdx != _activeCourtyardIndex)
+                {
+                    _activeCourtyardIndex = bestIdx;
+                    SetArenaModifier(CourtyardModifierId, priority: 10, ArenaModifierOp.ReplaceOuter, Courtyards[bestIdx]);
+                }
+            }
+
+            base.Update(in world);
+        }
+
         private void RegisterComponents()
         {
             // Source: Shadowbringers/Dungeon/D03QitanaRavel/D030RonkanDreamer.cs
             ActivatePersistentComponent(new WrathOfTheRonkaComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15923u, HazardShape.Rect, 15f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 17387u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15923u, HazardShape.Rect, 15f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 17387u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 17433u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));

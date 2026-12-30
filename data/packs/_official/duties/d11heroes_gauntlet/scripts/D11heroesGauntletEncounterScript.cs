@@ -35,11 +35,13 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Shadowbringers/Dungeon/D11HeroesGauntlet/D111SpectralThief.cs
-            var cowardsCunning = ActivatePersistentComponent(new SimpleAoeComponent(this, 20439u, HazardShape.Rect, 60f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // Verified against CN Lumina and FFLogs v2 (diff=10, VxhDP3RgL2GQFk74#16):
+            // 20439 (3.0s, ta=false -> SourceActor); HM 169 (8x) == 21455 (6.0s); HM 198 (3+1=4x) == 20427 + 20318 TB.
+            var cowardsCunning = ActivatePersistentComponent(new SimpleAoeComponent(this, 20439u, HazardShape.Rect, 60f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new VacuumBladePapercutterComponent(this, cowardsCunning));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 21455u, 5f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 21455u, 5f, suppressHeadmarkerId: 169u, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 20427u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 20427u, StatusId = 0u, HeadmarkerId = 198u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 20428u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
         }
@@ -182,12 +184,13 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new NecrobombsComponent(this));
             ActivatePersistentComponent(new BurstComponent(this));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 9.25f, 0f, actionId: 20323u, iconId: 23u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 20317u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 20321u, HazardShape.Cone, 40f, 60f * DegToRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 20317 (5.0s, ta=true -> CastLocation); 20321 (5.0s, ta=false -> SourceActor); HM 198 == 20318 TB.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 20317u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 20321u, HazardShape.Cone, 40f, 60f * DegToRad, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Cleanse, ActionId = 0u, StatusId = 910u, Severity = 4, HintCode = "cleanse" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 20320u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 20318u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 20318u, StatusId = 0u, HeadmarkerId = 198u, Severity = 4, HintCode = "tankbuster" },
             ]));
         }
 
@@ -501,9 +504,10 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new WildAnguishRubbleComponent(this));
             ActivatePersistentComponent(new CratersWildRampageComponent(this));
             ActivatePersistentComponent(new WildRageKnockbackComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 21002u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 21003u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 20995u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // Explicit Lumina durations: 21002 (3.7s, r=100 CL), 21003 (2.5s, r=100 CL), 20995 (5.7s, ta=true CL).
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 21002u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 21003u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 20995u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.7f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 20996u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 21004u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -581,6 +585,7 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
             private const uint AidWildAnguish1 = 21000u;
             private const uint AidWildAnguish2 = 21001u;
             private const uint IconSpread = 229u;
+            private const uint IconStack = 93u;
             private const float SpreadRadiusYalms = 8.5f;
             private const float StackRadiusYalms = 6f;
             private const float SpreadDurationSec = 6f;
@@ -623,6 +628,7 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedHeadmarkerId(IconSpread);
+                sink.RegisterOwnedHeadmarkerId(IconStack);
                 sink.RegisterOwnedActionId(AidWildAnguish1);
                 sink.RegisterOwnedActionId(AidWildAnguish2);
             }

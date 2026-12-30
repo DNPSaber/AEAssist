@@ -492,17 +492,46 @@ public sealed class SyncRealtimeGuard
         };
     }
 
-    /// <summary>求解多凝视禁止弧并集补集下的最小转角安全朝向。</summary>
+    private const float ProgressiveGazeMaxTightenSourceRad = MathF.PI * 0.45f;
+    private const float ProgressiveGazeTightHalfAngleRad = MathF.PI * 0.30f;
+    private const float ProgressiveGazeMinimalHalfAngleRad = MathF.PI * 0.26f;
+
+    /// <summary>求解多凝视禁止弧并集补集下的最小转角安全朝向（3+ 眼宽弧覆满整圆时按 0.30π → 0.26π 渐进收紧）。</summary>
     public static bool TrySolveMinimumSafeFacing(
         float currentFacingRad, float nowSec, in LatencyBudgetModel budget,
         ReadOnlySpan<ForbiddenFacingArc> primary, ReadOnlySpan<ForbiddenFacingArc> secondary, out float safeFacingRad)
     {
+        var norm = MechanicsMath.WrapAngleRad(currentFacingRad);
+        if (!TrySolveMinimumSafeFacingPass(norm, nowSec, in budget, primary, secondary, maxGazeHalfAngleClampRad: 0f, out safeFacingRad, out var hasActiveArc))
+        {
+            if (!hasActiveArc)
+                return false;
+            if (!TrySolveMinimumSafeFacingPass(norm, nowSec, in budget, primary, secondary, ProgressiveGazeTightHalfAngleRad, out safeFacingRad, out _)
+                && !TrySolveMinimumSafeFacingPass(norm, nowSec, in budget, primary, secondary, ProgressiveGazeMinimalHalfAngleRad, out safeFacingRad, out _))
+            {
+                safeFacingRad = MechanicsMath.WrapAngleRad(norm + MathF.PI);
+            }
+        }
+        return true;
+    }
+
+    private static bool TrySolveMinimumSafeFacingPass(
+        float norm, float nowSec, in LatencyBudgetModel budget,
+        ReadOnlySpan<ForbiddenFacingArc> primary, ReadOnlySpan<ForbiddenFacingArc> secondary,
+        float maxGazeHalfAngleClampRad, out float safeFacingRad, out bool hasActiveArc)
+    {
         Span<AngleInterval> raw = stackalloc AngleInterval[64];
         var rawCount = 0;
-        AppendActiveArcs(primary, nowSec, budget, raw, ref rawCount);
-        AppendActiveArcs(secondary, nowSec, budget, raw, ref rawCount);
-        if (rawCount == 0) { safeFacingRad = MechanicsMath.WrapAngleRad(currentFacingRad); return false; }
+        AppendActiveArcs(primary, nowSec, budget, raw, ref rawCount, maxGazeHalfAngleClampRad);
+        AppendActiveArcs(secondary, nowSec, budget, raw, ref rawCount, maxGazeHalfAngleClampRad);
+        if (rawCount == 0)
+        {
+            hasActiveArc = false;
+            safeFacingRad = norm;
+            return false;
+        }
 
+        hasActiveArc = true;
         for (var i = 1; i < rawCount; i++)
         {
             var k = raw[i]; var j = i - 1;
@@ -518,7 +547,6 @@ public sealed class SyncRealtimeGuard
         }
         merged[mCount++] = cur;
 
-        var norm = MechanicsMath.WrapAngleRad(currentFacingRad);
         var forbidden = false;
         for (var i = 0; i < mCount; i++)
             if (norm >= merged[i].Start - 1e-5f && norm <= merged[i].End + 1e-5f) { forbidden = true; break; }
@@ -538,8 +566,14 @@ public sealed class SyncRealtimeGuard
             var turnB = MathF.Abs(MechanicsMath.WrapAngleRad(candB - norm));
             if (turnB < bestTurn) { bestTurn = turnB; best = candB; }
         }
-        safeFacingRad = float.IsFinite(bestTurn) ? best : MechanicsMath.WrapAngleRad(norm + MathF.PI);
-        return true;
+        if (float.IsFinite(bestTurn))
+        {
+            safeFacingRad = best;
+            return true;
+        }
+
+        safeFacingRad = MechanicsMath.WrapAngleRad(norm + MathF.PI);
+        return false;
     }
 
     private RealtimeGuardDecision BuildReflex(in RealtimeGuardInput input, ReadOnlySpan<HazardPrimitive> hazards, RealtimeGuardReason reason, bool gazeActive, float gazeFacing, bool turretModeEnabled = false)
@@ -794,14 +828,23 @@ public sealed class SyncRealtimeGuard
         return false;
     }
 
-    private static void AppendActiveArcs(ReadOnlySpan<ForbiddenFacingArc> arcs, float nowSec, in LatencyBudgetModel budget, Span<AngleInterval> dest, ref int count)
+    private static void AppendActiveArcs(
+        ReadOnlySpan<ForbiddenFacingArc> arcs, float nowSec, in LatencyBudgetModel budget,
+        Span<AngleInterval> dest, ref int count, float maxGazeHalfAngleClampRad = 0f)
     {
         for (var i = 0; i < arcs.Length; i++)
         {
             ref readonly var arc = ref arcs[i];
             if (arc.HalfAngleRad <= 1e-5f) continue;
             if (nowSec < arc.ActivateAtSec - budget.ComputeFacingPreLockSec(arc.IsReturnStun) || nowSec > arc.ExpireAtSec) continue;
-            var half = Math.Clamp(arc.HalfAngleRad, 0f, MathF.PI);
+            var rawHalf = arc.HalfAngleRad;
+            if (maxGazeHalfAngleClampRad > 0f
+                && rawHalf > maxGazeHalfAngleClampRad
+                && rawHalf <= ProgressiveGazeMaxTightenSourceRad)
+            {
+                rawHalf = maxGazeHalfAngleClampRad;
+            }
+            var half = Math.Clamp(rawHalf, 0f, MathF.PI);
             if (half >= MathF.PI - 1e-4f) { if (count < dest.Length) dest[count++] = new(-MathF.PI, MathF.PI); continue; }
             var c = MechanicsMath.WrapAngleRad(arc.CenterAngleRad);
             var s = c - half; var e = c + half;

@@ -19,8 +19,6 @@ public sealed class M7sEncounterScript : EcsEncounterModule
     public const float P2HalfWidth = 12.5f;
     public const float P2HalfLength = 25f;
 
-    private const ushort TagBridgeArena = 10;
-    private const ushort TagP1Arena = 11;
     internal const ushort ModIdBridge = 10;
     internal const short ModPrioBridge = 20;
     internal const ushort ModIdNeoCutouts = 20;
@@ -103,18 +101,6 @@ public sealed class M7sEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         b.BaseArena(ArenaBoundsSpec.Rect(P1CenterXZ, P1HalfExtent, P1HalfExtent));
-
-        b.MapEffect(0x00, 0x00020001u, TagBridgeArena);
-        b.MapEffect(0x01, 0x00020001u, TagP1Arena);
-
-        b.On(MechEventKind.MapEffect, TagBridgeArena)
-            .SetArenaModifier(ModIdBridge, ModPrioBridge, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(P2CenterXZ, P2HalfWidth, P2HalfLength));
-        b.On(MechEventKind.MapEffect, TagBridgeArena)
-            .ClearArenaModifier(ModIdNeoCutouts);
-        b.On(MechEventKind.MapEffect, TagP1Arena)
-            .ClearArenaModifier(ModIdNeoCutouts);
-        b.On(MechEventKind.MapEffect, TagP1Arena)
-            .ClearArenaModifier(ModIdBridge);
     }
 
     internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
@@ -155,7 +141,64 @@ public sealed class M7sEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new AddPhaseAndLosComponent(this));
         ActivatePersistentComponent(new PulpSmashAndUnpottedComponent(this));
         ActivatePersistentComponent(new ThornsAndBlinkComponent(this));
-        ActivatePersistentComponent(new TowerComponent(this, AidSlaminator, defaultRadiusYalms: 8f, defaultMinSoakers: 8, defaultMaxSoakers: 8));
+        ActivatePersistentComponent(new SlaminatorTowerComponent(this));
+    }
+
+    internal static Vector2 ResolveClockAnchor(Vector2 center, float halfW, float halfL, PartyPosition pos, string mode)
+    {
+        var deg = pos switch
+        {
+            PartyPosition.MT => 0f,
+            PartyPosition.D4 => 45f,
+            PartyPosition.H2 => 90f,
+            PartyPosition.D2 => 135f,
+            PartyPosition.ST => 180f,
+            PartyPosition.D1 => 225f,
+            PartyPosition.H1 => 270f,
+            PartyPosition.D3 => 315f,
+            _ => 180f
+        };
+        if (string.Equals(mode, "game8_cardinal", StringComparison.OrdinalIgnoreCase))
+        {
+            deg = pos switch
+            {
+                PartyPosition.MT => 0f,
+                PartyPosition.D3 => 45f,
+                PartyPosition.H2 => 90f,
+                PartyPosition.D4 => 135f,
+                PartyPosition.ST => 180f,
+                PartyPosition.D2 => 225f,
+                PartyPosition.H1 => 270f,
+                PartyPosition.D1 => 315f,
+                _ => 180f
+            };
+        }
+        else if (string.Equals(mode, "cn_lp_corners", StringComparison.OrdinalIgnoreCase))
+        {
+            deg = pos switch
+            {
+                PartyPosition.MT => 315f,
+                PartyPosition.H1 => 270f,
+                PartyPosition.D1 => 225f,
+                PartyPosition.D3 => 0f,
+                PartyPosition.ST => 45f,
+                PartyPosition.H2 => 90f,
+                PartyPosition.D2 => 135f,
+                PartyPosition.D4 => 180f,
+                _ => 180f
+            };
+        }
+
+        // Convert clockwise-from-North degrees into FFXIV XZ offset (North = -Z, East = +X).
+        var rad = deg * DegToRad;
+        var dx = MathF.Sin(rad);
+        var dz = -MathF.Cos(rad);
+        var insetW = MathF.Max(3f, halfW - 3f);
+        var insetL = MathF.Max(3f, halfL - 3f);
+        var sx = MathF.Abs(dx) > 1e-4f ? insetW / MathF.Abs(dx) : float.MaxValue;
+        var sz = MathF.Abs(dz) > 1e-4f ? insetL / MathF.Abs(dz) : float.MaxValue;
+        var scale = MathF.Min(sx, sz) * 0.85f;
+        return new Vector2(center.X + dx * scale, center.Y + dz * scale);
     }
 
     private sealed class ArenaAndKnockbackComponent(EncounterModule module) : EncounterComponent(module)
@@ -225,9 +268,11 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             _kbStartSec = nowSec;
             _kbEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f;
 
-            Span<ArenaCutout> cutouts = stackalloc ArenaCutout[2];
-            cutouts[0] = ArenaCutout.Rect(new Vector2(83.75f, 30f), 3.75f, 50f);
-            cutouts[1] = ArenaCutout.Rect(new Vector2(116.25f, 30f), 3.75f, 50f);
+            // Outer rect covers X=[80,120], Z=[-20,120]: cut out P2 left/right flanks AND the Z=[30,80] chasm.
+            Span<ArenaCutout> cutouts = stackalloc ArenaCutout[3];
+            cutouts[0] = ArenaCutout.Rect(new Vector2(83.75f, 5f), 3.75f, 25f);
+            cutouts[1] = ArenaCutout.Rect(new Vector2(116.25f, 5f), 3.75f, 25f);
+            cutouts[2] = ArenaCutout.Rect(new Vector2(100f, 55f), 20f, 25f);
             if (Module is M7sEncounterScript neoScript)
             {
                 var neoBounds = ArenaBoundsSpec.CustomMultiDiff(new Vector2(100f, 50f), 20f, 70f, cutouts);
@@ -358,9 +403,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                     SetHint(AidPowerslam, CombatHintKind.Raidwide, 4, cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f);
                     break;
                 case AidHurricaneForce:
-                    _enrageActive = true;
-                    _enrageEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f;
-                    SetHint(AidHurricaneForce, CombatHintKind.Interrupt, 5, _enrageEndSec);
+                    SetHint(AidHurricaneForce, CombatHintKind.Interrupt, 5, cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f);
                     break;
                 case AidSpecialBombarianSpecialVisual1:
                     _enrageActive = true;
@@ -390,10 +433,11 @@ public sealed class M7sEncounterScript : EcsEncounterModule
 
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId == AidRevengeOfTheVines1 || cast.ActionId == AidPowerslam)
-                _activeActionId = 0u;
-            else if (cast.ActionId == AidHurricaneForce)
-                _enrageActive = false;
+            if (cast.ActionId == AidRevengeOfTheVines1 || cast.ActionId == AidPowerslam || cast.ActionId == AidHurricaneForce)
+            {
+                if (_activeActionId == cast.ActionId)
+                    _activeActionId = 0u;
+            }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -476,6 +520,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
         private bool _hasSpreadWave;
         private float _spreadEndSec;
         private bool _hasLariat;
+        private bool _lariatIsRealCast;
         private HazardSpec _lariatHazard;
         private bool _hasWall;
         private Vector2 _wallPos;
@@ -495,6 +540,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             _hasSpreadWave = false;
             _spreadEndSec = 0f;
             _hasLariat = false;
+            _lariatIsRealCast = false;
             _lariatHazard = default;
             _hasWall = false;
             _wallPos = default;
@@ -546,16 +592,17 @@ public sealed class M7sEncounterScript : EcsEncounterModule
 
         private void TryBuildLariatPrediction(float nowSec)
         {
-            if (!_hasWall || MathF.Abs(_stoneringerOffsetRad) < 0.01f || _hasLariat)
+            if (!_hasWall || MathF.Abs(_stoneringerOffsetRad) < 0.01f || _lariatIsRealCast)
                 return;
 
+            var predEnd = nowSec + 13.8f;
             _lariatHazard = HazardSpec.Rect(
                 _wallPos,
                 _wallFacing + _stoneringerOffsetRad,
                 lengthYalms: 25f,
                 halfWidthYalms: 70f,
-                startSec: nowSec,
-                endSec: nowSec + 13.8f,
+                startSec: MathF.Max(nowSec, predEnd - 0.35f),
+                endSec: predEnd,
                 backLengthYalms: 7f,
                 certainty: HazardCertainty.DeterministicStatic,
                 id: AidLashingLariat1, actionId: AidLashingLariat1);
@@ -566,27 +613,28 @@ public sealed class M7sEncounterScript : EcsEncounterModule
         {
             var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
             var end = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
+            var hazStart = MathF.Max(nowSec, end - 0.35f);
 
             switch (cast.ActionId)
             {
                 case AidBrutishSwingCircle:
-                    _swingHazard = HazardSpec.Circle(origin, 12f, nowSec, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
+                    _swingHazard = HazardSpec.Circle(origin, 12f, hazStart, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
                     _hasSwing = true;
                     break;
                 case AidBrutishSwingDonut:
-                    _swingHazard = HazardSpec.Donut(origin, 9f, 60f, nowSec, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
+                    _swingHazard = HazardSpec.Donut(origin, 9f, 60f, hazStart, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
                     _hasSwing = true;
                     break;
                 case AidBrutishSwingCone1:
-                    _swingHazard = HazardSpec.Cone(origin, cast.RotationRad, 25f, 90f * DegToRad, nowSec, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
+                    _swingHazard = HazardSpec.Cone(origin, cast.RotationRad, 25f, 90f * DegToRad, hazStart, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
                     _hasSwing = true;
-                    _glowerFuture = HazardSpec.Rect(origin, cast.RotationRad, 65f, 7f, end, end + 4.8f, certainty: HazardCertainty.DeterministicStatic, id: AidGlowerPower1, actionId: AidGlowerPower1);
+                    _glowerFuture = HazardSpec.Rect(origin, cast.RotationRad, 65f, 7f, MathF.Max(end, end + 4.8f - 0.35f), end + 4.8f, certainty: HazardCertainty.DeterministicStatic, id: AidGlowerPower1, actionId: AidGlowerPower1);
                     _hasGlowerFuture = true;
                     _hasSpreadWave = true;
                     _spreadEndSec = end + 2.9f;
                     break;
                 case AidBrutishSwingCone2:
-                    _swingHazard = HazardSpec.Cone(origin, cast.RotationRad, 25f, 90f * DegToRad, nowSec, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
+                    _swingHazard = HazardSpec.Cone(origin, cast.RotationRad, 25f, 90f * DegToRad, hazStart, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
                     _hasSwing = true;
                     break;
                 case AidBrutishSwingDonutSegment2:
@@ -603,12 +651,12 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                         Param3 = 90f * DegToRad,
                         OwnerEntityId = caster.EntityId,
                         TargetPartyMask = PartyBitMask.All8,
-                        StartSec = nowSec,
+                        StartSec = hazStart,
                         EndSec = end,
                         DangerWeight = 1f
                     };
                     _hasSwing = true;
-                    _glowerFuture = HazardSpec.Rect(origin, cast.RotationRad, 65f, 7f, end, end + 4.8f, certainty: HazardCertainty.DeterministicStatic, id: AidGlowerPower1, actionId: AidGlowerPower1);
+                    _glowerFuture = HazardSpec.Rect(origin, cast.RotationRad, 65f, 7f, MathF.Max(end, end + 4.8f - 0.35f), end + 4.8f, certainty: HazardCertainty.DeterministicStatic, id: AidGlowerPower1, actionId: AidGlowerPower1);
                     _hasGlowerFuture = true;
                     _hasSpreadWave = true;
                     _spreadEndSec = end + 2.9f;
@@ -627,7 +675,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                         Param3 = 90f * DegToRad,
                         OwnerEntityId = caster.EntityId,
                         TargetPartyMask = PartyBitMask.All8,
-                        StartSec = nowSec,
+                        StartSec = hazStart,
                         EndSec = end,
                         DangerWeight = 1f
                     };
@@ -636,7 +684,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 case AidGlowerPower1:
                 case AidGlowerPower2:
                     _hasGlowerFuture = false;
-                    _glowerHazard = HazardSpec.Rect(origin, cast.RotationRad, 65f, 7f, nowSec, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
+                    _glowerHazard = HazardSpec.Rect(origin, cast.RotationRad, 65f, 7f, hazStart, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
                     _hasGlower = true;
                     break;
                 case AidGlowerPowerCast:
@@ -645,8 +693,9 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                     break;
                 case AidLashingLariat1:
                 case AidLashingLariat2:
-                    _lariatHazard = HazardSpec.Rect(origin, cast.RotationRad, 70f, 16f, nowSec, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
+                    _lariatHazard = HazardSpec.Rect(origin, cast.RotationRad, 70f, 16f, hazStart, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
                     _hasLariat = true;
+                    _lariatIsRealCast = true;
                     break;
             }
         }
@@ -666,7 +715,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 case AidBrutishSwingCone2:
                 case AidBrutishSwingDonutSegment1:
                     _hasSwing = false;
-                    _glowerFuture = HazardSpec.Rect(origin, cast.RotationRad, 65f, 7f, nowSec, nowSec + 3f, certainty: HazardCertainty.DeterministicStatic, id: AidGlowerPower2, actionId: AidGlowerPower2);
+                    _glowerFuture = HazardSpec.Rect(origin, cast.RotationRad, 65f, 7f, MathF.Max(nowSec, nowSec + 2.65f), nowSec + 3f, certainty: HazardCertainty.DeterministicStatic, id: AidGlowerPower2, actionId: AidGlowerPower2);
                     _hasGlowerFuture = true;
                     _hasSpreadWave = true;
                     _spreadEndSec = nowSec + 4.7f;
@@ -679,6 +728,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 case AidLashingLariat1:
                 case AidLashingLariat2:
                     _hasLariat = false;
+                    _lariatIsRealCast = false;
                     _hasWall = false;
                     _stoneringerOffsetRad = 0f;
                     break;
@@ -721,7 +771,10 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 if (world.NowSec <= _lariatHazard.EndSec + 1f)
                     sink.SubmitHazard(in _lariatHazard);
                 else
+                {
                     _hasLariat = false;
+                    _lariatIsRealCast = false;
+                }
             }
 
             if (_hasSpreadWave)
@@ -732,6 +785,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 }
                 else
                 {
+                    var spreadStart = MathF.Max(world.NowSec, _spreadEndSec - 0.35f);
                     var party = world.Party;
                     for (var i = 0; i < party.Length; i++)
                     {
@@ -743,7 +797,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                         sink.SubmitHazard(HazardSpec.Circle(
                             p.PosXZ,
                             6f,
-                            world.NowSec,
+                            spreadStart,
                             _spreadEndSec,
                             HazardCertainty.AllyOwnedDynamic,
                             p.EntityId,
@@ -907,15 +961,30 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             }
             else if (!_targetIsTank && world.HasPrimaryBoss)
             {
-                // Tanks move to take closest/farthest bait from non-tanks.
+                // Tanks share a single deterministic far-stack anchor clamped inside current arena bounds.
                 var bossPos = world.PrimaryBoss.PosXZ;
                 var anchor = bossPos;
                 if (!_findClosest)
                 {
-                    var away = world.Player.PosXZ - bossPos;
-                    var len = away.Length();
-                    var dir = len > 0.1f ? away / len : new Vector2(0f, -1f);
-                    anchor = world.Arena.CenterXZ + dir * 18f;
+                    var center = world.Arena.CenterXZ;
+                    var toCenter = center - bossPos;
+                    Vector2 dir;
+                    if (toCenter.LengthSquared() > 0.25f)
+                    {
+                        dir = Vector2.Normalize(toCenter);
+                    }
+                    else
+                    {
+                        var side = Module.ActiveStrategy.GetOption("smash_there.side", "north");
+                        dir = string.Equals(side, "south", StringComparison.OrdinalIgnoreCase)
+                            ? new Vector2(0f, 1f)
+                            : new Vector2(0f, -1f);
+                    }
+                    var maxX = MathF.Max(2f, world.Arena.HalfWidthOrRadius - 2f);
+                    var maxZ = MathF.Max(2f, (world.Arena.HalfLength > 1f ? world.Arena.HalfLength : world.Arena.HalfWidthOrRadius) - 2f);
+                    var sx = MathF.Abs(dir.X) > 1e-4f ? maxX / MathF.Abs(dir.X) : float.MaxValue;
+                    var sz = MathF.Abs(dir.Y) > 1e-4f ? maxZ / MathF.Abs(dir.Y) : float.MaxValue;
+                    anchor = center + dir * MathF.Min(sx, sz);
                 }
                 sink.SubmitGoal(new GoalHintSpec
                 {
@@ -972,6 +1041,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
 
         private readonly HazardSpec[] _tendrilPreds = new HazardSpec[MaxTendrils];
         private int _tendrilPredCount;
+        private uint _tendrilPredSeq;
 
         private readonly HazardSpec[] _tendrils = new HazardSpec[MaxTendrils];
         private int _tendrilCount;
@@ -992,6 +1062,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             _seedCount = 0;
             Array.Clear(_tendrilPreds, 0, _tendrilPredCount);
             _tendrilPredCount = 0;
+            _tendrilPredSeq = 0u;
             Array.Clear(_tendrils, 0, _tendrilCount);
             _tendrilCount = 0;
             Array.Clear(_impactTargets, 0, _impactTargets.Length);
@@ -1057,10 +1128,15 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 case AidTendrilsOfTerrorCross1:
                 case AidTendrilsOfTerrorCross2:
                 case AidTendrilsOfTerrorCross3:
-                    _tendrilPredCount = 0;
+                    for (var i = _tendrilPredCount - 1; i >= 0; i--)
+                    {
+                        if (Vector2.DistanceSquared(_tendrilPreds[i].OriginXZ, origin) < 9f)
+                            _tendrilPreds[i] = _tendrilPreds[--_tendrilPredCount];
+                    }
                     if (_tendrilCount < MaxTendrils)
                     {
-                        _tendrils[_tendrilCount++] = HazardSpec.Cross(origin, cast.RotationRad, 60f, 2f, nowSec, end, ownerEntityId: caster.EntityId, id: cast.ActionId, actionId: cast.ActionId);
+                        var tendrilStart = MathF.Max(nowSec, end - 0.35f);
+                        _tendrils[_tendrilCount++] = HazardSpec.Cross(origin, cast.RotationRad, 60f, 2f, tendrilStart, end, ownerEntityId: caster.EntityId, id: cast.ActionId ^ unchecked((uint)caster.EntityId), actionId: cast.ActionId);
                     }
                     break;
             }
@@ -1214,6 +1290,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             var stackSeedCount = 0;
             var selfStackCarrierIdx = -1;
             var stackEndSec = 0f;
+            var selfSpreadEndSec = 0f;
 
             for (var i = _seedCount - 1; i >= 0; i--)
             {
@@ -1227,7 +1304,11 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 if (!s.IsStack)
                 {
                     if (s.TargetId == selfId)
+                    {
+                        if (s.EndSec > selfSpreadEndSec)
+                            selfSpreadEndSec = s.EndSec;
                         continue;
+                    }
                     var mask = PartyBitMask.All8;
                     if (world.TryFindPartySlot(s.TargetId, out var slot))
                         mask = mask.Without(slot);
@@ -1249,6 +1330,26 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                         stackEndSec = s.EndSec;
                     stackSeedCount++;
                 }
+            }
+
+            // Provide clock-spot drop guidance for local spread-seed carrier.
+            if (selfSpreadEndSec > world.NowSec && world.Player.PartyPosition != PartyPosition.None)
+            {
+                var spreadMode = Module.ActiveStrategy.GetOption("seeds.spread", "clock_cw");
+                var halfW = world.Arena.HalfWidthOrRadius;
+                var halfL = world.Arena.HalfLength > 1f ? world.Arena.HalfLength : halfW;
+                var clockAnchor = ResolveClockAnchor(world.Arena.CenterXZ, halfW, halfL, world.Player.PartyPosition, spreadMode);
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.PointAnchor,
+                    TargetXZ = clockAnchor,
+                    RadiusYalms = 2.5f,
+                    TargetPartyMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8,
+                    Weight = 2.5f,
+                    StartSec = world.NowSec,
+                    EndSec = selfSpreadEndSec,
+                    IsMandatory = false
+                });
             }
 
             // Killer Seeds: 4x 2-man partner stacks via single SlotAssignmentSpec (no SubmitGoal overwrite).
@@ -1494,7 +1595,10 @@ public sealed class M7sEncounterScript : EcsEncounterModule
         private void AddCircle(Vector2 origin, float radius, float startSec, float endSec, ulong ownerId, uint actionId)
         {
             if (_circleCount < MaxCircles)
-                _circles[_circleCount++] = HazardSpec.Circle(origin, radius, startSec, endSec, ownerEntityId: ownerId, id: actionId, actionId: actionId);
+            {
+                var hazStart = actionId == AidExplosion ? startSec : MathF.Max(startSec, endSec - 0.35f);
+                _circles[_circleCount++] = HazardSpec.Circle(origin, radius, hazStart, endSec, ownerEntityId: ownerId, id: actionId, actionId: actionId);
+            }
         }
 
         private void RemoveCircleByOwner(ulong ownerId, uint actionId)
@@ -1525,10 +1629,15 @@ public sealed class M7sEncounterScript : EcsEncounterModule
 
         private void AddTendrilPrediction(Vector2 pos, float startSec, float endSec)
         {
-            if (_tendrilPredCount + 2 <= MaxTendrils)
+            if (_tendrilPredCount < MaxTendrils)
             {
-                _tendrilPreds[_tendrilPredCount++] = HazardSpec.Cross(pos, 0f, 60f, 2f, startSec, endSec, HazardCertainty.DeterministicStatic, id: AidTendrilsOfTerrorCross1, actionId: AidTendrilsOfTerrorCross1);
-                _tendrilPreds[_tendrilPredCount++] = HazardSpec.Cross(pos, 45f * DegToRad, 60f, 2f, startSec, endSec, HazardCertainty.DeterministicStatic, id: AidTendrilsOfTerrorCross1, actionId: AidTendrilsOfTerrorCross1);
+                var seq = ++_tendrilPredSeq;
+                var hazStart = MathF.Max(startSec, endSec - 0.35f);
+                _tendrilPreds[_tendrilPredCount++] = HazardSpec.Cross(
+                    pos, 0f, 60f, 2f, hazStart, endSec,
+                    HazardCertainty.DeterministicStatic,
+                    id: AidTendrilsOfTerrorCross1 ^ (seq << 20),
+                    actionId: AidTendrilsOfTerrorCross1);
             }
         }
     }
@@ -1569,16 +1678,17 @@ public sealed class M7sEncounterScript : EcsEncounterModule
         {
             var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
             var end = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f;
+            var hazStart = MathF.Max(nowSec, end - 0.35f);
 
             switch (cast.ActionId)
             {
                 case AidCrossingCrosswinds:
                     if (_addHazardCount < MaxAddCasts)
-                        _addHazards[_addHazardCount++] = HazardSpec.Cross(origin, cast.RotationRad, 50f, 5f, nowSec, end, ownerEntityId: caster.EntityId, id: AidCrossingCrosswinds, actionId: AidCrossingCrosswinds);
+                        _addHazards[_addHazardCount++] = HazardSpec.Cross(origin, cast.RotationRad, 50f, 5f, hazStart, end, ownerEntityId: caster.EntityId, id: AidCrossingCrosswinds, actionId: AidCrossingCrosswinds);
                     break;
                 case AidWindingWildwinds:
                     if (_addHazardCount < MaxAddCasts)
-                        _addHazards[_addHazardCount++] = HazardSpec.Donut(origin, 5f, 60f, nowSec, end, ownerEntityId: caster.EntityId, id: AidWindingWildwinds, actionId: AidWindingWildwinds);
+                        _addHazards[_addHazardCount++] = HazardSpec.Donut(origin, 5f, 60f, hazStart, end, ownerEntityId: caster.EntityId, id: AidWindingWildwinds, actionId: AidWindingWildwinds);
                     break;
                 case AidQuarrySwamp:
                     _losActive = true;
@@ -1654,12 +1764,23 @@ public sealed class M7sEncounterScript : EcsEncounterModule
 
                 var blockers = default(LineOfSightBlockerBuffer16);
                 var count = 0;
+                // Prefer dead/petrified Blooming Abomination corpses as LoS blockers; fall back to all adds if none flagged dead.
                 for (var i = 0; i < actors.Length && count < LineOfSightShelterSpec.MaxBlockers; i++)
                 {
                     var a = actors[i];
-                    if (a.DataId != OidBloomingAbomination)
+                    if (a.DataId != OidBloomingAbomination || (a.IsAlive && a.IsTargetable))
                         continue;
                     blockers[count++] = new LineOfSightBlocker(a.PosXZ, a.HitboxRadius > 0.5f ? a.HitboxRadius : 3.4f);
+                }
+                if (count == 0)
+                {
+                    for (var i = 0; i < actors.Length && count < LineOfSightShelterSpec.MaxBlockers; i++)
+                    {
+                        var a = actors[i];
+                        if (a.DataId != OidBloomingAbomination)
+                            continue;
+                        blockers[count++] = new LineOfSightBlocker(a.PosXZ, a.HitboxRadius > 0.5f ? a.HitboxRadius : 3.4f);
+                    }
                 }
 
                 if (count > 0)
@@ -1694,6 +1815,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
         private float _pulpEndSec;
 
         private bool _unpottedActive;
+        private Vector2 _unpottedOriginXZ;
         private float _unpottedStartSec;
         private float _unpottedEndSec;
         private int _unpottedHits;
@@ -1708,6 +1830,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             _pulpPos = default;
             _pulpEndSec = 0f;
             _unpottedActive = false;
+            _unpottedOriginXZ = P1CenterXZ;
             _unpottedStartSec = 0f;
             _unpottedEndSec = 0f;
             _unpottedHits = 0;
@@ -1718,6 +1841,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
         {
             sink.RegisterOwnedHeadmarkerId(IconPulpSmash);
             sink.RegisterOwnedActionId(AidPulpSmash);
+            sink.RegisterOwnedActionId(AidItCameFromTheDirt);
             sink.RegisterOwnedActionId(AidTheUnpotted);
         }
 
@@ -1741,6 +1865,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 return;
 
             _unpottedActive = true;
+            _unpottedOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
             _unpottedHits = 0;
             _unpottedFirstHitSec = 0f;
             _unpottedStartSec = nowSec;
@@ -1812,7 +1937,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 }
                 else
                 {
-                    var origin = world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : P1CenterXZ;
+                    var origin = _unpottedOriginXZ;
                     var hazStart = MathF.Max(world.NowSec, _unpottedEndSec - 0.35f);
                     var party = world.Party;
                     for (var i = 0; i < party.Length; i++)
@@ -1837,6 +1962,23 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                             AidTheUnpotted ^ unchecked((uint)p.EntityId),
                             targetPartyMask: PartyBitMask.All8.Without(slot), actionId: AidTheUnpotted));
                     }
+
+                    if (world.Player.PartyPosition != PartyPosition.None)
+                    {
+                        var spreadMode = Module.ActiveStrategy.GetOption("seeds.spread", "clock_cw");
+                        var spreadAnchor = ResolveClockAnchor(origin, 10f, 10f, world.Player.PartyPosition, spreadMode);
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.PointAnchor,
+                            TargetXZ = spreadAnchor,
+                            RadiusYalms = 2.5f,
+                            TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                            Weight = 2.5f,
+                            StartSec = world.NowSec,
+                            EndSec = _unpottedEndSec,
+                            IsMandatory = false
+                        });
+                    }
                 }
             }
         }
@@ -1845,6 +1987,8 @@ public sealed class M7sEncounterScript : EcsEncounterModule
     private sealed class ThornsAndBlinkComponent(EncounterModule module) : EncounterComponent(module)
     {
         private const int MaxTethers = 8;
+        private const float TakeableTetherTimeoutSec = 20f;
+        private const float LockedTetherTimeoutSec = 30f;
 
         private struct ThornEntry
         {
@@ -1852,6 +1996,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             public ulong TargetId;
             public uint TetherId;
             public float StartSec;
+            public float EndSec;
         }
 
         private readonly ThornEntry[] _tethers = new ThornEntry[MaxTethers];
@@ -1890,11 +2035,27 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             if (tether.TetherId != TetherThornsTank && tether.TetherId != TetherThornsNonTank && tether.TetherId != TetherThornsTakeable)
                 return;
 
+            var duration = tether.TetherId == TetherThornsTakeable ? TakeableTetherTimeoutSec : LockedTetherTimeoutSec;
+            var endSec = nowSec + duration;
+
             for (var i = 0; i < _tetherCount; i++)
             {
-                if (_tethers[i].SourceId == source.EntityId && _tethers[i].TargetId == tether.TargetEntityId)
+                var samePair = (_tethers[i].SourceId == source.EntityId && _tethers[i].TargetId == tether.TargetEntityId)
+                    || (_tethers[i].SourceId == tether.TargetEntityId && _tethers[i].TargetId == source.EntityId);
+                // Reassign existing takeable tether from the same wall/source when intercepted or locked.
+                var sameAnchorTransfer = _tethers[i].SourceId == source.EntityId
+                    && (_tethers[i].TetherId == TetherThornsTakeable || tether.TetherId == TetherThornsTakeable);
+                if (samePair || sameAnchorTransfer)
+                {
+                    _tethers[i].SourceId = source.EntityId;
+                    _tethers[i].TargetId = tether.TargetEntityId;
+                    _tethers[i].TetherId = tether.TetherId;
+                    _tethers[i].StartSec = nowSec;
+                    _tethers[i].EndSec = endSec;
                     return;
+                }
             }
+
             if (_tetherCount < MaxTethers)
             {
                 _tethers[_tetherCount++] = new ThornEntry
@@ -1902,7 +2063,8 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                     SourceId = source.EntityId,
                     TargetId = tether.TargetEntityId,
                     TetherId = tether.TetherId,
-                    StartSec = nowSec
+                    StartSec = nowSec,
+                    EndSec = endSec
                 };
             }
         }
@@ -1946,46 +2108,205 @@ public sealed class M7sEncounterScript : EcsEncounterModule
         {
             if (_blinkActive && world.TryFindActor(_blinkTargetId, out var t))
                 _blinkPos = t.PosXZ;
+
+            for (var i = _tetherCount - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _tethers[i].EndSec)
+                    _tethers[i] = _tethers[--_tetherCount];
+            }
+        }
+
+        private bool IsDesignatedTetherTaker(JobRole role)
+        {
+            var takerOpt = Module.ActiveStrategy.GetOption("deathmatch.tether_taker", "tanks");
+            if (string.Equals(takerOpt, "healers", StringComparison.OrdinalIgnoreCase))
+                return role == JobRole.Healer;
+            return role == JobRole.Tank;
+        }
+
+        private static bool ResolveThornEndpoints(
+            in EncounterWorldView world,
+            in ThornEntry entry,
+            out EncounterActor holder,
+            out EncounterActor anchor)
+        {
+            var hasSrc = world.TryFindActor(entry.SourceId, out var src);
+            var hasTgt = world.TryFindActor(entry.TargetId, out var tgt);
+            if (!hasSrc || !hasTgt)
+            {
+                holder = default;
+                anchor = default;
+                return false;
+            }
+
+            if (tgt.PartySlot >= 0 && src.PartySlot < 0)
+            {
+                holder = tgt;
+                anchor = src;
+                return true;
+            }
+            if (src.PartySlot >= 0 && tgt.PartySlot < 0)
+            {
+                holder = src;
+                anchor = tgt;
+                return true;
+            }
+
+            holder = tgt;
+            anchor = src;
+            return true;
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             var selfId = world.Player.EntityId;
+            var selfSlot = world.PlayerSlot;
+            var selfIsTaker = IsDesignatedTetherTaker(world.Player.Role);
+            var selfHasTether = false;
+
+            for (var i = _tetherCount - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _tethers[i].EndSec)
+                {
+                    _tethers[i] = _tethers[--_tetherCount];
+                    continue;
+                }
+                if (_tethers[i].SourceId == selfId || _tethers[i].TargetId == selfId)
+                    selfHasTether = true;
+            }
+
+            var hasInterceptGoal = false;
+            var bestInterceptPos = Vector2.Zero;
+            var bestInterceptEndSec = 0f;
+            var bestInterceptScore = float.MaxValue;
+            var preferWestOrNorth = world.Player.PartyPosition == PartyPosition.MT || world.Player.PartyPosition == PartyPosition.H1;
+            var preferEastOrSouth = world.Player.PartyPosition == PartyPosition.ST || world.Player.PartyPosition == PartyPosition.H2;
+
             for (var i = 0; i < _tetherCount; i++)
             {
                 ref readonly var e = ref _tethers[i];
-                var partnerId = 0UL;
-                if (e.TargetId == selfId)
-                    partnerId = e.SourceId;
-                else if (e.SourceId == selfId)
-                    partnerId = e.TargetId;
+                if (!ResolveThornEndpoints(in world, in e, out var holder, out var anchor))
+                    continue;
 
-                if (partnerId != 0UL && world.TryFindActor(partnerId, out var partner))
+                if (e.TetherId == TetherThornsTakeable)
+                {
+                    var holderIsTaker = IsDesignatedTetherTaker(holder.Role);
+                    var seg = holder.PosXZ - anchor.PosXZ;
+                    var segLen = seg.Length();
+
+                    if (holder.EntityId == selfId)
+                    {
+                        sink.SubmitCoupledBand(new CoupledBandSpec
+                        {
+                            RuleId = e.TetherId,
+                            Kind = CoupledBandKind.PairDistanceBand,
+                            PartnerEntityId = anchor.EntityId,
+                            AnchorXZ = anchor.PosXZ,
+                            MinDistanceYalms = 0f,
+                            MaxDistanceYalms = 15f,
+                            StartSec = e.StartSec,
+                            EndSec = e.EndSec,
+                            Weight = holderIsTaker ? 2.5f : 1.5f,
+                            IsContinuous = true
+                        });
+                    }
+                    else if (!holderIsTaker && selfIsTaker && !selfHasTether)
+                    {
+                        // Designated taker intercepts the takeable tether midpoint from non-taker holder.
+                        var mid = Vector2.Lerp(anchor.PosXZ, holder.PosXZ, 0.5f);
+                        var score = Vector2.DistanceSquared(world.Player.PosXZ, mid);
+                        if (preferWestOrNorth)
+                            score += (mid.X - world.Arena.CenterXZ.X) * 40f + (mid.Y - world.Arena.CenterXZ.Y) * 10f;
+                        else if (preferEastOrSouth)
+                            score -= (mid.X - world.Arena.CenterXZ.X) * 40f + (mid.Y - world.Arena.CenterXZ.Y) * 10f;
+                        if (score < bestInterceptScore)
+                        {
+                            bestInterceptScore = score;
+                            bestInterceptPos = mid;
+                            bestInterceptEndSec = e.EndSec;
+                            hasInterceptGoal = true;
+                        }
+                    }
+                    else if (segLen > 0.5f)
+                    {
+                        // Non-takers (and already-tethered players) avoid crossing active takeable tether lines.
+                        var holderSlot = holder.PartySlot >= 0 ? holder.PartySlot : -1;
+                        sink.SubmitHazard(HazardSpec.Rect(
+                            anchor.PosXZ,
+                            MechanicsMath.FacingFromDirection(seg),
+                            segLen,
+                            1.5f,
+                            world.NowSec,
+                            e.EndSec,
+                            certainty: HazardCertainty.AllyOwnedDynamic,
+                            ownerEntityId: holder.EntityId,
+                            id: TetherThornsTakeable ^ unchecked((uint)anchor.EntityId),
+                            dangerWeight: 2.0f,
+                            targetPartyMask: PartyBitMask.All8.Without(holderSlot),
+                            actionId: TetherThornsTakeable));
+                    }
+
+                    if (holderIsTaker || selfIsTaker)
+                    {
+                        sink.SubmitCombatHint(new CombatHintSpec
+                        {
+                            Kind = CombatHintKind.TankBuster,
+                            SourceEntityId = anchor.EntityId,
+                            TargetEntityId = holder.EntityId,
+                            ActionOrStatusId = e.TetherId,
+                            TriggerAtSec = e.EndSec,
+                            Severity = 3,
+                            HintCode = holderIsTaker ? "thorns_tether_held" : "thorns_tether_intercept"
+                        });
+                    }
+                    continue;
+                }
+
+                // Locked thorn tethers (338u tank / 325u non-tank).
+                if (holder.EntityId == selfId)
                 {
                     sink.SubmitCoupledBand(new CoupledBandSpec
                     {
                         RuleId = e.TetherId,
                         Kind = CoupledBandKind.PairDistanceBand,
-                        PartnerEntityId = partnerId,
-                        AnchorXZ = partner.PosXZ,
+                        PartnerEntityId = anchor.EntityId,
+                        AnchorXZ = anchor.PosXZ,
                         MinDistanceYalms = 0f,
                         MaxDistanceYalms = 15f,
                         StartSec = e.StartSec,
-                        EndSec = world.NowSec + 10f,
+                        EndSec = e.EndSec,
                         Weight = 2f,
                         IsContinuous = true
                     });
                 }
 
-                sink.SubmitCombatHint(new CombatHintSpec
+                if (e.TetherId == TetherThornsTank)
                 {
-                    Kind = CombatHintKind.TankBuster,
-                    SourceEntityId = e.SourceId,
-                    TargetEntityId = e.TargetId,
-                    ActionOrStatusId = e.TetherId,
-                    TriggerAtSec = world.NowSec + 1f,
-                    Severity = 3,
-                    HintCode = "thorns_of_death"
+                    sink.SubmitCombatHint(new CombatHintSpec
+                    {
+                        Kind = CombatHintKind.TankBuster,
+                        SourceEntityId = anchor.EntityId,
+                        TargetEntityId = holder.EntityId,
+                        ActionOrStatusId = e.TetherId,
+                        TriggerAtSec = e.EndSec,
+                        Severity = 3,
+                        HintCode = "thorns_of_death"
+                    });
+                }
+            }
+
+            if (hasInterceptGoal)
+            {
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.PointAnchor,
+                    TargetXZ = bestInterceptPos,
+                    RadiusYalms = 2.0f,
+                    TargetPartyMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8,
+                    Weight = 5.5f,
+                    StartSec = world.NowSec,
+                    EndSec = bestInterceptEndSec,
+                    IsMandatory = true
                 });
             }
 
@@ -2046,6 +2367,134 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                         targetPartyMask: mask, actionId: AidAbominableBlink));
                 }
             }
+        }
+    }
+
+    private sealed class SlaminatorTowerComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        private bool _active;
+        private Vector2 _originXZ;
+        private float _endSec;
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset()
+        {
+            _active = false;
+            _originXZ = P1CenterXZ;
+            _endSec = 0f;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidSlaminator);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidSlaminator)
+                return;
+            _active = true;
+            _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidSlaminator)
+                _active = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_active)
+                return;
+
+            if (world.NowSec > _endSec + 0.5f)
+            {
+                _active = false;
+                return;
+            }
+
+            var soakMode = Module.ActiveStrategy.GetOption("slaminator.soak", "all8");
+            var tankInvuln = string.Equals(soakMode, "tank_invuln", StringComparison.OrdinalIgnoreCase);
+
+            if (tankInvuln)
+            {
+                var nonTankMask = PartyBitMask.Empty;
+                var party = world.Party;
+                for (var i = 0; i < party.Length; i++)
+                {
+                    if (party[i].IsAlive && party[i].Role != JobRole.Tank)
+                    {
+                        var slot = party[i].PartySlot >= 0 ? party[i].PartySlot : i;
+                        if ((uint)slot < 8u)
+                            nonTankMask = nonTankMask.With(slot);
+                    }
+                }
+
+                if (world.Player.Role != JobRole.Tank)
+                {
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        _originXZ,
+                        8f,
+                        MathF.Max(world.NowSec, _endSec - 0.35f),
+                        _endSec,
+                        HazardCertainty.DeterministicStatic,
+                        0UL,
+                        AidSlaminator,
+                        dangerWeight: 3f,
+                        targetPartyMask: nonTankMask.IsEmpty ? PartyBitMask.All8 : nonTankMask,
+                        actionId: AidSlaminator));
+                    return;
+                }
+
+                var tankSlots = default(SlotCandidateBuffer8);
+                tankSlots[0] = new SlotCandidateSpec
+                {
+                    SlotIndex = 0,
+                    AnchorXZ = _originXZ,
+                    CoreRadiusYalms = 8f,
+                    AllowedPositions = PartyPositionMask.MT | PartyPositionMask.ST,
+                    ForbiddenPartyMask = nonTankMask,
+                    IsVitalSlot = true,
+                    MinSoakers = 1,
+                    MaxSoakers = 2
+                };
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidSlaminator,
+                    StageIndex = 0,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = 1,
+                    Slots = tankSlots,
+                    ResolveAtSec = _endSec,
+                    AllowedPartyMask = PartyBitMask.All8 & ~nonTankMask
+                });
+                return;
+            }
+
+            var allSlots = default(SlotCandidateBuffer8);
+            allSlots[0] = new SlotCandidateSpec
+            {
+                SlotIndex = 0,
+                AnchorXZ = _originXZ,
+                CoreRadiusYalms = 8f,
+                AllowedPositions = PartyPositionMask.All,
+                IsVitalSlot = true,
+                MinSoakers = 8,
+                MaxSoakers = 8
+            };
+            sink.SubmitSlotAssignment(new SlotAssignmentSpec
+            {
+                RuleId = AidSlaminator,
+                StageIndex = 0,
+                Mode = SlotAssignmentMode.PriorityQueue,
+                SlotCount = 1,
+                Slots = allSlots,
+                ResolveAtSec = _endSec,
+                AllowedPartyMask = PartyBitMask.All8
+            });
         }
     }
 }

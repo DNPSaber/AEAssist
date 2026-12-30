@@ -39,10 +39,10 @@ public sealed class D18copperbellMinesHardEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D18CopperbellMinesHard/D181HecatoncheirMastermind.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 7.71f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1680u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1679u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 989u, HazardShape.Cone, 7.9f, 0.524f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 720u, HazardShape.Cone, 7.71f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1680u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 10f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1679u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new CleaveComponent(this, 989u, HazardShape.Cone, 7.9f, 0.524f, activeOnlyDuringCast: false, enemyOids: [0x947u]));
         }
     }
 
@@ -59,12 +59,12 @@ public sealed class D18copperbellMinesHardEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D18CopperbellMinesHard/D182Gogmagolem.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1693u, HazardShape.Circle, 6.6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1684u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1683u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1682u, HazardShape.Circle, 8.2f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 399u, HazardShape.Cone, 6.6f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 1681u, HazardShape.Rect, 47.2f, 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1693u, HazardShape.Circle, 6.6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1684u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1683u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1682u, HazardShape.Circle, 8.2f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 1f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 399u, HazardShape.Cone, 6.6f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new CleaveComponent(this, 1681u, HazardShape.Rect, 47.2f, 4f, activeOnlyDuringCast: false, enemyOids: [0x94Du]));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x94Eu, 0x94Fu, 0x950u, 0x951u], priority: 10));
             ActivatePersistentComponent(new GogmagolemClearTrackerComponent(this));
         }
@@ -139,9 +139,9 @@ public sealed class D18copperbellMinesHardEncounterScript : MultiBossEncounterSc
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D18CopperbellMinesHard/D183Ouranos.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1687u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1686u, HazardShape.Circle, 9.42f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 989u, HazardShape.Cone, 9.42f, 0.524f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1687u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1686u, HazardShape.Circle, 9.42f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new CleaveComponent(this, 989u, HazardShape.Cone, 9.42f, 0.524f, activeOnlyDuringCast: false, enemyOids: [0x952u]));
             ActivatePersistentComponent(new SandPillarComponent(this));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 1688u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

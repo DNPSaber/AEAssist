@@ -1123,8 +1123,8 @@
       "dutyKey": "ex70a",
       "territoryId": 1196,
       "contentFinderConditionId": 833,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/ex70a/strategies.json",
+      "waymarksFile": "duties/ex70a/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1159,8 +1159,8 @@
       "dutyKey": "ex70b",
       "territoryId": 1201,
       "contentFinderConditionId": 996,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/ex70b/strategies.json",
+      "waymarksFile": "duties/ex70b/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1177,8 +1177,8 @@
       "dutyKey": "m1s",
       "territoryId": 1226,
       "contentFinderConditionId": 986,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/m1s/strategies.json",
+      "waymarksFile": "duties/m1s/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1186,8 +1186,8 @@
       "dutyKey": "m2s",
       "territoryId": 1228,
       "contentFinderConditionId": 988,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/m2s/strategies.json",
+      "waymarksFile": "duties/m2s/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1195,8 +1195,8 @@
       "dutyKey": "m3s",
       "territoryId": 1230,
       "contentFinderConditionId": 990,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/m3s/strategies.json",
+      "waymarksFile": "duties/m3s/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1204,8 +1204,8 @@
       "dutyKey": "m4s",
       "territoryId": 1232,
       "contentFinderConditionId": 992,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/m4s/strategies.json",
+      "waymarksFile": "duties/m4s/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1231,8 +1231,8 @@
       "dutyKey": "ex71",
       "territoryId": 1243,
       "contentFinderConditionId": 1017,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/ex71/strategies.json",
+      "waymarksFile": "duties/ex71/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1258,8 +1258,8 @@
       "dutyKey": "m5s",
       "territoryId": 1257,
       "contentFinderConditionId": 1020,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/m5s/strategies.json",
+      "waymarksFile": "duties/m5s/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1267,8 +1267,8 @@
       "dutyKey": "m6s",
       "territoryId": 1259,
       "contentFinderConditionId": 1022,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/m6s/strategies.json",
+      "waymarksFile": "duties/m6s/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1276,8 +1276,8 @@
       "dutyKey": "m7s",
       "territoryId": 1261,
       "contentFinderConditionId": 1024,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/m7s/strategies.json",
+      "waymarksFile": "duties/m7s/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1285,8 +1285,8 @@
       "dutyKey": "m8s",
       "territoryId": 1263,
       "contentFinderConditionId": 1026,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/m8s/strategies.json",
+      "waymarksFile": "duties/m8s/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1312,8 +1312,8 @@
       "dutyKey": "ex72",
       "territoryId": 1271,
       "contentFinderConditionId": 1031,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/ex72/strategies.json",
+      "waymarksFile": "duties/ex72/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1438,8 +1438,8 @@
       "dutyKey": "ex73",
       "territoryId": 1296,
       "contentFinderConditionId": 1062,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/ex73/strategies.json",
+      "waymarksFile": "duties/ex73/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -1465,8 +1465,8 @@
       "dutyKey": "ex_mh",
       "territoryId": 1306,
       "contentFinderConditionId": 1044,
-      "strategiesFile": null,
-      "waymarksFile": null,
+      "strategiesFile": "duties/ex_mh/strategies.json",
+      "waymarksFile": "duties/ex_mh/waymarks.json",
       "hasCustomScript": true,
       "scriptDirectory": null
     },
@@ -3794,6 +3794,78 @@
       "territoryId": 785,
       "contentFinderConditionId": 549,
       "hasCustomScript": false
+    },
+    {
+      "dutyKey": "t06rafflesia",
+      "territoryId": 355,
+      "contentFinderConditionId": 98,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t07melusine",
+      "territoryId": 356,
+      "contentFinderConditionId": 99,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t08avatar",
+      "territoryId": 357,
+      "contentFinderConditionId": 100,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t09nael",
+      "territoryId": 358,
+      "contentFinderConditionId": 101,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t10imdugud",
+      "territoryId": 193,
+      "contentFinderConditionId": 107,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t11kaliya",
+      "territoryId": 194,
+      "contentFinderConditionId": 108,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t12phoenix",
+      "territoryId": 195,
+      "contentFinderConditionId": 109,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
+    },
+    {
+      "dutyKey": "t13bahamutprime",
+      "territoryId": 196,
+      "contentFinderConditionId": 110,
+      "strategiesFile": null,
+      "waymarksFile": null,
+      "hasCustomScript": true,
+      "scriptDirectory": null
     }
   ]
 }

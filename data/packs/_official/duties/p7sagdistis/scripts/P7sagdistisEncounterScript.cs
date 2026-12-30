@@ -303,24 +303,23 @@ public sealed class P7sagdistisEncounterScript : EcsEncounterModule
     {
         private const ushort ModIdBorder = 10;
         private const short ModPrioBorder = 20;
+        private const float IslandRadius = 10f;
         private static readonly Vector2 CenterNW = new(85.71058f, 91.75f);
         private static readonly Vector2 CenterS = new(100f, 116.5f);
         private static readonly Vector2 CenterNE = new(114.28942f, 91.75f);
         private static readonly Vector2 ArenaCenter = new(100f, 100f);
 
-        private static readonly ArenaBoundsSpec IslandNW = ArenaBoundsSpec.Circle(CenterNW, 10f);
-        private static readonly ArenaBoundsSpec IslandS = ArenaBoundsSpec.Circle(CenterS, 10f);
-        private static readonly ArenaBoundsSpec IslandNE = ArenaBoundsSpec.Circle(CenterNE, 10f);
+        private static readonly ArenaBoundsSpec IslandNW = ArenaBoundsSpec.Circle(CenterNW, IslandRadius);
+        private static readonly ArenaBoundsSpec IslandS = ArenaBoundsSpec.Circle(CenterS, IslandRadius);
+        private static readonly ArenaBoundsSpec IslandNE = ArenaBoundsSpec.Circle(CenterNE, IslandRadius);
 
-        private static readonly Vector2[] PolyNW = MakeCircle(CenterNW, 10f, 32);
-        private static readonly Vector2[] PolyS = MakeCircle(CenterS, 10f, 32);
-        private static readonly Vector2[] PolyNE = MakeCircle(CenterNE, 10f, 32);
+        private static readonly Vector2[] PolyNW = MakeCircle(CenterNW, IslandRadius, 32);
+        private static readonly Vector2[] PolyS = MakeCircle(CenterS, IslandRadius, 32);
+        private static readonly Vector2[] PolyNE = MakeCircle(CenterNE, IslandRadius, 32);
         private static readonly Vector2[] BridgeN = MakeBridge(CenterNW, CenterNE, 4f);
         private static readonly Vector2[] BridgeW = MakeBridge(CenterNW, CenterS, 4f);
         private static readonly Vector2[] BridgeE = MakeBridge(CenterNE, CenterS, 4f);
-        private static readonly Vector2[] BridgeCNW = MakeBridge(ArenaCenter, CenterNW, 4f);
-        private static readonly Vector2[] BridgeCS = MakeBridge(ArenaCenter, CenterS, 4f);
-        private static readonly Vector2[] BridgeCNE = MakeBridge(ArenaCenter, CenterNE, 4f);
+        private static readonly Vector2[] BridgeCenterY = MakeCenterBridgeY(4f);
 
         private bool _splitActive;
         private bool _bridgeN;
@@ -347,8 +346,45 @@ public sealed class P7sagdistisEncounterScript : EcsEncounterModule
             var len = dir.Length();
             if (len < 1e-4f)
                 return [a, a, a];
-            var n = new Vector2(-dir.Y / len, dir.X / len) * halfWidth;
-            return [a - n, b - n, b + n, a + n];
+            var unit = dir / len;
+            // Trim bridge endpoints inside island rims (1.5y overlap) so ComplexPolygonArena.SignedDistance
+            // never sees internal edges intersecting island centers.
+            var trim = MathF.Min(IslandRadius - 1.5f, len * 0.25f);
+            var start = a + (unit * trim);
+            var end = b - (unit * trim);
+            var n = new Vector2(-unit.Y, unit.X) * halfWidth;
+            return [start - n, end - n, end + n, start + n];
+        }
+
+        private static Vector2[] MakeCenterBridgeY(float halfWidth)
+        {
+            // Single 9-vertex concave Y-polygon joining ArenaCenter to all 3 islands with 1.5y rim overlap,
+            // avoiding internal edges across ArenaCenter or any island center.
+            var uNW = Vector2.Normalize(CenterNW - ArenaCenter);
+            var uS = Vector2.Normalize(CenterS - ArenaCenter);
+            var uNE = Vector2.Normalize(CenterNE - ArenaCenter);
+            var nNW = new Vector2(-uNW.Y, uNW.X) * halfWidth;
+            var nS = new Vector2(-uS.Y, uS.X) * halfWidth;
+            var nNE = new Vector2(-uNE.Y, uNE.X) * halfWidth;
+
+            var trim = IslandRadius - 1.5f;
+            var endNW = CenterNW - (uNW * trim);
+            var endS = CenterS - (uS * trim);
+            var endNE = CenterNE - (uNE * trim);
+            var innerRadius = halfWidth / (MathF.Sqrt(3f) * 0.5f);
+
+            return
+            [
+                endNW + nNW,
+                endNW - nNW,
+                ArenaCenter - (uNE * innerRadius),
+                endS + nS,
+                endS - nS,
+                ArenaCenter - (uNW * innerRadius),
+                endNE + nNE,
+                endNE - nNE,
+                ArenaCenter - (uS * innerRadius)
+            ];
         }
 
         public override void Reset()
@@ -398,10 +434,10 @@ public sealed class P7sagdistisEncounterScript : EcsEncounterModule
         {
             if (!_splitActive)
                 return;
-            var parts = new List<Vector2[]>(9) { PolyNW, PolyS, PolyNE };
+            var parts = new List<Vector2[]>(7) { PolyNW, PolyS, PolyNE };
             if (_bridgeN) parts.Add(BridgeN);
             if (_bridgeEW) { parts.Add(BridgeW); parts.Add(BridgeE); }
-            if (_bridgeCenter) { parts.Add(BridgeCNW); parts.Add(BridgeCS); parts.Add(BridgeCNE); }
+            if (_bridgeCenter) parts.Add(BridgeCenterY);
             var bounds = ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create(parts));
             Module.SetArenaModifier(ModIdBorder, ModPrioBorder, ArenaModifierOp.ReplaceOuter, in bounds);
         }

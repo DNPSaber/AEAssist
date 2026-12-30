@@ -187,4 +187,60 @@ public static class PartyGroupHelper
 
         return false;
     }
+
+    /// <summary>
+    /// 当多点名分摊因随机落入同一轻锐等原因无法按主分组模式唯一绑定时，按职能分裂→搭档配对→最近点名者顺序
+    /// 为非点名本机确定唯一分摊目标索引（零堆分配），供其余点名者继续发射防叠炸排斥危险。
+    /// </summary>
+    internal static int ResolveFallbackCarrierIndex(
+        PartyGroupingMode mode,
+        ReadOnlySpan<PartyPosition> carrierPositions,
+        ReadOnlySpan<Vector2> carrierPositionsXZ,
+        PartyPosition selfPosition,
+        Vector2 selfPosXZ,
+        PartnerPairPreset partnerPreset = PartnerPairPreset.SupportMelee)
+    {
+        var count = Math.Min(carrierPositions.Length, carrierPositionsXZ.Length);
+        if (count <= 0)
+            return -1;
+
+        var selfPosBit = selfPosition != PartyPosition.None
+            ? selfPosition.ToMask()
+            : PartyPositionMask.None;
+        if (mode != PartyGroupingMode.Free && selfPosBit != PartyPositionMask.None)
+        {
+            if (mode != PartyGroupingMode.RoleSplit)
+            {
+                for (var v = 0; v < count; v++)
+                {
+                    if (TryResolveCarrierGroupMask(PartyGroupingMode.RoleSplit, carrierPositions[..count], v, out var roleMask, partnerPreset)
+                        && (roleMask & selfPosBit) != PartyPositionMask.None)
+                        return v;
+                }
+            }
+
+            if (mode != PartyGroupingMode.PartnerPairs)
+            {
+                for (var v = 0; v < count; v++)
+                {
+                    if (TryResolveCarrierGroupMask(PartyGroupingMode.PartnerPairs, carrierPositions[..count], v, out var pairMask, partnerPreset)
+                        && (pairMask & selfPosBit) != PartyPositionMask.None)
+                        return v;
+                }
+            }
+        }
+
+        var nearestIdx = 0;
+        var nearestDistSq = float.PositiveInfinity;
+        for (var v = 0; v < count; v++)
+        {
+            var dSq = Vector2.DistanceSquared(selfPosXZ, carrierPositionsXZ[v]);
+            if (dSq < nearestDistSq)
+            {
+                nearestDistSq = dSq;
+                nearestIdx = v;
+            }
+        }
+        return nearestIdx;
+    }
 }

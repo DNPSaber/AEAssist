@@ -66,11 +66,13 @@ public sealed class D08akadaemiaAnyderEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D08AkadaemiaAnyder/D081Cladoselache.cs
             ActivatePersistentComponent(new VoidzoneComponent(this, 8f, entityDataId: 2003103u, dropActionId: 0u));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 15877u, 8f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15880u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15882u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15883u, HazardShape.Cone, 50f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15881u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // Verified against CN Lumina and FFLogs v2 (diff=10, Ky1V8M3YBZHhzJ9v#1):
+            // HM 135 (0x0087) @ 216.1s == 15877u (4.0s); 15880/15881 ta=false -> SourceActor; 15882/15883 ta=true (8.0s).
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 15877u, 8f, suppressHeadmarkerId: 135u, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15880u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15882u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15883u, HazardShape.Cone, 50f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15881u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15876u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15878u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -105,7 +107,8 @@ public sealed class D08akadaemiaAnyderEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new LeashTankBusterComponent(this, triggerActionId: 15890u));
             ActivatePersistentComponent(new LeashTankBusterComponent(this, triggerActionId: 15892u));
             ActivatePersistentComponent(new BlossomArenaChangesComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 15893u, 8f));
+            // FFLogs HM 120 (0x0078, 6x) @ 401.0s == 15893u (5.0s).
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 15893u, 8f, suppressHeadmarkerId: 120u, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15895u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -398,10 +401,12 @@ public sealed class D08akadaemiaAnyderEncounterScript : MultiBossEncounterScript
             // Source: Shadowbringers/Dungeon/D08AkadaemiaAnyder/D083Quetzalcoatl.cs
             ActivatePersistentComponent(new ExpandingOrbComponent(this));
             ActivatePersistentComponent(new OrbCollectingComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 15899u, 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15900u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15903u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15906u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // Verified against CN Lumina and FFLogs v2:
+            // HM 188 (0x00BC, 20x) @ 740.2s == 15899u (4.7s); 15900 ta=true (4.7s); 15903 (15.0s) & 15906 (5.0s) ta=false -> SourceActor.
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 15899u, 5f, suppressHeadmarkerId: 188u, defaultDurationSec: 4.7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15900u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15903u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 15.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15906u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15907u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15908u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

@@ -39,9 +39,6 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
             // Source: Dawntrail/Dungeon/D13TheClyteum/D131EyeoftheScorpion.cs
             b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-615f, 575f), 20f, 20f));
             b.StayMoveStatus(5191u, StatusFactPolarity.Pyretic);
-            b.SimpleAoe(48898u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(50177u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(50178u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Raidwide, actionId: 48896u, severity: 3, hintCode: "raidwide");
         }
 
@@ -54,8 +51,11 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new MotionTrackerComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 48899u, 6f, suppressHeadmarkerId: 139u));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 48901u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48898u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 50177u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 50178u, HazardShape.Cone, 70f, 0.873f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.5f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 48899u, 6f, suppressHeadmarkerId: 139u, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 48901u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
         }
 
         private sealed class MotionTrackerComponent : EncounterComponent
@@ -192,12 +192,12 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new BodyWeightExorcismGoalComponent(this));
             ActivatePersistentComponent(new BodyweightTowerComponent(this));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 558u, 5f, durationSec: 5f, clearActionId: 48885u));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 48887u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 50361u, HazardShape.Cone, 50f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 48887u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 50361u, HazardShape.Cone, 50f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new KnockbackComponent(this, 48878u, 8f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 50400u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 48876u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 48871u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 50400u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48876u, HazardShape.Rect, 40f, 8f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48871u, HazardShape.Rect, 40f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 50408u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -431,15 +431,15 @@ public sealed class D13theClyteumEncounterScript : MultiBossEncounterScript
         {
             // Source: Dawntrail/Dungeon/D13TheClyteum/D133Malphas.cs
             ActivatePersistentComponent(new StringUpComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 48928u, 5f));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 48930u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 50314u, 6f, suppressHeadmarkerId: 344u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 48935u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 48940u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 48937u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 48943u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 48933u, HazardShape.Rect, 80f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 50313u, HazardShape.Cone, 30f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 48928u, 5f, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 48930u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 50314u, 6f, suppressHeadmarkerId: 344u, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48935u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48940u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 14.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48937u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48943u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 14.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 48933u, HazardShape.Rect, 80f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 50313u, HazardShape.Cone, 30f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 48920u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));

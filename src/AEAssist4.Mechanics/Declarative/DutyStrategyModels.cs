@@ -119,15 +119,41 @@ public sealed class DutyStrategyCatalog
     /// <summary>默认攻略。</summary>
     public DutyStrategyProfile? DefaultProfile => _profiles.Length > 0 ? _profiles[0] : null;
 
-    /// <summary>按 strategyId 查找攻略。</summary>
+    /// <summary>按 strategyId 查找攻略（支持 <c>Moogle</c> ↔ <c>cn_moogle</c> 大小写不敏感别名解析）。</summary>
     public bool TryGetProfile(string? strategyId, out DutyStrategyProfile profile)
     {
-        if (!string.IsNullOrWhiteSpace(strategyId) && _byId.TryGetValue(strategyId.Trim(), out var found))
+        if (!string.IsNullOrWhiteSpace(strategyId))
         {
-            profile = found;
-            return true;
+            var trimmed = strategyId.Trim();
+            if (_byId.TryGetValue(trimmed, out var found))
+            {
+                profile = found;
+                return true;
+            }
+            if (TryResolveAlias(trimmed, out var alias) && _byId.TryGetValue(alias, out found))
+            {
+                profile = found;
+                return true;
+            }
         }
         profile = null!;
+        return false;
+    }
+
+    private static bool TryResolveAlias(string strategyId, out string alias)
+    {
+        if (string.Equals(strategyId, "Moogle", StringComparison.OrdinalIgnoreCase))
+        {
+            alias = "cn_moogle";
+            return true;
+        }
+        if (string.Equals(strategyId, "cn_moogle", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(strategyId, "cn-moogle", StringComparison.OrdinalIgnoreCase))
+        {
+            alias = "Moogle";
+            return true;
+        }
+        alias = string.Empty;
         return false;
     }
 

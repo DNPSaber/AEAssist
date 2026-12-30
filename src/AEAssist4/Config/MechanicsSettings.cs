@@ -385,7 +385,9 @@ public sealed class MechanicsSettings
             return StrategyProfileGame8;
 
         var trimmed = profileId.Trim();
-        if (string.Equals(trimmed, StrategyProfileMoogle, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(trimmed, StrategyProfileMoogle, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "cn_moogle", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "cn-moogle", StringComparison.OrdinalIgnoreCase))
             return StrategyProfileMoogle;
         if (string.Equals(trimmed, StrategyProfileWildUnified, StringComparison.OrdinalIgnoreCase)
             || string.Equals(trimmed, "wild-unified", StringComparison.OrdinalIgnoreCase))

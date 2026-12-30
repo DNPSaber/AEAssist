@@ -44,11 +44,11 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Shadowbringers/Dungeon/D01Holminster/D011ForgivenDissonance.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15815u, HazardShape.Cone, 40f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15819u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15822u, HazardShape.Cross, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15816u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15814u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15815u, HazardShape.Cone, 40f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15819u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15822u, HazardShape.Cross, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15816u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15814u, HazardShape.Rect, 20f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: true, defaultDurationSec: 4.8f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15812u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15813u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -191,11 +191,11 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AethersupComponent(this));
             ActivatePersistentComponent(new PendulumFlareComponent(this));
             ActivatePersistentComponent(new LineStackComponent(this, 0u, 15845u, lengthYalms: 50f, halfWidthYalms: 2.5f, durationSec: 5.3f, castActionId: 15844u));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 16769u, 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15847u, HazardShape.Cone, 24f, 1.833f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15846u, HazardShape.Cone, 24f, 1.833f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 16769u, 6f, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15847u, HazardShape.Cone, 24f, 1.833f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15846u, HazardShape.Cone, 24f, 1.833f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 9f, entityDataId: 2010106u, dropActionId: 0u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 16778u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 16778u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 15831u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 15832u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

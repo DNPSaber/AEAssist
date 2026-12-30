@@ -36,6 +36,39 @@ public sealed partial class MechanicsRadarOverlayRenderer
         return found;
     }
 
+    // 箭头和圆点都用屏幕尺寸，缩放地图时保持可读，仅随雷达朝向旋转。
+    internal static (Vector2 Tip, Vector2 Right, Vector2 Left)? ComputeSelfFacingArrow(
+        in RadarCanvasTransform transform, Vector2 center, float facingRad)
+    {
+        if (!float.IsFinite(facingRad))
+            return null;
+
+        var forward = transform.WorldDirectionToScreen(facingRad);
+        var scale = transform.DpiScale;
+        var tip = center + forward * (14f * scale);
+        var tail = center + forward * (4.5f * scale);
+        var wing = new Vector2(-forward.Y, forward.X) * (4.6f * scale);
+        return (tip, tail + wing, tail - wing);
+    }
+
+    private static void DrawRadarSelfMarker(
+        ImDrawListPtr drawList, in RadarCanvasTransform transform, in RadarEntityItem self, uint contrastBgCol)
+    {
+        var p = transform.WorldToScreen(self.PositionXZ);
+        var scale = transform.DpiScale;
+        var selfRingCol = ImGui.ColorConvertFloat4ToU32(UiColors.Highlight);
+        var selfCoreCol = ImGui.ColorConvertFloat4ToU32(UiColors.TextOnAccent);
+        if (ComputeSelfFacingArrow(in transform, p, self.FacingRad) is { } arrow)
+        {
+            drawList.AddTriangle(arrow.Tip, arrow.Right, arrow.Left, contrastBgCol, 2.4f * scale);
+            drawList.AddTriangleFilled(arrow.Tip, arrow.Right, arrow.Left, selfRingCol);
+        }
+
+        drawList.AddCircleFilled(p, 6.2f * scale, contrastBgCol, 16);
+        drawList.AddCircleFilled(p, 4.6f * scale, selfRingCol, 16);
+        drawList.AddCircleFilled(p, 2.2f * scale, selfCoreCol, 10);
+    }
+
     private static void DrawRadarCompassBadge(ImDrawListPtr drawList, in RadarCanvasTransform transform, bool transparentBackground = false)
     {
         var scale = transform.DpiScale;

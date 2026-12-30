@@ -20,7 +20,8 @@
       "options": {
         "p1.blast_beat": "std_cw",
         "p3.aetherletting": "std_outer",
-        "p4.bloody_bondage": "std_clock"
+        "p4.bloody_bondage": "std_clock",
+        "p4.hell_in_a_cell": "cw_tmrh"
       },
       "sprintWindows": [
         {
@@ -658,7 +659,8 @@
       "options": {
         "p1.blast_beat": "jp_clock",
         "p3.aetherletting": "jp_outer",
-        "p4.bloody_bondage": "jp_role_split"
+        "p4.bloody_bondage": "jp_role_split",
+        "p4.hell_in_a_cell": "cw_tmrh"
       },
       "sprintWindows": [
         {
@@ -955,7 +957,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 0,
+                "clockwiseDeg": 337.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -966,7 +968,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 45,
+                "clockwiseDeg": 22.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -977,7 +979,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 180,
+                "clockwiseDeg": 157.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -988,7 +990,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 90,
+                "clockwiseDeg": 67.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -999,7 +1001,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 135,
+                "clockwiseDeg": 112.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1010,7 +1012,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 270,
+                "clockwiseDeg": 247.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1021,7 +1023,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 225,
+                "clockwiseDeg": 202.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1032,7 +1034,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 315,
+                "clockwiseDeg": 292.5,
                 "toleranceYalms": 1.6
               }
             }
@@ -1296,7 +1298,8 @@
       "options": {
         "p1.blast_beat": "cn_moogle_hemi",
         "p3.aetherletting": "cn_hector_outer",
-        "p4.bloody_bondage": "cn_lp_split"
+        "p4.bloody_bondage": "cn_lp_split",
+        "p4.hell_in_a_cell": "cw_tmrh"
       },
       "sprintWindows": [
         {
@@ -1404,7 +1407,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11.5,
-                "clockwiseDeg": 0,
+                "clockwiseDeg": 337.5,
                 "toleranceYalms": 1.4
               }
             },
@@ -1415,7 +1418,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11.5,
-                "clockwiseDeg": 180,
+                "clockwiseDeg": 157.5,
                 "toleranceYalms": 1.4
               }
             },
@@ -1426,7 +1429,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11.5,
-                "clockwiseDeg": 90,
+                "clockwiseDeg": 67.5,
                 "toleranceYalms": 1.4
               }
             },
@@ -1437,7 +1440,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11.5,
-                "clockwiseDeg": 135,
+                "clockwiseDeg": 112.5,
                 "toleranceYalms": 1.4
               }
             },
@@ -1448,7 +1451,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11.5,
-                "clockwiseDeg": 45,
+                "clockwiseDeg": 22.5,
                 "toleranceYalms": 1.4
               }
             },
@@ -1459,7 +1462,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11.5,
-                "clockwiseDeg": 225,
+                "clockwiseDeg": 202.5,
                 "toleranceYalms": 1.4
               }
             },
@@ -1470,7 +1473,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11.5,
-                "clockwiseDeg": 270,
+                "clockwiseDeg": 247.5,
                 "toleranceYalms": 1.4
               }
             },
@@ -1481,7 +1484,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 11.5,
-                "clockwiseDeg": 315,
+                "clockwiseDeg": 292.5,
                 "toleranceYalms": 1.4
               }
             }
@@ -1593,7 +1596,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 0,
+                "clockwiseDeg": 337.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1604,7 +1607,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 180,
+                "clockwiseDeg": 157.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1615,7 +1618,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 90,
+                "clockwiseDeg": 67.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1626,7 +1629,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 135,
+                "clockwiseDeg": 112.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1637,7 +1640,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 45,
+                "clockwiseDeg": 22.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1648,7 +1651,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 225,
+                "clockwiseDeg": 202.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1659,7 +1662,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 270,
+                "clockwiseDeg": 247.5,
                 "toleranceYalms": 1.6
               }
             },
@@ -1670,7 +1673,7 @@
               "anchor": {
                 "frame": "ArenaCenter",
                 "radiusYalms": 15.5,
-                "clockwiseDeg": 315,
+                "clockwiseDeg": 292.5,
                 "toleranceYalms": 1.6
               }
             }

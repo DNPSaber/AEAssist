@@ -205,6 +205,11 @@ public sealed partial class SimulatedCombatWorld : ICombatFrameSnapshotSource, I
     private CombatEvent[] _pendingFrameEvents = new CombatEvent[PendingFrameEventCapacity];
     private int _pendingFrameEventCount;
     private int _copiedFrameEventCount;
+    private IMemApiCombatEventCapture? _eventCapture;
+    private bool _eventCaptureStarted;
+    private CombatEvent[]? _captureScratch;
+    private int _copiedCaptureCount;
+    private FieldWaymarkSnapshot _fieldWaymarks;
     private bool _frameEventOverflowed;
     private ulong _worldCombatEventSequence;
     private readonly NpcCastRuntime[] _npcCasts = new NpcCastRuntime[MaxNpcCasts];

@@ -36,9 +36,9 @@ public sealed class DW1d31267EncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Dungeon/D08Qarn/D082TempleGuardian.cs
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x477Du], priority: 1, reasonCode: "soulstone"));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42236u, HazardShape.Rect, 16.2f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42234u, HazardShape.Cone, 14.2f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42235u, HazardShape.Cone, 14.2f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42236u, HazardShape.Rect, 16.2f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42234u, HazardShape.Cone, 14.2f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42235u, HazardShape.Cone, 14.2f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 42238u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -59,10 +59,10 @@ public sealed class DW1d31267EncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Dungeon/D08Qarn/D083Adjudicator.cs
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x477Fu, 0x4780u], priority: 1, reasonCode: "mythril_verge"));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42244u, HazardShape.Rect, 60.6f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42241u, HazardShape.Rect, 60.6f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42246u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42248u, HazardShape.Cone, 40f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42244u, HazardShape.Rect, 60.6f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42241u, HazardShape.Rect, 60.6f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 20f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42246u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42248u, HazardShape.Cone, 40f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 42247u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 42242u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -74,7 +74,7 @@ public sealed class DW1d31267EncounterScript : MultiBossEncounterScript
     private sealed class D081TeratotaurModule : EncounterModule
     {
         public D081TeratotaurModule()
-            : base(ArenaBoundsSpec.Circle(new Vector2(-73f, -59f), 25f))
+            : base(ArenaBoundsSpec.Circle(new Vector2(-70.3f, -61.4f), 20f))
         {
             RegisterComponents();
         }
@@ -86,8 +86,8 @@ public sealed class DW1d31267EncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Dungeon/D08Qarn/D081Teratotaur.cs
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x477Bu], priority: 1, reasonCode: "dung_wespe"));
             ActivatePersistentComponent(new MortalRayPlatformComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42233u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 42232u, HazardShape.Cone, 8.25f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42233u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 42232u, HazardShape.Cone, 8.25f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 42229u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 42231u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },

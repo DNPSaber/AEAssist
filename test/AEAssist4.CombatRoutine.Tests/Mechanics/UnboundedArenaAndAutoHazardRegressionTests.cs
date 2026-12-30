@@ -161,6 +161,8 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
         const uint aidProximityOmen27 = 52001u;
         const uint aidLosCometOmen181 = 52002u;
         const uint aidTowerOmen487 = 52003u;
+        const uint aidShareTowerOmen558 = 52007u;
+        const uint aidTowerOmen638 = 52008u;
         const uint aidNormalCircle = 52004u;
         const uint aidStandardCircleOmen181 = 52006u;
         const uint aidTargetStackCast = 52005u;
@@ -169,6 +171,8 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
             (aidProximityOmen27, new ActionGeometryInfo(CastType: 2, EffectRange: 30, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 27)),
             (aidLosCometOmen181, new ActionGeometryInfo(CastType: 2, EffectRange: 30, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 181)),
             (aidTowerOmen487, new ActionGeometryInfo(CastType: 2, EffectRange: 4, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 487)),
+            (aidShareTowerOmen558, new ActionGeometryInfo(CastType: 2, EffectRange: 5, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 558)),
+            (aidTowerOmen638, new ActionGeometryInfo(CastType: 2, EffectRange: 3, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 638)),
             (aidNormalCircle, new ActionGeometryInfo(CastType: 2, EffectRange: 12, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 1)),
             (aidStandardCircleOmen181, new ActionGeometryInfo(CastType: 2, EffectRange: 7, XAxisModifier: 0, Range: 0, TargetArea: false, OmenId: 181)),
             (aidTargetStackCast, new ActionGeometryInfo(CastType: 2, EffectRange: 6, XAxisModifier: 0, Range: 30, TargetArea: false, OmenId: 0)));
@@ -180,8 +184,8 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
         var allyPos = new Vector3(104f, 0f, 108f);
         var otherAllyPos = new Vector3(92f, 0f, 108f);
 
-        // 1. OmenId 27 / 487 及超大半径（>= 30y）OmenId=181 抑制；常规 OmenId=1 与常规半径 OmenId=181（er_general_1f）正常发射。
-        foreach (var suppressedAction in new[] { aidProximityOmen27, aidLosCometOmen181, aidTowerOmen487 })
+        // 1. OmenId 27 / 487 / 558（多人分摊踩塔）/ 638 及超大半径（>= 30y）OmenId=181 抑制；常规 OmenId=1 与常规半径 OmenId=181（er_general_1f）正常发射。
+        foreach (var suppressedAction in new[] { aidProximityOmen27, aidLosCometOmen181, aidTowerOmen487, aidShareTowerOmen558, aidTowerOmen638 })
         {
             sensor.ResetTransientEvents();
             var f = MakeBossCastFrame(10_000L, playerPos, suppressedAction);

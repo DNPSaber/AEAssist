@@ -152,6 +152,8 @@ public sealed partial class CombatObjectiveBuilder
     private const float SprintMoveSpeedYalmsPerSec = 7.8f;
     private const long SlidecastWindowMaxMs = 450L;
     private const float DefaultGazeForbiddenHalfAngleRad = MathF.PI * 0.40f;
+    private const float TightGazeForbiddenHalfAngleRad = MathF.PI * 0.30f;
+    private const float MinimalGazeForbiddenHalfAngleRad = MathF.PI * 0.26f;
     private const float InvertGazeForbiddenHalfAngleRad = MathF.PI * 0.80f;
     private const float FacingPreLockToleranceRad = 0.15f;
     private const uint DirectionalParryConstraintIdBase = 0x4450_0000u;
@@ -808,7 +810,12 @@ public sealed partial class CombatObjectiveBuilder
         var forcedMarchLocked = TryResolvePreLockForcedMarchFacing(
             sink.ForcedMarches,
             localPlayerSlot,
+            playerXZ,
+            selfFacingRad,
+            in domain,
+            activeHazards,
             nowSec,
+            settings.Coop.SafetyMarginYalms,
             in latencyBudget,
             out var forcedMarchFacingRad);
         var temporalAnchorLocked = TryResolvePreLockTemporalAnchorFacing(

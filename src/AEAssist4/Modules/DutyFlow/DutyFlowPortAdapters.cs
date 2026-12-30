@@ -96,7 +96,8 @@ internal sealed class HostDutyFlowPort : IDutyFlowPort
             _dialogAnswered = false;
         }
 
-        var interacted = _worldInteraction.TryInteract(gameObjectId, checkLineOfSight: true);
+        // DutyFlow 已先导航靠近至交互半径内，禁用原生视线射线避免台座/底座/视角偏斜导致静默无反应。
+        var interacted = _worldInteraction.TryInteract(gameObjectId, checkLineOfSight: false);
         if (interacted && !_dialog.IsOpen())
             _dialogAnswered = false;
 

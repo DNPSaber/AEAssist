@@ -1,0 +1,295 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+using Xunit;
+
+namespace AEAssist4.CombatRoutine.Tests.Mechanics;
+
+/// <summary>
+/// Unit regression tests for <c>d02worqor_zormor</c> (Worqor Zormor, Territory 1193, CFC 824):
+/// verifies all 3 boss arenas via SyncActiveBoss, three-bucket ownership, explicit Lumina
+/// SimpleAoeComponent durations and SourceActor origins for all 5 updated calls, SpreadFromCast
+/// explicit durations (incl. 36295u 6.0s), and ResetRun cleanup.
+/// </summary>
+public sealed class D02WorqorZormorMechanicsTests
+{
+    private const uint TerritoryWz = 1193u;
+    private const uint OidBoss1 = 0x4159u;
+    private const uint OidBoss2 = 0x415Du;
+    private const uint OidBoss3 = 0x415Fu;
+
+    private const ulong SelfPlayerId = 0x1000_0001UL;
+    private const ulong AllyPlayerId = 0x1000_0002UL;
+    private const ulong BossEntityId = 0x4000_0100UL;
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln")))
+                return dir.FullName;
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Unable to locate repository root (AEAssist4.sln).");
+    }
+
+    private static EncounterScriptLoadResult LoadScript(out string tempCacheDir)
+    {
+        tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_d02wz_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempCacheDir);
+        var scriptPath = Path.Combine(
+            FindRepoRoot(), "data", "packs", "_official", "duties", "d02worqor_zormor", "scripts", "D02worqorZormorEncounterScript.cs");
+        var compiler = new EncounterScriptCompiler();
+        var loaded = compiler.CompileFromFiles([scriptPath], tempCacheDir);
+        Assert.True(loaded.Succeeded, $"d02worqor_zormor script compile failed: {loaded.ErrorSummary}");
+        Assert.NotNull(loaded.Script);
+        return loaded;
+    }
+
+    private static void TryDeleteTempDir(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+            // Ignore transient temp cleanup failures.
+        }
+    }
+
+    private static bool ContainsId(ReadOnlySpan<uint> span, uint target)
+    {
+        for (var i = 0; i < span.Length; i++)
+        {
+            if (span[i] == target)
+                return true;
+        }
+        return false;
+    }
+
+    private static EntitySnapshot MakeNpc(ulong entityId, uint dataId, Vector2 posXZ) => new(
+        ObjectId: entityId,
+        DataId: dataId,
+        Category: CombatEntityCategory.Hostile,
+        PositionYalms: new Vector3(posXZ.X, 0f, posXZ.Y),
+        HitboxRadiusYalms: 3f,
+        FacingRadians: 0f,
+        IsMoving: false,
+        IsCasting: false,
+        CastActionId: null,
+        CastRemainingMs: null,
+        IsTargetable: true,
+        IsHostile: true,
+        IsDead: false,
+        InCombat: true,
+        CurrentHp: 500_000u,
+        MaxHp: 500_000u,
+        CurrentMp: 0u,
+        MaxMp: 0u,
+        CurrentTargetObjectId: SelfPlayerId)
+    {
+        ObjectKind = EntityObjectKind.BattleNpc
+    };
+
+    private static float StepBoss(
+        MultiBossEncounterScript script,
+        EncounterWorldTracker tracker,
+        EncounterMechanicSink sink,
+        long nowMs,
+        ref ulong frameIdx,
+        Vector2 playerXZ,
+        EntitySnapshot[] entities,
+        CombatEvent[] events,
+        out EncounterModule activeModule)
+    {
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(nowMs, TerritoryWz, frameIdx++),
+            Player = new PlayerSnapshot(
+                ObjectId: SelfPlayerId,
+                JobId: JobId.Paladin,
+                Level: 93,
+                PositionYalms: new Vector3(playerXZ.X, 0f, playerXZ.Y),
+                FacingRadians: 0f,
+                CurrentHp: 90_000u,
+                MaxHp: 90_000u,
+                CurrentMp: 10_000u,
+                MaxMp: 10_000u,
+                IsMoving: false,
+                IsCasting: false,
+                CastActionId: null,
+                CastRemainingMs: null,
+                IsDead: false,
+                InCombat: true,
+                CurrentTargetObjectId: BossEntityId)
+            {
+                Role = JobRole.Tank
+            },
+            Entities = entities,
+            Party = new PartyMemberSnapshot[]
+            {
+                new(0, SelfPlayerId, JobId.Paladin, 93, 90_000u, 90_000u, 10_000u, 10_000u, false)
+                {
+                    Role = JobRole.Tank,
+                    PositionYalms = new Vector3(playerXZ.X, 0f, playerXZ.Y)
+                },
+                new(1, AllyPlayerId, JobId.WhiteMage, 93, 70_000u, 70_000u, 10_000u, 10_000u, false)
+                {
+                    Role = JobRole.Healer,
+                    PositionYalms = new Vector3(playerXZ.X + 4f, 0f, playerXZ.Y)
+                }
+            },
+            Statuses = Array.Empty<StatusSnapshot>(),
+            Events = new CombatEventBatch(Math.Max(0L, nowMs - 16L), nowMs, new EventLoss(EventLossKind.Complete, null), events)
+        };
+        var module = script.SyncActiveBoss(in frame);
+        Assert.NotNull(module);
+        activeModule = module!;
+        var world = tracker.ProcessFrame(in frame, activeModule: module);
+        sink.BeginFrame(world.NowSec);
+        module.Update(in world);
+        module.Emit(in world, sink);
+        return world.NowSec;
+    }
+
+    [Fact]
+    public void AllThreeBosses_BoundedArenas_AndOwnershipBuckets_AreComplete()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            Assert.Equal(3, script.BossStageCount);
+            ulong frameIdx = 1UL;
+
+            // Boss 1: Ryoqor Terteh
+            {
+                var tracker = new EncounterWorldTracker();
+                var sink = new EncounterMechanicSink();
+                StepBoss(script, tracker, sink, 1_000L, ref frameIdx,
+                    new Vector2(-108f, 122f),
+                    new EntitySnapshot[] { MakeNpc(BossEntityId, OidBoss1, new Vector2(-108f, 119f)) },
+                    Array.Empty<CombatEvent>(), out _);
+                Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(-108f, 119f)));
+                Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(-60f, 119f)));
+                Assert.True(ContainsId(sink.EngineOwnedActionIds, 36278u));
+                Assert.True(ContainsId(sink.EngineOwnedActionIds, 36280u));
+                Assert.True(ContainsId(sink.EngineOwnedActionIds, 36281u));
+            }
+
+            // Boss 2: Kahderyor
+            {
+                var tracker = new EncounterWorldTracker();
+                var sink = new EncounterMechanicSink();
+                StepBoss(script, tracker, sink, 2_000L, ref frameIdx,
+                    new Vector2(-53f, -53f),
+                    new EntitySnapshot[] { MakeNpc(BossEntityId, OidBoss2, new Vector2(-53f, -57f)) },
+                    Array.Empty<CombatEvent>(), out _);
+                Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(-53f, -57f)));
+                Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(-10f, -57f)));
+                uint[] b2Actions = [36298u, 36297u, 36294u, 36293u, 36295u, 36153u, 36290u, 36282u];
+                for (var i = 0; i < b2Actions.Length; i++)
+                    Assert.True(ContainsId(sink.EngineOwnedActionIds, b2Actions[i]), $"Missing B2 action {b2Actions[i]}");
+            }
+
+            // Boss 3: Gurfurlur
+            {
+                var tracker = new EncounterWorldTracker();
+                var sink = new EncounterMechanicSink();
+                StepBoss(script, tracker, sink, 3_000L, ref frameIdx,
+                    new Vector2(-54f, -191f),
+                    new EntitySnapshot[] { MakeNpc(BossEntityId, OidBoss3, new Vector2(-54f, -195f)) },
+                    Array.Empty<CombatEvent>(), out _);
+                Assert.Equal(ArenaBoundsKind.Rect, sink.ArenaBounds.Kind);
+                Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(-54f, -195f)));
+                Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(-10f, -195f)));
+                uint[] b3Actions = [36302u, 36306u, 36310u, 36320u, 36307u, 36314u, 39074u, 36375u, 36315u];
+                for (var i = 0; i < b3Actions.Length; i++)
+                    Assert.True(ContainsId(sink.EngineOwnedActionIds, b3Actions[i]), $"Missing B3 action {b3Actions[i]}");
+            }
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void AllFiveSimpleAoes_AndSpread36295_VerifyLuminaDurationsAndSourceActorOrigins_AndResetRun()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            ulong frameIdx = 1UL;
+            ushort seq = 1;
+            var decoyCastLoc = new Vector2(0f, 0f);
+
+            // Boss 1: 36278u (4.0f SA)
+            {
+                var tracker = new EncounterWorldTracker();
+                var sink = new EncounterMechanicSink();
+                var pos = new Vector2(-108f, 119f);
+                var entities = new EntitySnapshot[] { MakeNpc(BossEntityId, OidBoss1, pos) };
+                var t0 = StepBoss(script, tracker, sink, 10_000L, ref frameIdx, pos, entities,
+                    [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36278u, 10_000L, seq++, 1UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) }],
+                    out var mod);
+                Assert.Equal(1, sink.Hazards.Length);
+                Assert.Equal(36278u, sink.HazardMeta[0].ActionId);
+                Assert.Equal(pos, sink.Hazards[0].Origin);
+                Assert.Equal(4.0f, sink.Hazards[0].EndSec - t0, 2);
+                mod.ResetRun();
+            }
+
+            // Boss 2: 36294u(5.0f SA), 36293u(5.0f SA), 36290u(4.0f SA), 36295u spread(6.0f)
+            {
+                var tracker = new EncounterWorldTracker();
+                var sink = new EncounterMechanicSink();
+                var pos = new Vector2(-53f, -57f);
+                var entities = new EntitySnapshot[] { MakeNpc(BossEntityId, OidBoss2, pos) };
+                var t0 = StepBoss(script, tracker, sink, 20_000L, ref frameIdx, pos, entities,
+                    [
+                        new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36294u, 20_000L, seq++, 2UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) },
+                        new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36293u, 20_000L, seq++, 3UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) },
+                        new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36290u, 20_000L, seq++, 4UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) },
+                        new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36295u, 20_000L, seq++, 5UL, TargetObjectId: AllyPlayerId)
+                    ], out var mod);
+                Assert.Equal(4, sink.Hazards.Length);
+                for (var i = 0; i < sink.Hazards.Length; i++)
+                {
+                    var aid = sink.HazardMeta[i].ActionId;
+                    if (aid is 36294u or 36293u) { Assert.Equal(pos, sink.Hazards[i].Origin); Assert.Equal(5.0f, sink.Hazards[i].EndSec - t0, 2); }
+                    else if (aid == 36290u) { Assert.Equal(pos, sink.Hazards[i].Origin); Assert.Equal(4.0f, sink.Hazards[i].EndSec - t0, 2); }
+                    else if (aid == 36295u) { Assert.Equal(6.0f, sink.Hazards[i].EndSec - t0, 2); }
+                }
+                mod.ResetRun();
+            }
+
+            // Boss 3: 36302u (6.8f SA) + ResetRun cleanup
+            {
+                var tracker = new EncounterWorldTracker();
+                var sink = new EncounterMechanicSink();
+                var pos = new Vector2(-54f, -195f);
+                var entities = new EntitySnapshot[] { MakeNpc(BossEntityId, OidBoss3, pos) };
+                var t0 = StepBoss(script, tracker, sink, 30_000L, ref frameIdx, pos, entities,
+                    [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36302u, 30_000L, seq++, 6UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) }],
+                    out var mod);
+                Assert.Equal(1, sink.Hazards.Length);
+                Assert.Equal(36302u, sink.HazardMeta[0].ActionId);
+                Assert.Equal(pos, sink.Hazards[0].Origin);
+                Assert.Equal(6.8f, sink.Hazards[0].EndSec - t0, 2);
+
+                mod.ResetRun();
+                StepBoss(script, tracker, sink, 31_000L, ref frameIdx, pos, entities, Array.Empty<CombatEvent>(), out _);
+                Assert.True(sink.Hazards.Length == 0, $"Expected 0 hazards after ResetRun, got {sink.Hazards.Length}");
+            }
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+}

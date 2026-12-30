@@ -35,11 +35,14 @@ public sealed class DG3d11145EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D05CastrumAbania/D051MagnaRoader.cs
+            // Verified ActionIds (CrossCheckedCommunity BMR + CN Lumina, T1145/C242 Castrum Abania).
             var haywire = new WildSpeedHaywireComponent(this);
             ActivatePersistentComponent(haywire);
             ActivatePersistentComponent(new MagitekPulseTurretComponent(this, haywire));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8336u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7957u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 8336 (Magitek Pulse): Lumina cast=3.0s, ct=2, r=100, er=6, ta=true -> CastLocation.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8336u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            // 7957 (Magitek Fire II): Lumina cast=3.0s, ct=2, r=100, er=5, ta=true -> CastLocation.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7957u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 7958u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -201,20 +204,25 @@ public sealed class DG3d11145EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D05CastrumAbania/D053Inferno.cs
+            // Verified ActionIds (CrossCheckedCommunity BMR + CN Lumina, T1145/C242 Castrum Abania; physical boss 3).
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1AB0u], priority: 30, reasonCode: "death_claw"));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1AAFu], priority: 15, reasonCode: "legion_packer"));
             ActivatePersistentComponent(new RahuCometKnockbackComponent(this, ArenaCenter, 8328u, 5f));
             ActivatePersistentComponent(new RahuCometKnockbackComponent(this, ArenaCenter, 8329u, 10f));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 74u, 10f, durationSec: 4.1f, clearActionId: 7978u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7975u, HazardShape.Cone, 20.5f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7977u, HazardShape.Rect, 44.5f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8334u, HazardShape.Rect, 44.5f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8335u, HazardShape.Rect, 44.5f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7979u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8328u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8329u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 7975 (Ketu Slash/Cone): Lumina cast=4.0s, ct=3, r=0, er=20, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7975u, HazardShape.Cone, 20.5f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            // 7977 (3.0s) / 8334 (2.0s) / 8335 (2.0s) (Rahu Blaster): Lumina ct=4, r=100, er=40, xa=6, ta=true -> CastLocation.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7977u, HazardShape.Rect, 44.5f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8334u, HazardShape.Rect, 44.5f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8335u, HazardShape.Rect, 44.5f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2f));
+            // 7979 / 8328 / 8329 (Rahu Comet): Lumina cast=3.5s, ct=2, r=100, er=40, ta=true -> CastLocation.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7979u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8328u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8329u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new TetherComponent(this, 1u, TetherMechanicKind.StretchTether, distanceYalms: 10f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 7976u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 7976 (Ketu Wave): Lumina cast=4.0s, ct=2, r=100, er=10, ta=true -> CastLocation.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 7976u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 7974u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 8331u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -306,11 +314,14 @@ public sealed class DG3d11145EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D05CastrumAbania/D052SubjectNumberXXIV.cs
+            // Verified ActionIds (CrossCheckedCommunity BMR + CN Lumina, T1145/C242 Castrum Abania; physical boss 2).
             ActivatePersistentComponent(new SparkingCurrentBaitComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 33461u, 5f));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 33462u, 5f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33463u, HazardShape.Cone, 60f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33460u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 33461u, 5f, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 33462u, 5f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
+            // 33463 (Tri-fire cone): Lumina cast=4.0s, ct=13, r=0, er=60, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33463u, HazardShape.Cone, 60f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            // 33460 (Ice rect): Lumina cast=4.0s, ct=12, r=0, er=40, xa=4, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33460u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new TowerComponent(this, 33464u, defaultRadiusYalms: 5f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 33450u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

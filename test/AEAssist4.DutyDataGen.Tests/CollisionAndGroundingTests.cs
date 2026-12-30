@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Numerics;
+using System.Text.Json.Nodes;
 using AEAssist4.DutyDataGen.Lumina;
 using Xunit;
 
@@ -254,6 +255,225 @@ public sealed class CollisionAndGroundingTests
         var rampMidpoint = world.AuditPoint(new Vector3(30, 5.0f, 0), neighborY: 0.0f, nextNeighborY: 10.0f);
         Assert.Equal(GroundingAnomalyKind.Airborne, rampMidpoint.PrimaryAnomaly);
         Assert.Equal(FixConfidenceTier.NeedsManualReview, rampMidpoint.ConfidenceTier);
+    }
+
+    [Fact]
+    public void FlowGroundingAuditor_BossArenaStagingInsets_FlagsEntrancePitAndPerimeterOverhangWithoutMutatingBounds()
+    {
+        var tris = new List<CollisionTriangle>();
+        // Entrance corridor floor around Z=[20..36] and boss center island around Z=[-10..10], leaving a void pit at Z=(10..20)
+        // right where the 4.0y staging point (Z=14) and 2.5y entry point (Z=15.5) of a Radius=18 Circle arena sit.
+        AddQuadFloor(tris, center: new Vector3(0, 0, 28), halfSize: 8f);
+        AddQuadFloor(tris, center: new Vector3(0, 0, 0), halfSize: 10f);
+        var pitWorld = new SpatialCollisionWorld(tris, ["test_pit"]);
+
+        var pitFlow = JsonNode.Parse(
+            """
+            {
+              "schemaVersion": 1,
+              "territoryId": 9001,
+              "dutyKey": "synth_boss_pit",
+              "allowZeroElevation": false,
+              "roleProfiles": [
+                { "role": "Caster", "engageDistanceYalms": 24 }
+              ],
+              "nodes": [
+                {
+                  "id": "pre_boss",
+                  "kind": "PullAnchor",
+                  "position": { "x": 0, "y": 0, "z": 28 },
+                  "toleranceYalms": 2.5
+                },
+                {
+                  "id": "boss_1",
+                  "kind": "BossArena",
+                  "position": { "x": 0, "y": 0, "z": 0 },
+                  "toleranceYalms": 3.0,
+                  "arenaBounds": {
+                    "shape": "Circle",
+                    "center": { "x": 0, "y": 0, "z": 0 },
+                    "radius": 18.0
+                  }
+                }
+              ]
+            }
+            """)!.AsObject();
+
+        var (pitSummary, pitAnomalies, _, pitModified) = FlowGroundingAuditor.AuditSingleFlow(
+            "synth_boss_pit",
+            9001u,
+            pitFlow,
+            pitWorld,
+            applyFixes: true,
+            allowedApplyTiers: [FixConfidenceTier.HighConfidenceVertical, FixConfidenceTier.HighConfidenceSmallHorizontal]);
+
+        Assert.False(pitModified);
+        Assert.Equal(18.0f, pitFlow["nodes"]![1]!["arenaBounds"]!["radius"]!.GetValue<float>());
+        Assert.True(pitSummary.BossArenaInsetAnomalyCount >= 2);
+        Assert.Contains(pitAnomalies, a => a.FieldPath == "boss_1.stagingInset" && a.PrimaryAnomaly == nameof(GroundingAnomalyKind.BossArenaInsetUngrounded) && a.CandidateFix is null);
+        Assert.Contains(pitAnomalies, a => a.FieldPath == "boss_1.entryInset" && a.PrimaryAnomaly == nameof(GroundingAnomalyKind.BossArenaInsetUngrounded) && a.CandidateFix is null);
+
+        // Standalone single-arena trial (Rect) whose 4.0y perimeter overhangs a small island must also be flagged.
+        var trialTris = new List<CollisionTriangle>();
+        AddQuadFloor(trialTris, center: new Vector3(0, 5, 0), halfSize: 8f);
+        var trialWorld = new SpatialCollisionWorld(trialTris, ["test_trial"]);
+        var trialFlow = JsonNode.Parse(
+            """
+            {
+              "schemaVersion": 1,
+              "territoryId": 9002,
+              "dutyKey": "synth_trial_overhang",
+              "allowZeroElevation": false,
+              "nodes": [
+                {
+                  "id": "trial_boss",
+                  "kind": "BossArena",
+                  "position": { "x": 0, "y": 5, "z": 0 },
+                  "toleranceYalms": 3.0,
+                  "arenaBounds": {
+                    "shape": "Rect",
+                    "center": { "x": 0, "y": 5, "z": 0 },
+                    "halfWidth": 18.0,
+                    "halfDepth": 18.0,
+                    "rotationRad": 0.0
+                  }
+                }
+              ]
+            }
+            """)!.AsObject();
+
+        var (_, trialAnomalies, _, _) = FlowGroundingAuditor.AuditSingleFlow("synth_trial_overhang", 9002u, trialFlow, trialWorld);
+        Assert.Contains(trialAnomalies, a => a.FieldPath == "trial_boss.perimeterInset" && a.PrimaryAnomaly == nameof(GroundingAnomalyKind.BossArenaInsetUngrounded));
+
+        // Clean full-floor BossArena passes with zero anomalies.
+        var cleanTris = new List<CollisionTriangle>();
+        AddQuadFloor(cleanTris, center: new Vector3(0, 5, 10), halfSize: 35f);
+        var cleanWorld = new SpatialCollisionWorld(cleanTris, ["test_clean"]);
+        var cleanFlow = JsonNode.Parse(pitFlow.ToJsonString())!.AsObject();
+        cleanFlow["nodes"]![0]!["position"]!["y"] = 5.0f;
+        cleanFlow["nodes"]![1]!["position"]!["y"] = 5.0f;
+        cleanFlow["nodes"]![1]!["arenaBounds"]!["center"]!["y"] = 5.0f;
+
+        var (cleanSummary, cleanAnomalies, _, _) = FlowGroundingAuditor.AuditSingleFlow("synth_boss_clean", 9003u, cleanFlow, cleanWorld);
+        Assert.Equal(0, cleanSummary.BossArenaInsetAnomalyCount);
+        Assert.Empty(cleanAnomalies);
+    }
+
+    [Fact]
+    public void FlowGroundingAuditor_WipeRespawnAndRecoveryReachability_FlagsUngroundedRespawnShortcutEnvelopeAndStrandedLandings()
+    {
+        var tris = new List<CollisionTriangle>();
+        // Entrance platform at (0, 0, 0) halfSize=12; post-warp platform at (100, 20, 0) halfSize=8; isolated downstream platform at (122, 20, 0) halfSize=6 (void gap between X=108..116).
+        AddQuadFloor(tris, center: new Vector3(0, 0, 0), halfSize: 12f);
+        AddQuadFloor(tris, center: new Vector3(100, 20, 0), halfSize: 8f);
+        AddQuadFloor(tris, center: new Vector3(122, 20, 0), halfSize: 6f);
+        var world = new SpatialCollisionWorld(tris, ["test_recovery"]);
+
+        // 1. Clean flow with grounded respawn, grounded entrance shortcut within 55y & dY<=15y, and contiguous landing -> next node.
+        var cleanMarkers = new TerritoryRecoveryMarkers(
+            StartRings: [new Vector3(0, 0, 8)],
+            EntranceShortcuts: [new Vector3(4, 0, 4)],
+            SpawnPopRanges: [new Vector3(0, 0, 8)],
+            ExitPoints: []);
+
+        var cleanFlow = JsonNode.Parse(
+            """
+            {
+              "schemaVersion": 1,
+              "territoryId": 9100,
+              "dutyKey": "synth_recovery_clean",
+              "nodes": [
+                {
+                  "id": "entrance_pull",
+                  "kind": "PullAnchor",
+                  "position": { "x": 0, "y": 0, "z": 0 },
+                  "toleranceYalms": 2.5
+                },
+                {
+                  "id": "warp_mid",
+                  "kind": "Transition",
+                  "position": { "x": 0, "y": 0, "z": -8 },
+                  "toleranceYalms": 2.0,
+                  "expectedDestination": { "x": 100, "y": 20, "z": 0 }
+                },
+                {
+                  "id": "after_warp",
+                  "kind": "PullAnchor",
+                  "position": { "x": 104, "y": 20, "z": 0 },
+                  "toleranceYalms": 2.5
+                }
+              ]
+            }
+            """)!.AsObject();
+
+        var (cleanSummary, cleanAnomalies, _, _) = FlowGroundingAuditor.AuditSingleFlow(
+            "synth_recovery_clean",
+            9100u,
+            cleanFlow,
+            world,
+            cleanMarkers);
+        Assert.Equal(0, cleanSummary.RecoveryAnomalyCount);
+        Assert.Empty(cleanAnomalies);
+
+        // 2. Broken flow: ungrounded respawn anchor over void (50, 0, 50), entrance shortcut 2000700 out of 55y envelope (100, 20, 0 -> horiz=100y, dY=20y > 15y),
+        //    Shortcut landing over void (200, 20, 0), and Transition landing separated from next node (122, 20, 0) by void chasm X=108..116.
+        var badMarkers = new TerritoryRecoveryMarkers(
+            StartRings: [new Vector3(0, 0, 8)],
+            EntranceShortcuts: [new Vector3(100, 20, 0)],
+            SpawnPopRanges: [],
+            ExitPoints: []);
+
+        var brokenFlow = JsonNode.Parse(
+            """
+            {
+              "schemaVersion": 1,
+              "territoryId": 9101,
+              "dutyKey": "synth_recovery_broken",
+              "nodes": [
+                {
+                  "id": "bad_spawn",
+                  "kind": "PullAnchor",
+                  "position": { "x": 50, "y": 0, "z": 50 },
+                  "toleranceYalms": 2.5
+                },
+                {
+                  "id": "bad_shortcut",
+                  "kind": "Shortcut",
+                  "dataId": 2012969,
+                  "interactableKind": "Shortcut",
+                  "position": { "x": 0, "y": 0, "z": 0 },
+                  "toleranceYalms": 2.5,
+                  "expectedDestination": { "x": 200, "y": 20, "z": 0 }
+                },
+                {
+                  "id": "chasm_warp",
+                  "kind": "Transition",
+                  "position": { "x": 0, "y": 0, "z": -5 },
+                  "toleranceYalms": 2.0,
+                  "expectedDestination": { "x": 102, "y": 20, "z": 0 }
+                },
+                {
+                  "id": "stranded_after_chasm",
+                  "kind": "PullAnchor",
+                  "position": { "x": 122, "y": 20, "z": 0 },
+                  "toleranceYalms": 2.5
+                }
+              ]
+            }
+            """)!.AsObject();
+
+        var (badSummary, badAnomalies, _, _) = FlowGroundingAuditor.AuditSingleFlow(
+            "synth_recovery_broken",
+            9101u,
+            brokenFlow,
+            world,
+            badMarkers);
+
+        Assert.True(badSummary.RecoveryAnomalyCount >= 4);
+        Assert.Contains(badAnomalies, a => a.FieldPath == "bad_spawn.respawnAnchor" && a.PrimaryAnomaly == nameof(GroundingAnomalyKind.RespawnAnchorUngrounded));
+        Assert.Contains(badAnomalies, a => a.FieldPath == "bad_spawn.entranceShortcut" && a.PrimaryAnomaly == nameof(GroundingAnomalyKind.RecoveryReachabilityBroken));
+        Assert.Contains(badAnomalies, a => a.FieldPath == "bad_shortcut.recoveryLanding" && a.PrimaryAnomaly == nameof(GroundingAnomalyKind.RecoveryReachabilityBroken));
+        Assert.Contains(badAnomalies, a => a.FieldPath == "chasm_warp.recoveryLanding" && a.PrimaryAnomaly == nameof(GroundingAnomalyKind.RecoveryReachabilityBroken));
     }
 
     private static byte[] BuildLeafBytes(

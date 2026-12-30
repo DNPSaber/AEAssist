@@ -24,6 +24,9 @@ internal enum GroundingAnomalyKind
     SegmentDiscontinuity = 6,
     ArenaOutOfBounds = 7,
     InsidePushOutBox = 8,
+    BossArenaInsetUngrounded = 9,
+    RespawnAnchorUngrounded = 10,
+    RecoveryReachabilityBroken = 11,
 }
 
 /// <summary>候选修复置信度层级。</summary>
@@ -589,6 +592,74 @@ internal sealed class SpatialCollisionWorld
         }
 
         reason = string.Empty;
+        return false;
+    }
+
+    /// <summary>
+    /// 检测给定锚点水平半径 <paramref name="searchRadiusYalms"/> 与高度差 <paramref name="maxVerticalDeltaYalms"/> 内
+    /// 是否存在无阻挡、净空合法的可行走支撑面（用于验证交互型捷径水晶或复活入口周围的玩家可达站立面）。
+    /// </summary>
+    public bool HasWalkableFloorWithinRadius(
+        Vector3 origin,
+        float searchRadiusYalms,
+        float maxVerticalDeltaYalms,
+        out Vector3 nearestFloorPos,
+        out float horizDist)
+    {
+        nearestFloorPos = origin;
+        horizDist = float.PositiveInfinity;
+
+        var centerHits = QueryVerticalHits(origin.X, origin.Z);
+        var centerWalkable = FilterWalkableWithHeadroom(centerHits, out _, out _);
+        var centerFloor = SelectBestFloor(centerWalkable, origin.Y, origin.Y);
+        if (centerFloor is not null && MathF.Abs(centerFloor.Value.Y - origin.Y) <= maxVerticalDeltaYalms)
+        {
+            var centerCand = new Vector3(origin.X, centerFloor.Value.Y, origin.Z);
+            var centerClr = CheckClearance(centerCand, LowClearanceRadiusYalms);
+            if (!centerClr.InsideStaticPushOutBox
+                && (centerClr.MinCeilingClearanceYalms <= 0f || centerClr.MinCeilingClearanceYalms >= MinHeadroomYalms))
+            {
+                nearestFloorPos = new Vector3(MathF.Round(centerCand.X, 3), MathF.Round(centerCand.Y, 3), MathF.Round(centerCand.Z, 3));
+                horizDist = 0f;
+                return true;
+            }
+        }
+
+        if (searchRadiusYalms <= 0f)
+            return false;
+
+        const int ringSteps = 6;
+        const int angleSteps = 16;
+        for (var rStep = 1; rStep <= ringSteps; rStep++)
+        {
+            var r = (searchRadiusYalms * rStep) / ringSteps;
+            for (var a = 0; a < angleSteps; a++)
+            {
+                var angle = a * (MathF.Tau / angleSteps);
+                var cx = origin.X + MathF.Cos(angle) * r;
+                var cz = origin.Z + MathF.Sin(angle) * r;
+
+                var hits = QueryVerticalHits(cx, cz);
+                var walkable = FilterWalkableWithHeadroom(hits, out _, out _);
+                var floor = SelectBestFloor(walkable, origin.Y, origin.Y);
+                if (floor is null || MathF.Abs(floor.Value.Y - origin.Y) > maxVerticalDeltaYalms)
+                    continue;
+
+                var cand = new Vector3(cx, floor.Value.Y, cz);
+                var clr = CheckClearance(cand, LowClearanceRadiusYalms);
+                if (clr.InsideStaticPushOutBox)
+                    continue;
+                if (clr.MinWallDistYalms >= 0f && clr.MinWallDistYalms < WallClipRadiusYalms)
+                    continue;
+                if (clr.MinCeilingClearanceYalms > 0f && clr.MinCeilingClearanceYalms < MinHeadroomYalms)
+                    continue;
+
+                nearestFloorPos = new Vector3(MathF.Round(cx, 3), MathF.Round(floor.Value.Y, 3), MathF.Round(cz, 3));
+                horizDist = r;
+                return true;
+            }
+        }
+
         return false;
     }
 

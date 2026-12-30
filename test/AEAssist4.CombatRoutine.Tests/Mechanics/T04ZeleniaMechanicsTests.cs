@@ -1,0 +1,401 @@
+using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Mechanics;
+using Xunit;
+
+namespace AEAssist4.CombatRoutine.Tests.Mechanics;
+
+/// <summary>
+/// Unit regression tests for <c>t04zelenia</c> (Recollection Normal, Territory 1270, CFC 1030):
+/// verifies owned-ID registration, zero Extreme (ex72) ID contamination, Alexandrian Thunder IV/III CastType-6 coverage,
+/// Explosion tower soak/slot guidance (Omen 638/639/640), Shock instant puddles (43058-43063),
+/// Thunder Slash pair, Power Break delayed snapshot, and Enrage/Raidwide combat hints.
+/// </summary>
+public sealed class T04ZeleniaMechanicsTests
+{
+    private const uint TerritoryZelenia = 1270u;
+    private const uint OidBoss = 0x47C3u;
+    private const ulong BossEntityId = 0x40000100UL;
+    private const ulong SelfPlayerId = 0x10000001UL;
+    private const ulong AllyId = 0x10000002UL;
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "AEAssist4.sln")))
+                return dir.FullName;
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Unable to locate repository root (AEAssist4.sln).");
+    }
+
+    private static EncounterScriptLoadResult LoadScript(out string tempCacheDir)
+    {
+        tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_t04zelenia_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempCacheDir);
+        var scriptPath = Path.Combine(
+            FindRepoRoot(), "data", "packs", "_official", "duties", "t04zelenia", "scripts", "T04zeleniaEncounterScript.cs");
+        var compiler = new EncounterScriptCompiler();
+        var loaded = compiler.CompileFromFiles([scriptPath], tempCacheDir);
+        Assert.True(loaded.Succeeded, $"t04zelenia script compile failed: {loaded.ErrorSummary}");
+        Assert.NotNull(loaded.Script);
+        return loaded;
+    }
+
+    private static void TryDeleteTempDir(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch
+        {
+            // Ignore transient cleanup failures.
+        }
+    }
+
+    private static CombatFrame MakeFrame(
+        long nowMs,
+        ulong frameIndex,
+        Vector2 playerXZ,
+        EntitySnapshot[] entities,
+        CombatEvent[] events) => new()
+    {
+        Header = new CombatFrameHeader(nowMs, TerritoryZelenia, frameIndex),
+        Player = new PlayerSnapshot(
+            ObjectId: SelfPlayerId,
+            JobId: JobId.Paladin,
+            Level: 100,
+            PositionYalms: new Vector3(playerXZ.X, 0f, playerXZ.Y),
+            FacingRadians: 0f,
+            CurrentHp: 150_000u,
+            MaxHp: 150_000u,
+            CurrentMp: 10_000u,
+            MaxMp: 10_000u,
+            IsMoving: false,
+            IsCasting: false,
+            CastActionId: null,
+            CastRemainingMs: null,
+            IsDead: false,
+            InCombat: true,
+            CurrentTargetObjectId: BossEntityId)
+        {
+            Role = JobRole.Tank
+        },
+        Entities = entities,
+        Party = new PartyMemberSnapshot[]
+        {
+            new PartyMemberSnapshot(0, SelfPlayerId, JobId.Paladin, 100, 150_000u, 150_000u, 10_000u, 10_000u, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = new Vector3(playerXZ.X, 0f, playerXZ.Y)
+            },
+            new PartyMemberSnapshot(1, AllyId, JobId.WhiteMage, 100, 120_000u, 120_000u, 10_000u, 10_000u, false)
+            {
+                Role = JobRole.Healer,
+                PositionYalms = new Vector3(104f, 0f, 104f)
+            }
+        },
+        Statuses = Array.Empty<StatusSnapshot>(),
+        Events = new CombatEventBatch(Math.Max(0L, nowMs - 16L), nowMs, new EventLoss(EventLossKind.Complete, null), events)
+    };
+
+    private static EntitySnapshot MakeBoss() => new(
+        ObjectId: BossEntityId,
+        DataId: OidBoss,
+        Category: CombatEntityCategory.Hostile,
+        PositionYalms: new Vector3(100f, 0f, 100f),
+        HitboxRadiusYalms: 4f,
+        FacingRadians: 0f,
+        IsMoving: false,
+        IsCasting: false,
+        CastActionId: null,
+        CastRemainingMs: null,
+        IsTargetable: true,
+        IsHostile: true,
+        IsDead: false,
+        InCombat: true,
+        CurrentHp: 5_000_000u,
+        MaxHp: 5_000_000u,
+        CurrentMp: 0u,
+        MaxMp: 0u,
+        CurrentTargetObjectId: SelfPlayerId)
+    {
+        ObjectKind = EntityObjectKind.BattleNpc
+    };
+
+    private static float Step(
+        EncounterModule module,
+        EncounterWorldTracker tracker,
+        EncounterMechanicSink sink,
+        long nowMs,
+        ref ulong frameIdx,
+        Vector2 playerXZ,
+        CombatEvent[] events)
+    {
+        var frame = MakeFrame(nowMs, frameIdx++, playerXZ, [MakeBoss()], events);
+        var world = tracker.ProcessFrame(in frame, activeModule: module);
+        sink.BeginFrame(world.NowSec);
+        module.Update(in world);
+        module.Emit(in world, sink);
+        return world.NowSec;
+    }
+
+    [Fact]
+    public void RegisterOwnedIds_CoversNormalActionsAndExcludesEx72AndOmenAutoCasts()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            Step(module, tracker, sink, 1_000L, ref frameIdx, new Vector2(100f, 108f), []);
+
+            var ownedActions = sink.EngineOwnedActionIds.ToArray();
+            uint[] expectedOwned =
+            [
+                43056u, 43057u, 43058u, 43059u, 43060u, 43061u, 43062u, 43063u,
+                43066u, 43068u, 43071u, 43082u, 43083u, 43084u, 43085u,
+                43086u, 43093u, 43095u, 43101u, 43102u,
+                43106u, 43107u, 43108u, 43112u, 43113u,
+                43126u, 43127u, 43129u, 43479u
+            ];
+            foreach (var id in expectedOwned)
+                Assert.Contains(id, ownedActions);
+
+            // AutoHazardSensor must still auto-sense Omen-bearing normal casts left unowned.
+            Assert.DoesNotContain(43074u, ownedActions);
+            Assert.DoesNotContain(43092u, ownedActions);
+            Assert.DoesNotContain(43117u, ownedActions);
+
+            // Must never contaminate with ex72-exclusive action IDs or unverified headmarkers/tethers.
+            uint[] forbiddenEx72 = [43040u, 43064u, 43166u, 43169u, 43181u, 43184u, 43199u, 43216u, 43222u, 43234u, 43450u, 43451u];
+            foreach (var id in forbiddenEx72)
+                Assert.DoesNotContain(id, ownedActions);
+
+            Assert.Empty(sink.EngineOwnedHeadmarkerIds.ToArray());
+            Assert.Empty(sink.EngineOwnedTetherIds.ToArray());
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void AlexandrianThunderIV_CastType6_EmitsCircleAndDonutWithDelayedSnapshot()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            var nowSec = Step(module, tracker, sink, 10_000L, ref frameIdx, new Vector2(100f, 110f),
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43084u, 10_000L, 1, 1UL) { EffectPositionYalms = new Vector3(100f, 0f, 100f) }
+            ]);
+
+            Assert.Single(sink.Hazards.ToArray());
+            var circle = sink.Hazards[0];
+            Assert.Equal(HazardKind.Circle, circle.Kind);
+            Assert.Equal(8f, circle.Param1);
+            Assert.Equal(43084u, sink.HazardMeta[0].ActionId);
+            Assert.True(circle.StartSec >= circle.EndSec - 0.5f);
+            Assert.True(circle.StartSec > nowSec + 5.0f);
+
+            // Finish circle and start donut (8..24y).
+            Step(module, tracker, sink, 16_700L, ref frameIdx, new Vector2(100f, 110f),
+            [
+                new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 43084u, 16_700L, 1, 2UL)
+            ]);
+            Assert.Empty(sink.Hazards.ToArray());
+
+            Step(module, tracker, sink, 18_000L, ref frameIdx, new Vector2(100f, 104f),
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43085u, 18_000L, 1, 3UL) { EffectPositionYalms = new Vector3(100f, 0f, 100f) }
+            ]);
+            Assert.Single(sink.Hazards.ToArray());
+            var donut = sink.Hazards[0];
+            Assert.Equal(HazardKind.Donut, donut.Kind);
+            Assert.Equal(24f, donut.Param1);
+            Assert.Equal(8f, donut.Param2);
+            Assert.Equal(43085u, sink.HazardMeta[0].ActionId);
+            // Center (100,104) is inside the 8y safe hole; (100,112) is dangerous.
+            Assert.True(donut.SignedDistance(new Vector2(100f, 104f)) > 0f);
+            Assert.True(donut.SignedDistance(new Vector2(100f, 112f)) < 0f);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void AlexandrianThunderIII_CastType6_EmitsTargetAreaCircles()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            Step(module, tracker, sink, 20_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43101u, 20_000L, 1, 1UL) { EffectPositionYalms = new Vector3(95f, 0f, 100f) },
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43102u, 20_000L, 1, 2UL) { EffectPositionYalms = new Vector3(105f, 0f, 100f) }
+            ]);
+
+            Assert.Equal(2, sink.Hazards.Length);
+            Assert.Contains(sink.HazardMeta.ToArray(), m => m.ActionId == 43101u);
+            Assert.Contains(sink.HazardMeta.ToArray(), m => m.ActionId == 43102u);
+            var big = sink.Hazards[sink.HazardMeta.ToArray().ToList().FindIndex(m => m.ActionId == 43101u)];
+            var small = sink.Hazards[sink.HazardMeta.ToArray().ToList().FindIndex(m => m.ActionId == 43102u)];
+            Assert.Equal(6f, big.Param1);
+            Assert.Equal(4f, small.Param1);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void ExplosionTowers_ProduceSoakGoalInsteadOfAvoidHazardAndClearOnFinish()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            Step(module, tracker, sink, 30_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43106u, 30_000L, 1, 1UL) { EffectPositionYalms = new Vector3(108f, 0f, 100f) }
+            ]);
+
+            Assert.True(sink.HasGoal);
+            Assert.True(sink.GoalIsMandatory);
+            Assert.Equal(GoalHintKind.SoakDisk, sink.LastGoalHintKind);
+            Assert.Equal(new Vector2(108f, 100f), sink.Goal.TargetPosition);
+            Assert.Empty(sink.Hazards.ToArray());
+
+            // Multi-tower emits SlotAssignment.
+            Step(module, tracker, sink, 31_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43107u, 31_000L, 1, 2UL) { EffectPositionYalms = new Vector3(92f, 0f, 100f) }
+            ]);
+            Assert.True(sink.HasGoal);
+            Step(module, tracker, sink, 31_500L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43107u, 31_500L, 1, 3UL) { EffectPositionYalms = new Vector3(100f, 0f, 92f) }
+            ]);
+            Assert.Single(sink.SlotAssignments.ToArray());
+
+            // Finishing clears all towers cleanly (two CastFinished events for the two 43107 casts from BossEntityId).
+            Step(module, tracker, sink, 37_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 43106u, 37_000L, 1, 4UL)
+            ]);
+            Step(module, tracker, sink, 38_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 43107u, 38_000L, 1, 5UL),
+                new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 43107u, 38_000L, 1, 6UL)
+            ]);
+            Assert.Empty(sink.SlotAssignments.ToArray());
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void ShockPuddles_EmitOn43058AndClearOn43063()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            var puddlePos = new Vector2(96f, 105f);
+            var nowSec = Step(module, tracker, sink, 40_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.ActionEffect, AllyId, 43058u, 40_000L, 1, 1UL) { EffectPositionYalms = new Vector3(puddlePos.X, 0f, puddlePos.Y) }
+            ]);
+
+            Assert.Single(sink.Hazards.ToArray());
+            var puddle = sink.Hazards[0];
+            Assert.Equal(HazardKind.Circle, puddle.Kind);
+            Assert.Equal(4f, puddle.Param1);
+            Assert.Equal(puddlePos, puddle.Origin);
+            Assert.Equal(43058u, sink.HazardMeta[0].ActionId);
+            // Persistent puddle is active immediately (world.NowSec is relative to first observed frame).
+            Assert.Equal(nowSec, puddle.StartSec, 2);
+
+            // Follow-up tick at same coordinate refreshes instead of duplicating.
+            Step(module, tracker, sink, 41_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.ActionEffect, AllyId, 43059u, 41_000L, 1, 2UL) { EffectPositionYalms = new Vector3(puddlePos.X, 0f, puddlePos.Y) }
+            ]);
+            Assert.Single(sink.Hazards.ToArray());
+
+            // Final tick 43063 removes the puddle immediately.
+            Step(module, tracker, sink, 44_500L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.ActionEffect, AllyId, 43063u, 44_500L, 1, 3UL) { EffectPositionYalms = new Vector3(puddlePos.X, 0f, puddlePos.Y) }
+            ]);
+            Assert.Empty(sink.Hazards.ToArray());
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void ThunderSlashA_And_PerfumedQuietusEnrage_EmitExpectedSignals()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            Step(module, tracker, sink, 50_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43082u, 50_000L, 1, 1UL) { EffectPositionYalms = new Vector3(100f, 0f, 100f) }
+            ]);
+            Assert.Single(sink.Hazards.ToArray());
+            Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
+            Assert.Equal(43082u, sink.HazardMeta[0].ActionId);
+
+            Step(module, tracker, sink, 52_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43095u, 52_000L, 1, 2UL)
+            ]);
+            Assert.NotNull(sink.NextRaidwideInSec);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+}

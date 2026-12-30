@@ -193,7 +193,18 @@ public sealed partial class DynamicFloorGrid
         Vector2 startXZ,
         Vector2 endXZ,
         bool isArenaUnbounded,
-        bool allowExitStartBlocked = false)
+        bool allowExitStartBlocked = false) =>
+        IsSegmentClearOfTerrainCore(startXZ, endXZ, isArenaUnbounded, allowExitStartBlocked, confirmedExit: false);
+
+    /// <summary>无界走廊脱困时只允许起点格受阻，出格和穿角均须经过已确认的可走地面。</summary>
+    public bool CanExitToConfirmedFloor(Vector2 startXZ, Vector2 endXZ) =>
+        _hasData && TryWorldToCell(startXZ, out var x, out var z) && TryWorldToCell(endXZ, out _, out _)
+        && GetCellState(x, z) != DynamicFloorCellState.Unknown
+        && IsSegmentClearOfTerrainCore(startXZ, endXZ, isArenaUnbounded: true,
+            allowExitStartBlocked: true, confirmedExit: true);
+
+    private bool IsSegmentClearOfTerrainCore(
+        Vector2 startXZ, Vector2 endXZ, bool isArenaUnbounded, bool allowExitStartBlocked, bool confirmedExit)
     {
         if (!_hasAnchor || !_hasData)
             return true;
@@ -249,7 +260,8 @@ public sealed partial class DynamicFloorGrid
         var startImpassable = IsTerrainCellImpassable(x0, z0, isArenaUnbounded);
         if (startImpassable && !allowExitStartBlocked)
             return false;
-        var leftStartBlocked = !allowExitStartBlocked || !startImpassable;
+        // 严格模式从第一次跨边开始检查，普通脱困仍允许离开连续阻断区。
+        var leftStartBlocked = confirmedExit || !allowExitStartBlocked || !startImpassable;
 
         if (x0 == x1 && z0 == z1)
             return !IsTerrainCellImpassable(x1, z1, isArenaUnbounded);
@@ -312,8 +324,8 @@ public sealed partial class DynamicFloorGrid
 
                 // 严格禁止从已踏入可行走面后穿过两正交阻断格或悬崖角挤缝。
                 if (leftStartBlocked
-                    && (IsTerrainCellImpassable(nx, cz, isArenaUnbounded)
-                        || IsTerrainCellImpassable(cx, nz, isArenaUnbounded)))
+                    && (IsTerrainCellImpassable(nx, cz, isArenaUnbounded, confirmedExit)
+                        || IsTerrainCellImpassable(cx, nz, isArenaUnbounded, confirmedExit)))
                 {
                     return false;
                 }
@@ -356,7 +368,7 @@ public sealed partial class DynamicFloorGrid
                 break;
             }
 
-            if (IsTerrainCellImpassable(cx, cz, isArenaUnbounded))
+            if (IsTerrainCellImpassable(cx, cz, isArenaUnbounded, confirmedExit))
             {
                 if (leftStartBlocked)
                     return false;
@@ -370,7 +382,7 @@ public sealed partial class DynamicFloorGrid
         return !IsTerrainCellImpassable(x1, z1, isArenaUnbounded);
     }
 
-    private bool IsTerrainCellImpassable(int gx, int gz, bool isArenaUnbounded)
+    private bool IsTerrainCellImpassable(int gx, int gz, bool isArenaUnbounded, bool requireKnown = false)
     {
         var idx = (gz * GridSide) + gx;
         var state = _cells[idx];
@@ -380,7 +392,7 @@ public sealed partial class DynamicFloorGrid
         if (isArenaUnbounded)
         {
             if (state == DynamicFloorCellState.Unknown)
-                return !IsUnknownCellAllowedInUnbounded(gx, gz);
+                return requireKnown || !IsUnknownCellAllowedInUnbounded(gx, gz);
             if (_hasConnectivity && _reachability[idx] != FloorReachability.Reachable)
                 return true;
         }

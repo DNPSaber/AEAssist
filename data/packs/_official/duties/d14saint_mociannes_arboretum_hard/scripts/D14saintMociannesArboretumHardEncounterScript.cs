@@ -49,8 +49,8 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 141u, 7f, durationSec: 5.5f, clearActionId: 11852u));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2009593u, dropActionId: 11854u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 11853u, iconId: 1u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 11850u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11849u, HazardShape.Cone, 14f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 11850u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 62u, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11849u, HazardShape.Cone, 14f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Cleanse, ActionId = 0u, StatusId = 559u, Severity = 4, HintCode = "cleanse" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 11848u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -156,8 +156,8 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
             // Source: Stormblood/Dungeon/D14SaintMociannesArboretumHard/D142Lakhamu.cs
             ActivatePersistentComponent(new LandslipComponent(this));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 75.5f, 0.262f, actionId: 12593u, iconId: 40u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12591u, HazardShape.Donut, 20.5f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12590u, HazardShape.Circle, 10.5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12591u, HazardShape.Donut, 20.5f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12590u, HazardShape.Circle, 10.5f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new Gaze(this, 12587u, invertLookAt: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 12588u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -442,11 +442,11 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: OidQuagmireVoidzone, dropActionId: 0u));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x242Eu], priority: -1));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x242Cu], priority: 10));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 13196u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12576u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12604u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12603u, HazardShape.Donut, 20f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 12602u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 13196u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12576u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12604u, HazardShape.Cone, 40f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 8f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12603u, HazardShape.Donut, 20f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 12602u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 13197u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 13216u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

@@ -870,4 +870,334 @@ public sealed class Ex75EncounterScriptRegressionTests
             TryDeleteTempDir(cacheDir);
         }
     }
+
+    private static void AttachEx75Strategies(EncounterModule module)
+    {
+        var catalog = new DutyDataCatalog();
+        var report = catalog.LoadFromDirectory(Path.Combine(FindRepoRoot(), "data", "packs", "_official"));
+        Assert.True(report.IsSuccess, string.Join(Environment.NewLine, report.Errors));
+        Assert.True(catalog.TryGetByDutyKey("ex75", out var bundle));
+        bundle.EnsureAssetsLoaded();
+        module.AttachExternalStrategyCatalog(bundle.Strategies, bundle.Waymarks);
+    }
+
+    [Fact]
+    public void Ex75Strategies_SingleSourceOfTruthFromStrategiesJson_NoInlineBuildStrategyCatalogSplitBrain()
+    {
+        using var loaded = LoadEx75Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            // Without external strategies.json attached, module must not have a hardcoded inline catalog overriding strategies.json.
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "game8" });
+            Assert.Equal("default", module.ActiveStrategy.StrategyId);
+
+            // Once strategies.json is attached (matching EncounterHost runtime), all 3 presets resolve cleanly.
+            AttachEx75Strategies(module);
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "game8" });
+            Assert.Equal("game8", module.ActiveStrategy.StrategyId);
+            Assert.Equal("jp_clock", module.ActiveStrategy.GetOption("p1.meteorain"));
+            Assert.Equal("jp_kb_spread", module.ActiveStrategy.GetOption("p2.empty_shadow"));
+
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "cn_moogle" });
+            Assert.Equal("cn_moogle", module.ActiveStrategy.StrategyId);
+            Assert.Equal("cn_moogle_hemi", module.ActiveStrategy.GetOption("p1.meteorain"));
+            Assert.Equal("cn_lp_spread", module.ActiveStrategy.GetOption("p2.empty_shadow"));
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex75NaughtGrows_WildChargeTether430SingleAndDouble_Tracks9p5sDurationAndBossDonutOuter40f()
+    {
+        using var loaded = LoadEx75Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = new EncounterActor { EntityId = 9000UL, DataId = OidEnuo, IsHostile = true, PositionYalms = new Vector3(100f, 0f, 100f) };
+            var party = new[]
+            {
+                new EncounterActor { EntityId = 101UL, PartySlot = 0, PartyPosition = PartyPosition.MT, Role = JobRole.Tank, PositionYalms = new Vector3(100f, 0f, 94f) },
+                new EncounterActor { EntityId = 102UL, PartySlot = 1, PartyPosition = PartyPosition.ST, Role = JobRole.Tank, PositionYalms = new Vector3(100f, 0f, 106f) },
+                new EncounterActor { EntityId = 103UL, PartySlot = 2, PartyPosition = PartyPosition.H1, Role = JobRole.Healer, PositionYalms = new Vector3(92f, 0f, 100f) },
+                new EncounterActor { EntityId = 104UL, PartySlot = 3, PartyPosition = PartyPosition.H2, Role = JobRole.Healer, PositionYalms = new Vector3(108f, 0f, 100f), IsDead = true },
+                new EncounterActor { EntityId = 105UL, PartySlot = 4, PartyPosition = PartyPosition.D1, Role = JobRole.MeleeDps, PositionYalms = new Vector3(95f, 0f, 105f) },
+                new EncounterActor { EntityId = 106UL, PartySlot = 5, PartyPosition = PartyPosition.D2, Role = JobRole.MeleeDps, PositionYalms = new Vector3(105f, 0f, 105f), IsLocalPlayer = true },
+                new EncounterActor { EntityId = 107UL, PartySlot = 6, PartyPosition = PartyPosition.D3, Role = JobRole.RangedDps, PositionYalms = new Vector3(95f, 0f, 95f) },
+                new EncounterActor { EntityId = 108UL, PartySlot = 7, PartyPosition = PartyPosition.D4, Role = JobRole.MagicDps, PositionYalms = new Vector3(108f, 0f, 95f) }
+            };
+
+            // 1. Boss Donut (49980): Lumina confirmed inner=6f, outer=40f.
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 49980u, HasLocation = true, LocationXZ = new Vector2(100f, 100f), EndSec = 28.0f }, 20.0f);
+
+            // 2. Single Wild Charge: HM 702 lands on Enuo (hostile!) and Tether 430 arrives Player(D4) -> Enuo at same timestamp.
+            module.DispatchEventIcon(in boss, 702u, boss.EntityId, 22.49f);
+            module.DispatchTethered(in party[7], new ActorTetherEvent { TetherId = 430u, TargetEntityId = boss.EntityId }, 22.49f);
+
+            var viewDonut = new EncounterWorldView
+            {
+                NowSec = 24.0f,
+                Player = party[5],
+                PlayerSlot = 5,
+                PrimaryBoss = boss,
+                HasPrimaryBoss = true,
+                Party = party,
+                Actors = [boss, .. party],
+                Arena = module.CurrentBounds,
+                RunState = module.RunState
+            };
+            module.Update(in viewDonut);
+            var sinkDonut = new EncounterMechanicSink();
+            sinkDonut.BeginFrame(viewDonut.NowSec);
+            module.Emit(in viewDonut, sinkDonut);
+            var donut = Assert.Single(sinkDonut.Hazards.ToArray(), h => h.Kind == HazardKind.Donut);
+            Assert.Equal(40f, donut.Param1, precision: 2);
+            Assert.Equal(6f, donut.Param2, precision: 2);
+
+            // At t=31.40s (+8.91s, past old 7.0s expiry, before 49984 at +9.13s), single WC goal & radar MUST still be active!
+            var viewSingle = viewDonut with { NowSec = 31.40f };
+            module.Update(in viewSingle);
+            var sinkSingle = new EncounterMechanicSink();
+            sinkSingle.BeginFrame(viewSingle.NowSec);
+            module.Emit(in viewSingle, sinkSingle);
+
+            Assert.True(sinkSingle.HasGoal && sinkSingle.GoalIsMandatory);
+            Assert.Equal(GoalHintKind.StackOnAlly, sinkSingle.LastGoalHintKind);
+            Assert.Equal(party[7].EntityId, sinkSingle.Goal.TargetEntityId);
+            Assert.True(sinkSingle.RadarMarkers.Length >= 1);
+
+            // Resolve single WC.
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 49984u, TargetEntityId = party[7].EntityId }, 31.62f);
+
+            // 3. Double Wild Charge with H2 dead: HM 701 on Enuo + Tether 430 on H1 (LP1) and D4 (LP2).
+            module.DispatchEventIcon(in boss, 701u, boss.EntityId, 60.32f);
+            module.DispatchTethered(in party[2], new ActorTetherEvent { TetherId = 430u, TargetEntityId = boss.EntityId }, 60.32f);
+            module.DispatchTethered(in party[7], new ActorTetherEvent { TetherId = 430u, TargetEntityId = boss.EntityId }, 60.32f);
+
+            var viewDouble = viewSingle with { NowSec = 65.0f };
+            module.Update(in viewDouble);
+            var sinkDouble = new EncounterMechanicSink();
+            sinkDouble.BeginFrame(viewDouble.NowSec);
+            module.Emit(in viewDouble, sinkDouble);
+
+            Assert.Equal(1, sinkDouble.SlotAssignments.Length);
+            var spec = sinkDouble.SlotAssignments[0];
+            Assert.Equal(SlotAssignmentMode.RoleBalancedPairStack, spec.Mode);
+            Assert.Equal((byte)2, spec.SlotCount);
+            // Opposite LP (H1) charge is emitted as a delayed Rect hazard (StartSec = end - 0.35f > now + 4s).
+            var oppRect = Assert.Single(sinkDouble.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && h.OwnerEntityId == party[2].EntityId);
+            Assert.True(oppRect.StartSec > viewDouble.NowSec + 4.0f, $"Opposite WC Rect must use delayed StartSec, got {oppRect.StartSec:F2} vs now {viewDouble.NowSec:F2}.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex75DimensionZero_HM719OnEnuo_UsesBossFacingWithTankInFrontOffset()
+    {
+        using var loaded = LoadEx75Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            // Boss facing roughly East (+X -> FacingRad = +PI/2, NOT hardcoded South (0,1)!).
+            var eastFacingRad = MathF.PI * 0.5f;
+            var boss = new EncounterActor
+            {
+                EntityId = 9000UL,
+                DataId = OidEnuo,
+                IsHostile = true,
+                PositionYalms = new Vector3(100f, 0f, 100f),
+                FacingRad = eastFacingRad
+            };
+            var tank = new EncounterActor { EntityId = 101UL, PartySlot = 0, PartyPosition = PartyPosition.MT, Role = JobRole.Tank, IsLocalPlayer = true, PositionYalms = new Vector3(103f, 0f, 100f) };
+            var dps = new EncounterActor { EntityId = 105UL, PartySlot = 4, PartyPosition = PartyPosition.D1, Role = JobRole.MeleeDps, IsLocalPlayer = true, PositionYalms = new Vector3(108f, 0f, 100f) };
+
+            // FFLogs: HM 719 fires on Enuo (targetEntityId == boss.EntityId).
+            module.DispatchEventIcon(in boss, 719u, boss.EntityId, 342.68f);
+
+            // 1. Tank view: corridor oriented East (along boss.FacingRad), front range closer to boss.
+            var viewTank = new EncounterWorldView
+            {
+                NowSec = 343.0f,
+                Player = tank,
+                PlayerSlot = 0,
+                PrimaryBoss = boss,
+                HasPrimaryBoss = true,
+                Party = [tank, dps with { IsLocalPlayer = false }],
+                Actors = [boss, tank, dps with { IsLocalPlayer = false }],
+                Arena = module.CurrentBounds,
+                RunState = module.RunState
+            };
+            module.Update(in viewTank);
+            var sinkTank = new EncounterMechanicSink();
+            sinkTank.BeginFrame(viewTank.NowSec);
+            module.Emit(in viewTank, sinkTank);
+
+            Assert.True(sinkTank.HasGoal && sinkTank.GoalIsMandatory);
+            Assert.Equal(GoalHintKind.LineStack, sinkTank.LastGoalHintKind);
+            Assert.Equal(GoalKind.SoakCorridor, sinkTank.Goal.Kind);
+            Assert.True(MathF.Abs(sinkTank.Goal.TargetFacingRadians - eastFacingRad) < 0.05f,
+                $"Dimension Zero must follow boss.FacingRad ({eastFacingRad:F2}), got {sinkTank.Goal.TargetFacingRadians:F2}.");
+            Assert.True(sinkTank.Goal.MinRangeYalms <= 2.5f && sinkTank.Goal.CorridorLengthYalms <= 8.0f);
+
+            // 2. DPS view: same East corridor, positioned behind Tank (MinRangeYalms >= 5.5f).
+            var viewDps = viewTank with { Player = dps, PlayerSlot = 4 };
+            var sinkDps = new EncounterMechanicSink();
+            sinkDps.BeginFrame(viewDps.NowSec);
+            module.Emit(in viewDps, sinkDps);
+
+            Assert.True(sinkDps.HasGoal && sinkDps.GoalIsMandatory);
+            Assert.Equal(GoalKind.SoakCorridor, sinkDps.Goal.Kind);
+            Assert.True(MathF.Abs(sinkDps.Goal.TargetFacingRadians - eastFacingRad) < 0.05f);
+            Assert.True(sinkDps.Goal.MinRangeYalms >= 5.5f, $"Non-tank must stand behind tank, got MinRangeYalms={sinkDps.Goal.MinRangeYalms:F2}.");
+
+            // 3. Clears only after all 3 hits of 50048.
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 50048u }, 348.12f);
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 50048u }, 349.50f);
+            var sinkAfter2 = new EncounterMechanicSink();
+            sinkAfter2.BeginFrame(350.0f);
+            module.Emit(in viewDps, sinkAfter2);
+            Assert.True(sinkAfter2.HasGoal);
+
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = 50048u }, 350.92f);
+            var sinkAfter3 = new EncounterMechanicSink();
+            sinkAfter3.BeginFrame(351.0f);
+            module.Emit(in viewDps, sinkAfter3);
+            Assert.False(sinkAfter3.HasGoal);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex75AddsMechanics_OwnsHM471And50020_EmitsTankBusterHint_AndRefreshesMovingDemonEyeOrigin()
+    {
+        using var loaded = LoadEx75Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var mt = new EncounterActor { EntityId = 101UL, PartySlot = 0, PartyPosition = PartyPosition.MT, Role = JobRole.Tank, IsLocalPlayer = true, PositionYalms = new Vector3(100f, 0f, 95f) };
+            var st = new EncounterActor { EntityId = 102UL, PartySlot = 1, PartyPosition = PartyPosition.ST, Role = JobRole.Tank, PositionYalms = new Vector3(100f, 0f, 105f) };
+            var add1 = new EncounterActor { EntityId = 4001UL, DataId = OidAggressiveShadow, PositionYalms = new Vector3(115f, 0f, 95f) };
+            var add2 = new EncounterActor { EntityId = 4002UL, DataId = OidAggressiveShadow, PositionYalms = new Vector3(115f, 0f, 105f) };
+            var eyeStart = new EncounterActor { EntityId = 6001UL, DataId = 9020u, PositionYalms = new Vector3(106f, 0f, 95f) };
+
+            module.DispatchCastStarted(in add1, new ActorCastInfo { ActionId = 50021u, TargetEntityId = mt.EntityId, EndSec = 223.2f }, 218.5f);
+            module.DispatchCastStarted(in add2, new ActorCastInfo { ActionId = 50021u, TargetEntityId = st.EntityId, EndSec = 223.2f }, 218.5f);
+            module.DispatchCastStarted(in eyeStart, new ActorCastInfo { ActionId = 50023u, HasLocation = true, LocationXZ = new Vector2(106f, 95f), EndSec = 223.5f }, 218.5f);
+
+            // Move the eye caster to (112, 95) before Update -> Gaze OriginXZ must refresh to live position!
+            var eyeMoved = eyeStart with { PositionYalms = new Vector3(112f, 0f, 95f) };
+            var view = new EncounterWorldView
+            {
+                NowSec = 220.0f,
+                Player = mt,
+                PlayerSlot = 0,
+                Party = [mt, st],
+                Actors = [mt, st, add1, add2, eyeMoved],
+                Arena = module.CurrentBounds,
+                RunState = module.RunState
+            };
+            module.Update(in view);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(view.NowSec);
+            module.Emit(in view, sink);
+
+            Assert.True(sink.EngineOwnedHeadmarkerIds.Contains(471u));
+            Assert.True(sink.EngineOwnedActionIds.Contains(50020u));
+            Assert.True(sink.EngineOwnedTetherIds.Contains(393u));
+            Assert.True(sink.EngineOwnedTetherIds.Contains(395u));
+            Assert.True(sink.EngineOwnedTetherIds.Contains(396u));
+
+            Assert.True(sink.NextTankBusterInSec.HasValue);
+            Assert.True(sink.HasLiveTankBusterTarget(mt.EntityId, view.NowSec));
+            Assert.True(sink.HasLiveTankBusterTarget(st.EntityId, view.NowSec));
+            Assert.Equal(2, sink.LiveTankBusterTargetIds.Length);
+
+            var gaze = Assert.Single(sink.Gazes.ToArray(), g => g.ActionId == 50023u);
+            Assert.True(Vector2.Distance(new Vector2(112f, 95f), gaze.OriginXZ) < 0.05f,
+                $"Demon Eye Gaze OriginXZ must refresh to live actor pos (112,95), got {gaze.OriginXZ}.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex75Strategies_DifferentiatesP1MeteorainJpClockAndP2EmptyShadowJpKbSpread()
+    {
+        using var loaded = LoadEx75Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            AttachEx75Strategies(module);
+            var boss = new EncounterActor { EntityId = 100UL, DataId = OidEnuo, IsHostile = true, PositionYalms = new Vector3(100f, 0f, 100f) };
+            var d4 = new EncounterActor { EntityId = 108UL, PartySlot = 7, PartyPosition = PartyPosition.D4, Role = JobRole.MagicDps, IsLocalPlayer = true, PositionYalms = new Vector3(106f, 0f, 94f) };
+
+            // 1. p1.meteorain: South-boundary orb (100,116) breaks tie CW (D1) under std_cw vs CCW (D2) under jp_clock.
+            var southOrb = new EncounterActor { EntityId = 2001UL, DataId = OidVoidSoakSmall, PositionYalms = new Vector3(100f, 0f, 116f) };
+            module.DispatchTethered(in southOrb, new ActorTetherEvent { TetherId = 407u, TargetEntityId = boss.EntityId }, 90f);
+            var viewOrb = new EncounterWorldView
+            {
+                NowSec = 91f,
+                Player = d4,
+                PlayerSlot = 7,
+                PrimaryBoss = boss,
+                HasPrimaryBoss = true,
+                Party = [d4],
+                Actors = [boss, d4, southOrb],
+                Arena = module.CurrentBounds,
+                RunState = module.RunState
+            };
+
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "default" });
+            module.Update(in viewOrb);
+            var sinkStd = new EncounterMechanicSink();
+            sinkStd.BeginFrame(viewOrb.NowSec);
+            module.Emit(in viewOrb, sinkStd);
+            var prefStd = sinkStd.SlotAssignments[0].Slots[0].PreferredPosition;
+
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "game8" });
+            var sinkJp = new EncounterMechanicSink();
+            sinkJp.BeginFrame(viewOrb.NowSec);
+            module.Emit(in viewOrb, sinkJp);
+            var prefJp = sinkJp.SlotAssignments[0].Slots[0].PreferredPosition;
+
+            Assert.Equal(PartyPosition.D1, prefStd);
+            Assert.Equal(PartyPosition.D2, prefJp);
+
+            // 2. p2.empty_shadow: jp_kb_spread uses tighter 12.5y cone-bait radius vs 14.0y std_spread.
+            module.ResetRun();
+            module.DispatchEventIcon(in d4, 721u, d4.EntityId, 180f);
+            var viewCone = viewOrb with { NowSec = 180.5f, Actors = [boss, d4] };
+
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "default" });
+            module.Update(in viewCone);
+            var sinkConeStd = new EncounterMechanicSink();
+            sinkConeStd.BeginFrame(viewCone.NowSec);
+            module.Emit(in viewCone, sinkConeStd);
+            var distStd = Vector2.Distance(new Vector2(100f, 100f), sinkConeStd.SlotAssignments[0].Slots[0].AnchorXZ);
+
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "game8" });
+            var sinkConeJp = new EncounterMechanicSink();
+            sinkConeJp.BeginFrame(viewCone.NowSec);
+            module.Emit(in viewCone, sinkConeJp);
+            var distJp = Vector2.Distance(new Vector2(100f, 100f), sinkConeJp.SlotAssignments[0].Slots[0].AnchorXZ);
+
+            Assert.Equal(14.0f, distStd, precision: 2);
+            Assert.Equal(12.5f, distJp, precision: 2);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
 }

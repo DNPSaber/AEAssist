@@ -109,6 +109,12 @@ public readonly struct KinematicsSpec
     /// <summary>附加参数（如状态 ExtraParam 或正负方向标志）。</summary>
     public int ExtraParam { get; init; }
 
+    /// <summary>强制移动相对玩家朝向的行进偏移弧度（向前=0，向后=π，向左=+π/2，向右=-π/2）。</summary>
+    public float MarchDirectionOffsetRad { get; init; }
+
+    /// <summary>是否由宿主结合活跃 AoE 危险重解最优强制移动玩家朝向。</summary>
+    public bool SolveOptimalFacing { get; init; }
+
     /// <summary>击退碰场地边缘是否停下（不掉崖出界）。</summary>
     public bool StopAtWall { get; init; }
 

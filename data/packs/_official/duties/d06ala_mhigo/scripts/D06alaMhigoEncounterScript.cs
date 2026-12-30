@@ -195,11 +195,16 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D06AlaMhigo/D062AulusMalAsina.cs
+            // Verified ActionIds (BMR CFC 247 + CN Lumina, T1146/C247 Ala Mhigo).
             ActivatePersistentComponent(new MindJackComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 8286u, 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8276u, HazardShape.Rect, 45.6f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8283u, HazardShape.Donut, 15.6f, 11.4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8282u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 8286 (Sub-magic / Demi-magicks): Lumina cast=5.0s, ct=2, r=40, er=5, ta=false -> SpreadFromCast.
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 8286u, 5f, defaultDurationSec: 5f));
+            // 8276 (Magitek Laser): Lumina cast=3.0s, ct=4, r=0, er=45, xa=2, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8276u, HazardShape.Rect, 45.6f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            // 8283 (Integrated Aetheromodulator): Lumina cast=3.0s, ct=5, r=0, er=15, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8283u, HazardShape.Donut, 15.6f, 11.4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            // 8282 (Magitek Ray / Bomb): Lumina cast=3.5s, ct=2, r=50, er=8, ta=true -> CastLocation.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8282u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 8271u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -410,19 +415,24 @@ public sealed class D06alaMhigoEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D06AlaMhigo/D063ZenosYaeGalvus.cs
+            // Verified ActionIds (BMR CFC 247 + CN Lumina, T1146/C247 Ala Mhigo).
             var swell = new ArtOfTheSwellComponent(this);
             ActivatePersistentComponent(new ZenosArenaChangeComponent(this));
             ActivatePersistentComponent(swell);
             ActivatePersistentComponent(new LightlessSparkBaitawayComponent(this, swell));
             ActivatePersistentComponent(new UnmovingTroikaFirstComponent(this));
             ActivatePersistentComponent(new ArtOfTheSwordComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidUnmovingTroikaSecond, HazardShape.Cone, 9.96f, 1.0471976f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidUnmovingTroikaLast, HazardShape.Cone, 9.96f, 1.0471976f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidArtOfTheStorm1, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidArtOfTheStorm2, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidVeinSplitter1, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidVeinSplitter2, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, AidLightlessSpark, HazardShape.Cone, 40.96f, 0.7853982f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 8289 (1.7s) / 8290 (2.1s) (Unmoving Troika): Lumina ct=3, r=0, er=9, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidUnmovingTroikaSecond, HazardShape.Cone, 9.96f, 1.0471976f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 1.7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidUnmovingTroikaLast, HazardShape.Cone, 9.96f, 1.0471976f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.1f));
+            // 8294 (6.0s) / 9607 (8.0s) (Art of the Storm): Lumina ct=2, r=0, er=8, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidArtOfTheStorm1, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidArtOfTheStorm2, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
+            // 9398 (3.5s) / 8300 (3.0s) (Vein Splitter): Lumina ct=2, r=0, er=10, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidVeinSplitter1, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidVeinSplitter2, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            // 8299 (Lightless Spark): Lumina cast=3.0s, ct=3, r=0, er=40, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, AidLightlessSpark, HazardShape.Cone, 40.96f, 0.7853982f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 8301u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 8304u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

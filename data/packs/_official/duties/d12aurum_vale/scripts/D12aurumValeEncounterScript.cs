@@ -38,7 +38,7 @@ public sealed class D12aurumValeEncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Dungeon/D12AurumVale/D121Locksmith.cs
             ActivatePersistentComponent(new MorbolFruitComponent(this, 302u, FruitDataIds, "eat_morbol_fruit_goldlung"));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45741u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45741u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 45742u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));
@@ -59,11 +59,11 @@ public sealed class D12aurumValeEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D12AurumVale/D122Coincounter.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45747u, HazardShape.DonutSector, 19f, 8f, 2.356f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45743u, HazardShape.Rect, 21f, 3.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45746u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45745u, HazardShape.Cone, 10f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45744u, HazardShape.Cone, 10f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45747u, HazardShape.DonutSector, 19f, 8f, 2.356f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45743u, HazardShape.Rect, 21f, 3.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45746u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45745u, HazardShape.Cone, 10f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45744u, HazardShape.Cone, 10f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Cleanse, ActionId = 0u, StatusId = 3779u, Severity = 4, HintCode = "cleanse" },
                 new CombatHintRule { Kind = CombatHintKind.Cleanse, ActionId = 0u, StatusId = 3463u, Severity = 4, HintCode = "cleanse" },
@@ -88,7 +88,7 @@ public sealed class D12aurumValeEncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Dungeon/D12AurumVale/D123MisersMistress.cs
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x4B10u, 0x4B0Fu], priority: 1, reasonCode: "aurum_vale_adds"));
             ActivatePersistentComponent(new MorbolFruitComponent(this, 303u, FruitDataIds, "eat_morbol_fruit_burrs"));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 45996u, HazardShape.Cone, 15.85f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 45996u, HazardShape.Cone, 15.85f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 45997u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 45998u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

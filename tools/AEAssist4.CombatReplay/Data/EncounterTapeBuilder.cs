@@ -1,3 +1,5 @@
+using System.Text.Json;
+using AEAssist4.CombatReplay.Engine;
 using AEAssist4.CombatReplay.Waymarks;
 
 namespace AEAssist4.CombatReplay.Data;
@@ -9,6 +11,14 @@ namespace AEAssist4.CombatReplay.Data;
 /// </summary>
 public static class EncounterTapeBuilder
 {
+    private static readonly Lazy<IReadOnlyDictionary<uint, string>> DutyKeyByTerritoryId =
+        new(LoadDutyKeyByTerritoryId, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>按官方内容包 <c>global/duties/manifest.json</c> 将 <c>TerritoryId</c> 解析为规范 <c>dutyKey</c>。</summary>
+    public static string? TryResolveDutyKeyByTerritoryId(uint territoryId) =>
+        territoryId != 0u && DutyKeyByTerritoryId.Value.TryGetValue(territoryId, out var dutyKey)
+            ? dutyKey
+            : null;
     /// <summary>从 FFLogs JSON 文件与可选增补/标点构建标准剧本。</summary>
     public static EncounterTape BuildFromFflogsFiles(
         string fflogsPath,
@@ -49,9 +59,17 @@ public static class EncounterTapeBuilder
         ArgumentNullException.ThrowIfNull(rawTimeline);
 
         var lib = waymarkLibrary ?? new WaymarkLibrary();
+        var explicitKey = NormalizeNonUnknownKey(encounterKey);
+        var hintKey = NormalizeNonUnknownKey(rawTimeline.ModuleKeyHint);
+        var territoryDutyKey = (explicitKey is null && hintKey is null)
+            ? TryResolveDutyKeyByTerritoryId(rawTimeline.TerritoryId)
+            : null;
         var canonicalKey = lib.CanonicalizeEncounterKey(
-            encounterKey ?? rawTimeline.ModuleKeyHint,
-            rawTimeline.TerritoryId) ?? rawTimeline.ModuleKeyHint ?? "unknown";
+            explicitKey ?? hintKey ?? territoryDutyKey,
+            rawTimeline.TerritoryId)
+            ?? hintKey
+            ?? territoryDutyKey
+            ?? "unknown";
 
         // 标点严格可选：无标点返回 None，不影响后续任何步骤。
         var waymarkRes = lib.Resolve(
@@ -127,5 +145,53 @@ public static class EncounterTapeBuilder
         }
 
         return phases;
+    }
+
+    private static string? NormalizeNonUnknownKey(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return null;
+        var trimmed = raw.Trim();
+        return string.Equals(trimmed, "unknown", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : trimmed;
+    }
+
+    private static IReadOnlyDictionary<uint, string> LoadDutyKeyByTerritoryId()
+    {
+        var map = new Dictionary<uint, string>();
+        try
+        {
+            var packRoot = ReplayActionGeometryFactory.ResolveDutiesDirectory();
+            if (string.IsNullOrWhiteSpace(packRoot))
+                return map;
+
+            var manifestPath = Path.Combine(packRoot, "global", "duties", "manifest.json");
+            if (!File.Exists(manifestPath))
+                return map;
+
+            using var stream = File.OpenRead(manifestPath);
+            using var doc = JsonDocument.Parse(stream);
+            if (!doc.RootElement.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array)
+                return map;
+
+            foreach (var entry in entries.EnumerateArray())
+            {
+                if (!entry.TryGetProperty("territoryId", out var terrEl) || !terrEl.TryGetUInt32(out var terrId) || terrId == 0u)
+                    continue;
+                if (!entry.TryGetProperty("dutyKey", out var keyEl) || keyEl.ValueKind != JsonValueKind.String)
+                    continue;
+
+                var key = keyEl.GetString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(key))
+                    map.TryAdd(terrId, key);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // 离线缺省目录或临时沙箱中无官方包时安全退化为空映射。
+        }
+
+        return map;
     }
 }

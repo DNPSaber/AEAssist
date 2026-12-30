@@ -46,7 +46,10 @@ public sealed class WildChargeComponent : EncounterComponent
         float lengthYalms = 50f,
         uint iconId = 0u,
         bool inverse = false,
-        float defaultDurationSec = 5f)
+        float defaultDurationSec = 5f,
+        PartyGroupingMode groupingMode = PartyGroupingMode.LightParty,
+        uint forbiddenStatusId = 0u,
+        PartnerPairPreset partnerPreset = PartnerPairPreset.SupportMelee)
         : base(module)
     {
         ActionId = actionId;
@@ -55,6 +58,9 @@ public sealed class WildChargeComponent : EncounterComponent
         LengthYalms = MathF.Max(5f, lengthYalms);
         Inverse = inverse;
         DefaultDurationSec = MathF.Max(0.5f, defaultDurationSec);
+        GroupingMode = groupingMode;
+        ForbiddenStatusId = forbiddenStatusId;
+        PartnerPreset = partnerPreset;
         for (var i = 0; i < _slotRoles.Length; i++)
             _slotRoles[i] = WildChargePlayerRole.Share;
     }
@@ -71,6 +77,12 @@ public sealed class WildChargeComponent : EncounterComponent
     public bool Inverse { get; }
     /// <summary>默认持续秒数。</summary>
     public float DefaultDurationSec { get; }
+    /// <summary>并发冲锋分组模式（默认 LightParty）。</summary>
+    public PartyGroupingMode GroupingMode { get; }
+    /// <summary>持有该状态时自动切换为 Avoid 躲避全部冲锋（0 表示不启用）。</summary>
+    public uint ForbiddenStatusId { get; }
+    /// <summary>4×2 搭档配对预设（<see cref="PartyGroupingMode.PartnerPairs"/> 有效）。</summary>
+    public PartnerPairPreset PartnerPreset { get; }
     /// <summary>当前活跃冲锋数量。</summary>
     public int ActiveChargeCount => _count;
 
@@ -159,6 +171,8 @@ public sealed class WildChargeComponent : EncounterComponent
         var selfRole = ResolveEffectiveSelfRole(in world, selfSlot);
         if (selfRole == WildChargePlayerRole.Ignore)
             return;
+        if (ForbiddenStatusId != 0u && world.HasStatus(world.Player.EntityId, ForbiddenStatusId))
+            selfRole = WildChargePlayerRole.Avoid;
 
         if (selfRole == WildChargePlayerRole.Avoid)
         {
@@ -181,18 +195,56 @@ public sealed class WildChargeComponent : EncounterComponent
             return;
         }
 
-        // 多路并发狂野冲锋：仅选择本机所属分组（优先自身目标→同轻锐→最近），其余路发射矩形排斥危险，杜绝循环覆盖 SubmitGoal。
-        var chosenIdx = -1;
-        var chosenPriority = int.MaxValue;
-        var chosenDistSq = float.PositiveInfinity;
+        // 多路并发狂野冲锋：按 GroupingMode 选择本机所属分组（优先自身目标→分组匹配→最近），其余路发射矩形排斥危险，杜绝循环覆盖 SubmitGoal。
+        Span<int> validIndices = stackalloc int[MaxCharges];
+        Span<PartyPosition> carrierPositions = stackalloc PartyPosition[MaxCharges];
+        var validCount = 0;
         for (var i = 0; i < _count; i++)
         {
             ref readonly var ch = ref _charges[i];
-            if (ch.TargetId == 0UL || !world.TryFindActor(ch.TargetId, out var target))
+            if (ch.TargetId == 0UL || !world.TryFindActor(ch.TargetId, out var t))
+                continue;
+            validIndices[validCount] = i;
+            carrierPositions[validCount] = t.PartyPosition;
+            validCount++;
+        }
+
+        if (validCount == 0)
+            return;
+
+        var selfPosBit = world.Player.PartyPosition != PartyPosition.None
+            ? world.Player.PartyPosition.ToMask()
+            : PartyPositionMask.None;
+        var chosenIdx = -1;
+        var chosenPriority = int.MaxValue;
+        var chosenDistSq = float.PositiveInfinity;
+        for (var v = 0; v < validCount; v++)
+        {
+            var i = validIndices[v];
+            ref readonly var ch = ref _charges[i];
+            if (!world.TryFindActor(ch.TargetId, out var target))
                 continue;
             var isTargetSelf = ch.TargetId == world.Player.EntityId;
-            var sameLp = PartyGroupHelper.AreSameLightParty(world.Player.PartyPosition, target.PartyPosition);
-            var priority = isTargetSelf ? 0 : (sameLp ? 1 : 2);
+            var groupMatch = false;
+            if (!isTargetSelf && GroupingMode != PartyGroupingMode.Free && selfPosBit != PartyPositionMask.None)
+            {
+                if (PartyGroupHelper.TryResolveCarrierGroupMask(GroupingMode, carrierPositions[..validCount], v, out var groupMask, PartnerPreset))
+                {
+                    groupMatch = (groupMask & selfPosBit) != PartyPositionMask.None;
+                }
+                else
+                {
+                    groupMatch = GroupingMode switch
+                    {
+                        PartyGroupingMode.LightParty => PartyGroupHelper.AreSameLightParty(world.Player.PartyPosition, target.PartyPosition),
+                        PartyGroupingMode.RoleSplit => PartyGroupHelper.ResolveRoleSplitMask(world.Player.PartyPosition)
+                            == PartyGroupHelper.ResolveRoleSplitMask(target.PartyPosition),
+                        PartyGroupingMode.PartnerPairs => (PartyGroupHelper.ResolvePartnerPairMask(target.PartyPosition, PartnerPreset) & selfPosBit) != PartyPositionMask.None,
+                        _ => PartyGroupHelper.AreSameLightParty(world.Player.PartyPosition, target.PartyPosition)
+                    };
+                }
+            }
+            var priority = isTargetSelf ? 0 : (groupMatch ? 1 : 2);
             var dSq = Vector2.DistanceSquared(world.Player.PosXZ, target.PosXZ);
             if (priority < chosenPriority || (priority == chosenPriority && dSq < chosenDistSq))
             {

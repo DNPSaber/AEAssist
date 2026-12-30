@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
 using Xunit;
@@ -14,6 +15,7 @@ public sealed class Issue350ValigarmandaRegressionTests : IDisposable
     private readonly TemporaryDirectory _cache = new();
     private readonly EncounterScriptLoadResult _exScript;
     private readonly EncounterModule _exModule;
+    private readonly EcsEncounterModule _exEcs;
     private readonly EncounterScriptLoadResult _nmScript;
     private readonly EncounterModule _nmModule;
     private readonly EncounterRunState _state = new();
@@ -31,6 +33,7 @@ public sealed class Issue350ValigarmandaRegressionTests : IDisposable
         _exScript = compiler.CompileFromFiles([exFile], _cache.Path);
         Assert.True(_exScript.Succeeded, _exScript.ErrorSummary);
         _exModule = Assert.IsAssignableFrom<EncounterModule>(_exScript.Script);
+        _exEcs = Assert.IsAssignableFrom<EcsEncounterModule>(_exModule);
 
         var nmFile = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "t_y6fa_1195", "scripts", "TY6fa1195EncounterScript.cs");
         _nmScript = compiler.CompileFromFiles([nmFile], _cache.Path);
@@ -242,6 +245,185 @@ public sealed class Issue350ValigarmandaRegressionTests : IDisposable
         var idx = FindHazardByActionId(36187u);
         Assert.True(idx >= 0);
         Assert.True(_sink.Hazards[idx].StartSec >= 105.2f);
+    }
+
+    private (DutyStrategiesDocument Strat, DutyWaymarksDocument Waymarks) AttachEx70aStrategies()
+    {
+        var root = FindRepoRoot();
+        var stratPath = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "ex70a", "strategies.json");
+        var wmPath = Path.Combine(root.FullName, "data", "packs", "_official", "duties", "ex70a", "waymarks.json");
+        var stratDoc = JsonSerializer.Deserialize(File.ReadAllText(stratPath), MechanicsJsonContext.Default.DutyStrategiesDocument);
+        var wmDoc = JsonSerializer.Deserialize(File.ReadAllText(wmPath), MechanicsJsonContext.Default.DutyWaymarksDocument);
+        Assert.NotNull(stratDoc);
+        Assert.NotNull(wmDoc);
+        _exModule.AttachExternalStrategyCatalog(new DutyStrategyCatalog(stratDoc!.Strategies), wmDoc);
+        return (stratDoc, wmDoc!);
+    }
+
+    [Fact]
+    public void BlightedBolt36831_KeepsGroundPlatformRequirementBefore36833Spawns_AndClearsOnFinishOrTimeout()
+    {
+        _exModule.ResetRun();
+        var d3 = new EncounterActor { EntityId = 268625403UL, IsPlayer = true, PartySlot = 6, PartyPosition = PartyPosition.D3, Role = JobRole.RangedDps, PositionYalms = new Vector3(100f, 0f, 100f) };
+        var party = new[] { d3 };
+
+        // Frame 1 after 36831u starts casting (before any 36833u feather casts spawn): ground tile requirement MUST remain active.
+        _exModule.DispatchCastStarted(in _boss, new ActorCastInfo { ActionId = 36831u, StartSec = 100f, EndSec = 105.0f }, 100f);
+        StepFrame(_exModule, 100.1f, in d3, party);
+        Assert.True(FindHazardByActionId(36840u) >= 0, "Ground-tile platform requirement was wiped on frame 1 before 36833u spawned.");
+
+        StepFrame(_exModule, 103.0f, in d3, party);
+        Assert.True(FindHazardByActionId(36840u) >= 0);
+
+        // Clears immediately when 36831u cast finishes.
+        _exModule.DispatchCastFinished(in _boss, new ActorCastInfo { ActionId = 36831u }, 105.0f);
+        StepFrame(_exModule, 105.05f, in d3, party);
+        Assert.True(FindHazardByActionId(36840u) < 0);
+
+        // Fallback timeout when cast finish is missed: stays active past endSec, clears after endSec + 1.5f.
+        _exModule.DispatchCastStarted(in _boss, new ActorCastInfo { ActionId = 36831u, StartSec = 200f, EndSec = 205.0f }, 200f);
+        StepFrame(_exModule, 205.5f, in d3, party);
+        Assert.True(FindHazardByActionId(36840u) >= 0);
+        StepFrame(_exModule, 206.6f, in d3, party);
+        Assert.True(FindHazardByActionId(36840u) < 0);
+    }
+
+    [Fact]
+    public void Triscourge_ClearsPerTarget_EmitsIceDefamationCornerAnchor_AndTrimsFireChillMoveWindow()
+    {
+        _exModule.ResetRun();
+        AttachEx70aStrategies();
+        _exEcs.ApplyStrategy(new DutyStrategySelection { StrategyId = "default" });
+
+        var d3 = new EncounterActor { EntityId = 268625403UL, IsPlayer = true, PartySlot = 6, PartyPosition = PartyPosition.D3, Role = JobRole.RangedDps, PositionYalms = new Vector3(100f, 0f, 100f) };
+        var d4 = new EncounterActor { EntityId = 268625404UL, IsPlayer = true, PartySlot = 7, PartyPosition = PartyPosition.D4, Role = JobRole.MagicDps, PositionYalms = new Vector3(102f, 0f, 100f) };
+        var party = new[] { d3, d4 };
+
+        // Enter Ice phase and dispatch IceDefamation (Icon 509) on both D3 and D4.
+        _exModule.DispatchCastStarted(in _boss, new ActorCastInfo { ActionId = 36817u, StartSec = 10f, EndSec = 16f }, 10f);
+        _exModule.DispatchEventIcon(in d3, 509u, d3.EntityId, 30f);
+        _exModule.DispatchEventIcon(in d4, 509u, d4.EntityId, 30f);
+
+        StepFrame(_exModule, 31f, in d3, party);
+        Assert.True(_sink.HasGoal);
+        Assert.Equal(GoalHintKind.PointAnchor, _sink.LastGoalHintKind);
+        Assert.Equal(new Vector2(83f, 112f), _sink.Goal.TargetPosition);
+        var d4HazIdx = FindHazardByActionId(36844u);
+        Assert.True(d4HazIdx >= 0);
+        Assert.Equal(16f, _sink.Hazards[d4HazIdx].Param1);
+
+        // Resolving D3's 36844u clears ONLY D3; D4's 16y hazard MUST remain active.
+        _exModule.DispatchEventCast(in _helper, new ActorCastInfo { ActionId = 36844u, TargetEntityId = d3.EntityId }, 37.0f);
+        StepFrame(_exModule, 37.05f, in d3, party);
+        Assert.False(_sink.HasGoal);
+        Assert.True(FindHazardByActionId(36844u) >= 0, "1st 36844u EventCast wiped D4's still-pending IceDefamation.");
+
+        // Resolving D4 clears the remaining hazard.
+        _exModule.DispatchEventCast(in _helper, new ActorCastInfo { ActionId = 36844u, TargetEntityId = d4.EntityId }, 37.1f);
+        StepFrame(_exModule, 37.15f, in d3, party);
+        Assert.True(FindHazardByActionId(36844u) < 0);
+
+        // Game8 strategy moves defamation anchors to north corners.
+        _exEcs.ApplyStrategy(new DutyStrategySelection { StrategyId = "game8" });
+        _exModule.DispatchEventIcon(in d3, 509u, d3.EntityId, 40f);
+        StepFrame(_exModule, 41f, in d3, party);
+        Assert.True(_sink.HasGoal);
+        Assert.Equal(new Vector2(83f, 88f), _sink.Goal.TargetPosition);
+
+        // Fire phase FireChillMove: Freezing lead window trimmed from full 7s to final ~3s.
+        _exModule.ResetRun();
+        _exModule.DispatchCastStarted(in _boss, new ActorCastInfo { ActionId = 38340u, StartSec = 100f, EndSec = 106f }, 100f);
+        _exModule.DispatchEventIcon(in d3, 509u, d3.EntityId, 110f); // EndSec = 117.0f, lead starts at 114.0f
+        StepFrame(_exModule, 110.5f, in d3, party);
+        Assert.Equal(WorldSpecialMode.None, _sink.ImminentSpecialMode);
+        StepFrame(_exModule, 113.8f, in d3, party);
+        Assert.Equal(WorldSpecialMode.None, _sink.ImminentSpecialMode);
+        StepFrame(_exModule, 114.2f, in d3, party);
+        Assert.Equal(WorldSpecialMode.Freezing, _sink.ImminentSpecialMode);
+    }
+
+    [Fact]
+    public void MountainFire_Suppresses330DegConeForAssignedTankDuringTower_AndHonorsStrategyFirstTank()
+    {
+        _exModule.ResetRun();
+        AttachEx70aStrategies();
+        _exEcs.ApplyStrategy(new DutyStrategySelection { StrategyId = "default" });
+
+        var mt = new EncounterActor { EntityId = 268560001UL, IsPlayer = true, PartySlot = 0, PartyPosition = PartyPosition.MT, Role = JobRole.Tank, PositionYalms = new Vector3(100f, 0f, 105f) };
+        var st = new EncounterActor { EntityId = 268560002UL, IsPlayer = true, PartySlot = 1, PartyPosition = PartyPosition.ST, Role = JobRole.Tank, PositionYalms = new Vector3(100f, 0f, 105f) };
+        var d3 = new EncounterActor { EntityId = 268560003UL, IsPlayer = true, PartySlot = 6, PartyPosition = PartyPosition.D3, Role = JobRole.RangedDps, PositionYalms = new Vector3(100f, 0f, 105f) };
+        var party = new[] { mt, st, d3 };
+
+        _exModule.DispatchCastStarted(in _boss, new ActorCastInfo { ActionId = 36876u, StartSec = 50f, EndSec = 54f }, 50f);
+        _exModule.DispatchCastStarted(in _helper, new ActorCastInfo { ActionId = 36889u, HasLocation = true, LocationXZ = new Vector2(100f, 92f), RotationRad = 0f, StartSec = 54f, EndSec = 57.5f }, 54f);
+
+        // MT is assigned hit 1 (default mt_first) and is 13y away walking toward tower: MUST get SoakDisk and NO 36890u cone hazard.
+        StepFrame(_exModule, 54.5f, in mt, party);
+        Assert.True(_sink.HasGoal);
+        Assert.Equal(GoalHintKind.SoakDisk, _sink.LastGoalHintKind);
+        Assert.True(FindHazardByActionId(36890u) < 0, "330-deg cone hazard blocked assigned tank from walking into MountainFire tower.");
+
+        // Non-assigned ST and DPS MUST see both the tower circle (36889u) and the 330-deg cone (36890u).
+        StepFrame(_exModule, 54.5f, in st, party);
+        Assert.False(_sink.HasGoal);
+        Assert.True(FindHazardByActionId(36889u) >= 0);
+        Assert.True(FindHazardByActionId(36890u) >= 0);
+
+        StepFrame(_exModule, 54.5f, in d3, party);
+        Assert.True(FindHazardByActionId(36890u) >= 0);
+
+        // Strategy override mountain_fire.first_tank = st_first assigns ST to hit 1 with cone suppressed.
+        _exEcs.ApplyStrategy(new DutyStrategySelection
+        {
+            StrategyId = "default",
+            OptionOverrides = new Dictionary<string, string> { ["mountain_fire.first_tank"] = "st_first" }
+        });
+        StepFrame(_exModule, 54.6f, in st, party);
+        Assert.True(_sink.HasGoal);
+        Assert.Equal(GoalHintKind.SoakDisk, _sink.LastGoalHintKind);
+        Assert.True(FindHazardByActionId(36890u) < 0);
+        StepFrame(_exModule, 54.6f, in mt, party);
+        Assert.True(FindHazardByActionId(36890u) >= 0);
+    }
+
+    [Fact]
+    public void ExternalStrategiesAndWaymarks_AttachCleanly_AndDriveCalamitousCryOrder()
+    {
+        _exModule.ResetRun();
+        var (stratDoc, wmDoc) = AttachEx70aStrategies();
+        Assert.Equal("ex70a", stratDoc.DutyKey);
+        Assert.Equal(3, stratDoc.Strategies.Count);
+        Assert.Equal(833u, wmDoc.MapId);
+        Assert.Equal(3, wmDoc.Presets.Count);
+        foreach (var s in stratDoc.Strategies)
+            Assert.Equal(8, s.RolePriorityOrder.Distinct().Count());
+
+        var mt = new EncounterActor { EntityId = 268560001UL, IsPlayer = true, PartySlot = 0, PartyPosition = PartyPosition.MT, Role = JobRole.Tank, PositionYalms = new Vector3(100f, 0f, 95f) };
+        var st = new EncounterActor { EntityId = 268560002UL, IsPlayer = true, PartySlot = 1, PartyPosition = PartyPosition.ST, Role = JobRole.Tank, PositionYalms = new Vector3(100f, 0f, 98f) };
+        var h1 = new EncounterActor { EntityId = 268560003UL, IsPlayer = true, PartySlot = 2, PartyPosition = PartyPosition.H1, Role = JobRole.Healer, PositionYalms = new Vector3(100f, 0f, 110f) };
+        var party = new[] { mt, st, h1 };
+
+        _exModule.DispatchEventCast(in _boss, new ActorCastInfo { ActionId = 34722u, TargetEntityId = h1.EntityId }, 100f);
+
+        // Default: MT is lead tank (closer to boss at Z=85 -> ratio 0.35 -> Z = 85 + 25*0.35 = 93.75), ST is second (0.60 -> Z = 100).
+        _exEcs.ApplyStrategy(new DutyStrategySelection { StrategyId = "default" });
+        StepFrame(_exModule, 100.5f, in mt, party);
+        var mtDefaultZ = _sink.Goal.TargetPosition.Y;
+        StepFrame(_exModule, 100.5f, in st, party);
+        var stDefaultZ = _sink.Goal.TargetPosition.Y;
+        Assert.True(mtDefaultZ < stDefaultZ, $"Expected MT closer to boss in default ({mtDefaultZ} < {stDefaultZ}).");
+
+        // Game8 (calamitous_cry.first_tank = st_first): ST is lead tank on hit 0.
+        _exEcs.ApplyStrategy(new DutyStrategySelection { StrategyId = "game8" });
+        StepFrame(_exModule, 100.6f, in mt, party);
+        var mtGame8Z = _sink.Goal.TargetPosition.Y;
+        StepFrame(_exModule, 100.6f, in st, party);
+        var stGame8Z = _sink.Goal.TargetPosition.Y;
+        Assert.True(stGame8Z < mtGame8Z, $"Expected ST closer to boss in game8 ({stGame8Z} < {mtGame8Z}).");
+
+        // Moogle alias resolves to cn_moogle cleanly.
+        _exEcs.ApplyStrategy(new DutyStrategySelection { StrategyId = "Moogle" });
+        Assert.Equal("cn_moogle", _exModule.ActiveStrategy.StrategyId);
     }
 
     private int FindHazardByActionId(uint actionId)

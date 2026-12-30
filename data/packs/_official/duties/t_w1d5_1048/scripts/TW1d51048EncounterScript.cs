@@ -35,13 +35,14 @@ public sealed class TW1d51048EncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Trial/T04PortaDecumana/T04PortaDecumana1.cs
             ActivatePersistentComponent(new KnockbackComponent(this, 29003u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28983u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28997u, HazardShape.Circle, 23f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28980u, HazardShape.Donut, 25f, 12.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29001u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29000u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28981u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 28999u, HazardShape.Circle, 25f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // Explicit Lumina durations and SourceActor origins (all ta=false).
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28983u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28997u, HazardShape.Circle, 23f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28980u, HazardShape.Donut, 25f, 12.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29001u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29000u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28981u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 28999u, HazardShape.Circle, 25f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x38FEu], priority: 25, reasonCode: "granite_gaol"));
             ActivatePersistentComponent(new BossInvulnGuardComponent(this));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -91,16 +92,17 @@ public sealed class TW1d51048EncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Trial/T04PortaDecumana/T04PortaDecumana2.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29021u, HazardShape.Circle, 16f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, gateWhileCastingActionIds: [29019u]));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29020u, HazardShape.Rect, 40f, 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29019u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // Explicit Lumina durations and SourceActor origins (all ta=false).
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29021u, HazardShape.Circle, 16f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f, gateWhileCastingActionIds: [29019u]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29020u, HazardShape.Rect, 40f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29019u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new KnockbackComponent(this, 29015u, 30f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
             ActivatePersistentComponent(new AetheroplasmSoakComponent(this));
             ActivatePersistentComponent(new StackWithCastComponent(this, 29014u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 62u));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 29012u, 6f, suppressHeadmarkerId: 140u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29008u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29009u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29010u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29008u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29009u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29010u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.2f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 29023u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 29021u, StatusId = 0u, Severity = 3, HintCode = "explosion_falloff" },

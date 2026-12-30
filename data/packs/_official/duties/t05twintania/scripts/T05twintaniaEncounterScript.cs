@@ -88,7 +88,7 @@ public sealed class T05twintaniaEncounterScript : EncounterModule, IEncounterScr
 
         public PlummetCleaveComponent(EncounterModule module) : base(module)
         {
-            _cleave = new Cleave(module, PlummetActionId, HazardShape.Rect, 20f, 6f);
+            _cleave = new Cleave(module, PlummetActionId, HazardShape.Rect, 20f, 6f, enemyOids: [0x7E5u]);
         }
 
         public override void Reset()
@@ -172,7 +172,7 @@ public sealed class T05twintaniaEncounterScript : EncounterModule, IEncounterScr
             _initialized = true;
             _casting = true;
             _casterId = caster.EntityId;
-            _castEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.4f;
+            _castEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 2.0f;
             _nextCastSec = nowSec + 36f;
         }
 
@@ -731,6 +731,8 @@ public sealed class T05twintaniaEncounterScript : EncounterModule, IEncounterScr
         public P4DreadknightsComponent(EncounterModule module) : base(module) { }
 
         public override void Reset() => _targetId = 0UL;
+
+        public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(UnwovenWillActionId);
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {

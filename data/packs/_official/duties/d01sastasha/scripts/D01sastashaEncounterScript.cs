@@ -42,7 +42,7 @@ public sealed class D01sastashaEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D01Sastasha/D011Chopper.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 351u, HazardShape.Circle, 6.15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 351u, HazardShape.Circle, 6.15f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
         }
     }
 
@@ -67,7 +67,7 @@ public sealed class D01sastashaEncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Dungeon/D01Sastasha/D013DennTheOrcatoothed.cs
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1A2u], priority: 20, reasonCode: "baleen_guard"));
             ActivatePersistentComponent(new RippleSpawnHintComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 556u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 556u, HazardShape.Cone, 8f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.5f));
         }
 
         /// <summary>Tracks Unnatural Ripples EAnim to hint upcoming Baleen Guard spawns.</summary>
@@ -126,8 +126,9 @@ public sealed class D01sastashaEncounterScript : MultiBossEncounterScript
 
     private sealed class D012CaptainMadisonSecondModule : EncounterModule
     {
+        // Source: flow.json (lgb_dock_20, Madison second encounter area) + planmap.lgb MR 4092439 + BMR Circle(20f).
         public D012CaptainMadisonSecondModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(ArenaBoundsSpec.Circle(new Vector2(-160.973f, 210.551f), 20f))
         {
             RegisterComponents();
         }

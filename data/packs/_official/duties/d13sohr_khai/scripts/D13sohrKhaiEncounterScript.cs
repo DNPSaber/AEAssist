@@ -28,8 +28,13 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
 
     private sealed class D130CloudGardenerModule : EncounterModule
     {
+        // Verified against planmap.lgb LVD_maprange_01 (6235786, 6387109, 6387110) and flow.json section 1;
+        // south edge clamped to Z=-138.0 (strictly north of Boss 1 D131ChieftainMoglin arena max Z=-138.51).
+        private static readonly ArenaBoundsSpec Section1Bounds =
+            ArenaBoundsSpec.Rect(new Vector2(-407.95f, 19.83f), 29.89f, 157.83f, 0f);
+
         public D130CloudGardenerModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(Section1Bounds)
         {
             RegisterComponents();
         }
@@ -41,9 +46,9 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
             // Source: Heavensward/Dungeon/D13SohrKhai/D0130CloudGardener.cs
             // BMR CalculateModuleAIHints assigns equal priority (0) to all trash targets.
             ActivatePersistentComponent(new SanctuarySkipperVenomComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6236u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6237u, HazardShape.Rect, 18f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4700u, HazardShape.Cone, 9f, 2.3561945f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6236u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6237u, HazardShape.Rect, 18f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4700u, HazardShape.Cone, 9f, 2.3561945f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
         }
 
         /// <summary>Instant 120-degree cone cleave from Sanctuary Skipper (OID 0x1609) on its target.</summary>
@@ -119,9 +124,9 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new MoglinTargetPriorityComponent(this, pomPraise));
             ActivatePersistentComponent(new PomBomComponent(this));
             ActivatePersistentComponent(new ThousandKuponzeChargeComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4425u, HazardShape.Circle, 6.9f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4428u, HazardShape.Circle, 20.9f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4429u, HazardShape.Cone, 20.9f, 0.7853982f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4425u, HazardShape.Circle, 6.9f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4428u, HazardShape.Circle, 20.9f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4429u, HazardShape.Cone, 20.9f, 0.7853982f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 6020u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -391,8 +396,13 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
 
     private sealed class D130KargasModule : EncounterModule
     {
+        // Verified against planmap.lgb LVD_maprange_01 (6235788, 6387113, 6387114) and flow.json section 2;
+        // south edge Z=152.83 (28.9y strictly north of Boss 2 D132Poqhiraj arena max Z=123.92).
+        private static readonly ArenaBoundsSpec Section2Bounds =
+            ArenaBoundsSpec.Rect(new Vector2(394.82f, 325.64f), 26.30f, 172.81f, 0f);
+
         public D130KargasModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(Section2Bounds)
         {
             RegisterComponents();
         }
@@ -403,7 +413,7 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
         {
             // Source: Heavensward/Dungeon/D13SohrKhai/D0130Kargas.cs
             // BMR CalculateModuleAIHints assigns equal priority (0) to all trash targets.
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 2478u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 2478u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 6107u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -438,8 +448,8 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new CloudCallComponent(this));
             ActivatePersistentComponent(new LightningBoltComponent(this));
             ActivatePersistentComponent(new RearHoofComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6240u, HazardShape.Circle, 25f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 5778u, HazardShape.Rect, 40.5f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6240u, HazardShape.Circle, 25f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 5778u, HazardShape.Rect, 40.5f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.9f));
         }
 
         /// <summary>Tracks which of the 8 arena walls remain intact after EAnim 0x00100020 collapses.</summary>
@@ -1018,8 +1028,13 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
 
     private sealed class D130BlizzardDragonModule : EncounterModule
     {
+        // Verified rotated envelope of planmap.lgb LVD_maprange_01 (6235789, 6387177, 6387178, 6387179, 6387182)
+        // and flow.json section 3 (south edge Z=-359.01, 21.5y north of Boss 3 Hraesvelgr arena max Z=-380.50).
+        private static readonly ArenaBoundsSpec Section3Bounds =
+            ArenaBoundsSpec.Rect(new Vector2(397.75f, -211.56f), 61.71f, 147.45f, 0f);
+
         public D130BlizzardDragonModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(Section3Bounds)
         {
             RegisterComponents();
         }
@@ -1034,9 +1049,9 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
             // MultiBossEncounterScript handles transition automatically when Hraesvelgr spawns or player enters its arena.
             ActivatePersistentComponent(new BridgeCreationComponent(this));
             ActivatePersistentComponent(new TouchdownComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4794u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4724u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6241u, HazardShape.Rect, 53f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4794u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4724u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6241u, HazardShape.Rect, 53f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
         }
 
         /// <summary>Tracks bridge spawn EAnim (0x00040008 on OID 0x1EA032) linking the two dragon islands.</summary>
@@ -1119,12 +1134,12 @@ public sealed class D13sohrKhaiEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new ThinIceComponent(this, statusId: 911u, slideDistanceYalms: 11f, stopAtWall: true));
             ActivatePersistentComponent(new ExaflareComponent(this, firstActionId: 32129u, restActionId: 32130u, radiusYalms: 6f, stepDistanceYalms: 6.8f, intervalSec: 1.0f, totalExplosions: 5));
             ActivatePersistentComponent(new AkhMornComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32136u, HazardShape.Rect, 50f, 11f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32137u, HazardShape.Rect, 50f, 11f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32131u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32134u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32136u, HazardShape.Rect, 50f, 11f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32137u, HazardShape.Rect, 50f, 11f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32131u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32134u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 311u, 6f, durationSec: 6f, clearActionId: 32139u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32135u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32135u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 32128u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 32127u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

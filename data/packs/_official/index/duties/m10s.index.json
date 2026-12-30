@@ -37,14 +37,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/m10s/scripts",
-      "sha256": "eff77d4426705c229f1b765a1096b2c675257c10414a62a56f43f88495e17f2b",
+      "sha256": "6d1979e88d58d2b0c5a76e4854926f3463584b6cc5f0c90d85bfc1668f52909e",
       "sourceId": "_official",
       "territoryId": 1323,
       "scriptDirectory": "duties/m10s/scripts",
       "files": [
         {
           "path": "duties/m10s/scripts/M10sEncounterScript.cs",
-          "sha256": "000ce931d72d9ddfc7af9df5c6ce07462712479cb6fb68b4bca733074c32a0e8"
+          "sha256": "3aa1376c314396b38c42ae9744d4b42abde8cf04d304903e785260a20f19d6cc"
         }
       ]
     },
@@ -54,7 +54,7 @@
       "variant": "cn_moogle",
       "root": "bundle",
       "path": "duties/m10s/strategies.json",
-      "sha256": "d3ea463a214379731d8bfaa436fe837955063c5816536561b33e0d6644c5dc90",
+      "sha256": "224d457c5ef373590a082229e4622daa500a9b418d4269915d44c421294a1169",
       "sourceId": "_official",
       "strategyId": "cn_moogle"
     },
@@ -64,7 +64,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/m10s/strategies.json",
-      "sha256": "d3ea463a214379731d8bfaa436fe837955063c5816536561b33e0d6644c5dc90",
+      "sha256": "224d457c5ef373590a082229e4622daa500a9b418d4269915d44c421294a1169",
       "sourceId": "_official",
       "strategyId": "default"
     },
@@ -74,7 +74,7 @@
       "variant": "game8",
       "root": "bundle",
       "path": "duties/m10s/strategies.json",
-      "sha256": "d3ea463a214379731d8bfaa436fe837955063c5816536561b33e0d6644c5dc90",
+      "sha256": "224d457c5ef373590a082229e4622daa500a9b418d4269915d44c421294a1169",
       "sourceId": "_official",
       "strategyId": "game8"
     },

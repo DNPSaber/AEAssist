@@ -1,0 +1,534 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m8s",
+  "strategies": [
+    {
+      "dutyKey": "m8s",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "decay.towers": "cw_priority",
+        "twofold.rotation": "cw",
+        "lament.strat": "alice",
+        "howling_eight.order": "81128"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 74000,
+          "tag": "m8s_millennial_decay_sprint_default",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p2",
+          "offsetMs": 225000,
+          "tag": "m8s_champions_circuit_sprint_default",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m8s_p1_stonefang_clock",
+          "phaseId": "p1",
+          "resolveOffsetMs": 26000,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            41904,
+            41887
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.4
+              }
+            }
+          ]
+        },
+        {
+          "id": "m8s_p1_wolves_reign_lp",
+          "phaseId": "p1",
+          "resolveOffsetMs": 55000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            41883,
+            41884
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -6,
+                "z": 0,
+                "toleranceYalms": 2.2
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 6,
+                "z": 0,
+                "toleranceYalms": 2.2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m8s",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "decay.towers": "cw_priority",
+        "twofold.rotation": "cw",
+        "lament.strat": "alice",
+        "howling_eight.order": "81128"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 74000,
+          "tag": "m8s_millennial_decay_sprint_game8",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p2",
+          "offsetMs": 225000,
+          "tag": "m8s_champions_circuit_sprint_game8",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m8s_p1_stonefang_clock",
+          "phaseId": "p1",
+          "resolveOffsetMs": 26000,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            41904,
+            41887
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.4
+              }
+            }
+          ]
+        },
+        {
+          "id": "m8s_p1_wolves_reign_lp",
+          "phaseId": "p1",
+          "resolveOffsetMs": 55000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            41883,
+            41884
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -6,
+                "z": 0,
+                "toleranceYalms": 2.2
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 6,
+                "z": 0,
+                "toleranceYalms": 2.2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m8s",
+      "strategyId": "cn_moogle",
+      "displayName": "CN Moogle",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        3,
+        5,
+        7,
+        2,
+        4,
+        6,
+        8
+      ],
+      "options": {
+        "decay.towers": "ccw_priority",
+        "twofold.rotation": "ccw",
+        "lament.strat": "cn_relative",
+        "howling_eight.order": "81128_st_first"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 74000,
+          "tag": "m8s_millennial_decay_sprint_cn_moogle",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p2",
+          "offsetMs": 225000,
+          "tag": "m8s_champions_circuit_sprint_cn_moogle",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m8s_p1_stonefang_clock",
+          "phaseId": "p1",
+          "resolveOffsetMs": 26000,
+          "preMoveLeadMs": 5500,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            41904,
+            41887
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.4
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.4
+              }
+            }
+          ]
+        },
+        {
+          "id": "m8s_p1_wolves_reign_lp",
+          "phaseId": "p1",
+          "resolveOffsetMs": 55000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            41883,
+            41884
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -6,
+                "z": 0,
+                "toleranceYalms": 2.2
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 6,
+                "z": 0,
+                "toleranceYalms": 2.2
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

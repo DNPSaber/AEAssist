@@ -46,7 +46,7 @@ public sealed class D03vanaspatiEncounterScript : MultiBossEncounterScript
         {
             // Source: Endwalker/Dungeon/D03Vanaspati/D031Snatcher.cs
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 25142u, 6f, defaultDurationSec: 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25138u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 9f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25138u, HazardShape.Circle, 13f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 9f));
             // LostHope (25143) applies Temporary Misdirection status (BMR watches 1422/2936/3694/3909)
             ActivatePersistentComponent(new MisdirectionComponent(this, 1422u));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25139u, HazardShape.Cone, 40f, MathF.PI * 0.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));

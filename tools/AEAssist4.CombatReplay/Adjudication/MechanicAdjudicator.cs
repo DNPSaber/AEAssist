@@ -160,8 +160,20 @@ public sealed class MechanicAdjudicator
             _maxPhaseDriftMs = abs;
     }
 
+    /// <summary>累计非预期可躲避受击次数。</summary>
+    public int UnplannedHits => _unplannedHits;
+
+    /// <summary>累计致死违例次数。</summary>
+    public int FatalViolations => _fatalViolations;
+
+    /// <summary>累计多人协作违例次数。</summary>
+    public int CoopViolations => _coopViolations;
+
     /// <summary>当前是否已触发致死违例。</summary>
     public bool HasFatalViolation => _fatalViolations > 0;
+
+    /// <summary>生存硬门禁是否通过（零非预期受击、零致死违例且零协作违例）。</summary>
+    public bool PassedSurvivalGate => _unplannedHits == 0 && _fatalViolations == 0 && _coopViolations == 0;
 
     /// <summary>生成最终四维评分卡与 <see cref="HumanGhostComparison"/>。</summary>
     public (FourDimScorecard Scorecard, HumanGhostComparison GhostDiff) Finalize(

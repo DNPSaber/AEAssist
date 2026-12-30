@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
 using Xunit;
@@ -49,6 +50,19 @@ public sealed class Issue333Ex72RegressionTests
         Assert.True(loaded.Succeeded, $"Ex72 script compile failed: {loaded.ErrorSummary}");
         Assert.NotNull(loaded.Script);
         return loaded;
+    }
+
+    private static (DutyStrategiesDocument Strat, DutyWaymarksDocument Waymarks) AttachEx72Strategies(EncounterModule module)
+    {
+        var root = FindRepoRoot();
+        var stratPath = Path.Combine(root, "data", "packs", "_official", "duties", "ex72", "strategies.json");
+        var wmPath = Path.Combine(root, "data", "packs", "_official", "duties", "ex72", "waymarks.json");
+        var stratDoc = JsonSerializer.Deserialize(File.ReadAllText(stratPath), MechanicsJsonContext.Default.DutyStrategiesDocument);
+        var wmDoc = JsonSerializer.Deserialize(File.ReadAllText(wmPath), MechanicsJsonContext.Default.DutyWaymarksDocument);
+        Assert.NotNull(stratDoc);
+        Assert.NotNull(wmDoc);
+        module.AttachExternalStrategyCatalog(new DutyStrategyCatalog(stratDoc!.Strategies), wmDoc);
+        return (stratDoc, wmDoc!);
     }
 
     private static void TryDeleteTempDir(string path)
@@ -609,6 +623,327 @@ public sealed class Issue333Ex72RegressionTests
             var banishView = BuildView(module, boss, party, actors, 367.90f); // 超过旧版 363.12+4.1+0.5=367.72s 过期线！
             var banishSink = RunEmit(module, in banishView);
             Assert.True(banishSink.HasGoal && banishSink.GoalIsMandatory, "Banish III (597) target must keep a mandatory anchor onto the longest rose chain until 43241 resolves.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P1_EscelonsFallWave1_MandatoryAndStrategyDriven_ThFirstVsDpsFirst()
+    {
+        using var loaded = LoadEx72Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var ecs = Assert.IsAssignableFrom<EcsEncounterModule>(module);
+            AttachEx72Strategies(module);
+            var boss = CreateBoss();
+            var party = BuildIssue333Party(
+                selfPos: new Vector2(104.0f, 97.5f),
+                mtPos: new Vector2(98.3f, 96.9f),
+                stPos: new Vector2(101.4f, 96.7f),
+                h1Pos: new Vector2(95.3f, 99.1f),
+                d1Pos: new Vector2(100.7f, 104.0f),
+                d2Pos: new Vector2(100.6f, 104.2f),
+                d3Pos: new Vector2(100.6f, 105.6f),
+                d4Pos: new Vector2(100.6f, 105.4f));
+            var actors = BuildActors(boss, party);
+
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 43181u, EndSec = 309.0f }, 296.0f);
+            module.DispatchStatusGain(in boss, new ActorStatusEvent { StatusId = 2970u, ExtraParam = 0x2F6, RemainingSec = 2f }, 297.0f); // Near
+
+            // Default (th_first): Support (H2, selfIdx=3) gets mandatory Near bait (r <= 5y); Melee DPS (D1, selfIdx=4) gets mandatory Far avoid (r >= 8y).
+            ecs.ApplyStrategy(new DutyStrategySelection { StrategyId = "default" });
+            var thSupportView = BuildView(module, boss, party, actors, 307.5f, selfIdx: 3);
+            var thSupportSink = RunEmit(module, in thSupportView);
+            Assert.True(thSupportSink.HasGoal && thSupportSink.GoalIsMandatory);
+            Assert.True(Vector2.Distance(thSupportSink.Goal.TargetPosition, Center) <= 5.0f);
+
+            var thMeleeView = BuildView(module, boss, party, actors, 307.5f, selfIdx: 4);
+            var thMeleeSink = RunEmit(module, in thMeleeView);
+            Assert.True(thMeleeSink.HasGoal && thMeleeSink.GoalIsMandatory, "Melee DPS must receive a mandatory far anchor on TH-first Near Wave 1.");
+            Assert.True(Vector2.Distance(thMeleeSink.Goal.TargetPosition, Center) >= 8.0f);
+
+            // cn_moogle (dps_first): Melee DPS (D1) gets mandatory Near bait (r <= 5y); Support (H2) gets mandatory Far avoid (r >= 8y).
+            ecs.ApplyStrategy(new DutyStrategySelection { StrategyId = "cn_moogle" });
+            var dpsMeleeView = BuildView(module, boss, party, actors, 307.5f, selfIdx: 4);
+            var dpsMeleeSink = RunEmit(module, in dpsMeleeView);
+            Assert.True(dpsMeleeSink.HasGoal && dpsMeleeSink.GoalIsMandatory);
+            Assert.True(Vector2.Distance(dpsMeleeSink.Goal.TargetPosition, Center) <= 5.0f);
+
+            var dpsSupportView = BuildView(module, boss, party, actors, 307.5f, selfIdx: 3);
+            var dpsSupportSink = RunEmit(module, in dpsSupportView);
+            Assert.True(dpsSupportSink.HasGoal && dpsSupportSink.GoalIsMandatory);
+            Assert.True(Vector2.Distance(dpsSupportSink.Goal.TargetPosition, Center) >= 8.0f);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P1_StockBreak_ResolvesIconTarget_SkipsSelfGoal_AndSetsIsPartyStack()
+    {
+        using var loaded = LoadEx72Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = CreateBoss();
+            var party = BuildIssue333Party(
+                selfPos: new Vector2(104f, 100f),
+                mtPos: new Vector2(96f, 100f),
+                stPos: new Vector2(100f, 96f),
+                h1Pos: new Vector2(100f, 104f),
+                d1Pos: new Vector2(104f, 104f),
+                d2Pos: new Vector2(96f, 104f),
+                d3Pos: new Vector2(96f, 96f),
+                d4Pos: new Vector2(104f, 96f));
+            var actors = BuildActors(boss, party);
+
+            // 1. StockBreak (Icon 590) on MT via boss actor -> H2 gets mandatory IsPartyStack goal on MT (confirmed after 0.2s window).
+            module.DispatchEventIcon(in boss, 590u, MtId, 50.0f);
+            var allySink = new EncounterMechanicSink();
+            var allyView1 = BuildView(module, boss, party, actors, 50.1f);
+            module.Update(in allyView1);
+            allySink.BeginFrame(allyView1.NowSec);
+            module.Emit(in allyView1, allySink);
+            Assert.True(allySink.HasGoal && allySink.GoalIsMandatory);
+            Assert.Equal(MtId, allySink.Goal.TargetEntityId);
+            Assert.True(allySink.HasPartyStackSubmission, "StockBreak 8-man stack must submit IsPartyStack = true.");
+
+            var allyView2 = BuildView(module, boss, party, actors, 50.35f);
+            module.Update(in allyView2);
+            allySink.BeginFrame(allyView2.NowSec);
+            module.Emit(in allyView2, allySink);
+            Assert.True(allySink.Goal.IsPartyStack, "StockBreak 8-man stack must confirm Goal.IsPartyStack = true after confirmation window.");
+
+            // 2. StockBreak on local player (SelfId) -> must NOT emit self-stack goal.
+            module.DispatchEventIcon(in boss, 590u, SelfId, 60.0f);
+            var selfView = BuildView(module, boss, party, actors, 61.0f);
+            var selfSink = RunEmit(module, in selfView);
+            Assert.False(selfSink.HasGoal, "StockBreak target must not emit a self-stack goal.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P1_AlexandrianThunderII_DynamicSafeStartFromActualConesAndRoseTiles()
+    {
+        using var loaded = LoadEx72Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = CreateBoss();
+            var party = BuildIssue333Party(
+                selfPos: new Vector2(100f, 105f),
+                mtPos: new Vector2(100f, 95f),
+                stPos: new Vector2(105f, 100f),
+                h1Pos: new Vector2(95f, 100f),
+                d1Pos: new Vector2(104f, 104f),
+                d2Pos: new Vector2(96f, 104f),
+                d3Pos: new Vector2(96f, 96f),
+                d4Pos: new Vector2(104f, 96f));
+            var actors = BuildActors(boss, party);
+
+            // Activate rose tiles on BOTH inner & outer of old hardcoded tiles 2 (0x06/0x0E) and 7 (0x0B/0x13).
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x01, State = 0x00020001u, ObservedAtSec = 160f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x06, State = 0x00400100u, ObservedAtSec = 160f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x0E, State = 0x00400100u, ObservedAtSec = 160f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x0B, State = 0x00400100u, ObservedAtSec = 160f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x13, State = 0x00400100u, ObservedAtSec = 160f });
+
+            // CW rotation + 3 actual cones directly hitting tile 2 (67.5 deg), 187.5 deg, -52.5 deg.
+            const float deg = MathF.PI / 180f;
+            float[] coneAngles = [67.5f * deg, -172.5f * deg, -52.5f * deg];
+            module.DispatchEventIcon(in boss, 167u, BossId, 162.0f);
+            foreach (var ang in coneAngles)
+                module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 43199u, RotationRad = ang, EndSec = 167.7f }, 162.1f);
+
+            var view = BuildView(module, boss, party, actors, 163.0f);
+            var sink = RunEmit(module, in view);
+            Assert.True(sink.HasGoal);
+            var startPos = sink.Goal.TargetPosition;
+            var startAngle = MechanicsMath.FacingBetween(Center, startPos);
+
+            // Must be clear of all 3 actual cones (> 22.5 deg) AND not on rose tiles 2 or 7.
+            foreach (var ang in coneAngles)
+            {
+                var diff = startAngle - ang;
+                while (diff > MathF.PI) diff -= MathF.Tau;
+                while (diff < -MathF.PI) diff += MathF.Tau;
+                Assert.True(MathF.Abs(diff) > 22.5f * deg, $"Dynamic Thunder II start {startPos} must avoid actual cone angle {ang:F2}.");
+            }
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                if (sink.HazardMeta[i].ActionId == 43194u)
+                    Assert.True(sink.Hazards[i].SignedDistance(startPos) >= -0.05f, "Dynamic Thunder II start must not stand on an active rose tile.");
+            }
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2P1P2_ThunderIIISpreadRoseAvoidance_TowerSoakerBounds_OwnedIds_AndSimpleAoeDurations()
+    {
+        using var loaded = LoadEx72Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var ecs = Assert.IsAssignableFrom<EcsEncounterModule>(module);
+            var boss = CreateBoss();
+            var party = BuildIssue333Party(
+                selfPos: new Vector2(105f, 95f),
+                mtPos: new Vector2(100f, 94f),
+                stPos: new Vector2(100f, 106f),
+                h1Pos: new Vector2(94f, 100f),
+                d1Pos: new Vector2(105f, 105f),
+                d2Pos: new Vector2(95f, 105f),
+                d3Pos: new Vector2(95f, 95f),
+                d4Pos: new Vector2(106f, 100f));
+            var actors = BuildActors(boss, party);
+
+            // 1. All 5 SimpleAoe calls have explicit CN Lumina defaultDurationSec
+            var durs = new Dictionary<uint, float>();
+            foreach (var a in ecs.Blueprint.Actions)
+                durs[a.ActionId] = a.DefaultDurationSec;
+            Assert.Equal(6.7f, durs[43216u], precision: 2);
+            Assert.Equal(7.5f, durs[43238u], precision: 2);
+            Assert.Equal(6.0f, durs[43184u], precision: 2);
+            Assert.Equal(6.0f, durs[43185u], precision: 2);
+            Assert.Equal(7.7f, durs[43234u], precision: 2);
+
+            // 2. Owned IDs include 43189, 43167, 43190, Icon 596
+            var regView = BuildView(module, boss, party, actors, 1f);
+            var regSink = RunEmit(module, in regView);
+            Assert.True(regSink.ContainsOwnedActionId(43189u));
+            Assert.True(regSink.ContainsOwnedActionId(43167u));
+            Assert.True(regSink.ContainsOwnedActionId(43190u));
+            Assert.True(regSink.EngineOwnedHeadmarkerIds.Contains(596u));
+
+            // 3. Thunder III spread (Icon 596 + 43236) avoids active rose tiles
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x01, State = 0x00020001u, ObservedAtSec = 240f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x04, State = 0x00400100u, ObservedAtSec = 240f }); // Inner tile 0
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x0C, State = 0x00400100u, ObservedAtSec = 240f }); // Outer tile 0
+            module.DispatchEventIcon(in boss, 596u, SelfId, 242f);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 43236u, TargetEntityId = SelfId, EndSec = 247f }, 242.1f);
+            var t3View = BuildView(module, boss, party, actors, 243f);
+            var t3Sink = RunEmit(module, in t3View);
+            Assert.True(t3Sink.HasGoal && t3Sink.GoalIsMandatory);
+            for (var i = 0; i < t3Sink.Hazards.Length; i++)
+            {
+                if (t3Sink.HazardMeta[i].ActionId == 43194u)
+                    Assert.True(t3Sink.Hazards[i].SignedDistance(t3Sink.Goal.TargetPosition) >= -0.05f, "Thunder III spread anchor must stay off active rose tiles.");
+            }
+
+            // 4. Emblazon (72500) & DonutSectorTowers (72550) enforce MinSoakers=1, MaxSoakers=1
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x0A, State = 0x00400100u, ObservedAtSec = 241f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x15, State = 0x00020001u, ObservedAtSec = 250f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x17, State = 0x00020001u, ObservedAtSec = 250f });
+            module.DispatchEventIcon(in boss, 592u, SelfId, 251f);
+            var embView = BuildView(module, boss, party, actors, 252f);
+            var embSink = RunEmit(module, in embView);
+            Assert.True(embSink.SlotAssignments.Length >= 1);
+            Assert.Equal(72500u, embSink.SlotAssignments[0].RuleId);
+            Assert.Equal(1, embSink.SlotAssignments[0].Slots[0].MinSoakers);
+            Assert.Equal(1, embSink.SlotAssignments[0].Slots[0].MaxSoakers);
+
+            var donutView = BuildView(module, boss, party, actors, 252f, selfIdx: 4);
+            var donutSink = RunEmit(module, in donutView);
+            Assert.True(donutSink.SlotAssignments.Length >= 1);
+            Assert.Equal(72550u, donutSink.SlotAssignments[0].RuleId);
+            Assert.Equal(1, donutSink.SlotAssignments[0].Slots[0].MinSoakers);
+            Assert.Equal(1, donutSink.SlotAssignments[0].Slots[0].MaxSoakers);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Wave2Strategies_Ex72StrategiesAndWaymarks_ValidSchema_AndRuntimeOptions()
+    {
+        using var loaded = LoadEx72Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var (stratDoc, wmDoc) = AttachEx72Strategies(module);
+
+            Assert.Equal("ex72", stratDoc.DutyKey);
+            Assert.Equal(1031u, wmDoc.MapId);
+            Assert.Equal(3, stratDoc.Strategies.Count);
+            Assert.Equal(3, wmDoc.Presets.Count);
+
+            foreach (var p in stratDoc.Strategies)
+            {
+                Assert.Equal(8, p.RolePriorityOrder.Count);
+                Assert.Equal(8, p.RolePriorityOrder.Distinct().Count());
+                var preset = wmDoc.Presets.First(w => string.Equals(w.StrategyId, p.StrategyId, StringComparison.OrdinalIgnoreCase));
+                Assert.Equal(1031u, preset.MapId);
+                foreach (var cue in p.Choreography)
+                {
+                    foreach (var assign in cue.Assignments)
+                    {
+                        if (assign.Anchor is not null && string.Equals(assign.Anchor.Frame, "Waymark", StringComparison.OrdinalIgnoreCase))
+                            Assert.True(preset.Marks.ContainsKey(assign.Anchor.Waymark!), $"Missing waymark {assign.Anchor.Waymark} in preset {p.StrategyId}.");
+                    }
+                }
+            }
+
+            var boss = CreateBoss();
+            var party = BuildIssue333Party(
+                selfPos: new Vector2(105f, 100f),
+                mtPos: new Vector2(95f, 95f),
+                stPos: new Vector2(105f, 95f),
+                h1Pos: new Vector2(95f, 105f),
+                d1Pos: new Vector2(94f, 100f),
+                d2Pos: new Vector2(106f, 102f),
+                d3Pos: new Vector2(94f, 98f),
+                d4Pos: new Vector2(106f, 98f));
+            var actors = BuildActors(boss, party);
+
+            // BlessedBarricade towers: default (support_west) vs cn_moogle (g1_west)
+            var ecs = Assert.IsAssignableFrom<EcsEncounterModule>(module);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 43068u, LocationXZ = new Vector2(92f, 100f), EndSec = 110f }, 104f);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 43068u, LocationXZ = new Vector2(108f, 100f), EndSec = 110f }, 104f);
+
+            ecs.ApplyStrategy(new DutyStrategySelection { StrategyId = "default" });
+            var defView = BuildView(module, boss, party, actors, 105f);
+            var defSink = RunEmit(module, in defView);
+            Assert.Equal(PartyGroupHelper.SupportsMask, defSink.SlotAssignments[0].Slots[0].AllowedPositions);
+
+            ecs.ApplyStrategy(new DutyStrategySelection { StrategyId = "cn_moogle" });
+            var cnView = BuildView(module, boss, party, actors, 105f);
+            var cnSink = RunEmit(module, in cnView);
+            Assert.Equal(ChoreographyParsing.Group1Mask, cnSink.SlotAssignments[0].Slots[0].AllowedPositions);
+
+            // Banish II partner pairs: default (SupportMelee: H2+D4) vs cn_moogle (ClockAdjacent: H2+D2)
+            module.DispatchEventIcon(in boss, 93u, D1Id, 130f);
+            module.DispatchEventIcon(in boss, 93u, D2Id, 130f);
+            module.DispatchEventIcon(in boss, 93u, D3Id, 130f);
+            module.DispatchEventIcon(in boss, 93u, D4Id, 130f);
+
+            ecs.ApplyStrategy(new DutyStrategySelection { StrategyId = "default" });
+            var b2DefView = BuildView(module, boss, party, actors, 131f);
+            var b2DefSink = RunEmit(module, in b2DefView);
+            var b2DefRule = b2DefSink.SlotAssignments[0];
+            Assert.Equal(43218u, b2DefRule.RuleId);
+            Assert.Equal(PartyPositionMask.H2 | PartyPositionMask.D4, b2DefRule.Slots[3].AllowedPositions);
+
+            ecs.ApplyStrategy(new DutyStrategySelection { StrategyId = "cn_moogle" });
+            var b2CnView = BuildView(module, boss, party, actors, 131f);
+            var b2CnSink = RunEmit(module, in b2CnView);
+            var b2CnRule = b2CnSink.SlotAssignments[0];
+            Assert.Equal(PartyPositionMask.H2 | PartyPositionMask.D2, b2CnRule.Slots[1].AllowedPositions);
         }
         finally
         {

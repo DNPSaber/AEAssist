@@ -40,9 +40,11 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
             // Source: Dawntrail/Trial/T02ZoraalJa/T02ZoraalJa.cs
             // Note: BMR Raw.Update ends P1 when PrimaryActor is dead/untargetable; MultiBossEncounterScript switches automatically to P2 (0x42B4).
             ActivatePersistentComponent(new DoubleEdgedSwordsComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 38184u, HazardShape.Rect, 20f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37712u, HazardShape.Rect, 20f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37709u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 38184/37712 (Blade Warp charge rects): ta=true charge from SourceActor -> CastLocation; Lumina cast=4.3s / 2.3s.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 38184u, HazardShape.Rect, 20f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: true, defaultDurationSec: 4.3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37712u, HazardShape.Rect, 20f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: true, defaultDurationSec: 2.3f));
+            // 37709 (Burst orb AoE): Lumina cast=8.0s, ct=2, er=8, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37709u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 37715u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 37707u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -168,14 +170,16 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new DawnOfAnAgeArenaChangeComponent(this));
             var chasm = ActivatePersistentComponent(new ChasmOfVollokComponent(this));
             ActivatePersistentComponent(new HalfFullComponent(this, chasm));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37741u, HazardShape.Rect, 60f, 30f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 37741 (Half Circuit): Lumina cast=7.3s, ct=12, er=60, xa=60, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37741u, HazardShape.Rect, 60f, 30f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.3f));
             ActivatePersistentComponent(new ForgedTrackComponent(this));
             ActivatePersistentComponent(new DutysEdgeLineStackComponent(this));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 376u, 5.5f, durationSec: 5.3f, clearActionId: 37752u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37735u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37743u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37734u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 37742u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 37735/37743 (circle r=10) & 37734/37742 (donut 10..30): Lumina cast=7.0s, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37735u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37743u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37734u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 37742u, HazardShape.Donut, 30f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new OwnedVisualActionSuppressionComponent(this, 37753u));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 37754u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },

@@ -985,4 +985,42 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
         public bool IsDashSafe(in CombatFrame frame, Vector3 from, Vector3 to) => true;
         public void Reset() { }
     }
+
+    [Fact]
+    public void HostDutyFlowPortTryInteract_DisablesNativeLineOfSightCheck()
+    {
+        var interaction = new RecordingWorldInteractionStub();
+        var world = new SimulatedCombatWorld();
+        var port = new HostDutyFlowPort(
+            interaction,
+            new MockMemApiDutyControl(world),
+            new StickyEventDialogStub(),
+            new MockMemApiReturn());
+
+        var result = port.TryInteract(1073770437UL, 2009760u, DutyInteractableKind.Generic);
+
+        Assert.True(result.IsSucceeded);
+        Assert.Equal(1073770437UL, interaction.LastEntityId);
+        Assert.Equal(false, interaction.LastCheckLineOfSight);
+    }
+
+    private sealed class RecordingWorldInteractionStub : IMemApiWorldInteraction
+    {
+        public ulong LastEntityId { get; private set; }
+        public bool? LastCheckLineOfSight { get; private set; }
+
+        public int CopyInteractables(Span<WorldInteractableSnapshot> destination, float maxDistanceYalms = 60f) => 0;
+        public bool TryGetInteractable(ulong entityId, out WorldInteractableSnapshot interactable)
+        {
+            interactable = default;
+            return false;
+        }
+
+        public bool TryInteract(ulong entityId, bool checkLineOfSight = true)
+        {
+            LastEntityId = entityId;
+            LastCheckLineOfSight = checkLineOfSight;
+            return true;
+        }
+    }
 }

@@ -16,6 +16,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
     public static readonly Vector2 ArenaCenterXZ = new(100f, 100f);
     public const float ArenaRadiusYalms = 20.030838f;
 
+    internal const uint OidBoss = 0x48E5u;
     internal const uint OidCrackedCrystal1 = 0x48E7u;
     internal const uint OidCrackedCrystal2 = 0x48E6u;
 
@@ -51,6 +52,8 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
 
     internal const uint AidGuardianSiegeflight1 = 43900u;
     internal const uint AidGuardianSiegeflight2 = 45099u;
+    internal const uint AidGuardianSiegeflightFollowup1 = 45111u;
+    internal const uint AidGuardianSiegeflightFollowup2 = 45125u;
     internal const uint AidGuardianResonanceRect1 = 43901u;
     internal const uint AidGuardianResonanceRect2 = 45100u;
     internal const uint AidWyvernsSiegeflight1 = 43903u;
@@ -86,9 +89,11 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
     internal const uint AidWyvernsOuroblade3 = 45107u;
     internal const uint AidWyvernsOuroblade4 = 45108u;
 
+    internal const uint AidSteeltailThrustShell = 43949u;
     internal const uint AidSteeltailThrust1 = 44805u;
     internal const uint AidSteeltailThrust2 = 45109u;
 
+    internal const uint AidChainbladeChargeVisual = 43947u;
     internal const uint AidChainbladeCharge = 44812u;
     internal const uint AidWyvernsRadianceChainbladeCharge = 43933u;
 
@@ -128,9 +133,13 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
     internal const uint AidForgedFuryEnrage = 44878u;
 
     internal const uint IconChainbladeCharge = 100u;
+    internal const uint IconWildEnergy = 101u;
     internal const uint Icon1 = 404u;
     internal const uint Icon8 = 411u;
     internal const uint IconWyvernsWeal = 470u;
+
+    internal const uint TetherClamorousChase1 = 1u;
+    internal const uint TetherClamorousChase57 = 57u;
 
     internal const float DegToRad = MathF.PI / 180f;
     internal const float RadToDeg = 180f / MathF.PI;
@@ -149,6 +158,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         b.BaseArena(ArenaBoundsSpec.Circle(ArenaCenterXZ, ArenaRadiusYalms));
+        b.Oid(OidBoss, 10, isBoss: true);
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidRoar1, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidRoar2, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidRoar3, severity: 3, hintCode: "raidwide");
@@ -174,33 +184,32 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new WyvernsRadianceExaflare1Component(this));
         ActivatePersistentComponent(new WyvernsRadianceExaflare2Component(this));
         ActivatePersistentComponent(new WyvernsRadianceRushComponent(this));
-        ActivatePersistentComponent(new ConcentricAoeComponent(
-            this,
-            [AidWyvernsRadianceConcentric1, AidWyvernsRadianceConcentric2, AidWyvernsRadianceConcentric3, AidWyvernsRadianceConcentric4],
-            [0f, 8f, 14f, 20f],
-            [8f, 14f, 20f, 26f],
-            intervalSec: 2f));
+        ActivatePersistentComponent(new WyvernsRadianceConcentricRingsComponent(this));
         ActivatePersistentComponent(new GuardianResonanceTowersComponent(this));
         ActivatePersistentComponent(new WyvernsVengeanceAndCrystalsComponent(this));
         ActivatePersistentComponent(new ClamorousChaseComponent(this));
         ActivatePersistentComponent(new WyvernsWealComponent(this));
         ActivatePersistentComponent(new OurobladeAndSteeltailComponent(this));
-        ActivatePersistentComponent(new ArkveldNorthSouthStackComponent(this, AidWhiteFlash, 6f));
-        ActivatePersistentComponent(new ArkveldNorthSouthStackComponent(this, AidDragonspark, 6f));
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, AidWildEnergy, 6f));
-        ActivatePersistentComponent(new StackWithIconComponent(this, IconChainbladeCharge, AidChainbladeCharge, 6f, durationSec: 8.4f));
+        ActivatePersistentComponent(new ArkveldUnifiedStackComponent(this));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, AidWildEnergy, 6f, suppressHeadmarkerId: IconWildEnergy));
     }
 
     internal static Vector2 OrthoL(Vector2 v) => new(v.Y, -v.X);
     internal static Vector2 OrthoR(Vector2 v) => new(-v.Y, v.X);
 
     /// <summary>
-    /// Handles WhiteFlash (43906) and Dragonspark (43907) dual 4-4 stacks using Game8 North (MT/H1/D1/D2)
-    /// vs South (ST/H2/D3/D4) grouping, with fallback to standard LightParty grouping and DeterministicStatic avoidance.
+    /// Unified stack handler for WhiteFlash (43906), Dragonspark (43907), and ChainbladeCharge (44812)
+    /// which all share Headmarker 100. Gates HM 100 icon tracking on ChainbladeChargeVisual (43947)
+    /// so dual 4-4 healer stacks never collide with the 8-man icon stack, and switches between Game8 N/S
+    /// and standard LightParty grouping via ActiveStrategy ("stacks.grouping").
     /// </summary>
-    private sealed class ArkveldNorthSouthStackComponent : EncounterComponent
+    private sealed class ArkveldUnifiedStackComponent : EncounterComponent
     {
         private const int MaxStacks = 4;
+        private const float StackRadiusYalms = 6f;
+        private const float ChainbladeChargeDurationSec = 8.4f;
+        private const float ChainbladeChargeArmWindowSec = 12f;
+
         private const PartyPositionMask NorthGroupMask =
             PartyPositionMask.MT | PartyPositionMask.H1 | PartyPositionMask.D1 | PartyPositionMask.D2;
         private const PartyPositionMask SouthGroupMask =
@@ -210,87 +219,151 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         {
             public ulong CasterId;
             public ulong TargetId;
+            public uint ActionId;
             public float StartSec;
             public float EndSec;
+            public bool FromIcon;
         }
 
-        private readonly uint _actionId;
-        private readonly float _radiusYalms;
         private readonly StackEntry[] _stacks = new StackEntry[MaxStacks];
         private int _count;
+        private bool _chainbladeChargeArmed;
+        private float _chainbladeChargeArmExpireSec;
 
-        public ArkveldNorthSouthStackComponent(EncounterModule module, uint actionId, float radiusYalms) : base(module)
-        {
-            _actionId = actionId;
-            _radiusYalms = radiusYalms;
-        }
+        public ArkveldUnifiedStackComponent(EncounterModule module) : base(module) { }
 
         public override void Reset()
         {
             Array.Clear(_stacks, 0, _count);
             _count = 0;
+            _chainbladeChargeArmed = false;
+            _chainbladeChargeArmExpireSec = 0f;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
-            sink.RegisterOwnedActionId(_actionId);
+            sink.RegisterOwnedHeadmarkerId(IconChainbladeCharge);
+            sink.RegisterOwnedActionId(AidWhiteFlash);
+            sink.RegisterOwnedActionId(AidDragonspark);
+            sink.RegisterOwnedActionId(AidChainbladeChargeVisual);
+            sink.RegisterOwnedActionId(AidChainbladeCharge);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId != _actionId)
-                return;
-            var targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
-            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
-            for (var i = 0; i < _count; i++)
+            if (cast.ActionId == AidChainbladeChargeVisual)
             {
-                if (_stacks[i].CasterId == caster.EntityId && _stacks[i].TargetId == targetId)
+                _chainbladeChargeArmed = true;
+                _chainbladeChargeArmExpireSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + ChainbladeChargeArmWindowSec;
+                return;
+            }
+
+            if (cast.ActionId is not (AidWhiteFlash or AidDragonspark or AidChainbladeCharge))
+                return;
+
+            var targetId = cast.TargetEntityId != 0UL ? cast.TargetEntityId : caster.CastTargetId;
+            if (targetId == 0UL)
+                return;
+            var defaultDur = cast.ActionId == AidChainbladeCharge ? ChainbladeChargeDurationSec : 5f;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + defaultDur;
+
+            if (cast.ActionId is AidWhiteFlash or AidDragonspark)
+            {
+                _chainbladeChargeArmed = false;
+                for (var i = _count - 1; i >= 0; i--)
                 {
-                    _stacks[i].StartSec = nowSec;
-                    _stacks[i].EndSec = endSec;
-                    return;
+                    if (_stacks[i].FromIcon)
+                        RemoveAt(i);
                 }
             }
-            if (_count < MaxStacks)
+
+            UpsertStack(caster.EntityId, targetId, cast.ActionId, nowSec, endSec, fromIcon: false);
+        }
+
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+        {
+            if (iconId != IconChainbladeCharge)
+                return;
+
+            if (!_chainbladeChargeArmed || nowSec > _chainbladeChargeArmExpireSec)
+                return;
+
+            for (var i = 0; i < _count; i++)
             {
-                _stacks[_count++] = new StackEntry
-                {
-                    CasterId = caster.EntityId,
-                    TargetId = targetId,
-                    StartSec = nowSec,
-                    EndSec = endSec
-                };
+                if (_stacks[i].ActionId is AidWhiteFlash or AidDragonspark)
+                    return;
             }
+
+            var recipientId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
+            if (recipientId == 0UL)
+                return;
+
+            UpsertStack(0UL, recipientId, AidChainbladeCharge, nowSec, nowSec + ChainbladeChargeDurationSec, fromIcon: true);
         }
 
         public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId != _actionId)
+            if (cast.ActionId == AidChainbladeChargeVisual)
+            {
+                _chainbladeChargeArmed = false;
                 return;
+            }
+
+            if (cast.ActionId is not (AidWhiteFlash or AidDragonspark or AidChainbladeCharge))
+                return;
+
             for (var i = _count - 1; i >= 0; i--)
             {
-                if (_stacks[i].CasterId == caster.EntityId)
+                if (_stacks[i].ActionId == cast.ActionId && _stacks[i].CasterId == caster.EntityId)
                     RemoveAt(i);
             }
         }
 
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            ClearResolved(caster.EntityId, cast.ActionId, cast.TargetEntityId);
+        }
+
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (_count == 0 || cast.ActionId != _actionId)
+            ClearResolved(caster.EntityId, cast.ActionId, cast.TargetEntityId);
+        }
+
+        private void ClearResolved(ulong casterId, uint actionId, ulong targetEntityId)
+        {
+            if (actionId == AidChainbladeCharge)
+                _chainbladeChargeArmed = false;
+
+            if (_count == 0 || actionId is not (AidWhiteFlash or AidDragonspark or AidChainbladeCharge))
                 return;
+
             for (var i = _count - 1; i >= 0; i--)
             {
-                var matchCaster = _stacks[i].CasterId != 0UL && _stacks[i].CasterId == caster.EntityId;
-                var matchTarget = cast.TargetEntityId != 0UL && _stacks[i].TargetId == cast.TargetEntityId;
+                if (_stacks[i].ActionId != actionId)
+                    continue;
+                var matchCaster = _stacks[i].CasterId != 0UL && _stacks[i].CasterId == casterId;
+                var matchTarget = targetEntityId != 0UL && _stacks[i].TargetId == targetEntityId;
                 if (!matchCaster && !matchTarget && _count > 1)
                     continue;
                 RemoveAt(i);
                 return;
             }
+
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_stacks[i].ActionId == actionId)
+                {
+                    RemoveAt(i);
+                    return;
+                }
+            }
         }
 
         public override void Update(in EncounterWorldView world)
         {
+            if (_chainbladeChargeArmed && world.NowSec > _chainbladeChargeArmExpireSec)
+                _chainbladeChargeArmed = false;
+
             for (var i = _count - 1; i >= 0; i--)
             {
                 if (world.NowSec > _stacks[i].EndSec + 1.0f)
@@ -306,6 +379,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             var selfId = world.Player.EntityId;
             var selfSlot = world.PlayerSlot;
             Span<ulong> carrierIds = stackalloc ulong[MaxStacks];
+            Span<uint> carrierActions = stackalloc uint[MaxStacks];
             Span<Vector2> carrierPos = stackalloc Vector2[MaxStacks];
             Span<PartyPosition> carrierPartyPos = stackalloc PartyPosition[MaxStacks];
             Span<int> carrierSlots = stackalloc int[MaxStacks];
@@ -340,6 +414,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 }
 
                 carrierIds[validCount] = s.TargetId;
+                carrierActions[validCount] = s.ActionId;
                 carrierPos[validCount] = pos;
                 carrierPartyPos[validCount] = pPos;
                 carrierSlots[validCount] = world.TryFindPartySlot(s.TargetId, out var cSlot) ? cSlot : -1;
@@ -351,6 +426,8 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             if (validCount == 0)
                 return;
 
+            var primaryActionId = carrierActions[0];
+
             if (selfCarrierIdx >= 0)
             {
                 sink.SubmitCombatHint(new CombatHintSpec
@@ -358,7 +435,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                     Kind = CombatHintKind.PersonalDamage,
                     TargetEntityId = selfId,
                     TargetPartyMask = PartyBitMask.All8,
-                    ActionOrStatusId = _actionId,
+                    ActionOrStatusId = carrierActions[selfCarrierIdx],
                     TriggerAtSec = MathF.Max(world.NowSec, carrierEnd[selfCarrierIdx]),
                     Severity = 3,
                     HintCode = "stack_soak"
@@ -369,9 +446,9 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                         continue;
                     var hazStart = MathF.Max(world.NowSec, carrierEnd[c] - 0.35f);
                     sink.SubmitHazard(HazardSpec.Circle(
-                        carrierPos[c], _radiusYalms, hazStart, carrierEnd[c],
-                        HazardCertainty.DeterministicStatic, carrierIds[c], _actionId ^ (uint)(c + 1),
-                        dangerWeight: 2.5f, actionId: _actionId));
+                        carrierPos[c], StackRadiusYalms, hazStart, carrierEnd[c],
+                        HazardCertainty.DeterministicStatic, carrierIds[c], carrierActions[c] ^ (uint)(c + 1),
+                        dangerWeight: 2.5f, actionId: carrierActions[c]));
                 }
                 return;
             }
@@ -382,7 +459,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 {
                     Kind = GoalHintKind.StackOnAlly,
                     TargetXZ = carrierPos[0],
-                    RadiusYalms = MathF.Max(1f, _radiusYalms * 0.8f),
+                    RadiusYalms = MathF.Max(1f, StackRadiusYalms * 0.8f),
                     TargetEntityId = carrierIds[0],
                     TargetPartyMask = PartyBitMask.All8,
                     Weight = 5f,
@@ -393,12 +470,13 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 return;
             }
 
-            // Game8 North (MT/H1/D1/D2) vs South (ST/H2/D3/D4) split when 2 carriers split North/South;
-            // fallback to standard LightParty grouping otherwise.
+            var groupingOpt = Module.ActiveStrategy.GetOption("stacks.grouping", "std_lp");
+            var preferGame8Ns = string.Equals(groupingOpt, "game8_ns", StringComparison.OrdinalIgnoreCase);
+
             var useNorthSouth = false;
             var g0Mask = PartyPositionMask.All;
             var g1Mask = PartyPositionMask.All;
-            if (validCount == 2)
+            if (preferGame8Ns && validCount == 2)
             {
                 var p0 = ResolveNorthSouthMask(carrierPartyPos[0]);
                 var p1 = ResolveNorthSouthMask(carrierPartyPos[1]);
@@ -450,7 +528,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 {
                     SlotIndex = (byte)c,
                     AnchorXZ = carrierPos[c],
-                    CoreRadiusYalms = MathF.Max(1f, _radiusYalms * 0.8f),
+                    CoreRadiusYalms = MathF.Max(1f, StackRadiusYalms * 0.8f),
                     AllowedPositions = resolved ? groupMask : PartyPositionMask.All,
                     IsVitalSlot = true,
                     MinSoakers = 3,
@@ -458,23 +536,28 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 };
             }
 
-            if (hasGrouping && myCarrierIdx >= 0)
+            if (myCarrierIdx < 0)
+                myCarrierIdx = ResolveFallbackCarrierIdx(carrierPartyPos[..validCount], carrierPos[..validCount], world.Player.PartyPosition, world.Player.PosXZ);
+
+            if (myCarrierIdx >= 0)
             {
                 for (var c = 0; c < validCount; c++)
                 {
                     if (c == myCarrierIdx)
                         continue;
+                    if (!hasGrouping && (uint)selfSlot < 8u)
+                        slots[c] = slots[c] with { ForbiddenPartyMask = slots[c].ForbiddenPartyMask.With(selfSlot) };
                     var hazStart = MathF.Max(world.NowSec, carrierEnd[c] - 0.35f);
                     sink.SubmitHazard(HazardSpec.Circle(
-                        carrierPos[c], _radiusYalms, hazStart, carrierEnd[c],
-                        HazardCertainty.DeterministicStatic, carrierIds[c], _actionId ^ (uint)(c + 1),
-                        dangerWeight: 2.5f, actionId: _actionId));
+                        carrierPos[c], StackRadiusYalms, hazStart, carrierEnd[c],
+                        HazardCertainty.DeterministicStatic, carrierIds[c], carrierActions[c] ^ (uint)(c + 1),
+                        dangerWeight: 2.5f, actionId: carrierActions[c]));
                 }
             }
 
             sink.SubmitSlotAssignment(new SlotAssignmentSpec
             {
-                RuleId = _actionId,
+                RuleId = primaryActionId,
                 StageIndex = 0,
                 Mode = SlotAssignmentMode.RoleBalancedPairStack,
                 SlotCount = (byte)validCount,
@@ -482,6 +565,75 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 ResolveAtSec = earliestEnd,
                 AllowedPartyMask = slotAllowed
             });
+        }
+
+        private void UpsertStack(ulong casterId, ulong targetId, uint actionId, float startSec, float endSec, bool fromIcon)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_stacks[i].TargetId == targetId && (_stacks[i].ActionId == actionId || _stacks[i].FromIcon))
+                {
+                    _stacks[i].CasterId = casterId != 0UL ? casterId : _stacks[i].CasterId;
+                    _stacks[i].TargetId = targetId;
+                    _stacks[i].ActionId = actionId;
+                    _stacks[i].StartSec = startSec;
+                    _stacks[i].EndSec = endSec;
+                    _stacks[i].FromIcon = fromIcon;
+                    return;
+                }
+            }
+            if (_count < MaxStacks)
+            {
+                _stacks[_count++] = new StackEntry
+                {
+                    CasterId = casterId,
+                    TargetId = targetId,
+                    ActionId = actionId,
+                    StartSec = startSec,
+                    EndSec = endSec,
+                    FromIcon = fromIcon
+                };
+            }
+        }
+
+        private static int ResolveFallbackCarrierIdx(
+            ReadOnlySpan<PartyPosition> carrierPartyPos,
+            ReadOnlySpan<Vector2> carrierPos,
+            PartyPosition selfPos,
+            Vector2 selfPosXZ)
+        {
+            var count = carrierPartyPos.Length;
+            if (count <= 0)
+                return -1;
+            var selfBit = selfPos != PartyPosition.None ? selfPos.ToMask() : PartyPositionMask.None;
+            if (selfBit != PartyPositionMask.None)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    if (PartyGroupHelper.TryResolveCarrierGroupMask(PartyGroupingMode.RoleSplit, carrierPartyPos, i, out var roleMask)
+                        && (roleMask & selfBit) != PartyPositionMask.None)
+                        return i;
+                }
+                for (var i = 0; i < count; i++)
+                {
+                    if (PartyGroupHelper.TryResolveCarrierGroupMask(PartyGroupingMode.PartnerPairs, carrierPartyPos, i, out var pairMask)
+                        && (pairMask & selfBit) != PartyPositionMask.None)
+                        return i;
+                }
+            }
+
+            var bestIdx = 0;
+            var bestDistSq = float.PositiveInfinity;
+            for (var i = 0; i < count; i++)
+            {
+                var dSq = Vector2.DistanceSquared(selfPosXZ, carrierPos[i]);
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
         }
 
         private static PartyPositionMask ResolveNorthSouthMask(PartyPosition pos)
@@ -501,6 +653,203 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             var rem = _count - index - 1;
             if (rem > 0) Array.Copy(_stacks, index + 1, _stacks, index, rem);
             _stacks[--_count] = default;
+        }
+    }
+
+    /// <summary>
+    /// Tracks all 4 concentric rings (43911..43914) independently per (casterId, actionId, center)
+    /// across up to 3 concurrent Rush centers, staging imminent vs future hazards without stalling
+    /// when distinct helper actors cast Rings 2-4.
+    /// </summary>
+    private sealed class WyvernsRadianceConcentricRingsComponent : EncounterComponent
+    {
+        private const int MaxRings = 16;
+
+        private struct RingEntry
+        {
+            public ulong CasterId;
+            public uint ActionId;
+            public Vector2 CenterXZ;
+            public float InnerRadius;
+            public float OuterRadius;
+            public float EndSec;
+        }
+
+        private readonly RingEntry[] _rings = new RingEntry[MaxRings];
+        private int _ringCount;
+
+        public WyvernsRadianceConcentricRingsComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_rings, 0, _ringCount);
+            _ringCount = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidWyvernsRadianceConcentric1);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceConcentric2);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceConcentric3);
+            sink.RegisterOwnedActionId(AidWyvernsRadianceConcentric4);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (!TryGetRingRadii(cast.ActionId, out var inner, out var outer, out var defaultDur))
+                return;
+
+            var center = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var endSec = cast.EndSec > nowSec
+                ? MathF.Max(cast.EndSec, nowSec + defaultDur - 0.15f)
+                : nowSec + defaultDur;
+            UpsertRing(caster.EntityId, cast.ActionId, center, inner, outer, endSec);
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidWyvernsRadianceConcentric1 or AidWyvernsRadianceConcentric2
+                or AidWyvernsRadianceConcentric3 or AidWyvernsRadianceConcentric4)
+            {
+                var center = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                RemoveRing(caster.EntityId, cast.ActionId, center);
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidWyvernsRadianceConcentric1 or AidWyvernsRadianceConcentric2
+                or AidWyvernsRadianceConcentric3 or AidWyvernsRadianceConcentric4)
+            {
+                var center = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                RemoveRing(caster.EntityId, cast.ActionId, center);
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            var now = world.NowSec;
+            for (var i = _ringCount - 1; i >= 0; i--)
+            {
+                if (now > _rings[i].EndSec + 1.5f)
+                    RemoveRingAt(i);
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_ringCount == 0)
+                return;
+
+            var now = world.NowSec;
+            var earliestRingEnd = MathF.Max(_rings[0].EndSec, now + 0.25f);
+            for (var i = 0; i < _ringCount; i++)
+            {
+                ref readonly var r = ref _rings[i];
+                var endSec = MathF.Max(r.EndSec, now + 0.25f);
+                var startSec = MathF.Max(now, endSec - 0.45f);
+                var id = r.ActionId ^ unchecked((uint)r.CasterId * 2654435761u) ^ (uint)(i + 1);
+                var isImminent = (endSec <= earliestRingEnd + 0.65f) || (endSec <= now + 2.5f);
+
+                var spec = r.InnerRadius > 0.1f
+                    ? HazardSpec.Donut(r.CenterXZ, r.InnerRadius, r.OuterRadius, startSec, endSec, id: id, dangerWeight: 3.5f, actionId: r.ActionId)
+                    : HazardSpec.Circle(r.CenterXZ, r.OuterRadius, startSec, endSec, id: id, dangerWeight: 3.5f, actionId: r.ActionId);
+
+                if (isImminent)
+                    sink.SubmitHazard(in spec);
+                else if (endSec <= earliestRingEnd + 4.5f)
+                    sink.SubmitFutureHazard(in spec);
+            }
+        }
+
+        private static bool TryGetRingRadii(uint actionId, out float inner, out float outer, out float defaultDur)
+        {
+            switch (actionId)
+            {
+                case AidWyvernsRadianceConcentric1:
+                    inner = 0f; outer = 8f; defaultDur = 7.5f; return true;
+                case AidWyvernsRadianceConcentric2:
+                    inner = 8f; outer = 14f; defaultDur = 9.5f; return true;
+                case AidWyvernsRadianceConcentric3:
+                    inner = 14f; outer = 20f; defaultDur = 11.5f; return true;
+                case AidWyvernsRadianceConcentric4:
+                    inner = 20f; outer = 26f; defaultDur = 13.5f; return true;
+                default:
+                    inner = 0f; outer = 0f; defaultDur = 0f; return false;
+            }
+        }
+
+        private void UpsertRing(ulong casterId, uint actionId, Vector2 center, float inner, float outer, float endSec)
+        {
+            for (var i = 0; i < _ringCount; i++)
+            {
+                if (_rings[i].ActionId != actionId)
+                    continue;
+                if ((casterId != 0UL && _rings[i].CasterId == casterId)
+                    || (casterId == 0UL && Vector2.DistanceSquared(_rings[i].CenterXZ, center) <= 2.25f))
+                {
+                    _rings[i].CenterXZ = center;
+                    _rings[i].EndSec = endSec;
+                    SortRings();
+                    return;
+                }
+            }
+            if (_ringCount >= MaxRings)
+                return;
+            _rings[_ringCount++] = new RingEntry
+            {
+                CasterId = casterId,
+                ActionId = actionId,
+                CenterXZ = center,
+                InnerRadius = inner,
+                OuterRadius = outer,
+                EndSec = endSec
+            };
+            SortRings();
+        }
+
+        private void SortRings()
+        {
+            for (var i = 1; i < _ringCount; i++)
+            {
+                var key = _rings[i];
+                var j = i - 1;
+                while (j >= 0 && _rings[j].EndSec > key.EndSec)
+                {
+                    _rings[j + 1] = _rings[j];
+                    j--;
+                }
+                _rings[j + 1] = key;
+            }
+        }
+
+        private void RemoveRing(ulong casterId, uint actionId, Vector2 centerXZ)
+        {
+            for (var i = _ringCount - 1; i >= 0; i--)
+            {
+                if (_rings[i].ActionId != actionId)
+                    continue;
+                if (casterId != 0UL && _rings[i].CasterId == casterId)
+                {
+                    RemoveRingAt(i);
+                    return;
+                }
+            }
+            for (var i = _ringCount - 1; i >= 0; i--)
+            {
+                if (_rings[i].ActionId == actionId && Vector2.DistanceSquared(_rings[i].CenterXZ, centerXZ) <= 2.25f)
+                {
+                    RemoveRingAt(i);
+                    return;
+                }
+            }
+        }
+
+        private void RemoveRingAt(int index)
+        {
+            var rem = _ringCount - index - 1;
+            if (rem > 0) Array.Copy(_rings, index + 1, _rings, index, rem);
+            _rings[--_ringCount] = default;
         }
     }
 
@@ -750,6 +1099,8 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         {
             sink.RegisterOwnedActionId(AidGuardianSiegeflight1);
             sink.RegisterOwnedActionId(AidGuardianSiegeflight2);
+            sink.RegisterOwnedActionId(AidGuardianSiegeflightFollowup1);
+            sink.RegisterOwnedActionId(AidGuardianSiegeflightFollowup2);
             sink.RegisterOwnedActionId(AidGuardianResonanceRect1);
             sink.RegisterOwnedActionId(AidGuardianResonanceRect2);
             sink.RegisterOwnedActionId(AidWyvernsSiegeflight1);
@@ -765,12 +1116,15 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             var id = cast.ActionId;
             var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
             var rot = cast.RotationRad;
-            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f;
+            var defaultDur = id is AidGuardianSiegeflightFollowup1 or AidGuardianSiegeflightFollowup2 ? 6.9f : 6f;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + defaultDur;
 
             switch (id)
             {
                 case AidGuardianSiegeflight1:
                 case AidGuardianSiegeflight2:
+                case AidGuardianSiegeflightFollowup1:
+                case AidGuardianSiegeflightFollowup2:
                 case AidWyvernsSiegeflight1:
                 case AidWyvernsSiegeflight2:
                     AddEntry(caster.EntityId, id, loc, rot, 4f, endSec, Vector2.Zero, false);
@@ -793,7 +1147,9 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             var id = cast.ActionId;
-            if (id is not (AidGuardianSiegeflight1 or AidGuardianSiegeflight2 or AidWyvernsSiegeflight1 or AidWyvernsSiegeflight2
+            if (id is not (AidGuardianSiegeflight1 or AidGuardianSiegeflight2
+                or AidGuardianSiegeflightFollowup1 or AidGuardianSiegeflightFollowup2
+                or AidWyvernsSiegeflight1 or AidWyvernsSiegeflight2
                 or AidGuardianResonanceRect1 or AidGuardianResonanceRect2
                 or AidWyvernsRadianceSides1 or AidWyvernsRadianceSides2 or AidWyvernsRadianceSides3 or AidWyvernsRadianceSides4))
                 return;
@@ -801,8 +1157,19 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             if (_count > 0)
             {
                 var prevCount = _count;
-                var rem = _count - 1;
-                if (rem > 0) Array.Copy(_entries, 1, _entries, 0, rem);
+                var removeIdx = -1;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_entries[i].ActionId == id && (caster.EntityId == 0UL || _entries[i].CasterId == caster.EntityId))
+                    {
+                        removeIdx = i;
+                        break;
+                    }
+                }
+                if (removeIdx < 0)
+                    removeIdx = 0;
+                var rem = _count - removeIdx - 1;
+                if (rem > 0) Array.Copy(_entries, removeIdx + 1, _entries, removeIdx, rem);
                 _entries[--_count] = default;
 
                 if (prevCount == 3)
@@ -1540,12 +1907,14 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
 
                 if (slotCount < 8)
                 {
-                    // Game8 tank tower convention: MT takes North/West tower, ST takes South/East tower.
                     var prefPos = PartyPosition.None;
                     if (t.IsTankTower)
                     {
-                        var isNw = (t.PosXZ.X - ArenaCenterXZ.X) + (t.PosXZ.Y - ArenaCenterXZ.Y) <= 0f;
-                        prefPos = isNw ? PartyPosition.MT : PartyPosition.ST;
+                        var tankSplit = Module.ActiveStrategy.GetOption("towers.tank_split", "nw_se");
+                        var isMtTower = string.Equals(tankSplit, "west_east", StringComparison.OrdinalIgnoreCase)
+                            ? (t.PosXZ.X <= ArenaCenterXZ.X)
+                            : ((t.PosXZ.X - ArenaCenterXZ.X) + (t.PosXZ.Y - ArenaCenterXZ.Y) <= 0f);
+                        prefPos = isMtTower ? PartyPosition.MT : PartyPosition.ST;
                     }
                     slots[slotCount] = new SlotCandidateSpec
                     {
@@ -1860,6 +2229,8 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         private int _numCasts;
 
         private bool _cleaveActive;
+        private bool _cleaveOriginLocked;
+        private ulong _cleaveAnchorEntityId;
         private Vector2 _cleaveOrigin;
         private float _cleaveFacing;
         private float _cleaveEndSec;
@@ -1873,12 +2244,16 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             _isCcw = false;
             _numCasts = 0;
             _cleaveActive = false;
+            _cleaveOriginLocked = false;
+            _cleaveAnchorEntityId = 0UL;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
             for (var icon = Icon1; icon <= Icon8; icon++)
                 sink.RegisterOwnedHeadmarkerId(icon);
+            sink.RegisterOwnedTetherId(TetherClamorousChase1);
+            sink.RegisterOwnedTetherId(TetherClamorousChase57);
             sink.RegisterOwnedActionId(AidClamorousChaseVisual1);
             sink.RegisterOwnedActionId(AidClamorousChaseVisual2);
             sink.RegisterOwnedActionId(AidClamorousChaseJump1);
@@ -1904,6 +2279,8 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 case AidClamorousChaseCleave1:
                 case AidClamorousChaseCleave2:
                     _cleaveActive = true;
+                    _cleaveOriginLocked = true;
+                    _cleaveAnchorEntityId = 0UL;
                     _cleaveOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                     _cleaveFacing = cast.RotationRad;
                     _cleaveEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1f;
@@ -1914,7 +2291,11 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId is AidClamorousChaseCleave1 or AidClamorousChaseCleave2)
+            {
                 _cleaveActive = false;
+                _cleaveOriginLocked = false;
+                _cleaveAnchorEntityId = 0UL;
+            }
         }
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
@@ -1950,8 +2331,14 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                     _active = false;
 
                 var offsetRad = cast.ActionId == AidClamorousChaseJump1 ? (-90f * DegToRad) : (90f * DegToRad);
+                var jumpedTargetId = (_numCasts >= 1 && _numCasts <= _orderEntityIds.Length && _orderEntityIds[_numCasts - 1] != 0UL)
+                    ? _orderEntityIds[_numCasts - 1]
+                    : cast.TargetEntityId;
+
                 _cleaveActive = true;
-                _cleaveOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _cleaveOriginLocked = false;
+                _cleaveAnchorEntityId = jumpedTargetId;
+                _cleaveOrigin = GetCircleSpot((uint)Math.Clamp(_numCasts, 1, 8), _numCasts - 1, _isCcw, GetDiamondRadius());
                 _cleaveFacing = cast.RotationRad + offsetRad;
                 _cleaveEndSec = nowSec + 2f;
             }
@@ -1960,11 +2347,20 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         public override void Update(in EncounterWorldView world)
         {
             if (_cleaveActive && world.NowSec > _cleaveEndSec + 0.5f)
+            {
                 _cleaveActive = false;
+                _cleaveOriginLocked = false;
+                _cleaveAnchorEntityId = 0UL;
+                return;
+            }
+
+            CaptureLandingOrigin(in world);
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            CaptureLandingOrigin(in world);
+
             if (_cleaveActive)
             {
                 var startSec = MathF.Max(world.NowSec, _cleaveEndSec - 0.5f);
@@ -1976,6 +2372,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             if (!_active)
                 return;
 
+            var diamondRadius = GetDiamondRadius();
             var selfSlot = world.PlayerSlot;
             var selfId = world.Player.EntityId;
             if ((uint)selfSlot < 8u && selfId != 0UL)
@@ -1983,7 +2380,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 var myOrder = FindOrder(selfId);
                 if (myOrder > 0)
                 {
-                    var spot = GetCircleSpot(myOrder, _numCasts, _isCcw);
+                    var spot = GetCircleSpot(myOrder, _numCasts, _isCcw, diamondRadius);
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.PointAnchor,
@@ -2012,7 +2409,30 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             }
         }
 
-        private static Vector2 GetCircleSpot(uint order, int numCasts, bool isCcw)
+        private void CaptureLandingOrigin(in EncounterWorldView world)
+        {
+            if (!_cleaveActive || _cleaveOriginLocked || _cleaveAnchorEntityId == 0UL)
+                return;
+
+            if (_cleaveAnchorEntityId == world.Player.EntityId)
+            {
+                _cleaveOrigin = world.Player.PosXZ;
+                _cleaveAnchorEntityId = 0UL;
+            }
+            else if (world.TryFindActor(_cleaveAnchorEntityId, out var jumpedPlayer))
+            {
+                _cleaveOrigin = jumpedPlayer.PosXZ;
+                _cleaveAnchorEntityId = 0UL;
+            }
+        }
+
+        private float GetDiamondRadius()
+        {
+            var pattern = Module.ActiveStrategy.GetOption("limit_cut.pattern", "diamond_cw");
+            return string.Equals(pattern, "diamond_game8", StringComparison.OrdinalIgnoreCase) ? 18.0f : 17.5f;
+        }
+
+        private static Vector2 GetCircleSpot(uint order, int numCasts, bool isCcw, float radius)
         {
             if (order <= (uint)(numCasts + 4) && order > (uint)numCasts)
             {
@@ -2020,18 +2440,18 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 {
                     return order switch
                     {
-                        1 or 5 => new Vector2(80f, 100f),
-                        2 or 6 => new Vector2(100f, 120f),
-                        3 or 7 => new Vector2(120f, 100f),
-                        _ => new Vector2(100f, 80f)
+                        1 or 5 => new Vector2(ArenaCenterXZ.X - radius, ArenaCenterXZ.Y),
+                        2 or 6 => new Vector2(ArenaCenterXZ.X, ArenaCenterXZ.Y + radius),
+                        3 or 7 => new Vector2(ArenaCenterXZ.X + radius, ArenaCenterXZ.Y),
+                        _ => new Vector2(ArenaCenterXZ.X, ArenaCenterXZ.Y - radius)
                     };
                 }
                 return order switch
                 {
-                    1 or 5 => new Vector2(120f, 100f),
-                    2 or 6 => new Vector2(100f, 120f),
-                    3 or 7 => new Vector2(80f, 100f),
-                    _ => new Vector2(100f, 80f)
+                    1 or 5 => new Vector2(ArenaCenterXZ.X + radius, ArenaCenterXZ.Y),
+                    2 or 6 => new Vector2(ArenaCenterXZ.X, ArenaCenterXZ.Y + radius),
+                    3 or 7 => new Vector2(ArenaCenterXZ.X - radius, ArenaCenterXZ.Y),
+                    _ => new Vector2(ArenaCenterXZ.X, ArenaCenterXZ.Y - radius)
                 };
             }
             return ArenaCenterXZ;
@@ -2085,7 +2505,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             if (iconId == IconWyvernsWeal)
             {
                 _baitActive = true;
-                _baitTargetId = targetEntityId != 0UL ? targetEntityId : actor.EntityId;
+                _baitTargetId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
                 _baitStartSec = nowSec;
                 _baitEndSec = nowSec + 8.1f;
             }
@@ -2202,6 +2622,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidWyvernsOuroblade2);
             sink.RegisterOwnedActionId(AidWyvernsOuroblade3);
             sink.RegisterOwnedActionId(AidWyvernsOuroblade4);
+            sink.RegisterOwnedActionId(AidSteeltailThrustShell);
             sink.RegisterOwnedActionId(AidSteeltailThrust1);
             sink.RegisterOwnedActionId(AidSteeltailThrust2);
             sink.RegisterOwnedActionId(AidWyvernsRadianceCircle);

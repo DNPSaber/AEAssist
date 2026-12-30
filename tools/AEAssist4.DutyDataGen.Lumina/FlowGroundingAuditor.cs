@@ -61,6 +61,8 @@ internal sealed record DutyAuditSummaryDto(
     int HighConfidenceSmallHorizontalCount,
     int NeedsManualReviewCount,
     int SegmentDiscontinuityCount,
+    int BossArenaInsetAnomalyCount,
+    int RecoveryAnomalyCount,
     float? MedianAbsDeltaY,
     float? P95AbsDeltaY,
     float? MaxAbsDeltaY,
@@ -99,6 +101,20 @@ internal sealed record FlowGroundingAuditReportDto(
 /// </summary>
 internal static class FlowGroundingAuditor
 {
+    public const float BossArenaEntryInsetYalms = 2.5f;
+    public const float BossArenaStagingInsetYalms = 4.0f;
+    public const float DefaultRoleEngageDistanceYalms = 24.0f;
+    public const float RecoveryShortcutSearchRadiusYalms = 25.0f;
+    public const float EntranceShortcutRecoverySearchRadiusYalms = 55.0f;
+    public const float EntranceShortcutRecoveryMaxHeightDeltaYalms = 15.0f;
+    public const float RecoveryShortcutInteractDistYalms = 3.5f;
+    public const float DeathSameSectionMaxDistanceYalms = 60.0f;
+    public const float CrossFloorDeltaYalms = 15.0f;
+    public const float MaxArrivalHeightDeltaYalms = 5.0f;
+    public const float LiftDestinationHeightToleranceYalms = 1.2f;
+    public const float MaxAdjacentJumpYalms = 120.0f;
+    private const uint DungeonEntranceShortcutDataId = 2000700u;
+    private const float BossStagingMaxElevationDriftYalms = 3.5f;
     private const float MedianAbsDeltaYGate = 0.15f;
     private const float ArenaContainmentEpsilon = 0.05f;
     private const string Issue338Commit = "2c23eff45";
@@ -294,7 +310,44 @@ internal static class FlowGroundingAuditor
         return benchmarks.All(static b => b.Passed) ? 0 : 3;
     }
 
-    private static (DutyAuditSummaryDto Summary, List<FlowAnomalyDto> Anomalies, List<float> NodeAbsDys, bool Modified) AuditSingleFlow(
+    /// <summary>对单份 <c>flow.json</c> 文档与离线碰撞世界执行全量路点贴地、Boss 候战内缩与团灭恢复可达性审计（零 Lumina 依赖入口）。</summary>
+    internal static (DutyAuditSummaryDto Summary, List<FlowAnomalyDto> Anomalies, List<float> NodeAbsDys, bool Modified) AuditSingleFlow(
+        string dutyKey,
+        uint territoryId,
+        JsonObject root,
+        SpatialCollisionWorld world,
+        TerritoryRecoveryMarkers? recoveryMarkers = null,
+        CollisionLoadSummary? collisionSummary = null,
+        bool applyFixes = false,
+        HashSet<FixConfidenceTier>? allowedApplyTiers = null)
+    {
+        var summaryMeta = collisionSummary ?? new CollisionLoadSummary(
+            TerritoryId: territoryId,
+            BgPath: string.Empty,
+            LevelDir: string.Empty,
+            ZoneDir: string.Empty,
+            HasListPcb: false,
+            HasTerrainTera: false,
+            UsedTrilistFallback: false,
+            TerrainTileCount: 0,
+            TerrainPlateCount: 0,
+            LoadedLgbCount: 0,
+            ScannedSgbCount: 0,
+            BgReplaceInstanceCount: 0,
+            BgBoxOnlyInstanceCount: 0,
+            UniqueAssetPcbCount: 0,
+            PushOutBoxCount: world.PushOutBoxCount,
+            ActiveStaticPushOutBoxCount: world.PushOutBoxes.Count(static b => b.PushPlayerOut && b.Enabled && !b.IsControllableSgb),
+            TriangleCount: world.TriangleCount,
+            WaterTriangleCount: 0,
+            DynamicSgbTriangleCount: 0,
+            BadOffsets: 0,
+            Warnings: []);
+        var loaded = new LoadedCollisionWorld(world, summaryMeta, recoveryMarkers);
+        return AuditSingleFlow(dutyKey, territoryId, root, loaded, applyFixes, allowedApplyTiers ?? []);
+    }
+
+    internal static (DutyAuditSummaryDto Summary, List<FlowAnomalyDto> Anomalies, List<float> NodeAbsDys, bool Modified) AuditSingleFlow(
         string dutyKey,
         uint territoryId,
         JsonObject root,
@@ -491,7 +544,40 @@ internal static class FlowGroundingAuditor
                     }
                 }
             }
+
+            // 5. BossArena staging/entry inset grounding (2.5y entry crossover & 4.0y staging/perimeter inset; diagnostic-only, never mutates bounds).
+            if (isBoss && nodePositions[i].HasValue && nodeObj["arenaBounds"] is JsonObject arenaBoundsObj)
+            {
+                AuditBossArenaStagingInsets(
+                    dutyKey,
+                    territoryId,
+                    root,
+                    nodesArr,
+                    nodePositions,
+                    i,
+                    nodeId,
+                    arenaBoundsObj,
+                    nodePositions[i]!.Value,
+                    bypassNavmesh,
+                    hasDirectMove,
+                    allowZeroElevation,
+                    world,
+                    anomalies,
+                    ref auditedPointCount);
+            }
         }
+
+        // 6. Duty start / post-wipe respawn entry anchor & Shortcut/Transition recovery landing reachability audit.
+        AuditWipeRespawnAndRecoveryReachability(
+            dutyKey,
+            territoryId,
+            nodesArr,
+            nodePositions,
+            allowZeroElevation,
+            world,
+            loaded.RecoveryMarkers,
+            anomalies,
+            ref auditedPointCount);
 
         var catCounts = anomalies
             .GroupBy(static a => a.PrimaryAnomaly, StringComparer.Ordinal)
@@ -510,6 +596,8 @@ internal static class FlowGroundingAuditor
             HighConfidenceSmallHorizontalCount: anomalies.Count(static a => a.ConfidenceTier == nameof(FixConfidenceTier.HighConfidenceSmallHorizontal)),
             NeedsManualReviewCount: anomalies.Count(static a => a.ConfidenceTier == nameof(FixConfidenceTier.NeedsManualReview)),
             SegmentDiscontinuityCount: anomalies.Count(static a => a.PrimaryAnomaly == nameof(GroundingAnomalyKind.SegmentDiscontinuity)),
+            BossArenaInsetAnomalyCount: anomalies.Count(static a => a.PrimaryAnomaly == nameof(GroundingAnomalyKind.BossArenaInsetUngrounded)),
+            RecoveryAnomalyCount: anomalies.Count(static a => a.PrimaryAnomaly is nameof(GroundingAnomalyKind.RespawnAnchorUngrounded) or nameof(GroundingAnomalyKind.RecoveryReachabilityBroken)),
             MedianAbsDeltaY: nodeAbsDys.Count > 0 ? MathF.Round(ComputePercentile(nodeAbsDys, 0.50f), 4) : null,
             P95AbsDeltaY: nodeAbsDys.Count > 0 ? MathF.Round(ComputePercentile(nodeAbsDys, 0.95f), 4) : null,
             MaxAbsDeltaY: nodeAbsDys.Count > 0 ? MathF.Round(nodeAbsDys.Max(), 4) : null,
@@ -674,6 +762,892 @@ internal static class FlowGroundingAuditor
             HasDirectMoveDuration: hasDirectMove,
             AllowZeroElevation: allowZeroElevation,
             Reason: reason);
+    }
+
+    private static FlowAnomalyDto MakeStructuralAnomaly(
+        string dutyKey,
+        uint territoryId,
+        string nodeId,
+        string kind,
+        string? interactKind,
+        string fieldPath,
+        GroundingAnomalyKind anomalyKind,
+        Vector3 probePos,
+        PointGroundingResult? pointResult,
+        bool bypassNavmesh,
+        bool hasDirectMove,
+        bool allowZeroElevation,
+        string reason)
+    {
+        var allAnoms = new List<string>(3) { anomalyKind.ToString() };
+        if (pointResult is not null && pointResult.PrimaryAnomaly != GroundingAnomalyKind.Ok)
+        {
+            foreach (var sub in pointResult.AllAnomalies)
+            {
+                var subName = sub.ToString();
+                if (!allAnoms.Contains(subName, StringComparer.Ordinal))
+                    allAnoms.Add(subName);
+            }
+        }
+
+        return new FlowAnomalyDto(
+            DutyKey: dutyKey,
+            TerritoryId: territoryId,
+            NodeId: nodeId,
+            NodeKind: kind,
+            InteractableKind: interactKind,
+            FieldPath: fieldPath,
+            PrimaryAnomaly: anomalyKind.ToString(),
+            AllAnomalies: allAnoms,
+            Original: Program.ToVec(probePos),
+            FloorY: pointResult?.FloorY is { } fy ? MathF.Round(fy, 3) : null,
+            DeltaY: pointResult?.DeltaY is { } dy ? MathF.Round(dy, 3) : null,
+            FloorNormalY: pointResult?.FloorNormalY is { } ny ? MathF.Round(ny, 3) : null,
+            FloorMaterialHex: pointResult?.FloorMaterialFlags is { } mf ? $"0x{mf:X4}" : null,
+            FloorIsWater: pointResult?.FloorIsWater ?? false,
+            FloorIsDynamicSgb: pointResult?.FloorIsDynamicSgb ?? false,
+            FloorSource: pointResult?.FloorSource,
+            MinWallDistYalms: pointResult is not null && pointResult.Clearance.MinWallDistYalms >= 0f ? MathF.Round(pointResult.Clearance.MinWallDistYalms, 3) : -1f,
+            MinCeilingClearanceYalms: pointResult is not null && pointResult.Clearance.MinCeilingClearanceYalms >= 0f ? MathF.Round(pointResult.Clearance.MinCeilingClearanceYalms, 3) : -1f,
+            InsideStaticPushOutBox: pointResult?.Clearance.InsideStaticPushOutBox ?? false,
+            HitBoxName: pointResult?.Clearance.HitBoxName,
+            NearestWallSource: pointResult?.Clearance.NearestWallSource,
+            CandidateFix: null,
+            ConfidenceTier: nameof(FixConfidenceTier.NeedsManualReview),
+            BypassNavmesh: bypassNavmesh,
+            HasDirectMoveDuration: hasDirectMove,
+            AllowZeroElevation: allowZeroElevation,
+            Reason: reason);
+    }
+
+    private static void AuditBossArenaStagingInsets(
+        string dutyKey,
+        uint territoryId,
+        JsonObject root,
+        JsonArray nodesArr,
+        Vector3?[] nodePositions,
+        int nodeIdx,
+        string nodeId,
+        JsonObject arenaObj,
+        Vector3 engagePos,
+        bool bypassNavmesh,
+        bool hasDirectMove,
+        bool allowZeroElevation,
+        SpatialCollisionWorld world,
+        List<FlowAnomalyDto> anomalies,
+        ref int auditedPointCount)
+    {
+        var shape = arenaObj["shape"]?.GetValue<string>() ?? "Unbounded";
+        if (string.Equals(shape, "Unbounded", StringComparison.OrdinalIgnoreCase))
+            return;
+        if (!TryReadVec3(arenaObj["center"], out var arenaCenter))
+            return;
+
+        var maxRoleEngageDist = ResolveMaxRoleEngageDistance(root);
+        var hasApproach = TryResolveBossApproachOrigin(nodesArr, nodePositions, nodeIdx, engagePos, out var approachOrigin);
+
+        if (hasApproach)
+        {
+            var dx = approachOrigin.X - engagePos.X;
+            var dz = approachOrigin.Z - engagePos.Z;
+            var horizLen = MathF.Sqrt(dx * dx + dz * dz);
+            if (horizLen >= 1.0f)
+            {
+                var dirX = dx / horizLen;
+                var dirZ = dz / horizLen;
+                var boundaryDist = ComputeDistanceToArenaBoundaryXZ(arenaObj, engagePos, dirX, dirZ);
+
+                if (boundaryDist > BossArenaStagingInsetYalms)
+                {
+                    var stagingDist = MathF.Min(maxRoleEngageDist, MathF.Max(0f, boundaryDist - BossArenaStagingInsetYalms));
+                    var stagingPt = new Vector3(
+                        engagePos.X + dirX * stagingDist,
+                        engagePos.Y,
+                        engagePos.Z + dirZ * stagingDist);
+                    auditedPointCount++;
+                    var stagingRes = world.AuditPoint(stagingPt, neighborY: engagePos.Y, allowSmallHorizontalFix: false);
+                    if (!IsBossInsetPointSupported(stagingRes, engagePos.Y, checkWallClip: true, out var stagingFailReason))
+                    {
+                        anomalies.Add(MakeStructuralAnomaly(
+                            dutyKey,
+                            territoryId,
+                            nodeId,
+                            "BossArena",
+                            interactKind: null,
+                            $"{nodeId}.stagingInset",
+                            GroundingAnomalyKind.BossArenaInsetUngrounded,
+                            stagingPt,
+                            stagingRes,
+                            bypassNavmesh,
+                            hasDirectMove,
+                            allowZeroElevation,
+                            $"BossArena 4.0y entrance staging point ({stagingPt.X:F2}, {stagingPt.Y:F2}, {stagingPt.Z:F2}) lacks walkable support: {stagingFailReason}"));
+                    }
+                }
+
+                if (boundaryDist > BossArenaEntryInsetYalms)
+                {
+                    var entryDist = MathF.Min(horizLen, MathF.Max(0f, boundaryDist - BossArenaEntryInsetYalms));
+                    var entryPt = new Vector3(
+                        engagePos.X + dirX * entryDist,
+                        engagePos.Y,
+                        engagePos.Z + dirZ * entryDist);
+                    auditedPointCount++;
+                    var entryRes = world.AuditPoint(entryPt, neighborY: engagePos.Y, allowSmallHorizontalFix: false);
+                    if (!IsBossInsetPointSupported(entryRes, engagePos.Y, checkWallClip: false, out var entryFailReason))
+                    {
+                        anomalies.Add(MakeStructuralAnomaly(
+                            dutyKey,
+                            territoryId,
+                            nodeId,
+                            "BossArena",
+                            interactKind: null,
+                            $"{nodeId}.entryInset",
+                            GroundingAnomalyKind.BossArenaInsetUngrounded,
+                            entryPt,
+                            entryRes,
+                            bypassNavmesh,
+                            hasDirectMove,
+                            allowZeroElevation,
+                            $"BossArena 2.5y safe-entry crossover point ({entryPt.X:F2}, {entryPt.Y:F2}, {entryPt.Z:F2}) lacks walkable support: {entryFailReason}"));
+                    }
+                }
+            }
+        }
+
+        // Cardinal 4.0y perimeter staging ring check: strict (any unsupported side) when no entrance predecessor exists
+        // (e.g. single-arena trials / standalone BossArena), and majority-overhang check (>= 2 of 4 sides unsupported) otherwise.
+        var baseRot = string.Equals(shape, "Rect", StringComparison.OrdinalIgnoreCase)
+            ? (arenaObj["rotationRad"]?.GetValue<float>() ?? 0f)
+            : 0f;
+        var originForPerimeter = new Vector3(arenaCenter.X, engagePos.Y, arenaCenter.Z);
+        var testedSides = 0;
+        var unsupportedSides = 0;
+        Vector3? firstFailedPt = null;
+        PointGroundingResult? firstFailedRes = null;
+        string? firstFailedReason = null;
+
+        for (var c = 0; c < 4; c++)
+        {
+            var angle = baseRot + c * (MathF.PI * 0.5f);
+            var dirX = MathF.Sin(angle);
+            var dirZ = MathF.Cos(angle);
+            var bDist = ComputeDistanceToArenaBoundaryXZ(arenaObj, originForPerimeter, dirX, dirZ);
+            if (bDist <= BossArenaStagingInsetYalms + 0.5f)
+                continue;
+
+            testedSides++;
+            var sampleDist = MathF.Min(maxRoleEngageDist, bDist - BossArenaStagingInsetYalms);
+            var samplePt = new Vector3(
+                originForPerimeter.X + dirX * sampleDist,
+                engagePos.Y,
+                originForPerimeter.Z + dirZ * sampleDist);
+            auditedPointCount++;
+            var sampleRes = world.AuditPoint(samplePt, neighborY: engagePos.Y, allowSmallHorizontalFix: false);
+            if (!IsBossInsetPointSupported(sampleRes, engagePos.Y, checkWallClip: false, out var sideFail))
+            {
+                unsupportedSides++;
+                if (firstFailedPt is null)
+                {
+                    firstFailedPt = samplePt;
+                    firstFailedRes = sampleRes;
+                    firstFailedReason = sideFail;
+                }
+            }
+        }
+
+        var requiredUnsupportedToFlag = hasApproach ? 2 : 1;
+        if (testedSides > 0 && unsupportedSides >= requiredUnsupportedToFlag && firstFailedPt.HasValue)
+        {
+            anomalies.Add(MakeStructuralAnomaly(
+                dutyKey,
+                territoryId,
+                nodeId,
+                "BossArena",
+                interactKind: null,
+                $"{nodeId}.perimeterInset",
+                GroundingAnomalyKind.BossArenaInsetUngrounded,
+                firstFailedPt.Value,
+                firstFailedRes,
+                bypassNavmesh,
+                hasDirectMove,
+                allowZeroElevation,
+                $"BossArena 4.0y perimeter staging ring unsupported on {unsupportedSides}/{testedSides} cardinal directions (first at ({firstFailedPt.Value.X:F2}, {firstFailedPt.Value.Y:F2}, {firstFailedPt.Value.Z:F2}): {firstFailedReason})."));
+        }
+    }
+
+    private static bool IsBossInsetPointSupported(
+        PointGroundingResult res,
+        float referenceY,
+        bool checkWallClip,
+        out string failReason)
+    {
+        if (!res.FloorY.HasValue)
+        {
+            failReason = $"OffFloor ({res.Reason})";
+            return false;
+        }
+
+        if (res.Clearance.InsideStaticPushOutBox)
+        {
+            failReason = $"InsideStaticPushOutBox ({res.Clearance.HitBoxName ?? "box"})";
+            return false;
+        }
+
+        if (res.Clearance.MinCeilingClearanceYalms > 0f
+            && res.Clearance.MinCeilingClearanceYalms < SpatialCollisionWorld.MinHeadroomYalms)
+        {
+            failReason = $"LowClearance ({res.Clearance.MinCeilingClearanceYalms:F2}y < {SpatialCollisionWorld.MinHeadroomYalms:F2}y)";
+            return false;
+        }
+
+        var floorDrift = MathF.Abs(res.FloorY.Value - referenceY);
+        if (floorDrift > BossStagingMaxElevationDriftYalms)
+        {
+            failReason = $"Floor elevation mismatch (floorY={res.FloorY.Value:F2} vs arenaY={referenceY:F2}, |dY|={floorDrift:F2}y > {BossStagingMaxElevationDriftYalms:F1}y)";
+            return false;
+        }
+
+        if (checkWallClip
+            && res.Clearance.MinWallDistYalms >= 0f
+            && res.Clearance.MinWallDistYalms < 0.35f)
+        {
+            failReason = $"Clipped into static wall ({res.Clearance.MinWallDistYalms:F2}y from {res.Clearance.NearestWallSource ?? "wall"})";
+            return false;
+        }
+
+        failReason = string.Empty;
+        return true;
+    }
+
+    private static float ResolveMaxRoleEngageDistance(JsonObject root)
+    {
+        var maxDist = 0f;
+        if (root["roleProfiles"] is JsonArray profiles)
+        {
+            for (var i = 0; i < profiles.Count; i++)
+            {
+                if (profiles[i] is not JsonObject pObj)
+                    continue;
+                var d = pObj["engageDistanceYalms"]?.GetValue<float>() ?? 0f;
+                if (float.IsFinite(d) && d > maxDist)
+                    maxDist = d;
+            }
+        }
+        return maxDist > 0f ? maxDist : DefaultRoleEngageDistanceYalms;
+    }
+
+    private static bool TryResolveBossApproachOrigin(
+        JsonArray nodesArr,
+        Vector3?[] nodePositions,
+        int bossIdx,
+        Vector3 engagePos,
+        out Vector3 approachOrigin)
+    {
+        approachOrigin = default;
+        if (nodesArr[bossIdx] is JsonObject bossObj && bossObj["waypoints"] is JsonArray wps)
+        {
+            for (var w = wps.Count - 1; w >= 0; w--)
+            {
+                if (TryReadVec3(wps[w], out var wp) && Program.HorizDistSq(wp, engagePos) >= 1.0f)
+                {
+                    approachOrigin = wp;
+                    return true;
+                }
+            }
+        }
+
+        var bossId = (nodesArr[bossIdx] as JsonObject)?["id"]?.GetValue<string>() ?? string.Empty;
+        var predIdx = -1;
+        if (bossIdx > 0 && nodesArr[bossIdx - 1] is JsonObject seqPrev)
+        {
+            var seqNext = seqPrev["nextNodeId"]?.GetValue<string>();
+            if (string.IsNullOrWhiteSpace(seqNext) || string.Equals(seqNext, bossId, StringComparison.Ordinal))
+                predIdx = bossIdx - 1;
+        }
+
+        if (predIdx < 0 && !string.IsNullOrEmpty(bossId))
+        {
+            for (var k = 0; k < nodesArr.Count; k++)
+            {
+                if (k == bossIdx || nodesArr[k] is not JsonObject candObj)
+                    continue;
+                if (string.Equals(candObj["nextNodeId"]?.GetValue<string>(), bossId, StringComparison.Ordinal))
+                {
+                    predIdx = k;
+                    break;
+                }
+            }
+        }
+
+        if (predIdx >= 0 && nodesArr[predIdx] is JsonObject predObj)
+        {
+            if (IsWarpOrPortalLiftNode(predObj) && TryReadVec3(predObj["expectedDestination"], out var predDest))
+            {
+                approachOrigin = predDest;
+                return Program.HorizDistSq(approachOrigin, engagePos) >= 1.0f;
+            }
+            if (nodePositions[predIdx].HasValue)
+            {
+                approachOrigin = nodePositions[predIdx]!.Value;
+                return Program.HorizDistSq(approachOrigin, engagePos) >= 1.0f;
+            }
+        }
+
+        return false;
+    }
+
+    private static float ComputeDistanceToArenaBoundaryXZ(
+        JsonObject arenaObj,
+        Vector3 origin,
+        float dirX,
+        float dirZ)
+    {
+        var shape = arenaObj["shape"]?.GetValue<string>() ?? "Unbounded";
+        if (!TryReadVec3(arenaObj["center"], out var center))
+            return 0f;
+
+        if (string.Equals(shape, "Circle", StringComparison.OrdinalIgnoreCase))
+        {
+            var r = MathF.Max(0f, arenaObj["radius"]?.GetValue<float>() ?? 0f);
+            if (r <= 0f)
+                return 0f;
+            var px = origin.X - center.X;
+            var pz = origin.Z - center.Z;
+            var b = (px * dirX) + (pz * dirZ);
+            var c = (px * px) + (pz * pz) - (r * r);
+            if (c > 0f)
+                return 0f;
+            var disc = (b * b) - c;
+            return MathF.Max(0f, -b + MathF.Sqrt(MathF.Max(0f, disc)));
+        }
+
+        if (string.Equals(shape, "Rect", StringComparison.OrdinalIgnoreCase))
+        {
+            var hw = arenaObj["halfWidth"]?.GetValue<float>() ?? 0f;
+            var hd = arenaObj["halfDepth"]?.GetValue<float>() ?? 0f;
+            var rot = arenaObj["rotationRad"]?.GetValue<float>() ?? 0f;
+            if (hw <= 0f || hd <= 0f)
+                return 0f;
+
+            var ox = origin.X - center.X;
+            var oz = origin.Z - center.Z;
+            var cos = MathF.Cos(rot);
+            var sin = MathF.Sin(rot);
+            var originForward = (ox * sin) + (oz * cos);
+            var originSide = (ox * cos) - (oz * sin);
+            if (MathF.Abs(originSide) > hw || MathF.Abs(originForward) > hd)
+                return 0f;
+
+            var dirForward = (dirX * sin) + (dirZ * cos);
+            var dirSide = (dirX * cos) - (dirZ * sin);
+            var tSide = dirSide > 1e-5f
+                ? (hw - originSide) / dirSide
+                : dirSide < -1e-5f
+                    ? (-hw - originSide) / dirSide
+                    : float.PositiveInfinity;
+            var tForward = dirForward > 1e-5f
+                ? (hd - originForward) / dirForward
+                : dirForward < -1e-5f
+                    ? (-hd - originForward) / dirForward
+                    : float.PositiveInfinity;
+            var dist = MathF.Min(tSide, tForward);
+            return float.IsFinite(dist) ? MathF.Max(0f, dist) : 0f;
+        }
+
+        if (string.Equals(shape, "ConvexPolygon", StringComparison.OrdinalIgnoreCase)
+            && arenaObj["vertices"] is JsonArray vertsArr
+            && vertsArr.Count >= 3)
+        {
+            var verts = new List<Vector2>(vertsArr.Count);
+            foreach (var v in vertsArr)
+            {
+                if (TryReadVec3(v, out var vv))
+                    verts.Add(new Vector2(vv.X, vv.Z));
+            }
+            if (verts.Count < 3)
+                return 0f;
+
+            var minT = float.PositiveInfinity;
+            for (int i = 0, j = verts.Count - 1; i < verts.Count; j = i++)
+            {
+                var ax = verts[j].X;
+                var az = verts[j].Y;
+                var ex = verts[i].X - ax;
+                var ez = verts[i].Y - az;
+                var denom = (dirX * ez) - (dirZ * ex);
+                if (MathF.Abs(denom) <= 1e-6f)
+                    continue;
+
+                var wx = ax - origin.X;
+                var wz = az - origin.Z;
+                var t = ((wx * ez) - (wz * ex)) / denom;
+                var u = ((wx * dirZ) - (wz * dirX)) / denom;
+                if (t >= 0f && u >= -1e-4f && u <= 1.0001f && t < minT)
+                    minT = t;
+            }
+
+            return float.IsFinite(minT) ? MathF.Max(0f, minT) : 0f;
+        }
+
+        return 0f;
+    }
+
+    private static void AuditWipeRespawnAndRecoveryReachability(
+        string dutyKey,
+        uint territoryId,
+        JsonArray nodesArr,
+        Vector3?[] nodePositions,
+        bool allowZeroElevation,
+        SpatialCollisionWorld world,
+        TerritoryRecoveryMarkers? markers,
+        List<FlowAnomalyDto> anomalies,
+        ref int auditedPointCount)
+    {
+        if (nodesArr.Count == 0 || nodesArr[0] is not JsonObject firstNodeObj)
+            return;
+
+        var firstNodeId = firstNodeObj["id"]?.GetValue<string>() ?? "#0";
+        var firstKind = firstNodeObj["kind"]?.GetValue<string>() ?? "PullAnchor";
+        var firstInteract = firstNodeObj["interactableKind"]?.GetValue<string>();
+        var firstBypass = firstNodeObj["bypassNavmesh"]?.GetValue<bool>() ?? false;
+        var firstDirect = (firstNodeObj["directMoveDurationSec"]?.GetValue<float>() ?? 0f) > 0f;
+
+        if (!TryResolveNodeEntryPoint(firstNodeObj, out var flowEntryPos))
+            return;
+
+        // 1. Flow duty-start / respawn entry anchor floor support check.
+        auditedPointCount++;
+        var entryAudit = world.AuditPoint(flowEntryPos, neighborY: nodePositions[0]?.Y, allowSmallHorizontalFix: false);
+        var entryFloorY = entryAudit.FloorY ?? flowEntryPos.Y;
+        var flowEntryGrounded = new Vector3(flowEntryPos.X, entryFloorY, flowEntryPos.Z);
+
+        if (!entryAudit.FloorY.HasValue
+            || entryAudit.Clearance.InsideStaticPushOutBox
+            || entryAudit.PrimaryAnomaly is GroundingAnomalyKind.Airborne or GroundingAnomalyKind.Buried or GroundingAnomalyKind.LowClearance)
+        {
+            anomalies.Add(MakeStructuralAnomaly(
+                dutyKey,
+                territoryId,
+                firstNodeId,
+                firstKind,
+                firstInteract,
+                $"{firstNodeId}.respawnAnchor",
+                GroundingAnomalyKind.RespawnAnchorUngrounded,
+                flowEntryPos,
+                entryAudit,
+                firstBypass,
+                firstDirect,
+                allowZeroElevation,
+                $"Duty start / respawn entry anchor ({flowEntryPos.X:F2}, {flowEntryPos.Y:F2}, {flowEntryPos.Z:F2}) lacks valid floor support ({entryAudit.PrimaryAnomaly}: {entryAudit.Reason})."));
+        }
+
+        // 2. Optional LGB respawn marker & entrance shortcut (2000700) 25y/55y & dY<=15y recovery reachability check.
+        var respawnRef = flowEntryGrounded;
+        if (markers is not null && TryResolveLgbRespawnAnchor(markers, flowEntryPos, out var lgbRespawnRaw))
+        {
+            auditedPointCount++;
+            var lgbAudit = world.AuditPoint(lgbRespawnRaw, neighborY: flowEntryGrounded.Y, allowSmallHorizontalFix: false);
+            var nearSpawnFloor = lgbRespawnRaw;
+            if (!lgbAudit.FloorY.HasValue
+                && !world.HasWalkableFloorWithinRadius(lgbRespawnRaw, 3.0f, MaxArrivalHeightDeltaYalms, out nearSpawnFloor, out _))
+            {
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    firstNodeId,
+                    firstKind,
+                    firstInteract,
+                    $"{firstNodeId}.lgbRespawnAnchor",
+                    GroundingAnomalyKind.RespawnAnchorUngrounded,
+                    lgbRespawnRaw,
+                    lgbAudit,
+                    firstBypass,
+                    firstDirect,
+                    allowZeroElevation,
+                    $"LGB start/respawn marker ({lgbRespawnRaw.X:F2}, {lgbRespawnRaw.Y:F2}, {lgbRespawnRaw.Z:F2}) has no walkable floor support within 3.0y."));
+            }
+            else
+            {
+                respawnRef = lgbAudit.FloorY.HasValue
+                    ? new Vector3(lgbRespawnRaw.X, lgbAudit.FloorY.Value, lgbRespawnRaw.Z)
+                    : nearSpawnFloor;
+
+                var distToEntry = MathF.Sqrt(Program.HorizDistSq(respawnRef, flowEntryGrounded));
+                var dyToEntry = MathF.Abs(respawnRef.Y - flowEntryGrounded.Y);
+                var hasReanchorNode = HasAnyDeathReanchorCandidate(nodePositions, respawnRef);
+
+                if ((dyToEntry > CrossFloorDeltaYalms || distToEntry > DeathSameSectionMaxDistanceYalms) && !hasReanchorNode)
+                {
+                    anomalies.Add(MakeStructuralAnomaly(
+                        dutyKey,
+                        territoryId,
+                        firstNodeId,
+                        firstKind,
+                        firstInteract,
+                        $"{firstNodeId}.respawnToEntry",
+                        GroundingAnomalyKind.RecoveryReachabilityBroken,
+                        respawnRef,
+                        lgbAudit,
+                        firstBypass,
+                        firstDirect,
+                        allowZeroElevation,
+                        $"Post-wipe LGB respawn ({respawnRef.X:F2}, {respawnRef.Y:F2}, {respawnRef.Z:F2}) cannot reach initial route entry (horiz={distToEntry:F1}y, |dY|={dyToEntry:F1}y; limit <=60y & |dY|<=15y) and has no same-floor reanchor node within |dY|<=5y."));
+                }
+            }
+        }
+
+        if (markers is { EntranceShortcuts.Count: > 0 })
+        {
+            var closestShortcut = markers.EntranceShortcuts
+                .OrderBy(s => Vector3.DistanceSquared(s, respawnRef))
+                .First();
+            auditedPointCount++;
+            var scHoriz = MathF.Sqrt(Program.HorizDistSq(respawnRef, closestShortcut));
+            var scDy = MathF.Abs(respawnRef.Y - closestShortcut.Y);
+
+            if (!world.HasWalkableFloorWithinRadius(closestShortcut, RecoveryShortcutInteractDistYalms, MaxArrivalHeightDeltaYalms, out _, out _))
+            {
+                var scAudit = world.AuditPoint(closestShortcut, neighborY: respawnRef.Y, allowSmallHorizontalFix: false);
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    firstNodeId,
+                    firstKind,
+                    firstInteract,
+                    $"{firstNodeId}.entranceShortcut",
+                    GroundingAnomalyKind.RecoveryReachabilityBroken,
+                    closestShortcut,
+                    scAudit,
+                    firstBypass,
+                    firstDirect,
+                    allowZeroElevation,
+                    $"Entrance recovery shortcut 2000700 at ({closestShortcut.X:F2}, {closestShortcut.Y:F2}, {closestShortcut.Z:F2}) has no walkable approach floor within {RecoveryShortcutInteractDistYalms:F1}y."));
+            }
+            else if (scHoriz > EntranceShortcutRecoverySearchRadiusYalms || scDy > EntranceShortcutRecoveryMaxHeightDeltaYalms)
+            {
+                var scAudit = world.AuditPoint(closestShortcut, neighborY: respawnRef.Y, allowSmallHorizontalFix: false);
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    firstNodeId,
+                    firstKind,
+                    firstInteract,
+                    $"{firstNodeId}.entranceShortcut",
+                    GroundingAnomalyKind.RecoveryReachabilityBroken,
+                    closestShortcut,
+                    scAudit,
+                    firstBypass,
+                    firstDirect,
+                    allowZeroElevation,
+                    $"Entrance recovery shortcut 2000700 at ({closestShortcut.X:F2}, {closestShortcut.Y:F2}, {closestShortcut.Z:F2}) lies outside DutyFlowEngine recovery search envelope from respawn (horiz={scHoriz:F1}y > {EntranceShortcutRecoverySearchRadiusYalms:F0}y or |dY|={scDy:F1}y > {EntranceShortcutRecoveryMaxHeightDeltaYalms:F0}y)."));
+            }
+        }
+
+        // Build node ID -> index lookup for explicit NextNodeId resolution.
+        var idToIndex = new Dictionary<string, int>(nodesArr.Count, StringComparer.Ordinal);
+        for (var i = 0; i < nodesArr.Count; i++)
+        {
+            if (nodesArr[i] is JsonObject nObj && nObj["id"]?.GetValue<string>() is { Length: > 0 } id)
+                idToIndex.TryAdd(id, i);
+        }
+
+        // 3. Audit Shortcut / Transition / Portal / Lift nodes for trigger approachability, landing floor support, and downstream reachability.
+        for (var i = 0; i < nodesArr.Count; i++)
+        {
+            if (nodesArr[i] is not JsonObject nodeObj || !IsWarpOrPortalLiftNode(nodeObj))
+                continue;
+
+            var nodeId = nodeObj["id"]?.GetValue<string>() ?? $"#{i}";
+            var kind = nodeObj["kind"]?.GetValue<string>() ?? "Transition";
+            var interactKind = nodeObj["interactableKind"]?.GetValue<string>();
+            var bypassNavmesh = nodeObj["bypassNavmesh"]?.GetValue<bool>() ?? false;
+            var hasDirectMove = (nodeObj["directMoveDurationSec"]?.GetValue<float>() ?? 0f) > 0f;
+            var dataId = nodeObj["dataId"]?.GetValue<uint>() ?? 0u;
+            var isShortcut = kind == "Shortcut" || string.Equals(interactKind, "Shortcut", StringComparison.OrdinalIgnoreCase);
+
+            if (isShortcut && nodePositions[i].HasValue)
+            {
+                var scPos = nodePositions[i]!.Value;
+                auditedPointCount++;
+                if (!world.HasWalkableFloorWithinRadius(scPos, RecoveryShortcutInteractDistYalms, MaxArrivalHeightDeltaYalms, out _, out _))
+                {
+                    var scRes = world.AuditPoint(scPos, allowSmallHorizontalFix: false);
+                    anomalies.Add(MakeStructuralAnomaly(
+                        dutyKey,
+                        territoryId,
+                        nodeId,
+                        kind,
+                        interactKind,
+                        $"{nodeId}.shortcutTrigger",
+                        GroundingAnomalyKind.RecoveryReachabilityBroken,
+                        scPos,
+                        scRes,
+                        bypassNavmesh,
+                        hasDirectMove,
+                        allowZeroElevation,
+                        $"Shortcut trigger at ({scPos.X:F2}, {scPos.Y:F2}, {scPos.Z:F2}) has no walkable floor within {RecoveryShortcutInteractDistYalms:F1}y interact distance."));
+                }
+
+                if (dataId == DungeonEntranceShortcutDataId)
+                {
+                    var scHoriz = MathF.Sqrt(Program.HorizDistSq(respawnRef, scPos));
+                    var scDy = MathF.Abs(respawnRef.Y - scPos.Y);
+                    if (scHoriz > EntranceShortcutRecoverySearchRadiusYalms || scDy > EntranceShortcutRecoveryMaxHeightDeltaYalms)
+                    {
+                        anomalies.Add(MakeStructuralAnomaly(
+                            dutyKey,
+                            territoryId,
+                            nodeId,
+                            kind,
+                            interactKind,
+                            $"{nodeId}.shortcutTrigger",
+                            GroundingAnomalyKind.RecoveryReachabilityBroken,
+                            scPos,
+                            pointResult: null,
+                            bypassNavmesh,
+                            hasDirectMove,
+                            allowZeroElevation,
+                            $"Entrance Shortcut node (2000700) exceeds recovery search envelope from respawn (horiz={scHoriz:F1}y > {EntranceShortcutRecoverySearchRadiusYalms:F0}y or |dY|={scDy:F1}y > {EntranceShortcutRecoveryMaxHeightDeltaYalms:F0}y)."));
+                    }
+                }
+            }
+
+            var hasDest = TryReadVec3(nodeObj["expectedDestination"], out var dest);
+            if (!hasDest)
+            {
+                // Walk-through / drop transitions with bypassNavmesh + directMoveDurationSec may land directly at node.position.
+                if (kind == "Transition" && bypassNavmesh && hasDirectMove)
+                    continue;
+
+                var fallbackProbe = nodePositions[i] ?? Vector3.Zero;
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    nodeId,
+                    kind,
+                    interactKind,
+                    $"{nodeId}.recoveryLanding",
+                    GroundingAnomalyKind.RecoveryReachabilityBroken,
+                    fallbackProbe,
+                    pointResult: null,
+                    bypassNavmesh,
+                    hasDirectMove,
+                    allowZeroElevation,
+                    $"Missing expectedDestination on {kind} node '{nodeId}'; post-transition/recovery landing support cannot be verified."));
+                continue;
+            }
+
+            auditedPointCount++;
+            var destRes = world.AuditPoint(dest, neighborY: null, allowSmallHorizontalFix: false);
+            var arrivalHeightLimit = kind == "Interactable" && string.Equals(interactKind, "Lift", StringComparison.OrdinalIgnoreCase)
+                ? LiftDestinationHeightToleranceYalms
+                : MaxArrivalHeightDeltaYalms;
+
+            if (!destRes.FloorY.HasValue
+                || destRes.Clearance.InsideStaticPushOutBox
+                || destRes.PrimaryAnomaly == GroundingAnomalyKind.LowClearance
+                || MathF.Abs(dest.Y - destRes.FloorY.Value) > arrivalHeightLimit)
+            {
+                var detail = !destRes.FloorY.HasValue
+                    ? $"OffFloor ({destRes.Reason})"
+                    : destRes.Clearance.InsideStaticPushOutBox
+                        ? $"InsideStaticPushOutBox ({destRes.Clearance.HitBoxName ?? "box"})"
+                        : destRes.PrimaryAnomaly == GroundingAnomalyKind.LowClearance
+                            ? $"LowClearance ({destRes.Clearance.MinCeilingClearanceYalms:F2}y)"
+                            : $"Landing |dY|={MathF.Abs(dest.Y - destRes.FloorY.Value):F2}y exceeds runtime arrival height tolerance {arrivalHeightLimit:F1}y (floorY={destRes.FloorY.Value:F2})";
+
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    nodeId,
+                    kind,
+                    interactKind,
+                    $"{nodeId}.recoveryLanding",
+                    GroundingAnomalyKind.RecoveryReachabilityBroken,
+                    dest,
+                    destRes,
+                    bypassNavmesh,
+                    hasDirectMove,
+                    allowZeroElevation,
+                    $"Recovery/transition landing expectedDestination ({dest.X:F2}, {dest.Y:F2}, {dest.Z:F2}) strands player off-collision or fails arrival confirmation: {detail}."));
+                continue;
+            }
+
+            var landingGrounded = new Vector3(dest.X, destRes.FloorY.Value, dest.Z);
+
+            // For Shortcut nodes, verify ReanchorAfterDeath / FindDeathRecoveryReanchorNodeIndex can find a same-floor node within |dY| <= 5y & <= 60y.
+            if (isShortcut && !HasAnyDeathReanchorCandidate(nodePositions, landingGrounded))
+            {
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    nodeId,
+                    kind,
+                    interactKind,
+                    $"{nodeId}.recoveryLanding",
+                    GroundingAnomalyKind.RecoveryReachabilityBroken,
+                    dest,
+                    destRes,
+                    bypassNavmesh,
+                    hasDirectMove,
+                    allowZeroElevation,
+                    $"Shortcut landing ({landingGrounded.X:F2}, {landingGrounded.Y:F2}, {landingGrounded.Z:F2}) has no reachable reanchor node within |dY|<={MaxArrivalHeightDeltaYalms:F1}y and <={DeathSameSectionMaxDistanceYalms:F0}y."));
+                continue;
+            }
+
+            var targetIdx = ResolveNextNodeIndex(nodeObj, i, nodesArr.Count, idToIndex);
+            if (targetIdx < 0 || nodesArr[targetIdx] is not JsonObject targetNodeObj)
+                continue;
+            if (!TryResolveNodeEntryPoint(targetNodeObj, out var targetEntryPos))
+                continue;
+
+            var targetBypass = targetNodeObj["bypassNavmesh"]?.GetValue<bool>() ?? false;
+            var targetDirect = (targetNodeObj["directMoveDurationSec"]?.GetValue<float>() ?? 0f) > 0f;
+            var targetIsWarp = IsWarpOrPortalLiftNode(targetNodeObj) || targetBypass || targetDirect;
+
+            var horizToNext = MathF.Sqrt(Program.HorizDistSq(landingGrounded, targetEntryPos));
+            var dyToNext = MathF.Abs(landingGrounded.Y - targetEntryPos.Y);
+            var targetId = targetNodeObj["id"]?.GetValue<string>() ?? $"#{targetIdx}";
+
+            if (horizToNext > MaxAdjacentJumpYalms)
+            {
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    nodeId,
+                    kind,
+                    interactKind,
+                    $"{nodeId}.recoveryLanding",
+                    GroundingAnomalyKind.RecoveryReachabilityBroken,
+                    dest,
+                    destRes,
+                    bypassNavmesh,
+                    hasDirectMove,
+                    allowZeroElevation,
+                    $"Landing ({landingGrounded.X:F2}, {landingGrounded.Y:F2}, {landingGrounded.Z:F2}) -> '{targetId}' horizontal distance {horizToNext:F1}y exceeds {MaxAdjacentJumpYalms:F0}y."));
+            }
+            else if (!targetIsWarp && dyToNext > CrossFloorDeltaYalms && dyToNext > horizToNext)
+            {
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    nodeId,
+                    kind,
+                    interactKind,
+                    $"{nodeId}.recoveryLanding",
+                    GroundingAnomalyKind.RecoveryReachabilityBroken,
+                    dest,
+                    destRes,
+                    bypassNavmesh,
+                    hasDirectMove,
+                    allowZeroElevation,
+                    $"Landing ({landingGrounded.X:F2}, {landingGrounded.Y:F2}, {landingGrounded.Z:F2}) -> '{targetId}' has unwalkable cross-floor vertical drop |dY|={dyToNext:F1}y over {horizToNext:F1}y horiz."));
+            }
+            else if (!targetIsWarp && horizToNext >= 2.0f && horizToNext <= 26.0f
+                && world.CheckSegmentDiscontinuity(landingGrounded, targetEntryPos, out var gapReason))
+            {
+                anomalies.Add(MakeStructuralAnomaly(
+                    dutyKey,
+                    territoryId,
+                    nodeId,
+                    kind,
+                    interactKind,
+                    $"{nodeId}.recoveryLanding",
+                    GroundingAnomalyKind.RecoveryReachabilityBroken,
+                    dest,
+                    destRes,
+                    bypassNavmesh,
+                    hasDirectMove,
+                    allowZeroElevation,
+                    $"Landing -> '{targetId}' path crosses an unwalkable void/cliff discontinuity: {gapReason}"));
+            }
+        }
+    }
+
+    private static bool IsWarpOrPortalLiftNode(JsonObject nodeObj)
+    {
+        var kind = nodeObj["kind"]?.GetValue<string>() ?? string.Empty;
+        if (kind is "Shortcut" or "Transition")
+            return true;
+        if (kind == "Interactable")
+        {
+            var interactKind = nodeObj["interactableKind"]?.GetValue<string>();
+            return interactKind is "Portal" or "Lift" or "Shortcut";
+        }
+        return false;
+    }
+
+    private static bool TryResolveNodeEntryPoint(JsonObject nodeObj, out Vector3 entryPos)
+    {
+        if (nodeObj["waypoints"] is JsonArray { Count: > 0 } wps && TryReadVec3(wps[0], out entryPos))
+            return true;
+        return TryReadVec3(nodeObj["position"], out entryPos);
+    }
+
+    private static int ResolveNextNodeIndex(
+        JsonObject nodeObj,
+        int currentIdx,
+        int totalNodes,
+        Dictionary<string, int> idToIndex)
+    {
+        var explicitNext = nodeObj["nextNodeId"]?.GetValue<string>();
+        if (!string.IsNullOrWhiteSpace(explicitNext))
+            return idToIndex.TryGetValue(explicitNext, out var idx) && idx != currentIdx ? idx : -1;
+        return currentIdx + 1 < totalNodes ? currentIdx + 1 : -1;
+    }
+
+    private static bool HasAnyDeathReanchorCandidate(Vector3?[] nodePositions, Vector3 playerPos)
+    {
+        var maxDistSq = DeathSameSectionMaxDistanceYalms * DeathSameSectionMaxDistanceYalms;
+        for (var i = 0; i < nodePositions.Length; i++)
+        {
+            if (!nodePositions[i].HasValue)
+                continue;
+            var pos = nodePositions[i]!.Value;
+            if (MathF.Abs(playerPos.Y - pos.Y) <= MaxArrivalHeightDeltaYalms
+                && Program.HorizDistSq(playerPos, pos) <= maxDistSq)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool TryResolveLgbRespawnAnchor(
+        TerritoryRecoveryMarkers markers,
+        Vector3 flowEntryPos,
+        out Vector3 respawnPos)
+    {
+        respawnPos = default;
+        var candidates = new List<Vector3>(markers.StartRings.Count + markers.SpawnPopRanges.Count);
+
+        for (var i = 0; i < markers.StartRings.Count; i++)
+        {
+            var sr = markers.StartRings[i];
+            var coincidesWithExit = markers.ExitPoints.Any(ex => Program.HorizDistSq(sr, ex) <= 4.0f && MathF.Abs(sr.Y - ex.Y) <= 3.0f);
+            if (!coincidesWithExit)
+                candidates.Add(sr);
+        }
+
+        if (candidates.Count > 0)
+        {
+            respawnPos = candidates.OrderBy(c => Vector3.DistanceSquared(c, flowEntryPos)).First();
+            return true;
+        }
+
+        // Only fall back to a SpawnPopRange if one lies plausibly in the entrance neighborhood (avoid picking boss PopRanges in multi-zone dungeons without a 2000182 ring).
+        if (markers.SpawnPopRanges.Count > 0)
+        {
+            var nearestPop = markers.SpawnPopRanges.OrderBy(p => Vector3.DistanceSquared(p, flowEntryPos)).First();
+            if (Program.HorizDistSq(nearestPop, flowEntryPos) <= 80f * 80f && MathF.Abs(nearestPop.Y - flowEntryPos.Y) <= 20f)
+            {
+                respawnPos = nearestPop;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static Func<Vector3, bool>? BuildArenaContainsFunc(JsonObject? arenaObj)
@@ -920,12 +1894,12 @@ internal static class FlowGroundingAuditor
 
         sb.AppendLine("## Per-Duty Summary (Duties with Anomalies)");
         sb.AppendLine();
-        sb.AppendLine("| Duty | T | Tris | ListPcb | Tera | Pts | Anom | Vert | SmallH | Manual | Seg | Med \\|ΔY\\| |");
-        sb.AppendLine("|---|---:|---:|:---:|:---:|---:|---:|---:|---:|---:|---:|---:|");
+        sb.AppendLine("| Duty | T | Tris | ListPcb | Tera | Pts | Anom | Vert | SmallH | Manual | Seg | BossInset | Recovery | Med \\|ΔY\\| |");
+        sb.AppendLine("|---|---:|---:|:---:|:---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
         foreach (var d in r.Duties.Where(static x => x.AnomalyCount > 0).OrderByDescending(static x => x.AnomalyCount).ThenBy(static x => x.DutyKey))
         {
             var med = d.MedianAbsDeltaY.HasValue ? $"{d.MedianAbsDeltaY.Value:F3}y" : "n/a";
-            sb.AppendLine($"| `{d.DutyKey}` | {d.TerritoryId} | {d.Collision.TriangleCount:N0} | {(d.Collision.HasListPcb ? "Y" : "N")} | {(d.Collision.HasTerrainTera ? "Y" : "N")} | {d.AuditedPointCount} | **{d.AnomalyCount}** | {d.HighConfidenceVerticalCount} | {d.HighConfidenceSmallHorizontalCount} | {d.NeedsManualReviewCount} | {d.SegmentDiscontinuityCount} | {med} |");
+            sb.AppendLine($"| `{d.DutyKey}` | {d.TerritoryId} | {d.Collision.TriangleCount:N0} | {(d.Collision.HasListPcb ? "Y" : "N")} | {(d.Collision.HasTerrainTera ? "Y" : "N")} | {d.AuditedPointCount} | **{d.AnomalyCount}** | {d.HighConfidenceVerticalCount} | {d.HighConfidenceSmallHorizontalCount} | {d.NeedsManualReviewCount} | {d.SegmentDiscontinuityCount} | {d.BossArenaInsetAnomalyCount} | {d.RecoveryAnomalyCount} | {med} |");
         }
         sb.AppendLine();
 

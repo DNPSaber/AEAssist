@@ -42,11 +42,11 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
         {
             // Source: Endwalker/Dungeon/D05Aitiascope/D051Livia.cs
             ActivatePersistentComponent(new AglaeaShotComponent(this));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 9f, 1.047f, actionId: 25673u, iconId: 0u, tetherId: 0u, isTankBuster: true));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25676u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 25677u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25674u, HazardShape.Cone, 40f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25668u, HazardShape.Cone, 20f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 9f, 1.047f, actionId: 25673u, iconId: 0u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25676u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 25677u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25674u, HazardShape.Cone, 40f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25668u, HazardShape.Cone, 20f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25672u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -149,13 +149,18 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
     {
         private static readonly Vector2 ArenaCenter = new(11f, 144f);
         private static readonly ArenaBoundsSpec DefaultBounds = ArenaBoundsSpec.Rect(ArenaCenter, 19.5f, 19.5f);
-        private static readonly Vector2[] SafeSquareCenters =
-        [
-            new(19.5f, 152f),
-            new(2.5f, 152f),
-            new(2.5f, 136f),
-            new(19.5f, 136f),
-        ];
+        private static readonly ArenaBoundsSpec NarrowBounds = ArenaBoundsSpec.Rect(ArenaCenter, 6.5f, 19.5f);
+        private static readonly ArenaBoundsSpec NorthwestSoutheast = OpenShelters(136f, 152f);
+        private static readonly ArenaBoundsSpec SouthwestNortheast = OpenShelters(152f, 136f);
+
+        private static ArenaBoundsSpec OpenShelters(float westZ, float eastZ) =>
+            ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.FromPolygon(
+            [
+                new(4.5f, 124.5f), new(17.5f, 124.5f),
+                new(17.5f, eastZ - 4f), new(22f, eastZ - 4f), new(22f, eastZ + 4f), new(17.5f, eastZ + 4f),
+                new(17.5f, 163.5f), new(4.5f, 163.5f),
+                new(4.5f, westZ + 4f), new(0f, westZ + 4f), new(0f, westZ - 4f), new(4.5f, westZ - 4f)
+            ]));
 
         public D052RhitahtynModule()
             : base(DefaultBounds)
@@ -168,86 +173,112 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Endwalker/Dungeon/D05Aitiascope/D052Rhitahtyn.cs
-            var arenaChanges = new ArenaChangesComponent(this);
+            var shrapnel = new ShrapnelComponent(this);
+            var arenaChanges = new ArenaChangesComponent(this, shrapnel);
             ActivatePersistentComponent(arenaChanges);
             ActivatePersistentComponent(new ShieldSkewerComponent(this, arenaChanges));
-            ActivatePersistentComponent(new ShrapnelComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25687u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25679u, HazardShape.Rect, 14f, 20f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(shrapnel);
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25687u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25679u, HazardShape.Rect, 14f, 20f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25685u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 25686u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));
         }
 
-        private sealed class ArenaChangesComponent(EncounterModule module) : EncounterComponent(module)
+        private sealed class ArenaChangesComponent(EncounterModule module, ShrapnelComponent shrapnel) : EncounterComponent(module)
         {
-            private bool _narrowed;
-            private bool _safespotsActive;
-            private int _safePairIndex;
-            private float _safespotEndSec;
+            private bool _northwest;
+            private bool _open;
+            private bool? _preferEast;
+            private float _skewerEndSec;
 
-            public bool SafespotsActive => _safespotsActive;
+            public bool SafespotsActive { get; private set; }
 
             public override void Reset()
             {
-                _narrowed = false;
-                _safespotsActive = false;
+                SafespotsActive = false;
+                _open = false;
+                _preferEast = null;
+                _skewerEndSec = 0f;
                 Module.ClearArenaModifier(10);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 25680u)
+                    _skewerEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 11f;
+                else if (cast.ActionId == 25684u && SafespotsActive && cast.HasLocation)
+                    _preferEast = cast.LocationXZ.X < ArenaCenter.X;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 25680u)
+                    SafespotsActive = false;
             }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {
                 if (mapEffect.State == 0x00020001u && mapEffect.Index == 0x00)
                 {
-                    _narrowed = true;
-                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenter, 6.5f, 19.5f));
+                    Reset();
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, NarrowBounds);
                 }
-                else if (mapEffect.State == 0x00200010u && mapEffect.Index is 0x01 or 0x02)
+                else if (mapEffect.State == 0x00200010u && mapEffect.Index is >= 1 and <= 4)
                 {
-                    _safePairIndex = mapEffect.Index == 0x01 ? 0 : 1;
-                    _safespotsActive = true;
-                    _safespotEndSec = mapEffect.ObservedAtSec + 7.3f;
-                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Rect(ArenaCenter, 19.5f, 19.5f));
+                    // 1+4 为西北、东南，2+3 为西南、东北。此时墙仍封闭，约 7.3 秒后才开口。
+                    _northwest = mapEffect.Index is 1 or 4;
+                    SafespotsActive = true;
+                    if (_skewerEndSec <= mapEffect.ObservedAtSec)
+                        _skewerEndSec = mapEffect.ObservedAtSec + 10.9f;
+                    Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, NarrowBounds);
                 }
                 else if (mapEffect.State == 0x00080004u)
                 {
                     if (mapEffect.Index == 0x00)
+                        Reset();
+                    else if (SafespotsActive && mapEffect.Index is >= 1 and <= 4 && (mapEffect.Index is 1 or 4) == _northwest)
                     {
-                        _narrowed = false;
-                        _safespotsActive = false;
-                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, DefaultBounds);
-                    }
-                    else if (mapEffect.Index is 0x01 or 0x02)
-                    {
-                        _safespotsActive = false;
+                        _open = true;
+                        Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, _northwest ? NorthwestSoutheast : SouthwestNortheast);
                     }
                 }
             }
 
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_skewerEndSec > 0f && world.NowSec > _skewerEndSec + 1.5f)
+                    Reset();
+            }
+
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_safespotsActive || world.NowSec > _safespotEndSec + 0.2f)
+                if (!SafespotsActive)
                     return;
 
-                var a = _safePairIndex == 0 ? SafeSquareCenters[0] : SafeSquareCenters[1];
-                var b = _safePairIndex == 0 ? SafeSquareCenters[2] : SafeSquareCenters[3];
-                var best = Vector2.DistanceSquared(world.Player.PosXZ, a) <= Vector2.DistanceSquared(world.Player.PosXZ, b) ? a : b;
+                // 结算可能晚于读条预估。只延长本帧输出，保留 Update 的原始超时基准。
+                var end = MathF.Max(world.NowSec + 0.01f, _skewerEndSec);
+                var west = new Vector2(_open ? 2f : 7f, _northwest ? 136f : 152f);
+                var east = new Vector2(_open ? 20f : 15f, _northwest ? 152f : 136f);
+                var useEast = _preferEast ?? shrapnel.WestBlocked ??
+                    (Vector2.DistanceSquared(world.Player.PosXZ, east) <= Vector2.DistanceSquared(world.Player.PosXZ, west));
                 sink.SubmitGoal(new GoalHintSpec
                 {
                     Kind = GoalHintKind.PointAnchor,
-                    TargetXZ = best,
-                    RadiusYalms = 4.5f,
+                    TargetXZ = useEast ? east : west,
+                    RadiusYalms = 1f,
                     TargetPartyMask = PartyBitMask.All8,
                     Weight = 5f,
                     StartSec = world.NowSec,
-                    EndSec = _safespotEndSec,
+                    EndSec = end,
                     IsMandatory = true
                 });
 
-                if (_narrowed)
+                // 开口前整个走廊都在盾穿范围内，先对齐缺口，避免提前把走廊判为无路可走。
+                if (_open)
                 {
-                    var spec = HazardSpec.Rect(ArenaCenter, 0f, 19.5f, 6.5f, MathF.Max(world.NowSec, _safespotEndSec - 0.35f), _safespotEndSec, backLengthYalms: 19.5f, id: 25680u, dangerWeight: 2f, actionId: 25680u);
+                    var spec = HazardSpec.Rect(ArenaCenter, 0f, 19.5f, 7f, MathF.Max(world.NowSec, end - 0.35f), end, backLengthYalms: 19.5f, id: 25680u, dangerWeight: 2f, actionId: 25680u);
                     sink.SubmitHazard(in spec);
                 }
             }
@@ -255,7 +286,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
 
         private sealed class ShieldSkewerComponent(EncounterModule module, ArenaChangesComponent arenaChanges) : EncounterComponent(module)
         {
-            private readonly SimpleAoeComponent _inner = new(module, 25680u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.SourceActor, isChargeRect: false);
+            private readonly SimpleAoeComponent _inner = new(module, 25680u, HazardShape.Rect, 40f, 7f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 11f);
 
             public override void Reset() => _inner.Reset();
             public override void RegisterOwnedIds(IMechanicSink sink) => _inner.RegisterOwnedIds(sink);
@@ -301,79 +332,127 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                 new(27.97f, 160.998f), new(20.981f, 160.998f), new(13.992f, 140.978f)
             ];
 
-            private readonly Vector2[] _positions = new Vector2[18];
-            private int _count;
-            private float _endSec;
+            private struct Blast
+            {
+                public Vector2 Position;
+                public float EndSec;
+                public uint Id;
+                public ulong CasterId;
+            }
 
-            public override void Reset() => _count = 0;
+            private readonly Blast[] _blasts = new Blast[18];
+            private int _count;
+            private uint _nextId = 25684u;
+            private bool _markerLoaded;
+
+            public bool? WestBlocked { get; private set; }
+
+            public override void Reset()
+            {
+                _count = 0;
+                _nextId = 25684u;
+                _markerLoaded = false;
+                WestBlocked = null;
+            }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(25684u);
 
             public override void Update(in EncounterWorldView world)
             {
-                if (_count > 0)
-                {
-                    if (world.NowSec > _endSec + 1.5f)
-                        _count = 0;
-                    return;
-                }
+                for (var i = _count - 1; i >= 0; i--)
+                    if (world.NowSec > _blasts[i].EndSec + 1.5f)
+                        Remove(i);
 
+                // 同一批标记在落弹后仍可能留场，不能再次装载整组预测。
                 const float epsRad = 0.1f * (MathF.PI / 180f);
                 for (var i = 0; i < world.Actors.Length; i++)
                 {
                     ref readonly var m = ref world.Actors[i];
-                    if (m.DataId == 0x346Cu && m.PosXZ.Y < 144f)
+                    if (m.DataId is not (0x346Cu or 0x346Du))
+                        continue;
+                    if (_markerLoaded)
+                        return;
+                    if (m.DataId == 0x346Cu && m.PosXZ.Y < ArenaCenter.Y && MathF.Abs(m.FacingRad) >= epsRad)
                     {
-                        if (m.FacingRad >= epsRad)
-                            Load(Swne, world.NowSec + 8f);
-                        else if (m.FacingRad <= -epsRad)
-                            Load(Nwse, world.NowSec + 8f);
+                        Load(m.FacingRad > 0f ? Swne : Nwse, world.NowSec + 8f);
                         return;
                     }
-                    if (m.DataId == 0x346Du)
+                    if (m.DataId == 0x346Du && m.PosXZ.X != ArenaCenter.X)
                     {
-                        if (m.PosXZ.X < 11f)
-                            Load(West, world.NowSec + 8f);
-                        else if (m.PosXZ.X > 11f)
-                            Load(East, world.NowSec + 8f);
+                        WestBlocked = m.PosXZ.X < ArenaCenter.X;
+                        Load(WestBlocked.Value ? West : East, world.NowSec + 9.5f);
+                        return;
+                    }
+                }
+                if (_count == 0)
+                    _markerLoaded = false;
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != 25684u || !cast.HasLocation)
+                    return;
+
+                // 三波落弹相隔约半秒。逐枚用实际读条校准，未看到标记时也能直接记录。
+                var i = 0;
+                while (i < _count && Vector2.DistanceSquared(_blasts[i].Position, cast.LocationXZ) > 1f)
+                    i++;
+                if (i == _blasts.Length)
+                    return;
+                if (i == _count)
+                {
+                    _blasts[i].Id = _nextId++;
+                    _count++;
+                }
+                _markerLoaded = true;
+                _blasts[i].Position = cast.LocationXZ;
+                _blasts[i].EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 3.5f;
+                _blasts[i].CasterId = caster.EntityId;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != 25684u)
+                    return;
+
+                for (var i = 0; i < _count; i++)
+                {
+                    if ((_blasts[i].CasterId != 0 && _blasts[i].CasterId == caster.EntityId) ||
+                        (cast.HasLocation && Vector2.DistanceSquared(_blasts[i].Position, cast.LocationXZ) <= 1f))
+                    {
+                        Remove(i);
                         return;
                     }
                 }
             }
 
-            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            private void Remove(int i)
             {
-                if (_count == 0 || cast.ActionId != 25684u)
-                    return;
-
-                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-                for (var i = 0; i < _count; i++)
+                _blasts[i] = _blasts[--_count];
+                if (_count == 0)
                 {
-                    if (Vector2.DistanceSquared(_positions[i], pos) <= 1f)
-                    {
-                        var rem = _count - i - 1;
-                        if (rem > 0) Array.Copy(_positions, i + 1, _positions, i, rem);
-                        _count--;
-                        return;
-                    }
+                    _nextId = 25684u;
+                    WestBlocked = null;
                 }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                var start = MathF.Max(world.NowSec, _endSec - 0.35f);
                 for (var i = 0; i < _count; i++)
                 {
-                    var spec = HazardSpec.Circle(_positions[i], 6f, start, _endSec, id: 25684u + (uint)i, actionId: 25684u);
+                    ref readonly var blast = ref _blasts[i];
+                    var end = MathF.Max(world.NowSec + 0.01f, blast.EndSec);
+                    var spec = HazardSpec.Circle(blast.Position, 6f, MathF.Max(world.NowSec, end - 0.35f), end, id: blast.Id, actionId: 25684u);
                     sink.SubmitHazard(in spec);
                 }
             }
 
             private void Load(Vector2[] src, float endSec)
             {
-                Array.Copy(src, _positions, src.Length);
+                _markerLoaded = true;
                 _count = src.Length;
-                _endSec = endSec;
+                for (var i = 0; i < _count; i++)
+                    _blasts[i] = new Blast { Id = _nextId++, Position = src[i], EndSec = endSec };
             }
         }
     }
@@ -407,14 +486,14 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
         {
             // Source: Endwalker/Dungeon/D05Aitiascope/D053Amon.cs
             ActivatePersistentComponent(new CurtainCallArenaChangeComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25691u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25692u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25690u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25697u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25696u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25704u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 25695u, HazardShape.Rect, 70f, 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 27756u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25691u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25692u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 11f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25690u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25697u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25696u, HazardShape.Rect, 40f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25704u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 25695u, HazardShape.Rect, 70f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 27756u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 14.7f));
             ActivatePersistentComponent(new LineOfSightAoeComponent(
                 this,
                 25702u,

@@ -65,6 +65,13 @@ internal sealed class IntegrationsModule : IModule
         UiText.Bullet(App.Loc("integrations.ipc_get_target_selector_config"));   // AEAssist4.GetTargetSelectorConfig
         UiText.Bullet(App.Loc("integrations.ipc_set_target_selector_config"));   // AEAssist4.SetTargetSelectorConfig
         UiText.Bullet(App.Loc("integrations.ipc_get_target_selector_state"));    // AEAssist4.GetTargetSelectorState
+        UiText.Bullet(App.Loc("integrations.ipc_get_mechanics"));                   // AEAssist4.GetMechanicsEnabled
+        UiText.Bullet(App.Loc("integrations.ipc_set_mechanics"));                   // AEAssist4.SetMechanicsEnabled
+        UiText.Bullet(App.Loc("integrations.ipc_get_mechanics_control_movement"));  // AEAssist4.GetMechanicsControlMovement
+        UiText.Bullet(App.Loc("integrations.ipc_set_mechanics_control_movement"));  // AEAssist4.SetMechanicsControlMovement
+        UiText.Bullet(App.Loc("integrations.ipc_get_mechanics_config"));            // AEAssist4.GetMechanicsConfig
+        UiText.Bullet(App.Loc("integrations.ipc_set_mechanics_config"));            // AEAssist4.SetMechanicsConfig
+        UiText.Bullet(App.Loc("integrations.ipc_get_mechanics_state"));             // AEAssist4.GetMechanicsState
     }
 
     private void DrawAcrIpcContent()

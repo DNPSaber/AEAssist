@@ -270,4 +270,32 @@ public sealed class CrossDutyComponentTimingTests
         Assert.Equal(HazardCertainty.DeterministicStatic, Assert.Single(sink.Hazards, h => h.OwnerEntityId == SelfId).Certainty);
         Assert.Equal(HazardCertainty.AllyOwnedDynamic, Assert.Single(sink.Hazards, h => h.OwnerEntityId == Ally1Id).Certainty);
     }
+
+    [Fact]
+    public void Cleave_CircleShape_HonorsOriginAtTargetFalseAndTrue()
+    {
+        var module = new TestEncounterModule();
+        var self = new EncounterActor { EntityId = SelfId, PositionYalms = new Vector3(0f, 0f, 15f), PartySlot = 0, Role = JobRole.RangedDps };
+        var tank = new EncounterActor { EntityId = Ally1Id, PositionYalms = new Vector3(10f, 0f, 4f), PartySlot = 1, Role = JobRole.Tank };
+        var boss = new EncounterActor { EntityId = 900UL, DataId = 0x1ABu, PositionYalms = new Vector3(-3f, 0f, -2f), TargetId = Ally1Id, IsHostile = true };
+        var world = BuildWorld(module, 10.5f, self, [self, tank], [self, tank, boss], boss);
+
+        var sinkBossCentered = new RecordingMechanicSink();
+        var bossCircle = new CleaveComponent(
+            module, actionId: 1528u, HazardShape.Circle, 5f, 0f,
+            activeOnlyDuringCast: false, enemyOids: [0x1ABu], originAtTarget: false);
+        bossCircle.Emit(in world, sinkBossCentered);
+        var hzBoss = Assert.Single(sinkBossCentered.Hazards);
+        Assert.Equal(HazardShape.Circle, hzBoss.Shape);
+        Assert.Equal(new Vector2(-3f, -2f), hzBoss.OriginXZ);
+
+        var sinkTargetCentered = new RecordingMechanicSink();
+        var targetCircle = new CleaveComponent(
+            module, actionId: 980u, HazardShape.Circle, 6f, 0f,
+            activeOnlyDuringCast: false, enemyOids: [0x1ABu], originAtTarget: true);
+        targetCircle.Emit(in world, sinkTargetCentered);
+        var hzTarget = Assert.Single(sinkTargetCentered.Hazards);
+        Assert.Equal(HazardShape.Circle, hzTarget.Shape);
+        Assert.Equal(new Vector2(10f, 4f), hzTarget.OriginXZ);
+    }
 }

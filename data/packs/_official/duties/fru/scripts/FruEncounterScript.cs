@@ -5174,7 +5174,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                     StartSec = _ddKbStartSec,
                     EndSec = _ddKbEndSec,
                     IsRadial = true,
-                    ImmuneCanNegate = false,
+                    ImmuneCanNegate = true,
                     TargetPartyMask = PartyBitMask.All8
                 });
             }

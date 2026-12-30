@@ -29,8 +29,6 @@ public sealed class P6nhegemoneEncounterScript : EcsEncounterModule
         b.Action(30811u, 11);
         b.Action(30814u, 14);
         b.Icon(343u, 343);
-        b.SimpleAoe(30810u, HazardShape.Cone, 40f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(30809u, HazardShape.Cone, 40f, 0.785f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 30798u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
@@ -44,11 +42,13 @@ public sealed class P6nhegemoneEncounterScript : EcsEncounterModule
     {
         ActivatePersistentComponent(new StropheIxou(this));
         ActivatePersistentComponent(new Polyominoid(this));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 30809u, HazardShape.Cone, 40f, MathF.PI / 4f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 30810u, HazardShape.Cone, 40f, MathF.PI / 4f, 0f, AoeOriginSource.SourceActor, defaultDurationSec: 5f));
         var darkAshes = new SpreadFromCastComponent(this, 30815u, 6f, suppressHeadmarkerId: 101u, defaultDurationSec: 8f);
         ActivatePersistentComponent(new Transmission(this, darkAshes));
         ActivatePersistentComponent(darkAshes);
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 30813u, iconId: 0u, tetherId: 0u, isTankBuster: true));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 30812u, iconId: 0u, tetherId: 0u, isTankBuster: true));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 30813u, iconId: 0u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 30812u, iconId: 0u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5f));
     }
 
     private sealed class Transmission(EncounterModule module, SpreadFromCastComponent darkAshes) : EncounterComponent(module)
@@ -404,6 +404,7 @@ public sealed class P6nhegemoneEncounterScript : EcsEncounterModule
             sink.RegisterOwnedHeadmarkerId(167u);
             sink.RegisterOwnedHeadmarkerId(168u);
             sink.RegisterOwnedActionId(31249u);
+            sink.RegisterOwnedActionId(31250u);
             sink.RegisterOwnedActionId(31251u);
             for (uint id = 31252u; id <= 31255u; id++)
                 sink.RegisterOwnedActionId(id);
@@ -434,7 +435,7 @@ public sealed class P6nhegemoneEncounterScript : EcsEncounterModule
 
         public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId is 31249u or 31252u or 31253u)
+            if (cast.ActionId is 31249u or 31250u or 31252u or 31253u)
                 Reset();
         }
 

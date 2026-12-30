@@ -516,7 +516,7 @@ internal sealed class HostCommandService : IDisposable
         string? canonicalGlobal = globalArg.ToLowerInvariant() switch
         {
             "game8" => MechanicsSettings.StrategyProfileGame8,
-            "moogle" => MechanicsSettings.StrategyProfileMoogle,
+            "moogle" or "cn_moogle" or "cn-moogle" => MechanicsSettings.StrategyProfileMoogle,
             "wildunified" or "wild" => MechanicsSettings.StrategyProfileWildUnified,
             "napf" or "na" => MechanicsSettings.StrategyProfileNaPf,
             _ => null

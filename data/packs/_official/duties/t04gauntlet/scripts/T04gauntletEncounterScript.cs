@@ -5,12 +5,19 @@ using AEAssist4.Mechanics;
 namespace AEAssist4.DutyScripts.T04gauntlet;
 
 /// <summary>
-/// Generated from BossModReborn CFC 96 for duty 't04gauntlet' (Territory 244).
+/// Encounter script for The Binding Coil of Bahamut - Turn 4 (t04gauntlet, Territory 244 / CFC 96).
+/// Verified against local Lumina Action tables (1231, 1233, 1236-1238, 1258), bg.lgb/planmap.lgb
+/// (s1b4_b1_disk centered at origin, bumper posts at +/-26.35y), and BMR CFC 96.
+/// Strictly excludes T1/T2 (1220-1227) and T5 (1240-1256) Coil action IDs.
 /// </summary>
 public sealed class T04gauntletEncounterScript : EncounterModule, IEncounterScript
 {
     public const string Key = "t04gauntlet";
     public const uint MapTerritoryId = 244u;
+
+    private const uint OidDreadnaught = 0x7E4u;
+    private static readonly uint[] DreadnaughtOids = [OidDreadnaught];
+    private static readonly uint[] PriorityAddOids = [0x8EAu, 0x7E0u, 0x7E1u, 0x7E2u, 0x7E3u];
 
     public string DutyKey => Key;
     public uint TerritoryId => MapTerritoryId;
@@ -27,12 +34,16 @@ public sealed class T04gauntletEncounterScript : EncounterModule, IEncounterScri
 
     private void RegisterComponents()
     {
-        // Source: RealmReborn/Raid/T04Gauntlet/T04Gauntlet.cs
-        ActivatePersistentComponent(new CleaveComponent(this, 1238u, HazardShape.Cone, 11f, 1.047f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 1231u, HazardShape.Circle, 5.4f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 1233u, HazardShape.Circle, 5.4f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
-        ActivatePersistentComponent(new AddsPriorityComponent(this, [0x7E4u], priority: 20, reasonCode: "focus_dreadnaught"));
-        ActivatePersistentComponent(new AddsPriorityComponent(this, [0x8EAu, 0x7E0u, 0x7E1u, 0x7E2u, 0x7E3u], priority: 10, reasonCode: "focus_add"));
+        // Rotoswipe (1238u) scoped to Dreadnought OID (0x7E4u) so other waves do not emit fake 11y cones.
+        ActivatePersistentComponent(new CleaveComponent(
+            this, 1238u, HazardShape.Cone, 11f, 1.047f, activeOnlyDuringCast: false, enemyOids: DreadnaughtOids, originAtTarget: false));
+        // Spinning swipe (1231u/1233u): explicit Lumina castSec=0.5s (fixes default 4.0s = 8x inflation).
+        ActivatePersistentComponent(new SimpleAoeComponent(
+            this, 1231u, HazardShape.Circle, 5.4f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 0.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(
+            this, 1233u, HazardShape.Circle, 5.4f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 0.5f));
+        ActivatePersistentComponent(new AddsPriorityComponent(this, DreadnaughtOids, priority: 20, reasonCode: "focus_dreadnaught"));
+        ActivatePersistentComponent(new AddsPriorityComponent(this, PriorityAddOids, priority: 10, reasonCode: "focus_add"));
         ActivatePersistentComponent(new GravityThrustPoxComponent(this));
         ActivatePersistentComponent(new GauntletWaveTrackerComponent(this));
     }
@@ -108,6 +119,11 @@ public sealed class T04gauntletEncounterScript : EncounterModule, IEncounterScri
             _waveIndex = 0;
             _enrageActive = false;
             _enrageAtSec = 0f;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(EmergencyOverrideActionId);
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)

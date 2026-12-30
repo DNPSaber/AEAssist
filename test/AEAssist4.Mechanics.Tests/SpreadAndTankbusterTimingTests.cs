@@ -345,6 +345,58 @@ public sealed class SpreadAndTankbusterTimingTests
     }
 
     [Fact]
+    public void CombatHintsComponent_RegistersMitigationActionIdWithoutRegisteringStatusId()
+    {
+        var module = new TestEncounterModule();
+        var hints = new CombatHintsComponent(module, [
+            new CombatHintRule { Kind = CombatHintKind.Mitigation, ActionId = 25143u, StatusId = 0u, Severity = 2, HintCode = "lost_hope" },
+            new CombatHintRule { Kind = CombatHintKind.Mitigation, ActionId = 0u, StatusId = 349u, Severity = 3, HintCode = "steel_scales" }
+        ]);
+        var sink = new RecordingMechanicSink();
+        hints.RegisterOwnedIds(sink);
+
+        Assert.Contains(25143u, sink.OwnedActionIds);
+        Assert.DoesNotContain(349u, sink.OwnedActionIds);
+
+        // 状态触发的 Mitigation 提示不得被同数值 ActionId 的 CastFinished 误清，且可由 StatusLose 正常清除。
+        var boss = new EncounterActor { EntityId = 900UL, PositionYalms = new Vector3(100f, 0f, 100f), IsHostile = true, IsCasting = true, CastActionId = 25143u, CastRemainingSec = 6.5f };
+        var self = new EncounterActor { EntityId = SelfId, PositionYalms = new Vector3(100f, 0f, 108f), Role = JobRole.MagicDps, PartySlot = 0 };
+        hints.OnCastStarted(in boss, new ActorCastInfo { ActionId = 25143u, EndSec = 10.0f }, nowSec: 10.0f);
+        hints.OnStatusGain(in boss, new ActorStatusEvent { StatusId = 349u, SourceEntityId = boss.EntityId, RemainingSec = 15.0f }, nowSec: 10.0f);
+
+        var world = new EncounterWorldView
+        {
+            NowSec = 10.1f,
+            Player = self,
+            PlayerSlot = 0,
+            PrimaryBoss = boss,
+            HasPrimaryBoss = true,
+            Party = [self],
+            Actors = [self, boss],
+            Arena = module.CurrentBounds,
+            RunState = module.RunState
+        };
+        hints.Update(in world);
+
+        var emit1 = new RecordingMechanicSink();
+        hints.Emit(in world, emit1);
+        var actionHint = Assert.Single(emit1.CombatHints, h => h.Kind == CombatHintKind.Mitigation && h.ActionOrStatusId == 25143u);
+        Assert.InRange(actionHint.TriggerAtSec, 16.5f, 16.7f);
+        Assert.Single(emit1.CombatHints, h => h.Kind == CombatHintKind.Mitigation && h.ActionOrStatusId == 349u);
+
+        // 同数值 349u 的 CastFinished 不应误清状态触发的 349u 提示。
+        hints.OnCastFinished(in boss, new ActorCastInfo { ActionId = 349u }, nowSec: 10.5f);
+        var emit2 = new RecordingMechanicSink();
+        hints.Emit(in world, emit2);
+        Assert.Single(emit2.CombatHints, h => h.Kind == CombatHintKind.Mitigation && h.ActionOrStatusId == 349u);
+
+        hints.OnStatusLose(in boss, new ActorStatusEvent { StatusId = 349u }, nowSec: 11.0f);
+        var emit3 = new RecordingMechanicSink();
+        hints.Emit(in world, emit3);
+        Assert.DoesNotContain(emit3.CombatHints, h => h.ActionOrStatusId == 349u);
+    }
+
+    [Fact]
     public void BaitAwayComponent_WithoutIconSourceDataId_AimsDualTankConesFromPrimaryBossAndClearsOnActionEffect()
     {
         var module = new TestEncounterModule();
@@ -391,6 +443,59 @@ public sealed class SpreadAndTankbusterTimingTests
         var sinkAfter = new RecordingMechanicSink();
         bait.Emit(in world, sinkAfter);
         Assert.Empty(sinkAfter.Hazards);
+    }
+
+    [Fact]
+    public void BaitAwayComponent_WithoutIconSourceDataId_ClearsOnAnonymousHelperActionEffectAndMergesHelperCast()
+    {
+        var module = new TestEncounterModule();
+        var bait = new BaitAwayComponent(
+            module, HazardShape.Circle, param1: 5f, param2: 0f,
+            actionId: 45661u, iconId: 343u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5.6f);
+
+        var self = new EncounterActor { EntityId = SelfId, PositionYalms = new Vector3(100f, 0f, 108f), Role = JobRole.MagicDps, PartySlot = 0 };
+        var mt = new EncounterActor { EntityId = TankId, PositionYalms = new Vector3(105f, 0f, 95f), Role = JobRole.Tank, PartySlot = 1 };
+        var st = new EncounterActor { EntityId = 201UL, PositionYalms = new Vector3(95f, 0f, 95f), Role = JobRole.Tank, PartySlot = 2 };
+        var boss = new EncounterActor { EntityId = 900UL, DataId = 0x4A30u, PositionYalms = new Vector3(100f, 0f, 85f), IsHostile = true };
+        var helper = new EncounterActor { EntityId = 999UL, DataId = 0u, PositionYalms = new Vector3(100f, 0f, 85f), IsHostile = false };
+
+        // MT 在 t=10.0 获得头标，ST 错峰在 t=13.0 获得头标。
+        bait.OnEventIcon(in mt, iconId: 343u, targetEntityId: mt.EntityId, nowSec: 10.0f);
+        bait.OnEventIcon(in st, iconId: 343u, targetEntityId: st.EntityId, nowSec: 13.0f);
+
+        var world = new EncounterWorldView
+        {
+            NowSec = 13.1f,
+            Player = self,
+            PlayerSlot = 0,
+            PrimaryBoss = boss,
+            HasPrimaryBoss = true,
+            Party = [self, mt, st],
+            Actors = [self, mt, st, boss, helper],
+            Arena = module.CurrentBounds,
+            RunState = module.RunState
+        };
+
+        // Update 不应将 IconSourceDataId == 0 的条目绑死到 PrimaryBoss.EntityId。
+        bait.Update(in world);
+        var sinkBefore = new RecordingMechanicSink();
+        bait.Emit(in world, sinkBefore);
+        Assert.Equal(2, sinkBefore.Hazards.Count);
+        Assert.All(sinkBefore.CombatHints, h => Assert.Equal(boss.EntityId, h.SourceEntityId));
+
+        // 匿名 Helper 结算 MT 的 45661u ActionEffect 时应精确清除 MT 条目并保留错峰的 ST 条目。
+        bait.OnEventCast(in helper, new ActorCastInfo { ActionId = 45661u, TargetEntityId = mt.EntityId }, nowSec: 15.6f);
+        var sinkMid = new RecordingMechanicSink();
+        bait.Emit(in world, sinkMid);
+        var remaining = Assert.Single(sinkMid.Hazards);
+        Assert.Equal(st.EntityId, remaining.OwnerEntityId);
+
+        // 匿名 Helper 对 ST 发起 CastStarted 时应合并而非重复生成条目。
+        bait.OnCastStarted(in helper, new ActorCastInfo { ActionId = 45661u, TargetEntityId = st.EntityId, EndSec = 18.2f }, nowSec: 17.7f);
+        var sinkMerged = new RecordingMechanicSink();
+        bait.Emit(in world, sinkMerged);
+        var merged = Assert.Single(sinkMerged.Hazards);
+        Assert.Equal(18.2f, merged.EndSec, precision: 2);
     }
 
     [Fact]

@@ -180,7 +180,7 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
             ActivatePersistentComponent(chasers);
             ActivatePersistentComponent(geoEdge);
             ActivatePersistentComponent(new TornadogenesisCleaveComponent(this, seduceKick, geoEdge));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8060u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8060u, HazardShape.Circle, 7f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
         }
 
         /// <summary>Tracks 13y circle from Seduce (8058) and Coriolis Kick (8059).</summary>
@@ -363,9 +363,15 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
         /// <summary>Suppresses Tornadogenesis cleave while Seduce/Coriolis Kick or Geothermal Flatulence is active.</summary>
         private sealed class TornadogenesisCleaveComponent(EncounterModule module, SeduceCoriolisKickComponent seduceKick, GeothermalEdgeBaitComponent geoEdge) : EncounterComponent(module)
         {
-            private readonly CleaveComponent _inner = new(module, 8063u, HazardShape.Cone, 9.6f, 1.047f);
+            private readonly CleaveComponent _inner = new(module, 8063u, HazardShape.Cone, 9.6f, 1.047f, enemyOids: [0x1B0Eu]);
             public override void Reset() => _inner.Reset();
             public override void RegisterOwnedIds(IMechanicSink sink) => _inner.RegisterOwnedIds(sink);
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastStarted(in caster, in cast, nowSec);
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastFinished(in caster, in cast, nowSec);
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastCancelled(in caster, in cast, nowSec);
+            public override void OnActorDeath(in EncounterActor actor, float nowSec) => _inner.OnActorDeath(in actor, nowSec);
+            public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => _inner.OnActorDestroyed(in actor, nowSec);
+            public override void Update(in EncounterWorldView world) => _inner.Update(in world);
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (!seduceKick.IsActive && !geoEdge.IsActive)
@@ -391,8 +397,8 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1B11u], priority: 15, reasonCode: "churn"));
             ActivatePersistentComponent(new BlackTideComponent(this));
             ActivatePersistentComponent(new Gaze(this, 8066u, invertLookAt: false));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 2.5f, actionId: 8070u, iconId: 0u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 2.5f, actionId: 8069u, iconId: 0u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 2.5f, actionId: 8070u, iconId: 0u, tetherId: 0u, isTankBuster: false, defaultDurationSec: 15f));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 2.5f, actionId: 8069u, iconId: 0u, tetherId: 0u, isTankBuster: false, defaultDurationSec: 30f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 8064u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));

@@ -48,14 +48,14 @@ public sealed class T02multiadsEncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Raid/T02MultiADS/T02MultiADS.cs
             ActivatePersistentComponent(new T02AiComponent(this));
             ActivatePersistentComponent(new AllaganRotComponent(this));
-            ActivatePersistentComponent(new CleaveComponent(this, CleaveAdsActionId, HazardShape.Cone, 6f + AdsHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false));
+            ActivatePersistentComponent(new CleaveComponent(this, CleaveAdsActionId, HazardShape.Cone, 6f + AdsHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false, enemyOids: [0x7D9u]));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2000680u, dropActionId: 1220u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1223u, HazardShape.DonutSector, 15.5f, 10.5f, 2.356f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1222u, HazardShape.DonutSector, 10.5f, 5.5f, 2.356f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1343u, HazardShape.Cone, 5.5f, 2.356f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 675u, HazardShape.Rect, 35.5f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1227u, HazardShape.Rect, 32.3f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1223u, HazardShape.DonutSector, 15.5f, 10.5f, 2.356f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1222u, HazardShape.DonutSector, 10.5f, 5.5f, 2.356f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1343u, HazardShape.Cone, 5.5f, 2.356f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 675u, HazardShape.Rect, 35.5f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1227u, HazardShape.Rect, 32.3f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 1216u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));
@@ -77,8 +77,8 @@ public sealed class T02multiadsEncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Raid/T02MultiADS/T02MultiADS.cs
             ActivatePersistentComponent(new T02AiComponent(this));
             ActivatePersistentComponent(new AllaganRotComponent(this));
-            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false, enemyOids: [0x7DAu]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 1216u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));
@@ -99,9 +99,9 @@ public sealed class T02multiadsEncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Raid/T02MultiADS/T02MultiADS.cs
             ActivatePersistentComponent(new T02AiComponent(this));
-            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false));
+            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false, enemyOids: [0x7DBu]));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2000680u, dropActionId: 1220u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 1216u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));
@@ -122,11 +122,11 @@ public sealed class T02multiadsEncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Raid/T02MultiADS/T02MultiADS.cs
             ActivatePersistentComponent(new T02AiComponent(this));
-            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1223u, HazardShape.DonutSector, 15.5f, 10.5f, 2.356f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1222u, HazardShape.DonutSector, 10.5f, 5.5f, 2.356f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1343u, HazardShape.Cone, 5.5f, 2.356f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false, enemyOids: [0x7DCu]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1223u, HazardShape.DonutSector, 15.5f, 10.5f, 2.356f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1222u, HazardShape.DonutSector, 10.5f, 5.5f, 2.356f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1343u, HazardShape.Cone, 5.5f, 2.356f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 1216u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));
@@ -147,8 +147,8 @@ public sealed class T02multiadsEncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Raid/T02MultiADS/T02MultiADS.cs
             ActivatePersistentComponent(new T02AiComponent(this));
-            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false, enemyOids: [0x7DDu]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 1216u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));
@@ -169,8 +169,8 @@ public sealed class T02multiadsEncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Raid/T02MultiADS/T02MultiADS.cs
             ActivatePersistentComponent(new T02AiComponent(this));
-            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false, enemyOids: [0x7DEu]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 1216u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));
@@ -191,9 +191,9 @@ public sealed class T02multiadsEncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Raid/T02MultiADS/T02MultiADS.cs
             ActivatePersistentComponent(new T02AiComponent(this));
-            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 675u, HazardShape.Rect, 35.5f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CleaveComponent(this, CleaveNodeActionId, HazardShape.Cone, 6f + NodeHitboxRadius, CleaveHalfAngleRad, activeOnlyDuringCast: false, enemyOids: [0x7DFu]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 675u, HazardShape.Rect, 35.5f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1217u, HazardShape.Circle, 8.3f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 1216u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));

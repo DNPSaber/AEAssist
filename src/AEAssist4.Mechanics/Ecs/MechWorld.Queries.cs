@@ -25,6 +25,8 @@ public sealed partial class MechWorld
     private int _ownedActionIdCount;
     private readonly uint[] _ownedIconIds = new uint[MaxOwnedIds];
     private int _ownedIconIdCount;
+    private readonly uint[] _ownedTetherIds = new uint[MaxOwnedIds];
+    private int _ownedTetherIdCount;
 
     /// <summary>当前追踪的活跃状态条目数。</summary>
     public int ActiveStatusCount => _statusCount;
@@ -32,12 +34,15 @@ public sealed partial class MechWorld
     public ReadOnlySpan<uint> OwnedActionIds => _ownedActionIds.AsSpan(0, _ownedActionIdCount);
     /// <summary>已认领的 IconId 只读切片。</summary>
     public ReadOnlySpan<uint> OwnedIconIds => _ownedIconIds.AsSpan(0, _ownedIconIdCount);
+    /// <summary>已认领的 TetherId 只读切片。</summary>
+    public ReadOnlySpan<uint> OwnedTetherIds => _ownedTetherIds.AsSpan(0, _ownedTetherIdCount);
 
     /// <summary>清空并重新准备本帧认领 ID 并集。</summary>
     public void ClearOwnedIds()
     {
         _ownedActionIdCount = 0;
         _ownedIconIdCount = 0;
+        _ownedTetherIdCount = 0;
     }
 
     /// <summary>注册已认领 ActionId（去重）。</summary>
@@ -66,6 +71,20 @@ public sealed partial class MechWorld
         }
         if (_ownedIconIdCount < _ownedIconIds.Length)
             _ownedIconIds[_ownedIconIdCount++] = iconId;
+    }
+
+    /// <summary>注册已认领 TetherId（去重）。</summary>
+    public void RegisterOwnedTetherId(uint tetherId)
+    {
+        if (tetherId == 0u)
+            return;
+        for (var i = 0; i < _ownedTetherIdCount; i++)
+        {
+            if (_ownedTetherIds[i] == tetherId)
+                return;
+        }
+        if (_ownedTetherIdCount < _ownedTetherIds.Length)
+            _ownedTetherIds[_ownedTetherIdCount++] = tetherId;
     }
 
     /// <summary>查询某 ActionId 是否已被声明式或桥接层认领。</summary>

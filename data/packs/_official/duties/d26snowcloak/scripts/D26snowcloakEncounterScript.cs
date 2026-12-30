@@ -41,8 +41,8 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xD09u], priority: 20, reasonCode: "frost_bomb"));
             ActivatePersistentComponent(new TundraArenaChangeComponent(this, ArenaCenter));
             ActivatePersistentComponent(new SnowDriftMoveComponent(this));
-            ActivatePersistentComponent(new CleaveComponent(this, 3084u, HazardShape.Cone, 11.23f, 1.047f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3111u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 3084u, HazardShape.Cone, 11.23f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0xD07u]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3111u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 3085u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 3080u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -170,9 +170,9 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
             // Source: RealmReborn/Dungeon/D26Snowcloak/D260NorthernBateleur.cs
             ActivatePersistentComponent(new WallRemovalComponent(this));
             ActivatePersistentComponent(new FrostbiteWindComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31264u, HazardShape.Cone, 7.9f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3259u, HazardShape.Cone, 7.69f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 331u, HazardShape.Cone, 6.9f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31264u, HazardShape.Cone, 7.9f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3259u, HazardShape.Cone, 7.69f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 331u, HazardShape.Cone, 6.9f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
         }
 
         /// <summary>Expands arena bounds when the ice wall opens.</summary>
@@ -294,10 +294,10 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
         {
             // Source: RealmReborn/Dungeon/D26Snowcloak/D262Yeti.cs
             ActivatePersistentComponent(new ConcentricAoeComponent(this, [29586u, 29591u], [0f, 10f], [11f, 40f], intervalSec: 3f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29585u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29590u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29589u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 29592u, 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29585u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29590u, HazardShape.Circle, 2f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29589u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.5f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 29592u, 5f, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 29582u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -317,9 +317,9 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D26Snowcloak/D263Fenrir.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29593u, HazardShape.Cone, 50f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29648u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29600u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29593u, HazardShape.Cone, 50f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29648u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29600u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new LineOfSightAoeComponent(this, 29599u, 80f, [0x397Au], mode: LineOfSightMode.Radial, excludeAnimState1: 1));
             ActivatePersistentComponent(new PillarShatter2Component(this));
             ActivatePersistentComponent(new CombatHintsComponent(this, [

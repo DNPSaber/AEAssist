@@ -37,9 +37,9 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
         {
             // Source: Stormblood/Dungeon/D12SwallowsCompass/D121Otengu.cs
             ActivatePersistentComponent(new TenguBiComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11160u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11160u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new Gaze(this, 11159u, invertLookAt: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11158u, HazardShape.Rect, 62.7f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11158u, HazardShape.Rect, 62.7f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 11157u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 11156u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -145,10 +145,10 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new MudPitComponent(this));
             ActivatePersistentComponent(new MythmakerComponent(this));
             ActivatePersistentComponent(new MirageChasingAoeComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11165u, HazardShape.Rect, 40.5f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11166u, HazardShape.Rect, 40.5f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 11173u, 8f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11168u, HazardShape.Cone, 40.5f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11165u, HazardShape.Rect, 40.5f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11166u, HazardShape.Rect, 40.5f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.5f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 11173u, 8f, suppressHeadmarkerId: 135u, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11168u, HazardShape.Cone, 40.5f, 0.262f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
         }
 
         /// <summary>Growing mud pit voidzone (large 14y, medium 11y, small 8y); largest active tier wins.</summary>
@@ -476,14 +476,14 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
             // Source: Stormblood/Dungeon/D12SwallowsCompass/D123QitianDasheng.cs
             ActivatePersistentComponent(new BothEndsOutKnockbackComponent(this));
             ActivatePersistentComponent(new TheLongEndKnockbackComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11188u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 11184u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 11179u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11177u, HazardShape.Donut, 40f, 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11183u, HazardShape.Donut, 40f, 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11176u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11182u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 62.4f, 3f, actionId: 0u, iconId: 0u, tetherId: 41u, isTankBuster: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11188u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 11184u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 11179u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11177u, HazardShape.Donut, 40f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11183u, HazardShape.Donut, 40f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11176u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11182u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 7f));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 62.4f, 3f, actionId: 0u, iconId: 0u, tetherId: 41u, isTankBuster: false, defaultDurationSec: 5.1f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 11185u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 11178u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -528,7 +528,7 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
                 {
                     CasterId = caster.EntityId,
                     OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
-                    EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f
+                    EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + (cast.ActionId == AidBothEndsOutShadow ? 7f : 6f)
                 };
             }
 
@@ -588,98 +588,151 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
             }
         }
 
-        /// <summary>Tethered 20y knockback for TheLongEnd (11175, Tether 41) from Boss (0x21D9).</summary>
+        /// <summary>Tethered 20y knockback for TheLongEnd (11175/11181, Tether 41) from Boss (0x21D9) or Shadow (0x21DA).</summary>
         private sealed class TheLongEndKnockbackComponent : EncounterComponent
         {
             private const uint OidBoss = 0x21D9u;
+            private const uint OidShadow = 0x21DAu;
             private const uint AidTheLongEnd = 11175u;
+            private const uint AidTheLongEndShadow = 11181u;
             private const uint TetherTheLongEnd = 41u;
+            private const int MaxTethers = 4;
 
-            private bool _active;
-            private ulong _sourceId;
-            private ulong _targetId;
-            private float _activationSec;
+            private struct TetherEntry
+            {
+                public ulong SourceId;
+                public ulong TargetId;
+                public float RangeYalms;
+                public float ActivationSec;
+            }
+
+            private readonly TetherEntry[] _tethers = new TetherEntry[MaxTethers];
+            private int _count;
 
             public TheLongEndKnockbackComponent(EncounterModule module) : base(module) { }
 
             public override void Reset()
             {
-                _active = false;
-                _sourceId = 0UL;
-                _targetId = 0UL;
-                _activationSec = 0f;
+                Array.Clear(_tethers, 0, _count);
+                _count = 0;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedActionId(AidTheLongEnd);
+                sink.RegisterOwnedActionId(AidTheLongEndShadow);
                 sink.RegisterOwnedTetherId(TetherTheLongEnd);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (tether.TetherId == TetherTheLongEnd && source.DataId == OidBoss)
+                if (tether.TetherId != TetherTheLongEnd || source.DataId is not (OidBoss or OidShadow))
+                    return;
+
+                var range = source.DataId == OidShadow ? 42.4f : 62.4f;
+                for (var i = 0; i < _count; i++)
                 {
-                    _active = true;
-                    _sourceId = source.EntityId;
-                    _targetId = tether.TargetEntityId;
-                    _activationSec = nowSec + 5.1f;
+                    if (_tethers[i].SourceId == source.EntityId)
+                    {
+                        _tethers[i].TargetId = tether.TargetEntityId;
+                        _tethers[i].RangeYalms = range;
+                        _tethers[i].ActivationSec = nowSec + 5.1f;
+                        return;
+                    }
+                }
+
+                if (_count < MaxTethers)
+                {
+                    _tethers[_count++] = new TetherEntry
+                    {
+                        SourceId = source.EntityId,
+                        TargetId = tether.TargetEntityId,
+                        RangeYalms = range,
+                        ActivationSec = nowSec + 5.1f
+                    };
                 }
             }
 
             public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
             {
-                if (source.EntityId == _sourceId && (tether.TetherId == 0u || tether.TetherId == TetherTheLongEnd))
-                    _active = false;
+                if (tether.TetherId != 0u && tether.TetherId != TetherTheLongEnd)
+                    return;
+                RemoveBySource(source.EntityId);
             }
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == AidTheLongEnd)
-                    _active = false;
+                if (cast.ActionId is AidTheLongEnd or AidTheLongEndShadow)
+                    RemoveBySource(caster.EntityId);
             }
 
             public override void Update(in EncounterWorldView world)
             {
-                if (_active && world.NowSec > _activationSec + 1.0f)
-                    _active = false;
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (world.NowSec > _tethers[i].ActivationSec + 1.0f)
+                        RemoveAt(i);
+                }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active || !world.TryFindActor(_sourceId, out var src) || !world.TryFindActor(_targetId, out var target))
+                if (_count == 0)
                     return;
 
-                var startSec = MathF.Max(world.NowSec, _activationSec - 0.35f);
                 var mask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
-                var isTarget = world.Player.EntityId == _targetId;
-
-                if (!isTarget)
+                for (var i = 0; i < _count; i++)
                 {
-                    var dir = target.PosXZ - src.PosXZ;
-                    var lenSq = dir.LengthSquared();
-                    if (lenSq <= 0.01f)
-                        return;
-                    var len = MathF.Sqrt(lenSq);
-                    var fwd = dir / len;
-                    var rel = world.Player.PosXZ - src.PosXZ;
-                    var along = Vector2.Dot(rel, fwd);
-                    var perp = MathF.Abs((rel.X * fwd.Y) - (rel.Y * fwd.X));
-                    if (along < 0f || along > 62.4f || perp > 3f)
-                        return;
+                    ref readonly var t = ref _tethers[i];
+                    if (!world.TryFindActor(t.SourceId, out var src) || !world.TryFindActor(t.TargetId, out var target))
+                        continue;
+
+                    var isTarget = world.Player.EntityId == t.TargetId;
+                    if (!isTarget)
+                    {
+                        var dir = target.PosXZ - src.PosXZ;
+                        var lenSq = dir.LengthSquared();
+                        if (lenSq <= 0.01f)
+                            continue;
+                        var len = MathF.Sqrt(lenSq);
+                        var fwd = dir / len;
+                        var rel = world.Player.PosXZ - src.PosXZ;
+                        var along = Vector2.Dot(rel, fwd);
+                        var perp = MathF.Abs((rel.X * fwd.Y) - (rel.Y * fwd.X));
+                        if (along < 0f || along > t.RangeYalms || perp > 3f)
+                            continue;
+                    }
+
+                    var startSec = MathF.Max(world.NowSec, t.ActivationSec - 0.35f);
+                    sink.SubmitKinematicsOverride(new KinematicsSpec
+                    {
+                        Kind = KinematicsKind.Knockback,
+                        OriginXZ = src.PosXZ,
+                        DistanceYalms = 20f,
+                        StartSec = startSec,
+                        EndSec = t.ActivationSec,
+                        IsRadial = true,
+                        ImmuneCanNegate = true,
+                        TargetPartyMask = mask
+                    });
                 }
+            }
 
-                sink.SubmitKinematicsOverride(new KinematicsSpec
+            private void RemoveBySource(ulong sourceId)
+            {
+                for (var i = _count - 1; i >= 0; i--)
                 {
-                    Kind = KinematicsKind.Knockback,
-                    OriginXZ = src.PosXZ,
-                    DistanceYalms = 20f,
-                    StartSec = startSec,
-                    EndSec = _activationSec,
-                    IsRadial = true,
-                    ImmuneCanNegate = true,
-                    TargetPartyMask = mask
-                });
+                    if (_tethers[i].SourceId == sourceId)
+                        RemoveAt(i);
+                }
+            }
+
+            private void RemoveAt(int idx)
+            {
+                var rem = _count - idx - 1;
+                if (rem > 0)
+                    Array.Copy(_tethers, idx + 1, _tethers, idx, rem);
+                _tethers[--_count] = default;
             }
         }
     }
@@ -702,9 +755,9 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new HallwayBoundsComponent(this));
             ActivatePersistentComponent(new UpwellComponent(this));
             ActivatePersistentComponent(new AddsPriorityComponent(this, TrashOids, priority: 0, reasonCode: "hallway_trash"));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11381u, HazardShape.Donut, 60f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11380u, HazardShape.Circle, 6.45f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 11378u, HazardShape.Cone, 16.55f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11381u, HazardShape.Donut, 60f, 8f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11380u, HazardShape.Circle, 6.45f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 11378u, HazardShape.Cone, 16.55f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 11270u, StatusId = 0u, Severity = 3, HintCode = "upwell_wave_knockback" },
             ]));

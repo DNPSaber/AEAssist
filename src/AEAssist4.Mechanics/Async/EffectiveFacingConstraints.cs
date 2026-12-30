@@ -441,6 +441,7 @@ public sealed class FacingConstraintSnapshot
         }
 
         Span<double> boundaries = stackalloc double[MaxLocks * 2];
+        Span<AngleInterval> allowed = stackalloc AngleInterval[(MaxEffectiveArcs + MaxEffectiveLocks + 2) * 2];
         for (var groupStart = 0; groupStart < _lockCount; groupStart++)
         {
             if (_locks[groupStart].ObservationKey == 0UL)
@@ -469,10 +470,9 @@ public sealed class FacingConstraintSnapshot
                 if (sliceEndRel - sliceStartRel <= EpsilonD)
                     continue;
 
-                // 同一观测的多个表示取允许朝向的交集，合并后只计一次（角锥中心 + 半宽）。
-                var hasCone = false;
-                var coneCenter = 0f;
-                var coneHalf = MathF.PI;
+                // 同一观测的多个表示在 [-π, π] 圆周上精确求允许区间交集（支持宽锥双瓣交集，不丢弃跨 ±π 第二允许瓣）。
+                var allowedCount = 1;
+                allowed[0] = new AngleInterval(-MathF.PI, MathF.PI);
                 var reasons = FacingConstraintReasonMask.None;
                 var hasAny = false;
                 for (var i = groupStart; i < _lockCount; i++)
@@ -484,45 +484,53 @@ public sealed class FacingConstraintSnapshot
                         continue;
                     hasAny = true;
                     reasons |= FacingConstraintReasonBits.FromReason(observation.Reason);
-                    var center = MechanicsMath.WrapAngleRad(observation.RequiredFacingRad);
-                    var tolerance = MathF.Min(observation.ToleranceRad, MathF.PI);
-                    if (tolerance >= MathF.PI - 1e-6f)
-                        continue;
-                    if (!hasCone)
-                    {
-                        coneCenter = center;
-                        coneHalf = tolerance;
-                        hasCone = true;
-                    }
-                    else
-                    {
-                        var d = MechanicsMath.WrapAngleRad(center - coneCenter);
-                        var lo = MathF.Max(-coneHalf, d - tolerance);
-                        var hi = MathF.Min(coneHalf, d + tolerance);
-                        if (lo > hi + Epsilon)
-                        {
-                            coneHalf = -1f;
-                            break;
-                        }
-                        coneCenter = MechanicsMath.WrapAngleRad(coneCenter + (lo + hi) * 0.5f);
-                        coneHalf = MathF.Max(0f, (hi - lo) * 0.5f);
-                    }
+                    IntersectLockWithAllowed(allowed, ref allowedCount, observation.RequiredFacingRad, observation.ToleranceRad);
                 }
 
                 if (!hasAny)
                     continue;
-                if (!hasCone)
-                {
-                    EmitLockCore(0f, MathF.PI, sliceStartRel, sliceEndRel, reasons, 1);
-                    continue;
-                }
-                if (coneHalf < 0f)
+                if (allowedCount == 0)
                 {
                     // 同一观测的多个表示互相矛盾：发出无允许朝向的锁向（判定将明确无解）。
                     EmitLockCore(0f, -1f, sliceStartRel, sliceEndRel, reasons, 1);
                     continue;
                 }
-                EmitLockCore(coneCenter, coneHalf, sliceStartRel, sliceEndRel, reasons, 1);
+                if (allowedCount == 1)
+                {
+                    var half = (allowed[0].End - allowed[0].Start) * 0.5f;
+                    var center = half >= MathF.PI - 1e-6f ? 0f : (allowed[0].Start + allowed[0].End) * 0.5f;
+                    EmitLockCore(center, MathF.Min(half, MathF.PI), sliceStartRel, sliceEndRel, reasons, 1);
+                    continue;
+                }
+                if (allowedCount == 2
+                    && allowed[0].Start <= -MathF.PI + Epsilon
+                    && allowed[1].End >= MathF.PI - Epsilon)
+                {
+                    var wrappedEnd = allowed[0].End + MathF.Tau;
+                    var half = (wrappedEnd - allowed[1].Start) * 0.5f;
+                    var center = half >= MathF.PI - 1e-6f ? 0f : MechanicsMath.WrapAngleRad(allowed[1].Start + half);
+                    EmitLockCore(center, MathF.Min(half, MathF.PI), sliceStartRel, sliceEndRel, reasons, 1);
+                    continue;
+                }
+
+                // 两个超半圆同键锁向在圆周两侧形成多段不连通允许瓣：保留整圆锁向记录（计 1 次观测），并用互补禁弧精确切除禁入缝隙。
+                EmitLockCore(0f, MathF.PI, sliceStartRel, sliceEndRel, reasons, 1);
+                var sliceStartSec = (float)(origin + sliceStartRel);
+                var sliceEndSec = (float)(origin + sliceEndRel);
+                for (var m = 0; m + 1 < allowedCount; m++)
+                {
+                    var gapCenter = (allowed[m].End + allowed[m + 1].Start) * 0.5f;
+                    var gapHalf = (allowed[m + 1].Start - allowed[m].End) * 0.5f;
+                    EmitArcCore(gapCenter, gapHalf, sliceStartSec, sliceEndSec, sliceStartRel, sliceEndRel, reasons, 0, isReturnStun: false);
+                }
+
+                var wrapGapWidth = (MathF.PI - allowed[allowedCount - 1].End) + (allowed[0].Start + MathF.PI);
+                if (wrapGapWidth > 2f * Epsilon)
+                {
+                    var wrapGapHalf = wrapGapWidth * 0.5f;
+                    var wrapGapCenter = MechanicsMath.WrapAngleRad(allowed[allowedCount - 1].End + wrapGapHalf);
+                    EmitArcCore(wrapGapCenter, wrapGapHalf, sliceStartSec, sliceEndSec, sliceStartRel, sliceEndRel, reasons, 0, isReturnStun: false);
+                }
             }
         }
     }
@@ -777,13 +785,13 @@ public sealed class FacingConstraintSnapshot
         var e = c + half;
         if (s < -MathF.PI)
         {
-            if (count < dest.Length) dest[count++] = new AngleInterval(s + MathF.Tau, MathF.PI);
             if (count < dest.Length) dest[count++] = new AngleInterval(-MathF.PI, e);
+            if (count < dest.Length) dest[count++] = new AngleInterval(s + MathF.Tau, MathF.PI);
         }
         else if (e > MathF.PI)
         {
-            if (count < dest.Length) dest[count++] = new AngleInterval(s, MathF.PI);
             if (count < dest.Length) dest[count++] = new AngleInterval(-MathF.PI, e - MathF.Tau);
+            if (count < dest.Length) dest[count++] = new AngleInterval(s, MathF.PI);
         }
         else if (count < dest.Length)
         {
@@ -883,13 +891,13 @@ public sealed class FacingConstraintSnapshot
         var lockCount = 0;
         if (s < -MathF.PI)
         {
-            lockIntervals[lockCount++] = new AngleInterval(s + MathF.Tau, MathF.PI);
             lockIntervals[lockCount++] = new AngleInterval(-MathF.PI, e);
+            lockIntervals[lockCount++] = new AngleInterval(s + MathF.Tau, MathF.PI);
         }
         else if (e > MathF.PI)
         {
-            lockIntervals[lockCount++] = new AngleInterval(s, MathF.PI);
             lockIntervals[lockCount++] = new AngleInterval(-MathF.PI, e - MathF.Tau);
+            lockIntervals[lockCount++] = new AngleInterval(s, MathF.PI);
         }
         else
         {

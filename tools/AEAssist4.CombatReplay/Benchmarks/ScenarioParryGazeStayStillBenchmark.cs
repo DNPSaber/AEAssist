@@ -77,7 +77,32 @@ internal static class ScenarioParryGazeStayStillBenchmark
         for (long atMs = 0L; atMs <= 15_000L; atMs += StepMs)
         {
             var nowSec = atMs * 0.001f;
-            sink.BeginFrame(nowSec);
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(atMs, 9945u, 1UL),
+                Player = new PlayerSnapshot(
+                    PlayerId,
+                    JobId.Monk,
+                    100,
+                    new Vector3(pos.X, 0f, pos.Y),
+                    facing,
+                    100_000u,
+                    100_000u,
+                    10_000u,
+                    10_000u,
+                    IsMoving: false,
+                    IsCasting: false,
+                    CastActionId: null,
+                    CastRemainingMs: null,
+                    IsDead: false,
+                    InCombat: true,
+                    CurrentTargetObjectId: BossId)
+                {
+                    Role = JobRole.MeleeDps,
+                    HitboxRadiusYalms = 0.5f,
+                },
+            };
+            sink.BeginFrame(nowSec, in frame);
 
             var bossActor = new EncounterActor
             {

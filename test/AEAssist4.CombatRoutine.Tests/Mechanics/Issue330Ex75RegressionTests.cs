@@ -43,11 +43,21 @@ public sealed class Issue330Ex75RegressionTests
     {
         tempCacheDir = Path.Combine(Path.GetTempPath(), $"ae4_ex75_i330_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempCacheDir);
-        var scriptPath = Path.Combine(FindRepoRoot(), "data", "packs", "_official", "duties", "ex75", "scripts", "Ex75EncounterScript.cs");
+        var repoRoot = FindRepoRoot();
+        var scriptPath = Path.Combine(repoRoot, "data", "packs", "_official", "duties", "ex75", "scripts", "Ex75EncounterScript.cs");
         var compiler = new EncounterScriptCompiler();
         var loaded = compiler.CompileFromFiles([scriptPath], tempCacheDir);
         Assert.True(loaded.Succeeded, $"Ex75 script compile failed: {loaded.ErrorSummary}");
         Assert.NotNull(loaded.Script);
+
+        var catalog = new DutyDataCatalog();
+        var report = catalog.LoadFromDirectory(Path.Combine(repoRoot, "data", "packs", "_official"));
+        Assert.True(report.IsSuccess, string.Join(Environment.NewLine, report.Errors));
+        Assert.True(catalog.TryGetByDutyKey("ex75", out var bundle));
+        bundle.EnsureAssetsLoaded();
+        if (loaded.Script is EncounterModule mod)
+            mod.AttachExternalStrategyCatalog(bundle.Strategies, bundle.Waymarks);
+
         return loaded;
     }
 

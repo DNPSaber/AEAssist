@@ -37,12 +37,12 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
             // Source: Shadowbringers/Dungeon/D12MatoyasRelict/D121Mudman.cs
             ActivatePersistentComponent(new RockyRollComponent(this));
             ActivatePersistentComponent(new BrittleBrecciaComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 21633u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 21633u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 2011461u, dropActionId: 0u));
-            ActivatePersistentComponent(new StackWithCastComponent(this, 21652u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
+            ActivatePersistentComponent(new StackWithCastComponent(this, 21652u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 21650u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 21631u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 21631u, StatusId = 0u, HeadmarkerId = 218u, Severity = 4, HintCode = "tankbuster" },
             ]));
         }
 
@@ -274,9 +274,9 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
             // Source: Shadowbringers/Dungeon/D12MatoyasRelict/D122Nixie.cs
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x3080u], priority: 10, reasonCode: "focus_unfinished_nixie"));
             ActivatePersistentComponent(new GeysersCloudPlatformComponent(this));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 80f, 1.5f, actionId: 22928u, iconId: 0u, tetherId: 8u, isTankBuster: true, defaultDurationSec: 5.4f));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 80f, 1.5f, actionId: 22928u, iconId: 230u, tetherId: 8u, isTankBuster: true, defaultDurationSec: 5.4f));
             ActivatePersistentComponent(new GurgleComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 22931u, 6f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 22931u, 6f, suppressHeadmarkerId: 139u, defaultDurationSec: 5f));
         }
 
         private sealed class GurgleComponent(EncounterModule module) : EncounterComponent(module)
@@ -481,12 +481,12 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(kb2);
             ActivatePersistentComponent(new BarbequeComponent(this));
             ActivatePersistentComponent(new MediumRearNeerDoneWellComponent(this, kb1, kb2));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 22822u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 22807u, HazardShape.Rect, 50f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 22808u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 22806u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 22822u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 22807u, HazardShape.Rect, 50f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 22808u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 22806u, HazardShape.Circle, 30f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7f));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 169u, 5f, durationSec: 6.7f, clearActionId: 22819u));
-            ActivatePersistentComponent(new DelayedCastHintComponent(this, 22801u, 22802u, 0.9f, CombatHintKind.TankBuster, 4, "tankbuster"));
+            ActivatePersistentComponent(new DelayedCastHintComponent(this, 22801u, 22802u, 0.9f, CombatHintKind.TankBuster, 4, "tankbuster", headmarkerId: 198u));
             ActivatePersistentComponent(new DelayedCastHintComponent(this, 22803u, 22804u, 0.8f, CombatHintKind.Raidwide, 3, "raidwide"));
         }
 
@@ -498,7 +498,8 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
             float delaySec,
             CombatHintKind kind,
             byte severity,
-            string hintCode) : EncounterComponent(module)
+            string hintCode,
+            uint headmarkerId = 0u) : EncounterComponent(module)
         {
             private bool _active;
             private ulong _sourceId;
@@ -516,6 +517,8 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
             {
                 sink.RegisterOwnedActionId(visualActionId);
                 sink.RegisterOwnedActionId(resolveActionId);
+                if (headmarkerId != 0u)
+                    sink.RegisterOwnedHeadmarkerId(headmarkerId);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -706,9 +709,9 @@ public sealed class D12matoyasRelictEncounterScript : MultiBossEncounterScript
 
         private sealed class MediumRearNeerDoneWellComponent(EncounterModule module, HuffAndPuff1Component kb1, HuffAndPuff2Component kb2) : EncounterComponent(module)
         {
-            private readonly SimpleAoeComponent _a1 = new(module, 22814u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false);
-            private readonly SimpleAoeComponent _a2 = new(module, 22815u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false);
-            private readonly SimpleAoeComponent _a3 = new(module, 20045u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false);
+            private readonly SimpleAoeComponent _a1 = new(module, 22814u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 10.5f);
+            private readonly SimpleAoeComponent _a2 = new(module, 22815u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 16f);
+            private readonly SimpleAoeComponent _a3 = new(module, 20045u, HazardShape.Donut, 40f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f);
 
             public override void Reset() { _a1.Reset(); _a2.Reset(); _a3.Reset(); }
             public override void RegisterOwnedIds(IMechanicSink sink) { _a1.RegisterOwnedIds(sink); _a2.RegisterOwnedIds(sink); _a3.RegisterOwnedIds(sink); }

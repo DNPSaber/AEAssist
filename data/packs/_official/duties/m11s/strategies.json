@@ -482,7 +482,7 @@
               ],
               "anchor": {
                 "frame": "ArenaCenter",
-                "x": -10,
+                "x": -7,
                 "z": 0,
                 "toleranceYalms": 1.5
               }
@@ -493,7 +493,7 @@
               ],
               "anchor": {
                 "frame": "ArenaCenter",
-                "x": 10,
+                "x": 7,
                 "z": 0,
                 "toleranceYalms": 1.5
               }
@@ -1155,7 +1155,7 @@
               ],
               "anchor": {
                 "frame": "ArenaCenter",
-                "x": -10,
+                "x": -7,
                 "z": 0,
                 "toleranceYalms": 1.5
               }
@@ -1166,7 +1166,7 @@
               ],
               "anchor": {
                 "frame": "ArenaCenter",
-                "x": 10,
+                "x": 7,
                 "z": 0,
                 "toleranceYalms": 1.5
               }
@@ -1191,8 +1191,8 @@
           "assignments": [
             {
               "roles": [
-                "MT",
-                "D3"
+                "ST",
+                "D4"
               ],
               "anchor": {
                 "frame": "ArenaWorld",
@@ -1203,8 +1203,8 @@
             },
             {
               "roles": [
-                "H1",
-                "D1"
+                "H2",
+                "D2"
               ],
               "anchor": {
                 "frame": "ArenaWorld",
@@ -1215,8 +1215,8 @@
             },
             {
               "roles": [
-                "ST",
-                "D4"
+                "MT",
+                "D3"
               ],
               "anchor": {
                 "frame": "ArenaWorld",
@@ -1227,8 +1227,8 @@
             },
             {
               "roles": [
-                "H2",
-                "D2"
+                "H1",
+                "D1"
               ],
               "anchor": {
                 "frame": "ArenaWorld",
@@ -1828,7 +1828,7 @@
               ],
               "anchor": {
                 "frame": "ArenaCenter",
-                "x": -10,
+                "x": -7,
                 "z": 0,
                 "toleranceYalms": 1.5
               }
@@ -1839,7 +1839,7 @@
               ],
               "anchor": {
                 "frame": "ArenaCenter",
-                "x": 10,
+                "x": 7,
                 "z": 0,
                 "toleranceYalms": 1.5
               }

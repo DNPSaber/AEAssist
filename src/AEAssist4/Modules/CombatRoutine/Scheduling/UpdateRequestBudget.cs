@@ -301,11 +301,13 @@ public sealed class FrameworkUpdateScope : IDisposable
     public static void InvalidateCurrentDutyMovement() => _current?.InvalidateDutyMovement();
 
     /// <summary>关闭本作用域（仅持有者租约调用）。</summary>
-    void IDisposable.Dispose() => Release();
+    void IDisposable.Dispose() => Release(Sequence);
 
-    internal void Release()
+    internal bool IsClosedOrRotated(long expectedSequence) => _closed || Sequence != expectedSequence;
+
+    internal void Release(long expectedSequence)
     {
-        if (_closed)
+        if (_closed || Sequence != expectedSequence)
             return;
 
         _closed = true;
@@ -319,31 +321,33 @@ public sealed class FrameworkUpdateScope : IDisposable
     }
 }
 
-/// <summary>Update 作用域租约：只有开启者释放时才关闭作用域；重入得到的非持有租约释放无副作用。</summary>
-public readonly struct UpdateScopeLease : IDisposable
+/// <summary>Update 作用域租约：栈绑定 <c>readonly ref struct</c> 防止装箱逃逸或跨 <c>await</c> 滞留；只有开启者释放时才关闭对应序号的作用域。</summary>
+public readonly ref struct UpdateScopeLease : IDisposable
 {
     private readonly FrameworkUpdateScope? _scope;
+    private readonly long _sequence;
     private readonly bool _owns;
 
     internal UpdateScopeLease(FrameworkUpdateScope scope, bool owns)
     {
         _scope = scope;
+        _sequence = scope.Sequence;
         _owns = owns;
     }
 
-    /// <summary>租约对应作用域；默认值（重入被拒绝）时为 null。</summary>
-    public FrameworkUpdateScope? Scope => _scope;
+    /// <summary>租约对应作用域；默认值（重入被拒绝）或作用域已关闭/轮转时为 null。</summary>
+    public FrameworkUpdateScope? Scope => _scope is { } scope && !scope.IsClosedOrRotated(_sequence) ? scope : null;
 
     /// <summary>作用域序号；默认租约为 0。</summary>
-    public long Sequence => _scope?.Sequence ?? 0;
+    public long Sequence => _sequence;
 
     /// <summary>当前租约是否持有作用域关闭权。</summary>
     public bool Owns => _owns;
 
-    /// <summary>释放租约；非持有租约不关闭作用域。</summary>
+    /// <summary>释放租约；非持有租约或已关闭/已轮转租约释放无副作用。</summary>
     public void Dispose()
     {
         if (_owns)
-            _scope?.Release();
+            _scope?.Release(_sequence);
     }
 }

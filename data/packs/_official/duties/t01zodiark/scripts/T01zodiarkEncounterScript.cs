@@ -31,10 +31,6 @@ public sealed class T01zodiarkEncounterScript : EcsEncounterModule
         // Source: Endwalker/Trial/T01Zodiark/T01Zodiark.cs + verified T992 combat log forensics
         b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 20f, 20f));
         b.Oid(0x324Cu, 10, isBoss: true);
-        b.SimpleAoe(26579u, HazardShape.Rect, 60f, 15f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(25512u, HazardShape.Circle, 21f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26585u, HazardShape.Circle, 21f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(26574u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 27687u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 27743u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
@@ -48,6 +44,11 @@ public sealed class T01zodiarkEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new ParadigmAstralFlowComponent(this));
+        // Verified against CN Lumina (26579/25512/26585 ta=false -> SourceActor; 26574 ta=true -> CastLocation).
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26579u, HazardShape.Rect, 60f, 15f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 8f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 25512u, HazardShape.Circle, 21f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 6.9f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26585u, HazardShape.Circle, 21f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 7.7f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 26574u, HazardShape.Circle, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 3.5f));
         ActivatePersistentComponent(new BaitAwayComponent(
             this,
             HazardShape.Circle,

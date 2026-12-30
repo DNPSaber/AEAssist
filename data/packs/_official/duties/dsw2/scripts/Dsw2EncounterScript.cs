@@ -1482,8 +1482,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         private float _leapEndSec;
         private bool _rageActive;
         private float _rageEndSec;
-        private readonly Vector2[] _voidzones = new Vector2[4];
-        private readonly float[] _voidzoneEnd = new float[4];
+        private readonly Vector2[] _voidzones = new Vector2[16];
+        private readonly float[] _voidzoneEnd = new float[16];
         private int _voidzoneCount;
         private readonly Vector2[] _towers = new Vector2[4];
         private readonly float[] _towerEnd = new float[4];
@@ -1744,7 +1744,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             }
 
             for (var i = 0; i < _voidzoneCount; i++)
-                sink.SubmitHazard(HazardSpec.Circle(_voidzones[i], 9f, now, _voidzoneEnd[i], id: AidDimensionalCollapseAoe, actionId: AidDimensionalCollapseAoe));
+                sink.SubmitHazard(HazardSpec.Circle(_voidzones[i], 9f, now, _voidzoneEnd[i], id: AidDimensionalCollapseAoe ^ (uint)i, actionId: AidDimensionalCollapseAoe));
 
             if (_towerCount > 0)
             {
@@ -2867,7 +2867,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     SlotCount = count,
                     Slots = slots,
                     ResolveAtSec = earliestEnd,
-                    AllowedPartyMask = allowedMask
+                    AllowedPartyMask = allowedMask,
+                    IsSingleSoakerTowerSet = !isMultiSoaker
                 });
             }
 

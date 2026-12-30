@@ -353,6 +353,11 @@ public sealed class ForcedMarch : EncounterComponent
     {
         for (var i = _count - 1; i >= 0; i--)
         {
+            if (world.TryGetStatus(world.Player.EntityId, _marches[i].StatusId, out var status)
+                && status.RemainingSec > 0f)
+            {
+                _marches[i].EndSec = world.NowSec + status.RemainingSec;
+            }
             if (world.NowSec > _marches[i].EndSec + 0.25f)
                 RemoveAt(i);
         }
@@ -374,12 +379,13 @@ public sealed class ForcedMarch : EncounterComponent
 
         ref readonly var m = ref _marches[earliestIdx];
         var optimalFacingRad = SolveOptimalFacingRad(in world, m.DirectionOffsetRad, MarchDistanceYalms, StopAtWall || StopAfterWall);
-        var travelDirRad = MechanicsMath.NormalizeSignedAngle(optimalFacingRad + m.DirectionOffsetRad);
         sink.SubmitKinematicsOverride(new KinematicsSpec
         {
             Kind = KinematicsKind.ForcedMarch,
             OriginXZ = world.Player.PosXZ,
-            DirectionRad = travelDirRad,
+            DirectionRad = optimalFacingRad,
+            MarchDirectionOffsetRad = m.DirectionOffsetRad,
+            SolveOptimalFacing = true,
             DistanceYalms = MarchDistanceYalms,
             StartSec = m.StartSec,
             EndSec = m.EndSec,
@@ -393,40 +399,116 @@ public sealed class ForcedMarch : EncounterComponent
     public static float SolveOptimalFacingRad(in EncounterWorldView world, float directionOffsetRad, float marchDistanceYalms, bool stopAtWall = false)
     {
         var arena = world.Arena.ToArenaBounds();
-        var currentFacing = world.Player.FacingRad;
-        if (arena.IsUnbounded)
-            return MechanicsMath.NormalizeSignedAngle(currentFacing);
+        return SolveOptimalFacingRad(
+            world.Player.PosXZ,
+            world.Player.FacingRad,
+            in arena,
+            directionOffsetRad,
+            marchDistanceYalms,
+            ReadOnlySpan<HazardPrimitive>.Empty,
+            world.NowSec,
+            safetyMarginYalms: 0.5f,
+            stopAtWall: stopAtWall);
+    }
 
-        var pos = world.Player.PosXZ;
+    /// <summary>求解同时满足场地边界与避开活跃 AoE 危险的最优强制移动玩家朝向弧度（零堆分配）。</summary>
+    public static float SolveOptimalFacingRad(
+        in EncounterWorldView world,
+        float directionOffsetRad,
+        float marchDistanceYalms,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        float evalSec,
+        float safetyMarginYalms = 0.5f,
+        bool stopAtWall = false)
+    {
+        var arena = world.Arena.ToArenaBounds();
+        return SolveOptimalFacingRad(
+            world.Player.PosXZ,
+            world.Player.FacingRad,
+            in arena,
+            directionOffsetRad,
+            marchDistanceYalms,
+            activeHazards,
+            evalSec,
+            safetyMarginYalms,
+            stopAtWall);
+    }
+
+    /// <summary>求解同时满足场地边界与避开活跃 AoE 危险的最优强制移动玩家朝向弧度（零堆分配）。</summary>
+    public static float SolveOptimalFacingRad(
+        Vector2 pos,
+        float currentFacing,
+        in ArenaBounds arena,
+        float directionOffsetRad,
+        float marchDistanceYalms,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        float evalSec,
+        float safetyMarginYalms = 0.5f,
+        bool stopAtWall = false)
+    {
+        var normCurrent = MechanicsMath.NormalizeSignedAngle(float.IsFinite(currentFacing) ? currentFacing : 0f);
+        if (arena.IsUnbounded && activeHazards.IsEmpty)
+            return normCurrent;
+
         var dist = MathF.Max(0.5f, marchDistanceYalms);
-        var bestFacing = MechanicsMath.NormalizeSignedAngle(currentFacing);
+        var marchDurationSec = Math.Clamp(dist / 6f, 0.5f, 4f);
+        var bestFacing = normCurrent;
         var bestScore = float.NegativeInfinity;
         const int SampleCount = 24;
 
         for (var i = 0; i < SampleCount; i++)
         {
             var deltaAng = (MechanicsMath.TwoPi / SampleCount) * i;
-            var candFacing = MechanicsMath.NormalizeSignedAngle(currentFacing + deltaAng);
+            var candFacing = MechanicsMath.NormalizeSignedAngle(normCurrent + deltaAng);
             var marchDir = MechanicsMath.DirectionFromFacing(candFacing + directionOffsetRad);
             var landing = pos + (marchDir * dist);
-            if (stopAtWall && arena.TryRaycastExit(pos, marchDir, dist, out _, out var exitPt, applyPlayerInset: true))
+            var clampedDist = dist;
+            if (stopAtWall && !arena.IsUnbounded && arena.TryRaycastExit(pos, marchDir, dist, out var exitDist, out var exitPt, applyPlayerInset: true))
+            {
                 landing = exitPt;
-            var endSdf = arena.SignedDistanceInside(landing, applyPlayerInset: true);
+                clampedDist = MathF.Max(0f, exitDist);
+            }
+
+            var endSdf = arena.IsUnbounded ? 10f : arena.SignedDistanceInside(landing, applyPlayerInset: true);
 
             // 检查中段采样，防止路径穿过场地中间空洞。
             var pathMinSdf = endSdf;
-            for (var s = 1; s <= 4; s++)
+            if (!arena.IsUnbounded)
             {
-                var pt = pos + (marchDir * (dist * (s * 0.2f)));
-                var segSdf = arena.SignedDistanceInside(pt, applyPlayerInset: true);
-                if (segSdf < pathMinSdf)
-                    pathMinSdf = segSdf;
+                for (var s = 1; s <= 4; s++)
+                {
+                    var pt = pos + (marchDir * (clampedDist * (s * 0.2f)));
+                    var segSdf = arena.SignedDistanceInside(pt, applyPlayerInset: true);
+                    if (segSdf < pathMinSdf)
+                        pathMinSdf = segSdf;
+                }
             }
 
-            var turnPenalty = MathF.Abs(MechanicsMath.AngleDelta(currentFacing, candFacing)) * 0.15f;
+            var turnPenalty = MathF.Abs(MechanicsMath.AngleDelta(normCurrent, candFacing)) * 0.15f;
             var score = pathMinSdf - turnPenalty;
             if (pathMinSdf >= 0f && endSdf >= 0f)
-                score += 100f;
+                score += 300f;
+
+            if (!activeHazards.IsEmpty)
+            {
+                var landingHazardSdf = EvaluateMinHazardSdfInWindow(activeHazards, landing, evalSec, evalSec + marchDurationSec);
+                var pathHazardSdf = landingHazardSdf;
+                for (var s = 1; s <= 3; s++)
+                {
+                    var pt = pos + (marchDir * (clampedDist * (s * 0.25f)));
+                    var segTime = evalSec + (marchDurationSec * (s * 0.25f));
+                    var segHazardSdf = EvaluateMinHazardSdfInWindow(activeHazards, pt, MathF.Max(evalSec, segTime - 0.25f), segTime + 0.25f);
+                    if (segHazardSdf < pathHazardSdf)
+                        pathHazardSdf = segHazardSdf;
+                }
+
+                if (landingHazardSdf >= safetyMarginYalms)
+                    score += 150f;
+                if (pathHazardSdf >= safetyMarginYalms)
+                    score += 40f;
+                if (float.IsFinite(landingHazardSdf))
+                    score += MathF.Min(3f, landingHazardSdf) * 2f;
+            }
 
             if (score > bestScore)
             {
@@ -436,6 +518,25 @@ public sealed class ForcedMarch : EncounterComponent
         }
 
         return bestFacing;
+    }
+
+    private static float EvaluateMinHazardSdfInWindow(ReadOnlySpan<HazardPrimitive> hazards, Vector2 pointXZ, float startSec, float endSec)
+    {
+        var minSdf = float.PositiveInfinity;
+        var spanEnd = MathF.Max(startSec, endSec);
+        for (var i = 0; i < hazards.Length; i++)
+        {
+            ref readonly var h = ref hazards[i];
+            if (h.DangerWeight <= 0f || h.EndSec <= startSec || h.StartSec > spanEnd)
+                continue;
+            var evalT = MathF.Max(startSec, MathF.Min(h.EndSec, spanEnd));
+            var sdf = h.SignedDistanceAt(pointXZ, evalT);
+            if (float.IsNaN(sdf))
+                return float.NegativeInfinity;
+            if (sdf < minSdf)
+                minSdf = sdf;
+        }
+        return minSdf;
     }
 
     private void Enqueue(uint statusId, float offsetRad, float nowSec, float remainingSec)
@@ -470,11 +571,11 @@ public sealed class ForcedMarch : EncounterComponent
     }
 }
 
-/// <summary>凝视背对（Gaze）组件（支持最多 4 并发施法、作用距离限制及弱点朝向偏移）。</summary>
+/// <summary>凝视背对（Gaze）组件（支持最多 8 并发施法、动态眼位与读条尾同步、作用距离限制及弱点朝向偏移）。</summary>
 public sealed class Gaze : EncounterComponent
 {
     /// <summary>最大并发凝视施法数量。</summary>
-    public const int MaxCasts = 4;
+    public const int MaxCasts = 8;
     /// <summary>客户端读条结束后的服务端凝视快照宽限期（秒），与禁弧失效余量对齐。</summary>
     public const float PostCastGraceSec = 0.25f;
 
@@ -482,6 +583,7 @@ public sealed class Gaze : EncounterComponent
     {
         public ulong SourceEntityId;
         public Vector2 OriginXZ;
+        public bool HasCastLocation;
         public float StartSec;
         public float EndSec;
     }
@@ -535,6 +637,7 @@ public sealed class Gaze : EncounterComponent
             if (_casts[i].SourceEntityId == caster.EntityId)
             {
                 _casts[i].OriginXZ = origin;
+                _casts[i].HasCastLocation = cast.HasLocation;
                 _casts[i].StartSec = nowSec;
                 _casts[i].EndSec = endSec;
                 return;
@@ -546,6 +649,7 @@ public sealed class Gaze : EncounterComponent
         {
             SourceEntityId = caster.EntityId,
             OriginXZ = origin,
+            HasCastLocation = cast.HasLocation,
             StartSec = nowSec,
             EndSec = endSec
         };
@@ -583,7 +687,29 @@ public sealed class Gaze : EncounterComponent
     {
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (world.NowSec > _casts[i].EndSec + PostCastGraceSec)
+            ref var g = ref _casts[i];
+            if (g.SourceEntityId != 0UL && world.TryFindActor(g.SourceEntityId, out var actor))
+            {
+                if (actor.IsCasting && actor.CastActionId == ActionId)
+                {
+                    if (actor.HasCastLocation)
+                    {
+                        g.OriginXZ = actor.CastLocationXZ;
+                        g.HasCastLocation = true;
+                    }
+                    else if (!g.HasCastLocation)
+                    {
+                        g.OriginXZ = actor.PosXZ;
+                    }
+                    if (actor.CastRemainingSec > 0.05f)
+                        g.EndSec = MathF.Max(g.EndSec, world.NowSec + actor.CastRemainingSec);
+                }
+                else if (!g.HasCastLocation)
+                {
+                    g.OriginXZ = actor.PosXZ;
+                }
+            }
+            if (world.NowSec > g.EndSec + PostCastGraceSec)
                 RemoveAt(i);
         }
     }

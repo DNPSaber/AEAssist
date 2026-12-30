@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -35,11 +36,11 @@ namespace AEAssist4.CombatReplay.Engine;
 /// </summary>
 public sealed class TriEngineReplayRunner
 {
-    private const long BaseSimTimeMs = 1_000L;
-    private const float DefaultMoveSpeed = 6.0f;
-    private const float SprintMoveSpeed = 7.8f;
+    private const long BaseSimTimeMs = 0L;
     private const float SprintDurationSec = 10.0f;
     private const float SprintCooldownSec = 60.0f;
+    private static readonly PropertyInfo? PerceptionSinkProperty =
+        typeof(EncounterPerceptionPipeline).GetProperty("Sink", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
     private const float DefaultBossMeleeBonus = 3.0f;
     private const uint ActionLeyLines = 3573u;
     private const uint ActionRetrace = 36988u;
@@ -61,6 +62,9 @@ public sealed class TriEngineReplayRunner
     private const float PotionDamageMultiplier = 1.08f;
     private const int MaxReplaySimEntities = 250; // 低于 SimulatedCombatWorld.EntityCapacity (256)
     private const int MaxReplayHostileInCombat = 60; // 低于 CombatFramePublisher 默认 enemyListCapacity (64)
+    internal const float ServerArenaTeleportThresholdYalms = 25.0f;
+    private const float ArenaCenterRelocationEpsilonYalms = 1.0f;
+    private const float ArenaTeleportBoundsToleranceYalms = 1.0f;
 
     // 进程级单实例门禁：CoreEntry.Initialize 会写入静态 App 服务定位器，不可并发创建两个宿主实例。
     private static readonly SemaphoreSlim HostInitGate = new(1, 1);
@@ -104,6 +108,69 @@ public sealed class TriEngineReplayRunner
         return false;
     }
 
+    /// <summary>判定真实轨迹单帧跳变是否属于服务端强制切场传送（屏蔽常规走位、突进与击退）。</summary>
+    public static bool ShouldSyncGhostArenaTeleport(Vector2 prevGhostXZ, Vector2 ghostXZ) =>
+        float.IsFinite(prevGhostXZ.X) && float.IsFinite(prevGhostXZ.Y)
+        && float.IsFinite(ghostXZ.X) && float.IsFinite(ghostXZ.Y)
+        && Vector2.Distance(prevGhostXZ, ghostXZ) > ServerArenaTeleportThresholdYalms;
+
+    /// <summary>判定场地边界切场后是否应将玩家同步传送至已处于新场地内的真实玩家坐标。</summary>
+    public static bool ShouldSyncArenaBoundsTeleport(Vector2 currentPlayerXZ, Vector2 ghostXZ, in ArenaBounds arenaBounds) =>
+        !arenaBounds.IsUnbounded
+        && float.IsFinite(currentPlayerXZ.X) && float.IsFinite(currentPlayerXZ.Y)
+        && float.IsFinite(ghostXZ.X) && float.IsFinite(ghostXZ.Y)
+        && float.IsFinite(arenaBounds.Center.X) && float.IsFinite(arenaBounds.Center.Y)
+        && Vector2.Distance(currentPlayerXZ, arenaBounds.Center) > ServerArenaTeleportThresholdYalms
+        && arenaBounds.SignedDistanceInside(ghostXZ, applyPlayerInset: false) >= -ArenaTeleportBoundsToleranceYalms;
+
+    /// <summary>
+    /// 判定场地边界中心是否发生了跨独立场地的服务端强制切场（中心跳变 &gt;25y 且玩家仍滞留在旧场地 &gt;25y 外），
+    /// 返回应落地的安全坐标（优先使用已在新场地内的真实玩家坐标，否则将过渡中的稀疏插值坐标钳位至新场地可行走边缘）。
+    /// </summary>
+    public static bool TryResolveDisjointArenaTeleportDestination(
+        Vector2 prevArenaCenterXZ,
+        Vector2 currentPlayerXZ,
+        Vector2 ghostXZ,
+        in ArenaBounds arenaBounds,
+        float nowSec,
+        out Vector2 destinationXZ)
+    {
+        destinationXZ = default;
+        if (arenaBounds.IsUnbounded
+            || !float.IsFinite(prevArenaCenterXZ.X) || !float.IsFinite(prevArenaCenterXZ.Y)
+            || !float.IsFinite(currentPlayerXZ.X) || !float.IsFinite(currentPlayerXZ.Y)
+            || !float.IsFinite(arenaBounds.Center.X) || !float.IsFinite(arenaBounds.Center.Y))
+        {
+            return false;
+        }
+
+        if (Vector2.Distance(prevArenaCenterXZ, arenaBounds.Center) <= ServerArenaTeleportThresholdYalms
+            || Vector2.Distance(currentPlayerXZ, arenaBounds.Center) <= ServerArenaTeleportThresholdYalms)
+        {
+            return false;
+        }
+
+        if (float.IsFinite(ghostXZ.X) && float.IsFinite(ghostXZ.Y))
+        {
+            if (arenaBounds.SignedDistanceInside(ghostXZ, applyPlayerInset: false) >= -ArenaTeleportBoundsToleranceYalms)
+            {
+                destinationXZ = ghostXZ;
+                return true;
+            }
+
+            var clamped = arenaBounds.ClampWalkable(ghostXZ, nowSec, extraMargin: 1.0f);
+            if (float.IsFinite(clamped.X) && float.IsFinite(clamped.Y)
+                && arenaBounds.SignedDistanceInside(clamped, applyPlayerInset: true) >= 0f)
+            {
+                destinationXZ = clamped;
+                return true;
+            }
+        }
+
+        destinationXZ = arenaBounds.Center;
+        return true;
+    }
+
     private static TriEngineReplayReport RunCore(EncounterTape tape, TriEngineReplayOptions options)
     {
         var wallSw = Stopwatch.StartNew();
@@ -134,7 +201,10 @@ public sealed class TriEngineReplayRunner
             : MechanicsSettings.StrategyProfileGame8;
         var resolvedModuleKey = !string.IsNullOrWhiteSpace(options.ModuleKey)
             ? options.ModuleKey!.Trim()
-            : (!string.IsNullOrWhiteSpace(tape.EncounterKey) ? tape.EncounterKey : "auto");
+            : (!string.IsNullOrWhiteSpace(tape.EncounterKey)
+               && !string.Equals(tape.EncounterKey, "unknown", StringComparison.OrdinalIgnoreCase)
+                ? tape.EncounterKey
+                : (!string.IsNullOrWhiteSpace(timeline.ModuleKeyHint) ? timeline.ModuleKeyHint.Trim() : "auto"));
 
         // 2. 加载 Pack v2 官方内容包根（data/packs/_official）并填充真实动作几何（绝不使用 EmptyActionGeometryData）。
         var dutiesDir = ReplayActionGeometryFactory.ResolveDutiesDirectory(options.DutiesDirectory);
@@ -258,8 +328,15 @@ public sealed class TriEngineReplayRunner
 
         // 直接复用 AEAssist4.Mechanics 共享仿真原语（零复制）。
         var quantizer = new ClientPositionPacketQuantizer(options.NetworkProfile);
+        quantizer.RecordClientSample(
+            -Math.Max(500L, options.NetworkProfile.UplinkLatencyMs + 100L),
+            startXZ,
+            startFacing,
+            isMoving: false);
         var eventCapture = new ReplayCombatEventCapture();
         eventCapture.Start();
+        world.AttachCombatEventCapture(eventCapture);
+        world.SetFieldWaymarks(hasActiveWaymarks ? BuildFieldWaymarkSnapshot(tape.Waymarks) : default);
 
         using var host = new MockDalamudHost(world, tempConfigDir);
         var services = new ServiceCollection();
@@ -274,13 +351,15 @@ public sealed class TriEngineReplayRunner
                 overrides.AddSingleton<AEAssist4.Mechanics.IComputeClock>(clock);
                 overrides.AddSingleton<IMemApiCombatEventCapture>(eventCapture);
                 overrides.AddSingleton<ICombatHotkeyInput>(new TriReplayHotkeyInput());
-                // 隔离 Roslyn 副本脚本编译缓存至临时目录，避免污染只读 data/packs/_official/duties/。
+                // 隔离 Roslyn 副本脚本编译缓存至临时目录，避免污染只读 data/packs/_official/duties/，并透传主线程派发器与内容包运行时。
                 overrides.Replace(ServiceDescriptor.Singleton<EncounterHost>(sp => new EncounterHost(
                     sp.GetRequiredService<Configuration>(),
                     sp.GetRequiredService<PartyPositionResolver>(),
                     sp.GetService<AEAssist4.Framework.RuntimePathLayout>(),
                     sp.GetService<AEAssist4.Mechanics.IComputeClock>(),
-                    scriptCacheDirectoryOverride: tempScriptCacheDir)));
+                    scriptCacheDirectoryOverride: tempScriptCacheDir,
+                    frameworkDispatcher: sp.GetService<FrameworkDispatcher>(),
+                    contentPackRuntime: sp.GetService<IContentPackRuntime>())));
             });
 
             // 填充真实/离线动作几何表到 DI 的 MockMemApiData。
@@ -291,6 +370,11 @@ public sealed class TriEngineReplayRunner
                     ReplayActionGeometryFactory.PopulateFromCatalog(mockData, dutyCatalog, timeline.TerritoryId);
                 ReplayActionGeometryFactory.PopulateFromLuminaSqpack(mockData, options.LuminaSqpackPath);
             }
+
+            // 同步停步冲刷延迟到单一运动所有者 MockMemApiMovement。
+            var mockMovement = App.Resolve<IMemApiMovement>() as MockMemApiMovement;
+            if (mockMovement is not null)
+                mockMovement.StopLagMs = effectiveStopFlushFrames > 0 ? effectiveStopFlushFrames * stepMs : 0L;
 
             // 注入可选场地标点。
             if (App.Resolve<IMemApiFieldMarkers>() is MockMemApiFieldMarkers mockMarkers)
@@ -325,13 +409,39 @@ public sealed class TriEngineReplayRunner
             }
             config.Mechanics.CustomDutiesDirectory = effectiveDutiesDir ?? string.Empty;
             config.Mechanics.ActiveStrategyProfileId = NormalizeGlobalStrategyId(effectivePresetId);
-            if (effectiveSelection is not null && !string.IsNullOrWhiteSpace(resolvedModuleKey))
-                config.Mechanics.EncounterStrategies[resolvedModuleKey] = CloneSelection(effectiveSelection);
+            var canonicalDutyKey = timeline.TerritoryId != 0u
+                && dutyCatalog.TryGetByTerritoryId(timeline.TerritoryId, out var matchedBundle)
+                && !string.IsNullOrWhiteSpace(matchedBundle.DutyKey)
+                ? matchedBundle.DutyKey
+                : resolvedModuleKey;
+            if (effectiveSelection is not null && !string.IsNullOrWhiteSpace(canonicalDutyKey))
+            {
+                config.Mechanics.EncounterStrategies[canonicalDutyKey] = CloneSelection(effectiveSelection);
+                if (!string.IsNullOrWhiteSpace(resolvedModuleKey)
+                    && !string.Equals(resolvedModuleKey, canonicalDutyKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    config.Mechanics.EncounterStrategies[resolvedModuleKey] = CloneSelection(effectiveSelection);
+                }
+            }
 
             var coordinator = App.Resolve<MechanicsCoordinator>();
             var encounterHost = App.Resolve<EncounterHost>();
             var combatService = App.Resolve<CombatRoutineService>();
             var hintsChannel = App.Resolve<MechanicsWorldHintsChannel>();
+            var perceptionSink = ResolvePerceptionSink(coordinator.Perception);
+
+            // 无条件锁定本机及 7 名队友的 8 人显式站位映射（即使 --no-acr 或未加载 ACR 也不发生槽位串位）。
+            combatService.PartyPositionOverride = subPos;
+            var partyOverrides = coordinator.Perception.PartyPositionOverrides;
+            partyOverrides.Clear();
+            if (subPos != PartyPosition.None)
+                partyOverrides.ExplicitRosterByEntityId[selfObjectId] = subPos;
+            foreach (var ally in allyTracks)
+            {
+                if (ally.PartyPosition != PartyPosition.None)
+                    partyOverrides.ExplicitRosterByEntityId[ally.ObjectId] = ally.PartyPosition;
+            }
+            encounterHost.SetPartyPositionOverrides(partyOverrides);
 
             // 可选加载真实 ACR 包（支持用户外部 ACR 目录叠加内置只读 ACR 目录，用户同名包优先）。
             var acrLoaded = false;
@@ -360,28 +470,11 @@ public sealed class TriEngineReplayRunner
                     combatService.IsEnabled = true;
                     combatService.IsBurstEnabled = true;
                     combatService.IsAoeEnabled = true;
-                    combatService.PartyPositionOverride = subPos;
                 }
             }
 
-            // 可选预热副本机制脚本（离线回放同步等待编译完成，确保首帧即激活 FruEncounterScript 等自定义脚本）。
-            if (options.EnableTrust)
-            {
-                var prewarmed = timeline.TerritoryId != 0
-                    && encounterHost.PrewarmTerritoryForReplay(timeline.TerritoryId, TimeSpan.FromSeconds(15));
-                if (!prewarmed)
-                {
-                    var actorDataIds = timeline.Actors
-                        .Where(a => a.Kind != ReplayEntityKind.Player && a.DataId != 0u)
-                        .Select(a => a.DataId)
-                        .Distinct()
-                        .ToArray();
-                    if (encounterHost.TryFindOverworldEntryForReplay(actorDataIds, out var owEntryKey))
-                        _ = encounterHost.PrewarmOverworldForReplay(owEntryKey, TimeSpan.FromSeconds(15));
-                }
-            }
-
-            // 按 EncounterTimelineLoader 真实目录规范落盘并显式激活；支持仅副本时间轴（encounter-only）自动发现与加载。
+            // 先按 EncounterTimelineLoader 真实目录规范落盘并激活会话级回放时间轴覆写，
+            // 再执行 PrewarmTerritoryForReplay，避免 SnapshotChanged 在预热后触发内容包刷新而清空已编译副本脚本。
             var combatTimelineService = App.Resolve<CombatTimelineService>();
             var timelineLoaded = false;
             var timelineScriptLoaded = false;
@@ -413,8 +506,29 @@ public sealed class TriEngineReplayRunner
                     Console.Error.WriteLine($"[CombatReplay] Warning: TryStageAndActivateTimeline returned false for territory={timeline.TerritoryId}, acrId='{loadedRotationId ?? "replay"}'.");
             }
 
+            // 可选预热副本机制脚本（离线回放同步等待编译完成，确保首帧即激活 FruEncounterScript 等自定义脚本）。
+            if (options.EnableTrust)
+            {
+                var prewarmed = timeline.TerritoryId != 0
+                    && encounterHost.PrewarmTerritoryForReplay(timeline.TerritoryId, TimeSpan.FromSeconds(15));
+                if (!prewarmed)
+                {
+                    var actorDataIds = timeline.Actors
+                        .Where(a => a.Kind != ReplayEntityKind.Player && a.DataId != 0u)
+                        .Select(a => a.DataId)
+                        .Distinct()
+                        .ToArray();
+                    if (encounterHost.TryFindOverworldEntryForReplay(actorDataIds, out var owEntryKey))
+                        _ = encounterHost.PrewarmOverworldForReplay(owEntryKey, TimeSpan.FromSeconds(15));
+                }
+            }
+
             var adjudicator = new MechanicAdjudicator();
             var fourAxis = new FourAxisMetricsTracker();
+            var physicsSim = new MechanicPhysicsSimulator();
+            var coopAdjudicator = new CoopGroupingAdjudicator();
+            var trackLiveParity = options.DiffLive || timeline.RecordedLiveDecisions.Count > 0;
+            var liveParityComparator = trackLiveParity ? new LiveParityComparator() : null;
             var activePriorityAdds = new HashSet<ulong>();
             var currentTickPriorityAdds = new HashSet<ulong>();
             var endedPriorityAddsBuf = new List<ulong>(8);
@@ -429,7 +543,6 @@ public sealed class TriEngineReplayRunner
             var lastMitUseLogCursor = 0;
             var worldStatusCopyBuf = new StatusSnapshot[SimulatedCombatWorld.StatusCapacity];
             var activeCasts = new Dictionary<ulong, List<ActiveCastEntry>>();
-            var activeModelStates = new Dictionary<ulong, byte>();
             var dynamicSpawnedAt = new Dictionary<long, long>();
             var dynamicDespawnedAt = new Dictionary<long, long>();
             var completedCastSnapshots = new Dictionary<(ulong SourceObjId, uint ActionId), List<CompletedCastSnapshot>>();
@@ -439,6 +552,7 @@ public sealed class TriEngineReplayRunner
             var estimatedArenaRadius = EstimateArenaRadiusYalms(worldTracks, allyTracks, arenaCenterXZ);
             uint nextCastSeq = 0u;
             var downlinkQueue = new List<(long DeliverAtMs, ulong Sequence, CombatEvent Event)>(32);
+            var extendedDownlinkQueue = new List<(long DeliverAtMs, ulong Sequence, ExtendedCombatEvent Event)>(16);
             var bossTrack = worldTracks.FirstOrDefault(static t => t.Kind == ReplayEntityKind.Boss);
 
             var traceFrames = options.CaptureFrameTrace
@@ -467,7 +581,6 @@ public sealed class TriEngineReplayRunner
             var totalFrames = 0L;
             var hazardActiveFrames = 0L;
             var harnessSuppressedMoveFrames = 0L;
-            var stopFlushRemainingFrames = 0;
             var lastCancelledCastCount = world.CancelledCastCount;
             var lastInterruptCountForUptime = 0;
             var lastUseTargetLogForUptime = 0;
@@ -484,10 +597,20 @@ public sealed class TriEngineReplayRunner
             var lastEvaluatedActionMs = new Dictionary<uint, long>(128);
             var helperActivityByActor = BuildHelperActivityIndex(worldTracks, timeline.Events);
             var frameEventsBuf = new List<CombatEvent>(16);
+            var frameExtendedBuf = new List<ExtendedCombatEvent>(16);
             var simEntities = new List<SimEntity>(16);
             var enemyListIds = new List<ulong>(MaxReplayHostileInCombat);
             var simParty = new List<PartyMemberSnapshot>(8);
             var allyLiveXZ = new Dictionary<ulong, Vector2>(8);
+            var allyPosBuf = new Vector2[8];
+            var allyIdBuf = new ulong[8];
+            var allySlotBuf = new int[8];
+            var allyPartyPosBuf = new PartyPosition[8];
+            var slotDebugBuf = new SlotDebugEntry[8];
+            var prevGhostXZ = startXZ;
+            var hasPrevArenaBounds = false;
+            var prevArenaCenterXZ = Vector2.Zero;
+            var hasPendingArenaTeleport = false;
             var sampledWorldTracks = new List<(
                 ReplayActorTrack Track,
                 Vector2 PositionXZ,
@@ -511,8 +634,19 @@ public sealed class TriEngineReplayRunner
                 tickIndex++;
                 simNowMs = BaseSimTimeMs + elapsedMs;
                 clock.SetNowMs(simNowMs);
+                var prevTickPosXZ = new Vector2(playerPos.X, playerPos.Z);
+                var moved = false;
                 if (elapsedMs > 0L)
+                {
                     world.Advance(stepMs);
+                    playerPos = world.Player.PositionYalms;
+                    playerFacing = world.Player.FacingRadians;
+                    var walkedDist = Vector2.Distance(prevTickPosXZ, new Vector2(playerPos.X, playerPos.Z));
+                    if (walkedDist > 0.001f)
+                        totalMoveDistance += walkedDist;
+                    moved = walkedDist > 0.005f || world.Player.IsMoving;
+                }
+                quantizer.RecordClientSample(simNowMs, new Vector2(playerPos.X, playerPos.Z), playerFacing, moved);
 
                 PruneExpired(activeCasts, activeStatuses, elapsedMs, world, completedCastSnapshots, lastKnownActorPosXZ, lastKnownActorFacing);
                 if (sprintCooldownRemSec > 0f)
@@ -552,7 +686,11 @@ public sealed class TriEngineReplayRunner
                                     insertAt--;
                                 castList.Insert(insertAt, entry);
                                 bossTrackBars.Add(new GanttBarItem(te.AtMs, te.AtMs + dur, te.Label ?? $"Cast {te.ActionId}", te.ActionId, "boss-cast"));
-                                downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.CastStarted, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId)));
+                                downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.CastStarted, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId)
+                                {
+                                    EffectPositionYalms = castLocXZ is { } cl ? new Vector3(cl.X, 0f, cl.Y) : null,
+                                    TargetsLocalPlayer = tgtObjId == selfObjectId,
+                                }));
                             }
                             break;
 
@@ -613,7 +751,70 @@ public sealed class TriEngineReplayRunner
                                     }
                                     frameActionEffects.Add(te);
                                 }
-                                downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.ActionEffect, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
+                                Vector3? effectPos = te.X.HasValue && te.Z.HasValue ? new Vector3(te.X.Value, 0f, te.Z.Value) : null;
+                                downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.ActionEffect, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)
+                                {
+                                    EffectPositionYalms = effectPos,
+                                    TargetsLocalPlayer = tgtObjId == selfObjectId,
+                                }));
+                            }
+                            break;
+
+                        case ReplayTimelineEventKind.CastFinished:
+                            if (!IsExcludedNonHostileSource(te.SourceActorId, te.SourceDataId, actorById))
+                            {
+                                if (activeCasts.TryGetValue(srcObjId, out var castList))
+                                {
+                                    for (var ci = 0; ci < castList.Count; ci++)
+                                    {
+                                        if (te.ActionId == 0u || castList[ci].ActionId == te.ActionId)
+                                        {
+                                            var removed = castList[ci];
+                                            RecordCompletedCastSnapshot(
+                                                completedCastSnapshots,
+                                                srcObjId,
+                                                CaptureCompletedCastSnapshot(
+                                                    srcObjId,
+                                                    in removed,
+                                                    te,
+                                                    actorById,
+                                                    lastKnownActorPosXZ,
+                                                    lastKnownActorFacing,
+                                                    elapsedMs),
+                                                elapsedMs);
+                                            castList.RemoveAt(ci);
+                                            break;
+                                        }
+                                    }
+                                    if (castList.Count == 0)
+                                        activeCasts.Remove(srcObjId);
+                                }
+                                Vector3? finishPos = te.X.HasValue && te.Z.HasValue ? new Vector3(te.X.Value, 0f, te.Z.Value) : null;
+                                downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.CastFinished, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)
+                                {
+                                    EffectPositionYalms = finishPos,
+                                    TargetsLocalPlayer = tgtObjId == selfObjectId,
+                                }));
+                            }
+                            break;
+
+                        case ReplayTimelineEventKind.CastCancelled:
+                            if (!IsExcludedNonHostileSource(te.SourceActorId, te.SourceDataId, actorById))
+                            {
+                                if (activeCasts.TryGetValue(srcObjId, out var castList))
+                                {
+                                    for (var ci = castList.Count - 1; ci >= 0; ci--)
+                                    {
+                                        if (te.ActionId == 0u || castList[ci].ActionId == te.ActionId)
+                                        {
+                                            castList.RemoveAt(ci);
+                                            break;
+                                        }
+                                    }
+                                    if (castList.Count == 0)
+                                        activeCasts.Remove(srcObjId);
+                                }
+                                downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.CastCancelled, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
                             }
                             break;
 
@@ -634,11 +835,15 @@ public sealed class TriEngineReplayRunner
                             break;
 
                         case ReplayTimelineEventKind.Headmarker:
-                            downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.Headmarker, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
+                            downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.Headmarker, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId ?? srcObjId, AuxiliaryValue: te.AuxValue)));
                             break;
 
                         case ReplayTimelineEventKind.Tether:
                             downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.Tether, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
+                            break;
+
+                        case ReplayTimelineEventKind.TetherBroken:
+                            downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.TetherBroken, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
                             break;
 
                         case ReplayTimelineEventKind.NpcYell:
@@ -646,8 +851,37 @@ public sealed class TriEngineReplayRunner
                             break;
 
                         case ReplayTimelineEventKind.PlayActionTimeline:
-                            activeModelStates[srcObjId] = (byte)(te.AuxValue & 0xFFu);
                             downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.PlayActionTimeline, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
+                            break;
+
+                        case ReplayTimelineEventKind.EventObjectState:
+                            downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.EventObjectState, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
+                            break;
+
+                        case ReplayTimelineEventKind.EventObjectAnimation:
+                            downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.EventObjectAnimation, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, tgtObjId, AuxiliaryValue: te.AuxValue)));
+                            break;
+
+                        case ReplayTimelineEventKind.EventVfx:
+                            var vfxTarget = tgtObjId ?? srcObjId;
+                            downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.EventVfx, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, vfxTarget, AuxiliaryValue: te.AuxValue)));
+                            extendedDownlinkQueue.Add((deliverAtMs, seq, new ExtendedCombatEvent(
+                                ExtendedCombatEventKind.TargetVfx,
+                                srcObjId,
+                                te.ActionId,
+                                simNowMs,
+                                TargetObjectId: vfxTarget,
+                                Param1: te.AuxValue)));
+                            break;
+
+                        case ReplayTimelineEventKind.DirectorUpdate:
+                            downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(CombatEventKind.DirectorUpdate, srcObjId, te.ActionId, simNowMs, ++ordinal, seq, AuxiliaryValue: te.AuxValue)));
+                            extendedDownlinkQueue.Add((deliverAtMs, seq, new ExtendedCombatEvent(
+                                ExtendedCombatEventKind.DirectorUpdate,
+                                srcObjId,
+                                te.ActionId,
+                                simNowMs,
+                                Param1: te.AuxValue)));
                             break;
 
                         case ReplayTimelineEventKind.MapEffect:
@@ -659,6 +893,17 @@ public sealed class TriEngineReplayRunner
                                 ++ordinal,
                                 seq,
                                 AuxiliaryValue: te.MapEffectIndex)));
+                            break;
+
+                        case ReplayTimelineEventKind.LegacyMapEffect:
+                            downlinkQueue.Add((deliverAtMs, seq, new CombatEvent(
+                                CombatEventKind.LegacyMapEffect,
+                                srcObjId,
+                                te.MapEffectState != 0u ? te.MapEffectState : te.ActionId,
+                                simNowMs,
+                                ++ordinal,
+                                seq,
+                                AuxiliaryValue: te.MapEffectIndex != 0 ? te.MapEffectIndex : te.AuxValue)));
                             break;
 
                         case ReplayTimelineEventKind.EventObjSpawn:
@@ -694,11 +939,43 @@ public sealed class TriEngineReplayRunner
                 if (frameEventsBuf.Count > 0)
                     eventCapture.EnqueueFrameEvents(frameEventsBuf);
 
+                frameExtendedBuf.Clear();
+                var extWriteIdx = 0;
+                for (var q = 0; q < extendedDownlinkQueue.Count; q++)
+                {
+                    var item = extendedDownlinkQueue[q];
+                    if (item.DeliverAtMs <= simNowMs)
+                        frameExtendedBuf.Add(item.Event);
+                    else
+                        extendedDownlinkQueue[extWriteIdx++] = item;
+                }
+                if (extWriteIdx < extendedDownlinkQueue.Count)
+                    extendedDownlinkQueue.RemoveRange(extWriteIdx, extendedDownlinkQueue.Count - extWriteIdx);
+                if (frameExtendedBuf.Count > 0)
+                    eventCapture.EnqueueExtendedEvents(CollectionsMarshal.AsSpan(frameExtendedBuf));
+
                 // (b) 采样 8 人站位与 Boss 位姿并同步至 SimulatedCombatWorld。
                 var ghostXZ = startXZ;
                 var ghostFacing = startFacing;
                 if (selfTrack is not null)
                     SparseTrajectoryReconstructor.SamplePoseClamped(selfTrack, elapsedMs, out ghostXZ, out ghostFacing, out _, out _, out _);
+
+                if (elapsedMs > 0L && ShouldSyncGhostArenaTeleport(prevGhostXZ, ghostXZ))
+                {
+                    ApplyServerForcedArenaTeleport(
+                        ghostXZ,
+                        ghostFacing,
+                        simNowMs,
+                        elapsedMs * 0.001f,
+                        world,
+                        mockMovement,
+                        quantizer,
+                        coopAdjudicator,
+                        ref playerPos,
+                        ref playerFacing);
+                    hasPendingArenaTeleport = false;
+                }
+                prevGhostXZ = ghostXZ;
 
                 var serverNowXZ = quantizer.GetServerStateAt(simNowMs).PositionXZ;
                 UpdateSelfMitigationWindow(world, activeSelfMitExpireMs, ref lastMitUseLogCursor, elapsedMs);
@@ -769,13 +1046,14 @@ public sealed class TriEngineReplayRunner
                         sampleMs = Math.Max(0L, elapsedMs - (long)MathF.Round(p.DelayAllySec * 1000f));
                     }
 
-                    SparseTrajectoryReconstructor.SamplePoseClamped(ally, sampleMs, out var axz, out var afacing, out _, out _, out _);
+                    SparseTrajectoryReconstructor.SamplePoseClamped(ally, sampleMs, out var axz, out var afacing, out var aMoving, out _, out _);
                     if (options.Perturbation is { WrongSlotAllyPos: { } wrongPos } wp
                         && ally.PartyPosition == wrongPos
                         && elapsedMs >= wp.WrongSlotStartMs
                         && (wp.WrongSlotEndMs <= 0L || elapsedMs <= wp.WrongSlotEndMs))
                     {
                         axz = wp.WrongSlotOverrideXZ ?? ghostXZ;
+                        aMoving = false;
                     }
 
                     var dead = ally.DeathAtMs.HasValue && elapsedMs >= ally.DeathAtMs.Value;
@@ -793,7 +1071,7 @@ public sealed class TriEngineReplayRunner
                             PositionYalms: new Vector3(axz.X, 0f, axz.Y),
                             HitboxRadiusYalms: ally.HitboxRadiusYalms,
                             FacingRadians: afacing,
-                            IsMoving: false,
+                            IsMoving: !dead && aMoving,
                             IsCasting: false,
                             CastActionId: null,
                             CastRemainingMs: null,
@@ -833,6 +1111,33 @@ public sealed class TriEngineReplayRunner
                     }
 
                     traceActors?.Add(new ReplayActorFramePose(ally.ActorId, "Player", ally.PartyPosition.ToString(), axz.X, axz.Y, afacing, !dead));
+                }
+
+                // 与 EncounterWorldTracker.BuildPartySlice 严格对齐的 0-based 小队槽位与职能位快照。
+                var allyAliveCount = 0;
+                var selfWorldSlot = 0;
+                var worldPartySlot = 0;
+                for (var pi = 0; pi < simParty.Count && worldPartySlot < 8; pi++)
+                {
+                    var member = simParty[pi];
+                    if (member.ObjectId == 0UL)
+                        continue;
+
+                    var slotIdx = worldPartySlot++;
+                    if (member.ObjectId == selfObjectId)
+                    {
+                        selfWorldSlot = slotIdx;
+                        continue;
+                    }
+
+                    if (member.IsDead != true && member.PositionYalms is { } mPos && allyAliveCount < allyPosBuf.Length)
+                    {
+                        allyPosBuf[allyAliveCount] = new Vector2(mPos.X, mPos.Z);
+                        allyIdBuf[allyAliveCount] = member.ObjectId;
+                        allySlotBuf[allyAliveCount] = slotIdx;
+                        allyPartyPosBuf[allyAliveCount] = member.ResolvedPartyPosition;
+                        allyAliveCount++;
+                    }
                 }
 
                 if (hellsGate.Active && elapsedMs >= hellsGate.ExpiresAtMs)
@@ -1024,6 +1329,13 @@ public sealed class TriEngineReplayRunner
                             && helperActivityByActor.TryGetValue(wt.ActorId, out var activityTimes)
                             ? ResolveHelperRenderFlags(wt.Kind, item.AliveAndTargetable, item.IsCasting, activityTimes, elapsedMs)
                             : ResolveHelperRenderFlags(wt.Kind, item.AliveAndTargetable, item.IsCasting, [], elapsedMs);
+                        SampleActorMeta(wt, elapsedMs, out var sampledRenderFlags, out var sampledBnpcNameId);
+                        int? effectiveRenderFlags = sampledRenderFlags != 0u
+                            ? unchecked((int)sampledRenderFlags)
+                            : helperRenderFlags;
+                        uint? effectiveBnpcNameId = sampledBnpcNameId != 0u
+                            ? sampledBnpcNameId
+                            : (wt.BattleNpcNameId != 0u ? wt.BattleNpcNameId : null);
 
                         simEntities.Add(new SimEntity(
                             new EntitySnapshot(
@@ -1049,8 +1361,8 @@ public sealed class TriEngineReplayRunner
                             {
                                 IsBoss = wt.Kind == ReplayEntityKind.Boss,
                                 ObjectKind = wt.Kind == ReplayEntityKind.EventObj ? EntityObjectKind.EventObj : EntityObjectKind.BattleNpc,
-                                ModelState = activeModelStates.TryGetValue(wt.ObjectId, out var wtModelState) ? wtModelState : null,
-                                RenderFlags = helperRenderFlags,
+                                RenderFlags = effectiveRenderFlags,
+                                BattleNpcNameId = effectiveBnpcNameId,
                                 CastLocation = item.IsCasting && item.CastLocationXZ is { } cl
                                     ? new Vector3(cl.X, 0f, cl.Y)
                                     : null,
@@ -1277,6 +1589,8 @@ public sealed class TriEngineReplayRunner
                             actorById,
                             lastKnownActorPosXZ,
                             lastKnownActorFacing,
+                            allyLiveXZ,
+                            perceptionSink,
                             selfObjectId,
                             estimatedArenaRadius,
                             elapsedMs,
@@ -1363,6 +1677,8 @@ public sealed class TriEngineReplayRunner
                             fourAxis.RecordSprintTriggered();
                             sprintBuffRemSec = SprintDurationSec;
                             sprintCooldownRemSec = SprintCooldownSec;
+                            if (!world.HasPlayerStatus(SharedCombatFacts.SprintStatusId))
+                                world.ApplyPlayerStatus(SharedCombatFacts.SprintStatusId, (long)(SprintDurationSec * 1000f));
                         }
                     }
 
@@ -1457,13 +1773,15 @@ public sealed class TriEngineReplayRunner
                             playerPos = new Vector3(nextXZ.X, 0f, nextXZ.Y);
                             totalMoveDistance += d;
                             displacementActionsApplied++;
-                            var landedInHazard = IsInsideActiveHazard(previousHazards, nowSec, nextXZ);
+                            var landedInHazard = IsInsideActiveHazard(previousHazards, nowSec, nextXZ)
+                                || (perceptionSink is not null && physicsSim.CheckDashSweepCollision(curXZ, nextXZ, perceptionSink, nowSec));
                             if (landedInHazard)
                                 wastedDisplacements++;
                             var mobilityTier = JobMobilityProfile.TryGetAbility(usedActionId, out var mobSpec)
                                 ? mobSpec.Tier
                                 : MobilityTier.Tier1Conditional;
                             fourAxis.RecordMobilityAction(mobilityTier, d, landedInHazard, nextXZ.X, nextXZ.Y);
+                            mockMovement?.Stop();
                             world.SetPlayer(world.Player with { PositionYalms = playerPos, FacingRadians = playerFacing });
                             quantizer.RecordClientSample(simNowMs, nextXZ, playerFacing, isMoving: false, forceExplicitTeleport: true);
                         }
@@ -1510,55 +1828,121 @@ public sealed class TriEngineReplayRunner
                     adjudicator.RecordCastInterrupt(elapsedMs, new Vector2(playerPos.X, playerPos.Z), ghostXZ, "Movement interrupted cast outside slidecast window");
                 }
 
-                // (e) 应用单一 DI MechanicsCoordinator 的微操移动与锁向输出。
+                // (e) 由单一宿主 DI 的 MovementService + MovementArbiter + MockMemApiMovement 独占步进；
+                // 此处仅施加机制物理（击退/滑冰/强移）、执行多人协作裁决、记录危险快照与真机一致度对照。
                 float? moveTargetX = null;
                 float? moveTargetZ = null;
-                var moved = false;
                 var isEmergencyInterrupt = false;
                 if (options.EnableTrust)
                 {
+                    if (perceptionSink is not null)
+                    {
+                        if (perceptionSink.HasArenaBounds && !perceptionSink.ArenaBounds.IsUnbounded)
+                        {
+                            var arenaBounds = perceptionSink.ArenaBounds;
+                            var arenaCenter = arenaBounds.Center;
+                            var currentPlayerXZ = new Vector2(playerPos.X, playerPos.Z);
+                            if (hasPrevArenaBounds
+                                && TryResolveDisjointArenaTeleportDestination(
+                                    prevArenaCenterXZ,
+                                    currentPlayerXZ,
+                                    ghostXZ,
+                                    in arenaBounds,
+                                    nowSec,
+                                    out var disjointTeleportXZ))
+                            {
+                                ApplyServerForcedArenaTeleport(
+                                    disjointTeleportXZ,
+                                    ghostFacing,
+                                    simNowMs,
+                                    nowSec,
+                                    world,
+                                    mockMovement,
+                                    quantizer,
+                                    coopAdjudicator,
+                                    ref playerPos,
+                                    ref playerFacing);
+                                hasPendingArenaTeleport = false;
+                            }
+                            else
+                            {
+                                if (hasPrevArenaBounds && Vector2.Distance(prevArenaCenterXZ, arenaCenter) > ArenaCenterRelocationEpsilonYalms)
+                                    hasPendingArenaTeleport = true;
+
+                                if (hasPendingArenaTeleport)
+                                {
+                                    if (ShouldSyncArenaBoundsTeleport(currentPlayerXZ, ghostXZ, in arenaBounds))
+                                    {
+                                        ApplyServerForcedArenaTeleport(
+                                            ghostXZ,
+                                            ghostFacing,
+                                            simNowMs,
+                                            nowSec,
+                                            world,
+                                            mockMovement,
+                                            quantizer,
+                                            coopAdjudicator,
+                                            ref playerPos,
+                                            ref playerFacing);
+                                        hasPendingArenaTeleport = false;
+                                    }
+                                    else if (Vector2.Distance(currentPlayerXZ, arenaCenter) <= ServerArenaTeleportThresholdYalms)
+                                    {
+                                        hasPendingArenaTeleport = false;
+                                    }
+                                }
+                            }
+
+                            hasPrevArenaBounds = true;
+                            prevArenaCenterXZ = arenaCenter;
+                        }
+                        else
+                        {
+                            hasPrevArenaBounds = false;
+                            hasPendingArenaTeleport = false;
+                        }
+
+                        var physXZ = new Vector2(playerPos.X, playerPos.Z);
+                        if (physicsSim.TryApplyKnockbackAndSlide(nowSec, stepSec, playerKbImmune, perceptionSink, ref physXZ, out _))
+                        {
+                            var kbDist = Vector2.Distance(new Vector2(playerPos.X, playerPos.Z), physXZ);
+                            playerPos = new Vector3(physXZ.X, playerPos.Y, physXZ.Y);
+                            totalMoveDistance += kbDist;
+                            mockMovement?.Stop();
+                            world.SetPlayer(world.Player with { PositionYalms = playerPos });
+                            quantizer.RecordClientSample(simNowMs, physXZ, playerFacing, isMoving: false, forceExplicitTeleport: true);
+                        }
+
+                        var coopServerPosXZ = quantizer.GetServerStateAt(simNowMs).PositionXZ;
+                        coopAdjudicator.EvaluateTick(
+                            nowSec,
+                            stepSec,
+                            coopServerPosXZ,
+                            ghostXZ,
+                            allyPosBuf.AsSpan(0, allyAliveCount),
+                            allyIdBuf.AsSpan(0, allyAliveCount),
+                            allySlotBuf.AsSpan(0, allyAliveCount),
+                            allyPartyPosBuf.AsSpan(0, allyAliveCount),
+                            selfObjectId,
+                            selfWorldSlot,
+                            subPos,
+                            perceptionSink,
+                            adjudicator);
+                    }
+
                     var micro = coordinator.LatestMicroRequest;
                     var hintsOut = hintsChannel.LatestOutput;
                     isEmergencyInterrupt = IsEmergencyCastInterrupt(
                         hintsOut.ForceCancelCast,
                         hintsOut.WorldHints.CasterMobility.Regime);
-                    var castingOutsideSlidecast = world.CurrentCastingActionId() != 0
-                        && world.CastRemainingMs is { } activeCastRem
-                        && activeCastRem > world.EffectiveSlidecastWindowMs;
-                    var allowPhysicallyMove = options.HighFidelity
-                        ? micro.AllowMoveWhileCasting
-                        : (micro.AllowMoveWhileCasting || !castingOutsideSlidecast);
-                    var speed = sprintBuffRemSec > 0f ? SprintMoveSpeed : DefaultMoveSpeed;
                     if (micro.IsActive)
                     {
                         var curXZ = new Vector2(playerPos.X, playerPos.Z);
                         var dstXZ = new Vector2(micro.TargetPoint3D.X, micro.TargetPoint3D.Z);
                         moveTargetX = dstXZ.X;
                         moveTargetZ = dstXZ.Y;
-
-                        var delta = dstXZ - curXZ;
-                        var dist = delta.Length();
-                        if (allowPhysicallyMove)
-                        {
-                            if (dist > 0.05f)
-                            {
-                                var stepDist = MathF.Min(dist, speed * stepSec);
-                                var nextXZ = curXZ + (delta / dist) * stepDist;
-                                playerPos = new Vector3(nextXZ.X, 0f, nextXZ.Y);
-                                playerFacing = micro.LockedFacingRad ?? MathF.Atan2(delta.X, delta.Y);
-                                totalMoveDistance += stepDist;
-                                moved = true;
-                            }
-                        }
-                        else if (dist > 0.05f)
-                        {
+                        if (Vector2.Distance(curXZ, dstXZ) > 0.35f && mockMovement is { IsOverrideActive: false })
                             harnessSuppressedMoveFrames++;
-                        }
-                    }
-
-                    if (micro.LockedFacingRad is { } lockFacing)
-                    {
-                        playerFacing = lockFacing;
                     }
 
                     var minKeepMs = elapsedMs - HazardHistoryRetentionMs;
@@ -1605,15 +1989,29 @@ public sealed class TriEngineReplayRunner
                     slidecastSteps++;
                 }
 
-                var effectiveIsMoving = StepStopFlushIsMoving(moved, effectiveStopFlushFrames, ref stopFlushRemainingFrames);
-                world.NextMoveInterruptIsEmergency = moved && isEmergencyInterrupt;
-                world.SetPlayer(world.Player with
+                world.NextMoveInterruptIsEmergency = isEmergencyInterrupt;
+
+                if (liveParityComparator is not null)
                 {
-                    PositionYalms = playerPos,
-                    FacingRadians = playerFacing,
-                    IsMoving = effectiveIsMoving,
-                });
-                quantizer.RecordClientSample(simNowMs, new Vector2(playerPos.X, playerPos.Z), playerFacing, moved);
+                    liveParityComparator.RecordLivePlayerPosition(elapsedMs, ghostXZ);
+                    Vector2? simGoalXZ = moveTargetX.HasValue && moveTargetZ.HasValue
+                        ? new Vector2(moveTargetX.Value, moveTargetZ.Value)
+                        : (perceptionSink is { HasGoal: true } ? perceptionSink.Goal.TargetPosition : null);
+                    var slotDebugCount = options.EnableTrust ? coordinator.CopySlotDebugEntries(slotDebugBuf) : 0;
+                    int? simAssignedSlot = slotDebugCount > 0 && slotDebugBuf[0].SelfSlotIndex >= 0
+                        ? slotDebugBuf[0].SelfSlotIndex
+                        : null;
+                    var simPhaseName = !string.IsNullOrEmpty(encounterHost.ActiveStageId)
+                        ? encounterHost.ActiveStageId
+                        : encounterHost.ActiveDutyKey;
+                    liveParityComparator.RecordSimulatedFrame(
+                        elapsedMs,
+                        new Vector2(playerPos.X, playerPos.Z),
+                        simGoalXZ,
+                        simAssignedSlot,
+                        simPhaseName,
+                        adjudicator.UnplannedHits);
+                }
 
                 var gcdCompletedThisTick = false;
                 while (lastUseTargetLogForUptime < world.UseTargetLog.Count)
@@ -1787,10 +2185,27 @@ public sealed class TriEngineReplayRunner
                 HarnessSuppressedMoveFrames = harnessSuppressedMoveFrames,
             };
 
+            var effectiveModuleKey = !string.IsNullOrWhiteSpace(encounterHost.ActiveDutyKey)
+                ? encounterHost.ActiveDutyKey
+                : (!string.IsNullOrWhiteSpace(canonicalDutyKey)
+                   && !string.Equals(canonicalDutyKey, "auto", StringComparison.OrdinalIgnoreCase)
+                    ? canonicalDutyKey
+                    : resolvedModuleKey);
+            var effectiveEncounterKey = !string.IsNullOrWhiteSpace(tape.EncounterKey)
+                && !string.Equals(tape.EncounterKey, "unknown", StringComparison.OrdinalIgnoreCase)
+                ? tape.EncounterKey
+                : (!string.IsNullOrWhiteSpace(effectiveModuleKey)
+                   && !string.Equals(effectiveModuleKey, "auto", StringComparison.OrdinalIgnoreCase)
+                   && !string.Equals(effectiveModuleKey, "unknown", StringComparison.OrdinalIgnoreCase)
+                    ? effectiveModuleKey
+                    : (!string.IsNullOrWhiteSpace(timeline.ModuleKeyHint)
+                        ? timeline.ModuleKeyHint.Trim()
+                        : tape.EncounterKey));
+
             var naturalPositionalHits = Math.Max(0, world.PositionalHits - world.PositionalTrueNorthSaves);
             var fourAxisReport = fourAxis.FinalizeReport(
                 fightKey: timeline.FightKey,
-                encounterKey: tape.EncounterKey,
+                encounterKey: effectiveEncounterKey,
                 perspectiveJob: subJob.ToString(),
                 strategyPresetId: effectivePresetId,
                 durationMsOverride: wipedAtMs ?? totalDurationMs,
@@ -1818,8 +2233,8 @@ public sealed class TriEngineReplayRunner
             return new TriEngineReplayReport
             {
                 FightKey = timeline.FightKey,
-                EncounterKey = tape.EncounterKey,
-                ModuleKey = encounterHost.ActiveDutyKey ?? resolvedModuleKey,
+                EncounterKey = effectiveEncounterKey,
+                ModuleKey = effectiveModuleKey,
                 StrategyPresetId = effectivePresetId,
                 WaymarkSource = waymarkSource,
                 HasWaymarks = hasActiveWaymarks,
@@ -1848,6 +2263,13 @@ public sealed class TriEngineReplayRunner
                 },
                 Frames = traceFrames ?? [],
                 FourAxisReport = fourAxisReport,
+                LiveParity = liveParityComparator?.ComputeSummary(timeline.RecordedLiveDecisions),
+                CoopBreakdown = new CoopViolationBreakdown(
+                    coopAdjudicator.TowerViolations,
+                    coopAdjudicator.StackViolations,
+                    coopAdjudicator.SpreadViolations,
+                    coopAdjudicator.TetherViolations,
+                    coopAdjudicator.DeathwallViolations),
             };
         }
         finally
@@ -1859,6 +2281,43 @@ public sealed class TriEngineReplayRunner
                 catch { }
             }
         }
+    }
+
+    private static void ApplyServerForcedArenaTeleport(
+        Vector2 targetXZ,
+        float targetFacing,
+        long simNowMs,
+        float nowSec,
+        SimulatedCombatWorld world,
+        MockMemApiMovement? mockMovement,
+        ClientPositionPacketQuantizer quantizer,
+        CoopGroupingAdjudicator coopAdjudicator,
+        ref Vector3 playerPos,
+        ref float playerFacing)
+    {
+        playerPos = new Vector3(targetXZ.X, 0f, targetXZ.Y);
+        playerFacing = targetFacing;
+
+        if (mockMovement is not null)
+        {
+            var prevLock = mockMovement.SimulatedMovementLock;
+            if (prevLock)
+                mockMovement.SimulatedMovementLock = false;
+            var movedViaMock = mockMovement.TrySetPosition(playerPos);
+            if (!movedViaMock)
+                mockMovement.Stop();
+            if (prevLock)
+                mockMovement.SimulatedMovementLock = true;
+        }
+
+        world.SetPlayer(world.Player with
+        {
+            PositionYalms = playerPos,
+            FacingRadians = playerFacing,
+            IsMoving = false,
+        });
+        quantizer.RecordClientSample(simNowMs, targetXZ, playerFacing, isMoving: false, forceExplicitTeleport: true);
+        coopAdjudicator.NotifyArenaTransition(nowSec);
     }
 
     private static void EvaluateHazardHit(
@@ -3125,6 +3584,8 @@ public sealed class TriEngineReplayRunner
         Dictionary<long, ReplayActorTrack> actorById,
         Dictionary<ulong, Vector2> lastKnownActorPosXZ,
         Dictionary<ulong, float> lastKnownActorFacing,
+        Dictionary<ulong, Vector2> allyLiveXZ,
+        EncounterMechanicSink? perceptionSink,
         ulong selfObjectId,
         float estimatedArenaRadius,
         long elapsedMs,
@@ -3154,6 +3615,33 @@ public sealed class TriEngineReplayRunner
         var targetObjId = castSnap?.TargetObjId
             ?? (ae.TargetActorId.HasValue ? ResolveObjectId(ae.TargetActorId.Value, actorById, selfObjectId) : (ulong?)null);
         var isTargetCenteredCircle = geo.CastType == 2 && geo.Range > 0 && !geo.TargetArea && !hasCastLoc;
+
+        // 目标为队友/自身且当前处于分摊/直线分摊承伤窗口时，不把合法分摊误判为可规避单人 AoE 受击。
+        if (perceptionSink is not null && targetObjId.HasValue && targetObjId.Value != 0UL)
+        {
+            var isTargetPartyMember = targetObjId.Value == selfObjectId || allyLiveXZ.ContainsKey(targetObjId.Value);
+            if (isTargetPartyMember && (isTargetCenteredCircle || geo.CastType is 2 or 4 or 8))
+            {
+                var isDeclaredAvoidable = false;
+                var recentAvoid = perceptionSink.RecentAvoidableHazardActionIds;
+                for (var ri = 0; ri < recentAvoid.Length; ri++)
+                {
+                    if (recentAvoid[ri] == ae.ActionId)
+                    {
+                        isDeclaredAvoidable = true;
+                        break;
+                    }
+                }
+
+                var isPartyStackActive = perceptionSink.IsExpectedSoakActive(evalSec)
+                    || (perceptionSink.HasGoal
+                        && perceptionSink.LastGoalHintKind is GoalHintKind.StackOnAlly or GoalHintKind.LineStack)
+                    || perceptionSink.ActiveStackGoalTargetId == targetObjId.Value;
+
+                if (!isDeclaredAvoidable && isPartyStackActive)
+                    return;
+            }
+        }
 
         Vector2 origin;
         if (hasCastLoc)
@@ -3270,6 +3758,63 @@ public sealed class TriEngineReplayRunner
         public bool Active;
         public Vector2 CenterXZ;
         public long ExpiresAtMs;
+    }
+
+    private static EncounterMechanicSink? ResolvePerceptionSink(EncounterPerceptionPipeline perception) =>
+        PerceptionSinkProperty?.GetValue(perception) as EncounterMechanicSink;
+
+    private static FieldWaymarkSnapshot BuildFieldWaymarkSnapshot(WaymarkPresetDocument? waymarks)
+    {
+        var snapshot = default(FieldWaymarkSnapshot);
+        if (waymarks is null || !waymarks.HasAnyActive)
+            return snapshot;
+
+        for (var i = 0; i < FieldWaymarkSnapshot.MaxSlots; i++)
+        {
+            var slot = waymarks.GetSlot(i);
+            if (slot is { Active: true } && float.IsFinite(slot.X) && float.IsFinite(slot.Y) && float.IsFinite(slot.Z))
+                snapshot = snapshot.With((FieldWaymarkSlot)i, new Vector3(slot.X, slot.Y, slot.Z));
+        }
+
+        return snapshot;
+    }
+
+    private static void SampleActorMeta(ReplayActorTrack track, long atMs, out uint renderFlags, out uint battleNpcNameId)
+    {
+        renderFlags = track.RenderFlags;
+        battleNpcNameId = track.BattleNpcNameId;
+        var wps = track.Waypoints;
+        if (wps.Count == 0)
+            return;
+
+        ReplayActorWaypoint wp;
+        if (atMs <= wps[0].AtMs || wps.Count == 1)
+        {
+            wp = wps[0];
+        }
+        else if (atMs >= wps[^1].AtMs)
+        {
+            wp = wps[^1];
+        }
+        else
+        {
+            var lo = 0;
+            var hi = wps.Count - 1;
+            while (lo + 1 < hi)
+            {
+                var mid = lo + ((hi - lo) >> 1);
+                if (wps[mid].AtMs <= atMs)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            wp = wps[lo];
+        }
+
+        if (wp.RenderFlags != 0u)
+            renderFlags = wp.RenderFlags;
+        if (wp.BattleNpcNameId != 0u)
+            battleNpcNameId = wp.BattleNpcNameId;
     }
 
     private sealed class ReplayComputeClock : AEAssist4.Mechanics.IComputeClock

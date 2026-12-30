@@ -48,8 +48,9 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             // Source: Dawntrail/Dungeon/D02WorqorZormor/D021RyoqorTerteh.cs
             ActivatePersistentComponent(new ArenaChangeComponent(this));
             ActivatePersistentComponent(new IceScreamFrozenSwirlComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36281u, 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36278u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36281u, 5f, defaultDurationSec: 5.0f));
+            // 36278 (Snowball): Lumina cast=4.0s, ct=12, er=50, xa=6, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36278u, HazardShape.Rect, 50f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36280u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -298,13 +299,14 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             var windEarth = ActivatePersistentComponent(new WindEarthShotComponent(this));
             ActivatePersistentComponent(new WindShotStackComponent(this, windEarth));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x415Eu], priority: 1, reasonCode: "d022_debris"));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36298u, 6f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36298u, 6f, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new Gaze(this, 36297u, invertLookAt: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36294u, HazardShape.Donut, 40f, 8f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36293u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36295u, 6f));
+            // 36294/36293 (cast=5.0s) & 36290 (cast=4.0s): all ta=false, r=0 -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36294u, HazardShape.Donut, 40f, 8f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36293u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36295u, 6f, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new TowerComponent(this, 36153u, defaultRadiusYalms: 6f, defaultMinSoakers: 4, defaultMaxSoakers: 4));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36290u, HazardShape.Rect, 50f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36290u, HazardShape.Rect, 50f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36282u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -685,11 +687,12 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             var allfire = ActivatePersistentComponent(new AllfireComponent(this));
             ActivatePersistentComponent(new GreatFloodComponent(this, allfire));
             ActivatePersistentComponent(new SledgeHammerLineStackComponent(this));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36306u, 6f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 36306u, 6f, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new KnockbackComponent(this, 36310u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
             var whirlwinds = ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 16736u, dropActionId: 0u, despawnEventState: 7));
             ActivatePersistentComponent(new Windswrath2Component(this, whirlwinds));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36302u, HazardShape.Rect, 4f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 36302 (Bombardment): Lumina cast=6.8s, ct=12, er=4, xa=4, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 36302u, HazardShape.Rect, 4f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.8f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36320u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 36307u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

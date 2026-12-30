@@ -427,4 +427,255 @@ public sealed class GroupingEnginePhase1Tests
         module.AttachExternalStrategyCatalog(reloadedCatalog);
         Assert.Equal("clock", module.ActiveStrategy.GetOption("p1.split", "lp"));
     }
+
+    [Fact]
+    public void CombinatorialSlotSolver_SingleSoakerTowerWithPreferredPosition_YieldsToUnoccupiedTowerAndResetsAcrossWaves()
+    {
+        // Reproduces m9s 45963 (2 single-soaker tank towers with PreferredPosition MT/ST):
+        // MT initially takes preferred slot 0, then ST settles inside slot 0 while slot 1 is unoccupied.
+        var party = BuildStandardParty(selfSlot: 0);
+        party[0] = party[0] with { PositionYalms = new Vector3(100f, 0f, 95f) };
+        party[1] = party[1] with { PositionYalms = new Vector3(100f, 0f, 96f) };
+        var members = BuildSlotMembers(party, selfSlot: 0);
+        var tankMask = PartyBitMask.FromSlot(0).With(1);
+        var nonTankMask = PartyBitMask.All8 & ~tankMask;
+
+        var slots = default(SlotCandidateBuffer8);
+        slots[0] = new SlotCandidateSpec
+        {
+            SlotIndex = 0,
+            AnchorXZ = new Vector2(104f, 86f),
+            CoreRadiusYalms = 3f,
+            PreferredPosition = PartyPosition.MT,
+            AllowedPositions = PartyPositionMask.MT | PartyPositionMask.ST,
+            ForbiddenPartyMask = nonTankMask,
+            IsVitalSlot = true,
+            MinSoakers = 1,
+            MaxSoakers = 1
+        };
+        slots[1] = new SlotCandidateSpec
+        {
+            SlotIndex = 1,
+            AnchorXZ = new Vector2(103f, 104f),
+            CoreRadiusYalms = 3f,
+            PreferredPosition = PartyPosition.ST,
+            AllowedPositions = PartyPositionMask.MT | PartyPositionMask.ST,
+            ForbiddenPartyMask = nonTankMask,
+            IsVitalSlot = true,
+            MinSoakers = 1,
+            MaxSoakers = 1
+        };
+
+        var wave1 = new SlotAssignmentSpec
+        {
+            RuleId = 45963u,
+            StageIndex = 0,
+            Mode = SlotAssignmentMode.PriorityQueue,
+            SlotCount = 2,
+            Slots = slots,
+            ResolveAtSec = 17f,
+            AllowedPartyMask = tankMask,
+            IsSingleSoakerTowerSet = true
+        };
+
+        var solver = new CombinatorialSlotSolver();
+        var init = solver.Solve(in wave1, DutyStrategyRuntime.Default, members, nowSec: 10f);
+        Assert.Equal(0, init.SelfSlotIndex);
+        Assert.Equal(SlotRebindReason.InitialAssignment, init.RebindReason);
+
+        // An ineligible non-tank standing inside slot 0 must NOT cause MT to yield.
+        members[4] = members[4] with { PositionXZ = new Vector2(104f, 86f), VelocityXZ = Vector2.Zero };
+        solver.Solve(in wave1, DutyStrategyRuntime.Default, members, nowSec: 10.5f);
+        solver.Solve(in wave1, DutyStrategyRuntime.Default, members, nowSec: 11.0f);
+        var afterNonTank = solver.Solve(in wave1, DutyStrategyRuntime.Default, members, nowSec: 11.5f);
+        Assert.Equal(0, afterNonTank.SelfSlotIndex);
+
+        // ST (eligible ally) walks into slot 0 and settles while MT is right on slot 0 center; slot 1 is empty.
+        members[0] = members[0] with { PositionXZ = new Vector2(104f, 86f) };
+        members[1] = members[1] with { PositionXZ = new Vector2(104.8f, 86.4f), VelocityXZ = Vector2.Zero };
+        solver.Solve(in wave1, DutyStrategyRuntime.Default, members, nowSec: 11.9f);
+        var yielded = solver.Solve(in wave1, DutyStrategyRuntime.Default, members, nowSec: 12.4f);
+        Assert.True(yielded.DidRebindSelf);
+        Assert.Equal(SlotRebindReason.AllyConfirmedOccupancyFill, yielded.RebindReason);
+        Assert.Equal(1, yielded.SelfSlotIndex);
+
+        // Advance into CommitLocked on Wave 1, then start Wave 2 with the same RuleId and new ResolveAtSec:
+        // state must reset cleanly (no stale Wave 1 SelfLocked / CommittedSelfSlot).
+        var locked = solver.Solve(in wave1, DutyStrategyRuntime.Default, members, nowSec: 16.5f);
+        Assert.True(locked.IsSelfLocked);
+        Assert.Equal(1, locked.SelfSlotIndex);
+
+        members[0] = members[0] with { PositionXZ = new Vector2(100f, 95f) };
+        members[1] = members[1] with { PositionXZ = new Vector2(103f, 104f), VelocityXZ = Vector2.Zero };
+        var wave2 = wave1 with { ResolveAtSec = 35f };
+        var wave2Init = solver.Solve(in wave2, DutyStrategyRuntime.Default, members, nowSec: 28f);
+        Assert.False(wave2Init.IsSelfLocked);
+        Assert.Equal(SlotRebindReason.InitialAssignment, wave2Init.RebindReason);
+        Assert.Equal(0, wave2Init.SelfSlotIndex);
+    }
+
+    [Fact]
+    public void CombinatorialSlotSolver_SingleSoakerFourTowers_CasterWithLeyLinesYieldsOccupiedTowerToEmptySlot()
+    {
+        // Reproduces ex75 50013 (4 single-soaker towers, CoreRadiusYalms=5.5f, PreferredPosition D4/D2/D1/D3):
+        // BLM D4 with active Ley Lines and casting inertia yields slot 0 to unoccupied slot 1 when D2 settles in slot 0.
+        var party = BuildStandardParty(selfSlot: 7);
+        var members = BuildSlotMembers(party, selfSlot: 7);
+        var dpsMask = PartyBitMask.FromSlot(4).With(5).With(6).With(7);
+        var supportMask = PartyBitMask.All8 & ~dpsMask;
+
+        var slots = default(SlotCandidateBuffer8);
+        slots[0] = new SlotCandidateSpec { SlotIndex = 0, AnchorXZ = new Vector2(123.1f, 109.6f), CoreRadiusYalms = 5.5f, PreferredPosition = PartyPosition.D4, AllowedPositions = PartyPositionMask.All, ForbiddenPartyMask = supportMask, IsVitalSlot = true };
+        slots[1] = new SlotCandidateSpec { SlotIndex = 1, AnchorXZ = new Vector2(109.6f, 123.1f), CoreRadiusYalms = 5.5f, PreferredPosition = PartyPosition.D2, AllowedPositions = PartyPositionMask.All, ForbiddenPartyMask = supportMask, IsVitalSlot = true };
+        slots[2] = new SlotCandidateSpec { SlotIndex = 2, AnchorXZ = new Vector2(76.9f, 109.6f), CoreRadiusYalms = 5.5f, PreferredPosition = PartyPosition.D1, AllowedPositions = PartyPositionMask.All, ForbiddenPartyMask = supportMask, IsVitalSlot = true };
+        slots[3] = new SlotCandidateSpec { SlotIndex = 3, AnchorXZ = new Vector2(76.9f, 90.4f), CoreRadiusYalms = 5.5f, PreferredPosition = PartyPosition.D3, AllowedPositions = PartyPositionMask.All, ForbiddenPartyMask = supportMask, IsVitalSlot = true };
+
+        var rule = new SlotAssignmentSpec
+        {
+            RuleId = 50013u,
+            StageIndex = 0,
+            Mode = SlotAssignmentMode.PriorityQueue,
+            SlotCount = 4,
+            Slots = slots,
+            ResolveAtSec = 184f,
+            AllowedPartyMask = dpsMask,
+            IsSingleSoakerTowerSet = true
+        };
+
+        // Start near center: BLM D4 receives preferred slot 0.
+        members[7] = members[7] with
+        {
+            PositionXZ = new Vector2(110f, 106f),
+            IsCasting = true,
+            HasActiveStationAnchor = true,
+            ActiveStationCenterXZ = new Vector2(123.1f, 109.6f),
+            ActiveStationRadiusYalms = 2.85f
+        };
+        var solver = new CombinatorialSlotSolver();
+        var init = solver.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 177f);
+        Assert.Equal(0, init.SelfSlotIndex);
+
+        // D2 settles inside slot 0, D1 settles in slot 2, D3 settles in slot 3, leaving slot 1 unoccupied.
+        // Even with another ally running through slot 0 at 6 y/s (must not mask D2's confirmed dwell), D4 yields to slot 1.
+        members[7] = members[7] with { PositionXZ = new Vector2(120.8f, 110.0f) };
+        members[5] = members[5] with { PositionXZ = new Vector2(122.0f, 109.0f), VelocityXZ = Vector2.Zero };
+        members[4] = members[4] with { PositionXZ = new Vector2(76.9f, 109.6f), VelocityXZ = Vector2.Zero };
+        members[6] = members[6] with { PositionXZ = new Vector2(76.9f, 90.4f), VelocityXZ = Vector2.Zero };
+        members[0] = members[0] with { PositionXZ = new Vector2(123.0f, 109.5f), VelocityXZ = new Vector2(6f, 0f) };
+
+        solver.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 177.5f);
+        solver.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 178.0f);
+        var yielded = solver.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 178.5f);
+        Assert.True(yielded.DidRebindSelf);
+        Assert.Equal(SlotRebindReason.AllyConfirmedOccupancyFill, yielded.RebindReason);
+        Assert.Equal(1, yielded.SelfSlotIndex);
+    }
+
+    [Fact]
+    public void CombinatorialSlotSolver_SingleSoakerMaxSoakersOne_InitialOccupancyAndShortCastYieldCleanly()
+    {
+        // Reproduces dsw2 26385 (IsSingleSoakerTowerSet=false, MaxSoakers=1, PreferredPosition authored, short 2.5s cast):
+        var party = BuildStandardParty(selfSlot: 1); // ST
+        var members = BuildSlotMembers(party, selfSlot: 1);
+
+        var slots = default(SlotCandidateBuffer8);
+        slots[0] = new SlotCandidateSpec { SlotIndex = 0, AnchorXZ = new Vector2(94f, 96.5f), CoreRadiusYalms = 4.5f, PreferredPosition = PartyPosition.ST, AllowedPositions = PartyPositionMask.All, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+        slots[1] = new SlotCandidateSpec { SlotIndex = 1, AnchorXZ = new Vector2(106f, 96.5f), CoreRadiusYalms = 4.5f, PreferredPosition = PartyPosition.MT, AllowedPositions = PartyPositionMask.All, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+
+        var wave1 = new SlotAssignmentSpec
+        {
+            RuleId = 26385u,
+            StageIndex = 0,
+            Mode = SlotAssignmentMode.PriorityQueue,
+            SlotCount = 2,
+            Slots = slots,
+            ResolveAtSec = 216.65f,
+            AllowedPartyMask = PartyBitMask.FromSlot(0).With(1)
+        };
+
+        // Wave 1 Frame 0: MT is already stationary inside ST's preferred slot 0 -> ST immediately picks empty slot 1.
+        members[0] = members[0] with { PositionXZ = new Vector2(94.5f, 96.5f), VelocityXZ = Vector2.Zero };
+        members[1] = members[1] with { PositionXZ = new Vector2(98f, 96.5f), VelocityXZ = Vector2.Zero };
+        var solver = new CombinatorialSlotSolver();
+        var wave1Init = solver.Solve(in wave1, DutyStrategyRuntime.Default, members, nowSec: 214.15f);
+        Assert.Equal(SlotRebindReason.InitialAssignment, wave1Init.RebindReason);
+        Assert.Equal(1, wave1Init.SelfSlotIndex);
+
+        // Wave 2 (new ResolveAtSec, short 2.5s cast): both start outside towers, ST gets preferred slot 0,
+        // then MT approaches inward into slot 0 at 2.4 y/s -> ST yields to unoccupied slot 1 within the 2.5s window.
+        members[0] = members[0] with { PositionXZ = new Vector2(100f, 102f), VelocityXZ = Vector2.Zero };
+        members[1] = members[1] with { PositionXZ = new Vector2(95f, 96.5f), VelocityXZ = Vector2.Zero };
+        var wave2 = wave1 with { ResolveAtSec = 226.68f };
+        var wave2Init = solver.Solve(in wave2, DutyStrategyRuntime.Default, members, nowSec: 224.18f);
+        Assert.Equal(0, wave2Init.SelfSlotIndex);
+
+        members[0] = members[0] with { PositionXZ = new Vector2(96.5f, 96.5f), VelocityXZ = new Vector2(-2.4f, 0f) };
+        solver.Solve(in wave2, DutyStrategyRuntime.Default, members, nowSec: 224.48f);
+        var wave2Yield = solver.Solve(in wave2, DutyStrategyRuntime.Default, members, nowSec: 224.78f);
+        Assert.True(wave2Yield.DidRebindSelf);
+        Assert.Equal(SlotRebindReason.AllyConfirmedOccupancyFill, wave2Yield.RebindReason);
+        Assert.Equal(1, wave2Yield.SelfSlotIndex);
+    }
+
+    [Fact]
+    public void CombinatorialSlotSolver_SingleSoakerCommitLocked_BreaksLockOnlyWhenOccupiedAndUnoccupiedTowerIsSafelyReachable()
+    {
+        // Two single-soaker towers 6.5y apart (CoreRadiusYalms=4.5f -> safeSoak=3.95f):
+        // Self (MT) is already SelfLocked in slot 0 inside CommitLocked, then ST settles in slot 0 late.
+        var party = BuildStandardParty(selfSlot: 0);
+        var members = BuildSlotMembers(party, selfSlot: 0);
+        var tankMask = PartyBitMask.FromSlot(0).With(1);
+
+        var slots = default(SlotCandidateBuffer8);
+        slots[0] = new SlotCandidateSpec { SlotIndex = 0, AnchorXZ = new Vector2(96f, 100f), CoreRadiusYalms = 4.5f, PreferredPosition = PartyPosition.MT, AllowedPositions = PartyPositionMask.MT | PartyPositionMask.ST, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+        slots[1] = new SlotCandidateSpec { SlotIndex = 1, AnchorXZ = new Vector2(102.5f, 100f), CoreRadiusYalms = 4.5f, PreferredPosition = PartyPosition.ST, AllowedPositions = PartyPositionMask.MT | PartyPositionMask.ST, IsVitalSlot = true, MinSoakers = 1, MaxSoakers = 1 };
+
+        var rule = new SlotAssignmentSpec
+        {
+            RuleId = 45963u,
+            StageIndex = 0,
+            Mode = SlotAssignmentMode.PriorityQueue,
+            SlotCount = 2,
+            Slots = slots,
+            ResolveAtSec = 17f,
+            AllowedPartyMask = tankMask,
+            IsSingleSoakerTowerSet = true
+        };
+
+        // Case A: remainingSec (0.94s) > travelTime ((6.5 - 3.95) / 6 = 0.425s) + 0.5f (= 0.925s) -> breaks SelfLocked and yields to slot 1!
+        members[0] = members[0] with { PositionXZ = new Vector2(96f, 100f), VelocityXZ = Vector2.Zero };
+        members[1] = members[1] with { PositionXZ = new Vector2(100f, 108f), VelocityXZ = Vector2.Zero };
+        var solverLate = new CombinatorialSlotSolver();
+        Assert.Equal(0, solverLate.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 10f).SelfSlotIndex);
+        Assert.Equal(0, solverLate.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 15.70f).SelfSlotIndex);
+
+        // Late-arrival ST enters slot 0 just before CommitLocked; at t=16.01s dwell=0.31s (< MT halved reqDwell 0.3535s) so SelfLocked activates on slot 0.
+        members[1] = members[1] with { PositionXZ = new Vector2(96.5f, 100f), VelocityXZ = Vector2.Zero };
+        solverLate.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 15.85f);
+        var lockedBeforeSettled = solverLate.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 16.01f);
+        Assert.True(lockedBeforeSettled.IsSelfLocked);
+        Assert.Equal(0, lockedBeforeSettled.SelfSlotIndex);
+
+        // At t=16.06s (remaining=0.94s > 0.925s), ST's dwell reaches 0.36s (>= 0.3535s) while SelfLocked is true -> breaks lock to slot 1!
+        var brokeLock = solverLate.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 16.06f);
+        Assert.True(brokeLock.DidRebindSelf);
+        Assert.Equal(SlotRebindReason.AllyConfirmedOccupancyFill, brokeLock.RebindReason);
+        Assert.Equal(1, brokeLock.SelfSlotIndex);
+        Assert.False(brokeLock.IsSelfLocked);
+
+        // Case B: remainingSec (0.70s) <= travelTime (0.425s) + 0.5f (= 0.925s) -> stays SelfLocked on slot 0!
+        members[1] = members[1] with { PositionXZ = new Vector2(100f, 108f), VelocityXZ = Vector2.Zero };
+        var solverUnreachable = new CombinatorialSlotSolver();
+        Assert.Equal(0, solverUnreachable.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 10f).SelfSlotIndex);
+        Assert.Equal(0, solverUnreachable.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 15.90f).SelfSlotIndex);
+        members[1] = members[1] with { PositionXZ = new Vector2(96.5f, 100f), VelocityXZ = Vector2.Zero };
+        var lockedBeforeSettleB = solverUnreachable.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 16.10f);
+        Assert.True(lockedBeforeSettleB.IsSelfLocked);
+        Assert.Equal(0, lockedBeforeSettleB.SelfSlotIndex);
+        var lockedStill = solverUnreachable.Solve(in rule, DutyStrategyRuntime.Default, members, nowSec: 16.30f);
+        Assert.True(lockedStill.IsSelfLocked);
+        Assert.False(lockedStill.DidRebindSelf);
+        Assert.Equal(SlotRebindReason.BlockedByCommitLock, lockedStill.RebindReason);
+        Assert.Equal(0, lockedStill.SelfSlotIndex);
+    }
 }

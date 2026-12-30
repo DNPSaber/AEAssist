@@ -1,0 +1,536 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex72",
+  "strategies": [
+    {
+      "dutyKey": "ex72",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "escelons_fall.first_group": "th_first",
+        "adds.towers": "support_west",
+        "towers.assignment": "clock_cw",
+        "banish2.pairs": "support_melee"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 162000,
+          "tag": "ex72_bloom1_thunder2_sprint_default",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p1",
+          "offsetMs": 358000,
+          "tag": "ex72_bloom4_thorny_vine_sprint_default",
+          "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "ex72_shock_clock_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 24000,
+          "preMoveLeadMs": 4500,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.4,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            43169,
+            43226
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex72_blessed_barricade_split",
+          "phaseId": "p1",
+          "resolveOffsetMs": 100000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.6,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            43189,
+            43068
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Tanks",
+                "Healers"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "DPS"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex72",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "escelons_fall.first_group": "th_first",
+        "adds.towers": "support_west",
+        "towers.assignment": "game8_ccw",
+        "banish2.pairs": "support_melee"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 162000,
+          "tag": "ex72_bloom1_thunder2_sprint_game8",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p1",
+          "offsetMs": 358000,
+          "tag": "ex72_bloom4_thorny_vine_sprint_game8",
+          "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "ex72_shock_clock_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 24000,
+          "preMoveLeadMs": 4500,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.4,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            43169,
+            43226
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex72_blessed_barricade_split",
+          "phaseId": "p1",
+          "resolveOffsetMs": 100000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.6,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            43189,
+            43068
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Tanks",
+                "Healers"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "DPS"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "ex72",
+      "strategyId": "cn_moogle",
+      "displayName": "CN Moogle",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        5,
+        7,
+        4,
+        2,
+        6,
+        8
+      ],
+      "options": {
+        "escelons_fall.first_group": "dps_first",
+        "adds.towers": "g1_west",
+        "towers.assignment": "cn_role_priority",
+        "banish2.pairs": "clock_adjacent"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 162000,
+          "tag": "ex72_bloom1_thunder2_sprint_cn_moogle",
+          "isMandatory": true
+        },
+        {
+          "phaseId": "p1",
+          "offsetMs": 358000,
+          "tag": "ex72_bloom4_thorny_vine_sprint_cn_moogle",
+          "isMandatory": false
+        }
+      ],
+      "choreography": [
+        {
+          "id": "ex72_shock_clock_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 24000,
+          "preMoveLeadMs": 4500,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.4,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            43169,
+            43226
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "A",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "2",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "ST"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "C",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "3",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "H1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 1.5
+              }
+            },
+            {
+              "roles": [
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 1.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "ex72_blessed_barricade_split",
+          "phaseId": "p1",
+          "resolveOffsetMs": 100000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1500,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.6,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            43189,
+            43068
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": -8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "ArenaCenter",
+                "x": 8,
+                "z": 0,
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -37,10 +37,10 @@ public sealed class DD2d31109EncounterScript : MultiBossEncounterScript
             // Source: Heavensward/Dungeon/D05GreatGubalLibrary/D051DemonTome.cs
             ActivatePersistentComponent(new DisclosureSpinComponent(this));
             ActivatePersistentComponent(new ThinIceComponent(this, 911u, slideDistanceYalms: 15f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4818u, HazardShape.Rect, 20.5f, 11f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4818u, HazardShape.Rect, 20.5f, 11f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 8f));
             ActivatePersistentComponent(new KnockbackComponent(this, 3519u, 20f, isRadial: false, ignoreImmunity: false, isDrawIn: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3521u, HazardShape.Rect, 57.84f, 3.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3520u, HazardShape.Rect, 57.84f, 4f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3521u, HazardShape.Rect, 57.84f, 3.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3520u, HazardShape.Rect, 57.84f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 3961u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -105,18 +105,24 @@ public sealed class DD2d31109EncounterScript : MultiBossEncounterScript
             // Source: Heavensward/Dungeon/D05GreatGubalLibrary/D052Byblos.cs
             ActivatePersistentComponent(new BibliocideTetherComponent(this));
             ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 4293u, dropActionId: 0u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 5058u, HazardShape.Rect, 24.2f, 1.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4165u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 4f, actionId: 4163u, iconId: 0u, tetherId: 0u, isTankBuster: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 5058u, HazardShape.Rect, 24.2f, 1.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4165u, HazardShape.Cone, 12f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 4f, actionId: 4163u, iconId: 0u, tetherId: 0u, isTankBuster: false, defaultDurationSec: 4f));
             ActivatePersistentComponent(new PageTearCleaveComponent(this));
         }
 
         /// <summary>Suppresses Page Tear cleave while Byblos is invincible (status 325).</summary>
         private sealed class PageTearCleaveComponent(EncounterModule module) : EncounterComponent(module)
         {
-            private readonly CleaveComponent _inner = new(module, 4159u, HazardShape.Cone, 8f, 0.785f);
+            private readonly CleaveComponent _inner = new(module, 4159u, HazardShape.Cone, 8f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0xE83u]);
             public override void Reset() => _inner.Reset();
             public override void RegisterOwnedIds(IMechanicSink sink) => _inner.RegisterOwnedIds(sink);
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastStarted(in caster, in cast, nowSec);
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastFinished(in caster, in cast, nowSec);
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec) => _inner.OnCastCancelled(in caster, in cast, nowSec);
+            public override void OnActorDeath(in EncounterActor actor, float nowSec) => _inner.OnActorDeath(in actor, nowSec);
+            public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => _inner.OnActorDestroyed(in actor, nowSec);
+            public override void Update(in EncounterWorldView world) => _inner.Update(in world);
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 if (world.HasPrimaryBoss && world.HasStatus(world.PrimaryBoss.EntityId, 325u))
@@ -210,11 +216,11 @@ public sealed class DD2d31109EncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new VoidCallTowerComponent(this));
             ActivatePersistentComponent(new VoidSparkBaitComponent(this, ArenaCenter));
             ActivatePersistentComponent(new VoidSparkComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3531u, HazardShape.Rect, 41f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 3532u, HazardShape.Cone, 7.5f, 0.785f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3535u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3529u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3528u, HazardShape.Donut, 25f, 12f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3531u, HazardShape.Rect, 41f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new CleaveComponent(this, 3532u, HazardShape.Cone, 7.5f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0xE84u]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3535u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3529u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3528u, HazardShape.Donut, 25f, 12f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
         }
 
         /// <summary>Tracks Void Call towers (0x1E99F3) with dynamic soaker counts.</summary>

@@ -132,13 +132,16 @@ public sealed partial class SimulatedCombatWorld
             _player.IsDead)
         {
             Role = _player.Role ?? member.Role,
+            ResolvedPartyPosition = member.ResolvedPartyPosition,
             PositionYalms = _player.PositionYalms,
             FacingRadians = _player.FacingRadians,
             HitboxRadiusYalms = _player.HitboxRadiusYalms,
             IsCasting = CastingActionId != 0,
             CastActionId = CastingActionId == 0 ? null : CastingActionId,
             CastRemainingMs = CastRemainingMs,
-            IsTargetable = !_player.IsDead
+            IsTargetable = !_player.IsDead,
+            ShieldPercent = member.ShieldPercent,
+            IsNpcBuddy = member.IsNpcBuddy
         };
 
     public bool TryCopyStatuses(Span<StatusSnapshot> destination, out int count)
@@ -363,10 +366,31 @@ public sealed partial class SimulatedCombatWorld
     /// </summary>
     internal long? FrameEventTimestampOverrideMs { get; set; }
 
-    // 与真实适配器同一套形状：动作序号推进 = 这个窗口用掉了一个动作，同时附带 NPC 读条/效果/状态变化事件。
+    /// <summary>
+    /// 挂载外部战斗事件采集器（如离线回放采集器），使待发布事件随 <see cref="CopyEvents"/> 合入帧事件流，
+    /// 并在 <see cref="OnPublished"/> 时同步推进采集器已发布游标。
+    /// </summary>
+    public void AttachCombatEventCapture(IMemApiCombatEventCapture? capture)
+    {
+        _eventCapture = capture;
+        _eventCaptureStarted = false;
+        _copiedCaptureCount = 0;
+    }
+
+    /// <summary>设置模拟世界当前场地标点快照（随帧填充至 <see cref="CombatFrame.FieldWaymarks"/>）。</summary>
+    public void SetFieldWaymarks(FieldWaymarkSnapshot waymarks) => _fieldWaymarks = waymarks;
+
+    /// <summary>读取模拟世界当前场地标点快照；来源丢失时返回空快照。</summary>
+    public FieldWaymarkSnapshot ReadFieldWaymarks() => _sourceLost ? default : _fieldWaymarks;
+
+    // 与真实适配器同一套形状：动作序号推进 = 这个窗口用掉了一个动作，同时附带 NPC 读条/效果/状态变化事件与外部事件采集器事件。
     // SourceLoss 场景整帧来源不可用，事件批也照实报 Unavailable，不填乐观默认值。
     public int CopyEvents(long startExclusiveMs, long endInclusiveMs, Span<CombatEvent> destination, out EventLoss loss)
     {
+        _copiedPendingActionCount = 0;
+        _copiedFrameEventCount = 0;
+        _copiedCaptureCount = 0;
+
         if (_sourceLost)
         {
             loss = new(EventLossKind.Unavailable, "simulated source loss");
@@ -400,10 +424,9 @@ public sealed partial class SimulatedCombatWorld
             }
         }
 
-        _copiedPendingActionCount = 0;
-        _copiedFrameEventCount = 0;
         var written = 0;
         var truncated = _frameEventOverflowed;
+        var captureOverflowed = false;
         for (var index = 0; index < _pendingActionCount; index++)
         {
             if (written < destination.Length)
@@ -432,9 +455,45 @@ public sealed partial class SimulatedCombatWorld
             }
         }
 
-        loss = truncated
-            ? new(EventLossKind.Partial, "event buffer capacity exceeded")
-            : new(EventLossKind.Complete, null);
+        if (_eventCapture is not null)
+        {
+            if (!_eventCaptureStarted)
+            {
+                _eventCaptureStarted = true;
+                _eventCapture.Start();
+            }
+
+            var requiredScratch = Math.Max(PendingFrameEventCapacity, destination.Length);
+            if (_captureScratch is null || _captureScratch.Length < requiredScratch)
+                _captureScratch = new CombatEvent[requiredScratch];
+
+            var captureCount = _eventCapture.CopyPendingEvents(_captureScratch, out captureOverflowed);
+            if (captureCount < 0)
+                captureCount = 0;
+            else if (captureCount > _captureScratch.Length)
+                captureCount = _captureScratch.Length;
+
+            for (var index = 0; index < captureCount; index++)
+            {
+                if (written < destination.Length)
+                {
+                    destination[written++] = _captureScratch[index];
+                    _copiedCaptureCount++;
+                }
+                else
+                {
+                    truncated = true;
+                    break;
+                }
+            }
+        }
+
+        if (captureOverflowed)
+            loss = new(EventLossKind.Partial, "RingBufferOverflow");
+        else if (truncated)
+            loss = new(EventLossKind.Partial, "event buffer capacity exceeded");
+        else
+            loss = new(EventLossKind.Complete, null);
         return written;
     }
 
@@ -461,6 +520,12 @@ public sealed partial class SimulatedCombatWorld
                 Array.Copy(_pendingFrameEvents, consumed, _pendingFrameEvents, 0, remaining);
             _pendingFrameEventCount = remaining;
             _copiedFrameEventCount = 0;
+        }
+
+        if (_copiedCaptureCount > 0)
+        {
+            _eventCapture?.AdvancePublished(_copiedCaptureCount);
+            _copiedCaptureCount = 0;
         }
 
         if (_pendingActionCount == 0 && _pendingFrameEventCount == 0)

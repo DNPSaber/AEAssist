@@ -575,8 +575,10 @@ public static class Program
             EnableTimelineChoreography = !args.ContainsKey("no-choreography"),
             StrategyPresetId = strategy,
             DisableWaymarks = disableWaymarks,
+            StepMs = args.TryGetValue("step-ms", out var stepMsStr) && long.TryParse(stepMsStr, out var parsedStepMs) && parsedStepMs >= 10L ? parsedStepMs : 50L,
             HighFidelity = args.ContainsKey("high-fidelity"),
             AsyncSolverEnabled = args.ContainsKey("async-solver"),
+            DiffLive = args.ContainsKey("diff-live"),
             AdjudicationMode = string.Equals(args.GetValueOrDefault("mode"), "strict", StringComparison.OrdinalIgnoreCase)
                 ? AdjudicationMode.StrictWipeOnFatal
                 : AdjudicationMode.ContinueAndPenalize,
@@ -601,12 +603,29 @@ public static class Program
             $"TRI-REPLAY fight={report.FightKey} enc={report.EncounterKey} fidelity={report.Fidelity.Tier} " +
             $"sub={report.Substitution.SubstituteJobId}->{report.Substitution.Target.PartyPosition}({report.Substitution.Fidelity},casts={report.Substitution.Target.CastCount}) " +
             $"waymarks={report.WaymarkSource} acr={report.AcrLoaded}({report.LoadedRotationId ?? "none"}) " +
-            $"hits={report.Scorecard.UnplannedHits} fatal={report.Scorecard.FatalViolations} " +
+            $"hits={report.Scorecard.UnplannedHits} fatal={report.Scorecard.FatalViolations} coop={report.Scorecard.CoopViolations} " +
             $"gtHits={report.Scorecard.IndependentGroundTruthHits} unmodeledGtHits={report.Scorecard.UnmodeledGroundTruthHits} " +
             $"actions={report.Scorecard.TotalActionsUsed} gcds={report.Scorecard.TotalGcdCount} " +
             $"uptime={report.Scorecard.ActiveGcdUptime:P1} epps={report.Scorecard.EffectivePotencyPerSec:F1} " +
             $"mit={report.Scorecard.MitigationCoverageRate:P0} interrupts={report.Scorecard.CastInterrupts} " +
             $"deltaGcd={report.GhostComparison.DeltaGcdCount} wallMs={report.ElapsedWallMs}");
+
+        if (report.CoopBreakdown is { } cb)
+        {
+            Console.WriteLine(
+                $"COOP-VIOLATIONS total={report.Scorecard.CoopViolations} " +
+                $"(tower={cb.Tower}, stack={cb.Stack}, spread={cb.Spread}, tether={cb.Tether}, deathwall={cb.Deathwall})");
+        }
+
+        if (report.LiveParity is { } lp)
+        {
+            Console.WriteLine(
+                $"LIVE-PARITY movePlans={lp.MatchedMovePlanCount}/{lp.LiveMovePlanCount} " +
+                $"medianDelta={lp.MedianTargetDeltaYalms:F2}y p90Delta={lp.P90TargetDeltaYalms:F2}y " +
+                $"slots={lp.MatchedSlotAssignCount}/{lp.LiveSlotAssignCount} " +
+                $"liveHits={lp.LiveUnplannedHitCount} simHits={lp.SimUnplannedHitCount} " +
+                $"trajDelta={lp.MeanPlayerTrajectoryDeltaYalms:F2}y");
+        }
 
         if (report.FourAxisReport is not null && args.ContainsKey("print-four-axis"))
             Console.WriteLine(FourAxisReportFormatter.FormatTextSummary(report.FourAxisReport));
@@ -1122,7 +1141,7 @@ public static class Program
               fetch                 --report <url|code:fightId> | --encounter <id> [--realm cn|global] [--out-dir <dir>] [--out-file <path>] [--start-ms <ms>] [--end-ms <ms>] [--force]
               fetch-cohort          --encounter <id> [--encounter-key <slug>] [--realm cn|global] [--count >=20] [--train-ratio 0.70] [--max-per-report 2] [--require-zero-death-role <role>] [--out-dir <dir>] [--manifest <path>] [--credentials <path>] [--resume] [--force]
               mine-turret-analysis  --cohort <cohort.json> --split train --encounter <slug> --encounter-timeline <path> --out <turret-analysis.json> [--job <JobId>] [--bucket-ms 1000] [--no-waymarks]
-              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-combat-approach] [--no-choreography] [--no-waymarks] [--high-fidelity] [--acr-dir <dir>] [--out-report <path>] [--no-trace] [--out-four-axis <path>] [--print-four-axis]
+              tri-replay            --fflogs <path> | --combat-log <path> [--encounter <key>] [--job <JobId>] [--strategy <id>] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-combat-approach] [--no-choreography] [--no-waymarks] [--high-fidelity] [--step-ms <ms>] [--diff-live] [--acr-dir <dir>] [--out-report <path>] [--no-trace] [--out-four-axis <path>] [--print-four-axis]
               matrix                (--fflogs <path> | --cohort <cohort.json>) [--mode standard|train-holdout|cv] [--folds 5] [--encounter <key>] [--strategies game8,cn-pug,naur] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-combat-approach] [--no-choreography] [--expand-perspectives] [--with-perturbations] [--high-fidelity] [--workers <N>] [--worker-single] [--out <path>]
               waymarks              --encounter <key> [--strategy <id>]
               replay                --fflogs <path> [--augment <path>] [--module <key>] [--pos D1] [--strategy game8] [--lumina-sqpack <path>] [--out-report <path>] [--out-log <path>] [--out-trace <path>] [--out-four-axis <path>] [--print-four-axis]

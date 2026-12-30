@@ -75,6 +75,9 @@ public interface ICombatFrameSnapshotSource
         name = null;
         return false;
     }
+
+    // 读取当前场地标点快照（模拟世界可经此向发布帧直接供给标点；默认空快照）。
+    FieldWaymarkSnapshot ReadFieldWaymarks() => default;
 }
 
 // 战斗帧发布回调委托：按只读引用传入帧体，避免大结构体按值拷贝。
@@ -378,7 +381,8 @@ public sealed class CombatFramePublisher
             EnemyList = enemyList,
             BlockedTargets = buffer.BlockedTargetsView.Slice(blockedCount),
             EntityIndex = entityIndex,
-            HasAnyDispellableStatus = hasDispellable
+            HasAnyDispellableStatus = hasDispellable,
+            FieldWaymarks = _source.ReadFieldWaymarks()
         };
         callback.Invoke(in frame);
         Published();

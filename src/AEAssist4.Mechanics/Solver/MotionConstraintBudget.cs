@@ -191,7 +191,7 @@ public static class MotionConstraintBudget
             if (context.SafeDwellHereMs > 0)
             {
                 var dwell = (long)context.SafeDwellHereMs;
-                var available = Math.Max(0L, dwell - startDelay);
+                var available = Math.Max(0L, SaturatingSubtract(dwell, startDelay));
                 var maxCast = MinNullable(available, externalCap);
                 return new MotionConstraintSnapshot
                 {
@@ -225,10 +225,10 @@ public static class MotionConstraintBudget
         if (context.DeadlineIsNetSlack)
         {
             // 输入已是求解后的净余量：直接使用，绝不再次扣除行程/等待/退出。
-            var netSlack = deadlineAtMs - context.SampledAtMs;
+            var netSlack = SaturatingSubtract(deadlineAtMs, context.SampledAtMs);
             var dwellBound = context.SafeDwellHereMs > 0 ? (long)context.SafeDwellHereMs : long.MaxValue;
             var maxStationary = Math.Max(0L, Math.Min(netSlack, dwellBound));
-            var available = Math.Max(0L, maxStationary - startDelay);
+            var available = Math.Max(0L, SaturatingSubtract(maxStationary, startDelay));
             var maxCast = MinNullable(available, externalCap);
             var blockedNow = netSlack < 0;
             return new MotionConstraintSnapshot
@@ -270,11 +270,14 @@ public static class MotionConstraintBudget
         var travelMs = ComputeTravelMs(context.ValidatedPathYalms, context.ArrivalDeadbandYalms, context.EffectiveSpeedYps);
         var exitMs = Math.Max(0L, Math.Max(context.SnapshotCushionMs, context.ExitMarginMs));
         var waitMs = Math.Max(0L, context.MandatoryWaitMs);
-        var slackMs = deadlineAtMs - context.SampledAtMs - travelMs - waitMs - exitMs;
+        var slackMs = SaturatingSubtract(deadlineAtMs, context.SampledAtMs);
+        slackMs = SaturatingSubtract(slackMs, travelMs);
+        slackMs = SaturatingSubtract(slackMs, waitMs);
+        slackMs = SaturatingSubtract(slackMs, exitMs);
         var safeDwellBound = context.SafeDwellHereMs > 0 ? (long)context.SafeDwellHereMs : long.MaxValue;
         var pureStationary = Math.Min(slackMs, safeDwellBound);
         var knownStationary = Math.Max(0L, pureStationary);
-        var knownAvailable = Math.Max(0L, knownStationary - startDelay);
+        var knownAvailable = Math.Max(0L, SaturatingSubtract(knownStationary, startDelay));
         var knownMaxCast = MinNullable(knownAvailable, externalCap);
         var overDeadline = slackMs < 0;
 
@@ -321,7 +324,7 @@ public static class MotionConstraintBudget
     {
         var stationary = Math.Max(0L, maxStationaryMs);
         var startDelay = Math.Max(0L, startDelayMs);
-        var available = Math.Max(0L, stationary - startDelay);
+        var available = Math.Max(0L, SaturatingSubtract(stationary, startDelay));
         if (holdCasts || hardBlocked)
         {
             return new MotionConstraintSnapshot
@@ -359,7 +362,7 @@ public static class MotionConstraintBudget
         var postLock = Math.Max(0L, query.PostCastPositionLockMs);
         var positionLock = Math.Max(0L, query.PositionLockMs);
         var channel = Math.Max(0L, query.ChannelMs);
-        var startDelay = snapshot.StartDelayMs;
+        var startDelay = Math.Max(0L, snapshot.StartDelayMs);
 
         if (castTime <= 0L && postLock <= 0L && positionLock <= 0L && channel <= 0L)
         {
@@ -396,19 +399,26 @@ public static class MotionConstraintBudget
             };
         }
 
-        if (snapshot.IsKnown && snapshot.MaxStationaryMs is { } stationary)
+        if (snapshot.IsKnown && snapshot.MaxStationaryMs is { } rawStationary)
         {
-            var available = Math.Max(0L, stationary - startDelay);
-            var credit = query.SlidecastEligible && castTime > 0L
-                ? Math.Min(castTime, Math.Max(0L, query.VerifiedSlideMs))
-                : 0L;
-            var requiredStill = RequiredStill(castTime, credit, positionLock, channel, postLock);
-            // 位置锁/引导/读条后锁定各自占满纯驻留；滑步信用只抵扣读条本身。
+            var stationary = Math.Max(0L, rawStationary);
+            var available = Math.Max(0L, SaturatingSubtract(stationary, startDelay));
             var effectiveAvailable = snapshot.ExternalHardCapMs is { } externalCap
                 ? Math.Min(available, Math.Max(0L, externalCap))
                 : available;
-            var allowedLimit = query.SlidecastEligible && castTime > 0L
-                ? effectiveAvailable + credit
+            // 仅当存在正的可用纯驻留窗口且无任何位置锁/引导/读条后锁定时才授予滑步信用。
+            var canCredit = query.SlidecastEligible
+                && castTime > 0L
+                && effectiveAvailable > 0L
+                && positionLock == 0L
+                && channel == 0L
+                && postLock == 0L;
+            var credit = canCredit
+                ? Math.Min(castTime, Math.Max(0L, query.VerifiedSlideMs))
+                : 0L;
+            var requiredStill = RequiredStill(castTime, credit, positionLock, channel, postLock);
+            var allowedLimit = canCredit
+                ? SaturatingAdd(effectiveAvailable, credit)
                 : effectiveAvailable;
 
             MotionCastBlockReason reason;
@@ -477,11 +487,11 @@ public static class MotionConstraintBudget
 
     private static long RequiredStill(long castTime, long credit, long positionLock, long channel, long postLock)
     {
-        var still = Math.Max(0L, castTime - credit);
+        var still = Math.Max(0L, SaturatingSubtract(castTime, credit));
         still = Math.Max(still, positionLock);
         still = Math.Max(still, channel);
         if (postLock > 0L)
-            still = Math.Max(still, castTime + postLock);
+            still = Math.Max(still, SaturatingAdd(castTime, postLock));
         return still;
     }
 
@@ -492,7 +502,30 @@ public static class MotionConstraintBudget
         var deadband = float.IsFinite(arrivalDeadbandYalms) && arrivalDeadbandYalms > 0f ? arrivalDeadbandYalms : 0f;
         var netPath = Math.Max(0f, pathYalms - deadband);
         var seconds = netPath / speedYps;
-        return Math.Min(MaxStationaryCapMs, (long)Math.Ceiling(seconds * 1000.0));
+        var rawMs = Math.Ceiling(seconds * 1000.0);
+        if (!double.IsFinite(rawMs) || rawMs >= MaxStationaryCapMs)
+            return MaxStationaryCapMs;
+        if (rawMs <= 0.0)
+            return 0L;
+        return (long)rawMs;
+    }
+
+    private static long SaturatingAdd(long a, long b)
+    {
+        if (b > 0L && a > long.MaxValue - b)
+            return long.MaxValue;
+        if (b < 0L && a < long.MinValue - b)
+            return long.MinValue;
+        return a + b;
+    }
+
+    private static long SaturatingSubtract(long a, long b)
+    {
+        if (b < 0L && a > long.MaxValue + b)
+            return long.MaxValue;
+        if (b > 0L && a < long.MinValue + b)
+            return long.MinValue;
+        return a - b;
     }
 
     private static long? MinNullable(long? left, long? right) => (left, right) switch

@@ -184,7 +184,7 @@ public sealed class Cleave : EncounterComponent
             sink.SubmitHazard(Shape switch
             {
                 HazardShape.Rect => HazardSpec.Rect(origin, facing, Param1, Param2, startSec, endSec, ownerEntityId: boss.EntityId, id: id, actionId: ActionId),
-                HazardShape.Circle => HazardSpec.Circle(hasTarget ? resolvedTarget.PosXZ : boss.PosXZ, Param1, startSec, endSec, ownerEntityId: boss.EntityId, id: id, actionId: ActionId),
+                HazardShape.Circle => HazardSpec.Circle(origin, Param1, startSec, endSec, ownerEntityId: boss.EntityId, id: id, actionId: ActionId),
                 _ => HazardSpec.Cone(origin, facing, Param1, Param2, startSec, endSec, ownerEntityId: boss.EntityId, id: id, actionId: ActionId)
             });
         }

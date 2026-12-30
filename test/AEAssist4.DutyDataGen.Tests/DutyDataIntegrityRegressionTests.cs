@@ -11,7 +11,7 @@ using Xunit;
 namespace AEAssist4.DutyDataGen.Tests;
 
 /// <summary>
-/// 跨版本基础事实差异比对器单元测试与全量 420 副本真实 ECS 脚本运行期探针回归测试。
+/// 跨版本基础事实差异比对器单元测试与全量 428 副本真实 ECS 脚本运行期探针回归测试。
 /// </summary>
 public sealed class DutyDataIntegrityRegressionTests
 {
@@ -215,8 +215,8 @@ public sealed class DutyDataIntegrityRegressionTests
             }
         }
 
-        Assert.True(failures.Count == 0, $"Live 420-duty probe found {failures.Count} failures:\n" + string.Join("\n", failures.Take(30)));
-        Assert.Equal(420, scriptsProbed);
+        Assert.True(failures.Count == 0, $"Live 428-duty probe found {failures.Count} failures:\n" + string.Join("\n", failures.Take(30)));
+        Assert.Equal(428, scriptsProbed);
         Assert.True(ecsModulesProbed >= 98, $"Expected >=98 EcsEncounterModule instances, got {ecsModulesProbed}.");
         Assert.True(aoeRulesProbed >= 300, $"Expected >=300 SpawnHazard AoE rules probed across EcsEncounterModules, got {aoeRulesProbed}.");
         Assert.True(stayMoveStatusesProbed >= 10, $"Expected >=10 StayMove statuses probed, got {stayMoveStatusesProbed}.");

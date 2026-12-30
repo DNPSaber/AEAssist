@@ -33,6 +33,37 @@ public sealed class DynamicFloorGridTests
     }
 
     [Fact]
+    public void ConfirmedExitOnlyExemptsStartAndChecksEveryCrossedEdge()
+    {
+        var grid = CreateAnchoredGrid(Vector2.Zero);
+        var start = grid.GetCellCenter(24, 24);
+        var end = grid.GetCellCenter(26, 24);
+        grid.SetCellState(24, 24, DynamicFloorCellState.Blocked, 0f);
+        grid.SetCellState(26, 24, DynamicFloorCellState.Walkable, 0f);
+        Assert.False(grid.CanExitToConfirmedFloor(start, end)); // 中间格未知
+        grid.SetCellState(25, 24, DynamicFloorCellState.Blocked, 0f);
+        Assert.True(grid.IsSegmentClearOfTerrain(start, end, isArenaUnbounded: true, allowExitStartBlocked: true));
+        Assert.False(grid.CanExitToConfirmedFloor(start, end));
+        grid.SetCellState(25, 24, DynamicFloorCellState.Walkable, 0f);
+        Assert.True(grid.CanExitToConfirmedFloor(start, end));
+        Assert.True(grid.SetBarrierBetween(25, 24, 26, 24, blocked: true));
+        Assert.False(grid.CanExitToConfirmedFloor(start, end));
+    }
+
+    [Fact]
+    public void ConfirmedExitCannotCutCornerOnFirstStep()
+    {
+        var grid = CreateAnchoredGrid(Vector2.Zero);
+        var start = grid.GetCellCenter(24, 24);
+        var end = grid.GetCellCenter(25, 25);
+        FillRectWalkable(grid, 24, 24, 25, 25);
+        grid.SetCellState(24, 24, DynamicFloorCellState.Blocked, 0f);
+        Assert.True(grid.CanExitToConfirmedFloor(start, end));
+        grid.SetCellState(25, 24, DynamicFloorCellState.Blocked, 0f);
+        Assert.False(grid.CanExitToConfirmedFloor(start, end));
+    }
+
+    [Fact]
     public void NarrowBridgeTwoCellsWide_PreservesWalkableMidlineAndEnforcesExactCliffInset()
     {
         var grid = CreateAnchoredGrid(Vector2.Zero);

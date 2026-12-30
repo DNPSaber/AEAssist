@@ -154,6 +154,60 @@ public sealed class UiRadarCanvasTests
         Assert.False(transform.TryScreenDirectionToWorldFacing(new Vector2(float.NaN, 1f), out _));
     }
 
+    [Theory]
+    [InlineData(RadarOrientationMode.NorthUp, 0f, 0f, 0f, 1f)]
+    [InlineData(RadarOrientationMode.NorthUp, 0f, MathF.PI * 0.5f, 1f, 0f)]
+    [InlineData(RadarOrientationMode.CameraUp, MathF.PI * 0.5f, MathF.PI * 0.5f, 0f, -1f)]
+    [InlineData(RadarOrientationMode.CameraUp, MathF.PI * 0.5f, MathF.PI, -1f, 0f)]
+    public void SelfFacingArrowPointsFromPlayerInRadarSpace(
+        RadarOrientationMode mode, float cameraAzimuth, float facing, float dx, float dy)
+    {
+        var transform = RadarCanvasTransform.Create(
+            Vector2.Zero, new Vector2(240f), Vector2.Zero, 5f, mode, cameraAzimuth);
+        var center = transform.WorldToScreen(new Vector2(3f, -2f));
+        var arrow = MechanicsRadarOverlayRenderer.ComputeSelfFacingArrow(in transform, center, facing);
+        Assert.NotNull(arrow);
+
+        var (tip, right, left) = arrow.Value;
+        var forward = new Vector2(dx, dy);
+        var side = new Vector2(-dy, dx);
+        var tail = (right + left) * 0.5f;
+        AssertVectorNear(forward, Vector2.Normalize(tip - center), Eps);
+        AssertVectorNear(forward, Vector2.Normalize(tail - center), Eps);
+        Assert.True(Vector2.Dot(tip - tail, forward) > 0f);
+        AssertVectorNear(side, Vector2.Normalize(right - left), Eps);
+    }
+
+    [Fact]
+    public void SelfFacingArrowScalesWithDpiButNotMapZoom()
+    {
+        static (Vector2 Tip, Vector2 Right, Vector2 Left) Arrow(float zoom, float dpi)
+        {
+            var transform = RadarCanvasTransform.Create(
+                Vector2.Zero, new Vector2(240f), Vector2.Zero, 5f, zoom: zoom, dpiScale: dpi);
+            var arrow = MechanicsRadarOverlayRenderer.ComputeSelfFacingArrow(in transform, Vector2.Zero, 0.7f);
+            Assert.NotNull(arrow);
+            return arrow.Value;
+        }
+
+        var normal = Arrow(1f, 1f);
+        Assert.Equal(normal, Arrow(3f, 1f));
+        var scaled = Arrow(1f, 1.5f);
+        AssertVectorNear(normal.Tip * 1.5f, scaled.Tip, Eps);
+        AssertVectorNear(normal.Right * 1.5f, scaled.Right, Eps);
+        AssertVectorNear(normal.Left * 1.5f, scaled.Left, Eps);
+    }
+
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void SelfFacingArrowIsOmittedForUnknownFacing(float facing)
+    {
+        var transform = RadarCanvasTransform.Create(Vector2.Zero, new Vector2(240f), Vector2.Zero, 5f);
+        Assert.Null(MechanicsRadarOverlayRenderer.ComputeSelfFacingArrow(in transform, transform.CanvasCenter, facing));
+    }
+
     [Fact]
     public void FitBoundsZoomAndSingleDpiScalingNeverDoubleScale()
     {

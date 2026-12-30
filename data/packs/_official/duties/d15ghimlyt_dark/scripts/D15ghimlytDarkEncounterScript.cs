@@ -56,7 +56,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new MagitektSlashVoidzoneComponent(this));
             ActivatePersistentComponent(new StackWithCastComponent(this, 14191u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 14194u, 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14192u, HazardShape.Rect, 43.5f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14192u, HazardShape.Rect, 43.5f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 14195u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 14190u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -276,9 +276,9 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
             // Source: Stormblood/Dungeon/D15GhimlytDark/D152Prometheus.cs
             ActivatePersistentComponent(new NitrospinArenaChangeComponent(this));
             ActivatePersistentComponent(new HeatComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 13404u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 13402u, HazardShape.Cone, 47.8f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 13398u, HazardShape.Cone, 47.8f, 2.356f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 13404u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 13402u, HazardShape.Cone, 47.8f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 13398u, HazardShape.Cone, 47.8f, 2.356f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 13401u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 13397u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -437,7 +437,7 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Stormblood/Dungeon/D15GhimlytDark/D150ScholaColossus.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14965u, HazardShape.Rect, 48.2f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14965u, HazardShape.Rect, 48.2f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 14468u, 6f));
         }
     }
@@ -506,9 +506,9 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
         {
             // Source: Stormblood/Dungeon/D15GhimlytDark/D150ScholaMarkIIColossus.cs
             ActivatePersistentComponent(new UnbreakableCermetBladeComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14967u, HazardShape.Cone, 18.4f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14966u, HazardShape.Rect, 43.2f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 15042u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14967u, HazardShape.Cone, 18.4f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14966u, HazardShape.Rect, 43.2f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 15042u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 14574u, StatusId = 0u, Severity = 5, HintCode = "enrage" },
             ]));
@@ -647,13 +647,13 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new CeruleumTanksComponent(this));
             ActivatePersistentComponent(new CrosshatchComponent(this));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 14108u, 8f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14126u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14098u, HazardShape.Circle, 6.6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14729u, HazardShape.Rect, 26f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14131u, HazardShape.Rect, 41f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14124u, HazardShape.Rect, 45.6f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14126u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14098u, HazardShape.Circle, 6.6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14729u, HazardShape.Rect, 26f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14131u, HazardShape.Rect, 41f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14124u, HazardShape.Rect, 45.6f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 20f, 2f, actionId: 15488u, iconId: 0u, tetherId: 0u, isTankBuster: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 14097u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 14097u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 7.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 14120u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 14119u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

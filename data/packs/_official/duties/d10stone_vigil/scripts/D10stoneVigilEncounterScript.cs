@@ -52,9 +52,12 @@ public sealed class D10stoneVigilEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D10StoneVigil/D101ChudoYudo.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 903u, HazardShape.Cone, 44.24f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 902u, HazardShape.Cone, 10.24f, 1.047f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 902u, HazardShape.Cone, 10.24f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            // Verified ActionIds (CrossCheckedCommunity BMR + CN Lumina, T1042/C11 The Stone Vigil).
+            // 903 (Swinge): Lumina cast=4.0s, ct=3, r=0, er=40, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 903u, HazardShape.Cone, 44.24f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            // 902 (Lion's Breath): Lumina cast=1.0s, ct=3, r=0, er=6, no omen, ta=false -> scoped Cleave + SourceActor 1.0s.
+            ActivatePersistentComponent(new CleaveComponent(this, 902u, HazardShape.Cone, 10.24f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x5B5u]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 902u, HazardShape.Cone, 10.24f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 1f));
         }
     }
 
@@ -71,8 +74,10 @@ public sealed class D10stoneVigilEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D10StoneVigil/D102Koshchei.cs
+            // Verified ActionIds (CrossCheckedCommunity BMR + CN Lumina, T1042/C11 The Stone Vigil).
             ActivatePersistentComponent(new TyphoonExaflareComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 29053u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 29053 (Sonic Storm): Lumina cast=3.0s, ct=2, r=100, er=6, ta=true -> CastLocation.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 29053u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 28732u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));
@@ -203,12 +208,16 @@ public sealed class D10stoneVigilEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: RealmReborn/Dungeon/D10StoneVigil/D103Isgebind.cs
+            // Verified ActionIds (CrossCheckedCommunity BMR + CN Lumina, T1042/C11 The Stone Vigil).
             ActivatePersistentComponent(new TouchdownComponent(this, ArenaCenter));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1026u, HazardShape.Rect, 48f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1024u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1023u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 1022u, HazardShape.Cone, 27f, 1.047f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1022u, HazardShape.Cone, 27f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false));
+            // 1026 (Cauterize): Lumina cast=4.0s, ct=4, r=0, er=48, xa=20, ta=false -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1026u, HazardShape.Rect, 48f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            // 1024 (3.0s) / 1023 (2.5s) (Sheet of Ice): Lumina ct=2, r=100, er=5, ta=true -> CastLocation.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1024u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1023u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
+            // 1022 (Frost Breath): Lumina cast=1.0s, ct=3, r=0, er=20, no omen, ta=false -> scoped Cleave + SourceActor 1.0s.
+            ActivatePersistentComponent(new CleaveComponent(this, 1022u, HazardShape.Cone, 27f, 1.047f, activeOnlyDuringCast: false, enemyOids: [0x5AFu]));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1022u, HazardShape.Cone, 27f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 1f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 1025u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));

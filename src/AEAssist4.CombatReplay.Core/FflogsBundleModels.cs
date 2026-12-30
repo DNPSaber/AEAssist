@@ -111,6 +111,14 @@ public sealed record FflogsEncounterEvent
     [JsonPropertyName("weatherID")]
     public byte? WeatherId { get; init; }
 
+    /// <summary>头顶标点 ID（FFLogs headmarker 事件携带，十进制整数）。</summary>
+    [JsonPropertyName("markerID")]
+    public uint? MarkerId { get; init; }
+
+    /// <summary>连线 ID（FFLogs tether 事件携带，十进制整数）。</summary>
+    [JsonPropertyName("tetherID")]
+    public uint? TetherId { get; init; }
+
     /// <summary>是否为周期跳伤。</summary>
     [JsonPropertyName("tick")]
     public bool? Tick { get; init; }

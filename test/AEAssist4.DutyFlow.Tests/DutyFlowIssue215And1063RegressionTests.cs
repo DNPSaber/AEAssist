@@ -38,12 +38,17 @@ public sealed class DutyFlowIssue215And1063RegressionTests
     {
         var doc = LoadOfficialFlow("d01holminster");
 
+        // 以离线静态碰撞审计的地面高度为准。
+        const float floorTolerance = 0.15f;
         var wp29 = Assert.Single(doc.Nodes, n => n.Id == "lgb_wp_29");
-        Assert.InRange(wp29.Position.Y, 1.5f, 2.2f);
+        Assert.Equal(0.243f, wp29.Position.Y, floorTolerance);
 
         var wp30 = Assert.Single(doc.Nodes, n => n.Id == "lgb_wp_30");
-        Assert.InRange(wp30.Position.Y, 2.2f, 3.0f);
+        Assert.Equal(1.883f, wp30.Position.Y, floorTolerance);
         Assert.NotEmpty(wp30.Waypoints);
+        var uphillXZ = new Vector2(-14.293f, 185.252f);
+        var uphill = Assert.Single(wp30.Waypoints, w => Vector2.Distance(new Vector2(w.X, w.Z), uphillXZ) <= floorTolerance);
+        Assert.Equal(2.725f, uphill.Y, floorTolerance);
 
         // 从 lgb_wp_29 经山脊路点到 lgb_wp_30 再到 pull_7，每段相邻高差均不得超过 5.0y，且包含山脊高点。
         var pull7 = Assert.Single(doc.Nodes, n => n.Id == "pull_7");
@@ -56,7 +61,7 @@ public sealed class DutyFlowIssue215And1063RegressionTests
         for (var i = 1; i < chain.Count; i++)
         {
             var dy = MathF.Abs(chain[i].Y - chain[i - 1].Y);
-            Assert.True(dy <= 5.0f, $"Segment {i - 1}->{i} vertical jump too large: {dy:F2}y");
+            Assert.True(dy <= 5.0f, $"Segment {i - 1}->{i} vertical jump too large: {dy:F3}y");
         }
 
         var boss2 = Assert.Single(doc.Nodes, n => n.Id == "boss_2_d012tesleenthe_forgiven");

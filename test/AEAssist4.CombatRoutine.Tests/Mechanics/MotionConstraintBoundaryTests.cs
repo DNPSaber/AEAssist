@@ -38,20 +38,40 @@ public sealed class MotionConstraintBoundaryTests
         Assert.False(at101.Allowed);
         Assert.Equal(MotionCastBlockReason.StationaryWindow, at101.BlockReason);
 
-        // 另有 1200ms 位置锁：滑步信用只抵扣读条本身，位置锁按纯驻留判定，两种起手等待都不够。
+        // 另有 1200ms 位置锁：存在位置锁时不授予滑步信用，诊断字段与无信用评估完全一致。
         var locked = MotionConstraintBudget.EvaluateCast(in snapshot, Cast(1_300, slideEligible: true, slideMs: 400, positionLockMs: 1_200));
+        var lockedUncredited = MotionConstraintBudget.EvaluateCast(in snapshot, Cast(1_300, slideEligible: false, slideMs: 0, positionLockMs: 1_200));
         Assert.False(locked.Allowed);
         Assert.Equal(MotionCastBlockReason.PositionLock, locked.BlockReason);
-        Assert.Equal(1_200, locked.RequiredStillMs);
+        Assert.Equal(1_300, locked.RequiredStillMs);
+        Assert.False(locked.UsedSlideCredit);
+        Assert.Equal(0, locked.CreditedMs);
+        Assert.Equal(900, locked.AllowedCastLimitMs);
+        Assert.Equal(lockedUncredited, locked);
 
-        // 引导/读条后额外锁定同样不享受滑步信用。
+        // 位置锁大于读条本身时 RequiredStillMs 由位置锁主导，同样无滑步信用。
+        var lockDominated = MotionConstraintBudget.EvaluateCast(in snapshot, Cast(900, slideEligible: true, slideMs: 400, positionLockMs: 1_200));
+        Assert.False(lockDominated.Allowed);
+        Assert.Equal(MotionCastBlockReason.PositionLock, lockDominated.BlockReason);
+        Assert.Equal(1_200, lockDominated.RequiredStillMs);
+        Assert.False(lockDominated.UsedSlideCredit);
+        Assert.Equal(0, lockDominated.CreditedMs);
+        Assert.Equal(900, lockDominated.AllowedCastLimitMs);
+
+        // 引导/读条后额外锁定同样不享受滑步信用，且诊断字段与无信用评估一致。
         var channel = MotionConstraintBudget.EvaluateCast(in snapshot, Cast(1_300, slideEligible: true, slideMs: 400, channelMs: 1_000));
         Assert.False(channel.Allowed);
         Assert.Equal(MotionCastBlockReason.Channel, channel.BlockReason);
+        Assert.False(channel.UsedSlideCredit);
+        Assert.Equal(0, channel.CreditedMs);
+        Assert.Equal(900, channel.AllowedCastLimitMs);
 
         var postLock = MotionConstraintBudget.EvaluateCast(in snapshot, Cast(900, slideEligible: true, slideMs: 400, postCastPositionLockMs: 400));
         Assert.False(postLock.Allowed);
         Assert.Equal(1_300, postLock.RequiredStillMs);
+        Assert.False(postLock.UsedSlideCredit);
+        Assert.Equal(0, postLock.CreditedMs);
+        Assert.Equal(900, postLock.AllowedCastLimitMs);
 
         // 普通瞬发不因驻留拟合失败自动被封（仍受硬危险/停手约束）。
         var instant = MotionConstraintBudget.EvaluateCast(in snapshot, Cast(0, slideEligible: false, slideMs: 0));
@@ -630,6 +650,134 @@ public sealed class MotionConstraintBoundaryTests
             });
         Assert.Equal(0L, insufficient.WorldHints.MaxStationaryMs);
         Assert.Equal(0L, insufficient.WorldHints.MaxCastTimeMs);
+    }
+
+    [Fact]
+    public void NonPositiveEffectiveStationary_NeverAllowsShortSlidecast_WhileTrueInstantStillPasses()
+    {
+        var shortSlideQuery = Cast(castMs: 300, slideEligible: true, slideMs: 450);
+        var instantQuery = Cast(castMs: 0, slideEligible: false, slideMs: 0);
+
+        // (1) MaxStationaryMs == 0：0 < CastTimeMs <= VerifiedSlideMs 绝不可借滑步信用通过。
+        var zeroStationary = MotionConstraintBudget.FromStationary(0L, startDelayMs: 0L, externalHardCapMs: null, holdCasts: false, hardBlocked: false);
+        var zeroDecision = MotionConstraintBudget.EvaluateCast(in zeroStationary, in shortSlideQuery);
+        Assert.False(zeroDecision.Allowed);
+        Assert.Equal(MotionCastBlockReason.StationaryWindow, zeroDecision.BlockReason);
+        Assert.False(zeroDecision.UsedSlideCredit);
+        Assert.Equal(0L, zeroDecision.CreditedMs);
+        Assert.Equal(0L, zeroDecision.AllowedCastLimitMs);
+        Assert.Equal(300L, zeroDecision.RequiredStillMs);
+        Assert.True(MotionConstraintBudget.EvaluateCast(in zeroStationary, in instantQuery).Allowed);
+
+        // (2) StartDelayMs == MaxStationaryMs 与 StartDelayMs > MaxStationaryMs：扣除起手等待后可用为 0，同样拒绝短读条。
+        var equalDelay = MotionConstraintBudget.FromStationary(500L, startDelayMs: 500L, externalHardCapMs: null, holdCasts: false, hardBlocked: false);
+        var equalDecision = MotionConstraintBudget.EvaluateCast(in equalDelay, in shortSlideQuery);
+        Assert.False(equalDecision.Allowed);
+        Assert.Equal(MotionCastBlockReason.StationaryWindow, equalDecision.BlockReason);
+        Assert.False(equalDecision.UsedSlideCredit);
+        Assert.Equal(0L, equalDecision.CreditedMs);
+        Assert.Equal(0L, equalDecision.AllowedCastLimitMs);
+
+        var greaterDelay = MotionConstraintBudget.FromStationary(500L, startDelayMs: 650L, externalHardCapMs: null, holdCasts: false, hardBlocked: false);
+        var greaterDecision = MotionConstraintBudget.EvaluateCast(in greaterDelay, in shortSlideQuery);
+        Assert.False(greaterDecision.Allowed);
+        Assert.Equal(MotionCastBlockReason.StationaryWindow, greaterDecision.BlockReason);
+        Assert.False(greaterDecision.UsedSlideCredit);
+        Assert.Equal(0L, greaterDecision.CreditedMs);
+        Assert.Equal(0L, greaterDecision.AllowedCastLimitMs);
+
+        // (3) ExternalHardCapMs <= 0（0 与负数）：有效可用上限为 0，不得凭滑步信用突破外部硬上限。
+        foreach (var hardCap in new[] { 0L, -50L })
+        {
+            var capped = MotionConstraintBudget.FromStationary(1_200L, startDelayMs: 0L, externalHardCapMs: hardCap, holdCasts: false, hardBlocked: false);
+            var cappedDecision = MotionConstraintBudget.EvaluateCast(in capped, in shortSlideQuery);
+            Assert.False(cappedDecision.Allowed);
+            Assert.Equal(MotionCastBlockReason.ExternalCap, cappedDecision.BlockReason);
+            Assert.False(cappedDecision.UsedSlideCredit);
+            Assert.Equal(0L, cappedDecision.CreditedMs);
+            Assert.Equal(0L, cappedDecision.AllowedCastLimitMs);
+            Assert.True(MotionConstraintBudget.EvaluateCast(in capped, in instantQuery).Allowed);
+        }
+    }
+
+    [Fact]
+    public void LocksAndChannel_NeverReceiveSlideCredit_AndMatchUncreditedEvaluationExactly()
+    {
+        // 可用纯驻留 1000ms：若错误授予 400ms 滑步信用，1200ms 读条 + 500ms 锁/引导会被误判为 800ms <= 1000ms 放行。
+        var snapshot = MotionConstraintBudget.FromStationary(1_000L, startDelayMs: 0L, externalHardCapMs: null, holdCasts: false, hardBlocked: false);
+
+        MotionConstraintCastQuery[] lockedQueries =
+        [
+            Cast(1_200, slideEligible: true, slideMs: 400, positionLockMs: 500),
+            Cast(1_200, slideEligible: true, slideMs: 400, channelMs: 500),
+            Cast(700, slideEligible: true, slideMs: 400, postCastPositionLockMs: 200),
+            Cast(900, slideEligible: true, slideMs: 400, postCastPositionLockMs: 200)
+        ];
+
+        foreach (var query in lockedQueries)
+        {
+            var withSlideFlag = MotionConstraintBudget.EvaluateCast(in snapshot, in query);
+            var uncredited = MotionConstraintBudget.EvaluateCast(in snapshot, query with { SlidecastEligible = false, VerifiedSlideMs = 0L });
+
+            Assert.False(withSlideFlag.UsedSlideCredit);
+            Assert.Equal(0L, withSlideFlag.CreditedMs);
+            Assert.Equal(1_000L, withSlideFlag.AllowedCastLimitMs);
+            Assert.Equal(uncredited, withSlideFlag);
+        }
+    }
+
+    [Fact]
+    public void ExtremeLongInputs_SaturateWithoutOverflowWraparound()
+    {
+        // 1) Compute(DeadlineIsNetSlack=true)：deadlineAtMs - SampledAtMs 正负两端饱和不回绕。
+        var underflowNet = MotionConstraintBudget.Compute(new MotionConstraintContext
+        {
+            SampledAtMs = 50_000L,
+            DeadlineAtMs = long.MinValue + 10_000L,
+            DeadlineIsNetSlack = true
+        });
+        Assert.True(underflowNet.HoldCasts);
+        Assert.Equal(long.MinValue, underflowNet.NetSlackMs);
+        Assert.Equal(0L, underflowNet.MaxStationaryMs);
+
+        var overflowNet = MotionConstraintBudget.Compute(new MotionConstraintContext
+        {
+            SampledAtMs = -50_000L,
+            DeadlineAtMs = long.MaxValue - 10_000L,
+            DeadlineIsNetSlack = true
+        });
+        Assert.False(overflowNet.HoldCasts);
+        Assert.Equal(long.MaxValue, overflowNet.NetSlackMs);
+        Assert.Equal(long.MaxValue, overflowNet.MaxStationaryMs);
+
+        // 2) Compute(常规路径)：极大负截止 / 极大等待余量 / float.MaxValue 路径耗时均饱和不翻转符号。
+        var underflowFull = MotionConstraintBudget.Compute(new MotionConstraintContext
+        {
+            SampledAtMs = 10_000L,
+            DeadlineAtMs = long.MinValue + 1_000L,
+            ValidatedPathYalms = float.MaxValue,
+            EffectiveSpeedYps = 0.2f,
+            MandatoryWaitMs = long.MaxValue,
+            ExitMarginMs = long.MaxValue
+        });
+        Assert.True(underflowFull.HoldCasts);
+        Assert.Equal(600_000L, underflowFull.TravelMs);
+        Assert.Equal(long.MinValue, underflowFull.NetSlackMs);
+        Assert.Equal(0L, underflowFull.MaxStationaryMs);
+
+        // 3) EvaluateCast：castTime + postLock 与 effectiveAvailable + credit 接近 long.MaxValue 时饱和不回绕为负数或 0。
+        var maxSnapshot = MotionConstraintBudget.FromStationary(long.MaxValue, startDelayMs: 0L, externalHardCapMs: null, holdCasts: false, hardBlocked: false);
+        var maxSlideCast = MotionConstraintBudget.EvaluateCast(in maxSnapshot, Cast(1_500L, slideEligible: true, slideMs: 450L));
+        Assert.True(maxSlideCast.Allowed);
+        Assert.Equal(long.MaxValue, maxSlideCast.AllowedCastLimitMs);
+
+        var finiteSnapshot = MotionConstraintBudget.FromStationary(2_500L, startDelayMs: 0L, externalHardCapMs: null, holdCasts: false, hardBlocked: false);
+        var hugePostLock = MotionConstraintBudget.EvaluateCast(
+            in finiteSnapshot,
+            Cast(long.MaxValue - 100L, slideEligible: false, slideMs: 0L, postCastPositionLockMs: 500L));
+        Assert.False(hugePostLock.Allowed);
+        Assert.Equal(MotionCastBlockReason.StationaryWindow, hugePostLock.BlockReason);
+        Assert.Equal(long.MaxValue, hugePostLock.RequiredStillMs);
     }
 
     // ── 辅助 ──

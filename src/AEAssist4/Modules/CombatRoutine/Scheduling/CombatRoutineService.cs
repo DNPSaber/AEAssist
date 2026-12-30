@@ -1591,7 +1591,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
             effectiveForceCancelCast,
             suppressionCancelReason,
             executionEnabled,
-            actionsSuppressed);
+            actionsSuppressed,
+            worldHintsOutput.FacingGate);
         var forceCancelHold = effectiveForceCancelCast
             || (_forceCancelCastHoldUntilMs != long.MinValue
                 && frame.Header.SampledAtMs >= _forceCancelCastHoldUntilMs - ForceCancelCastHoldMs
@@ -2084,7 +2085,8 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
         bool forceCancelCast,
         CastCancelReason? suppressionCancelReason,
         bool executionEnabled,
-        bool actionsSuppressed)
+        bool actionsSuppressed,
+        FacingConstraintSnapshot? facingGate = null)
     {
         // 先调 ReadCurrentCast；仅返回 null 时回退 CurrentCastingActionId，保证坐骑/任务道具不被回退误认，且兼容只 stub 旧方法的测试替身。
         var rawCast = _actions.ReadCurrentCast()
@@ -2251,6 +2253,14 @@ public sealed partial class CombatRoutineService : ICombatRoutineService, IComba
 
             CastCancelReason? cancelReason = null;
             if (forceCancelCast)
+            {
+                cancelReason = CastCancelReason.MechanicForceCancelCast;
+            }
+            else if (FacingGateEvaluator.ShouldCancelActiveCastForFacingGate(
+                in frame,
+                facingGate,
+                castTargetId,
+                frame.Player.CastRemainingMs))
             {
                 cancelReason = CastCancelReason.MechanicForceCancelCast;
             }

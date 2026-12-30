@@ -51,12 +51,12 @@ public sealed class T02bismarckEncounterScript : EncounterModule, IEncounterScri
         ActivatePersistentComponent(new SanuwaCleaveComponent(this, SoSanuwaOid, 4031u));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0xEFCu, 0xEFDu, SoSanuwaOid, UlSanuwaOid, 0xEFAu, ChitinCarapaceOid, CoronaOid], priority: 10));
         ActivatePersistentComponent(new VoidzoneComponent(this, 4.5f, entityDataId: 3839u, dropActionId: 0u));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 4929u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 4928u, HazardShape.Rect, 30f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 4924u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 4935u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 4936u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 4932u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4929u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4928u, HazardShape.Rect, 30f, 3f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4924u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4935u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4936u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4932u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
         ActivatePersistentComponent(new CombatHintsComponent(this, [
             new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 4029u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4918u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -531,8 +531,8 @@ public sealed class T02bismarckEncounterScript : EncounterModule, IEncounterScri
             {
                 EntityId = other.EntityId,
                 DataId = other.DataId,
-                Kind = PriorityTargetKind.FocusAdd,
-                Priority = -10,
+                Kind = PriorityTargetKind.Forbidden,
+                Priority = 100,
                 ReasonCode = "sanuwa_other"
             });
         }

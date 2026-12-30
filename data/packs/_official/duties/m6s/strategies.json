@@ -1,0 +1,372 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m6s",
+  "strategies": [
+    {
+      "dutyKey": "m6s",
+      "strategyId": "default",
+      "displayName": "Default",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        2,
+        5,
+        6,
+        7,
+        8,
+        4
+      ],
+      "options": {
+        "adds.priority": "std_jabber_cat_ray",
+        "lava.islands": "lp_west_east",
+        "color_riot.tanks": "mt_close_st_far"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 145000,
+          "tag": "m6s_quicksand_sprint_default",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p1",
+          "offsetMs": 395000,
+          "tag": "m6s_lava_towers_sprint_default",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m6s_color_clash_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 62000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            42637,
+            42635,
+            42639,
+            42640
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m6s_lava_island_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 390000,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            42631,
+            42633,
+            42680
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT",
+                "H1",
+                "D1",
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "ST",
+                "H2",
+                "D2",
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m6s",
+      "strategyId": "game8",
+      "displayName": "Game8",
+      "preferClockwise": false,
+      "rolePriorityOrder": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "options": {
+        "adds.priority": "game8_adds",
+        "lava.islands": "game8_split",
+        "color_riot.tanks": "mt_close_st_far"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 145000,
+          "tag": "m6s_quicksand_sprint_game8",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p1",
+          "offsetMs": 395000,
+          "tag": "m6s_lava_towers_sprint_game8",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m6s_color_clash_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 62000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            42637,
+            42635,
+            42639,
+            42640
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m6s_lava_island_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 390000,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            42631,
+            42633,
+            42680
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT",
+                "H1",
+                "D1",
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "ST",
+                "H2",
+                "D2",
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "dutyKey": "m6s",
+      "strategyId": "cn_moogle",
+      "displayName": "CN Moogle",
+      "preferClockwise": true,
+      "rolePriorityOrder": [
+        3,
+        1,
+        5,
+        7,
+        4,
+        2,
+        6,
+        8
+      ],
+      "options": {
+        "adds.priority": "cn_toxic_friends",
+        "lava.islands": "cn_lp_split",
+        "color_riot.tanks": "st_close_mt_far"
+      },
+      "sprintWindows": [
+        {
+          "phaseId": "p1",
+          "offsetMs": 145000,
+          "tag": "m6s_quicksand_sprint_cn_moogle",
+          "isMandatory": false
+        },
+        {
+          "phaseId": "p1",
+          "offsetMs": 395000,
+          "tag": "m6s_lava_towers_sprint_cn_moogle",
+          "isMandatory": true
+        }
+      ],
+      "choreography": [
+        {
+          "id": "m6s_color_clash_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 62000,
+          "preMoveLeadMs": 5000,
+          "hardCommitLeadMs": 1600,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 2.8,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            42637,
+            42635,
+            42639,
+            42640
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "Group1"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "D",
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "Group2"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "B",
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        },
+        {
+          "id": "m6s_lava_island_prestage",
+          "phaseId": "p1",
+          "resolveOffsetMs": 390000,
+          "preMoveLeadMs": 6000,
+          "hardCommitLeadMs": 1800,
+          "holdAfterResolveMs": 400,
+          "kind": "FixedRoleAnchor",
+          "softStartWeight": 0.45,
+          "softPeakWeight": 3.0,
+          "yieldOnDynamicSlot": true,
+          "handoffActionIds": [
+            42631,
+            42633,
+            42680
+          ],
+          "assignments": [
+            {
+              "roles": [
+                "MT",
+                "H1",
+                "D1",
+                "D3"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "4",
+                "toleranceYalms": 2.5
+              }
+            },
+            {
+              "roles": [
+                "ST",
+                "H2",
+                "D2",
+                "D4"
+              ],
+              "anchor": {
+                "frame": "Waymark",
+                "waymark": "1",
+                "toleranceYalms": 2.5
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

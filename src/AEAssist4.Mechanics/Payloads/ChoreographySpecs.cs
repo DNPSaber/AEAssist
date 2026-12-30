@@ -111,7 +111,23 @@ public struct SlotCandidateBuffer8
     private SlotCandidateSpec _element0;
 }
 
-/// <summary>8 人槽位分配规约（保留真实 <see cref="StageIndex"/> 与 <see cref="AllowedPartyMask"/>）。</summary>
+/// <summary>16 槽位定长内联缓冲（零堆分配，支持最多 16 座并发塔等大槽位集合）。</summary>
+[InlineArray(16)]
+public struct SlotCandidateBuffer16
+{
+    private SlotCandidateSpec _element0;
+
+    /// <summary>从 8 槽位缓冲隐式零分配扩展为 16 槽位缓冲。</summary>
+    public static implicit operator SlotCandidateBuffer16(SlotCandidateBuffer8 src)
+    {
+        var dst = default(SlotCandidateBuffer16);
+        for (var i = 0; i < 8; i++)
+            dst[i] = src[i];
+        return dst;
+    }
+}
+
+/// <summary>8 人槽位分配规约（保留真实 <see cref="StageIndex"/> 与 <see cref="AllowedPartyMask"/>，支持最多 16 个候选槽位）。</summary>
 public readonly struct SlotAssignmentSpec
 {
     /// <summary>规则稳定 ID。</summary>
@@ -123,11 +139,11 @@ public readonly struct SlotAssignmentSpec
     /// <summary>组合匹配模式。</summary>
     public SlotAssignmentMode Mode { get; init; }
 
-    /// <summary>有效槽位数量（0..8）。</summary>
+    /// <summary>有效槽位数量（0..16）。</summary>
     public byte SlotCount { get; init; }
 
-    /// <summary>定长 8 槽位缓冲。</summary>
-    public SlotCandidateBuffer8 Slots { get; init; }
+    /// <summary>定长 16 槽位缓冲。</summary>
+    public SlotCandidateBuffer16 Slots { get; init; }
 
     /// <summary>判定结算时刻（秒）。</summary>
     public float ResolveAtSec { get; init; }

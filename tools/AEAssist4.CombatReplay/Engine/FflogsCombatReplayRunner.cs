@@ -187,7 +187,7 @@ public sealed class FflogsCombatReplayRunner
         var dynamicDespawnedAt = new Dictionary<long, long>();
         var currentWeatherId = timeline.InitialWeatherId;
 
-        var previousHazards = new List<HazardPrimitive>(32);
+        var previousHazards = new List<(HazardPrimitive Primitive, uint ActionId, uint RuleId)>(32);
 
         var hitEvents = new List<ReplayHitEvent>(32);
         var fourAxis = new FourAxisMetricsTracker();
@@ -427,6 +427,104 @@ public sealed class FflogsCombatReplayRunner
                             ordinal++,
                             ++eventSeqCounter));
                         break;
+
+                    case ReplayTimelineEventKind.TetherBroken:
+                        frameEventsBuf.Add(new CombatEvent(
+                            CombatEventKind.TetherBroken,
+                            srcObjId,
+                            te.ActionId,
+                            simNowMs,
+                            ordinal++,
+                            ++eventSeqCounter,
+                            tgtObjId,
+                            AuxiliaryValue: te.AuxValue));
+                        break;
+
+                    case ReplayTimelineEventKind.CastFinished:
+                        if (activeCasts.TryGetValue(te.SourceActorId, out var finCast) && (te.ActionId == 0u || finCast.ActionId == te.ActionId))
+                            activeCasts.Remove(te.SourceActorId);
+                        frameEventsBuf.Add(new CombatEvent(
+                            CombatEventKind.CastFinished,
+                            srcObjId,
+                            te.ActionId,
+                            simNowMs,
+                            ordinal++,
+                            ++eventSeqCounter,
+                            tgtObjId,
+                            AuxiliaryValue: te.AuxValue));
+                        break;
+
+                    case ReplayTimelineEventKind.CastCancelled:
+                        if (activeCasts.TryGetValue(te.SourceActorId, out var canCast) && (te.ActionId == 0u || canCast.ActionId == te.ActionId))
+                            activeCasts.Remove(te.SourceActorId);
+                        frameEventsBuf.Add(new CombatEvent(
+                            CombatEventKind.CastCancelled,
+                            srcObjId,
+                            te.ActionId,
+                            simNowMs,
+                            ordinal++,
+                            ++eventSeqCounter,
+                            tgtObjId,
+                            AuxiliaryValue: te.AuxValue));
+                        break;
+
+                    case ReplayTimelineEventKind.EventObjectState:
+                        frameEventsBuf.Add(new CombatEvent(
+                            CombatEventKind.EventObjectState,
+                            srcObjId,
+                            te.ActionId,
+                            simNowMs,
+                            ordinal++,
+                            ++eventSeqCounter,
+                            tgtObjId,
+                            AuxiliaryValue: te.AuxValue));
+                        break;
+
+                    case ReplayTimelineEventKind.EventObjectAnimation:
+                        frameEventsBuf.Add(new CombatEvent(
+                            CombatEventKind.EventObjectAnimation,
+                            srcObjId,
+                            te.ActionId,
+                            simNowMs,
+                            ordinal++,
+                            ++eventSeqCounter,
+                            tgtObjId,
+                            AuxiliaryValue: te.AuxValue));
+                        break;
+
+                    case ReplayTimelineEventKind.EventVfx:
+                        frameEventsBuf.Add(new CombatEvent(
+                            CombatEventKind.EventVfx,
+                            srcObjId,
+                            te.ActionId,
+                            simNowMs,
+                            ordinal++,
+                            ++eventSeqCounter,
+                            tgtObjId ?? srcObjId,
+                            AuxiliaryValue: te.AuxValue));
+                        break;
+
+                    case ReplayTimelineEventKind.DirectorUpdate:
+                        frameEventsBuf.Add(new CombatEvent(
+                            CombatEventKind.DirectorUpdate,
+                            srcObjId,
+                            te.ActionId,
+                            simNowMs,
+                            ordinal++,
+                            ++eventSeqCounter,
+                            AuxiliaryValue: te.AuxValue));
+                        break;
+
+                    case ReplayTimelineEventKind.LegacyMapEffect:
+                        frameEventsBuf.Add(new CombatEvent(
+                            CombatEventKind.LegacyMapEffect,
+                            srcObjId,
+                            te.MapEffectState != 0u ? te.MapEffectState : te.ActionId,
+                            simNowMs,
+                            ordinal++,
+                            ++eventSeqCounter,
+                            AuxiliaryValue: te.MapEffectIndex != 0 ? te.MapEffectIndex : te.AuxValue));
+                        break;
                 }
             }
 
@@ -625,10 +723,13 @@ public sealed class FflogsCombatReplayRunner
                     !isDead));
             }
 
-            // 5. 组装状态列表并驱动法系模拟读条。
+            // 5. 组装状态列表并驱动法系模拟读条（疾跑激活时注入原生 StatusId=50 以对齐 HasSprintStatus）。
             statusBuf.Clear();
+            var hasSprintStatus = false;
             foreach (var st in activeStatuses.Values)
             {
+                if (st.TargetObjectId == selfObjectId && st.StatusId == AEAssist4.Jobs.SharedCombatFacts.SprintStatusId)
+                    hasSprintStatus = true;
                 statusBuf.Add(new StatusSnapshot(
                     st.TargetObjectId,
                     st.StatusId,
@@ -638,6 +739,16 @@ public sealed class FflogsCombatReplayRunner
                 {
                     ExtraParam = st.ExtraParam,
                 });
+            }
+
+            if (sprintBuffRemSec > 0f && !hasSprintStatus)
+            {
+                statusBuf.Add(new StatusSnapshot(
+                    selfObjectId,
+                    AEAssist4.Jobs.SharedCombatFacts.SprintStatusId,
+                    selfObjectId,
+                    Math.Max(50L, (long)MathF.Round(sprintBuffRemSec * 1000f)),
+                    1));
             }
 
             if (isCasterPerspective && options.SimulateCasterCasts && primaryBossSnap is not null)
@@ -910,8 +1021,9 @@ public sealed class FflogsCombatReplayRunner
 
                 for (var h = 0; h < radarSnap.HazardCount; h++)
                 {
-                    var hz = radarSnap.Hazards[h].Primitive;
-                    previousHazards.Add(hz);
+                    var item = radarSnap.Hazards[h];
+                    var hz = item.Primitive;
+                    previousHazards.Add((hz, item.ActionId, item.RuleId));
                     traceHazards?.Add(new ReplayHazardTraceItem(
                         hz.Id,
                         hz.Kind.ToString(),
@@ -1046,7 +1158,7 @@ public sealed class FflogsCombatReplayRunner
         long simNowMs,
         long elapsedMs,
         string? phaseId,
-        List<HazardPrimitive> activeHazards,
+        List<(HazardPrimitive Primitive, uint ActionId, uint RuleId)> activeHazards,
         List<ReplayHitEvent> hitEvents,
         List<ReplayLogAuditEntry> auditEntries,
         long frameIndex,
@@ -1120,23 +1232,67 @@ public sealed class FflogsCombatReplayRunner
             return;
         }
 
-        // 2. 自动复用模块提交的活跃危险原语与强制站圈目标进行 10Hz + 150ms 滞后真值判定。
+        // 2. 自动复用模块提交的活跃危险原语进行 10Hz + 150ms 滞后真值判定（严格按 ActionId 与时间窗过滤，杜绝跨技能误判）。
         if (activeHazards.Count > 0)
         {
+            var nowSec = elapsedMs * 0.001f;
+            var hasExplicitActionMatch = false;
+            if (ae.ActionId != 0u)
+            {
+                for (var i = 0; i < activeHazards.Count; i++)
+                {
+                    var item = activeHazards[i];
+                    var hz = item.Primitive;
+                    if (TriEngineReplayRunner.IsHazardSkippedInEvaluation(in hz, item.RuleId))
+                        continue;
+                    if (nowSec < hz.StartSec - 0.5f || nowSec > hz.EndSec + 0.5f)
+                        continue;
+                    if (item.ActionId == ae.ActionId || (item.ActionId == 0u && item.RuleId == ae.ActionId))
+                    {
+                        hasExplicitActionMatch = true;
+                        break;
+                    }
+                }
+            }
+
             var worstSdf = float.PositiveInfinity;
-            var worstHazard = activeHazards[0];
-            var evalSec = simNowMs * 0.001f;
+            var matched = false;
+            HazardPrimitive worstHazard = default;
             for (var i = 0; i < activeHazards.Count; i++)
             {
-                var hz = activeHazards[i];
-                var evalHz = hz.IsMovingOrRotating ? hz.AtTime(evalSec) : hz;
+                var item = activeHazards[i];
+                var hz = item.Primitive;
+                if (TriEngineReplayRunner.IsHazardSkippedInEvaluation(in hz, item.RuleId))
+                    continue;
+                if (nowSec < hz.StartSec - 0.5f || nowSec > hz.EndSec + 0.5f)
+                    continue;
+
+                if (ae.ActionId != 0u)
+                {
+                    var matchesAction = item.ActionId == ae.ActionId || (item.ActionId == 0u && item.RuleId == ae.ActionId);
+                    if (hasExplicitActionMatch)
+                    {
+                        if (!matchesAction)
+                            continue;
+                    }
+                    else if (item.ActionId != 0u)
+                    {
+                        continue;
+                    }
+                }
+
+                var evalHz = hz.IsMovingOrRotating ? hz.AtTime(nowSec) : hz;
                 var sdf = evalHz.SignedDistance(serverPosXZ);
                 if (sdf < worstSdf)
                 {
                     worstSdf = sdf;
                     worstHazard = evalHz;
+                    matched = true;
                 }
             }
+
+            if (!matched)
+                return;
 
             var wasHit = worstSdf < 0f;
             var marginMs = wasHit

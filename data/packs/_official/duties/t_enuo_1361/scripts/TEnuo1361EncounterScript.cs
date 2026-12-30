@@ -138,11 +138,11 @@ public sealed class TEnuo1361EncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new TEnuo1361AddsComponent(this));
         ActivatePersistentComponent(new TEnuo1361VisualIdsComponent(this));
 
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidMeltdownStatic, HazardShape.Circle, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 4.7f));
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, AidMeltdownSpread, 5f, suppressHeadmarkerId: 558u, defaultDurationSec: 4.7f));
-        ActivatePersistentComponent(new StackWithCastComponent(this, AidDarkHolyStack, 6f, suppressHeadmarkerId: 161u, defaultDurationSec: 4.7f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidVoidImpactCircle, HazardShape.Circle, 10f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 7.7f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidVoidWaveLine, HazardShape.Rect, 100f, 2f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 2.7f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidMeltdownStatic, HazardShape.Circle, 5f, originSource: AoeOriginSource.CastLocation, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, AidMeltdownSpread, 5f, suppressHeadmarkerId: 558u, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new StackWithCastComponent(this, AidDarkHolyStack, 6f, suppressHeadmarkerId: 161u, defaultDurationSec: 5f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidVoidImpactCircle, HazardShape.Circle, 10f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 8f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidVoidWaveLine, HazardShape.Rect, 100f, 2f, originSource: AoeOriginSource.SourceActor, defaultDurationSec: 3f));
 
         ActivatePersistentComponent(new AddsPriorityComponent(this, [OidBeacon], priority: 25, reasonCode: "focus_beacon"));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [OidShadow], priority: 20, reasonCode: "focus_shadow"));

@@ -336,6 +336,7 @@ internal sealed class M4sHintsAndTransitionComponent : EncounterComponent
 
     public override void RegisterOwnedIds(IMechanicSink sink)
     {
+        sink.RegisterOwnedActionId(M4sAid.WrathOfZeus);
         sink.RegisterOwnedActionId(M4sAid.WickedJolt);
         sink.RegisterOwnedActionId(M4sAid.WickedJoltSecond);
         sink.RegisterOwnedHeadmarkerId(M4sIconId.WickedJolt);
@@ -352,7 +353,11 @@ internal sealed class M4sHintsAndTransitionComponent : EncounterComponent
 
     public override void OnActorTargetable(in EncounterActor actor, float nowSec)
     {
-        if (actor.DataId == M4sOid.BossP2 && !_inP2)
+        if (actor.DataId == M4sOid.BossP1 && _inP2)
+        {
+            _inP2 = false;
+        }
+        else if (actor.DataId == M4sOid.BossP2 && !_inP2)
         {
             _inP2 = true;
             _cannonboltKbActive = false;
@@ -597,9 +602,10 @@ internal sealed class ElectrayComponent : EncounterComponent
         for (var i = 0; i < _count; i++)
         {
             ref readonly var r = ref _rays[i];
+            var start = MathF.Max(world.NowSec, r.EndSec - 0.35f);
             sink.SubmitHazard(HazardSpec.Rect(
-                r.OriginXZ, r.FacingRad, 40f, 2.5f, r.StartSec, r.EndSec,
-                ownerEntityId: r.ActorId, id: M4sAid.Electray, dangerWeight: 2f, actionId: M4sAid.Electray));
+                r.OriginXZ, r.FacingRad, 40f, 2.5f, start, r.EndSec,
+                ownerEntityId: r.ActorId, id: M4sAid.Electray ^ unchecked((uint)r.ActorId), dangerWeight: 2f, actionId: M4sAid.Electray));
         }
     }
 }
@@ -613,11 +619,17 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
     private const int MechNear = 1;
     private const int MechFar = 2;
 
-    private bool _burstActive;
-    private Vector2 _burstOrigin;
-    private float _burstFacing;
-    private float _burstStart;
-    private float _burstEnd;
+    private struct BurstLine
+    {
+        public ulong CasterId;
+        public Vector2 OriginXZ;
+        public float FacingRad;
+        public float StartSec;
+        public float EndSec;
+    }
+
+    private readonly BurstLine[] _bursts = new BurstLine[4];
+    private int _burstCount;
 
     private bool _spreadActive;
     private float _spreadStart;
@@ -626,6 +638,7 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
     private int _baitMechanic;
     private float _baitStart;
     private float _baitEnd;
+    private float _electrifyingWindowEndSec;
     private int _spreadHits;
     private float _spreadFirstHitSec;
     private int _baitHits;
@@ -638,9 +651,10 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
 
     public override void Reset()
     {
-        _burstActive = false;
+        _burstCount = 0;
         _spreadActive = false;
         _baitMechanic = MechNone;
+        _electrifyingWindowEndSec = 0f;
         _spreadHits = 0;
         _spreadFirstHitSec = 0f;
         _baitHits = 0;
@@ -665,13 +679,37 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
         switch (cast.ActionId)
         {
             case M4sAid.ElectrifyingWitchHuntBurst:
-                _burstActive = true;
-                _burstOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-                _burstFacing = cast.RotationRad;
-                _burstStart = nowSec;
-                _burstEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f;
+            {
+                _electrifyingWindowEndSec = nowSec + 25f;
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var end = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f;
+                for (var i = 0; i < _burstCount; i++)
+                {
+                    if ((caster.EntityId != 0UL && _bursts[i].CasterId == caster.EntityId)
+                        || Vector2.DistanceSquared(_bursts[i].OriginXZ, origin) < 1f)
+                    {
+                        _bursts[i].OriginXZ = origin;
+                        _bursts[i].FacingRad = cast.RotationRad;
+                        _bursts[i].StartSec = nowSec;
+                        _bursts[i].EndSec = end;
+                        return;
+                    }
+                }
+                if (_burstCount < _bursts.Length)
+                {
+                    _bursts[_burstCount++] = new BurstLine
+                    {
+                        CasterId = caster.EntityId,
+                        OriginXZ = origin,
+                        FacingRad = cast.RotationRad,
+                        StartSec = nowSec,
+                        EndSec = end
+                    };
+                }
                 break;
+            }
             case M4sAid.ElectrifyingWitchHunt:
+                _electrifyingWindowEndSec = nowSec + 25f;
                 _spreadActive = true;
                 _spreadStart = nowSec;
                 _spreadEnd = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + 0.1f;
@@ -679,11 +717,18 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
         }
     }
 
+    public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId == M4sAid.ElectrifyingWitchHuntBurst)
+            RemoveBurst(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+    }
+
     public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
         switch (status.StatusId)
         {
             case M4sSid.ForkedLightning:
+                _electrifyingWindowEndSec = nowSec + 20f;
                 for (var i = 0; i < 8; i++)
                 {
                     if (_forbidEntityIds[i] == actor.EntityId || _forbidEntityIds[i] == 0UL)
@@ -694,6 +739,8 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
                 }
                 break;
             case M4sSid.Marker:
+                if (nowSec > _electrifyingWindowEndSec)
+                    break;
                 if (status.ExtraParam == 0x2F6)
                 {
                     _baitMechanic = MechNear;
@@ -715,7 +762,7 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
         switch (cast.ActionId)
         {
             case M4sAid.ElectrifyingWitchHuntBurst:
-                _burstActive = false;
+                RemoveBurst(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
                 break;
             case M4sAid.ElectrifyingWitchHuntAoe:
                 if (_spreadHits == 0)
@@ -755,7 +802,15 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
 
     public override void Update(in EncounterWorldView world)
     {
-        if (_burstActive && world.NowSec > _burstEnd + 0.5f) _burstActive = false;
+        for (var i = _burstCount - 1; i >= 0; i--)
+        {
+            if (world.NowSec > _bursts[i].EndSec + 0.5f)
+            {
+                for (var j = i + 1; j < _burstCount; j++)
+                    _bursts[j - 1] = _bursts[j];
+                _burstCount--;
+            }
+        }
         if (_spreadActive && (_spreadHits > 0 ? world.NowSec > _spreadFirstHitSec + 0.5f : world.NowSec > _spreadEnd + 0.5f))
         {
             _spreadActive = false;
@@ -778,11 +833,13 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
 
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (_burstActive)
+        // Action 38378 (CN Lumina: effectRange=40, xAxisModifier=16 => halfWidth=8f).
+        for (var i = 0; i < _burstCount; i++)
         {
+            ref readonly var b = ref _bursts[i];
             sink.SubmitHazard(HazardSpec.Rect(
-                _burstOrigin, _burstFacing, 40f, 4f, MathF.Max(world.NowSec, _burstEnd - 0.35f), _burstEnd,
-                id: M4sAid.ElectrifyingWitchHuntBurst, dangerWeight: 3f, actionId: M4sAid.ElectrifyingWitchHuntBurst));
+                b.OriginXZ, b.FacingRad, 40f, 8f, MathF.Max(world.NowSec, b.EndSec - 0.35f), b.EndSec,
+                id: M4sAid.ElectrifyingWitchHuntBurst ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: M4sAid.ElectrifyingWitchHuntBurst));
         }
 
         var party = world.Party;
@@ -853,6 +910,16 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
                 dangerWeight: 2f, actionId: M4sAid.ElectrifyingWitchHuntBait));
         }
 
+        var selfHasForked = false;
+        for (var k = 0; k < 8; k++)
+        {
+            if (_forbidEntityIds[k] == world.Player.EntityId)
+            {
+                selfHasForked = true;
+                break;
+            }
+        }
+
         for (var i = 0; i < party.Length; i++)
         {
             ref readonly var m = ref party[i];
@@ -875,6 +942,81 @@ internal sealed class ElectrifyingWitchHuntComponent : EncounterComponent
                     dangerWeight: 2f, actionId: M4sAid.ForkedLightning));
             }
         }
+
+        // Near/Far bait positioning anchor: baiters stand near (4.5y) or far (14.5y), Forked Lightning stands opposite.
+        if (!world.Player.IsDead)
+        {
+            var shouldStandNear = (!selfHasForked && _baitMechanic == MechNear) || (selfHasForked && _baitMechanic == MechFar);
+            var targetRadius = shouldStandNear ? (selfHasForked ? 5.5f : 4.5f) : (selfHasForked ? 13.5f : 14.5f);
+            var dir = ResolveClockDirection(world.Player.PartyPosition, world.Player.PosXZ - center);
+            var anchor = center + dir * targetRadius;
+            anchor = new Vector2(
+                Math.Clamp(anchor.X, center.X - 17f, center.X + 17f),
+                Math.Clamp(anchor.Y, center.Y - 17f, center.Y + 17f));
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.PointAnchor,
+                TargetXZ = anchor,
+                RadiusYalms = 2.5f,
+                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                Weight = 2.5f,
+                StartSec = _baitStart,
+                EndSec = _baitEnd,
+                IsMandatory = false
+            });
+        }
+    }
+
+    private void RemoveBurst(ulong casterId, Vector2 pos)
+    {
+        if (_burstCount <= 0)
+            return;
+        var idx = -1;
+        for (var i = 0; i < _burstCount; i++)
+        {
+            if (casterId != 0UL && _bursts[i].CasterId == casterId)
+            {
+                idx = i;
+                break;
+            }
+        }
+        if (idx < 0)
+        {
+            var bestDistSq = float.MaxValue;
+            for (var i = 0; i < _burstCount; i++)
+            {
+                var dSq = Vector2.DistanceSquared(_bursts[i].OriginXZ, pos);
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    idx = i;
+                }
+            }
+        }
+        if (idx < 0)
+            idx = 0;
+        for (var i = idx + 1; i < _burstCount; i++)
+            _bursts[i - 1] = _bursts[i];
+        _burstCount--;
+    }
+
+    private static Vector2 ResolveClockDirection(PartyPosition pos, Vector2 fallbackRel)
+    {
+        var deg = pos switch
+        {
+            PartyPosition.MT => 180f,
+            PartyPosition.D4 => 135f,
+            PartyPosition.H2 => 90f,
+            PartyPosition.D2 => 45f,
+            PartyPosition.ST => 0f,
+            PartyPosition.D1 => -45f,
+            PartyPosition.H1 => -90f,
+            PartyPosition.D3 => -135f,
+            _ => float.NaN
+        };
+        if (!float.IsNaN(deg))
+            return MechanicsMath.DirectionFromFacing(deg * (MathF.PI / 180f));
+        return MechanicsMath.NormalizeOrDefault(fallbackRel, new Vector2(0f, -1f));
     }
 }
 
@@ -942,6 +1084,8 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
                         if (_steps[i].EndSec < _steps[i].StartSec + 1.0f)
                             _steps[i].EndSec = _steps[i].StartSec + 3.55f;
                     }
+                    if (_baitMechanic != BaitNone)
+                        _baitEndSec = _steps[0].EndSec;
                 }
             }
             return;
@@ -967,21 +1111,23 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
         }
         _baitCasts = 0;
         _baitedCount = 0;
+        if (_baitMechanic != BaitNone)
+            _baitEndSec = _steps[0].EndSec;
     }
 
     public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
-        if (status.StatusId != M4sSid.Marker || _baitMechanic != BaitNone)
+        if (status.StatusId != M4sSid.Marker || _baitMechanic != BaitNone || _stepCount == 0)
             return;
         if (status.ExtraParam == 0x2F6)
         {
             _baitMechanic = BaitNear;
-            _baitEndSec = nowSec + MathF.Max(0.5f, status.RemainingSec) + 12.2f;
+            _baitEndSec = _stepCount > 0 ? _steps[0].EndSec : nowSec + MathF.Max(0.5f, status.RemainingSec) + 12.2f;
         }
         else if (status.ExtraParam == 0x2F7)
         {
             _baitMechanic = BaitFar;
-            _baitEndSec = nowSec + MathF.Max(0.5f, status.RemainingSec) + 12.2f;
+            _baitEndSec = _stepCount > 0 ? _steps[0].EndSec : nowSec + MathF.Max(0.5f, status.RemainingSec) + 12.2f;
         }
     }
 
@@ -994,6 +1140,8 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
                 for (var i = 1; i < _stepCount; i++)
                     _steps[i - 1] = _steps[i];
                 _stepCount--;
+                if (_baitMechanic != BaitNone && _stepCount > 0)
+                    _baitEndSec = _steps[0].EndSec;
             }
         }
         else if (cast.ActionId == M4sAid.WitchHuntAoe)
@@ -1001,7 +1149,7 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
             _baitCasts++;
             if (cast.TargetEntityId != 0UL && _baitedCount < _baitedEntityIds.Length)
                 _baitedEntityIds[_baitedCount++] = cast.TargetEntityId;
-            _baitEndSec = nowSec + 3.5f;
+            _baitEndSec = _stepCount > 0 ? _steps[0].EndSec : nowSec + 3.5f;
             if ((_baitCasts & 1) == 0)
                 _baitMechanic = _baitMechanic == BaitNear ? BaitFar : BaitNear;
             if (_baitCasts >= 8)
@@ -1032,9 +1180,10 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
         if (_stepCount > 0)
         {
             ref readonly var cur = ref _steps[0];
+            var curStart = MathF.Max(world.NowSec, cur.EndSec - 0.35f);
             var curSpec = cur.IsDonut
-                ? HazardSpec.Donut(_originXZ, 10f, 60f, cur.StartSec, cur.EndSec, id: cur.Id, dangerWeight: 3f, actionId: cur.Id)
-                : HazardSpec.Circle(_originXZ, 10f, cur.StartSec, cur.EndSec, id: cur.Id, dangerWeight: 3f, actionId: cur.Id);
+                ? HazardSpec.Donut(_originXZ, 10f, 60f, curStart, cur.EndSec, id: cur.Id, dangerWeight: 3f, actionId: cur.Id)
+                : HazardSpec.Circle(_originXZ, 10f, curStart, cur.EndSec, id: cur.Id, dangerWeight: 3f, actionId: cur.Id);
             sink.SubmitHazard(in curSpec);
 
             var futureCount = _stepCount - 1;
@@ -1042,9 +1191,10 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
             for (var i = 1; i <= futureCount; i++)
             {
                 ref readonly var fut = ref _steps[i];
+                var futStart = MathF.Max(world.NowSec, fut.EndSec - 0.35f);
                 var futSpec = fut.IsDonut
-                    ? HazardSpec.Donut(_originXZ, 10f, 60f, fut.StartSec, fut.EndSec, id: fut.Id, dangerWeight: 3f, actionId: fut.Id)
-                    : HazardSpec.Circle(_originXZ, 10f, fut.StartSec, fut.EndSec, id: fut.Id, dangerWeight: 3f, actionId: fut.Id);
+                    ? HazardSpec.Donut(_originXZ, 10f, 60f, futStart, fut.EndSec, id: fut.Id ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: fut.Id)
+                    : HazardSpec.Circle(_originXZ, 10f, futStart, fut.EndSec, id: fut.Id ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: fut.Id);
                 sink.SubmitFutureHazard(in futSpec);
             }
         }
@@ -1052,7 +1202,8 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
         if (_baitMechanic == BaitNone)
             return;
 
-        var center = world.Arena.CenterXZ;
+        // Boss ALWAYS targets the 2 closest/farthest alive players (never skipping already-baited players).
+        var center = _stepCount > 0 ? _originXZ : world.Arena.CenterXZ;
         var party = world.Party;
         var len = party.Length < 8 ? party.Length : 8;
         Span<int> indices = stackalloc int[len];
@@ -1061,17 +1212,6 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
         for (var i = 0; i < len; i++)
         {
             if (party[i].IsDead)
-                continue;
-            var alreadyBaited = false;
-            for (var b = 0; b < _baitedCount; b++)
-            {
-                if (_baitedEntityIds[b] == party[i].EntityId)
-                {
-                    alreadyBaited = true;
-                    break;
-                }
-            }
-            if (alreadyBaited)
                 continue;
             var d = Vector2.DistanceSquared(party[i].PosXZ, center);
             var pos = validCount;
@@ -1086,6 +1226,8 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
             validCount++;
         }
 
+        var baitEnd = _stepCount > 0 ? _steps[0].EndSec : _baitEndSec;
+        var baitHazStart = MathF.Max(world.NowSec, baitEnd - 0.35f);
         var take = validCount < 2 ? validCount : 2;
         var isNear = _baitMechanic == BaitNear;
         for (var i = 0; i < take; i++)
@@ -1095,8 +1237,60 @@ internal sealed class WideningNarrowingWitchHuntComponent : EncounterComponent
             if (m.EntityId == world.Player.EntityId)
                 continue;
             sink.SubmitHazard(HazardSpec.Circle(
-                m.PosXZ, 6f, world.NowSec, _baitEndSec,
-                HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.WitchHuntAoe, dangerWeight: 2f, actionId: M4sAid.WitchHuntAoe));
+                m.PosXZ, 6f, baitHazStart, baitEnd,
+                HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.WitchHuntAoe ^ unchecked((uint)m.EntityId), dangerWeight: 2f, actionId: M4sAid.WitchHuntAoe));
+        }
+
+        // In/Out bait positioning goal honoring strategy witch_hunt.order while staying inside current safe ring.
+        if (!world.Player.IsDead)
+        {
+            var selfBaited = false;
+            for (var b = 0; b < _baitedCount; b++)
+            {
+                if (_baitedEntityIds[b] == world.Player.EntityId)
+                {
+                    selfBaited = true;
+                    break;
+                }
+            }
+            var orderOpt = Module.ActiveStrategy.GetOption("witch_hunt.order", "supports_first");
+            var dpsFirst = string.Equals(orderOpt, "dps_first", StringComparison.OrdinalIgnoreCase);
+            var stepWave = _baitCasts / 2; // 0..3
+            var selfIsSupport = M4sHelpers.IsSupport(world.Player.Role);
+            var myHalfWave = (stepWave < 2) ? (dpsFirst ? !selfIsSupport : selfIsSupport) : (dpsFirst ? selfIsSupport : !selfIsSupport);
+            var shouldBaitNow = !selfBaited && myHalfWave;
+
+            var isDonutSafeIn = _stepCount > 0 && _steps[0].IsDonut;
+            float targetRadius;
+            if (isDonutSafeIn)
+            {
+                // Safe zone is inside r < 10y: near-baiters hug 4.0y, far-baiters/non-baiters stay at 8.0y.
+                targetRadius = (shouldBaitNow == isNear) ? 4.0f : 8.0f;
+            }
+            else
+            {
+                // Safe zone is outside r > 10y: near-baiters stay at 11.5y, far-baiters stretch to 16.5y.
+                targetRadius = (shouldBaitNow == isNear) ? 11.5f : 16.5f;
+            }
+
+            var rel = world.Player.PosXZ - center;
+            var dir = MechanicsMath.NormalizeOrDefault(rel, new Vector2(0f, -1f));
+            var goalPos = center + dir * targetRadius;
+            var arenaCenter = world.Arena.CenterXZ;
+            goalPos = new Vector2(
+                Math.Clamp(goalPos.X, arenaCenter.X - 18f, arenaCenter.X + 18f),
+                Math.Clamp(goalPos.Y, arenaCenter.Y - 18f, arenaCenter.Y + 18f));
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.PointAnchor,
+                TargetXZ = goalPos,
+                RadiusYalms = 2.0f,
+                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                Weight = 3.0f,
+                StartSec = world.NowSec,
+                EndSec = baitEnd,
+                IsMandatory = false
+            });
         }
     }
 }
@@ -1148,6 +1342,7 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
     private float _cageGleamEnd;
 
     private ulong _cagePatternMask;
+    private int _resolvedCagePatternIdx = -1;
     private float _cageStart;
     private float _cageEnd;
     private int _cageSparks;
@@ -1180,6 +1375,7 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
         _starMode = 0;
         _cageGleamActive = false;
         _cagePatternMask = 0UL;
+        _resolvedCagePatternIdx = -1;
         _cageSparks = 0;
         _cageGleams = 0;
         Array.Clear(_playerIds, 0, _playerIds.Length);
@@ -1244,6 +1440,14 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
                 _cagePatternMask |= 1UL << idx;
                 _cageStart = nowSec;
                 _cageEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f;
+                for (var p = 0; p < CageMasks.Length; p++)
+                {
+                    if (CageMasks[p] == _cagePatternMask)
+                    {
+                        _resolvedCagePatternIdx = p;
+                        break;
+                    }
+                }
                 break;
         }
     }
@@ -1278,7 +1482,11 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
                 }
                 break;
             case M4sAid.LightningCageAoe:
-                _cagePatternMask = 0UL;
+                var finPos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var finIdx = PositionToIndex(finPos);
+                _cagePatternMask &= ~(1UL << finIdx);
+                if (_cagePatternMask == 0UL)
+                    _resolvedCagePatternIdx = -1;
                 break;
         }
     }
@@ -1363,7 +1571,11 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
             _starFirstHitSec = 0f;
         }
         if (_cageGleamActive && world.NowSec > _cageGleamEnd + 6.0f) _cageGleamActive = false;
-        if (_cagePatternMask != 0UL && world.NowSec > _cageEnd + 1.0f) _cagePatternMask = 0UL;
+        if (_cagePatternMask != 0UL && world.NowSec > _cageEnd + 1.0f)
+        {
+            _cagePatternMask = 0UL;
+            _resolvedCagePatternIdx = -1;
+        }
         for (var i = _sparkCount - 1; i >= 0; i--)
         {
             if (world.NowSec > _sparks[i].EndSec + 0.5f)
@@ -1378,16 +1590,24 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         if (_crossActive)
-            sink.SubmitHazard(HazardSpec.Cross(_crossOrigin, QuarterPi, 60f, 2.5f, _crossStart, _crossEnd, id: M4sAid.ElectropeEdgeWitchgleamAoe, dangerWeight: 2f, actionId: M4sAid.ElectropeEdgeWitchgleamAoe));
+        {
+            var crossStart = MathF.Max(world.NowSec, _crossEnd - 0.35f);
+            sink.SubmitHazard(HazardSpec.Cross(_crossOrigin, QuarterPi, 60f, 2.5f, crossStart, _crossEnd, id: M4sAid.ElectropeEdgeWitchgleamAoe, dangerWeight: 2f, actionId: M4sAid.ElectropeEdgeWitchgleamAoe));
+        }
 
+        // CN Lumina verified: Spark1 (38345, castType=12, 10x10) and Spark2 (38346, castType=12, 30x30) use forward rect BackLength=0f.
         for (var i = 0; i < _sparkCount; i++)
         {
             ref readonly var sp = ref _sparks[i];
-            sink.SubmitHazard(HazardSpec.Rect(sp.OriginXZ, sp.FacingRad, sp.Length, sp.HalfWidth, sp.StartSec, sp.EndSec, sp.BackLength, id: sp.Id, dangerWeight: 3f, actionId: sp.Id));
+            var spStart = MathF.Max(world.NowSec, sp.EndSec - 0.35f);
+            sink.SubmitHazard(HazardSpec.Rect(sp.OriginXZ, sp.FacingRad, sp.Length, sp.HalfWidth, spStart, sp.EndSec, sp.BackLength, id: sp.Id ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: sp.Id));
         }
 
         if (_sidewiseActive)
-            sink.SubmitHazard(HazardSpec.Cone(_sidewiseOrigin, _sidewiseFacing, 60f, HalfPi, _sidewiseStart, _sidewiseEnd, id: _sidewiseId, dangerWeight: 3f, actionId: _sidewiseId));
+        {
+            var swStart = MathF.Max(world.NowSec, _sidewiseEnd - 0.35f);
+            sink.SubmitHazard(HazardSpec.Cone(_sidewiseOrigin, _sidewiseFacing, 60f, HalfPi, swStart, _sidewiseEnd, id: _sidewiseId, dangerWeight: 3f, actionId: _sidewiseId));
+        }
 
         if (_starMode == 2)
         {
@@ -1508,6 +1728,7 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
         if (_cageGleamActive)
         {
             var party = world.Party;
+            var gleamStart = MathF.Max(world.NowSec, _cageGleamEnd - 0.35f);
             for (var i = 0; i < party.Length; i++)
             {
                 ref readonly var m = ref party[i];
@@ -1515,35 +1736,68 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
                     continue;
                 var facing = MechanicsMath.FacingBetween(_cageGleamOrigin, m.PosXZ);
                 sink.SubmitHazard(HazardSpec.Rect(
-                    _cageGleamOrigin, facing, 60f, 2.5f, _cageGleamStart, _cageGleamEnd,
-                    ownerEntityId: m.EntityId, id: M4sAid.LightningCageWitchgleamAoe, dangerWeight: 2f, actionId: M4sAid.LightningCageWitchgleamAoe));
+                    _cageGleamOrigin, facing, 60f, 2.5f, gleamStart, _cageGleamEnd,
+                    ownerEntityId: m.EntityId, id: M4sAid.LightningCageWitchgleamAoe ^ unchecked((uint)m.EntityId), dangerWeight: 2f, actionId: M4sAid.LightningCageWitchgleamAoe));
             }
         }
 
         if (_cagePatternMask != 0UL)
         {
+            var cageHazStart = MathF.Max(world.NowSec, _cageEnd - 0.35f);
             for (var bit = 0; bit < 40; bit++)
             {
                 if ((_cagePatternMask & (1UL << bit)) != 0UL)
                 {
                     sink.SubmitHazard(HazardSpec.Rect(
-                        CellCenter(bit), 0f, 4f, 4f, _cageStart, _cageEnd, backLengthYalms: 4f,
-                        id: M4sAid.LightningCageAoe, dangerWeight: 3f, actionId: M4sAid.LightningCageAoe));
+                        CellCenter(bit), 0f, 4f, 4f, cageHazStart, _cageEnd, backLengthYalms: 4f,
+                        id: M4sAid.LightningCageAoe ^ unchecked((uint)(bit + 1)), dangerWeight: 3f, actionId: M4sAid.LightningCageAoe));
                 }
             }
 
-            var patternIdx = -1;
-            for (var p = 0; p < CageMasks.Length; p++)
+            var patternIdx = _resolvedCagePatternIdx;
+            if (patternIdx < 0)
             {
-                if (CageMasks[p] == _cagePatternMask)
+                for (var p = 0; p < CageMasks.Length; p++)
                 {
-                    patternIdx = p;
-                    break;
+                    if (CageMasks[p] == _cagePatternMask)
+                    {
+                        patternIdx = p;
+                        _resolvedCagePatternIdx = p;
+                        break;
+                    }
                 }
             }
             if (patternIdx >= 0)
             {
                 var nextOrder = _cageSparks < 4 ? 1 : (_cageSparks < 8 ? 2 : 3);
+
+                // Emit ally LightningCageSpark2 (24x24, half-extent 12) and Spark3 (40x40, half-extent 20) explosions.
+                var party = world.Party;
+                for (var i = 0; i < party.Length; i++)
+                {
+                    ref readonly var ally = ref party[i];
+                    if (ally.IsDead || ally.EntityId == world.Player.EntityId)
+                        continue;
+                    var pi = GetPlayerIndex(ally.EntityId);
+                    if (pi < 0 || _condenserOrder[pi] != nextOrder)
+                        continue;
+                    var sum = _gleamHits[pi] + nextOrder;
+                    if (sum == 3)
+                    {
+                        sink.SubmitHazard(HazardSpec.Rect(
+                            ally.PosXZ, 0f, 12f, 12f, cageHazStart, _cageEnd, backLengthYalms: 12f,
+                            certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: ally.EntityId,
+                            id: M4sAid.LightningCageSpark2 ^ unchecked((uint)ally.EntityId), dangerWeight: 2.5f, actionId: M4sAid.LightningCageSpark2));
+                    }
+                    else if (sum == 4)
+                    {
+                        sink.SubmitHazard(HazardSpec.Rect(
+                            ally.PosXZ, 0f, 20f, 20f, cageHazStart, _cageEnd, backLengthYalms: 20f,
+                            certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: ally.EntityId,
+                            id: M4sAid.LightningCageSpark3 ^ unchecked((uint)ally.EntityId), dangerWeight: 2.5f, actionId: M4sAid.LightningCageSpark3));
+                    }
+                }
+
                 var pIdx = GetPlayerIndex(world.Player.EntityId);
                 var myOrder = pIdx >= 0 ? _condenserOrder[pIdx] : 0;
                 var myGleams = pIdx >= 0 ? _gleamHits[pIdx] : 0;
@@ -1567,12 +1821,12 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
                 }
                 if (altSafeCell >= 0)
                 {
-                    // Avoid SubmitGoal overwrite: assign the 2 same-charge cells via SlotAssignmentSpec (Supports West / DPS East).
+                    // Assign the 2 same-charge cells via SlotAssignmentSpec (Supports West/North, DPS East/South).
+                    // Break X-ties on rotated East/West Patterns 1 & 3 by North/South (Y).
                     var c0 = CellCenter(safeCell);
                     var c1 = CellCenter(altSafeCell);
-                    var c0IsWest = c0.X <= c1.X;
+                    var c0IsSupport = MathF.Abs(c0.X - c1.X) >= 1f ? c0.X < c1.X : c0.Y < c1.Y;
                     var matchingMask = PartyBitMask.Empty;
-                    var party = world.Party;
                     for (var i = 0; i < party.Length; i++)
                     {
                         ref readonly var p = ref party[i];
@@ -1595,7 +1849,7 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
                         SlotIndex = 0,
                         AnchorXZ = c0,
                         CoreRadiusYalms = 3f,
-                        AllowedPositions = c0IsWest ? PartyGroupHelper.SupportsMask : PartyGroupHelper.DpsMask,
+                        AllowedPositions = c0IsSupport ? PartyGroupHelper.SupportsMask : PartyGroupHelper.DpsMask,
                         IsVitalSlot = true,
                         MinSoakers = 1,
                         MaxSoakers = 1
@@ -1605,7 +1859,7 @@ internal sealed class ElectropeEdgeComponent : EncounterComponent
                         SlotIndex = 1,
                         AnchorXZ = c1,
                         CoreRadiusYalms = 3f,
-                        AllowedPositions = c0IsWest ? PartyGroupHelper.DpsMask : PartyGroupHelper.SupportsMask,
+                        AllowedPositions = c0IsSupport ? PartyGroupHelper.DpsMask : PartyGroupHelper.SupportsMask,
                         IsVitalSlot = true,
                         MinSoakers = 1,
                         MaxSoakers = 1
@@ -2061,6 +2315,17 @@ internal sealed class IonClusterComponent : EncounterComponent
 
     public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
+        if (status.StatusId is M4sSid.Positron or M4sSid.Negatron)
+        {
+            var idx = GetPlayerIndex(actor.EntityId);
+            if (idx >= 0)
+            {
+                var lostPolarity = status.StatusId == M4sSid.Positron ? 1 : 2;
+                if (_polarity[idx] == lostPolarity)
+                    _polarity[idx] = 0;
+            }
+            return;
+        }
         if (status.StatusId is M4sSid.RemoteCurrent or M4sSid.ProximateCurrent or M4sSid.SpinningConductor or M4sSid.RoundhouseConductor or M4sSid.ColliderConductor)
         {
             var idx = GetPlayerIndex(actor.EntityId);
@@ -2181,6 +2446,68 @@ internal sealed class IonClusterComponent : EncounterComponent
         if (_negActive && myPolarity == 2)
             sink.SubmitHazard(HazardSpec.Rect(_negOrigin, _negFacing, 40f, 5f, MathF.Max(world.NowSec, _negEnd - 0.35f), _negEnd, id: M4sAid.NegatronStream, dangerWeight: 4f, actionId: M4sAid.NegatronStream));
 
+        // Wild-charge ordering on opposite-polarity Electron Stream: Tank in front, non-tanks behind Tank.
+        var hasOppositeStream = (myPolarity == 1 && _negActive) || (myPolarity == 2 && _posActive);
+        if (hasOppositeStream && !world.Player.IsDead)
+        {
+            var oppOrigin = myPolarity == 1 ? _negOrigin : _posOrigin;
+            var oppFacing = myPolarity == 1 ? _negFacing : _posFacing;
+            var oppEnd = myPolarity == 1 ? _negEnd : _posEnd;
+            var fwd = MechanicsMath.DirectionFromFacing(oppFacing);
+            var arenaCenter = world.Arena.CenterXZ;
+            var halfW = MathF.Max(2f, world.Arena.HalfWidthOrRadius - 1.5f);
+            var halfL = MathF.Max(2f, (world.Arena.Shape == ArenaShape.Rect ? world.Arena.HalfLength : world.Arena.HalfWidthOrRadius) - 1.5f);
+
+            // Project arena center onto opposite stream centerline so the anchor stays strictly inside the stream lane.
+            var centerProj = Math.Clamp(Vector2.Dot(arenaCenter - oppOrigin, fwd), 4f, 32f);
+            var frontProj = MathF.Max(3.5f, centerProj - 4.0f);
+            var backProj = MathF.Min(36f, frontProj + 4.5f);
+
+            Vector2 streamGoalPos;
+            if (world.Player.Role == JobRole.Tank)
+            {
+                streamGoalPos = oppOrigin + fwd * frontProj;
+            }
+            else
+            {
+                // Stand behind the same-polarity tank if alive; otherwise use rear lane anchor.
+                var foundTank = false;
+                var tankProj = frontProj;
+                var pList = world.Party;
+                for (var i = 0; i < pList.Length; i++)
+                {
+                    ref readonly var m = ref pList[i];
+                    if (m.IsDead || m.Role != JobRole.Tank)
+                        continue;
+                    var ti = GetPlayerIndex(m.EntityId);
+                    if (ti >= 0 && _polarity[ti] == myPolarity)
+                    {
+                        tankProj = Math.Clamp(Vector2.Dot(m.PosXZ - oppOrigin, fwd), 2f, 32f);
+                        foundTank = true;
+                        break;
+                    }
+                }
+                var desiredProj = foundTank ? MathF.Min(36f, tankProj + 3.5f) : backProj;
+                streamGoalPos = oppOrigin + fwd * desiredProj;
+            }
+
+            streamGoalPos = new Vector2(
+                Math.Clamp(streamGoalPos.X, arenaCenter.X - halfW, arenaCenter.X + halfW),
+                Math.Clamp(streamGoalPos.Y, arenaCenter.Y - halfL, arenaCenter.Y + halfL));
+
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.PointAnchor,
+                TargetXZ = streamGoalPos,
+                RadiusYalms = 2.0f,
+                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                Weight = 5.5f,
+                StartSec = world.NowSec,
+                EndSec = oppEnd,
+                IsMandatory = true
+            });
+        }
+
         if (_currentEndSec <= world.NowSec)
             return;
 
@@ -2266,6 +2593,27 @@ internal sealed class IonClusterComponent : EncounterComponent
                 StartSec = world.NowSec,
                 EndSec = _currentEndSec,
                 IsMandatory = true
+            });
+        }
+        else if (!hasOppositeStream && myStatus is M4sSid.RemoteCurrent or M4sSid.ProximateCurrent && !world.Player.IsDead)
+        {
+            // Guide Remote/Proximate Current holders to opposite platform ends so their AxeCurrent cones aim cleanly.
+            var aimOpt = Module.ActiveStrategy.GetOption("ion_cluster.current_aim", "north_south");
+            var invertEnds = string.Equals(aimOpt, "south_north", StringComparison.OrdinalIgnoreCase);
+            var goNorth = (myStatus == M4sSid.RemoteCurrent) != invertEnds;
+            var arenaCenter = world.Arena.CenterXZ;
+            var halfL = MathF.Max(4f, (world.Arena.Shape == ArenaShape.Rect ? world.Arena.HalfLength : world.Arena.HalfWidthOrRadius) - 4f);
+            var aimPos = new Vector2(arenaCenter.X, arenaCenter.Y + (goNorth ? -halfL : halfL));
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.PointAnchor,
+                TargetXZ = aimPos,
+                RadiusYalms = 2.5f,
+                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                Weight = 3.5f,
+                StartSec = world.NowSec,
+                EndSec = _currentEndSec,
+                IsMandatory = false
             });
         }
     }
@@ -2434,25 +2782,26 @@ internal sealed class ElectropeTransplantComponent : EncounterComponent
     {
         if (_fieldActive)
         {
-            var start = MathF.Max(world.NowSec, _fieldEndSec - 3f);
+            var start = MathF.Max(world.NowSec, _fieldEndSec - 0.35f);
             for (var i = 0; i < 8; i++)
             {
                 sink.SubmitHazard(HazardSpec.Cone(
                     _fieldOrigin, _fieldDir + i * QuarterPi, ConeRange, ConeHalfAngleRad,
-                    start, _fieldEndSec, id: M4sAid.FulminousField, dangerWeight: 3f, actionId: M4sAid.FulminousField));
+                    start, _fieldEndSec, id: M4sAid.FulminousField ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: M4sAid.FulminousField));
             }
         }
 
         if (_spreadActive)
         {
             var party = world.Party;
+            var spreadHazStart = MathF.Max(world.NowSec, _spreadEnd - 0.35f);
             for (var i = 0; i < party.Length; i++)
             {
                 ref readonly var m = ref party[i];
                 if (m.IsDead || m.EntityId == world.Player.EntityId) continue;
                 sink.SubmitHazard(HazardSpec.Circle(
-                    m.PosXZ, 6f, _spreadStart, _spreadEnd,
-                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ConductionPoint, dangerWeight: 2f, actionId: M4sAid.ConductionPoint));
+                    m.PosXZ, 6f, spreadHazStart, _spreadEnd,
+                    HazardCertainty.AllyOwnedDynamic, m.EntityId, M4sAid.ConductionPoint ^ unchecked((uint)m.EntityId), dangerWeight: 2f, actionId: M4sAid.ConductionPoint));
             }
         }
 
@@ -3039,7 +3388,14 @@ internal sealed class AetherialConversionComponent : EncounterComponent
         var origin = new Vector2(M4sEncounterScript.P2CenterXZ.X + offsetX, M4sEncounterScript.P2CenterXZ.Y);
         if (_mech == MechAoe)
         {
-            sink.SubmitHazard(HazardSpec.Circle(origin, 18f, _startSec, _endSec, id: M4sAid.TailThrust, dangerWeight: 3f, actionId: M4sAid.TailThrust));
+            var start = MathF.Max(world.NowSec, _endSec - 0.35f);
+            sink.SubmitHazard(HazardSpec.Circle(origin, 18f, start, _endSec, id: M4sAid.TailThrust ^ 1u, dangerWeight: 3f, actionId: M4sAid.TailThrust));
+            if (_casts == 0)
+            {
+                var nextOrigin = new Vector2(M4sEncounterScript.P2CenterXZ.X - _firstOffsetX, M4sEncounterScript.P2CenterXZ.Y);
+                var nextEnd = _endSec + 4.1f;
+                sink.SubmitFutureHazard(HazardSpec.Circle(nextOrigin, 18f, nextEnd - 0.35f, nextEnd, id: M4sAid.TailThrust ^ 2u, dangerWeight: 3f, actionId: M4sAid.TailThrust));
+            }
         }
         else if (_mech == MechKb)
         {
@@ -3075,6 +3431,7 @@ internal sealed class TwilightSabbathComponent : EncounterComponent
 
     private struct ConeEntry
     {
+        public ulong CasterId;
         public Vector2 OriginXZ;
         public float FacingRad;
         public float StartSec;
@@ -3122,6 +3479,7 @@ internal sealed class TwilightSabbathComponent : EncounterComponent
         }
         _cones[insertAt] = new ConeEntry
         {
+            CasterId = actor.EntityId,
             OriginXZ = actor.PosXZ,
             FacingRad = actor.FacingRad + offset * HalfPi,
             StartSec = nowSec,
@@ -3133,38 +3491,72 @@ internal sealed class TwilightSabbathComponent : EncounterComponent
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
         if (cast.ActionId is M4sAid.TwilightSabbathSidewiseSparkR or M4sAid.TwilightSabbathSidewiseSparkL)
-            PopFirst();
+            RemoveMatching(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
     }
 
     public override void Update(in EncounterWorldView world)
     {
         while (_count > 0 && world.NowSec > _cones[0].EndSec + 1.5f)
-            PopFirst();
+            RemoveAt(0);
     }
 
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        var active = _count < 2 ? _count : 2;
-        for (var i = 0; i < active; i++)
+        if (_count <= 0)
+            return;
+
+        var waveCutoff = _cones[0].EndSec + 1.0f;
+        var activeEnd = 0;
+        while (activeEnd < _count && _cones[activeEnd].EndSec <= waveCutoff)
         {
-            ref readonly var c = ref _cones[i];
+            ref readonly var c = ref _cones[activeEnd];
+            var start = MathF.Max(world.NowSec, c.EndSec - 0.35f);
             sink.SubmitHazard(HazardSpec.Cone(
-                c.OriginXZ, c.FacingRad, 60f, HalfPi, c.StartSec, c.EndSec,
-                id: M4sAid.TwilightSabbathSidewiseSparkR, dangerWeight: 3f, actionId: M4sAid.TwilightSabbathSidewiseSparkR));
+                c.OriginXZ, c.FacingRad, 60f, HalfPi, start, c.EndSec,
+                id: M4sAid.TwilightSabbathSidewiseSparkR ^ unchecked((uint)(activeEnd + 1)), dangerWeight: 3f, actionId: M4sAid.TwilightSabbathSidewiseSparkR));
+            activeEnd++;
         }
-        for (var i = 2; i < _count && i < 4; i++)
+
+        if (activeEnd < _count)
         {
-            ref readonly var c = ref _cones[i];
-            sink.SubmitFutureHazard(HazardSpec.Cone(
-                c.OriginXZ, c.FacingRad, 60f, HalfPi, c.StartSec, c.EndSec,
-                id: M4sAid.TwilightSabbathSidewiseSparkL, dangerWeight: 3f, actionId: M4sAid.TwilightSabbathSidewiseSparkL));
+            var nextCutoff = _cones[activeEnd].EndSec + 1.0f;
+            for (var i = activeEnd; i < _count && _cones[i].EndSec <= nextCutoff; i++)
+            {
+                ref readonly var c = ref _cones[i];
+                var start = MathF.Max(world.NowSec, c.EndSec - 0.35f);
+                sink.SubmitFutureHazard(HazardSpec.Cone(
+                    c.OriginXZ, c.FacingRad, 60f, HalfPi, start, c.EndSec,
+                    id: M4sAid.TwilightSabbathSidewiseSparkL ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: M4sAid.TwilightSabbathSidewiseSparkL));
+            }
         }
     }
 
-    private void PopFirst()
+    private void RemoveMatching(ulong casterId, Vector2 pos)
     {
         if (_count <= 0) return;
-        for (var i = 1; i < _count; i++)
+        for (var i = 0; i < _count; i++)
+        {
+            if (casterId != 0UL && _cones[i].CasterId == casterId)
+            {
+                RemoveAt(i);
+                return;
+            }
+        }
+        for (var i = 0; i < _count; i++)
+        {
+            if (Vector2.DistanceSquared(_cones[i].OriginXZ, pos) <= 4f)
+            {
+                RemoveAt(i);
+                return;
+            }
+        }
+        RemoveAt(0);
+    }
+
+    private void RemoveAt(int idx)
+    {
+        if ((uint)idx >= (uint)_count) return;
+        for (var i = idx + 1; i < _count; i++)
             _cones[i - 1] = _cones[i];
         _count--;
     }
@@ -3177,6 +3569,7 @@ internal sealed class MidnightSabbathComponent : EncounterComponent
 {
     private struct ReplicaAoe
     {
+        public ulong CasterId;
         public bool IsDonut;
         public Vector2 OriginXZ;
         public float FacingRad;
@@ -3244,6 +3637,7 @@ internal sealed class MidnightSabbathComponent : EncounterComponent
         }
         _aoes[insertAt] = new ReplicaAoe
         {
+            CasterId = actor.EntityId,
             IsDonut = isDonut,
             OriginXZ = actor.PosXZ,
             FacingRad = actor.FacingRad,
@@ -3283,7 +3677,7 @@ internal sealed class MidnightSabbathComponent : EncounterComponent
         {
             case M4sAid.MidnightSabbathThundering:
             case M4sAid.MidnightSabbathWickedCannon:
-                PopFirst();
+                RemoveMatching(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
                 break;
             case M4sAid.WickedSpark:
                 if (_burstMode != 2)
@@ -3327,7 +3721,7 @@ internal sealed class MidnightSabbathComponent : EncounterComponent
     public override void Update(in EncounterWorldView world)
     {
         while (_count > 0 && world.NowSec > _aoes[0].EndSec + 1.5f)
-            PopFirst();
+            RemoveAt(0);
         if (_burstMode != 0)
         {
             if (_burstHitsInWave > 0 && world.NowSec > _burstFirstHitSec + 0.5f)
@@ -3339,26 +3733,34 @@ internal sealed class MidnightSabbathComponent : EncounterComponent
 
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        var active = _count < 4 ? _count : 4;
-        for (var i = 0; i < active; i++)
+        if (_count > 0)
         {
-            ref readonly var a = ref _aoes[i];
-            var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-            var spec = a.IsDonut
-                ? HazardSpec.Donut(a.OriginXZ, 5f, 15f, start, a.EndSec, id: M4sAid.MidnightSabbathThundering ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: M4sAid.MidnightSabbathThundering)
-                : HazardSpec.Rect(a.OriginXZ, a.FacingRad, 40f, 5f, start, a.EndSec, id: M4sAid.MidnightSabbathWickedCannon ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: M4sAid.MidnightSabbathWickedCannon);
-            sink.SubmitHazard(in spec);
-        }
+            var waveCutoff = _aoes[0].EndSec + 1.0f;
+            var activeEnd = 0;
+            while (activeEnd < _count && _aoes[activeEnd].EndSec <= waveCutoff)
+            {
+                ref readonly var a = ref _aoes[activeEnd];
+                var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
+                var spec = a.IsDonut
+                    ? HazardSpec.Donut(a.OriginXZ, 5f, 15f, start, a.EndSec, id: M4sAid.MidnightSabbathThundering ^ unchecked((uint)(activeEnd + 1)), dangerWeight: 3f, actionId: M4sAid.MidnightSabbathThundering)
+                    : HazardSpec.Rect(a.OriginXZ, a.FacingRad, 40f, 5f, start, a.EndSec, id: M4sAid.MidnightSabbathWickedCannon ^ unchecked((uint)(activeEnd + 1)), dangerWeight: 3f, actionId: M4sAid.MidnightSabbathWickedCannon);
+                sink.SubmitHazard(in spec);
+                activeEnd++;
+            }
 
-        var futureMax = _count < 8 ? _count : 8;
-        for (var i = active; i < futureMax; i++)
-        {
-            ref readonly var a = ref _aoes[i];
-            var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-            var spec = a.IsDonut
-                ? HazardSpec.Donut(a.OriginXZ, 5f, 15f, start, a.EndSec, id: M4sAid.MidnightSabbathThundering ^ unchecked((uint)(i + 1)), dangerWeight: 2f, actionId: M4sAid.MidnightSabbathThundering)
-                : HazardSpec.Rect(a.OriginXZ, a.FacingRad, 40f, 5f, start, a.EndSec, id: M4sAid.MidnightSabbathWickedCannon ^ unchecked((uint)(i + 1)), dangerWeight: 2f, actionId: M4sAid.MidnightSabbathWickedCannon);
-            sink.SubmitFutureHazard(in spec);
+            if (activeEnd < _count)
+            {
+                var nextCutoff = _aoes[activeEnd].EndSec + 1.0f;
+                for (var i = activeEnd; i < _count && _aoes[i].EndSec <= nextCutoff; i++)
+                {
+                    ref readonly var a = ref _aoes[i];
+                    var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
+                    var spec = a.IsDonut
+                        ? HazardSpec.Donut(a.OriginXZ, 5f, 15f, start, a.EndSec, id: M4sAid.MidnightSabbathThundering ^ unchecked((uint)(i + 1)), dangerWeight: 2f, actionId: M4sAid.MidnightSabbathThundering)
+                        : HazardSpec.Rect(a.OriginXZ, a.FacingRad, 40f, 5f, start, a.EndSec, id: M4sAid.MidnightSabbathWickedCannon ^ unchecked((uint)(i + 1)), dangerWeight: 2f, actionId: M4sAid.MidnightSabbathWickedCannon);
+                    sink.SubmitFutureHazard(in spec);
+                }
+            }
         }
 
         if (_burstMode == 0)
@@ -3480,10 +3882,32 @@ internal sealed class MidnightSabbathComponent : EncounterComponent
         });
     }
 
-    private void PopFirst()
+    private void RemoveMatching(ulong casterId, Vector2 pos)
     {
         if (_count <= 0) return;
-        for (var i = 1; i < _count; i++)
+        for (var i = 0; i < _count; i++)
+        {
+            if (casterId != 0UL && _aoes[i].CasterId == casterId)
+            {
+                RemoveAt(i);
+                return;
+            }
+        }
+        for (var i = 0; i < _count; i++)
+        {
+            if (Vector2.DistanceSquared(_aoes[i].OriginXZ, pos) <= 4f)
+            {
+                RemoveAt(i);
+                return;
+            }
+        }
+        RemoveAt(0);
+    }
+
+    private void RemoveAt(int idx)
+    {
+        if ((uint)idx >= (uint)_count) return;
+        for (var i = idx + 1; i < _count; i++)
             _aoes[i - 1] = _aoes[i];
         _count--;
     }
@@ -3500,6 +3924,14 @@ internal sealed class FlameSlashAndChainLightningComponent : EncounterComponent
         public float EndSec;
     }
 
+    private struct ChainEntry
+    {
+        public ulong SwordId;
+        public Vector2 PosXZ;
+        public float EndSec;
+        public bool HasPos;
+    }
+
     private bool _slashActive;
     private bool _splitActive;
     private Vector2 _slashOrigin;
@@ -3507,8 +3939,7 @@ internal sealed class FlameSlashAndChainLightningComponent : EncounterComponent
     private float _slashStart;
     private float _slashEnd;
 
-    private readonly Vector2[] _chainPos = new Vector2[16];
-    private readonly float[] _chainEndSec = new float[16];
+    private readonly ChainEntry[] _chains = new ChainEntry[32];
     private int _chainCount;
 
     private readonly SwordTower[] _swordTowers = new SwordTower[8];
@@ -3602,27 +4033,74 @@ internal sealed class FlameSlashAndChainLightningComponent : EncounterComponent
     {
         if (tether.TetherId is not (M4sTetherId.ChainLightning1 or M4sTetherId.ChainLightning2))
             return;
-        if (_chainCount < _chainPos.Length)
+
+        // Normalize tether endpoints whether sword->boss or boss->sword.
+        var swordIsTarget = source.DataId == M4sOid.BossP2 && tether.TargetEntityId != 0UL;
+        var swordId = swordIsTarget ? tether.TargetEntityId : source.EntityId;
+        var endSec = nowSec + 2.7f;
+
+        for (var i = 0; i < _chainCount; i++)
         {
-            _chainPos[_chainCount] = source.PosXZ;
-            _chainEndSec[_chainCount] = nowSec + 2.7f;
-            _chainCount++;
+            if (swordId != 0UL && _chains[i].SwordId == swordId && MathF.Abs(_chains[i].EndSec - endSec) < 0.8f)
+                return;
         }
+
+        if (_chainCount >= _chains.Length)
+            return;
+
+        var entry = new ChainEntry
+        {
+            SwordId = swordId,
+            PosXZ = swordIsTarget ? Vector2.Zero : source.PosXZ,
+            EndSec = endSec,
+            HasPos = !swordIsTarget
+        };
+        var insertAt = _chainCount;
+        while (insertAt > 0 && _chains[insertAt - 1].EndSec > endSec)
+        {
+            _chains[insertAt] = _chains[insertAt - 1];
+            insertAt--;
+        }
+        _chains[insertAt] = entry;
+        _chainCount++;
     }
 
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
         if (cast.ActionId is M4sAid.ChainLightningAoeFirst or M4sAid.ChainLightningAoeRest)
         {
-            if (_chainCount > 0)
+            if (_chainCount <= 0)
+                return;
+            var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var idx = -1;
+            for (var i = 0; i < _chainCount; i++)
             {
-                for (var i = 1; i < _chainCount; i++)
+                if (caster.EntityId != 0UL && _chains[i].SwordId == caster.EntityId)
                 {
-                    _chainPos[i - 1] = _chainPos[i];
-                    _chainEndSec[i - 1] = _chainEndSec[i];
+                    idx = i;
+                    break;
                 }
-                _chainCount--;
             }
+            if (idx < 0)
+            {
+                var bestDistSq = 16f;
+                for (var i = 0; i < _chainCount; i++)
+                {
+                    if (!_chains[i].HasPos)
+                        continue;
+                    var dSq = Vector2.DistanceSquared(_chains[i].PosXZ, pos);
+                    if (dSq <= bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        idx = i;
+                    }
+                }
+            }
+            if (idx < 0)
+                idx = 0;
+            for (var i = idx + 1; i < _chainCount; i++)
+                _chains[i - 1] = _chains[i];
+            _chainCount--;
         }
     }
 
@@ -3634,6 +4112,22 @@ internal sealed class FlameSlashAndChainLightningComponent : EncounterComponent
         {
             if (world.NowSec > _swordTowers[i].EndSec + 1.0f)
                 _swordTowers[i] = _swordTowers[--_swordTowerCount];
+        }
+        // Resolve deferred sword positions and prune expired Chain Lightning entries.
+        for (var i = _chainCount - 1; i >= 0; i--)
+        {
+            if (world.NowSec > _chains[i].EndSec + 0.6f)
+            {
+                for (var j = i + 1; j < _chainCount; j++)
+                    _chains[j - 1] = _chains[j];
+                _chainCount--;
+                continue;
+            }
+            if (!_chains[i].HasPos && _chains[i].SwordId != 0UL && world.TryFindActor(_chains[i].SwordId, out var sw))
+            {
+                _chains[i].PosXZ = sw.PosXZ;
+                _chains[i].HasPos = true;
+            }
         }
     }
 
@@ -3707,14 +4201,38 @@ internal sealed class FlameSlashAndChainLightningComponent : EncounterComponent
             }
         }
 
-        var show = _chainCount < 6 ? _chainCount : 6;
-        for (var i = 0; i < show; i++)
+        // Wave-grouped Chain Lightning emission: emit only the imminent wave as active hazards (never bleed Wave 2 into Wave 1).
+        if (_chainCount <= 0)
+            return;
+
+        var activeCutoff = _chains[0].EndSec + 0.8f;
+        var activeEnd = 0;
+        while (activeEnd < _chainCount && _chains[activeEnd].EndSec <= activeCutoff)
         {
-            var endSec = _chainEndSec[i] > world.NowSec ? _chainEndSec[i] : world.NowSec + 0.5f;
-            var aid = i == 0 ? M4sAid.ChainLightningAoeFirst : M4sAid.ChainLightningAoeRest;
-            sink.SubmitHazard(HazardSpec.Circle(
-                _chainPos[i], 7f, MathF.Max(world.NowSec, endSec - 0.35f), endSec,
-                id: aid ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: aid));
+            ref readonly var entry = ref _chains[activeEnd];
+            if (entry.HasPos && entry.EndSec >= world.NowSec - 0.1f)
+            {
+                var endSec = MathF.Max(world.NowSec + 0.05f, entry.EndSec);
+                var aid = activeEnd == 0 ? M4sAid.ChainLightningAoeFirst : M4sAid.ChainLightningAoeRest;
+                sink.SubmitHazard(HazardSpec.Circle(
+                    entry.PosXZ, 7f, MathF.Max(world.NowSec, endSec - 0.35f), endSec,
+                    id: aid ^ unchecked((uint)(activeEnd + 1)), dangerWeight: 3f, actionId: aid));
+            }
+            activeEnd++;
+        }
+
+        if (activeEnd < _chainCount)
+        {
+            var nextCutoff = _chains[activeEnd].EndSec + 0.8f;
+            for (var i = activeEnd; i < _chainCount && _chains[i].EndSec <= nextCutoff; i++)
+            {
+                ref readonly var entry = ref _chains[i];
+                if (!entry.HasPos)
+                    continue;
+                sink.SubmitFutureHazard(HazardSpec.Circle(
+                    entry.PosXZ, 7f, MathF.Max(world.NowSec, entry.EndSec - 0.35f), entry.EndSec,
+                    id: M4sAid.ChainLightningAoeRest ^ unchecked((uint)(i + 1)), dangerWeight: 2f, actionId: M4sAid.ChainLightningAoeRest));
+            }
         }
     }
 }
@@ -3734,6 +4252,7 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
 
     private readonly Vector2[] _towerPos = new Vector2[4];
     private int _towerCount;
+    private int _towerWave;
     private int _towerForbiddenOrder;
     private float _towerEndSec;
 
@@ -3756,6 +4275,8 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
         Array.Clear(_order, 0, _order.Length);
         _birdCount = 0;
         _towerCount = 0;
+        _towerWave = 0;
+        _towerForbiddenOrder = 0;
         _cannonCount = 0;
         _cannonWave = 0;
         _cannonHitsInWave = 0;
@@ -3816,13 +4337,28 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
     {
         if (timelineId != 0x11D5 || actor.DataId != M4sOid.WickedReplica)
             return;
-        if (_birdCount < _birdOrigins.Length)
+
+        // Track wave forbidden order: Wave 1 forbids order 1; Wave 2 forbids order 2 (never overwrite back to 1).
+        var forbiddenOrder = (_cannonWave == 0 && _towerWave == 0) ? 1 : 2;
+        if (forbiddenOrder == 1)
         {
-            _birdOrigins[_birdCount] = actor.PosXZ;
-            _birdFacings[_birdCount] = actor.FacingRad;
-            _birdCount++;
+            var dupBird = false;
+            for (var i = 0; i < _birdCount; i++)
+            {
+                if (Vector2.DistanceSquared(_birdOrigins[i], actor.PosXZ) < 4f)
+                {
+                    dupBird = true;
+                    break;
+                }
+            }
+            if (!dupBird && _birdCount < 2)
+            {
+                _birdOrigins[_birdCount] = actor.PosXZ;
+                _birdFacings[_birdCount] = actor.FacingRad;
+                _birdCount++;
+            }
         }
-        AddTower(actor.PosXZ, actor.FacingRad, 1, nowSec);
+        AddTower(actor.PosXZ, actor.FacingRad, forbiddenOrder, nowSec);
     }
 
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -3847,12 +4383,16 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
                     }
                     _towerPos[bestIdx] = _towerPos[--_towerCount];
                 }
+                if (cast.ActionId == M4sAid.SoaringSoulpress1 && _towerCount == 0)
+                    _towerWave = 1;
                 break;
             case M4sAid.WickedSpecialCenterAoe:
             case M4sAid.WickedSpecialSidesAoe:
+                _towerWave = 1;
                 if (_birdCount > 0)
                 {
-                    _towerCount = 0;
+                    if (_towerForbiddenOrder != 2)
+                        _towerCount = 0;
                     for (var i = 0; i < _birdCount; i++)
                         AddTower(_birdOrigins[i], _birdFacings[i], 2, nowSec);
                 }
@@ -3914,7 +4454,10 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
         var myPositron = pIdx >= 0 && _positron[pIdx];
         var party = world.Party;
 
-        // 1. Bird towers (2x2 soakers): forbid active cannon-baiting order; assign Supports S/W vs DPS N/E.
+        var sunriseOpt = Module.ActiveStrategy.GetOption("sunrise.towers_cannons", "support_sw_dps_ne");
+        var supportNwTowers = string.Equals(sunriseOpt, "support_nw_dps_se", StringComparison.OrdinalIgnoreCase);
+
+        // 1. Bird towers (2x2 soakers): forbid active cannon-baiting order; assign Supports/DPS per strategy.
         if (_towerCount > 0)
         {
             var towerForbidden = PartyBitMask.Empty;
@@ -3935,15 +4478,16 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
             if (myOrder != _towerForbiddenOrder)
             {
                 var slots = default(SlotCandidateBuffer8);
-                var tower0IsSW = _towerCount == 2
-                    && (_towerPos[0].Y - _towerPos[0].X) >= (_towerPos[1].Y - _towerPos[1].X);
+                var tower0IsSupport = _towerCount == 2 && (supportNwTowers
+                    ? (_towerPos[0].X + _towerPos[0].Y) <= (_towerPos[1].X + _towerPos[1].Y)
+                    : (_towerPos[0].Y - _towerPos[0].X) >= (_towerPos[1].Y - _towerPos[1].X));
                 for (var i = 0; i < _towerCount; i++)
                 {
                     var allowedPos = PartyPositionMask.All;
                     if (_towerCount == 2)
                     {
-                        var isSW = (i == 0) == tower0IsSW;
-                        allowedPos = isSW ? PartyGroupHelper.SupportsMask : PartyGroupHelper.DpsMask;
+                        var isSupportTower = (i == 0) == tower0IsSupport;
+                        allowedPos = isSupportTower ? PartyGroupHelper.SupportsMask : PartyGroupHelper.DpsMask;
                     }
                     slots[i] = new SlotCandidateSpec
                     {
@@ -3959,7 +4503,7 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
                 }
                 sink.SubmitSlotAssignment(new SlotAssignmentSpec
                 {
-                    RuleId = M4sAid.SoaringSoulpress1,
+                    RuleId = _towerForbiddenOrder == 2 ? M4sAid.SoaringSoulpress2 : M4sAid.SoaringSoulpress1,
                     StageIndex = (byte)_towerForbiddenOrder,
                     Mode = SlotAssignmentMode.PriorityQueue,
                     SlotCount = (byte)_towerCount,
@@ -3973,12 +4517,13 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
         if (_cannonCount <= 0)
             return;
 
-        // 2. Electron Stream cannons: emit beam hazards (skip self-baited cannon) + assign opposite-polarity cannons via SlotAssignmentSpec.
+        // 2. Electron Stream cannons: emit beam hazards + assign opposite-polarity cannons with Support N/W vs DPS S/E priority.
         var baitOrder = _cannonWave == 0 ? 1 : 2;
         var cannonHazStart = MathF.Max(world.NowSec, _cannonEndSec - 0.35f);
         var center = M4sEncounterScript.P2CenterXZ;
 
         var myCannonSlots = default(SlotCandidateBuffer8);
+        Span<Vector2> myCannonOrigins = stackalloc Vector2[4];
         var myCannonCount = 0;
 
         for (var i = 0; i < _cannonCount; i++)
@@ -3995,10 +4540,14 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
                     bestIdx = j;
                 }
             }
-            if (bestIdx >= 0 && party[bestIdx].EntityId != selfId)
+            // Only suppress cannon beam hazard if local player is INTENDED to bait this opposite-polarity cannon.
+            var selfIntendedForThisCannon = myOrder == baitOrder && pIdx >= 0 && _cannonPositron[i] != myPositron;
+            if (bestIdx >= 0 && (party[bestIdx].EntityId != selfId || !selfIntendedForThisCannon))
             {
                 var facing = MechanicsMath.FacingBetween(_cannonPos[i], party[bestIdx].PosXZ);
-                var aid = _cannonPositron[i] ? M4sAid.SunriseSabbathPositronStream1 : M4sAid.SunriseSabbathNegatronStream1;
+                var aid = _cannonWave == 0
+                    ? (_cannonPositron[i] ? M4sAid.SunriseSabbathPositronStream1 : M4sAid.SunriseSabbathNegatronStream1)
+                    : (_cannonPositron[i] ? M4sAid.SunriseSabbathPositronStream2 : M4sAid.SunriseSabbathNegatronStream2);
                 sink.SubmitHazard(HazardSpec.Rect(
                     _cannonPos[i], facing, 40f, 6f, cannonHazStart, _cannonEndSec,
                     backLengthYalms: 0f,
@@ -4009,7 +4558,7 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
             }
 
             // Players bait OPPOSITE polarity cannon (_cannonPositron[i] != myPositron).
-            if (myOrder == baitOrder && pIdx >= 0 && _cannonPositron[i] != myPositron && myCannonCount < 4)
+            if (selfIntendedForThisCannon && myCannonCount < 4)
             {
                 // Aim laser outward away from center / towers by standing slightly outside the cannon.
                 var outDir = _cannonPos[i] - center;
@@ -4019,6 +4568,7 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
                     Math.Clamp(standPos.X, center.X - 18.5f, center.X + 18.5f),
                     Math.Clamp(standPos.Y, center.Y - 13.5f, center.Y + 13.5f));
 
+                myCannonOrigins[myCannonCount] = _cannonPos[i];
                 myCannonSlots[myCannonCount] = new SlotCandidateSpec
                 {
                     SlotIndex = (byte)myCannonCount,
@@ -4035,6 +4585,20 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
 
         if (myOrder == baitOrder && myCannonCount > 0)
         {
+            // Assign Support -> N/W cannon and DPS -> S/E cannon when 2 matching cannons exist.
+            if (myCannonCount == 2)
+            {
+                var p0 = myCannonOrigins[0];
+                var p1 = myCannonOrigins[1];
+                var sum0 = p0.X + p0.Y;
+                var sum1 = p1.X + p1.Y;
+                var c0IsNW = MathF.Abs(sum0 - sum1) >= 1f
+                    ? sum0 < sum1
+                    : (MathF.Abs(p0.X - p1.X) >= 1f ? p0.X < p1.X : p0.Y < p1.Y);
+                myCannonSlots[0] = myCannonSlots[0] with { AllowedPositions = c0IsNW ? PartyGroupHelper.SupportsMask : PartyGroupHelper.DpsMask };
+                myCannonSlots[1] = myCannonSlots[1] with { AllowedPositions = c0IsNW ? PartyGroupHelper.DpsMask : PartyGroupHelper.SupportsMask };
+            }
+
             var sameGroupMask = PartyBitMask.Empty;
             for (var i = 0; i < party.Length; i++)
             {
@@ -4068,12 +4632,24 @@ internal sealed class SunriseSabbathComponent : EncounterComponent
 
     private void AddTower(Vector2 origin, float facingRad, int forbiddenOrder, float nowSec)
     {
-        if (_towerCount >= _towerPos.Length)
-            return;
         var deg = facingRad * (180f / MathF.PI);
         var intercard = ((int)MathF.Round(deg / 45f) & 1) != 0;
         var dist = intercard ? 21.21320344f : 30f;
-        _towerPos[_towerCount++] = origin + MechanicsMath.DirectionFromFacing(facingRad) * dist;
+        var destPos = origin + MechanicsMath.DirectionFromFacing(facingRad) * dist;
+
+        // Deduplicate tower destinations so WickedSpecial + 0x11D5 never exceed 2 towers per wave.
+        for (var i = 0; i < _towerCount; i++)
+        {
+            if (Vector2.DistanceSquared(_towerPos[i], destPos) < 9f)
+            {
+                _towerForbiddenOrder = forbiddenOrder;
+                _towerEndSec = nowSec + 10.2f;
+                return;
+            }
+        }
+        if (_towerCount >= 2)
+            return;
+        _towerPos[_towerCount++] = destPos;
         _towerForbiddenOrder = forbiddenOrder;
         _towerEndSec = nowSec + 10.2f;
     }

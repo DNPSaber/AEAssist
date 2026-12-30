@@ -16,6 +16,14 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
+    // Bounded trash corridors derived from planmap.lgb LVD_maprange_01 and read-only flow.json.
+    // Section 1: X=[-410.4,-133.0], Z=[-391.0,-252.0] (west of Boss 1 minX=-132.2).
+    private static readonly ArenaBoundsSpec Section1Bounds = ArenaBoundsSpec.Rect(new Vector2(-271.7f, -321.5f), 138.7f, 69.5f);
+    // Section 2: X=[-115.0,228.0], Z=[-20.0,322.0] (west of Boss 2 minX=228.75).
+    private static readonly ArenaBoundsSpec Section2Bounds = ArenaBoundsSpec.Rect(new Vector2(56.5f, 151f), 171.5f, 171f);
+    // Section 3: X=[162.0,327.0], Z=[42.0,294.0] (upper level pull_after_platform..trans_24).
+    private static readonly ArenaBoundsSpec Section3Bounds = ArenaBoundsSpec.Rect(new Vector2(244.5f, 168f), 82.5f, 126f);
+
     public D06aetherochemicalResearchFacilityEncounterScript()
     {
         RegisterBoss(new D060EnforcementDroid210Module(), [0xFA5u]);
@@ -34,7 +42,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
     private sealed class D060EnforcementDroid210Module : EncounterModule
     {
         public D060EnforcementDroid210Module()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(Section1Bounds)
         {
             RegisterComponents();
         }
@@ -45,14 +53,14 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
         {
             // Source: Heavensward/Dungeon/D06AetherochemicalResearchFacility/D060Trash1.cs
             // PassiveInfraredGuidanceSystem (4549) is a no-cast range 6 circle cleave centered on target.
-            ActivatePersistentComponent(new CleaveComponent(this, 4549u, HazardShape.Circle, 6f, 0f, activeOnlyDuringCast: false));
+            ActivatePersistentComponent(new CleaveComponent(this, 4549u, HazardShape.Circle, 6f, 0f, activeOnlyDuringCast: false, originAtTarget: true));
         }
     }
 
     private sealed class D060ScrambledIronGiantModule : EncounterModule
     {
         public D060ScrambledIronGiantModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(Section1Bounds)
         {
             RegisterComponents();
         }
@@ -63,8 +71,8 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
         {
             // Source: Heavensward/Dungeon/D06AetherochemicalResearchFacility/D060Trash1.cs
             ActivatePersistentComponent(new HeadSpinCleaveComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 609u, HazardShape.Cone, 7.5f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 33030u, HazardShape.Cone, 16f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 609u, HazardShape.Cone, 7.5f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 33030u, HazardShape.Cone, 16f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
         }
 
         /// <summary>Headspin1 (4665, ScrambledPaladin 0xF5A) and Headspin2 (4664, ScrambledEngineer 0xF59) R5.225 cleaves hidden from Tank/Melee.</summary>
@@ -115,7 +123,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
     private sealed class D060SixthLegionMagitekVanguardH1Module : EncounterModule
     {
         public D060SixthLegionMagitekVanguardH1Module()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(Section1Bounds)
         {
             RegisterComponents();
         }
@@ -125,8 +133,8 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
         private void RegisterComponents()
         {
             // Source: Heavensward/Dungeon/D06AetherochemicalResearchFacility/D060SixthLegionMagitekVanguardH1.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 866u, HazardShape.Rect, 3.5f, 1.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 526u, HazardShape.Rect, 8.8f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 866u, HazardShape.Rect, 3.5f, 1.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 526u, HazardShape.Rect, 8.8f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Interrupt, ActionId = 316u, StatusId = 0u, Severity = 4, HintCode = "interrupt" },
             ]));
@@ -148,12 +156,12 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             // Source: Heavensward/Dungeon/D06AetherochemicalResearchFacility/D061Regula.cs
             // Prioritize MagitekTurretI (0xE98) matching CalculateModuleAIHints.
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0xE98u], priority: 1, PriorityTargetKind.FocusAdd, "d061_magitek_turret"));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4316u, HazardShape.Cone, 31.65f, 2.094f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4315u, HazardShape.Rect, 61.65f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4318u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4321u, HazardShape.Rect, 50f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4316u, HazardShape.Cone, 31.65f, 2.094f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4315u, HazardShape.Rect, 61.65f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4318u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4321u, HazardShape.Rect, 50f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 50f, 2f, actionId: 4321u, iconId: 0u, tetherId: 17u, isTankBuster: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4322u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4322u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 4323u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -163,7 +171,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
     private sealed class D060BiocultureNodeModule : EncounterModule
     {
         public D060BiocultureNodeModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(Section2Bounds)
         {
             RegisterComponents();
         }
@@ -174,16 +182,16 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
         {
             // Source: Heavensward/Dungeon/D06AetherochemicalResearchFacility/D060BiocultureNode.cs
             ActivatePersistentComponent(new BiocultureHoleComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 917u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4519u, HazardShape.Cone, 9f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3343u, HazardShape.Circle, 9.7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3342u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3341u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 3340u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4464u, HazardShape.Circle, 7.5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4666u, HazardShape.Cone, 6.9f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4703u, HazardShape.Cone, 7f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4465u, HazardShape.Rect, 5.5f, 1.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 917u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4519u, HazardShape.Cone, 9f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3343u, HazardShape.Circle, 9.7f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3342u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3341u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 3340u, HazardShape.Cone, 9.7f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4464u, HazardShape.Circle, 7.5f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4666u, HazardShape.Cone, 6.9f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4703u, HazardShape.Cone, 7f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4465u, HazardShape.Rect, 5.5f, 1.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
         }
 
         /// <summary>Tracks Arena 1/2 central R2.5 holes (0x1E9934 / 0x1E9935) and removes them on EAnim 0x00040008.</summary>
@@ -224,7 +232,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
                 _hole1EntityId = 0UL;
                 _hole2EntityId = 0UL;
                 _boundsDirty = false;
-                Module.SetArenaModifier(10, 20, ArenaModifierOp.ReplaceOuter, ArenaBoundsSpec.Unbounded());
+                Module.ClearArenaModifier(10);
             }
 
             public override void OnActorCreated(in EncounterActor actor, float nowSec)
@@ -323,9 +331,9 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             ActivatePersistentComponent(new ChthonicHushComponent(this, gaseousBomb, ballisticMissile));
             ActivatePersistentComponent(new CircleOfFlamesComponent(this));
             ActivatePersistentComponent(new FormHintsComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4326u, HazardShape.Cone, 45f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4326u, HazardShape.Cone, 45f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new Gaze(this, 4331u, invertLookAt: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4325u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4325u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
         }
 
         /// <summary>GaseousBomb (Icon 93 -> AID 4336) party stack exposing active state for ChthonicHush gating.</summary>
@@ -777,16 +785,16 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
         private void RegisterComponents()
         {
             // Source: Heavensward/Dungeon/D06AetherochemicalResearchFacility/D060FacilityDreadnaught.cs
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4557u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4825u, HazardShape.Rect, 42.4f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 4556u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4557u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4825u, HazardShape.Rect, 42.4f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 4556u, HazardShape.Cone, 11f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
         }
     }
 
     private sealed class D060ClonedConjurerModule : EncounterModule
     {
         public D060ClonedConjurerModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(Section3Bounds)
         {
             RegisterComponents();
         }
@@ -803,7 +811,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
     private sealed class D060CulturedShabtiModule : EncounterModule
     {
         public D060CulturedShabtiModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(Section3Bounds)
         {
             RegisterComponents();
         }
@@ -814,8 +822,8 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
         {
             // Source: Heavensward/Dungeon/D06AetherochemicalResearchFacility/D060CulturedShabti.cs
             // Raw.Update completion check (all 0xF58 dead) is handled by MultiBossEncounterScript.
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1260u, HazardShape.Rect, 22.2f, 1f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 1259u, HazardShape.Cone, 8.2f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1260u, HazardShape.Rect, 22.2f, 1f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 1259u, HazardShape.Cone, 8.2f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
         }
     }
 
@@ -840,7 +848,7 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             ActivatePersistentComponent(new LahabreaStarsComponent(this));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 32688u, 6f));
             ActivatePersistentComponent(new EventCastLineStackComponent(this, markerActionId: 31892u, resolveActionId: 33029u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 6.2f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 32790u, HazardShape.Cone, 40f, 1.309f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 32790u, HazardShape.Cone, 40f, 1.309f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 31885u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -1185,14 +1193,14 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
             ActivatePersistentComponent(new BurningChainsComponent(this));
             ActivatePersistentComponent(new EventCastLineStackComponent(this, markerActionId: 31907u, resolveActionId: 32555u, lengthYalms: 50f, halfWidthYalms: 4f, durationSec: 5.2f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 31921u, 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31923u, HazardShape.Cross, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31924u, HazardShape.Cross, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31909u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31915u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31916u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31917u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31918u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31919u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31923u, HazardShape.Cross, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31924u, HazardShape.Cross, 40f, 2.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31909u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31915u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31916u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31917u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31918u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31919u, HazardShape.Cone, 41f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 5f, 0f, actionId: 31911u, iconId: 0u, tetherId: 0u, isTankBuster: true));
             ActivatePersistentComponent(new StackWithIconComponent(this, 161u, 31904u, 6f, durationSec: 5f));
             // AncientCircle: icon 384 -> no-cast 31901, range 10-20 donut stack.

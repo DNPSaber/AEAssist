@@ -243,6 +243,7 @@ internal static class M3sSid
     public const uint FinalFusedownImminentSelfDestructShort = 4017u;
     public const uint FinalFusedownImminentSelfDestructLong = 4018u;
     public const uint Bombarium = 4020u;
+    public const uint MagicVulnerabilityUp = 2941u;
 }
 
 internal static class M3sIconId
@@ -425,6 +426,24 @@ internal sealed class BrutalImpactAndHintsComponent : EncounterComponent
 
     public override void RegisterOwnedIds(IMechanicSink sink)
     {
+        sink.RegisterOwnedActionId(M3sAid.BrutalImpact);
+        sink.RegisterOwnedActionId(M3sAid.BrutalImpactAoe);
+        sink.RegisterOwnedActionId(M3sAid.DopingDraught1);
+        sink.RegisterOwnedActionId(M3sAid.DopingDraught2);
+        sink.RegisterOwnedActionId(M3sAid.DopingDraught3);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialRaidwide1);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialRaidwide2);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialRaidwide3);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialRaidwide4);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialRaidwide5);
+        sink.RegisterOwnedActionId(M3sAid.BombarianSpecialRaidwide6);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialRaidwide1);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialRaidwide2);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialRaidwide3);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialRaidwide4);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialRaidwide5);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialRaidwide6);
+        sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialEnrage);
         sink.RegisterOwnedActionId(M3sAid.SpecialBombarianSpecialEnrageAoe);
     }
 
@@ -604,7 +623,10 @@ internal sealed class KnuckleSandwichComponent : EncounterComponent
             TargetPartyMask = PartyBitMask.All8
         });
 
-        if (world.Player.Role == JobRole.Tank)
+        var soakMode = Module.ActiveStrategy.GetOption("knuckle_sandwich.soak", "shared");
+        var isInvuln = string.Equals(soakMode, "invuln", StringComparison.OrdinalIgnoreCase);
+
+        if (world.Player.Role == JobRole.Tank && !isInvuln)
         {
             if (world.Player.EntityId != _targetId)
             {
@@ -622,12 +644,12 @@ internal sealed class KnuckleSandwichComponent : EncounterComponent
                 });
             }
         }
-        else
+        else if (world.Player.EntityId != _targetId)
         {
             sink.SubmitHazard(HazardSpec.Circle(
                 target.PosXZ,
                 RadiusYalms,
-                _startSec,
+                MathF.Max(world.NowSec, _endSec - 0.35f),
                 _endSec,
                 HazardCertainty.AllyOwnedDynamic,
                 _targetId,
@@ -1097,19 +1119,28 @@ internal sealed class BarbarousBarrageComponent : EncounterComponent
     private const int StateDone = 5;
 
     private int _state;
+    private bool _startedNS;
     private float _startSec;
     private float _endSec;
     private readonly Vector2[] _positions = new Vector2[4];
     private int _posCount;
     private float _kbDist;
 
+    private bool _hasMist;
+    private float _mistFacing;
+    private float _mistEndSec;
+
     public BarbarousBarrageComponent(EncounterModule module) : base(module) { }
 
     public override void Reset()
     {
         _state = StateNone;
+        _startedNS = false;
         _posCount = 0;
         _kbDist = 0f;
+        _hasMist = false;
+        _mistFacing = 0f;
+        _mistEndSec = 0f;
     }
 
     public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1119,14 +1150,32 @@ internal sealed class BarbarousBarrageComponent : EncounterComponent
         sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageExplosion2);
         sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageExplosion8);
         sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageUnmitigatedExplosion);
+        sink.RegisterOwnedActionId(M3sAid.BarbarousBarrageMurderousMist);
     }
 
     public override void OnMapEffect(in MapEffectEvent mapEffect)
     {
-        if (_state == StateNone && (mapEffect.Index == 0x0E || mapEffect.Index == 0x0F))
+        if (_state == StateNone && mapEffect.State == 0x00020001u && (mapEffect.Index == 0x0E || mapEffect.Index == 0x0F))
         {
-            SetState(mapEffect.Index == 0x0E ? StateNS : StateEW, mapEffect.ObservedAtSec, 10.1f);
+            _startedNS = mapEffect.Index == 0x0E;
+            SetState(_startedNS ? StateNS : StateEW, mapEffect.ObservedAtSec, 10.1f);
         }
+    }
+
+    public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId == M3sAid.BarbarousBarrageMurderousMist)
+        {
+            _hasMist = true;
+            _mistFacing = cast.RotationRad;
+            _mistEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6f;
+        }
+    }
+
+    public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (cast.ActionId == M3sAid.BarbarousBarrageMurderousMist)
+            _hasMist = false;
     }
 
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1144,6 +1193,9 @@ internal sealed class BarbarousBarrageComponent : EncounterComponent
                 _state = StateDone;
                 _posCount = 0;
                 break;
+            case M3sAid.BarbarousBarrageMurderousMist:
+                _hasMist = false;
+                break;
         }
     }
 
@@ -1154,6 +1206,8 @@ internal sealed class BarbarousBarrageComponent : EncounterComponent
             _state = StateDone;
             _posCount = 0;
         }
+        if (_hasMist && world.NowSec > _mistEndSec + 0.5f)
+            _hasMist = false;
     }
 
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -1169,6 +1223,9 @@ internal sealed class BarbarousBarrageComponent : EncounterComponent
             _ => 1
         };
 
+        var cornerSplitOpt = Module.ActiveStrategy.GetOption("barrage.corner_split", "adjacent");
+        var mirrorCw = string.Equals(cornerSplitOpt, "mirror_cw", StringComparison.OrdinalIgnoreCase);
+
         var slots = default(SlotCandidateBuffer8);
         var kbTowerIdx = 0;
         var bestKbDistSq = float.MaxValue;
@@ -1179,26 +1236,68 @@ internal sealed class BarbarousBarrageComponent : EncounterComponent
         for (var i = 0; i < _posCount; i++)
         {
             var allowedPositions = PartyPositionMask.All;
+            var anchor = _positions[i];
+            var coreRadius = TowerRadius;
+
             if (_posCount == 2)
             {
                 allowedPositions = i == 0 ? ChoreographyParsing.Group1Mask : ChoreographyParsing.Group2Mask;
             }
             else if (_posCount == 4)
             {
-                allowedPositions = i switch
+                // Corners: 0=NW, 1=SW, 2=NE, 3=SE.
+                // StateNS (G1 North, G2 South) splits laterally N->NW/NE and S->SW/SE (11y, never 24.6y cross).
+                // StateEW (G1 West, G2 East) splits laterally W->NW/SW and E->NE/SE (11y).
+                if (_startedNS)
                 {
-                    0 => PartyPositionMask.MT | PartyPositionMask.D1,
-                    1 => PartyPositionMask.H1 | PartyPositionMask.D3,
-                    2 => PartyPositionMask.ST | PartyPositionMask.D2,
-                    _ => PartyPositionMask.H2 | PartyPositionMask.D4
-                };
+                    allowedPositions = mirrorCw
+                        ? (i switch
+                        {
+                            0 => PartyPositionMask.H1 | PartyPositionMask.D3,
+                            2 => PartyPositionMask.MT | PartyPositionMask.D1,
+                            1 => PartyPositionMask.H2 | PartyPositionMask.D4,
+                            _ => PartyPositionMask.ST | PartyPositionMask.D2
+                        })
+                        : (i switch
+                        {
+                            0 => PartyPositionMask.MT | PartyPositionMask.D1,
+                            2 => PartyPositionMask.H1 | PartyPositionMask.D3,
+                            1 => PartyPositionMask.ST | PartyPositionMask.D2,
+                            _ => PartyPositionMask.H2 | PartyPositionMask.D4
+                        });
+                }
+                else
+                {
+                    allowedPositions = mirrorCw
+                        ? (i switch
+                        {
+                            0 => PartyPositionMask.H1 | PartyPositionMask.D3,
+                            1 => PartyPositionMask.MT | PartyPositionMask.D1,
+                            2 => PartyPositionMask.H2 | PartyPositionMask.D4,
+                            _ => PartyPositionMask.ST | PartyPositionMask.D2
+                        })
+                        : (i switch
+                        {
+                            0 => PartyPositionMask.MT | PartyPositionMask.D1,
+                            1 => PartyPositionMask.H1 | PartyPositionMask.D3,
+                            2 => PartyPositionMask.ST | PartyPositionMask.D2,
+                            _ => PartyPositionMask.H2 | PartyPositionMask.D4
+                        });
+                }
+            }
+            else if (_posCount == 1 && _hasMist)
+            {
+                // Couple Wave 3 center KB (15y) to the Murderous Mist safe 90-degree wedge behind the boss.
+                var aimDir = ResolveSafeKnockbackAimDir(_mistFacing + MathF.PI);
+                anchor = _positions[0] + MechanicsMath.DirectionFromFacing(aimDir) * 1.5f;
+                coreRadius = 1.8f;
             }
 
             slots[i] = new SlotCandidateSpec
             {
                 SlotIndex = (byte)i,
-                AnchorXZ = _positions[i],
-                CoreRadiusYalms = TowerRadius,
+                AnchorXZ = anchor,
+                CoreRadiusYalms = coreRadius,
                 AllowedPositions = allowedPositions,
                 IsVitalSlot = true,
                 MinSoakers = soakers,
@@ -1251,6 +1350,31 @@ internal sealed class BarbarousBarrageComponent : EncounterComponent
             ResolveAtSec = _endSec,
             AllowedPartyMask = PartyBitMask.All8
         });
+    }
+
+    private static float ResolveSafeKnockbackAimDir(float safeCenterRad)
+    {
+        // Search within +-35 degrees of safeCenterRad (strictly inside the 90-degree safe cone)
+        // for the direction that gives the largest clearance to the 30x30 arena wall (15y half-extent).
+        var bestDir = safeCenterRad;
+        var bestWallDist = -1f;
+        const float maxOffsetRad = 35f * (MathF.PI / 180f);
+        for (var step = -7; step <= 7; step++)
+        {
+            var dir = safeCenterRad + (step / 7f) * maxOffsetRad;
+            var v = MechanicsMath.DirectionFromFacing(dir);
+            var ax = MathF.Abs(v.X);
+            var az = MathF.Abs(v.Y);
+            var dxWall = ax > 1e-4f ? M3sEncounterScript.ArenaHalfExtent / ax : 100f;
+            var dzWall = az > 1e-4f ? M3sEncounterScript.ArenaHalfExtent / az : 100f;
+            var wallDist = MathF.Min(dxWall, dzWall);
+            if (wallDist > bestWallDist)
+            {
+                bestWallDist = wallDist;
+                bestDir = dir;
+            }
+        }
+        return bestDir;
     }
 
     private void SetState(int state, float nowSec, float delaySec)
@@ -1342,6 +1466,34 @@ internal sealed class BarbarousBarrageLariatComboComponent : EncounterComponent
 
     public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
+        switch (cast.ActionId)
+        {
+            case M3sAid.BarbarousBarrageLariatComboFirstRAoe:
+            case M3sAid.BarbarousBarrageLariatComboFirstLAoe:
+            case M3sAid.BarbarousBarrageLariatComboSecondRAoe:
+            case M3sAid.BarbarousBarrageLariatComboSecondLAoe:
+            {
+                var isRight = cast.ActionId is M3sAid.BarbarousBarrageLariatComboFirstRAoe or M3sAid.BarbarousBarrageLariatComboSecondRAoe;
+                var isFirst = cast.ActionId is M3sAid.BarbarousBarrageLariatComboFirstRAoe or M3sAid.BarbarousBarrageLariatComboFirstLAoe;
+                var lateralOff = isRight ? -HalfPi : HalfPi;
+                var baseOrigin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var shiftedOrigin = baseOrigin + MechanicsMath.DirectionFromFacing(cast.RotationRad + lateralOff) * 12f;
+                var end = cast.EndSec > nowSec ? cast.EndSec : nowSec + (isFirst ? 6.1f : 3.1f);
+                if (_count > 0)
+                {
+                    _rects[0].OriginXZ = shiftedOrigin;
+                    _rects[0].FacingRad = cast.RotationRad;
+                    _rects[0].EndSec = end;
+                    _rects[0].Id = cast.ActionId;
+                }
+                else
+                {
+                    Push(shiftedOrigin, cast.RotationRad, nowSec, end, cast.ActionId);
+                }
+                return;
+            }
+        }
+
         float off1 = 0f;
         float off2 = 0f;
         var matched = true;
@@ -1362,16 +1514,19 @@ internal sealed class BarbarousBarrageLariatComboComponent : EncounterComponent
             return;
 
         var from = caster.PosXZ;
-        var to = cast.HasLocation ? cast.LocationXZ : from;
+        var hasDest = cast.HasLocation && Vector2.DistanceSquared(cast.LocationXZ, from) >= 1f;
+        var to = hasDest ? cast.LocationXZ : from + MechanicsMath.DirectionFromFacing(cast.RotationRad) * 15f;
         var offset = (to - from) * 0.6667f;
-        var dir1 = MechanicsMath.FacingFromDirection(offset);
+        var dir1 = hasDest ? MechanicsMath.FacingFromDirection(offset) : cast.RotationRad;
         var dir2 = dir1 + MathF.PI;
         var end1 = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 4.9f) + 1.2f;
         var end2 = end1 + 4.4f;
 
         _count = 0;
-        Push(from - offset + MechanicsMath.DirectionFromFacing(dir1 + off1) * 12f, dir1, nowSec, end1, M3sAid.BarbarousBarrageLariatComboFirstRAoe);
-        Push(to + offset + MechanicsMath.DirectionFromFacing(dir2 + off2) * 12f, dir2, end1, end2, M3sAid.BarbarousBarrageLariatComboSecondRAoe);
+        var id1 = off1 < 0f ? M3sAid.BarbarousBarrageLariatComboFirstRAoe : M3sAid.BarbarousBarrageLariatComboFirstLAoe;
+        var id2 = off2 < 0f ? M3sAid.BarbarousBarrageLariatComboSecondRAoe : M3sAid.BarbarousBarrageLariatComboSecondLAoe;
+        Push(from - offset + MechanicsMath.DirectionFromFacing(dir1 + off1) * 12f, dir1, nowSec, end1, id1);
+        Push(to + offset + MechanicsMath.DirectionFromFacing(dir2 + off2) * 12f, dir2, end1, end2, id2);
     }
 
     public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1397,14 +1552,16 @@ internal sealed class BarbarousBarrageLariatComboComponent : EncounterComponent
             return;
 
         ref readonly var cur = ref _rects[0];
+        var curStart = MathF.Max(world.NowSec, cur.EndSec - 0.35f);
         sink.SubmitHazard(HazardSpec.Rect(
-            cur.OriginXZ, cur.FacingRad, RectLength, RectHalfWidth, cur.StartSec, cur.EndSec, id: cur.Id, dangerWeight: 3f, actionId: cur.Id));
+            cur.OriginXZ, cur.FacingRad, RectLength, RectHalfWidth, curStart, cur.EndSec, id: cur.Id, dangerWeight: 3f, actionId: cur.Id));
 
         if (_count > 1)
         {
             ref readonly var next = ref _rects[1];
+            var nextStart = MathF.Max(world.NowSec, next.EndSec - 0.35f);
             sink.SubmitFutureHazard(HazardSpec.Rect(
-                next.OriginXZ, next.FacingRad, RectLength, RectHalfWidth, next.StartSec, next.EndSec, id: next.Id, dangerWeight: 3f, actionId: next.Id));
+                next.OriginXZ, next.FacingRad, RectLength, RectHalfWidth, nextStart, next.EndSec, id: next.Id, dangerWeight: 3f, actionId: next.Id));
         }
     }
 
@@ -1696,8 +1853,9 @@ internal sealed class TagTeamAndFusesOfFuryComponent : EncounterComponent
     {
         if (_hasMist)
         {
+            var mistStart = MathF.Max(world.NowSec, _mistEndSec - 0.35f);
             sink.SubmitHazard(HazardSpec.Cone(
-                _mistOrigin, _mistFacing, MistRange, MistHalfAngleRad, _mistStartSec, _mistEndSec,
+                _mistOrigin, _mistFacing, MistRange, MistHalfAngleRad, mistStart, _mistEndSec,
                 id: M3sAid.FusesOfFuryMurderousMist, dangerWeight: 3f, actionId: M3sAid.FusesOfFuryMurderousMist));
         }
 
@@ -1718,6 +1876,7 @@ internal sealed class TagTeamAndFusesOfFuryComponent : EncounterComponent
         var hasMySource = mySourceId != 0UL && world.TryFindActor(mySourceId, out mySource);
         var mySourcePos = hasMySource ? mySource.PosXZ : Vector2.Zero;
 
+        var mySafeIdx = -1;
         for (var i = 0; i < _aoeCount; i++)
         {
             ref readonly var aoe = ref _aoes[i];
@@ -1726,19 +1885,7 @@ internal sealed class TagTeamAndFusesOfFuryComponent : EncounterComponent
                     || (aoe.CasterId == 0UL && hasMySource && Vector2.DistanceSquared(mySourcePos, aoe.BaseOriginXZ) <= 9f));
             if (isMySafeRect)
             {
-                // Hint to stand inside the matching clone's lane during Chain Deathmatch.
-                var fwd = MechanicsMath.DirectionFromFacing(aoe.FacingRad);
-                var laneCenter = aoe.OriginXZ + fwd * 35f;
-                sink.SubmitGoal(new GoalHintSpec
-                {
-                    Kind = GoalHintKind.PointAnchor,
-                    TargetXZ = laneCenter,
-                    RadiusYalms = 8f,
-                    TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
-                    Weight = 4f,
-                    StartSec = aoe.StartSec,
-                    EndSec = aoe.EndSec
-                });
+                mySafeIdx = i;
             }
             else
             {
@@ -1748,6 +1895,115 @@ internal sealed class TagTeamAndFusesOfFuryComponent : EncounterComponent
                     id: aoe.Id ^ unchecked((uint)(i + 1)), dangerWeight: 3f, actionId: aoe.Id));
             }
         }
+
+        if (mySafeIdx >= 0)
+        {
+            ref readonly var myAoe = ref _aoes[mySafeIdx];
+            var safeGoalPos = ResolveSafeLaneTarget(in world, mySafeIdx);
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.PointAnchor,
+                TargetXZ = safeGoalPos,
+                RadiusYalms = 3.0f,
+                TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                Weight = 6f,
+                StartSec = myAoe.StartSec,
+                EndSec = myAoe.EndSec,
+                IsMandatory = true
+            });
+        }
+    }
+
+    private Vector2 ResolveSafeLaneTarget(in EncounterWorldView world, int mySafeIdx)
+    {
+        var c = M3sEncounterScript.ArenaCenterXZ;
+        var minBound = M3sEncounterScript.ArenaHalfExtent - 2.0f;
+        var playerPos = world.Player.PosXZ;
+
+        // Pass 0: strict margin (1.5y inside my clone, 1.5y outside other clones & mist).
+        // Pass 1: relaxed margin (0.4y) fallback if lanes are very tight.
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var myHalfW = pass == 0 ? RectHalfWidth - 1.5f : RectHalfWidth - 0.4f;
+            var otherHalfW = pass == 0 ? RectHalfWidth + 1.5f : RectHalfWidth + 0.4f;
+            var mistPad = pass == 0 ? 0.08f : 0.02f;
+            var found = false;
+            var bestScore = float.MaxValue;
+            var bestPos = c;
+
+            for (var ix = -6; ix <= 6; ix++)
+            {
+                var px = c.X + (ix / 6f) * minBound;
+                for (var iz = -6; iz <= 6; iz++)
+                {
+                    var pz = c.Y + (iz / 6f) * minBound;
+                    var cand = new Vector2(px, pz);
+                    if (!IsPointInRect(cand, in _aoes[mySafeIdx], myHalfW))
+                        continue;
+
+                    var blocked = false;
+                    for (var j = 0; j < _aoeCount; j++)
+                    {
+                        if (j == mySafeIdx)
+                            continue;
+                        if (IsPointInRect(cand, in _aoes[j], otherHalfW))
+                        {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                    if (blocked)
+                        continue;
+
+                    if (_hasMist && IsPointInCone(cand, _mistOrigin, _mistFacing, MistRange, MistHalfAngleRad + mistPad))
+                        continue;
+
+                    var score = Vector2.DistanceSquared(cand, playerPos) + 0.05f * Vector2.DistanceSquared(cand, c);
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        bestPos = cand;
+                        found = true;
+                    }
+                }
+            }
+
+            if (found)
+                return bestPos;
+        }
+
+        // Clamped fallback inside arena near my clone's lane centerline.
+        ref readonly var my = ref _aoes[mySafeIdx];
+        var fwd = MechanicsMath.DirectionFromFacing(my.FacingRad);
+        var proj = Math.Clamp(Vector2.Dot(c - my.OriginXZ, fwd), 2f, RectLength - 2f);
+        var fallback = my.OriginXZ + fwd * proj;
+        return new Vector2(
+            Math.Clamp(fallback.X, c.X - minBound, c.X + minBound),
+            Math.Clamp(fallback.Y, c.Y - minBound, c.Y + minBound));
+    }
+
+    private static bool IsPointInRect(Vector2 p, in CleaveRect rect, float halfWidth)
+    {
+        var fwd = MechanicsMath.DirectionFromFacing(rect.FacingRad);
+        var rel = p - rect.OriginXZ;
+        var along = Vector2.Dot(rel, fwd);
+        if (along < 0f || along > RectLength)
+            return false;
+        var perp = MathF.Abs(rel.X * fwd.Y - rel.Y * fwd.X);
+        return perp <= halfWidth;
+    }
+
+    private static bool IsPointInCone(Vector2 p, Vector2 origin, float facingRad, float range, float halfAngleRad)
+    {
+        var rel = p - origin;
+        var dSq = rel.LengthSquared();
+        if (dSq > range * range)
+            return false;
+        if (dSq < 1e-4f)
+            return true;
+        var dir = MechanicsMath.DirectionFromFacing(facingRad);
+        var cos = Vector2.Dot(rel, dir) / MathF.Sqrt(dSq);
+        return cos >= MathF.Cos(halfAngleRad);
     }
 }
 
@@ -1809,42 +2065,40 @@ internal sealed class FinalFusedownComponent : EncounterComponent
         {
             case M3sSid.FinalFusedownFutureSelfDestructShort:
             case M3sSid.FinalFusedownImminentSelfDestructShort:
-                if (status.StatusId == M3sSid.FinalFusedownFutureSelfDestructShort)
-                    AddBomb(actor.PosXZ, nowSec, nowSec + 12.2f, M3sAid.FinalFusedownSelfDestructShort);
+            {
+                var fallback = status.StatusId == M3sSid.FinalFusedownFutureSelfDestructShort ? 12.2f : 5.0f;
+                var endSec = nowSec + (status.RemainingSec > 0.5f ? status.RemainingSec : fallback);
+                UpsertBomb(actor.EntityId, actor.PosXZ, nowSec, endSec, M3sAid.FinalFusedownSelfDestructShort);
                 break;
+            }
             case M3sSid.FinalFusedownFutureSelfDestructLong:
             case M3sSid.FinalFusedownImminentSelfDestructLong:
-                if (status.StatusId == M3sSid.FinalFusedownFutureSelfDestructLong)
-                    AddBomb(actor.PosXZ, nowSec, nowSec + 17.2f, M3sAid.FinalFusedownSelfDestructLong);
+            {
+                var fallback = status.StatusId == M3sSid.FinalFusedownFutureSelfDestructLong ? 17.2f : 5.0f;
+                var endSec = nowSec + (status.RemainingSec > 0.5f ? status.RemainingSec : fallback);
+                UpsertBomb(actor.EntityId, actor.PosXZ, nowSec, endSec, M3sAid.FinalFusedownSelfDestructLong);
                 break;
+            }
             case M3sSid.FinalFusedownFutureExplosionShort:
             case M3sSid.FinalFusedownImminentExplosionShort:
-                if (status.StatusId == M3sSid.FinalFusedownFutureExplosionShort && _wave1Count < _spreadsWave1.Length)
-                {
-                    _spreadsWave1[_wave1Count++] = new TimedCircle
-                    {
-                        TargetId = actor.EntityId,
-                        StartSec = nowSec,
-                        EndSec = nowSec + 12.2f,
-                        Id = M3sAid.FinalFusedownExplosionShort
-                    };
-                    if (_spreadWaveIndex == 0)
-                        _spreadWaveIndex = 1;
-                }
+            {
+                var fallback = status.StatusId == M3sSid.FinalFusedownFutureExplosionShort ? 12.2f : 5.0f;
+                var endSec = nowSec + (status.RemainingSec > 0.5f ? status.RemainingSec : fallback);
+                UpsertSpread(_spreadsWave1, ref _wave1Count, actor.EntityId, nowSec, endSec, M3sAid.FinalFusedownExplosionShort);
+                if (_spreadWaveIndex == 0)
+                    _spreadWaveIndex = 1;
                 break;
+            }
             case M3sSid.FinalFusedownFutureExplosionLong:
             case M3sSid.FinalFusedownImminentExplosionLong:
-                if (status.StatusId == M3sSid.FinalFusedownFutureExplosionLong && _wave2Count < _spreadsWave2.Length)
-                {
-                    _spreadsWave2[_wave2Count++] = new TimedCircle
-                    {
-                        TargetId = actor.EntityId,
-                        StartSec = nowSec,
-                        EndSec = nowSec + 17.2f,
-                        Id = M3sAid.FinalFusedownExplosionLong
-                    };
-                }
+            {
+                var fallback = status.StatusId == M3sSid.FinalFusedownFutureExplosionLong ? 17.2f : 5.0f;
+                var endSec = nowSec + (status.RemainingSec > 0.5f ? status.RemainingSec : fallback);
+                UpsertSpread(_spreadsWave2, ref _wave2Count, actor.EntityId, nowSec, endSec, M3sAid.FinalFusedownExplosionLong);
+                if (_spreadWaveIndex == 0 && _wave1Count == 0 && status.StatusId == M3sSid.FinalFusedownImminentExplosionLong)
+                    _spreadWaveIndex = 2;
                 break;
+            }
         }
     }
 
@@ -1924,6 +2178,15 @@ internal sealed class FinalFusedownComponent : EncounterComponent
 
     public override void Update(in EncounterWorldView world)
     {
+        for (var i = 0; i < _bombCount; i++)
+        {
+            if (_bombs[i].TargetId != 0UL
+                && world.TryFindActor(_bombs[i].TargetId, out var bombActor)
+                && bombActor.DataId == M3sOid.LitFuse)
+            {
+                _bombs[i].PosXZ = bombActor.PosXZ;
+            }
+        }
         while (_bombCount > 0 && world.NowSec > _bombs[0].EndSec + 1.0f)
         {
             for (var i = 1; i < _bombCount; i++)
@@ -1974,10 +2237,41 @@ internal sealed class FinalFusedownComponent : EncounterComponent
 
     private static void EmitSpreads(in EncounterWorldView world, IMechanicSink sink, TimedCircle[] arr, int count)
     {
+        var selfId = world.Player.EntityId;
+        var selfSpreadIdx = -1;
+        for (var i = 0; i < count; i++)
+        {
+            if (arr[i].TargetId == selfId)
+            {
+                selfSpreadIdx = i;
+                break;
+            }
+        }
+
+        if (selfSpreadIdx >= 0)
+        {
+            // Local player carries the active 6y spread: avoid ALL other alive party members (both same-wave and opposite-wave).
+            ref readonly var selfSpread = ref arr[selfSpreadIdx];
+            var start = MathF.Max(world.NowSec, selfSpread.EndSec - 0.35f);
+            var party = world.Party;
+            for (var i = 0; i < party.Length; i++)
+            {
+                ref readonly var member = ref party[i];
+                if (member.IsDead || member.EntityId == selfId)
+                    continue;
+                sink.SubmitHazard(HazardSpec.Circle(
+                    member.PosXZ, SpreadRadius, start, selfSpread.EndSec,
+                    HazardCertainty.AllyOwnedDynamic, member.EntityId,
+                    selfSpread.Id ^ unchecked((uint)member.EntityId), dangerWeight: 2f, actionId: selfSpread.Id));
+            }
+            return;
+        }
+
+        // Local player is opposite-wave: avoid all active spread carriers.
         for (var i = 0; i < count; i++)
         {
             ref readonly var s = ref arr[i];
-            if (s.TargetId == world.Player.EntityId)
+            if (s.TargetId == selfId)
                 continue;
             if (!world.TryFindActor(s.TargetId, out var target) || target.IsDead)
                 continue;
@@ -1988,24 +2282,72 @@ internal sealed class FinalFusedownComponent : EncounterComponent
         }
     }
 
-    private void AddBomb(Vector2 pos, float startSec, float endSec, uint id)
+    private void UpsertBomb(ulong actorId, Vector2 pos, float startSec, float endSec, uint id)
+    {
+        // Resync existing bomb if Imminent arrives after Future.
+        for (var i = 0; i < _bombCount; i++)
+        {
+            var sameActor = actorId != 0UL && _bombs[i].TargetId == actorId;
+            var samePos = _bombs[i].Id == id && Vector2.DistanceSquared(_bombs[i].PosXZ, pos) <= 4f;
+            if (sameActor || samePos)
+            {
+                var updated = _bombs[i];
+                updated.PosXZ = pos;
+                updated.TargetId = actorId != 0UL ? actorId : updated.TargetId;
+                updated.EndSec = endSec;
+                for (var j = i + 1; j < _bombCount; j++)
+                    _bombs[j - 1] = _bombs[j];
+                _bombCount--;
+                InsertBombSorted(updated);
+                return;
+            }
+        }
+        InsertBombSorted(new TimedCircle
+        {
+            PosXZ = pos,
+            TargetId = actorId,
+            StartSec = startSec,
+            EndSec = endSec,
+            Id = id
+        });
+    }
+
+    private void InsertBombSorted(TimedCircle item)
     {
         if (_bombCount >= _bombs.Length)
             return;
         var insertAt = _bombCount;
-        while (insertAt > 0 && _bombs[insertAt - 1].EndSec > endSec)
+        while (insertAt > 0 && _bombs[insertAt - 1].EndSec > item.EndSec)
         {
             _bombs[insertAt] = _bombs[insertAt - 1];
             insertAt--;
         }
-        _bombs[insertAt] = new TimedCircle
-        {
-            PosXZ = pos,
-            StartSec = startSec,
-            EndSec = endSec,
-            Id = id
-        };
+        _bombs[insertAt] = item;
         _bombCount++;
+    }
+
+    private static void UpsertSpread(TimedCircle[] arr, ref int count, ulong targetId, float startSec, float endSec, uint id)
+    {
+        if (targetId == 0UL)
+            return;
+        for (var i = 0; i < count; i++)
+        {
+            if (arr[i].TargetId == targetId)
+            {
+                arr[i].EndSec = endSec;
+                return;
+            }
+        }
+        if (count < arr.Length)
+        {
+            arr[count++] = new TimedCircle
+            {
+                TargetId = targetId,
+                StartSec = startSec,
+                EndSec = endSec,
+                Id = id
+            };
+        }
     }
 }
 
@@ -2026,6 +2368,8 @@ internal sealed class FusefieldComponent : EncounterComponent
     private readonly int[] _orderBySlot = new int[8];
     private readonly ulong[] _orderTargetIds = new ulong[8];
     private readonly float[] _orderExpireSec = new float[8];
+    private readonly ulong[] _magicVulnIds = new ulong[8];
+    private readonly float[] _magicVulnExpireSec = new float[8];
     private float _lastPopSec;
     private bool _previewActive;
     private float _previewStartSec;
@@ -2040,6 +2384,8 @@ internal sealed class FusefieldComponent : EncounterComponent
         Array.Clear(_orderBySlot, 0, _orderBySlot.Length);
         Array.Clear(_orderTargetIds, 0, _orderTargetIds.Length);
         Array.Clear(_orderExpireSec, 0, _orderExpireSec.Length);
+        Array.Clear(_magicVulnIds, 0, _magicVulnIds.Length);
+        Array.Clear(_magicVulnExpireSec, 0, _magicVulnExpireSec.Length);
         _lastPopSec = -100f;
         _previewActive = false;
         _voidzoneActive = false;
@@ -2088,6 +2434,20 @@ internal sealed class FusefieldComponent : EncounterComponent
 
     public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
+        if (status.StatusId == M3sSid.MagicVulnerabilityUp)
+        {
+            var expireSec = nowSec + (status.RemainingSec > 0.1f ? status.RemainingSec : 3.0f);
+            for (var i = 0; i < 8; i++)
+            {
+                if (_magicVulnIds[i] == actor.EntityId || _magicVulnIds[i] == 0UL)
+                {
+                    _magicVulnIds[i] = actor.EntityId;
+                    _magicVulnExpireSec[i] = expireSec;
+                    break;
+                }
+            }
+            return;
+        }
         if (status.StatusId != M3sSid.Bombarium)
             return;
         var order = status.RemainingSec < 30f ? 1 : 2;
@@ -2105,6 +2465,19 @@ internal sealed class FusefieldComponent : EncounterComponent
 
     public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
     {
+        if (status.StatusId == M3sSid.MagicVulnerabilityUp)
+        {
+            for (var i = 0; i < 8; i++)
+            {
+                if (_magicVulnIds[i] == actor.EntityId)
+                {
+                    _magicVulnIds[i] = 0UL;
+                    _magicVulnExpireSec[i] = 0f;
+                    break;
+                }
+            }
+            return;
+        }
         if (status.StatusId != M3sSid.Bombarium)
             return;
         for (var i = 0; i < 8; i++)
@@ -2153,8 +2526,9 @@ internal sealed class FusefieldComponent : EncounterComponent
     {
         if (_previewActive)
         {
+            var previewStart = MathF.Max(world.NowSec, _previewEndSec - 0.35f);
             sink.SubmitHazard(HazardSpec.Circle(
-                M3sEncounterScript.ArenaCenterXZ, 5f, _previewStartSec, _previewEndSec, id: M3sAid.Fusefield, dangerWeight: 4f, actionId: M3sAid.Fusefield));
+                M3sEncounterScript.ArenaCenterXZ, 5f, previewStart, _previewEndSec, id: M3sAid.Fusefield, dangerWeight: 4f, actionId: M3sAid.Fusefield));
         }
 
         if (!_voidzoneActive || _sparkCount == 0)
@@ -2182,8 +2556,11 @@ internal sealed class FusefieldComponent : EncounterComponent
         var isMyTurn = false;
         if (myOrder == activeOrder && myOrder > 0)
         {
+            var orderMode = Module.ActiveStrategy.GetOption("fusefield.order", "role_priority");
+            var useCwClock = string.Equals(orderMode, "cw_clock", StringComparison.OrdinalIgnoreCase);
+
             var selfActor = world.Player;
-            var myRank = M3sHelpers.PriorityRank(in selfActor, world.PlayerSlot >= 0 ? world.PlayerSlot : 0);
+            var myKey = ResolvePopOrderKey(in selfActor, world.PlayerSlot >= 0 ? world.PlayerSlot : 0, useCwClock);
             var hasHigherPriorityPending = false;
             var party = world.Party;
             for (var i = 0; i < party.Length; i++)
@@ -2203,15 +2580,18 @@ internal sealed class FusefieldComponent : EncounterComponent
                 if (pOrder != activeOrder)
                     continue;
                 var pSlot = p.PartySlot >= 0 ? p.PartySlot : i;
-                if (M3sHelpers.PriorityRank(in p, pSlot) < myRank)
+                if (ResolvePopOrderKey(in p, pSlot, useCwClock) < myKey)
                 {
                     hasHigherPriorityPending = true;
                     break;
                 }
             }
 
-            var vulnSafe = world.NowSec >= _lastPopSec + 2.6f || (myExpireSec > 0f && myExpireSec - world.NowSec < 5.5f);
-            isMyTurn = !hasHigherPriorityPending && vulnSafe;
+            // Emergency expiry (<5.5s) overrides rank deadlock if PF uses a different pop order.
+            var isEmergency = myExpireSec > 0f && myExpireSec - world.NowSec < 5.5f;
+            var hasActiveMagicVuln = HasActiveMagicVuln(in world);
+            var vulnSafe = !hasActiveMagicVuln && world.NowSec >= _lastPopSec + 3.1f;
+            isMyTurn = isEmergency || (!hasHigherPriorityPending && vulnSafe);
         }
 
         // Pick at most ONE spark to soak when it is our turn; emit all other sparks as avoidance hazards.
@@ -2265,6 +2645,38 @@ internal sealed class FusefieldComponent : EncounterComponent
                     dangerWeight: 3f, actionId: M3sAid.ManaExplosionKill));
             }
         }
+    }
+
+    private float ResolvePopOrderKey(in EncounterActor actor, int fallbackSlot, bool useCwClock)
+    {
+        if (useCwClock)
+        {
+            var rel = actor.PosXZ - M3sEncounterScript.ArenaCenterXZ;
+            var angle = MathF.Atan2(rel.X, -rel.Y);
+            if (angle < 0f)
+                angle += MathF.PI * 2f;
+            return angle;
+        }
+        return actor.PartyPosition != PartyPosition.None
+            ? Module.ActiveStrategy.GetRoleRank(actor.PartyPosition)
+            : M3sHelpers.PriorityRank(in actor, fallbackSlot);
+    }
+
+    private bool HasActiveMagicVuln(in EncounterWorldView world)
+    {
+        var nowSec = world.NowSec;
+        for (var i = 0; i < 8; i++)
+        {
+            if (_magicVulnIds[i] != 0UL && _magicVulnExpireSec[i] > nowSec + 0.05f)
+                return true;
+        }
+        var statuses = world.Statuses;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            if (statuses[i].StatusId == M3sSid.MagicVulnerabilityUp && statuses[i].RemainingSec > 0.05f)
+                return true;
+        }
+        return false;
     }
 }
 
@@ -2446,7 +2858,8 @@ internal sealed class BombarianSpecialComponent : EncounterComponent
 
         if (_outActive)
         {
-            var spec = HazardSpec.Circle(_outOrigin, 10f, _outStart, _outEnd, id: _outId, dangerWeight: 3f, actionId: _outId);
+            var outStart = MathF.Max(world.NowSec, _outEnd - 0.35f);
+            var spec = HazardSpec.Circle(_outOrigin, 10f, outStart, _outEnd, id: _outId, dangerWeight: 3f, actionId: _outId);
             if (earliestKind == 1)
                 sink.SubmitHazard(in spec);
             else
@@ -2455,7 +2868,7 @@ internal sealed class BombarianSpecialComponent : EncounterComponent
 
         if (_inActive)
         {
-            var inStart = _outActive ? _outEnd : _inStart;
+            var inStart = MathF.Max(world.NowSec, _inEnd - 0.35f);
             var spec = HazardSpec.Donut(_inOrigin, 6f, 40f, inStart, _inEnd, id: _inId, dangerWeight: 3f, actionId: _inId);
             if (earliestKind == 2)
                 sink.SubmitHazard(in spec);
@@ -2465,7 +2878,7 @@ internal sealed class BombarianSpecialComponent : EncounterComponent
 
         if (_aoeActive)
         {
-            var aoeStart = _inActive ? _inEnd : (_outActive ? _outEnd : _aoeStart);
+            var aoeStart = MathF.Max(world.NowSec, _aoeEnd - 0.35f);
             var spec = HazardSpec.Circle(_aoeOrigin, 8f, aoeStart, _aoeEnd, id: M3sAid.BombarianSpecialAoe, dangerWeight: 3f, actionId: M3sAid.BombarianSpecialAoe);
             if (earliestKind == 3)
                 sink.SubmitHazard(in spec);
@@ -2524,6 +2937,7 @@ internal sealed class FuseOrFoeComponent : EncounterComponent
     private float _spinFacing;
     private float _spinStep;
     private float _spinNextSec;
+    private float _lastSpinAdvanceSec;
     private int _spinLeft;
 
     private RainSeq _rain1;
@@ -2535,6 +2949,7 @@ internal sealed class FuseOrFoeComponent : EncounterComponent
     {
         _spinActive = false;
         _spinLeft = 0;
+        _lastSpinAdvanceSec = -100f;
         _rain1 = default;
         _rain2 = default;
     }
@@ -2583,19 +2998,7 @@ internal sealed class FuseOrFoeComponent : EncounterComponent
         {
             case M3sAid.InfernalSpinFirstAoe:
             case M3sAid.InfernalSpinRestAoe:
-                if (_spinActive)
-                {
-                    _spinLeft--;
-                    if (_spinLeft <= 0)
-                    {
-                        _spinActive = false;
-                    }
-                    else
-                    {
-                        _spinFacing += _spinStep;
-                        _spinNextSec = nowSec + SpinIntervalSec;
-                    }
-                }
+                AdvanceSpin(nowSec);
                 break;
             case M3sAid.ExplosiveRain11:
                 AdvanceRain(ref _rain1, 0, nowSec, M3sAid.ExplosiveRain12);
@@ -2622,6 +3025,10 @@ internal sealed class FuseOrFoeComponent : EncounterComponent
     {
         switch (cast.ActionId)
         {
+            case M3sAid.InfernalSpinFirstAoe:
+            case M3sAid.InfernalSpinRestAoe:
+                AdvanceSpin(nowSec);
+                break;
             case M3sAid.ExplosiveRain11:
                 AdvanceRain(ref _rain1, 0, nowSec, M3sAid.ExplosiveRain12);
                 break;
@@ -2657,7 +3064,7 @@ internal sealed class FuseOrFoeComponent : EncounterComponent
     {
         if (_spinActive)
         {
-            var curStart = MathF.Max(world.NowSec, _spinNextSec - 0.5f);
+            var curStart = MathF.Max(world.NowSec, _spinNextSec - 0.35f);
             sink.SubmitHazard(HazardSpec.Cone(
                 _spinOrigin, _spinFacing, SpinRange, SpinHalfAngleRad, curStart, _spinNextSec,
                 id: M3sAid.InfernalSpinFirstAoe, dangerWeight: 3f, actionId: M3sAid.InfernalSpinFirstAoe));
@@ -2669,12 +3076,29 @@ internal sealed class FuseOrFoeComponent : EncounterComponent
                 var hitAt = _spinNextSec + s * SpinIntervalSec;
                 sink.SubmitFutureHazard(HazardSpec.Cone(
                     _spinOrigin, _spinFacing + s * _spinStep, SpinRange, SpinHalfAngleRad,
-                    hitAt - 0.5f, hitAt, id: M3sAid.InfernalSpinRestAoe, dangerWeight: 3f, actionId: M3sAid.InfernalSpinRestAoe));
+                    hitAt - 0.35f, hitAt, id: M3sAid.InfernalSpinRestAoe ^ unchecked((uint)s), dangerWeight: 3f, actionId: M3sAid.InfernalSpinRestAoe));
             }
         }
 
         EmitRain(in _rain1, world.NowSec, sink);
         EmitRain(in _rain2, world.NowSec, sink);
+    }
+
+    private void AdvanceSpin(float nowSec)
+    {
+        if (!_spinActive || nowSec - _lastSpinAdvanceSec < 0.35f)
+            return;
+        _lastSpinAdvanceSec = nowSec;
+        _spinLeft--;
+        if (_spinLeft <= 0)
+        {
+            _spinActive = false;
+        }
+        else
+        {
+            _spinFacing += _spinStep;
+            _spinNextSec = nowSec + SpinIntervalSec;
+        }
     }
 
     private static void StartRain(ref RainSeq seq, Vector2 center, float nowSec, float hitAt, uint id)
@@ -2702,7 +3126,7 @@ internal sealed class FuseOrFoeComponent : EncounterComponent
         if (!seq.Active)
             return;
 
-        var start = MathF.Max(nowSec, seq.NextHitSec - 4f);
+        var start = MathF.Max(nowSec, seq.NextHitSec - 0.35f);
         sink.SubmitHazard(BuildRainHazard(seq.CenterXZ, seq.Stage, start, seq.NextHitSec, seq.Id));
 
         for (var s = 1; s <= 2; s++)
@@ -2711,7 +3135,7 @@ internal sealed class FuseOrFoeComponent : EncounterComponent
             if (nextStage > 2)
                 break;
             var hitAt = seq.NextHitSec + s * 4f;
-            sink.SubmitFutureHazard(BuildRainHazard(seq.CenterXZ, nextStage, hitAt - 4f, hitAt, seq.Id + (uint)s));
+            sink.SubmitFutureHazard(BuildRainHazard(seq.CenterXZ, nextStage, hitAt - 0.35f, hitAt, seq.Id + (uint)s));
         }
     }
 

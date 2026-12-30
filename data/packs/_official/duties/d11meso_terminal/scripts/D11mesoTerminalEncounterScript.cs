@@ -62,7 +62,6 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 21.5f, 21.5f));
-            b.SimpleAoe(43802u, HazardShape.Rect, 40f, 32.5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.CombatHint(CombatHintKind.Cleanse, statusId: 2104u, severity: 4, hintCode: "cleanse");
             b.CombatHint(CombatHintKind.TankBuster, actionId: 43799u, severity: 4, hintCode: "tankbuster");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 43797u, severity: 3, hintCode: "raidwide");
@@ -79,6 +78,8 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Dawntrail/Dungeon/D11MesoTerminal/D111ChirurgeonGeneral.cs
+            // CN Lumina + FFLogs: 43802u castSec=5.0, CT=12, ta=false (fixes legacy default 4.0s and CastLocation).
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 43802u, HazardShape.Rect, 40f, 32.5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             var sterileSpheres = new SterileSphereComponent(this);
             ActivatePersistentComponent(new D111ArenaChangeComponent(this));
             ActivatePersistentComponent(sterileSpheres);
@@ -1114,17 +1115,19 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        // Verified NOT a placeholder: flow.json boss_3_d113immortal_remains defines Rect((0, 320, 0), 20, 20)
+        // inside planmap.lgb LVD_Boss3_Base #11812153 ((0, 320, 0), hw=45, hl=45) and LVD_Faith #11956409.
+        private static readonly ArenaBoundsSpec BaseArenaBounds = ArenaBoundsSpec.Rect(new Vector2(0f, 0f), 20f, 20f);
+
         public D113ImmortalRemainsModule()
-            : base(ArenaBoundsSpec.Rect(new Vector2(0f, 0f), 20f, 20f))
+            : base(BaseArenaBounds)
         {
             RegisterComponents();
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
-            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(0f, 0f), 20f, 20f));
-            b.SimpleAoe(43818u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-            b.SimpleAoe(43810u, HazardShape.Rect, 45f, 4f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+            b.BaseArena(BaseArenaBounds);
             b.CombatHint(CombatHintKind.TankBuster, actionId: 43824u, severity: 4, hintCode: "tankbuster");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 43825u, severity: 3, hintCode: "raidwide");
             b.CombatHint(CombatHintKind.Raidwide, actionId: 43819u, severity: 3, hintCode: "raidwide");
@@ -1139,6 +1142,9 @@ public sealed class D11mesoTerminalEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Dawntrail/Dungeon/D11MesoTerminal/D113ImmortalRemains.cs
+            // CN Lumina + FFLogs: 43818u castSec=5.0 CT=2 ta=true; 43810u castSec=5.0 CT=12 ta=false (fixes legacy 4.0s).
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 43818u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 43810u, HazardShape.Rect, 45f, 4f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new BombardmentComponent(this));
             ActivatePersistentComponent(new TurmoilComponent(this));
             ActivatePersistentComponent(new KeraunographyComponent(this));

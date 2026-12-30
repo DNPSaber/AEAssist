@@ -55,6 +55,18 @@ public sealed class Ex73EncounterScriptRegressionTests
         return loaded;
     }
 
+    private static void AttachEx73Strategies(EncounterModule module)
+    {
+        var root = FindRepoRoot();
+        var stratPath = Path.Combine(root, "data", "packs", "_official", "duties", "ex73", "strategies.json");
+        var wmPath = Path.Combine(root, "data", "packs", "_official", "duties", "ex73", "waymarks.json");
+        var stratDoc = JsonSerializer.Deserialize(File.ReadAllText(stratPath), MechanicsJsonContext.Default.DutyStrategiesDocument);
+        var wmDoc = JsonSerializer.Deserialize(File.ReadAllText(wmPath), MechanicsJsonContext.Default.DutyWaymarksDocument);
+        Assert.NotNull(stratDoc);
+        Assert.NotNull(wmDoc);
+        module.AttachExternalStrategyCatalog(new DutyStrategyCatalog(stratDoc!.Strategies), wmDoc);
+    }
+
     private static void TryDeleteTempDir(string path)
     {
         try
@@ -630,6 +642,344 @@ public sealed class Ex73EncounterScriptRegressionTests
             module.Update(in doneWorld);
             module.Emit(in doneWorld, doneSink);
             Assert.Equal(0, doneSink.Hazards.Length);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_GrandCrossProximity_TracksTwoPerpendicularOrbsAndEmitsSafeCornerAnchor()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            const uint aidProx = 44570u;
+            var orbN = new EncounterActor { EntityId = 3001UL, DataId = 0x4949u, PositionYalms = new Vector3(100f, 0f, 88f), IsHostile = true };
+            var orbW = new EncounterActor { EntityId = 3002UL, DataId = 0x4949u, PositionYalms = new Vector3(88f, 0f, 100f), IsHostile = true };
+
+            var castN = new ActorCastInfo { ActionId = aidProx, LocationXZ = new Vector2(100f, 88f), HasLocation = true, RotationRad = 0f, EndSec = 5.0f };
+            var castW = new ActorCastInfo { ActionId = aidProx, LocationXZ = new Vector2(88f, 100f), HasLocation = true, RotationRad = MathF.PI * 0.5f, EndSec = 5.0f };
+            module.DispatchCastStarted(in orbN, in castN, 0f);
+            module.DispatchCastStarted(in orbW, in castW, 0f);
+
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(1_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(1UL, JobId.BlackMage, 100, new Vector3(100f, 0f, 100f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+            };
+            var world = tracker.ProcessFrame(in frame, module);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(world.NowSec);
+            module.Update(in world);
+            module.Emit(in world, sink);
+
+            // Must emit BOTH half-circle proximity exclusions (not overwrite 1st with 2nd) and a safe SE corner anchor inside r=9y.
+            Assert.Equal(2, sink.Hazards.Length);
+            Assert.All(sink.Hazards.ToArray(), h =>
+            {
+                Assert.Equal(HazardKind.Rect, h.Kind);
+                Assert.True(h.Param1 >= 13.0f, $"Expected half-circle exclusion length >= 13y, got {h.Param1}.");
+                Assert.Equal(30f, h.Param2);
+            });
+            Assert.True(sink.HasGoal);
+            Assert.Equal(GoalKind.PointAnchor, sink.Goal.Kind);
+            Assert.True(sink.Goal.TargetPosition.X > 103.5f && sink.Goal.TargetPosition.Y > 103.5f,
+                $"Expected safe corner anchor in SE quadrant opposite N+W orbs, got {sink.Goal.TargetPosition}.");
+            Assert.True(Vector2.Distance(sink.Goal.TargetPosition, new Vector2(100f, 100f)) <= 8.5f);
+
+            // Finishing orbN removes only orbN; orbW remains active.
+            module.DispatchCastFinished(in orbN, in castN, 5.0f);
+            var f2 = frame with { Header = new CombatFrameHeader(5_200L, TerritoryEx73, 2UL) };
+            var w2 = tracker.ProcessFrame(in f2, module);
+            var s2 = new EncounterMechanicSink();
+            s2.BeginFrame(w2.NowSec);
+            module.Update(in w2);
+            module.Emit(in w2, s2);
+            Assert.Equal(1, s2.Hazards.Length);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_HeadmarkerAndTetherOwnership_AndMutedStruggleLength40()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong playerId = 1001UL;
+            var entities = new[]
+            {
+                new EntitySnapshot(2001UL, 0x4910u, CombatEntityCategory.Hostile, new Vector3(100f, -150f, -100f), 1.5f, 0f,
+                    false, true, AidMutedStruggle, 4_000L, true, true, false, true, 50_000u, 50_000u, 0u, 0u, playerId)
+            };
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(1_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(playerId, JobId.BlackMage, 100, new Vector3(100f, -150f, -100f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false),
+                Entities = entities,
+                Events = new CombatEventBatch(980L, 1_000L, new EventLoss(EventLossKind.Complete, null),
+                    new[] { new CombatEvent(CombatEventKind.CastStarted, 2001UL, AidMutedStruggle, 1_000L, 1, 1, TargetObjectId: playerId) })
+            };
+            var world = tracker.ProcessFrame(in frame, module);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(world.NowSec);
+            module.Update(in world);
+            module.Emit(in world, sink);
+
+            // P0: All 4 previously unowned headmarkers registered.
+            var ownedHms = sink.EngineOwnedHeadmarkerIds.ToArray();
+            Assert.Contains(612u, ownedHms);
+            Assert.Contains(381u, ownedHms);
+            Assert.Contains(218u, ownedHms);
+            Assert.Contains(615u, ownedHms);
+
+            // P2: All 7 owned tethers registered.
+            var ownedTethers = sink.EngineOwnedTetherIds.ToArray();
+            foreach (var tid in new[] { 102u, 343u, 344u, 347u, 348u, 349u, 350u })
+                Assert.Contains(tid, ownedTethers);
+
+            // P1: AidMutedStruggle (44578) rect length must be 40f (not 24f).
+            Assert.Contains(sink.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && MathF.Abs(h.Param1 - 40f) < 0.01f && MathF.Abs(h.Param2 - 3f) < 0.01f);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_ShockwaveComponent_Gates17sFourthSeasonAndSwitchesPartnerPreset()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            AttachEx73Strategies(module);
+            var tracker = new EncounterWorldTracker();
+
+            const uint aidTheFourthSeason = 45168u;
+            const ulong selfId = 1007UL; // D3
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            PartyMemberSnapshot[] party =
+            [
+                new(0, 1001UL, JobId.Warrior, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.MT, PositionYalms = new Vector3(95f, 0f, 92f) },
+                new(1, 1002UL, JobId.Paladin, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.ST, PositionYalms = new Vector3(105f, 0f, 92f) },
+                new(2, 1003UL, JobId.WhiteMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.H1, PositionYalms = new Vector3(90f, 0f, 105f) },
+                new(3, 1004UL, JobId.Scholar, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.H2, PositionYalms = new Vector3(110f, 0f, 105f) },
+                new(6, selfId, JobId.Bard, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { Role = JobRole.RangedDps, ResolvedPartyPosition = PartyPosition.D3, PositionYalms = new Vector3(100f, 0f, 100f) }
+            ];
+
+            var baseFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(1_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(selfId, JobId.Bard, 100, new Vector3(100f, 0f, 100f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+                {
+                    PartyPosition = PartyPosition.D3
+                },
+                Entities = new[]
+                {
+                    new EntitySnapshot(500UL, 0x490Bu, CombatEntityCategory.Hostile, new Vector3(100f, 0f, 78f), 10f, 0f,
+                        false, false, null, null, true, true, false, true, 50_000_000u, 50_000_000u, 0u, 0u, 1001UL) { IsBoss = true }
+                },
+                Party = party
+            };
+            _ = tracker.ProcessFrame(in baseFrame, module);
+
+            // The Fourth Season resolves at t = 8.0 + 9.8 = 17.8s.
+            var fourthCast = new ActorCastInfo { ActionId = aidTheFourthSeason, EndSec = 8.0f };
+            module.DispatchCastStarted(in boss, in fourthCast, 0f);
+
+            // At t=10.0s (< 17.8 - 4.0 = 13.8s): must emit ZERO goals and ZERO hazards so Relentless Reaping dodges are unobstructed.
+            var fEarly = baseFrame with { Header = new CombatFrameHeader(11_000L, TerritoryEx73, 2UL) };
+            var wEarly = tracker.ProcessFrame(in fEarly, module);
+            var sEarly = new EncounterMechanicSink();
+            sEarly.BeginFrame(wEarly.NowSec);
+            module.Update(in wEarly);
+            module.Emit(in wEarly, sEarly);
+            Assert.False(sEarly.HasGoal);
+            Assert.Equal(0, sEarly.Hazards.Length);
+
+            // At t=14.5s (>= 13.8s): emits stack goal on H1 (support_melee default) and delayed-snapshot opposite cones.
+            var fLate = baseFrame with { Header = new CombatFrameHeader(15_500L, TerritoryEx73, 3UL) };
+            var wLate = tracker.ProcessFrame(in fLate, module);
+            var sLate = new EncounterMechanicSink();
+            sLate.BeginFrame(wLate.NowSec);
+            module.Update(in wLate);
+            module.Emit(in wLate, sLate);
+            Assert.True(sLate.HasGoal);
+            Assert.Equal(GoalHintKind.StackOnAlly, sLate.LastGoalHintKind);
+            Assert.Equal(1003UL, sLate.ActiveStackGoalTargetId); // H1 paired with D3 under support_melee
+            Assert.Equal(3, sLate.Hazards.Length);
+            Assert.All(sLate.Hazards.ToArray(), h => Assert.True(h.StartSec >= 17.25f, $"Cone StartSec {h.StartSec} must use delayed snapshot (end-0.5s)."));
+
+            // Switch to cn_moogle (clock_adjacent): D3 pairs with MT (1001UL).
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "cn_moogle" });
+            var sCn = new EncounterMechanicSink();
+            sCn.BeginFrame(wLate.NowSec);
+            module.Emit(in wLate, sCn);
+            Assert.True(sCn.HasGoal);
+            Assert.Equal(1001UL, sCn.ActiveStackGoalTargetId);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_SmiteOfGloomAndGrandCrossSpread_EmitSelfOwnedDynamicDelayedAnd4WaySlots()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong selfId = 1001UL;
+            const uint aidSmiteVisual = 44601u;
+            const uint aidSmite = 44602u;
+            const uint aidShock = 44573u;
+            const uint aidGcSpread = 44572u;
+            const uint iconGc = 611u;
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(1_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(selfId, JobId.BlackMage, 100, new Vector3(100f, 0f, 100f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+                {
+                    PartyPosition = PartyPosition.D4
+                },
+                Party = new[]
+                {
+                    new PartyMemberSnapshot(0, selfId, JobId.BlackMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { ResolvedPartyPosition = PartyPosition.D4, PositionYalms = new Vector3(100f, 0f, 100f) },
+                    new PartyMemberSnapshot(1, 1002UL, JobId.WhiteMage, 100, 100_000u, 100_000u, 10_000u, 10_000u, false) { ResolvedPartyPosition = PartyPosition.H1, PositionYalms = new Vector3(92f, 0f, 100f) }
+                }
+            };
+            _ = tracker.ProcessFrame(in frame, module);
+
+            // 1. Smite of Gloom emits SelfOwnedDynamic on self + delayed snapshot StartSec = end - 0.5s.
+            var smiteCast = new ActorCastInfo { ActionId = aidSmiteVisual, EndSec = 7.0f };
+            module.DispatchCastStarted(in boss, in smiteCast, 0f);
+            var fSmite = frame with { Header = new CombatFrameHeader(2_000L, TerritoryEx73, 2UL) };
+            var wSmite = tracker.ProcessFrame(in fSmite, module);
+            var sSmite = new EncounterMechanicSink();
+            sSmite.BeginFrame(wSmite.NowSec);
+            module.Update(in wSmite);
+            module.Emit(in wSmite, sSmite);
+
+            Assert.Contains(sSmite.Hazards.ToArray(), h => h.Certainty == HazardCertainty.SelfOwnedDynamic && h.OwnerEntityId == selfId && h.Param1 == 10f && h.StartSec >= 6.45f);
+            Assert.Contains(sSmite.Hazards.ToArray(), h => h.Certainty == HazardCertainty.AllyOwnedDynamic && h.OwnerEntityId == 1002UL && h.StartSec >= 6.45f);
+            module.DispatchEventCast(in boss, new ActorCastInfo { ActionId = aidSmite }, 7.0f);
+
+            // 2. GrandCross: 4 cardinal Shock towers + HM 611 on self -> emits 4 intercardinal spread slots AND SelfOwnedDynamic spread circle.
+            module.DispatchEventIcon(in boss, iconGc, selfId, 8.0f);
+            var towerPositions = new[] { new Vector2(100f, 94f), new Vector2(106f, 100f), new Vector2(100f, 106f), new Vector2(94f, 100f) };
+            for (var i = 0; i < 4; i++)
+            {
+                var tActor = new EncounterActor { EntityId = 4000UL + (ulong)i, PositionYalms = new Vector3(towerPositions[i].X, 0f, towerPositions[i].Y), IsHostile = true };
+                module.DispatchCastStarted(in tActor, new ActorCastInfo { ActionId = aidShock, LocationXZ = towerPositions[i], HasLocation = true, EndSec = 14.0f }, 8.5f);
+            }
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = aidGcSpread, TargetEntityId = selfId, EndSec = 14.0f }, 9.0f);
+
+            var fGc = frame with { Header = new CombatFrameHeader(11_000L, TerritoryEx73, 3UL) };
+            var wGc = tracker.ProcessFrame(in fGc, module);
+            var sGc = new EncounterMechanicSink();
+            sGc.BeginFrame(wGc.NowSec);
+            module.Update(in wGc);
+            module.Emit(in wGc, sGc);
+
+            Assert.Contains(sGc.Hazards.ToArray(), h => h.Certainty == HazardCertainty.SelfOwnedDynamic && h.OwnerEntityId == selfId && h.Param1 == 3f && h.StartSec >= 13.45f);
+            var spreadSlotSpec = sGc.SlotAssignments.ToArray().Single(s => s.RuleId == aidGcSpread);
+            Assert.Equal(4, spreadSlotSpec.SlotCount);
+            for (var q = 0; q < 4; q++)
+            {
+                var rel = spreadSlotSpec.Slots[q].AnchorXZ - new Vector2(100f, 100f);
+                // Intercardinal slots have |dx| ~= |dz| > 4.5y and sit inside the 9y circle.
+                Assert.True(MathF.Abs(rel.X) > 4.5f && MathF.Abs(rel.Y) > 4.5f,
+                    $"Expected intercardinal spread slot opposite cardinal towers, got {spreadSlotSpec.Slots[q].AnchorXZ}.");
+                Assert.True(rel.Length() <= 8.5f);
+            }
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_StrategiesAndWaymarks_AreValidAndWireMassMacabrePriority()
+    {
+        var root = FindRepoRoot();
+        var stratPath = Path.Combine(root, "data", "packs", "_official", "duties", "ex73", "strategies.json");
+        var wmPath = Path.Combine(root, "data", "packs", "_official", "duties", "ex73", "waymarks.json");
+        Assert.True(File.Exists(stratPath));
+        Assert.True(File.Exists(wmPath));
+
+        var stratDoc = JsonSerializer.Deserialize(File.ReadAllText(stratPath), MechanicsJsonContext.Default.DutyStrategiesDocument);
+        var wmDoc = JsonSerializer.Deserialize(File.ReadAllText(wmPath), MechanicsJsonContext.Default.DutyWaymarksDocument);
+        Assert.NotNull(stratDoc);
+        Assert.NotNull(wmDoc);
+        Assert.Equal("ex73", stratDoc!.DutyKey);
+        Assert.Equal("ex73", wmDoc!.DutyKey);
+        Assert.Equal(1062u, wmDoc.MapId);
+        Assert.Equal(3, stratDoc.Strategies.Count);
+        Assert.Equal(3, wmDoc.Presets.Count);
+
+        foreach (var id in new[] { "default", "game8", "cn_moogle" })
+        {
+            var profile = stratDoc.Strategies.Single(s => s.StrategyId == id);
+            Assert.Equal(8, profile.RolePriorityOrder.Distinct().Count());
+            var preset = wmDoc.Presets.Single(p => p.StrategyId == id);
+            Assert.Equal(1062u, preset.MapId);
+            foreach (var key in new[] { "A", "B", "C", "D", "1", "2", "3", "4" })
+            {
+                Assert.True(preset.Marks.TryGetValue(key, out var mark));
+                var dist = Vector2.Distance(new Vector2(mark.X, mark.Z), new Vector2(100f, 100f));
+                Assert.True(dist <= 8.5f, $"Waymark {key} in {id} must fit inside Grand Cross r=9y circle ({dist:F2}y).");
+            }
+        }
+
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            AttachEx73Strategies(module);
+            var tracker = new EncounterWorldTracker();
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, IsHostile = true };
+
+            module.ApplyStrategySelection(new DutyStrategySelection { StrategyId = "Moogle" });
+            Assert.Equal("cn_moogle", module.ActiveStrategy.StrategyId);
+            Assert.True(module.ActiveStrategy.HasChoreographyCues);
+
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = AidMassMacabre, EndSec = 10f }, 5f);
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(6_000L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(1UL, JobId.BlackMage, 100, new Vector3(100f, 0f, 100f), 0f, 100_000u, 100_000u, 10_000u, 10_000u, true, false)
+            };
+            var world = tracker.ProcessFrame(in frame, module);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(world.NowSec);
+            module.Emit(in world, sink);
+
+            Assert.Equal(1, sink.SlotAssignments.Length);
+            var mm = sink.SlotAssignments[0];
+            Assert.Equal(2, mm.SlotCount);
+            // Under cn_moogle lp_split on unsplit arena, north center tower (100,94) binds Group1 and south (100,106) binds Group2.
+            Assert.Equal(PartyPositionMask.MT | PartyPositionMask.H1 | PartyPositionMask.D1 | PartyPositionMask.D3, mm.Slots[0].AllowedPositions);
+            Assert.Equal(PartyPositionMask.ST | PartyPositionMask.H2 | PartyPositionMask.D2 | PartyPositionMask.D4, mm.Slots[1].AllowedPositions);
         }
         finally
         {

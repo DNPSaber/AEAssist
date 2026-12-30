@@ -178,6 +178,8 @@ public sealed partial class SimulatedCombatWorld
         _pendingFrameEventCount = 0;
         _copiedPendingActionCount = 0;
         _copiedFrameEventCount = 0;
+        _copiedCaptureCount = 0;
+        _fieldWaymarks = default;
         _frameEventOverflowed = false;
         _npcCastCount = 0;
         _npcCastGeneration = 0;

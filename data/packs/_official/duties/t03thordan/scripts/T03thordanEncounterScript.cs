@@ -29,22 +29,6 @@ public sealed class T03thordanEncounterScript : EcsEncounterModule
         // Source: Heavensward/Trial/T03Thordan/T03Thordan.cs
         b.BaseArena(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 24f));
         b.Oid(0x1073u, 10, isBoss: true);
-        b.SimpleAoe(4231u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4230u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4229u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4228u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4225u, HazardShape.Circle, 38f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4222u, HazardShape.Rect, 54.2f, 6f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        // Heavy Impact can stop mid-sequence and restart in another direction.
-        const float halfAngle = 3f * MathF.PI / 4f;
-        b.SimpleAoe(4218u, HazardShape.Cone, 6.5f, halfAngle, 0f, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(4219u, HazardShape.DonutSector, 12f, 6.5f, halfAngle, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(4220u, HazardShape.DonutSector, 18f, 12f, halfAngle, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(4221u, HazardShape.DonutSector, 27f, 18f, halfAngle, AoeOriginSource.SourceActor, isCharge: false);
-        b.SimpleAoe(4213u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4197u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4193u, HazardShape.Cone, 34.5f, 0.175f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(4192u, HazardShape.Cone, 34.8f, 0.175f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 4205u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 4198u, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
@@ -57,6 +41,29 @@ public sealed class T03thordanEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        // Explicit SimpleAoeComponent migrations verified against CN Lumina (Territory 437 / CFC 90).
+        // 4228..4231 (Heavenly Heel/Skyward Leap fire puddles): cast=3.0s, ct=2, ta=true -> CastLocation.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4231u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4230u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4229u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4228u, HazardShape.Circle, 3f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+        // 4225 (unnamed proximity AoE, omen=27): cast=6.0s, ct=5, ta=false -> SourceActor; retains conservative 38y radius.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4225u, HazardShape.Circle, 38f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6.0f));
+        // 4222 (Spiral Thrust): cast=3.0s, ct=4, er=52 (+hitbox), xa=12 (hw=6), ta=false -> SourceActor.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4222u, HazardShape.Rect, 54.2f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+        // Heavy Impact (4218..4221): cast=3.0s, ct=3, ta=false -> SourceActor; can stop mid-sequence and restart.
+        const float halfAngle = 3f * MathF.PI / 4f;
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4218u, HazardShape.Cone, 6.5f, halfAngle, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4219u, HazardShape.DonutSector, 12f, 6.5f, halfAngle, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4220u, HazardShape.DonutSector, 18f, 12f, halfAngle, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4221u, HazardShape.DonutSector, 27f, 18f, halfAngle, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+        // 4213 (Dimensional Collapse): cast=6.0s, ct=2, ta=true -> CastLocation; retains BMR 10y radius.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4213u, HazardShape.Circle, 10f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.0f));
+        // 4197 (Comet): cast=3.0s, ct=2, er=6, ta=true -> CastLocation.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4197u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+        // 4193/4192 (Ascalon's Mercy): cast=3.0s, ct=3, ta=false -> SourceActor.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4193u, HazardShape.Cone, 34.5f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 4192u, HazardShape.Cone, 34.8f, 0.175f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1082u, 0x1083u], priority: 10));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1074u, 0x1075u, 0x1076u, 0x1077u, 0x1078u, 0x1079u, 0x107Au, 0x107Bu, 0x107Cu, 0x107Du, 0x107Eu, 0x107Fu], priority: 10));
         ActivatePersistentComponent(new SpreadFromIconComponent(this, 21u, 5f, durationSec: 4.1f, clearActionId: 4195u));
@@ -70,7 +77,7 @@ public sealed class T03thordanEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new SpiralPierce(this));
         ActivatePersistentComponent(new FaithTowers(this));
         ActivatePersistentComponent(new Gaze(this, 4201u, invertLookAt: false));
-        ActivatePersistentComponent(new CleaveComponent(this, 4190u, HazardShape.Cone, 11.8f, 0.785f, activeOnlyDuringCast: false, originAtTarget: false));
+        ActivatePersistentComponent(new CleaveComponent(this, 4190u, HazardShape.Cone, 11.8f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x1073u], originAtTarget: false));
     }
 
     private sealed class ShiningBlade(EncounterModule module, uint knightDataId) : EncounterComponent(module)

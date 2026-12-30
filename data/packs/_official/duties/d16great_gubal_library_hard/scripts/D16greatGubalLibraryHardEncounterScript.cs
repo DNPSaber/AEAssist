@@ -36,12 +36,12 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
         {
             // Source: Heavensward/Dungeon/D16GreatGubalLibraryHard/D161DemonOfTheTome.cs
             ActivatePersistentComponent(new IssueTopPushComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6466u, HazardShape.Rect, 20.5f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6465u, HazardShape.Rect, 2.5f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6464u, HazardShape.Rect, 18.5f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6463u, HazardShape.Rect, 3.5f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6461u, HazardShape.Rect, 21.5f, 7f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6459u, HazardShape.Circle, 7.7f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6466u, HazardShape.Rect, 20.5f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6465u, HazardShape.Rect, 2.5f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6464u, HazardShape.Rect, 18.5f, 10f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6463u, HazardShape.Rect, 3.5f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6461u, HazardShape.Rect, 21.5f, 7f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6459u, HazardShape.Circle, 7.7f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
         }
 
         /// <summary>Sideways push following IssueTop (6461) and extended forbidden rects over IssueMiddle (6463).</summary>
@@ -206,9 +206,9 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
             ActivatePersistentComponent(new VortexFireComponent(this));
             ActivatePersistentComponent(new SloshBaitComponent(this));
             ActivatePersistentComponent(new SealOfNightAndDayComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6504u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new CleaveComponent(this, 6472u, HazardShape.Cone, 13f, 0.524f));
-            ActivatePersistentComponent(new CleaveComponent(this, 6468u, HazardShape.Cone, 11f, 0.524f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6504u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new CleaveComponent(this, 6472u, HazardShape.Cone, 13f, 0.524f, activeOnlyDuringCast: false, enemyOids: [0x176Bu]));
+            ActivatePersistentComponent(new CleaveComponent(this, 6468u, HazardShape.Cone, 11f, 0.524f, activeOnlyDuringCast: false, enemyOids: [0x176Bu]));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 6469u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
@@ -222,6 +222,9 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
             private const uint AidRepel = 6477u;
             private const uint SidPositive = 698u;
             private const uint SidNegative = 699u;
+            private const uint IconChargeA = 48u;
+            private const uint IconChargeB = 49u;
+            private const uint TetherFerrofluid = 28u;
 
             private bool _active;
             private float _activationSec;
@@ -239,6 +242,9 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                 sink.RegisterOwnedActionId(AidFerrofluid);
                 sink.RegisterOwnedActionId(AidMagnetism);
                 sink.RegisterOwnedActionId(AidRepel);
+                sink.RegisterOwnedHeadmarkerId(IconChargeA);
+                sink.RegisterOwnedHeadmarkerId(IconChargeB);
+                sink.RegisterOwnedTetherId(TetherFerrofluid);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -370,10 +376,11 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
             }
         }
 
-        /// <summary>Slosh (6471) charge bait: line hazard for allies, 18y stay-outside zone for the target.</summary>
+        /// <summary>Slosh (6471, Tether 57) charge bait: line hazard for allies, 18y stay-outside zone for the target.</summary>
         private sealed class SloshBaitComponent : EncounterComponent
         {
             private const uint AidSlosh = 6471u;
+            private const uint TetherSlosh = 57u;
             private bool _active;
             private ulong _sourceId;
             private ulong _targetId;
@@ -389,7 +396,22 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                 _targetId = 0UL;
             }
 
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidSlosh);
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidSlosh);
+                sink.RegisterOwnedTetherId(TetherSlosh);
+            }
+
+            public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+            {
+                if (tether.TetherId != TetherSlosh || tether.TargetEntityId == 0UL)
+                    return;
+                _active = true;
+                _sourceId = source.EntityId;
+                _targetId = tether.TargetEntityId;
+                _startSec = nowSec;
+                _endSec = nowSec + 5.6f;
+            }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
@@ -577,10 +599,10 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
             ActivatePersistentComponent(new WaterCirclesComponent(this));
             ActivatePersistentComponent(new PropertyCirclesComponent(this, 0x1EA1E2u, 67u, 6487u, 6488u, 5f));
             ActivatePersistentComponent(new PropertyCirclesComponent(this, 0x1E9582u, 12u, 6486u, 6486u, 6f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6505u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6494u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6480u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 6479u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6505u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6494u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6480u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 6479u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 24u, 3f, durationSec: 7f, clearActionId: 6491u));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 6485u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },

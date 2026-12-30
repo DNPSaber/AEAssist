@@ -672,19 +672,19 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
         // Layer 3: entities & self.
         channels.SetCurrentChannel(3);
         var contrastBgCol = ImGui.ColorConvertFloat4ToU32(new Vector4(0.03f, 0.04f, 0.07f, 0.88f));
+        var selfIndex = -1;
         for (var i = 0; i < snapshot.EntityCount; i++)
         {
             ref readonly var ent = ref snapshot.Entities[i];
-            var p = transform.WorldToScreen(ent.PositionXZ);
             if (ent.IsSelf)
             {
-                var selfRingCol = ImGui.ColorConvertFloat4ToU32(UiColors.Highlight);
-                var selfCoreCol = ImGui.ColorConvertFloat4ToU32(UiColors.TextOnAccent);
-                drawList.AddCircleFilled(p, 6.2f * scale, contrastBgCol, 16);
-                drawList.AddCircleFilled(p, 4.6f * scale, selfRingCol, 16);
-                drawList.AddCircleFilled(p, 2.2f * scale, selfCoreCol, 10);
+                // 集合时队友可能与自己重叠，最后再画自己的位置和面向。
+                selfIndex = i;
+                continue;
             }
-            else if (ent.IsBoss)
+
+            var p = transform.WorldToScreen(ent.PositionXZ);
+            if (ent.IsBoss)
             {
                 if (showBossHitboxRings)
                 {
@@ -700,6 +700,9 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
                 drawList.AddCircleFilled(p, 3.2f * scale, allyCol, 10);
             }
         }
+
+        if (selfIndex >= 0)
+            DrawRadarSelfMarker(drawList, in transform, in snapshot.Entities[selfIndex], contrastBgCol);
 
         // Layer 4: compass rose badge, in-place DutyAction top-center pill badge & optional compact hazard labels (zero-allocation).
         channels.SetCurrentChannel(4);

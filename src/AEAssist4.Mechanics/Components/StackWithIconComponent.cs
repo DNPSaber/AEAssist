@@ -415,12 +415,30 @@ public sealed class StackWithIconComponent : EncounterComponent
             };
         }
 
-        if (hasGrouping && myCarrierIdx >= 0)
+        if (!hasGrouping || myCarrierIdx < 0)
+        {
+            myCarrierIdx = PartyGroupHelper.ResolveFallbackCarrierIndex(
+                GroupingMode,
+                carrierPositions[..validCount],
+                stackTargetPos[..validCount],
+                world.Player.PartyPosition,
+                world.Player.PosXZ,
+                PartnerPreset);
+        }
+
+        if (myCarrierIdx >= 0)
         {
             for (var v = 0; v < validCount; v++)
             {
                 if (v == myCarrierIdx)
                     continue;
+                if (!hasGrouping && selfSlot >= 0)
+                {
+                    slots[v] = slots[v] with
+                    {
+                        ForbiddenPartyMask = slots[v].ForbiddenPartyMask | PartyBitMask.FromSlot(selfSlot)
+                    };
+                }
                 ref readonly var opp = ref _stacks[validIndices[v]];
                 var oppStart = MathF.Max(world.NowSec, opp.EndSec - 0.35f);
                 sink.SubmitHazard(HazardSpec.Circle(

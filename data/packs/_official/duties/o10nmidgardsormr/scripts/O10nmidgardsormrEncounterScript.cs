@@ -26,11 +26,6 @@ public sealed class O10nmidgardsormrEncounterScript : EcsEncounterModule
         // Source: Stormblood/Raid/O10NMidgardsormr/O10NMidgardsormr.cs
         b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f));
         b.Oid(0x2448u, 10, isBoss: true);
-        b.SimpleAoe(13867u, HazardShape.Rect, 81f, 2f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(12865u, HazardShape.Rect, 50f, 10f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(12755u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(13755u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(13756u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
         b.CombatHint(CombatHintKind.Raidwide, actionId: 13865u, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.TankBuster, actionId: 12741u, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: 13295u, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -45,6 +40,17 @@ public sealed class O10nmidgardsormrEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        // Explicit SimpleAoeComponent migrations verified against CN Lumina and FFLogs v2 (diff=100).
+        // 13867 (Crimson Breath): cast=2.0s, ct=4, er=80 (+1y hitbox), xa=4 (hw=2), ta=false -> SourceActor.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 13867u, HazardShape.Rect, 81f, 2f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.0f));
+        // 12865 (Cauterize): cast=4.5s, ct=4, er=40 (+10y outside edge/hitbox), xa=20 (hw=10), ta=false -> SourceActor.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 12865u, HazardShape.Rect, 50f, 10f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.5f));
+        // 12755 (Horrid Roar): cast=3.5s, ct=2, er=6, ta=true -> CastLocation.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 12755u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
+        // 13755 (orb AoE): cast=2.0s, ct=2, er=9, ta=false -> SourceActor.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 13755u, HazardShape.Circle, 9f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.0f));
+        // 13756 (orb AoE): cast=2.0s, ct=2, er=12, ta=false -> SourceActor.
+        ActivatePersistentComponent(new SimpleAoeComponent(this, 13756u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.0f));
         ActivatePersistentComponent(new CleaveComponent(this, 13294u, HazardShape.Cone, 20f, 0.785f, activeOnlyDuringCast: false, enemyOids: [0x244Cu], originAtTarget: false));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 6f, 0f, actionId: 13874u, iconId: 67u, tetherId: 0u, isTankBuster: false, centerAtTarget: true));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 12754u, 5f, suppressHeadmarkerId: 160u));

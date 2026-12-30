@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -5,48 +6,133 @@ using AEAssist4.Mechanics;
 namespace AEAssist4.DutyScripts.M07nbruteabombinator;
 
 /// <summary>
-/// Generated ECS encounter script from BossModReborn CFC 1023 for duty 'm07nbruteabombinator' (Territory 1260).
+/// Encounter script for AAC Cruiserweight M3 Normal (m07nbruteabombinator, CFC 1023, Territory 1260).
+/// Covers P1-to-P2 bridge transition on Neo Bombarian Special, Brutal Smash shared tankbuster,
+/// wall-jump visual tether suppression, Electrogenetic Force headmarker alignment, Pulp Smash stack,
+/// Abominable Blink bait, Slaminator tower, Quarry Swamp LoS, Explosion 3-bomb tracking,
+/// Lashing Lariat wide rect, Glower Power rect, Brutish Swing donut/cone/sector kit, and interrupts.
 /// </summary>
 public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
 {
     public const string Key = "m07nbruteabombinator";
     public const uint MapTerritoryId = 1260u;
 
+    public static readonly Vector2 P1CenterXZ = new(100f, 100f);
+    public static readonly Vector2 P2CenterXZ = new(100f, 5f);
+    public const float P1HalfExtent = 20f;
+    public const float P2HalfWidth = 20f;
+    public const float P2HalfLength = 25f;
+
+    internal const ushort ModIdP2Arena = 10;
+    internal const short ModPrioP2Arena = 20;
+
+    internal const uint OidBoss = 0x4781u; // 18305 Brute Abombinator (Normal)
+    internal const uint OidBloomingAbomination = 0x4782u; // 18306 Blooming Abomination (Normal)
+
+    // Verified from FFLogs ZKBjX28HTnQJbwhz#13 + a:8Dg1FkT3PGda4bNr#1 + Lumina CN.
+    internal const uint AidBrutalImpact = 42264u;
+    internal const uint AidBrutishSwingDonut = 42271u;
+    internal const uint AidBrutalSmash1 = 42272u;
+    internal const uint AidBrutalSmash2 = 42273u;
+    internal const uint AidPulpSmash = 42278u;
+    internal const uint AidQuarrySwamp = 42285u;
+    internal const uint AidExplosion = 42286u;
+    internal const uint AidNeoBombarianSpecial = 42287u;
+    internal const uint AidGrapplingVine = 42288u;
+    internal const uint AidBrutishSwingNorthCone = 42293u;
+    internal const uint AidBrutishSwingNorthDonutSector = 42295u;
+    internal const uint AidBrutishSwingWallConeLong = 42302u;
+    internal const uint AidBrutishSwingWallDonutSectorLong = 42303u;
+    internal const uint AidRevengeOfTheVines = 42307u;
+    internal const uint AidElectrogeneticForce = 42311u;
+    internal const uint AidPowerslam = 42312u;
+    internal const uint AidBrutishSwingWallConeShort = 42317u;
+    internal const uint AidBrutishSwingWallDonutSectorShort = 42319u;
+    internal const uint AidLashingLariat1 = 42322u;
+    internal const uint AidLashingLariat2 = 42324u;
+    internal const uint AidSlaminator = 42328u;
+    internal const uint AidAbominableBlink = 43154u;
+    internal const uint AidWindingWildwinds = 43275u;
+    internal const uint AidCrossingCrosswinds = 43276u;
+    internal const uint AidGlowerPower = 43339u;
+
+    internal const uint IconElectrogeneticForce = 108u; // 0x006C spread on 42311
+    internal const uint IconPulpSmash = 161u;           // 0x00A1 party stack on 42278
+    internal const uint IconAbominableBlink = 327u;     // 0x0147 tank bait flare on 43154
+    internal const uint IconBrutalSmash = 600u;         // 0x0258 shared TB on 42272/42273
+
+    internal const uint TetherWallJumpA = 326u; // 0x0146 NPC->Boss visual wall-jump tether
+    internal const uint TetherWallJumpB = 339u; // 0x0153 NPC->Boss visual wall-jump tether
+
+    private const float HalfPi = MathF.PI * 0.5f;
+
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
     public M07nbruteabombinatorEncounterScript()
-        : base(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f))
+        : base(ArenaBoundsSpec.Rect(P1CenterXZ, P1HalfExtent, P1HalfExtent))
     {
         RegisterComponents();
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
-        // Source: Dawntrail/Raid/M07NBruteAbombinator/M07NBruteAbombinator.cs
-        b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f));
-        b.Oid(0x4781u, 10, isBoss: true);
-        b.SimpleAoe(42322u, HazardShape.Rect, 70f, 16f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42324u, HazardShape.Rect, 70f, 16f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(43339u, HazardShape.Rect, 65f, 7f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(43275u, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(43276u, HazardShape.Cross, 50f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42280u, HazardShape.Cone, 60f, 0.262f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42279u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42283u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42282u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42303u, HazardShape.DonutSector, 88f, 22f, 1.571f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42319u, HazardShape.DonutSector, 88f, 22f, 1.571f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42293u, HazardShape.Cone, 25f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42317u, HazardShape.Cone, 25f, 1.571f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42271u, HazardShape.Donut, 60f, 9f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.SimpleAoe(42270u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
-        b.CombatHint(CombatHintKind.Interrupt, actionId: 43275u, statusId: 0u, severity: 4, hintCode: "interrupt");
-        b.CombatHint(CombatHintKind.Interrupt, actionId: 43276u, statusId: 0u, severity: 4, hintCode: "interrupt");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 42312u, statusId: 0u, severity: 3, hintCode: "raidwide");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 42264u, statusId: 0u, severity: 3, hintCode: "raidwide");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 42307u, statusId: 0u, severity: 3, hintCode: "raidwide");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: 42287u, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.BaseArena(ArenaBoundsSpec.Rect(P1CenterXZ, P1HalfExtent, P1HalfExtent));
+        b.Oid(OidBoss, 10, isBoss: true);
+
+        // Clean standard-Omen AoEs (42270, 42279, 42280, 42282, 42283, 42309) are intentionally
+        // left outside the three ownership buckets for AutoHazardSensor (avoids maxCasts caps).
+
+        // Lashing Lariat: CastType=12, ER=70, XA=32 (halfWidth=16 > 15y sensor drop threshold).
+        b.SimpleAoe(AidLashingLariat1, HazardShape.Rect, 70f, 16f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(AidLashingLariat2, HazardShape.Rect, 70f, 16f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+
+        // Glower Power: CastType=12, ER=65, XA=14 (halfWidth=7), paired with Electrogenetic Force spread.
+        b.SimpleAoe(AidGlowerPower, HazardShape.Rect, 65f, 7f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+
+        // Interruptible add casts with exact donut inner radius / cross geometry.
+        b.SimpleAoe(AidWindingWildwinds, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(AidCrossingCrosswinds, HazardShape.Cross, 50f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.CombatHint(CombatHintKind.Interrupt, actionId: AidWindingWildwinds, statusId: 0u, severity: 4, hintCode: "interrupt");
+        b.CombatHint(CombatHintKind.Interrupt, actionId: AidCrossingCrosswinds, statusId: 0u, severity: 4, hintCode: "interrupt");
+
+        // Brutish Swing exact inner radius for center donut (9y from omen gl_sircle_6009at).
+        b.SimpleAoe(AidBrutishSwingDonut, HazardShape.Donut, 60f, 9f, 0f, AoeOriginSource.CastLocation, isCharge: false);
+
+        // Brutish Swing wall-jump kit (symmetric cone + donut-sector pairs, including 42295 and 42302 mirrors).
+        b.SimpleAoe(AidBrutishSwingNorthCone, HazardShape.Cone, 25f, HalfPi, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(AidBrutishSwingNorthDonutSector, HazardShape.DonutSector, 88f, 22f, HalfPi, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(AidBrutishSwingWallConeLong, HazardShape.Cone, 25f, HalfPi, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(AidBrutishSwingWallDonutSectorLong, HazardShape.DonutSector, 88f, 22f, HalfPi, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(AidBrutishSwingWallConeShort, HazardShape.Cone, 25f, HalfPi, 0f, AoeOriginSource.CastLocation, isCharge: false);
+        b.SimpleAoe(AidBrutishSwingWallDonutSectorShort, HazardShape.DonutSector, 88f, 22f, HalfPi, AoeOriginSource.CastLocation, isCharge: false);
+
+        // No-Omen ER=60 raidwides (42287 Neo Bombarian Special is handled by ArenaAndKnockbackComponent).
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidBrutalImpact, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidRevengeOfTheVines, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidPowerslam, statusId: 0u, severity: 3, hintCode: "raidwide");
+    }
+
+    internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+    {
+        SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        MechWorld.FlushDestroyQueue();
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
+    internal void ClearArenaModifierSynced(ushort modifierId)
+    {
+        ClearArenaModifier(modifierId);
+        var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+        if (idx >= 0)
+        {
+            MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+            MechWorld.FlushDestroyQueue();
+        }
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
     }
 
     protected override void OnInitializeComponents()
@@ -57,13 +143,409 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new LineOfSightAoeComponent(this, 42285u, 60f, [0x4782u], mode: LineOfSightMode.Radial));
-        ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 24f, 0f, actionId: 43154u, iconId: 327u, tetherId: 0u, isTankBuster: false));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 42309u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 12));
-        ActivatePersistentComponent(new StackWithIconComponent(this, 161u, 42278u, 6f, durationSec: 5.2f));
-        ActivatePersistentComponent(new TowerComponent(this, 42328u, defaultRadiusYalms: 8f, defaultMinSoakers: 8, defaultMaxSoakers: 8));
-        ActivatePersistentComponent(new SpreadFromCastComponent(this, 42311u, 6f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, 42286u, HazardShape.Circle, 25f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 2));
-        ActivatePersistentComponent(new KnockbackComponent(this, 42287u, 58f, isRadial: true, ignoreImmunity: true, isDrawIn: false));
+        ActivatePersistentComponent(new ArenaAndKnockbackComponent(this));
+        ActivatePersistentComponent(new BrutalSmashComponent(this));
+        ActivatePersistentComponent(new WallTetherSuppressorComponent(this));
+        ActivatePersistentComponent(new LineOfSightAoeComponent(this, AidQuarrySwamp, 60f, [OidBloomingAbomination], mode: LineOfSightMode.Radial));
+        ActivatePersistentComponent(new AbominableBlinkComponent(this));
+        ActivatePersistentComponent(new StackWithIconComponent(this, IconPulpSmash, AidPulpSmash, 6f, durationSec: 5.5f));
+        ActivatePersistentComponent(new TowerComponent(this, AidSlaminator, defaultRadiusYalms: 8f, defaultMinSoakers: 8, defaultMaxSoakers: 8));
+        ActivatePersistentComponent(new SpreadFromCastComponent(this, AidElectrogeneticForce, 6f, suppressHeadmarkerId: IconElectrogeneticForce));
+        ActivatePersistentComponent(new SimpleAoeComponent(this, AidExplosion, HazardShape.Circle, 25f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 3));
+    }
+
+    /// <summary>
+    /// Tracks Neo Bombarian Special (42287) immunity-ignoring knockback and transitions ArenaBounds
+    /// from P1 (100,100 20x20) to the P2 north platform (100,5 20x25) without unverified MapEffect IDs.
+    /// </summary>
+    private sealed class ArenaAndKnockbackComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        private bool _kbActive;
+        private bool _onP2;
+        private Vector2 _kbOriginXZ;
+        private float _kbStartSec;
+        private float _kbEndSec;
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset()
+        {
+            _kbActive = false;
+            _onP2 = false;
+            _kbOriginXZ = P1CenterXZ;
+            _kbStartSec = 0f;
+            _kbEndSec = 0f;
+            if (Module is M07nbruteabombinatorEncounterScript script)
+                script.ClearArenaModifierSynced(ModIdP2Arena);
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidNeoBombarianSpecial);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidNeoBombarianSpecial)
+            {
+                _kbActive = true;
+                _kbOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _kbStartSec = nowSec;
+                _kbEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f;
+                return;
+            }
+
+            if (!_onP2 && IsP2OnlyAction(cast.ActionId))
+                EnterP2();
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidNeoBombarianSpecial)
+            {
+                _kbActive = false;
+                EnterP2();
+                return;
+            }
+
+            if (!_onP2 && IsP2OnlyAction(cast.ActionId))
+                EnterP2();
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidNeoBombarianSpecial)
+            {
+                _kbActive = false;
+                EnterP2();
+            }
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidNeoBombarianSpecial)
+                _kbActive = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_onP2)
+            {
+                sink.SubmitPlatformIsland(new PlatformIslandSpec
+                {
+                    IslandId = 1,
+                    Bounds = ArenaBoundsSpec.Rect(P2CenterXZ, P2HalfWidth, P2HalfLength),
+                    ElevationY = 0f,
+                    IsWalkableNow = true
+                });
+            }
+
+            if (!_kbActive)
+                return;
+
+            if (world.NowSec > _kbEndSec + 1.5f)
+            {
+                _kbActive = false;
+                return;
+            }
+
+            sink.SubmitPlatformIsland(new PlatformIslandSpec
+            {
+                IslandId = 0,
+                Bounds = ArenaBoundsSpec.Rect(P1CenterXZ, P1HalfExtent, P1HalfExtent),
+                ElevationY = 0f,
+                IsWalkableNow = true
+            });
+            sink.SubmitPlatformIsland(new PlatformIslandSpec
+            {
+                IslandId = 1,
+                Bounds = ArenaBoundsSpec.Rect(P2CenterXZ, P2HalfWidth, P2HalfLength),
+                ElevationY = 0f,
+                IsWalkableNow = true
+            });
+
+            var origin = world.HasPrimaryBoss && world.PrimaryBoss.IsAlive ? world.PrimaryBoss.PosXZ : _kbOriginXZ;
+            sink.SubmitKinematicsOverride(new KinematicsSpec
+            {
+                Kind = KinematicsKind.Knockback,
+                OriginXZ = origin,
+                DistanceYalms = 58f,
+                StartSec = _kbStartSec,
+                EndSec = _kbEndSec,
+                IsRadial = true,
+                ImmuneCanNegate = false,
+                TargetPartyMask = PartyBitMask.All8
+            });
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.Raidwide,
+                ActionOrStatusId = AidNeoBombarianSpecial,
+                TriggerAtSec = _kbEndSec,
+                Severity = 4,
+                HintCode = "neo_bombarian_kb",
+                TargetPartyMask = PartyBitMask.All8
+            });
+        }
+
+        private void EnterP2()
+        {
+            _onP2 = true;
+            if (Module is M07nbruteabombinatorEncounterScript script)
+            {
+                var p2Bounds = ArenaBoundsSpec.Rect(P2CenterXZ, P2HalfWidth, P2HalfLength);
+                script.SetArenaModifierSynced(ModIdP2Arena, ModPrioP2Arena, ArenaModifierOp.ReplaceOuter, in p2Bounds);
+            }
+        }
+
+        private static bool IsP2OnlyAction(uint actionId) => actionId is
+            AidGrapplingVine
+            or AidBrutishSwingNorthCone
+            or AidBrutishSwingNorthDonutSector
+            or AidBrutishSwingWallConeLong
+            or AidBrutishSwingWallDonutSectorLong
+            or AidBrutishSwingWallConeShort
+            or AidBrutishSwingWallDonutSectorShort
+            or AidLashingLariat1
+            or AidLashingLariat2
+            or AidSlaminator
+            or AidAbominableBlink
+            or AidGlowerPower;
+    }
+
+    /// <summary>
+    /// Shared tankbuster for Brutal Smash (headmarker 600 resolving as 42272 or 42273, 6y radius, ~5.9s lead).
+    /// Non-tanks avoid the delayed snapshot circle; off-tank stacks with the marked main tank.
+    /// </summary>
+    private sealed class BrutalSmashComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        private const float RadiusYalms = 6f;
+        private const float DefaultDurationSec = 6.2f;
+        private const float SnapshotWindowSec = 0.35f;
+
+        private bool _active;
+        private ulong _sourceId;
+        private ulong _targetId;
+        private float _startSec;
+        private float _endSec;
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset()
+        {
+            _active = false;
+            _sourceId = 0UL;
+            _targetId = 0UL;
+            _startSec = 0f;
+            _endSec = 0f;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedHeadmarkerId(IconBrutalSmash);
+            sink.RegisterOwnedActionId(AidBrutalSmash1);
+            sink.RegisterOwnedActionId(AidBrutalSmash2);
+        }
+
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+        {
+            if (iconId != IconBrutalSmash || targetEntityId == 0UL)
+                return;
+
+            _active = true;
+            _sourceId = actor.EntityId == targetEntityId || !actor.IsHostile ? 0UL : actor.EntityId;
+            _targetId = targetEntityId;
+            _startSec = nowSec;
+            _endSec = nowSec + DefaultDurationSec;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (_active && (cast.ActionId == AidBrutalSmash1 || cast.ActionId == AidBrutalSmash2))
+                _active = false;
+        }
+
+        public override void OnActorDeath(in EncounterActor actor, float nowSec)
+        {
+            if (_active && actor.EntityId == _targetId)
+                _active = false;
+        }
+
+        public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+        {
+            if (_active && actor.EntityId == _targetId)
+                _active = false;
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (!_active)
+                return;
+
+            if (world.NowSec > _endSec + 0.15f)
+            {
+                _active = false;
+                return;
+            }
+
+            if (_sourceId == 0UL && world.HasPrimaryBoss && world.PrimaryBoss.IsAlive && world.PrimaryBoss.EntityId != _targetId)
+                _sourceId = world.PrimaryBoss.EntityId;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_active || _targetId == 0UL || !world.TryFindActor(_targetId, out var target) || target.IsDead)
+                return;
+
+            var tbMask = world.TryFindPartySlot(_targetId, out var tbSlot) ? PartyBitMask.FromSlot(tbSlot) : PartyBitMask.Empty;
+            sink.SubmitCombatHint(new CombatHintSpec
+            {
+                Kind = CombatHintKind.TankBuster,
+                SourceEntityId = _sourceId,
+                TargetEntityId = _targetId,
+                TargetPartyMask = tbMask,
+                ActionOrStatusId = AidBrutalSmash2,
+                TriggerAtSec = _endSec,
+                Severity = 5,
+                HintCode = "brutal_smash_shared_tb"
+            });
+
+            if (world.Player.Role == JobRole.Tank)
+            {
+                if (world.Player.EntityId != _targetId)
+                {
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.StackOnAlly,
+                        TargetXZ = target.PosXZ,
+                        RadiusYalms = MathF.Max(1f, RadiusYalms * 0.8f),
+                        TargetEntityId = _targetId,
+                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                        Weight = 6f,
+                        StartSec = _startSec,
+                        EndSec = _endSec,
+                        IsMandatory = true
+                    });
+                }
+            }
+            else
+            {
+                var startSec = MathF.Max(world.NowSec, _endSec - SnapshotWindowSec);
+                sink.SubmitHazard(HazardSpec.Circle(
+                    target.PosXZ,
+                    RadiusYalms,
+                    startSec,
+                    _endSec,
+                    HazardCertainty.DeterministicStatic,
+                    _targetId,
+                    AidBrutalSmash2,
+                    dangerWeight: 4f,
+                    actionId: AidBrutalSmash2));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tracks Abominable Blink flare bait (headmarker 327 resolving as 43154 from a helper actor,
+    /// ~6.38s lead, 24y radius). Clears on EventCast(43154) regardless of whether the caster is the
+    /// primary boss or an anonymous helper actor (avoids BaitAwayComponent source-id mismatch).
+    /// </summary>
+    private sealed class AbominableBlinkComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        private const float RadiusYalms = 24f;
+        private const float DefaultDurationSec = 6.5f;
+        private const float SnapshotWindowSec = 0.35f;
+
+        private bool _active;
+        private ulong _targetId;
+        private float _endSec;
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset()
+        {
+            _active = false;
+            _targetId = 0UL;
+            _endSec = 0f;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedHeadmarkerId(IconAbominableBlink);
+            sink.RegisterOwnedActionId(AidAbominableBlink);
+        }
+
+        public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
+        {
+            if (iconId != IconAbominableBlink || targetEntityId == 0UL)
+                return;
+
+            _active = true;
+            _targetId = targetEntityId;
+            _endSec = nowSec + DefaultDurationSec;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (_active && cast.ActionId == AidAbominableBlink)
+                _active = false;
+        }
+
+        public override void OnActorDeath(in EncounterActor actor, float nowSec)
+        {
+            if (_active && actor.EntityId == _targetId)
+                _active = false;
+        }
+
+        public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+        {
+            if (_active && actor.EntityId == _targetId)
+                _active = false;
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_active && world.NowSec > _endSec + 0.15f)
+                _active = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_active || _targetId == 0UL || !world.TryFindActor(_targetId, out var target) || target.IsDead)
+                return;
+
+            if (world.Player.EntityId == _targetId)
+                return;
+
+            var startSec = MathF.Max(world.NowSec, _endSec - SnapshotWindowSec);
+            sink.SubmitHazard(HazardSpec.Circle(
+                target.PosXZ,
+                RadiusYalms,
+                startSec,
+                _endSec,
+                HazardCertainty.AllyOwnedDynamic,
+                _targetId,
+                AidAbominableBlink,
+                dangerWeight: 1f,
+                actionId: AidAbominableBlink));
+        }
+    }
+
+    /// <summary>
+    /// Claims FFLogs-verified NPC-to-Boss visual wall-jump tethers (326, 339) so AutoHazardSensor
+    /// does not materialize fake 2y capsule walls across the arena.
+    /// </summary>
+    private sealed class WallTetherSuppressorComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset() { }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedTetherId(TetherWallJumpA);
+            sink.RegisterOwnedTetherId(TetherWallJumpB);
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink) { }
     }
 }

@@ -19,6 +19,84 @@ internal static class FacingGateEvaluator
     private const float InstantEntityAngularMarginRad = 0.05f;
     // 凝视读条保护提前量（秒）。
     private const float GazeCastMarginSeconds = 0.75f;
+    // 进行中读条在服务端判定/滑步自动转向的提前窗（秒）。
+    private const float CastCompletionAutoFaceLeadSec = 0.30f;
+
+    /// <summary>
+    /// 判断当前已开始的读条在读条结束（含服务端滑步判定提前窗）时，是否会因自动面向目标落入
+    /// <see cref="FacingConstraintSnapshot"/> 禁止朝向弧或无安全交集而须安全中断读条。
+    /// 自身/无目标读条、快照不可用或几何未知时返回 false（绝不误断自身读条）。
+    /// </summary>
+    internal static bool ShouldCancelActiveCastForFacingGate(
+        in CombatFrame frame,
+        FacingConstraintSnapshot? facingGate,
+        ulong castTargetId,
+        long? castRemainingMs)
+    {
+        if (facingGate is null || !facingGate.IsAvailable || facingGate.HasUnresolvedInput || !facingGate.HasAnyConstraint)
+            return false;
+        if (castTargetId == 0UL || castTargetId == frame.Player.ObjectId)
+            return false;
+        if (castRemainingMs is not { } remMs || remMs <= 0L)
+            return false;
+        if (frame.Player.PositionYalms is not { } playerPos
+            || !float.IsFinite(playerPos.X) || !float.IsFinite(playerPos.Z))
+            return false;
+
+        Vector3 targetPos;
+        if (FrameQuery.TryFindEntity(in frame, castTargetId, out var entity)
+            && entity.PositionYalms is { } entityPos)
+        {
+            targetPos = entityPos;
+        }
+        else if (TryFindPartyMemberPosition(in frame, castTargetId, out var partyPos))
+        {
+            targetPos = partyPos;
+        }
+        else
+        {
+            return false;
+        }
+
+        if (!float.IsFinite(targetPos.X) || !float.IsFinite(targetPos.Z))
+            return false;
+
+        var delta = new Vector2(targetPos.X - playerPos.X, targetPos.Z - playerPos.Z);
+        if (delta.LengthSquared() <= 1e-8f)
+            return false;
+
+        var nowMs = frame.Header.SampledAtMs;
+        var nowSec = (float)(nowMs * 0.001d);
+        var completionSec = (float)((nowMs + remMs) * 0.001d);
+        var windowStartSec = MathF.Max(nowSec, completionSec - CastCompletionAutoFaceLeadSec);
+        var preview = new FacingActionPreview
+        {
+            TurnKind = FacingActionTurnKind.TargetFacing,
+            TargetBearingRad = MathF.Atan2(delta.X, delta.Y),
+            AngularHalfWidthRad = 0f,
+            StartSec = windowStartSec,
+            EndSec = completionSec,
+            DirectionKnown = true,
+            IsGroundTarget = false
+        };
+
+        var result = facingGate.Evaluate(in preview);
+        return result.Verdict is FacingGateVerdict.Forbidden or FacingGateVerdict.NoSafeArc;
+    }
+
+    private static bool TryFindPartyMemberPosition(in CombatFrame frame, ulong objectId, out Vector3 position)
+    {
+        foreach (ref readonly var member in frame.Party.Span)
+        {
+            if (member.ObjectId == objectId && member.PositionYalms is { } pos)
+            {
+                position = pos;
+                return true;
+            }
+        }
+        position = default;
+        return false;
+    }
 
     /// <summary>判断目标面向动作是否应被方向门控阻断（候选预检与正式提交门共用）。</summary>
     internal static bool BlocksTargetFacing(

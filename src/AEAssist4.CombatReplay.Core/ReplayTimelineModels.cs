@@ -76,6 +76,30 @@ public enum ReplayTimelineEventKind : byte
 
     /// <summary>实体阵亡。</summary>
     Death = 14,
+
+    /// <summary>实体连线断开。</summary>
+    TetherBroken = 15,
+
+    /// <summary>读条完成。</summary>
+    CastFinished = 16,
+
+    /// <summary>读条取消或被打断。</summary>
+    CastCancelled = 17,
+
+    /// <summary>场地物件状态变更（EventObjectState / EState）。</summary>
+    EventObjectState = 18,
+
+    /// <summary>场地物件动画（EventObjectAnimation / EAnim）。</summary>
+    EventObjectAnimation = 19,
+
+    /// <summary>事件特效（EventVfx）。</summary>
+    EventVfx = 20,
+
+    /// <summary>副本导演状态更新（DirectorUpdate）。</summary>
+    DirectorUpdate = 21,
+
+    /// <summary>旧版场地 MapEffect 切换（LegacyMapEffect）。</summary>
+    LegacyMapEffect = 22,
 }
 
 /// <summary>单个实体在某一时刻的位置与朝向采样点。</summary>
@@ -85,7 +109,9 @@ public readonly record struct ReplayActorWaypoint(
     float Z,
     float FacingRad,
     bool IsTargetable = true,
-    long? CurrentHp = null);
+    long? CurrentHp = null,
+    uint RenderFlags = 0u,
+    uint BattleNpcNameId = 0u);
 
 /// <summary>统一时间线中的单个实体轨道（支持线性插值）。</summary>
 public sealed class ReplayActorTrack
@@ -98,6 +124,12 @@ public sealed class ReplayActorTrack
 
     /// <summary>游戏内 DataId（玩家为 0）。</summary>
     public uint DataId { get; init; }
+
+    /// <summary>游戏内渲染标志位（<c>RenderFlags</c>，默认 0）。</summary>
+    public uint RenderFlags { get; init; }
+
+    /// <summary>游戏内 BattleNpcNameId（默认 0）。</summary>
+    public uint BattleNpcNameId { get; init; }
 
     /// <summary>实体名称（ASCII）。</summary>
     public string Name { get; init; } = string.Empty;
@@ -277,6 +309,17 @@ public sealed record ReplayTimelineEvent
     public string? Label { get; init; }
 }
 
+/// <summary>真机 <c>combat-log-v1</c> 中记录的单条实况决策事件（走位计划、站位槽分配/重绑定、阶段迁移与未规划受击）。</summary>
+public sealed record ReplayRecordedLiveDecision(
+    long ElapsedMs,
+    string EventKind,
+    float? TargetX,
+    float? TargetZ,
+    int? SlotIndex,
+    string? PhaseName,
+    uint? ActionId,
+    string? Reason);
+
 /// <summary>统一的战斗回放时间线中间表示（同时承接 FFLogs 缓存与 <c>combat-log-v1</c> JSONL）。</summary>
 public sealed class ReplayFightTimeline
 {
@@ -319,4 +362,7 @@ public sealed class ReplayFightTimeline
     /// <summary>按技能 ID 索引的显式受击几何规则。</summary>
     public IReadOnlyDictionary<uint, ReplayActionHitRule> HitRules { get; init; } =
         new Dictionary<uint, ReplayActionHitRule>();
+
+    /// <summary>真机 <c>combat-log-v1</c> 中记录的实况决策事件流（<c>trust.*</c>）。</summary>
+    public IReadOnlyList<ReplayRecordedLiveDecision> RecordedLiveDecisions { get; init; } = [];
 }

@@ -164,10 +164,10 @@ internal static class ScenarioMultiAddSwitchBenchmark
             for (long atMs = 0L; atMs <= 6_000L; atMs += FrameStepMs)
             {
                 var nowSec = atMs * 0.001f;
-                sink.BeginFrame(nowSec);
 
                 var entities = new List<EntitySnapshot>(6);
                 var blocked = new List<BlockedTarget>(2);
+                var priorityTargets = new List<PriorityTargetSpec>(4);
                 var bossInvincible = atMs >= 3_200L && atMs < 4_200L;
 
                 entities.Add(MakeHostile(BossId, BossDataId, new Vector3(0f, 0f, 8f), hp: 1_000_000u));
@@ -177,8 +177,8 @@ internal static class ScenarioMultiAddSwitchBenchmark
                     // 波次 1（在 150ms 节流窗内且处于 LazyTurret）：东侧 36y 超距 (priority=30) + 西侧 10y 可达 (priority=20)。
                     entities.Add(MakeHostile(AddEastFarId, AddDataId, new Vector3(36f, 0f, 0f), hp: 100_000u));
                     entities.Add(MakeHostile(AddWestNearId, AddDataId, new Vector3(-10f, 0f, 0f), hp: 100_000u));
-                    sink.SubmitPriorityTarget(new PriorityTargetSpec { EntityId = AddEastFarId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 30, ReasonCode = "east_far" });
-                    sink.SubmitPriorityTarget(new PriorityTargetSpec { EntityId = AddWestNearId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 20, ReasonCode = "west_near" });
+                    priorityTargets.Add(new PriorityTargetSpec { EntityId = AddEastFarId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 30, ReasonCode = "east_far" });
+                    priorityTargets.Add(new PriorityTargetSpec { EntityId = AddWestNearId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 20, ReasonCode = "west_near" });
                     if (openedAdds.Add(AddWestNearId))
                         tracker.RecordPriorityTargetBecameAttackable(AddWestNearId, atMs, "AddWest1");
                 }
@@ -193,8 +193,8 @@ internal static class ScenarioMultiAddSwitchBenchmark
                     entities.Add(MakeHostile(AddBlockedId, AddDataId, new Vector3(10f, 0f, 0f), hp: 100_000u));
                     entities.Add(MakeHostile(AddSouthReachableId, AddDataId, new Vector3(0f, 0f, -12f), hp: 100_000u));
                     blocked.Add(new BlockedTarget(AddBlockedId, atMs + 2_000L));
-                    sink.SubmitPriorityTarget(new PriorityTargetSpec { EntityId = AddBlockedId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 40, ReasonCode = "blocked_add" });
-                    sink.SubmitPriorityTarget(new PriorityTargetSpec { EntityId = AddSouthReachableId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 25, ReasonCode = "south_near" });
+                    priorityTargets.Add(new PriorityTargetSpec { EntityId = AddBlockedId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 40, ReasonCode = "blocked_add" });
+                    priorityTargets.Add(new PriorityTargetSpec { EntityId = AddSouthReachableId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 25, ReasonCode = "south_near" });
                     if (openedAdds.Add(AddSouthReachableId))
                         tracker.RecordPriorityTargetBecameAttackable(AddSouthReachableId, atMs, "AddSouth2");
                 }
@@ -208,9 +208,9 @@ internal static class ScenarioMultiAddSwitchBenchmark
                     // 波次 3：Boss 转无敌（Forbidden 抑制）+ 东侧 38y 超距 + 西侧 12y 可达小怪同时刷出。
                     entities.Add(MakeHostile(AddEastFar2Id, AddDataId, new Vector3(38f, 0f, 0f), hp: 100_000u));
                     entities.Add(MakeHostile(AddWestInvincWaveId, AddDataId, new Vector3(-12f, 0f, 4f), hp: 100_000u));
-                    sink.SubmitPriorityTarget(new PriorityTargetSpec { EntityId = BossId, DataId = BossDataId, Kind = PriorityTargetKind.Forbidden, Priority = 100, ReasonCode = "invincible_status" });
-                    sink.SubmitPriorityTarget(new PriorityTargetSpec { EntityId = AddEastFar2Id, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 35, ReasonCode = "east_far_2" });
-                    sink.SubmitPriorityTarget(new PriorityTargetSpec { EntityId = AddWestInvincWaveId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 15, ReasonCode = "west_invinc_wave" });
+                    priorityTargets.Add(new PriorityTargetSpec { EntityId = BossId, DataId = BossDataId, Kind = PriorityTargetKind.Forbidden, Priority = 100, ReasonCode = "invincible_status" });
+                    priorityTargets.Add(new PriorityTargetSpec { EntityId = AddEastFar2Id, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 35, ReasonCode = "east_far_2" });
+                    priorityTargets.Add(new PriorityTargetSpec { EntityId = AddWestInvincWaveId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 15, ReasonCode = "west_invinc_wave" });
                     if (openedAdds.Add(AddWestInvincWaveId))
                         tracker.RecordPriorityTargetBecameAttackable(AddWestInvincWaveId, atMs, "AddWest3_BossInvinc");
                 }
@@ -229,7 +229,7 @@ internal static class ScenarioMultiAddSwitchBenchmark
                 if (atMs >= 4_368L && atMs < 5_200L)
                 {
                     entities.Add(MakeHostile(AddManualBreakId, AddDataId, new Vector3(-8f, 0f, 6f), hp: 100_000u));
-                    sink.SubmitPriorityTarget(new PriorityTargetSpec { EntityId = AddManualBreakId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 10, ReasonCode = "focus_add_manual_break" });
+                    priorityTargets.Add(new PriorityTargetSpec { EntityId = AddManualBreakId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 10, ReasonCode = "focus_add_manual_break" });
                     if (openedAdds.Add(AddManualBreakId))
                         tracker.RecordPriorityTargetBecameAttackable(AddManualBreakId, atMs, "AddManualBreak4");
                 }
@@ -239,6 +239,9 @@ internal static class ScenarioMultiAddSwitchBenchmark
                 }
 
                 var frame = BuildCombatFrame(atMs, currentTargetId, entities, blocked);
+                sink.BeginFrame(nowSec, in frame);
+                for (var pt = 0; pt < priorityTargets.Count; pt++)
+                    sink.SubmitPriorityTarget(priorityTargets[pt]);
                 if (selector.TrySelectTarget(in frame, out var selectedId))
                 {
                     currentTargetId = selectedId;

@@ -2009,15 +2009,19 @@ public sealed class EncounterHost : IDisposable
         PendingPrewarmCommit? scriptCommit;
         EncounterScriptLoadResult? prevScript = null;
         var discardScript = false;
+        var clearedPendingScript = false;
 
         lock (_scriptSwapLock)
         {
             if (_pendingScriptClear)
             {
                 _pendingScriptClear = false;
+                clearedPendingScript = true;
                 prevScript = Interlocked.Exchange(ref _activeScriptResult, null);
                 var droppedCommit = _pendingPrewarmCommit;
                 _pendingPrewarmCommit = null;
+                _pendingCatalogCommit = null;
+                Volatile.Write(ref _catalogPrewarmInFlight, 0);
                 if (droppedCommit?.Loaded is not null)
                     droppedCommit.Loaded.Dispose();
                 Volatile.Write(ref _lastScriptState, (int)EncounterScriptState.None);
@@ -2062,6 +2066,9 @@ public sealed class EncounterHost : IDisposable
                 }
             }
         }
+
+        if (clearedPendingScript)
+            ResetActiveDutyStateForReload();
 
         if (catalogCommit is not null && !_disposed && !_catalogInitialized)
         {
@@ -2602,18 +2609,37 @@ public sealed class EncounterHost : IDisposable
         prev?.Dispose();
     }
 
+    private void ResetActiveDutyStateForReload()
+    {
+        ClearPrewarmEventBuffer();
+        _prewarmedSessionUnbound = false;
+        ClearActiveOverworldState();
+        _activeTerritoryId = 0u;
+        _lastLoggedMissTerritoryId = 0u;
+        _activeDutyKey = null;
+        _hunt = null;
+        _activeStrategyId = string.Empty;
+        _lastActiveModule = null;
+        _activeStrategies = DutyStrategyCatalog.Empty;
+        _activeWaymarks = null;
+        _activeStrategyRuntime = DutyStrategyRuntime.Default;
+        _activeDefaultArenaSpec = null;
+        _lastEncounterTimeOffsetSec = 0f;
+    }
+
     private void OnContentPackSnapshotChanged(ContentPackRuntimeSnapshot snapshot, ContentPackChangeReason reason)
     {
         if (_disposed)
             return;
 
+        ContentPackLocator.InvalidateCache();
         _contentPackResolver = null;
         _contentPackResolverInitialized = false;
         _catalogInitialized = false;
-        ClearActiveOverworldState();
 
         CancellationTokenSource? prevCts;
         PendingPrewarmCommit? staleCommit;
+        bool inEvaluateFrame;
         lock (_scriptSwapLock)
         {
             _failedOverworldKeys.Clear();
@@ -2623,17 +2649,23 @@ public sealed class EncounterHost : IDisposable
             _prewarmCts = null;
             staleCommit = _pendingPrewarmCommit;
             _pendingPrewarmCommit = null;
+            _pendingCatalogCommit = null;
+            Volatile.Write(ref _catalogPrewarmInFlight, 0);
             Volatile.Write(ref _prewarmingDutyKey, null);
             Volatile.Write(ref _prewarmingManifestTerritoryId, 0u);
             Volatile.Write(ref _prewarmTask, null);
-            if (_inEvaluateFrame)
+            inEvaluateFrame = _inEvaluateFrame;
+            if (inEvaluateFrame)
                 _pendingScriptClear = true;
         }
 
         CancelTokenSourceSafely(prevCts);
         staleCommit?.Loaded?.Dispose();
-        if (!_inEvaluateFrame)
+        if (!inEvaluateFrame)
+        {
+            ResetActiveDutyStateForReload();
             DisposeActiveScript();
+        }
     }
 
     private static bool IsValidDutyKey(string dutyKey)

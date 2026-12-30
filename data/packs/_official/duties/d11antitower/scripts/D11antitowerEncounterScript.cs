@@ -300,10 +300,12 @@ public sealed class D11antitowerEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Heavensward/Dungeon/D11Antitower/D112Ziggy.cs
+            // Verified ActionIds (CrossCheckedCommunity BMR + CN Lumina, T1111/C141 The Antitower).
             ActivatePersistentComponent(new JitteringJounceComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31832u, HazardShape.Cone, 40f, 0.262f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31839u, HazardShape.Circle, 11f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 31838u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 31832 (3.0s cone) / 31839 (4.0s circle) / 31838 (6.0s circle): all ta=false, r=0 -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31832u, HazardShape.Cone, 40f, 0.262f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31839u, HazardShape.Circle, 11f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 31838u, HazardShape.Circle, 12f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 6f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 31837u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 31835u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
@@ -479,6 +481,7 @@ public sealed class D11antitowerEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             // Source: Heavensward/Dungeon/D11Antitower/D113Calcabrina.cs
+            // Verified ActionIds (CrossCheckedCommunity BMR + CN Lumina, T1111/C141 The Antitower).
             // Prioritize player dolls matching CalculateModuleAIHints.
             ActivatePersistentComponent(new AddsPriorityComponent(
                 this, [0x15E3u, 0x15E1u, 0x15E2u, 0x15E0u],
@@ -486,8 +489,9 @@ public sealed class D11antitowerEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SlapstickComponent(this));
             ActivatePersistentComponent(new BraceParryComponent(this));
             ActivatePersistentComponent(new TerrifyingGlanceComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 5551u, HazardShape.Cone, 19.9f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 5552u, HazardShape.Donut, 10f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            // 5551 (3.0s cone) / 5552 (3.0s donut): both ta=false, r=0 -> SourceActor.
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 5551u, HazardShape.Cone, 19.9f, 0.524f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 5552u, HazardShape.Donut, 10f, 5f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 5556u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));

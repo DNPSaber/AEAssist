@@ -39,12 +39,12 @@ public sealed class D08templeOfTheFistEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 7000u, dropActionId: 0u));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 6999u, dropActionId: 0u));
             ActivatePersistentComponent(new StackWithCastComponent(this, 8174u, 5f, isDonutStack: false, donutInnerRadiusYalms: 0f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8173u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8171u, HazardShape.Rect, 62.5f, 6f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8165u, HazardShape.Cone, 8.5f, 2.356f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8173u, HazardShape.Circle, 20f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.5f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8171u, HazardShape.Rect, 62.5f, 6f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8165u, HazardShape.Cone, 8.5f, 2.356f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(new DelayedCastHintComponent(this, 8175u, 8176u, 4.0f, CombatHintKind.Raidwide, 3, "raidwide"));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
-                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 8166u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
+                new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 8166u, StatusId = 0u, HeadmarkerId = 16u, Severity = 4, HintCode = "tankbuster" },
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 8167u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
             ]));
         }
@@ -120,8 +120,11 @@ public sealed class D08templeOfTheFistEncounterScript : MultiBossEncounterScript
         private sealed class SpiritOrbsComponent : EncounterComponent
         {
             private const uint OidSpiritOrb = 0x1B59u;
+            private const uint TetherSpiritOrb = 2u; // 0x0002: SpiritOrb (7001) -> Ivon (6998)
 
             public SpiritOrbsComponent(EncounterModule module) : base(module) { }
+
+            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedTetherId(TetherSpiritOrb);
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
@@ -175,8 +178,8 @@ public sealed class D08templeOfTheFistEncounterScript : MultiBossEncounterScript
             // Source: Stormblood/Dungeon/D08TempleOfTheFist/D082Arbuda.cs
             ActivatePersistentComponent(new HellsealComponent(this));
             ActivatePersistentComponent(new DirectionalParryComponent(this, statusId: 680u));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8164u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8157u, HazardShape.Cone, 30.5f, 0.785f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8164u, HazardShape.Circle, 5f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8157u, HazardShape.Cone, 30.5f, 0.785f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 8153u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));
@@ -187,6 +190,8 @@ public sealed class D08templeOfTheFistEncounterScript : MultiBossEncounterScript
         {
             private const uint OidFloor = 0x1EA491u;
             private const uint AidHellsealVisual = 8161u;
+            private const uint HmHellsealA = 88u; // 0x0058
+            private const uint HmHellsealB = 89u; // 0x0059
             private const uint SidSunseal = 1135u;
             private const uint SidMoonseal = 1136u;
 
@@ -201,7 +206,12 @@ public sealed class D08templeOfTheFistEncounterScript : MultiBossEncounterScript
 
             public override void Reset() => _mode = 0;
 
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidHellsealVisual);
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidHellsealVisual);
+                sink.RegisterOwnedHeadmarkerId(HmHellsealA);
+                sink.RegisterOwnedHeadmarkerId(HmHellsealB);
+            }
 
             public override void OnActorEAnim(in EncounterActor actor, ushort param1, ushort param2, float nowSec)
             {
@@ -314,9 +324,9 @@ public sealed class D08templeOfTheFistEncounterScript : MultiBossEncounterScript
             // Source: Stormblood/Dungeon/D08TempleOfTheFist/D081CoeurlSruti.cs
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1B53u], priority: 1, reasonCode: "coeurl_sruti_focus"));
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x1B54u], priority: 0, reasonCode: "coeurl_smriti_secondary"));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 8152u, 5f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8148u, HazardShape.Cone, 30.2f, 1.047f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8147u, HazardShape.Circle, 15.2f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 8152u, 5f, suppressHeadmarkerId: 24u, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8148u, HazardShape.Cone, 30.2f, 1.047f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8147u, HazardShape.Circle, 15.2f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 8150u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.Mitigation, ActionId = 8149u, StatusId = 0u, Severity = 2, HintCode = "basic_instinct_damage_up" },

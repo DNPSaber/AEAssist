@@ -46,8 +46,8 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
             // Source: Shadowbringers/Dungeon/D02DohnMheg/D021AencThon.cs
             ActivatePersistentComponent(new GeyserComponent(this));
             ActivatePersistentComponent(new StackWithIconComponent(this, 62u, 8840u, 4f, durationSec: 5.1f));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8852u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 8893u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8852u, HazardShape.Circle, 4f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 8893u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.0f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 7822u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 8857u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
@@ -280,8 +280,8 @@ public sealed class D02dohnMhegEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new FunambulistsFantasiaComponent(this));
             ActivatePersistentComponent(new FlailingTentaclesComponent(this));
             ActivatePersistentComponent(new CorrosiveBileComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 13550u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 13551u, HazardShape.Cone, 19.5f, 1.309f, 0f, AoeOriginSource.CastLocation, isChargeRect: false));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 13550u, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
+            ActivatePersistentComponent(new SimpleAoeComponent(this, 13551u, HazardShape.Cone, 19.5f, 1.309f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new Gaze(this, 13552u, invertLookAt: false));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 13732u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },

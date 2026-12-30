@@ -60,7 +60,8 @@ internal sealed class MechanicsModule : IModule
         MechanicsSolveDispatcher solveDispatcher,
         MovementArbiter? movementArbiter = null,
         MechanicsPluginConflictGuard? conflictGuard = null,
-        MainWindow? mainWindow = null)
+        MainWindow? mainWindow = null,
+        MechanicsIpcProvider? ipcProvider = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -71,6 +72,7 @@ internal sealed class MechanicsModule : IModule
         _movementArbiter = movementArbiter;
         _conflictGuard = conflictGuard;
         _mainWindow = mainWindow;
+        _ = ipcProvider;
 
         _coreCard = new Card { Id = "mechanics_core_card", ContentsAction = DrawCoreCardContent };
         _visualsCard = new Card { Id = "mechanics_radar_card", ContentsAction = DrawVisualsCardContent };
