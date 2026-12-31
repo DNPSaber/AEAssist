@@ -100,7 +100,10 @@ public enum DutyPrepFailureReason : byte
     NpcRepairNotClosed = 6,
 
     /// <summary>换装已经提交，无法确认装备栏结果。</summary>
-    GearNotConfirmed = 7
+    GearNotConfirmed = 7,
+
+    /// <summary>已指定背包装备来源，但无法完成推荐检查。</summary>
+    GearCheckFailed = 8
 }
 
 /// <summary>没有吃上食物的原因；不影响继续排本。</summary>
@@ -142,6 +145,8 @@ public sealed class DutyPrepOptions
         copy.SpiritbondPotionItemId = supplies && (loop.PotionPhases & phase) != 0 ? loop.PotionItemId : 0;
         copy.CompanyExpScrollItemId = supplies && (loop.ManualPhases & phase) != 0 ? DutyLoopOptions.BattleManual : 0;
         copy.AutoEquipRecommendedGear &= (loop.EquipPhases & phase & (DutyLoopPhase.Before | DutyLoopPhase.Between)) != 0;
+        copy.EquipFromBags = copy.AutoEquipRecommendedGear && loop.ExistingSettings(phase)?.EquipFromBags == true;
+        copy.BagEquipTimeoutSec = loop.TimeoutSec;
         if ((loop.FoodPhases & phase) == 0)
             copy.FoodItemId = 0;
         if ((loop.RepairPhases & phase) == 0)
@@ -156,6 +161,12 @@ public sealed class DutyPrepOptions
 
     /// <summary>是否自动穿戴最强推荐装备。</summary>
     public bool AutoEquipRecommendedGear { get; set; }
+
+    /// <summary>背包和兵装库一起检查，仅在对应阶段启用推荐换装时生效。</summary>
+    public bool EquipFromBags { get; set; }
+
+    /// <summary>逐件换装共用本阶段的步骤超时。原生一键换装保留短超时。</summary>
+    public int BagEquipTimeoutSec { get; set; } = 180;
 
     /// <summary>装备修理策略。</summary>
     public DutyRepairMode RepairMode { get; set; } = DutyRepairMode.SelfThenNpc;
@@ -225,6 +236,16 @@ public interface IDutyPrepPort
 
     /// <summary>执行穿戴最强推荐装备。</summary>
     DutyFlowPortResult EquipRecommendedGear();
+
+    /// <summary>无升级时也可正常结束，但不记为实际换装。旧端口不支持背包来源时明确失败。</summary>
+    DutyFlowPortResult EquipRecommendedGear(bool fromBags, out bool equipped)
+    {
+        var result = fromBags
+            ? DutyFlowPortResult.Failed("Backpack gear checks are unavailable.")
+            : EquipRecommendedGear();
+        equipped = result.IsSucceeded;
+        return result;
+    }
 
     /// <summary>换装已提交但无法确认时必须停止，避免按过期装备继续修理或排队。</summary>
     bool HasUnconfirmedGearChange => false;
@@ -441,13 +462,21 @@ public sealed class PrepAndRecoveryPlanner
                 if (float.IsNegativeInfinity(_waitStartSec))
                     _waitStartSec = ctx.NowSec;
 
-                var res = _port.EquipRecommendedGear();
-                if (res.IsWaiting && ctx.NowSec - _waitStartSec < EquipRecommendedTimeoutSec)
+                // 已达超时边界时不再推进下一件，以免在失败帧提交新操作。
+                if (options.EquipFromBags && ctx.NowSec - _waitStartSec >= Math.Clamp(options.BagEquipTimeoutSec, 1, 1800))
+                    return _port.HasUnconfirmedGearChange
+                        ? Fail(DutyPrepFailureReason.GearNotConfirmed, "Gear update not confirmed. Check equipped items before restarting.")
+                        : Fail(DutyPrepFailureReason.GearCheckFailed, "Backpack gear check timed out.");
+
+                var res = _port.EquipRecommendedGear(options.EquipFromBags, out var equipped);
+                if (res.IsWaiting && (options.EquipFromBags || ctx.NowSec - _waitStartSec < EquipRecommendedTimeoutSec))
                     return BuildStatus(0u, DutyFlowMoveRequest.None);
 
                 if (_port.HasUnconfirmedGearChange)
                     return Fail(DutyPrepFailureReason.GearNotConfirmed, "Gear update not confirmed. Check equipped items before restarting.");
-                _equippedGear = res.IsSucceeded;
+                if (options.EquipFromBags && res.IsFailed)
+                    return Fail(DutyPrepFailureReason.GearCheckFailed, res.Reason);
+                _equippedGear = res.IsSucceeded && equipped;
                 _waitStartSec = float.NegativeInfinity;
                 _state = DutyPrepState.CheckingDurability;
                 return BuildStatus(0u, DutyFlowMoveRequest.None);

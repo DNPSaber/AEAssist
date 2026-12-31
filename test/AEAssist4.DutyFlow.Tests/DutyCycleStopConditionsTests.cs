@@ -96,14 +96,63 @@ public sealed partial class DutyCycleLoopTests
             _plan.TargetConditionId = 6;
         }
         _plan.LoopOptions.StopCollectionComplete = true;
+        SetInventoryTargets(_plan.LoopOptions, DutyLoopPhase.Before);
         _plan.LoopOptions.RestockPhases = All;
         _ports.Collection = complete;
         _cycle.Start(_plan, 0);
         AdvanceTo(expected);
         Assert.NotEmpty(_ports.CollectionChecks);
         Assert.All(_ports.CollectionChecks, id => Assert.Equal(6u, id));
+        Assert.Equal(DutyCollectionProvider.GlamourLog, _ports.CollectionSource);
         Assert.Empty(_ports.Actions);
         Assert.Empty(_ports.Events);
+    }
+
+    [Theory]
+    [InlineData(true, DutyCycleState.Finished)]
+    [InlineData(false, DutyCycleState.WaitingForMatch)]
+    public void CrossSortWaitsForCollectionBeforeQueue(bool complete, DutyCycleState expected)
+    {
+        _plan.LoopOptions.StopCollectionComplete = true;
+        _plan.LoopOptions.CollectionProvider = DutyCollectionProvider.CrossSort;
+        _cycle.Start(_plan, 0);
+        Tick();
+        Tick();
+        Assert.Equal(DutyCollectionProvider.CrossSort, _ports.CollectionSource);
+        Assert.Empty(_ports.Events);
+        Assert.Equal(DutyCycleState.SelectingDuty, _cycle.State);
+        _ports.Collection = complete;
+        AdvanceTo(expected);
+        Assert.All(_ports.CollectionChecks, id => Assert.Equal(6u, id));
+        Assert.Equal(!complete, _ports.Events.Contains("queue"));
+    }
+
+    [Fact]
+    public void CrossSortWaitsForNewDropsBeforeBetweenRunActions()
+    {
+        _plan.TargetRunCount = 2;
+        var loop = _plan.LoopOptions;
+        loop.StopCollectionComplete = true;
+        loop.CollectionProvider = DutyCollectionProvider.CrossSort;
+        loop.CommandPhases = DutyLoopPhase.After | DutyLoopPhase.Between;
+        loop.Settings(DutyLoopPhase.Between).Commands = ["/plugin between"];
+        loop.Settings(DutyLoopPhase.After).Commands = ["/plugin after"];
+        _ports.Collection = false;
+        _cycle.Start(_plan, 0);
+        AdvanceTo(DutyCycleState.WaitingForMatch);
+        CompleteRun();
+        _ports.Collection = null;
+        _ports.CollectionChecks.Clear();
+        Tick(loading: true);
+        Tick();
+        Tick();
+        Assert.NotEmpty(_ports.CollectionChecks);
+        Assert.Equal(DutyCollectionProvider.CrossSort, _ports.CollectionSource);
+        Assert.Empty(_ports.Commands);
+        _ports.Collection = true;
+        AdvanceTo(DutyCycleState.Finished);
+        Assert.Equal(["/plugin after"], _ports.Commands);
+        Assert.Equal(1, _cycle.CompletedRuns);
     }
 
     [Fact]

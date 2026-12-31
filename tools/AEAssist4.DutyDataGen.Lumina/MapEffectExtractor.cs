@@ -379,6 +379,19 @@ internal sealed class MapEffectExtractor
             Console.WriteLine($"[audit-mapeffects] Wrote MD:   {mdPath}");
         }
 
+        if (opts.TryGetValue("coverage-out", out var coverage))
+        {
+            if (dutyFilter.Count != 0 || warnings.Count != 0 || benchmarks.Any(b => !b.Passed))
+                throw new InvalidDataException("Coverage export requires a full audit with successful benchmarks and no read errors.");
+
+            var fixture = MapEffectCoverage.Capture(dumpCache.Values, findings);
+            var added = MapEffectCoverage.Regressions(targets, fixture, out var replayed);
+            if (added.Count > 0 || replayed.Count != fixture.KnownGaps.Count
+                || replayed.Sum(g => g.Indices.Length) != fixture.KnownGaps.Sum(g => g.Indices.Length))
+                throw new InvalidDataException("Offline collision coverage differs from the live data audit.");
+            MapEffectCoverage.Write(coverage, fixture);
+        }
+
         return benchmarks.All(static b => b.Passed) ? 0 : 1;
     }
 
@@ -933,7 +946,7 @@ internal sealed class MapEffectExtractor
             }
             else
             {
-                severity = "CoveredByScript";
+                severity = "UnverifiedCoverage";
             }
         }
         else if (vfxOnlyInArena.Count > 0 && !item.UsesMapEffect)
@@ -1131,7 +1144,7 @@ internal sealed class MapEffectExtractor
     private static int SeverityOrder(string severity) => severity switch
     {
         "HighRisk" => 0,
-        "PartialCoverage" => 1,
+        "PartialCoverage" or "UnverifiedCoverage" => 1,
         "VfxOnlyWarning" => 2,
         "CoveredByScript" => 3,
         "GateOrOutsideOnly" => 4,

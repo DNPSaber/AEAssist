@@ -98,6 +98,20 @@ public sealed class RedMageCombatRunTests
         Assert.Contains(gcds, x => x.ActualId == GrandImpactId);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EarlyPullReleasesTheCountdownAndResumesDamageBeforeTheOriginalPrecast(bool playerInCombat)
+    {
+        const int earlyMs = 2_000;
+        var attempts = Run(100, enemyCount: 1, duration: 8_000, countdownMs: 15_000,
+            expectCompletedOpener: true, earlyPull: (earlyMs, playerInCombat));
+
+        var gcd = Assert.Single(attempts, a => a.SubmittedAtMs < earlyMs + 1_500 && a.ActionKind == ActionKind.Gcd);
+        Assert.InRange(gcd.SubmittedAtMs, earlyMs, earlyMs + 1_500);
+        Assert.Equal(Dummy, gcd.TargetObjectId);
+    }
+
     [Fact]
     public void PullWindowOpenWithoutCountdownPullUnblocksOpeningAttack()
     {
@@ -170,6 +184,10 @@ public sealed class RedMageCombatRunTests
         var standingDecision = gcd(standingFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, standingDecision.Outcome);
         Assert.Equal("jolt-iii", standingDecision.Intent.ActionKey.Value);
+
+        var interrupted = standingFrame with { Encounter = standingFrame.Encounter with { CountdownRemainingMs = 8_000 } };
+        frozen.Update?.Invoke(interrupted, lifecycleCtx);
+        Assert.Equal(standingDecision.Intent, gcd(interrupted, resolverCtx).Intent);
 
         // 2. 他人开怪后自身移动且持有魔元 >= 5/5：瞬发魔续斩立刻参战，不原地发愣。
         var movingWithMana = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(10, 10, 0), inCombat: false, entities: pulledBoss);
@@ -2268,7 +2286,8 @@ public sealed class RedMageCombatRunTests
         bool dutyTargeting = false,
         Action<SimulatedCombatWorld>? prepare = null,
         Action<SimulatedCombatWorld>? inspect = null, float distance = 2.5f, bool expectCompletedOpener = false,
-        Action<IRotationUiSession>? configure = null, int frameMs = FrameMs, TimelineSchedule? timeline = null)
+        Action<IRotationUiSession>? configure = null, int frameMs = FrameMs, TimelineSchedule? timeline = null,
+        (int AtMs, bool PlayerInCombat)? earlyPull = null)
     {
         var redMagePack = JobCatalog.For(JobId.RedMage)!;
         var world = new SimulatedCombatWorld();
@@ -2366,6 +2385,12 @@ public sealed class RedMageCombatRunTests
                 world.Advance(frameMs);
                 if (timeline is not null && world.Encounter.InCombat == true)
                     world.SetEncounter(world.Encounter with { CombatElapsedMs = world.CombatElapsedMs });
+                if (earlyPull is { } early && elapsed < early.AtMs && elapsed + frameMs >= early.AtMs)
+                {
+                    Assert.True(world.TryUpdateEntity(Dummy, e => e with { Snapshot = e.Snapshot with { InCombat = true } }));
+                    if (early.PlayerInCombat)
+                        world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0 });
+                }
                 if (countdownMs is { } countdown && elapsed < countdown && elapsed + frameMs >= countdown)
                     world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 0, CountdownRemainingMs = null });
 

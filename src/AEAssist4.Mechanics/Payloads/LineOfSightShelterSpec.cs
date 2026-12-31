@@ -106,6 +106,9 @@ public readonly struct LineOfSightShelterSpec
     /// <summary>遮挡体本身是否不可穿越（true 时碰撞圈内部判为不可站立/不安全）。</summary>
     public bool BlockersImpassable { get; init; }
 
+    /// <summary>遮挡体有效视线阴影半径相对碰撞半径的缩放系数（0 或越界视为 1.0；&lt; 1 时保持碰撞半径与逃生候选距离不变，仅保守收窄阴影半角/半宽以防棱柱掩体擦边被秒）。</summary>
+    public float BlockerShadowRadiusScale { get; init; }
+
     /// <summary>危险权重（默认 5.0）。</summary>
     public float DangerWeight { get; init; }
 

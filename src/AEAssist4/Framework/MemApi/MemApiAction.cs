@@ -3,6 +3,8 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Lifecycle;
 using Dalamud.Game.ClientState.Party;
+using Dalamud.Game.ClientState.Objects.SubKinds;
+using System.Diagnostics.CodeAnalysis;
 using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -176,10 +178,17 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
 
     // ── 就绪判定 ────────────────────────────────────────────────────
 
+    // During zone changes cooldowns can still be read, but native status checks require a player.
+    private unsafe bool TryGetActionContext(out ActionManager* am, [NotNullWhen(true)] out IPlayerCharacter? local)
+    {
+        am = ReadableInstance();
+        local = am == null ? null : _objectTable.LocalPlayer;
+        return local != null;
+    }
+
     public unsafe bool IsUnlocked(uint spellId)
     {
-        var am = ReadableInstance();
-        if (am == null || am->GetActionStatus(ActionType.Action, spellId) == 559)
+        if (!TryGetActionContext(out var am, out _) || am->GetActionStatus(ActionType.Action, spellId) == 559)
             return false;
 
         return IsUnlockLinkSatisfied(ReadActionMeta(spellId).UnlockLink);
@@ -187,16 +196,14 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
 
     public unsafe bool IsReady(uint spellId)
     {
-        var am = ReadableInstance();
-        return am != null && am->GetActionStatus(ActionType.Action, spellId) == 0;
+        return TryGetActionContext(out var am, out _) && am->GetActionStatus(ActionType.Action, spellId) == 0;
     }
 
     // 只查使用条件：关掉复唱与读条/动画锁两项，让“冷却中”由调用方自己的冷却读数负责，
     // 避免公共复唱把整排热键图标误判成条件不满足；切图期间本地角色为空时提前返回，防止原生 GetActionStatus 解引用空角色。
     public unsafe bool AreUseConditionsMet(uint spellId, bool targetSelf = false)
     {
-        var am = ReadableInstance();
-        if (am == null || _objectTable.LocalPlayer is not { } player)
+        if (!TryGetActionContext(out var am, out var player))
             return false;
         var targetId = targetSelf ? player.EntityId : 0xE000_0000UL;
         return am->GetActionStatus(ActionType.Action, am->GetAdjustedActionId(spellId), targetId,
@@ -205,8 +212,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
 
     public unsafe bool IsReadyOnTarget(uint spellId, ulong targetObjectId)
     {
-        var manager = ReadableInstance();
-        return manager != null && manager->GetActionStatus(ActionType.Action, spellId, targetObjectId) == 0;
+        return TryGetActionContext(out var manager, out _) && manager->GetActionStatus(ActionType.Action, spellId, targetObjectId) == 0;
     }
 
     public unsafe PhantomActionSlots ReadPhantomActions()
@@ -346,19 +352,12 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     {
         if (!(cooldownRemainingMs is >= 0 and <= GcdQueueLeadMs) || AnimationLock > 0)
             return false;
-        var manager = ReadableInstance();
-        if (manager == null)
-            return false;
-        var gcdRemaining = GetRemainingGCDMs(manager);
-        if (!(gcdRemaining is > 0 and <= GcdQueueLeadMs) || cooldownRemainingMs > gcdRemaining + 1)
-            return false;
-
-        return (ignoreActionQueued || !manager->ActionQueued)
-            && manager->GetActionStatus(ActionType.Action, manager->GetAdjustedActionId(spellId), targetObjectId,
-                checkRecastActive: false) == 0;
+        return TryGetActionContext(out var manager, out _)
+            && CanQueueGcdCore(manager, manager->GetAdjustedActionId(spellId), cooldownRemainingMs, targetObjectId, ignoreActionQueued);
     }
 
-    private unsafe bool CanQueueGcdCore(ActionManager* manager, uint adjustedSpellId, float cooldownRemainingMs, ulong targetObjectId = 0xE000_0000)
+    private unsafe bool CanQueueGcdCore(ActionManager* manager, uint adjustedSpellId, float cooldownRemainingMs, ulong targetObjectId = 0xE000_0000,
+        bool ignoreActionQueued = false)
     {
         if (manager == null || !(cooldownRemainingMs is >= 0 and <= GcdQueueLeadMs) || AnimationLock > 0)
             return false;
@@ -366,7 +365,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         if (!(gcdRemaining is > 0 and <= GcdQueueLeadMs) || cooldownRemainingMs > gcdRemaining + 1)
             return false;
 
-        return !manager->ActionQueued
+        return (ignoreActionQueued || !manager->ActionQueued)
             && manager->GetActionStatus(ActionType.Action, adjustedSpellId, targetObjectId,
                 checkRecastActive: false) == 0;
     }
@@ -452,7 +451,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         out uint resolved,
         out bool unlocked)
     {
-        var am = ReadableInstance();
+        var hasContext = TryGetActionContext(out var am, out _);
         resolved = entry.RequiresReplacementResolution && am != null
             ? am->GetAdjustedActionId(entry.CanonicalId)
             : entry.CanonicalId;
@@ -528,13 +527,13 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         }
 
         var meta = ReadActionMeta(resolved);
-        var actionStatus = am != null ? am->GetActionStatus(ActionType.Action, resolved) : uint.MaxValue;
-        unlocked = am != null
+        var actionStatus = hasContext ? am->GetActionStatus(ActionType.Action, resolved) : uint.MaxValue;
+        unlocked = hasContext
             && actionStatus != 559
             && meta.Found
             && effectiveLevel >= meta.ClassJobLevel
             && IsActionUnlockedByLinks(resolved, entry.CanonicalId, in meta);
-        var ready = am != null && actionStatus == 0;
+        var ready = hasContext && actionStatus == 0;
         var usable = unlocked && (ready
             || (entry.Kind == (byte)CombatRoutine.Contracts.ActionKind.Gcd
                 && entry.TargetCompatibility != (byte)ActionTargetCompatibility.Ground
@@ -543,7 +542,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         var castTimeMs = am != null ? Math.Max(0, ActionManager.GetAdjustedCastTime(ActionType.Action, adjusted)) : 0L;
         ushort? recastGroup = resolvedGroup < 0 ? null : (ushort)Math.Min(resolvedGroup, ushort.MaxValue);
         var offCooldown = am != null && am->IsActionOffCooldown(ActionType.Action, adjusted);
-        var resourceSufficient = am != null && am->CheckActionResources(ActionType.Action, adjusted) == 0;
+        var resourceSufficient = hasContext && am->CheckActionResources(ActionType.Action, adjusted) == 0;
 
         return new ActionStateSnapshot(
             entry.Key,
@@ -581,8 +580,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
     // 它不看冷却也不看目标条件——这正是 IsReady 之外作者需要的那个细分。
     public unsafe bool IsResourceSufficient(uint spellId)
     {
-        var am = ReadableInstance();
-        return am != null && am->CheckActionResources(ActionType.Action, am->GetAdjustedActionId(spellId)) == 0;
+        return TryGetActionContext(out var am, out _) && am->CheckActionResources(ActionType.Action, am->GetAdjustedActionId(spellId)) == 0;
     }
 
     // ── GCD ──────────────────────────────────────────────────────────
@@ -717,7 +715,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         bool includeConditionChecks = true,
         bool targetSelfForConditions = false)
     {
-        var am = ReadableInstance();
+        var hasContext = TryGetActionContext(out var am, out var local);
         if (am == null)
             return new HotkeyActionUiSnapshot(spellId, CooldownUnknownMs, CooldownUnknownMs, 0u, 0, false, false, false, false);
 
@@ -740,8 +738,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         var nextChargeMs = ComputeNextChargeMs(am, adjusted, mainGroup, chargeCap, adjustedCharges);
 
         // 切图期间本地角色为空，原生 GetActionStatus 查自身状态会解引用空角色而崩溃；此时只返回冷却/充能读数。
-        var local = _objectTable.LocalPlayer;
-        if (!includeConditionChecks || local == null)
+        if (!includeConditionChecks || !hasContext || local == null)
             return new HotkeyActionUiSnapshot(actualId, cooldownMs, nextChargeMs, currentCharges, chargeCap, false, false, false, false);
 
         var unlocked = am->GetActionStatus(ActionType.Action, actualId) != 559

@@ -628,7 +628,8 @@ internal static class ReaperGcdRules
 
     private static ActionCatalogEntry? PickCombo(in ReaperGcdContext ctx)
     {
-        var combo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
+        var combo = OpenerAndManualRecoveryPolicy.ComboAction(ctx.Frame,
+            [SliceId, WaxingSliceId, InfernalSlice.CanonicalId, SpinningScytheId, NightmareScythe.CanonicalId]);
         var geometricMidRange = !ctx.WithinMelee && ctx.Distance is > MeleeRange && !ctx.ApproachingMeleeSoon;
         var nightmareThreshold = geometricMidRange ? 2 : ctx.Level >= PotencyMastery3Level ? 3 : 2;
         if (!ctx.Frame.AoeDisabled && ctx.CircleHits >= nightmareThreshold

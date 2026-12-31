@@ -149,6 +149,12 @@ public interface IMemApiDutyControl
     /// <summary>只在确认本角色实际换上更优装备后返回 true。无升级、不可用或尚在等待时返回 false。</summary>
     bool TryEquipRecommendedGear();
 
+    /// <summary>从背包及兵装库推荐时不能悄悄改用原生来源。旧实现仅支持原生推荐。</summary>
+    bool TryEquipRecommendedGear(bool fromBags) => !fromBags && TryEquipRecommendedGear();
+
+    /// <summary>背包检查失败的原因。正常无升级时返回 null，旧实现明确报告不支持。</summary>
+    string? RecommendedGearFailure => "Backpack gear checks are unavailable.";
+
     /// <summary>仍在等待推荐结果或换装落地。</summary>
     bool RecommendedGearPending => false;
 
@@ -160,4 +166,12 @@ public interface IMemApiDutyControl
 
     /// <summary>清除当前角色的换装观察状态，不再使用旧的推荐结果。</summary>
     void CancelRecommendedGear() { }
+
+    // ── 自动练级与换职 ─────────────────────────────────────────────
+
+    /// <summary>实际职业等级，0 未解锁，null 表示暂时无法读取。</summary>
+    int? ReadJobLevel(byte jobId) => null;
+
+    /// <summary>尝试使用已保存的套装切职。false 表示被拒，null 表示暂时忙碌。</summary>
+    bool? EquipLevelJob(byte jobId) => false;
 }

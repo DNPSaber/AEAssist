@@ -2521,15 +2521,19 @@ public sealed class M12sEncounterScript : MultiBossEncounterScript
 
                 if (_serpCount > 0)
                 {
-                    var dt = _serpEnd[0] - world.NowSec;
-                    if (dt <= PreviewSec && dt > -0.5f)
+                    var serpEnd = _serpEnd[0];
+                    if (serpEnd > world.NowSec && serpEnd - world.NowSec <= PreviewSec)
                     {
-                        var serpEnd = MathF.Max(_serpEnd[0], world.NowSec + 0.3f);
                         var serpSnapStart = MathF.Max(world.NowSec, serpEnd - 0.35f);
                         sink.SubmitHazard(HazardSpec.Rect(_serpPos[0], 0f, 30f, 10f, serpSnapStart, serpEnd, id: AidSerp2 ^ 1u, actionId: AidSerp2));
                     }
-                    if (_serpCount > 1 && _serpEnd[1] - world.NowSec <= PreviewSec)
-                        sink.SubmitFutureHazard(HazardSpec.Rect(_serpPos[1], 0f, 30f, 10f, MathF.Max(_serpEnd[0], world.NowSec), _serpEnd[1], id: AidSerp2 ^ 2u, actionId: AidSerp2));
+                    if (_serpCount > 1)
+                    {
+                        var nextStart = MathF.Max(serpEnd, world.NowSec);
+                        var nextEnd = _serpEnd[1];
+                        if (nextEnd > nextStart && nextEnd - world.NowSec <= PreviewSec)
+                            sink.SubmitFutureHazard(HazardSpec.Rect(_serpPos[1], 0f, 30f, 10f, nextStart, nextEnd, id: AidSerp2 ^ 2u, actionId: AidSerp2));
+                    }
                 }
 
                 if (_kbCount > 0)

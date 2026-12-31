@@ -166,7 +166,7 @@ internal sealed class MonkTracker
                 : (_combatStartSampledAtMs != long.MinValue
                     ? Math.Max(0, frame.Header.SampledAtMs - _combatStartSampledAtMs)
                     : 0);
-            var inDowntime = timeline?.IsDowntimeAt(timelineNowMs) == true;
+            var inDowntime = timeline?.IsGlobalDowntimeAt(timelineNowMs, target is not null) == true;
             if (frame.Player.IsDead != true && target is not null && !inDowntime)
             {
                 if (_lastEngagementActiveSampledAtMs != long.MinValue

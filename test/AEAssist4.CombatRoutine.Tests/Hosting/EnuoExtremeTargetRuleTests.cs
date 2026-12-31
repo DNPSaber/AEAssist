@@ -463,6 +463,46 @@ public sealed class EnuoExtremeTargetRuleTests
         Assert.False(selector.IsDamageExcluded(in combatFrame, in forbiddenAdd));
     }
 
+    [Fact]
+    public void ForcedDuel_UnderKeepCurrentTarget_ReplacesLockedBossAndExcludesTeammateAdds()
+    {
+        var selectedIds = new List<ulong>();
+        var config = EnabledConfiguration();
+        config.TargetSelector.KeepCurrentTarget = true;
+        var selector = new TargetSelectorService(
+            config,
+            CreateRecordingTargetApi(selectedIds),
+            [BuiltInDutyTargetRuleCatalog.CreateEnuoExtreme()]);
+
+        var boss = Hostile(BossId, BossDataId, BossNameId, new Vector3(100, 0, 100), hitbox: 12.5f);
+        var myAdd = Hostile(3001, AtkAddDataId, AddNameId, new Vector3(90.4f, 0, 123.1f), hitbox: 5f);
+        var otherAdd = Hostile(3002, DefAddDataId, AddNameId, new Vector3(109.6f, 0, 123.1f), hitbox: 5f);
+        var playerPos = new Vector3(92.6f, 0, 118.7f);
+
+        // 先在 KeepCurrentTarget=true 下手动锁定虚无巨影并超过 1200ms 宽限期。
+        var lockedBoss = BuildFrame(184_000, 184_000, TerritoryId, ContentId, playerPos, BossId, [boss], []);
+        Assert.False(selector.TrySelectTarget(in lockedBoss, out _));
+
+        // 185.353s 获得 5362（强制死斗），配对小怪 3001 获得 5370，队友小怪 3002 获得 5371：
+        // 即使开启「当前有目标时不切换」，也必须自动转火到自己小怪，并将他人小怪标为禁打以免 AoE 计入。
+        StatusSnapshot[] duelStatuses =
+        [
+            new(PlayerId, 5362u, null, 0, null),
+            new(myAdd.ObjectId, 5370u, null, 0, null),
+            new(otherAdd.ObjectId, 5371u, null, 0, null),
+        ];
+        var duelFrame = BuildFrame(185_353, 185_353, TerritoryId, ContentId, playerPos, BossId, [boss, myAdd, otherAdd], duelStatuses);
+        Assert.True(selector.TrySelectTarget(in duelFrame, out var selected));
+        Assert.Equal(myAdd.ObjectId, selected);
+        Assert.True(selector.LastSwitchTriggeredByDutyRule);
+        Assert.False(selector.IsDamageExcluded(in duelFrame, in myAdd));
+        Assert.True(selector.IsDamageExcluded(in duelFrame, in otherAdd));
+
+        // 切回自己小怪后保持锁定，不反复触发替换。
+        var onOwnAdd = BuildFrame(185_500, 185_500, TerritoryId, ContentId, playerPos, myAdd.ObjectId, [boss, myAdd, otherAdd], duelStatuses);
+        Assert.False(selector.TrySelectTarget(in onOwnAdd, out _));
+    }
+
     private sealed class StubMechanicPriorityTargetSource : IMechanicPriorityTargetSource
     {
         private PriorityTargetSpec[] _forbidden = [];

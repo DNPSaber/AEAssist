@@ -1,7 +1,53 @@
+using System.Runtime.Serialization;
+using System.Text.Json.Serialization;
+
 namespace AEAssist4.DutyFlow;
 
-public sealed partial class DutyLoopOptions
+public sealed partial class DutyLoopOptions : IJsonOnDeserializing, IJsonOnDeserialized
 {
+    // 旧版仅在外部插件里配置白名单和消费上限，不能把已勾选的动作直接迁移到新规则。
+    public int CompanyRulesVersion { get; set; } = 1;
+
+    [OnDeserializing]
+    private void BeforeLoad(StreamingContext _) => CompanyRulesVersion = 0;
+    void IJsonOnDeserializing.OnDeserializing() => CompanyRulesVersion = 0;
+
+    [OnDeserialized]
+    private void AfterLoad(StreamingContext _) => MigrateMaintenanceRules();
+    void IJsonOnDeserialized.OnDeserialized() => MigrateMaintenanceRules();
+
+    private void MigrateMaintenanceRules()
+    {
+        RestrictInventoryPhases();
+        if (CompanyRulesVersion == 1) return;
+        ExchangePhases = DutyLoopPhase.None;
+        foreach (var phase in new[] { DutyLoopPhase.Before, DutyLoopPhase.Between, DutyLoopPhase.After })
+            if ((ExistingSettings(phase)?.TurnInProvider ?? TurnInProvider) != DutyTurnInProvider.AutoRetainer)
+                TurnInPhases &= ~phase;
+        CompanyRulesVersion = 1;
+    }
+
+    private DutyLoopPhase _resolvedPhase;
+
+    /// <summary>只允许从已进入维护阶段的执行快照取本次参数。</summary>
+    public DutyLoopPhaseSettings? ResolvedPhaseSettings() => ExistingSettings(_resolvedPhase);
+
+    // 旧版只有开关，目标保存在外部插件。没有明确有效的本阶段参数时不得沿用开关。
+    private void RestrictInventoryPhases()
+    {
+        DesynthPhases &= IndependentPhases;
+        RestockPhases &= IndependentPhases;
+        Check(BeforeSettings, DutyLoopPhase.Before);
+        Check(BetweenSettings, DutyLoopPhase.Between);
+        Check(AfterSettings, DutyLoopPhase.After);
+
+        void Check(DutyLoopPhaseSettings? settings, DutyLoopPhase phase)
+        {
+            if ((DesynthPhases & phase) != 0 && settings?.ValidDesynthRules() != true) DesynthPhases &= ~phase;
+            if ((RestockPhases & phase) != 0 && settings?.ValidRestockRules() != true) RestockPhases &= ~phase;
+        }
+    }
+
     // 仅供已解析的执行快照使用。旧配置已开启的精炼不能扩大到全部装备。
     [System.Text.Json.Serialization.JsonIgnore]
     public DutyMateriaProvider MateriaProvider { get; private set; } = DutyMateriaProvider.CrossSort;
@@ -83,6 +129,7 @@ public sealed partial class DutyLoopOptions
     {
         var copy = Clone();
         copy.Normalize();
+        copy._resolvedPhase = phase;
         if (copy.ExistingSettings(phase) is not { } p) return copy;
         copy.MateriaProvider = p.MateriaProvider ?? DutyMateriaProvider.CrossSort;
         copy.MinimumFreeSlots = p.MinimumFreeSlots;

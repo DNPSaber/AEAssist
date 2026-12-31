@@ -267,14 +267,20 @@ internal sealed class PaladinPolicy
         AcrTimelineView? timeline,
         long timelineNowMs,
         long fightRemainingMs,
-        ICombatFrame frame)
+        ICombatFrame frame,
+        bool hasAttackableTarget = false)
     {
-        var timelineDowntime = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
+        var ignoreCurrentUntargetable = hasAttackableTarget
+            && timeline is not null
+            && timeline.IsUntargetableAt(timelineNowMs)
+            && !timeline.IsActionLockedAt(timelineNowMs);
+        var timelineDowntime = ignoreCurrentUntargetable ? long.MaxValue : (timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue);
         if (timelineDowntime < long.MaxValue)
             return timelineDowntime;
 
         return fightRemainingMs == long.MaxValue
             && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var worldDowntime }
+            && !(worldDowntime == 0 && ignoreCurrentUntargetable)
             ? worldDowntime
             : long.MaxValue;
     }

@@ -16,17 +16,29 @@ public static class FrameQuery
 
     /// <summary>按 catalog key 查找动作状态。未命中返回 null（调用方视为 not-ready）。</summary>
     public static ActionStateSnapshot? Action<TFrame>(in TFrame frame, ActionCatalogKey key) where TFrame : ICombatFrame
+        => FindAction(frame.ActionStates.Span, frame.ActionIndex, key);
+
+    // Reading interface properties through an in TFrame constraint copies the full value-type frame.
+    internal static ActionStateSnapshot? Action(in CombatFrame frame, ActionCatalogKey key)
+        => FindAction(frame.ActionStates.Span, frame.ActionIndex, key);
+
+    private static ActionStateSnapshot? FindAction(ReadOnlySpan<ActionStateSnapshot> states, ActionStateIndex index, ActionCatalogKey key)
     {
-        var states = frame.ActionStates.Span;
-        var slot = frame.ActionIndex.IndexOf(states, key);
+        var slot = FindActionSlot(states, index, key);
         if (slot >= 0)
             return states[slot];
-        // 索引为空（手工构造的帧）才回退线扫；索引存在但没命中，就是真的没有这一条。
-        if (!frame.ActionIndex.IsEmpty)
-            return null;
-        foreach (ref readonly var state in states)
-            if (state.ActionKey == key) return state;
         return null;
+    }
+
+    // Only manually constructed frames without an index use a linear fallback.
+    internal static int FindActionSlot(ReadOnlySpan<ActionStateSnapshot> states, ActionStateIndex index, ActionCatalogKey key)
+    {
+        if (!index.IsEmpty)
+            return index.IndexOf(states, key);
+
+        for (var slot = 0; slot < states.Length; slot++)
+            if (states[slot].ActionKey == key) return slot;
+        return -1;
     }
 
     /// <summary>按目标 ObjectId + statusId 查找状态快照。未命中返回 null。同键有多条时取槽位最小的那条。</summary>
@@ -230,9 +242,10 @@ public static class FrameQuery
     private static bool IsActiveHistoryState(ExecutionHistoryState state)
         => state is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed;
 
-    /// <summary>判断历史条目是否来自宿主手动热栏队列（<c>host.manual.&lt;actualId&gt;</c>）。</summary>
+    /// <summary>Recognizes host hotbar and custom hotkey submissions.</summary>
     internal static bool IsManualActionKey(ActionCatalogKey actionKey)
-        => actionKey.Value is { } value && value.StartsWith("host.manual.", StringComparison.Ordinal);
+        => actionKey.Value is { } value && (value.StartsWith("host.manual.", StringComparison.Ordinal)
+            || value.StartsWith("host.custom-hotkey.", StringComparison.Ordinal));
 
     /// <summary>
     /// 判断执行历史条目是否匹配指定目录动作键：
@@ -332,29 +345,41 @@ public static class FrameQuery
             return false;
         }
 
-        var entities = frame.Entities.Span;
-        var index = frame.EntityIndex;
-        var slot = index.IndexOf(entities, objectId);
+        return TryFindEntity(frame.Entities.Span, frame.EntityIndex, objectId, out entity);
+    }
+
+    internal static bool TryFindEntity(in CombatFrame frame, ulong objectId, out EntitySnapshot entity)
+    {
+        if (objectId == 0)
+        {
+            entity = default;
+            return false;
+        }
+        return TryFindEntity(frame.Entities.Span, frame.EntityIndex, objectId, out entity);
+    }
+
+    private static bool TryFindEntity(ReadOnlySpan<EntitySnapshot> entities, EntityIndex index, ulong objectId, out EntitySnapshot entity)
+    {
+        var slot = FindEntitySlot(entities, index, objectId);
         if (slot >= 0)
         {
             entity = entities[slot];
             return true;
         }
-        if (!index.IsEmpty)
-        {
-            entity = default;
-            return false;
-        }
-        foreach (ref readonly var candidate in entities)
-        {
-            if (candidate.ObjectId == objectId)
-            {
-                entity = candidate;
-                return true;
-            }
-        }
         entity = default;
         return false;
+    }
+
+    internal static int FindEntitySlot(ReadOnlySpan<EntitySnapshot> entities, EntityIndex index, ulong objectId)
+    {
+        if (objectId == 0)
+            return -1;
+        if (!index.IsEmpty)
+            return index.IndexOf(entities, objectId);
+
+        for (var slot = 0; slot < entities.Length; slot++)
+            if (entities[slot].ObjectId == objectId) return slot;
+        return -1;
     }
 
     /// <summary>Checks whether the current hostile target can take damage.</summary>

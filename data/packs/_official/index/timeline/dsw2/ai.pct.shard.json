@@ -12,13 +12,13 @@
       "variant": "ai.pct",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.pct/dsw2.job.json",
-      "sha256": "6f736a7c3277b7333667ac8c638fb0e46cbe1d3101677df4ae32c689e17970f1",
+      "sha256": "de017b7c79f4d8895cf2c981561f4b49a87fd9559b54e37daee150ad4ae0f797",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.pct",
       "axisId": "pictomancer-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.pct/P01_P1.cs",

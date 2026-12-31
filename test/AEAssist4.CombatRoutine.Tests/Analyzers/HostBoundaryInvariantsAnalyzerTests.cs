@@ -131,6 +131,37 @@ public sealed class HostBoundaryInvariantsAnalyzerTests
     }
 
     [Fact]
+    public async Task Aeas0014_RejectsDirectSingletonPointerDereferencesButAllowsGuardedLocals()
+    {
+        const string source = """
+            public unsafe struct NativeState
+            {
+                public int Value;
+                public static NativeState* Instance() => null;
+                public static int Direct() => NativeState.Instance()->Value;
+                public static int Nested() => ((Instance()))->Value;
+                public static int Guarded()
+                {
+                    var state = Instance();
+                    return state == null ? 0 : state->Value;
+                }
+            }
+            """;
+        var compilation = CSharpCompilation.Create("AEAssist4",
+            [CSharpSyntaxTree.ParseText(source, path: "src/AEAssist4/Framework/MemApi/NativeState.cs",
+                cancellationToken: TestContext.Current.CancellationToken)],
+            AnalyzerTestHarness.CreateCompilation(string.Empty).References.Where(r =>
+                !string.Equals(r.Display, ContractsAssemblyRef.Display, StringComparison.OrdinalIgnoreCase)),
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new HostBoundaryInvariantsAnalyzer(), compilation, TestContext.Current.CancellationToken);
+
+        var lines = diagnostics.Where(d => d.Id == HostBoundaryInvariantsAnalyzer.DiagnosticId)
+            .Select(d => d.Location.GetLineSpan().StartLinePosition.Line).Order().ToArray();
+        Assert.Equal([4, 5], lines);
+    }
+
+    [Fact]
     public async Task Aeas0014_CentralizesGetIpcSubscriberInMemApiGateways()
     {
         const string helperDef = """

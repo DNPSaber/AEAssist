@@ -27,7 +27,7 @@ internal static class PictomancerOpener
     private static PlanStepResult Advance(ICombatFrame frame, IPlanContext context)
     {
         if (!PictomancerPolicy.TryState(frame, out var level, out var gauge)
-            || frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
+            || OpenerAndManualRecoveryPolicy.PullAlreadyStarted(frame))
             return PlanStepResult.Complete;
 
         var remaining = frame.Encounter.CountdownRemainingMs ?? frame.ExecutionWindow.PrePullOpenMs;
@@ -42,8 +42,7 @@ internal static class PictomancerOpener
                 return PlanStepResult.Skip;
             // 以帧上实际读条长度及可观测延迟校准触发点，命中延迟留给游戏结算。
             var castMs = FrameQuery.Action(frame, Rainbow.Key)?.CastTimeMs ?? 4000;
-            var lead = Math.Min(PullLeadMs, castMs + (frame.ExecutionWindow.EstimatedLatencyMs ?? 0));
-            if (remaining > lead)
+            if (OpenerAndManualRecoveryPolicy.ShouldDelayPrecast(frame, castMs, PullLeadMs))
                 return PlanStepResult.Wait;
             return PlanStepResult.Execute(IntentBuild.Gcd(Rainbow.Key, prePull: true).Intent);
         }

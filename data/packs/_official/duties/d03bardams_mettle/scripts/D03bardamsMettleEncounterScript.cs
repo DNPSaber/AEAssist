@@ -394,6 +394,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
 
             private struct Seq
             {
+                public uint Sequence;
                 public int Step;
                 public Vector2 OriginXZ;
                 public float FacingRad;
@@ -402,6 +403,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
 
             private readonly Seq[] _seqs = new Seq[MaxSequences];
             private int _count;
+            private uint _sequence;
 
             public HeavyStrikeComponent(EncounterModule module) : base(module) { }
 
@@ -409,6 +411,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
             {
                 Array.Clear(_seqs, 0, _count);
                 _count = 0;
+                _sequence = 0;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -425,6 +428,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
                     return;
                 _seqs[_count++] = new Seq
                 {
+                    Sequence = ++_sequence,
                     Step = 0,
                     OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                     FacingRad = cast.RotationRad,
@@ -481,7 +485,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
                     var start = MathF.Max(world.NowSec, s.EndSec - 0.5f);
                     if (s.Step == 0)
                     {
-                        var cone = HazardSpec.Cone(s.OriginXZ, s.FacingRad, 6.5f, HalfAngleRad, start, s.EndSec, id: AidHeavyStrike1, actionId: AidHeavyStrike1);
+                        var cone = HazardSpec.Cone(s.OriginXZ, s.FacingRad, 6.5f, HalfAngleRad, start, s.EndSec, id: HazardSpec.InstanceId(AidHeavyStrike1, s.Sequence), actionId: AidHeavyStrike1);
                         sink.SubmitHazard(in cone);
                     }
                     else
@@ -491,7 +495,7 @@ public sealed class D03bardamsMettleEncounterScript : MultiBossEncounterScript
                         var id = s.Step == 1 ? AidHeavyStrike2 : AidHeavyStrike3;
                         var sector = new HazardSpec
                         {
-                            Id = id,
+                            Id = HazardSpec.InstanceId(id, s.Sequence),
                             ActionId = id,
                             Shape = HazardShape.DonutSector,
                             Certainty = HazardCertainty.DeterministicStatic,

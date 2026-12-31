@@ -49,6 +49,26 @@ public sealed class PullWindowTests
     }
 
     [Fact]
+    public void RestartingTheCountdownRevokesThePreviousPullWindow()
+    {
+        var scheduler = new CombatScheduler();
+        var rotation = new GcdTestRotation(Intent(10, ActionLane.Gcd));
+        var host = new Host();
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(100, gcd: 1_500), host, rotation, true, false),
+            countdownMs: 100, nowMs: 100);
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(200, gcd: 1_400), host, rotation, true, false),
+            countdownMs: null, nowMs: 200);
+        Assert.True(scheduler.LastWindow.PullWindowOpen);
+        Assert.Empty(scheduler.Attempts);
+
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(500, gcd: 0), host, rotation, true, false),
+            countdownMs: 15_000, nowMs: 500);
+        Assert.False(scheduler.LastWindow.PullWindowOpen);
+        Assert.Equal(15_000L, scheduler.LastWindow.PrePullOpenMs);
+        Assert.Empty(scheduler.Attempts);
+    }
+
+    [Fact]
     public void ACancelledCountdownDoesNotOpenThePullWindow()
     {
         var scheduler = new CombatScheduler();
@@ -193,6 +213,74 @@ public sealed class PullWindowTests
         WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(600, gcd: 0), host, rotation, true, false), countdownMs: 0, nowMs: 600);
         var attempt = Assert.Single(scheduler.Attempts);
         Assert.Equal(10u, attempt.ActualId);
+    }
+
+    [Fact]
+    public void EarlyPullReleasesAnUnsubmittedCountdownWithoutWaitingForTheClock()
+    {
+        var scheduler = new CombatScheduler();
+        scheduler.RegisterPlans([PlanDefinition.Create("opener", PlanKind.Opener, PlanActivationPolicy.Countdown)
+            .WithoutResolverFallback()
+            .WithSteps([new("precast", CountdownOffsetMs: 1_500), new("burst")])
+            .WithCallback((_, _) => PlanStepResult.Execute(Intent(10, ActionLane.Gcd)))]);
+        using var rotation = new CountdownOpenerFallbackProbeRotation(Intent(10, ActionLane.Gcd), Intent(11, ActionLane.Gcd));
+        var host = new Host();
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(100, gcd: 0), host, rotation, true, false), 8_000, 100);
+        Assert.Equal(PlanState.Active, scheduler.PlanState);
+        WithCountdownFrame(frame =>
+        {
+            var pulled = frame with { Encounter = frame.Encounter with { InCombat = true, CombatElapsedMs = 0 } };
+            scheduler.ExecuteFrame(pulled, State(200, gcd: 0), host, rotation, true, false);
+        }, 7_900, 200);
+
+        Assert.Equal(PlanState.Completed, scheduler.PlanState);
+        Assert.Equal(11u, Assert.Single(scheduler.Attempts).ActualId);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CountdownCancellationDuringABoundPrecastRespectsHostileCombat(bool hostile)
+    {
+        var plan = new ActivePlan(PlanDefinition.Create("opener", PlanKind.Opener, PlanActivationPolicy.Countdown)
+            .WithSteps([new("precast", CountdownOffsetMs: 4_000), new("burst")])
+            .WithCallback((_, _) => PlanStepResult.Wait), new ActivationId(1));
+        var frame = default(CombatFrame) with
+        {
+            Encounter = default(EncounterSnapshot) with { InCombat = false, CountdownRemainingMs = 3_000 },
+            CurrentTarget = new CurrentTargetSnapshot(10),
+            Entities = new[] { new EntitySnapshot { ObjectId = 10, IsHostile = hostile, InCombat = true } }
+        };
+        plan.ObserveCountdown(frame with { CurrentTarget = default });
+        var attempt = new ActionAttempt(new(1, 1), 1, new("test"), ActionKind.Gcd, 23, ActionLane.Gcd,
+            10, 0, 5_000, ActionAttemptState.Confirmed);
+        plan.Bind(attempt.Id, 0);
+        var cancelled = frame with { Encounter = frame.Encounter with { CountdownRemainingMs = null } };
+        plan.ObserveCountdown(in cancelled);
+        Assert.Equal(!hostile, plan.CountdownCancelled);
+        if (!hostile)
+            return;
+        plan.Observe([attempt], 1_000);
+        plan.ObserveCountdown(cancelled with { CurrentTarget = default });
+        Assert.False(plan.CountdownCancelled);
+        Assert.Equal(PlanState.Active, plan.State);
+        Assert.Equal(1, plan.StepIndex);
+    }
+
+    [Fact]
+    public void CountdownVanishingInTheLastSecondReleasesTheZeroOffsetStep()
+    {
+        var scheduler = new CombatScheduler();
+        scheduler.RegisterPlans([PlanDefinition.Create("opener", PlanKind.Opener, PlanActivationPolicy.Countdown)
+            .WithoutResolverFallback()
+            .WithSteps([new("pull", CountdownOffsetMs: 0)])
+            .WithCallback((_, _) => PlanStepResult.Execute(Intent(10, ActionLane.Gcd)))]);
+        using var rotation = new CountdownOpenerFallbackProbeRotation(Intent(10, ActionLane.Gcd), Intent(11, ActionLane.Gcd));
+        var host = new Host();
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(100, gcd: 0), host, rotation, true, false), 400, 100);
+        Assert.Empty(scheduler.Attempts);
+        WithCountdownFrame(frame => scheduler.ExecuteFrame(frame, State(500, gcd: 0), host, rotation, true, false), null, 500);
+        Assert.Equal(10u, Assert.Single(scheduler.Attempts).ActualId);
     }
 
     private sealed class CountdownOpenerFallbackProbeRotation(ActionIntent openerIntent, ActionIntent fallbackGcdIntent)

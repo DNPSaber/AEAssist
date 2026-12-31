@@ -50,7 +50,7 @@ internal readonly ref struct PaladinGcdContext
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => PaladinPolicy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame);
+    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
     public long FightOrFlightRemainingMs => Remaining(Frame, FightOrFlightStatus);
@@ -138,7 +138,7 @@ internal readonly ref struct PaladinOgcdContext
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => PaladinPolicy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame);
+    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
     public long FightOrFlightRemainingMs => Remaining(Frame, FightOrFlightStatus);

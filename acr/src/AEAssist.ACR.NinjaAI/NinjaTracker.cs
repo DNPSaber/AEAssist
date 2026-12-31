@@ -14,7 +14,8 @@ internal enum MudraGoal : byte
     Hyosho = 4,
     Goka = 5,
     Doton = 6,
-    Suiton = 7
+    Suiton = 7,
+    Huton = 8
 }
 
 /// <summary>忍者跨帧追踪器只读快照：携带当前结印意图、上次倒计时剩余毫秒数、进战基准、自身爆发节拍与天地人早断时间戳（零堆分配）。</summary>

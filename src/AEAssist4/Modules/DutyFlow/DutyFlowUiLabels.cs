@@ -14,6 +14,7 @@ internal static class DutyFlowUiLabels
 
         return state switch
         {
+            DutyCycleState.SwitchingJob => App.Loc("dutyflow.jobs.switching"), // 切换职业
             DutyCycleState.SelectingDuty => App.Loc("dutyflow.state.selecting"), // 选择副本
             DutyCycleState.Preparing => App.Loc("dutyflow.state.preparing"), // 战备维护
             DutyCycleState.OpeningPanel => App.Loc("dutyflow.state.opening_panel"), // 打开面板

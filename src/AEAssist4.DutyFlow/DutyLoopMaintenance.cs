@@ -50,6 +50,15 @@ internal sealed class DutyLoopMaintenance(IDutyLoopPort? port)
         if (Options.MateriaProvider != next.MateriaProvider) Options.MateriaPhases &= ~Phase;
         Options.DesynthPhases &= next.DesynthPhases;
         Options.RestockPhases &= next.RestockPhases;
+        // 目标或限制变化后不能将新规则套到已选步骤或在途任务，等下次维护再用新快照。
+        var currentRules = Options.ResolvedPhaseSettings();
+        var nextRules = next.ResolvedPhaseSettings();
+        if (!SameDesynthRules(currentRules, nextRules))
+            Options.DesynthPhases &= ~Phase;
+        if (currentRules == null || nextRules == null ||
+            currentRules.RestockFreeSlots != nextRules.RestockFreeSlots ||
+            !currentRules.RestockItems.SequenceEqual(nextRules.RestockItems))
+            Options.RestockPhases &= ~Phase;
         Options.WaitPhases &= next.WaitPhases;
         Options.CommandPhases &= next.CommandPhases;
         if (!(Options.ExistingSettings(Phase)?.Commands ?? []).SequenceEqual(next.ExistingSettings(Phase)?.Commands ?? []))
@@ -60,15 +69,20 @@ internal sealed class DutyLoopMaintenance(IDutyLoopPort? port)
         if (Options.PotionItemId != next.PotionItemId) Options.PotionPhases = 0;
         Options.FoodPhases &= next.FoodPhases;
         Options.EquipPhases &= next.EquipPhases;
+        // 已开始的换装由战备状态机中止。尚未开始时不沿用已撤销的背包范围。
+        if ((currentRules?.EquipFromBags ?? false) != (nextRules?.EquipFromBags ?? false))
+            Options.EquipPhases &= ~Phase;
         Options.RepairPhases &= next.RepairPhases;
         Options.InventoryPhases = next.InventoryPhases;
         Options.MinimumFreeSlots = next.MinimumFreeSlots;
         Options.TimeoutSec = next.TimeoutSec;
-        Options.SetSettings(Phase, next.ExistingSettings(Phase));
         var travelRevoked = Options.TravelToCompany && !next.TravelToCompany;
         if (travelRevoked || (next.TurnInPhases & Phase) == 0 || next.TurnInProvider != Options.TurnInProvider
-            || next.TurnInBelowSlots < Options.TurnInBelowSlots)
+            || next.TurnInBelowSlots < Options.TurnInBelowSlots
+            || Options.TurnInProvider == DutyTurnInProvider.CrossSort &&
+               !SameTurnInRules(currentRules, nextRules))
             Options.TurnInPhases = DutyLoopPhase.None;
+        Options.SetSettings(Phase, next.ExistingSettings(Phase));
         if (travelRevoked || (next.ExchangePhases & Phase) == 0 || next.ExchangeItemId != Options.ExchangeItemId
             || next.MaxExchangeQuantity < Options.MaxExchangeQuantity || next.KeepSeals > Options.KeepSeals
             || next.ExchangeAbove > Options.ExchangeAbove)
@@ -84,6 +98,23 @@ internal sealed class DutyLoopMaintenance(IDutyLoopPort? port)
             _ => true
         };
     }
+
+    private static bool SameDesynthRules(DutyLoopPhaseSettings? current, DutyLoopPhaseSettings? next) =>
+        current != null && next != null &&
+        current.DesynthByCategory == next.DesynthByCategory && current.DesynthCategories == next.DesynthCategories &&
+        current.DesynthAllMatches == next.DesynthAllMatches && current.DesynthItemId == next.DesynthItemId &&
+        current.DesynthLimit == next.DesynthLimit && current.DesynthMinLevel == next.DesynthMinLevel &&
+        current.DesynthMaxLevel == next.DesynthMaxLevel && current.DesynthCommonOnly == next.DesynthCommonOnly &&
+        current.DesynthSkillUp == next.DesynthSkillUp && current.DesynthSkillUpLimit == next.DesynthSkillUpLimit &&
+        current.DesynthGuaranteeNq == next.DesynthGuaranteeNq && current.DesynthProtectGearsets == next.DesynthProtectGearsets &&
+        current.DesynthProtectGearsetter == next.DesynthProtectGearsetter &&
+        current.DesynthProtectRecommended == next.DesynthProtectRecommended;
+
+    private static bool SameTurnInRules(DutyLoopPhaseSettings? current, DutyLoopPhaseSettings? next) =>
+        current == null ? next == null :
+        next != null && current.TurnInLimit == next.TurnInLimit &&
+        current.TurnInMinLevel == next.TurnInMinLevel && current.TurnInMaxLevel == next.TurnInMaxLevel &&
+        current.TurnInBlacklist.SequenceEqual(next.TurnInBlacklist);
 
     public DutyFlowPortResult Tick(float elapsedSec, DutyMaintenanceStep? step)
     {

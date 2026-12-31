@@ -178,14 +178,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d10stone_vigil/scripts",
-      "sha256": "4b3f56ba1fe18d56106d803ba0ed9d163de8e469c5525ed0f601f85252d45a0a",
+      "sha256": "335b8243ea058e50f5324beb6fdf242c646e9fdcd68863de8d6365faab5316e8",
       "sourceId": "_official",
       "territoryId": 1042,
       "scriptDirectory": "duties/d10stone_vigil/scripts",
       "files": [
         {
           "path": "duties/d10stone_vigil/scripts/D10stoneVigilEncounterScript.cs",
-          "sha256": "3608cabc9fa11904bd127ed6ed29bb4a7dbb0af362f28928776e15eb436cd34b"
+          "sha256": "8e4d1615782ca54ebf34f41721b672d5249bd4e4b166ff4a54da93061b360291"
         }
       ]
     },
@@ -477,14 +477,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d26snowcloak/scripts",
-      "sha256": "cdcbc7c7f919a7df2d64869ad228249dd14a4e287f492acea265f72b3e3cdaf8",
+      "sha256": "0725af086b61875a472a5da9d86a98d0e217477e71356062c9020637db05e4a0",
       "sourceId": "_official",
       "territoryId": 1062,
       "scriptDirectory": "duties/d26snowcloak/scripts",
       "files": [
         {
           "path": "duties/d26snowcloak/scripts/D26snowcloakEncounterScript.cs",
-          "sha256": "ac35cabedde822a6a4654d83a481e2472ebee2226211680a4a4d57e48a6ef333"
+          "sha256": "5dacffc12147018f0bb9993de34d34d8bfdf65fb62d40398f99d59400f0d98aa"
         }
       ]
     },
@@ -577,14 +577,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d29keeper_of_the_lake/scripts",
-      "sha256": "da99b0b8b9d918c6e235d86e5491533e7d2e0cb1664c9c3e136afddeaf1e45bc",
+      "sha256": "24bed5d4ffb8d62209b0cbc96d3dc08e50f46d3b1e20057749451334754727a6",
       "sourceId": "_official",
       "territoryId": 1063,
       "scriptDirectory": "duties/d29keeper_of_the_lake/scripts",
       "files": [
         {
           "path": "duties/d29keeper_of_the_lake/scripts/D29keeperOfTheLakeEncounterScript.cs",
-          "sha256": "9c4a01ac9aefbf36a1e4fd75622c884bb96acd957c4a4de86205596f4b2a37d5"
+          "sha256": "6e5179022f9a169f9c8970bc20e193f96ee3245ed8aa35b71ad127b90a9017de"
         }
       ]
     },
@@ -695,14 +695,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d_s1d2_1041/scripts",
-      "sha256": "5dc7eba5e938c6926cf2b3eb6bf20a23e49fa705e4575055a65119a01a38b016",
+      "sha256": "423bf6b22c824728b7edf52da02a9b7812c61939088982f8dfe3fdf8904fde85",
       "sourceId": "_official",
       "territoryId": 1041,
       "scriptDirectory": "duties/d_s1d2_1041/scripts",
       "files": [
         {
           "path": "duties/d_s1d2_1041/scripts/DS1d21041EncounterScript.cs",
-          "sha256": "9ab720f78d9de35e69d00a70e6d346e04b18a94d4c6471edeac6048ad3da8961"
+          "sha256": "17f6fb557899c7b2e9b3baed98da3b3a58fcdcdb73ac879c1c08073fd9d407e1"
         }
       ]
     },
@@ -1005,14 +1005,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/t05twintania/scripts",
-      "sha256": "23e4fcd1d79a8e4886fe245b98e5f19f632a9000c27298215a265952ca3cb30e",
+      "sha256": "ed0944525aaa46d97dd46aaa60d570a79e5727263bf60b8571e1c581cb195601",
       "sourceId": "_official",
       "territoryId": 245,
       "scriptDirectory": "duties/t05twintania/scripts",
       "files": [
         {
           "path": "duties/t05twintania/scripts/T05twintaniaEncounterScript.cs",
-          "sha256": "e2e77ecee97b02b45f78474c9d2bb6de9b62d72ca5a91b7de17186768c93350b"
+          "sha256": "92b0718ae51f36485db6a893a5d79e935b22a13c881015031e83725ae90625ef"
         }
       ]
     },
@@ -1090,14 +1090,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/t08avatar/scripts",
-      "sha256": "728e1f906c05eec98b2f63e38ba893757921cbae99fae24302d484796bf9c61a",
+      "sha256": "a4a912edf013d51f9b3fef133fcc1430cd694094836f6cb8886832e443d550df",
       "sourceId": "_official",
       "territoryId": 357,
       "scriptDirectory": "duties/t08avatar/scripts",
       "files": [
         {
           "path": "duties/t08avatar/scripts/T08avatarEncounterScript.cs",
-          "sha256": "d77acee33d406f8b537d4109b37d8ea438a9ad391090e043c41a22603c8f8174"
+          "sha256": "1d7eae21727f041086807f28b0f735dd28008b2b30e44ea551a9f104730abf34"
         }
       ]
     },

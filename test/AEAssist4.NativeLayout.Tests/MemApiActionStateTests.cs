@@ -449,13 +449,14 @@ public sealed class MemApiActionStateTests
             "get_EntityId" => 0x1000_0001u,
             _ => DispatchProxyStub.Default(method.ReturnType),
         });
-        var zoning = CreateMemApiAction();
+        var zoning = CreateMemApiAction(localPlayer: null);
         var onMap = CreateMemApiAction(player);
         zoning.SeedActionMetaForTest(fullMetalFieldId, classJobLevel: 1, unlockLink: unlockLink);
         onMap.SeedActionMetaForTest(fullMetalFieldId, classJobLevel: 1, unlockLink: unlockLink);
         var state = new NativeActionStubState
         {
             CurrentChargesByAction = { [fullMetalFieldId] = 1 },
+            GroupDetails = { [57] = new RecastDetail { IsActive = true, ActionId = fullMetalFieldId, Elapsed = 2.15f, Total = 2.5f } },
             UnlockedLinks = { unlockLink },
         };
 
@@ -470,6 +471,17 @@ public sealed class MemApiActionStateTests
             Assert.False(sampled.IsResourceSufficient);
             Assert.False(sampled.AreConditionsMet);
             Assert.False(zoning.AreUseConditionsMet(fullMetalFieldId, targetSelf));
+            Assert.False(zoning.IsUnlocked(fullMetalFieldId));
+            Assert.False(zoning.IsReady(fullMetalFieldId));
+            Assert.False(zoning.IsReadyOnTarget(fullMetalFieldId, 7));
+            Assert.False(zoning.IsResourceSufficient(fullMetalFieldId));
+            Assert.False(zoning.CanQueueGcd(fullMetalFieldId, 350, 7, ignoreActionQueued: true));
+            var entry = new ActionSamplerEntry(new("zoning"), fullMetalFieldId, (byte)ContractActionKind.Gcd,
+                (byte)ActionTargetCompatibility.Hostile, RequiresReplacementResolution: true);
+            var action = zoning.SampleActionState(entry, 100, 0, out _, out var unlocked);
+            Assert.False(unlocked);
+            Assert.False(action.IsUsable);
+            Assert.False(action.IsResourceSufficient);
             Assert.Equal(0, state.ActionStatusQueries);
             Assert.Equal(0, state.ResourceQueries);
             Assert.Equal(0, state.UnlockLinkQueries);
@@ -486,6 +498,11 @@ public sealed class MemApiActionStateTests
 
             var statusQueriesBefore = state.ActionStatusQueries;
             Assert.True(onMap.AreUseConditionsMet(fullMetalFieldId, targetSelf));
+            Assert.True(onMap.IsUnlocked(fullMetalFieldId));
+            Assert.True(onMap.IsReady(fullMetalFieldId));
+            Assert.True(onMap.IsReadyOnTarget(fullMetalFieldId, 7));
+            Assert.True(onMap.IsResourceSufficient(fullMetalFieldId));
+            Assert.True(onMap.CanQueueGcd(fullMetalFieldId, 350, 7, ignoreActionQueued: true));
             Assert.True(state.ActionStatusQueries > statusQueriesBefore);
         });
     }
@@ -635,6 +652,9 @@ public sealed class MemApiActionStateTests
             expectedTargetEntityId: 99UL,
             expectedNativeActionId: 2260u));
     }
+
+    private static MemApiAction CreateMemApiAction() =>
+        CreateMemApiAction(DispatchProxyStub.Create<IPlayerCharacter>((method, _) => DispatchProxyStub.Default(method.ReturnType)));
 
     private static MemApiAction CreateMemApiAction(IPlayerCharacter? localPlayer = null, IObjectTable? objects = null)
     {

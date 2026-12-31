@@ -216,8 +216,9 @@ public sealed class D04domaCastleEncounterScript : MultiBossEncounterScript
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            if (_active)
-                sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, 4.6f, 1f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: FirstActionId, actionId: FirstActionId));
+            var endSec = _endSec;
+            if (_active && endSec > world.NowSec)
+                sink.SubmitHazard(HazardSpec.Rect(_originXZ, _facingRad, 4.6f, 1f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: FirstActionId, actionId: FirstActionId));
         }
     }
 

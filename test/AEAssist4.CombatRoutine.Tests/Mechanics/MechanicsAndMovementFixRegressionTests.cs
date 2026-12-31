@@ -696,6 +696,8 @@ public sealed class MechanicsAndMovementFixRegressionTests
         Assert.Equal(new Vector2(5f, 5f), dest[0].Origin);
         Assert.Equal(101UL, dest[0].OwnerEntityId);
         Assert.Equal(7001u, meta[0].ActionId);
+        for (var i = 0; i < n; i++)
+            Assert.Equal(dest[i].Id, meta[i].RuleId);
         Assert.Equal(HazardSourceKind.AutoCast, meta[0].Source);
         // CastType 12: forward-only rect by default (forward=15, back=0, halfWidth=3)
         Assert.Equal(HazardKind.Rect, dest[1].Kind);

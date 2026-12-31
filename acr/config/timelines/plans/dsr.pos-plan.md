@@ -1,6 +1,6 @@
 # DSR (幻想龙诗绝境战 · Dragonsong's Reprise) 八位置时间轴主计划
 
-- **Encounter**: `dsr` (`territoryId=968`, `contentId=788`, `encounter=1076`, `encounterHash=cb1838d85b3fac98`, `lengthMs=1267520`, 10 phases: `p1-door -> p1 -> p2 -> p3 -> p4 -> p4-end -> p5 -> p5-end -> p6 -> p7`)
+- **Encounter**: `dsr` (`territoryId=968`, `contentId=788`, `encounter=1076`, `encounterHash=d1be142297a85c7d`, `lengthMs=1267520`, 10 phases: `p1-door -> p1 -> p2 -> p3 -> p4 -> p4-end -> p5 -> p5-end -> p6 -> p7`)
 - **等级同步说明**: 游戏内为 **Lv90 同步**，L5 离线模拟器以 **Lv100** 运行。高于 Lv90 的技能已在 `.Note(...)` 与第 5 节明确标注。
 - **关键保留**: 全 21 职业 `scripts/dsr/P01_P1.cs` 均逐字保留圣杖 `p1_25308_1` (`Faith Unmoving` / 坚定信仰) 空间防击退逻辑（`GetDistantCastRemainingMs(12602, 25308, 4f)`，不加 `ForPositions`），各职业原上限（`drk=1500`、`pld/blm=3000`、`sch=3500`、其余 `2500`）不变；`ai.ast` 保留 `DisableAutoHealAndStar`，`ai.sch` 保留 `mut.heal.off`；`p1-door_25308_2` 与 `p1-door_25296_1/2` 保持不监听，确保 `DsrSanctityTests` 100% 通过。
 - **证据来源**:

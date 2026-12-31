@@ -79,7 +79,7 @@ internal readonly ref struct BlackMageContext
             {
                 precombatOgcdBlocked = true;
             }
-            else if (TargetSelection.PhaseOf(frame) != TargetSelectionPhase.Countdown)
+            else if (!OpenerAndManualRecoveryPolicy.WaitingForPull(frame))
             {
                 if (BlackMagePolicy.TryAttackTarget(frame, aimedAt, out target, out nativeTarget)
                     && target.InCombat == true)
@@ -102,7 +102,7 @@ internal readonly ref struct BlackMageContext
                 hasTarget = BlackMagePolicy.TryAttackTarget(frame, aimedAt, out target, out nativeTarget);
                 precombatGcdBlocked = false;
             }
-            else if (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown)
+            else if (OpenerAndManualRecoveryPolicy.WaitingForPull(frame))
             {
                 precombatGcdBlocked = true;
             }

@@ -29,6 +29,352 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
     public string Key => "host";
     public string Title => "MainWindow & Host Modules + ConfigWindow";
 
+    private static void CheckExchangeSearch(UiTestSession session, DutyLoopOptions loop)
+    {
+        var plugins = (MockPluginInterface)App.Resolve<IDalamudPluginInterface>();
+        var installed = plugins.InstalledPlugins.ToArray();
+        var between = loop.Settings(DutyLoopPhase.Between);
+        var original = between.ExchangeItemId;
+        var reserve = between.KeepSeals;
+        var phases = loop.ExchangePhases;
+        try
+        {
+            plugins.CompanyOffers = "21072:200,21800:200,4632:1440,4633:1440,4634:2300,14945:2000";
+            plugins.SetInstalledPlugins([..installed, new MockExposedPlugin("CrossSort")]);
+            session.AdvanceWorld(2, 600);
+            var toggle = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.exchange"));
+            var delivery = session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-company-page-0");
+            var exchange = session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-company-page-1");
+            var gear = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-gear-search");
+            var search = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-offer-search");
+            session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##df-turn-bag").ExpectCount(1);
+            session.Input.MoveMouse(new Vector2(1400f, 880f));
+            session.StepFrame(8);
+            session.CaptureWindow(MainWin, "05d_dutyflow_company_delivery.png");
+            exchange.Click();
+            gear.ExpectCount(0);
+            search.ExpectCount(1);
+            var numbers = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-company-number");
+            numbers.ExpectCount(3);
+            numbers.At(1).Fill("36882");
+            Require(between.KeepSeals == 36882 && loop.ExchangePhases == phases,
+                "Manual reserve edits must be independent of the exchange switch");
+            numbers.At(1).Fill(reserve.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Require(between.KeepSeals == reserve, "Manual reserve edit did not restore");
+            delivery.Click();
+            search.ExpectCount(0);
+            gear.ExpectCount(1);
+            toggle.Click();
+            session.StepFrame(6);
+            gear.ExpectCount(0);
+            var pick = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-offer-pick");
+            search.Fill("txb");
+            pick.Click();
+            Require(between.ExchangeItemId == 21072, "Venture could not be selected by initials");
+            search.Fill("军用工程");
+            pick.ExpectCount(2);
+            Require(between.ExchangeItemId == 21072, "Typing changed the selected exchange item");
+            search.Fill("huanxianglengjing");
+            pick.Click();
+            Require(between.ExchangeItemId == 21800, "Glamour prism could not be selected by full pinyin");
+            search.Fill("junYong");
+            pick.ExpectCount(4);
+            pick.At(2).ScrollIntoView();
+            session.Input.MoveMouse(new Vector2(1400f, 880f));
+            session.StepFrame(6);
+            session.CaptureWindow(MainWin, "05d_dutyflow_exchange.png");
+            delivery.Click();
+            gear.ExpectCount(1);
+            exchange.Click();
+            pick.ExpectCount(4);
+            Require(between.ExchangeItemId == 21800 && between.KeepSeals == reserve,
+                "Switching company pages replaced the selected item or reserve");
+            plugins.CompanyOffers = "21072:200";
+            session.AdvanceWorld(2, 600);
+            pick.ExpectCount(0);
+            Require(between.ExchangeItemId == 21800, "A catalog update replaced the selected item");
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-offer-clear").Click();
+            Require(between.ExchangeItemId == 0, "Clear selection did not remove the exchange item");
+            toggle.Click();
+            Require(loop.ExchangePhases == phases, "Exchange toggle did not restore");
+            delivery.Click();
+            gear.ExpectCount(1);
+        }
+        finally
+        {
+            between.ExchangeItemId = original;
+            between.KeepSeals = reserve;
+            loop.ExchangePhases = phases;
+            plugins.CompanyOffers = null;
+            plugins.SetInstalledPlugins(installed);
+            session.AdvanceWorld(2, 600);
+        }
+    }
+
+    private static void CheckInventoryRules(UiTestSession session, DutyLoopOptions loop)
+    {
+        var plugins = (MockPluginInterface)App.Resolve<IDalamudPluginInterface>();
+        var installed = plugins.InstalledPlugins.ToArray();
+        var settings = loop.Settings(DutyLoopPhase.Between);
+        var desynth = session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("dutyflow.loop.desynth"));
+        var restock = session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("dutyflow.loop.restock"));
+        var flags = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.on"));
+        var target = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-desynth-search");
+        var pick = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-desynth-pick");
+        var search = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-restock-search");
+        var add = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-restock-add");
+        var oldLimit = settings.DesynthLimit;
+        var oldSlots = settings.RestockFreeSlots;
+        var oldDesynth = loop.DesynthPhases;
+        var oldRestock = loop.RestockPhases;
+        try
+        {
+            desynth.Click();
+            target.Fill("御敌项环");
+            pick.ExpectCount(1);
+            target.Fill("YYTLSYDXH");
+            pick.Click();
+            Require(settings.DesynthItemId == 34815 && loop.DesynthPhases == oldDesynth,
+                "Selecting a desynthesis target must not enable the action");
+            Require(!flags.At(1).ExpectVisible().Enabled, "Desynthesis should require the inventory service");
+            plugins.SetInstalledPlugins([..installed, new MockExposedPlugin("CrossSort")]);
+            plugins.InventoryRulesAvailable = true;
+            session.AdvanceWorld(2, 600);
+            Require(!flags.At(1).ExpectVisible().Enabled, "Inventory V1 must not enable category desynthesis");
+            plugins.DesynthRulesAvailable = true;
+            session.AdvanceWorld(2, 600);
+            var limit = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-desynth-limit");
+            limit.Fill("3");
+            Require(settings.DesynthLimit == 3, "Desynthesis limit was not saved");
+            flags.At(1).Click();
+            Require(loop.DesynthPhases == (oldDesynth | DutyLoopPhase.Between), "Desynthesis did not enable");
+            target.Fill("xianghuan");
+            target.ScrollIntoView();
+            session.Input.MoveMouse(new Vector2(1400f, 880f));
+            session.StepFrame(8);
+            session.CaptureWindow(MainWin, "05d_dutyflow_desynth.png");
+            CheckCategoryDesynthesis(session, plugins, loop);
+            flags.At(1).Click();
+            var common = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.desynth_common"));
+            common.Click();
+            Require(loop.DesynthPhases == oldDesynth && settings.DesynthItemId == 34815,
+                "Common-only rule must disable an incompatible target without replacing it");
+            common.Click();
+            limit.Fill(oldLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-desynth-clear").Click();
+            Require(settings.DesynthItemId == 0 && loop.DesynthPhases == oldDesynth, "Clear desynthesis failed");
+            desynth.Click();
+            restock.Click();
+            var slots = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-restock-slots");
+            slots.Fill("5");
+            search.Fill("shuizhudan");
+            add.Click();
+            Require(!add.ExpectVisible().Enabled, "The same supply must not be added twice");
+            search.Fill("HXlJ");
+            add.Click();
+            var amounts = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-restock-total");
+            var hq = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-restock-hq");
+            amounts.ExpectCount(2);
+            hq.ExpectCount(1);
+            amounts.At(0).Fill("12");
+            amounts.At(1).Fill("20");
+            hq.Fill("8");
+            Require(settings.RestockFreeSlots == 5 && settings.RestockItems.SequenceEqual(
+                    new[] { new DutyRestockItem(4650, 12, 0, 8), new DutyRestockItem(21800, 20) }) &&
+                    loop.RestockPhases == oldRestock && loop.Settings(DutyLoopPhase.Before).RestockItems.Count == 0 &&
+                    loop.Settings(DutyLoopPhase.After).RestockItems.Count == 0, "Restock changes leaked into another phase");
+            flags.At(2).Click();
+            Require(loop.RestockPhases == (oldRestock | DutyLoopPhase.Between), "Restock did not enable");
+            search.Fill("葡萄干");
+            search.ScrollIntoView();
+            session.Input.MoveMouse(new Vector2(1400f, 880f));
+            session.StepFrame(8);
+            session.CaptureWindow(MainWin, "05d_dutyflow_restock.png");
+            hq.Fill("13");
+            Require(loop.RestockPhases == oldRestock && !flags.At(2).ExpectVisible().Enabled,
+                "Invalid quality minimum must stop restock");
+            var remove = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-restock-remove");
+            remove.At(0).Click();
+            remove.Click();
+            slots.Fill(oldSlots.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Require(settings.RestockItems.Count == 0 && loop.RestockPhases == oldRestock, "Restock clear failed");
+            restock.Click();
+            CheckGearSource(session, plugins, loop);
+        }
+        finally
+        {
+            plugins.GearUpgradesAvailable = false;
+            plugins.InventoryRulesAvailable = false;
+            plugins.DesynthRulesAvailable = false;
+            plugins.GearsetterAvailable = false;
+            plugins.SetInstalledPlugins(installed);
+            session.AdvanceWorld(2, 600);
+        }
+    }
+
+    private static void CheckCollectionSources(UiTestSession session, DutyLoopOptions loop)
+    {
+        var plugins = (MockPluginInterface)App.Resolve<IDalamudPluginInterface>();
+        var installed = plugins.InstalledPlugins.ToArray();
+        var old = (loop.StopEnabled, loop.StopCollectionComplete, loop.CollectionProvider);
+        var stop = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.stop_collection"));
+        var source = session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-collection-source-");
+        void Refresh(bool glamour, bool crossSort)
+        {
+            plugins.GlamourCollectionAvailable = glamour;
+            plugins.CrossSortCollectionAvailable = crossSort;
+            session.AdvanceWorld(2, 600);
+        }
+        void Capture(string file)
+        {
+            stop.ScrollIntoView();
+            session.Input.MoveMouse(new Vector2(1400f, 880f));
+            session.StepFrame(26);
+            session.CaptureWindow(MainWin, file);
+        }
+        try
+        {
+            plugins.SetInstalledPlugins([..installed, new MockExposedPlugin("CrossSort"), new MockExposedPlugin("GlamourLog")]);
+            loop.StopEnabled = true;
+            loop.StopCollectionComplete = false;
+            loop.CollectionProvider = DutyCollectionProvider.GlamourLog;
+            Refresh(false, false);
+            var unavailable = stop.ScrollIntoView();
+            Require(!unavailable.Enabled, "Loaded plugins without collection IPC must not enable the stop rule");
+            source.ExpectCount(0);
+            session.Input.MoveMouse(unavailable.Center);
+            session.StepFrame(26);
+            session.CaptureWindow(MainWin, "05d_dutyflow_collection_unavailable.png");
+            Refresh(false, true);
+            stop.Click();
+            Require(loop.StopCollectionComplete && loop.CollectionProvider == DutyCollectionProvider.GlamourLog,
+                "The only provider must not overwrite a saved preference");
+            source.ExpectCount(0);
+            Capture("05d_dutyflow_collection_single.png");
+            Refresh(true, true);
+            source.ExpectCount(2);
+            source.At(1).Click();
+            Require(loop.CollectionProvider == DutyCollectionProvider.CrossSort, "CrossSort selection was not saved");
+            Capture("05d_dutyflow_collection_both.png");
+            Refresh(true, false);
+            source.ExpectCount(0);
+            Require(stop.ExpectVisible().Enabled && loop.CollectionProvider == DutyCollectionProvider.CrossSort,
+                "Provider loss must preserve preference and use the available service");
+            Refresh(true, true);
+            source.At(0).Click();
+            Require(loop.CollectionProvider == DutyCollectionProvider.GlamourLog, "GlamourLog selection was not saved");
+            Refresh(false, false);
+            stop.Click();
+            Require(!loop.StopCollectionComplete && !stop.ExpectVisible().Enabled, "Stale rule must remain removable");
+        }
+        finally
+        {
+            (loop.StopEnabled, loop.StopCollectionComplete, loop.CollectionProvider) = old;
+            plugins.SetInstalledPlugins(installed);
+            Refresh(false, false);
+        }
+    }
+
+    private static void CheckGearSource(UiTestSession session, MockPluginInterface plugins, DutyLoopOptions loop)
+    {
+        var equipment = session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("dutyflow.loop.equipment"));
+        var bags = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.gear_bags"));
+        var gear = loop.Settings(DutyLoopPhase.Between);
+        equipment.Click();
+        bags.ExpectCount(0);
+        plugins.GearUpgradesAvailable = true;
+        session.AdvanceWorld(2, 600);
+        bags.Click();
+        Require(gear.EquipFromBags && !loop.Settings(DutyLoopPhase.Before).EquipFromBags,
+            "Inventory upgrades must stay local to the selected phase");
+        session.Input.MoveMouse(new Vector2(1400f, 880f));
+        session.StepFrame(8);
+        session.CaptureWindow(MainWin, "05d_dutyflow_gear_source.png");
+        plugins.GearUpgradesAvailable = false;
+        session.AdvanceWorld(2, 600);
+        Require(gear.EquipFromBags && bags.ExpectVisible().Enabled,
+            "A missing provider cannot silently change stored gear preferences");
+        bags.Click();
+        Require(!gear.EquipFromBags, "User should be able to return to native recommendations");
+        equipment.Click();
+    }
+
+    private static void CheckCategoryDesynthesis(UiTestSession session, MockPluginInterface plugins, DutyLoopOptions loop)
+    {
+        const DutyLoopPhase phase = DutyLoopPhase.Between;
+        var settings = loop.Settings(phase);
+        var enabled = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.on")).At(1);
+        var single = session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-desynth-mode-0");
+        var categories = session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-desynth-mode-1");
+        var bag = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.desynth_bag"));
+        var housing = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.desynth_housing"));
+        var all = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.desynth_all"));
+        var recommended = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.desynth_recommended"));
+        var sets = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.desynth_sets"));
+        var upgrades = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.desynth_upgrades"));
+        var skill = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.desynth_skill"));
+        var margin = session.Locate(MainWin, UiWidgetRole.SliderInt, idContains: "df-desynth-skill");
+        var nq = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.desynth_nq"));
+        categories.Click();
+        Require(settings.DesynthByCategory && settings.DesynthCategories == 1 && settings.DesynthProtectGearsets &&
+            (loop.DesynthPhases & phase) == 0, "Changing scope must not arm desynthesis");
+        session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-desynth-search").ExpectCount(0);
+        bag.Click();
+        Require(settings.DesynthCategories == 0 && !enabled.ExpectVisible().Enabled,
+            "No category must not be treated as all categories");
+        bag.Click();
+        housing.Click();
+        all.Click();
+        session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-desynth-limit").ExpectCount(0);
+        margin.ExpectCount(0);
+        skill.Click();
+        margin.SetSlider("25");
+        nq.Click();
+        Require(settings.DesynthSkillUp && settings.DesynthSkillUpLimit == 25 && settings.DesynthAllMatches &&
+            settings.DesynthCategories == 3 && settings.DesynthGuaranteeNq && !settings.DesynthCommonOnly,
+            "Skill, category, quantity and output-quality filters must be independent");
+        Require(!upgrades.ExpectVisible().Enabled, "Missing Gearsetter must not enable Gearsetter protection");
+        recommended.Click();
+        Require(settings.DesynthProtectRecommended && !settings.DesynthProtectGearsetter &&
+            !loop.Settings(DutyLoopPhase.Before).DesynthProtectRecommended,
+            "Current job recommendations must be available without Gearsetter and stay local to this phase");
+        plugins.GearsetterAvailable = true;
+        session.AdvanceWorld(2, 600);
+        upgrades.Click();
+        Require(settings.DesynthProtectGearsetter && settings.DesynthProtectRecommended,
+            "Both sources of recommended gear can be protected");
+        var control = skill.ScrollIntoView();
+        session.Input.MoveMouse(control.Center);
+        session.StepFrame(2);
+        session.Input.MouseWheel(1.7f);
+        session.StepFrame(12);
+        session.Input.MoveMouse(new Vector2(1400f, 880f));
+        session.StepFrame(12);
+        session.CaptureWindow(MainWin, "05d_dutyflow_desynth_categories.png");
+        plugins.GearsetterAvailable = false;
+        session.AdvanceWorld(2, 600);
+        enabled.ScrollIntoView();
+        Require(!enabled.ExpectVisible().Enabled && settings.DesynthProtectGearsetter,
+            "Plugin loss must not silently bypass upgrade protection");
+        sets.Click();
+        upgrades.ExpectCount(0);
+        Require(!settings.DesynthProtectGearsetter && !settings.DesynthProtectGearsets &&
+            settings.DesynthProtectRecommended && enabled.ScrollIntoView().Enabled,
+            "Disabling gear sets must leave current job protection available without Gearsetter");
+        sets.Click();
+        nq.Click();
+        margin.SetSlider("50");
+        skill.Click();
+        all.Click();
+        housing.Click();
+        enabled.Click();
+        Require((loop.DesynthPhases & phase) != 0, "Category mode did not enable");
+        single.Click();
+        Require(!settings.DesynthByCategory && settings.DesynthItemId == 34815 && settings.DesynthLimit == 3 &&
+            (loop.DesynthPhases & phase) == 0 && !loop.Settings(DutyLoopPhase.Before).DesynthByCategory,
+            "Returning to a specific item must restore the choice without enabling another phase");
+    }
+
     private static void CheckScaledSettings(UiTestSession session)
     {
         var io = ImGui.GetIO();
@@ -1087,6 +1433,44 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.StepFrame(8);
                 session.CaptureWindow(MainWin, "05d_dutyflow_autolevel.png");
 
+                var jobsToggle = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.jobs.enabled"));
+                jobsToggle.Click();
+                session.StepFrame(8);
+                var jobPicker = session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("dutyflow.jobs.add"));
+                jobPicker.SelectCombo(JobLocalization.GetDisplayName(JobId.Bard));
+                session.StepFrame(8);
+                Require(runPlan.LevelJobs is [{ TargetLevel: 0 }], "New jobs should inherit the shared level");
+                var custom = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.jobs.override"));
+                custom.Click();
+                session.StepFrame(6);
+                session.Locate(MainWin, UiWidgetRole.TextInput, label: App.Loc("dutyflow.jobs.target")).Fill("85");
+                Require(SavedConfiguration().DutyFlow.GetActiveRunPlan().LevelJobs is [{ TargetLevel: 85 }],
+                    "The per-job target did not persist");
+                session.Locate(MainWin, UiWidgetRole.TextInput, label: App.Loc("dutyflow.jobs.shared")).Fill("90");
+                Require(runPlan.LevelJobs[0].TargetLevel == 85, "Shared level changed an overridden target");
+                custom.Click();
+                session.StepFrame(6);
+                Require(runPlan.LevelJobs[0].ResolveTarget(runPlan.AutoLevelTargetLevel) == 90, "Reset did not restore shared level");
+                Require(SavedConfiguration().DutyFlow.GetActiveRunPlan().LevelJobs is [{ TargetLevel: 0 }],
+                    "Resetting the job to the shared target did not persist");
+                custom.Click();
+                session.StepFrame(6);
+                session.Locate(MainWin, UiWidgetRole.TextInput, label: App.Loc("dutyflow.jobs.target")).Fill("85");
+                jobPicker.SelectCombo(JobLocalization.GetDisplayName(JobId.BlackMage));
+                session.StepFrame(8);
+                Require(runPlan.LevelJobs is [{ TargetLevel: 85 }, { TargetLevel: 0 }], "Unexpected job order or overrides");
+                session.Input.MoveMouse(new Vector2(650f, 600f));
+                session.StepFrame(4);
+                session.Input.MouseWheel(-3f);
+                session.StepFrame(10);
+                session.CaptureWindow(MainWin, "05d_dutyflow_job_queue.png");
+                session.Input.MouseWheel(3f);
+                session.StepFrame(10);
+                jobsToggle.Click();
+                runPlan.LevelJobs.Clear();
+                session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-al-cap-100").Click();
+                session.StepFrame(8);
+
                 // 切到自由模式：验证多来源分组、重复次数与干净副本选择列表。
                 session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##df-mode-tabs-1").Click();
                 session.StepFrame(8);
@@ -1210,6 +1594,44 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                         && !action.Label.Contains("AutoRetainer", StringComparison.OrdinalIgnoreCase),
                         $"Provider name leaked into {key}");
                 }
+                // 没有执行插件也能预设本阶段的黑名单。编辑名单不能启动交装。
+                var companyRow = session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("dutyflow.loop.company"));
+                companyRow.Click();
+                session.StepFrame(6);
+                var gear = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-gear-search");
+                var block = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-turn-add");
+                var between = loop.Settings(DutyLoopPhase.Between);
+                var deliveryPhases = loop.TurnInPhases;
+                gear.Fill("yytls");
+                session.StepFrame(5);
+                session.CaptureWindow(MainWin, "05d_dutyflow_gear_matches.png");
+                gear.Fill("34815");
+                block.ExpectCount(0);
+                gear.Fill("xianghuan");
+                block.ExpectCount(2);
+                gear.Fill("YYTLSYDXH");
+                block.ExpectCount(1);
+                block.Click();
+                session.StepFrame(4);
+                Require(between.TurnInBlacklist.SequenceEqual(new uint[] { 34815 }) &&
+                    loop.Settings(DutyLoopPhase.Before).TurnInBlacklist.Count == 0 &&
+                    loop.Settings(DutyLoopPhase.After).TurnInBlacklist.Count == 0,
+                    "The delivery blacklist must affect only the edited phase");
+                gear.Fill("御敌项环");
+                Require(!block.ExpectVisible().Enabled, "Duplicated delivery exclusions should be disabled");
+                var unblock = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-remove");
+                gear.Fill("xianghuan");
+                unblock.ScrollIntoView();
+                session.Input.MoveMouse(new Vector2(1400f, 880f));
+                session.StepFrame(8);
+                session.CaptureWindow(MainWin, "05d_dutyflow_blacklist.png");
+                CheckExchangeSearch(session, loop);
+                unblock.Click();
+                Require(between.TurnInBlacklist.Count == 0 && loop.TurnInPhases == deliveryPhases,
+                    "Removing an exclusion must not enable delivery");
+                gear.Fill("");
+                companyRow.Click();
+                CheckInventoryRules(session, loop);
                 session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("dutyflow.loop.slots")).ScrollIntoView();
                 session.Input.MoveMouse(new Vector2(1400f, 880f));
                 session.StepFrame(8);
@@ -1227,6 +1649,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.StepFrame(6);
                 runPhase.ExpectCount(0);
                 session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.stop_enabled")).ExpectVisible();
+                CheckCollectionSources(session, loop);
                 session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-add-blue").ScrollIntoView();
                 session.Input.MoveMouse(new Vector2(1400f, 880f));
                 session.StepFrame(8);

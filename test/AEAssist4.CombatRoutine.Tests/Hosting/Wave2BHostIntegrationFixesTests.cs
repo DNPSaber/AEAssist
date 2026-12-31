@@ -271,6 +271,45 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
     }
 
     [Fact]
+    public void DutyFlowWorldSensorIgnoresNonHostileStoryNpcMarkedAsBoss()
+    {
+        var config = new Configuration();
+        config.DutyFlow.Enabled = true;
+        var sensor = new DutyFlowWorldSensor(config) { TrackedPrimaryBossDataId = 13417u };
+
+        // 星海深幽 pull_4 旁的友方剧情 NPC（dataId 13749）：高血量导致 IsBoss=true，但 Category=Friendly、IsHostile=false、InCombat=false。
+        var storyNpc = new EntitySnapshot(
+            1073761132UL,
+            13749u,
+            CombatEntityCategory.Friendly,
+            new Vector3(47.159f, 176.107f, 463.576f),
+            0.5f,
+            0f,
+            IsMoving: null,
+            IsCasting: false,
+            CastActionId: null,
+            CastRemainingMs: null,
+            IsTargetable: true,
+            IsHostile: false,
+            IsDead: false,
+            InCombat: false,
+            CurrentHp: 3_913_450u,
+            MaxHp: 3_913_450u,
+            CurrentMp: null,
+            MaxMp: null,
+            CurrentTargetObjectId: null)
+        {
+            ObjectKind = EntityObjectKind.BattleNpc,
+            IsBoss = true
+        };
+
+        var frame = BuildFrame(1000L, 978u, inDuty: true, entities: [storyNpc]);
+        sensor.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+
+        Assert.Equal(0, sensor.Enemies.Length);
+    }
+
+    [Fact]
     public void DutyFlowFinishCycleOnErrorSchedulesNpcRepairWindowClose()
     {
         WriteFlow("""

@@ -60,7 +60,7 @@ internal readonly ref struct WarriorGcdContext
     public long TimelineNowMs => WarriorPolicy.TimelineNowMs(Frame);
     public long EffectiveNowMs => TimelineNowMs + GcdLeadMs;
     public long FightRemainingMs => Timeline?.FightRemainingMs(EffectiveNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, EffectiveNowMs, FightRemainingMs, Frame);
+    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, EffectiveNowMs, FightRemainingMs, Frame, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
@@ -291,7 +291,7 @@ internal readonly ref struct WarriorOgcdContext
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => WarriorPolicy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame);
+    public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 

@@ -2131,6 +2131,16 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
     {
         private const int MaxLines = 16;
         private const int MaxCrystals = 16;
+        private const int MaxDetonatedIds = 32;
+        private const float WealLockDelaySec = 10.1f;
+        private const float WealSweepTailSec = 6.5f;
+        private const float WealVisualCastFallbackSec = 8.0f;
+        private const float WealFirstCastFallbackSec = 2.0f;
+        private const float VengeanceCastFallbackSec = 5.0f;
+        private const float VengeanceWave1WarnLeadSec = 1.1f;
+        private const float VengeanceWave1EndTailSec = 2.8f;
+        private const float VengeanceWave2WarnLeadSec = 2.2f;
+        private const float VengeanceWave2EndTailSec = 2.7f;
 
         private struct ExaLine
         {
@@ -2143,10 +2153,14 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
 
         private struct CrystalAoe
         {
+            public ulong EntityId;
+            public uint HazardId;
             public Vector2 PosXZ;
             public float Radius;
+            public float WarnStartSec;
             public float EndSec;
             public uint ActionId;
+            public bool FromCast;
         }
 
         private readonly ExaLine[] _lines = new ExaLine[MaxLines];
@@ -2155,8 +2169,12 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
 
         private readonly CrystalAoe[] _crystals = new CrystalAoe[MaxCrystals];
         private int _crystalCount;
+        private uint _crystalSeq = 1u;
+        private readonly ulong[] _detonatedCrystalIds = new ulong[MaxDetonatedIds];
+        private int _detonatedCrystalCount;
         private bool _crystalsAdded;
         private bool _pendingCrystalScan;
+        private float _pendingCrystalStartSec;
         private float _pendingCrystalEndSec;
 
         public WyvernsVengeanceAndCrystalsComponent(EncounterModule module) : base(module) { }
@@ -2168,8 +2186,13 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             _seq = 1u;
             Array.Clear(_crystals, 0, _crystalCount);
             _crystalCount = 0;
+            _crystalSeq = 1u;
+            Array.Clear(_detonatedCrystalIds, 0, _detonatedCrystalCount);
+            _detonatedCrystalCount = 0;
             _crystalsAdded = false;
             _pendingCrystalScan = false;
+            _pendingCrystalStartSec = 0f;
+            _pendingCrystalEndSec = 0f;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -2203,26 +2226,51 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 }
                 if (!_crystalsAdded)
                 {
+                    var castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + VengeanceCastFallbackSec;
                     _pendingCrystalScan = true;
-                    _pendingCrystalEndSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f)
-                        + (id == AidWyvernsVengeanceFirst1 ? 1.6f : 2.7f);
+                    _pendingCrystalStartSec = castEnd + (id == AidWyvernsVengeanceFirst1 ? VengeanceWave1WarnLeadSec : VengeanceWave2WarnLeadSec);
+                    _pendingCrystalEndSec = castEnd + (id == AidWyvernsVengeanceFirst1 ? VengeanceWave1EndTailSec : VengeanceWave2EndTailSec);
                 }
             }
-            else if (id == AidWyvernsWealFirst && !_crystalsAdded)
+            else if (id == AidWyvernsWealVisual1)
             {
-                _pendingCrystalScan = true;
-                _pendingCrystalEndSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 2f) + 6.1f;
+                var visualEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + WealVisualCastFallbackSec;
+                ScheduleOrExtendWealCrystals(visualEnd + WealFirstCastFallbackSec, visualEnd + WealFirstCastFallbackSec + WealSweepTailSec);
+            }
+            else if (id == AidWyvernsWealFirst)
+            {
+                var firstEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + WealFirstCastFallbackSec;
+                var wealHitStart = firstEnd + 0.05f;
+                var wealEnd = wealHitStart + WealSweepTailSec;
+                ScheduleOrExtendWealCrystals(wealHitStart, wealEnd);
+            }
+            else if (id is AidWyvernsRadianceCrackedCrystalBigVisual or AidWyvernsRadianceCrackedCrystalSmallVisual)
+            {
+                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                for (var i = 0; i < _crystalCount; i++)
+                {
+                    if (_crystals[i].EntityId == 0UL && Vector2.DistanceSquared(_crystals[i].PosXZ, pos) <= 2.25f)
+                    {
+                        _crystals[i].EntityId = caster.EntityId;
+                        return;
+                    }
+                }
             }
             else if (id is AidWyvernsRadianceCrackedCrystalBig or AidWyvernsRadianceCrackedCrystalSmall)
             {
                 var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 var radius = id == AidWyvernsRadianceCrackedCrystalBig ? 12f : 6f;
-                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1f;
+                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 0.97f;
                 for (var i = 0; i < _crystalCount; i++)
                 {
-                    if (Vector2.DistanceSquared(_crystals[i].PosXZ, pos) <= 1.5f)
+                    if (Vector2.DistanceSquared(_crystals[i].PosXZ, pos) <= 2.25f)
                     {
+                        _crystals[i].PosXZ = pos;
+                        _crystals[i].Radius = radius;
+                        _crystals[i].ActionId = id;
                         _crystals[i].EndSec = endSec;
+                        _crystals[i].WarnStartSec = MathF.Max(nowSec, endSec - 0.5f);
+                        _crystals[i].FromCast = true;
                         return;
                     }
                 }
@@ -2230,10 +2278,14 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 {
                     _crystals[_crystalCount++] = new CrystalAoe
                     {
+                        EntityId = 0UL,
+                        HazardId = id ^ (_crystalSeq++ * 2654435761u),
                         PosXZ = pos,
                         Radius = radius,
+                        WarnStartSec = MathF.Max(nowSec, endSec - 0.5f),
                         EndSec = endSec,
-                        ActionId = id
+                        ActionId = id,
+                        FromCast = true
                     };
                 }
             }
@@ -2241,16 +2293,24 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
 
         public override void OnEventIcon(in EncounterActor actor, uint iconId, ulong targetEntityId, float nowSec)
         {
-            if (!_crystalsAdded && iconId == IconWyvernsWeal)
+            if (iconId == IconWyvernsWeal && !_crystalsAdded)
             {
-                _pendingCrystalScan = true;
-                _pendingCrystalEndSec = nowSec + 8.1f;
+                // Keep pre-scanned crystals alive until the rotating sweep finishes (not merely until 43937 starts at +8.1s).
+                var wealHitStart = nowSec + WealLockDelaySec;
+                var wealEnd = wealHitStart + WealSweepTailSec;
+                ScheduleOrExtendWealCrystals(wealHitStart, wealEnd);
             }
         }
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             var id = cast.ActionId;
+            if (id is AidWyvernsRadianceCrackedCrystalBig or AidWyvernsRadianceCrackedCrystalSmall)
+            {
+                RemoveCrystalAtPosition(cast.HasLocation ? cast.LocationXZ : caster.PosXZ, recordDetonated: true);
+                return;
+            }
+
             if (id is not (AidWyvernsVengeanceFirst1 or AidWyvernsVengeanceFirst2 or AidWyvernsVengeanceRest1 or AidWyvernsVengeanceRest2))
                 return;
 
@@ -2281,19 +2341,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId is AidWyvernsRadianceCrackedCrystalBig or AidWyvernsRadianceCrackedCrystalSmall)
-            {
-                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-                for (var i = _crystalCount - 1; i >= 0; i--)
-                {
-                    if (Vector2.DistanceSquared(_crystals[i].PosXZ, pos) <= 1.5f)
-                    {
-                        RemoveCrystalAt(i);
-                        break;
-                    }
-                }
-                if (_crystalCount == 0)
-                    _crystalsAdded = false;
-            }
+                RemoveCrystalAtPosition(cast.HasLocation ? cast.LocationXZ : caster.PosXZ, recordDetonated: true);
         }
 
         public override void Update(in EncounterWorldView world)
@@ -2304,28 +2352,26 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
                 for (var i = 0; i < world.Actors.Length && _crystalCount < MaxCrystals; i++)
                 {
                     ref readonly var a = ref world.Actors[i];
-                    if (a.IsDead)
+                    if (a.IsDead || IsDetonatedCrystal(a.EntityId))
                         continue;
-                    if (a.DataId == OidCrackedCrystal1)
+                    if (a.DataId != OidCrackedCrystal1 && a.DataId != OidCrackedCrystal2)
+                        continue;
+                    if (HasCrystalNear(a.PosXZ))
+                        continue;
+
+                    var isBig = a.DataId == OidCrackedCrystal1;
+                    var actionId = isBig ? AidWyvernsRadianceCrackedCrystalBig : AidWyvernsRadianceCrackedCrystalSmall;
+                    _crystals[_crystalCount++] = new CrystalAoe
                     {
-                        _crystals[_crystalCount++] = new CrystalAoe
-                        {
-                            PosXZ = a.PosXZ,
-                            Radius = 12f,
-                            EndSec = _pendingCrystalEndSec,
-                            ActionId = AidWyvernsRadianceCrackedCrystalBig
-                        };
-                    }
-                    else if (a.DataId == OidCrackedCrystal2)
-                    {
-                        _crystals[_crystalCount++] = new CrystalAoe
-                        {
-                            PosXZ = a.PosXZ,
-                            Radius = 6f,
-                            EndSec = _pendingCrystalEndSec,
-                            ActionId = AidWyvernsRadianceCrackedCrystalSmall
-                        };
-                    }
+                        EntityId = a.EntityId,
+                        HazardId = actionId ^ (_crystalSeq++ * 2654435761u),
+                        PosXZ = a.PosXZ,
+                        Radius = isBig ? 12f : 6f,
+                        WarnStartSec = _pendingCrystalStartSec,
+                        EndSec = _pendingCrystalEndSec,
+                        ActionId = actionId,
+                        FromCast = false
+                    };
                 }
                 if (_crystalCount > 0)
                     _crystalsAdded = true;
@@ -2342,8 +2388,13 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             }
             for (var i = _crystalCount - 1; i >= 0; i--)
             {
-                if (world.NowSec > _crystals[i].EndSec + 1.5f)
+                var grace = _crystals[i].FromCast ? 0.5f : 0.1f;
+                if (world.NowSec > _crystals[i].EndSec + grace)
+                {
+                    if (_crystals[i].FromCast)
+                        RecordDetonatedCrystal(_crystals[i].EntityId);
                     RemoveCrystalAt(i);
+                }
             }
             if (_crystalCount == 0)
                 _crystalsAdded = false;
@@ -2379,10 +2430,81 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             for (var i = 0; i < _crystalCount; i++)
             {
                 ref readonly var c = ref _crystals[i];
-                var startSec = MathF.Max(world.NowSec, c.EndSec - 0.5f);
+                if (c.EndSec <= world.NowSec)
+                    continue;
+                var startSec = c.FromCast
+                    ? MathF.Max(world.NowSec, c.EndSec - 0.5f)
+                    : MathF.Max(world.NowSec, c.WarnStartSec);
                 sink.SubmitHazard(HazardSpec.Circle(
-                    c.PosXZ, c.Radius, startSec, c.EndSec, id: c.ActionId ^ (uint)(i + 1), dangerWeight: 2.5f, actionId: c.ActionId));
+                    c.PosXZ, c.Radius, startSec, c.EndSec, id: c.HazardId, dangerWeight: 2.5f, actionId: c.ActionId));
             }
+        }
+
+        private void ScheduleOrExtendWealCrystals(float warnStartSec, float endSec)
+        {
+            if (!_crystalsAdded)
+            {
+                _pendingCrystalScan = true;
+                _pendingCrystalStartSec = warnStartSec;
+                _pendingCrystalEndSec = endSec;
+                return;
+            }
+
+            for (var i = 0; i < _crystalCount; i++)
+            {
+                if (_crystals[i].FromCast)
+                    continue;
+                if (warnStartSec < _crystals[i].WarnStartSec || _crystals[i].EndSec < warnStartSec)
+                    _crystals[i].WarnStartSec = warnStartSec;
+                if (endSec > _crystals[i].EndSec)
+                    _crystals[i].EndSec = endSec;
+            }
+        }
+
+        private bool HasCrystalNear(Vector2 posXZ)
+        {
+            for (var i = 0; i < _crystalCount; i++)
+            {
+                if (Vector2.DistanceSquared(_crystals[i].PosXZ, posXZ) <= 2.25f)
+                    return true;
+            }
+            return false;
+        }
+
+        private bool IsDetonatedCrystal(ulong entityId)
+        {
+            if (entityId == 0UL)
+                return false;
+            for (var i = 0; i < _detonatedCrystalCount; i++)
+            {
+                if (_detonatedCrystalIds[i] == entityId)
+                    return true;
+            }
+            return false;
+        }
+
+        private void RecordDetonatedCrystal(ulong entityId)
+        {
+            if (entityId == 0UL || IsDetonatedCrystal(entityId))
+                return;
+            if (_detonatedCrystalCount < MaxDetonatedIds)
+                _detonatedCrystalIds[_detonatedCrystalCount++] = entityId;
+        }
+
+        private void RemoveCrystalAtPosition(Vector2 posXZ, bool recordDetonated)
+        {
+            for (var i = _crystalCount - 1; i >= 0; i--)
+            {
+                if (Vector2.DistanceSquared(_crystals[i].PosXZ, posXZ) <= 2.25f)
+                {
+                    if (recordDetonated)
+                        RecordDetonatedCrystal(_crystals[i].EntityId);
+                    RemoveCrystalAt(i);
+                    break;
+                }
+            }
+            if (_crystalCount == 0)
+                _crystalsAdded = false;
         }
 
         private void RemoveCrystalAt(int index)
@@ -2635,28 +2757,39 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
     }
 
     /// <summary>
-    /// Tracks WyvernsWeal icon laser bait (Icon 470) and laser line AOEs (43937 / 43938).
+    /// Tracks WyvernsWeal icon laser bait (Icon 470, owned by marked ally until 43937 resolves at +10.1s)
+    /// and rotating 60x3 laser sweep (43937 initial cast + 8x 43938 pulses at ~0.715s / ~0.203 rad step).
     /// </summary>
     private sealed class WyvernsWealComponent : EncounterComponent
     {
-        private const int MaxLasers = 8;
-
-        private struct LaserEntry
-        {
-            public ulong CasterId;
-            public uint ActionId;
-            public Vector2 OriginXZ;
-            public float FacingRad;
-            public float EndSec;
-        }
+        private const float BeamLengthYalms = 60f;
+        private const float BeamHalfWidthYalms = 3.2f;
+        private const float BaitHitLeadSec = 10.1f;
+        private const float BaitClearWindowSec = 3.5f;
+        private const float InitialCastDurationSec = 1.97f;
+        private const float RepeatCastDurationSec = 0.47f;
+        private const float FirstRepeatHitDelaySec = 0.98f;
+        private const float RepeatIntervalSec = 0.715f;
+        private const float RepeatStepRad = 0.203f;
+        private const float SnapshotLeadSec = 0.50f;
+        private const int TotalRepeatTicks = 8;
+        private const int ActiveLookaheadTicks = 3;
 
         private bool _baitActive;
         private ulong _baitTargetId;
-        private float _baitStartSec;
-        private float _baitEndSec;
+        private float _baitHitSec;
 
-        private readonly LaserEntry[] _lasers = new LaserEntry[MaxLasers];
-        private int _laserCount;
+        private bool _sweepActive;
+        private bool _sweeping;
+        private bool _observedRepeatDirection;
+        private bool _currentTickInFlight;
+        private int _sweepDir;
+        private Vector2 _originXZ;
+        private float _initialFacingRad;
+        private float _currentFacingRad;
+        private float _initialEndSec;
+        private float _nextHitSec;
+        private int _remainingTicks;
 
         public WyvernsWealComponent(EncounterModule module) : base(module) { }
 
@@ -2664,8 +2797,23 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         {
             _baitActive = false;
             _baitTargetId = 0UL;
-            Array.Clear(_lasers, 0, _laserCount);
-            _laserCount = 0;
+            _baitHitSec = 0f;
+            ResetSweep();
+        }
+
+        private void ResetSweep()
+        {
+            _sweepActive = false;
+            _sweeping = false;
+            _observedRepeatDirection = false;
+            _currentTickInFlight = false;
+            _sweepDir = 0;
+            _originXZ = Vector2.Zero;
+            _initialFacingRad = 0f;
+            _currentFacingRad = 0f;
+            _initialEndSec = 0f;
+            _nextHitSec = 0f;
+            _remainingTicks = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -2682,82 +2830,203 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             {
                 _baitActive = true;
                 _baitTargetId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
-                _baitStartSec = nowSec;
-                _baitEndSec = nowSec + 8.1f;
+                _baitHitSec = nowSec + BaitHitLeadSec;
             }
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId is AidWyvernsWealFirst or AidWyvernsWealRepeat)
+            if (cast.ActionId == AidWyvernsWealFirst)
             {
-                if (cast.ActionId == AidWyvernsWealFirst)
+                if (_baitActive && nowSec >= _baitHitSec - BaitClearWindowSec)
                     _baitActive = false;
-                if (_laserCount < MaxLasers)
-                {
-                    _lasers[_laserCount++] = new LaserEntry
-                    {
-                        CasterId = caster.EntityId,
-                        ActionId = cast.ActionId,
-                        OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
-                        FacingRad = cast.RotationRad,
-                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + (cast.ActionId == AidWyvernsWealFirst ? 2f : 0.5f)
-                    };
-                }
+
+                _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                _initialFacingRad = cast.RotationRad;
+                _currentFacingRad = cast.RotationRad;
+                _initialEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + InitialCastDurationSec;
+                _remainingTicks = TotalRepeatTicks;
+                _sweepActive = true;
+                _sweeping = false;
+                _observedRepeatDirection = false;
+                _currentTickInFlight = false;
+
+                var toCenter = MechanicsMath.FacingBetween(_originXZ, ArenaCenterXZ);
+                var diff = MechanicsMath.NormalizeSignedAngle(toCenter - _initialFacingRad);
+                _sweepDir = diff >= 0f ? 1 : -1;
             }
+            else if (cast.ActionId == AidWyvernsWealRepeat)
+            {
+                var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var rot = cast.RotationRad;
+                if (!_sweepActive)
+                {
+                    _sweepActive = true;
+                    _originXZ = loc;
+                    _initialFacingRad = rot;
+                    _remainingTicks = TotalRepeatTicks;
+                    var toCenter = MechanicsMath.FacingBetween(_originXZ, ArenaCenterXZ);
+                    var diff = MechanicsMath.NormalizeSignedAngle(toCenter - rot);
+                    _sweepDir = diff >= 0f ? 1 : -1;
+                    _observedRepeatDirection = false;
+                }
+                else
+                {
+                    _originXZ = loc;
+                    if (!_observedRepeatDirection)
+                    {
+                        var delta = MechanicsMath.NormalizeSignedAngle(rot - _initialFacingRad);
+                        if (MathF.Abs(delta) > 0.02f)
+                        {
+                            _sweepDir = delta < 0f ? -1 : 1;
+                            _observedRepeatDirection = true;
+                        }
+                    }
+                }
+
+                _sweeping = true;
+                _currentFacingRad = rot;
+                _nextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + RepeatCastDurationSec;
+                _currentTickInFlight = true;
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidWyvernsWealFirst)
+            {
+                BeginSweepAfterInitial(nowSec);
+                return;
+            }
+            if (cast.ActionId == AidWyvernsWealRepeat)
+                AdvanceRepeatTick(nowSec);
         }
 
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId is AidWyvernsWealFirst or AidWyvernsWealRepeat)
+            if (cast.ActionId == AidWyvernsWealFirst)
             {
-                for (var i = _laserCount - 1; i >= 0; i--)
-                {
-                    if (_lasers[i].CasterId == caster.EntityId && _lasers[i].ActionId == cast.ActionId)
-                    {
-                        var rem = _laserCount - i - 1;
-                        if (rem > 0) Array.Copy(_lasers, i + 1, _lasers, i, rem);
-                        _lasers[--_laserCount] = default;
-                    }
-                }
+                BeginSweepAfterInitial(nowSec);
+                return;
             }
+            if (cast.ActionId == AidWyvernsWealRepeat)
+                AdvanceRepeatTick(nowSec);
         }
 
         public override void Update(in EncounterWorldView world)
         {
-            if (_baitActive && world.NowSec > _baitEndSec + 0.5f)
+            if (_baitActive && world.NowSec > _baitHitSec + 0.5f)
                 _baitActive = false;
-            for (var i = _laserCount - 1; i >= 0; i--)
-            {
-                if (world.NowSec > _lasers[i].EndSec + 0.5f)
-                {
-                    var rem = _laserCount - i - 1;
-                    if (rem > 0) Array.Copy(_lasers, i + 1, _lasers, i, rem);
-                    _lasers[--_laserCount] = default;
-                }
-            }
+
+            if (!_sweepActive)
+                return;
+
+            if (!_sweeping && world.NowSec > _initialEndSec + 1.5f)
+                BeginSweepAfterInitial(_initialEndSec);
+            else if (_sweeping && world.NowSec > _nextHitSec + 2.0f)
+                ResetSweep();
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            if (_baitActive && world.HasPrimaryBoss && _baitTargetId != 0UL && _baitTargetId != world.Player.EntityId)
+            var now = world.NowSec;
+            if (_baitActive && world.HasPrimaryBoss && _baitTargetId != 0UL && _baitTargetId != world.Player.EntityId && _baitHitSec > now)
             {
                 if (world.TryFindActor(_baitTargetId, out var target) && !target.IsDead)
                 {
                     var facing = MechanicsMath.FacingBetween(world.PrimaryBoss.PosXZ, target.PosXZ);
+                    var baitStart = MathF.Max(now, _baitHitSec - SnapshotLeadSec);
                     sink.SubmitHazard(HazardSpec.Rect(
-                        world.PrimaryBoss.PosXZ, facing, 60f, 3f, _baitStartSec, _baitEndSec,
-                        certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: world.PrimaryBoss.EntityId, id: AidWyvernsWealFirst, dangerWeight: 2.5f, actionId: AidWyvernsWealFirst));
+                        world.PrimaryBoss.PosXZ, facing, BeamLengthYalms, BeamHalfWidthYalms, baitStart, _baitHitSec,
+                        certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: _baitTargetId,
+                        id: AidWyvernsWealFirst ^ 0x8000u, dangerWeight: 2.5f, actionId: AidWyvernsWealFirst));
                 }
             }
 
-            for (var i = 0; i < _laserCount; i++)
+            if (!_sweepActive)
+                return;
+
+            var dir = _sweepDir != 0 ? _sweepDir : -1;
+            if (!_sweeping)
             {
-                ref readonly var l = ref _lasers[i];
-                var startSec = MathF.Max(world.NowSec, l.EndSec - 0.5f);
+                var initEnd = MathF.Max(_initialEndSec, now + 0.25f);
+                var initStart = MathF.Max(now, initEnd - SnapshotLeadSec);
                 sink.SubmitHazard(HazardSpec.Rect(
-                    l.OriginXZ, l.FacingRad, 60f, 3f, startSec, l.EndSec, id: l.ActionId ^ (uint)(i + 1), dangerWeight: 3f, actionId: l.ActionId));
+                    _originXZ, _initialFacingRad, BeamLengthYalms, BeamHalfWidthYalms,
+                    initStart, initEnd, id: AidWyvernsWealFirst, dangerWeight: 4.5f, actionId: AidWyvernsWealFirst));
+
+                var lookCount = Math.Min(TotalRepeatTicks, _remainingTicks);
+                for (var k = 0; k < lookCount; k++)
+                {
+                    var tickHit = initEnd + FirstRepeatHitDelaySec + (k * RepeatIntervalSec);
+                    var tickFacing = MechanicsMath.NormalizeSignedAngle(_initialFacingRad + ((k + 1) * RepeatStepRad * dir));
+                    var tickStart = MathF.Max(now, tickHit - SnapshotLeadSec);
+                    var spec = HazardSpec.Rect(
+                        _originXZ, tickFacing, BeamLengthYalms, BeamHalfWidthYalms,
+                        tickStart, tickHit, id: AidWyvernsWealRepeat ^ (uint)(k + 1),
+                        dangerWeight: 4.5f, actionId: AidWyvernsWealRepeat) with
+                    {
+                        IsTrailingWave = true
+                    };
+                    if (k < ActiveLookaheadTicks)
+                        sink.SubmitHazard(in spec);
+                    else
+                        sink.SubmitFutureHazard(in spec);
+                }
+                return;
             }
+
+            var baseHit = MathF.Max(_nextHitSec, now + 0.25f);
+            var totalEmit = Math.Min(TotalRepeatTicks, _remainingTicks);
+            for (var k = 0; k < totalEmit; k++)
+            {
+                var tickHit = baseHit + (k * RepeatIntervalSec);
+                var tickFacing = MechanicsMath.NormalizeSignedAngle(_currentFacingRad + (k * RepeatStepRad * dir));
+                var tickStart = MathF.Max(now, tickHit - SnapshotLeadSec);
+                var spec = HazardSpec.Rect(
+                    _originXZ, tickFacing, BeamLengthYalms, BeamHalfWidthYalms,
+                    tickStart, tickHit, id: AidWyvernsWealRepeat ^ (uint)(k + 1),
+                    dangerWeight: 4.5f, actionId: AidWyvernsWealRepeat) with
+                {
+                    IsTrailingWave = true
+                };
+                if (k < ActiveLookaheadTicks)
+                    sink.SubmitHazard(in spec);
+                else
+                    sink.SubmitFutureHazard(in spec);
+            }
+        }
+
+        private void BeginSweepAfterInitial(float nowSec)
+        {
+            if (!_sweepActive || _sweeping)
+                return;
+
+            var dir = _sweepDir != 0 ? _sweepDir : -1;
+            _sweeping = true;
+            _currentTickInFlight = false;
+            _nextHitSec = nowSec + FirstRepeatHitDelaySec;
+            _currentFacingRad = MechanicsMath.NormalizeSignedAngle(_initialFacingRad + (RepeatStepRad * dir));
+        }
+
+        private void AdvanceRepeatTick(float nowSec)
+        {
+            if (!_sweepActive || !_currentTickInFlight)
+                return;
+
+            _currentTickInFlight = false;
+            if (_remainingTicks > 0)
+                _remainingTicks--;
+
+            if (_remainingTicks <= 0)
+            {
+                ResetSweep();
+                return;
+            }
+
+            var dir = _sweepDir != 0 ? _sweepDir : -1;
+            _currentFacingRad = MechanicsMath.NormalizeSignedAngle(_currentFacingRad + (RepeatStepRad * dir));
+            _nextHitSec = nowSec + RepeatIntervalSec;
         }
     }
 

@@ -310,7 +310,7 @@ public sealed class BlueMageCombatRunTests
             Assert.Equal("addle", mit.ActionKey.Value);
 
             var epoch = combat.Snapshot.Epoch;
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:blue-mage-gcd").Key;
             var gcdFrame = frame with
             {
                 AutoMitigationEnabled = true,
@@ -829,7 +829,7 @@ public sealed class BlueMageCombatRunTests
         var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
         var info = Assert.Single(package.GetRotations());
         var frozen = package.CreateRotation(info.RotationId).Freeze();
-        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:blue-mage-gcd").Key];
         var ogcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key];
         var emptyCtx = new ResolverContext(1, default);
 
@@ -941,7 +941,7 @@ public sealed class BlueMageCombatRunTests
         var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
         var info = Assert.Single(package.GetRotations());
         var frozen = package.CreateRotation(info.RotationId).Freeze();
-        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:blue-mage-gcd").Key];
         var ogcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key];
         var emptyCtx = new ResolverContext(1, default);
 

@@ -936,6 +936,8 @@ public sealed class Un5EncounterScript : EcsEncounterModule
 
         private int _tailMarkerCount;
         private bool _akhMornTetherSeen;
+        private ulong _akhMornTetherSource;
+        private ulong _akhMornTetherTarget;
         private float _akhMornTetherEnd;
 
         public Un5P1MechanicsComponent(EncounterModule module) : base(module) { }
@@ -954,6 +956,8 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             Array.Clear(_chainEnd, 0, _chainEnd.Length);
             _akhMornTetherSeen = false;
             _akhMornTetherEnd = 0f;
+            _akhMornTetherSource = 0UL;
+            _akhMornTetherTarget = 0UL;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1021,16 +1025,22 @@ public sealed class Un5EncounterScript : EcsEncounterModule
             else if (tether.TetherId == TetherAkhMorn)
             {
                 _akhMornTetherSeen = true;
+                _akhMornTetherSource = source.EntityId;
+                _akhMornTetherTarget = tether.TargetEntityId;
                 _akhMornTetherEnd = nowSec + 6f;
             }
         }
 
         public override void OnUntethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
         {
-            if (tether.TetherId == TetherAkhMorn)
+            if ((tether.TetherId == 0u || tether.TetherId == TetherAkhMorn) && _akhMornTetherSeen)
             {
-                _akhMornTetherSeen = false;
-                return;
+                var direct = source.EntityId == _akhMornTetherSource
+                    && (tether.TargetEntityId == 0UL || tether.TargetEntityId == _akhMornTetherTarget);
+                var reverse = source.EntityId == _akhMornTetherTarget
+                    && (tether.TargetEntityId == 0UL || tether.TargetEntityId == _akhMornTetherSource);
+                if (direct || reverse)
+                    _akhMornTetherSeen = false;
             }
             if (tether.TetherId != 0u && tether.TetherId != TetherBurningChains)
                 return;
@@ -1657,7 +1667,7 @@ public sealed class Un5EncounterScript : EcsEncounterModule
                         ref readonly var a = ref world.Actors[i];
                         if (a.DataId == OidDoomPuddle && a.EventState != 7)
                         {
-                            sink.SubmitHazard(HazardSpec.Circle(world.PrimaryBoss.PosXZ, 14f, now, now + 2f, id: OidDoomPuddle, actionId: AidWormwail));
+                            sink.SubmitHazard(HazardSpec.Circle(world.PrimaryBoss.PosXZ, 14f, now, now + 2f, id: HazardSpec.InstanceId(OidDoomPuddle, a.EntityId), actionId: AidWormwail));
                             break;
                         }
                     }

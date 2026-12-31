@@ -27,7 +27,7 @@ internal sealed class MachinistOpener(MachinistPolicy policy)
         using var filtered = _noSplash.Bind(frame, context);
         frame = filtered ?? frame;
         // 队友已经开怪时立即交回常规循环，不等残留倒计时，也不追补预拉动作。
-        if (frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
+        if (OpenerAndManualRecoveryPolicy.PullAlreadyStarted(frame))
             return PlanStepResult.Complete;
         if (policy.IsCountdownCancelled)
             return PlanStepResult.Skip;

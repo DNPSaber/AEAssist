@@ -75,6 +75,7 @@ public sealed partial class DutyCycleLoopTests
     public void StandaloneInventoryRechecksAll140SlotsAfterOperation(int remaining, DutyCycleState expected)
     {
         var loop = _plan.LoopOptions;
+        SetInventoryTargets(loop, DutyLoopPhase.Before);
         loop.InventoryPhases = loop.TurnInPhases = loop.RestockPhases = DutyLoopPhase.Before;
         loop.BeforeOrder = [DutyMaintenanceStep.Company, DutyMaintenanceStep.Restock];
         var settings = loop.Settings(DutyLoopPhase.Before);
@@ -134,6 +135,7 @@ public sealed partial class DutyCycleLoopTests
     [InlineData(true)]
     public void StandaloneStopOrDutyEntryCancelsExternalTaskOnce(bool enter)
     {
+        SetInventoryTargets(_plan.LoopOptions, DutyLoopPhase.Between);
         _plan.LoopOptions.RestockPhases = DutyLoopPhase.Between;
         Assert.True(_cycle.StartMaintenanceOnly(_plan, DutyLoopPhase.Between, 0));
         Tick();

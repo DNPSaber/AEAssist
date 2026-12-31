@@ -806,4 +806,329 @@ public sealed class ExMhMechanicsTests
             TryDeleteTempDir(cacheDir);
         }
     }
+
+    [Fact]
+    public void ExMh_WyvernsWealAndCrystals_StaysStillInSafeZonePredictsSweepAndDefersBait()
+    {
+        // Reproduces Issue #435 (20261231_143239_T1306_BLM_0095.jsonl, 05:07.363..05:32.460):
+        // 1) Pre-scanned cracked crystals (0x48E6/0x48E7) must stay active across the whole 43937->43938 sweep
+        //    (not expire at +8.1s before 43937 even finishes), and detonated crystal EntityIds must not be re-added.
+        // 2) Icon 470 bait beam must be owned by the marked ally with hit-time startSec (not boss-owned at nowSec),
+        //    so players stay calmly in the safe pocket (89.78, 84.92) instead of fleeing into crystals or 43906 stacks.
+        // 3) 43937/43938 rotating sweep must emit future step predictions (CW from +1.004, CCW from -1.185)
+        //    and keep the active 43938 beam alive until ActionEffect.
+        const uint oidBigCrystal = 0x48E7u;
+        const uint oidSmallCrystal = 0x48E6u;
+        const uint aidWealVisual = 43936u;
+        const uint aidWealFirst = 43937u;
+        const uint aidWealRepeat = 43938u;
+        const uint aidCrystalSmallVisual = 43924u;
+        const uint aidCrystalBigVisual = 43925u;
+        const uint aidCrystalSmall = 44809u;
+        const uint aidCrystalBig = 44810u;
+        const uint iconWeal = 470u;
+
+        using var loaded = LoadExMhScript(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var bossPos = new Vector2(99.992f, 79.973f);
+            var boss = new EncounterActor { EntityId = 1073746863UL, DataId = OidBoss, PositionYalms = new Vector3(bossPos.X, 0f, bossPos.Y), IsHostile = true };
+            var helper1 = new EncounterActor { EntityId = 1073746888UL, DataId = 9020u, PositionYalms = new Vector3(100f, 0f, 80f), IsHostile = true };
+            var helper2 = new EncounterActor { EntityId = 1073746887UL, DataId = 9020u, PositionYalms = new Vector3(100f, 0f, 80f), IsHostile = true };
+
+            var selfId = 268579846UL;
+            var bait1Id = 268601464UL;
+            var bait2Id = 268552003UL;
+            var bait3Id = 268809730UL;
+
+            var crystals = new EncounterActor[]
+            {
+                new() { EntityId = 1073747056UL, DataId = oidSmallCrystal, PositionYalms = new Vector3(109.972f, 0f, 97.978f), IsHostile = false },
+                new() { EntityId = 1073747054UL, DataId = oidBigCrystal, PositionYalms = new Vector3(101.976f, 0f, 89.982f), IsHostile = false },
+                new() { EntityId = 1073747057UL, DataId = oidSmallCrystal, PositionYalms = new Vector3(107.988f, 0f, 107.988f), IsHostile = false },
+                new() { EntityId = 1073747059UL, DataId = oidSmallCrystal, PositionYalms = new Vector3(89.982f, 0f, 91.997f), IsHostile = false },
+                new() { EntityId = 1073747055UL, DataId = oidBigCrystal, PositionYalms = new Vector3(95.995f, 0f, 111.986f), IsHostile = false },
+                new() { EntityId = 1073747058UL, DataId = oidSmallCrystal, PositionYalms = new Vector3(87.999f, 0f, 103.990f), IsHostile = false }
+            };
+
+            EncounterActor[] BuildParty(Vector2 selfPos, Vector2 bait1Pos, Vector2 bait2Pos, Vector2 bait3Pos) =>
+            [
+                new EncounterActor { EntityId = bait3Id, PartySlot = 0, PartyPosition = PartyPosition.MT, Role = JobRole.Tank, PositionYalms = new Vector3(bait3Pos.X, 0f, bait3Pos.Y) },
+                new EncounterActor { EntityId = 268538827UL, PartySlot = 1, PartyPosition = PartyPosition.ST, Role = JobRole.Tank, PositionYalms = new Vector3(90.8f, 0f, 83.5f) },
+                new EncounterActor { EntityId = 268632425UL, PartySlot = 2, PartyPosition = PartyPosition.H1, Role = JobRole.Healer, PositionYalms = new Vector3(90.3f, 0f, 83.8f) },
+                new EncounterActor { EntityId = 268658882UL, PartySlot = 3, PartyPosition = PartyPosition.H2, Role = JobRole.Healer, PositionYalms = new Vector3(89.95f, 0f, 84.4f) },
+                new EncounterActor { EntityId = 268641122UL, PartySlot = 4, PartyPosition = PartyPosition.D1, Role = JobRole.MeleeDps, PositionYalms = new Vector3(89.8f, 0f, 83.5f) },
+                new EncounterActor { EntityId = selfId, PartySlot = 5, PartyPosition = PartyPosition.D2, Role = JobRole.MagicDps, IsLocalPlayer = true, PositionYalms = new Vector3(selfPos.X, 0f, selfPos.Y) },
+                new EncounterActor { EntityId = bait1Id, PartySlot = 6, PartyPosition = PartyPosition.D3, Role = JobRole.RangedDps, PositionYalms = new Vector3(bait1Pos.X, 0f, bait1Pos.Y) },
+                new EncounterActor { EntityId = bait2Id, PartySlot = 7, PartyPosition = PartyPosition.D4, Role = JobRole.RangedDps, PositionYalms = new Vector3(bait2Pos.X, 0f, bait2Pos.Y) }
+            ];
+
+            EncounterMechanicSink Step(float nowSec, Vector2 selfPos, Vector2 bait1Pos, Vector2 bait2Pos, Vector2 bait3Pos, EncounterActor[] extraActors)
+            {
+                var party = BuildParty(selfPos, bait1Pos, bait2Pos, bait3Pos);
+                var actors = new EncounterActor[1 + party.Length + extraActors.Length];
+                actors[0] = boss;
+                party.CopyTo(actors, 1);
+                extraActors.CopyTo(actors, 1 + party.Length);
+
+                var view = new EncounterWorldView
+                {
+                    NowSec = nowSec,
+                    Player = party[5],
+                    PlayerSlot = 5,
+                    PrimaryBoss = boss,
+                    HasPrimaryBoss = true,
+                    Party = party,
+                    Actors = actors,
+                    Arena = module.CurrentBounds,
+                    RunState = module.RunState
+                };
+                module.Update(in view);
+                var sink = new EncounterMechanicSink();
+                sink.BeginFrame(nowSec);
+                module.Emit(in view, sink);
+                return sink;
+            }
+
+            // Use t = 0 at 05:07.363 so timestamps mirror the log verbatim.
+            var partyAtStart = BuildParty(new Vector2(91.163f, 90.765f), new Vector2(104.38f, 100.941f), new Vector2(85.741f, 88.671f), new Vector2(96.315f, 88.307f));
+            module.DispatchEventIcon(in partyAtStart[6], iconWeal, bait1Id, 0.0f);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = aidWealVisual, EndSec = 8.10f }, 0.126f);
+
+            // 1. At +4.0s (05:11.363): all 6 crystals must be present with EndSec past the sweep (~16.5s),
+            //    and the player at (91.163, 90.765) must calmly exit all 6 crystals.
+            var sPre = Step(4.0f, new Vector2(91.163f, 90.765f), new Vector2(108f, 96f), new Vector2(85.741f, 88.671f), new Vector2(96.315f, 88.307f), crystals);
+            var preCrystalHazards = sPre.Hazards.ToArray().Where(h => h.Kind == HazardKind.Circle).ToArray();
+            Assert.Equal(6, preCrystalHazards.Length);
+            Assert.All(preCrystalHazards, h => Assert.True(h.EndSec >= 15.5f, $"Crystal endSec {h.EndSec} expired before sweep end."));
+
+            var kin = new AllyKinematicsTracker();
+            var coop = new CooperativeHazardResolver();
+            var srdOpts = SrdResolverOptions.Default;
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(module.CurrentBounds.ToArenaBounds());
+            var cfg = SolverConfig.Default;
+
+            var safePocket = new Vector2(89.779f, 84.924f);
+            var pPre = SolverPlayerState.Standing(new Vector2(91.163f, 90.765f), 6f);
+            var resPre = solver.Solve(ws, in domain, sPre.Hazards, HardConstraintBuffer.Empty, CombatValueField.None, in pPre, 4.0f, in cfg, sPre.FutureHazards);
+            Assert.NotEqual(SolveTier.L0Stay, resPre.Tier);
+            Assert.All(preCrystalHazards, h => Assert.True(h.SignedDistance(resPre.TargetPoint) >= -0.05f));
+
+            // 2. Sweep #1 casts 43937 at +8.111s (05:15.474, rot=+1.004, end=10.085s),
+            //    and Icon 470 #2 fires on bait2Id (85.741, 88.671) at +9.530s (05:16.893).
+            module.DispatchCastStarted(in helper1, new ActorCastInfo
+            {
+                ActionId = aidWealFirst,
+                HasLocation = true,
+                LocationXZ = bossPos,
+                RotationRad = 1.004f,
+                StartSec = 8.111f,
+                EndSec = 10.085f
+            }, 8.111f);
+            var pBait2 = BuildParty(safePocket, new Vector2(110.8f, 91.3f), new Vector2(85.741f, 88.671f), new Vector2(96.315f, 88.307f));
+            module.DispatchEventIcon(in pBait2[7], iconWeal, bait2Id, 9.530f);
+
+            // Seed AllyKinematicsTracker with the real party positions so SRD recognizes bait2Id as an ally.
+            var allySnaps = pBait2.Select(a => new AllySnapshot
+            {
+                EntityId = a.EntityId,
+                Position = a.PosXZ,
+                Role = a.Role
+            }).ToArray();
+            kin.Update(allySnaps, bossPos, 9.530f);
+
+            var sBait2 = Step(9.530f, safePocket, new Vector2(110.8f, 91.3f), new Vector2(85.741f, 88.671f), new Vector2(96.315f, 88.307f), crystals);
+            // All 6 unexploded crystals must STILL be alive (past the old broken +8.1s expiry) and none may have EndSec <= nowSec.
+            var crystalsAt953 = sBait2.Hazards.ToArray().Where(h => h.Kind == HazardKind.Circle).ToArray();
+            Assert.Equal(6, crystalsAt953.Length);
+            Assert.All(crystalsAt953, h => Assert.True(h.EndSec > 9.530f));
+
+            // Bait #2 must be ally-owned (bait2Id) with future StartSec (~19.13s), so SRD leaves safePocket completely untouched!
+            var bait2Prim = Assert.Single(sBait2.Hazards.ToArray(), h => h.Certainty == HazardCertainty.AllyOwnedDynamic);
+            Assert.Equal(bait2Id, bait2Prim.OwnerEntityId);
+            Assert.True(bait2Prim.StartSec > 18.0f, $"Bait #2 must not activate immediately at 9.53s (got StartSec={bait2Prim.StartSec}).");
+
+            var resolved = new HazardPrimitive[64];
+            var visuals = new CooperativeHazardVisual[64];
+            var coopOut = coop.Resolve(sBait2.Hazards, kin, in srdOpts, safePocket, 6f, 9.530f, 0.25f, resolved, visuals, selfId);
+            var resolvedSpan = resolved.AsSpan(0, coopOut.ResolvedHazardCount);
+            var pSafe = SolverPlayerState.Standing(safePocket, 6f);
+            var resStay = solver.Solve(ws, in domain, resolvedSpan, HardConstraintBuffer.Empty, CombatValueField.None, in pSafe, 9.530f, in cfg, sBait2.FutureHazards);
+            Assert.Equal(SolveTier.L0Stay, resStay.Tier);
+
+            // 3. Sweep #1 finishes 43937 at +10.062s and sweeps 43938 CW; real crystals cast 43924/43925 + 44809/44810.
+            module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aidWealFirst, RotationRad = 1.004f }, 10.062f);
+            module.DispatchCastStarted(in crystals[0], new ActorCastInfo { ActionId = aidCrystalSmallVisual, HasLocation = true, LocationXZ = crystals[0].PosXZ, EndSec = 12.436f }, 11.964f);
+            module.DispatchCastStarted(in crystals[1], new ActorCastInfo { ActionId = aidCrystalBigVisual, HasLocation = true, LocationXZ = crystals[1].PosXZ, EndSec = 12.436f }, 11.964f);
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidCrystalSmall, HasLocation = true, LocationXZ = crystals[0].PosXZ, EndSec = 12.936f }, 11.964f);
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidCrystalBig, HasLocation = true, LocationXZ = crystals[1].PosXZ, EndSec = 12.936f }, 11.964f);
+
+            // Advance sweep to +14.142s (05:21.505, 43938 rot=-0.208). A player standing at (93.293, 86.670)
+            // must be forced out IMMEDIATELY by predicted upcoming 43938 ticks (-0.411, -0.614) BEFORE rot=-0.606 arrives!
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, HasLocation = true, LocationXZ = bossPos, RotationRad = 0.811f, EndSec = 11.07f }, 10.599f);
+            module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, RotationRad = 0.811f }, 11.056f);
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, HasLocation = true, LocationXZ = bossPos, RotationRad = 0.604f, EndSec = 11.75f }, 11.275f);
+            module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, RotationRad = 0.604f }, 11.798f);
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, HasLocation = true, LocationXZ = bossPos, RotationRad = 0.398f, EndSec = 12.48f }, 12.007f);
+            module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, RotationRad = 0.398f }, 12.484f);
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, HasLocation = true, LocationXZ = bossPos, RotationRad = 0.206f, EndSec = 13.19f }, 12.716f);
+            module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, RotationRad = 0.206f }, 13.182f);
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, HasLocation = true, LocationXZ = bossPos, RotationRad = -0.002f, EndSec = 13.89f }, 13.413f);
+            module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, RotationRad = -0.002f }, 13.894f);
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, HasLocation = true, LocationXZ = bossPos, RotationRad = -0.208f, EndSec = 14.615f }, 14.142f);
+
+            var sMidSweep = Step(14.142f, new Vector2(93.293f, 86.670f), new Vector2(89.9f, 84.9f), new Vector2(88.4f, 84.7f), new Vector2(90.4f, 84.1f), crystals);
+            var lethalBeam = HazardPrimitive.CreateRect(bossPos, -0.606f, 60f, 3.0f, 0f, 15.5f, 16.03f, HazardCertainty.DeterministicStatic);
+            Assert.Contains(sMidSweep.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && h.Certainty == HazardCertainty.DeterministicStatic && h.SignedDistance(new Vector2(93.293f, 86.670f)) < 0f);
+            var pTrapped = SolverPlayerState.Standing(new Vector2(93.293f, 86.670f), 6f);
+            var resEscape = solver.Solve(ws, in domain, sMidSweep.Hazards, HardConstraintBuffer.Empty, CombatValueField.None, in pTrapped, 14.142f, in cfg, sMidSweep.FutureHazards);
+            Assert.NotEqual(SolveTier.L0Stay, resEscape.Tier);
+            Assert.True(lethalBeam.SignedDistance(resEscape.TargetPoint) > 0f, $"Escape target {resEscape.TargetPoint} must clear upcoming rot=-0.606 beam.");
+
+            // Final tick (rot=-0.606) must stay active past nominal castEnd until ActionEffect fires at +16.029s!
+            module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, RotationRad = -0.208f }, 14.607f);
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, HasLocation = true, LocationXZ = bossPos, RotationRad = -0.400f, EndSec = 15.340f }, 14.867f);
+            module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, RotationRad = -0.400f }, 15.328f);
+            module.DispatchCastStarted(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, HasLocation = true, LocationXZ = bossPos, RotationRad = -0.606f, EndSec = 16.021f }, 15.547f);
+
+            var sAtHit = Step(16.029f, new Vector2(90.911f, 89.579f), new Vector2(89.9f, 84.9f), new Vector2(88.4f, 84.7f), new Vector2(90.4f, 84.1f), crystals);
+            Assert.Contains(sAtHit.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && h.Certainty == HazardCertainty.DeterministicStatic && h.SignedDistance(new Vector2(90.911f, 89.579f)) < 0f);
+            module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aidWealRepeat, RotationRad = -0.606f }, 16.029f);
+
+            // Detonate all 6 crystals; lingering dead/stale crystal actors in world.Actors must NOT be re-scanned on Sweep #2.
+            foreach (var c in crystals)
+            {
+                var isBig = c.DataId == oidBigCrystal;
+                var aid = isBig ? aidCrystalBig : aidCrystalSmall;
+                module.DispatchEventCast(in helper1, new ActorCastInfo { ActionId = aid, HasLocation = true, LocationXZ = c.PosXZ }, 16.22f);
+            }
+
+            // 4. Sweep #2 starts at +17.670s (05:25.033, rot=-1.185 CCW) with Icon 470 #3 at +19.014s (05:26.377).
+            module.DispatchCastStarted(in helper2, new ActorCastInfo
+            {
+                ActionId = aidWealFirst,
+                HasLocation = true,
+                LocationXZ = bossPos,
+                RotationRad = -1.185f,
+                StartSec = 17.670f,
+                EndSec = 19.643f
+            }, 17.670f);
+            var pBait3 = BuildParty(new Vector2(109.2f, 86.6f), new Vector2(108f, 86f), new Vector2(106f, 92f), new Vector2(109.3f, 84.7f));
+            module.DispatchEventIcon(in pBait3[0], iconWeal, bait3Id, 19.014f);
+            var allySnaps2 = pBait3.Select(a => new AllySnapshot
+            {
+                EntityId = a.EntityId,
+                Position = a.PosXZ,
+                Role = a.Role
+            }).ToArray();
+            kin.Update(allySnaps2, bossPos, 19.014f);
+
+            var sSweep2 = Step(19.014f, new Vector2(109.2f, 86.6f), new Vector2(108f, 86f), new Vector2(106f, 92f), new Vector2(109.3f, 84.7f), crystals);
+            Assert.DoesNotContain(sSweep2.Hazards.ToArray(), h => h.Kind == HazardKind.Circle);
+            Assert.True(sSweep2.FutureHazards.Length >= 4, "Sweep #2 must emit CCW future ticks so crossing east stays open.");
+            var bait3Prim = Assert.Single(sSweep2.Hazards.ToArray(), h => h.Certainty == HazardCertainty.AllyOwnedDynamic);
+            Assert.Equal(bait3Id, bait3Prim.OwnerEntityId);
+            Assert.True(bait3Prim.StartSec > 28.0f, $"Bait #3 must not fire during Sweep #2 or 43906 stack (got StartSec={bait3Prim.StartSec}).");
+
+            // At 05:32.460 (+25.097s, 43906 stack window): SRD must still keep Bait #3 in TrustOwner (zero phantom wall on stack).
+            kin.Update(allySnaps2, bossPos, 25.097f);
+            var coop2 = new CooperativeHazardResolver();
+            var resolved2 = new HazardPrimitive[64];
+            var visuals2 = new CooperativeHazardVisual[64];
+            var sStack = Step(25.097f, new Vector2(109.071f, 88.068f), new Vector2(108f, 86f), new Vector2(106f, 92f), new Vector2(109.3f, 84.7f), crystals);
+            var out2 = coop2.Resolve(sStack.Hazards, kin, in srdOpts, new Vector2(109.071f, 88.068f), 6f, 25.097f, 0.25f, resolved2, visuals2, selfId);
+            Assert.False(out2.AnyFallbackEvade, "Future Bait #3 must not force FallbackEvade during the 43906 stack window.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void ExMh_WyvernsVengeance_RetainsUncastWave2CrystalsThroughDetonation()
+    {
+        // Reproduces 02:59.260..03:06.081: Wave 2 crystals detonate at +2.7s after 43926 ends (after Wave 1 at +1.6s),
+        // so pre-scanned uncast crystals must not vanish in the gap between +1.6s and +2.7s.
+        const uint oidSmallCrystal = 0x48E6u;
+        const uint oidBigCrystal = 0x48E7u;
+        const uint aidVengeanceFirst = 43926u;
+        const uint aidCrystalSmall = 44809u;
+        const uint aidCrystalBig = 44810u;
+
+        using var loaded = LoadExMhScript(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var helper = new EncounterActor { EntityId = 1073746880UL, DataId = 9020u, PositionYalms = new Vector3(100f, 0f, 94f), IsHostile = true };
+            var wave1Crystal = new EncounterActor { EntityId = 1073746998UL, DataId = oidBigCrystal, PositionYalms = new Vector3(109.972f, 0f, 101.976f) };
+            var wave2Crystal = new EncounterActor { EntityId = 1073747003UL, DataId = oidSmallCrystal, PositionYalms = new Vector3(107.988f, 0f, 89.982f) };
+
+            module.DispatchCastStarted(in helper, new ActorCastInfo
+            {
+                ActionId = aidVengeanceFirst,
+                HasLocation = true,
+                LocationXZ = new Vector2(99.992f, 93.98f),
+                RotationRad = 3.141f,
+                StartSec = 0f,
+                EndSec = 4.973f
+            }, 0f);
+
+            EncounterMechanicSink EmitAt(float nowSec)
+            {
+                var view = new EncounterWorldView
+                {
+                    NowSec = nowSec,
+                    Player = new EncounterActor { EntityId = 1001UL, PartySlot = 0, IsLocalPlayer = true, PositionYalms = new Vector3(107f, 0f, 115f) },
+                    PlayerSlot = 0,
+                    Actors = [helper, wave1Crystal, wave2Crystal],
+                    Arena = module.CurrentBounds,
+                    RunState = module.RunState
+                };
+                module.Update(in view);
+                var sink = new EncounterMechanicSink();
+                sink.BeginFrame(nowSec);
+                module.Emit(in view, sink);
+                return sink;
+            }
+
+            // Initial scan registers both crystals (excluding the 3 trailing exaflare wave circles).
+            var s0 = EmitAt(0.5f);
+            Assert.Equal(2, s0.HazardMeta.ToArray().Count(m => m.ActionId is aidCrystalSmall or aidCrystalBig));
+
+            // Wave 1 detonates at 6.603s (+1.63s after 43926).
+            module.DispatchEventCast(in helper, new ActorCastInfo { ActionId = aidCrystalBig, HasLocation = true, LocationXZ = wave1Crystal.PosXZ }, 6.603f);
+
+            // At 6.72s (between old broken +1.6s expiry and real Wave 2 CastStarted at +1.83s), wave2Crystal must remain active!
+            var sGap = EmitAt(6.72f);
+            var crystalIdx = -1;
+            var crystalCount = 0;
+            var gapMeta = sGap.HazardMeta;
+            for (var i = 0; i < gapMeta.Length; i++)
+            {
+                if (gapMeta[i].ActionId is aidCrystalSmall or aidCrystalBig)
+                {
+                    crystalIdx = i;
+                    crystalCount++;
+                }
+            }
+            Assert.Equal(1, crystalCount);
+            var remaining = sGap.Hazards[crystalIdx];
+            Assert.True(Vector2.Distance(remaining.Origin, wave2Crystal.PosXZ) < 0.1f);
+            Assert.True(remaining.EndSec > 6.72f);
+
+            // Wave 2 casts and detonates cleanly.
+            module.DispatchCastStarted(in helper, new ActorCastInfo { ActionId = aidCrystalSmall, HasLocation = true, LocationXZ = wave2Crystal.PosXZ, EndSec = 7.794f }, 6.821f);
+            module.DispatchEventCast(in helper, new ActorCastInfo { ActionId = aidCrystalSmall, HasLocation = true, LocationXZ = wave2Crystal.PosXZ }, 7.758f);
+            var sDone = EmitAt(7.80f);
+            Assert.DoesNotContain(sDone.HazardMeta.ToArray(), m => m.ActionId is aidCrystalSmall or aidCrystalBig);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
 }

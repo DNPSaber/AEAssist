@@ -28,7 +28,7 @@ internal readonly ref struct BeastmasterGcdContext(
     public bool IsActiveLevel => TryLevel(Frame, out _);
     public byte Level => RoutineGuard.EffectiveLevel(Frame);
     public long TimelineNowMs => BeastmasterPolicy.TimelineNowMs(Frame);
-    public bool IsDowntime => Timeline?.IsDowntimeAt(TimelineNowMs) == true;
+    public bool IsDowntime => Timeline?.IsGlobalDowntimeAt(TimelineNowMs, Target.HasValue) == true;
     public EntitySnapshot? Target => _target;
     public float? Distance => Target is { } enemy ? FrameQuery.HitboxDistanceYalms(Frame.Player, enemy) : null;
     public long QueueLeadMs => BeastmasterPolicy.QueueLeadMs(Frame, ActionKind.Gcd);
@@ -52,7 +52,7 @@ internal readonly ref struct BeastmasterGcdContext(
         get
         {
             var nowMs = TimelineNowMs;
-            if (Timeline?.IsDowntimeAt(nowMs) == true)
+            if (Timeline?.IsGlobalDowntimeAt(nowMs, Target.HasValue) == true)
                 return false;
 
             var queueLeadMs = QueueLeadMs;
@@ -119,7 +119,7 @@ internal readonly ref struct BeastmasterOgcdContext(
         get
         {
             var nowMs = TimelineNowMs;
-            if (Timeline?.IsDowntimeAt(nowMs) == true)
+            if (Timeline?.IsGlobalDowntimeAt(nowMs, Target.HasValue) == true)
                 return false;
 
             var queueLeadMs = QueueLeadMs(Frame, ActionKind.Ogcd);

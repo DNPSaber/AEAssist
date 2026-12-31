@@ -84,8 +84,8 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
                     {
                         var candidateResolution = ResolveCandidates(
                             rotation, registration, callbackFrame, epoch, in candidateFrame, in hostState, host, in castGate, filterGcd);
-                        if (candidateResolution is { } resolved)
-                            return resolved;
+                        if (candidateResolution.StopFrame || candidateResolution.Intent.HasValue)
+                            return candidateResolution;
                         // v3 候选已启用：NoDecision / 整批拒绝都只继续扫描下一条规则，不回退调用该键旧 handler。
                         continue;
                     }
@@ -167,9 +167,8 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
         return ResolverResolution.None;
     }
 
-    // 候选键的一次构建与只读预检：返回 null 表示按 NoDecision 继续扫描下一条规则；
-    // 返回选定候选或“全部环境跳过”的停帧结果。整个过程不调用旧 Resolve。
-    private ResolverResolution? ResolveCandidates(
+    // An empty result continues the scan without falling back to the legacy resolver.
+    private ResolverResolution ResolveCandidates(
         IRotationCallbackHost rotation,
         ResolverRegistration registration,
         FrameView callbackFrame,
@@ -190,7 +189,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
         {
             diagnostics.RecordResolverError(registration.Key, exception.GetType().Name);
             diagnostics.EmitResolverFault(registration.Key, exception, callbackFrame.Header.SampledAtMs);
-            return null;
+            return ResolverResolution.None;
         }
         finally
         {
@@ -201,35 +200,35 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
         {
             case CandidateBuildOutcome.Unsupported:
                 diagnostics.RecordResolverError(registration.Key, "CandidateBuildUnsupported");
-                return null;
+                return ResolverResolution.None;
             case CandidateBuildOutcome.NoCandidates:
-                return null;
+                return ResolverResolution.None;
             case CandidateBuildOutcome.Invalid:
                 diagnostics.RecordCandidateBatchRejected(registration.Key, "InvalidBatch");
-                return null;
+                return ResolverResolution.None;
             case CandidateBuildOutcome.Rejected:
                 diagnostics.RecordResolverError(registration.Key, "CandidateBuildRejected");
-                return null;
+                return ResolverResolution.None;
             case CandidateBuildOutcome.Faulted:
                 diagnostics.RecordResolverError(registration.Key, "CandidateBuildFaulted");
                 diagnostics.RecordCandidateBatchRejected(registration.Key, "Faulted");
-                return null;
+                return ResolverResolution.None;
             case CandidateBuildOutcome.Candidates:
                 break;
             default:
                 diagnostics.RecordResolverError(registration.Key, "CandidateBuildUnknown");
-                return null;
+                return ResolverResolution.None;
         }
 
-        var batch = build.Batch;
-        if (batch.Count <= 0)
-            return null;
+        ref readonly var batch = ref CandidateBuildResult.GetBatch(in build);
+        if (batch.Count == 0)
+            return ResolverResolution.None;
         var batchError = ResolverCandidateGate.ValidateBatch(in batch, registration.Lane, rotation.ActionCatalog);
         if (batchError != CandidateWriteError.None)
         {
             diagnostics.RecordResolverError(registration.Key, "CandidateBatchInvalid");
             diagnostics.RecordCandidateBatchRejected(registration.Key, batchError);
-            return null;
+            return ResolverResolution.None;
         }
 
         var firstReason = CandidateSkipReason.None;
@@ -238,7 +237,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
         var envSkippedCount = 0;
         for (var candidateIndex = 0; candidateIndex < batch.Count; candidateIndex++)
         {
-            var candidate = batch[candidateIndex];
+            ref readonly var candidate = ref CandidateBatch.GetReference(in batch, candidateIndex);
             if (filterGcd && GcdRejections.ShouldSkip(callbackFrame, candidate.Intent))
                 continue;
             var skipReason = ResolverCandidateGate.Evaluate(
@@ -247,10 +246,7 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
             {
                 diagnostics.NoteRuleDecided();
                 diagnostics.RecordCandidateSelected(registration.Key, candidate.LocalId);
-                return new ResolverResolution(
-                    candidate.Intent,
-                    false,
-                    new ResolverCandidateSelection(registration.Key, candidate.LocalId, candidate.Plan));
+                return ResolverResolution.Selected(registration.Key, in candidate);
             }
 
             diagnostics.RecordCandidateSkipped(registration.Key, candidate.LocalId, skipReason);
@@ -266,14 +262,14 @@ internal sealed class ResolverLaneRunner(PlanCoordinator plan, SchedulerDiagnost
 
         // 所有候选均被 GCD 拒绝退避跳过（无环境预检拒绝）：继续扫描备选规则，防止候选路径死循环。
         if (envSkippedCount == 0)
-            return null;
+            return ResolverResolution.None;
 
         // 合法非空批次全部被环境预检排除：本帧结束新动作选择，不回退旧 handler 或低优先规则。
         diagnostics.NoteRuleDecided();
         var evidence = firstReason == CandidateSkipReason.TargetOutOfRange && outOfRangeEvidenceCount == 1
             ? new CandidateEngageEvidence(CandidateEngageNeedKind.OutOfRange, firstTargetObjectId)
             : default;
-        return new ResolverResolution(null, true, null, evidence);
+        return new ResolverResolution { StopFrame = true, EngageEvidence = evidence };
     }
 
     private static bool CanEngage(FrameView frame) =>

@@ -83,9 +83,10 @@ public sealed class DD2d31109EncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active || !world.HasPrimaryBoss)
+                var endSec = _endSec;
+                if (endSec <= world.NowSec || !_active || !world.HasPrimaryBoss)
                     return;
-                sink.SubmitHazard(HazardSpec.Circle(world.PrimaryBoss.PosXZ, 12.5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: SpinActionId, actionId: SpinActionId));
+                sink.SubmitHazard(HazardSpec.Circle(world.PrimaryBoss.PosXZ, 12.5f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: SpinActionId, actionId: SpinActionId));
             }
         }
     }
@@ -447,7 +448,12 @@ public sealed class DD2d31109EncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 for (var i = 0; i < _count; i++)
-                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 8f, MathF.Max(world.NowSec, _ends[i] - 0.35f), _ends[i], id: VoidSparkActionId + (uint)i, actionId: VoidSparkActionId));
+                {
+                    var endSec = _ends[i];
+                    if (endSec <= world.NowSec)
+                        continue;
+                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 8f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: VoidSparkActionId + (uint)i, actionId: VoidSparkActionId));
+                }
             }
         }
     }

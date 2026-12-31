@@ -12,13 +12,13 @@
       "variant": "ai.sch",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.sch/dsw2.job.json",
-      "sha256": "9b1004a2ebd86e91489da75202d21dfee0efe9b389a3a22fa83d078ed3a5d8ec",
+      "sha256": "a571ace3c0464a78822ca651024f7cd8bf921db6ee9981df71c326c3313d0a3f",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.sch",
       "axisId": "scholar-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.sch/P01_P1.cs",

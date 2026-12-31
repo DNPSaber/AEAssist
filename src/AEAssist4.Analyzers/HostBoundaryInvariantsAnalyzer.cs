@@ -104,6 +104,7 @@ public sealed class HostBoundaryInvariantsAnalyzer : DiagnosticAnalyzer
 
         if (isCoreAssembly)
         {
+            context.RegisterSyntaxNodeAction(AnalyzeSingletonDereference, SyntaxKind.PointerMemberAccessExpression);
             // 规则 2：FFXIVClientStructs 限定在 Framework/MemApi/（含 global using 穿透检测）。
             var hasClientStructs = HasRootNamespace(compilation.GlobalNamespace, "FFXIVClientStructs");
             if (hasClientStructs)
@@ -149,6 +150,23 @@ public sealed class HostBoundaryInvariantsAnalyzer : DiagnosticAnalyzer
                     ctx => AnalyzeImGuiExScopeMethod(ctx, scopeSymbols),
                     SyntaxKind.MethodDeclaration);
             }
+        }
+    }
+
+    private static void AnalyzeSingletonDereference(SyntaxNodeAnalysisContext context)
+    {
+        var access = (MemberAccessExpressionSyntax)context.Node;
+        ExpressionSyntax receiver = access.Expression;
+        while (receiver is ParenthesizedExpressionSyntax parens)
+            receiver = parens.Expression;
+        if (receiver is not InvocationExpressionSyntax call || call.ArgumentList.Arguments.Count != 0)
+            return;
+
+        if (context.SemanticModel.GetSymbolInfo(call, context.CancellationToken).Symbol is IMethodSymbol
+            { Name: "Instance", ReturnType: IPointerTypeSymbol, IsStatic: true })
+        {
+            context.ReportDiagnostic(Diagnostic.Create(Rule, access.GetLocation(),
+                "Store the Instance() pointer in a local and null-check it before dereferencing."));
         }
     }
 

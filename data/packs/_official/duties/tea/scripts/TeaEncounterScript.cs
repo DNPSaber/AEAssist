@@ -1312,7 +1312,8 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                     HintCode = "tea_super_jump"
                 });
             }
-            if (_enumEndSec > now)
+            var enumEndSec = _enumEndSec;
+            if (enumEndSec > now)
             {
                 // P2 Enumeration: 2 x 3-man stacks (2 additional soakers per marked carrier, MinSoakers=2, MaxSoakers=2).
                 Span<ulong> carrierIds = stackalloc ulong[2];
@@ -1347,7 +1348,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                             if (v == selfCarrierIdx)
                                 continue;
                             otherCenters[otherCount++] = carrierPos[v];
-                            sink.SubmitHazard(HazardSpec.Circle(carrierPos[v], 5.5f, MathF.Max(now, _enumEndSec - 0.35f), _enumEndSec, HazardCertainty.DeterministicStatic, carrierIds[v], AidEnumeration + (uint)v, dangerWeight: 6f, actionId: AidEnumeration));
+                            sink.SubmitHazard(HazardSpec.Circle(carrierPos[v], 5.5f, MathF.Max(now, enumEndSec - 0.35f), enumEndSec, HazardCertainty.DeterministicStatic, carrierIds[v], AidEnumeration + (uint)v, dangerWeight: 6f, actionId: AidEnumeration));
                         }
                         if (StackGatherHelper.TryResolveSelfGatherTarget(
                                 in world, 5f, carrierMask, carrierIds[..carrierCount],
@@ -1363,7 +1364,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                                 TargetPartyMask = carrierMask,
                                 Weight = 5.5f,
                                 StartSec = now,
-                                EndSec = _enumEndSec,
+                                EndSec = enumEndSec,
                                 IsMandatory = true
                             });
                         }
@@ -1401,7 +1402,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                             {
                                 if (v == myCarrierIdx)
                                     continue;
-                                sink.SubmitHazard(HazardSpec.Circle(carrierPos[v], 5.5f, MathF.Max(now, _enumEndSec - 0.35f), _enumEndSec, HazardCertainty.DeterministicStatic, carrierIds[v], AidEnumeration + (uint)v, dangerWeight: 6f, actionId: AidEnumeration));
+                                sink.SubmitHazard(HazardSpec.Circle(carrierPos[v], 5.5f, MathF.Max(now, enumEndSec - 0.35f), enumEndSec, HazardCertainty.DeterministicStatic, carrierIds[v], AidEnumeration + (uint)v, dangerWeight: 6f, actionId: AidEnumeration));
                             }
                         }
                         sink.SubmitSlotAssignment(new SlotAssignmentSpec
@@ -1411,7 +1412,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                             Mode = SlotAssignmentMode.PriorityQueue,
                             SlotCount = (byte)carrierCount,
                             Slots = enumSlots,
-                            ResolveAtSec = _enumEndSec,
+                            ResolveAtSec = enumEndSec,
                             AllowedPartyMask = nonCarrierMask
                         });
                     }
@@ -1423,7 +1424,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                     TargetEntityId = _enumTargetCount > 0 ? _enumTargetIds[0] : 0UL,
                     ActionOrStatusId = AidEnumeration,
                     TargetPartyMask = PartyBitMask.All8,
-                    TriggerAtSec = _enumEndSec,
+                    TriggerAtSec = enumEndSec,
                     Severity = 4,
                     HintCode = "tea_enumeration"
                 });
@@ -2731,13 +2732,14 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                     TargetPartyMask = PartyBitMask.All8
                 });
             }
-            if (_spreadActive)
+            var optEndSec = _optEndSec;
+            if (_spreadActive && optEndSec > now)
             {
                 for (var s = 0; s < 8; s++)
                 {
                     if (!world.TryGetPartyMember(s, out var pm) || !pm.IsAlive || pm.EntityId == world.Player.EntityId)
                         continue;
-                    sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 6f, now, _optEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidIndividualReprobation + (uint)s, dangerWeight: 6f, actionId: AidIndividualReprobation));
+                    sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 6f, now, optEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidIndividualReprobation + (uint)s, dangerWeight: 6f, actionId: AidIndividualReprobation));
                 }
                 sink.SubmitCombatHint(new CombatHintSpec
                 {
@@ -2745,12 +2747,12 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                     TargetEntityId = _spreadTargetCount > 0 ? _spreadTargetIds[0] : 0UL,
                     ActionOrStatusId = AidIndividualReprobation,
                     TargetPartyMask = PartyBitMask.All8,
-                    TriggerAtSec = _optEndSec,
+                    TriggerAtSec = optEndSec,
                     Severity = 4,
                     HintCode = "tea_optical_sight_spread"
                 });
             }
-            if (_stackActive)
+            if (_stackActive && optEndSec > now)
             {
                 Span<ulong> carrierIds = stackalloc ulong[2];
                 Span<Vector2> carrierPos = stackalloc Vector2[2];
@@ -2784,7 +2786,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                             if (v == selfCarrierIdx)
                                 continue;
                             otherCenters[otherCount++] = carrierPos[v];
-                            sink.SubmitHazard(HazardSpec.Circle(carrierPos[v], 6f, MathF.Max(now, _optEndSec - 0.35f), _optEndSec, HazardCertainty.DeterministicStatic, carrierIds[v], AidCollectiveReprobation + (uint)v, dangerWeight: 6f, actionId: AidCollectiveReprobation));
+                            sink.SubmitHazard(HazardSpec.Circle(carrierPos[v], 6f, MathF.Max(now, optEndSec - 0.35f), optEndSec, HazardCertainty.DeterministicStatic, carrierIds[v], AidCollectiveReprobation + (uint)v, dangerWeight: 6f, actionId: AidCollectiveReprobation));
                         }
                         var selfGroup = PartyGroupHelper.TryResolveCarrierGroupMask(PartyGroupingMode.Auto, carrierPartyPos[..carrierCount], selfCarrierIdx, out var sg) ? sg : PartyPositionMask.All;
                         if (StackGatherHelper.TryResolveSelfGatherTarget(
@@ -2802,7 +2804,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                                 TargetPartyMask = PartyBitMask.All8,
                                 Weight = 5.0f,
                                 StartSec = now,
-                                EndSec = _optEndSec,
+                                EndSec = optEndSec,
                                 IsMandatory = true
                             });
                         }
@@ -2840,7 +2842,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                             {
                                 if (v == myCarrierIdx)
                                     continue;
-                                sink.SubmitHazard(HazardSpec.Circle(carrierPos[v], 6f, MathF.Max(now, _optEndSec - 0.35f), _optEndSec, HazardCertainty.DeterministicStatic, carrierIds[v], AidCollectiveReprobation + (uint)v, dangerWeight: 6f, actionId: AidCollectiveReprobation));
+                                sink.SubmitHazard(HazardSpec.Circle(carrierPos[v], 6f, MathF.Max(now, optEndSec - 0.35f), optEndSec, HazardCertainty.DeterministicStatic, carrierIds[v], AidCollectiveReprobation + (uint)v, dangerWeight: 6f, actionId: AidCollectiveReprobation));
                             }
                         }
                         sink.SubmitSlotAssignment(new SlotAssignmentSpec
@@ -2850,7 +2852,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                             Mode = SlotAssignmentMode.PriorityQueue,
                             SlotCount = (byte)carrierCount,
                             Slots = optSlots,
-                            ResolveAtSec = _optEndSec,
+                            ResolveAtSec = optEndSec,
                             AllowedPartyMask = nonCarrierMask
                         });
                     }
@@ -2874,7 +2876,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                             TargetPartyMask = PartyBitMask.All8,
                             Weight = 4.5f,
                             StartSec = now,
-                            EndSec = _optEndSec,
+                            EndSec = optEndSec,
                             IsMandatory = true
                         });
                     }
@@ -2886,7 +2888,7 @@ public sealed class TeaEncounterScript : EcsEncounterModule
                     TargetEntityId = _stackTargetCount > 0 ? _stackTargetIds[0] : 0UL,
                     ActionOrStatusId = AidCollectiveReprobation,
                     TargetPartyMask = PartyBitMask.All8,
-                    TriggerAtSec = _optEndSec,
+                    TriggerAtSec = optEndSec,
                     Severity = 4,
                     HintCode = "tea_optical_sight_stack"
                 });

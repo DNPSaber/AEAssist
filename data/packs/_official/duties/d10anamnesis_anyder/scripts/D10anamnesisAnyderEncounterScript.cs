@@ -766,7 +766,8 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active)
+                var endSec = _endSec;
+                if (endSec <= world.NowSec || !_active)
                     return;
 
                 var spec = HazardSpec.Cone(
@@ -774,8 +775,8 @@ public sealed class D10anamnesisAnyderEncounterScript : MultiBossEncounterScript
                     _facingRad,
                     ConeRangeYalms,
                     ConeHalfAngleRad,
-                    MathF.Max(world.NowSec, _endSec - 0.5f),
-                    _endSec,
+                    MathF.Max(world.NowSec, endSec - 0.5f),
+                    endSec,
                     id: AidReflection, actionId: AidReflection,
                     dangerWeight: 2f);
                 sink.SubmitHazard(in spec);

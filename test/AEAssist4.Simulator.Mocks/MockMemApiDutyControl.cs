@@ -43,6 +43,19 @@ public sealed class MockMemApiDutyControl(SimulatedCombatWorld world) : IMemApiD
     /// <summary>模拟玩家当前平均装等（0 表示未设置）。</summary>
     public int MockAverageItemLevel { get; set; }
 
+    public Dictionary<byte, int> JobLevels { get; } = [];
+    public List<byte> RequestedJobs { get; } = [];
+    public bool CanChangeJob { get; set; } = true;
+
+    public int? ReadJobLevel(byte jobId) => JobLevels.GetValueOrDefault(jobId,
+        (byte)world.Player.Job == jobId ? world.Player.Level : 0);
+
+    public bool? EquipLevelJob(byte jobId)
+    {
+        RequestedJobs.Add(jobId);
+        return CanChangeJob;
+    }
+
     /// <summary>记录 <see cref="InvalidateItemLevelCache"/> 被调用次数。</summary>
     public int InvalidateItemLevelCacheCount { get; private set; }
 
@@ -110,12 +123,16 @@ public sealed class MockMemApiDutyControl(SimulatedCombatWorld world) : IMemApiD
     }
     public bool DelayRecommendedGear { get; set; }
     public bool RecommendedUpgradeAvailable { get; set; } = true;
+    public bool BagGearSourceAvailable { get; set; } = true;
+    public int BagGearCheckCount { get; private set; }
+    public string? RecommendedGearFailure { get; private set; }
     public bool RecommendedGearPending { get; private set; }
     public bool RecommendedGearPaused { get; private set; }
     public int RecommendedGearCheckCount { get; private set; }
     public void SetRecommendedGearPaused(bool paused) => RecommendedGearPaused = RecommendedGearPending && paused;
     public void CancelRecommendedGear()
     {
+        RecommendedGearFailure = null;
         RecommendedGearPaused = false;
         RecommendedGearPending = false;
     }
@@ -300,13 +317,22 @@ public sealed class MockMemApiDutyControl(SimulatedCombatWorld world) : IMemApiD
         return true;
     }
 
-    public bool TryEquipRecommendedGear()
-    {
-        if (world.IsSourceLost)
-            return false;
+    public bool TryEquipRecommendedGear() => TryEquipRecommendedGear(false);
 
+    public bool TryEquipRecommendedGear(bool fromBags)
+    {
+        RecommendedGearFailure = null;
         if (!RecommendedGearPending)
+        {
             RecommendedGearCheckCount++;
+            if (fromBags) BagGearCheckCount++;
+        }
+        if (world.IsSourceLost || fromBags && !BagGearSourceAvailable)
+        {
+            RecommendedGearPending = false;
+            if (fromBags) RecommendedGearFailure = "Backpack gear checks are unavailable.";
+            return false;
+        }
         RecommendedGearPending = DelayRecommendedGear;
         if (RecommendedGearPending || !RecommendedUpgradeAvailable)
             return false;

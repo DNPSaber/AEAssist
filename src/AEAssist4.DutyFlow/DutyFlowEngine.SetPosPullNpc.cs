@@ -39,6 +39,7 @@ public sealed partial class DutyFlowEngine
     private float _setPosPullNpcLandingLastPauseTickSec = float.NegativeInfinity;
     private float _setPosPullNpcPostLandingStartSec = float.NegativeInfinity;
     private float _setPosPullNpcPostLandingLastPauseTickSec = float.NegativeInfinity;
+    private bool _setPosPullNpcSawBetweenAreas;
     private bool _hadCombatOnCurrentNode;
 
     /// <summary>当前活跃流程文档是否显式声明直接传送或自行编排了高空/集合等待（此时自动高空拉取亲信 NPC 旁路生效）。</summary>
@@ -56,6 +57,7 @@ public sealed partial class DutyFlowEngine
         _setPosPullNpcCompletedWaypointIndex = -1;
         _setPosPullNpcPostLandingStartSec = float.NegativeInfinity;
         _setPosPullNpcPostLandingLastPauseTickSec = float.NegativeInfinity;
+        _setPosPullNpcSawBetweenAreas = false;
         ClearSetPosPullNpcLandingState();
     }
 
@@ -76,8 +78,61 @@ public sealed partial class DutyFlowEngine
         }
     }
 
-    private static bool IsPlayerElevatedAboveSetPosPullNpcGround(Vector3 playerPos, Vector3 groundTarget) =>
-        (playerPos.Y - groundTarget.Y) > MaxArrivalHeightDeltaYalms;
+    private static bool IsPlayerElevatedAboveSetPosPullNpcGround(Vector3 playerPos, Vector3 groundTarget)
+    {
+        var deltaY = playerPos.Y - groundTarget.Y;
+        if (deltaY <= MaxArrivalHeightDeltaYalms
+            || deltaY > SetPosPullNpcHeightOffsetYalms + SetPosPullNpcPlayerArrivalHeightYalms + 12f)
+        {
+            return false;
+        }
+
+        var maxHoriz = SetPosPullNpcPlayerArrivalRadiusYalms + 6f;
+        return HorizontalDistanceSquared(playerPos, groundTarget) <= maxHoriz * maxHoriz;
+    }
+
+    private bool IsPlayerWithinSetPosPullNpcHoverZone(Vector3 playerPos) =>
+        _setPosPullNpcActive
+        && HorizontalDistanceSquared(playerPos, _setPosPullNpcHoverPos) <= (SetPosPullNpcPlayerArrivalRadiusYalms + 6f) * (SetPosPullNpcPlayerArrivalRadiusYalms + 6f)
+        && MathF.Abs(playerPos.Y - _setPosPullNpcHoverPos.Y) <= SetPosPullNpcPlayerArrivalHeightYalms + 4f;
+
+    private bool HasDisplacedAwayFromSetPosPullNpcAfterBetweenAreas(Vector3 playerPos, Vector3 groundTarget)
+    {
+        if (!_setPosPullNpcSawBetweenAreas)
+            return false;
+
+        if (IsPlayerWithinSetPosPullNpcHoverZone(playerPos))
+            return false;
+
+        return MathF.Abs(playerPos.Y - groundTarget.Y) > CrossFloorDeltaYalms
+            || HorizontalDistanceSquared(playerPos, groundTarget) > 12f * 12f;
+    }
+
+    private bool IsWalkThroughTransitionApproachAnchor(in DutyFlowContext ctx, DutyFlowNode node, Vector3 target)
+    {
+        if (node.Kind != DutyFlowNodeKind.PullAnchor
+            || _document is null
+            || _nodeIndex + 1 >= _document.Nodes.Count)
+        {
+            return false;
+        }
+
+        var nextNode = _document.Nodes[_nodeIndex + 1];
+        if (nextNode.Kind != DutyFlowNodeKind.Transition
+            || nextNode.DataId != 0u
+            || nextNode.UseReturnSpell
+            || IsVerticalLiftTransition(nextNode))
+        {
+            return false;
+        }
+
+        var transPos = nextNode.Position.ToVector3();
+        var approachRadius = MathF.Max(MathF.Max(node.ToleranceYalms, nextNode.ToleranceYalms), 6f);
+        if (!IsWithinHeight(target, transPos, approachRadius, MaxArrivalHeightDeltaYalms))
+            return false;
+
+        return !HasHostileWithin(in ctx, target, MathF.Max(node.ClearRadiusYalms, SetPosPullNpcHostileSenseMinRadiusYalms));
+    }
 
     private void CompleteSetPosPullNpc(int waypointIndex, bool armPendingLanding = false)
     {
@@ -88,6 +143,7 @@ public sealed partial class DutyFlowEngine
         _setPosPullNpcHoverPos = Vector3.Zero;
         _setPosPullNpcStartSec = float.NegativeInfinity;
         _setPosPullNpcLastPauseTickSec = float.NegativeInfinity;
+        _setPosPullNpcSawBetweenAreas = false;
         _setPosPullNpcCompletedWaypointIndex = waypointIndex;
         if (armPendingLanding)
         {
@@ -116,13 +172,26 @@ public sealed partial class DutyFlowEngine
     {
         result = default;
 
+        if ((_setPosPullNpcActive || _setPosPullNpcPendingLanding) && (ctx.IsBetweenAreas || ctx.SawBetweenAreas))
+            _setPosPullNpcSawBetweenAreas = true;
+
         if (_setPosPullNpcActive)
-            CompleteSetPosPullNpc(_setPosPullNpcWaypointIndex, armPendingLanding: ctx.InDuty && !ctx.IsDead);
+        {
+            var displacedAfterArea = !ctx.IsBetweenAreas
+                && HasDisplacedAwayFromSetPosPullNpcAfterBetweenAreas(ctx.PlayerPosition, _setPosPullNpcGroundTarget);
+            CompleteSetPosPullNpc(_setPosPullNpcWaypointIndex, armPendingLanding: ctx.InDuty && !ctx.IsDead && !displacedAfterArea);
+        }
 
         if (!_setPosPullNpcPendingLanding)
             return false;
 
         if (!ctx.InDuty || ctx.IsDead)
+        {
+            ClearSetPosPullNpcLandingState();
+            return false;
+        }
+
+        if (!ctx.IsBetweenAreas && HasDisplacedAwayFromSetPosPullNpcAfterBetweenAreas(ctx.PlayerPosition, _setPosPullNpcLandingTarget))
         {
             ClearSetPosPullNpcLandingState();
             return false;
@@ -194,6 +263,15 @@ public sealed partial class DutyFlowEngine
             && (ctx.PlayerPosition.Y - target.Y) > MaxArrivalHeightDeltaYalms)
             return true;
 
+        if (ctx.EnableSetPosPullNpc
+            && !IsSetPosPullNpcBypassedByDocument
+            && _document is not null
+            && (uint)_nodeIndex < (uint)_document.Nodes.Count
+            && IsWalkThroughTransitionApproachAnchor(in ctx, _document.Nodes[_nodeIndex], target))
+        {
+            return true;
+        }
+
         return false;
     }
 
@@ -257,10 +335,21 @@ public sealed partial class DutyFlowEngine
 
         if (_setPosPullNpcActive)
         {
+            if (ctx.IsBetweenAreas || ctx.SawBetweenAreas)
+                _setPosPullNpcSawBetweenAreas = true;
+
             if (_setPosPullNpcWaypointIndex != waypointIndex)
             {
                 // 路点已切换：仅结束旧路点的悬停状态，不污染新路点的完成标记。
                 CompleteSetPosPullNpc(_setPosPullNpcWaypointIndex, armPendingLanding: ctx.InDuty && !ctx.IsDead);
+                return false;
+            }
+
+            if (!ctx.IsBetweenAreas
+                && !ctx.IsCutscene
+                && HasDisplacedAwayFromSetPosPullNpcAfterBetweenAreas(ctx.PlayerPosition, _setPosPullNpcGroundTarget))
+            {
+                CompleteSetPosPullNpc(waypointIndex, armPendingLanding: false);
                 return false;
             }
 
@@ -274,7 +363,9 @@ public sealed partial class DutyFlowEngine
                 || HasAnyPartyMemberInCombat(in ctx)
                 || !HasAnyAliveNpcBuddy(in ctx))
             {
-                CompleteSetPosPullNpc(waypointIndex, armPendingLanding: ctx.InDuty && !ctx.IsDead);
+                var displacedAfterArea = !ctx.IsBetweenAreas
+                    && HasDisplacedAwayFromSetPosPullNpcAfterBetweenAreas(ctx.PlayerPosition, _setPosPullNpcGroundTarget);
+                CompleteSetPosPullNpc(waypointIndex, armPendingLanding: ctx.InDuty && !ctx.IsDead && !displacedAfterArea);
                 return false;
             }
 
@@ -325,6 +416,7 @@ public sealed partial class DutyFlowEngine
         if (!ctx.EnableSetPosPullNpc
             || IsSetPosPullNpcBypassedByDocument
             || node.IgnoreCombat
+            || IsWalkThroughTransitionApproachAnchor(in ctx, node, target)
             || IsTargetAlreadyElevatedForSetPosPullNpc(in ctx, node, target)
             || !ctx.InDuty
             || ctx.IsDead
@@ -353,6 +445,7 @@ public sealed partial class DutyFlowEngine
         _setPosPullNpcHoverPos = new Vector3(target.X, target.Y + SetPosPullNpcHeightOffsetYalms, target.Z);
         _setPosPullNpcStartSec = ctx.NowSec;
         _setPosPullNpcLastPauseTickSec = float.NegativeInfinity;
+        _setPosPullNpcSawBetweenAreas = false;
         ClearSetPosPullNpcLandingState();
         result = BuildSetPosPullNpcHoverResult(in ctx, _setPosPullNpcHoverPos);
         return true;
@@ -406,6 +499,7 @@ public sealed partial class DutyFlowEngine
         if (!ctx.EnableSetPosPullNpc
             || IsSetPosPullNpcBypassedByDocument
             || node.IgnoreCombat
+            || IsWalkThroughTransitionApproachAnchor(in ctx, node, target)
             || _hadCombatOnCurrentNode)
         {
             return false;

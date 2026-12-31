@@ -26,7 +26,9 @@ internal sealed partial class DutyFlowModule
                         options.EquipPhases = nextEquip;
                         plan.AutoEquipRecommendedGear = nextEquip != DutyLoopPhase.None;
                     }
-                    UiTooltip.ForLast(App.Loc("dutyflow.loop.gear_hint")); // 推荐装备仅在装等提高时更换
+                    UiTooltip.ForLast(options.Settings(phase).EquipFromBags
+                        ? App.Loc("dutyflow.loop.gear_bags_hint") // 查询主背包和兵装库
+                        : App.Loc("dutyflow.loop.gear_hint")); // 游戏推荐只看兵装库
                 }
                 var repair = EffectiveRepairPhases(plan);
                 var nextRepair = InlinePhase("dutyflow.loop.repair", repair, phase);
@@ -63,13 +65,19 @@ internal sealed partial class DutyFlowModule
                 if ((options.MateriaPhases & ~previous) == 0) return false;
                 options.Settings(phase).MateriaProvider = source;
                 return true;
+            case DutyMaintenanceStep.Desynthesize:
+            case DutyMaintenanceStep.Restock:
+                var settings = options.Settings(phase);
+                var desynth = step == DutyMaintenanceStep.Desynthesize;
+                var ready = desynth
+                    ? _hasDesynthRules && CanDesynthTarget(settings) && (!settings.DesynthProtectGearsetter || _hasGearsetter)
+                    : _hasInventoryRules && CanRestock(settings);
+                var prior = options.PhasesFor(step);
+                var phases = InlinePhase("dutyflow.loop.on", prior, phase, ready);
+                if (desynth) options.DesynthPhases = phases;
+                else options.RestockPhases = phases;
+                return (phases & ~prior) != 0;
             default:
-                var phases = InlinePhase("dutyflow.loop.on", options.PhasesFor(step), phase, _hasCrossSortInventory);
-                switch (step)
-                {
-                    case DutyMaintenanceStep.Desynthesize: options.DesynthPhases = phases; break;
-                    case DutyMaintenanceStep.Restock: options.RestockPhases = phases; break;
-                }
                 return false;
         }
     }
@@ -81,7 +89,14 @@ internal sealed partial class DutyFlowModule
         {
             case DutyMaintenanceStep.Equipment:
                 if (phase != DutyLoopPhase.After)
-                    UiText.Wrapped(App.Loc("dutyflow.loop.gear_hint")); // 换装条件
+                {
+                    if (_hasGearUpgrades || settings.EquipFromBags)
+                        settings.EquipFromBags = LoopFlag("dutyflow.loop.gear_bags", settings.EquipFromBags, _hasGearUpgrades);
+                    if (settings.EquipFromBags && !_hasGearUpgrades)
+                        UiBanner.Warning(App.Loc("dutyflow.loop.gear_bags_missing_hint")); // 可手动切回游戏推荐
+                    else
+                        RuleNote(App.Loc("dutyflow.loop.gear_summary")); // 仅更换装等更高的装备
+                }
                 if ((options.RepairPhases & phase) != 0 && settings.RepairMode != DutyRepairMode.Disabled)
                     DrawRepairSettings(settings);
                 else
@@ -119,12 +134,32 @@ internal sealed partial class DutyFlowModule
             case DutyMaintenanceStep.ExtractMateria:
                 DrawMateriaSettings(options, phase);
                 break;
-            default:
-                if (_hasCrossSortInventory)
-                    DrawCrossSortPage(step == DutyMaintenanceStep.Desynthesize ? "desynth" : "restock");
-                UiText.Wrapped(_hasCrossSortInventory
-                    ? App.Loc("dutyflow.loop.cross_hint") // 设置清单和数量上限
-                    : App.Loc("dutyflow.loop.bag_missing")); // 缺少背包服务
+            case DutyMaintenanceStep.Desynthesize:
+            case DutyMaintenanceStep.Restock:
+                if (!(step == DutyMaintenanceStep.Desynthesize ? _hasDesynthRules : _hasInventoryRules))
+                    RuleNote(App.Loc("dutyflow.loop.bag_missing")); // 需要新版背包服务
+                if (step == DutyMaintenanceStep.Desynthesize)
+                {
+                    var byCategory = settings.DesynthByCategory;
+                    DrawDesynthRules(settings);
+                    // 切换范围时保留两边的选项，但不沿用另一种模式的执行开关。
+                    if ((options.DesynthPhases & phase) != 0 &&
+                        (byCategory != settings.DesynthByCategory || !CanDesynthTarget(settings)))
+                    {
+                        options.DesynthPhases &= ~phase;
+                        _changed = true;
+                    }
+                }
+                else
+                {
+                    DrawRestockRules(settings);
+                    if ((options.RestockPhases & phase) != 0 && !CanRestock(settings))
+                    {
+                        options.RestockPhases &= ~phase;
+                        _changed = true;
+                    }
+                }
+                UiLayout.Divider();
                 break;
         }
     }

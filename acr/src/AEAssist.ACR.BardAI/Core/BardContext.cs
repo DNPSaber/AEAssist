@@ -110,9 +110,7 @@ public readonly ref struct BardContext
         || (BurstStartGcd == 1 && !Runtime.HasOpenedBurstOnce && TimelineNowMs < 15_000);
     public bool TimelineBurstAllowed => Timeline.BurstAllowanceAt(TimelineNowMs) is not false;
 
-    public long FightRemainingMs => Timeline.FightEndMs is { } fightEnd
-        ? Math.Max(0L, fightEnd - TimelineNowMs)
-        : long.MaxValue;
+    public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
 
     public long NextDowntimeInMs
     {
@@ -121,8 +119,11 @@ public readonly ref struct BardContext
             var timelineDowntime = Timeline.NextUntargetableStartMs(TimelineNowMs) is { } nextDowntime
                 ? Math.Max(0L, nextDowntime - TimelineNowMs)
                 : long.MaxValue;
+            var ignoreCurrentUntargetable = Targets.HasPrimary
+                && Timeline.IsUntargetableAt(TimelineNowMs)
+                && !Timeline.IsActionLockedAt(TimelineNowMs);
             var hintDowntime = Frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
-                ? hintMs
+                ? (hintMs == 0 && ignoreCurrentUntargetable ? long.MaxValue : hintMs)
                 : long.MaxValue;
             return Math.Min(timelineDowntime, hintDowntime);
         }

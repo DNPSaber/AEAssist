@@ -37,6 +37,8 @@ public sealed class QuestAlphaAlligatorEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new TetherComponent(this, 40562u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+        ActivatePersistentComponent(new TetherComponent(this, 84u, TetherMechanicKind.InterceptTether,
+            actionId: 40562u, tanksOnlyIntercept: false, durationSec: 8f)
+        { ProtectedTargetDataId = 0x4632u });
     }
 }

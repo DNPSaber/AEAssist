@@ -99,7 +99,8 @@ public sealed class O11nomegaEncounterScript : EcsEncounterModule
             tanksOnlyIntercept: true,
             actionId: AidBlaster,
             aoeShape: HazardShape.Circle,
-            aoeParam1: 15f));
+            aoeParam1: 15f,
+            untetherGraceSec: 0.35f));
 
         ActivatePersistentComponent(new StackWithCastComponent(
             this,

@@ -595,6 +595,7 @@ public sealed class Ch01EncounterScript : EcsEncounterModule
 
         private struct AoeCast
         {
+            public uint HazardId;
             public Vector2 OriginXZ;
             public float FacingRad;
             public float StartSec;
@@ -605,6 +606,7 @@ public sealed class Ch01EncounterScript : EcsEncounterModule
         private int _baitCount;
         private readonly AoeCast[] _casts = new AoeCast[MaxCasts];
         private int _castCount;
+        private uint _castSequence;
 
         public GrimEmbraceComponent(EncounterModule module) : base(module) { }
 
@@ -614,6 +616,7 @@ public sealed class Ch01EncounterScript : EcsEncounterModule
             _baitCount = 0;
             Array.Clear(_casts, 0, _castCount);
             _castCount = 0;
+            _castSequence = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -689,6 +692,7 @@ public sealed class Ch01EncounterScript : EcsEncounterModule
                 return;
             _casts[_castCount++] = new AoeCast
             {
+                HazardId = HazardSpec.InstanceId(AidGrimEmbraceAoe, ++_castSequence),
                 OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                 FacingRad = cast.RotationRad,
                 StartSec = nowSec,
@@ -766,7 +770,7 @@ public sealed class Ch01EncounterScript : EcsEncounterModule
             for (var i = 0; i < _castCount; i++)
             {
                 ref readonly var c = ref _casts[i];
-                sink.SubmitHazard(HazardSpec.Rect(c.OriginXZ, c.FacingRad, 8f, 4f, c.StartSec, c.EndSec, id: AidGrimEmbraceAoe, dangerWeight: 4f, actionId: AidGrimEmbraceAoe));
+                sink.SubmitHazard(HazardSpec.Rect(c.OriginXZ, c.FacingRad, 8f, 4f, c.StartSec, c.EndSec, id: c.HazardId, dangerWeight: 4f, actionId: AidGrimEmbraceAoe));
             }
         }
     }

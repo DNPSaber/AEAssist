@@ -14,6 +14,7 @@ internal sealed class AstrologianPolicy
     private readonly ICombatTimeline? _timelineSource;
     private readonly AcrTimelineView _timeline = new();
     private readonly HealerPartySnapshot _party = new(HealRange);
+    private readonly HealerPartySnapshot _previewParty = new(HealRange);
     private readonly AstrologianTracker _tracker = new();
 
     public AstrologianPolicy(ICombatTimeline? timelineSource = null)
@@ -100,6 +101,7 @@ internal sealed class AstrologianPolicy
     {
         _tracker.Reset();
         _party.Invalidate();
+        _previewParty.Invalidate();
         _timeline.Reset();
         _timeline.Refresh(_timelineSource);
     }
@@ -131,6 +133,11 @@ internal sealed class AstrologianPolicy
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, MotionStateTracker? motion, out string? ruleId)
     {
         ObserveFrame(frame);
+        return ProbeGcd(frame, context, motion, out ruleId);
+    }
+
+    internal ResolverResult ProbeGcd(ICombatFrame frame, ICallbackContext context, MotionStateTracker? motion, out string? ruleId)
+    {
         var state = new AdviceEvalState(this, context, motion);
         if (AoeTargetingHelper.TryResolveAdvice(
                 frame,
@@ -162,7 +169,8 @@ internal sealed class AstrologianPolicy
             return ResolverResult.NoDecision;
         }
 
-        _party.Refresh(frame);
+        var party = frame is GcdPreviewFrame ? _previewParty : _party;
+        party.Refresh(frame);
         var tracker = _tracker.CaptureSnapshot();
         var star = Star(frame, context, motion, in tracker);
         var heal = SettingQuery.ReadBoolOrDefault(context, AstrologianSettings.Heal, true);
@@ -173,7 +181,7 @@ internal sealed class AstrologianPolicy
         var ctx = new AstrologianContext(
             frame,
             level,
-            _party,
+            party,
             star,
             _timeline,
             tracker,

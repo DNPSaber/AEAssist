@@ -12,13 +12,13 @@
       "variant": "ai.rdm",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.rdm/dsw2.job.json",
-      "sha256": "504cd0693edb7e9bb308ded41e36b2f765d207cdeb754eb19842a17bacbaeeef",
+      "sha256": "048b9037bf9c7171dd981a6a82833e0ea124a87a24719a6164ef61de8e0dc795",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.rdm",
       "axisId": "redmage-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.rdm/P01_P1.cs",

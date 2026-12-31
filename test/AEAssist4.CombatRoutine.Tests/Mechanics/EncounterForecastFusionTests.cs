@@ -349,6 +349,48 @@ public sealed class EncounterForecastFusionTests
     // ── 5) 容量溢出与现场分支上限：标 Truncated、保留近端硬限制、不截断原护栏输入 ──
 
     [Fact]
+    public void ReadOnlyForecastScansStopAtTheDeclaredCountOrBufferEnd()
+    {
+        const int last = ForecastLimits.MaxWindows - 1;
+        ForecastWindowBuffer64 buffer = default;
+        buffer[last] = new ForecastWindow
+        {
+            Kind = ForecastWindowKind.Move,
+            Source = ForecastSourceKind.Timeline,
+            StartOffsetMs = 100,
+            EndOffsetMs = 700
+        };
+        var windows = new ForecastWindowList(in buffer, last);
+        var partial = new EncounterForecastView
+        {
+            IsAvailable = true,
+            Windows = windows,
+            HazardCoverage = ForecastCoverage.Known,
+            HazardEvidenceEndMs = 2_000
+        };
+
+        var sampled = partial with { SampledAtMs = 100 };
+        var past = sampled.Query(new ForecastQuery { Partition = ForecastPartition.Movement, AtMs = 99 });
+        Assert.Equal(ForecastAnswer.Unknown, past.Answer);
+        Assert.True(past.IsExpired);
+
+        Assert.False(partial.TryGetWindow(last, out _));
+        Assert.Equal(ForecastAnswer.Unknown, partial.Query(ForecastPartition.Movement, 200));
+        Assert.Equal(ForecastAnswer.Allowed, partial.CanHardcastAt(200, 300));
+
+        var full = partial with { Windows = windows with { Count = byte.MaxValue } };
+        Assert.Equal(ForecastLimits.MaxWindows, full.WindowCount);
+        Assert.Equal(ForecastWindowKind.Move, full.GetWindow(last).Kind);
+        Assert.False(full.TryGetWindow(last + 1, out _));
+        Assert.Equal(ForecastAnswer.Blocked, full.Query(ForecastPartition.Movement, 200));
+        Assert.Equal(ForecastAnswer.Blocked, full.CanHardcastAt(200, 300, out var evidence));
+        Assert.Equal(1, evidence.MatchedWindows);
+        Assert.Equal(700, evidence.DeadlineMs);
+        Assert.Equal(ForecastAnswer.Allowed, full.CanHardcastAt(700, 300));
+        Assert.Equal(ForecastAnswer.Allowed, partial.CanHardcastAt(200, 300));
+    }
+
+    [Fact]
     public void CapacityOverflowMarksTruncatedAndNeverAllowsWhileKeepingOriginalInputs()
     {
         var windows = new List<ForecastInputWindow>(71);

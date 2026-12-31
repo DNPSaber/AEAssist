@@ -554,7 +554,7 @@ internal static class SageDamage
         public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } duration ? duration : 2_500L;
         public long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
         public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
-        public long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+        public long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget);
         public bool CannotHardcast => FrameQuery.CannotHardcast(Frame);
 
         private DungeonPackMetrics Pack
@@ -964,7 +964,7 @@ internal static class SageDamage
                     Potion.Key,
                     in target,
                     Timeline.FightRemainingMs(TimelineNowMs),
-                    Timeline.NextDowntimeInMs(TimelineNowMs));
+                    Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, target.ObjectId != 0));
             }
         }
 
@@ -983,7 +983,7 @@ internal static class SageDamage
                 if (!ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(Frame, Psyche.Key), NativeTarget))
                     return false;
 
-                var nextDowntimeInMs = Timeline.NextDowntimeInMs(TimelineNowMs);
+                var nextDowntimeInMs = Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, target.ObjectId != 0);
                 if (fightRemainingMs <= 1500 || nextDowntimeInMs <= 1500)
                     return false;
 

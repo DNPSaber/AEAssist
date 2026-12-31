@@ -190,9 +190,12 @@ public sealed class D08akadaemiaAnyderEncounterScript : MultiBossEncounterScript
             {
                 if (_showFirst)
                 {
+                    var activationSec = _activationSec;
+                    if (activationSec <= world.NowSec)
+                        return;
                     sink.SubmitHazard(HazardSpec.Cross(
                         _firstOriginXZ, _firstFacingRad, 25f, 3f,
-                        MathF.Max(world.NowSec, _activationSec - 0.35f), _activationSec,
+                        MathF.Max(world.NowSec, activationSec - 0.35f), activationSec,
                         HazardCertainty.DeterministicStatic, _casterId, AidFirst, dangerWeight: 2f, actionId: AidFirst));
                     return;
                 }

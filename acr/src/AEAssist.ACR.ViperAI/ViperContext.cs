@@ -108,16 +108,8 @@ internal readonly ref struct ViperContext
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long EffectiveNowMs => NowMs + GcdLeadMs;
     public long FightRemainingMs => Timeline.FightRemainingMs(EffectiveNowMs);
-    public long DowntimeInMs
-    {
-        get
-        {
-            var timelineDowntime = Timeline.NextDowntimeInMs(EffectiveNowMs);
-            if (Frame.WorldHints.IsAvailable && Frame.WorldHints.NextDowntimeInMs is >= 0 and var hintDowntime)
-                return Math.Min(timelineDowntime, hintDowntime);
-            return timelineDowntime;
-        }
-    }
+    public long DowntimeInMs =>
+        Timeline.EffectiveDowntimeInMs(Frame.WorldHints, EffectiveNowMs, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 6L * BaseGcdMs;
     public bool DowntimeSoon => DowntimeInMs <= DowntimeDumpMs;
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(EffectiveNowMs, FightRemainingMs);

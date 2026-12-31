@@ -221,7 +221,7 @@ internal static class SamuraiGcdRules
         if (ctx.CannotCastIaijutsu || ctx.SenCount != 3)
             return ResolverResult.NoDecision;
 
-        var lastCombo = ctx.Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
+        var lastCombo = CurrentCombo(ctx.Frame);
 
         // 转场/复活后保留 3 闪但丢失风月（+13% 增伤）：有明镜直接月光补风月，无明镜且不在士风 2 段时先用刃风→阵风补风月，避免裸打天道+回返。
         if (!ctx.HasFugetsu
@@ -590,7 +590,7 @@ internal static class SamuraiGcdRules
     {
         var hasCombo = frame.Player.Combo is { RemainingMs: > 0 };
         var comboRemainingMs = hasCombo ? frame.Player.Combo!.Value.RemainingMs : 0L;
-        var lastCombo = hasCombo ? frame.Player.Combo!.Value.LastActionId : 0u;
+        var lastCombo = CurrentCombo(frame);
         var holdThreeSenOvercap = senCount == 3
             && cannotCastIaijutsu
             && !dumpBeforeFightEnd

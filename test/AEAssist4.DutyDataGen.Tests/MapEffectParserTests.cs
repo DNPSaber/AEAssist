@@ -502,5 +502,36 @@ public sealed class MapEffectParserTests
         var fullFinding = MapEffectExtractor.AuditArenaAgainstDump(fullItem, colDump);
         Assert.Equal("CoveredByScript", fullFinding.Severity);
         Assert.Null(fullFinding.UncoveredCollisionIndices);
+
+        var fixture = MapEffectCoverage.Capture([colDump], [partialFinding]);
+        Assert.Empty(MapEffectCoverage.Regressions([partialItem], fixture, out var baseline));
+        Assert.Equal(new ushort[] { 1, 2 }, Assert.Single(baseline).Indices);
+        Assert.Empty(MapEffectCoverage.Regressions([fullItem], fixture, out var improved));
+        Assert.Empty(improved);
+
+        var changed = partialItem with { HandledMapEffectIndices = [1] };
+        var regression = Assert.Single(MapEffectCoverage.Regressions([changed], fixture, out _));
+        Assert.Equal(new ushort[] { 0 }, regression.Indices);
+        var disabled = fullItem with { UsesMapEffect = false };
+        var prior = MapEffectCoverage.Capture([colDump], [fullFinding]);
+        Assert.Equal(new ushort[] { 0, 1, 2 }, Assert.Single(MapEffectCoverage.Regressions([disabled], prior, out _)).Indices);
+        var dynamicItem = fullItem with { HandledMapEffectIndices = null };
+        var dynamicFinding = MapEffectExtractor.AuditArenaAgainstDump(dynamicItem, colDump);
+        Assert.Equal(new ushort[] { 0, 1, 2 }, Assert.Single(MapEffectCoverage.Regressions([dynamicItem], prior, out _)).Indices);
+        Assert.Single(MapEffectCoverage.Regressions([fullItem with { HandledMapEffectIndices = [] }], prior, out _));
+        var dynamicPrior = MapEffectCoverage.Capture([colDump], [dynamicFinding]);
+        Assert.Empty(MapEffectCoverage.Regressions([dynamicItem], dynamicPrior, out _));
+        Assert.Single(MapEffectCoverage.Regressions([disabled], dynamicPrior, out _));
+        Assert.Throws<InvalidDataException>(() =>
+            MapEffectCoverage.Regressions([fullItem with { TerritoryId = 9999 }], prior, out _));
+        foreach (var invalid in new[]
+        {
+            fixture with { Territories = null! },
+            fixture with { KnownGaps = null! },
+            fixture with { Territories = [fixture.Territories[0], fixture.Territories[0]] },
+            fixture with { KnownGaps = [fixture.KnownGaps[0], fixture.KnownGaps[0]] },
+            fixture with { Territories = [fixture.Territories[0] with { Effects = null! }] }
+        })
+            Assert.Throws<InvalidDataException>(() => MapEffectCoverage.Regressions([fullItem], invalid, out _));
     }
 }

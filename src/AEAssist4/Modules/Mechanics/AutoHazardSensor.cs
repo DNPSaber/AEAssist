@@ -284,7 +284,7 @@ public sealed partial class AutoHazardSensor
                     UpsertLiveCast(entity.ObjectId, actionId, in hazard, castRemainingSec, hadPositiveRemainingMs: entity.CastRemainingMs is > 0L);
                 RemoveTrailingCast(entity.ObjectId, actionId);
                 if (written < metadataDestination.Length)
-                    metadataDestination[written] = new HazardMetadata(actionId, 0u, HazardSourceKind.AutoCast);
+                    metadataDestination[written] = new HazardMetadata(actionId, hazard.Id, HazardSourceKind.AutoCast);
                 destination[written++] = hazard;
             }
         }
@@ -306,7 +306,7 @@ public sealed partial class AutoHazardSensor
         {
             ref readonly var tc = ref _trailingCasts[i];
             if (written < metadataDestination.Length)
-                metadataDestination[written] = new HazardMetadata(tc.ActionId, 0u, HazardSourceKind.AutoCast);
+                metadataDestination[written] = new HazardMetadata(tc.ActionId, tc.Hazard.Id, HazardSourceKind.AutoCast);
             destination[written++] = tc.Hazard with { StartSec = nowSec, EndSec = tc.ExpireAtSec };
         }
 
@@ -343,7 +343,7 @@ public sealed partial class AutoHazardSensor
                 if (TryMaterializeEventHazard(in ev, playerId, entities, party, in playerSnapshot, out var evHazard))
                 {
                     if (written < metadataDestination.Length)
-                        metadataDestination[written] = new HazardMetadata(ev.ActionId, 0u, HazardSourceKind.AutoEvent);
+                        metadataDestination[written] = new HazardMetadata(ev.ActionId, evHazard.Id, HazardSourceKind.AutoEvent);
                     destination[written++] = evHazard;
                 }
             }

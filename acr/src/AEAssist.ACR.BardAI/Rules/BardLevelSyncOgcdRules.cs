@@ -83,7 +83,7 @@ internal static class BardLevelSyncOgcdRules
 
         if (!ctx.Targets.HasPrimary
             || ctx.Control.SongMode == BardSongMode.Hold
-            || ctx.Timeline.IsDowntimeAt(ctx.TimelineNowMs)
+            || ctx.Timeline.IsGlobalDowntimeAt(ctx.TimelineNowMs, hasAttackableTarget: true)
             || ctx.FightRemainingMs <= SongEndGuardMs)
         {
             return ResolverResult.NoDecision;

@@ -99,8 +99,11 @@ public sealed class DR2d21066EncounterScript : MultiBossEncounterScript
             {
                 for (var i = 0; i < _count; i++)
                 {
+                    var endSec = _ends[i];
+                    if (endSec <= world.NowSec)
+                        continue;
                     var weight = i == 0 && _count > 1 ? 2.0f : 1.0f;
-                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 6f, MathF.Max(world.NowSec, _ends[i] - 0.35f), _ends[i], id: BrightFlareActionId + (uint)i, actionId: BrightFlareActionId, dangerWeight: weight));
+                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 6f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: BrightFlareActionId + (uint)i, actionId: BrightFlareActionId, dangerWeight: weight));
                 }
             }
         }

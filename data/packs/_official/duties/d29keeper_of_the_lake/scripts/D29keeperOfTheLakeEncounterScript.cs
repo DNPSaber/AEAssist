@@ -130,8 +130,9 @@ public sealed class D29keeperOfTheLakeEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_active)
-                    sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 18f, 1.047f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: FirstActionId, actionId: FirstActionId));
+                var endSec = _endSec;
+                if (_active && endSec > world.NowSec)
+                    sink.SubmitHazard(HazardSpec.Cone(_originXZ, _facingRad, 18f, 1.047f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: FirstActionId, actionId: FirstActionId));
             }
         }
     }

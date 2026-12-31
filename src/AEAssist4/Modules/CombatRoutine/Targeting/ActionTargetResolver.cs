@@ -17,7 +17,10 @@ public static class ActionTargetResolver
     /// 条目缺失或这一帧没采到兼容性时照抄意图："读不到"不构成改目标的理由。
     /// </summary>
     public static ActionTarget DeclaredTarget(ActionStateSnapshot? state, ActionTarget declared)
-        => state is { TargetCompatibility: ActionTargetCompatibility.Self } ? ActionTarget.Self : declared;
+        => ApplyTargetCompatibility(state?.TargetCompatibility, declared);
+
+    internal static ActionTarget ApplyTargetCompatibility(ActionTargetCompatibility? compatibility, ActionTarget declared)
+        => compatibility == ActionTargetCompatibility.Self ? ActionTarget.Self : declared;
 
     public static TargetResolution Resolve(in CombatFrame frame, ActionTarget target) =>
         Resolve(frame, target, deadPartyMember: false);
@@ -79,8 +82,11 @@ public static class ActionTargetResolver
         if (objectId == 0)
             return TargetResolution.Error(ErrorCode.InvalidTarget);
 
-        if (FrameQuery.TryFindEntity(frame, objectId, out var entity))
+        var entities = frame.Entities.Span;
+        var slot = FrameQuery.FindEntitySlot(entities, frame.EntityIndex, objectId);
+        if (slot >= 0)
         {
+            ref readonly var entity = ref entities[slot];
             if (expectedDataId != 0 && entity.DataId != expectedDataId)
                 return TargetResolution.Error(ErrorCode.TargetMissing);
             return (entity.IsTargetable != true || entity.IsDead != deadPartyMember ||

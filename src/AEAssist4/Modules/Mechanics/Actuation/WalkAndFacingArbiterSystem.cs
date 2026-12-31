@@ -173,7 +173,10 @@ internal static class WalkAndFacingArbiterSystem
             }
         }
 
-        var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach || objective.IsSoftChoreographyDrift || objective.IsCalmPositionalSteer)
+        var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach
+                || objective.IsSoftChoreographyDrift
+                || objective.IsCalmPositionalSteer
+                || objective.IsMobilityReEngageOnly)
             && !hasActiveHazardOrBranch
             && !objective.GoalIsMandatory
             && !effectiveLockedFacingRad.HasValue;
@@ -335,6 +338,32 @@ internal static class WalkAndFacingArbiterSystem
                 microRequest = microRequest with { IsActive = false, AllowMoveWhileCasting = false, HoldPosition = true };
             }
             return microRequest;
+        }
+
+        if (isNonHazardApproachOrDrift
+            && objective.IsMobilityReEngageOnly
+            && result.PlanNeedsMove
+            && perception.IsFrameExecutable
+            && !hasActiveHazardOrBranch
+            && !hasActiveBranchMask
+            && activeHazards.IsEmpty
+            && forbiddenArcs.IsEmpty
+            && !effectiveLockedFacingRad.HasValue
+            && !mobilityRequestedPreFacing
+            && !reqNeedStop
+            && !HasMovementConstraint(in objective, in solveOut, in gate, in actuationOut)
+            && IsIdleCorridorFloorConflict(in domain, playerXZ, nowSec))
+        {
+            return new MicroMovementRequest(
+                IsActive: false,
+                HasActiveHazard: false,
+                TargetPoint3D: playerPos3D,
+                AllowMoveWhileCasting: false,
+                IsTurretMode: objective.IsTurretMode)
+            {
+                RequiresVerifiedPath = true,
+                CombatOnlyVerifiedPath = perception.InCombat
+            };
         }
 
         if (!isNonHazardApproachOrDrift

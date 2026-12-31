@@ -475,7 +475,8 @@ internal sealed class M4sHintsAndTransitionComponent : EncounterComponent
             });
         }
 
-        if (_joltActive)
+        var joltEndSec = _joltEndSec;
+        if (_joltActive && joltEndSec > world.NowSec)
         {
             var origin = _joltOrigin;
             var facing = _joltFacing;
@@ -492,7 +493,7 @@ internal sealed class M4sHintsAndTransitionComponent : EncounterComponent
             {
                 var aid = _joltHits == 0 ? M4sAid.WickedJolt : M4sAid.WickedJoltSecond;
                 sink.SubmitHazard(HazardSpec.Rect(
-                    origin, facing, 60f, 2.5f, MathF.Max(world.NowSec, _joltEndSec - 0.35f), _joltEndSec,
+                    origin, facing, 60f, 2.5f, MathF.Max(world.NowSec, joltEndSec - 0.35f), joltEndSec,
                     certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: targetId,
                     id: aid, dangerWeight: 4f, actionId: aid));
             }
@@ -2428,10 +2429,11 @@ internal sealed class IonClusterComponent : EncounterComponent
 
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (_stampedeActive)
+        var stampedeEnd = _stampedeEnd;
+        if (_stampedeActive && stampedeEnd > world.NowSec)
         {
             sink.SubmitHazard(HazardSpec.Rect(
-                _stampedeOrigin, _stampedeFacing, 40f, 15f, MathF.Max(world.NowSec, _stampedeEnd - 0.35f), _stampedeEnd,
+                _stampedeOrigin, _stampedeFacing, 40f, 15f, MathF.Max(world.NowSec, stampedeEnd - 0.35f), stampedeEnd,
                 id: M4sAid.StampedingThunderAoe, dangerWeight: 4f, actionId: M4sAid.StampedingThunderAoe));
         }
 
@@ -2440,19 +2442,23 @@ internal sealed class IonClusterComponent : EncounterComponent
         var myStatus = myIdx >= 0 ? _currentStatus[myIdx] : 0u;
         var needColliderCleanse = myStatus == M4sSid.ColliderConductor;
 
-        if (_posActive && myPolarity == 1)
-            sink.SubmitHazard(HazardSpec.Rect(_posOrigin, _posFacing, 40f, 5f, MathF.Max(world.NowSec, _posEnd - 0.35f), _posEnd, id: M4sAid.PositronStream, dangerWeight: 4f, actionId: M4sAid.PositronStream));
+        var posEnd = _posEnd;
+        var posActive = _posActive && posEnd > world.NowSec;
+        if (posActive && myPolarity == 1)
+            sink.SubmitHazard(HazardSpec.Rect(_posOrigin, _posFacing, 40f, 5f, MathF.Max(world.NowSec, posEnd - 0.35f), posEnd, id: M4sAid.PositronStream, dangerWeight: 4f, actionId: M4sAid.PositronStream));
 
-        if (_negActive && myPolarity == 2)
-            sink.SubmitHazard(HazardSpec.Rect(_negOrigin, _negFacing, 40f, 5f, MathF.Max(world.NowSec, _negEnd - 0.35f), _negEnd, id: M4sAid.NegatronStream, dangerWeight: 4f, actionId: M4sAid.NegatronStream));
+        var negEnd = _negEnd;
+        var negActive = _negActive && negEnd > world.NowSec;
+        if (negActive && myPolarity == 2)
+            sink.SubmitHazard(HazardSpec.Rect(_negOrigin, _negFacing, 40f, 5f, MathF.Max(world.NowSec, negEnd - 0.35f), negEnd, id: M4sAid.NegatronStream, dangerWeight: 4f, actionId: M4sAid.NegatronStream));
 
         // Wild-charge ordering on opposite-polarity Electron Stream: Tank in front, non-tanks behind Tank.
-        var hasOppositeStream = (myPolarity == 1 && _negActive) || (myPolarity == 2 && _posActive);
+        var hasOppositeStream = (myPolarity == 1 && negActive) || (myPolarity == 2 && posActive);
         if (hasOppositeStream && !world.Player.IsDead)
         {
             var oppOrigin = myPolarity == 1 ? _negOrigin : _posOrigin;
             var oppFacing = myPolarity == 1 ? _negFacing : _posFacing;
-            var oppEnd = myPolarity == 1 ? _negEnd : _posEnd;
+            var oppEnd = myPolarity == 1 ? negEnd : posEnd;
             var fwd = MechanicsMath.DirectionFromFacing(oppFacing);
             var arenaCenter = world.Arena.CenterXZ;
             var halfW = MathF.Max(2f, world.Arena.HalfWidthOrRadius - 1.5f);
@@ -4170,10 +4176,11 @@ internal sealed class FlameSlashAndChainLightningComponent : EncounterComponent
 
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (_slashActive)
+        var slashEnd = _slashEnd;
+        if (_slashActive && slashEnd > world.NowSec)
         {
             sink.SubmitHazard(HazardSpec.Rect(
-                _slashOrigin, _slashFacing, 40f, 10f, MathF.Max(world.NowSec, _slashEnd - 0.35f), _slashEnd,
+                _slashOrigin, _slashFacing, 40f, 10f, MathF.Max(world.NowSec, slashEnd - 0.35f), slashEnd,
                 id: M4sAid.FlameSlashAoe, dangerWeight: 4f, actionId: M4sAid.FlameSlashAoe));
         }
 

@@ -381,7 +381,7 @@ public sealed class T05twintaniaEncounterScript : EncounterModule, IEncounterScr
                 });
                 if (!isTarget)
                 {
-                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6f, world.NowSec, world.NowSec + 1.5f, ownerEntityId: a.EntityId, id: ConflagDataId, dangerWeight: 3f));
+                    sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6f, world.NowSec, world.NowSec + 1.5f, ownerEntityId: a.EntityId, id: HazardSpec.InstanceId(ConflagDataId, a.EntityId), dangerWeight: 3f));
                 }
             }
         }

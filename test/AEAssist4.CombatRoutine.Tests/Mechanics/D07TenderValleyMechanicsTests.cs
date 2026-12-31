@@ -65,6 +65,13 @@ public sealed class D07TenderValleyMechanicsTests
     private const uint AidScreesResolve = 36757u;
     private const uint AidLabyrinth = 36745u;
     private const uint AidTulidisaster = 36748u;
+    private const uint AidStackShell0 = 36742u;
+    private const uint AidStackShell1 = 36751u;
+    private const uint AidStackShell2 = 36752u;
+    private const uint AidStackShell3 = 36753u;
+    private const uint OidPuddle6 = 2013830u;
+    private const uint OidPuddle5 = 2013831u;
+    private const uint OidPuddle4 = 2013832u;
     private const uint IconTankbusterBoss3 = 341u;
     private const uint IconSpreadBoss3 = 139u;
     private const uint IconCurseClearCue = 503u;
@@ -150,6 +157,45 @@ public sealed class D07TenderValleyMechanicsTests
     {
         ObjectKind = EntityObjectKind.BattleNpc
     };
+
+    private static EntitySnapshot MakeEventObj(
+        ulong entityId,
+        uint dataId,
+        Vector2 posXZ,
+        byte eventState = 0) => new(
+        ObjectId: entityId,
+        DataId: dataId,
+        Category: CombatEntityCategory.Friendly,
+        PositionYalms: new Vector3(posXZ.X, 0f, posXZ.Y),
+        HitboxRadiusYalms: 0.5f,
+        FacingRadians: 0f,
+        IsMoving: false,
+        IsCasting: false,
+        CastActionId: null,
+        CastRemainingMs: null,
+        IsTargetable: false,
+        IsHostile: false,
+        IsDead: false,
+        InCombat: false,
+        CurrentHp: 0u,
+        MaxHp: 0u,
+        CurrentMp: 0u,
+        MaxMp: 0u,
+        CurrentTargetObjectId: 0UL)
+    {
+        ObjectKind = EntityObjectKind.EventObj,
+        EventState = eventState
+    };
+
+    private static bool PointHitsRect(Vector2 point, in HazardPrimitive rect)
+    {
+        var delta = point - rect.Origin;
+        var fwd = new Vector2(MathF.Sin(rect.FacingRadians), MathF.Cos(rect.FacingRadians));
+        var right = new Vector2(fwd.Y, -fwd.X);
+        var along = Vector2.Dot(delta, fwd);
+        var across = MathF.Abs(Vector2.Dot(delta, right));
+        return along >= 0f && along <= rect.Param1 && across <= rect.Param2;
+    }
 
     private static CombatFrame BuildFrame(
         long nowMs,
@@ -321,7 +367,13 @@ public sealed class D07TenderValleyMechanicsTests
 
                 Assert.Equal(ArenaBoundsKind.Rect, sink.ArenaBounds.Kind);
                 Assert.Equal(new Vector2(-130f, -554f), sink.ArenaBounds.Center);
-                Assert.Equal(14.5f, sink.ArenaBounds.Param1, 2);
+                Assert.Equal(12f, sink.ArenaBounds.Param1, 2);
+                Assert.Equal(12f, sink.ArenaBounds.Param2, 2);
+                // Live log bleed coordinates must be outside the 12y safe inner arena.
+                Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(-127.80f, -541.72f)));
+                Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(-117.07f, -559.29f)));
+                Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(-130f, -542.28f)));
+                Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(-138.75f, -564.02f)));
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, AidBouncyRect));
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, AidBouncyCircle));
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, AidMoistPuddle));
@@ -331,6 +383,10 @@ public sealed class D07TenderValleyMechanicsTests
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, AidScreesResolve));
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, AidLabyrinth));
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, AidTulidisaster));
+                Assert.True(ContainsId(sink.EngineOwnedActionIds, AidStackShell0));
+                Assert.True(ContainsId(sink.EngineOwnedActionIds, AidStackShell1));
+                Assert.True(ContainsId(sink.EngineOwnedActionIds, AidStackShell2));
+                Assert.True(ContainsId(sink.EngineOwnedActionIds, AidStackShell3));
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, 39981u));
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, 39982u));
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, 39983u));
@@ -339,8 +395,8 @@ public sealed class D07TenderValleyMechanicsTests
                 Assert.True(ContainsId(sink.EngineOwnedHeadmarkerIds, 543u));
                 Assert.True(ContainsId(sink.EngineOwnedHeadmarkerIds, 542u));
                 Assert.True(ContainsId(sink.EngineOwnedHeadmarkerIds, 62u));
-                // Post-Labyrinth curse-clear visual cue must NOT be swallowed as a hazard.
-                Assert.False(ContainsId(sink.EngineOwnedHeadmarkerIds, IconCurseClearCue));
+                // Post-Labyrinth curse-clear visual cue must be owned so AutoHazardSensor does not emit fake spread circles.
+                Assert.True(ContainsId(sink.EngineOwnedHeadmarkerIds, IconCurseClearCue));
             }
         }
         finally
@@ -487,7 +543,7 @@ public sealed class D07TenderValleyMechanicsTests
             ulong frameIdx = 1UL;
             ulong seq = 1UL;
 
-            // Mini-boss: tether 37u emits zero fabricated hazards while 39221u/38539u use 3.0s durations.
+            // Mini-boss: tether 37u emits pillar-clipped statue laser rect while 39221u/38539u use 3.0s durations.
             {
                 var tracker = new EncounterWorldTracker();
                 var sink = new EncounterMechanicSink();
@@ -509,14 +565,26 @@ public sealed class D07TenderValleyMechanicsTests
                     ],
                     out var yhModule);
 
-                Assert.Equal(2, sink.Hazards.Length);
+                Assert.Equal(3, sink.Hazards.Length);
+                var foundLaser = false;
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
+                    var actionId = sink.HazardMeta[i].ActionId;
+                    if (actionId == AidRageWaveLong)
+                    {
+                        Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
+                        Assert.Equal(35f, sink.Hazards[i].Param1, 2);
+                        Assert.Equal(4f, sink.Hazards[i].Param2, 2);
+                        Assert.Equal(MathF.PI * 0.5f, sink.Hazards[i].FacingRadians, 2);
+                        foundLaser = true;
+                        continue;
+                    }
                     var dur = sink.Hazards[i].EndSec - nowSec;
                     Assert.Equal(3.0f, dur, 2);
-                    if (sink.HazardMeta[i].ActionId == AidEarthshakerAltar)
+                    if (actionId == AidEarthshakerAltar)
                         Assert.Equal(new Vector2(-126f, -472f), sink.Hazards[i].Origin);
                 }
+                Assert.True(foundLaser);
 
                 yhModule.ResetRun();
                 StepBoss(script, tracker, sink, 31_000L, ref frameIdx,
@@ -579,6 +647,337 @@ public sealed class D07TenderValleyMechanicsTests
                 Assert.Equal(0, sink.Hazards.Length);
                 Assert.Null(sink.NextTankBusterInSec);
             }
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void MiniBoss_StatueLasersEmitExactPillarClippedLengthsSurviveUntetherAndSolveIntoPillarShadow()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            // Round 1 statues from Fight 2 (20261231_074237_T1203_BLM_0017.jsonl).
+            const ulong s494 = 0x4000_1001UL;
+            const ulong s486 = 0x4000_1002UL;
+            const ulong s479 = 0x4000_1003UL;
+            const ulong s471 = 0x4000_1004UL;
+            const ulong s464 = 0x4000_1005UL;
+            const ulong s456 = 0x4000_1006UL;
+            var entities = new EntitySnapshot[]
+            {
+                MakeNpc(BossEntityId, OidYokHuyAttestant, new Vector2(-130f, -475f)),
+                MakeNpc(s494, OidBlackenedStatue, new Vector2(-112.5f, -494f)),
+                MakeNpc(s486, OidBlackenedStatue, new Vector2(-112.5f, -486.5f)),
+                MakeNpc(s479, OidBlackenedStatue, new Vector2(-147.5f, -479f)),
+                MakeNpc(s471, OidBlackenedStatue, new Vector2(-112.5f, -471.5f)),
+                MakeNpc(s464, OidBlackenedStatue, new Vector2(-147.5f, -464f)),
+                MakeNpc(s456, OidBlackenedStatue, new Vector2(-147.5f, -456.5f))
+            };
+
+            StepBoss(script, tracker, sink, 10_951L, ref frameIdx,
+                new Vector2(-123.297f, -460.288f), new Vector2(-130f, -471.5f),
+                entities,
+                [
+                    new CombatEvent(CombatEventKind.Tether, s494, TetherStatueLaser, 10_951L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.Tether, s486, TetherStatueLaser, 10_951L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.Tether, s479, TetherStatueLaser, 10_951L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.Tether, s471, TetherStatueLaser, 10_951L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.Tether, s464, TetherStatueLaser, 10_951L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.Tether, s456, TetherStatueLaser, 10_951L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidRageWaveShell, 10_951L, 0, seq++, TargetObjectId: BossEntityId)
+                ],
+                out var yhModule);
+
+            Assert.Equal(6, sink.Hazards.Length);
+
+            var northShadowSafe = true;
+            var southShadowSafe = true;
+            var hitPointCovered = false;
+            var northShadow = new Vector2(-130f, -471.5f);
+            var southShadow = new Vector2(-140f, -486.5f);
+            var playerHitPos = new Vector2(-123.297f, -460.288f);
+            var seenShort = 0;
+            var seenMid = 0;
+            var seenLong = 0;
+
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                var h = sink.Hazards[i];
+                var actionId = sink.HazardMeta[i].ActionId;
+                Assert.Equal(HazardKind.Rect, h.Kind);
+                Assert.Equal(4f, h.Param2, 2);
+                if (actionId == AidRageWaveShort)
+                {
+                    Assert.Equal(12f, h.Param1, 2);
+                    Assert.Equal(-471.5f, h.Origin.Y, 2);
+                    Assert.Equal(-MathF.PI * 0.5f, h.FacingRadians, 2);
+                    seenShort++;
+                }
+                else if (actionId == AidRageWaveMid)
+                {
+                    Assert.Equal(22f, h.Param1, 2);
+                    Assert.Equal(-486.5f, h.Origin.Y, 2);
+                    Assert.Equal(-MathF.PI * 0.5f, h.FacingRadians, 2);
+                    seenMid++;
+                }
+                else if (actionId == AidRageWaveLong)
+                {
+                    Assert.Equal(35f, h.Param1, 2);
+                    seenLong++;
+                }
+
+                if (PointHitsRect(northShadow, in h))
+                    northShadowSafe = false;
+                if (PointHitsRect(southShadow, in h))
+                    southShadowSafe = false;
+                if (PointHitsRect(playerHitPos, in h))
+                    hitPointCovered = true;
+            }
+
+            Assert.Equal(1, seenShort);
+            Assert.Equal(1, seenMid);
+            Assert.Equal(4, seenLong);
+            Assert.True(northShadowSafe);
+            Assert.True(southShadowSafe);
+            Assert.True(hitPointCovered);
+
+            // Shell finishes, then TetherBroken arrives ~0.07s before ActionEffect: all 6 lasers must stay active.
+            StepBoss(script, tracker, sink, 16_930L, ref frameIdx,
+                northShadow, southShadow, entities,
+                [
+                    new CombatEvent(CombatEventKind.CastFinished, BossEntityId, AidRageWaveShell, 16_930L, 0, seq++, TargetObjectId: BossEntityId)
+                ], out _);
+            StepBoss(script, tracker, sink, 18_970L, ref frameIdx,
+                northShadow, southShadow, entities,
+                [
+                    new CombatEvent(CombatEventKind.TetherBroken, s494, TetherStatueLaser, 18_970L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.TetherBroken, s486, TetherStatueLaser, 18_970L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.TetherBroken, s479, TetherStatueLaser, 18_970L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.TetherBroken, s471, TetherStatueLaser, 18_970L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.TetherBroken, s464, TetherStatueLaser, 18_970L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.TetherBroken, s456, TetherStatueLaser, 18_970L, 0, seq++, TargetObjectId: BossEntityId)
+                ], out _);
+            Assert.Equal(6, sink.Hazards.Length);
+
+            // ActionEffect clears all 6 lasers cleanly.
+            StepBoss(script, tracker, sink, 19_041L, ref frameIdx,
+                northShadow, southShadow, entities,
+                [
+                    new CombatEvent(CombatEventKind.ActionEffect, s494, AidRageWaveLong, 19_041L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, s486, AidRageWaveMid, 19_041L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, s479, AidRageWaveLong, 19_041L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, s471, AidRageWaveShort, 19_041L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, s464, AidRageWaveLong, 19_041L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, s456, AidRageWaveLong, 19_041L, 0, seq++)
+                ], out _);
+            Assert.Equal(0, sink.Hazards.Length);
+
+            // Verify mirrored west-side pillar clipping.
+            yhModule.ResetRun();
+            var westNorth = 0x4000_2001UL;
+            var westSouth = 0x4000_2002UL;
+            StepBoss(script, tracker, sink, 25_000L, ref frameIdx,
+                new Vector2(-120f, -471.5f), new Vector2(-130f, -486.5f),
+                new EntitySnapshot[]
+                {
+                    MakeNpc(BossEntityId, OidYokHuyAttestant, new Vector2(-130f, -475f)),
+                    MakeNpc(westNorth, OidBlackenedStatue, new Vector2(-147.5f, -471.5f)),
+                    MakeNpc(westSouth, OidBlackenedStatue, new Vector2(-147.5f, -486.5f))
+                },
+                [
+                    new CombatEvent(CombatEventKind.Tether, westNorth, TetherStatueLaser, 25_000L, 0, seq++, TargetObjectId: BossEntityId),
+                    new CombatEvent(CombatEventKind.Tether, westSouth, TetherStatueLaser, 25_000L, 0, seq++, TargetObjectId: BossEntityId)
+                ], out _);
+
+            Assert.Equal(2, sink.Hazards.Length);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                var h = sink.Hazards[i];
+                Assert.Equal(MathF.PI * 0.5f, h.FacingRadians, 2);
+                if (sink.HazardMeta[i].ActionId == AidRageWaveMid)
+                {
+                    Assert.Equal(-471.5f, h.Origin.Y, 2);
+                    Assert.Equal(22f, h.Param1, 2);
+                }
+                else
+                {
+                    Assert.Equal(AidRageWaveShort, sink.HazardMeta[i].ActionId);
+                    Assert.Equal(-486.5f, h.Origin.Y, 2);
+                    Assert.Equal(12f, h.Param1, 2);
+                }
+            }
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Boss3_CurseClearHeadmarker503EmitsZeroHazardsAndFloodKnockbackStaysInside12ySafeArena()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            var boss = new EntitySnapshot[] { MakeNpc(BossEntityId, OidGreatestSerpent, new Vector2(-130f, -554f)) };
+
+            // Headmarker 503u is a visual curse-clear cue and must be owned without emitting hazards.
+            StepBoss(script, tracker, sink, 83_500L, ref frameIdx,
+                new Vector2(-138.75f, -564.02f), new Vector2(-135f, -560f),
+                boss,
+                [
+                    new CombatEvent(CombatEventKind.Headmarker, BossEntityId, IconCurseClearCue, 83_500L, 0, seq++, TargetObjectId: SelfPlayerId),
+                    new CombatEvent(CombatEventKind.Headmarker, BossEntityId, IconCurseClearCue, 83_500L, 0, seq++, TargetObjectId: Ally1Id)
+                ],
+                out _);
+
+            Assert.True(ContainsId(sink.EngineOwnedHeadmarkerIds, IconCurseClearCue));
+            Assert.Equal(0, sink.Hazards.Length);
+
+            // Flood knockback (36756u, 15y) operates against the tightened 12y safe arena.
+            StepBoss(script, tracker, sink, 147_690L, ref frameIdx,
+                new Vector2(-128f, -554f), new Vector2(-130f, -554f),
+                boss,
+                [
+                    new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidFloodKnockback, 147_690L, 0, seq++, TargetObjectId: BossEntityId)
+                ],
+                out _);
+
+            Assert.Equal(12f, sink.ArenaBounds.Param1, 2);
+            Assert.Equal(12f, sink.ArenaBounds.Param2, 2);
+            Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(-127.80f, -541.72f)));
+            Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(-117.07f, -559.29f)));
+            Assert.True(sink.Knockbacks.Length >= 1);
+            Assert.Equal(15f, sink.Knockbacks[0].DistanceYalms, 2);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Boss3_WaterSerpentStacksEmitTargetCenteredPuddlePreviewAndHandOffToVoidzone()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            // Fight 1 coordinates: helper stays at the previous stack point while target moves.
+            var stack1Target = new Vector2(-130.877f, -548.669f);
+            var stack2Target = new Vector2(-123.949f, -548.821f);
+            var stack3Target = new Vector2(-121.050f, -554.345f);
+
+            var cast1Sec = StepBoss(script, tracker, sink, 129_229L, ref frameIdx,
+                new Vector2(-132f, -550f), stack1Target,
+                new EntitySnapshot[]
+                {
+                    MakeNpc(BossEntityId, OidGreatestSerpent, new Vector2(-130f, -554f)),
+                    MakeNpc(HelperEntityId, OidLesserSerpent, new Vector2(-130.022f, -550.011f))
+                },
+                [
+                    new CombatEvent(CombatEventKind.ActionEffect, HelperEntityId, 39983u, 129_229L, 0, seq++, TargetObjectId: Ally1Id)
+                ],
+                out var b3Module);
+
+            // Second frame updates target position lock in preview slot.
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
+            Assert.Equal(stack1Target.X, sink.Hazards[0].Origin.X, 2);
+            Assert.Equal(stack1Target.Y, sink.Hazards[0].Origin.Y, 2);
+            Assert.Equal(6f, sink.Hazards[0].Param1, 2);
+            Assert.Equal(cast1Sec + 1.0f, sink.Hazards[0].StartSec, 2);
+            Assert.True(sink.Hazards[0].BlocksKnockbackTransit);
+
+            // Stack 1 EventObj spawns at (-130.9, -548.7): preview must hand off cleanly with no duplicate hazard.
+            StepBoss(script, tracker, sink, 130_840L, ref frameIdx,
+                new Vector2(-134.2f, -549.4f), stack2Target,
+                new EntitySnapshot[]
+                {
+                    MakeNpc(BossEntityId, OidGreatestSerpent, new Vector2(-130f, -554f)),
+                    MakeNpc(HelperEntityId, OidLesserSerpent, stack1Target),
+                    MakeEventObj(0x4000_5001UL, OidPuddle6, new Vector2(-130.9f, -548.7f), eventState: 0)
+                },
+                Array.Empty<CombatEvent>(),
+                out _);
+
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(6f, sink.Hazards[0].Param1, 2);
+            Assert.Equal(-130.9f, sink.Hazards[0].Origin.X, 2);
+            Assert.Equal(-548.7f, sink.Hazards[0].Origin.Y, 2);
+
+            // Stack 2 (39982u, r=5) resolves while helper is STILL at stack1Target; preview must follow target.
+            StepBoss(script, tracker, sink, 135_640L, ref frameIdx,
+                new Vector2(-124.3f, -547.2f), stack2Target,
+                new EntitySnapshot[]
+                {
+                    MakeNpc(BossEntityId, OidGreatestSerpent, new Vector2(-130f, -554f)),
+                    MakeNpc(HelperEntityId, OidLesserSerpent, stack1Target),
+                    MakeEventObj(0x4000_5001UL, OidPuddle6, new Vector2(-130.9f, -548.7f), eventState: 0)
+                },
+                [
+                    new CombatEvent(CombatEventKind.ActionEffect, HelperEntityId, 39982u, 135_640L, 0, seq++, TargetObjectId: Ally1Id)
+                ],
+                out _);
+
+            // Stack 3 (39981u, r=4) resolves while helper is STILL at stack2Target.
+            StepBoss(script, tracker, sink, 141_907L, ref frameIdx,
+                new Vector2(-122f, -555f), stack3Target,
+                new EntitySnapshot[]
+                {
+                    MakeNpc(BossEntityId, OidGreatestSerpent, new Vector2(-130f, -554f)),
+                    MakeNpc(HelperEntityId, OidLesserSerpent, stack2Target),
+                    MakeEventObj(0x4000_5001UL, OidPuddle6, new Vector2(-130.9f, -548.7f), eventState: 0),
+                    MakeEventObj(0x4000_5002UL, OidPuddle5, new Vector2(-123.9f, -548.8f), eventState: 0)
+                },
+                [
+                    new CombatEvent(CombatEventKind.ActionEffect, HelperEntityId, 39981u, 141_907L, 0, seq++, TargetObjectId: Ally1Id)
+                ],
+                out _);
+
+            var foundPuddle4Preview = false;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                if (sink.HazardMeta[i].ActionId == 39981u)
+                {
+                    Assert.Equal(4f, sink.Hazards[i].Param1, 2);
+                    Assert.Equal(stack3Target.X, sink.Hazards[i].Origin.X, 2);
+                    Assert.Equal(stack3Target.Y, sink.Hazards[i].Origin.Y, 2);
+                    Assert.True(sink.Hazards[i].BlocksKnockbackTransit);
+                    foundPuddle4Preview = true;
+                }
+            }
+            Assert.True(foundPuddle4Preview);
+
+            // ResetRun clears pending previews cleanly.
+            b3Module.ResetRun();
+            StepBoss(script, tracker, sink, 142_500L, ref frameIdx,
+                new Vector2(-130f, -554f), new Vector2(-128f, -554f),
+                new EntitySnapshot[] { MakeNpc(BossEntityId, OidGreatestSerpent, new Vector2(-130f, -554f)) },
+                Array.Empty<CombatEvent>(),
+                out _);
+            Assert.Equal(0, sink.Hazards.Length);
         }
         finally
         {

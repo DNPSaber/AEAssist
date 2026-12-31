@@ -12,13 +12,13 @@
       "variant": "ai.drk",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.drk/dsw2.job.json",
-      "sha256": "851866aa8f754a3ed51719854915c9d88e48e39a46ba4c769f70651a6db359b4",
+      "sha256": "12d7ced41578d93307b6f98370011f3f51a781efc2f0863008a9ae3917fec9a5",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.drk",
       "axisId": "darkknight-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.drk/P01_P1.cs",

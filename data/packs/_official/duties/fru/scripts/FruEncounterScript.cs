@@ -893,7 +893,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
             }
 
             // BlackHalo 60y +/-45 deg shared tankbuster cone.
-            if (_blackHaloActive && world.TryFindActor(_blackHaloCasterId, out var bhCaster))
+            var blackHaloEndSec = _blackHaloEndSec;
+            if (_blackHaloActive && blackHaloEndSec > nowSec && world.TryFindActor(_blackHaloCasterId, out var bhCaster))
             {
                 var facing = bhCaster.FacingRad;
                 if (world.TryFindActor(_blackHaloTargetId, out var bhTarget))
@@ -910,7 +911,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                         TargetPartyMask = GetSelfMask(world.PlayerSlot),
                         Weight = 6f,
                         StartSec = _blackHaloStartSec,
-                        EndSec = _blackHaloEndSec,
+                        EndSec = blackHaloEndSec,
                         IsMandatory = true
                     });
                 }
@@ -918,7 +919,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                 {
                     var coneOwner = _blackHaloTargetId != 0UL ? _blackHaloTargetId : _blackHaloCasterId;
                     sink.SubmitHazard(HazardSpec.Cone(bhCaster.PosXZ, facing, 60f, 45f * DegToRad,
-                        MathF.Max(nowSec, _blackHaloEndSec - 0.35f), _blackHaloEndSec,
+                        MathF.Max(nowSec, blackHaloEndSec - 0.35f), blackHaloEndSec,
                         HazardCertainty.AllyOwnedDynamic, coneOwner, AidBlackHalo, dangerWeight: 4f, actionId: AidBlackHalo));
                 }
             }
@@ -1102,7 +1103,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
                 }
             }
 
-            if (_mechanicKind != 0)
+            var spreadStackResolveSec = _spreadStackResolveSec;
+            if (_mechanicKind != 0 && spreadStackResolveSec > nowSec)
             {
                 var center = world.Arena.Shape != ArenaShape.Unbounded ? world.Arena.CenterXZ : ArenaCenterXZ;
                 var selfId = world.Player.EntityId;
@@ -1123,7 +1125,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                         TargetPartyMask = GetSelfMask(world.PlayerSlot),
                         Weight = 5f,
                         StartSec = nowSec,
-                        EndSec = _spreadStackResolveSec,
+                        EndSec = spreadStackResolveSec,
                         IsMandatory = false
                     });
                 }
@@ -1140,12 +1142,12 @@ public sealed class FruEncounterScript : EcsEncounterModule
                         TargetPartyMask = GetSelfMask(world.PlayerSlot),
                         Weight = 8f,
                         StartSec = nowSec,
-                        EndSec = _spreadStackResolveSec,
+                        EndSec = spreadStackResolveSec,
                         IsMandatory = true
                     });
 
                     // Avoid the other 3 partner pairs' 6y stack explosions.
-                    if (_spreadStackResolveSec - nowSec <= 3.5f)
+                    if (spreadStackResolveSec - nowSec <= 3.5f)
                     {
                         for (var i = 0; i < world.Actors.Length; i++)
                         {
@@ -1154,8 +1156,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
                             var allyClock = GetStrategyClockIndex(a.PartyPosition, a.PartySlot, isGame8);
                             if ((allyClock >> 1) == myPairIdx) continue;
                             if (!IsSupportPosition(a.PartyPosition, a.Role)) continue;
-                            sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6.2f, MathF.Max(nowSec, _spreadStackResolveSec - 1.5f),
-                                _spreadStackResolveSec, HazardCertainty.AllyOwnedDynamic, a.EntityId,
+                            sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6.2f, MathF.Max(nowSec, spreadStackResolveSec - 1.5f),
+                                spreadStackResolveSec, HazardCertainty.AllyOwnedDynamic, a.EntityId,
                                 AidCyclonicBreakSinsmoke + (uint)a.PartySlot, dangerWeight: 4f, actionId: AidCyclonicBreakSinsmoke));
                         }
                     }
@@ -1173,18 +1175,18 @@ public sealed class FruEncounterScript : EcsEncounterModule
                         TargetPartyMask = GetSelfMask(world.PlayerSlot),
                         Weight = 8f,
                         StartSec = nowSec,
-                        EndSec = _spreadStackResolveSec,
+                        EndSec = spreadStackResolveSec,
                         IsMandatory = true
                     });
 
-                    if (_spreadStackResolveSec - nowSec <= 3.5f)
+                    if (spreadStackResolveSec - nowSec <= 3.5f)
                     {
                         for (var i = 0; i < world.Actors.Length; i++)
                         {
                             ref readonly var a = ref world.Actors[i];
                             if ((uint)a.PartySlot >= 8u || a.IsDead || a.EntityId == selfId) continue;
-                            sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6.2f, MathF.Max(nowSec, _spreadStackResolveSec - 1.5f),
-                                _spreadStackResolveSec, HazardCertainty.AllyOwnedDynamic, a.EntityId,
+                            sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 6.2f, MathF.Max(nowSec, spreadStackResolveSec - 1.5f),
+                                spreadStackResolveSec, HazardCertainty.AllyOwnedDynamic, a.EntityId,
                                 AidCyclonicBreakSinsmite + (uint)a.PartySlot, dangerWeight: 4f, actionId: AidCyclonicBreakSinsmite));
                         }
                     }
@@ -1197,7 +1199,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                     AffectedPartyMask = PartyBitMask.All8,
                     TargetXZ = center,
                     RadiusYalms = 6f,
-                    ResolveAtSec = _spreadStackResolveSec,
+                    ResolveAtSec = spreadStackResolveSec,
                     RequiresStack = _mechanicKind == 1,
                     RequiresSpread = _mechanicKind == 2,
                     IsMetadataOnly = true
@@ -2762,7 +2764,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
             }
 
             // Frigid Stone (4 icicle drops) + House of Light (4 protean cone baits).
-            if (_stoneCount > 0)
+            var stoneEndSec = _stoneEndSec;
+            if (_stoneCount > 0 && stoneEndSec > nowSec)
             {
                 var stoneMask = PartyBitMask.Empty;
                 var selfHasStone = false;
@@ -2775,14 +2778,14 @@ public sealed class FruEncounterScript : EcsEncounterModule
                         stoneMask = stoneMask.With(sSlot);
                     if (tid != selfId && world.TryFindActor(tid, out var ta) && !ta.IsDead)
                     {
-                        sink.SubmitHazard(HazardSpec.Circle(ta.PosXZ, 5.2f, MathF.Max(nowSec, _stoneEndSec - 2.0f), _stoneEndSec,
+                        sink.SubmitHazard(HazardSpec.Circle(ta.PosXZ, 5.2f, MathF.Max(nowSec, stoneEndSec - 2.0f), stoneEndSec,
                             HazardCertainty.AllyOwnedDynamic, tid, AidFrigidStone + (uint)i, dangerWeight: 3f, actionId: AidFrigidStone));
                     }
                 }
 
                 // House of Light protean cones aimed from Boss toward the 4 non-stone baiters.
                 var bossOrigin = world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : center;
-                if (_stoneEndSec - nowSec <= 4.5f)
+                if (stoneEndSec - nowSec <= 4.5f)
                 {
                     for (var i = 0; i < world.Actors.Length; i++)
                     {
@@ -2791,7 +2794,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                         if (stoneMask.Has(a.PartySlot)) continue;
                         var coneFacing = MechanicsMath.FacingBetween(bossOrigin, a.PosXZ);
                         sink.SubmitHazard(HazardSpec.Cone(bossOrigin, coneFacing, 60f, 15f * DegToRad,
-                            MathF.Max(nowSec, _stoneEndSec - 1.5f), _stoneEndSec,
+                            MathF.Max(nowSec, stoneEndSec - 1.5f), stoneEndSec,
                             HazardCertainty.AllyOwnedDynamic, a.EntityId,
                             AidHouseOfLight + (uint)a.PartySlot, dangerWeight: 3f, actionId: AidHouseOfLight));
                     }
@@ -2810,7 +2813,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                     TargetPartyMask = GetSelfMask(world.PlayerSlot),
                     Weight = 7f,
                     StartSec = nowSec,
-                    EndSec = _stoneEndSec,
+                    EndSec = stoneEndSec,
                     IsMandatory = false
                 });
             }
@@ -2963,21 +2966,23 @@ public sealed class FruEncounterScript : EcsEncounterModule
                 });
             }
 
-            if (_twinsActive)
+            var twinsSecondEndSec = _twinsSecondEndSec;
+            if (_twinsActive && twinsSecondEndSec > nowSec)
             {
                 if (_twinsHits == 0)
                 {
-                    sink.SubmitHazard(HazardSpec.Cone(_twinsOriginXZ, _twinsFirstFacingRad, _twinsFirstRadius,
-                        _twinsFirstHalfAngle, nowSec, _twinsFirstEndSec, id: AidTwinStillnessFirst, dangerWeight: 4f, actionId: AidTwinStillnessFirst));
+                    if (_twinsFirstEndSec > nowSec)
+                        sink.SubmitHazard(HazardSpec.Cone(_twinsOriginXZ, _twinsFirstFacingRad, _twinsFirstRadius,
+                            _twinsFirstHalfAngle, nowSec, _twinsFirstEndSec, id: AidTwinStillnessFirst, dangerWeight: 4f, actionId: AidTwinStillnessFirst));
                     var future = HazardSpec.Cone(_twinsOriginXZ, _twinsSecondFacingRad, _twinsSecondRadius,
-                        _twinsSecondHalfAngle, MathF.Max(nowSec, _twinsSecondEndSec - 0.35f), _twinsSecondEndSec,
+                        _twinsSecondHalfAngle, MathF.Max(nowSec, twinsSecondEndSec - 0.35f), twinsSecondEndSec,
                         id: AidTwinStillnessSecond, dangerWeight: 4f, actionId: AidTwinStillnessSecond);
                     sink.SubmitFutureHazard(in future);
                 }
                 else
                 {
                     sink.SubmitHazard(HazardSpec.Cone(_twinsOriginXZ, _twinsSecondFacingRad, _twinsSecondRadius,
-                        _twinsSecondHalfAngle, nowSec, _twinsSecondEndSec, id: AidTwinStillnessSecond, dangerWeight: 4f, actionId: AidTwinStillnessSecond));
+                        _twinsSecondHalfAngle, nowSec, twinsSecondEndSec, id: AidTwinStillnessSecond, dangerWeight: 4f, actionId: AidTwinStillnessSecond));
                 }
             }
         }
@@ -3292,7 +3297,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
                 });
             }
 
-            if (_banishKind != 0)
+            var banishResolveSec = _banishResolveSec;
+            if (_banishKind != 0 && banishResolveSec > nowSec)
             {
                 var isGame8 = IsGame8Strategy(Module.ActiveStrategy);
                 if (_banishKind == 1)
@@ -3315,8 +3321,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
                         }
                         else if (IsSupportPosition(a.PartyPosition, a.Role))
                         {
-                            sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 5.5f, MathF.Max(nowSec, _banishResolveSec - 2.0f),
-                                _banishResolveSec, HazardCertainty.AllyOwnedDynamic, a.EntityId,
+                            sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 5.5f, MathF.Max(nowSec, banishResolveSec - 2.0f),
+                                banishResolveSec, HazardCertainty.AllyOwnedDynamic, a.EntityId,
                                 AidBanishStackAoe + (uint)a.PartySlot, dangerWeight: 4f, actionId: AidBanishStackAoe));
                         }
                     }
@@ -3333,7 +3339,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                             TargetPartyMask = GetSelfMask(world.PlayerSlot),
                             Weight = 8f,
                             StartSec = nowSec,
-                            EndSec = _banishResolveSec,
+                            EndSec = banishResolveSec,
                             IsMandatory = true
                         });
                     }
@@ -3352,7 +3358,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                         TargetPartyMask = GetSelfMask(world.PlayerSlot),
                         Weight = 7f,
                         StartSec = nowSec,
-                        EndSec = _banishResolveSec,
+                        EndSec = banishResolveSec,
                         IsMandatory = false
                     });
 
@@ -3360,8 +3366,8 @@ public sealed class FruEncounterScript : EcsEncounterModule
                     {
                         ref readonly var a = ref world.Actors[i];
                         if ((uint)a.PartySlot >= 8u || a.IsDead || a.EntityId == selfId) continue;
-                        sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 5.5f, MathF.Max(nowSec, _banishResolveSec - 2.0f),
-                            _banishResolveSec, HazardCertainty.AllyOwnedDynamic, a.EntityId,
+                        sink.SubmitHazard(HazardSpec.Circle(a.PosXZ, 5.5f, MathF.Max(nowSec, banishResolveSec - 2.0f),
+                            banishResolveSec, HazardCertainty.AllyOwnedDynamic, a.EntityId,
                             AidBanishSpreadAoe + (uint)a.PartySlot, dangerWeight: 4f, actionId: AidBanishSpreadAoe));
                     }
                 }
@@ -3373,7 +3379,7 @@ public sealed class FruEncounterScript : EcsEncounterModule
                     AffectedPartyMask = PartyBitMask.All8,
                     TargetXZ = center,
                     RadiusYalms = 5f,
-                    ResolveAtSec = _banishResolveSec,
+                    ResolveAtSec = banishResolveSec,
                     RequiresStack = _banishKind == 1,
                     RequiresSpread = _banishKind == 2,
                     IsMetadataOnly = true

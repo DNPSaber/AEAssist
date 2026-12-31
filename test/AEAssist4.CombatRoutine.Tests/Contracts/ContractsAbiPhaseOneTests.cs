@@ -346,6 +346,11 @@ public sealed class ContractsAbiPhaseOneTests
         Assert.Equal(CandidateBatch.Empty, default(CandidateBatch));
         Assert.False(CandidateBatch.Empty.TryGet(0, out _));
         Assert.Throws<ArgumentOutOfRangeException>(() => { _ = CandidateBatch.Empty[0]; });
+
+        var invalid = batch with { Count = -1 };
+        Assert.False(invalid.TryGet(0, out var missing));
+        Assert.Equal(default(Candidate), missing);
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = invalid[0]; });
     }
 
     [Fact]

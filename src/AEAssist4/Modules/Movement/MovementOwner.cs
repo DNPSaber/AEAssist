@@ -103,6 +103,7 @@ public readonly record struct MicroMovementRequest(
 /// <param name="SetPosCooldownSec">SetPos 两次传送之间的最小冷却秒数。</param>
 /// <param name="HoldPosition">是否为高空悬停/定点持位请求（收紧垂直死区以防重力下坠并允许脱离悬停时立即落地）。</param>
 /// <param name="AllowOffMeshTransition">是否为显式离网步行转场节点（脱战无危险时豁免纯脚下地格保守停步约束）。</param>
+/// <param name="IsAutoSlopeBypass">是否由 Auto 模式启发式斜坡直走触发（遇到 RequiresVerifiedPath 时立即回退 Navex 核验路点）。</param>
 public readonly record struct MacroMovementRequest(
     bool IsActive,
     Vector3 Destination3D,
@@ -115,7 +116,8 @@ public readonly record struct MacroMovementRequest(
     bool UseSetPos = false,
     float SetPosCooldownSec = 0.25f,
     bool HoldPosition = false,
-    bool AllowOffMeshTransition = false)
+    bool AllowOffMeshTransition = false,
+    bool IsAutoSlopeBypass = false)
 {
     /// <summary>Empty macro movement request.</summary>
     public static MacroMovementRequest None => default;

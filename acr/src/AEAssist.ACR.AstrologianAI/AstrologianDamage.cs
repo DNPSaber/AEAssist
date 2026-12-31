@@ -510,7 +510,7 @@ internal static class AstrologianDamage
         public bool CannotHardcast => FrameQuery.CannotHardcast(Frame);
         private long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
         private long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
-        private long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+        private long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, Target.ObjectId != 0);
 
         private DungeonPackMetrics Pack
         {
@@ -668,7 +668,7 @@ internal static class AstrologianDamage
         private ulong SelfId => Frame.Player.ObjectId;
         private AstrologianGauge? Gauge => Frame.JobGauge?.Astrologian;
         private long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
-        private long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+        private long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, Target.ObjectId != 0);
         private BurstWindowSnapshot BurstWindow => HasTarget
             ? ReadBurstWindow(Frame, Target, Timeline, in _tracker, TimelineNowMs, DivinationActive, DivinationCd, ActiveRaidRemainingMs)
             : default;

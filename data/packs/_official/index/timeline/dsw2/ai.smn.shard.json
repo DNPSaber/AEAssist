@@ -12,13 +12,13 @@
       "variant": "ai.smn",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.smn/dsw2.job.json",
-      "sha256": "33539ea125d9c07f2552c0876693d69388d43fd20c1ca2e2fbd4816881787efa",
+      "sha256": "081feab99da9c46402c1c8aa1c52ea05c447546b574f239c2c65bec737cb8a8b",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.smn",
       "axisId": "summoner-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.smn/P01_P1.cs",

@@ -105,6 +105,12 @@ public sealed class TetherComponent : EncounterComponent
     public float AoeParam2 { get; }
     /// <summary>断线后保留活跃危险与提示的可选宽限窗秒数（0 表示断线立即清除；附带 AoE 的射线/死刑连线可显式开启如 0.5s 防止早于 ActionEffect 清除）。</summary>
     public float UntetherGraceSec { get; }
+    /// <summary>Some encounters report the tether from a player to the enemy.</summary>
+    public bool AcceptPlayerSource { get; init; }
+    /// <summary>Only intercept a link that still targets this NPC.</summary>
+    public uint ProtectedTargetDataId { get; init; }
+    /// <summary>Do not take another link with the specified vulnerability.</summary>
+    public uint InterceptBlockedStatusId { get; init; }
     /// <summary>当前活跃连线数。</summary>
     public int TetherCount => _count;
 
@@ -135,10 +141,14 @@ public sealed class TetherComponent : EncounterComponent
     {
         if (!MatchesTetherId(tether.TetherId))
             return;
+        var reverse = AcceptPlayerSource && (source.IsPlayer || source.IsLocalPlayer
+            || source.Category == CombatEntityCategory.PartyMember || source.PartyPosition != PartyPosition.None);
+        var sourceId = reverse ? tether.TargetEntityId : source.EntityId;
+        var targetId = reverse ? source.EntityId : tether.TargetEntityId;
         var isGood = BadTetherId != 0u && tether.TetherId == TetherId;
         for (var i = 0; i < _count; i++)
         {
-            if (_tethers[i].SourceId == source.EntityId && _tethers[i].TargetId == tether.TargetEntityId)
+            if (_tethers[i].SourceId == sourceId && _tethers[i].TargetId == targetId)
             {
                 _tethers[i].ActiveTetherId = tether.TetherId;
                 _tethers[i].StartSec = nowSec;
@@ -154,8 +164,8 @@ public sealed class TetherComponent : EncounterComponent
         {
             _tethers[_count++] = new TetherEntry
             {
-                SourceId = source.EntityId,
-                TargetId = tether.TargetEntityId,
+                SourceId = sourceId,
+                TargetId = targetId,
                 ActiveTetherId = tether.TetherId,
                 StartSec = nowSec,
                 EndSec = nowSec + DurationSec,
@@ -191,6 +201,40 @@ public sealed class TetherComponent : EncounterComponent
     }
 
     /// <inheritdoc />
+    public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+    {
+        if (UntetherGraceSec <= 0f || ActionId == 0u || cast.ActionId != ActionId
+            || Kind is not (TetherMechanicKind.InterceptTether or TetherMechanicKind.TankbusterTether))
+            return;
+
+        // Prefer the complete pair. Helper and self hits can identify only one endpoint.
+        var targeted = cast.TargetEntityId != 0UL && cast.TargetEntityId != caster.EntityId;
+        var fallback = -1;
+        var matches = 0;
+        var knownSource = false;
+        for (var i = 0; i < _count; i++)
+        {
+            ref readonly var link = ref _tethers[i];
+            if (nowSec > link.EndSec)
+                continue;
+            var sameSource = link.SourceId == caster.EntityId;
+            knownSource |= sameSource;
+            if (targeted ? link.TargetId != cast.TargetEntityId : !sameSource)
+                continue;
+            if (targeted && sameSource)
+            {
+                RemoveAt(i);
+                return;
+            }
+            fallback = i;
+            matches++;
+        }
+
+        if (matches == 1 && (!targeted || !knownSource))
+            RemoveAt(fallback);
+    }
+
+    /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
         for (var i = _count - 1; i >= 0; i--)
@@ -221,7 +265,7 @@ public sealed class TetherComponent : EncounterComponent
         {
             for (var i = 0; i < _count; i++)
             {
-                if (_tethers[i].TargetId == selfId)
+                if (!_tethers[i].IsUntethered && _tethers[i].TargetId == selfId)
                 {
                     selfAlreadyHoldingTether = true;
                     break;
@@ -273,7 +317,8 @@ public sealed class TetherComponent : EncounterComponent
             if (AoeShape is { } aoeShape && AoeParam1 > 0f && t.TargetId != selfId && !hasKbImmunity)
             {
                 var facing = MechanicsMath.FacingBetween(src.PosXZ, dst.PosXZ);
-                var hzId = (ActionId != 0u ? ActionId : t.ActiveTetherId) ^ unchecked((uint)t.TargetId);
+                var sourceKey = HazardSpec.InstanceId(ActionId != 0u ? ActionId : t.ActiveTetherId, t.SourceId);
+                var hzId = HazardSpec.InstanceId(sourceKey, t.TargetId);
                 var hzStart = t.IsUntethered ? world.NowSec : MathF.Max(world.NowSec, t.EndSec - 0.35f);
                 var hzEnd = t.EndSec;
                 var spec = aoeShape switch
@@ -287,7 +332,11 @@ public sealed class TetherComponent : EncounterComponent
 
             if (Kind is TetherMechanicKind.InterceptTether or TetherMechanicKind.TankbusterTether)
             {
-                if (selfAlreadyHoldingTether)
+                if (t.IsUntethered || selfAlreadyHoldingTether)
+                    continue;
+                if (ProtectedTargetDataId != 0u && dst.DataId != ProtectedTargetDataId)
+                    continue;
+                if (InterceptBlockedStatusId != 0u && world.HasStatus(selfId, InterceptBlockedStatusId))
                     continue;
                 if (TanksOnlyIntercept && world.Player.Role != JobRole.Tank)
                     continue;

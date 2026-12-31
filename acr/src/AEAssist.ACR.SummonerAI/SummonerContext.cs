@@ -214,7 +214,7 @@ internal readonly ref struct SummonerContext
         var isPrecombat = frame.Encounter.InCombat != true && !frame.IsProactiveAttack;
         if (isPrecombat)
         {
-            var isCountdown = TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown;
+            var isCountdown = OpenerAndManualRecoveryPolicy.WaitingForPull(frame);
             return new SummonerContext(
                 frame, context, policy, level, gauge, evalMode, aimedAt, circleHits5, circleHits8,
                 isPrecombat: true, isCountdown, hasTarget: false, default, null,
@@ -237,7 +237,7 @@ internal readonly ref struct SummonerContext
             isPrecombat: false, isCountdown: false, hasTarget: true, target, native,
             nowMs,
             policy.Timeline.FightRemainingMs(nowMs),
-            policy.Timeline.NextDowntimeInMs(nowMs));
+            policy.Timeline.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget: true));
     }
 
     /// <summary>构建用于 oGCD 优先级评估的单帧上下文。</summary>
@@ -259,6 +259,6 @@ internal readonly ref struct SummonerContext
             isPrecombat: false, isCountdown: false, hasTarget: true, target, native,
             nowMs,
             policy.Timeline.FightRemainingMs(nowMs),
-            policy.Timeline.NextDowntimeInMs(nowMs));
+            policy.Timeline.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget: true));
     }
 }

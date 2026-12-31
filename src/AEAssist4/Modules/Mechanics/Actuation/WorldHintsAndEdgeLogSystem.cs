@@ -1089,12 +1089,11 @@ internal static partial class WorldHintsAndEdgeLogSystem
         Vector2 playerXZ,
         float nowSec)
     {
-        var count = Math.Min(hazards.Length, metas.Length);
         uint bestActionId = 0u;
         var bestSdf = float.PositiveInfinity;
-        for (var i = 0; i < count; i++)
+        for (var i = 0; i < hazards.Length; i++)
         {
-            var aid = metas[i].ActionId;
+            var aid = FindHazardActionId(metas, hazards[i].Id, i);
             if (aid == 0u)
                 continue;
 
@@ -1110,5 +1109,28 @@ internal static partial class WorldHintsAndEdgeLogSystem
         }
 
         return bestActionId > 0u ? bestActionId : null;
+    }
+
+    private static uint FindHazardActionId(
+        ReadOnlySpan<HazardMetadata> metas,
+        uint hazardId,
+        int hintIndex)
+    {
+        // ResolvedHazards 与 MergedHazardMeta 可能因协同过滤丢弃过期危险而错位，非零 HazardId 须按 RuleId 对齐。
+        if (hazardId != 0u)
+        {
+            if ((uint)hintIndex < (uint)metas.Length && metas[hintIndex].RuleId == hazardId)
+                return metas[hintIndex].ActionId;
+
+            for (var i = 0; i < metas.Length; i++)
+            {
+                if (metas[i].RuleId == hazardId)
+                    return metas[i].ActionId;
+            }
+
+            return 0u;
+        }
+
+        return (uint)hintIndex < (uint)metas.Length ? metas[hintIndex].ActionId : 0u;
     }
 }

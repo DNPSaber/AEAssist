@@ -41,6 +41,9 @@ public sealed class QuestSecondOrderRocksplitterEncounterScript : EcsEncounterMo
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new TetherComponent(this, 22952u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+        ActivatePersistentComponent(new TetherComponent(this, 97u, TetherMechanicKind.InterceptTether,
+            actionId: 22952u, tanksOnlyIntercept: false, aoeShape: HazardShape.Circle,
+            aoeParam1: 6f, untetherGraceSec: 0.35f)
+        { ProtectedTargetDataId = 0x30FEu });
     }
 }

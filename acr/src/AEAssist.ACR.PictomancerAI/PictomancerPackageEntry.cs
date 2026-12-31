@@ -30,6 +30,8 @@ public sealed class PictomancerPackageEntry : IRoutinePackage, ICombatRoutinePac
         var debugPanel = new PictomancerDebugPanel(debugMonitor);
         var motion = new MotionStateTracker();
         var motionObserved = false;
+        const string windowKey = "pictomancer-gcd-window";
+        var window = new CasterWindow(policy.Gcd, debugMonitor.Record);
         return Rotation.Create()
             .ActionCatalog(PictomancerActions.Catalog)
             .Ui(PictomancerSettings.Ui)
@@ -72,6 +74,9 @@ public sealed class PictomancerPackageEntry : IRoutinePackage, ICombatRoutinePac
                 debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Always, ruleId ?? "pct-idle-ogcd", in result);
                 return result;
             })
+            .Resolver(ResolverLane.Gcd, windowKey, static (_, _) => ResolverResult.NoDecision)
+            .WithCandidates(ResolverLane.Gcd, windowKey, window.BuildCandidates, window.OnAccepted)
+            .WithOutlook(window.BuildOutlook)
             .Resolver(ResolverLane.Gcd, "pictomancer-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);

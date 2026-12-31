@@ -154,7 +154,38 @@ public sealed class MockMemApiData : IMemApiData
     {
         { 3, "高级恢复药" },
         { 25, "红莲祭的热带榴莲" },
+        { 21072, "探险币" },
+        { 21800, "幻象棱晶" },
+        { 4632, "军用工程学指南" },
+        { 4633, "军用生存学指南" },
+        { 4634, "军用工程学指南第二卷" },
+        { 14945, "军用征兵指南" },
     };
+
+    private static readonly GearItemInfo[] Gear =
+    [
+        new(34815, "亚伊太利斯御敌项环", 548),
+        new(34818, "亚伊太利斯治愈项环", 548),
+        new(34820, "亚伊太利斯御敌手环", 548),
+        new(34821, "亚伊太利斯强攻手环", 548),
+        new(34822, "亚伊太利斯精准手环", 548),
+        new(34823, "亚伊太利斯治愈手环", 548),
+        new(34824, "亚伊太利斯咏咒手环", 548),
+        new(34825, "亚伊太利斯御敌指环", 548),
+    ];
+
+    private static readonly DesynthItemInfo[] DesynthItems =
+    [
+        ..Gear.Select(static gear => new DesynthItemInfo(gear.ItemId, gear.Name, gear.ItemLevel, false)),
+        new(4305, "红铜冲锋项环", 8, true),
+    ];
+
+    private static readonly RestockItemInfo[] RestockItems =
+    [
+        new(4650, "水煮蛋", true),
+        new(4728, "葡萄干", true),
+        new(21800, "幻象棱晶", false),
+    ];
 
     public string? GetActionName(uint actionId) =>
         Actions.TryGetValue(actionId, out var name) ? name : null;
@@ -187,6 +218,12 @@ public sealed class MockMemApiData : IMemApiData
     {
         if (Items.TryGetValue(itemId, out var name))
             return name;
+        foreach (var gear in DesynthItems)
+            if (gear.ItemId == itemId)
+                return gear.Name;
+        foreach (var item in RestockItems)
+            if (item.ItemId == itemId)
+                return item.Name;
         for (var i = 0; i < Foods.Length; i++)
         {
             if (Foods[i].ItemId == itemId)
@@ -224,6 +261,12 @@ public sealed class MockMemApiData : IMemApiData
 
     public string? GetExVersionName(byte exVersion) =>
         _exVersionNames.TryGetValue(exVersion, out var name) ? name : null;
+
+    public IReadOnlyList<GearItemInfo> GetGearItems() => Gear;
+
+    public IReadOnlyList<DesynthItemInfo> GetDesynthItems() => DesynthItems;
+
+    public IReadOnlyList<RestockItemInfo> GetRestockItems() => RestockItems;
 
     public IReadOnlyList<PotionItemInfo> GetPotionItems() => Potions;
 

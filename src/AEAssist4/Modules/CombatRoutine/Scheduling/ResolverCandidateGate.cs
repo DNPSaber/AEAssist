@@ -55,6 +55,10 @@ internal readonly record struct ResolverResolution(
 {
     // 无决策、无停帧。
     public static ResolverResolution None => default;
+
+    // Materialize the plan only after a candidate passes all previews.
+    public static ResolverResolution Selected(string key, in Candidate candidate) =>
+        new(candidate.Intent, false, new ResolverCandidateSelection(key, candidate.LocalId, candidate.Plan));
 }
 
 // 候选批次校验与只读环境预检：不切目标、不冻结目标、不占配额、不写拒绝记忆/射程反馈/计划步数/资源或状态。
@@ -69,7 +73,7 @@ internal static class ResolverCandidateGate
         Span<int> localIds = stackalloc int[CandidateWriter.MaxCandidates];
         for (var index = 0; index < batch.Count; index++)
         {
-            var candidate = batch[index];
+            ref readonly var candidate = ref CandidateBatch.GetReference(in batch, index);
             for (var prior = 0; prior < index; prior++)
             {
                 if (localIds[prior] == candidate.LocalId)
@@ -87,7 +91,7 @@ internal static class ResolverCandidateGate
                 || !catalog.TryGetEntry(candidate.Intent.ActionKey, out _))
                 return CandidateWriteError.InvalidActionKey;
 
-            if (candidate.Plan is { } plan && plan.Count > PlannedGcdPlan.MaxSteps)
+            if (candidate.HasInvalidPlan)
                 return CandidateWriteError.InvalidPlan;
         }
 
@@ -108,31 +112,42 @@ internal static class ResolverCandidateGate
         if (intent.Kind is not (ActionKind.Gcd or ActionKind.Ogcd))
             return CandidateSkipReason.None;
 
-        var action = FrameQuery.Action(in frame, intent.ActionKey);
-        var resolvedId = action?.ResolvedId ?? 0;
+        var states = frame.ActionStates.Span;
+        var slot = FrameQuery.FindActionSlot(states, frame.ActionIndex, intent.ActionKey);
+        uint? actionId = null;
+        long? castTime = null;
+        ActionTargetCompatibility? compatibility = null;
+        if (slot >= 0)
+        {
+            ref readonly var state = ref states[slot];
+            actionId = state.ResolvedId;
+            castTime = state.CastTimeMs;
+            compatibility = state.TargetCompatibility;
+        }
+        var resolvedId = actionId.GetValueOrDefault();
 
         // 已知读条/位置锁放不下：同源运动预算或旧保守上限；未知或停手/动画锁/实测移动不在此列。
         if (castGate.IsRestricted
-            && castGate.TryPreviewBlock(intent.Kind, action?.CastTimeMs, action?.ResolvedId, out var castReason)
+            && castGate.TryPreviewBlock(intent.Kind, castTime, actionId, out var castReason)
             && castReason is MotionCastBlockReason.StationaryWindow
                 or MotionCastBlockReason.PositionLock
                 or MotionCastBlockReason.Channel
                 or MotionCastBlockReason.LegacyLimit)
             return CandidateSkipReason.CastDoesNotFit;
 
-        var declaredTarget = ActionTargetResolver.DeclaredTarget(action, intent.Target);
+        var declaredTarget = ActionTargetResolver.ApplyTargetCompatibility(compatibility, intent.Target);
         ResolvedActionTarget? resolvedTarget = null;
-        if (action is not null && resolvedId != 0)
+        if (resolvedId != 0)
         {
             var targetResolution = ActionTargetResolver.Resolve(in frame, declaredTarget,
-                action.Value.TargetCompatibility == ActionTargetCompatibility.DeadPartyMember);
+                compatibility == ActionTargetCompatibility.DeadPartyMember);
             if (targetResolution.Succeeded)
                 resolvedTarget = targetResolution.Target;
         }
 
         // 与正式提交门同源的有效弧/锁向判定：只有证明可能朝向落入禁弧或违反必保持朝向才跳过；
         // 关联/几何未知时回退旧禁向。自身动作不受影响。
-        if (FacingGateEvaluator.BlocksTargetFacing(in frame, in hostState, declaredTarget, resolvedTarget, action?.CastTimeMs, intent.Kind))
+        if (FacingGateEvaluator.BlocksTargetFacing(in frame, in hostState, declaredTarget, resolvedTarget, castTime, intent.Kind))
             return CandidateSkipReason.ForbiddenFacingArc;
 
         // 已知位移路径/落点明确不安全：只认当前帧发布的明确否定信号，未知/不可用交正式校验。

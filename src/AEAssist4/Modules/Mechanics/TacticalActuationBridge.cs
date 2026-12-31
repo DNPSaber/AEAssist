@@ -536,7 +536,10 @@ public sealed class TacticalActuationBridge
 
         if (controlMove)
         {
-            var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach || objective.IsSoftChoreographyDrift || objective.IsCalmPositionalSteer)
+            var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach
+                    || objective.IsSoftChoreographyDrift
+                    || objective.IsCalmPositionalSteer
+                    || objective.IsMobilityReEngageOnly)
                 && !hasActiveHazardOrBranch
                 && !objective.GoalIsMandatory
                 && !effectiveLockedFacingRad.HasValue;

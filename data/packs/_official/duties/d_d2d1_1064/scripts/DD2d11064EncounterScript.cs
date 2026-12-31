@@ -215,7 +215,12 @@ public sealed class DD2d11064EncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 for (var i = 0; i < _count; i++)
-                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 20f, MathF.Max(world.NowSec, _ends[i] - 0.35f), _ends[i], id: ImpactActionId + (uint)i, actionId: ImpactActionId));
+                {
+                    var endSec = _ends[i];
+                    if (endSec <= world.NowSec)
+                        continue;
+                    sink.SubmitHazard(HazardSpec.Circle(_positions[i], 20f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: ImpactActionId + (uint)i, actionId: ImpactActionId));
+                }
             }
         }
     }

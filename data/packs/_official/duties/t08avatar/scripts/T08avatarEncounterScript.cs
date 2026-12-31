@@ -78,7 +78,8 @@ public sealed class T08avatarEncounterScript : EncounterModule, IEncounterScript
             tanksOnlyIntercept: false,
             actionId: AidHomingMissile,
             aoeShape: HazardShape.Circle,
-            aoeParam1: 8f));
+            aoeParam1: 8f,
+            untetherGraceSec: 0.35f));
 
         // Ballistic Missile omen circles (0x87B/0x87C/0x87D): Lumina castSec=4.0, ta=false, range=0.
         ActivatePersistentComponent(new SimpleAoeComponent(

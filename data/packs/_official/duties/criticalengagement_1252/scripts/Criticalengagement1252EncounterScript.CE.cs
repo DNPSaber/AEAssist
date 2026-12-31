@@ -597,9 +597,10 @@ public sealed partial class Criticalengagement1252EncounterScript
                     continue;
 
                 // Stay within two yalms of the boundary for the next reversal.
-                var edge = wave.IsDonut
-                    ? HazardSpec.Circle(wave.OriginXZ, wave.Radius - 2f, start, end, id: 10730u, dangerWeight: 0.3f, actionId: wave.ActionId)
-                    : HazardSpec.Donut(wave.OriginXZ, wave.Radius + 2f, 60f, start, end, id: 10730u, dangerWeight: 0.3f, actionId: wave.ActionId);
+                var edgeId = HazardSpec.InstanceId(10730u, wave.ActionId);
+            var edge = wave.IsDonut
+                    ? HazardSpec.Circle(wave.OriginXZ, wave.Radius - 2f, start, end, id: edgeId, dangerWeight: 0.3f, actionId: wave.ActionId)
+                    : HazardSpec.Donut(wave.OriginXZ, wave.Radius + 2f, 60f, start, end, id: edgeId, dangerWeight: 0.3f, actionId: wave.ActionId);
                 sink.SubmitHazard(in edge);
             }
         }

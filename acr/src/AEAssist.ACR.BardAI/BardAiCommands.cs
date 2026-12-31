@@ -599,7 +599,7 @@ public sealed class BardAiCommands
                 return NamedCommandResult.Rejected;
 
             if (_timeline is not null && _runtime is not null
-                && _timeline.IsDowntimeAt(_runtime.GetTimelineNowMs(frame)))
+                && _timeline.IsGlobalDowntimeAt(_runtime.GetTimelineNowMs(frame), hasAttackableTarget: true))
             {
                 return NamedCommandResult.Rejected;
             }

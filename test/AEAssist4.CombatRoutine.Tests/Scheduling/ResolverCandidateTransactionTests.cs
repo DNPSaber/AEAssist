@@ -193,8 +193,10 @@ public sealed class ResolverCandidateTransactionTests
         Assert.Contains(scheduler.Diagnostics, d => d == "ResolverError:Gcd:main:CandidateBuildFaulted");
     }
 
-    [Fact]
-    public void CustomHostCapacityOverflowIsRejectedWholeWithoutPartialExecution()
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(4)]
+    public void CustomHostInvalidCountIsRejectedWholeWithoutPartialExecution(int count)
     {
         var rotation = new DirectCandidateRotation();
         var intent = GcdIntent(10);
@@ -202,7 +204,7 @@ public sealed class ResolverCandidateTransactionTests
             CandidateBuildOutcome.Candidates,
             new CandidateBatch
             {
-                Count = 4,
+                Count = count,
                 First = new Candidate(1, intent with { Source = "cand-1" }),
                 Second = new Candidate(2, intent with { Source = "cand-2" }),
                 Third = new Candidate(3, intent with { Source = "cand-3" }),

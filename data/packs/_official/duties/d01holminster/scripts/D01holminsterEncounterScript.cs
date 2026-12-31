@@ -143,7 +143,8 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
                 var selfId = world.Player.EntityId;
                 for (var i = 0; i < _count; i++)
                 {
-                    if (!world.TryFindActor(_baits[i].TargetId, out var t))
+                    var endSec = _baits[i].EndSec;
+                    if (endSec <= world.NowSec || !world.TryFindActor(_baits[i].TargetId, out var t))
                         continue;
                     var delta = t.PosXZ - bossPos;
                     var len = delta.Length();
@@ -153,8 +154,8 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
                         facing,
                         MathF.Max(1f, len),
                         2f,
-                        MathF.Max(world.NowSec, _baits[i].EndSec - 0.35f),
-                        _baits[i].EndSec,
+                        MathF.Max(world.NowSec, endSec - 0.35f),
+                        endSec,
                         certainty: t.EntityId == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                         ownerEntityId: t.EntityId,
                         id: 15830u + (uint)i,
@@ -328,14 +329,15 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active)
+                var endSec = _endSec;
+                if (endSec <= world.NowSec || !_active)
                     return;
                 for (var i = 0; i < world.Actors.Length; i++)
                 {
                     if (world.Actors[i].DataId == 0x2895u && !world.Actors[i].IsDead)
                         return;
                 }
-                var spec = HazardSpec.Cone(_originXZ, _facingRad, 24f, MathF.PI / 3f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15848u, dangerWeight: 2.5f, actionId: 15848u);
+                var spec = HazardSpec.Cone(_originXZ, _facingRad, 24f, MathF.PI / 3f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: 15848u, dangerWeight: 2.5f, actionId: 15848u);
                 sink.SubmitHazard(in spec);
             }
         }

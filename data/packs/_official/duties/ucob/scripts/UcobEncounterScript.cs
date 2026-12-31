@@ -2151,7 +2151,8 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                 }
             }
 
-            if (_stackTargets.Bits != 0UL && _stackEndSec > now)
+            var stackEndSec = _stackEndSec;
+            if (_stackTargets.Bits != 0UL && stackEndSec > now)
             {
                 var nonStackMask = PartyBitMask.All8 & ~_stackTargets;
                 var selfSlot = world.PlayerSlot;
@@ -2184,7 +2185,7 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                             TargetPartyMask = _stackTargets,
                             Weight = 5.5f,
                             StartSec = now,
-                            EndSec = _stackEndSec,
+                            EndSec = stackEndSec,
                             IsMandatory = true
                         });
                     }
@@ -2199,7 +2200,7 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                             TargetPartyMask = _stackTargets,
                             Weight = 5.0f,
                             StartSec = now,
-                            EndSec = _stackEndSec,
+                            EndSec = stackEndSec,
                             IsMandatory = true
                         });
                     }
@@ -2207,7 +2208,7 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                 else if (stackAlive > 0)
                 {
                     sink.SubmitHazard(HazardSpec.Circle(
-                        stackCenter / stackAlive, 4.5f, MathF.Max(now, _stackEndSec - 0.35f), _stackEndSec,
+                        stackCenter / stackAlive, 4.5f, MathF.Max(now, stackEndSec - 0.35f), stackEndSec,
                         HazardCertainty.DeterministicStatic, 0UL, AidMegaflareStack,
                         dangerWeight: 4f, targetPartyMask: nonStackMask, actionId: AidMegaflareStack));
                 }
@@ -2217,7 +2218,7 @@ public sealed class UcobEncounterScript : EcsEncounterModule
                     Kind = CombatHintKind.Mitigation,
                     ActionOrStatusId = AidMegaflareStack,
                     TargetPartyMask = _stackTargets,
-                    TriggerAtSec = _stackEndSec,
+                    TriggerAtSec = stackEndSec,
                     Severity = 4,
                     HintCode = "ucob_megaflare_stack"
                 });

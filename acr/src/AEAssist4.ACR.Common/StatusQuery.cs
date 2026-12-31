@@ -59,40 +59,9 @@ public static class StatusQuery
         return fallback;
     }
 
-    /// <summary>检查指定目标身上是否存在任意一条指定状态记录（不排除 <c>RemainingMs == 0</c> 的常驻/引导状态，与 <c>FrameQuery.HasStatus</c> 语义一致）。</summary>
-    public static bool HasAnyStatus(ICombatFrame frame, ulong targetObjectId, uint statusId)
-    {
-        if (targetObjectId == 0 || statusId == 0)
-            return false;
-
-        var statuses = frame.Statuses.Span;
-        var slot = frame.StatusIndex.First(statuses, targetObjectId, statusId);
-        if (slot >= 0)
-        {
-            for (var current = slot; current >= 0; current = frame.StatusIndex.Next(current))
-            {
-                if ((uint)current >= (uint)statuses.Length)
-                    break;
-
-                ref readonly var status = ref statuses[current];
-                if (status.TargetObjectId == targetObjectId && status.StatusId == statusId)
-                    return true;
-            }
-
-            return false;
-        }
-
-        if (!frame.StatusIndex.IsEmpty)
-            return false;
-
-        foreach (ref readonly var status in statuses)
-        {
-            if (status.TargetObjectId == targetObjectId && status.StatusId == statusId)
-                return true;
-        }
-
-        return false;
-    }
+    /// <summary>检查目标身上是否存在有效状态，包括剩余时间为 0 或未知的常驻状态。</summary>
+    public static bool HasAnyStatus(ICombatFrame frame, ulong targetObjectId, uint statusId) =>
+        FrameQuery.HasStatus(frame, targetObjectId, statusId);
 
     /// <summary>检查指定目标身上是否存在任意一条激活中的指定状态，且其剩余时间大于 <paramref name="afterMs"/>（无倒计时条目视为永久有效）。</summary>
     public static bool HasActiveStatus(ICombatFrame frame, ulong targetObjectId, uint statusId, long afterMs = 0)

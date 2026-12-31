@@ -827,7 +827,7 @@ internal static class NavigationAuditCommand
         foreach (var method in ownMethods)
         {
             var methodName = method.Identifier.Text;
-            if (methodName is "OnMapEffect" or "OnLegacyMapEffect")
+            if (IsMapEffectHandler(method))
                 ownHasMapEffect = true;
 
             // 排除 wrapper 方法自身定义体（如 internal void SetArenaModifierSynced(...)）
@@ -1448,7 +1448,7 @@ internal static class NavigationAuditCommand
 
             foreach (var method in scope.DescendantNodes().OfType<MethodDeclarationSyntax>())
             {
-                if (method.Identifier.Text is "OnMapEffect" or "OnLegacyMapEffect")
+                if (IsMapEffectHandler(method))
                 {
                     usesMapEffect = true;
                     if (!TryCollectHandledMapEffectIndices(method, handledIndexSet))
@@ -1493,7 +1493,7 @@ internal static class NavigationAuditCommand
                 {
                     if (member is TypeDeclarationSyntax)
                         continue;
-                    if (member is MethodDeclarationSyntax md && md.Identifier.Text is "OnMapEffect" or "OnLegacyMapEffect")
+                    if (member is MethodDeclarationSyntax md && IsMapEffectHandler(md))
                         classUsesMapEffect = true;
                     if (!classModifiesArena)
                     {
@@ -1557,6 +1557,11 @@ internal static class NavigationAuditCommand
             || baseText.Contains("MultiBossEncounterScript", StringComparison.Ordinal)
             || baseText.Contains("BossModule", StringComparison.Ordinal);
     }
+
+    private static bool IsMapEffectHandler(MethodDeclarationSyntax method) =>
+        method.Identifier.Text is "OnMapEffect" or "OnLegacyMapEffect"
+        && (method.ExpressionBody is not null
+            || method.Body?.Statements.Any(static s => s is not (EmptyStatementSyntax or ReturnStatementSyntax)) == true);
 
     /// <summary>尝试提取 <c>OnMapEffect</c> 方法显式匹配的常量 Index；若含区间/表驱动/动态计算则返回 <c>false</c> 以避免误报部分覆盖。</summary>
     private static bool TryCollectHandledMapEffectIndices(MethodDeclarationSyntax method, HashSet<ushort> output)

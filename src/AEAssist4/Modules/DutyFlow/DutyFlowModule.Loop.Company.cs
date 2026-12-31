@@ -31,6 +31,9 @@ internal sealed partial class DutyFlowModule
         return true;
     }
 
+    private readonly int[] _companyPage = [-1, -1, -1];
+    private string[] _companyTabs = [];
+
     private bool DrawCompanySwitches(DutyLoopOptions options, DutyLoopPhase phase)
     {
         var provider = ResolveTurnInProvider(options, phase, _hasCrossSortCompany, _hasAutoRetainer);
@@ -43,7 +46,9 @@ internal sealed partial class DutyFlowModule
         if (!provider.HasValue && wasOn)
             UiText.Wrapped(App.Loc("dutyflow.loop.offline_hint")); // 原交装插件离线，不自动切换
 
-        return enabled || (options.ExchangePhases & ~exchanges) != 0;
+        var exchangeEnabled = (options.ExchangePhases & ~exchanges) != 0;
+        if (enabled || exchangeEnabled) _companyPage[_loopTab] = exchangeEnabled ? 1 : 0;
+        return enabled || exchangeEnabled;
     }
 
     private string _loopSettingsIssue = "";
@@ -52,31 +57,40 @@ internal sealed partial class DutyFlowModule
     {
         if (IslandButton.Draw("##df-open-" + page, App.Loc("dutyflow.loop.open_cross"), // 打开 CrossSort 对应设置
                 IslandButtonKind.Bordered, UiColors.Accent()))
-            _loopSettingsIssue = MemApiDutyLoop.CrossSortSettings(_pluginInterface, page) == "opened" ? "" : page;
+            _loopSettingsIssue = MemApiDutyLoop.OpenCrossSortSettings(_pluginInterface, page) == "opened" ? "" : page;
         if (_loopSettingsIssue == page)
             UiText.Wrapped(App.Loc("dutyflow.loop.open_missing_hint")); // 手动打开设置
-    }
-
-    internal static bool TryImportExchange(DutyLoopPhaseSettings settings, string value)
-    {
-        if (value.Length is < 5 or > 15) return false;
-        var parts = value.Split('|');
-        if (parts.Length != 3 || !uint.TryParse(parts[0], out var product) || product is 0 or >= 1000000 ||
-            !int.TryParse(parts[1], out var reserve) || reserve is < 0 or > 99999 ||
-            !int.TryParse(parts[2], out var limit) || limit is < 1 or > 99) return false;
-        settings.ExchangeItemId = product;
-        settings.KeepSeals = reserve;
-        settings.MaxExchangeQuantity = limit;
-        return true;
     }
 
     private void DrawCompanySettings(DutyLoopOptions options, DutyLoopPhase phase)
     {
         var settings = options.Settings(phase);
+        // 切换规则页只改变当前阶段的编辑视图，实际启用仍由上方开关决定。
+        ref var page = ref _companyPage[_loopTab];
+        if (page < 0)
+            page = (options.ExchangePhases & phase) != 0 && (options.TurnInPhases & phase) == 0 ? 1 : 0;
+        UiLayout.Spacer();
+        SegmentedTabs.Draw("##df-company-page", _companyTabs, ref page);
+        if (page == 0)
+            DrawDeliverySettings(options, phase, settings);
+        else
+            DrawExchangeSettings(settings, (options.TurnInPhases & phase) != 0);
+
+        UiLayout.Divider();
+        settings.TravelToCompany = LoopFlag("dutyflow.loop.travel", settings.TravelToCompany, _hasLifestream);
+        if (!_hasLifestream)
+        {
+            var hint = App.Loc("dutyflow.loop.travel_missing_hint"); // 需要 Lifestream
+            InlineLoopControl(hint);
+            RuleNote(hint);
+        }
+        UiLayout.Divider();
+    }
+
+    private void DrawDeliverySettings(DutyLoopOptions options, DutyLoopPhase phase, DutyLoopPhaseSettings settings)
+    {
         if (!_hasCrossSortCompany && !_hasAutoRetainer)
-            UiText.Wrapped(App.Loc("dutyflow.loop.delivery_missing_hint")); // 缺少交装插件
-        if (!_hasCrossSortCompany)
-            UiText.Wrapped(App.Loc("dutyflow.loop.exchange_missing_hint")); // 缺少军票兑换插件
+            RuleNote(App.Loc("dutyflow.loop.delivery_missing_hint")); // 缺少交装插件
         if (_hasCrossSortCompany && _hasAutoRetainer)
         {
             UiText.Label(App.Loc("dutyflow.loop.provider")); // 交装服务
@@ -95,45 +109,29 @@ internal sealed partial class DutyFlowModule
         }
 
         var provider = ResolveTurnInProvider(options, phase, _hasCrossSortCompany, _hasAutoRetainer);
-        if (provider.HasValue || (options.TurnInPhases & phase) != 0)
-        {
-            UiText.Wrapped((provider ?? settings.TurnInProvider) == DutyTurnInProvider.AutoRetainer
-                ? App.Loc("dutyflow.loop.arrisk_hint") // 按 AutoRetainer 设置执行
-                : App.Loc("dutyflow.loop.turn_hint")); // 在 CrossSort 设置目标
-            if (_hasCrossSortCompany && provider == DutyTurnInProvider.CrossSort) DrawCrossSortPage("delivery");
-            settings.TurnInUseSlotLimit = LoopFlag("dutyflow.loop.limit", settings.TurnInUseSlotLimit);
-            if (settings.TurnInUseSlotLimit)
-                settings.TurnInAtMostSlots = LoopNumber("dutyflow.loop.at_most", settings.TurnInAtMostSlots, 0, 140);
-        }
+        settings.TurnInUseSlotLimit = LoopFlag("dutyflow.loop.limit", settings.TurnInUseSlotLimit);
+        if (settings.TurnInUseSlotLimit)
+            settings.TurnInAtMostSlots = RuleNumber("dutyflow.loop.at_most", settings.TurnInAtMostSlots, 0, 140);
+        if ((provider ?? settings.TurnInProvider) == DutyTurnInProvider.AutoRetainer)
+            UiText.Wrapped(App.Loc("dutyflow.loop.arrisk_hint")); // 按 AutoRetainer 设置执行
+        else
+            DrawTurnInRules(settings);
+    }
 
-        if ((options.ExchangePhases & phase) != 0)
-        {
-            UiText.Label(App.Loc("dutyflow.loop.exchange")); // 使用军票兑换
-            if (_hasCrossSortCompany)
-            {
-                DrawCrossSortPage("exchange");
-                if (IslandButton.Draw("##df-copy-exchange", App.Loc("dutyflow.loop.import_cross"), // 导入兑换商品、保留量和单笔上限
-                        IslandButtonKind.Bordered, UiColors.Accent()))
-                {
-                    var imported = TryImportExchange(settings, MemApiDutyLoop.CrossSortSettings(_pluginInterface, ""));
-                    _changed |= imported;
-                    _loopSettingsIssue = imported ? "" : "import";
-                }
-                if (_loopSettingsIssue == "import")
-                    UiText.Wrapped(App.Loc("dutyflow.loop.import_missing_hint")); // 未找到有效兑换参数
-            }
-            settings.ExchangeAbove = LoopNumber("dutyflow.loop.above", settings.ExchangeAbove, 0, 99999);
-            settings.KeepSeals = LoopNumber("dutyflow.loop.keep", settings.KeepSeals, 0, 99999);
-            settings.ExchangeItemId = (uint)LoopNumber("dutyflow.loop.item", (int)settings.ExchangeItemId, 0, 999999);
-            var name = settings.ExchangeItemId == 0 ? null : _data.GetItemName(settings.ExchangeItemId);
-            if (!string.IsNullOrEmpty(name)) UiText.Wrapped(name);
-            if (string.IsNullOrEmpty(name) || settings.ExchangeAbove <= settings.KeepSeals)
-                UiBanner.Warning(App.Loc("dutyflow.loop.bad_hint")); // 物品无效或触发值不高于保留值
-            settings.MaxExchangeQuantity = LoopNumber("dutyflow.loop.qty", settings.MaxExchangeQuantity, 1, 99);
-            UiText.Wrapped(App.Loc("dutyflow.loop.risk_hint")); // 交装前后各可兑换一笔
-        }
+    private void DrawExchangeSettings(DutyLoopPhaseSettings settings, bool deliveryEnabled)
+    {
+        if (!_hasCrossSortCompany)
+            RuleNote(App.Loc("dutyflow.loop.exchange_missing_hint")); // 缺少军票兑换插件
 
-        settings.TravelToCompany = LoopFlag("dutyflow.loop.travel", settings.TravelToCompany, _hasLifestream);
-        if (!_hasLifestream) UiText.Wrapped(App.Loc("dutyflow.loop.travel_missing_hint")); // 前往军团需要 Lifestream
+        settings.ExchangeAbove = RuleNumber("dutyflow.loop.above", settings.ExchangeAbove, 0, 99999);
+        settings.KeepSeals = RuleNumber("dutyflow.loop.keep", settings.KeepSeals, 0, 99999);
+        settings.MaxExchangeQuantity = RuleNumber("dutyflow.loop.qty", settings.MaxExchangeQuantity, 1, 99);
+        if (settings.ExchangeAbove <= settings.KeepSeals)
+            UiBanner.Warning(App.Loc("dutyflow.loop.bad_hint")); // 触发值不高于保留值
+        RuleNote(deliveryEnabled
+            ? App.Loc("dutyflow.loop.risk_hint") // 交装前后各可兑换一笔
+            : App.Loc("dutyflow.loop.exchange_hint")); // 按门槛与保留量兑换
+        UiLayout.Divider();
+        DrawExchangePicker(settings);
     }
 }

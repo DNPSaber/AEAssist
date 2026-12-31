@@ -189,8 +189,30 @@ public sealed class Issue411Ex75RegressionTests
             module.Emit(in viewFast, sinkFast);
 
             Assert.Equal(1, sinkFast.SlotAssignments.Length);
-            Assert.True(Vector2.Distance(new Vector2(114.1f, 85.9f), sinkFast.SlotAssignments[0].Slots[0].AnchorXZ) < 0.2f,
-                $"Under game8, D3 fast orb must be CW order 3 NE (114.1,85.9), NOT CCW W (80,100); got {sinkFast.SlotAssignments[0].Slots[0].AnchorXZ}.");
+            var fastAssign = sinkFast.SlotAssignments[0];
+            Assert.True(fastAssign.ResolveAtSec >= viewFast.NowSec + 6.0f,
+                $"Orb soak ResolveAtSec must reflect real travel ETA (>= now+6s), not fake 2.0s panic deadline; got {fastAssign.ResolveAtSec - viewFast.NowSec:F2}s.");
+            // D4 尚在 (106,94)（距 NE 球 11.45y）-> 必须先在 NE 球内侧 4y 安全候点 (111.3, 88.7) 等待队友，不直接撞球也不反向选 W！
+            var expectedStageNe = new Vector2(114.1f, 85.9f) - (Vector2.Normalize(new Vector2(14.1f, -14.1f)) * 4.0f);
+            Assert.True(Vector2.Distance(expectedStageNe, fastAssign.Slots[0].AnchorXZ) < 0.25f,
+                $"Under game8 with partner D4 still far away, D3 fast orb must stage 4y inward on CW order 3 NE ray ({expectedStageNe}), got {fastAssign.Slots[0].AnchorXZ}.");
+            Assert.True(Vector2.Distance(new Vector2(114.1f, 85.9f), fastAssign.Slots[0].AnchorXZ) >= 3.8f,
+                "Staging anchor must stay outside solo contact trigger radius.");
+            Assert.Contains(sinkFast.Hazards.ToArray(), h => h.Id >= 50106u && h.Id < 50114u && Vector2.Distance(h.Origin, new Vector2(114.1f, 85.9f)) < 0.2f);
+
+            // D4 到达 NE 候点后，D3 立即切换至精确 NE 球心 (114.1, 85.9) 与队友一起撞球！
+            var partyD4Ready = (EncounterActor[])party.Clone();
+            partyD4Ready[6] = party[6] with { PositionYalms = new Vector3(expectedStageNe.X, 0f, expectedStageNe.Y) };
+            partyD4Ready[7] = party[7] with { PositionYalms = new Vector3(111.6f, 0f, 88.4f) };
+            var viewD4Ready = viewFast with { NowSec = 91.50f, Player = partyD4Ready[6], Party = partyD4Ready, Actors = [boss, .. partyD4Ready, .. allOrbs] };
+            module.Update(in viewD4Ready);
+            var sinkD4Ready = new EncounterMechanicSink();
+            sinkD4Ready.BeginFrame(viewD4Ready.NowSec);
+            module.Emit(in viewD4Ready, sinkD4Ready);
+            Assert.Equal(1, sinkD4Ready.SlotAssignments.Length);
+            Assert.True(Vector2.Distance(new Vector2(114.1f, 85.9f), sinkD4Ready.SlotAssignments[0].Slots[0].AnchorXZ) < 0.2f,
+                $"Once partner D4 arrives, D3 must commit directly into NE orb (114.1,85.9); got {sinkD4Ready.SlotAssignments[0].Slots[0].AnchorXZ}.");
+            Assert.DoesNotContain(sinkD4Ready.Hazards.ToArray(), h => h.Id >= 50106u && h.Id < 50114u);
 
             // 2. 快球 NE 爆炸获得 5s 易伤 (2941)，并在 99.88s 仅剩 0.02s -> 99.90s StatusLose 到达当帧必须立即解锁慢球 N (100,80)！
             var d3AtNe = party[6] with { PositionYalms = new Vector3(108.8f, 0f, 91.8f) };
@@ -222,8 +244,9 @@ public sealed class Issue411Ex75RegressionTests
             module.Emit(in viewUnlocked, sinkUnlocked);
 
             Assert.Equal(1, sinkUnlocked.SlotAssignments.Length);
-            Assert.True(Vector2.Distance(new Vector2(100.0f, 80.0f), sinkUnlocked.SlotAssignments[0].Slots[0].AnchorXZ) < 0.2f,
-                $"D3 slow orb must unlock immediately on StatusLose and target N (100,80), got {sinkUnlocked.SlotAssignments[0].Slots[0].AnchorXZ}.");
+            var expectedSlowStageN = new Vector2(100.0f, 84.0f); // D4 仍在 (106,94) 未到位 -> 北球内侧 4y 等待
+            Assert.True(Vector2.Distance(expectedSlowStageN, sinkUnlocked.SlotAssignments[0].Slots[0].AnchorXZ) < 0.25f,
+                $"D3 slow orb must unlock immediately on StatusLose and stage on N ray (100,84) waiting for D4, got {sinkUnlocked.SlotAssignments[0].Slots[0].AnchorXZ}.");
         }
         finally
         {
@@ -442,7 +465,8 @@ public sealed class Issue411Ex75RegressionTests
                 $"Near handoff, CW pre-pos ahead of D2 at W (87.5,102) must advance to NW outer rim, got {sinkPreSprint.Goal.TargetPosition}.");
             Assert.True(sinkPreSprint.WantSprint, "Within 2.5s of Tether 405 handoff, receiver must pre-arm Sprint.");
 
-            // 3. 7:31.33 (451.33s)：Tether 404 正式转交 D3，无衔接空窗且正常保持外圈风筝与疾跑。
+            // 3. 7:31.33 (451.33s)：Tether 404 正式转交 D3（此时距球 16.8y、领先 61.6°），应贴外圈 r=18.4y 控速等待而不滥交疾跑；
+            //    当球贴近到 <= 11.5y 时再沿 r=18.4y 顺时针小步前移并开启疾跑。
             var d3Ready = selfD3 with { PositionYalms = new Vector3(92.8f, 0f, 84.6f) };
             var chaserHandoff = chaser with { PositionYalms = new Vector3(88.0f, 0f, 100.7f) };
             module.DispatchTethered(in chaserHandoff, new ActorTetherEvent { TetherId = 404u, TargetEntityId = SelfD3Id }, 451.33f);
@@ -453,9 +477,25 @@ public sealed class Issue411Ex75RegressionTests
             module.Emit(in viewActive, sinkActive);
 
             Assert.True(sinkActive.HasGoal && sinkActive.GoalIsMandatory);
-            Assert.True(sinkActive.WantSprint);
-            Assert.True(sinkActive.Goal.TargetPosition.X > d3Ready.PosXZ.X,
-                $"Once Tether 404 hands off at NNW (92.8,84.6), CW kite target must advance Eastward toward N/NE, got {sinkActive.Goal.TargetPosition}.");
+            Assert.False(sinkActive.WantSprint, "Should not burn Sprint when already safely 16.8y ahead of orb on outer rim.");
+            Assert.InRange(Vector2.Distance(sinkActive.Goal.TargetPosition, new Vector2(100f, 100f)), 18.0f, 18.8f);
+
+            // 球追近到 NW (88.5, 92.5)（距玩家 9.0y < 11.5y）-> 立即开启疾跑并沿 r=18.4y 顺时针小步（<=22°）前移，绝不横切内圈。
+            module.DispatchEventCast(in chaser, new ActorCastInfo { ActionId = 49993u, HasLocation = true, LocationXZ = new Vector2(88.5f, 92.5f) }, 452.70f);
+            var chaserClose = chaser with { PositionYalms = new Vector3(88.5f, 0f, 92.5f) };
+            var viewClose = viewEarly with { NowSec = 452.75f, Player = d3Ready, Party = [d2NearHandoff, d3Ready], Actors = [chaserClose, d2NearHandoff, d3Ready] };
+            module.Update(in viewClose);
+            var sinkClose = new EncounterMechanicSink();
+            sinkClose.BeginFrame(viewClose.NowSec);
+            module.Emit(in viewClose, sinkClose);
+
+            Assert.True(sinkClose.HasGoal && sinkClose.GoalIsMandatory);
+            Assert.True(sinkClose.WantSprint, "When chaser closes within 11.5y, Sprint must activate.");
+            Assert.InRange(Vector2.Distance(sinkClose.Goal.TargetPosition, new Vector2(100f, 100f)), 18.0f, 18.8f);
+            Assert.True(sinkClose.Goal.TargetPosition.X > d3Ready.PosXZ.X,
+                $"When orb closes in at NNW (92.8,84.6), CW kite target must advance Eastward along outer rim, got {sinkClose.Goal.TargetPosition}.");
+            Assert.True(Vector2.Distance(sinkClose.Goal.TargetPosition, d3Ready.PosXZ) <= 8.5f,
+                $"Single rim arc step must stay short (<=22 deg ≈ 7y) so chords never cut toward center; got dist={Vector2.Distance(sinkClose.Goal.TargetPosition, d3Ready.PosXZ):F2}y.");
         }
         finally
         {

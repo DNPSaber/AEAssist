@@ -508,6 +508,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         private struct CannonLine
         {
+            public uint HazardId;
             public Vector2 OriginXZ;
             public float FacingRad;
             public float StartSec;
@@ -517,10 +518,15 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         private readonly CannonLine[] _lines = new CannonLine[MaxLines];
         private int _count;
+        private uint _sequence;
 
         public Cll1ChainCannonComponent(EncounterModule module) : base(module) { }
 
-        public override void Reset() => _count = 0;
+        public override void Reset()
+        {
+            _count = 0;
+            _sequence = 0;
+        }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
@@ -534,6 +540,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 return;
             _lines[_count++] = new CannonLine
             {
+                HazardId = HazardSpec.InstanceId(FirstActionId, ++_sequence),
                 OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                 FacingRad = cast.RotationRad,
                 StartSec = nowSec,
@@ -572,7 +579,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             for (var i = 0; i < _count; i++)
             {
                 ref readonly var l = ref _lines[i];
-                var spec = HazardSpec.Rect(l.OriginXZ, l.FacingRad, 60f, 2.5f, l.StartSec, l.EndSec, id: FirstActionId, actionId: FirstActionId);
+                var spec = HazardSpec.Rect(l.OriginXZ, l.FacingRad, 60f, 2.5f, l.StartSec, l.EndSec, id: l.HazardId, actionId: FirstActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -592,6 +599,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         private struct OrbEntry
         {
+            public uint Sequence;
             public Vector2 PosXZ;
             public bool IsDonut;
             public float ActivationSec;
@@ -601,6 +609,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
         private int _pendingCount;
         private readonly OrbEntry[] _active = new OrbEntry[MaxOrbs];
         private int _activeCount;
+        private uint _sequence;
         private int _energyGenCount;
 
         public Cll1OrbsAoeComponent(EncounterModule module) : base(module) { }
@@ -609,6 +618,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
         {
             _pendingCount = 0;
             _activeCount = 0;
+            _sequence = 0;
             _energyGenCount = 0;
         }
 
@@ -635,7 +645,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             }
             else if (_activeCount < MaxOrbs)
             {
-                _active[_activeCount++] = new OrbEntry { PosXZ = actor.PosXZ, IsDonut = isDonut, ActivationSec = nowSec + 11f };
+                _active[_activeCount++] = new OrbEntry { Sequence = ++_sequence, PosXZ = actor.PosXZ, IsDonut = isDonut, ActivationSec = nowSec + 11f };
             }
         }
 
@@ -671,6 +681,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 var p = _pending[i];
                 _active[_activeCount++] = new OrbEntry
                 {
+                    Sequence = ++_sequence,
                     PosXZ = p.PosXZ,
                     IsDonut = swap ? !p.IsDonut : p.IsDonut,
                     ActivationSec = activationSec
@@ -687,8 +698,8 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             {
                 ref readonly var o = ref _active[i];
                 var spec = o.IsDonut
-                    ? HazardSpec.Donut(o.PosXZ, 5f, 20f, world.NowSec, o.ActivationSec, id: LightburstAid, actionId: LightburstAid)
-                    : HazardSpec.Circle(o.PosXZ, 12f, world.NowSec, o.ActivationSec, id: ShadowBurstAid, actionId: ShadowBurstAid);
+                    ? HazardSpec.Donut(o.PosXZ, 5f, 20f, world.NowSec, o.ActivationSec, id: HazardSpec.InstanceId(LightburstAid, o.Sequence), actionId: LightburstAid)
+                    : HazardSpec.Circle(o.PosXZ, 12f, world.NowSec, o.ActivationSec, id: HazardSpec.InstanceId(ShadowBurstAid, o.Sequence), actionId: ShadowBurstAid);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -1216,13 +1227,18 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
     {
         private const uint S1 = 20353u, S2 = 20354u, S3 = 20355u, S4 = 20359u, S5 = 20360u, S6 = 20361u;
         private const int MaxSeq = 4;
-        private struct Seq { public Vector2 CenterXZ; public int Step; public float NextHitSec; }
+        private struct Seq { public uint Sequence; public Vector2 CenterXZ; public int Step; public float NextHitSec; }
         private readonly Seq[] _seqs = new Seq[MaxSeq];
         private int _count;
+        private uint _sequence;
 
         public Cll3StoneIvComponent(EncounterModule module) : base(module) { }
 
-        public override void Reset() => _count = 0;
+        public override void Reset()
+        {
+            _count = 0;
+            _sequence = 0;
+        }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
@@ -1236,6 +1252,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             {
                 _seqs[_count++] = new Seq
                 {
+                    Sequence = ++_sequence,
                     CenterXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                     Step = 0,
                     NextHitSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 6.5f
@@ -1281,9 +1298,9 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var s = ref _seqs[i];
                 var spec = s.Step switch
                 {
-                    0 => HazardSpec.Circle(s.CenterXZ, 10f, world.NowSec, s.NextHitSec, id: S1, actionId: S1),
-                    1 => HazardSpec.Donut(s.CenterXZ, 10f, 20f, world.NowSec, s.NextHitSec, id: S2, actionId: S2),
-                    _ => HazardSpec.Donut(s.CenterXZ, 20f, 30f, world.NowSec, s.NextHitSec, id: S3, actionId: S3)
+                    0 => HazardSpec.Circle(s.CenterXZ, 10f, world.NowSec, s.NextHitSec, id: HazardSpec.InstanceId(S1, s.Sequence), actionId: S1),
+                    1 => HazardSpec.Donut(s.CenterXZ, 10f, 20f, world.NowSec, s.NextHitSec, id: HazardSpec.InstanceId(S2, s.Sequence), actionId: S2),
+                    _ => HazardSpec.Donut(s.CenterXZ, 20f, 30f, world.NowSec, s.NextHitSec, id: HazardSpec.InstanceId(S3, s.Sequence), actionId: S3)
                 };
                 sink.SubmitHazard(in spec);
             }
@@ -2185,6 +2202,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         private struct PlumePos
         {
+            public uint Sequence;
             public Vector2 PosXZ;
             public bool IsDonut;
             public float ActivationSec;
@@ -2192,6 +2210,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         private readonly PlumePos[] _plumes = new PlumePos[MaxPlumes];
         private int _count;
+        private uint _sequence;
         private bool _first = true;
         private Vector2 _flutterOrigin;
         private float _flutterRot;
@@ -2203,6 +2222,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
         public override void Reset()
         {
             _count = 0;
+            _sequence = 0;
             _first = true;
             _flutterPending = false;
         }
@@ -2227,6 +2247,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
             _plumes[_count++] = new PlumePos
             {
+                Sequence = ++_sequence,
                 PosXZ = actor.PosXZ,
                 IsDonut = isDonut,
                 ActivationSec = nowSec + 10.5f
@@ -2264,6 +2285,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 {
                     _plumes[_count++] = new PlumePos
                     {
+                        Sequence = ++_sequence,
                         PosXZ = a.PosXZ + shift,
                         IsDonut = a.DataId == VerdantOid,
                         ActivationSec = _flutterAct
@@ -2289,8 +2311,8 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             {
                 ref readonly var p = ref _plumes[i];
                 var spec = p.IsDonut
-                    ? HazardSpec.Donut(p.PosXZ, 3f, 12f, world.NowSec, p.ActivationSec, id: ExplosionAid, actionId: ExplosionAid)
-                    : HazardSpec.Circle(p.PosXZ, 10f, world.NowSec, p.ActivationSec, id: BurnAid, actionId: BurnAid);
+                    ? HazardSpec.Donut(p.PosXZ, 3f, 12f, world.NowSec, p.ActivationSec, id: HazardSpec.InstanceId(ExplosionAid, p.Sequence), actionId: ExplosionAid)
+                    : HazardSpec.Circle(p.PosXZ, 10f, world.NowSec, p.ActivationSec, id: HazardSpec.InstanceId(BurnAid, p.Sequence), actionId: BurnAid);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -2304,6 +2326,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
         private struct HammerCast
         {
             public ulong EntityId;
+            public uint HazardId;
             public Vector2 OriginXZ;
             public float FacingRad;
             public float ActivationSec;
@@ -2311,10 +2334,15 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
 
         private readonly HammerCast[] _casts = new HammerCast[MaxCasts];
         private int _count;
+        private uint _sequence;
 
         public Cll4LeftRightHammerComponent(EncounterModule module) : base(module) { }
 
-        public override void Reset() => _count = 0;
+        public override void Reset()
+        {
+            _count = 0;
+            _sequence = 0;
+        }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
@@ -2341,6 +2369,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
             _casts[insertIdx] = new HammerCast
             {
                 EntityId = caster.EntityId,
+                HazardId = HazardSpec.InstanceId(L1, ++_sequence),
                 OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                 FacingRad = cast.RotationRad,
                 ActivationSec = act
@@ -2376,7 +2405,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                 ref readonly var c = ref _casts[i];
                 if (c.ActivationSec >= deadline)
                     continue;
-                var spec = HazardSpec.Cone(c.OriginXZ, c.FacingRad, 20f, 1.5707963f, world.NowSec, c.ActivationSec, id: L1, actionId: L1);
+                var spec = HazardSpec.Cone(c.OriginXZ, c.FacingRad, 20f, 1.5707963f, world.NowSec, c.ActivationSec, id: c.HazardId, actionId: L1);
                 sink.SubmitHazard(in spec);
             }
         }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Dalamud.Game.ClientState.Objects.Enums;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
@@ -13,6 +14,7 @@ using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using AozAction = Lumina.Excel.Sheets.AozAction;
 using AozActionTransient = Lumina.Excel.Sheets.AozActionTransient;
+using GearsetItemIndex = FFXIVClientStructs.FFXIV.Client.UI.Misc.RaptureGearsetModule.GearsetItemIndex;
 using static AEAssist4.DutyFlow.DutyFlowPortResult;
 
 namespace AEAssist4.Framework.MemApi;
@@ -38,9 +40,20 @@ internal sealed unsafe partial class MemApiDutyLoop(
     private bool UnsafeState => conditions.Any(ConditionFlag.InCombat, ConditionFlag.BoundByDuty,
         ConditionFlag.BoundByDuty56, ConditionFlag.BoundByDuty95, ConditionFlag.LoggingOut, ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51);
 
-    public bool TryRead(out DutyLoopSnapshot snapshot)
+    public bool TryRead(out DutyLoopSnapshot snapshot) => TryReadInventory(0, out snapshot, out _, out _);
+
+    public bool TryCount(uint itemId, out int count)
     {
+        count = 0;
+        return itemId != 0 && TryReadInventory(itemId, out _, out count, out _);
+    }
+
+    private bool TryReadInventory(uint itemId, out DutyLoopSnapshot snapshot, out int count,
+        out (byte Id, byte Rank) company)
+    {
+        company = default;
         snapshot = default;
+        count = 0;
         if (!player.IsLoaded || player.ContentId == 0 || UnsafeState
             || InventoryManager.StaticAddressPointers.pInstance == null
             || PlayerState.StaticAddressPointers.pInstance == null)
@@ -50,38 +63,34 @@ internal sealed unsafe partial class MemApiDutyLoop(
             var inv = InventoryManager.Instance();
             var state = PlayerState.Instance();
             if (inv == null || state == null) return false;
+            var quantity = 0;
             for (var i = 0; i < 4; ++i)
             {
                 var bag = inv->GetInventoryContainer((InventoryType)i);
                 if (bag == null || !bag->IsLoaded || bag->Items == null || bag->Size != 35) return false;
+                if (itemId != 0)
+                    for (var slot = 0; slot < bag->Size; ++slot)
+                        if (bag->Items[slot].ItemId == itemId)
+                            quantity += bag->Items[slot].Quantity;
             }
             var gc = state->GrandCompany;
             var free = inv->GetEmptySlotsInBag();
             if (free > 140) return false;
-            snapshot = gc is >= 1 and <= 3
-                ? new((int)free, (int)inv->GetCompanySeals(gc), (int)inv->GetMaxCompanySeals(gc))
-                : new((int)free, 0, 0);
+            if (gc is >= 1 and <= 3)
+            {
+                var rank = state->GetGrandCompanyRank();
+                snapshot = new((int)free, (int)inv->GetCompanySeals(gc), (int)inv->GetMaxCompanySeals(gc));
+                company = (gc, rank);
+            }
+            else
+                snapshot = new((int)free, 0, 0);
+            count = quantity;
             return true;
         }
         catch (InvalidOperationException)
         {
             return false;
         }
-    }
-
-    public bool TryCount(uint itemId, out int count)
-    {
-        count = 0;
-        if (itemId == 0 || !TryRead(out _)) return false;
-        var inv = InventoryManager.Instance();
-        for (var i = 0; i < 4; i++)
-        {
-            var bag = inv->GetInventoryContainer((InventoryType)i);
-            for (var slot = 0; slot < bag->Size; slot++)
-                if (bag->Items[slot].ItemId == itemId)
-                    count += bag->Items[slot].Quantity;
-        }
-        return true;
     }
 
     public bool TryReadRested(out bool hasRestedXp)
@@ -137,34 +146,108 @@ internal sealed unsafe partial class MemApiDutyLoop(
     }
 
     private const string CollectionCheck = "GlamourLog.IsContentComplete";
+    private const string CrossSortCollection = "CrossSort.Collection.V1.Duty";
 
-    internal static bool HasCollectionService(IDalamudPluginInterface pluginInterface)
+    internal static bool HasCollectionService(IDalamudPluginInterface plugins) => HasGate(plugins, CollectionCheck);
+    internal static bool HasCrossSortCollection(IDalamudPluginInterface plugins) => HasGate(plugins, CrossSortCollection);
+
+    internal static DutyCollectionProvider? ResolveCollectionProvider(DutyCollectionProvider preference,
+        bool glamourLog, bool crossSort) => (glamourLog, crossSort) switch
     {
-        try { return pluginInterface.GetIpcSubscriber<uint, bool>(CollectionCheck) is { HasFunction: true }; }
-        catch (Exception e) when (e is NotImplementedException or ObjectDisposedException) { return false; }
+        (true, true) => preference,
+        (true, false) => DutyCollectionProvider.GlamourLog,
+        (false, true) => DutyCollectionProvider.CrossSort,
+        _ => null
+    };
+
+    internal static bool TryReadCollectionProgress(string? progress, out bool complete)
+    {
+        complete = false;
+        if (progress is not { Length: >= 3 and <= 21 }) return false;
+        var separator = progress.IndexOf('|');
+        if (separator < 1 || !Count(progress.AsSpan(0, separator), out var collected) ||
+            !Count(progress.AsSpan(separator + 1), out var total) || total == 0 || collected > total)
+            return false;
+        complete = collected == total;
+        return true;
+
+        static bool Count(ReadOnlySpan<char> field, out uint count)
+        {
+            count = 0;
+            return field.Length is >= 1 and <= 10 && !field.ContainsAnyExceptInRange('0', '9') &&
+                   uint.TryParse(field, NumberStyles.None, CultureInfo.InvariantCulture, out count);
+        }
     }
 
-    public bool TryCollectionComplete(uint conditionId, out bool complete)
+    public bool TryCollectionComplete(uint conditionId, DutyCollectionProvider preference, out bool complete)
     {
         complete = false;
         if (conditionId == 0 || !player.IsLoaded || UnsafeState) return false;
+        var owner = player.ContentId;
+        if (owner == 0) return false;
         try
         {
-            var query = plugins.GetIpcSubscriber<uint, bool>(CollectionCheck);
-            if (!query.HasFunction) return false;
-            complete = query.InvokeFunc(conditionId);
+            // 仅在查询前选择来源。已选来源暂时读不到时等待，不能套用另一插件的判定。
+            bool collected;
+            switch (ResolveCollectionProvider(preference, HasCollectionService(plugins), HasCrossSortCollection(plugins)))
+            {
+                case DutyCollectionProvider.GlamourLog:
+                    collected = plugins.GetIpcSubscriber<uint, bool>(CollectionCheck).InvokeFunc(conditionId);
+                    break;
+                case DutyCollectionProvider.CrossSort:
+                    var request = string.Create(CultureInfo.InvariantCulture, $"{owner}|{conditionId}");
+                    var progress = plugins.GetIpcSubscriber<string, string>(CrossSortCollection).InvokeFunc(request);
+                    if (!TryReadCollectionProgress(progress, out collected)) return false;
+                    break;
+                default:
+                    return false;
+            }
+            if (!player.IsLoaded || player.ContentId != owner || UnsafeState) return false;
+            complete = collected;
             return true;
         }
         catch (Exception) { return false; } // 可选插件可能刚刚卸载。
     }
 
-    internal static string CrossSortSettings(IDalamudPluginInterface pluginInterface, string page)
+    private const string CompanyChannel = "CrossSort.Company.V1.";
+
+    internal static uint[] CrossSortBagGear(IDalamudPluginInterface pluginInterface)
     {
-        var channel = page.Length == 0 ? "CrossSort.Duty.V1.ExchangeDefaults" : "CrossSort.Duty.V1.OpenSettings";
+        try
+        {
+            var call = pluginInterface.GetIpcSubscriber<string, string>(CompanyChannel + "BagGear");
+            return call.HasFunction ? ParseBagGear(call.InvokeFunc("")) : [];
+        }
+        catch (Exception) { return []; } // 背包不可用时仍可按名称添加保护。
+    }
+
+    internal static uint[] ParseBagGear(string? value)
+    {
+        if (value is not { Length: > 0 and < 980 }) return [];
+        var entries = value.Split(',');
+        if (entries.Length > 140) return [];
+        var result = new List<uint>(entries.Length);
+        foreach (var entry in entries)
+        {
+            if (!uint.TryParse(entry, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                    out var id) || id is 0 or > 999999) return [];
+            if (!result.Contains(id)) result.Add(id);
+        }
+        return result.ToArray();
+    }
+
+    internal static string CrossSortOffers(IDalamudPluginInterface pluginInterface) =>
+        QueryCrossSort(pluginInterface, CompanyChannel + "Offers", "");
+
+    internal static string OpenCrossSortSettings(IDalamudPluginInterface pluginInterface, string page) =>
+        QueryCrossSort(pluginInterface, "CrossSort.Duty.V1.OpenSettings", page);
+
+    private static string QueryCrossSort(IDalamudPluginInterface pluginInterface, string channel, string argument)
+    {
         try
         {
             var call = pluginInterface.GetIpcSubscriber<string, string>(channel);
-            return call.HasFunction ? call.InvokeFunc(page) ?? "" : "";
+            return call.HasFunction ? call.InvokeFunc(argument) ?? "" : "";
         }
         catch (Exception) { return ""; } // 兼容无快捷设置接口的旧版和热重载中的插件。
     }
@@ -217,34 +300,50 @@ internal sealed unsafe partial class MemApiDutyLoop(
 
     public DutyFlowPortResult Start(DutyLoopAction action, DutyLoopOptions options)
     {
-        if (_stage != Stage.Idle || !TryRead(out _initial))
+        if (_stage != Stage.Idle || !TryReadInventory(0, out _initial, out _, out var company))
             return Failed("Inventory services are unavailable.");
         _owner = player.ContentId;
-        _company = PlayerState.Instance()->GrandCompany;
+        _company = company.Id;
         _action = action;
         _options = options.Clone();
         _id = Guid.NewGuid().ToString("N");
         _nextPoll = 0;
         try
         {
-            if (action is DutyLoopAction.ExtractMateria or DutyLoopAction.Desynthesize or DutyLoopAction.Restock)
+            if (action == DutyLoopAction.ExtractMateria)
             {
-                if (action == DutyLoopAction.ExtractMateria && options.MateriaProvider == DutyMateriaProvider.DailyRoutines)
-                    return StartDrMateria();
+                if (options.MateriaProvider == DutyMateriaProvider.DailyRoutines) return StartDrMateria();
                 if (!AvailableServices(plugins).Inventory) return Failed("CrossSort.Duty.V2 IPC is unavailable.");
                 Begin(Stage.Inventory);
                 return CrossResult(InventoryCall("Begin", FormattableString.Invariant($"{_id}|{_owner}|{(int)action}")));
             }
+            if (action is DutyLoopAction.Desynthesize or DutyLoopAction.Restock)
+            {
+                var rules = _options.ResolvedPhaseSettings();
+                if (action == DutyLoopAction.Desynthesize)
+                {
+                    if (!HasDesynthRules(plugins)) return Failed("CrossSort.Inventory.V2 IPC is unavailable.");
+                    if (rules?.DesynthProtectGearsetter == true && !HasGearsetter(plugins))
+                        return Failed("Gearsetter upgrade protection is unavailable.");
+                }
+                else if (!HasInventoryRules(plugins)) return Failed("CrossSort.Inventory.V1 IPC is unavailable.");
+                var request = InventoryRequest(_id, _owner, action, rules);
+                if (request.Length == 0) return Failed("Invalid inventory rules.");
+                Begin(Stage.Inventory);
+                return CrossResult(InventoryCall("Begin", request));
+            }
             if (_initial.MaxSeals <= 0 || action is not (DutyLoopAction.TurnIn or DutyLoopAction.Exchange))
                 return Failed("Company services are unavailable.");
-            if (action == DutyLoopAction.TurnIn && PlayerState.Instance()->GetGrandCompanyRank() <= 5)
+            if (action == DutyLoopAction.TurnIn && company.Rank <= 5)
                 return Failed("Grand Company rank is too low for expert delivery.");
             if (action == DutyLoopAction.Exchange && (options.ExchangeItemId == 0 || options.ExchangeAbove <= options.KeepSeals))
                 return Failed("Invalid exchange item or seal reserve.");
             if (MissingCompanyService() is { } reason) return Failed(reason);
             if (UsesCrossSort)
             {
-                var ready = Cross("Check", Request());
+                var request = Request();
+                if (request.Length == 0) return Failed("Invalid company rules.");
+                var ready = Cross("Check", request);
                 if (ready != "ready") return Failed($"CrossSort · {ready}");
             }
             else if (Busy("AutoRetainer.PluginState.IsBusy")) return Failed("AutoRetainer is busy.");
@@ -268,7 +367,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
     private string? MissingCompanyService()
     {
         var services = AvailableServices(plugins);
-        if (UsesCrossSort) return services.Company ? null : "CrossSort.Duty.V1 IPC is unavailable.";
+        if (UsesCrossSort) return services.Company ? null : "CrossSort.Company.V1 IPC is unavailable.";
         if (_options.TurnInProvider != DutyTurnInProvider.AutoRetainer) return "Invalid delivery provider.";
         return services.AutoRetainer ? null : "AutoRetainer delivery IPC is unavailable.";
     }
@@ -295,53 +394,123 @@ internal sealed unsafe partial class MemApiDutyLoop(
     // 仅框架线程访问。按宿主缓存订阅句柄，插件热加载后重新读取注册状态。
     private static readonly ConditionalWeakTable<IDalamudPluginInterface, Dictionary<string, ICallGateSubscriber>> ServiceGates = new();
 
-    internal static (bool Company, bool Inventory, bool AutoRetainer, bool Lifestream) AvailableServices(IDalamudPluginInterface plugins)
+    private static bool HasGate(IDalamudPluginInterface plugins, string channel, bool action = false)
     {
         var gates = ServiceGates.GetValue(plugins, static _ => new(StringComparer.Ordinal));
-        bool Has(string channel, bool action = false)
+        try
         {
-            try
+            if (!gates.TryGetValue(channel, out var gate))
             {
-                if (!gates.TryGetValue(channel, out var gate))
+                gate = channel switch
                 {
-                    gate = channel switch
-                    {
-                        "AutoRetainer.PluginState.IsBusy" or "Lifestream.IsBusy" => plugins.GetIpcSubscriber<bool>(channel),
-                        "Lifestream.ExecuteCommand" => plugins.GetIpcSubscriber<string, object>(channel),
-                        _ when action => plugins.GetIpcSubscriber<object>(channel),
-                        _ => plugins.GetIpcSubscriber<string, string>(channel)
-                    };
-                }
-                if (gate != null && (action ? gate.HasAction : gate.HasFunction))
-                {
-                    gates[channel] = gate;
-                    return true;
-                }
+                    CollectionCheck => plugins.GetIpcSubscriber<uint, bool>(channel),
+                    GearsetterRecommendations => plugins.GetIpcSubscriber<byte, List<(uint, InventoryType?, byte?, GearsetItemIndex)>>(channel),
+                    "AutoRetainer.PluginState.IsBusy" or "Lifestream.IsBusy" => plugins.GetIpcSubscriber<bool>(channel),
+                    "Lifestream.ExecuteCommand" => plugins.GetIpcSubscriber<string, object>(channel),
+                    _ when action => plugins.GetIpcSubscriber<object>(channel),
+                    _ => plugins.GetIpcSubscriber<string, string>(channel)
+                };
             }
-            catch (Exception ex) when (ex is NotImplementedException or ObjectDisposedException)
+            if (gate != null && (action ? gate.HasAction : gate.HasFunction))
             {
-                // 离线模拟器不提供 IPC，插件卸载时旧句柄也可能失效。
+                gates[channel] = gate;
+                return true;
             }
-            gates.Remove(channel);
-            return false;
         }
+        catch (Exception ex) when (ex is NotImplementedException or ObjectDisposedException)
+        {
+            // 离线模拟器不提供 IPC，插件卸载时旧句柄也可能失效。
+        }
+        gates.Remove(channel);
+        return false;
+    }
 
+    private const string RestockChannel = "CrossSort.Inventory.V1.";
+    private const string DesynthChannel = "CrossSort.Inventory.V2.";
+    private const string MateriaChannel = "CrossSort.Duty.V2.";
+    internal const string GearRecommendation = "CrossSort.Gear.V1.Recommend";
+    internal static bool HasGearUpgrades(IDalamudPluginInterface plugins) => HasGate(plugins, GearRecommendation);
+    private const string GearsetterRecommendations = "Gearsetter.GetRecommendationsForGearset";
+
+    internal static bool HasGearsetter(IDalamudPluginInterface plugins) => HasGate(plugins, GearsetterRecommendations);
+
+    internal static bool HasDesynthRules(IDalamudPluginInterface plugins) =>
+        HasGate(plugins, DesynthChannel + "Begin") && HasGate(plugins, DesynthChannel + "Poll") &&
+        HasGate(plugins, DesynthChannel + "Cancel");
+
+    internal static bool HasInventoryRules(IDalamudPluginInterface plugins) =>
+        HasGate(plugins, RestockChannel + "Begin") && HasGate(plugins, RestockChannel + "Poll") &&
+        HasGate(plugins, RestockChannel + "Cancel");
+
+    internal static (bool Company, bool Inventory, bool AutoRetainer, bool Lifestream) AvailableServices(IDalamudPluginInterface plugins)
+    {
+        bool Has(string channel, bool action = false) => HasGate(plugins, channel, action);
         return (
-            Has("CrossSort.Duty.V1.Check") && Has("CrossSort.Duty.V1.Begin") && Has("CrossSort.Duty.V1.Poll") && Has("CrossSort.Duty.V1.Cancel"),
-            Has("CrossSort.Duty.V2.Begin") && Has("CrossSort.Duty.V2.Poll") && Has("CrossSort.Duty.V2.Cancel"),
+            Has(CompanyChannel + "Check") && Has(CompanyChannel + "Begin") &&
+            Has(CompanyChannel + "Poll") && Has(CompanyChannel + "Cancel"),
+            Has(MateriaChannel + "Begin") && Has(MateriaChannel + "Poll") && Has(MateriaChannel + "Cancel"),
             Has("AutoRetainer.PluginState.IsBusy") && Has("AutoRetainer.GC.EnqueueInitiation", action: true),
             Has("Lifestream.IsBusy") && Has("Lifestream.ExecuteCommand", action: true) && Has("Lifestream.Abort", action: true));
     }
 
     private bool Busy(string channel) => plugins.GetIpcSubscriber<bool>(channel).InvokeFunc();
+
+    // 提交、轮询和取消始终用同一协议。缺少分解 V2 时不降级到忽略装备保护的旧版。
+    internal static string InventoryChannel(DutyLoopAction action) => action switch
+    {
+        DutyLoopAction.ExtractMateria => MateriaChannel,
+        DutyLoopAction.Restock => RestockChannel,
+        DutyLoopAction.Desynthesize => DesynthChannel,
+        _ => throw new ArgumentOutOfRangeException(nameof(action))
+    };
+
     private string InventoryCall(string method, string arg) =>
-        plugins.GetIpcSubscriber<string, string>("CrossSort.Duty.V2." + method).InvokeFunc(arg);
+        plugins.GetIpcSubscriber<string, string>(InventoryChannel(_action) + method).InvokeFunc(arg);
+
+    // 旧版 Duty.V2 只提交动作编号，不能携带目标。分解与补货不得回退到角色的其他清单。
+    internal static string InventoryRequest(string id, ulong owner, DutyLoopAction action, DutyLoopPhaseSettings? rules)
+    {
+        if (owner == 0 || !Guid.TryParseExact(id, "N", out var task) || task == Guid.Empty || rules == null) return "";
+        if (action == DutyLoopAction.Desynthesize && rules.ValidDesynthRules())
+        {
+            var item = rules.DesynthByCategory ? 0u : rules.DesynthItemId;
+            var categories = rules.DesynthByCategory ? rules.DesynthCategories : 0;
+            // 0 仅代表显式勾选的整类处理，不修改已保存的单次上限。
+            var limit = rules.DesynthByCategory && rules.DesynthAllMatches ? 0 : rules.DesynthLimit;
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{id}|{owner}|{(int)action}|{item}|{limit}|{rules.DesynthMinLevel}|{rules.DesynthMaxLevel}|" +
+                $"{(rules.DesynthCommonOnly ? 1 : 0)}|{categories}|{(rules.DesynthSkillUp ? 1 : 0)}|{rules.DesynthSkillUpLimit}|" +
+                $"{(rules.DesynthGuaranteeNq ? 1 : 0)}|{(rules.DesynthProtectGearsets ? 1 : 0)}|" +
+                $"{(rules.DesynthProtectGearsetter ? 1 : 0)}|{(rules.DesynthProtectRecommended ? 1 : 0)}");
+        }
+        if (action != DutyLoopAction.Restock || !rules.ValidRestockRules()) return "";
+        var items = string.Join(',', rules.RestockItems.Select(static item =>
+            FormattableString.Invariant($"{item.ItemId}:{item.Total}:{item.Nq}:{item.Hq}")));
+        return FormattableString.Invariant($"{id}|{owner}|{(int)action}|{rules.RestockFreeSlots}|{items}");
+    }
 
     private string Cross(string method, string arg) =>
-        plugins.GetIpcSubscriber<string, string>("CrossSort.Duty.V1." + method).InvokeFunc(arg);
+        plugins.GetIpcSubscriber<string, string>(CompanyChannel + method).InvokeFunc(arg);
 
-    private string Request() => FormattableString.Invariant(
-        $"{_id}|{_owner}|{_company}|{(int)_action}|{_options.ExchangeItemId}|{_options.KeepSeals}|{_options.MaxExchangeQuantity}|{_options.ExchangeAbove}|{_options.TurnInBelowSlots}");
+    private string Request() =>
+        CompanyRequest(_id, _owner, _company, _action, _options, _options.ResolvedPhaseSettings());
+
+    // 只给执行器本次所需参数。预检与实际提交使用同一份阶段快照。
+    internal static string CompanyRequest(string id, ulong owner, byte company, DutyLoopAction action,
+        DutyLoopOptions options, DutyLoopPhaseSettings? rules)
+    {
+        if (action == DutyLoopAction.Exchange && options.ExchangeItemId is > 0 and <= 999999 &&
+            options.KeepSeals >= 0 && options.ExchangeAbove <= 99999 && options.ExchangeAbove > options.KeepSeals &&
+            options.MaxExchangeQuantity is >= 1 and <= 99)
+            return FormattableString.Invariant(
+                $"{id}|{owner}|{company}|1|{options.ExchangeItemId}|{options.KeepSeals}|{options.MaxExchangeQuantity}|{options.ExchangeAbove}|0|1|1|9999|");
+        if (action != DutyLoopAction.TurnIn || options.TurnInProvider != DutyTurnInProvider.CrossSort ||
+            options.TurnInBelowSlots is < 1 or > 140 || rules == null || !rules.ValidTurnInRules()) return "";
+        var excluded = string.Join(',', rules.TurnInBlacklist.Select(
+            static itemId => itemId.ToString(CultureInfo.InvariantCulture)));
+        return FormattableString.Invariant(
+            $"{id}|{owner}|{company}|0|0|0|1|0|{options.TurnInBelowSlots}|{rules.TurnInLimit}|{rules.TurnInMinLevel}|{rules.TurnInMaxLevel}|{excluded}");
+    }
 
     private void Begin(Stage stage)
     {
@@ -353,7 +522,8 @@ internal sealed unsafe partial class MemApiDutyLoop(
     private DutyFlowPortResult Dispatch()
     {
         _stage = Stage.Idle;
-        if (!TryRead(out _initial) || PlayerState.Instance()->GrandCompany != _company || player.ContentId != _owner)
+        if (!TryReadInventory(0, out _initial, out _, out var company)
+            || company.Id != _company || player.ContentId != _owner)
             return Failed("Character or company changed.");
         if (_action == DutyLoopAction.TurnIn ? _initial.FreeSlots >= _options.TurnInBelowSlots : _initial.Seals < _options.ExchangeAbove)
             return Failed("Inventory changed during travel.");
@@ -396,7 +566,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
                 if (_busyObserved || now - _submitted > 8000) return Failed("Lifestream did not reach the officer.");
                 return Waiting();
             }
-            if (UnsafeState || !TryRead(out var current) || PlayerState.Instance()->GrandCompany != _company)
+            if (UnsafeState || !TryReadInventory(0, out var current, out _, out var company) || company.Id != _company)
                 return Failed("Company request interrupted.");
             if (_stage == Stage.CrossSort) return CrossResult(Cross("Poll", _id));
             if (Busy("AutoRetainer.PluginState.IsBusy")) { _busyObserved = true; return Waiting(); }

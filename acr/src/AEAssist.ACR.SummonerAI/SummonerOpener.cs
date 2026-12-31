@@ -23,10 +23,9 @@ internal static class SummonerOpener
     private static PlanStepResult Advance(ICombatFrame frame, IPlanContext context)
     {
         if (!SummonerPolicy.TryState(frame, out _, out var gauge)
-            || frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
+            || OpenerAndManualRecoveryPolicy.PullAlreadyStarted(frame))
             return PlanStepResult.Complete;
 
-        var remaining = frame.Encounter.CountdownRemainingMs ?? frame.ExecutionWindow.PrePullOpenMs;
         if (context.StepKey == EnsureCarbuncle)
         {
             if (gauge.HasCarbuncle || gauge.SummonRemainingMs > 0
@@ -45,8 +44,7 @@ internal static class SummonerOpener
             return PlanStepResult.Skip;
 
         var castMs = FrameQuery.Action(frame, Ruin.Key)?.CastTimeMs ?? NormalCastMs;
-        var lead = Math.Min(PullLeadMs, castMs + (frame.ExecutionWindow.EstimatedLatencyMs ?? 0));
-        if (remaining > lead)
+        if (OpenerAndManualRecoveryPolicy.ShouldDelayPrecast(frame, castMs, PullLeadMs))
             return PlanStepResult.Wait;
         return PlanStepResult.Execute(IntentBuild.Gcd(Ruin.Key, prePull: true).Intent);
     }

@@ -183,7 +183,7 @@ public sealed class ContentPackResolutionTests
         Assert.Equal("dsw2", jobEntry.DutyKey);
         Assert.Equal("dsw2", jobEntry.EncounterId);
         Assert.Equal("ai.sam", jobEntry.AcrId);
-        Assert.Equal("cb1838d85b3fac98", jobEntry.EncounterHash);
+        Assert.Equal("d1be142297a85c7d", jobEntry.EncounterHash);
         Assert.Equal("duties/dsw2/timeline/jobs/ai.sam/dsw2.job.json", jobEntry.Path);
 
         Assert.True(resolver.TryResolveJobScript("dsw2", "ai.sam", "P01_P1.cs", out var dsw2Script));

@@ -71,7 +71,7 @@ internal readonly ref struct DancerGcdContext
         && Tracker.SharedDanceWait is { } wait && wait.Matches(Frame, resolvedId) && wait.CanHoldAtZero(Frame);
     public long NowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Policy.Timeline.FightRemainingMs(NowMs);
-    public long NextDowntimeInMs => Policy.EffectiveNextDowntimeInMs(Frame, NowMs);
+    public long NextDowntimeInMs => Policy.EffectiveNextDowntimeInMs(Frame, NowMs, HasTarget);
     public long? DowntimeRemainingMs => Policy.DowntimeRemainingMs(Frame, NowMs);
     public bool FightEnding => FightRemainingMs <= (long)Math.Round(DancerTuning.Active.FightEndDumpMs);
     public bool DowntimeImminent => NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(DancerTuning.Active.DowntimeDumpMs);
@@ -165,7 +165,7 @@ internal readonly ref struct DancerOgcdContext
     public bool CanRunCombatTargetOgcd => HasTarget && (!AllowIdle || Frame.ExecutionWindow.CanSubmitOgcd);
     public long NowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Policy.Timeline.FightRemainingMs(NowMs);
-    public long NextDowntimeInMs => Policy.EffectiveNextDowntimeInMs(Frame, NowMs);
+    public long NextDowntimeInMs => Policy.EffectiveNextDowntimeInMs(Frame, NowMs, HasTarget);
     public bool SaveDying => HasTarget && Policy.IsDyingDungeonPackOrBoss(Frame, in Target, SaveBurst, FightRemainingMs);
     public bool FightEnding => FightRemainingMs <= (long)Math.Round(DancerTuning.Active.FightEndDumpMs);
     public bool DowntimeImminent => NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(DancerTuning.Active.DowntimeDumpMs);

@@ -993,6 +993,34 @@ public sealed class AcrSystemicFixesTests
         Assert.Equal(expectedBurstKey, toggleRes.Intent.ActionKey);
     }
 
+    [Theory]
+    [InlineData(false, true, 3UL)]
+    [InlineData(false, false, null)]
+    [InlineData(null, true, 2UL)]
+    public void DancerClosedPositionSkipsUnreachablePartners(bool? meleeReachable, bool rangedReachable, ulong? expected)
+    {
+        using var loaded = LoadAcr("DancerAI", "DancerAI.dll");
+        var key = DancerActions.ClosedPosition.Key;
+        var melee = new PartyMemberSnapshot(2, 2, JobId.Dragoon, 100, 100, 100, 0, 0, false)
+        {
+            PositionYalms = new Vector3(2, 0, 0), IsTargetable = true, Role = JobRole.MeleeDps
+        };
+        var ranged = melee with { Slot = 3, ObjectId = 3, JobId = JobId.Bard, Role = JobRole.RangedDps };
+        var frame = BuildFrame(JobId.Dancer, 100, loaded.Frozen.ActionCatalog,
+            new JobGaugePayload(JobGaugeKind.Dancer, 1, null) { Dancer = new(0, 0, 0, false, 0) },
+            new Vector3(0, 0, 3), enabledOnly: [key], canSubmitGcd: false) with { Party = new[] { melee, ranged } };
+        var probe = new CustomCombatFrame(frame, reachability: (action, id) =>
+            action != key ? null : id == melee.ObjectId ? meleeReachable : rangedReachable);
+
+        var result = EvaluateLane(loaded.Frozen, ResolverLane.Ogcd, probe);
+        Assert.Equal(expected.HasValue ? ResolverOutcome.Execute : ResolverOutcome.NoDecision, result.Outcome);
+        if (expected is { } partner)
+        {
+            Assert.Equal(key, result.Intent.ActionKey);
+            Assert.Equal(ActionTarget.ForObjectId(partner), result.Intent.Target);
+        }
+    }
+
     private static CombatFrame BuildFrame(
         JobId job,
         byte level,

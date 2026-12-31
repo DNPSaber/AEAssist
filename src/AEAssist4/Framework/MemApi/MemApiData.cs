@@ -41,6 +41,11 @@ internal sealed class MemApiData : IMemApiData
     private readonly Dictionary<uint, FoodItemInfo?> _foodItemByIdCache = new();
     private IReadOnlyList<PotionItemInfo>? _potionItems;
     private IReadOnlyList<FoodItemInfo>? _foodItems;
+    private IReadOnlyList<GearItemInfo>? _gearItems;
+    private IReadOnlyList<DesynthItemInfo>? _desynthItems;
+    private IReadOnlyList<RestockItemInfo>? _restockItems;
+    private readonly Dictionary<uint, DesynthItemInfo?> _desynthById = new();
+    private readonly Dictionary<uint, RestockItemInfo?> _restockById = new();
     private IReadOnlyList<StatusTextInfo>? _statusTexts;
     private IReadOnlyList<DawnDutyInfo>? _dawnSupportedDuties;
     private HashSet<(uint BaseId, uint NameId)>? _huntMarks;
@@ -194,6 +199,100 @@ internal sealed class MemApiData : IMemApiData
         var name = sheet.TryGetRow(itemId, out var row) ? row.Name.ToString() : null;
         _itemNameCache[itemId] = name;
         return name;
+    }
+
+    public IReadOnlyList<GearItemInfo> GetGearItems()
+    {
+        if (_gearItems is not null)
+            return _gearItems;
+        if (_dataManager.GetExcelSheet<Item>() is not { } sheet)
+            return [];
+
+        // 仅首次搜索时读表，允许提前保护尚未放入背包的装备。
+        var items = new List<GearItemInfo>();
+        foreach (var item in sheet)
+        {
+            if (item.RowId is 0 or > 999999 || item.EquipSlotCategory.RowId == 0 || item.Name.IsEmpty)
+                continue;
+            var name = item.Name.ToString();
+            if (!string.IsNullOrWhiteSpace(name))
+                items.Add(new GearItemInfo(item.RowId, name, item.LevelItem.RowId));
+        }
+        items.Sort(static (a, b) => a.ItemLevel == b.ItemLevel
+            ? a.ItemId.CompareTo(b.ItemId)
+            : b.ItemLevel.CompareTo(a.ItemLevel));
+        _gearItems = items;
+        return items;
+    }
+
+    public IReadOnlyList<DesynthItemInfo> GetDesynthItems()
+    {
+        if (_desynthItems is not null) return _desynthItems;
+        if (_dataManager.GetExcelSheet<Item>() is not { } sheet) return [];
+        var items = new List<DesynthItemInfo>();
+        foreach (var item in sheet)
+            if (ResolveDesynthItem(item) is { } entry)
+                items.Add(entry);
+        items.Sort(static (a, b) => a.ItemLevel == b.ItemLevel
+            ? a.ItemId.CompareTo(b.ItemId)
+            : b.ItemLevel.CompareTo(a.ItemLevel));
+        return _desynthItems = items;
+    }
+
+    public DesynthItemInfo? GetDesynthItem(uint itemId)
+    {
+        if (_desynthById.TryGetValue(itemId, out var cached)) return cached;
+        if (_dataManager.GetExcelSheet<Item>() is not { } sheet) return null;
+        return _desynthById[itemId] = sheet.TryGetRow(itemId, out var item) ? ResolveDesynthItem(item) : null;
+    }
+
+    private static DesynthItemInfo? ResolveDesynthItem(Item item)
+    {
+        // 对齐 CrossSort 的装备筛选。绿蓝装须同时带有副本分配、独占和不可交易标记。
+        if (item.RowId is 0 or > 999999 || item.EquipSlotCategory.RowId == 0 || item.Desynth == 0 ||
+            item.LevelItem.RowId <= 1 || item.StackSize != 1 || item.IsCollectable || item.AlwaysCollectable ||
+            item.IsIndisposable || item.Name.IsEmpty) return null;
+        var allowed = item.Rarity switch
+        {
+            1 => !item.IsUnique && !item.IsUntradable,
+            2 or 3 => item.Lot && item.IsUnique && item.IsUntradable,
+            _ => false
+        };
+        if (!allowed) return null;
+        var name = item.Name.ToString();
+        return string.IsNullOrWhiteSpace(name) ? null : new(item.RowId, name, item.LevelItem.RowId, item.Rarity == 1);
+    }
+
+    public IReadOnlyList<RestockItemInfo> GetRestockItems()
+    {
+        if (_restockItems is not null) return _restockItems;
+        if (_dataManager.GetExcelSheet<Item>() is not { } sheet) return [];
+        var items = new List<RestockItemInfo>();
+        foreach (var item in sheet)
+            if (ResolveRestockItem(item) is { } entry)
+                items.Add(entry);
+        // 短名优先，避免搜“幻象棱晶”时先出现数十种带职业前缀的旧物品。
+        items.Sort(static (a, b) => a.Name.Length == b.Name.Length
+            ? b.ItemId.CompareTo(a.ItemId)
+            : a.Name.Length.CompareTo(b.Name.Length));
+        return _restockItems = items;
+    }
+
+    public RestockItemInfo? GetRestockItem(uint itemId)
+    {
+        if (_restockById.TryGetValue(itemId, out var cached)) return cached;
+        if (_dataManager.GetExcelSheet<Item>() is not { } sheet) return null;
+        return _restockById[itemId] = sheet.TryGetRow(itemId, out var item) ? ResolveRestockItem(item) : null;
+    }
+
+    private static RestockItemInfo? ResolveRestockItem(Item item)
+    {
+        // 排除专用仓库物品、停止流通道具、水晶、灵魂水晶和货币。军票虽归“其他”，排序类别仍是货币。
+        if (item.RowId is <= 19 or > 999999 || item.Icon == 0 || item.StackSize == 0 || item.AlwaysCollectable ||
+            item.ItemSortCategory.RowId is 0 or 3 || item.ItemUICategory.RowId is 0 or 39 or 59 or 62 or 100 ||
+            item.Name.IsEmpty) return null;
+        var name = item.Name.ToString();
+        return string.IsNullOrWhiteSpace(name) ? null : new(item.RowId, name, item.CanBeHq);
     }
 
     public PotionItemInfo? TryGetPotionItem(uint itemId)
@@ -659,7 +758,7 @@ internal sealed class MemApiData : IMemApiData
         CanTargetAlly: row.CanTargetAlly || row.CanTargetAlliance,
         CanTargetDead: row.DeadTargetBehaviour > 0);
 
-    private static bool MatchesJobCategory(ClassJobCategory category, JobId job) => job switch
+    internal static bool MatchesJobCategory(ClassJobCategory category, JobId job) => job switch
     {
         JobId.Gladiator => category.GLA,
         JobId.Pugilist => category.PGL,

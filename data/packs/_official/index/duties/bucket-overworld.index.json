@@ -1513,7 +1513,7 @@
       "variant": "main",
       "root": "bundle",
       "path": "global/overworld/scripts/quest_alpha_alligator",
-      "sha256": "7e08e50f3a70b96f7ca7bb4af0e264e89f3d70530346777370bdc165a9e85844",
+      "sha256": "3212e699b98617eb29c3c177332e6e361d5b530afa532db4bcc6f71d51fbebfa",
       "sourceId": "_official",
       "scriptDirectory": "global/overworld/scripts/quest_alpha_alligator",
       "dataId": 17970,
@@ -1522,7 +1522,7 @@
       "files": [
         {
           "path": "global/overworld/scripts/quest_alpha_alligator/QuestAlphaAlligatorEncounterScript.cs",
-          "sha256": "9b88edad3b82d5d9b56b236c0ba2c6fda4245a843f646cfb84bce22bd53e01ba"
+          "sha256": "d150da4f0ae4e6f00a21bf4220dcbca8edb43f43afbd6fed0c1c96312cded63a"
         }
       ]
     },
@@ -1741,7 +1741,7 @@
       "variant": "main",
       "root": "bundle",
       "path": "global/overworld/scripts/quest_dreams_of_anew_day_p1",
-      "sha256": "a9d4e01910198c01f750f0a62d9fc5b28b94faa2912bf62be776a9f0497fd027",
+      "sha256": "1c11885b79a6ac2d4d3b224715b977e5f083fc0438b537825da751a8ab334b14",
       "sourceId": "_official",
       "scriptDirectory": "global/overworld/scripts/quest_dreams_of_anew_day_p1",
       "dataId": 17537,
@@ -1750,7 +1750,7 @@
       "files": [
         {
           "path": "global/overworld/scripts/quest_dreams_of_anew_day_p1/QuestDreamsOfAnewDayP1EncounterScript.cs",
-          "sha256": "5661feb912858a87ab761b5006004c8759f466e53dc0fbef02ee81bb971bd075"
+          "sha256": "825148b3d49030342f0e6713b8b816ca1c988580958dcfb5b5c90d7c63b07e7e"
         }
       ]
     },
@@ -1760,7 +1760,7 @@
       "variant": "main",
       "root": "bundle",
       "path": "global/overworld/scripts/quest_dreams_of_anew_day_p2",
-      "sha256": "a260a3c86272279b23612622a61219e81f737a562a1f9a304f74b8dafd394429",
+      "sha256": "66f2b5684372b23deed1603323c772a07e8071dd27172a3e72ffb08b21520c08",
       "sourceId": "_official",
       "scriptDirectory": "global/overworld/scripts/quest_dreams_of_anew_day_p2",
       "dataId": 17569,
@@ -1769,7 +1769,7 @@
       "files": [
         {
           "path": "global/overworld/scripts/quest_dreams_of_anew_day_p2/QuestDreamsOfAnewDayP2EncounterScript.cs",
-          "sha256": "486fb8d6022f9a1e02128b4d7bf535204082f5e807203ec807a438056999c32f"
+          "sha256": "961e19915a4f9065d920e8f04152b3bb26b4c5eb81f0a4133be3fda730599ec5"
         }
       ]
     },
@@ -3014,7 +3014,7 @@
       "variant": "main",
       "root": "bundle",
       "path": "global/overworld/scripts/quest_second_order_rocksplitter",
-      "sha256": "ed17a1fb5dfda5f22763ce8938c1e076d112daf4c02a1c6e7c9ef9d93b768d76",
+      "sha256": "91a1833d8295384dd788ea3e62c45f2702223f36ab224ba19338421673364b5e",
       "sourceId": "_official",
       "scriptDirectory": "global/overworld/scripts/quest_second_order_rocksplitter",
       "dataId": 12679,
@@ -3023,7 +3023,7 @@
       "files": [
         {
           "path": "global/overworld/scripts/quest_second_order_rocksplitter/QuestSecondOrderRocksplitterEncounterScript.cs",
-          "sha256": "0d9434be977d40139eddefaa90053e8c8feedcd79253b4cb3d0519c41cc93a49"
+          "sha256": "d6fae9bbf17b16134b2ebfb0b0a984e2517956cf1ec8fc37e7a8400dd72df2b4"
         }
       ]
     },

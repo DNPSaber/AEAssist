@@ -103,8 +103,6 @@ internal static class DancerOgcdRules
         ctx.AutoPartner && ctx.Level >= ClosedPositionLevel && !HasStatus(ctx.Frame, ClosedPositionStatus)
         && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, ClosedPosition.Key, TransitionGraceMs)
         && !(ctx.AllowIdle && ctx.HasTarget && ctx.Frame.ExecutionWindow.CanSubmitGcd)
-        && (FrameQuery.Action(ctx.Frame, ClosedPosition.Key)?.ResolvedId is not { } resolvedId || resolvedId == ClosedPosition.CanonicalId)
-        && FrameQuery.ActionReadyForExplicitTarget(ctx.Frame, ClosedPosition.Key)
         && BestPartner(ctx.Frame) is { } partnerId
             ? ResolverResult.Execute(
                 IntentBuild.Ogcd(ClosedPosition.Key, target: ActionTarget.ForObjectId(partnerId)).Intent with { AllowIdleOgcd = true })

@@ -237,6 +237,21 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
     /// <summary>本次启动后已完成的次数。</summary>
     public int CompletedRuns => _cycle.CompletedRuns;
 
+    internal DutyLevelJob? FailedLevelJob => _cycle.State == DutyCycleState.Error ? _cycle.FailedLevelJob : null;
+    internal int LevelJobIndex => _running && _cycle.CurrentLevelJob.HasValue ? _cycle.LevelJobIndex : -1;
+
+    internal int CurrentLevelTarget(DutyRunPlan plan)
+    {
+        if (_running && _cycle.CurrentLevelJob is { } active) return active.TargetLevel;
+        if (plan.LevelJobQueueEnabled && plan.SelectionMode != DutySelectionMode.SpecificDuty
+            && _objectTable?.LocalPlayer?.ClassJob.RowId is > 0 and var id)
+        {
+            foreach (var job in plan.LevelJobs)
+                if (job.JobId == id) return job.ResolveTarget(plan.AutoLevelTargetLevel);
+        }
+        return DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(plan.AutoLevelTargetLevel);
+    }
+
     /// <summary>当前流程节点下标。</summary>
     public int CurrentNodeIndex => _flowEngine.CurrentNodeIndex;
 
@@ -1444,6 +1459,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         var step = _cycle.Tick(new DutyCycleContext
         {
             PlayerLevel = world.PlayerLevel,
+            PlayerJobId = world.PlayerJobId,
             PlayerItemLevel = _dutyControl.ReadAverageItemLevel(),
             DutyItemLevelRequired = _dutyControl.GetDutyItemLevelRequired,
             IsDutyUnlocked = _dutyControl.IsDutyUnlocked,
@@ -1482,6 +1498,8 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         if (_cycle.State != _lastObservedCycleState)
         {
             var prevState = _lastObservedCycleState;
+            if (prevState == DutyCycleState.SwitchingJob && _cycle.State == DutyCycleState.SelectingDuty)
+                _dutyControl.InvalidateItemLevelCache();
             _lastObservedCycleState = _cycle.State;
             // 手动退本可能跳过离开请求，末轮还可能直接转入结束维护。
             if (prevState is (DutyCycleState.RunningDuty or DutyCycleState.PostDutyLooting or
@@ -3276,7 +3294,8 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
             UseSetPos: useSetPos,
             SetPosCooldownSec: setPosCooldownSec,
             HoldPosition: move.HoldPosition,
-            AllowOffMeshTransition: move.AllowOffMeshTransition);
+            AllowOffMeshTransition: move.AllowOffMeshTransition,
+            IsAutoSlopeBypass: move.IsAutoSlopeBypass);
     }
 
     internal static DutyPrepOptions BuildPrepOptions(DutyRunPlan runPlan) => new()
@@ -3302,6 +3321,9 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
             TargetDutyKey = runPlan.TargetDutyKey,
             TargetSourceId = runPlan.TargetSourceId,
             AutoLevelTargetLevel = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(runPlan.AutoLevelTargetLevel),
+            LevelJobs = isAutoLevel && runPlan.LevelJobQueueEnabled
+                ? runPlan.LevelJobs.ConvertAll(job => job with { TargetLevel = job.ResolveTarget(runPlan.AutoLevelTargetLevel) }).ToArray()
+                : null,
             TargetRunCount = isAutoLevel ? 0 : runPlan.TargetRunCount,
             ExitDutyDelaySec = runPlan.ExitDutyDelaySec,
             LoopOptions = runPlan.LoopOptions.Clone(),

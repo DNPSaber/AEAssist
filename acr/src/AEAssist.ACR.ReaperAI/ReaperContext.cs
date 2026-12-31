@@ -66,16 +66,8 @@ internal readonly ref struct ReaperGcdContext(
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long CombatElapsedMs => Frame.Encounter.CombatElapsedMs is { } ms ? Math.Max(0, ms) : NowMs;
     public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
-    public long DowntimeInMs
-    {
-        get
-        {
-            var timelineDowntime = Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
-            if (Frame.WorldHints.IsAvailable && Frame.WorldHints.NextDowntimeInMs is >= 0 and var hintDowntime)
-                return Math.Min(timelineDowntime, hintDowntime);
-            return timelineDowntime;
-        }
-    }
+    public long DowntimeInMs =>
+        Policy.RefreshTimeline().EffectiveDowntimeInMs(Frame.WorldHints, NowMs, Target.ObjectId != 0);
 
     public long NextAllowedBurst
     {
@@ -290,16 +282,8 @@ internal readonly ref struct ReaperOgcdContext(
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long CombatElapsedMs => Frame.Encounter.CombatElapsedMs is { } ms ? Math.Max(0, ms) : NowMs;
     public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
-    public long DowntimeInMs
-    {
-        get
-        {
-            var timelineDowntime = Policy.RefreshTimeline().NextDowntimeInMs(NowMs);
-            if (Frame.WorldHints.IsAvailable && Frame.WorldHints.NextDowntimeInMs is >= 0 and var hintDowntime)
-                return Math.Min(timelineDowntime, hintDowntime);
-            return timelineDowntime;
-        }
-    }
+    public long DowntimeInMs =>
+        Policy.RefreshTimeline().EffectiveDowntimeInMs(Frame.WorldHints, NowMs, Target.ObjectId != 0);
 
     public bool FightEnding => FightRemainingMs <= ReaperPolicy.FightEndDumpMs;
     public bool DowntimeSoon => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeDumpMs;

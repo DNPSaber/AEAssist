@@ -561,6 +561,7 @@ public sealed partial class DutyCycleLoopTests
     public void OrderedTasksPollOnceAndInventoryRemainsLast()
     {
         var options = _plan.LoopOptions;
+        SetInventoryTargets(options, DutyLoopPhase.Before);
         options.MateriaPhases = options.DesynthPhases = options.RestockPhases = All;
         options.BeforeOrder = [DutyMaintenanceStep.Restock, DutyMaintenanceStep.ExtractMateria,
             DutyMaintenanceStep.Restock, (DutyMaintenanceStep)255];
@@ -598,6 +599,7 @@ public sealed partial class DutyCycleLoopTests
     public void DisabledPhaseDoesNotTouchEquipmentInventoryOrOptionalPlugins()
     {
         var options = _plan.LoopOptions;
+        SetInventoryTargets(options, DutyLoopPhase.Before);
         options.MateriaPhases = options.RestockPhases = options.InventoryPhases = All;
         options.TurnInPhases = options.ExchangePhases = options.PotionPhases = All;
         options.EnabledPhases = DutyLoopPhase.Between;
@@ -614,6 +616,7 @@ public sealed partial class DutyCycleLoopTests
     public void RevokingAfterSelectionButBeforeSubmissionSkipsRequest(DutyMaintenanceStep step)
     {
         var options = _plan.LoopOptions;
+        SetInventoryTargets(options, DutyLoopPhase.Before);
         if (step == DutyMaintenanceStep.Desynthesize) options.DesynthPhases = All;
         else options.RestockPhases = All;
         _cycle.Start(_plan, 0);
@@ -648,6 +651,7 @@ public sealed partial class DutyCycleLoopTests
     public void PausingAnExternalJobCancelsImmediatelyWithoutResubmitting()
     {
         _ports.CancelOnPause = true;
+        SetInventoryTargets(_plan.LoopOptions, DutyLoopPhase.Before);
         _plan.LoopOptions.RestockPhases = All;
         _cycle.Start(_plan, 0);
         AdvanceTo(DutyCycleState.LoopMaintenance);
@@ -679,6 +683,7 @@ public sealed partial class DutyCycleLoopTests
     [Fact]
     public void MissingOptionalProviderDoesNotRetryOrQueue()
     {
+        SetInventoryTargets(_plan.LoopOptions, DutyLoopPhase.Before);
         _plan.LoopOptions.RestockPhases = All;
         _ports.Result = DutyFlowPortResult.Failed("CrossSort not loaded");
         _cycle.Start(_plan, 0);
@@ -709,6 +714,7 @@ public sealed partial class DutyCycleLoopTests
     [Fact]
     public void ItemGoalAfterDutyOnlyRunsFinalMaintenance()
     {
+        SetInventoryTargets(_plan.LoopOptions, DutyLoopPhase.Between);
         _plan.TargetRunCount = 2;
         _plan.LoopOptions.StopItemId = 49240;
         _plan.LoopOptions.StopItemQuantity = 2;
@@ -752,6 +758,9 @@ public sealed partial class DutyCycleLoopTests
             MateriaPhases = original,
             DesynthPhases = original, RestockPhases = original
         };
+        SetInventoryTargets(options, DutyLoopPhase.Before);
+        SetInventoryTargets(options, DutyLoopPhase.Between);
+        SetInventoryTargets(options, DutyLoopPhase.After);
         options.Normalize();
         options.CopyPhase(DutyLoopPhase.Before, destination);
 

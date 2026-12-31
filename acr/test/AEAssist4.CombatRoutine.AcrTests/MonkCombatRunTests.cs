@@ -1250,13 +1250,15 @@ public sealed class MonkCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, uptimeDecision.Outcome);
         Assert.Equal("dragon-kick", uptimeDecision.Intent.ActionKey.Value);
 
-        // 2. 真实进入 p1 阶段内不可选中窗口（PhaseElapsedMs=35s）时，仍正常释放斗气。
+        // 2. 真实进入 p1 阶段内不可选中窗口（PhaseElapsedMs=35s，托尔丹已不可选中）时，仍正常释放斗气。
         timeline.PhaseState = new("p1", 35_000, 1);
         var downtimeFrame = uptimeFrame with
         {
             Header = uptimeFrame.Header with { SampledAtMs = 35_000 },
             Encounter = uptimeFrame.Encounter with { CombatElapsedMs = 35_000 },
-            ExecutionWindow = uptimeFrame.ExecutionWindow with { GcdRemainingMs = 0 }
+            ExecutionWindow = uptimeFrame.ExecutionWindow with { GcdRemainingMs = 0 },
+            Entities = new[] { thordan with { IsTargetable = false } },
+            EntityIndex = default
         };
         frozen.Update?.Invoke(downtimeFrame, lifecycleCtx);
         var downtimeDecision = frozen.ResolverHandlers["Gcd:monk-gcd"](downtimeFrame, resolverCtx);
@@ -1273,6 +1275,133 @@ public sealed class MonkCombatRunTests
         var attempts = RunWithTimeline(world, schedule, 15_000, null);
         Assert.Contains(attempts, a => a.ActualId is DragonKickId or BootshineId or TwinSnakesId or TrueStrikeId or DemolishId or SnapPunchId);
         Assert.DoesNotContain(attempts, a => a.ActualId is SteeledMeditationId or ForbiddenMeditationId or FormShiftId);
+    }
+
+    [Fact]
+    public void DsrTransitionUntargetableWindowWithLiveTargetDoesNotSpamMeditation()
+    {
+        const uint spearDataId = 11810;
+        const uint nidhoggDataId = 12612;
+        const uint hraesvelgrDataId = 12613;
+        var graph = new TimelinePhaseGraph("p4-end", [
+            new("p4-end", null, null, [new(0, 26_772, TimelineWindowFlags.Untargetable)], [], [], []),
+            new("p5-end", null, null, [new(0, 10_289, TimelineWindowFlags.Untargetable)], [], [], []),
+            new("locked", null, null, [new(0, 10_000, TimelineWindowFlags.ActionLocked)], [], [], []),
+            new("p4", null, null, [], [], [], []),
+        ]);
+        var schedule = new TimelineSchedule(1_267_520, [], [], [], [], [], graph);
+        var timeline = new StaticTimeline(schedule) { PhaseState = new("p4-end", 4_300, 1) };
+        var frozen = LoadFrozenRotation(timeline);
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        var spear = new EntitySnapshot(
+            10, spearDataId, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 500_000, 500_000, 0, 0, null)
+        { IsBoss = true };
+        var lowChakraGauge = new MonkGauge(2, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+
+        // 1. p4-end 覆盖整个战女神之枪阶段且标记为 untargetable 时，只要枪存活可选中且非无敌，仍正常打战技且不误阻断带动画锁的 oGCD。
+        var spearGcdFrame = BuildResolverFrame(frozen.ActionCatalog, lowChakraGauge, inCombat: true,
+            nowMs: 4_300, combatElapsedMs: 4_300, entities: [spear]);
+        spearGcdFrame = spearGcdFrame with
+        {
+            Player = spearGcdFrame.Player with { Level = 90 },
+            Encounter = spearGcdFrame.Encounter with { IsLevelSynced = true, SyncedLevel = 90 },
+            ExecutionWindow = spearGcdFrame.ExecutionWindow with { GcdRemainingMs = 450 }
+        };
+        frozen.Update?.Invoke(spearGcdFrame, lifecycleCtx);
+        var spearGcd = frozen.ResolverHandlers["Gcd:monk-gcd"](spearGcdFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, spearGcd.Outcome);
+        Assert.Equal("dragon-kick", spearGcd.Intent.ActionKey.Value);
+
+        var fullChakraGauge = new MonkGauge(5, MonkBeastChakra.None, MonkBeastChakra.None, MonkBeastChakra.None, MonkNadi.None, 0, 0, 0, 0);
+        var spearOgcdFrame = BuildResolverFrame(frozen.ActionCatalog, fullChakraGauge, inCombat: true,
+            nowMs: 4_350, combatElapsedMs: 4_350, canSubmitGcd: false, canSubmitOgcd: true, entities: [spear],
+            actionOverride: s => s.ActionKey.Value is "perfect-balance" or "riddle-of-fire" or "brotherhood" or "riddle-of-wind"
+                ? s with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000 }
+                : s);
+        spearOgcdFrame = spearOgcdFrame with
+        {
+            Player = spearOgcdFrame.Player with { Level = 90 },
+            Encounter = spearOgcdFrame.Encounter with { IsLevelSynced = true, SyncedLevel = 90 },
+            ExecutionWindow = spearOgcdFrame.ExecutionWindow with { AnimationLockRemainingMs = 200 }
+        };
+        frozen.Update?.Invoke(spearOgcdFrame, lifecycleCtx);
+        var spearOgcd = frozen.ResolverHandlers["Ogcd:monk-ogcd"](spearOgcdFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, spearOgcd.Outcome);
+        Assert.Equal("steel-peak", spearOgcd.Intent.ActionKey.Value);
+
+        // 2. p5-end 停手窗尚未结束但双龙已可选中时，同样继续打战技而不循环释放阴阳斗气。
+        timeline.PhaseState = new("p5-end", 6_000, 2);
+        var nidhogg = new EntitySnapshot(
+            11, nidhoggDataId, CombatEntityCategory.Hostile, new Vector3(2f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 4_400_000, 4_400_000, 0, 0, null)
+        { IsBoss = true };
+        var hraesvelgr = new EntitySnapshot(
+            12, hraesvelgrDataId, CombatEntityCategory.Hostile, new Vector3(9f, 0f, 0f), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 4_400_000, 4_400_000, 0, 0, null)
+        { IsBoss = true };
+        var dragonsFrame = BuildResolverFrame(frozen.ActionCatalog, lowChakraGauge, inCombat: true,
+            nowMs: 6_000, combatElapsedMs: 6_000, entities: [nidhogg, hraesvelgr]);
+        dragonsFrame = dragonsFrame with
+        {
+            Player = dragonsFrame.Player with { Level = 90 },
+            Encounter = dragonsFrame.Encounter with { IsLevelSynced = true, SyncedLevel = 90 },
+            ExecutionWindow = dragonsFrame.ExecutionWindow with { GcdRemainingMs = 450 }
+        };
+        frozen.Update?.Invoke(dragonsFrame, lifecycleCtx);
+        var dragonsGcd = frozen.ResolverHandlers["Gcd:monk-gcd"](dragonsFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, dragonsGcd.Outcome);
+        Assert.Equal("dragon-kick", dragonsGcd.Intent.ActionKey.Value);
+
+        // 3. 对照：全局行动锁（action-locked）即使目标存活可选中仍须进入停手准备。
+        timeline.PhaseState = new("locked", 2_000, 3);
+        var lockedFrame = BuildResolverFrame(frozen.ActionCatalog, lowChakraGauge, inCombat: true,
+            nowMs: 2_000, combatElapsedMs: 2_000, entities: [spear]);
+        lockedFrame = lockedFrame with
+        {
+            Player = lockedFrame.Player with { Level = 90 },
+            Encounter = lockedFrame.Encounter with { IsLevelSynced = true, SyncedLevel = 90 },
+            ExecutionWindow = lockedFrame.ExecutionWindow with { GcdRemainingMs = 0 }
+        };
+        frozen.Update?.Invoke(lockedFrame, lifecycleCtx);
+        var lockedGcd = frozen.ResolverHandlers["Gcd:monk-gcd"](lockedFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, lockedGcd.Outcome);
+        Assert.Equal("steeled-meditation", lockedGcd.Intent.ActionKey.Value);
+
+        // 4. 对照：untargetable 窗内目标无敌时，仍须进入停手准备。
+        timeline.PhaseState = new("p4-end", 5_000, 4);
+        var invulnFrame = BuildResolverFrame(frozen.ActionCatalog, lowChakraGauge, inCombat: true,
+            nowMs: 5_000, combatElapsedMs: 5_000, entities: [spear with { IsInvincible = true }]);
+        invulnFrame = invulnFrame with
+        {
+            Player = invulnFrame.Player with { Level = 90 },
+            Encounter = invulnFrame.Encounter with { IsLevelSynced = true, SyncedLevel = 90 },
+            ExecutionWindow = invulnFrame.ExecutionWindow with { GcdRemainingMs = 0 }
+        };
+        frozen.Update?.Invoke(invulnFrame, lifecycleCtx);
+        var invulnGcd = frozen.ResolverHandlers["Gcd:monk-gcd"](invulnFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, invulnGcd.Outcome);
+        Assert.Equal("steeled-meditation", invulnGcd.Intent.ActionKey.Value);
+
+        // 5. 对照：不在当前 untargetable 窗内但 WorldHints 预告即将停手（<= queueLeadMs）时，仍允许预入队阴阳斗气。
+        timeline.PhaseState = new("p4", 35_000, 5);
+        var preQueueFrame = BuildResolverFrame(frozen.ActionCatalog, lowChakraGauge, inCombat: true,
+            nowMs: 35_000, combatElapsedMs: 35_000, entities: [spear]) with
+        {
+            WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 100 }
+        };
+        preQueueFrame = preQueueFrame with
+        {
+            Player = preQueueFrame.Player with { Level = 90 },
+            Encounter = preQueueFrame.Encounter with { IsLevelSynced = true, SyncedLevel = 90 },
+            ExecutionWindow = preQueueFrame.ExecutionWindow with { GcdRemainingMs = 450 }
+        };
+        frozen.Update?.Invoke(preQueueFrame, lifecycleCtx);
+        var preQueueGcd = frozen.ResolverHandlers["Gcd:monk-gcd"](preQueueFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, preQueueGcd.Outcome);
+        Assert.Equal("steeled-meditation", preQueueGcd.Intent.ActionKey.Value);
     }
 
     [Fact]

@@ -837,7 +837,7 @@ public sealed class AstrologianCombatRunTests
 
         InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
         {
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:astrologian-gcd").Key;
             var states = rotation.ActionCatalog.Entries.Select(e => default(ActionStateSnapshot) with
             {
                 ActionKey = e.Key,
@@ -1033,7 +1033,7 @@ public sealed class AstrologianCombatRunTests
         var chippedTank = Ally(FirstAlly, 2, 80, 4, JobId.Paladin, JobRole.Tank);
         InRotation(World(100, chippedTank), mitigate: true, heal: true, (_, combat, rotation) =>
         {
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:astrologian-gcd").Key;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             var epoch = combat.Snapshot.Epoch;
 
@@ -1151,7 +1151,7 @@ public sealed class AstrologianCombatRunTests
     {
         InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
         {
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:astrologian-gcd").Key;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             var countdownKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Always).Key;
             var ally = Ally(FirstAlly, 2, 20, 4, JobId.Paladin, JobRole.Tank);
@@ -1237,7 +1237,7 @@ public sealed class AstrologianCombatRunTests
                 Header = new(1_000 + elapsedMs, 1, 1),
                 ExecutionHistory = new(state == ExecutionHistoryState.Submitted ? new[] { pending } : new[] { pending, latest })
             };
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:astrologian-gcd").Key;
             Assert.Equal(wait ? ResolverOutcome.StopLane : ResolverOutcome.Execute, rotation.Resolve(frame, gcd, combat.Snapshot.Epoch).Outcome);
             return true;
         });
@@ -1248,7 +1248,7 @@ public sealed class AstrologianCombatRunTests
     {
         InRotation(World(), mitigate: false, heal: true, (_, combat, rotation) =>
         {
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:astrologian-gcd").Key;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
 
             var drk = Ally(FirstAlly, 2, 60, 4, JobId.DarkKnight, JobRole.Tank);
@@ -1422,7 +1422,7 @@ public sealed class AstrologianCombatRunTests
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.high_end");
             Assert.Contains(loaded.Ui.Definition.Presets, p => p.Key == "preset.dungeon");
 
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:astrologian-gcd").Key;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
 
             var dyingTrash1 = default(EntitySnapshot) with
@@ -1745,7 +1745,7 @@ public sealed class AstrologianCombatRunTests
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
             var pullKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Pull).Key;
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:astrologian-gcd").Key;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             var epoch = combat.Snapshot.Epoch;
 
@@ -1871,7 +1871,7 @@ public sealed class AstrologianCombatRunTests
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:astrologian-gcd").Key;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             var epoch = combat.Snapshot.Epoch;
 
@@ -2003,7 +2003,7 @@ public sealed class AstrologianCombatRunTests
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:astrologian-gcd").Key;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             var epoch = combat.Snapshot.Epoch;
 

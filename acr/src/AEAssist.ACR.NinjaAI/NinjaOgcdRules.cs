@@ -384,7 +384,7 @@ internal static class NinjaOgcdRules
             return ResolverResult.NoDecision;
 
         if (ctx.BurstAllowed && !ctx.HoldBurstForRaid && !ctx.HoldShortTrashBurst
-            && !ctx.Pack.IsDungeonTrash
+            && (!ctx.Pack.IsDungeonTrash || ctx.CanUseKunaiInTrash)
             && !(ctx.IsDyingNonBossTarget && !ctx.DumpBeforeFightEnd)
             && !ctx.IsMeisuiPending
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, TrickAttack.Key, NinjaPolicy.TransitionGraceMs)
@@ -558,6 +558,9 @@ internal static class NinjaOgcdRules
             ? NinjaPolicy.SelfOgcd(Meisui)
             : ResolverResult.NoDecision;
 
+    private static bool WillUseTrickAttackOnTarget(in NinjaOgcdContext ctx) =>
+        !ctx.Pack.IsDungeonTrash || ctx.CanUseKunaiInTrash;
+
     private static bool CanUseMeisui(in NinjaOgcdContext ctx) =>
         ctx.Level >= MeisuiLevel
         && !ctx.HoldLongTrashBurst
@@ -565,7 +568,7 @@ internal static class NinjaOgcdRules
         && !ctx.IsMeisuiPending
         && ctx.ShadowWalker > 0
         && ctx.EffectiveNinki <= NinkiCap - 50
-        && (ctx.KunaiCd > 14_000 || ctx.DumpBeforeFightEnd)
+        && (!WillUseTrickAttackOnTarget(in ctx) || ctx.KunaiCd > 14_000 || ctx.DumpBeforeFightEnd)
         && NinjaPolicy.Ready(ctx.Frame, Meisui);
 
     private static bool NeedRoomForMeisui(in NinjaOgcdContext ctx) =>
@@ -574,7 +577,7 @@ internal static class NinjaOgcdRules
         && !ctx.IsTrickAttackPending
         && !ctx.IsMeisuiPending
         && ctx.ShadowWalker > 0
-        && ctx.KunaiCd > 14_000
+        && (!WillUseTrickAttackOnTarget(in ctx) || ctx.KunaiCd > 14_000)
         && ctx.EffectiveNinki > NinkiCap - 50
         && NinjaPolicy.Ready(ctx.Frame, Meisui);
 
@@ -609,7 +612,7 @@ internal static class NinjaOgcdRules
             || needRoomForMeisui
             || ctx.DumpBeforeFightEnd
             || ctx.DowntimeSoon
-            || (!ctx.ExpectedSoon && ctx.Level >= MeisuiLevel && !ctx.HoldLongTrashBurst && !ctx.IsTrickAttackPending && ctx.ShadowWalker > 0 && ctx.KunaiCd > 14_000 && NinjaPolicy.Ready(ctx.Frame, Meisui))
+            || (!ctx.ExpectedSoon && ctx.Level >= MeisuiLevel && !ctx.HoldLongTrashBurst && !ctx.IsTrickAttackPending && ctx.ShadowWalker > 0 && (!WillUseTrickAttackOnTarget(in ctx) || ctx.KunaiCd > 14_000) && NinjaPolicy.Ready(ctx.Frame, Meisui))
             || (!poolForUpcomingBurst && !ctx.ExpectedSoon && (ctx.Level < BunshinLevel || ctx.BunshinCd > 6_000) && ctx.KunaiCd > 10_000);
         if (spendNow && TryPickNinkiSpender(in ctx, out var spender))
             return spender;

@@ -31,7 +31,7 @@ internal static class DancerOpener
     private static PlanStepResult Advance(ICombatFrame frame, IPlanContext context)
     {
         if (!DancerPolicy.TryState(frame, out var level, out var gauge)
-            || frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
+            || OpenerAndManualRecoveryPolicy.PullAlreadyStarted(frame))
         {
             return PlanStepResult.Complete;
         }
@@ -44,7 +44,6 @@ internal static class DancerOpener
                 || level < ClosedPositionLevel
                 || gauge.IsDancing
                 || DancerPolicy.HasStatus(frame, ClosedPositionStatus)
-                || !FrameQuery.ActionReadyForExplicitTarget(frame, ClosedPosition.Key)
                 || DancerPolicy.BestPartner(frame) is not { } partner)
             {
                 return PlanStepResult.Skip;

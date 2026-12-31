@@ -1,4 +1,6 @@
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.DutyFlow;
+using AEAssist4.Jobs;
 using AEAssist4.Framework.MemApi;
 
 namespace AEAssist4.Config;
@@ -114,6 +116,13 @@ public sealed class DutyRunPlan
     /// <summary>Target level cap for auto-leveling (1..100, default 100; legacy 0 migrates to 100).</summary>
     public int AutoLevelTargetLevel { get; set; } = DefaultMaxLevel;
 
+    /// <summary>按顺序练级。关闭后保留列表和各职业自定义等级。</summary>
+    public bool LevelJobQueueEnabled { get; set; }
+    public List<DutyLevelJob> LevelJobs { get; set; } = [];
+
+    public static bool CanLevelJob(byte id) =>
+        (JobId)id is not (JobId.BlueMage or JobId.Beastmaster) && JobCatalog.Has((JobId)id);
+
     /// <summary>User-curated candidate list for AutoLevelCandidates mode.</summary>
     public List<DutyFlowAutoLevelCandidate> AutoLevelCandidates { get; set; } = [];
 
@@ -212,6 +221,21 @@ public sealed class DutyRunPlan
         AutoLevelTargetLevel = AutoLevelTargetLevel <= 0
             ? DefaultMaxLevel
             : Math.Clamp(AutoLevelTargetLevel, 1, DefaultMaxLevel);
+        LevelJobs ??= [];
+        Span<bool> seenJobs = stackalloc bool[byte.MaxValue + 1];
+        seenJobs.Clear();
+        for (var i = 0; i < LevelJobs.Count; i++)
+        {
+            var entry = LevelJobs[i];
+            if (!CanLevelJob(entry.JobId) || seenJobs[entry.JobId])
+            {
+                LevelJobs.RemoveAt(i--);
+                continue;
+            }
+            seenJobs[entry.JobId] = true;
+            if (entry.TargetLevel is < 0 or > DefaultMaxLevel)
+                LevelJobs[i] = entry with { TargetLevel = Math.Clamp(entry.TargetLevel, 0, DefaultMaxLevel) };
+        }
         AutoLevelCandidates ??= [];
         var seenCandidates = new HashSet<(string SourceId, uint TerritoryId, string DutyKey)>();
         var uniqueCandidates = new List<DutyFlowAutoLevelCandidate>(AutoLevelCandidates.Count);

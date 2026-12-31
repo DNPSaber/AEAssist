@@ -8,13 +8,19 @@ namespace AEAssist.ACR.SageAI;
 /// <summary>贤者 GCD 顶层分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class SageGcdRules
 {
+    private const string HealRuleId = "sge.gcd.heal";
+    private const string HealEmergencyRuleId = "sge.gcd.heal-emergency";
+
+    internal static bool IsSupportRule(string rule) =>
+        rule is HealRuleId or HealEmergencyRuleId;
+
     private const long PrePullLeadMs = 1_500;
 
     public static readonly PriorityPhase<SageContext>[] Phases =
     [
         PriorityPhase<SageContext>.Rule("sge.gcd.pre-pull", PrePull, CanEvaluatePrePull),
-        PriorityPhase<SageContext>.Rule("sge.gcd.heal-emergency", HealEmergency, CanHeal),
-        PriorityPhase<SageContext>.Rule("sge.gcd.heal", HealNormal, CanHeal),
+        PriorityPhase<SageContext>.Rule(HealEmergencyRuleId, HealEmergency, CanHeal),
+        PriorityPhase<SageContext>.Rule(HealRuleId, HealNormal, CanHeal),
         PriorityPhase<SageContext>.SubChain(null, DamageGcd, "sge.gcd.damage"),
         PriorityPhase<SageContext>.Rule("sge.gcd.idle-heal", IdleHealOgcd, CanEvaluateIdleOgcdFallback),
         PriorityPhase<SageContext>.SubChain(CanEvaluateIdleOgcdFallback, IdleDamageOgcd, "sge.gcd.idle-damage"),

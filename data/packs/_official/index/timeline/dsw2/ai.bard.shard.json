@@ -12,13 +12,13 @@
       "variant": "ai.bard",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.bard/dsw2.job.json",
-      "sha256": "3a115c2369ebe6adad58467f14a0fc0ca642c7c67754c66939965e48a7eeaa24",
+      "sha256": "4e31f9fd65280cb824f8c7e75d36f0818a4c14cb998cf3e38c9bd03743be12c9",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.bard",
       "axisId": "bard-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.bard/P01_P1.cs",

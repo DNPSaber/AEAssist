@@ -110,6 +110,26 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
             return false;
 
         var inCombat = (frame.Encounter.InCombat ?? frame.Player.InCombat) == true;
+        for (var i = 0; i < _spec.StatusPairs.Count; i++)
+        {
+            var rule = _spec.StatusPairs[i];
+            if (rule.MatchedDirective != TargetDirectiveKind.Exclusive
+                && rule.UnmatchedWhenActive != TargetDirectiveKind.Forbidden)
+            {
+                continue;
+            }
+
+            if (!TryFindPlayerStatusOffset(in frame, rule.PlayerStatusStart, rule.RangeLen, out var offset))
+                continue;
+
+            var wantedEnemyStatus = rule.EnemyStatusStart + offset;
+            if (FrameQuery.HasStatus(in frame, currentId, wantedEnemyStatus))
+                continue;
+
+            if (HasEligibleStatusTarget(in frame, wantedEnemyStatus, rule.ExcludeAtOneHp))
+                return true;
+        }
+
         for (var i = 0; i < _spec.DataIdRules.Count; i++)
         {
             var rule = _spec.DataIdRules[i];
@@ -133,6 +153,27 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
                 if (i != index && FrameQuery.HasPlayerStatus(frame, rule.PlayerStatusStart + (uint)i))
                     return false;
 
+            return true;
+        }
+        return false;
+    }
+
+    private static bool HasEligibleStatusTarget(in CombatFrame frame, uint requiredEnemyStatusId, bool excludeAtOneHp)
+    {
+        var playerId = frame.Player.ObjectId;
+        var statuses = frame.Statuses.Span;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var status = ref statuses[i];
+            var targetId = status.TargetObjectId;
+            if (targetId == 0UL || targetId == playerId || status.StatusId != requiredEnemyStatusId)
+                continue;
+            if (!TargetSelection.TryFindEntity(frame, targetId, out var entity))
+                continue;
+            if (entity.IsDead != false || entity.CurrentHp == 0 || entity.IsTargetable != true || entity.IsInvincible)
+                continue;
+            if (excludeAtOneHp && entity.CurrentHp == 1)
+                continue;
             return true;
         }
         return false;

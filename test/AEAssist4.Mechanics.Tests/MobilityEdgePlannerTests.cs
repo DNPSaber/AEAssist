@@ -394,6 +394,44 @@ public sealed class MobilityEdgePlannerTests
             $"SelfBackward pre-facing ({resBack.PlannedMobility.RequiredPreFacingRad:F3}) must oppose move dir {backMoveDir}.");
     }
 
+    [Fact]
+    public void FixedDirectionBackstep_DoesNotFireForNonUrgentSafeWalkWithPlentyOfSlack()
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f));
+        var cfg = SolverConfig.Default;
+        var player = SolverPlayerState.Standing(new Vector2(100.5f, 99.7f), 6.0f);
+        // 复现极恩欧 F2 88.929s：玩家身处安全区，目标在 12.5y 外（3.5y 半径，10y 后跳可直接落入圈内），
+        // 截止时间充裕（9.0s，步行 1.5s 余量 > 7s）时不得滥交固定方向后跳冷却。
+        var goal = GoalSpec.CreateSoakDisk(new Vector2(88.0f, 100.0f), effectiveRadiusYalms: 3.5f, soakWeight: 5.0f) with { DeadlineSec = 9.0f };
+        var hard = HardConstraintBuffer.FromGoal(in goal, HardConstraintPriority.Critical);
+        var backOpts = MobilityOptionBuffer.Empty;
+        backOpts.TryAdd(new MobilityEdgeOption
+        {
+            ActionId = 112u,
+            TargetMode = MobilityEdgeTargetMode.SelfBackward,
+            KinematicsKind = MobilityEdgeKinematics.SlideDash,
+            FixedDistanceYalms = 10f,
+            AnimationLockSec = 0.6f,
+            UsageCostPenaltyYalms = 2.0f,
+            UsageFlags = MobilityEdgeUsageFlags.Evade | MobilityEdgeUsageFlags.Backstep
+        });
+
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var resRelaxed = solver.Solve(ws, in domain, ReadOnlySpan<HazardPrimitive>.Empty, in hard, CombatValueField.None, in player, nowSec: 0f, in cfg, ReadOnlySpan<HazardPrimitive>.Empty, in backOpts);
+        Assert.True(resRelaxed.NeedsMove);
+        Assert.False(resRelaxed.PlannedMobility.HasAction,
+            "Safe non-urgent walk with >=1.5s slack must not burn a fixed-direction backstep cooldown.");
+
+        // 负向对照：同一场景若死线紧迫（1.0s，步行 1.5s 来不及），仍须触发救命后跳。
+        solver.ResetHysteresis();
+        var urgentGoal = goal with { DeadlineSec = 1.0f };
+        var urgentHard = HardConstraintBuffer.FromGoal(in urgentGoal, HardConstraintPriority.Critical);
+        var resUrgent = solver.Solve(ws, in domain, ReadOnlySpan<HazardPrimitive>.Empty, in urgentHard, CombatValueField.None, in player, nowSec: 0f, in cfg, ReadOnlySpan<HazardPrimitive>.Empty, in backOpts);
+        Assert.True(resUrgent.PlannedMobility.HasAction,
+            "Urgent deadline that cannot be walked in time must still allow survival backstep.");
+    }
+
     [Theory]
     [InlineData(22f, true)]
     [InlineData(22.2f, false)]

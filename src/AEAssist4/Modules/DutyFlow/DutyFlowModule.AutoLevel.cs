@@ -82,6 +82,7 @@ internal sealed partial class DutyFlowModule
         _drawAutoLevelCandidatesList = DrawAutoLevelCandidateListContent;
         _drawAutoLevelPoolContent = DrawAutoLevelPoolCardContent;
         _drawAutoLevelPickerList = DrawAutoLevelPickerListContent;
+        _drawLevelJobOptions = DrawLevelJobOptions;
     }
 
     private void InvalidateAutoLevelLabelCaches()
@@ -187,10 +188,15 @@ internal sealed partial class DutyFlowModule
 
         UiLayout.Spacer();
 
+        using var queueLock = UiLayout.Disabled(_configuration.DutyFlow.Enabled && runPlan.LevelJobQueueEnabled);
         // 目标等级输入 + 快捷档位胶囊（70 / 80 / 90 / 满级 100）
         var effectiveTarget = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(runPlan.AutoLevelTargetLevel);
         var targetLevel = effectiveTarget;
-        var targetLevelLabel = SettingSearch.Label("dutyflow.auto_level_target_level"); // 目标等级
+        if (runPlan.LevelJobQueueEnabled)
+            SettingSearch.Mark("dutyflow.auto_level_target_level"); // 目标等级
+        var targetLevelLabel = runPlan.LevelJobQueueEnabled
+            ? SettingSearch.Label("dutyflow.jobs.shared") // 统一目标等级
+            : SettingSearch.Label("dutyflow.auto_level_target_level"); // 目标等级
         using (UiLayout.WithLabeledItemWidth(RunCountInputWidth, targetLevelLabel))
         {
             if (UiInput.DigitsInt(targetLevelLabel, ref targetLevel, 1, DutyRunPlan.DefaultMaxLevel))
@@ -207,6 +213,7 @@ internal sealed partial class DutyFlowModule
         DrawTargetLevelChip("##df-al-cap-80", "80", 80, runPlan, accent, firstChip: false);
         DrawTargetLevelChip("##df-al-cap-90", "90", 90, runPlan, accent, firstChip: false);
         DrawTargetLevelChip("##df-al-cap-100", _cachedCapChipLabel, DutyRunPlan.DefaultMaxLevel, runPlan, accent, firstChip: false);
+        DrawLevelJobQueue(runPlan, accent);
     }
 
     private void DrawTargetLevelChip(string id, string label, int level, DutyRunPlan runPlan, Vector4 accent, bool firstChip)
@@ -492,7 +499,7 @@ internal sealed partial class DutyFlowModule
             StatusBadge.Draw(statusLabel, statusColor, id: "df-al-status");
             if (ImGui.IsItemHovered())
             {
-                var effectiveTarget = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(runPlan.AutoLevelTargetLevel);
+                var effectiveTarget = _service.CurrentLevelTarget(runPlan);
                 UiTooltip.ForLast(FormatCandidateStatusTooltip(in eval, _autoLevelRenderPlayerLevel, _autoLevelRenderPlayerIlvl, effectiveTarget, runPlan.EntryMode));
             }
 
@@ -545,7 +552,7 @@ internal sealed partial class DutyFlowModule
     private void RefreshAutoLevelPreview(DutyRunPlan runPlan, string lang)
     {
         _service.ReadLivePlayerStats(out var liveLevel, out var liveIlvl);
-        var effectiveTarget = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(runPlan.AutoLevelTargetLevel);
+        var effectiveTarget = _service.CurrentLevelTarget(runPlan);
         var moveMode = _configuration.DutyFlow.MovementMode;
         if (_hasAutoPreviewCache
             && _cachedAutoPreviewLevel == liveLevel

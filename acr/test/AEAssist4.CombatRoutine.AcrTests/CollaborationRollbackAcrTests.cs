@@ -8,12 +8,7 @@ using static AEAssist4.Jobs.RedMage.RedMageJobFacts;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
-/// <summary>
-/// B14 能力回滚演练（ACR 侧，非试点兼容）：赤魔（同帧无约束/无损瞬发查询不消耗加速）、白魔（治疗）、武僧（近战）
-/// 不声明 WithCandidates/WithOutlook/DecisionView.Forecast，关闭新能力后旧 Resolve 行为可恢复且无重复/错误放行；
-/// 同时记录生产包的协作能力归属（黑魔=候选+前瞻，武士=仅前瞻，其余不声明），不重编译包、不改既有策略语义。
-/// 旧 v1/v2 DLL 的装载/旧回调/不重编译由宿主 `LegacyBinaryCollaborationTests` 与 `CollaborationRollbackTests` 覆盖。
-/// </summary>
+/// <summary>Checks that collaboration probes preserve the original resolvers and their decisions.</summary>
 [Collection(CoreLoggerSinkCollection.Name)]
 public sealed class CollaborationRollbackAcrTests
 {
@@ -25,11 +20,11 @@ public sealed class CollaborationRollbackAcrTests
     private const ulong Dummy = 10;
 
     [Fact]
-    public void RedMageDeclaresNoNewCapabilitiesAndForecastQueriesDoNotConsumeAcceleration()
+    public void RedMageWindowAndForecastQueriesDoNotConsumeAcceleration()
     {
         var frozen = LoadFrozen(RedMageFolder);
-        Assert.Empty(frozen.CandidateRegistrations);
-        Assert.Null(frozen.Outlook);
+        Assert.Equal("Gcd:redmage-gcd-window", Assert.Single(frozen.CandidateRegistrations).ResolverKey);
+        Assert.NotNull(frozen.Outlook);
         Assert.Contains("Gcd:redmage-gcd", frozen.ResolverHandlers.Keys);
         Assert.Contains("Ogcd:redmage-ogcd", frozen.ResolverHandlers.Keys);
         Assert.Contains("Always:redmage-idle-ogcd", frozen.ResolverHandlers.Keys);
@@ -52,6 +47,7 @@ public sealed class CollaborationRollbackAcrTests
         }, openGcd: false, openOgcd: true, actionOverride: OnlyMobilityInstantsReady);
         frozen.Update?.Invoke(finisherFrame, lifecycle);
 
+        Assert.True(frozen.Outlook(finisherFrame, default).IsEmpty);
         var first = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](finisherFrame, ctx);
         var second = frozen.ResolverHandlers["Ogcd:redmage-ogcd"](finisherFrame, ctx);
         Assert.Equal(first.Outcome, second.Outcome);
@@ -79,16 +75,15 @@ public sealed class CollaborationRollbackAcrTests
         Assert.Equal(combo.Outcome, comboAgain.Outcome);
         Assert.Equal(combo.Intent.ActionKey, comboAgain.Intent.ActionKey);
 
-        // 未声明 WithOutlook/WithCandidates：启动期即不支持新能力（代理不调用新回调）。
-        Assert.Null(frozen.Outlook);
+        Assert.True(frozen.Outlook(comboFrame, default).IsEmpty);
     }
 
     [Fact]
-    public void HealerWhiteMageOldResolversStayDeterministicWithoutNewCapabilities()
+    public void HealerWhiteMageOriginalResolversStayDeterministicAfterOutlook()
     {
         var frozen = LoadFrozen(WhiteMageFolder);
-        Assert.Empty(frozen.CandidateRegistrations);
-        Assert.Null(frozen.Outlook);
+        Assert.Equal("Gcd:white-mage-gcd-window", Assert.Single(frozen.CandidateRegistrations).ResolverKey);
+        Assert.NotNull(frozen.Outlook);
         Assert.Contains("Gcd:white-mage-gcd", frozen.ResolverHandlers.Keys);
         Assert.Contains("Ogcd:white-mage-ogcd", frozen.ResolverHandlers.Keys);
         Assert.Contains("Always:white-mage-caress", frozen.ResolverHandlers.Keys);
@@ -109,6 +104,7 @@ public sealed class CollaborationRollbackAcrTests
         frozen.Update?.Invoke(frame, lifecycle);
 
         var gcd1 = frozen.ResolverHandlers["Gcd:white-mage-gcd"](frame, ctx);
+        _ = frozen.Outlook(frame, default);
         var gcd2 = frozen.ResolverHandlers["Gcd:white-mage-gcd"](frame, ctx);
         Assert.Equal(gcd1.Outcome, gcd2.Outcome);
         Assert.Equal(gcd1.Intent.ActionKey, gcd2.Intent.ActionKey);
@@ -152,7 +148,6 @@ public sealed class CollaborationRollbackAcrTests
     [Fact]
     public void ProductionPackageCapabilityMapMatchesRollbackDesign()
     {
-        // 黑魔：唯一同时声明候选（Gcd:blackmage-gcd-window）与前瞻的试点；旧 key 必须仍在（回滚旧路径可达）。
         var blackMage = LoadFrozen(BlackMageFolder);
         var candidate = Assert.Single(blackMage.CandidateRegistrations);
         Assert.Equal("Gcd:blackmage-gcd-window", candidate.ResolverKey);
@@ -169,16 +164,23 @@ public sealed class CollaborationRollbackAcrTests
         Assert.Contains("Gcd:samurai-gcd", samurai.ResolverHandlers.Keys);
         Assert.Contains("Ogcd:samurai-ogcd", samurai.ResolverHandlers.Keys);
 
-        // 非试点（赤魔/白魔/武僧）：不声明任何新能力，旧路径是唯一路径。
-        foreach (var folder in new[] { RedMageFolder, WhiteMageFolder, MonkFolder })
+        foreach (var folder in new[] { "PictomancerAI", RedMageFolder, "SummonerAI", "BlueMageAI",
+                     WhiteMageFolder, "AstrologianAI", "ScholarAI", "SageAI" })
         {
             var frozen = LoadFrozen(folder);
-            Assert.Empty(frozen.CandidateRegistrations);
-            Assert.Null(frozen.Outlook);
+            var window = Assert.Single(frozen.CandidateRegistrations);
+            Assert.Equal(ResolverLane.Gcd, window.Lane);
+            Assert.NotNull(frozen.Outlook);
+            Assert.Contains(window.ResolverKey, frozen.ResolverHandlers.Keys);
+            Assert.Contains(window.ResolverKey[..^"-window".Length], frozen.ResolverHandlers.Keys);
         }
+
+        var monk = LoadFrozen(MonkFolder);
+        Assert.Empty(monk.CandidateRegistrations);
+        Assert.Null(monk.Outlook);
     }
 
-    private static CombatFrame BuildFrame(
+    internal static CombatFrame BuildFrame(
         FrozenRotation frozen,
         JobId job,
         Action<HeadlessCombatHarness>? configure = null,
@@ -249,13 +251,18 @@ public sealed class CollaborationRollbackAcrTests
 
     private static FrozenRotation LoadFrozen(string folder)
     {
+        var package = LoadPackage(folder);
+        var info = Assert.Single(package.GetRotations());
+        return package.CreateRotation(info.RotationId).Freeze();
+    }
+
+    internal static IRoutinePackage LoadPackage(string folder)
+    {
         var assemblyPath = Path.Combine(RepositoryRoots.OutputRoot(), "Output", RepositoryRoots.Configuration, "ACR", folder, folder + ".dll");
         Assert.True(File.Exists(assemblyPath), $"Built package assembly not found: {assemblyPath}");
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(assemblyPath);
         var packageType = assembly.GetTypes()
             .Single(t => typeof(IRoutinePackage).IsAssignableFrom(t) && !t.IsAbstract && !t.IsInterface);
-        var package = (IRoutinePackage)Activator.CreateInstance(packageType)!;
-        var info = Assert.Single(package.GetRotations());
-        return package.CreateRotation(info.RotationId).Freeze();
+        return (IRoutinePackage)Activator.CreateInstance(packageType)!;
     }
 }

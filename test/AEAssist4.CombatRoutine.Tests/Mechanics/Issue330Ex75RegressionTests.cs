@@ -510,7 +510,11 @@ public sealed class Issue330Ex75RegressionTests
             Assert.Equal((byte)2, spec.Slots[0].MaxSoakers);
             Assert.True(spec.Slots[0].AnchorXZ.X < 95f && spec.Slots[0].AnchorXZ.Y < 95f,
                 $"D4 (ClockOrder 3 CW from North Big orb) must soak NW orb, got {spec.Slots[0].AnchorXZ}.");
-            Assert.Equal(3, sink.Hazards.Length);
+            // 3 个他组球避让圈（r>=6f）+ 1 个本组球未到齐前的防提前触碰小圈（r=2.2f）。
+            var orbHazards = sink.Hazards.ToArray();
+            Assert.Equal(4, orbHazards.Length);
+            Assert.Equal(3, orbHazards.Count(h => h.Param1 >= 6.0f));
+            Assert.Single(orbHazards, h => h.Param1 < 4.0f && Vector2.Distance(h.Origin, orbNw.PosXZ) < 0.2f);
         }
         finally
         {
@@ -698,7 +702,7 @@ public sealed class Issue330Ex75RegressionTests
             Assert.True(active49993[1].EndSec <= 457.50f + 1.40f);
             Assert.True(sinkChase.FutureHazardCount >= 1);
             Assert.True(sinkChase.HasGoal && sinkChase.GoalIsMandatory);
-            Assert.True(sinkChase.WantSprint, "Active Naught Hunts chase must keep WantSprint=true.");
+            Assert.False(sinkChase.WantSprint, "Active Naught Hunts chase must pace smoothly without Sprint when 18y ahead of orb.");
 
             // 3. 满 13 跳失活后二段重连（Wave 2）：不得回退到 6s 初始延迟。
             for (var step = 2; step <= 13; step++)

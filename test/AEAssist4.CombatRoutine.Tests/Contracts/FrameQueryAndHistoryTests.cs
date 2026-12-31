@@ -358,13 +358,15 @@ public sealed class FrameQueryAndHistoryTests
         Assert.Equal(0L, minAllocated);
     }
 
-    [Fact]
-    public void ManualActionHistoryMatchesCatalogKeyByCanonicalOrResolvedId()
+    [Theory]
+    [InlineData("host.manual.")]
+    [InlineData("host.custom-hotkey.")]
+    public void ManualActionHistoryMatchesCatalogKeyByCanonicalOrResolvedId(string prefix)
     {
         var meikyoKey = new ActionCatalogKey("meikyo-shisui");
         var iaijutsuKey = new ActionCatalogKey("iaijutsu");
-        var manualMeikyoKey = new ActionCatalogKey("host.manual.7499");
-        var manualTendoKey = new ActionCatalogKey("host.manual.36966");
+        var manualMeikyoKey = new ActionCatalogKey(prefix + "7499");
+        var manualTendoKey = new ActionCatalogKey(prefix + "36966");
         var unrelatedOtherKey = new ActionCatalogKey("other.action");
 
         ActionStateSnapshot[] actionStates =

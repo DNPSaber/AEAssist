@@ -26,7 +26,7 @@
 | `AEAS0011` | 禁互斥与可变静态：`lock`/`Monitor`（含方法组）/`Lock`/`SpinLock`/`Concurrent.*`/`[ThreadStatic]`/`AsyncLocal`/`ThreadLocal`/`static event`、非私有可变/`volatile`、宿主非私有 `static readonly T[]`（ACR 仅允许声明只读数组规则表）、静态可变集合（含 `SortedList`/`Hashtable`/`ArrayList`/`Collection`/`ObservableCollection`/`StringBuilder` 与浅读；允许 `Array.IndexOf`/`MemoryExtensions`/`Enumerable` 只读查询）；无命名空间豁免 |
 | `AEAS0012` | 禁调用/方法组 `CallbackContextSettingsExtensions.Read*`（忽略 XML `cref`）；改用 `SettingQuery`/`TryGetSetting` |
 | `AEAS0013` | 异步回调安全：禁隐式 `async void`；`ContinueWith` 须显式非 ambient 调度器并观察异常；禁 `new Progress<T>`；后台回调与续体禁调 UI（含 `ImGuiNET.*`）/Dalamud（白名单 `IPluginLog`/`IFramework` 派发）/MemApi/ClientStructs/`Save`；丢弃 `Task.Run`/`RunOnFrameworkThread`/`RunOnTick` 须无条件 broad `try/catch`（禁裸 `throw;`） |
-| `AEAS0014` | 宿主边界（规则 1–4 逐节点，规则 5 `CompilationEnd`）：禁路径加载程序集（含 `UnsafeLoadFrom`/方法组）；`FFXIVClientStructs` 限 `MemApi/`（含 `global using`）；`IDalamudPluginInterface.GetIpcSubscriber` 限 `MemApi/`；`ImGuiEx` `*Scope` 须异常安全；`HostPreferenceKey` 须有运行时引用（白名单除外） |
+| `AEAS0014` | 宿主边界（禁原生单例 `Instance()->` 直接解引用，规则 5 `CompilationEnd`）：禁路径加载程序集（含 `UnsafeLoadFrom`/方法组）；`FFXIVClientStructs` 限 `MemApi/`（含 `global using`）；`IDalamudPluginInterface.GetIpcSubscriber` 限 `MemApi/`；`ImGuiEx` `*Scope` 须异常安全；`HostPreferenceKey` 须有运行时引用（白名单除外） |
 | `AEAS0015` | 禁 ACR（含引用 `ACR.Common` 或实现 `ICombatRoutinePackageHost` 的外部包）调用或方法组 `FrameQuery.Status`；豁免 `StatusQuery`、ACR `*DebugPanel`/`PriorityDebugPanelBase` 及仅读 `.Stacks` |
 
 ## 源生成器与中文边界

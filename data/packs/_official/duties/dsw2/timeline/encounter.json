@@ -1930,8 +1930,8 @@
           "expectedDurationMs": 26863,
           "windows": [
             {
-              "offsetMs": 0,
-              "durationMs": 26772,
+              "offsetMs": 13285,
+              "durationMs": 13487,
               "window": "untargetable"
             }
           ],
@@ -2413,7 +2413,7 @@
           "windows": [
             {
               "offsetMs": 0,
-              "durationMs": 10289,
+              "durationMs": 5500,
               "window": "untargetable"
             }
           ],

@@ -810,7 +810,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                         snapStartSec,
                         endSec,
                         ownerEntityId: partner.EntityId,
-                        id: 8600u ^ TidGhostBad,
+                        id: HazardSpec.InstanceId(8600u ^ TidGhostBad, partner.EntityId),
                         dangerWeight: 2.0f,
                         actionId: AidMaliciousMistTether2));
 

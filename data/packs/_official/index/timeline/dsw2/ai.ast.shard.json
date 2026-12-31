@@ -12,13 +12,13 @@
       "variant": "ai.ast",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.ast/dsw2.job.json",
-      "sha256": "1c59fc4aef3c0e34dd071335c39abc34e49ed27a7025c279b20ee1ed43a3b02c",
+      "sha256": "88bd8dfe23675e262105b5c9559b383751684e021efdc21e39850c8df9c65d62",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.ast",
       "axisId": "astrologian-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.ast/P01_P1.cs",

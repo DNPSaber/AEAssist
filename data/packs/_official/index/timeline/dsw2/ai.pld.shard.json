@@ -12,13 +12,13 @@
       "variant": "ai.pld",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.pld/dsw2.job.json",
-      "sha256": "f438cc3e031c377f9c7f611c5dce2ff4e252e9d9d673216df8d77e3f56cd1720",
+      "sha256": "627dc1daa05c7b5a9d68e8a887c9f7b7594434798acf0349a4fb97ea06e8c9a9",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.pld",
       "axisId": "paladin-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.pld/P01_P1.cs",

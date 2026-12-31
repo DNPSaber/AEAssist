@@ -27,6 +27,9 @@ public sealed class SagePackageEntry : IRoutinePackage, ICombatRoutinePackageHos
         var targeting = new SageTargeting(policy);
         var monitor = new AcrDebugMonitor<SageDebugMetrics>(traceCapacity: 24);
         var debugPanel = new SageDebugPanel(monitor);
+        const string windowKey = "sage-gcd-window";
+        var window = new CasterWindow(policy.ProbeGcd, monitor.Record,
+            SageGcdRules.IsSupportRule);
         return Rotation.Create()
             .ActionCatalog(SageActions.Catalog)
             .Ui(SageSettings.Ui)
@@ -51,6 +54,9 @@ public sealed class SagePackageEntry : IRoutinePackage, ICombatRoutinePackageHos
                 policy.ObserveFrame(frame);
                 monitor.Observe(frame, SampleMetrics);
             })
+            .Resolver(ResolverLane.Gcd, windowKey, static (_, _) => ResolverResult.NoDecision)
+            .WithCandidates(ResolverLane.Gcd, windowKey, window.BuildCandidates, window.OnAccepted)
+            .WithOutlook(window.BuildOutlook)
             .Resolver(ResolverLane.Gcd, "sage-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);

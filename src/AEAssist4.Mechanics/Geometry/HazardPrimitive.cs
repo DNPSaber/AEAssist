@@ -139,6 +139,9 @@ public readonly struct HazardPrimitive
     /// <summary>视线遮挡体内部是否不可穿越。</summary>
     public bool LoSBlockersImpassable { get; init; }
 
+    /// <summary>遮挡体有效视线阴影半径相对碰撞半径的缩放系数（仅 <see cref="HazardKind.LineOfSight"/> 有效，0 或越界视为 1.0）。</summary>
+    public float LoSBlockerShadowRadiusScale { get; init; }
+
     /// <summary>视线遮挡线段墙缓冲（仅 <see cref="HazardKind.LineOfSight"/> 有效，最多 8 条）。</summary>
     public LineOfSightSegmentBlockerBuffer8 LoSSegmentBlockers { get; init; }
 
@@ -388,6 +391,7 @@ public readonly struct HazardPrimitive
             LoSBlockerCount = Math.Min(spec.BlockerCount, (byte)LineOfSightShelterSpec.MaxBlockers),
             LoSSafeInsideHitbox = spec.SafeInsideHitbox,
             LoSBlockersImpassable = spec.BlockersImpassable,
+            LoSBlockerShadowRadiusScale = spec.BlockerShadowRadiusScale is > 0f and <= 1f ? spec.BlockerShadowRadiusScale : 1f,
             LoSSegmentBlockers = spec.SegmentBlockers,
             LoSSegmentBlockerCount = Math.Min(spec.SegmentBlockerCount, (byte)LineOfSightShelterSpec.MaxSegmentBlockers)
         };
@@ -990,6 +994,7 @@ public readonly struct HazardPrimitive
         if (outsideSdf > 0f)
             return outsideSdf;
 
+        var shadowScale = LoSBlockerShadowRadiusScale is > 0f and <= 1f ? LoSBlockerShadowRadiusScale : 1f;
         var bestShadowSdf = float.NegativeInfinity;
         for (var i = 0; i < blockerCount; i++)
         {
@@ -997,13 +1002,14 @@ public readonly struct HazardPrimitive
             if (b.RadiusYalms <= 0.01f)
                 continue;
 
+            var shadowRadius = b.RadiusYalms * shadowScale;
             float shadowSdf;
             if (LoSMode == LineOfSightMode.Rect)
             {
                 var startOffset = LoSSafeInsideHitbox ? -b.RadiusYalms : 0.1f;
                 var bOrigin = b.CenterXZ + (rectDir * startOffset);
                 var shadowLen = MathF.Max(0.5f, maxRange + b.RadiusYalms);
-                var shadowRect = new AoeRect(new Vector3(bOrigin.X, 0f, bOrigin.Y), FacingRadians, shadowLen, b.RadiusYalms, 0f);
+                var shadowRect = new AoeRect(new Vector3(bOrigin.X, 0f, bOrigin.Y), FacingRadians, shadowLen, shadowRadius, 0f);
                 shadowSdf = -shadowRect.Distance(p3);
             }
             else
@@ -1013,7 +1019,7 @@ public readonly struct HazardPrimitive
                 if (distB <= 0.15f)
                     continue;
 
-                var effectiveRadius = MathF.Min(b.RadiusYalms, distB * 0.45f);
+                var effectiveRadius = MathF.Min(shadowRadius, distB * 0.45f);
                 var angleToB = MechanicsMath.FacingFromDirection(toB);
                 var halfAngle = MathF.Asin(Math.Clamp(effectiveRadius / distB, 0f, 0.95f));
                 var innerR = LoSSafeInsideHitbox ? MathF.Max(0f, distB - b.RadiusYalms) : (distB + 0.1f);

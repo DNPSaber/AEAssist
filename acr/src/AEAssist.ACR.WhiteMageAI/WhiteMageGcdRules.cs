@@ -8,6 +8,13 @@ namespace AEAssist.ACR.WhiteMageAI;
 /// <summary>白魔法师 GCD 顶层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class WhiteMageGcdRules
 {
+    private const string HealRuleId = "whm.gcd.heal";
+    private const string HealEmergencyRuleId = "whm.gcd.heal-emergency";
+    private const string GroupFirstRuleId = "whm.gcd.group-first";
+
+    internal static bool IsSupportRule(string rule) =>
+        rule is HealRuleId or HealEmergencyRuleId or PlenaryHealRuleId or GroupFirstRuleId;
+
     private const long PrePullLeadMs = 1_500;
     private const string PrePullRuleId = "whm.gcd.pre-pull";
     private const string PlenaryHealRuleId = "whm.gcd.plenary-heal";
@@ -17,8 +24,8 @@ internal static class WhiteMageGcdRules
 
     private static readonly PriorityRule<WhiteMageContext>[] HealRules =
     [
-        new("whm.gcd.heal-emergency", HealEmergency),
-        new("whm.gcd.heal", HealNormal),
+        new(HealEmergencyRuleId, HealEmergency),
+        new(HealRuleId, HealNormal),
     ];
 
     /// <summary>分层路由求值的静态 GCD 优先级阶段表。</summary>
@@ -61,7 +68,7 @@ internal static class WhiteMageGcdRules
             && weave is { } candidate && candidate.Intent.ActionKey == Tetra.Key
             && WhiteMageHealing.GroupGcd(ctx.Frame, ctx.Allies, ctx.Lilies) is { } group)
         {
-            matchedRuleId = "whm.gcd.group-first";
+            matchedRuleId = GroupFirstRuleId;
             return group;
         }
         if (weave is not null)

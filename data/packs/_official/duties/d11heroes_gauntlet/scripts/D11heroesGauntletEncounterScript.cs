@@ -996,7 +996,8 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
                 if (_count == 0)
                     return;
 
-                if (!_invert)
+                var endSec = _endSec;
+                if (!_invert || endSec <= world.NowSec)
                 {
                     for (var i = 0; i < _count; i++)
                     {
@@ -1037,13 +1038,13 @@ public sealed class D11heroesGauntletEncounterScript : MultiBossEncounterScript
                     TargetPartyMask = PartyBitMask.All8,
                     Weight = 8f,
                     StartSec = world.NowSec,
-                    EndSec = _endSec,
+                    EndSec = endSec,
                     IsMandatory = true
                 });
 
                 if (_count == 1)
                 {
-                    var inv = HazardSpec.Donut(_craters[0], CraterRadiusYalms, 60f, MathF.Max(world.NowSec, _endSec - 0.5f), _endSec, id: AidWildRampage, actionId: AidWildRampage, dangerWeight: 3f);
+                    var inv = HazardSpec.Donut(_craters[0], CraterRadiusYalms, 60f, MathF.Max(world.NowSec, endSec - 0.5f), endSec, id: AidWildRampage, actionId: AidWildRampage, dangerWeight: 3f);
                     sink.SubmitHazard(in inv);
                 }
             }

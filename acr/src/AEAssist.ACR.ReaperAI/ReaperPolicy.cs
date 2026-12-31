@@ -273,9 +273,8 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         if (!enshrouded && simProcStacks == 0 && IsReaverOrExecutionerPending(frame))
         {
             var gluttonyPending = level >= GluttonyLevel
-                && (PendingEffectQuery.IsTransitionPending(frame, Gluttony.Key, TransitionEffectGraceMs, ReaverSpenderIds)
-                    || (!PendingEffectQuery.IsActionOnDebounce(frame, Gluttony.Key, TransitionEffectGraceMs)
-                        && PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(frame, Gluttony.Key, TransitionEffectGraceMs, [GluttonyId])));
+                && OpenerAndManualRecoveryPolicy.AwaitingFollowUp(
+                    frame, Gluttony, TransitionEffectGraceMs, ReaverSpenderIds, allowCooldown: true);
             simProcStacks = gluttonyPending ? GluttonyStacks : SoulReaverStacks;
             simHasExec = gluttonyPending && level >= ExecutionerLevel;
         }
@@ -895,11 +894,8 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         if (HasStatus(frame, EnshroudedStatus))
             return false;
 
-        if (PendingEffectQuery.IsTransitionPending(frame, Enshroud.Key, TransitionEffectGraceMs, EnshroudSpenderIds))
-            return true;
-
-        return !PendingEffectQuery.IsActionOnDebounce(frame, Enshroud.Key, TransitionEffectGraceMs)
-            && PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(frame, Enshroud.Key, TransitionEffectGraceMs, [EnshroudId]);
+        return OpenerAndManualRecoveryPolicy.AwaitingFollowUp(
+            frame, Enshroud, TransitionEffectGraceMs, EnshroudSpenderIds, allowCooldown: true);
     }
 
     internal static bool IsReaverOrExecutionerPending(ICombatFrame frame)
@@ -911,9 +907,8 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
             return false;
         }
 
-        var gluttonyPending = PendingEffectQuery.IsTransitionPending(frame, Gluttony.Key, TransitionEffectGraceMs, ReaverSpenderIds)
-            || (!PendingEffectQuery.IsActionOnDebounce(frame, Gluttony.Key, TransitionEffectGraceMs)
-                && PendingEffectQuery.IsSingleChargeCooldownRecentlyStarted(frame, Gluttony.Key, TransitionEffectGraceMs, [GluttonyId]));
+        var gluttonyPending = OpenerAndManualRecoveryPolicy.AwaitingFollowUp(
+            frame, Gluttony, TransitionEffectGraceMs, ReaverSpenderIds, allowCooldown: true);
         if (gluttonyPending)
             return true;
 

@@ -26,11 +26,18 @@ public readonly record struct CandidateBuildResult(
     // 合法候选批次；仅 Outcome 为 Candidates 时非空。
     CandidateBatch Batch)
 {
+    private readonly CandidateBatch _batch = Batch;
+
+    public CandidateBatch Batch { get => _batch; init => _batch = value; }
+
+    // Borrow the embedded batch for this decision only.
+    internal static ref readonly CandidateBatch GetBatch(in CandidateBuildResult result) => ref result._batch;
+
     /// <summary>不支持/未注册候选。</summary>
     public static CandidateBuildResult Unsupported => new(CandidateBuildOutcome.Unsupported, default);
 
     /// <summary>是否得到可继续预检的非空候选。</summary>
-    public bool HasCandidates => Outcome == CandidateBuildOutcome.Candidates && Batch.Count > 0;
+    public bool HasCandidates => Outcome == CandidateBuildOutcome.Candidates && _batch.Count > 0;
 }
 
 /// <summary>v3 纯前瞻会话代理调用结果类别。</summary>

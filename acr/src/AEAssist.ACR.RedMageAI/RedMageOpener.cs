@@ -103,7 +103,7 @@ internal static class RedMageOpener
             return PlanStepResult.Execute(gcd ? IntentBuild.Gcd(action.Key).Intent : self
                 ? IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent : IntentBuild.Ogcd(action.Key).Intent);
         }
-        if (frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
+        if (OpenerAndManualRecoveryPolicy.PullAlreadyStarted(frame))
             return PlanStepResult.Complete;
 
         if (frame.Player.IsMoving == true || frame.Player.IsCasting == true
@@ -127,10 +127,8 @@ internal static class RedMageOpener
         if (opener is not { } spell)
             return PlanStepResult.Skip;
 
-        var remaining = frame.Encounter.CountdownRemainingMs ?? frame.ExecutionWindow.PrePullOpenMs;
         var castMs = FrameQuery.Action(frame, spell.Key)?.CastTimeMs ?? LongSpellCastMs;
-        var lead = Math.Min(custom ? CustomLeadMs : PullLeadMs, castMs + (frame.ExecutionWindow.EstimatedLatencyMs ?? 0));
-        if (remaining > lead)
+        if (OpenerAndManualRecoveryPolicy.ShouldDelayPrecast(frame, castMs, custom ? CustomLeadMs : PullLeadMs))
             return PlanStepResult.Wait;
 
         return PlanStepResult.Execute(IntentBuild.Gcd(spell.Key, prePull: true).Intent);

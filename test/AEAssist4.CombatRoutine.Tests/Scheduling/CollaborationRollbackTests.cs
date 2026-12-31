@@ -18,6 +18,7 @@ namespace AEAssist4.CombatRoutine.Tests;
 /// 旧 v1/v2 DLL 不重编译仍走旧 Resolve；B05–B11 预算/方向/位移新输入缺省时回退旧保守路径；
 /// 以及 B05 作用域复用（每 Update 0 字节）后无跨 Update 状态泄漏。不引入任何生产默认行为改变。
 /// </summary>
+[Collection(LegacyBinaryCollaborationTests.ProbeCollection)]
 public sealed class CollaborationRollbackTests
 {
     private const ulong EnemyId = 8;

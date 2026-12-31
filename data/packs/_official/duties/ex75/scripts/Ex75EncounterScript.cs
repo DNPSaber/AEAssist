@@ -990,6 +990,18 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         private const uint SidMagicVulnerabilityUp = 2941u;
         private const float ConeHalfAngleRad = 22.5f * (MathF.PI / 180f);
         private const float OrbHitboxSafetyPadYalms = 1.0f;
+        private const float FastOrbInitialPauseSec = 2.3f;
+        private const float FastOrbFallbackSpeedYps = 2.2f;
+        private const float SlowOrbFallbackSpeedYps = 1.2f;
+        private const float SmallOrbWaitOffsetYalms = 4.0f;
+        private const float BigOrbWaitOffsetYalms = 5.0f;
+        private const float SmallOrbContactAvoidYalms = 2.2f;
+        private const float BigOrbContactAvoidYalms = 3.2f;
+        private const float EmergencySoakOrbRadiusYalms = 11.5f;
+        private const float WaitSlotCoreRadiusYalms = 1.0f;
+        private const float PartnerStagingMeetDistYalms = 4.0f;
+        private const float MinStageRadiusFromCenterYalms = 5.5f;
+        private const float MaxStageRadiusFromCenterYalms = 16.5f;
 
         private const int MaxOrbs = 8;
         private const int MaxCones = 24;
@@ -1001,6 +1013,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             public bool Imminent;
             public bool Big;
             public int ClockOrder;
+            public float SpawnSec;
             public Vector2 LastPosXZ;
             public Vector2 VelocityXZ;
             public float LastUpdateSec;
@@ -1072,6 +1085,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         Imminent = tether.TetherId == TetherClockFast,
                         Big = source.DataId == OidVoidSoakLarge,
                         ClockOrder = -1,
+                        SpawnSec = nowSec,
                         LastPosXZ = source.PosXZ,
                         VelocityXZ = Vector2.Zero,
                         LastUpdateSec = nowSec
@@ -1425,11 +1439,33 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 soakOrbIndices[j + 1] = keyIdx;
             }
 
+            var partnerPos = GetOrbPartnerPosition(world.Player.PartyPosition);
+            var hasLivePartner = false;
+            var partnerPosXZ = Vector2.Zero;
+            if (partnerPos != PartyPosition.None)
+            {
+                for (var i = 0; i < world.Party.Length; i++)
+                {
+                    ref readonly var m = ref world.Party[i];
+                    if (m.PartyPosition != partnerPos || !m.IsAlive)
+                        continue;
+                    var partnerVuln = (uint)m.PartySlot < 8u && _vulnExpireSec[m.PartySlot] > world.NowSec;
+                    if (!partnerVuln)
+                    {
+                        hasLivePartner = true;
+                        partnerPosXZ = m.PosXZ;
+                    }
+                    break;
+                }
+            }
+
             var slotCount = 0;
             var slots = default(SlotCandidateBuffer8);
+            var earliestResolveAtSec = float.PositiveInfinity;
             for (var k = 0; k < soakOrbCount && slotCount < 8; k++)
             {
-                ref readonly var o = ref _orbs[soakOrbIndices[k]];
+                var orbIdx = soakOrbIndices[k];
+                ref readonly var o = ref _orbs[orbIdx];
                 var allowedPos = o.ClockOrder >= 0
                     ? GetOrbPairMaskForClockOrder(o.ClockOrder)
                     : (o.Big ? PartyPositionMask.Tanks : NonTankPositionsMask);
@@ -1438,11 +1474,55 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     : GetDefaultPreferredPositionForClockOrder(o.ClockOrder, o.Big, vulnedPositions, jpClockMode);
                 var forbidden = vulnMask | BuildOppositePartyBitMask(in world, allowedPos);
 
+                var toOrb = o.LastPosXZ - ArenaCenterXZ;
+                var orbDistFromCenter = toOrb.Length();
+                var orbDir = orbDistFromCenter > 0.05f ? toOrb / orbDistFromCenter : new Vector2(0f, -1f);
+
+                // Estimate real orb-to-boss arrival ETA instead of a rolling 2.0s fake deadline so walking orbs never trigger panic Sprint/Repelling Shot.
+                var fallbackSpeed = o.Imminent ? FastOrbFallbackSpeedYps : SlowOrbFallbackSpeedYps;
+                var inwardSpeed = Vector2.Dot(o.VelocityXZ, -orbDir);
+                var effSpeed = inwardSpeed >= 0.6f ? MathF.Min(inwardSpeed, 3.0f) : fallbackSpeed;
+                var pauseRem = o.Imminent && orbDistFromCenter > 18.0f
+                    ? MathF.Max(0f, FastOrbInitialPauseSec - MathF.Max(0f, world.NowSec - o.SpawnSec))
+                    : 0f;
+                var etaSec = Math.Clamp(pauseRem + (MathF.Max(0f, orbDistFromCenter - 2.5f) / effSpeed), 2.5f, 15.0f);
+                var resolveAtSec = world.NowSec + etaSec;
+                if (resolveAtSec < earliestResolveAtSec)
+                    earliestResolveAtSec = resolveAtSec;
+
+                var anchorXZ = o.LastPosXZ;
+                var coreRadius = o.Big ? 4.5f : 3.5f;
+                var isAssignedToMe = !hasOrderedMyOrb || o.ClockOrder == myClockOrder;
+                if (isAssignedToMe && hasLivePartner && orbDistFromCenter > EmergencySoakOrbRadiusYalms)
+                {
+                    var waitOffset = o.Big ? BigOrbWaitOffsetYalms : SmallOrbWaitOffsetYalms;
+                    var contactTouchDist = o.Big ? 3.5f : 2.8f;
+                    var partnerDistToOrb = Vector2.Distance(partnerPosXZ, o.LastPosXZ);
+                    var partnerDistToSelf = Vector2.Distance(partnerPosXZ, world.Player.PosXZ);
+                    var partnerReady = partnerDistToOrb <= contactTouchDist
+                        || (partnerDistToOrb <= waitOffset + 0.5f && partnerDistToSelf <= PartnerStagingMeetDistYalms);
+                    if (!partnerReady)
+                    {
+                        // Wait outside solo-trigger contact distance yet still inside the 5y/6y share blast radius.
+                        var stageDist = Math.Clamp(orbDistFromCenter - waitOffset, MinStageRadiusFromCenterYalms, MaxStageRadiusFromCenterYalms);
+                        anchorXZ = ArenaCenterXZ + (orbDir * stageDist);
+                        coreRadius = WaitSlotCoreRadiusYalms;
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            o.LastPosXZ,
+                            o.Big ? BigOrbContactAvoidYalms : SmallOrbContactAvoidYalms,
+                            world.NowSec,
+                            world.NowSec + 0.8f,
+                            id: AidBurst + 100u + (uint)orbIdx,
+                            dangerWeight: 3.5f,
+                            actionId: o.Big ? AidViolentBurst : AidBurst));
+                    }
+                }
+
                 slots[slotCount] = new SlotCandidateSpec
                 {
                     SlotIndex = (byte)slotCount,
-                    AnchorXZ = o.LastPosXZ,
-                    CoreRadiusYalms = o.Big ? 4.5f : 3.5f,
+                    AnchorXZ = anchorXZ,
+                    CoreRadiusYalms = coreRadius,
                     MinSoakers = 1,
                     MaxSoakers = 2,
                     IsVitalSlot = true,
@@ -1468,11 +1548,24 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     Mode = SlotAssignmentMode.PriorityQueue,
                     SlotCount = (byte)slotCount,
                     Slots = slots,
-                    ResolveAtSec = world.NowSec + 2.0f,
+                    ResolveAtSec = float.IsFinite(earliestResolveAtSec) ? earliestResolveAtSec : world.NowSec + 6.0f,
                     AllowedPartyMask = slotAllowedMask
                 });
             }
         }
+
+        private static PartyPosition GetOrbPartnerPosition(PartyPosition pos) => pos switch
+        {
+            PartyPosition.MT => PartyPosition.ST,
+            PartyPosition.ST => PartyPosition.MT,
+            PartyPosition.H1 => PartyPosition.H2,
+            PartyPosition.H2 => PartyPosition.H1,
+            PartyPosition.D1 => PartyPosition.D2,
+            PartyPosition.D2 => PartyPosition.D1,
+            PartyPosition.D3 => PartyPosition.D4,
+            PartyPosition.D4 => PartyPosition.D3,
+            _ => PartyPosition.None
+        };
 
         private static int GetOrbClockOrderForPosition(PartyPosition pos) => pos switch
         {
@@ -2749,16 +2842,23 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
         private const float ChaseRadius = 6f;
         private const float MoveDistance = 3.0f;
-        private const float StepSec = 0.65f;
+        private const float StepSec = 0.69f;
         private const int MaxSteps = 13;
         private const float ActivationDelay = 6.0f;
-        private const float PerimeterKiteRadiusYalms = 17.0f;
+        private const float PerimeterKiteRadiusYalms = 18.4f;
         private const float PrePosLeadAngleRad = 65f * (MathF.PI / 180f);
-        private const float JumpPrePosLeadAngleRad = 35f * (MathF.PI / 180f);
-        private const float JumpPrePosExtraLeadAngleRad = 20f * (MathF.PI / 180f);
+        private const float JumpPrePosLeadAngleRad = 28f * (MathF.PI / 180f);
+        private const float JumpPrePosExtraLeadAngleRad = 15f * (MathF.PI / 180f);
         private const float JumpHandoffLeadSec = 5.6f;
-        private const float KiteTangentStepAngleRad = 40f * (MathF.PI / 180f);
-        private const float KiteExtraStepAngleRad = 25f * (MathF.PI / 180f);
+        private const float DesiredOrbClearanceYalms = 13.5f;
+        private const float MinLeadAngleFromOrbRad = 42f * (MathF.PI / 180f);
+        private const float MaxLeadAngleFromOrbRad = 64f * (MathF.PI / 180f);
+        private const float LeadHoldToleranceRad = 2f * (MathF.PI / 180f);
+        private const float LeadHoldMaxAheadRad = 120f * (MathF.PI / 180f);
+        private const float MaxArcStepAngleRad = 22f * (MathF.PI / 180f);
+        private const float ActiveChaseSprintCloseDistYalms = 11.5f;
+        private const float ActiveChaseSprintCatchupOrbDistYalms = 14.0f;
+        private const float ActiveChaseSprintCatchupTargetDistYalms = 10.0f;
 
         private const int MaxChasers = 4;
         private const int MaxJumps = 4;
@@ -3241,11 +3341,42 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
                 if (chasingSelf)
                 {
-                    var orbDir = MechanicsMath.NormalizeOrDefault(c.PosXZ - ArenaCenterXZ, new Vector2(0f, -1f));
+                    var orbOffset = c.PosXZ - ArenaCenterXZ;
+                    var orbRadius = orbOffset.Length();
+                    var orbDir = orbRadius > 0.05f ? orbOffset / orbRadius : new Vector2(0f, -1f);
                     var playerDir = MechanicsMath.NormalizeOrDefault(world.Player.PosXZ - ArenaCenterXZ, orbDir);
-                    var kiteTargetXZ = ArenaCenterXZ + (RotateDirectionXZ(playerDir, KiteTangentStepAngleRad, kiteClockwise) * PerimeterKiteRadiusYalms);
-                    if (Vector2.Distance(kiteTargetXZ, c.PosXZ) < ChaseRadius + (MoveDistance * 2f))
-                        kiteTargetXZ = ArenaCenterXZ + (RotateDirectionXZ(playerDir, KiteTangentStepAngleRad + KiteExtraStepAngleRad, kiteClockwise) * PerimeterKiteRadiusYalms);
+
+                    // Compute desired lead angle ahead of the orb on the outer rim so step1/step2 hazards stay clear
+                    // without dragging the orb inward across center chords or outrunning it across the arena.
+                    var desiredLeadRad = MinLeadAngleFromOrbRad;
+                    if (orbRadius > 0.5f)
+                    {
+                        var denom = 2f * orbRadius * PerimeterKiteRadiusYalms;
+                        var cosAngle = ((orbRadius * orbRadius) + (PerimeterKiteRadiusYalms * PerimeterKiteRadiusYalms) - (DesiredOrbClearanceYalms * DesiredOrbClearanceYalms)) / denom;
+                        desiredLeadRad = cosAngle <= -1f
+                            ? MaxLeadAngleFromOrbRad
+                            : (cosAngle >= 1f ? MinLeadAngleFromOrbRad : Math.Clamp(MathF.Acos(cosAngle), MinLeadAngleFromOrbRad, MaxLeadAngleFromOrbRad));
+                    }
+
+                    // Positive signedAhead means player is ahead of the orb in the chosen kite direction.
+                    var rawDelta = MechanicsMath.AngleDelta(
+                        MechanicsMath.FacingFromDirection(orbDir),
+                        MechanicsMath.FacingFromDirection(playerDir));
+                    var signedAhead = kiteClockwise ? -rawDelta : rawDelta;
+
+                    Vector2 kiteTargetXZ;
+                    if (signedAhead >= desiredLeadRad - LeadHoldToleranceRad && signedAhead <= LeadHoldMaxAheadRad)
+                    {
+                        // Already safely ahead: hold on the outer rim and let the orb pace steadily instead of pulling away.
+                        kiteTargetXZ = ArenaCenterXZ + (playerDir * PerimeterKiteRadiusYalms);
+                    }
+                    else
+                    {
+                        var stepAngle = signedAhead >= 0f && signedAhead < desiredLeadRad
+                            ? MathF.Min(desiredLeadRad - signedAhead, MaxArcStepAngleRad)
+                            : MaxArcStepAngleRad;
+                        kiteTargetXZ = ArenaCenterXZ + (RotateDirectionXZ(playerDir, stepAngle, kiteClockwise) * PerimeterKiteRadiusYalms);
+                    }
 
                     sink.SubmitGoal(new GoalHintSpec
                     {
@@ -3259,15 +3390,22 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         EndSec = step1End,
                         IsMandatory = true
                     });
-                    sink.SubmitSprintWindow(new SprintWindowSpec
+
+                    var playerDistToOrb = Vector2.Distance(world.Player.PosXZ, c.PosXZ);
+                    var playerDistToTarget = Vector2.Distance(world.Player.PosXZ, kiteTargetXZ);
+                    if (playerDistToOrb < ActiveChaseSprintCloseDistYalms
+                        || (playerDistToOrb < ActiveChaseSprintCatchupOrbDistYalms && playerDistToTarget > ActiveChaseSprintCatchupTargetDistYalms))
                     {
-                        WindowId = AidEndlessChaseInstant,
-                        Priority = SprintPriority.MandatoryHard,
-                        StartSec = world.NowSec,
-                        EndSec = step1End + (StepSec * 2f),
-                        MinDistanceYalms = 18f,
-                        ReasonCode = "ex75_naught_hunts_chase"
-                    });
+                        sink.SubmitSprintWindow(new SprintWindowSpec
+                        {
+                            WindowId = AidEndlessChaseInstant,
+                            Priority = SprintPriority.MandatoryHard,
+                            StartSec = world.NowSec,
+                            EndSec = step1End + (StepSec * 2f),
+                            MinDistanceYalms = 18f,
+                            ReasonCode = "ex75_naught_hunts_chase"
+                        });
+                    }
                 }
             }
 

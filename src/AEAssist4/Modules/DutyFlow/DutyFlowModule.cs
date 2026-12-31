@@ -325,10 +325,11 @@ internal sealed partial class DutyFlowModule : IModule
         if (!enabled)
         {
             var startLabel = App.Loc("dutyflow.action.start"); // 启动流程
-            var startKind = canMove ? IslandButtonKind.Primary : IslandButtonKind.Bordered;
-            var startColor = canMove ? UiColors.StateRunning : accent;
+            var canStart = canMove && (isFreeMode || !runPlan.LevelJobQueueEnabled || runPlan.LevelJobs.Count > 0);
+            var startKind = canStart ? IslandButtonKind.Primary : IslandButtonKind.Bordered;
+            var startColor = canStart ? UiColors.StateRunning : accent;
 
-            if (IslandButton.Draw("##df-start", startLabel, startKind, startColor, enabled: canMove))
+            if (IslandButton.Draw("##df-start", startLabel, startKind, startColor, enabled: canStart))
             {
                 _service.StartCycle();
                 _controlFeedback = null;
@@ -405,7 +406,7 @@ internal sealed partial class DutyFlowModule : IModule
         else
         {
             var goalLabel = App.Loc("dutyflow.auto_level_goal_metric"); // 升级目标：
-            var goalVal = GetCachedAutoLevelGoalMetric(playerLevel, runPlan.AutoLevelTargetLevel, lang, out var goalColor);
+            var goalVal = GetCachedAutoLevelGoalMetric(playerLevel, _service.CurrentLevelTarget(runPlan), lang, out var goalColor);
             if (CanPlaceNextMetricOnSameLine(goalLabel, goalVal, metricGap))
                 UiLayout.SameLine(0f, metricGap);
             MetricGrid.MetricRow(goalLabel, goalVal, goalColor);
@@ -418,6 +419,7 @@ internal sealed partial class DutyFlowModule : IModule
             UiLayout.SameLine(0f, metricGap);
         MetricGrid.MetricRow(moveLabel, moveVal, MovementOwnerLabels.Color(owner));
 
+        DrawLevelJobProgress(runPlan);
         var totalNodes = _service.TotalNodes;
         var currentNode = _service.CurrentNodeIndex;
         if (totalNodes > 0)
@@ -468,6 +470,8 @@ internal sealed partial class DutyFlowModule : IModule
         if (_service.ErrorDetail.Length > 0)
         {
             UiLayout.Spacer();
+            if (_service.FailedLevelJob is { } failedJob)
+                UiBanner.Error(App.Loc("dutyflow.jobs.failure_hint", LevelJobName(failedJob))); // 换职未完成
             UiBanner.Error(App.Loc("dutyflow.stopped_reason", _service.ErrorDetail)); // 停止原因：{0}
         }
 

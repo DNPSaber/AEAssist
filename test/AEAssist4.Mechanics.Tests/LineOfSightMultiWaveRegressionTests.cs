@@ -374,6 +374,99 @@ public sealed class LineOfSightMultiWaveRegressionTests
         Assert.Equal(0, los.ActiveCount);
     }
 
+    [Fact]
+    public void GateMapEffectClosedSuppressesZeroBlockerEmissionUntilOpened()
+    {
+        var arenaSpec = ArenaBoundsSpec.Circle(new Vector2(11f, -490f), 19.5f);
+        var module = new TestEncounterModule(arenaSpec);
+        var los = new LineOfSightAoeComponent(
+            module,
+            actionId: 25702u,
+            maxRangeYalms: 60f,
+            blockerDataIds: [0x3470u],
+            mode: LineOfSightMode.Radial,
+            safeInsideHitbox: false,
+            blockersImpassable: true,
+            gateMapEffectIndex: 0x05,
+            gateMapEffectState: 0x00020001u,
+            defaultDurationSec: 32f,
+            blockerShadowRadiusScale: 0.55f);
+        module.ActivateStageComponent(los);
+
+        var boss = new EncounterActor { EntityId = 1UL, PositionYalms = new Vector3(11f, -236f, -510f) };
+        var cast = new ActorCastInfo { ActionId = 25702u, LocationXZ = boss.PosXZ, HasLocation = true, EndSec = 32f };
+        var ice = new EncounterActor { EntityId = 2UL, DataId = 0x3470u, PositionYalms = new Vector3(11f, -236f, -490f), HitboxRadius = 6.5f };
+        los.OnCastStarted(in boss, in cast, nowSec: 0f);
+
+        var sink = new RecordingMechanicSink();
+        var world = new EncounterWorldView
+        {
+            NowSec = 1.0f,
+            Actors = [boss, ice],
+            Arena = arenaSpec,
+            RunState = module.RunState
+        };
+
+        // 门控尚未打开时不得提前发射零掩体必死 AoE。
+        module.Emit(in world, sink);
+        Assert.Empty(sink.LineOfSightShelters);
+
+        // 收到匹配 MapEffect 后正常发射带遮挡体与缩放系数的危险。
+        los.OnMapEffect(new MapEffectEvent { Index = 0x05, State = 0x00020001u });
+        sink.Clear();
+        module.Emit(in world, sink);
+        var emitted = Assert.Single(sink.LineOfSightShelters);
+        Assert.Equal(1, emitted.BlockerCount);
+        Assert.Equal(0.55f, emitted.BlockerShadowRadiusScale, precision: 3);
+    }
+
+    [Fact]
+    public void BlockerShadowRadiusScaleNarrowsShadowAngleWhileKeepingCollisionAndEscapeCandidates()
+    {
+        var origin = new Vector2(11f, -510f);
+        var icePos = new Vector2(11f, -490f);
+        var blockers = default(LineOfSightBlockerBuffer16);
+        blockers[0] = new LineOfSightBlocker(icePos, 6.5f);
+        var spec = new LineOfSightShelterSpec
+        {
+            Id = 25702u,
+            ActionId = 25702u,
+            Mode = LineOfSightMode.Radial,
+            OriginXZ = origin,
+            MaxRangeYalms = 60f,
+            StartSec = 31.65f,
+            EndSec = 32f,
+            SafeInsideHitbox = false,
+            BlockersImpassable = true,
+            BlockerShadowRadiusScale = 0.55f,
+            DangerWeight = 6f,
+            TargetPartyMask = PartyBitMask.All8,
+            Blockers = blockers,
+            BlockerCount = 1
+        };
+
+        // 验证 HazardGeometrySoa 写入与 ReadPrimitive 往返不丢失 BlockerShadowRadiusScale。
+        var soa = new HazardGeometrySoa(capacity: 8, polygonPoolCapacity: 0, loSPoolCapacity: 4, preImagePoolCapacity: 0);
+        soa.CopyFrom([spec.ToHazardPrimitive()]);
+        var roundTrip = soa.ReadPrimitive(0);
+        Assert.Equal(0.55f, roundTrip.LoSBlockerShadowRadiusScale, precision: 3);
+
+        // 碰撞圆洞内（距冰柱中心 < 6.5f）仍判不安全。
+        Assert.True(roundTrip.SignedDistance(icePos + new Vector2(0f, 3f)) < 0f);
+        // 实测必死外沿 (17.698, -487.644) 与惊险擦边 (17.113, -485.697) 均返回负 SDF。
+        Assert.True(roundTrip.SignedDistance(new Vector2(17.698f, -487.644f)) < 0f);
+        Assert.True(roundTrip.SignedDistance(new Vector2(17.113f, -485.697f)) < 0f);
+        // 冰柱正后方核心阴影区 (11.1, -482.3) 返回正 SDF。
+        Assert.True(roundTrip.SignedDistance(new Vector2(11.1f, -482.3f)) > 0f);
+
+        // 逃生候选仍严格基于真实碰撞半径 6.5f 置于冰柱正南后方。
+        Span<Vector2> candidates = stackalloc Vector2[8];
+        var count = roundTrip.EmitAnalyticalFeaturePoints(new Vector2(18.178f, -491.192f), 0.25f, candidates);
+        Assert.True(count > 0);
+        Assert.True(Vector2.Distance(candidates[0], icePos) >= 6.5f);
+        Assert.True(candidates[0].Y > icePos.Y + 6.5f);
+    }
+
     private static EncounterActor MakeKarukeion(ulong entityId, float x, float z) =>
         new()
         {

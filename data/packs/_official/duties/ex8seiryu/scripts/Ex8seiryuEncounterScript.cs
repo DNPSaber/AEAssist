@@ -57,7 +57,9 @@ public sealed class Ex8seiryuEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 82.6f, 2.5f, actionId: 14321u, iconId: 0u, tetherId: 17u, isTankBuster: false));
         ActivatePersistentComponent(new TetherComponent(this, 57u, TetherMechanicKind.StretchTether, distanceYalms: 25f));
         ActivatePersistentComponent(new LineStackComponent(this, 0u, 14320u, lengthYalms: 83f, halfWidthYalms: 2.5f, durationSec: 5.9f, castActionId: 14319u));
-        ActivatePersistentComponent(new TetherComponent(this, 14318u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+        ActivatePersistentComponent(new TetherComponent(this, 84u, TetherMechanicKind.TankbusterTether,
+            actionId: 14318u, durationSec: 6.2f, aoeShape: HazardShape.Cone,
+            aoeParam1: 44f, aoeParam2: MathF.PI / 6f, untetherGraceSec: 0.35f));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x25F1u, 0x25F2u], priority: 10));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 14306u, HazardShape.Rect, 50.5f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 9, riskyWithSecondsLeft: 18f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 14307u, HazardShape.Rect, 50.5f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 9, riskyWithSecondsLeft: 18f));

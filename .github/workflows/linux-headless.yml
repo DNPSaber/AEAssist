@@ -58,26 +58,35 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ] || [ -z "${{ github.base_ref }}" ]; then
             echo "run_host=true" >> "$GITHUB_OUTPUT"
             echo "run_acr=true" >> "$GITHUB_OUTPUT"
-            echo "Scope: run_host=true run_acr=true (non-PR trigger)"
+            echo "run_pack_audit=true" >> "$GITHUB_OUTPUT"
+            echo "Scope: run_host=true run_acr=true run_pack_audit=true (non-PR trigger)"
             exit 0
           fi
 
-          diff_files="$(git diff --name-only "origin/${{ github.base_ref }}...HEAD" || true)"
-          if [ -z "$diff_files" ]; then
+          diff_files="$RUNNER_TEMP/ae4-changed-paths"
+          if ! git diff -z --name-only --no-renames "origin/${{ github.base_ref }}...HEAD" > "$diff_files" || [ ! -s "$diff_files" ]; then
             echo "run_host=true" >> "$GITHUB_OUTPUT"
             echo "run_acr=true" >> "$GITHUB_OUTPUT"
-            echo "Scope: run_host=true run_acr=true (empty diff fallback)"
+            echo "run_pack_audit=true" >> "$GITHUB_OUTPUT"
+            echo "Scope: run_host=true run_acr=true run_pack_audit=true (empty diff fallback)"
             exit 0
           fi
 
           run_host=false
           run_acr=false
-          while IFS= read -r path; do
+          run_pack_audit=false
+          while IFS= read -r -d '' path; do
             [ -z "$path" ] && continue
             case "$path" in
               docs/*|openspec/*|acr/docs/*|acr/openspec/*|*.md)
                 continue
                 ;;
+              data/packs/_official/*|tools/AEAssist4.DutyDataGen/*|tools/AEAssist4.DutyDataGen.Lumina/*|test/AEAssist4.DutyDataGen.Tests/*|tools/check-pack-hashes.mjs|src/AEAssist4/Modules/ContentPacks/*|src/AEAssist4.Scripting/*|src/AEAssist4.Mechanics/*|src/AEAssist4.DutyFlow/*|src/AEAssist4.CombatRoutine.Contracts/Timeline/*|.github/workflows/linux-headless.yml)
+                run_pack_audit=true
+                run_host=true
+                ;;
+            esac
+            case "$path" in
               data/packs/*)
                 # 内容包（Pack v2 索引、global、duties、timeline 轴、forecast.json、i18n 词典）变更：两侧都跑
                 # （宿主 validate-pack 核对索引，ACR validate --pack 核对索引/预报/轴分层绑定与哈希）。
@@ -110,11 +119,12 @@ jobs:
                 run_acr=true
                 ;;
             esac
-          done <<< "$diff_files"
+          done < "$diff_files"
 
           echo "run_host=$run_host" >> "$GITHUB_OUTPUT"
           echo "run_acr=$run_acr" >> "$GITHUB_OUTPUT"
-          echo "Scope: run_host=$run_host run_acr=$run_acr"
+          echo "run_pack_audit=$run_pack_audit" >> "$GITHUB_OUTPUT"
+          echo "Scope: run_host=$run_host run_acr=$run_acr run_pack_audit=$run_pack_audit"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -197,6 +207,21 @@ jobs:
           mkdir -p artifacts/content-pack
           dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack data/packs/_official | tee artifacts/content-pack/host-validate-pack.log
           dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/packs/_official --strict-warnings | tee artifacts/content-pack/host-duty-validate.log
+
+      - name: Check navigation and MapEffect coverage
+        if: steps.scope.outputs.run_pack_audit == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          reports=artifacts/content-pack
+          tool=Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll
+          lumina=artifacts/bin/DutyDataGen.Lumina/AEAssist4.DutyDataGen.Lumina.dll
+          tests=test/AEAssist4.DutyDataGen.Tests
+          mkdir -p "$reports"
+          dotnet "$tool" audit-navigation --data data/packs/_official --out "$reports/navigation.json" --catalog-out "$reports/arenas.json"
+          dotnet "$lumina" check-mapeffects --catalog "$reports/arenas.json" --fixture "$tests/Fixtures/map-effect-coverage.json" --out "$reports/map-effects.json"
+          dotnet "$tests/bin/x64/Debug/AEAssist4.DutyDataGen.Tests.dll" -noColor \
+            -class '*NavigationAndTopologyAuditTests' -class '*MapEffectParserTests' | tee "$reports/audit-tests.log"
 
       - name: Timeline schema verify and ACR smoke
         if: steps.scope.outputs.run_acr == 'true'

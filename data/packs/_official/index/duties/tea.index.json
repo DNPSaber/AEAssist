@@ -43,14 +43,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/tea/scripts",
-      "sha256": "bb3c4ac7c8ef35b0d220cfcf142d75116bcaac0dc4e483fb4d013610aa6d7cd1",
+      "sha256": "39f10526ff9f9ec0bef873b6bcdf2e61dc00e3de197f09f8e677365473bed0c2",
       "sourceId": "_official",
       "territoryId": 887,
       "scriptDirectory": "duties/tea/scripts",
       "files": [
         {
           "path": "duties/tea/scripts/TeaEncounterScript.cs",
-          "sha256": "34b90043898bfa8356a652c9a90351cd3aa2bad42435b54033e0a4e955930470"
+          "sha256": "688eb323613ac2d1e2f79e5cb9aaa2caf53325ea51f33c61d5d390671e53f776"
         }
       ]
     },

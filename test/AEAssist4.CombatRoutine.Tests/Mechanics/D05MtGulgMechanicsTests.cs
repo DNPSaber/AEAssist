@@ -596,4 +596,185 @@ public sealed class D05MtGulgMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void Issue428_Boss3GoldChaser_Lane6CoversSouthApproach_MovingOrbCapsulePredicts15654_AndResolvedOrbsClear()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            var boss = MakeNpc(BossEntityId, OidObscenity, new Vector2(-240f, 263f), facingRad: -MathF.PI);
+
+            static EntitySnapshot MakeRing(ulong id, float x, float z) => new(
+                ObjectId: id,
+                DataId: 0x1EAB62u,
+                Category: CombatEntityCategory.Friendly,
+                PositionYalms: new Vector3(x, 210f, z),
+                HitboxRadiusYalms: 0.5f,
+                FacingRadians: -MathF.PI,
+                IsMoving: false,
+                IsCasting: false,
+                CastActionId: null,
+                CastRemainingMs: null,
+                IsTargetable: false,
+                IsHostile: false,
+                IsDead: false,
+                InCombat: false,
+                CurrentHp: 0u,
+                MaxHp: 0u,
+                CurrentMp: 0u,
+                MaxMp: 0u,
+                CurrentTargetObjectId: null)
+            {
+                ObjectKind = EntityObjectKind.EventObj
+            };
+
+            static EntitySnapshot MakeOrb(ulong id, float x, float z, float facingRad = MathF.PI, byte eventState = 0) => new(
+                ObjectId: id,
+                DataId: 0x27D0u,
+                Category: CombatEntityCategory.Hostile,
+                PositionYalms: new Vector3(x, 210f, z),
+                HitboxRadiusYalms: 1f,
+                FacingRadians: facingRad,
+                IsMoving: true,
+                IsCasting: false,
+                CastActionId: null,
+                CastRemainingMs: null,
+                IsTargetable: false,
+                IsHostile: false,
+                IsDead: false,
+                InCombat: false,
+                CurrentHp: 0u,
+                MaxHp: 0u,
+                CurrentMp: 0u,
+                MaxMp: 0u,
+                CurrentTargetObjectId: null)
+            {
+                ObjectKind = EntityObjectKind.BattleNpc,
+                EventState = eventState
+            };
+
+            // 1. Live coordinates from 20261231_113253_T822_DRK_0097.jsonl (east -> west order).
+            var ring1 = MakeRing(0x4000_9001UL, -227.5f, 253.0f);
+            var ring2 = MakeRing(0x4000_9002UL, -232.5f, 251.5f);
+            var ring3 = MakeRing(0x4000_9003UL, -237.5f, 250.0f);
+            var ring4 = MakeRing(0x4000_9004UL, -242.5f, 248.5f);
+            var ring5 = MakeRing(0x4000_9005UL, -247.5f, 247.0f);
+            var ring6 = MakeRing(0x4000_9006UL, -252.5f, 241.0f);
+
+            var orb1 = MakeOrb(0x4000_9101UL, -227.527f, 256.405f);
+            var orb2 = MakeOrb(0x4000_9102UL, -232.502f, 255.229f);
+            var orb3 = MakeOrb(0x4000_9103UL, -237.507f, 253.805f);
+            var orb4 = MakeOrb(0x4000_9104UL, -242.512f, 252.284f);
+            var orb5 = MakeOrb(0x4000_9105UL, -247.517f, 250.888f);
+            var orb6 = MakeOrb(0x4000_9106UL, -252.522f, 249.721f);
+
+            StepBoss(script, tracker, sink, 128_623L, ref frameIdx,
+                new Vector2(-241.24f, 245.16f),
+                [boss],
+                [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 15652u, 128_623L, 0, seq++)],
+                out var b3Module);
+
+            Assert.True(ContainsId(sink.EngineOwnedActionIds, 15654u));
+
+            // 2. All 6 rings spawned: first 4 lanes in Hazards, lanes 5/6 in FutureHazards.
+            StepBoss(script, tracker, sink, 130_220L, ref frameIdx, new Vector2(-241.24f, 245.16f), [boss, ring1, ring2], Array.Empty<CombatEvent>(), out _);
+            StepBoss(script, tracker, sink, 131_230L, ref frameIdx, new Vector2(-241.24f, 245.16f), [boss, ring1, ring2, ring3, ring4], Array.Empty<CombatEvent>(), out _);
+            StepBoss(script, tracker, sink, 132_230L, ref frameIdx, new Vector2(-246.29f, 245.16f), [boss, ring1, ring2, ring3, ring4, ring5, ring6], Array.Empty<CombatEvent>(), out _);
+
+            Assert.Equal(4, sink.Hazards.Length);
+            Assert.Equal(2, sink.FutureHazards.Length);
+
+            // 3. After lanes 1 and 2 resolve (t=136.33s), lane 6 rect must cover south hit/bait points.
+            var playerAt136 = new Vector2(-248.93f, 245.16f);
+            var liveHitPoint = new Vector2(-251.257f, 246.408f);
+            var baitPoint = new Vector2(-251.65f, 246.65f);
+            var now136 = StepBoss(script, tracker, sink, 136_330L, ref frameIdx,
+                playerAt136,
+                [boss, ring3, ring4, ring5, ring6],
+                [
+                    new CombatEvent(CombatEventKind.ActionEffect, orb1.ObjectId, 15655u, 135_787L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, orb2.ObjectId, 15655u, 136_325L, 0, seq++)
+                ],
+                out _);
+
+            var lane6Found = false;
+            var hazards136 = sink.Hazards.ToArray();
+            for (var i = 0; i < hazards136.Length; i++)
+            {
+                ref readonly var h = ref hazards136[i];
+                if (h.Kind == HazardKind.Rect && MathF.Abs(h.Origin.X - (-252.5f)) < 0.1f)
+                {
+                    Assert.True(h.SignedDistance(liveHitPoint) < 0f,
+                        "Lane 6 rect must cover live 15654 hit point (-251.257, 246.408).");
+                    Assert.True(h.SignedDistance(baitPoint) < 0f,
+                        "Lane 6 rect must cover fake south bait point (-251.65, 246.65).");
+                    lane6Found = true;
+                }
+            }
+            Assert.True(lane6Found, "Lane 6 rect must be active once lanes 1-2 resolve.");
+
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(sink.ArenaBounds);
+            var cfg = SolverConfig.Default with { SafetyMarginYalms = 0.25f };
+            var plan136 = solver.Solve(ws, in domain, hazards136, GoalSpec.None(), SolverPlayerState.Standing(playerAt136, 6.0f), now136, in cfg);
+            Assert.False(plan136.NeedsMove && plan136.TargetPoint.X < -250.0f && plan136.TargetPoint.Y > 245.5f,
+                $"Solver must not lure player into lane 6 south trap, got {plan136.TargetPoint}.");
+
+            // 4. After lanes 3/4/5 resolve (t=137.79s), dead orb 5 emits nothing, moving orb 6 emits forward Capsule covering liveHitPoint.
+            var orb5Dead = MakeOrb(orb5.ObjectId, -247.517f, 250.04f);
+            var playerInLane6 = new Vector2(-251.5f, 241.0f);
+            var now137 = StepBoss(script, tracker, sink, 137_790L, ref frameIdx,
+                playerInLane6,
+                [boss, ring6, orb5Dead, orb6],
+                [
+                    new CombatEvent(CombatEventKind.ActionEffect, orb3.ObjectId, 15655u, 136_811L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, orb4.ObjectId, 15655u, 137_336L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, orb5.ObjectId, 15655u, 137_787L, 0, seq++)
+                ],
+                out _);
+
+            var foundOrb6Capsule = false;
+            var hazards137 = sink.Hazards.ToArray();
+            for (var i = 0; i < hazards137.Length; i++)
+            {
+                ref readonly var h = ref hazards137[i];
+                Assert.False(MathF.Abs(h.Origin.X - (-247.517f)) < 0.2f && h.Kind == HazardKind.Circle,
+                    "Resolved orb 5 must not linger as a blocking voidzone.");
+                if (h.Kind == HazardKind.Capsule && sink.HazardMeta[i].ActionId == 15654u)
+                {
+                    Assert.True(h.SignedDistance(liveHitPoint) < 0f,
+                        "Moving orb 6 capsule must predictively cover live hit point (-251.257, 246.408).");
+                    foundOrb6Capsule = true;
+                }
+            }
+            Assert.True(foundOrb6Capsule, "Moving orb 6 must emit a forward Capsule hazard for 15654.");
+
+            var plan137 = solver.Solve(ws, in domain, hazards137, GoalSpec.None(), SolverPlayerState.Standing(playerInLane6, 6.0f), now137, in cfg);
+            Assert.NotEqual(SolveTier.Unavoidable, plan137.Tier);
+            Assert.True(plan137.NeedsMove && plan137.TargetPoint.X > -249.5f,
+                $"Expected solver to exit lane 6 eastward into cleared lane 5 (X > -249.5), got {plan137.TargetPoint}.");
+
+            // 5. After lane 6 resolves, both its rect and orb hazards clear completely.
+            StepBoss(script, tracker, sink, 139_851L, ref frameIdx,
+                plan137.TargetPoint,
+                [boss, orb6],
+                [new CombatEvent(CombatEventKind.ActionEffect, orb6.ObjectId, 15655u, 139_851L, 0, seq++)],
+                out _);
+            Assert.Equal(0, sink.Hazards.Length);
+
+            b3Module.ResetRun();
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

@@ -54,7 +54,8 @@ public sealed class Ex5rubicanteEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 21f, 0.262f, actionId: 31999u, iconId: 0u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x3D91u, 0x3D92u, 0x3D93u, 0x3D94u], priority: 10));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 40f, 0.262f, actionId: 32011u, iconId: 0u, tetherId: 192u, isTankBuster: false));
-        ActivatePersistentComponent(new TetherComponent(this, 32010u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+        ActivatePersistentComponent(new TetherComponent(this, 84u, TetherMechanicKind.TankbusterTether,
+            actionId: 32010u, aoeShape: HazardShape.Circle, aoeParam1: 3f, untetherGraceSec: 0.35f));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 32016u, 5f));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 40f, 3f, actionId: 32038u, iconId: 0u, tetherId: 0u, isTankBuster: false));
         ActivatePersistentComponent(new StackWithCastComponent(this, 32035u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f));

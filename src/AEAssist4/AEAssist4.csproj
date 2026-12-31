@@ -32,6 +32,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.9" />
+    <PackageReference Include="TinyPinyin" Version="1.1.0" GeneratePathProperty="true" />
+    <EmbeddedResource Include="$(PkgTinyPinyin)/LICENSE" LogicalName="AEAssist4.TinyPinyin.LICENSE" />
     <PackageReference Include="DalamudPackager" Version="15.0.0" PrivateAssets="all" />
   </ItemGroup>
 

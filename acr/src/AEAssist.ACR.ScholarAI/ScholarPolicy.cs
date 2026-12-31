@@ -12,6 +12,7 @@ internal sealed class ScholarPolicy
     private readonly ICombatTimeline? _timelineSource;
     private readonly AcrTimelineView _timeline = new();
     private readonly HealerPartySnapshot _party = new(HealRange);
+    private readonly HealerPartySnapshot _previewParty = new(HealRange);
     private readonly ScholarTracker _tracker = new();
     private readonly ScholarRuntimeCounters _counters = new();
     private ScholarAetherflowReserveDecision _debugReserve;
@@ -26,6 +27,7 @@ internal sealed class ScholarPolicy
     public void Reset()
     {
         _party.Invalidate();
+        _previewParty.Invalidate();
         _timeline.Reset();
         _timeline.Refresh(_timelineSource);
         _tracker.Reset();
@@ -115,6 +117,11 @@ internal sealed class ScholarPolicy
     public ResolverResult Gcd(ICombatFrame frame, ICallbackContext context, out string? ruleId)
     {
         ObserveFrame(frame);
+        return ProbeGcd(frame, context, out ruleId);
+    }
+
+    internal ResolverResult ProbeGcd(ICombatFrame frame, ICallbackContext context, out string? ruleId)
+    {
         if (frame.ExecutionWindow is { CanSubmitIdleOgcd: true, CanSubmitOgcd: false })
         {
             var state = new AdviceEvalState(this, context);
@@ -148,7 +155,8 @@ internal sealed class ScholarPolicy
             return ResolverResult.NoDecision;
         }
 
-        _party.Refresh(frame);
+        var party = frame is GcdPreviewFrame ? _previewParty : _party;
+        party.Refresh(frame);
         var heal = SettingQuery.ReadBoolOrDefault(context, ScholarSettings.Heal, true);
         var dungeonSaveBurst = !frame.DungeonSaveBurstDisabled;
         var reserveMode = ScholarSettings.ReadAetherflowReserveMode(context);
@@ -158,7 +166,7 @@ internal sealed class ScholarPolicy
         var ctx = new ScholarContext(
             frame,
             level,
-            _party,
+            party,
             gauge,
             _timeline,
             _tracker.Snapshot(frame),
@@ -166,7 +174,7 @@ internal sealed class ScholarPolicy
             autoFairy: true,
             dungeonSaveBurst,
             reserveMode,
-            aimedAt.HasValue ? null : _counters,
+            aimedAt.HasValue || frame is GcdPreviewFrame ? null : _counters,
             potion,
             aimedAt);
 

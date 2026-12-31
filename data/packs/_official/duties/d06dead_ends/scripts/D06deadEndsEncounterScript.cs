@@ -377,9 +377,10 @@ public sealed class D06deadEndsEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_donutActive && world.NowSec <= _endSec + 0.1f)
+                var endSec = _endSec;
+                if (_donutActive && endSec > world.NowSec)
                 {
-                    var spec = HazardSpec.Donut(ArenaCenter, 16f, 20f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 25936u, dangerWeight: 3f, actionId: 25936u);
+                    var spec = HazardSpec.Donut(ArenaCenter, 16f, 20f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: 25936u, dangerWeight: 3f, actionId: 25936u);
                     sink.SubmitHazard(in spec);
                 }
             }

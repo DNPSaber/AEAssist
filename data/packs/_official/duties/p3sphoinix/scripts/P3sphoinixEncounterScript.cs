@@ -41,7 +41,9 @@ public sealed class P3sphoinixEncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new TetherComponent(this, 26369u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+        ActivatePersistentComponent(new TetherComponent(this, 89u, TetherMechanicKind.TankbusterTether,
+            actionId: 26369u, aoeShape: HazardShape.Circle, aoeParam1: 6f, untetherGraceSec: 0.35f)
+        { AcceptPlayerSource = true });
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x3545u], priority: 10));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x3541u], priority: 10));
         ActivatePersistentComponent(new AddsPriorityComponent(this, [0x3543u], priority: 10));

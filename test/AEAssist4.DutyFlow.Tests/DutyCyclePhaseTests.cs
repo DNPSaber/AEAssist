@@ -17,15 +17,17 @@ public sealed partial class DutyCycleLoopTests
         internal bool? Rested { get; set; }
         internal bool? Collection { get; set; }
         internal List<uint> CollectionChecks { get; } = [];
+        internal DutyCollectionProvider? CollectionSource { get; private set; }
         internal Dictionary<int, bool> Spells { get; } = [];
 
         public bool TryReadRested(out bool rested) { rested = Rested == true; return Rested.HasValue; }
         public bool TryLifestreamBusy(out bool busy) { busy = TravelBusy == true; return TravelBusy.HasValue; }
         public bool TrySndBusy(out bool busy) { busy = MacroBusy == true; return MacroBusy.HasValue; }
         public bool TryBlueSpell(int number, out bool learned) => Spells.TryGetValue(number, out learned);
-        public bool TryCollectionComplete(uint id, out bool complete)
+        public bool TryCollectionComplete(uint id, DutyCollectionProvider preference, out bool complete)
         {
             CollectionChecks.Add(id);
+            CollectionSource = preference;
             complete = Collection == true;
             return Collection.HasValue;
         }
@@ -77,6 +79,94 @@ public sealed partial class DutyCycleLoopTests
         loop.StopItems.Clear();
         loop.Normalize();
         Assert.Empty(loop.StopItems);
+    }
+
+    [Fact]
+    public void OldCompanyRulesNeverEnableBlacklistDeliveryOrExchangeOnLoad()
+    {
+        var loop = JsonSerializer.Deserialize<DutyLoopOptions>(
+            """{"TurnInPhases":7,"ExchangePhases":7,"BeforeSettings":{"TurnInProvider":0},"AfterSettings":{"TurnInProvider":1}}""")!;
+        Assert.Equal(DutyLoopPhase.Before, loop.TurnInPhases);
+        Assert.Equal(DutyLoopPhase.None, loop.ExchangePhases);
+        loop.TurnInPhases = loop.ExchangePhases = DutyLoopPhase.Between;
+        loop.Settings(DutyLoopPhase.Between).TurnInBlacklist = [34815];
+        var saved = JsonSerializer.Deserialize<DutyLoopOptions>(JsonSerializer.Serialize(loop))!;
+        saved.Normalize();
+        Assert.Equal(DutyLoopPhase.Between, saved.TurnInPhases);
+        Assert.Equal(DutyLoopPhase.Between, saved.ExchangePhases);
+        Assert.Equal(34815u, Assert.Single(saved.Settings(DutyLoopPhase.Between).TurnInBlacklist));
+    }
+
+    [Fact]
+    public void BlacklistIsIndependentAcrossCopiesAndSubmission()
+    {
+        var loop = _plan.LoopOptions;
+        loop.TurnInPhases = DutyLoopPhase.Before;
+        var before = loop.Settings(DutyLoopPhase.Before);
+        before.TurnInBlacklist = [34815, 12345];
+        before.TurnInLimit = 11;
+        before.TurnInMinLevel = 500;
+        before.TurnInMaxLevel = 555;
+        loop.CopyPhase(DutyLoopPhase.Before, DutyLoopPhase.Between);
+        loop.Settings(DutyLoopPhase.Between).TurnInBlacklist.Clear();
+        _ports.Snapshot = new(1, 0, 90000);
+        _ports.Result = DutyFlowPortResult.Succeeded;
+        _cycle.Start(_plan, 0);
+        AdvanceTo(DutyCycleState.WaitingForMatch);
+        before.TurnInBlacklist.Clear();
+        var request = Assert.Single(_ports.Submitted).ResolvedPhaseSettings()!;
+        Assert.Equal([34815u, 12345u], request.TurnInBlacklist);
+        Assert.Equal(11, request.TurnInLimit);
+        Assert.Equal(500, request.TurnInMinLevel);
+        Assert.Equal(555, request.TurnInMaxLevel);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void CorruptDeliveryRulesDisableOnlyCrossSortDelivery(int invalid)
+    {
+        var loop = _plan.LoopOptions;
+        loop.TurnInPhases = loop.ExchangePhases = All;
+        var first = loop.Settings(DutyLoopPhase.Before);
+        switch (invalid)
+        {
+            case 0: first.TurnInBlacklist = null!; break;
+            case 1: first.TurnInBlacklist = [34815, 0]; break;
+            case 2: first.TurnInBlacklist = [1000000]; break;
+            case 3: first.TurnInBlacklist = [42, 42]; break;
+            case 4: first.TurnInBlacklist = Enumerable.Range(1, 513).Select(i => (uint)i).ToList(); break;
+            case 5: first.TurnInLimit = 141; break;
+            case 6: first.TurnInMinLevel = first.TurnInMaxLevel + 1; break;
+        }
+        loop.CopyPhase(DutyLoopPhase.Before, DutyLoopPhase.Between);
+        loop.Settings(DutyLoopPhase.Between).TurnInProvider = DutyTurnInProvider.AutoRetainer;
+        loop.Normalize();
+        Assert.False(first.ValidTurnInRules());
+        Assert.Equal(DutyLoopPhase.Between | DutyLoopPhase.After, loop.TurnInPhases);
+        Assert.Equal(All, loop.ExchangePhases);
+    }
+
+    [Fact]
+    public void ProtectingGearWhileDeliveryIsActiveCancelsTheOldRequest()
+    {
+        var loop = _plan.LoopOptions;
+        loop.TurnInPhases = DutyLoopPhase.Before;
+        var before = loop.Settings(DutyLoopPhase.Before);
+        _ports.Snapshot = new(1, 0, 90000);
+        _cycle.Start(_plan, 0);
+        AdvanceTo(DutyCycleState.LoopMaintenance);
+        Tick();
+        before.TurnInBlacklist.Add(34815);
+        _cycle.UpdatePlan(_plan);
+        AdvanceTo(DutyCycleState.Error);
+        Assert.Equal(1, _ports.Cancels);
+        Assert.Empty(Assert.Single(_ports.Submitted).ResolvedPhaseSettings()!.TurnInBlacklist);
     }
 
     [Fact]

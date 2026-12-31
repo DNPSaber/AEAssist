@@ -8,6 +8,12 @@ namespace AEAssist.ACR.AstrologianAI;
 /// <summary>占星术士 GCD 顶层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class AstrologianGcdRules
 {
+    private const string HealRuleId = "ast.gcd.heal";
+    private const string HealEmergencyRuleId = "ast.gcd.heal-emergency";
+
+    internal static bool IsSupportRule(string rule) =>
+        rule is HealRuleId or HealEmergencyRuleId;
+
     private const long PrePullLeadMs = 1_500;
     private const string PrePullRuleId = "ast.gcd.pre-pull";
     private const string ChannelHoldRuleId = "ast.gcd.channel-hold";
@@ -17,8 +23,8 @@ internal static class AstrologianGcdRules
 
     private static readonly PriorityRule<AstrologianContext>[] HealRules =
     [
-        new("ast.gcd.heal-emergency", HealEmergency),
-        new("ast.gcd.heal", HealNormal),
+        new(HealEmergencyRuleId, HealEmergency),
+        new(HealRuleId, HealNormal),
     ];
 
     /// <summary>分层路由求值的静态 GCD 优先级阶段表。</summary>

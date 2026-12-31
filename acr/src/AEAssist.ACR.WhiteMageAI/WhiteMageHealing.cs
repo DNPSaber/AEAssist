@@ -180,7 +180,8 @@ internal sealed class WhiteMageHealing
                 var bellTarget = party.BestCenter(BellRadius, 100, 1)?.Position ?? frame.Player.PositionYalms;
                 if (bellTarget is { } bellPos && Geometry.IsFinite(bellPos))
                 {
-                    _bell = new(incoming.ActionId, frame.Header.SampledAtMs + partyImpactMs, Bell.Key, BellStatus);
+                    if (frame is not GcdPreviewFrame)
+                        _bell = new(incoming.ActionId, frame.Header.SampledAtMs + partyImpactMs, Bell.Key, BellStatus);
                     return IntentBuild.Ogcd(Bell.Key, target: ActionTarget.ForLocation(bellPos));
                 }
             }

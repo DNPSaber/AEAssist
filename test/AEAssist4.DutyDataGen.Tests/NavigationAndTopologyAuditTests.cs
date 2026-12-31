@@ -357,6 +357,8 @@ public sealed class NavigationAndTopologyAuditTests
 
                 private sealed class OneWaySplitComponent(RiskySplitBossModule module) : EncounterComponent(module)
                 {
+                    public override void OnMapEffect(in MapEffectEvent mapEffect) { }
+
                     public override void Reset()
                     {
                         module.ClearArenaModifierSynced(10);
@@ -515,7 +517,8 @@ public sealed class NavigationAndTopologyAuditTests
     [Fact]
     public void OfficialPack_NavigationAudit_EnforcesZeroHighRiskAndBaselineCaps()
     {
-        var packRoot = Path.Combine(FindRepoRoot(), "data", "packs", "_official");
+        var root = FindRepoRoot();
+        var packRoot = Path.Combine(root, "data", "packs", "_official");
         var report = NavigationAuditCommand.AuditPack(packRoot);
 
         Assert.Empty(report.Errors);
@@ -528,11 +531,44 @@ public sealed class NavigationAndTopologyAuditTests
         Assert.Equal(0, report.ScriptFindingsByCode.GetValueOrDefault("NAV_ARENA_MODIFIER_SINGLE_CAST_RECOVERY"));
         Assert.Equal(0, report.ScriptFindingsByCode.GetValueOrDefault("NAV_TIGHT_POINT_ANCHOR_MISSING_EXACT"));
 
+        // A fixed finding in one duty cannot offset a new finding elsewhere.
+        var known = File.ReadAllLines(Path.Combine(root, "test", "AEAssist4.DutyDataGen.Tests",
+            "Fixtures", "navigation-findings.txt")).ToHashSet(StringComparer.Ordinal);
+        var current = report.ScriptFindings.Select(f =>
+                $"{f.Code}|{f.Severity}|{f.DutyKey}|{f.TerritoryId}|{f.ModuleName ?? "-"}|{f.ComponentName ?? "-"}")
+            .Concat(report.FlowFindings.Select(f =>
+                $"{f.Code}|{f.Severity}|{f.DutyKey}|{f.TerritoryId}|{f.NodeKind}|{f.NodeId}"));
+        var regressions = current.Where(finding => !known.Remove(finding)).ToArray();
+        if (regressions.Length > 0)
+            Assert.Fail("New navigation findings\n" + string.Join('\n', regressions));
+        if (known.Count != 0)
+            Assert.Fail("Remove resolved navigation findings from the fixture\n" + string.Join('\n', known.Order(StringComparer.Ordinal)));
+
         // Non-regression baseline caps.
         Assert.True(report.ScriptFindingsByCode.GetValueOrDefault("NAV_NORMAL_SAVAGE_ARENA_PARITY_GAP") <= 3);
         Assert.True(report.ScriptFindingsByCode.GetValueOrDefault("NAV_ISLAND_WITHOUT_AFFORDANCE") <= 7);
         Assert.True(report.ScriptFindingsByCode.GetValueOrDefault("NAV_UNBOUNDED_BOSS_ARENA") <= 6);
         Assert.True(report.ScriptFindingsByCode.GetValueOrDefault("NAV_ARENA_MODIFIER_NEVER_RESTORED_IN_FIGHT") <= 29);
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("return;", false)]
+    [InlineData("Apply(mapEffect);", true)]
+    public void NavigationAuditCommand_RequiresMapEffectHandlerBody(string body, bool active)
+    {
+        var source = $$"""
+            public sealed class SampleModule : EcsEncounterModule
+            {
+                public override void OnMapEffect(in MapEffectEvent mapEffect) { {{body}} }
+                public void Clear() => ClearArenaModifier(10);
+            }
+            """;
+        var features = NavigationAuditCommand.ExtractClassFeatures(
+            "SampleModule", [new ScriptSource("Sample.cs", "Sample.cs", source)]);
+        Assert.Equal(active, features.UsesMapEffect);
+        Assert.Equal(active, features.UsesMapEffectInArenaModifier);
+        Assert.Null(features.HandledMapEffectIndices);
     }
 
     [Fact]

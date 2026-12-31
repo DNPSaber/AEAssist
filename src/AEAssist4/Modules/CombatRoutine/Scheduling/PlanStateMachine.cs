@@ -15,6 +15,7 @@ internal sealed class ActivePlan
     // 倒计时消失时，最后读数高于 1000ms 判为取消而非归零。
     private const long CountdownCancelledAboveMs = 1_000;
     private readonly PlanDefinition _definition;
+    private OpenerAndManualRecoveryPolicy _recovery;
     private readonly List<PlanTransition> _history = [];
     // 历史的只读视图：`AsReadOnly()` 每次调用都会新建包装对象，而 `Snapshot` 每帧都被面板读一次。
     // 包装对象共享同一个 List，历史变化自动可见，所以只建一次。
@@ -105,7 +106,7 @@ internal sealed class ActivePlan
     public void CheckStepTimeout(in CombatFrame frame, long nowMs, bool canAct, bool preempted)
     {
         if (State != PlanState.Active) return;
-        if (preempted)
+        if (preempted || _recovery.Settling(nowMs))
         {
             _stepTickMs = nowMs;
             return;
@@ -127,6 +128,41 @@ internal sealed class ActivePlan
         CheckDeadline(nowMs);
         CheckStepTimeout(in frame, nowMs, canAct, preempted: false);
     }
+    public bool IsAutomaticOpener => _definition.Kind == PlanKind.Opener
+        && _definition.ActivationPolicy is PlanActivationPolicy.CombatStart or PlanActivationPolicy.Countdown;
+
+    public bool HasExpectedAction => _recovery.HasExpectedAction;
+
+    public void ReleaseQueuedOpenerGcd(long nowMs)
+    {
+        if (IsAutomaticOpener && _bound.HasValue && _lastIntentLane == ActionLane.Gcd)
+            Interrupt(nowMs);
+    }
+
+    public void ManualSubmitted(AttemptId attempt, ActionLane lane)
+    {
+        if (IsAutomaticOpener && State == PlanState.Active)
+            _recovery.Submitted(attempt, lane);
+    }
+
+    public void ManualSettled(in ActionAttempt attempt, ActionAttemptState state, long nowMs)
+    {
+        if (IsAutomaticOpener && State == PlanState.Active)
+            _recovery.Observe(in attempt, state, nowMs);
+    }
+
+    public bool RecoverManualStep(in CombatFrame frame, in PlanStepResult result, ActionCatalog catalog) =>
+        IsAutomaticOpener && _recovery.Recover(this, in frame, in result, catalog);
+
+    public void HandBackToRotation(long nowMs)
+    {
+        if (State != PlanState.Active || _bound is not null)
+            return;
+        Interrupt(nowMs);
+        State = PlanState.Completed;
+        Add(PlanTransitionKind.Completed, nowMs);
+    }
+
     public bool IsEligible(CombatFrame frame)
     {
         if (State != PlanState.Active || _bound != null) return false;
@@ -149,20 +185,28 @@ internal sealed class ActivePlan
         if (State != PlanState.Active
             || (_definition.ActivationPolicy != PlanActivationPolicy.Countdown && Step.CountdownOffsetMs is null))
             return;
-        if (frame.Encounter.CountdownRemainingMs is { } remaining)
+        // A live pull supersedes only unsubmitted countdown steps. Keep an ongoing burst intact.
+        if (IsAutomaticOpener && _bound is null && Step.CountdownOffsetMs.HasValue && OpenerAndManualRecoveryPolicy.PullAlreadyStarted(in frame))
+        {
+            HandBackToRotation(frame.Header.SampledAtMs);
+            return;
+        }
+        if (frame.Encounter.CountdownRemainingMs is >= 0 and var remaining)
         {
             _lastCountdownMs = remaining;
             if (Step.CountdownOffsetMs is not null && _countdownBindingMs is null)
                 _countdownBindingMs = remaining;
             return;
         }
-        if (frame.Encounter.InCombat == true)
+        if (frame.Encounter.InCombat == true || (IsAutomaticOpener && OpenerAndManualRecoveryPolicy.PullAlreadyStarted(in frame)))
         {
             _lastCountdownMs = 0;
             return;
         }
         if (_lastCountdownMs is { } last && last > CountdownCancelledAboveMs)
             _countdownCancelled = true;
+        else if (_lastCountdownMs.HasValue)
+            _lastCountdownMs = 0;
     }
 
     /// <summary>倒计时在这条 plan 的等待期间被取消（由 <see cref="ObserveCountdown"/> 观测到）。</summary>
@@ -224,7 +268,7 @@ internal sealed class ActivePlan
     }
     public void Skip(long nowMs) { _previousOutcome = PlanPreviousOutcome.Skipped; Add(PlanTransitionKind.Skipped, nowMs); AdvanceStep(nowMs); }
     public void CompleteStep(long nowMs) => AdvanceStep(nowMs);
-    private void AdvanceStep(long nowMs) { if (++_stepIndex >= _definition.Steps.Count) { State = PlanState.Completed; Add(PlanTransitionKind.Completed, nowMs); return; } _retryCount = 0; _bound = null; ResetStepBudget(nowMs); _countdownBindingMs = Step.CountdownOffsetMs is not null ? _lastCountdownMs : null; _heldCycleThisStep = false; }
+    private void AdvanceStep(long nowMs) { _recovery.StepChanged(); if (++_stepIndex >= _definition.Steps.Count) { State = PlanState.Completed; Add(PlanTransitionKind.Completed, nowMs); return; } _retryCount = 0; _bound = null; ResetStepBudget(nowMs); _countdownBindingMs = Step.CountdownOffsetMs is not null ? _lastCountdownMs : null; _heldCycleThisStep = false; }
     // 重开一次步骤预算：刚换步/重试时还没给出意图，所以先按动作预算算，给出意图后再按种类修正。
     private void ResetStepBudget(long nowMs) { _stepBudgetMs = ActionStepBudgetMs; _stepElapsedMs = 0; _stepBudgetArmed = false; _stepTickMs = nowMs; _lastIntentKind = null; _lastIntentLane = null; }
     public void Abort(PlanAbortReason reason, long nowMs) { if (State != PlanState.Active) return; AbortReason = reason; State = PlanState.Aborted; Add(PlanTransitionKind.Aborted, nowMs); }

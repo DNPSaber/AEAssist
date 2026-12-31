@@ -239,11 +239,12 @@ public sealed class D15ghimlytDarkEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_openingFireEndSec > world.NowSec)
+                var openingFireEndSec = _openingFireEndSec;
+                if (openingFireEndSec > world.NowSec)
                 {
                     var openingFire = HazardSpec.Cone(
                         ArenaCenter, _openingFireRad, ConeRadius, ConeHalfAngleRad,
-                        MathF.Max(world.NowSec, _openingFireEndSec - OpeningFireDurationSec), _openingFireEndSec,
+                        MathF.Max(world.NowSec, openingFireEndSec - OpeningFireDurationSec), openingFireEndSec,
                         id: FireVoidzoneDataId, dangerWeight: 2.5f, actionId: 0u);
                     sink.SubmitHazard(in openingFire);
                 }

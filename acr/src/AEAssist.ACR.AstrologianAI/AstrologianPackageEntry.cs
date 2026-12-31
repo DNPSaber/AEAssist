@@ -29,6 +29,10 @@ public sealed class AstrologianPackageEntry : IRoutinePackage, ICombatRoutinePac
         var motion = new MotionStateTracker();
         var motionObserved = false;
         var targeting = new AstrologianTargeting(policy, () => motionObserved ? motion : null);
+        const string windowKey = "astrologian-gcd-window";
+        var window = new CasterWindow((ICombatFrame frame, ICallbackContext context, out string? ruleId) =>
+            policy.ProbeGcd(frame, context, motionObserved ? motion : null, out ruleId), monitor.Record,
+            AstrologianGcdRules.IsSupportRule);
         return Rotation.Create()
             .ActionCatalog(AstrologianActions.Catalog)
             .Ui(AstrologianSettings.Ui)
@@ -65,6 +69,9 @@ public sealed class AstrologianPackageEntry : IRoutinePackage, ICombatRoutinePac
                 return result;
             })
             .Resolver(ResolverLane.Always, "astrologian-countdown", policy.Countdown)
+            .Resolver(ResolverLane.Gcd, windowKey, static (_, _) => ResolverResult.NoDecision)
+            .WithCandidates(ResolverLane.Gcd, windowKey, window.BuildCandidates, window.OnAccepted)
+            .WithOutlook(window.BuildOutlook)
             .Resolver(ResolverLane.Gcd, "astrologian-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, motionObserved ? motion : null, out var ruleId);

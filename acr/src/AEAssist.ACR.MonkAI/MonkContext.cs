@@ -69,8 +69,14 @@ internal readonly ref struct MonkGcdContext
         TimelineNowMs = tracker.TimelineNowMs(frame);
         var queueLeadMs = MonkPolicy.QueueLeadMs(frame, ActionKind.Gcd);
         FightRemainingMs = timeline.FightRemainingMs(TimelineNowMs);
-        DowntimeInMs = MonkPolicy.EffectiveDowntimeInMs(frame, timeline, TimelineNowMs);
-        IsDowntimeNow = timeline.IsDowntimeAt(TimelineNowMs)
+        var actionLocked = timeline.IsActionLockedAt(TimelineNowMs);
+        var inUntargetableWindow = timeline.IsUntargetableAt(TimelineNowMs);
+        var hasAttackableTarget = target.HasValue
+            || (!actionLocked && inUntargetableWindow && policy.ReadNearbyTargetsCached(frame) > 0);
+        DowntimeInMs = MonkPolicy.EffectiveDowntimeInMs(
+            frame, timeline, TimelineNowMs, hasAttackableTarget, actionLocked, inUntargetableWindow);
+        IsDowntimeNow = actionLocked
+            || (inUntargetableWindow && !hasAttackableTarget)
             || (queueLeadMs > 0 && DowntimeInMs <= queueLeadMs);
         if (queueLeadMs > 0
             && !IsDowntimeNow
@@ -267,13 +273,20 @@ internal readonly ref struct MonkOgcdContext
         var ogcdLeadMs = MonkPolicy.QueueLeadMs(frame, ActionKind.Ogcd);
         GcdMs = MonkPolicy.GcdDuration(frame);
         FightRemainingMs = timeline.FightRemainingMs(TimelineNowMs);
-        DowntimeInMs = MonkPolicy.EffectiveDowntimeInMs(frame, timeline, TimelineNowMs);
-        IsDowntimeQueueBlocked = ogcdLeadMs > 0 && DowntimeInMs <= ogcdLeadMs;
 
         var target = aimedAt ?? MonkPolicy.AttackTarget(frame);
+        var actionLocked = timeline.IsActionLockedAt(TimelineNowMs);
+        var inUntargetableWindow = timeline.IsUntargetableAt(TimelineNowMs);
+        var hasAttackableTarget = target.HasValue
+            || (!actionLocked && inUntargetableWindow && policy.ReadNearbyTargetsCached(frame) > 0);
+        DowntimeInMs = MonkPolicy.EffectiveDowntimeInMs(
+            frame, timeline, TimelineNowMs, hasAttackableTarget, actionLocked, inUntargetableWindow);
+        IsDowntimeQueueBlocked = ogcdLeadMs > 0 && DowntimeInMs <= ogcdLeadMs;
+
         if (ogcdLeadMs > 0
             && !IsDowntimeQueueBlocked
-            && !timeline.IsDowntimeAt(TimelineNowMs)
+            && !actionLocked
+            && !(inUntargetableWindow && !hasAttackableTarget)
             && target is { } preQueuedOgcdEnemy
             && policy.TargetAvailableRemainingMs(in preQueuedOgcdEnemy, TimelineNowMs) is > 0 and var ogcdTargetAvailMs
             && ogcdTargetAvailMs <= ogcdLeadMs)

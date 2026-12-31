@@ -2312,11 +2312,15 @@ public sealed class M7sEncounterScript : EcsEncounterModule
 
             if (_blinkActive)
             {
-                if (world.NowSec > _blinkEndSec + 0.5f)
+                var blinkEndSec = _blinkEndSec;
+                if (world.NowSec > blinkEndSec + 0.5f)
                 {
                     _blinkActive = false;
                     return;
                 }
+
+                if (blinkEndSec <= world.NowSec)
+                    return;
 
                 var isTarget = world.Player.EntityId == _blinkTargetId;
                 if (isTarget)
@@ -2347,7 +2351,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                         TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                         Weight = 6f,
                         StartSec = world.NowSec,
-                        EndSec = _blinkEndSec,
+                        EndSec = blinkEndSec,
                         IsMandatory = true
                     });
                 }
@@ -2359,8 +2363,8 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(
                         _blinkPos,
                         24f,
-                        MathF.Max(world.NowSec, _blinkEndSec - 0.35f),
-                        _blinkEndSec,
+                        MathF.Max(world.NowSec, blinkEndSec - 0.35f),
+                        blinkEndSec,
                         HazardCertainty.AllyOwnedDynamic,
                         _blinkTargetId,
                         AidAbominableBlink,
@@ -2410,11 +2414,15 @@ public sealed class M7sEncounterScript : EcsEncounterModule
             if (!_active)
                 return;
 
-            if (world.NowSec > _endSec + 0.5f)
+            var endSec = _endSec;
+            if (world.NowSec > endSec + 0.5f)
             {
                 _active = false;
                 return;
             }
+
+            if (endSec <= world.NowSec)
+                return;
 
             var soakMode = Module.ActiveStrategy.GetOption("slaminator.soak", "all8");
             var tankInvuln = string.Equals(soakMode, "tank_invuln", StringComparison.OrdinalIgnoreCase);
@@ -2438,8 +2446,8 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(
                         _originXZ,
                         8f,
-                        MathF.Max(world.NowSec, _endSec - 0.35f),
-                        _endSec,
+                        MathF.Max(world.NowSec, endSec - 0.35f),
+                        endSec,
                         HazardCertainty.DeterministicStatic,
                         0UL,
                         AidSlaminator,
@@ -2468,7 +2476,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                     Mode = SlotAssignmentMode.PriorityQueue,
                     SlotCount = 1,
                     Slots = tankSlots,
-                    ResolveAtSec = _endSec,
+                    ResolveAtSec = endSec,
                     AllowedPartyMask = PartyBitMask.All8 & ~nonTankMask
                 });
                 return;
@@ -2492,7 +2500,7 @@ public sealed class M7sEncounterScript : EcsEncounterModule
                 Mode = SlotAssignmentMode.PriorityQueue,
                 SlotCount = 1,
                 Slots = allSlots,
-                ResolveAtSec = _endSec,
+                ResolveAtSec = endSec,
                 AllowedPartyMask = PartyBitMask.All8
             });
         }

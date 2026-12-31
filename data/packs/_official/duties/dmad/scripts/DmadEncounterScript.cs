@@ -2018,7 +2018,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
         {
             var now = world.NowSec;
             for (var i = 0; i < _arrowCount; i++)
-                sink.SubmitHazard(HazardSpec.Circle(_arrows[i].PosXZ, 2f, now, now + 4f, id: AidTeleTrouncing1, dangerWeight: 2.5f, actionId: AidTeleTrouncing1));
+                sink.SubmitHazard(HazardSpec.Circle(_arrows[i].PosXZ, 2f, now, now + 4f, id: HazardSpec.InstanceId(AidTeleTrouncing1, _arrows[i].EntityId), dangerWeight: 2.5f, actionId: AidTeleTrouncing1));
 
             if (world.PlayerSlot >= 0 && world.PlayerSlot < 8 && _arrow1Dir[world.PlayerSlot] != 0)
             {
@@ -3437,7 +3437,7 @@ public sealed class DmadEncounterScript : EcsEncounterModule
                     else
                     {
                         var f = MechanicsMath.FacingBetween(srcPos, m.PosXZ);
-                        sink.SubmitHazard(HazardSpec.Rect(srcPos, f, 100f, 3f, now, _orbEndSec[s], certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: m.EntityId, id: AidUltimaBlasterBait, dangerWeight: 2.5f, actionId: AidUltimaBlasterBait));
+                        sink.SubmitHazard(HazardSpec.Rect(srcPos, f, 100f, 3f, now, _orbEndSec[s], certainty: HazardCertainty.AllyOwnedDynamic, ownerEntityId: m.EntityId, id: HazardSpec.InstanceId(AidUltimaBlasterBait, m.EntityId), dangerWeight: 2.5f, actionId: AidUltimaBlasterBait));
                     }
                 }
             }

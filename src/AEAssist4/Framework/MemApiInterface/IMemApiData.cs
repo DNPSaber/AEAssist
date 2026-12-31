@@ -44,6 +44,35 @@ public interface IMemApiData
     /// <summary>获取物品名称 (来自 Lumina 数据表)</summary>
     string? GetItemName(uint itemId);
 
+    /// <summary>按品级降序列出有名称的装备，供设置界面搜索。物品表不可读时返回空列表。</summary>
+    IReadOnlyList<GearItemInfo> GetGearItems() => [];
+
+    /// <summary>按品级降序列出符合分解条件的装备，不要求当前持有。</summary>
+    IReadOnlyList<DesynthItemInfo> GetDesynthItems() => [];
+
+    /// <summary>核实已选装备是否仍符合物品表分解条件。</summary>
+    DesynthItemInfo? GetDesynthItem(uint itemId)
+    {
+        var items = GetDesynthItems();
+        for (var i = 0; i < items.Count; i++)
+            if (items[i].ItemId == itemId)
+                return items[i];
+        return null;
+    }
+
+    /// <summary>列出主背包补货候选，过滤货币等非背包物品。</summary>
+    IReadOnlyList<RestockItemInfo> GetRestockItems() => [];
+
+    /// <summary>按物品编号查询补货条目及可用品质。</summary>
+    RestockItemInfo? GetRestockItem(uint itemId)
+    {
+        var items = GetRestockItems();
+        for (var i = 0; i < items.Count; i++)
+            if (items[i].ItemId == itemId)
+                return items[i];
+        return null;
+    }
+
     /// <summary>列出全部爆发药，按物品品级降序（新的在前）。供宿主设置界面按属性展示可选药水。
     /// 判定依据是物品表自己的字段（FilterGroup / ItemAction / ItemFood），不是硬编码 id 清单。</summary>
     IReadOnlyList<PotionItemInfo> GetPotionItems();

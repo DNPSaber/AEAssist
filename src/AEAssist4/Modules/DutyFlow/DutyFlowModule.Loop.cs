@@ -23,9 +23,9 @@ internal sealed partial class DutyFlowModule
     private string[] _loopTabs = [], _potionTabs = [], _loopStepNames = [], _repairTabs = [], _matchTabs = [];
     private static readonly string[] Providers = ["AutoRetainer", "CrossSort"];
     private long _nextDependencyCheck;
-    private bool _hasDrMateria;
+    private bool _hasDrMateria, _hasInventoryRules, _hasDesynthRules, _hasGearsetter, _hasGearUpgrades;
     private bool _hasCrossSortCompany, _hasCrossSortInventory, _hasAutoRetainer, _hasLifestream;
-    private bool _hasGlamourLog, _hasSnd, _hasLifestreamBusy;
+    private bool _hasGlamourLog, _hasCrossSortCollection, _hasSnd, _hasLifestreamBusy;
 
     private void DrawLoopSettings(DutyRunPlan plan, string lang)
     {
@@ -40,6 +40,7 @@ internal sealed partial class DutyFlowModule
             _pickLoopSource = _copiedLoopPhase = false;
             Array.Clear(_expandedLoopRows);
             Array.Clear(_showTiming);
+            Array.Fill(_companyPage, -1);
         }
         // 全局搜索仍能定位到迁入阶段设置的食物下拉框。
         if (SettingSearch.Seeking && SettingSearch.IsTarget("dutyflow.food"))
@@ -52,6 +53,12 @@ internal sealed partial class DutyFlowModule
         {
             _loopLanguage = lang;
             _blueSpellLabels.Clear();
+            _turnInNames.Clear();
+            _gearLabels.Clear();
+            _blockedCount = -1;
+            _desynthModes = [App.Loc("dutyflow.loop.desynth_one"), App.Loc("dutyflow.loop.desynth_categories")]; // 指定装备、按类别
+            _companyTabs = [App.Loc("dutyflow.loop.delivery_rules"), App.Loc("dutyflow.loop.exchange_rules")]; // 交装规则、兑换规则
+            _offerPayload = null;
             _loopTabs = [App.Loc("dutyflow.loop.before"), App.Loc("dutyflow.loop.between"), App.Loc("dutyflow.loop.after"), App.Loc("dutyflow.loop.stop")]; // 循环前、循环间、结束后、停止条件
             _matchTabs = [App.Loc("dutyflow.loop.any"), App.Loc("dutyflow.loop.all")]; // 任一、全部
             _potionTabs = [App.Loc("dutyflow.loop.potion_base"), App.Loc("dutyflow.loop.potion_high"), App.Loc("dutyflow.loop.potion_best")]; // 精炼药、强精炼药、极精炼药
@@ -243,8 +250,13 @@ internal sealed partial class DutyFlowModule
         _hasDrMateria = MemApiDutyLoop.HasDrMateria(_pluginInterface, _commandManager);
         _hasCrossSortCompany = crossSort && services.Company;
         _hasCrossSortInventory = crossSort && services.Inventory;
+        _hasInventoryRules = crossSort && MemApiDutyLoop.HasInventoryRules(_pluginInterface);
+        _hasDesynthRules = crossSort && MemApiDutyLoop.HasDesynthRules(_pluginInterface);
+        _hasGearsetter = MemApiDutyLoop.HasGearsetter(_pluginInterface);
+        _hasGearUpgrades = crossSort && MemApiDutyLoop.HasGearUpgrades(_pluginInterface);
         _hasAutoRetainer = autoRetainer && services.AutoRetainer;
         _hasGlamourLog = glamourLog && MemApiDutyLoop.HasCollectionService(_pluginInterface);
+        _hasCrossSortCollection = crossSort && MemApiDutyLoop.HasCrossSortCollection(_pluginInterface);
         _hasSnd = snd && MemApiDutyLoop.HasSndService(_pluginInterface);
         _hasLifestreamBusy = lifestream && MemApiDutyLoop.HasLifestreamBusyService(_pluginInterface);
         _hasLifestream = lifestream && services.Lifestream;

@@ -728,13 +728,17 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
     internal static EntitySnapshot? AttackTarget(ICombatFrame frame) =>
         TargetQuery.TryAttackTarget(frame, out var target, out _) ? target : null;
 
-    internal static long EffectiveDowntimeInMs(ICombatFrame frame, AcrTimelineView timeline, long timelineNowMs)
+    internal static long EffectiveDowntimeInMs(
+        ICombatFrame frame,
+        AcrTimelineView timeline,
+        long timelineNowMs,
+        bool hasAttackableTarget = false,
+        bool actionLocked = false,
+        bool inUntargetableWindow = false)
     {
-        var timelineDowntime = timeline.NextDowntimeInMs(timelineNowMs);
-        var hintDowntime = frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
-            ? hintMs
-            : long.MaxValue;
-        return Math.Min(timelineDowntime, hintDowntime);
+        _ = actionLocked;
+        _ = inUntargetableWindow;
+        return timeline.EffectiveDowntimeInMs(frame.WorldHints, timelineNowMs, hasAttackableTarget);
     }
 
     internal static long QueueLeadMs(ICombatFrame frame, ActionKind kind)

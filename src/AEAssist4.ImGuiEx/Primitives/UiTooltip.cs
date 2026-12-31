@@ -13,9 +13,13 @@ namespace AEAssist4.ImGuiEx.Primitives;
 public static class UiTooltip
 {
     /// <summary>上一个控件被悬停时显示说明。<paramref name="text"/> 是显示文本。</summary>
-    public static void ForLast(string text)
+    public static void ForLast(string text) => ForLast(text, allowWhenDisabled: false);
+
+    /// <summary>为不可用的控件解释原因时，可允许在禁用状态下悬停。</summary>
+    public static void ForLast(string text, bool allowWhenDisabled)
     {
-        if (string.IsNullOrEmpty(text) || !ImGui.IsItemHovered())
+        var flags = allowWhenDisabled ? ImGuiHoveredFlags.AllowWhenDisabled : ImGuiHoveredFlags.None;
+        if (string.IsNullOrEmpty(text) || !ImGui.IsItemHovered(flags))
             return;
 
         // 提示自己带浮岛主题（不依赖调用它的窗口推没推主题），小圆角、紧凑内边距；刚出现时淡入。

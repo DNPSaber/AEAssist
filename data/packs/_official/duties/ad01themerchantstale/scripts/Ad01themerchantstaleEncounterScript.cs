@@ -65,7 +65,9 @@ public sealed class Ad01themerchantstaleEncounterScript : MultiBossEncounterScri
             ActivatePersistentComponent(new StackWithIconComponent(this, 318u, 45528u, 6f, durationSec: 3f));
             ActivatePersistentComponent(new VoidzoneComponent(this, 10f, entityDataId: 2015008u, dropActionId: 0u));
             ActivatePersistentComponent(new StackTogetherComponent(this, 0u, statusId: 4616u, radiusYalms: 15f, durationSec: 5f, resolveActionId: 0u));
-            ActivatePersistentComponent(new TetherComponent(this, 45475u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+            ActivatePersistentComponent(new TetherComponent(this, 84u, TetherMechanicKind.InterceptTether,
+                actionId: 45475u, tanksOnlyIntercept: false)
+            { InterceptBlockedStatusId = 3619u });
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 45518u, 4f));
             ActivatePersistentComponent(new TetherComponent(this, 9u, TetherMechanicKind.Chains, distanceYalms: 20f));
         }

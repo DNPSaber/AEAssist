@@ -315,4 +315,77 @@ public sealed class D05AitiascopeMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void Boss3Amon_CurtainCallIceShelter_SkipsPreMapEffectAndPullsMeleeIntoCoreShadow()
+    {
+        var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            var bossPos = new Vector2(11f, -510f);
+            var icePos = new Vector2(11f, -490f);
+            var playerStart = new Vector2(18.178f, -491.192f);
+
+            var boss = MakeEntity(BossEntityId, OidAmon, bossPos, currentTargetObjectId: AllyPlayerId);
+            var ice = MakeEntity(0x4000_0200UL, 0x3470u, icePos, category: CombatEntityCategory.Friendly, isTargetable: false, isHostile: false) with
+            {
+                HitboxRadiusYalms = 6.5f
+            };
+            var allyXZ = new Vector2(11.032f, -478.721f);
+            var ally = MakeEntity(AllyPlayerId, 0u, allyXZ, category: CombatEntityCategory.PartyMember, isHostile: false);
+
+            // 1. 25702 读条开始但 MapEffect(5, 0x00020001) 尚未到达前，不得发射零掩体必死危险。
+            Step(script, tracker, sink, 77_355L, ref frameIdx, playerStart, allyXZ,
+                [boss, ice, ally],
+                [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 25702u, 77_355L, 1, 1UL) { EffectPositionYalms = new Vector3(10.971f, -236f, -510.002f) }]);
+            Assert.Equal(0, sink.Hazards.Length);
+
+            // 2. MapEffect(5, 0x00020001) 到达后，应发射带 6.5y 冰柱与 0.55f 阴影缩放的 LoS 危险并切入 CurtainCallArena。
+            var nowSec = Step(script, tracker, sink, 104_123L, ref frameIdx, playerStart, allyXZ,
+                [boss, ice, ally],
+                [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 104_123L, 2, 2UL, AuxiliaryValue: 0x05u)]);
+
+            var losIdx = -1;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                if (sink.HazardMeta[i].ActionId == 25702u)
+                {
+                    losIdx = i;
+                    break;
+                }
+            }
+            Assert.True(losIdx >= 0, "Expected 25702 LoS hazard after MapEffect(5, 0x00020001).");
+            var losHazard = sink.Hazards[losIdx];
+            Assert.Equal(HazardKind.LineOfSight, losHazard.Kind);
+            Assert.Equal(0.55f, losHazard.LoSBlockerShadowRadiusScale, precision: 3);
+
+            // 实测必死外沿 (17.698, -487.644) 与擦边点 (17.113, -485.697) 均须判为不安全。
+            Assert.True(losHazard.SignedDistance(new Vector2(17.698f, -487.644f)) < 0f);
+            Assert.True(losHazard.SignedDistance(new Vector2(17.113f, -485.697f)) < 0f);
+
+            // 3. 近战在 (18.178, -491.192) 求解躲避时必须稳稳落入冰柱正后方核心阴影区而非外侧擦边。
+            var domain = WalkableDomain.FromArena(sink.ArenaBounds);
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var cfg = SolverConfig.Default;
+            var player = SolverPlayerState.Standing(playerStart, 6.0f);
+            ReadOnlySpan<HazardPrimitive> hazards = [losHazard];
+            var result = solver.Solve(ws, in domain, hazards, GoalSpec.None(), in player, nowSec, in cfg);
+            Assert.NotEqual(SolveTier.Unavoidable, result.Tier);
+            Assert.True(losHazard.SignedDistance(result.TargetPoint) >= cfg.SafetyMarginYalms - 0.05f,
+                $"Expected safe target in shadow, got {result.TargetPoint} sd={losHazard.SignedDistance(result.TargetPoint):F2}");
+            Assert.True(Vector2.Distance(result.TargetPoint, icePos) >= 6.5f);
+            Assert.True(MathF.Abs(result.TargetPoint.X - icePos.X) <= 5.0f,
+                $"Expected target inside core shadow behind ice pillar, got {result.TargetPoint}");
+        }
+        finally
+        {
+            loaded.Dispose();
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

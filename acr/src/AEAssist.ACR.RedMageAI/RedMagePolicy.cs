@@ -686,7 +686,11 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     }
 
     internal static uint NormalizedCombo(ICombatFrame frame) =>
-        frame.Player.Combo is { RemainingMs: > 0, LastActionId: var comboId } ? NormalizeBlade(comboId) : 0u;
+        NormalizeBlade(OpenerAndManualRecoveryPolicy.ComboAction(frame,
+            [Riposte.CanonicalId, EnchantedRiposte.CanonicalId, RangedRiposte.CanonicalId,
+                Zwerchhau.CanonicalId, EnchantedZwerchhau.CanonicalId, RangedZwerchhau.CanonicalId,
+                EnchantedMoulinet.CanonicalId, EnchantedMoulinetDeux.CanonicalId,
+                Verflare.CanonicalId, Verholy.CanonicalId, Scorch.CanonicalId, Resolution.CanonicalId]));
 
     internal static bool IsInCombo(in RedMageGauge gauge, uint combo) =>
         gauge.ManaStacks > 0

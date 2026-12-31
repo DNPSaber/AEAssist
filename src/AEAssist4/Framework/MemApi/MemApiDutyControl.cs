@@ -21,7 +21,7 @@ namespace AEAssist4.Framework.MemApi;
 /// 所有原生 UI 与代理访问均经 FFXIVClientStructs 在本文件内封装，不扩展 IDalamudHost。
 /// </summary>
 [Service(typeof(IMemApiDutyControl))]
-internal sealed unsafe class MemApiDutyControl(
+internal sealed unsafe partial class MemApiDutyControl(
     ICondition condition,
     IPlayerState playerState,
     IDataManager dataManager,
@@ -832,6 +832,61 @@ internal sealed unsafe class MemApiDutyControl(
     }
 
     /// <inheritdoc />
+    public int? ReadJobLevel(byte jobId)
+    {
+        if (!playerState.IsLoaded) return null;
+        try
+        {
+            if (dataManager.GameData?.GetExcelSheet<Lumina.Excel.Sheets.ClassJob>() is not { } sheet ||
+                !sheet.TryGetRow(jobId, out var job)) return null;
+            return playerState.GetClassJobLevel(job);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool? EquipLevelJob(byte jobId)
+    {
+        if (!CanOpenDutyAgent() || !playerState.IsLoaded || playerState.ContentId == 0 ||
+            condition[ConditionFlag.InCombat] || condition[ConditionFlag.InDutyQueue] ||
+            condition[ConditionFlag.Occupied] || condition[ConditionFlag.OccupiedInEvent] ||
+            SelfRepairPending || SelfRepairCancelling || RecommendedGearPending)
+            return null;
+        try
+        {
+            if (ContentsFinder.StaticAddressPointers.pInstance == null || GetQueueState() != DutyQueueState.Idle ||
+                TryGetReadyAddon("SelectYesno", out _)) return null;
+            if (playerState.ClassJob.RowId == jobId) return true;
+            var sets = RaptureGearsetModule.Instance();
+            if (sets == null) return null;
+
+            // 同职业优先已保存的最高装等套装，同装等保留最靠前者。绝不新建或覆盖玩家套装。
+            var best = -1;
+            var bestLevel = -1;
+            for (var i = 0; i < sets->Entries.Length; i++)
+            {
+                if (!sets->IsValidGearset(i)) continue;
+                var set = sets->GetGearset(i);
+                if (set == null || set->ClassJob != jobId || set->ItemLevel <= bestLevel ||
+                    (set->Flags & (RaptureGearsetModule.GearsetFlag.Exists | RaptureGearsetModule.GearsetFlag.MainHandMissing))
+                    != RaptureGearsetModule.GearsetFlag.Exists) continue;
+                best = i;
+                bestLevel = set->ItemLevel;
+            }
+            if (best < 0 || sets->EquipGearset(best, 0) != 0) return false;
+            InvalidateItemLevelCache();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <inheritdoc />
     public void InvalidateItemLevelCache()
     {
         _averageItemLevelCache = 0;
@@ -1196,10 +1251,21 @@ internal sealed unsafe class MemApiDutyControl(
     {
         RecommendedGearPending = RecommendedGearSubmitted = false;
         _gearOwner = 0;
+        RecommendedGearFailure = null;
+        _gearFromBags = false;
     }
 
-    public bool TryEquipRecommendedGear()
+    public bool TryEquipRecommendedGear() => TryEquipRecommendedGear(false);
+
+    public bool TryEquipRecommendedGear(bool fromBags)
     {
+        if (RecommendedGearPending && fromBags != _gearFromBags)
+            return GearUnavailable("Gear source changed during an upgrade.");
+        if (!RecommendedGearPending)
+        {
+            RecommendedGearFailure = null;
+            _gearFromBags = fromBags;
+        }
         var now = clock.ElapsedMs;
         try
         {
@@ -1213,13 +1279,15 @@ internal sealed unsafe class MemApiDutyControl(
             {
                 if (_gearOwner != playerState.ContentId || _gearJob != playerState.ClassJob.RowId)
                     return SkipGearCheck("character or job changed");
-                timedOut = _gearTimer.Expired(now);
+                // 背包查询可等到阶段超时。已发出的单件移动仍有独立确认期限。
+                timedOut = (!fromBags || RecommendedGearSubmitted) && _gearTimer.Expired(now);
                 if (!RecommendedGearSubmitted && timedOut)
                     return SkipGearCheck("timed out");
                 if (!timedOut && now < _gearNext) return false;
             }
 
             _gearNext = now + 200;
+            if (fromBags) return TryEquipFromBags(now, timedOut);
             var ui = UIModule.Instance();
             var recommend = ui != null ? ui->GetRecommendEquipModule() : null;
             if (recommend == null || RecommendEquipModule.MemberFunctionPointers.SetupForClassJob == null ||
@@ -1275,6 +1343,7 @@ internal sealed unsafe class MemApiDutyControl(
 
     private bool SkipGearCheck(string reason)
     {
+        if (_gearFromBags) RecommendedGearFailure = reason;
         RecommendedGearPending = false;
         CoreLogger.Info($"[DutyFlow] Recommended gear check ended: {reason}, submitted={RecommendedGearSubmitted}");
         return false;

@@ -1,5 +1,8 @@
 namespace AEAssist4.DutyFlow;
 
+/// <summary>两个来源同时可用时的偏好。旧方案保留 GlamourLog 的收藏口径。</summary>
+public enum DutyCollectionProvider : byte { GlamourLog, CrossSort }
+
 /// <summary>主背包物品目标。物品和数量都有效时才参加判定。</summary>
 public sealed record DutyStopItem
 {
@@ -16,6 +19,7 @@ public sealed partial class DutyLoopOptions
     public int StopFreeSlots { get; set; } = -1;
     public bool StopNoRestedXp { get; set; }
     public bool StopCollectionComplete { get; set; }
+    public DutyCollectionProvider CollectionProvider { get; set; }
     public uint[] StopBlueSpells { get; set; } = [];
     public bool StopBlueSpellsAll { get; set; }
     public List<DutyStopItem> StopItems { get; set; } = [];
@@ -39,6 +43,7 @@ public sealed partial class DutyLoopOptions
         StopLevel = Math.Clamp(StopLevel, 0, 100);
         StopItemLevel = Math.Clamp(StopItemLevel, 0, 9999);
         StopFreeSlots = Math.Clamp(StopFreeSlots, -1, 139);
+        if (!Enum.IsDefined(CollectionProvider)) CollectionProvider = DutyCollectionProvider.GlamourLog;
         MigrateStopItem();
         StopItems.RemoveAll(item => item == null);
         foreach (var item in StopItems) item.Quantity = Math.Clamp(item.Quantity, 0, 999999);
@@ -68,7 +73,7 @@ public sealed partial class DutyLoopOptions
         if (spells == true) return true;
         if (StopCollectionComplete && conditionId != 0)
         {
-            if (port == null || !port.TryCollectionComplete(conditionId, out var complete)) unknown = true;
+            if (port == null || !port.TryCollectionComplete(conditionId, CollectionProvider, out var complete)) unknown = true;
             else if (complete) return true;
         }
         return unknown || items == null || spells == null ? null : false;

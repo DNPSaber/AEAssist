@@ -407,6 +407,15 @@ public sealed class BeastmasterCombatRunTests
         var bossRun = Run(bossWorld, 4_000);
         Assert.Contains(bossRun, a => a.ActualId is BiteId or ShieldSplitterId or SmashId);
         Assert.DoesNotContain(bossRun, a => a.ActualId is SignatureMoveId or EncouragementId or CheeringId);
+
+        // 4. 相位图停手窗（如 DSR 战女神之枪/双龙提前可选中）内仍有活体可选中敌人时，驯兽师不得被误拦截停手。
+        var addGraph = new TimelinePhaseGraph("p4-end", [
+            new("p4-end", null, null, [new(0, 26_772, TimelineWindowFlags.Untargetable)], [], [], []),
+        ]);
+        var addSchedule = new TimelineSchedule(1_267_520, [], [], [], [], [], addGraph);
+        var addWorld = World(level: 50, isDummy: false);
+        var addRun = RunWithTimeline(addWorld, addSchedule, 6_000, null);
+        Assert.Contains(addRun, a => a.ActualId is BiteId or ShieldSplitterId or SmashId);
     }
 
     [Fact]

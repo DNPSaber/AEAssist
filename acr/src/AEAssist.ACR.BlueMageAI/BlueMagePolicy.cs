@@ -54,6 +54,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
 
     private readonly AcrTimelineView _timeline = new();
     private readonly HealerPartySnapshot _party = new(HealRange);
+    private readonly HealerPartySnapshot _previewParty = new(HealRange);
     public BlueMageMitigation Mitigation { get; } = new();
     private bool _inCombat;
     private long _combatStartSampledAtMs = long.MinValue;
@@ -82,6 +83,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
     {
         _timeline.Reset();
         _party.Invalidate();
+        _previewParty.Invalidate();
         Mitigation.Reset();
         _inCombat = false;
         _combatStartSampledAtMs = long.MinValue;
@@ -318,13 +320,17 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
 
     internal HealerPartySnapshot GetPartySnapshot(ICombatFrame frame)
     {
-        _party.Refresh(frame);
-        return _party;
+        var party = frame is GcdPreviewFrame ? _previewParty : _party;
+        party.Refresh(frame);
+        return party;
     }
 
     internal long FightRemainingMs(long nowMs) => _timeline.FightRemainingMs(nowMs);
 
-    internal long NextDowntimeInMs(long nowMs) => _timeline.NextDowntimeInMs(nowMs);
+    internal long NextDowntimeInMs(long nowMs, bool hasAttackableTarget = false) =>
+        hasAttackableTarget && _timeline.IsUntargetableAt(nowMs) && !_timeline.IsActionLockedAt(nowMs)
+            ? long.MaxValue
+            : _timeline.NextDowntimeInMs(nowMs);
 
     internal bool IsDotBlacklisted(uint dataId) => _timeline.IsDotBlacklisted(dataId);
 
@@ -352,7 +358,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
     {
         var targetAvailable = _timeline.TargetWindow(target.DataId, nowMs, target.ObjectId).AvailableRemainingMs;
         // 非停手窗口内若静态目标表因时钟漂移返回 0，说明静态时间与真实存活目标脱节，不按已退场拦截实时目标。
-        if (targetAvailable == 0L && nextDowntimeInMs > 0L && !_timeline.IsDowntimeAt(nowMs))
+        if (targetAvailable == 0L && nextDowntimeInMs > 0L && !_timeline.IsGlobalDowntimeAt(nowMs, hasAttackableTarget: true))
             return nextDowntimeInMs;
         return Math.Min(nextDowntimeInMs, targetAvailable);
     }
@@ -436,7 +442,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
 
         if (cleanseEnabled && BlueMageHealing.SelectCleanse(frame) is { } cleanse)
         {
-            matchedRuleId = "blu.gcd.cleanse";
+            matchedRuleId = BlueMageGcdRules.CleanseRuleId;
             return cleanse;
         }
 

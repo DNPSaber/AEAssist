@@ -231,7 +231,7 @@ public static class BardOgcdRules
             ctx.SampledAtMs, ctx.ActiveSong, ctx.Runtime.LastNonEmptySong, out _);
         var imminentExpiry = ctx.SongRemainingMs <= PreCutFlushLeadMs;
         var imminentCut = ctx.Control.SongMode == BardSongMode.Auto
-            && !ctx.Timeline.IsDowntimeAt(ctx.TimelineNowMs)
+            && !ctx.Timeline.IsGlobalDowntimeAt(ctx.TimelineNowMs, hasAttackableTarget: true)
             && IsCycleCutDue(in ctx, extraLeadMs: 800);
         var imminentDowntime = ctx.NextDowntimeInMs <= 2_500;
         var fightEnding = ctx.FightRemainingMs <= 2_500;
@@ -253,7 +253,7 @@ public static class BardOgcdRules
 
         if (!ctx.Targets.HasPrimary
             || ctx.Control.SongMode == BardSongMode.Hold
-            || ctx.Timeline.IsDowntimeAt(ctx.TimelineNowMs)
+            || ctx.Timeline.IsGlobalDowntimeAt(ctx.TimelineNowMs, hasAttackableTarget: true)
             || ctx.FightRemainingMs <= 3_000)
         {
             return ResolverResult.NoDecision;

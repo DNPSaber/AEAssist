@@ -110,13 +110,27 @@ public sealed class BardTimelineUpgradeTests
         var control = new BardControl();
         var commands = new BardAiCommands(control, host: null);
 
-        // 1. In timeline downtime (t=25s) while songless: auto SongCycle must NOT start any song.
+        // 1. In timeline downtime (t=25s) while boss is actually untargetable and songless: auto SongCycle must NOT start any song.
+        var originalEntities = world.Entities.ToArray();
+        var untargetableEntities = originalEntities
+            .Select(e => e.Snapshot.Category == CombatEntityCategory.Hostile
+                ? new SimEntity(e.Snapshot with { IsTargetable = false }, e.Name)
+                : e)
+            .ToArray();
+        world.SetEntities(untargetableEntities);
         world.SetEncounter(world.Encounter with { InCombat = true, CombatElapsedMs = 25_000 });
         world.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1, default(BardGauge)));
         var (_, ogcdDowntime) = Evaluate(world, publisher, entry, control);
         Assert.NotEqual(BardActions.Of(BardAction.WanderersMinuet).Key, ogcdDowntime.Intent.ActionKey);
         Assert.NotEqual(BardActions.Of(BardAction.MagesBallad).Key, ogcdDowntime.Intent.ActionKey);
         Assert.NotEqual(BardActions.Of(BardAction.ArmysPaeon).Key, ogcdDowntime.Intent.ActionKey);
+
+        // 1b. Inside boss Untargetable window (t=25s) with a live targetable add/boss present (e.g. DSR Spear/dual dragons): SongCycle proceeds.
+        world.SetEntities(originalEntities);
+        var liveAddEntry = new BardAiRotationEntry();
+        liveAddEntry.Timeline.Refresh(new StaticTimeline(schedule));
+        var (_, ogcdLiveAdd) = Evaluate(world, publisher, liveAddEntry, control);
+        Assert.Equal(BardActions.Of(BardAction.WanderersMinuet).Key, ogcdLiveAdd.Intent.ActionKey);
 
         // 2. No primary target (boss vanished) while in combat: auto SongCycle must NOT start or cut songs.
         world.Advance(100);

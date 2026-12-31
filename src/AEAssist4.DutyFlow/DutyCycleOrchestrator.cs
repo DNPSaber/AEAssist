@@ -196,6 +196,16 @@ public sealed class DutyCyclePlan
     /// <summary>自动升级模式的目标等级上限（0 或未设时按默认满级 100 级处理；1..100 达到后自动结束循环）。</summary>
     public int AutoLevelTargetLevel { get; set; } = DefaultMaxLevel;
 
+    /// <summary>本次启动时的职业顺序，null 表示只练当前职业。</summary>
+    public DutyLevelJob[]? LevelJobs { get; set; }
+
+    internal DutyCyclePlan ForLevelJob(int target)
+    {
+        var copy = (DutyCyclePlan)MemberwiseClone();
+        copy.AutoLevelTargetLevel = target;
+        return copy;
+    }
+
     /// <summary>自动升级模式的用户自选候选副本列表。</summary>
     public List<DutyFlowCandidateSpec> AutoLevelCandidates { get; set; } = [];
 
@@ -273,12 +283,20 @@ public enum DutyCycleState : byte
     Error = 13,
 
     /// <summary>副本外等待背包检查、交装或军票兑换。</summary>
-    LoopMaintenance = 14
+    LoopMaintenance = 14,
+
+    /// <summary>在副本外等待切职确认。</summary>
+    SwitchingJob = 15
 }
 
 /// <summary>进退本外层循环宿主端口契约。</summary>
 public interface IDutyCyclePort
 {
+    /// <summary>读取未同步的实际职业等级。未解锁返回 0，不可读返回 null。</summary>
+    int? ReadJobLevel(byte jobId) => null;
+
+    /// <summary>只提交切换请求，成功后仍须通过新帧确认。</summary>
+    DutyFlowPortResult EquipLevelJob(byte jobId) => DutyFlowPortResult.Failed("Gearsets unavailable");
     /// <summary>仅当确认是练级随机中的迷宫时返回 true。</summary>
     bool IsLevelingDungeon(uint contentFinderConditionId) => false;
 
@@ -314,6 +332,9 @@ public interface IDutyCyclePort
 /// <summary>外层自动进退本循环单帧输入上下文。</summary>
 public readonly struct DutyCycleContext
 {
+    /// <summary>与等级来自同一帧的当前职业。</summary>
+    public byte PlayerJobId { get; init; }
+
     /// <summary>玩家当前等级。</summary>
     public byte PlayerLevel { get; init; }
 
@@ -387,7 +408,7 @@ public readonly record struct DutyCycleDebugSnapshot(
 /// 亲信/剧情辅助器/常规排本通用外层进退本状态机。
 /// 仅从目录驱动的 <see cref="DutyFlowCatalog"/> 选本，无任何硬编码副本目录。
 /// </summary>
-public sealed class DutyCycleOrchestrator
+public sealed partial class DutyCycleOrchestrator
 {
     private const float EnterDutyTimeoutSec = 60f;
     private const float EnterDutyIdleGraceSec = 5f;
@@ -526,6 +547,7 @@ public sealed class DutyCycleOrchestrator
     {
         _plan = plan ?? throw new ArgumentNullException(nameof(plan));
         MaintenanceOnly = maintenanceOnly;
+        ResetLevelJobs(plan, maintenanceOnly);
         _loop.Reset();
         _completedRuns = 0;
         _consecutiveAbortedRuns = 0;
@@ -552,7 +574,14 @@ public sealed class DutyCycleOrchestrator
     /// <summary>原地更新运行方案参数，保留已完成次数与当前副本进度。</summary>
     public void UpdatePlan(DutyCyclePlan plan)
     {
-        _plan = plan ?? throw new ArgumentNullException(nameof(plan));
+        ArgumentNullException.ThrowIfNull(plan);
+        if (Active && (_levelJobs != null || plan.LevelJobs != null) && !MaintenanceOnly &&
+            (plan.SelectionMode != _plan.SelectionMode || !SameLevelJobs(plan)))
+        {
+            EnterError("Leveling queue changed. Restart the duty cycle.");
+            return;
+        }
+        _plan = Active && CurrentLevelJob is { } job ? plan.ForLevelJob(job.TargetLevel) : plan;
         _checkedGoalsAfterExit = false;
         if (!_loop.Restrict(plan.LoopOptions, _maintenanceStep))
             EnterError("Duty loop settings changed during an operation. Its result was not confirmed.");
@@ -561,6 +590,7 @@ public sealed class DutyCycleOrchestrator
             // 不重置已经使用过的食物或修理请求。进行中的修理、换装改变策略时停止。
             var updated = plan.PrepOptions.ForPhase(LoopPhase, plan.LoopOptions.Resolve(LoopPhase), _maintenanceStep == DutyMaintenanceStep.Supplies);
             if (updated.AutoEquipRecommendedGear != _phasePrep.AutoEquipRecommendedGear ||
+                updated.EquipFromBags != _phasePrep.EquipFromBags ||
                 updated.RepairMode != _phasePrep.RepairMode ||
                 updated.RepairThresholdPercent != _phasePrep.RepairThresholdPercent ||
                 updated.RepairNpcSearchRangeYalms != _phasePrep.RepairNpcSearchRangeYalms ||
@@ -609,6 +639,10 @@ public sealed class DutyCycleOrchestrator
         if (delta > 0f)
         {
             _stateEnteredSec += delta;
+            if (!float.IsNegativeInfinity(_confirmJobSince))
+                _confirmJobSince += delta;
+            if (!float.IsNegativeInfinity(_unknownJobSince))
+                _unknownJobSince += delta;
             if (!float.IsNegativeInfinity(_flowCompletedSec))
                 _flowCompletedSec += delta;
             if (!float.IsNegativeInfinity(_lastFlowCompletedTickSec))
@@ -650,6 +684,7 @@ public sealed class DutyCycleOrchestrator
             return validation;
 
         _loop.Reset();
+        ClearJobWait();
         MaintenanceOnly = false;
         _selectedDocument = document;
         _selectedConditionId = document.ContentFinderConditionId;
@@ -673,7 +708,10 @@ public sealed class DutyCycleOrchestrator
     {
         var validation = ResumeAtNode(document, nodeIndex, in flowCtx, defeatedBossIds);
         if (validation.IsValid && plan is not null)
+        {
             _plan = plan;
+            ResetLevelJobs(plan, maintenanceOnly: false);
+        }
 
         return validation;
     }
@@ -730,6 +768,7 @@ public sealed class DutyCycleOrchestrator
         _isPaused = false;
         _pausedAtSec = float.NegativeInfinity;
         _state = DutyCycleState.Stopped;
+        ClearLevelJobs();
         MaintenanceOnly = false;
     }
 
@@ -1044,8 +1083,11 @@ public sealed class DutyCycleOrchestrator
             if (_state == DutyCycleState.CooldownBetweenRuns) _checkedGoalsAfterExit = true;
         }
 
+        if (_levelJobs != null && TickLevelJobs(in ctx))
+            return BuildResult(default);
+
         // 满级后不再发起新一轮，已进本的流程仍正常通关、拾取和退出。
-        if (!MaintenanceOnly && !inDuty && LoopPhase != DutyLoopPhase.After && ReachedLevelCap(_plan, ctx.PlayerLevel)
+        if (_levelJobs == null && !MaintenanceOnly && !inDuty && LoopPhase != DutyLoopPhase.After && ReachedLevelCap(_plan, ctx.PlayerLevel)
             && _state is DutyCycleState.SelectingDuty or DutyCycleState.Preparing or DutyCycleState.LoopMaintenance
                 or DutyCycleState.OpeningPanel or DutyCycleState.Queueing)
         {
@@ -1082,7 +1124,7 @@ public sealed class DutyCycleOrchestrator
                 // 自动选本只有在目录匹配后才知道图鉴应检查哪个副本。
                 if (_plan.LoopOptions is { StopEnabled: true, StopCollectionComplete: true })
                 {
-                    if (_selectedConditionId == 0) return EnterError("Missing duty ID for GlamourLog.");
+                    if (_selectedConditionId == 0) return EnterError("Missing duty ID for collection check.");
                     if (_selectedConditionId != previousCondition && CheckStopConditions(in ctx)) return BuildResult(default);
                 }
                 _itemLevelBeforeGear = checkGear ? ctx.PlayerItemLevel : null;
@@ -1688,6 +1730,8 @@ public sealed class DutyCycleOrchestrator
 
     private bool TryFinishAfterExit(float nowSec, byte playerLevel)
     {
+        // 队列退本后等落地再读职业与等级，全部达标后才执行一次结束维护。
+        if (_levelJobs != null) return false;
         if (!ReachedLevelCap(_plan, playerLevel) && (_plan.TargetRunCount <= 0 || _completedRuns < _plan.TargetRunCount))
             return false;
 

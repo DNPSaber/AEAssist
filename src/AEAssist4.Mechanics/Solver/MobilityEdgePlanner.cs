@@ -173,6 +173,13 @@ internal static class MobilityEdgePlanner
 
         var bestScore = isSurvivalMandatory ? float.PositiveInfinity : walkUnifiedCost - EvadeMinImprovementYalms;
         var found = false;
+        var startOutsideHazards = !isSurvivalMandatory
+            && !walkViolatesHard
+            && !walkDamagesOutput
+            && !walkResult.WantSprint
+            && walkResult.SlackToDeadlineSec >= 1.5f
+            && domain.ContainsWalkable(startPos, nowSec)
+            && EvaluateHorizonMinSdfLocal(ws, startPos, nowSec, MathF.Max(0.1f, cfg.L0HorizonSafeSec), in cfg) >= 0f;
         Span<Vector2> cands = stackalloc Vector2[MaxOptionCandidates];
 
         for (var i = 0; i < options.Count; i++)
@@ -217,8 +224,11 @@ internal static class MobilityEdgePlanner
 
             var isFixedDirectionDash = opt.TargetMode is MobilityEdgeTargetMode.SelfForward or MobilityEdgeTargetMode.SelfBackward
                 || opt.IsEnemyBackstep;
-            if (!isSurvivalMandatory && isFixedDirectionDash && !walkViolatesHard && !walkDamagesOutput && walkDist < EvadeFixedDashMinWalkYalms)
+            if (!isSurvivalMandatory && isFixedDirectionDash && !walkViolatesHard && !walkDamagesOutput
+                && (walkDist < EvadeFixedDashMinWalkYalms || startOutsideHazards))
+            {
                 continue;
+            }
             if (!isSurvivalMandatory
                 && opt.TargetMode == MobilityEdgeTargetMode.TargetAlly
                 && !walkViolatesHard

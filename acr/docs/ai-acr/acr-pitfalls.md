@@ -122,7 +122,7 @@
 - **最小断言**：90 级起手星空后 1.5s 内出现 `SubtractivePalette` 且首个星空 GCD 为青/黄/紫；95 级用已预备的 `HammerStamp` 开插槽；关闭爆发期间重锤作画持续；时间轴暂缓且临近允许窗时提前绘制风景。
 
 #### P-24 v3 候选/前瞻接线边界与受理语义
-- **根因与规则**：当前仅黑魔（受限窗口 `Gcd:blackmage-gcd-window` 声明 `WithCandidates` + `WithOutlook`）与武士（声明 `WithOutlook`）接入 v3 能力，其余 21 个特职包均使用标准 `Resolve`。普通战斗循环且无激活 Plan 时，宿主对声明候选的 resolver 键只调用一次 `BuildCandidates`、不回退旧 handler；`InvokeOutlook` 在普通决策点至多调用一次（只读预告，不建冻结）。候选只写 1–3 项同 lane 合法动作；只读预检仅跳过明确读条/位置锁放不下、超距/视线、同源禁向/锁向、明确不安全位移；资源/动画锁/窗口等待/用户禁令/实时校验失败不跳过、失败即停且不试下一候选；全批环境跳过则停帧。受理通知仅在请求受理且 attempt 记账后触发一次，不得当作效果确认；通知异常不回滚不重发，重复回执/停止/换代不重通知。
+- **根因与规则**：黑魔、绘灵、赤魔、召唤、青魔和四个治疗包注册受限窗口 `WithCandidates` 与 `WithOutlook`，武士单独注册 `WithOutlook`。`CasterWindow` 沿用八个法系与治疗包各自的 GCD 优先级，当前未读条时最多提前 500ms 预告对当前敌人的硬读条。驻留预算不足时按禁读条规则重选，只有实测瞬发动作可进入候选。按职业规则区分辅助与攻击，允许辅助改目标，禁止治疗、复活、驱散或护盾被攻击替代。契约未区分外部读条硬上限与驻留时长，预览按完整读条计算，不扣除宿主提交时的滑步余量。普通战斗循环且无激活 Plan 时，宿主对声明候选的 resolver 键只调用一次 `BuildCandidates`、不回退旧 handler；`InvokeOutlook` 在普通决策点至多调用一次（只读预告，不建冻结）。候选只写 1–3 项同 lane 合法动作；只读预检仅跳过明确读条/位置锁放不下、超距/视线、同源禁向/锁向、明确不安全位移；资源/动画锁/窗口等待/用户禁令/实时校验失败不跳过、失败即停且不试下一候选；全批环境跳过则停帧。受理通知仅在请求受理且 attempt 记账后触发一次，不得当作效果确认；通知异常不回滚不重发，重复回执/停止/换代不重通知。
 - **公共原语**：`Rotation.WithCandidates` / `WithOutlook`、`DecisionView.Constraints`、`CandidateWriter`、`AcceptedCandidate`、`WorldHints.MaxStationaryMs`、`OutlookCastPreview` / `IOutlookCastPreviewChannel`。
 - **最小断言**：未声明候选的键保持标准 `Resolve`；候选键 0 项/非法批次不提交且不回退旧 handler；全批预检跳过不建 attempt/不占配额；正式校验失败不换招；受理通知异常/重复回执/停止/换代不产生第二次通知；`WithOutlook` 只读预告不建冻结，仅受理且 attempt 记账后的硬读条 GCD 才置 pending 冻结。
 
@@ -135,6 +135,11 @@
 - **根因与规则**：黑魔离线首步续演（`BlackMageContinuationEngine`：128 节点上限、T/T2 双终点稳定检验、先否决后比较、缺对照/截断/越界/递归/超预算整次回退基准）仅用于离线模块与测试，不接入线上 resolver。私有实验设置（黑魔 `experiment-double-ley-lines`、武士 `experiment-kaeshi-reserve` / `experiment-meditate` / `experiment-yaten`）均经 `AddToggleSetting` 声明、默认 `false`、不进入公开 `ui.Controls` 浮层，各发布对应 `blm.experiment.*` / `sam.experiment.*` 事实；任意证据缺失即回退原规则。武士自动默想仅在已知无目标窗口启动、退出后目标恢复首个合法 GCD 立即出手，手动默想始终受 `ChannelGuard` 保护、不被自动取消；夜天实验仅覆盖门控层。
 - **公共原语**：`BlackMageContinuationEngine` / `IBlackMageContinuationPolicy`、`BlackMageExperiments`、`SamuraiExperiments`、`SamuraiGaugeModel.MeditateChannelStartEffect`、`BlackMageContinuationTests`、`CollaborationExperimentTests`。
 - **最小断言**：默认关闭时策略为 `off`、触发计数为 `0` 且原行为不变；开启时正例触发计数 ≥ 1 且同帧/同片段去重，负例逐项回退；手动默想不受自动保持或取消干预。
+
+#### P-27 倒计时与手动插入恢复
+- `OpenerAndManualRecoveryPolicy` 统一判断玩家或当前敌人提前进战、按延迟预读与归零出手。职业包仍选择自己的起手。自动起手中，手动动作获得确认且动作与目标一致时跳过对应步骤，冲突的手动 GCD 交回正常循环，无关能力技保留插入次数限制。
+- 武士、钐镰客、忍者与赤魔在连击快照延迟时，最多 500ms 内用本人最近确认的手动连击修正。`AwaitingFollowUp` 在触发技和状态刷新之间保护后续动作，已有消耗动作、失败或超时均结束等待。黑魔按实际技能 ID 识别手动悖论，防止重复读火。
+- 宿主从手动动作确认结算帧起算，GCD 和能力技都只在当前一个 GCD 时长内有效（按 1–3 秒限定，未知时取 2.5 秒，包含边界）。暂停或上层动作抢占不会延长这段时间。提交截止后才结算的回执、拒绝、取消和其他角色的记录均不能跳步或结束起手。临近归零的倒计时消失不重复预读。
 
 ---
 

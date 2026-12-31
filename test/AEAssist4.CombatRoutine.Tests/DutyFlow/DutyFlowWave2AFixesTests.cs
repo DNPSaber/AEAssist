@@ -949,8 +949,10 @@ public sealed class DutyFlowWave2AFixesTests
         Assert.Equal(new Vector3(30f, 1f, 0f), corridorStep.MoveRequest.TargetPosition);
     }
 
-    [Fact]
-    public void PullAnchorWithCoincidentTransition_AdvancesWhenPlayerAlreadyLandedOnDestinationFloor()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PullAnchorWithCoincidentTransition_AdvancesWhenPlayerAlreadyLandedOnDestinationFloor(bool onSlope)
     {
         var port = new RecordingPort();
         var topPos = new DutyFlowVector3(0.132f, 631.666f, -10.891f);
@@ -986,26 +988,26 @@ public sealed class DutyFlowWave2AFixesTests
                 ToleranceYalms = 2.5f
             });
 
-        // 模拟踩进同坐标传送点后玩家已落地到下层楼面，不得再发回上层 topPos 的移动请求。
+        // A displacement beyond the destination floor tolerance cannot complete the transition.
         var step = engine.Tick(new DutyFlowContext
         {
             NowSec = 1f,
             TerritoryId = 1208u,
             InDuty = true,
             IsDutyStarted = true,
-            PlayerPosition = new Vector3(0.79f, -709.57f, 64.58f)
+            PlayerPosition = new Vector3(0.79f, -716f, 64.58f)
         });
-        // 远偏离 ExpectedDestination 所在 Y 超 MaxArrivalHeightDeltaYalms 时不应误跳。
         Assert.Equal("wp_17", engine.CurrentNodeId);
         Assert.Equal(topPos.ToVector3(), step.MoveRequest.TargetPosition);
 
+        var landing = onSlope ? new Vector3(0.79f, -709.57f, 64.58f) : lowerLanding.ToVector3();
         var advanceStep = engine.Tick(new DutyFlowContext
         {
             NowSec = 1.1f,
             TerritoryId = 1208u,
             InDuty = true,
             IsDutyStarted = true,
-            PlayerPosition = lowerLanding.ToVector3()
+            PlayerPosition = landing
         });
         Assert.Equal("trans_18", engine.CurrentNodeId);
         Assert.False(advanceStep.MoveRequest.IsActive);
@@ -1016,7 +1018,7 @@ public sealed class DutyFlowWave2AFixesTests
             TerritoryId = 1208u,
             InDuty = true,
             IsDutyStarted = true,
-            PlayerPosition = lowerLanding.ToVector3()
+            PlayerPosition = landing
         });
         Assert.Equal("pull_19", engine.CurrentNodeId);
         Assert.False(completedTransStep.MoveRequest.IsActive);
@@ -1027,7 +1029,7 @@ public sealed class DutyFlowWave2AFixesTests
             TerritoryId = 1208u,
             InDuty = true,
             IsDutyStarted = true,
-            PlayerPosition = lowerLanding.ToVector3()
+            PlayerPosition = landing
         });
         Assert.Equal("pull_19", engine.CurrentNodeId);
         Assert.Equal(downstreamPos.ToVector3(), moveDownstreamStep.MoveRequest.TargetPosition);

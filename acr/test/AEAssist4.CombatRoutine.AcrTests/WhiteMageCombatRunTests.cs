@@ -309,7 +309,7 @@ public sealed class WhiteMageCombatRunTests
         {
             var epoch = combat.Snapshot.Epoch;
             var always = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Always).Key;
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var temperanceKey = new ActionCatalogKey("temperance");
             var caressKey = new ActionCatalogKey("divine-caress");
 
@@ -481,6 +481,33 @@ public sealed class WhiteMageCombatRunTests
         }, MultiHitTimeline(timelineImpactMs));
     }
 
+    [Fact]
+    public void PreviewDoesNotReserveBellForIncomingStack()
+    {
+        InRotation(World(100), mitigate: true, heal: true, (_, combat, rotation) =>
+        {
+            var frame = StackMitigationFrame(rotation, 100, bellReady: true);
+            var epoch = combat.Snapshot.Epoch;
+            var queued = frame with
+            {
+                ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = 400 },
+                CurrentTarget = new CurrentTargetSnapshot(10),
+                Entities = new[] { default(EntitySnapshot) with { ObjectId = 10, IsHostile = true, IsTargetable = true, IsDead = false } }
+            };
+            Assert.Equal(OutlookInvocationOutcome.NoPlan, rotation.InvokeOutlook(queued, epoch).Outcome);
+            var nextFrame = frame with
+            {
+                Header = new(1_500, 1, 1),
+                Statuses = new[] { new StatusSnapshot(1, WhiteMageJobFacts.BellStatus, 1, 19_000, 5) }
+            };
+            var request = new MitigationRequest(0, 9002u, 3_600)
+                { MarkerKind = DamageMarkerKind.Stack, MarkerTargetObjectId = 1 };
+            var next = rotation.ResolveMitigation(nextFrame, request, epoch);
+            Assert.Equal("asylum", Assert.IsType<MitigationAction>(next).ActionKey.Value);
+            return true;
+        }, MultiHitTimeline(3_100));
+    }
+
     [Theory]
     [InlineData(9002u, true)]
     [InlineData(9001u, false)]
@@ -545,7 +572,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
         {
             var epoch = combat.Snapshot.Epoch;
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             var frame = PlenaryFrame(rotation) with
             {
@@ -582,7 +609,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
         {
             var epoch = combat.Snapshot.Epoch;
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var frame = PlenaryFrame(rotation) with
             {
                 JobGauge = new JobGaugePayload(JobGaugeKind.WhiteMage, 1, null) { WhiteMage = new(2, 0, 5_000) }
@@ -631,7 +658,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
         {
             var epoch = combat.Snapshot.Epoch;
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var frame = PlenaryFrame(rotation);
             var request = new MitigationRequest(0, 0, 3_000) { MarkerKind = DamageMarkerKind.MultiHitStack };
             Assert.NotNull(rotation.ResolveMitigation(frame, request, epoch));
@@ -669,7 +696,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(), mitigate: true, heal: true, (_, combat, rotation) =>
         {
             var epoch = combat.Snapshot.Epoch;
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var frame = PlenaryFrame(rotation);
             var request = new MitigationRequest(0, 0, 3_000) { MarkerKind = DamageMarkerKind.MultiHitStack };
             Assert.NotNull(rotation.ResolveMitigation(frame, request, epoch));
@@ -705,7 +732,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(), mitigate: true, heal: autoHeal, (_, combat, rotation) =>
         {
             var epoch = combat.Snapshot.Epoch;
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var frame = PlenaryFrame(rotation, cooling);
             var request = new MitigationRequest(0, 0, 3_000) { MarkerKind = marker, IsMultiHit = true };
             Assert.Equal("plenary-indulgence", Assert.IsType<MitigationAction>(
@@ -1012,7 +1039,7 @@ public sealed class WhiteMageCombatRunTests
             var frame = BuildWhiteMageResolveFrame(rotation.ActionCatalog, moving, [],
                 [Hostile(Enemy, 3).Snapshot], [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1)],
                 new WhiteMageGauge(2, 0, remaining), true, false);
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var result = rotation.Resolve(frame, gcd, combat.Snapshot.Epoch);
             Assert.Equal(spend, result.Outcome == ResolverOutcome.Execute && result.Intent.ActionKey == WhiteMageActions.Rapture.Key);
             return true;
@@ -1036,7 +1063,7 @@ public sealed class WhiteMageCombatRunTests
             var frame = BuildWhiteMageResolveFrame(rotation.ActionCatalog, false, [ally],
                 [Hostile(Enemy, 3).Snapshot], [new StatusSnapshot(Enemy, WhiteMageJobFacts.DiaStatus, 1, 20_000, 1)],
                 new WhiteMageGauge(lilies, 0, 15_000), canSubmitGcd: true, canSubmitOgcd: false);
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var result = rotation.Resolve(frame, gcd, combat.Snapshot.Epoch);
             Assert.Equal(ResolverOutcome.Execute, result.Outcome);
             Assert.Equal(expected, result.Intent.ActionKey.Value);
@@ -1059,7 +1086,7 @@ public sealed class WhiteMageCombatRunTests
                 [Hostile(Enemy, 3).Snapshot], [], new WhiteMageGauge(lilies, 0, 15_000), true, false,
                 new() { ["afflatus-solace"] = 10_000, ["aero"] = 10_000 });
             frame = frame with { Player = frame.Player with { Level = level } };
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             Assert.Equal(expected, rotation.Resolve(frame, gcd, combat.Snapshot.Epoch).Intent.ActionKey.Value);
             return true;
         }, buildBloodLily: false);
@@ -1076,7 +1103,7 @@ public sealed class WhiteMageCombatRunTests
         {
             var frame = BuildWhiteMageResolveFrame(rotation.ActionCatalog, true, [ally],
                 [Hostile(Enemy, 3).Snapshot], [], new WhiteMageGauge(0, 0, 15_000), true, false);
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var result = rotation.Resolve(frame, gcd, combat.Snapshot.Epoch);
             Assert.Equal(expected, result.Outcome == ResolverOutcome.Execute && result.Intent.ActionKey == WhiteMageActions.Regen.Key);
             return true;
@@ -1097,7 +1124,7 @@ public sealed class WhiteMageCombatRunTests
                 new WhiteMageGauge(1, 0, 15_000), true, false);
             frame = hold ? frame with { HoldCasts = true }
                 : frame with { WorldHints = frame.WorldHints with { MaxCastTimeMs = 0 } };
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var result = rotation.Resolve(frame, gcd, combat.Snapshot.Epoch);
             Assert.Equal(enabled, result.Outcome == ResolverOutcome.Execute && result.Intent.ActionKey == WhiteMageActions.Rapture.Key);
             return true;
@@ -1128,7 +1155,7 @@ public sealed class WhiteMageCombatRunTests
         {
             var frame = BuildWhiteMageResolveFrame(rotation.ActionCatalog, false, allies,
                 [Hostile(Enemy, 3).Snapshot], [], new WhiteMageGauge(0, 0, 15_000), true, true);
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var ogcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(frame, gcd, combat.Snapshot.Epoch).Outcome);
             var rescue = rotation.Resolve(frame, ogcd, combat.Snapshot.Epoch);
@@ -1229,7 +1256,7 @@ public sealed class WhiteMageCombatRunTests
                 [Hostile(Enemy, 3).Snapshot], [], new WhiteMageGauge(1, 0, 15_000), !ability, ability);
             frame = frame with { Encounter = frame.Encounter with { InCombat = combatActive } };
             var lane = ability ? ResolverLane.Ogcd : ResolverLane.Gcd;
-            var key = rotation.ResolverRegistrations.Single(r => r.Lane == lane).Key;
+            var key = rotation.ResolverRegistrations.Single(r => r.Lane == lane && (ability || r.Key == "Gcd:white-mage-gcd")).Key;
             var result = rotation.Resolve(frame, key, combat.Snapshot.Epoch);
             Assert.Equal(ResolverOutcome.Execute, result.Outcome);
             Assert.Equal(expected, result.Intent.ActionKey.Value);
@@ -1252,7 +1279,7 @@ public sealed class WhiteMageCombatRunTests
                 new WhiteMageGauge(lilies, 0, 15_000), true, weaveOpen,
                 weaveOpen ? new() { ["assize"] = 10_000, ["asylum"] = 10_000 } : null);
             frame = frame with { ExecutionWindow = frame.ExecutionWindow with { OgcdQueueOpen = true } };
-            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcd = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var result = rotation.Resolve(frame, gcd, combat.Snapshot.Epoch);
             Assert.Equal(ResolverOutcome.Execute, result.Outcome);
             Assert.Equal(expected, result.Intent.ActionKey.Value);
@@ -1451,7 +1478,7 @@ public sealed class WhiteMageCombatRunTests
         InRotation(World(100, drkWalkingDead, criticalDps), mitigate: false, heal: true, (_, combat, rotation) =>
         {
             var epoch = combat.Snapshot.Epoch;
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             var baseStates = BuildLevel100States(rotation.ActionCatalog);
 
@@ -1616,7 +1643,7 @@ public sealed class WhiteMageCombatRunTests
             var frozen = package.CreateRotation(info.RotationId).Freeze();
             try
             {
-                var gcdReg = Assert.Single(frozen.Resolvers, r => r.Lane == ResolverLane.Gcd);
+                var gcdReg = Assert.Single(frozen.Resolvers, r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd");
                 var ogcdReg = Assert.Single(frozen.Resolvers, r => r.Lane == ResolverLane.Ogcd);
                 var frame = default(CombatFrame) with
                 {
@@ -1799,7 +1826,7 @@ public sealed class WhiteMageCombatRunTests
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var epoch = combat.Snapshot.Epoch;
 
             // 1. 神速咏唱刚提交（SacredSightStatus 尚未落地）：暂缓闪灼填充与提前天辉续跳。
@@ -1860,7 +1887,7 @@ public sealed class WhiteMageCombatRunTests
             var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
             var epoch = combat.Snapshot.Epoch;
 
@@ -2055,7 +2082,7 @@ public sealed class WhiteMageCombatRunTests
             Assert.True(ui.SetSetting("build_blood_lily", SettingValue.FromBool(true)));
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var epoch = combat.Snapshot.Epoch;
             var selfId = Self().Snapshot.ObjectId;
 
@@ -2118,7 +2145,7 @@ public sealed class WhiteMageCombatRunTests
             Assert.True(ui.SetSetting("build_blood_lily", SettingValue.FromBool(true)));
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var epoch = combat.Snapshot.Epoch;
 
             var nearCapAoe = BuildWhiteMageResolveFrame(
@@ -2158,7 +2185,7 @@ public sealed class WhiteMageCombatRunTests
             Assert.True(ui.SetSetting("build_blood_lily", SettingValue.FromBool(true)));
             ui.PublishFrame();
             rotation.SettingsValues = ui.ContractSettings;
-            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd).Key;
+            var gcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd").Key;
             var epoch = combat.Snapshot.Epoch;
             var selfId = Self().Snapshot.ObjectId;
 

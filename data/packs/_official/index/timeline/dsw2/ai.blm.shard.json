@@ -12,13 +12,13 @@
       "variant": "ai.blm",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.blm/dsw2.job.json",
-      "sha256": "fdde7b60cae251e9a4308198864a0e2082813bb66461cd48d40cac9152c0eb84",
+      "sha256": "d8a062fff3c3ac3449eee1e5d811c075bfa20f285ff078ca6fe30ea2d16b83d7",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.blm",
       "axisId": "blackmage-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.blm/P01_P1.cs",

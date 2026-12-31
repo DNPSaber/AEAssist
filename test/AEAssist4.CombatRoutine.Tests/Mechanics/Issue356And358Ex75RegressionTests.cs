@@ -407,9 +407,14 @@ public sealed class Issue356And358Ex75RegressionTests
 
             Assert.Equal(1, sinkFast.SlotAssignments.Length);
             Assert.Equal((byte)1, sinkFast.SlotAssignments[0].SlotCount);
-            Assert.True(Vector2.Distance(new Vector2(114.1f, 114.1f), sinkFast.SlotAssignments[0].Slots[0].AnchorXZ) < 0.1f,
-                $"D3 FAST orb must be SE (114.1,114.1), got {sinkFast.SlotAssignments[0].Slots[0].AnchorXZ}.");
-            Assert.Equal(7, sinkFast.Hazards.Length);
+            // D4 尚远：先在 SE 球内侧 4y 安全候点 (111.3, 111.3) 等待队友，并附带本球防提前触碰小圈（共 7 个他组圈 + 1 个防触碰小圈）。
+            var expectedStageSe = new Vector2(114.1f, 114.1f) - (Vector2.Normalize(new Vector2(14.1f, 14.1f)) * 4.0f);
+            Assert.True(Vector2.Distance(expectedStageSe, sinkFast.SlotAssignments[0].Slots[0].AnchorXZ) < 0.25f,
+                $"D3 FAST orb must stage 4y inward on SE ray ({expectedStageSe}), got {sinkFast.SlotAssignments[0].Slots[0].AnchorXZ}.");
+            var fastHazards = sinkFast.Hazards.ToArray();
+            Assert.Equal(8, fastHazards.Length);
+            Assert.Equal(7, fastHazards.Count(h => h.Param1 >= 6.0f));
+            Assert.Single(fastHazards, h => h.Param1 < 4.0f && Vector2.Distance(h.Origin, new Vector2(114.1f, 114.1f)) < 0.2f);
 
             // 2. FAST SE pops at 424.02s right next to D3 -> 20ms before StatusApplied 2941, D3 must NOT spike to SLOW S orb.
             var d3AtSe = party[6] with { PositionYalms = new Vector3(110.5f, 0f, 110.5f) };
@@ -435,8 +440,8 @@ public sealed class Issue356And358Ex75RegressionTests
             module.Emit(in viewSlow, sinkSlow);
 
             Assert.Equal(1, sinkSlow.SlotAssignments.Length);
-            Assert.True(Vector2.Distance(new Vector2(100.0f, 120.0f), sinkSlow.SlotAssignments[0].Slots[0].AnchorXZ) < 0.1f,
-                $"D3 SLOW orb must be S (100,120), NOT NW (85.9,85.9); got {sinkSlow.SlotAssignments[0].Slots[0].AnchorXZ}.");
+            Assert.True(Vector2.Distance(new Vector2(100.0f, 116.0f), sinkSlow.SlotAssignments[0].Slots[0].AnchorXZ) < 0.25f,
+                $"D3 SLOW orb must stage 4y inward on S ray (100,116) waiting for D4, NOT NW (85.9,85.9); got {sinkSlow.SlotAssignments[0].Slots[0].AnchorXZ}.");
         }
         finally
         {

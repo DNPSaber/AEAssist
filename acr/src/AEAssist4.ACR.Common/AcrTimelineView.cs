@@ -37,8 +37,8 @@ public sealed class AcrTimelineView
     /// <summary>时间轴是否包含至少一个扣除禁止窗后仍有效的允许爆发窗口。</summary>
     public bool HasAllowedBurstWindows => HasBurstWindows;
 
-    /// <summary>时间轴预计战斗结束时刻（毫秒，未声明时为 null）。</summary>
-    public long? FightEndMs => _timeline.FightEndMs;
+    /// <summary>时间轴预计战斗结束时刻（毫秒；未声明或多阶段相位图模式下返回 null）。</summary>
+    public long? FightEndMs => HasPhaseGraph ? null : _timeline.FightEndMs;
 
     /// <summary>按引用比较刷新时间轴视图；底层快照未变更时零分配直接返回。</summary>
     public void Refresh(ICombatTimeline? source)
@@ -78,9 +78,54 @@ public sealed class AcrTimelineView
         _phaseCastEvents = null;
     }
 
-    /// <summary>计算距离预计战斗结束的剩余毫秒数（未声明时返回 <see cref="long.MaxValue"/>）。</summary>
-    public long FightRemainingMs(long timelineNowMs) =>
-        _timeline.FightEndMs is { } fightEnd ? Math.Max(0, fightEnd - timelineNowMs) : long.MaxValue;
+    /// <summary>
+    /// 计算距离预计战斗结束的剩余毫秒数：
+    /// 多阶段相位图（<see cref="HasPhaseGraph"/>）下静态 <c>lengthMs</c> 是历史采样击杀时长且与实时相位时钟不对齐，
+    /// 仅以当前阶段内尚未结算的 <see cref="TimelineEncounterEventKind.Enrage"/> 事件为准；
+    /// 静态无相位图时间轴在超时仍在战斗时回退为 <see cref="long.MaxValue"/>，避免死锁误判终战。
+    /// </summary>
+    public long FightRemainingMs(long timelineNowMs)
+    {
+        if (HasPhaseGraph)
+            return CurrentPhaseEnrageRemainingMs();
+
+        if (_timeline.FightEndMs is not { } fightEnd || timelineNowMs > fightEnd)
+            return long.MaxValue;
+
+        return fightEnd - timelineNowMs;
+    }
+
+    private long CurrentPhaseEnrageRemainingMs()
+    {
+        if (_timeline.PhaseGraph is not { } graph || string.IsNullOrEmpty(_phaseState.PhaseId))
+            return long.MaxValue;
+
+        var phases = graph.Phases;
+        var phaseElapsedMs = _phaseState.PhaseElapsedMs;
+        var best = long.MaxValue;
+        for (var i = 0; i < phases.Count; i++)
+        {
+            var phase = phases[i];
+            if (!string.Equals(phase.Id, _phaseState.PhaseId, StringComparison.Ordinal))
+                continue;
+
+            var events = phase.Events;
+            for (var j = 0; j < events.Count; j++)
+            {
+                var ev = events[j];
+                if (ev.Kind != TimelineEncounterEventKind.Enrage)
+                    continue;
+
+                var remaining = ev.ImpactAtMs - phaseElapsedMs;
+                if (remaining > 0 && remaining < best)
+                    best = remaining;
+            }
+
+            break;
+        }
+
+        return best;
+    }
 
     /// <summary>指定敌人 DataId 是否处于时间轴 DoT 黑名单中。</summary>
     public bool IsDotBlacklisted(uint dataId) => _timeline.IsDotBlacklisted(dataId);
@@ -153,6 +198,29 @@ public sealed class AcrTimelineView
     /// <summary>查询当前时刻是否处于行动锁定/自身死亡窗口（全局停手，不等于单目标退场）。</summary>
     public bool IsActionLockedAt(long timelineNowMs) =>
         IsInside(timelineNowMs, TimelineWindowFlags.ActionLocked | TimelineWindowFlags.PlayerDead);
+
+    /// <summary>
+    /// 判断当前时刻是否处于全局停手：全局行动锁或自身死亡恒为 true；
+    /// 仅时间轴声明主目标不可选中/无敌而当前仍存在存活可选中且非无敌的可攻击目标时返回 false。
+    /// </summary>
+    public bool IsGlobalDowntimeAt(long timelineNowMs, bool hasAttackableTarget) =>
+        IsActionLockedAt(timelineNowMs) || (!hasAttackableTarget && IsDowntimeAt(timelineNowMs));
+
+    /// <summary>
+    /// 计算考虑存活可攻击目标后的有效停手剩余毫秒数：
+    /// 非全局行动锁/死亡且仍有可攻击目标时，忽略当前时间轴 <c>Untargetable</c>/<c>Invulnerable</c> 窗口
+    /// 及其 <c>0ms</c> 世界提示镜像（明确大于 0 的未来停手预告仍按原样返回）。
+    /// </summary>
+    public long EffectiveDowntimeInMs(in WorldHints worldHints, long timelineNowMs, bool hasAttackableTarget)
+    {
+        var actionLocked = IsActionLockedAt(timelineNowMs);
+        var ignoreCurrentUntargetable = !actionLocked && hasAttackableTarget && IsUntargetableAt(timelineNowMs);
+        var timelineDowntime = ignoreCurrentUntargetable ? long.MaxValue : NextDowntimeInMs(timelineNowMs);
+        var hintDowntime = worldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
+            ? (hintMs == 0 && ignoreCurrentUntargetable ? long.MaxValue : hintMs)
+            : long.MaxValue;
+        return Math.Min(timelineDowntime, hintDowntime);
+    }
 
     private IReadOnlyList<TimelinePhaseScript> CurrentWindows()
     {

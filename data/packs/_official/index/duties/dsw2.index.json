@@ -14,7 +14,7 @@
       "variant": "dsw2",
       "root": "bundle",
       "path": "duties/dsw2/timeline/encounter.json",
-      "sha256": "abe088f7ee6e3ab5a6340c83587bb222b1342e2836809afdced67360186ebb35",
+      "sha256": "4d9a74ea7effd488414eb594eeb673167085ab364f4bcb0588e61cd831178145",
       "sourceId": "_official",
       "territoryId": 968,
       "cfcId": 788,
@@ -49,14 +49,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/dsw2/scripts",
-      "sha256": "67e7e7b539923a63d1a37a7fc44fb9bcbf660dd6db24a6028aeff2333e33e54c",
+      "sha256": "fa4e9d4665e0c936fffeb10b7a1a35e406c6e5a18070991513b4aaa4ec9a7e4b",
       "sourceId": "_official",
       "territoryId": 968,
       "scriptDirectory": "duties/dsw2/scripts",
       "files": [
         {
           "path": "duties/dsw2/scripts/Dsw2EncounterScript.cs",
-          "sha256": "f1c59aaf005193b707238192605f4f1c9508753dbefd05f251ae7fdeb375fe7a"
+          "sha256": "52b60e2cfc4597b88bae11a65b348d2ecd1c6d924dd03f0a2a98db74e733449f"
         }
       ]
     },
@@ -128,127 +128,127 @@
     {
       "acrId": "ai.ast",
       "path": "index/timeline/dsw2/ai.ast.shard.json",
-      "sha256": "86c852d0c97016bd6ad61764d27852430a6f460644703d4918ce10168bf351ee",
+      "sha256": "f9cc224d11b1c48d9fb9383b3691bf3266439c7964b8165b63f9a8a53e719146",
       "entryCount": 1
     },
     {
       "acrId": "ai.bard",
       "path": "index/timeline/dsw2/ai.bard.shard.json",
-      "sha256": "3063bc83458143129f261088abb4282ed429a5ade321d2e1f7eddc9e80ece34f",
+      "sha256": "b9cc02d53da1809f73548b146e0757413de50e9de2de90b7f70e44e384899d7a",
       "entryCount": 1
     },
     {
       "acrId": "ai.blm",
       "path": "index/timeline/dsw2/ai.blm.shard.json",
-      "sha256": "673383d69372ec127d318add8f89e0caf8bbcf0c6a991c3d4255113df40539c1",
+      "sha256": "6076c19b719d44435368ba6be189a073b75b1502a0845598f692ce2c179b6994",
       "entryCount": 1
     },
     {
       "acrId": "ai.dnc",
       "path": "index/timeline/dsw2/ai.dnc.shard.json",
-      "sha256": "2ee890fec2a840a869e32b793216c5aa715a2bab7411887e3694d7c5f49552a0",
+      "sha256": "a34c6c5b083e791ef712f6a226190478fa368fb7082c4ba23aed19b94c5f8a07",
       "entryCount": 1
     },
     {
       "acrId": "ai.drg",
       "path": "index/timeline/dsw2/ai.drg.shard.json",
-      "sha256": "49576378c308f8766a18439d52aaa6fe3e8830fdaccd41debfd3a95f10074a61",
+      "sha256": "7992a748d5f9883b8a91367bb708fa33ddb393e6703da7fbb4427d1d8bb093be",
       "entryCount": 1
     },
     {
       "acrId": "ai.drk",
       "path": "index/timeline/dsw2/ai.drk.shard.json",
-      "sha256": "89bc9da996b19d90b8fcc6aa938361d23a650482f5f5ce379d2876ae64ba1efb",
+      "sha256": "6cf429904fb35474e983f6c40b806440d6dd33d15964db8b1b348b21b1a3b904",
       "entryCount": 1
     },
     {
       "acrId": "ai.gnb",
       "path": "index/timeline/dsw2/ai.gnb.shard.json",
-      "sha256": "5c7d101413164277c3a51757dc6eac7b7ab3811d5b5b49f9dd7cbc119978b6b8",
+      "sha256": "2c2e601458aac247916cc104bb49d4d3e0795cf66f64b4c0abaa1aae1dc7dd2c",
       "entryCount": 1
     },
     {
       "acrId": "ai.mch",
       "path": "index/timeline/dsw2/ai.mch.shard.json",
-      "sha256": "d6ace43493a17ad941e4d5d9f291eb9d434ce7c68bb80ee10d8dd14f822d5c4d",
+      "sha256": "ce64d2acf39623eb4c9209033d7387c1a4a6303e3d159b16ceaacfb6e6598408",
       "entryCount": 1
     },
     {
       "acrId": "ai.mnk",
       "path": "index/timeline/dsw2/ai.mnk.shard.json",
-      "sha256": "dad881a9f3c6383c24ed5cecd33aa639a7437dd5846c2f143712b468a9eca1db",
+      "sha256": "2c45f09297b37f7d77ed963533cb68bc415a8ce2f9b6b505696c722d99ba52a3",
       "entryCount": 1
     },
     {
       "acrId": "ai.nin",
       "path": "index/timeline/dsw2/ai.nin.shard.json",
-      "sha256": "ff554534748ead76ea12885822c7b379157bdb5cdc1758c3b091079a8e98daa5",
+      "sha256": "f0154c9e57cce9ceb546aeaf4efc369d7d625c84533aaf36a5dd971b60effc2f",
       "entryCount": 1
     },
     {
       "acrId": "ai.pct",
       "path": "index/timeline/dsw2/ai.pct.shard.json",
-      "sha256": "a3ef9a57d7bda41037906bfd180498fb44eee423fe3da8299529140912116cda",
+      "sha256": "f5648057e61d01bf391713946f3a915c731d0cf7387808ef8b087798c4747257",
       "entryCount": 1
     },
     {
       "acrId": "ai.pld",
       "path": "index/timeline/dsw2/ai.pld.shard.json",
-      "sha256": "73f9c34020698522b2b07a03511b434a10de26de2b2860f7bc05f9bccb3b8b2c",
+      "sha256": "53e9fb47ceca61cb07a62e073d1e326fa1abe8a0ccb2dd72064d7ca7a545e1ab",
       "entryCount": 1
     },
     {
       "acrId": "ai.rdm",
       "path": "index/timeline/dsw2/ai.rdm.shard.json",
-      "sha256": "53fb3e4ae152b0645958e5807d5d1e97139e0d3b72b7293b622b2ac71b58bc7e",
+      "sha256": "a6bf73fa93d502f6296f83394c275b0c418cc0b7976293becf1b66a546f9217a",
       "entryCount": 1
     },
     {
       "acrId": "ai.rpr",
       "path": "index/timeline/dsw2/ai.rpr.shard.json",
-      "sha256": "03fa60020c534a330366aae9da898fe10506ec3ee5002660e417cd5dbf657ffd",
+      "sha256": "8510ede5c8e13e8b429c30230920fd41cbd72a93b020f3ce2c0ada4f16159f02",
       "entryCount": 1
     },
     {
       "acrId": "ai.sam",
       "path": "index/timeline/dsw2/ai.sam.shard.json",
-      "sha256": "9d5322cd996708ca80c4dd931b9e8d68ab3c3923107b73314a84100b0abae524",
+      "sha256": "27d1d8a985208dd17d902d2fa62d8be2dd83ee5b0ce8ca5b3218d7c7a6bc0aba",
       "entryCount": 1
     },
     {
       "acrId": "ai.sch",
       "path": "index/timeline/dsw2/ai.sch.shard.json",
-      "sha256": "12c78f5dbab15aefd89e8d3fb282b95a06607dbab72c99008da43aac569cac37",
+      "sha256": "8b1521d001f8ac7894e0471995860a652e249f9c5017e8ad36b6f38ae2e4cdde",
       "entryCount": 1
     },
     {
       "acrId": "ai.sge",
       "path": "index/timeline/dsw2/ai.sge.shard.json",
-      "sha256": "bf0a03c320418de3da3cb59631ef68dcd049665975e83fbc3df25c26ea983d04",
+      "sha256": "ebd4b24894ec11b022d36d2ba9b67e16a37e65871e0fc9e64e8183cc15c5df9a",
       "entryCount": 1
     },
     {
       "acrId": "ai.smn",
       "path": "index/timeline/dsw2/ai.smn.shard.json",
-      "sha256": "653f93bd95edd86ef4e7e6a2f3b619e20f04d7ee25aea360f6e724adeb266f81",
+      "sha256": "20fd01649dec29e3de2cbc1e50e2cfdddb9ac17b29f58977acbe8c7ba8ac4f32",
       "entryCount": 1
     },
     {
       "acrId": "ai.vpr",
       "path": "index/timeline/dsw2/ai.vpr.shard.json",
-      "sha256": "75fe0b88092df9783d1af0dc9ecd82c3e7563f6774367a0b2dc6c76fe5fa6445",
+      "sha256": "8b4dbebb54c3e7f84a417c8617a55ce3c9f822814df96d95e9ef7120290af2d7",
       "entryCount": 1
     },
     {
       "acrId": "ai.war",
       "path": "index/timeline/dsw2/ai.war.shard.json",
-      "sha256": "ca5d4e9216ac54431d31d528cebd65b1224f3db1aa59f1a3acf351834d76a88c",
+      "sha256": "1b0b5822754d88a853e67034b8b3e48e3ccf5eb6d3a75ca4a88a531f69d920fb",
       "entryCount": 1
     },
     {
       "acrId": "ai.whm",
       "path": "index/timeline/dsw2/ai.whm.shard.json",
-      "sha256": "d36a4341cd4a38c030e9158246c4fb565bf28464bc2be345643dce47777db4b5",
+      "sha256": "0730be562ea54c7bb64583f90a16ee0362e799573163f57e169bfbad9d8b6e72",
       "entryCount": 1
     }
   ]

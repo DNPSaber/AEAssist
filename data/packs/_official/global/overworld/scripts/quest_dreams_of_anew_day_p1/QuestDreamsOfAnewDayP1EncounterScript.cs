@@ -41,7 +41,9 @@ public sealed class QuestDreamsOfAnewDayP1EncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
-        ActivatePersistentComponent(new TetherComponent(this, 39052u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+        ActivatePersistentComponent(new TetherComponent(this, 84u, TetherMechanicKind.InterceptTether,
+            actionId: 39052u, tanksOnlyIntercept: false, durationSec: 8f)
+        { ProtectedTargetDataId = 0x447Du });
         ActivatePersistentComponent(new SpreadFromCastComponent(this, 39042u, 5f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 39040u, HazardShape.Rect, 40f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 10));
         ActivatePersistentComponent(new TowerComponent(this, 39037u, defaultRadiusYalms: 4f, defaultMinSoakers: 1, defaultMaxSoakers: 1));

@@ -92,9 +92,10 @@ public sealed class D02towerOfBabilEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_donutActive && world.NowSec <= _endSec + 0.1f)
+                var endSec = _endSec;
+                if (_donutActive && endSec > world.NowSec)
                 {
-                    var spec = HazardSpec.Donut(ArenaCenter, 15f, 19.5f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 25159u, dangerWeight: 3f, actionId: 25159u);
+                    var spec = HazardSpec.Donut(ArenaCenter, 15f, 19.5f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: 25159u, dangerWeight: 3f, actionId: 25159u);
                     sink.SubmitHazard(in spec);
                 }
             }

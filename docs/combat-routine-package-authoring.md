@@ -100,7 +100,7 @@ resolver 可返回 `ResolverResult.RequestPlan(planRequest)` 请求激活已声�
 宿主保证进入普通 resolver 与 Plan 推进时满足：
 1. `SupportedJobs` 匹配当前职业（切职自动 `Exit`）。`RotationInfo.ContentKind` 可选声明 `Both`（默认）/ `Normal` / `HighEnd` / `Pvp`：宿主按当前副本是否高难过滤日常/高难首选列表，并在场景切换时把不兼容的当前 rotation 替换为首选或兼容候选。
 2. 玩家存活且未处于读图过渡。
-3. 战斗相关性 gate 通过：玩家自身或当前目标进战（`FrameQuery.IsCurrentTargetInCombat`）；倒计时期间仅接受 `PrePull` 动作，倒计时末尾开怪窗口允许正常起手，已激活 Plan 可继续完成。调度运行时，若玩家和当前目标均未进战、无倒计时、不在开怪窗口且无激活的 Plan，宿主优先调用 `Pull` 队列做脱战准备；无决策且开启主动攻击并选中有效敌人时，按常规顺序调用 `Always → Gcd → Ogcd`（受执行窗口限制），此时 `ICombatFrame.IsProactiveAttack` 为真、`Encounter.InCombat` 为假，不重置战斗计时、不启动爆发/药品/计划、不切换目标（坦克迷宫道中小怪不走此回退路径）。宿主「主动攻击」默认关闭，关闭时仍允许非伤害的自身或友方准备动作。坦克迷宫道中自动拉怪独立受职业开关控制，拉怪意图须标记 `DungeonTrash`。
+3. 战斗相关性 gate 通过：玩家自身或当前目标进战（`FrameQuery.IsCurrentTargetInCombat`）；倒计时期间仅接受 `PrePull` 动作，倒计时末尾开怪窗口允许正常起手，已激活 Plan 可继续完成。自动起手若尚未提交倒计时步骤就提前进战，`OpenerAndManualRecoveryPolicy` 交还普通循环。已确认的手动动作与起手步骤及目标相符时跳过该步，冲突的手动 GCD 交还普通循环，其余能力技照常占用插入窗口。调度运行时，若玩家和当前目标均未进战、无倒计时、不在开怪窗口且无激活的 Plan，宿主优先调用 `Pull` 队列做脱战准备；无决策且开启主动攻击并选中有效敌人时，按常规顺序调用 `Always → Gcd → Ogcd`（受执行窗口限制），此时 `ICombatFrame.IsProactiveAttack` 为真、`Encounter.InCombat` 为假，不重置战斗计时、不启动爆发/药品/计划、不切换目标（坦克迷宫道中小怪不走此回退路径）。宿主「主动攻击」默认关闭，关闭时仍允许非伤害的自身或友方准备动作。坦克迷宫道中自动拉怪独立受职业开关控制，拉怪意图须标记 `DungeonTrash`。
 
 Forced 请求、High 请求、宿主 utility、`OnUpdate` 与 timeline 不受战斗相关性 gate 阻拦。
 

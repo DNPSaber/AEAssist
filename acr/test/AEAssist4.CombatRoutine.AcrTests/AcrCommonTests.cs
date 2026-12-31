@@ -957,7 +957,7 @@ public sealed class AcrCommonTests
 
         WithLoadedPackage("WhiteMageAI", "ai.whm", (_, rotation) =>
         {
-            var gcdReg = Assert.Single(rotation.Resolvers, r => r.Lane == ResolverLane.Gcd);
+            var gcdReg = Assert.Single(rotation.Resolvers, r => r.Lane == ResolverLane.Gcd && r.Key == "Gcd:white-mage-gcd");
             var gcd = rotation.ResolverHandlers[gcdReg.Key];
             var fillerEntry = Assert.Single(rotation.ActionCatalog.Entries, e => e.CanonicalId == WhiteMageActions.Filler.CanonicalId);
             var friendlyMechanicTarget = HostileEntity(TargetId, new(0, 0, 8)) with
@@ -1119,6 +1119,30 @@ public sealed class AcrCommonTests
         Assert.True(view.IsDowntimeAt(71500));
         view.Refresh(new PhaseTimeline(schedule, new("p2", 0, 1)));
         Assert.False(view.IsDowntimeAt(71600));
+    }
+
+    [Fact]
+    public void AcrTimelineViewSeparatesGlobalActionLockFromBossUntargetableWhenLiveTargetExists()
+    {
+        var graph = new TimelinePhaseGraph("untargetable", [
+            new("untargetable", null, null, [new(0, 10_000, TimelineWindowFlags.Untargetable)], [], [], []),
+            new("locked", null, null, [new(0, 10_000, TimelineWindowFlags.ActionLocked)], [], [], []),
+        ]);
+        var schedule = new TimelineSchedule(60_000, [], [], [], [], [], graph);
+        var view = new AcrTimelineView();
+        var zeroHint = new WorldHints { IsAvailable = true, NextDowntimeInMs = 0 };
+        var futureHint = new WorldHints { IsAvailable = true, NextDowntimeInMs = 500 };
+
+        view.Refresh(new PhaseTimeline(schedule, new("untargetable", 2_000, 0)));
+        Assert.False(view.IsGlobalDowntimeAt(2_000, hasAttackableTarget: true));
+        Assert.True(view.IsGlobalDowntimeAt(2_000, hasAttackableTarget: false));
+        Assert.Equal(long.MaxValue, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: true));
+        Assert.Equal(500L, view.EffectiveDowntimeInMs(futureHint, 2_000, hasAttackableTarget: true));
+        Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: false));
+
+        view.Refresh(new PhaseTimeline(schedule, new("locked", 2_000, 1)));
+        Assert.True(view.IsGlobalDowntimeAt(2_000, hasAttackableTarget: true));
+        Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: true));
     }
 
     [Fact]
@@ -2591,6 +2615,55 @@ public sealed class AcrCommonTests
         Assert.Equal((324_844L, 20_282L), staticView.TargetWindow(12604u, 160_000L));
         Assert.Equal(324_844L, staticView.TargetDespawnMs(12604u));
         Assert.Equal(324_844L, staticView.TargetDespawnMs(12604u, 160_000L));
+    }
+
+    [Fact]
+    public void AcrTimelineViewPhaseGraphGuardsFightRemainingAndStaticOvertimeFallsBackToUnknown()
+    {
+        var noEnrageGraph = new TimelinePhaseGraph(
+            "p5",
+            [new TimelinePhase("p5", "Finale", null, [], [], [], [])]);
+        var noEnrageSchedule = new TimelineSchedule(515_000L, [], [], [], [], [], noEnrageGraph);
+        var view = new AcrTimelineView();
+        var lateTimeline = new PhaseTimeline(noEnrageSchedule, new TimelinePhaseState("p5", 140_000L, 4));
+        view.Refresh(lateTimeline);
+
+        Assert.True(view.HasPhaseGraph);
+        Assert.Null(view.FightEndMs);
+        Assert.Equal(long.MaxValue, view.FightRemainingMs(512_500L));
+        Assert.Equal(long.MaxValue, view.FightRemainingMs(540_000L));
+
+        // 稳态重复查询零堆分配。
+        var beforeAlloc = GC.GetAllocatedBytesForCurrentThread();
+        _ = view.FightRemainingMs(540_000L);
+        Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - beforeAlloc);
+
+        // 相位图仅在当前阶段存在尚未结算的 Enrage 事件时返回剩余狂暴时间。
+        var enrageEvent = new TimelineEncounterEvent(
+            "p5_enrage", 150_000L, 9999, "Enrage", 10_000L, 10_000L,
+            TimelineEncounterEventKind.Enrage, TimelineDamageType.Magical, TimelineEventSeverity.Lethal, "p5");
+        var enrageGraph = new TimelinePhaseGraph(
+            "p5",
+            [new TimelinePhase("p5", "Finale", null, [], [enrageEvent], [], [])]);
+        var enrageSchedule = new TimelineSchedule(515_000L, [], [], [], [], [], enrageGraph);
+
+        view.Refresh(new PhaseTimeline(enrageSchedule, new TimelinePhaseState("p5", 155_000L, 4)));
+        Assert.Null(view.FightEndMs);
+        Assert.Equal(5_000L, view.FightRemainingMs(510_000L));
+
+        view.Refresh(new PhaseTimeline(enrageSchedule, new TimelinePhaseState("p5", 160_000L, 4)));
+        Assert.Equal(long.MaxValue, view.FightRemainingMs(515_000L));
+        view.Refresh(new PhaseTimeline(enrageSchedule, new TimelinePhaseState("p5", 165_000L, 4)));
+        Assert.Equal(long.MaxValue, view.FightRemainingMs(520_000L));
+
+        // 静态无相位图时间轴：终战前返回剩余时长，超时仍在战斗时回退 long.MaxValue 而非死锁 0。
+        var staticSchedule = new TimelineSchedule(120_000L, [], [], [], [], []);
+        view.Refresh(new StaticTimeline(staticSchedule));
+        Assert.False(view.HasPhaseGraph);
+        Assert.Equal(120_000L, view.FightEndMs);
+        Assert.Equal(10_000L, view.FightRemainingMs(110_000L));
+        Assert.Equal(0L, view.FightRemainingMs(120_000L));
+        Assert.Equal(long.MaxValue, view.FightRemainingMs(120_001L));
     }
 
     [Fact]

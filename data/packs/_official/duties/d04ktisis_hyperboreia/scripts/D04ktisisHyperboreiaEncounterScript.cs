@@ -46,11 +46,10 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Circle, 4f, 0f, actionId: 25905u, iconId: 218u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 5.1f));
             ActivatePersistentComponent(new TrueAeroFirstComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 27837u, HazardShape.Rect, 50f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 10.0f));
-            ActivatePersistentComponent(new LineOfSightAoeComponent(this, 27836u, 50f, [0x348Cu], mode: LineOfSightMode.Rect, safeInsideHitbox: false, blockersImpassable: true, excludeAnimState2: 1));
-            ActivatePersistentComponent(new TrueAeroIvMeteorGoalComponent(this, cosmicKiss));
+            ActivatePersistentComponent(new HermeticaMeteorShelterComponent(this, cosmicKiss));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25889u, HazardShape.Rect, 50f, 5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25898u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 3.5f));
-            ActivatePersistentComponent(new SpreadFromCastComponent(this, 25897u, 6f, defaultDurationSec: 5.0f));
+            ActivatePersistentComponent(new SpreadFromCastComponent(this, 25897u, 6f, suppressHeadmarkerId: 139u, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25901u, HazardShape.Rect, 40f, 3f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 2.5f));
             ActivatePersistentComponent(cosmicKiss);
             ActivatePersistentComponent(new CombatHintsComponent(this, [
@@ -102,15 +101,25 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
 
         private sealed class TrueAeroFirstComponent(EncounterModule module) : EncounterComponent(module)
         {
-            private ulong _targetEntityId;
-            private float _startSec;
-            private float _endSec;
-            private bool _active;
+            private const int MaxSlots = 4;
+            private const float DurationSec = 6.0f;
+            private const float SnapshotWindowSec = 0.35f;
+            private const float ExpireGraceSec = 0.3f;
+
+            private struct AeroSlot
+            {
+                public bool Active;
+                public ulong CasterId;
+                public ulong TargetEntityId;
+                public float StartSec;
+                public float EndSec;
+            }
+
+            private readonly AeroSlot[] _slots = new AeroSlot[MaxSlots];
 
             public override void Reset()
             {
-                _active = false;
-                _targetEntityId = 0UL;
+                Array.Clear(_slots);
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -123,88 +132,351 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
             {
                 if (cast.ActionId == 25887u && cast.TargetEntityId != 0UL)
                 {
-                    _active = true;
-                    _targetEntityId = cast.TargetEntityId;
-                    _startSec = nowSec;
-                    _endSec = nowSec + 5.7f;
+                    var slotIdx = -1;
+                    for (var i = 0; i < MaxSlots; i++)
+                    {
+                        if (_slots[i].Active
+                            && ((caster.EntityId != 0UL && _slots[i].CasterId == caster.EntityId)
+                                || (caster.EntityId == 0UL && _slots[i].TargetEntityId == cast.TargetEntityId)))
+                        {
+                            slotIdx = i;
+                            break;
+                        }
+                        if (slotIdx < 0 && !_slots[i].Active)
+                            slotIdx = i;
+                    }
+
+                    if (slotIdx < 0)
+                    {
+                        slotIdx = 0;
+                        for (var i = 1; i < MaxSlots; i++)
+                        {
+                            if (_slots[i].StartSec < _slots[slotIdx].StartSec)
+                                slotIdx = i;
+                        }
+                    }
+
+                    _slots[slotIdx] = new AeroSlot
+                    {
+                        Active = true,
+                        CasterId = caster.EntityId,
+                        TargetEntityId = cast.TargetEntityId,
+                        StartSec = nowSec,
+                        EndSec = nowSec + DurationSec
+                    };
                 }
                 else if (cast.ActionId == 25900u)
                 {
-                    _active = false;
-                    _targetEntityId = 0UL;
+                    for (var i = 0; i < MaxSlots; i++)
+                    {
+                        if (!_slots[i].Active)
+                            continue;
+                        if (caster.EntityId != 0UL && _slots[i].CasterId == caster.EntityId)
+                        {
+                            _slots[i] = default;
+                            break;
+                        }
+                        if (caster.EntityId == 0UL && cast.TargetEntityId != 0UL && _slots[i].TargetEntityId == cast.TargetEntityId)
+                        {
+                            _slots[i] = default;
+                            break;
+                        }
+                    }
                 }
             }
 
             public override void Update(in EncounterWorldView world)
             {
-                if (_active && world.NowSec > _endSec + 0.2f)
-                    _active = false;
+                for (var i = 0; i < MaxSlots; i++)
+                {
+                    if (_slots[i].Active && world.NowSec > _slots[i].EndSec + ExpireGraceSec)
+                        _slots[i] = default;
+                }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active || !world.HasPrimaryBoss || !world.TryFindActor(_targetEntityId, out var target))
+                if (!world.HasPrimaryBoss)
                     return;
 
                 var origin = world.PrimaryBoss.PosXZ;
-                var delta = target.PosXZ - origin;
-                var facing = delta.LengthSquared() > 1e-4f ? MathF.Atan2(delta.X, delta.Y) : world.PrimaryBoss.FacingRad;
-                var selfOwned = _targetEntityId == world.Player.EntityId;
-                var spec = HazardSpec.Rect(
-                    origin,
-                    facing,
-                    40f,
-                    3f,
-                    _startSec,
-                    _endSec,
-                    certainty: selfOwned ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
-                    ownerEntityId: _targetEntityId,
-                    id: 25900u,
-                    dangerWeight: 2f, actionId: 25900u);
-                sink.SubmitHazard(in spec);
+                for (var i = 0; i < MaxSlots; i++)
+                {
+                    if (!_slots[i].Active)
+                        continue;
+
+                    if (!world.TryFindActor(_slots[i].TargetEntityId, out var target))
+                        continue;
+
+                    var delta = target.PosXZ - origin;
+                    var facing = delta.LengthSquared() > 1e-4f ? MathF.Atan2(delta.X, delta.Y) : world.PrimaryBoss.FacingRad;
+                    var selfOwned = _slots[i].TargetEntityId == world.Player.EntityId;
+                    var startSec = MathF.Max(world.NowSec, _slots[i].EndSec - SnapshotWindowSec);
+                    var spec = HazardSpec.Rect(
+                        origin,
+                        facing,
+                        40f,
+                        3f,
+                        startSec,
+                        _slots[i].EndSec,
+                        certainty: selfOwned ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
+                        ownerEntityId: _slots[i].TargetEntityId,
+                        id: 25900u + (uint)i,
+                        dangerWeight: 2f,
+                        actionId: 25900u);
+                    sink.SubmitHazard(in spec);
+
+                    if (selfOwned)
+                    {
+                        sink.SubmitCombatHint(new CombatHintSpec
+                        {
+                            Kind = CombatHintKind.PersonalDamage,
+                            TargetEntityId = world.Player.EntityId,
+                            TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.Empty,
+                            ActionOrStatusId = 25900u,
+                            TriggerAtSec = MathF.Max(world.NowSec, _slots[i].EndSec),
+                            Severity = 3,
+                            HintCode = "true_aero_self"
+                        });
+                    }
+                }
             }
         }
 
-        private sealed class TrueAeroIvMeteorGoalComponent(EncounterModule module, SimpleAoeComponent cosmicKiss) : EncounterComponent(module)
+        /// <summary>
+        /// Tracks the single intact meteor (0x348C) across both Hermetica (27836u) waves.
+        /// The intact meteor transitions AnimState2 from 0 to 1 after surviving wave 1, so it must stay
+        /// locked by EntityId until it despawns/dies rather than being filtered out by excludeAnimState2=1.
+        /// </summary>
+        private sealed class HermeticaMeteorShelterComponent(EncounterModule module, SimpleAoeComponent cosmicKiss) : EncounterComponent(module)
         {
+            private const uint AidHermetica = 27836u;
+            private const uint AidCosmicKiss = 25891u;
             private const uint MeteorDataId = 0x348Cu;
+            private const int MaxActiveCasts = 16;
+            private const float MaxRangeYalms = 50f;
+            private const float DefaultDurationSec = 7f;
+            private const float DefaultMeteorRadius = 2.5f;
+            private const float DangerWeight = 6f;
 
-            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            private struct ActiveCast
             {
-                if (cosmicKiss.ActiveCount > 0)
+                public ulong CasterId;
+                public Vector2 OriginXZ;
+                public float FacingRad;
+                public float StartSec;
+                public float EndSec;
+            }
+
+            private readonly ActiveCast[] _casts = new ActiveCast[MaxActiveCasts];
+            private int _count;
+            private ulong _survivingMeteorId;
+            private Vector2 _survivingMeteorPos;
+            private float _survivingMeteorRadius = DefaultMeteorRadius;
+
+            public override void Reset()
+            {
+                Array.Clear(_casts, 0, _count);
+                _count = 0;
+                _survivingMeteorId = 0UL;
+                _survivingMeteorPos = default;
+                _survivingMeteorRadius = DefaultMeteorRadius;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidHermetica);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidCosmicKiss)
+                {
+                    _survivingMeteorId = 0UL;
+                    _survivingMeteorPos = default;
+                    _survivingMeteorRadius = DefaultMeteorRadius;
+                    return;
+                }
+
+                if (cast.ActionId != AidHermetica)
                     return;
 
-                var brokenCount = 0;
-                var foundSurviving = false;
-                Vector2 survivingPos = default;
-                ulong survivingId = 0UL;
+                var originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var facingRad = cast.RotationRad;
+                var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultDurationSec;
+                var startSec = MathF.Max(nowSec, endSec - 0.35f);
 
-                for (var i = 0; i < world.Actors.Length; i++)
+                if (caster.EntityId != 0UL)
                 {
-                    ref readonly var a = ref world.Actors[i];
-                    if (a.DataId != MeteorDataId)
-                        continue;
-
-                    if (a.AnimState2 == 1)
+                    for (var i = 0; i < _count; i++)
                     {
-                        brokenCount++;
-                    }
-                    else
-                    {
-                        foundSurviving = true;
-                        survivingPos = a.PosXZ;
-                        survivingId = a.EntityId;
+                        if (_casts[i].CasterId == caster.EntityId)
+                        {
+                            _casts[i] = new ActiveCast
+                            {
+                                CasterId = caster.EntityId,
+                                OriginXZ = originXZ,
+                                FacingRad = facingRad,
+                                StartSec = startSec,
+                                EndSec = endSec
+                            };
+                            return;
+                        }
                     }
                 }
 
-                if (brokenCount == 3 && foundSurviving)
+                var entry = new ActiveCast
+                {
+                    CasterId = caster.EntityId,
+                    OriginXZ = originXZ,
+                    FacingRad = facingRad,
+                    StartSec = startSec,
+                    EndSec = endSec
+                };
+
+                if (_count < MaxActiveCasts)
+                {
+                    _casts[_count++] = entry;
+                    return;
+                }
+
+                _casts[FindEarliestEndIndex()] = entry;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidHermetica)
+                    RemoveCastsByCaster(caster.EntityId);
+            }
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidHermetica)
+                    RemoveCastsByCaster(caster.EntityId);
+            }
+
+            public override void OnActorDeath(in EncounterActor actor, float nowSec)
+            {
+                if (actor.EntityId != 0UL)
+                {
+                    RemoveCastsByCaster(actor.EntityId);
+                    if (actor.EntityId == _survivingMeteorId)
+                        _survivingMeteorId = 0UL;
+                }
+            }
+
+            public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+            {
+                if (actor.EntityId != 0UL)
+                {
+                    RemoveCastsByCaster(actor.EntityId);
+                    if (actor.EntityId == _survivingMeteorId)
+                        _survivingMeteorId = 0UL;
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    ref var c = ref _casts[i];
+                    EncounterActor actor = default;
+                    var hasLiveCaster = c.CasterId != 0UL && world.TryFindActor(c.CasterId, out actor);
+                    var stillCastingSame = hasLiveCaster && actor.IsCasting && actor.CastActionId == AidHermetica;
+
+                    if (stillCastingSame)
+                    {
+                        if (actor.CastRemainingSec > 0.05f)
+                        {
+                            var liveEnd = world.NowSec + actor.CastRemainingSec;
+                            if (liveEnd > c.EndSec)
+                            {
+                                c.EndSec = liveEnd;
+                                c.StartSec = MathF.Max(world.NowSec, liveEnd - 0.35f);
+                            }
+                        }
+                        else if (world.NowSec >= c.EndSec)
+                        {
+                            c.EndSec = world.NowSec + 0.25f;
+                        }
+                    }
+
+                    if (hasLiveCaster && actor.IsDead)
+                    {
+                        RemoveAt(i);
+                        continue;
+                    }
+
+                    if (world.NowSec > c.EndSec + 0.15f && !stillCastingSame)
+                        RemoveAt(i);
+                }
+
+                // Keep tracking the locked surviving meteor even after wave 1 cracks it (AnimState2 -> 1).
+                var actors = world.Actors;
+                if (_survivingMeteorId != 0UL)
+                {
+                    var foundLocked = false;
+                    for (var i = 0; i < actors.Length; i++)
+                    {
+                        ref readonly var a = ref actors[i];
+                        if (a.EntityId != _survivingMeteorId || a.DataId != MeteorDataId || a.IsDead)
+                            continue;
+                        _survivingMeteorPos = a.PosXZ;
+                        _survivingMeteorRadius = a.HitboxRadius > 0.1f ? a.HitboxRadius : DefaultMeteorRadius;
+                        foundLocked = true;
+                        break;
+                    }
+
+                    if (!foundLocked)
+                        _survivingMeteorId = 0UL;
+                }
+
+                if (_survivingMeteorId == 0UL)
+                {
+                    var intactCount = 0;
+                    var crackedCount = 0;
+                    ulong intactId = 0UL;
+                    Vector2 intactPos = default;
+                    var intactRadius = DefaultMeteorRadius;
+
+                    for (var i = 0; i < actors.Length; i++)
+                    {
+                        ref readonly var a = ref actors[i];
+                        if (a.DataId != MeteorDataId || a.IsDead)
+                            continue;
+
+                        if (a.AnimState2 == 1)
+                        {
+                            crackedCount++;
+                        }
+                        else
+                        {
+                            intactCount++;
+                            intactId = a.EntityId;
+                            intactPos = a.PosXZ;
+                            intactRadius = a.HitboxRadius > 0.1f ? a.HitboxRadius : DefaultMeteorRadius;
+                        }
+                    }
+
+                    if (intactCount == 1 && (crackedCount >= 1 || _count > 0))
+                    {
+                        _survivingMeteorId = intactId;
+                        _survivingMeteorPos = intactPos;
+                        _survivingMeteorRadius = intactRadius;
+                    }
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (_survivingMeteorId != 0UL && cosmicKiss.ActiveCount == 0)
                 {
                     sink.SubmitGoal(new GoalHintSpec
                     {
                         Kind = GoalHintKind.PointAnchor,
-                        TargetXZ = survivingPos,
+                        TargetXZ = _survivingMeteorPos,
                         RadiusYalms = 5f,
-                        TargetEntityId = survivingId,
+                        TargetEntityId = _survivingMeteorId,
                         TargetPartyMask = PartyBitMask.All8,
                         Weight = 5f,
                         StartSec = world.NowSec,
@@ -212,6 +484,174 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                         IsMandatory = false
                     });
                 }
+
+                if (_count == 0)
+                    return;
+
+                var blockers = default(LineOfSightBlockerBuffer16);
+                byte blockerCount = 0;
+
+                if (_survivingMeteorId != 0UL)
+                {
+                    blockers[blockerCount++] = new LineOfSightBlocker(_survivingMeteorPos, _survivingMeteorRadius);
+                }
+                else
+                {
+                    var actors = world.Actors;
+                    for (var i = 0; i < actors.Length && blockerCount < LineOfSightShelterSpec.MaxBlockers; i++)
+                    {
+                        ref readonly var a = ref actors[i];
+                        if (a.DataId != MeteorDataId || a.IsDead || a.AnimState2 == 1)
+                            continue;
+                        blockers[blockerCount++] = new LineOfSightBlocker(a.PosXZ, a.HitboxRadius > 0.1f ? a.HitboxRadius : DefaultMeteorRadius);
+                    }
+
+                    if (blockerCount == 0)
+                    {
+                        for (var i = 0; i < actors.Length && blockerCount < LineOfSightShelterSpec.MaxBlockers; i++)
+                        {
+                            ref readonly var a = ref actors[i];
+                            if (a.DataId != MeteorDataId || a.IsDead)
+                                continue;
+                            blockers[blockerCount++] = new LineOfSightBlocker(a.PosXZ, a.HitboxRadius > 0.1f ? a.HitboxRadius : DefaultMeteorRadius);
+                        }
+                    }
+                }
+
+                Span<int> order = stackalloc int[MaxActiveCasts];
+                for (var i = 0; i < _count; i++)
+                    order[i] = i;
+                for (var i = 1; i < _count; i++)
+                {
+                    var key = order[i];
+                    var keyEnd = _casts[key].EndSec;
+                    var j = i - 1;
+                    while (j >= 0 && _casts[order[j]].EndSec > keyEnd)
+                    {
+                        order[j + 1] = order[j];
+                        j--;
+                    }
+                    order[j + 1] = key;
+                }
+
+                Span<bool> consumed = stackalloc bool[MaxActiveCasts];
+                var waveIndex = 0u;
+                for (var o = 0; o < _count; o++)
+                {
+                    if (consumed[o])
+                        continue;
+
+                    consumed[o] = true;
+                    ref readonly var rep = ref _casts[order[o]];
+                    var originXZ = rep.OriginXZ;
+                    var facingRad = rep.FacingRad;
+                    var startSec = rep.StartSec;
+                    var endSec = rep.EndSec;
+                    var ownerId = rep.CasterId;
+                    var rectDir = HazardPrimitive.DirectionFromFacing(facingRad);
+
+                    for (var j = o + 1; j < _count; j++)
+                    {
+                        if (consumed[j])
+                            continue;
+
+                        ref readonly var other = ref _casts[order[j]];
+                        if (!CanMergeWave(originXZ, facingRad, endSec, rectDir, in other))
+                            continue;
+
+                        consumed[j] = true;
+                        if (Vector2.Dot(other.OriginXZ - originXZ, rectDir) < 0f)
+                            originXZ = other.OriginXZ;
+                        if (other.StartSec < startSec)
+                            startSec = other.StartSec;
+                        if (other.EndSec > endSec)
+                            endSec = other.EndSec;
+                    }
+
+                    var specId = waveIndex == 0u ? AidHermetica : AidHermetica ^ unchecked(waveIndex * 2654435761u);
+                    var spec = new LineOfSightShelterSpec
+                    {
+                        Id = specId,
+                        ActionId = AidHermetica,
+                        Mode = LineOfSightMode.Rect,
+                        OriginXZ = originXZ,
+                        MaxRangeYalms = MaxRangeYalms,
+                        FacingRad = facingRad,
+                        HalfWidthYalms = 0f,
+                        StartSec = startSec,
+                        EndSec = endSec,
+                        SafeInsideHitbox = false,
+                        BlockersImpassable = true,
+                        DangerWeight = DangerWeight,
+                        OwnerEntityId = ownerId,
+                        TargetPartyMask = PartyBitMask.All8,
+                        Blockers = blockers,
+                        BlockerCount = blockerCount
+                    };
+                    sink.SubmitLineOfSightShelter(in spec);
+                    waveIndex++;
+                }
+            }
+
+            private static bool CanMergeWave(Vector2 repOrigin, float repFacing, float repEndSec, Vector2 rectDir, in ActiveCast other)
+            {
+                if (MathF.Abs(other.EndSec - repEndSec) > 0.35f)
+                    return false;
+                if (MathF.Abs(MechanicsMath.AngleDelta(repFacing, other.FacingRad)) > 0.05f)
+                    return false;
+
+                return MathF.Abs(Vector2.Dot(other.OriginXZ - repOrigin, rectDir)) <= 2.0f;
+            }
+
+            private void RemoveCastsByCaster(ulong casterId)
+            {
+                if (_count == 0)
+                    return;
+
+                if (casterId != 0UL)
+                {
+                    for (var i = _count - 1; i >= 0; i--)
+                    {
+                        if (_casts[i].CasterId == casterId)
+                            RemoveAt(i);
+                    }
+                    return;
+                }
+
+                var removedZero = false;
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (_casts[i].CasterId == 0UL)
+                    {
+                        RemoveAt(i);
+                        removedZero = true;
+                    }
+                }
+                if (!removedZero && _count > 0)
+                    RemoveAt(FindEarliestEndIndex());
+            }
+
+            private int FindEarliestEndIndex()
+            {
+                var earliestIdx = 0;
+                var earliestEnd = _casts[0].EndSec;
+                for (var i = 1; i < _count; i++)
+                {
+                    if (_casts[i].EndSec < earliestEnd)
+                    {
+                        earliestEnd = _casts[i].EndSec;
+                        earliestIdx = i;
+                    }
+                }
+                return earliestIdx;
+            }
+
+            private void RemoveAt(int index)
+            {
+                var remaining = _count - index - 1;
+                if (remaining > 0)
+                    Array.Copy(_casts, index + 1, _casts, index, remaining);
+                _casts[--_count] = default;
             }
         }
     }
@@ -324,8 +764,11 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                 for (var i = 0; i < _count; i++)
                 {
                     ref readonly var e = ref _entries[i];
-                    var start = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                    var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40f, 2f, start, e.EndSec, ownerEntityId: e.CasterId, id: 25375u, actionId: 25375u);
+                    var endSec = e.EndSec;
+                    if (endSec <= world.NowSec)
+                        continue;
+                    var start = MathF.Max(world.NowSec, endSec - 0.35f);
+                    var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40f, 2f, start, endSec, ownerEntityId: e.CasterId, id: HazardSpec.InstanceId(25375u, e.CasterId), actionId: 25375u);
                     sink.SubmitHazard(in spec);
                 }
             }

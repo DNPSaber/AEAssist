@@ -37,6 +37,45 @@ public sealed class FrameIndexDifferentialTests
     }
 
     [Fact]
+    public void TargetResolutionFreezesTheFirstMatchingEntityWithAndWithoutAnIndex()
+    {
+        C.EntitySnapshot[] entities =
+        [
+            new() { ObjectId = 8, DataId = 101, IsTargetable = true, IsDead = false },
+            new() { ObjectId = 8, DataId = 102, IsTargetable = false, IsDead = false },
+            new() { ObjectId = 9, DataId = 103, IsTargetable = true, IsDead = true }
+        ];
+        var index = C.EntityIndex.Build(new int[C.EntityIndex.TableSize(entities.Length)], entities);
+        var plain = new C.CombatFrame { Entities = entities };
+        var indexed = plain with { EntityIndex = index };
+
+        foreach (var frame in new[] { plain, indexed })
+        {
+            Assert.True(FrameQuery.TryFindEntity(in frame, 8, out var match));
+            Assert.Equal(101u, match.DataId);
+            var resolved = ActionTargetResolver.Resolve(in frame, C.ActionTarget.ForObjectId(8));
+            Assert.Equal(101u, resolved.Target!.Value.FrozenDataId);
+            Assert.Equal(C.ErrorCode.TargetUnavailable, ActionTargetResolver.Resolve(in frame, C.ActionTarget.ForObjectId(9)).ErrorCode);
+            Assert.Equal(C.ErrorCode.TargetMissing, ActionTargetResolver.Resolve(in frame, C.ActionTarget.ForObjectId(10)).ErrorCode);
+        }
+    }
+
+    [Fact]
+    public void PopulatedIndexesDoNotFallBackToUnindexedEntriesOnMiss()
+    {
+        var frame = FrameWith(states: [State("alpha", 10)]) with
+        {
+            ActionStates = new[] { State("beta", 11) },
+            Entities = new C.EntitySnapshot[] { new() { ObjectId = 8, DataId = 101, IsTargetable = true, IsDead = false } },
+            EntityIndex = new C.EntityIndex(new int[4], 3)
+        };
+
+        Assert.Null(FrameQuery.Action(in frame, new ActionCatalogKey("beta")));
+        Assert.False(FrameQuery.TryFindEntity(in frame, 8, out _));
+        Assert.Equal(C.ErrorCode.TargetMissing, ActionTargetResolver.Resolve(in frame, C.ActionTarget.ForObjectId(8)).ErrorCode);
+    }
+
+    [Fact]
     public void StatusLookupAgreesWithLinearScanAcrossManyShapes()
     {
         // 随机形状的差分：条数、键的分布、重复键的排布都随机，两个路径逐对比较。

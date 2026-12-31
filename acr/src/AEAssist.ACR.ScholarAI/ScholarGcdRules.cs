@@ -9,15 +9,22 @@ namespace AEAssist.ACR.ScholarAI;
 /// <summary>学者 GCD 顶层分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class ScholarGcdRules
 {
+    private const string HealRuleId = "sch.gcd.heal";
+    private const string HealEmergencyRuleId = "sch.gcd.heal-emergency";
+    private const string SummonEosRuleId = "sch.gcd.summon-eos";
+
+    internal static bool IsSupportRule(string rule) =>
+        rule is HealRuleId or HealEmergencyRuleId or SummonEosRuleId;
+
     private const long PrePullLeadMs = 1_500;
 
     public static readonly PriorityPhase<ScholarContext>[] Phases =
     [
         PriorityPhase<ScholarContext>.Rule("sch.gcd.pre-pull", PrePull, CanEvaluatePrePull),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.urgent-idle-heal", UrgentIdleHeal, CanEvaluateUrgentIdleHeal),
-        PriorityPhase<ScholarContext>.Rule("sch.gcd.heal-emergency", HealEmergency, CanHeal),
-        PriorityPhase<ScholarContext>.Rule("sch.gcd.summon-eos", SummonEosRule, CanAutoFairy),
-        PriorityPhase<ScholarContext>.Rule("sch.gcd.heal", HealNormal, CanHeal),
+        PriorityPhase<ScholarContext>.Rule(HealEmergencyRuleId, HealEmergency, CanHeal),
+        PriorityPhase<ScholarContext>.Rule(SummonEosRuleId, SummonEosRule, CanAutoFairy),
+        PriorityPhase<ScholarContext>.Rule(HealRuleId, HealNormal, CanHeal),
         PriorityPhase<ScholarContext>.SubChain(null, DamageGcd, "sch.gcd.damage"),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.idle-heal", IdleHealOgcd, CanEvaluateIdleOgcdFallback),
         PriorityPhase<ScholarContext>.Rule("sch.gcd.idle-dissolve-union", IdleDissolveUnionOgcd, CanEvaluateIdleOgcdFallback),

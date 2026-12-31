@@ -71,6 +71,8 @@ internal readonly ref struct NinjaGcdContext(
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Target is { } trashTarget ? Policy.MeasureTrashCached(Frame, trashTarget) : default;
     public bool TrashDyingSave => Pack.IsDungeonTrash && SaveBurst && Pack.IsDyingPack();
+    public bool HoldLongTrashBurst => Pack.IsDungeonTrash && SaveBurst && !Pack.HasHealthyPack();
+    public bool CanUseKunaiInTrash => Pack.IsDungeonTrash && Level >= KunaisBaneLevel && !Frame.AoeDisabled && TargetAoeHits >= 3;
     public bool IsDyingNonBossTarget => Target is { } dyingTarget && TargetQuery.IsDyingNonBossTarget(in dyingTarget);
     public bool DotonStationaryOk =>
         Frame.Player.IsMoving != true
@@ -79,7 +81,7 @@ internal readonly ref struct NinjaGcdContext(
     public long GcdMs => NinjaPolicy.GcdDuration(Frame);
     public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => NinjaPolicy.EffectiveDowntimeInMs(Frame, Timeline, TimelineNowMs);
+    public long DowntimeInMs => NinjaPolicy.EffectiveDowntimeInMs(Frame, Timeline, TimelineNowMs, Target.HasValue);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 4 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
@@ -92,6 +94,7 @@ internal readonly ref struct NinjaGcdContext(
     public long KamaitachiRemaining => NinjaPolicy.Remaining(Frame, PhantomKamaitachiReadyStatus);
     public long KunaiCd => NinjaPolicy.CooldownRemaining(Frame, TrickAttack);
     public long DokumoriCd => NinjaPolicy.CooldownRemaining(Frame, Mug);
+    public long MeisuiCd => NinjaPolicy.CooldownRemaining(Frame, Meisui);
     public long KunaiOrTrickRemainingMs => NinjaPolicy.KunaiOrTrickRemaining(Frame, Target);
     public long EffectiveKunaiWaitMs => NinjaPolicy.EffectiveBurstWaitMs(Timeline, TimelineNowMs, KunaiCd);
 
@@ -115,7 +118,7 @@ internal readonly ref struct NinjaGcdContext(
         && KunaiCd == 0
         && (ShadowWalker > 0 || NinjaPolicy.HasStatus(Frame, HideStatus))
         && WithinMeleeRange;
-    public uint Combo => Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
+    public uint Combo => NinjaPolicy.CurrentCombo(Frame);
 
     public bool AutoDamageDashEnabled =>
         SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.AutoDamageDash, true);
@@ -182,7 +185,7 @@ internal readonly ref struct NinjaOgcdContext(
     public long GcdMs => NinjaPolicy.GcdDuration(Frame);
     public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => NinjaPolicy.EffectiveDowntimeInMs(Frame, Timeline, TimelineNowMs);
+    public long DowntimeInMs => NinjaPolicy.EffectiveDowntimeInMs(Frame, Timeline, TimelineNowMs, Target.HasValue);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 4 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
 
@@ -220,6 +223,7 @@ internal readonly ref struct NinjaOgcdContext(
 
     public bool HoldLongTrashBurst => (TrashSave && !Pack.HasHealthyPack()) || BossNearlyDead;
     public bool HoldShortTrashBurst => (TrashSave && Pack.IsDyingPack()) || BossNearlyDead;
+    public bool CanUseKunaiInTrash => Pack.IsDungeonTrash && Level >= KunaisBaneLevel && !Frame.AoeDisabled && TargetAoeHits >= 3;
     public bool IsDyingNonBossTarget => Target is { } dyingTarget && TargetQuery.IsDyingNonBossTarget(in dyingTarget);
 
     /// <summary>校验当前帧是否满足天地人 3 秒定身安全驻留前提（防走位/机制/冻结打断与早断防抖）。</summary>

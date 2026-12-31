@@ -12,13 +12,13 @@
       "variant": "ai.nin",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.nin/dsw2.job.json",
-      "sha256": "ac2e13fe6eef9d64eaaf3ee3790a7bf56a3b69c134a2169c677b3013f8f50378",
+      "sha256": "3d5bc25187bd6d122bdc904c0d6e3b54495c65c2fc93c2a21e10b8dcdc03d532",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.nin",
       "axisId": "ninja-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.nin/P01_P1.cs",

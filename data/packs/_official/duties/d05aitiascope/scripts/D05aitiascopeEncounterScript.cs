@@ -58,23 +58,17 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
             private struct AoeEntry
             {
                 public ulong CasterId;
+                public uint ActionId;
                 public Vector2 OriginXZ;
                 public float FacingRad;
                 public float EndSec;
+                public bool Pending;
             }
 
             private readonly AoeEntry[] _active = new AoeEntry[MaxEntries];
             private int _activeCount;
-            private readonly ulong[] _pendingCasterIds = new ulong[MaxEntries];
-            private int _pendingCount;
-            private float _pendingActivationSec;
 
-            public override void Reset()
-            {
-                _activeCount = 0;
-                _pendingCount = 0;
-                _pendingActivationSec = 0f;
-            }
+            public override void Reset() => _activeCount = 0;
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
@@ -87,59 +81,71 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId is not (25670u or 25671u))
                     return;
 
-                if (_activeCount < MaxEntries)
+                var slot = 0;
+                while (slot < _activeCount && _active[slot].CasterId != caster.EntityId)
+                    slot++;
+                if (slot == MaxEntries)
+                    return;
+                if (slot == _activeCount)
+                    _activeCount++;
+                _active[slot] = new AoeEntry
                 {
-                    _active[_activeCount++] = new AoeEntry
-                    {
-                        CasterId = caster.EntityId,
-                        OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
-                        FacingRad = cast.RotationRad,
-                        EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + (cast.ActionId == 25670u ? 3f : 1f)
-                    };
-                }
-                _pendingCount = 0;
+                    CasterId = caster.EntityId,
+                    ActionId = cast.ActionId,
+                    OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                    FacingRad = cast.RotationRad,
+                    EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + (cast.ActionId == 25670u ? 3f : 1f)
+                };
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId is not (25670u or 25671u) || _activeCount == 0)
-                    return;
-
-                Array.Copy(_active, 1, _active, 0, --_activeCount);
-                _active[_activeCount] = default;
-
-                if (cast.ActionId == 25670u && _pendingCount < MaxEntries)
+                for (var i = 0; i < _activeCount; i++)
                 {
-                    _pendingActivationSec = nowSec + 10f;
-                    _pendingCasterIds[_pendingCount++] = caster.EntityId;
+                    ref var entry = ref _active[i];
+                    if (entry.CasterId != caster.EntityId || entry.ActionId != cast.ActionId)
+                        continue;
+                    if (cast.ActionId == 25670u)
+                    {
+                        // Predict this caster's return shot until its actual cast replaces it.
+                        entry.ActionId = 25671u;
+                        entry.EndSec = nowSec + 10f;
+                        entry.Pending = true;
+                    }
+                    else
+                        _active[i] = _active[--_activeCount];
+                    return;
                 }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _activeCount - 1; i >= 0; i--)
+                    if (world.NowSec > _active[i].EndSec + 0.2f)
+                        _active[i] = _active[--_activeCount];
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_activeCount > 0)
+                for (var i = 0; i < _activeCount; i++)
                 {
-                    for (var i = 0; i < _activeCount; i++)
+                    ref readonly var e = ref _active[i];
+                    var end = e.EndSec;
+                    if (end <= world.NowSec)
+                        continue;
+                    var origin = e.OriginXZ;
+                    var facing = e.FacingRad;
+                    if (e.Pending)
                     {
-                        ref readonly var e = ref _active[i];
-                        var start = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                        var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, 20f, 3f, start, e.EndSec, ownerEntityId: e.CasterId, id: 25670u, actionId: 25670u);
-                        sink.SubmitHazard(in spec);
+                        if (end - world.NowSec >= 5f || !world.TryFindActor(e.CasterId, out var actor))
+                            continue;
+                        origin = actor.PosXZ;
+                        facing = actor.FacingRad;
                     }
-                    return;
-                }
-
-                if (_pendingCount > 0 && _pendingActivationSec - world.NowSec < 5f && _pendingActivationSec >= world.NowSec - 0.2f)
-                {
-                    var start = MathF.Max(world.NowSec, _pendingActivationSec - 0.35f);
-                    for (var i = 0; i < _pendingCount; i++)
-                    {
-                        if (world.TryFindActor(_pendingCasterIds[i], out var c))
-                        {
-                            var spec = HazardSpec.Rect(c.PosXZ, c.FacingRad, 20f, 3f, start, _pendingActivationSec, ownerEntityId: c.EntityId, id: 25671u, actionId: 25671u);
-                            sink.SubmitHazard(in spec);
-                        }
-                    }
+                    var start = MathF.Max(world.NowSec, end - 0.35f);
+                    var spec = HazardSpec.Rect(origin, facing, 20f, 3f, start, end, ownerEntityId: e.CasterId,
+                        id: HazardSpec.InstanceId(e.ActionId, e.CasterId), actionId: e.ActionId);
+                    sink.SubmitHazard(in spec);
                 }
             }
         }
@@ -505,7 +511,8 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                 blockersImpassable: true,
                 gateMapEffectIndex: 0x05,
                 gateMapEffectState: 0x00020001u,
-                defaultDurationSec: 32f));
+                defaultDurationSec: 32f,
+                blockerShadowRadiusScale: 0.55f));
             ActivatePersistentComponent(new CombatHintsComponent(this, [
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25701u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 25700u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },

@@ -474,7 +474,7 @@ public sealed class ContentActivationParityTests
         Assert.Equal(13, hashes.Count);
         Assert.Equal("af7f216a96e396d6", byEncounter["m10s"][0].Hash);
         Assert.Equal("508e4171ceb50a9f", byEncounter["fru"][0].Hash);
-        Assert.Equal("cb1838d85b3fac98", byEncounter["dsw2"][0].Hash);
+        Assert.Equal("d1be142297a85c7d", byEncounter["dsw2"][0].Hash);
 
         // m10s：21 轴 = 19×4 脚本 + ai.bard/ai.mch 2×3 脚本（P03_p3_p4 合并 P3/P4）。
         Assert.Equal(19, byEncounter["m10s"].Count(a => a.Scripts == 4));

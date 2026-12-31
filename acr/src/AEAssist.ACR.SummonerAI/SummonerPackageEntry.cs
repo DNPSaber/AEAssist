@@ -29,6 +29,8 @@ public sealed class SummonerPackageEntry : IRoutinePackage, ICombatRoutinePackag
         var targeting = new SummonerTargeting(policy);
         var debugMonitor = new AcrDebugMonitor<SummonerDebugMetrics>();
         var debugPanel = new SummonerDebugPanel(debugMonitor);
+        const string windowKey = "summoner-gcd-window";
+        var window = new CasterWindow(policy.Gcd, debugMonitor.Record);
         return Rotation.Create()
             .ActionCatalog(SummonerActions.Catalog)
             .Ui(SummonerSettings.Ui)
@@ -67,6 +69,9 @@ public sealed class SummonerPackageEntry : IRoutinePackage, ICombatRoutinePackag
                 debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Always, ruleId ?? "smn-idle-ogcd", in result);
                 return result;
             })
+            .Resolver(ResolverLane.Gcd, windowKey, static (_, _) => ResolverResult.NoDecision)
+            .WithCandidates(ResolverLane.Gcd, windowKey, window.BuildCandidates, window.OnAccepted)
+            .WithOutlook(window.BuildOutlook)
             .Resolver(ResolverLane.Gcd, "summoner-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);

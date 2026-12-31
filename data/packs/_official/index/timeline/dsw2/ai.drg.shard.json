@@ -12,13 +12,13 @@
       "variant": "ai.drg",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.drg/dsw2.job.json",
-      "sha256": "c6657c7122420a63409aa863b2fedf7c1c47b57b3edba5adfd2594b44b9c2567",
+      "sha256": "5f002610dea847dd0e8d7173ea16adf3e0735a78a01e7a8c6a720412464bff51",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.drg",
       "axisId": "dragoon-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.drg/P01_P1.cs",

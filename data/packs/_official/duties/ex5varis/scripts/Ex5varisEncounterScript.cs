@@ -45,7 +45,8 @@ public sealed class Ex5varisEncounterScript : EcsEncounterModule
     private void RegisterComponents()
     {
         ActivatePersistentComponent(new DirectionalParryComponent(this, 680u));
-        ActivatePersistentComponent(new TetherComponent(this, 19693u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+        ActivatePersistentComponent(new TetherComponent(this, 84u, TetherMechanicKind.TankbusterTether,
+            actionId: 19693u, aoeShape: HazardShape.Circle, aoeParam1: 3f, untetherGraceSec: 0.35f));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 19666u, HazardShape.Cone, 50f, 1.833f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 2));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 19667u, HazardShape.Cone, 50f, 1.833f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 2));
         ActivatePersistentComponent(new SimpleAoeComponent(this, 19668u, HazardShape.Cone, 50f, 1.833f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 2));

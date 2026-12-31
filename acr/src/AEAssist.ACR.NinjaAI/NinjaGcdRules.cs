@@ -281,10 +281,12 @@ internal static class NinjaGcdRules
         var mudraNextChargeMs = mudraState?.NextChargeRemainingMs ?? 0L;
         var canSuiton = HasSuitonUnlocked(ctx.Frame, ctx.Level);
         var hasKnownFightEnd = ctx.FightRemainingMs < long.MaxValue;
+        var allowKunaiTarget = !ctx.Pack.IsDungeonTrash || ctx.CanUseKunaiInTrash;
+        var preferHutonForShadowWalker = !ctx.Frame.AoeDisabled && ctx.TargetAoeHits >= 3;
         var suitonPreventsCap = hasKnownFightEnd
             && !ctx.Frame.BurstDisabled
             && !ctx.TrashDyingSave
-            && !ctx.Pack.IsDungeonTrash
+            && allowKunaiTarget
             && canSuiton
             && ctx.ShadowWalker == 0
             && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
@@ -293,9 +295,9 @@ internal static class NinjaGcdRules
             && (effectiveKunaiWait - NinjaPolicy.SuitonPrepLeadMs) + ctx.GcdMs < mudraNextChargeMs;
         var nearCapHorizon = hasKnownFightEnd ? ctx.GcdMs + 1_500 : 2L * ctx.GcdMs + 1_500;
         var nearCap = !suitonPreventsCap && NinjaPolicy.NearChargeCap(mudraState, nearCapHorizon);
-        var needSuiton = !ctx.Frame.BurstDisabled
+        var needShadowWalkerForKunai = !ctx.Frame.BurstDisabled
             && !ctx.TrashDyingSave
-            && !ctx.Pack.IsDungeonTrash
+            && allowKunaiTarget
             && !ctx.IsDyingNonBossTarget
             && canSuiton
             && ctx.ShadowWalker == 0
@@ -304,10 +306,14 @@ internal static class NinjaGcdRules
             && ctx.FightRemainingMs > 10_000
             && !ctx.DowntimeSoon;
 
-        if (needSuiton && CanStartGoal(ctx.Frame, MudraGoal.Suiton, ctx.Target, ctx.Distance, ctx.SelfHits))
+        if (needShadowWalkerForKunai)
         {
-            goal = MudraGoal.Suiton;
-            return true;
+            var shadowWalkerGoal = preferHutonForShadowWalker ? MudraGoal.Huton : MudraGoal.Suiton;
+            if (CanStartGoal(ctx.Frame, shadowWalkerGoal, ctx.Target, ctx.Distance, ctx.SelfHits))
+            {
+                goal = shadowWalkerGoal;
+                return true;
+            }
         }
 
         var mini = ctx.BuildMiniState(mudraState);
@@ -366,6 +372,19 @@ internal static class NinjaGcdRules
 
         if (shouldSpendMudra && (!reserveSuiton || isAreaMudra || ctx.DumpBeforeFightEnd))
         {
+            var needHutonForTrashMeisui = ctx.Pack.IsDungeonTrash
+                && !ctx.Frame.BurstDisabled
+                && !ctx.HoldLongTrashBurst
+                && !ctx.IsDyingNonBossTarget
+                && ctx.Level >= MeisuiLevel
+                && canSuiton
+                && ctx.ShadowWalker == 0
+                && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
+                && (!allowKunaiTarget || ctx.KunaiCd > 14_000)
+                && ctx.MeisuiCd <= 3_000
+                && ctx.Ninki <= NinkiCap - 50
+                && ctx.FightRemainingMs > 10_000
+                && !ctx.DowntimeSoon;
             var standardGoal = ChooseStandardMudraGoal(
                 ctx.Frame,
                 ctx.Level,
@@ -373,7 +392,8 @@ internal static class NinjaGcdRules
                 ctx.TargetAoeHits,
                 ctx.DotonStationaryOk,
                 ctx.FightRemainingMs,
-                ctx.DowntimeInMs);
+                ctx.DowntimeInMs,
+                needHutonForTrashMeisui);
             if (standardGoal != MudraGoal.None
                 && CanStartGoal(ctx.Frame, standardGoal, ctx.Target, ctx.Distance, ctx.SelfHits))
             {
@@ -436,7 +456,7 @@ internal static class NinjaGcdRules
 
     internal static ResolverResult TryStartMudra(ICombatFrame frame, MudraGoal goal, bool forecast)
     {
-        var firstMudra = goal is MudraGoal.Katon or MudraGoal.Goka ? Chi : Ten;
+        var firstMudra = goal is MudraGoal.Katon or MudraGoal.Goka or MudraGoal.Huton ? Chi : Ten;
         if (!NinjaPolicy.Ready(frame, firstMudra, forecast)
             || (!forecast && frame.ExecutionWindow.AnimationLockRemainingMs is > 0))
         {
@@ -506,8 +526,12 @@ internal static class NinjaGcdRules
             (1, MudraGoal.Suiton or MudraGoal.Raiton) => Chi,
             (1, MudraGoal.Doton or MudraGoal.Hyosho) => Jin,
             (2, MudraGoal.Katon or MudraGoal.Goka) => Ten,
+            (2, MudraGoal.Huton) => Jin,
+            (3, MudraGoal.Huton) => Chi,
             (9, MudraGoal.Suiton) => Jin,
+            (11, MudraGoal.Huton) => Ten,
             (13, MudraGoal.Doton) => Chi,
+            (14, MudraGoal.Huton) => Ten,
             _ => null
         };
         if (next is { } seal)
@@ -641,7 +665,8 @@ internal static class NinjaGcdRules
         int targetAoeHits,
         bool dotonStationaryOk,
         long fightRemainingMs,
-        long downtimeInMs)
+        long downtimeInMs,
+        bool preferHutonForMeisui = false)
     {
         if (!HasChiUnlocked(frame, level))
             return MudraGoal.Fuma;
@@ -653,7 +678,7 @@ internal static class NinjaGcdRules
                 && fightRemainingMs >= dotonMinMs && downtimeInMs >= dotonMinMs)
                 return MudraGoal.Doton;
             if (targetAoeHits >= 3)
-                return MudraGoal.Katon;
+                return preferHutonForMeisui && HasJinUnlocked(frame, level) ? MudraGoal.Huton : MudraGoal.Katon;
         }
 
         return MudraGoal.Raiton;
@@ -670,7 +695,7 @@ internal static class NinjaGcdRules
         MudraGoal.Hyosho or MudraGoal.Fuma => target is { } longTarget
             && TargetQuery.CanReach(frame, Ninjutsu.Key, longTarget.ObjectId, distance is <= NinjutsuLongReach)
             && TargetQuery.IsReachableOrUnknown(frame, HellfrogMedium.Key, longTarget.ObjectId),
-        MudraGoal.Katon or MudraGoal.Goka or MudraGoal.Raiton or MudraGoal.Suiton => target is { } rangedTarget
+        MudraGoal.Katon or MudraGoal.Goka or MudraGoal.Huton or MudraGoal.Raiton or MudraGoal.Suiton => target is { } rangedTarget
             && TargetQuery.CanReach(frame, Ninjutsu.Key, rangedTarget.ObjectId, distance is <= RangedReach)
             && TargetQuery.IsReachableOrUnknown(frame, ThrowingDagger.Key, rangedTarget.ObjectId),
         _ => false

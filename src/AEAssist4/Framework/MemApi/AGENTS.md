@@ -26,7 +26,7 @@
 
 原生地址可能为 0，模拟对象 `Address` 恒为 0。不可读时：`GetRemainingGCDMs` → `600f`（`500 < v < 780` 关双 lane）；`GetCooldownMs`/`GetNextChargeMs` → `+∞`；`GetGCDDurationMs` → `0f`；`IsMoving` → `null`；`IsTargetable` → `false`；`GetCurrentTerritoryId` → `IClientState.TerritoryType`。
 
-`Instance()` 脱进程抛 `InvalidOperationException`，解析不到返回 null；闸门与复唱经 `MemApiAction.ReadableInstance()` 吸收：
+`Instance()` 脱进程抛 `InvalidOperationException`，解析不到返回 null；动作状态和资源检查走 `TryGetActionContext`，切图时只读复唱和充能。军团与军衔和背包由 `TryReadInventory` 同帧读取，前两项只在适配器内使用。禁止链式解引用。
 - 脱离进程直抛族：紧随的 `if (x == null)` 属真机防解引用保护，禁删（如 `MemApiCombat.LastGcdRemainingMs`、`MemApiDuty.LevelSyncLevel`/`GetCurrentTerritoryId`）。
 - `Address == 0` 族：模拟对象恒命中判空防 NRE（如 `MemApiCombat.IsTargetable`/`SetRotation`）。
 

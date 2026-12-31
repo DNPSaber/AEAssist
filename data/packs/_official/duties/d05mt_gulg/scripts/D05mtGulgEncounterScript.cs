@@ -249,7 +249,6 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
         {
             // Source: Shadowbringers/Dungeon/D05MtGulg/D055ForgivenObscenity.cs
             ActivatePersistentComponent(new PenancePianissimoComponent(this));
-            ActivatePersistentComponent(new VoidzoneComponent(this, 3f, entityDataId: 0x27D0u, dropActionId: 0u));
             ActivatePersistentComponent(new GoldChaserComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15642u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 15643u, HazardShape.Rect, 40f, 2.5f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 4.0f));
@@ -329,6 +328,14 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
 
         private sealed class GoldChaserComponent(EncounterModule module) : EncounterComponent(module)
         {
+            private const uint OidChaserOrb = 0x27D0u;
+            private const uint AidSanctifiedStaccato = 15654u;
+            private const ushort DespawnEventState = 0x0004;
+            private const float LaneBackLengthYalms = 20f;
+            private const float OrbRadiusYalms = 3f;
+            private const float OrbMoveHintLengthYalms = 3.5f;
+            private const float OrbStartEdgeZ = 255.0f;
+
             private struct RingSpawn
             {
                 public Vector2 OriginXZ;
@@ -347,6 +354,8 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             private int _ringCount;
             private readonly ChaserRect[] _aoes = new ChaserRect[6];
             private int _aoeCount;
+            private readonly ulong[] _resolvedOrbs = new ulong[8];
+            private int _resolvedOrbCount;
             private float _activationSec;
             private uint _nextId;
 
@@ -354,6 +363,8 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             {
                 _ringCount = 0;
                 _aoeCount = 0;
+                _resolvedOrbCount = 0;
+                Array.Clear(_resolvedOrbs);
                 _activationSec = 0f;
                 _nextId = 0u;
             }
@@ -362,6 +373,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             {
                 sink.RegisterOwnedActionId(15652u);
                 sink.RegisterOwnedActionId(15653u);
+                sink.RegisterOwnedActionId(AidSanctifiedStaccato);
                 sink.RegisterOwnedActionId(15655u);
                 sink.RegisterOwnedActionId(17066u);
             }
@@ -372,10 +384,13 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 {
                     _ringCount = 0;
                     _aoeCount = 0;
+                    _resolvedOrbCount = 0;
+                    Array.Clear(_resolvedOrbs);
                     _activationSec = nowSec;
                 }
                 else if (cast.ActionId == 15655u)
                 {
+                    MarkOrbResolved(caster.EntityId);
                     if (_aoeCount > 0)
                     {
                         var removeIndex = FindMatchingAoeIndex(caster.PosXZ);
@@ -428,6 +443,8 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 if (_aoeCount == 0 && _ringCount > 0 && _activationSec > 0f && world.NowSec > _activationSec + 18.0f)
                 {
                     _ringCount = 0;
+                    _resolvedOrbCount = 0;
+                    Array.Clear(_resolvedOrbs);
                     _activationSec = 0f;
                 }
             }
@@ -435,7 +452,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
                 var limit = Math.Min(_aoeCount, 4);
-                for (var i = 0; i < limit; i++)
+                for (var i = 0; i < _aoeCount; i++)
                 {
                     ref readonly var a = ref _aoes[i];
                     var end = MathF.Max(a.EndSec, world.NowSec + 0.35f);
@@ -447,12 +464,92 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                         2.5f,
                         start,
                         end,
-                        backLengthYalms: 4f,
+                        backLengthYalms: LaneBackLengthYalms,
                         id: a.Id,
                         dangerWeight: i < 2 ? 2.5f : 1.5f,
                         actionId: 15655u);
-                    sink.SubmitHazard(in spec);
+                    if (i < limit)
+                        sink.SubmitHazard(in spec);
+                    else
+                        sink.SubmitFutureHazard(in spec);
                 }
+
+                var actors = world.Actors;
+                for (var i = 0; i < actors.Length; i++)
+                {
+                    ref readonly var actor = ref actors[i];
+                    if (actor.DataId != OidChaserOrb || actor.EventState == DespawnEventState || IsOrbResolved(actor.EntityId))
+                        continue;
+
+                    var orbId = (uint)(actor.EntityId & 0xFFFF_FFFFUL) ^ unchecked(AidSanctifiedStaccato * 16777619u);
+                    var movingOrImminent = actor.PosXZ.Y < OrbStartEdgeZ || IsLaneImminent(actor.PosXZ.X, world.NowSec);
+                    if (movingOrImminent)
+                    {
+                        var spec = new HazardSpec
+                        {
+                            Id = orbId,
+                            ActionId = AidSanctifiedStaccato,
+                            Shape = HazardShape.Capsule,
+                            Certainty = HazardCertainty.DeterministicStatic,
+                            OriginXZ = actor.PosXZ,
+                            SecondaryXZ = actor.PosXZ + (MechanicsMath.DirectionFromFacing(actor.FacingRad) * OrbMoveHintLengthYalms),
+                            Param1 = OrbRadiusYalms,
+                            OwnerEntityId = actor.EntityId,
+                            TargetPartyMask = PartyBitMask.All8,
+                            StartSec = world.NowSec,
+                            EndSec = world.NowSec + 1.5f,
+                            DangerWeight = 4.0f,
+                            BlocksKnockbackTransit = true
+                        };
+                        sink.SubmitHazard(in spec);
+                    }
+                    else
+                    {
+                        var spec = HazardSpec.Circle(
+                            actor.PosXZ,
+                            OrbRadiusYalms,
+                            world.NowSec,
+                            world.NowSec + 1.5f,
+                            HazardCertainty.DeterministicStatic,
+                            actor.EntityId,
+                            orbId,
+                            dangerWeight: 3.0f,
+                            actionId: AidSanctifiedStaccato) with
+                        {
+                            BlocksKnockbackTransit = true
+                        };
+                        sink.SubmitHazard(in spec);
+                    }
+                }
+            }
+
+            private bool IsLaneImminent(float orbX, float nowSec)
+            {
+                for (var k = 0; k < _aoeCount; k++)
+                {
+                    if (MathF.Abs(_aoes[k].OriginXZ.X - orbX) <= 2.5f && _aoes[k].EndSec - nowSec <= 3.0f)
+                        return true;
+                }
+
+                return false;
+            }
+
+            private bool IsOrbResolved(ulong entityId)
+            {
+                for (var i = 0; i < _resolvedOrbCount; i++)
+                {
+                    if (_resolvedOrbs[i] == entityId)
+                        return true;
+                }
+
+                return false;
+            }
+
+            private void MarkOrbResolved(ulong entityId)
+            {
+                if (entityId == 0UL || IsOrbResolved(entityId) || _resolvedOrbCount >= _resolvedOrbs.Length)
+                    return;
+                _resolvedOrbs[_resolvedOrbCount++] = entityId;
             }
 
             private void AddPair(RingSpawn first, RingSpawn second, float firstEndSec, float secondEndSec)

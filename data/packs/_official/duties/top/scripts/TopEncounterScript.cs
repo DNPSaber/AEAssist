@@ -2072,7 +2072,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
                     sink.SubmitHazard(HazardSpec.Circle(_ebSources[i], 10f, _eb2StartSec, _eb2EndSec, id: AidEfficientBladework * 16u + (uint)i, dangerWeight: 2.0f, actionId: AidEfficientBladework));
             }
 
-            if (_spotlightMask.Bits != 0UL && _spotlightEndSec > nowSec)
+            var spotlightEndSec = _spotlightEndSec;
+            if (_spotlightMask.Bits != 0UL && spotlightEndSec > nowSec)
             {
                 Span<ulong> carrierIds = stackalloc ulong[4];
                 Span<Vector2> carrierPos = stackalloc Vector2[4];
@@ -2113,7 +2114,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                                 continue;
                             otherCenters[otherCount++] = carrierPos[v];
                             sink.SubmitHazard(HazardSpec.Circle(
-                                carrierPos[v], 6f, MathF.Max(nowSec, _spotlightEndSec - 0.35f), _spotlightEndSec,
+                                carrierPos[v], 6f, MathF.Max(nowSec, spotlightEndSec - 0.35f), spotlightEndSec,
                                 HazardCertainty.DeterministicStatic, carrierIds[v],
                                 AidSpotlight ^ unchecked((uint)carrierIds[v]),
                                 dangerWeight: 3.0f, actionId: AidSpotlight));
@@ -2138,7 +2139,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                                 TargetPartyMask = PartyBitMask.All8,
                                 Weight = 5.0f,
                                 StartSec = nowSec,
-                                EndSec = _spotlightEndSec,
+                                EndSec = spotlightEndSec,
                                 IsMandatory = true
                             });
                         }
@@ -2179,7 +2180,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                                 if (v == myCarrierIdx)
                                     continue;
                                 sink.SubmitHazard(HazardSpec.Circle(
-                                    carrierPos[v], 6f, MathF.Max(nowSec, _spotlightEndSec - 0.35f), _spotlightEndSec,
+                                    carrierPos[v], 6f, MathF.Max(nowSec, spotlightEndSec - 0.35f), spotlightEndSec,
                                     HazardCertainty.DeterministicStatic, carrierIds[v],
                                     AidSpotlight ^ unchecked((uint)carrierIds[v]),
                                     dangerWeight: 3.0f, actionId: AidSpotlight));
@@ -2193,7 +2194,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             Mode = SlotAssignmentMode.PriorityQueue,
                             SlotCount = (byte)carrierCount,
                             Slots = slots,
-                            ResolveAtSec = _spotlightEndSec,
+                            ResolveAtSec = spotlightEndSec,
                             AllowedPartyMask = PartyBitMask.All8 & ~activeCarrierMask
                         });
                     }
@@ -2452,16 +2453,17 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 SubmitHint(sink, CombatHintKind.TankBuster, b.SourceId, b.TargetId, AidOptimizedBladedanceAOE, b.EndSec, 4, "top_p2_bladedance");
             }
 
-            if (_beyondDefenseState != 0 && world.TryFindActor(_beyondDefenseSource, out var bdSrc))
+            var beyondDefenseEndSec = _beyondDefenseEndSec;
+            if (_beyondDefenseState != 0 && beyondDefenseEndSec > nowSec && world.TryFindActor(_beyondDefenseSource, out var bdSrc))
             {
                 var c1 = FindClosestPartySlot(in world, bdSrc.PosXZ, 0UL);
                 if (_beyondDefenseState == 1)
                 {
                     var c2 = c1 >= 0 && world.TryGetPartyMember(c1, out var m1) ? FindClosestPartySlot(in world, bdSrc.PosXZ, m1.EntityId) : -1;
                     if (c1 >= 0 && world.TryGetPartyMember(c1, out var t1) && t1.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in t1, 5f, nowSec, _beyondDefenseEndSec, AidBeyondDefenseAOE * 4u, 2.0f, actionId: AidBeyondDefenseAOE);
+                        SubmitCircleSpreadHazard(sink, in world, in t1, 5f, nowSec, beyondDefenseEndSec, AidBeyondDefenseAOE * 4u, 2.0f, actionId: AidBeyondDefenseAOE);
                     if (c2 >= 0 && world.TryGetPartyMember(c2, out var t2) && t2.EntityId != world.Player.EntityId)
-                        SubmitCircleSpreadHazard(sink, in world, in t2, 5f, nowSec, _beyondDefenseEndSec, AidBeyondDefenseAOE * 4u + 1u, 2.0f, actionId: AidBeyondDefenseAOE);
+                        SubmitCircleSpreadHazard(sink, in world, in t2, 5f, nowSec, beyondDefenseEndSec, AidBeyondDefenseAOE * 4u + 1u, 2.0f, actionId: AidBeyondDefenseAOE);
                 }
                 else if (c1 >= 0 && world.TryGetPartyMember(c1, out var st))
                 {
@@ -2483,7 +2485,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                     if (selfForbidden)
                     {
                         sink.SubmitHazard(HazardSpec.Circle(
-                            st.PosXZ, 6f, MathF.Max(nowSec, _beyondDefenseEndSec - 0.35f), _beyondDefenseEndSec,
+                            st.PosXZ, 6f, MathF.Max(nowSec, beyondDefenseEndSec - 0.35f), beyondDefenseEndSec,
                             HazardCertainty.AllyOwnedDynamic, st.EntityId, AidPilePitch,
                             dangerWeight: 3.0f, targetPartyMask: forbidden, actionId: AidPilePitch));
                     }
@@ -2503,7 +2505,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                                 TargetPartyMask = allowed,
                                 Weight = 5.5f,
                                 StartSec = nowSec,
-                                EndSec = _beyondDefenseEndSec,
+                                EndSec = beyondDefenseEndSec,
                                 IsMandatory = true
                             });
                         }
@@ -2520,7 +2522,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             TargetPartyMask = allowed,
                             Weight = 5.5f,
                             StartSec = nowSec,
-                            EndSec = _beyondDefenseEndSec,
+                            EndSec = beyondDefenseEndSec,
                             IsMandatory = true
                         });
                     }
@@ -2773,7 +2775,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
             }
 
             // Sniper Cannon: 4 spreads, 2 x 2-man stacks, 2 unmarked pair with stacks.
-            if ((_spreadMask.Bits != 0UL || _stackMask.Bits != 0UL) && _sniperEndSec > nowSec)
+            var sniperEndSec = _sniperEndSec;
+            if ((_spreadMask.Bits != 0UL || _stackMask.Bits != 0UL) && sniperEndSec > nowSec)
             {
                 Span<ulong> stackIds = stackalloc ulong[4];
                 Span<Vector2> stackPos = stackalloc Vector2[4];
@@ -2787,7 +2790,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                         continue;
                     if (_spreadMask.Has(s) && m.EntityId != world.Player.EntityId)
                     {
-                        SubmitCircleSpreadHazard(sink, in world, in m, 6f, nowSec, _sniperEndSec, AidSniperCannon * 8u + (uint)s, 1.8f, actionId: AidSniperCannon);
+                        SubmitCircleSpreadHazard(sink, in world, in m, 6f, nowSec, sniperEndSec, AidSniperCannon * 8u + (uint)s, 1.8f, actionId: AidSniperCannon);
                     }
                     else if (_stackMask.Has(s) && stackCount < 4)
                     {
@@ -2811,7 +2814,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                         for (var v = 0; v < stackCount; v++)
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
-                                stackPos[v], 6f, MathF.Max(nowSec, _sniperEndSec - 0.35f), _sniperEndSec,
+                                stackPos[v], 6f, MathF.Max(nowSec, sniperEndSec - 0.35f), sniperEndSec,
                                 HazardCertainty.DeterministicStatic, stackIds[v],
                                 AidHighPoweredSniperCannon * 8u + (uint)v,
                                 dangerWeight: 2.5f, targetPartyMask: _spreadMask, actionId: AidHighPoweredSniperCannon));
@@ -2827,7 +2830,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                                 continue;
                             otherStacks[otherCount++] = stackPos[v];
                             sink.SubmitHazard(HazardSpec.Circle(
-                                stackPos[v], 6f, MathF.Max(nowSec, _sniperEndSec - 0.35f), _sniperEndSec,
+                                stackPos[v], 6f, MathF.Max(nowSec, sniperEndSec - 0.35f), sniperEndSec,
                                 HazardCertainty.DeterministicStatic, stackIds[v],
                                 AidHighPoweredSniperCannon * 8u + (uint)v,
                                 dangerWeight: 2.8f, actionId: AidHighPoweredSniperCannon));
@@ -2847,7 +2850,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                                 TargetPartyMask = activeStackMask,
                                 Weight = 4.5f,
                                 StartSec = nowSec,
-                                EndSec = _sniperEndSec,
+                                EndSec = sniperEndSec,
                                 IsMandatory = true
                             });
                         }
@@ -2863,7 +2866,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             TargetPartyMask = unmarkedMask,
                             Weight = 5.0f,
                             StartSec = nowSec,
-                            EndSec = _sniperEndSec,
+                            EndSec = sniperEndSec,
                             IsMandatory = true
                         });
                     }
@@ -2892,7 +2895,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             Mode = SlotAssignmentMode.PriorityQueue,
                             SlotCount = (byte)stackCount,
                             Slots = slots,
-                            ResolveAtSec = _sniperEndSec,
+                            ResolveAtSec = sniperEndSec,
                             AllowedPartyMask = unmarkedMask
                         });
                     }
@@ -3512,7 +3515,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 }
             }
 
-            if (_stackTargets.Bits != 0UL && _stackEndSec > nowSec)
+            var stackEndSec = _stackEndSec;
+            if (_stackTargets.Bits != 0UL && stackEndSec > nowSec)
             {
                 Span<ulong> carrierIds = stackalloc ulong[4];
                 Span<Vector2> carrierPos = stackalloc Vector2[4];
@@ -3544,7 +3548,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                                 continue;
                             otherCenters[otherCount++] = carrierPos[v];
                             sink.SubmitHazard(HazardSpec.Circle(
-                                carrierPos[v], 6f, MathF.Max(nowSec, _stackEndSec - 0.35f), _stackEndSec,
+                                carrierPos[v], 6f, MathF.Max(nowSec, stackEndSec - 0.35f), stackEndSec,
                                 HazardCertainty.DeterministicStatic, carrierIds[v],
                                 AidP4WaveCannonStack * 8u + (uint)v,
                                 dangerWeight: 2.8f, actionId: AidP4WaveCannonStack));
@@ -3565,7 +3569,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                                 TargetPartyMask = PartyBitMask.All8,
                                 Weight = 5.0f,
                                 StartSec = nowSec,
-                                EndSec = _stackEndSec,
+                                EndSec = stackEndSec,
                                 IsMandatory = true
                             });
                         }
@@ -3582,7 +3586,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             TargetPartyMask = PartyBitMask.All8 & ~activeCarrierMask,
                             Weight = 5.0f,
                             StartSec = nowSec,
-                            EndSec = _stackEndSec,
+                            EndSec = stackEndSec,
                             IsMandatory = true
                         });
                     }
@@ -3610,7 +3614,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             Mode = SlotAssignmentMode.RoleBalancedPairStack,
                             SlotCount = (byte)carrierCount,
                             Slots = slots,
-                            ResolveAtSec = _stackEndSec,
+                            ResolveAtSec = stackEndSec,
                             AllowedPartyMask = PartyBitMask.All8 & ~activeCarrierMask
                         });
                     }
@@ -4596,12 +4600,16 @@ public sealed class TopEncounterScript : EcsEncounterModule
 
             if (_lasersActive)
             {
+                var nextHitSec = _lasers.NextHitSec;
                 var laserActionId = _lasers.Left == 14 ? AidRearLasersFirst : AidRearLasersRest;
-                sink.SubmitHazard(HazardSpec.Rect(_lasers.OriginXZ, _lasers.FacingRad, 25f, 6f, MathF.Max(nowSec, _lasers.NextHitSec - 1.15f), _lasers.NextHitSec, backLengthYalms: 25f, id: AidRearLasersFirst, dangerWeight: 2.2f, actionId: laserActionId));
+                if (nextHitSec > nowSec)
+                    sink.SubmitHazard(HazardSpec.Rect(_lasers.OriginXZ, _lasers.FacingRad, 25f, 6f, MathF.Max(nowSec, nextHitSec - 1.15f), nextHitSec, backLengthYalms: 25f, id: AidRearLasersFirst, dangerWeight: 2.2f, actionId: laserActionId));
                 for (var f = 1; f <= 2 && f < _lasers.Left; f++)
                 {
                     var fAng = MechanicsMath.NormalizeSignedAngle(_lasers.FacingRad + (_lasers.StepRad * f));
-                    var fHit = _lasers.NextHitSec + (f * 0.58f);
+                    var fHit = nextHitSec + (f * 0.58f);
+                    if (fHit <= nowSec)
+                        continue;
                     sink.SubmitFutureHazard(HazardSpec.Rect(_lasers.OriginXZ, fAng, 25f, 6f, fHit - 0.3f, fHit, backLengthYalms: 25f, id: AidRearLasersRest + (uint)f, dangerWeight: 1.5f, actionId: AidRearLasersRest));
                 }
             }
@@ -5542,7 +5550,8 @@ public sealed class TopEncounterScript : EcsEncounterModule
                 }
             }
 
-            if (_flareMask.Bits != 0UL && _flareEndSec > nowSec)
+            var flareEndSec = _flareEndSec;
+            if (_flareMask.Bits != 0UL && flareEndSec > nowSec)
             {
                 var center = GetArenaCenter(in world);
                 var selfSlot = world.PlayerSlot;
@@ -5558,7 +5567,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                     if (_flareMask.Has(s))
                     {
                         if (m.EntityId != world.Player.EntityId)
-                            SubmitCircleSpreadHazard(sink, in world, in m, 20f, nowSec, _flareEndSec, AidCosmoMeteorFlare * 8u + (uint)s, 2.2f, actionId: AidCosmoMeteorFlare);
+                            SubmitCircleSpreadHazard(sink, in world, in m, 20f, nowSec, flareEndSec, AidCosmoMeteorFlare * 8u + (uint)s, 2.2f, actionId: AidCosmoMeteorFlare);
                     }
                     else
                     {
@@ -5573,7 +5582,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                     if (nonFlareCount > 0)
                     {
                         sink.SubmitHazard(HazardSpec.Circle(
-                            nonFlareCentroid / nonFlareCount, 6.5f, MathF.Max(nowSec, _flareEndSec - 0.35f), _flareEndSec,
+                            nonFlareCentroid / nonFlareCount, 6.5f, MathF.Max(nowSec, flareEndSec - 0.35f), flareEndSec,
                             HazardCertainty.DeterministicStatic, 0UL, AidCosmoMeteorStack,
                             dangerWeight: 2.8f, targetPartyMask: _flareMask, actionId: AidCosmoMeteorStack));
                     }
@@ -5604,7 +5613,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                         Mode = SlotAssignmentMode.PriorityQueue,
                         SlotCount = 3,
                         Slots = flareSlots,
-                        ResolveAtSec = _flareEndSec,
+                        ResolveAtSec = flareEndSec,
                         AllowedPartyMask = _flareMask
                     });
                 }
@@ -5626,7 +5635,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             TargetPartyMask = nonFlareMask,
                             Weight = 5.5f,
                             StartSec = nowSec,
-                            EndSec = _flareEndSec,
+                            EndSec = flareEndSec,
                             IsMandatory = true
                         });
                     }
@@ -5642,7 +5651,7 @@ public sealed class TopEncounterScript : EcsEncounterModule
                             TargetPartyMask = nonFlareMask,
                             Weight = 5.0f,
                             StartSec = nowSec,
-                            EndSec = _flareEndSec,
+                            EndSec = flareEndSec,
                             IsMandatory = true
                         });
                     }

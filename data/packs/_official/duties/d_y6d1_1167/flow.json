@@ -83,26 +83,129 @@
       "waitTimeoutSec": 10
     },
     {
+      "id": "wait_boat_wave1",
+      "kind": "Wait",
+      "position": {
+        "x": -69,
+        "y": -194,
+        "z": -31.5
+      },
+      "toleranceYalms": 4,
+      "waitCondition": "InCombat",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 30,
+      "continueOnTimeout": true
+    },
+    {
       "id": "pull_2",
       "kind": "PullAnchor",
       "position": {
-        "x": -69.026,
+        "x": -69,
         "y": -194,
-        "z": -30.29
+        "z": -31.5
       },
-      "toleranceYalms": 2.5,
+      "toleranceYalms": 4.5,
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 2
+    },
+    {
+      "id": "wait_boat_wave2",
+      "kind": "Wait",
+      "position": {
+        "x": -69,
+        "y": -194,
+        "z": -31.5
+      },
+      "toleranceYalms": 5,
+      "waitCondition": "InCombat",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 30,
+      "continueOnTimeout": true
+    },
+    {
+      "id": "pull_boat_wave2",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -69,
+        "y": -194,
+        "z": -31.5
+      },
+      "toleranceYalms": 5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 2
+    },
+    {
+      "id": "wait_boat_wave3",
+      "kind": "Wait",
+      "position": {
+        "x": -69,
+        "y": -194,
+        "z": -31.5
+      },
+      "toleranceYalms": 5,
+      "waitCondition": "InCombat",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 60,
+      "continueOnTimeout": true
+    },
+    {
+      "id": "pull_boat_wave3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -69,
+        "y": -194,
+        "z": -31.5
+      },
+      "toleranceYalms": 5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 4
+    },
+    {
+      "id": "trans_boat_disembark",
+      "kind": "Transition",
+      "label": "boat_disembark",
+      "position": {
+        "x": -61,
+        "y": -194,
+        "z": -30.8
+      },
+      "toleranceYalms": 2,
+      "waypoints": [
+        {
+          "x": -65.5,
+          "y": -194,
+          "z": -30.8
+        }
+      ],
+      "bypassNavmesh": true,
+      "directMoveDurationSec": 18,
+      "expectedDestination": {
+        "x": -52,
+        "y": -202.846,
+        "z": -31
+      },
+      "transitionMinDisplacementYalms": 8,
+      "transitionTimeoutSec": 45
     },
     {
       "id": "lgb_wp_5",
       "kind": "PullAnchor",
       "position": {
-        "x": -15.963,
-        "y": -209.696,
-        "z": -61.811
+        "x": -11,
+        "y": -202.834,
+        "z": -44
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -35,
+          "y": -202.849,
+          "z": -33.5
+        }
+      ],
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
@@ -115,6 +218,18 @@
         "z": -77.832
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 13,
+          "y": -202.813,
+          "z": -47.5
+        },
+        {
+          "x": 28,
+          "y": -203,
+          "z": -56
+        }
+      ],
       "clearRadiusYalms": 14,
       "pullPolicy": "NpcTankLead"
     },
@@ -147,11 +262,18 @@
       "id": "lgb_wp_19",
       "kind": "PullAnchor",
       "position": {
-        "x": 38.968,
-        "y": -202.611,
-        "z": -150.689
+        "x": 49,
+        "y": -202.155,
+        "z": -143.5
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 37,
+          "y": -202.085,
+          "z": -135
+        }
+      ],
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
@@ -227,8 +349,8 @@
       "id": "lgb_wp_ladder1_road",
       "kind": "PullAnchor",
       "position": {
-        "x": 191.44,
-        "y": -162.961,
+        "x": 209.5,
+        "y": -163.922,
         "z": 45
       },
       "toleranceYalms": 2.5,
@@ -237,6 +359,21 @@
           "x": 179.196,
           "y": -173.303,
           "z": 0.954
+        },
+        {
+          "x": 181.5,
+          "y": -172.941,
+          "z": 15
+        },
+        {
+          "x": 184.5,
+          "y": -167.864,
+          "z": 30
+        },
+        {
+          "x": 204.5,
+          "y": -164.719,
+          "z": 40
         }
       ],
       "clearRadiusYalms": 16,
@@ -251,6 +388,18 @@
         "z": 101.177
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 216,
+          "y": -160.504,
+          "z": 65
+        },
+        {
+          "x": 214,
+          "y": -158.955,
+          "z": 80
+        }
+      ],
       "clearRadiusYalms": 18,
       "pullPolicy": "NpcTankLead"
     },

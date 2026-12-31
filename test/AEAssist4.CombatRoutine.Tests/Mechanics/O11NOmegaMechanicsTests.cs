@@ -409,7 +409,7 @@ public sealed class O11NOmegaMechanicsTests
                 new(1, AllyId, JobId.Scholar, 70, 45_000u, 45_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, PositionYalms = allyPos }
             };
 
-            // Blaster tether (TH 84 -> 12928, 15y circle) clears on Untethered.
+            // Blaster retains the impact circle across the untether-to-hit gap.
             Step(module, tracker, sink, 301_140L, ref frameIdx, playerPos, entities,
                 [new CombatEvent(CombatEventKind.Tether, BossEntityId, TetherBlaster, 301_140L, 4, 1UL, TargetObjectId: AllyId)],
                 party: party);
@@ -424,6 +424,24 @@ public sealed class O11NOmegaMechanicsTests
 
             Step(module, tracker, sink, 309_530L, ref frameIdx, playerPos, entities,
                 [new CombatEvent(CombatEventKind.TetherBroken, BossEntityId, TetherBlaster, 309_530L, 4, 2UL, TargetObjectId: AllyId)],
+                party: party);
+            Assert.Contains(sink.HazardMeta.ToArray(), hazard => hazard.ActionId == AidBlaster);
+            Step(module, tracker, sink, 309_720L, ref frameIdx, playerPos, entities,
+                [new CombatEvent(CombatEventKind.TetherBroken, BossEntityId, 0u, 309_720L, 4, 3UL)],
+                party: party);
+            Assert.Contains(sink.HazardMeta.ToArray(), hazard => hazard.ActionId == AidBlaster);
+            Step(module, tracker, sink, 309_900L, ref frameIdx, playerPos, entities, [], party: party);
+            Assert.Equal(0, sink.Hazards.Length);
+
+            Step(module, tracker, sink, 310_000L, ref frameIdx, playerPos, entities,
+                [new CombatEvent(CombatEventKind.Tether, BossEntityId, TetherBlaster, 310_000L, 4, 4UL, TargetObjectId: AllyId)],
+                party: party);
+            Step(module, tracker, sink, 318_000L, ref frameIdx, playerPos, entities,
+                [new CombatEvent(CombatEventKind.TetherBroken, BossEntityId, TetherBlaster, 318_000L, 4, 5UL, TargetObjectId: AllyId)],
+                party: party);
+            Assert.Contains(sink.HazardMeta.ToArray(), hazard => hazard.ActionId == AidBlaster);
+            Step(module, tracker, sink, 318_130L, ref frameIdx, playerPos, entities,
+                [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, AidBlaster, 318_130L, 4, 6UL, TargetObjectId: AllyId)],
                 party: party);
             Assert.Equal(0, sink.Hazards.Length);
 

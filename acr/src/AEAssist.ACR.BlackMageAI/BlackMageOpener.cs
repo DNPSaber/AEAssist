@@ -19,7 +19,7 @@ internal static class BlackMageOpener
     private static PlanStepResult Advance(ICombatFrame frame, IPlanContext context)
     {
         if (!BlackMagePolicy.TryState(frame, out var level, out _)
-            || frame.Encounter.InCombat == true || FrameQuery.IsCurrentTargetInCombat(frame))
+            || OpenerAndManualRecoveryPolicy.PullAlreadyStarted(frame))
             return PlanStepResult.Complete;
 
         var mob = frame.WorldHints.CasterMobility;
@@ -35,10 +35,8 @@ internal static class BlackMageOpener
         if (!BlackMagePolicy.Ready(frame, pullSpell, target))
             return PlanStepResult.Skip;
 
-        var remaining = frame.Encounter.CountdownRemainingMs ?? frame.ExecutionWindow.PrePullOpenMs;
         var castMs = FrameQuery.Action(frame, pullSpell.Key)?.CastTimeMs ?? (level >= FireIIILevel ? 3500L : 2000L);
-        var lead = Math.Min(PullLeadMs, castMs + (frame.ExecutionWindow.EstimatedLatencyMs ?? 0));
-        if (remaining > lead)
+        if (OpenerAndManualRecoveryPolicy.ShouldDelayPrecast(frame, castMs, PullLeadMs))
             return PlanStepResult.Wait;
 
         return PlanStepResult.Execute(IntentBuild.Gcd(pullSpell.Key, prePull: true).Intent);

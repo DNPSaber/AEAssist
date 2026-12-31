@@ -608,7 +608,8 @@ internal sealed class KnuckleSandwichComponent : EncounterComponent
 
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (!_active || _targetId == 0UL || !world.TryFindActor(_targetId, out var target) || target.IsDead)
+        var endSec = _endSec;
+        if (endSec <= world.NowSec || !_active || _targetId == 0UL || !world.TryFindActor(_targetId, out var target) || target.IsDead)
             return;
 
         sink.SubmitCombatHint(new CombatHintSpec
@@ -617,7 +618,7 @@ internal sealed class KnuckleSandwichComponent : EncounterComponent
             SourceEntityId = _sourceId,
             TargetEntityId = _targetId,
             ActionOrStatusId = M3sAid.KnuckleSandwich,
-            TriggerAtSec = _endSec,
+            TriggerAtSec = endSec,
             Severity = 5,
             HintCode = "shared_tankbuster",
             TargetPartyMask = PartyBitMask.All8
@@ -639,7 +640,7 @@ internal sealed class KnuckleSandwichComponent : EncounterComponent
                     TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                     Weight = 6f,
                     StartSec = _startSec,
-                    EndSec = _endSec,
+                    EndSec = endSec,
                     IsMandatory = true
                 });
             }
@@ -649,8 +650,8 @@ internal sealed class KnuckleSandwichComponent : EncounterComponent
             sink.SubmitHazard(HazardSpec.Circle(
                 target.PosXZ,
                 RadiusYalms,
-                MathF.Max(world.NowSec, _endSec - 0.35f),
-                _endSec,
+                MathF.Max(world.NowSec, endSec - 0.35f),
+                endSec,
                 HazardCertainty.AllyOwnedDynamic,
                 _targetId,
                 M3sAid.KnuckleSandwich,
@@ -1061,7 +1062,8 @@ internal sealed class DiveboomComponent : EncounterComponent
         if (!_active)
             return;
 
-        if (!_diveFinished)
+        var diveEndSec = _diveEndSec;
+        if (!_diveFinished && diveEndSec > world.NowSec)
         {
             if (_isKnockback)
             {
@@ -1071,7 +1073,7 @@ internal sealed class DiveboomComponent : EncounterComponent
                     OriginXZ = _originXZ,
                     DistanceYalms = KnockbackDistance,
                     StartSec = _startSec,
-                    EndSec = _diveEndSec,
+                    EndSec = diveEndSec,
                     IsRadial = true,
                     ImmuneCanNegate = true,
                     TargetPartyMask = PartyBitMask.All8
@@ -1080,9 +1082,12 @@ internal sealed class DiveboomComponent : EncounterComponent
             else
             {
                 sink.SubmitHazard(HazardSpec.Circle(
-                    _originXZ, ProximityRadius, MathF.Max(world.NowSec, _diveEndSec - 0.35f), _diveEndSec, id: _diveAid, dangerWeight: 3f, actionId: _diveAid));
+                    _originXZ, ProximityRadius, MathF.Max(world.NowSec, diveEndSec - 0.35f), diveEndSec, id: _diveAid, dangerWeight: 3f, actionId: _diveAid));
             }
         }
+
+        if (_resolveEndSec <= world.NowSec)
+            return;
 
         var hazStart = MathF.Max(world.NowSec, _resolveEndSec - 0.35f);
         var aid = _isPairs ? M3sAid.DiveboomPair : M3sAid.DiveboomSpread;

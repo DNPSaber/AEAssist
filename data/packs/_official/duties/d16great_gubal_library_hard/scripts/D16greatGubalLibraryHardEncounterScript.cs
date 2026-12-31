@@ -659,7 +659,8 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active)
+                var endSec = _endSec;
+                if (endSec <= world.NowSec || !_active)
                     return;
 
                 var blockers = default(LineOfSightBlockerBuffer16);
@@ -681,8 +682,8 @@ public sealed class D16greatGubalLibraryHardEncounterScript : MultiBossEncounter
                     Mode = LineOfSightMode.Radial,
                     OriginXZ = ArenaCenterXZ,
                     MaxRangeYalms = 100f,
-                    StartSec = MathF.Max(world.NowSec, _endSec - 0.5f),
-                    EndSec = _endSec,
+                    StartSec = MathF.Max(world.NowSec, endSec - 0.5f),
+                    EndSec = endSec,
                     SafeInsideHitbox = false,
                     BlockersImpassable = true,
                     DangerWeight = 6f,

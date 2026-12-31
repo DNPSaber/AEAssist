@@ -916,6 +916,7 @@ public sealed partial class CriticalengagementEncounterScript
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
                 sink.RegisterOwnedActionId(AidStormcall);
+                sink.RegisterOwnedTetherId(TetherStormcall);
             }
 
             public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)

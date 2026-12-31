@@ -113,7 +113,9 @@ public sealed class BarthepassageEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new TetherComponent(this, 41125u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+            ActivatePersistentComponent(new TetherComponent(this, 84u, TetherMechanicKind.InterceptTether,
+                actionId: 41125u, tanksOnlyIntercept: false, durationSec: 11f)
+            { ProtectedTargetDataId = 0x465Du });
         }
     }
 }

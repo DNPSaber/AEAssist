@@ -334,6 +334,206 @@ public sealed class DutyFlowHostTests : IDisposable
         Assert.Equal(1, _duty.CompletedRuns);
     }
 
+    private DutyRunPlan LevelQueue(params DutyLevelJob[] jobs)
+    {
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.SelectionMode = DutySelectionMode.AutoByLevel;
+        plan.AutoLevelTargetLevel = 91;
+        plan.LevelJobQueueEnabled = true;
+        plan.LevelJobs = [.. jobs];
+        _world.SetPlayer(_world.Player with { Job = JobId.Bard, Level = 90 });
+        _control.MockAverageItemLevel = 500;
+        return plan;
+    }
+
+    [Fact]
+    public void JobTargetsFollowSharedLevelAcrossSaveAndReloadUnlessOverridden()
+    {
+        var plan = LevelQueue(new((byte)JobId.Bard), new((byte)JobId.Paladin, 85),
+            new((byte)JobId.Bard, 100), new((byte)JobId.BlueMage), new(0));
+        plan.Normalize();
+        var saved = Newtonsoft.Json.JsonConvert.DeserializeObject<DutyRunPlan>(
+            Newtonsoft.Json.JsonConvert.SerializeObject(plan))!;
+        var cycle = DutyFlowService.BuildCyclePlan(saved);
+        Assert.Equal([91, 85], cycle.LevelJobs!.Select(j => j.TargetLevel));
+        saved.AutoLevelTargetLevel = 95;
+        Assert.Equal([95, 85], DutyFlowService.BuildCyclePlan(saved).LevelJobs!.Select(j => j.TargetLevel));
+        Assert.Equal(91, cycle.LevelJobs![0].TargetLevel);
+        saved.LevelJobs[1] = saved.LevelJobs[1] with { TargetLevel = 0 };
+        Assert.All(DutyFlowService.BuildCyclePlan(saved).LevelJobs!, j => Assert.Equal(95, j.TargetLevel));
+        saved.LevelJobQueueEnabled = false;
+        Assert.Null(DutyFlowService.BuildCyclePlan(saved).LevelJobs);
+        saved.LevelJobQueueEnabled = true;
+        saved.SelectionMode = DutySelectionMode.SpecificDuty;
+        Assert.Null(DutyFlowService.BuildCyclePlan(saved).LevelJobs);
+    }
+
+    [Fact]
+    public void LevelTargetPreviewUsesSharedTargetUntilJobIsKnown()
+    {
+        var plan = LevelQueue(new(0, 80), new((byte)JobId.Bard, 95));
+        _world.SetPlayer(_world.Player with { Job = (JobId)0 });
+        Assert.Equal(plan.AutoLevelTargetLevel, _duty.CurrentLevelTarget(plan));
+
+        _world.SetPlayer(_world.Player with { Job = JobId.Bard });
+        Assert.Equal(95, _duty.CurrentLevelTarget(plan));
+    }
+
+    [Fact]
+    public void LevelQueueFinishesDutySkipsCompletedJobAndConfirmsNewLevelBeforeQueueing()
+    {
+        var plan = LevelQueue(new((byte)JobId.Bard), new((byte)JobId.Warrior), new((byte)JobId.Paladin, 86));
+        plan.LoopOptions.WaitPhases = DutyLoopPhase.After;
+        plan.LoopOptions.Settings(DutyLoopPhase.After).WaitMs = 3000;
+        _control.JobLevels[(byte)JobId.Warrior] = 91;
+        _control.JobLevels[(byte)JobId.Paladin] = 85;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(0, _duty.LevelJobIndex);
+        Inside(started: true);
+        RunUntil(DutyCycleState.RunningDuty);
+        _world.SetPlayer(_world.Player with { Level = 91 });
+        RunSeconds(1);
+        Encounter(DutyState.Complete, started: false);
+        RunUntilLeft();
+        Assert.Empty(_control.RequestedJobs);
+        Outside();
+        RunUntil(() => _control.RequestedJobs.Count > 0, "change job");
+        Assert.Equal(2, _duty.LevelJobIndex);
+        Assert.Equal(86, _duty.CurrentLevelTarget(plan));
+        _duty.PauseCycle();
+        RunSeconds(22);
+        _duty.ResumeCycle();
+        RunSeconds(1);
+        _world.SetPlayer(_world.Player with { Job = JobId.Paladin });
+        RunSeconds(1);
+        Assert.Equal(DutyCycleState.SwitchingJob, _duty.CycleState);
+        _control.MockAverageItemLevel = 0;
+        _world.SetPlayer(_world.Player with { Level = 85 });
+        RunSeconds(1);
+        Assert.Equal(QueueState.Idle, _control.QueueState);
+        _control.MockAverageItemLevel = 490;
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal((byte)JobId.Paladin, Assert.Single(_control.RequestedJobs));
+        Inside(started: true);
+        RunUntil(DutyCycleState.RunningDuty);
+        _world.SetPlayer(_world.Player with { Level = 86 });
+        Encounter(DutyState.Complete, started: false);
+        RunUntil(() => _control.LeaveDutyCount == 2, "leave second duty");
+        Outside();
+        RunUntil(DutyCycleState.LoopMaintenance);
+        RunUntil(DutyCycleState.Finished);
+        Assert.Equal(2, _duty.CompletedRuns);
+        Assert.Single(_control.RequestedJobs);
+    }
+
+    [Fact]
+    public void LevelQueueAlreadyCompleteDoesNotChangeJobsOrQueue()
+    {
+        LevelQueue(new((byte)JobId.Paladin), new((byte)JobId.Bard, 90));
+        _control.JobLevels[(byte)JobId.Paladin] = 100;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.Finished);
+        Assert.Empty(_control.RequestedJobs);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+        Assert.Equal(0, _duty.CompletedRuns);
+    }
+
+    [Theory]
+    [InlineData(false, 0, false, 0)]
+    [InlineData(true, 0, true, 0)]
+    [InlineData(true, 80, false, 1)]
+    [InlineData(true, 80, true, 1)]
+    public void LevelQueueFailsClosedForEmptyLockedMissingOrUnconfirmedGear(bool add, int level, bool canChange, int requests)
+    {
+        var plan = LevelQueue();
+        if (add) plan.LevelJobs.Add(new((byte)JobId.Paladin));
+        _control.JobLevels[(byte)JobId.Paladin] = level;
+        _control.CanChangeJob = canChange;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.Error);
+        Assert.Equal(requests, _control.RequestedJobs.Count);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+        Assert.NotEmpty(_duty.ErrorDetail);
+    }
+
+    [Fact]
+    public void InitialJobChangeWaitsForIdleThenUsesNewJobForFirstQueue()
+    {
+        LevelQueue(new DutyLevelJob((byte)JobId.Paladin));
+        _control.JobLevels[(byte)JobId.Paladin] = 64;
+        _control.QueueState = QueueState.Queued;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.SwitchingJob);
+        RunSeconds(1);
+        Assert.Empty(_control.RequestedJobs);
+        _control.QueueState = QueueState.Idle;
+        RunUntil(() => _control.RequestedJobs.Count > 0, "initial change");
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+        _world.SetPlayer(_world.Player with { Job = JobId.Paladin, Level = 64 });
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(6u, _control.LastQueuedDutySupportConditionId);
+        Assert.Equal((byte)JobId.Paladin, Assert.Single(_control.RequestedJobs));
+    }
+
+    [Theory]
+    [InlineData(DutyCycleState.Queueing)]
+    [InlineData(DutyCycleState.WaitingForMatch)]
+    public void ManualJobChangeDuringMatchmakingStopsWithoutEquippingAnotherJob(DutyCycleState state)
+    {
+        LevelQueue(new((byte)JobId.Bard), new((byte)JobId.Paladin));
+        _control.JobLevels[(byte)JobId.Bard] = 90;
+        _control.AutoReadyOnQueue = false;
+        _duty.StartCycle();
+        RunUntil(state);
+        _world.SetPlayer(_world.Player with { Job = JobId.Warrior, Level = 95 });
+        RunUntil(DutyCycleState.Error);
+        Assert.Empty(_control.RequestedJobs);
+        Assert.Equal(QueueState.Idle, _control.QueueState);
+        if (state == DutyCycleState.Queueing) Assert.Null(_control.LastQueuedDutySupportConditionId);
+    }
+
+    [Fact]
+    public void MissingJobTimesOutWithoutRegisteringOrChangingGear()
+    {
+        LevelQueue(new DutyLevelJob((byte)JobId.Bard));
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.Queueing);
+        _world.SetPlayer(_world.Player with { Job = (JobId)0 });
+        RunSeconds(21);
+        Assert.Equal(DutyCycleState.Error, _duty.CycleState);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+        Assert.Empty(_control.RequestedJobs);
+    }
+
+    [Fact]
+    public void MissingJobFrameHoldsQueueUntilTheJobIsKnown()
+    {
+        LevelQueue(new DutyLevelJob((byte)JobId.Bard));
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.Queueing);
+        _world.SetPlayer(_world.Player with { Job = (JobId)0 });
+        RunSeconds(0.25f);
+        Assert.Equal(DutyCycleState.Queueing, _duty.CycleState);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+        _world.SetPlayer(_world.Player with { Job = JobId.Bard });
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Empty(_control.RequestedJobs);
+    }
+
+    [Fact]
+    public void ExplicitStopConditionTakesPriorityOverNextJob()
+    {
+        var plan = LevelQueue(new DutyLevelJob((byte)JobId.Paladin));
+        plan.LoopOptions.StopEnabled = true;
+        plan.LoopOptions.StopLevel = 90;
+        _control.JobLevels[(byte)JobId.Paladin] = 64;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.Finished);
+        Assert.Empty(_control.RequestedJobs);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+    }
+
     [Fact]
     public void RegularPartyChecksLocalGearOnceBeforeEachQueueAndNeverAfterFinalExit()
     {
@@ -376,19 +576,39 @@ public sealed class DutyFlowHostTests : IDisposable
         Assert.Equal(2, _control.EquipRecommendedGearCount);
     }
 
-    [Fact]
-    public void NoRecommendedUpgradeContinuesRegularQueueWithoutReportingAnEquip()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NoRecommendedUpgradeContinuesRegularQueueWithoutReportingAnEquip(bool fromBags)
     {
         var plan = _configuration.DutyFlow.GetActiveRunPlan();
         plan.EntryMode = DutyEntryMode.DutyFinder;
         plan.AutoEquipRecommendedGear = true;
+        plan.LoopOptions.Settings(DutyLoopPhase.Before).EquipFromBags = fromBags;
         _control.RecommendedUpgradeAvailable = false;
         _duty.StartCycle();
         RunUntil(DutyCycleState.EnteringDuty);
         Assert.Equal(6u, _control.LastQueuedRegularConditionId);
         Assert.Equal(1, _control.RecommendedGearCheckCount);
+        Assert.Equal(fromBags ? 1 : 0, _control.BagGearCheckCount);
         Assert.Equal(0, _control.EquipRecommendedGearCount);
         Assert.False(_duty.GetDebugSnapshot().LastPrepStatus.EquippedRecommendedGear);
+    }
+
+    [Fact]
+    public void BagSourceUnavailableDoesNotFallBackToNativeRecommendation()
+    {
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.EntryMode = DutyEntryMode.DutyFinder;
+        plan.AutoEquipRecommendedGear = true;
+        plan.LoopOptions.Settings(DutyLoopPhase.Before).EquipFromBags = true;
+        _control.BagGearSourceAvailable = false;
+        _duty.StartCycle();
+        RunSeconds(2f);
+        Assert.Equal(DutyCycleState.Error, _duty.CycleState);
+        Assert.Equal(1, _control.BagGearCheckCount);
+        Assert.Equal(0, _control.EquipRecommendedGearCount);
+        Assert.Null(_control.LastQueuedRegularConditionId);
     }
 
     [Theory]
@@ -519,11 +739,16 @@ public sealed class DutyFlowHostTests : IDisposable
         Assert.False(_control.SelfRepairClosing);
     }
 
-    [Fact]
-    public void LongPauseSuspendsPendingRecommendedGearCheck()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LongPauseSuspendsPendingRecommendedGearCheck(bool fromBags)
     {
         var plan = _configuration.DutyFlow.GetActiveRunPlan();
         plan.AutoEquipRecommendedGear = true;
+        var settings = plan.LoopOptions.Settings(DutyLoopPhase.Before);
+        settings.EquipFromBags = fromBags;
+        settings.TimeoutSec = 10;
         _control.DelayRecommendedGear = true;
         _duty.StartCycle();
         RunUntil(() => _control.RecommendedGearPending, "gear recommendation");

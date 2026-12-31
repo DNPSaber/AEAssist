@@ -131,7 +131,9 @@ public sealed class A31mustadioEncounterScript : MultiBossEncounterScript
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new AddsPriorityComponent(this, [0x25D8u, 0x25D9u], priority: 10));
-            ActivatePersistentComponent(new TetherComponent(this, 14169u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+            ActivatePersistentComponent(new TetherComponent(this, 84u, TetherMechanicKind.InterceptTether,
+                actionId: 14169u, tanksOnlyIntercept: false)
+            { InterceptBlockedStatusId = 695u });
             ActivatePersistentComponent(new ChasingAoeComponent(this, 14166u, 14167u, 6f, intervalSec: 0.75f, numHits: 4, iconId: 197u, tetherId: 0u, initialDelaySec: 0f, moveDistanceYalms: 5f, shape: HazardShape.Circle, param2: 0f));
             ActivatePersistentComponent(new SpreadFromIconComponent(this, 170u, 5f, durationSec: 8f, clearActionId: 14174u));
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 70f, 3f, actionId: 14180u, iconId: 0u, tetherId: 50u, isTankBuster: false));
@@ -219,7 +221,8 @@ public sealed class A31mustadioEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new TetherComponent(this, 14523u, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
+            ActivatePersistentComponent(new TetherComponent(this, 84u, TetherMechanicKind.InterceptTether,
+                actionId: 14523u, tanksOnlyIntercept: false));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 9646u, dropActionId: 0u, moveHintLength: 6f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 14493u, 15f));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 14491u, 6f));

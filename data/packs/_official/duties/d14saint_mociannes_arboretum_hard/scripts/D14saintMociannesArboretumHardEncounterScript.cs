@@ -126,12 +126,13 @@ public sealed class D14saintMociannesArboretumHardEncounterScript : MultiBossEnc
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active)
+                var endSec = _endSec;
+                if (endSec <= world.NowSec || !_active)
                     return;
 
                 sink.SubmitHazard(HazardSpec.Cone(
                     _originXZ, _facingRad, 40.5f, MathF.PI * 0.5f,
-                    MathF.Max(world.NowSec, _endSec - 0.5f), _endSec,
+                    MathF.Max(world.NowSec, endSec - 0.5f), endSec,
                     HazardCertainty.DeterministicStatic, _casterId, AidResolve, dangerWeight: 2f, actionId: AidResolve));
             }
         }

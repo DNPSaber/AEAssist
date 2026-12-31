@@ -1427,8 +1427,9 @@ public sealed class M6sEncounterScript : EcsEncounterModule
             {
                 if (!_heatingMask.Has(s))
                     continue;
-                var rem = _heatingExpire[s] - now;
-                if (rem > 8f || rem < -0.5f)
+                var heatingEndSec = _heatingExpire[s];
+                var rem = heatingEndSec - now;
+                if (rem > 8f || rem <= 0f)
                     continue;
 
                 forbiddenForStack = forbiddenForStack.With(s);
@@ -1437,21 +1438,22 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                 if (world.TryGetPartyMember(s, out var member) && !member.IsDead)
                 {
                     sink.SubmitHazard(HazardSpec.Circle(
-                        member.PosXZ, 15f, MathF.Max(now, _heatingExpire[s] - 0.35f), _heatingExpire[s],
+                        member.PosXZ, 15f, MathF.Max(now, heatingEndSec - 0.35f), heatingEndSec,
                         HazardCertainty.AllyOwnedDynamic, member.EntityId, 0x64000000u | (uint)s, dangerWeight: 2.5f, actionId: AidBrulee));
                 }
             }
 
             if ((uint)_burningSlot < 8u)
             {
-                var rem = _burningExpire - now;
-                if (rem <= 8f && rem >= -0.5f && world.TryGetPartyMember(_burningSlot, out var stackTarget) && !stackTarget.IsDead)
+                var burningEndSec = _burningExpire;
+                var rem = burningEndSec - now;
+                if (rem <= 8f && rem > 0f && world.TryGetPartyMember(_burningSlot, out var stackTarget) && !stackTarget.IsDead)
                 {
                     var selfForbidden = (uint)selfSlot < 8u && forbiddenForStack.Has(selfSlot);
                     if (selfForbidden)
                     {
                         sink.SubmitHazard(HazardSpec.Circle(
-                            stackTarget.PosXZ, 15f, MathF.Max(now, _burningExpire - 0.35f), _burningExpire,
+                            stackTarget.PosXZ, 15f, MathF.Max(now, burningEndSec - 0.35f), burningEndSec,
                             HazardCertainty.DeterministicStatic, stackTarget.EntityId, AidCrowdBrulee,
                             dangerWeight: 2.5f, actionId: AidCrowdBrulee));
                     }
@@ -1466,7 +1468,7 @@ public sealed class M6sEncounterScript : EcsEncounterModule
                             TargetPartyMask = (~forbiddenForStack) & PartyBitMask.All8,
                             Weight = 4.5f,
                             StartSec = now,
-                            EndSec = _burningExpire,
+                            EndSec = burningEndSec,
                             IsMandatory = true
                         });
                     }
@@ -2393,10 +2395,11 @@ public sealed class M6sEncounterScript : EcsEncounterModule
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            if (_hasCloudHazard)
+            var cloudEndSec = _cloudEndSec;
+            if (_hasCloudHazard && cloudEndSec > world.NowSec)
             {
                 sink.SubmitHazard(HazardSpec.Circle(
-                    _cloudOriginXZ, 21f, MathF.Max(world.NowSec, _cloudEndSec - 10.6f), _cloudEndSec,
+                    _cloudOriginXZ, 21f, MathF.Max(world.NowSec, cloudEndSec - 10.6f), cloudEndSec,
                     id: 0x67000001u, dangerWeight: 2.5f, actionId: AidHighlightning));
             }
 

@@ -55,36 +55,25 @@ public sealed class DutyLoopHostTests
         Assert.Equal(DutyLoopPhase.None, loaded.MateriaPhases);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("21072|100000|1")]
-    [InlineData("21072|-1|1")]
-    [InlineData("0|0|1")]
-    [InlineData("21072|36882|0")]
-    [InlineData("21072|0|100")]
-    [InlineData("21072|36882|1|other")]
-    public void InvalidExchangeDefaultsKeepExistingValues(string response)
-    {
-        var settings = new DutyLoopPhaseSettings();
-        Assert.False(DutyFlowModule.TryImportExchange(settings, response));
-        Assert.Equal(0u, settings.ExchangeItemId);
-        Assert.Equal(50000, settings.KeepSeals);
-        Assert.Equal(99, settings.MaxExchangeQuantity);
-    }
-
     [Fact]
-    public void ImportKeepsTriggerAndDoesNotEnableSpending()
+    public void ManualExchangeSettingsPersistPerPhaseWithoutActivatingSpending()
     {
         var loop = new DutyLoopOptions();
         var before = loop.Settings(DutyLoopPhase.Before);
         before.ExchangeAbove = 37082;
-        Assert.True(DutyFlowModule.TryImportExchange(before, "21072|36882|1"));
-        Assert.Equal(21072u, before.ExchangeItemId);
-        Assert.Equal(36882, before.KeepSeals);
-        Assert.Equal(1, before.MaxExchangeQuantity);
-        Assert.Equal(37082, before.ExchangeAbove);
-        Assert.Equal(0u, loop.Settings(DutyLoopPhase.After).ExchangeItemId);
-        Assert.Equal(DutyLoopPhase.None, loop.ExchangePhases);
+        before.ExchangeItemId = 21072;
+        before.KeepSeals = 36882;
+        before.MaxExchangeQuantity = 1;
+        var saved = JsonSerializer.Deserialize<DutyLoopOptions>(JsonSerializer.Serialize(loop))!;
+        saved.Normalize();
+        var loaded = saved.Settings(DutyLoopPhase.Before);
+        Assert.Equal(21072u, loaded.ExchangeItemId);
+        Assert.Equal(36882, loaded.KeepSeals);
+        Assert.Equal(1, loaded.MaxExchangeQuantity);
+        Assert.Equal(37082, loaded.ExchangeAbove);
+        Assert.Equal(0u, saved.Settings(DutyLoopPhase.Between).ExchangeItemId);
+        Assert.Equal(0u, saved.Settings(DutyLoopPhase.After).ExchangeItemId);
+        Assert.Equal(DutyLoopPhase.None, saved.ExchangePhases);
     }
 
     [Theory]
@@ -117,6 +106,7 @@ public sealed class DutyLoopHostTests
             LootRule = DutyLootRule.PassAll
         };
         source.LoopOptions.RestockPhases = DutyLoopPhase.After;
+        source.LoopOptions.Settings(DutyLoopPhase.After).RestockItems = [new(49240, 15)];
         var saved = JsonSerializer.Deserialize<DutyRunPlan>(JsonSerializer.Serialize(source))!;
         saved.Normalize();
         var mapped = DutyFlowService.BuildCyclePlan(saved);
@@ -283,6 +273,183 @@ public sealed class DutyLoopHostTests
         Assert.False(MemApiDutyControl.CanCloseSelfRepairWindow(13, 14, 14, true, false));
         Assert.False(MemApiDutyControl.CanCloseSelfRepairWindow(0, 14, 14, true, true));
         Assert.False(MemApiDutyControl.CanCloseSelfRepairWindow(0, 14, 14, false, false));
+    }
+
+    [Fact]
+    public void HostSerializerMigratesOldCompanyTasksWithoutEnablingAnyNewSpending()
+    {
+        const string legacy = """
+            {"TurnInPhases":7,"ExchangePhases":7,"TurnInProvider":0,
+             "BeforeSettings":{"TurnInProvider":1},"BetweenSettings":{"TurnInProvider":0}}
+            """;
+        var loop = Newtonsoft.Json.JsonConvert.DeserializeObject<DutyLoopOptions>(legacy)!;
+        Assert.Equal(DutyLoopPhase.Between | DutyLoopPhase.After, loop.TurnInPhases);
+        Assert.Equal(DutyLoopPhase.None, loop.ExchangePhases);
+        loop.TurnInPhases = loop.ExchangePhases = DutyLoopPhase.Before;
+        loop.Settings(DutyLoopPhase.Before).TurnInBlacklist = [34815];
+        var saved = Newtonsoft.Json.JsonConvert.DeserializeObject<DutyLoopOptions>(
+            Newtonsoft.Json.JsonConvert.SerializeObject(loop))!;
+        saved.Normalize();
+        Assert.Equal(DutyLoopPhase.Before, saved.TurnInPhases);
+        Assert.Equal(DutyLoopPhase.Before, saved.ExchangePhases);
+        Assert.Equal(34815u, Assert.Single(saved.Settings(DutyLoopPhase.Before).TurnInBlacklist));
+    }
+
+    [Fact]
+    public void NewtonsoftInventoryPlanPreservesExplicitLocalRulesAndDropsExternalOnlySwitches()
+    {
+        var loop = Newtonsoft.Json.JsonConvert.DeserializeObject<DutyLoopOptions>(
+            """{"DesynthPhases":7,"RestockPhases":7,"CompanyRulesVersion":1,"BeforeSettings":{},"BetweenSettings":{"RestockItems":[]}}""")!;
+        Assert.Equal(DutyLoopPhase.None, loop.DesynthPhases | loop.RestockPhases);
+        var settings = loop.Settings(DutyLoopPhase.After);
+        settings.DesynthItemId = 34815;
+        settings.DesynthLimit = 4;
+        settings.RestockItems = [new(49240, 9, 2, 3)];
+        settings.RestockFreeSlots = 7;
+        loop.RestockPhases = loop.DesynthPhases = DutyLoopPhase.After;
+        var saved = Newtonsoft.Json.JsonConvert.DeserializeObject<DutyLoopOptions>(
+            Newtonsoft.Json.JsonConvert.SerializeObject(loop))!;
+        saved.Normalize();
+        Assert.Equal(DutyLoopPhase.After, saved.DesynthPhases);
+        Assert.Equal(DutyLoopPhase.After, saved.RestockPhases);
+        var after = saved.Settings(DutyLoopPhase.After);
+        Assert.Equal(34815u, after.DesynthItemId);
+        Assert.Equal(4, after.DesynthLimit);
+        Assert.Equal(7, after.RestockFreeSlots);
+        Assert.Equal(new DutyRestockItem(49240, 9, 2, 3), Assert.Single(after.RestockItems));
+    }
+
+    [Fact]
+    public void InventoryRequestCarriesOnlyTheExplicitActionAndCompleteTargets()
+    {
+        const string id = "11111111111111111111111111111111";
+        var rules = new DutyLoopPhaseSettings
+        {
+            DesynthItemId = 34815, DesynthLimit = 4, DesynthMinLevel = 500, DesynthMaxLevel = 600,
+            RestockFreeSlots = 8, RestockItems = [new(49240, 12, 3, 4), new(21800, 50)],
+            TurnInBlacklist = [1234], ExchangeItemId = 21072
+        };
+        string Request(DutyLoopAction action) => MemApiDutyLoop.InventoryRequest(id, 22, action, rules);
+        Assert.Equal(id + "|22|4|34815|4|500|600|0|0|0|50|0|1|0|0", Request(DutyLoopAction.Desynthesize));
+        rules.DesynthCommonOnly = true;
+        Assert.Equal(id + "|22|4|34815|4|500|600|1|0|0|50|0|1|0|0", Request(DutyLoopAction.Desynthesize));
+        Assert.Equal(id + "|22|5|8|49240:12:3:4,21800:50:0:0", Request(DutyLoopAction.Restock));
+        Assert.Empty(Request(DutyLoopAction.ExtractMateria));
+        Assert.Empty(Request(DutyLoopAction.Exchange));
+        rules.RestockItems.Add(new(21800, 1));
+        Assert.Empty(Request(DutyLoopAction.Restock));
+        Assert.NotEmpty(Request(DutyLoopAction.Desynthesize));
+        Assert.Empty(MemApiDutyLoop.InventoryRequest(id, 0, DutyLoopAction.Desynthesize, rules));
+        Assert.Empty(MemApiDutyLoop.InventoryRequest("bad", 22, DutyLoopAction.Desynthesize, rules));
+        Assert.Empty(MemApiDutyLoop.InventoryRequest(id, 22, DutyLoopAction.Desynthesize, null));
+    }
+
+    [Theory]
+    [InlineData(DutyLoopAction.ExtractMateria, "CrossSort.Duty.V2.")]
+    [InlineData(DutyLoopAction.Desynthesize, "CrossSort.Inventory.V2.")]
+    [InlineData(DutyLoopAction.Restock, "CrossSort.Inventory.V1.")]
+    public void EachInventoryOperationKeepsItsOwnIpcProtocol(DutyLoopAction action, string expected) =>
+        Assert.Equal(expected, MemApiDutyLoop.InventoryChannel(action));
+
+    [Fact]
+    public void DesynthesisIpcSendsExactlyOneScopeAndNeverDropsProtection()
+    {
+        const string id = "11111111111111111111111111111111";
+        var rules = new DutyLoopPhaseSettings
+        {
+            DesynthItemId = 34815, DesynthLimit = 4, DesynthMinLevel = 500, DesynthMaxLevel = 600,
+            DesynthByCategory = true, DesynthCategories = 255, DesynthSkillUp = true, DesynthSkillUpLimit = 0,
+            DesynthGuaranteeNq = true, DesynthProtectGearsets = true, DesynthProtectGearsetter = true
+        };
+        string Request() => MemApiDutyLoop.InventoryRequest(id, 22, DutyLoopAction.Desynthesize, rules);
+        Assert.Equal(id + "|22|4|0|4|500|600|0|255|1|0|1|1|1|0", Request());
+        rules.DesynthAllMatches = true;
+        rules.DesynthCategories = 129;
+        rules.DesynthProtectRecommended = true;
+        rules.DesynthSkillUpLimit = 20;
+        Assert.Equal(id + "|22|4|0|0|500|600|0|129|1|20|1|1|1|1", Request());
+        rules.DesynthByCategory = false;
+        Assert.Equal(id + "|22|4|34815|4|500|600|0|0|1|20|1|1|1|1", Request());
+        rules.DesynthProtectGearsets = false;
+        Assert.Empty(Request());
+        rules.DesynthProtectGearsetter = false;
+        Assert.Equal(id + "|22|4|34815|4|500|600|0|0|1|20|1|0|0|1", Request());
+        rules.DesynthByCategory = true;
+        rules.DesynthItemId = 0;
+        Assert.Equal(id + "|22|4|0|0|500|600|0|129|1|20|1|0|0|1", Request());
+        rules.DesynthCategories = 0;
+        Assert.Empty(Request());
+    }
+
+    [Fact]
+    public void NewtonsoftSpecificItemUpgradeKeepsOldScopeAndEnablesGearsetProtection()
+    {
+        var old = Newtonsoft.Json.JsonConvert.DeserializeObject<DutyLoopOptions>(
+            """{"DesynthPhases":7,"BeforeSettings":{"DesynthItemId":34815},"BetweenSettings":{},"AfterSettings":{"DesynthItemId":0}}""")!;
+        Assert.Equal(DutyLoopPhase.Before, old.DesynthPhases);
+        var rules = old.BeforeSettings!;
+        Assert.False(rules.DesynthByCategory);
+        Assert.False(rules.DesynthAllMatches);
+        Assert.True(rules.DesynthProtectGearsets);
+        Assert.False(rules.DesynthProtectRecommended);
+        Assert.Equal(34815u, rules.DesynthItemId);
+        Assert.Equal(1, rules.DesynthCategories);
+        Assert.Equal(50, rules.DesynthSkillUpLimit);
+    }
+
+    [Theory]
+    [InlineData(0u, 1, 1, 9999)]
+    [InlineData(19u, 1, 1, 9999)]
+    [InlineData(1000000u, 1, 1, 9999)]
+    [InlineData(34815u, 0, 1, 9999)]
+    [InlineData(34815u, 100, 1, 9999)]
+    [InlineData(34815u, 1, 0, 9999)]
+    [InlineData(34815u, 1, 500, 499)]
+    [InlineData(34815u, 1, 500, 10000)]
+    public void InvalidDesynthesisParametersNeverFallBackToAnotherTarget(uint item, int limit, int min, int max)
+    {
+        var rules = new DutyLoopPhaseSettings
+        {
+            DesynthItemId = item, DesynthLimit = limit, DesynthMinLevel = min, DesynthMaxLevel = max
+        };
+        Assert.Empty(MemApiDutyLoop.InventoryRequest("11111111111111111111111111111111", 22, DutyLoopAction.Desynthesize, rules));
+    }
+
+    [Fact]
+    public void CompanyIpcSendsOnlyTheCurrentActionAndDoesNotDropProtectedItems()
+    {
+        const string id = "11111111111111111111111111111111";
+        var options = new DutyLoopOptions
+        {
+            TurnInBelowSlots = 10, ExchangeItemId = 21072, KeepSeals = 30000, ExchangeAbove = 50000,
+            MaxExchangeQuantity = 5
+        };
+        var phase = options.Settings(DutyLoopPhase.After);
+        phase.TurnInLimit = 7;
+        phase.TurnInMinLevel = 400;
+        phase.TurnInMaxLevel = 520;
+        phase.TurnInBlacklist = [34815, 100];
+        string Request(DutyLoopAction action) => MemApiDutyLoop.CompanyRequest(id, 22, 3, action, options, phase);
+        Assert.Equal(id + "|22|3|0|0|0|1|0|10|7|400|520|34815,100", Request(DutyLoopAction.TurnIn));
+        Assert.Equal(id + "|22|3|1|21072|30000|5|50000|0|1|1|9999|", Request(DutyLoopAction.Exchange));
+        phase.TurnInBlacklist.Clear();
+        Assert.Equal(id + "|22|3|0|0|0|1|0|10|7|400|520|", Request(DutyLoopAction.TurnIn));
+        phase.TurnInBlacklist.Add(0);
+        Assert.Empty(Request(DutyLoopAction.TurnIn));
+        options.ExchangeAbove = options.KeepSeals;
+        Assert.Empty(Request(DutyLoopAction.Exchange));
+        Assert.Empty(Request(DutyLoopAction.Desynthesize));
+    }
+
+    [Fact]
+    public void BagGearIpcRequiresACompleteListOfValidItemIds()
+    {
+        Assert.Equal([34815u, 100u], MemApiDutyLoop.ParseBagGear("34815,100,34815"));
+        Assert.Empty(MemApiDutyLoop.ParseBagGear("34815,,100"));
+        Assert.Empty(MemApiDutyLoop.ParseBagGear("34815,0"));
+        Assert.Empty(MemApiDutyLoop.ParseBagGear("34815,1000000"));
+        Assert.Empty(MemApiDutyLoop.ParseBagGear("failed:busy"));
+        Assert.Empty(MemApiDutyLoop.ParseBagGear(string.Join(',', Enumerable.Range(1, 141))));
     }
 
     [Fact]

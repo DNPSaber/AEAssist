@@ -26,6 +26,7 @@
 - Plan/常规 Resolver 在玩家/目标进战、倒计时或开怪窗口开放；`Forced`/`High`/`utility` 不拦；激活 plan 按 `combatRelevant || State == Active` 运行。
 - 否则先跑 `Pull`；主动攻击且有有效敌时跑 `Always → Gcd → Ogcd`（`IsProactiveAttack` 默认关，不爆发/用药/换目标；坦克 `DungeonTrash` 走 `Pull`）。倒计时仅收 `PrePull`/`PlanRequest`；归零前 GCD 剩 0 开预备插槽。
 - `PullWindowTracker` 在倒计时进 `100ms`/`1000ms` 内消失时开窗，持续 `3000ms` 自关，取消不开窗，换 scope 作废。
+- `OpenerAndManualRecoveryPolicy` 仅恢复自动起手。提前进战且倒计时步骤尚未发出时交还常规循环。手动动作确认且目标匹配才可跳过对应步骤，冲突的手动 GCD 交还常规循环，无关能力技保留插槽计数。
 
 ## 提交门、Plan、协作与结算
 

@@ -29,6 +29,9 @@ public sealed class RedMagePackageEntry : IRoutinePackage, ICombatRoutinePackage
         var targeting = new RedMageTargeting(policy);
         var debugMonitor = new AcrDebugMonitor<RedMageDebugMetrics>();
         var debugPanel = new RedMageDebugPanel(debugMonitor);
+        const string windowKey = "redmage-gcd-window";
+        var window = new CasterWindow(policy.Gcd, debugMonitor.Record,
+            RedMageGcdRules.IsSupportRule);
         return Rotation.Create()
             .ActionCatalog(RedMageActions.Catalog)
             .Ui(RedMageSettings.Ui)
@@ -64,6 +67,9 @@ public sealed class RedMagePackageEntry : IRoutinePackage, ICombatRoutinePackage
                 debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Always, ruleId ?? "rdm-idle-ogcd", in result);
                 return result;
             })
+            .Resolver(ResolverLane.Gcd, windowKey, static (_, _) => ResolverResult.NoDecision)
+            .WithCandidates(ResolverLane.Gcd, windowKey, window.BuildCandidates, window.OnAccepted)
+            .WithOutlook(window.BuildOutlook)
             .Resolver(ResolverLane.Gcd, "redmage-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);

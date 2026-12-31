@@ -1218,6 +1218,15 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         }
     }
 
+    // Keep the identity with the area when an earlier cast expires.
+    private struct TimedArea
+    {
+        public uint Id;
+        public ulong CasterId;
+        public Vector2 PosXZ;
+        public float EndSec;
+    }
+
     /// <summary>Intermission (Pure of Heart): Brightwing closest-2 cone baits + Skyblind debuff &amp; puddles.</summary>
     private sealed class Dsw2IntermissionComponent : EncounterComponent
     {
@@ -1228,8 +1237,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         private int _baitedCount;
         private PartyBitMask _skyblindMask;
         private readonly float[] _skyblindUntil = new float[8];
-        private readonly Vector2[] _puddlePos = new Vector2[8];
-        private readonly float[] _puddleEnd = new float[8];
+        private readonly TimedArea[] _puddles = new TimedArea[8];
+        private uint _puddleSequence;
         private int _puddleCount;
 
         public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
@@ -1245,6 +1254,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             _skyblindMask = PartyBitMask.Empty;
             Array.Clear(_skyblindUntil);
             _puddleCount = 0;
+            _puddleSequence = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1267,11 +1277,15 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             {
                 var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 var end = ResolveEndSec(in cast, nowSec, 2.5f);
-                if (_puddleCount < _puddlePos.Length)
+                if (_puddleCount < _puddles.Length)
                 {
-                    _puddlePos[_puddleCount] = pos;
-                    _puddleEnd[_puddleCount] = end;
-                    _puddleCount++;
+                    _puddles[_puddleCount++] = new TimedArea
+                    {
+                        Id = HazardSpec.InstanceId(AidSkyblind, ++_puddleSequence),
+                        CasterId = caster.EntityId,
+                        PosXZ = pos,
+                        EndSec = end
+                    };
                 }
             }
         }
@@ -1357,12 +1371,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             }
             for (var i = _puddleCount - 1; i >= 0; i--)
             {
-                if (world.NowSec > _puddleEnd[i] + 0.1f)
-                {
-                    _puddleCount--;
-                    _puddlePos[i] = _puddlePos[_puddleCount];
-                    _puddleEnd[i] = _puddleEnd[_puddleCount];
-                }
+                if (world.NowSec > _puddles[i].EndSec + 0.1f)
+                    _puddles[i] = _puddles[--_puddleCount];
             }
         }
 
@@ -1370,14 +1380,14 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         {
             var now = world.NowSec;
             for (var i = 0; i < _puddleCount; i++)
-                sink.SubmitHazard(HazardSpec.Circle(_puddlePos[i], 3f, now, _puddleEnd[i], id: AidSkyblind, actionId: AidSkyblind));
+                sink.SubmitHazard(HazardSpec.Circle(_puddles[i].PosXZ, 3f, now, MathF.Max(now, _puddles[i].EndSec), id: _puddles[i].Id, actionId: AidSkyblind));
 
             for (var s = 0; s < 8; s++)
             {
                 if (((_skyblindMask.Bits >> s) & 1UL) == 0UL || !world.TryGetPartyMember(s, out var member))
                     continue;
                 if (member.EntityId != world.Player.EntityId)
-                    sink.SubmitHazard(HazardSpec.Circle(member.PosXZ, 3f, now, now + 2.0f, HazardCertainty.AllyOwnedDynamic, member.EntityId, AidSkyblind + 1u, actionId: AidSkyblind));
+                    sink.SubmitHazard(HazardSpec.Circle(member.PosXZ, 3f, now, now + 2.0f, HazardCertainty.AllyOwnedDynamic, member.EntityId, HazardSpec.InstanceId(AidSkyblind + 1u, member.EntityId), actionId: AidSkyblind));
             }
 
             if (_active && _brightwingCasts < 8)
@@ -1400,9 +1410,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                         else if (ds < d2) { d2 = ds; best2 = s; }
                     }
                     if (best1 >= 0 && world.TryGetPartyMember(best1, out var t1))
-                        sink.SubmitHazard(HazardSpec.Cone(a.PosXZ, FacingTo(a.PosXZ, t1.PosXZ), 18f, MathF.PI / 12f, now, now + 1.5f, HazardCertainty.AllyOwnedDynamic, t1.EntityId, AidBrightwing, actionId: AidBrightwing));
+                        sink.SubmitHazard(HazardSpec.Cone(a.PosXZ, FacingTo(a.PosXZ, t1.PosXZ), 18f, MathF.PI / 12f, now, now + 1.5f, HazardCertainty.AllyOwnedDynamic, t1.EntityId, HazardSpec.InstanceId(AidBrightwing, t1.EntityId), actionId: AidBrightwing));
                     if (best2 >= 0 && world.TryGetPartyMember(best2, out var t2))
-                        sink.SubmitHazard(HazardSpec.Cone(a.PosXZ, FacingTo(a.PosXZ, t2.PosXZ), 18f, MathF.PI / 12f, now, now + 1.5f, HazardCertainty.AllyOwnedDynamic, t2.EntityId, AidBrightwing, actionId: AidBrightwing));
+                        sink.SubmitHazard(HazardSpec.Cone(a.PosXZ, FacingTo(a.PosXZ, t2.PosXZ), 18f, MathF.PI / 12f, now, now + 1.5f, HazardCertainty.AllyOwnedDynamic, t2.EntityId, HazardSpec.InstanceId(AidBrightwing, t2.EntityId), actionId: AidBrightwing));
                     break;
                 }
             }
@@ -1524,7 +1534,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     if ((a.DataId == OidBossP2 || a.DataId == OidBossP5) && a.IsTargetable && !a.IsDead && a.TargetId != 0UL)
                     {
                         if (world.TryFindActor(a.TargetId, out var mt))
-                            sink.SubmitHazard(HazardSpec.Cone(a.PosXZ, FacingTo(a.PosXZ, mt.PosXZ), 50f, MathF.PI / 6f, now, _mightWarnEndSec, ownerEntityId: a.EntityId, id: AidAscalonsMight, actionId: AidAscalonsMight));
+                            sink.SubmitHazard(HazardSpec.Cone(a.PosXZ, FacingTo(a.PosXZ, mt.PosXZ), 50f, MathF.PI / 6f, now, _mightWarnEndSec, ownerEntityId: a.EntityId, id: HazardSpec.InstanceId(AidAscalonsMight, a.EntityId), actionId: AidAscalonsMight));
                     }
                 }
             }
@@ -3657,7 +3667,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     {
                         var oppPos = oppCenter / oppCount;
                         avoidCenters[avoidCount++] = oppPos;
-                        sink.SubmitHazard(HazardSpec.Circle(oppPos, 5.5f, MathF.Max(now, _akhAfahEnd - 0.35f), _akhAfahEnd, HazardCertainty.DeterministicStatic, 0UL, AidAkhAfahHAoe, dangerWeight: 2.5f, actionId: AidAkhAfahHAoe));
+                        sink.SubmitHazard(HazardSpec.Circle(oppPos, 5.5f, MathF.Max(now, _akhAfahEnd - 0.35f), MathF.Max(now, _akhAfahEnd), HazardCertainty.DeterministicStatic, 0UL, AidAkhAfahHAoe, dangerWeight: 2.5f, actionId: AidAkhAfahHAoe));
                     }
 
                     Span<ulong> excluded = stackalloc ulong[1];
@@ -3701,8 +3711,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
     /// <summary>P6 Double Dragons (part 2): Wroth Flames, Akh Morn, Hot Wing/Tail, Spreading/Entangled Flames, Touchdown, Boiling Pyretic.</summary>
     private sealed class Dsw2P6WrothAndTouchdownComponent : EncounterComponent
     {
-        private readonly Vector2[] _blastPos = new Vector2[10];
-        private readonly float[] _blastEnd = new float[10];
+        private readonly TimedArea[] _blasts = new TimedArea[10];
+        private uint _blastSequence;
         private int _blastCount;
         private bool _akhMornActive;
         private int _akhMornHits;
@@ -3710,6 +3720,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         private bool _hotWingActive;
         private readonly Vector2[] _hotWingOrigin = new Vector2[2];
         private readonly float[] _hotWingFacing = new float[2];
+        private readonly uint[] _hotWingIds = new uint[2];
+        private uint _hotWingSequence;
         private float _hotWingEnd;
         private int _hotWingCount;
         private bool _hotTailActive;
@@ -3733,6 +3745,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         public override void Reset()
         {
             _blastCount = 0;
+            _blastSequence = 0;
+            _hotWingSequence = 0;
             _akhMornActive = false;
             _akhMornHits = 0;
             _hotWingActive = false;
@@ -3766,11 +3780,15 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             switch (cast.ActionId)
             {
                 case AidFlameBlast:
-                    if (_blastCount < _blastPos.Length)
+                    if (_blastCount < _blasts.Length)
                     {
-                        _blastPos[_blastCount] = pos;
-                        _blastEnd[_blastCount] = ResolveEndSec(in cast, nowSec, 5.0f);
-                        _blastCount++;
+                        _blasts[_blastCount++] = new TimedArea
+                        {
+                            Id = HazardSpec.InstanceId(AidFlameBlast, ++_blastSequence),
+                            CasterId = caster.EntityId,
+                            PosXZ = pos,
+                            EndSec = ResolveEndSec(in cast, nowSec, 5.0f)
+                        };
                     }
                     break;
                 case AidAkhMornFirst:
@@ -3782,6 +3800,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     _hotWingActive = true;
                     if (_hotWingCount < 2)
                     {
+                        _hotWingIds[_hotWingCount] = HazardSpec.InstanceId(AidHotWingAoe, ++_hotWingSequence);
                         _hotWingOrigin[_hotWingCount] = pos;
                         _hotWingFacing[_hotWingCount] = cast.RotationRad;
                         _hotWingCount++;
@@ -3802,7 +3821,20 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             switch (cast.ActionId)
             {
                 case AidFlameBlast:
-                    if (_blastCount > 0) _blastCount--;
+                    if (_blastCount > 0)
+                    {
+                        var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                        var match = _blastCount - 1;
+                        for (var i = 0; i < _blastCount; i++)
+                        {
+                            var sameCaster = _blasts[i].CasterId == caster.EntityId;
+                            var bestSameCaster = _blasts[match].CasterId == caster.EntityId;
+                            if (sameCaster != bestSameCaster ? sameCaster
+                                : Vector2.DistanceSquared(_blasts[i].PosXZ, pos) < Vector2.DistanceSquared(_blasts[match].PosXZ, pos))
+                                match = i;
+                        }
+                        _blasts[match] = _blasts[--_blastCount];
+                    }
                     break;
                 case AidAkhMornFirst:
                 case AidAkhMornRest:
@@ -3876,12 +3908,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             var now = world.NowSec;
             for (var i = _blastCount - 1; i >= 0; i--)
             {
-                if (now > _blastEnd[i] + 0.3f)
-                {
-                    _blastCount--;
-                    _blastPos[i] = _blastPos[_blastCount];
-                    _blastEnd[i] = _blastEnd[_blastCount];
-                }
+                if (now > _blasts[i].EndSec + 0.3f)
+                    _blasts[i] = _blasts[--_blastCount];
             }
             if (_akhMornActive && now > _akhMornEnd + 5.0f) _akhMornActive = false;
             if (_hotWingActive && now > _hotWingEnd + 0.4f) { _hotWingActive = false; _hotWingCount = 0; }
@@ -3900,12 +3928,12 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         {
             var now = world.NowSec;
             for (var i = 0; i < _blastCount; i++)
-                sink.SubmitHazard(HazardSpec.Cross(_blastPos[i], 0f, 44f, 3f, now, _blastEnd[i], id: AidFlameBlast, actionId: AidFlameBlast));
+                sink.SubmitHazard(HazardSpec.Cross(_blasts[i].PosXZ, 0f, 44f, 3f, now, MathF.Max(now, _blasts[i].EndSec), id: _blasts[i].Id, actionId: AidFlameBlast));
 
             if (_hotWingActive)
             {
                 for (var i = 0; i < _hotWingCount; i++)
-                    sink.SubmitHazard(HazardSpec.Rect(_hotWingOrigin[i], _hotWingFacing[i], 50f, 10.5f, now, _hotWingEnd, id: AidHotWingAoe, actionId: AidHotWingAoe));
+                    sink.SubmitHazard(HazardSpec.Rect(_hotWingOrigin[i], _hotWingFacing[i], 50f, 10.5f, now, MathF.Max(now, _hotWingEnd), id: _hotWingIds[i], actionId: AidHotWingAoe));
             }
             if (_hotTailActive)
                 sink.SubmitHazard(HazardSpec.Rect(_hotTailOrigin, _hotTailFacing, 50f, 8f, now, _hotTailEnd, id: AidHotTailAoe, actionId: AidHotTailAoe));
@@ -3944,6 +3972,8 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             // Wroth Flames: 4 SpreadingFlames (spread), 2 EntangledFlames (2x2-man stacks), 2 blank (pair 1-to-1 with Entangled).
             if (_spreadMask.Bits != 0UL || _entangledMask.Bits != 0UL)
             {
+                var flamesEnd = MathF.Max(now, _flamesEndSec);
+                var flamesStart = MathF.Max(now, flamesEnd - 0.35f);
                 var selfSlot = world.PlayerSlot;
                 var selfIsSpread = (uint)selfSlot < 8u && _spreadMask.Has(selfSlot);
 
@@ -3952,7 +3982,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     if (!_spreadMask.Has(s) || !world.TryGetPartyMember(s, out var pm) || !pm.IsAlive)
                         continue;
                     if (pm.EntityId != world.Player.EntityId)
-                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 5f, now, _flamesEndSec, HazardCertainty.AllyOwnedDynamic, pm.EntityId, AidSpreadingFlames + (uint)s, dangerWeight: 2.2f, actionId: AidSpreadingFlames));
+                        sink.SubmitHazard(HazardSpec.Circle(pm.PosXZ, 5f, now, flamesEnd, HazardCertainty.AllyOwnedDynamic, pm.EntityId, HazardSpec.InstanceId(AidSpreadingFlames, pm.EntityId), dangerWeight: 2.2f, actionId: AidSpreadingFlames));
                 }
 
                 Span<ulong> entIds = stackalloc ulong[4];
@@ -3980,9 +4010,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                         for (var v = 0; v < entCount; v++)
                         {
                             sink.SubmitHazard(HazardSpec.Circle(
-                                entPos[v], 5f, MathF.Max(now, _flamesEndSec - 0.35f), _flamesEndSec,
+                                entPos[v], 5f, flamesStart, flamesEnd,
                                 HazardCertainty.DeterministicStatic, entIds[v],
-                                AidEntangledFlames + (uint)v, dangerWeight: 2.6f, targetPartyMask: _spreadMask, actionId: AidEntangledFlames));
+                                HazardSpec.InstanceId(AidEntangledFlames, entIds[v]), dangerWeight: 2.6f, targetPartyMask: _spreadMask, actionId: AidEntangledFlames));
                         }
                     }
                     else if (selfEntIdx >= 0)
@@ -3995,9 +4025,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                                 continue;
                             otherStacks[otherCount++] = entPos[v];
                             sink.SubmitHazard(HazardSpec.Circle(
-                                entPos[v], 5f, MathF.Max(now, _flamesEndSec - 0.35f), _flamesEndSec,
+                                entPos[v], 5f, flamesStart, flamesEnd,
                                 HazardCertainty.DeterministicStatic, entIds[v],
-                                AidEntangledFlames + (uint)v, dangerWeight: 2.8f, actionId: AidEntangledFlames));
+                                HazardSpec.InstanceId(AidEntangledFlames, entIds[v]), dangerWeight: 2.8f, actionId: AidEntangledFlames));
                         }
 
                         if (StackGatherHelper.TryResolveSelfGatherTarget(
@@ -4014,7 +4044,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                                 TargetPartyMask = activeEntMask,
                                 Weight = 4.5f,
                                 StartSec = now,
-                                EndSec = _flamesEndSec,
+                                EndSec = flamesEnd,
                                 IsMandatory = true
                             });
                         }
@@ -4030,7 +4060,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                             TargetPartyMask = blankMask,
                             Weight = 5.0f,
                             StartSec = now,
-                            EndSec = _flamesEndSec,
+                            EndSec = flamesEnd,
                             IsMandatory = true
                         });
                     }
@@ -4066,9 +4096,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                             if (v != nearestIdx)
                             {
                                 sink.SubmitHazard(HazardSpec.Circle(
-                                    entPos[v], 4.5f, MathF.Max(now, _flamesEndSec - 0.35f), _flamesEndSec,
+                                    entPos[v], 4.5f, flamesStart, flamesEnd,
                                     HazardCertainty.DeterministicStatic, entIds[v],
-                                    AidEntangledFlames + 8u + (uint)v, dangerWeight: 2.2f, actionId: AidEntangledFlames));
+                                    HazardSpec.InstanceId(AidEntangledFlames + 8u, entIds[v]), dangerWeight: 2.2f, actionId: AidEntangledFlames));
                             }
                         }
                         sink.SubmitSlotAssignment(new SlotAssignmentSpec

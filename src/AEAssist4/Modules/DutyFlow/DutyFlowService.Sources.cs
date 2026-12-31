@@ -110,7 +110,7 @@ public sealed partial class DutyFlowService
             plan.EntryMode,
             liveLevel,
             playerItemLevel,
-            DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(plan.AutoLevelTargetLevel),
+            CurrentLevelTarget(plan),
             caps,
             _dutyControl.GetDutyItemLevelRequired,
             _dutyControl.IsDutyUnlocked,
@@ -146,7 +146,7 @@ public sealed partial class DutyFlowService
         matchedSourceId = string.Empty;
         blockedByDirectTeleport = false;
 
-        var effectiveTarget = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(plan.AutoLevelTargetLevel);
+        var effectiveTarget = CurrentLevelTarget(plan);
         reachedLevelCap = playerLevel > 0 && playerLevel >= effectiveTarget;
         if (reachedLevelCap)
             return null;

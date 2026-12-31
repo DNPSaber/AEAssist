@@ -2460,6 +2460,192 @@ public sealed class NinjaCombatRunTests
         Assert.Equal("ninjutsu", fallbackDecision.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void ThreePlusTargetsPreparesHutonForKunaisBaneAndAllowsTrashKunaiAtLv92Plus()
+    {
+        const uint hutonId = 2269u;
+        var frozen = LoadFrozenRotationWithTimeline(AllowedBurstWindow(125_000, 140_000));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+
+        EntitySnapshot MakeTrash(ulong id, float x, float z) => new(
+            id, 9001, CombatEntityCategory.Hostile, new Vector3(x, 0f, z), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null);
+
+        EntitySnapshot[] pack = [MakeTrash(10, 2f, 0f), MakeTrash(11, 2f, 1f), MakeTrash(12, 2f, -1f)];
+        ActionStateSnapshot PrepActions(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "ten" => ReadyAction(s) with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 15_000 },
+            "chi" or "jin" or "trick-attack" => ReadyAction(s),
+            "ninjutsu" => ReadyAction(s) with { ResolvedId = hutonId },
+            _ => ReadyAction(s)
+        };
+
+        // 1. 92+ 级 3 目标健康小怪群在百雷铳 6s 预备窗内起手结印：Chi(2) -> Jin(14) -> Ten(30) -> Ninjutsu(Huton 2269)。
+        var startFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 119_500, combatElapsedMs: 119_500, level: 100, isDungeon: true, entities: pack,
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: PrepActions);
+        frozen.Update?.Invoke(startFrame, lifecycleCtx);
+        var step1 = gcd(startFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, step1.Outcome);
+        Assert.Equal("chi", step1.Intent.ActionKey.Value);
+
+        var step2Frame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 120_000, combatElapsedMs: 120_000, level: 100, isDungeon: true, entities: pack,
+            statuses: [new StatusSnapshot(1, MudraStatusId, 1, 5_500, 2)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: PrepActions);
+        frozen.Update?.Invoke(step2Frame, lifecycleCtx);
+        var step2 = gcd(step2Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, step2.Outcome);
+        Assert.Equal("jin", step2.Intent.ActionKey.Value);
+
+        var step3Frame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 120_500, combatElapsedMs: 120_500, level: 100, isDungeon: true, entities: pack,
+            statuses: [new StatusSnapshot(1, MudraStatusId, 1, 5_000, 14)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: PrepActions);
+        frozen.Update?.Invoke(step3Frame, lifecycleCtx);
+        var step3 = gcd(step3Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, step3.Outcome);
+        Assert.Equal("ten", step3.Intent.ActionKey.Value);
+
+        var releaseFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 121_000, combatElapsedMs: 121_000, level: 100, isDungeon: true, entities: pack,
+            statuses: [new StatusSnapshot(1, MudraStatusId, 1, 4_500, 30)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: PrepActions);
+        frozen.Update?.Invoke(releaseFrame, lifecycleCtx);
+        var release = gcd(releaseFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, release.Outcome);
+        Assert.Equal("ninjutsu", release.Intent.ActionKey.Value);
+
+        // 2. 92+ 级 3 目标健康小怪群持忍隐后在 oGCD 窗口正常打出百雷铳 (trick-attack)。
+        var kunaiFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 126_000, combatElapsedMs: 126_000, level: 100, isDungeon: true, entities: pack,
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 10_000, 1)],
+            canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "trick-attack" => ReadyAction(s),
+                "mug" or "assassinate" or "bunshin" or "kassatsu" or "ten-chi-jin" or "tenri-jindo" or "meisui"
+                    => OnCooldownAction(s, 60_000),
+                _ => s
+            });
+        frozen.Update?.Invoke(kunaiFrame, lifecycleCtx);
+        var kunai = ogcd(kunaiFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, kunai.Outcome);
+        Assert.Equal("trick-attack", kunai.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void Level87DungeonTrashUsesHutonThenMeisuiWhenDotonActive()
+    {
+        const uint hutonId = 2269u;
+        const uint dotonStatusId = 501u;
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+
+        EntitySnapshot MakeTrash(ulong id, float x, float z) => new(
+            id, 9001, CombatEntityCategory.Hostile, new Vector3(x, 0f, z), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null);
+
+        EntitySnapshot[] pack = [MakeTrash(10, 2f, 0f), MakeTrash(11, 2f, 1f), MakeTrash(12, 2f, -1f)];
+        ActionStateSnapshot TrashActions(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "ten" => ReadyAction(s) with { CurrentCharges = 2, MaximumCharges = 2, NextChargeRemainingMs = 0 },
+            "chi" or "jin" or "meisui" or "trick-attack" => ReadyAction(s),
+            "ninjutsu" => ReadyAction(s) with { ResolvedId = hutonId },
+            _ => OnCooldownAction(s, 60_000)
+        };
+
+        // 87 级 4 人本 3 目标健康小怪群：土遁已激活 + 命水就绪 + 忍气 <= 50 -> 起手风遁(Chi -> Jin -> Ten -> Ninjutsu)。
+        var startFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 10_000, combatElapsedMs: 10_000, level: 87, isDungeon: true, entities: pack,
+            statuses: [new StatusSnapshot(1, dotonStatusId, 1, 12_000, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: TrashActions);
+        frozen.Update?.Invoke(startFrame, lifecycleCtx);
+        var step1 = gcd(startFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, step1.Outcome);
+        Assert.Equal("chi", step1.Intent.ActionKey.Value);
+
+        var step2Frame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 10_500, combatElapsedMs: 10_500, level: 87, isDungeon: true, entities: pack,
+            statuses: [new StatusSnapshot(1, dotonStatusId, 1, 11_500, 1), new StatusSnapshot(1, MudraStatusId, 1, 5_500, 2)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: TrashActions);
+        frozen.Update?.Invoke(step2Frame, lifecycleCtx);
+        Assert.Equal("jin", gcd(step2Frame, resolverCtx).Intent.ActionKey.Value);
+
+        var step3Frame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 11_000, combatElapsedMs: 11_000, level: 87, isDungeon: true, entities: pack,
+            statuses: [new StatusSnapshot(1, dotonStatusId, 1, 11_000, 1), new StatusSnapshot(1, MudraStatusId, 1, 5_000, 14)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: TrashActions);
+        frozen.Update?.Invoke(step3Frame, lifecycleCtx);
+        Assert.Equal("ten", gcd(step3Frame, resolverCtx).Intent.ActionKey.Value);
+
+        var releaseFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 11_500, combatElapsedMs: 11_500, level: 87, isDungeon: true, entities: pack,
+            statuses: [new StatusSnapshot(1, dotonStatusId, 1, 10_500, 1), new StatusSnapshot(1, MudraStatusId, 1, 4_500, 30)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: TrashActions);
+        frozen.Update?.Invoke(releaseFrame, lifecycleCtx);
+        Assert.Equal("ninjutsu", gcd(releaseFrame, resolverCtx).Intent.ActionKey.Value);
+
+        // 挂上忍隐后即使 TrickAttack 冷却为 0，也因 87 级小怪群不使用攻其不备而立即打出命水。
+        var meisuiFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 12_500, combatElapsedMs: 12_500, level: 87, isDungeon: true, entities: pack,
+            statuses: [new StatusSnapshot(1, dotonStatusId, 1, 9_500, 1), new StatusSnapshot(1, ShadowWalkerStatusId, 1, 19_000, 1)],
+            canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "meisui" or "trick-attack" => ReadyAction(s),
+                "mug" or "assassinate" or "bunshin" or "kassatsu" or "ten-chi-jin" or "tenri-jindo"
+                    => OnCooldownAction(s, 60_000),
+                _ => s
+            });
+        frozen.Update?.Invoke(meisuiFrame, lifecycleCtx);
+        var meisui = ogcd(meisuiFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, meisui.Outcome);
+        Assert.Equal("meisui", meisui.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void OneOrTwoTargetsStillPrepareSuitonInsteadOfHuton()
+    {
+        var frozen = LoadFrozenRotationWithTimeline(AllowedBurstWindow(125_000, 140_000));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+
+        EntitySnapshot MakeEnemy(ulong id, float x, float z) => new(
+            id, 9001, CombatEntityCategory.Hostile, new Vector3(x, 0f, z), 0.5f, 0f,
+            false, false, null, null, true, true, false, true, 100_000, 100_000, 0, 0, null);
+
+        ActionStateSnapshot PrepActions(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "ten" => ReadyAction(s) with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 15_000 },
+            "chi" or "jin" or "trick-attack" => ReadyAction(s),
+            _ => ReadyAction(s)
+        };
+
+        // 1 目标下百雷铳预备窗走水遁起手（天之印）。
+        var oneTargetFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 119_500, combatElapsedMs: 119_500, level: 100, isDungeon: false,
+            entities: [MakeEnemy(10, 2f, 0f)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: PrepActions);
+        frozen.Update?.Invoke(oneTargetFrame, lifecycleCtx);
+        Assert.Equal("ten", gcd(oneTargetFrame, resolverCtx).Intent.ActionKey.Value);
+
+        // 2 目标下百雷铳预备窗同样走水遁起手（天之印），而非风遁（地之印）。
+        var twoTargetFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 119_500, combatElapsedMs: 119_500, level: 100, isDungeon: false,
+            entities: [MakeEnemy(10, 2f, 0f), MakeEnemy(11, 2f, 1f)],
+            canSubmitGcd: true, canSubmitOgcd: false, actionOverride: PrepActions);
+        frozen.Update?.Invoke(twoTargetFrame, lifecycleCtx);
+        Assert.Equal("ten", gcd(twoTargetFrame, resolverCtx).Intent.ActionKey.Value);
+    }
+
     private sealed class HeadlessHotkeyInput : ICombatHotkeyInput
     {
         private static readonly HashSet<int> NoKeys = [];

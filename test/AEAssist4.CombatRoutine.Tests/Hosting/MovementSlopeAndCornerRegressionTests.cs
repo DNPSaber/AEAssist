@@ -765,7 +765,12 @@ public sealed class MovementSlopeAndCornerRegressionTests
 
             var macro = ToMacroRequest(step.MoveRequest);
             Assert.True(macro.IsActive);
-            if (frame == 1 || mode == DutyFlowNavigationMode.DirectWalk)
+            if (frame == 1)
+            {
+                Assert.True(macro.BypassNavmesh);
+                Assert.Equal(mode == DutyFlowNavigationMode.Auto, macro.IsAutoSlopeBypass);
+            }
+            if (mode == DutyFlowNavigationMode.DirectWalk)
                 Assert.True(macro.BypassNavmesh);
             if (!macro.BypassNavmesh && !switchedToNavex)
             {
@@ -794,13 +799,101 @@ public sealed class MovementSlopeAndCornerRegressionTests
 
             Assert.False(decision.LocalMovementActive);
             Assert.False(movement.IsOverrideActive);
-            if (macro.BypassNavmesh)
+            if (macro.BypassNavmesh && !macro.IsAutoSlopeBypass)
                 Assert.Equal(0, navigation.PlanCreateCount);
         }
 
-        Assert.Equal(mode == DutyFlowNavigationMode.Auto, switchedToNavex);
+        Assert.Equal(mode == DutyFlowNavigationMode.Auto && !hasVerifiedRoute, switchedToNavex);
         Assert.Equal(hasVerifiedRoute, movedAlongRoute);
         Assert.Equal(!hasVerifiedRoute, aborted);
+    }
+
+    [Fact]
+    public void Issue436_KtisisBoss2StaircaseWp17_AutoSlopeBypassFallsBackImmediatelyToVerifiedNavex()
+    {
+        // Real coordinates from d04ktisis_hyperboreia after Boss 2 (wp_17 staircase).
+        var stairFoot = new Vector3(0.132f, 630.0f, 2.9f);
+        var wp17 = new Vector3(0.132f, 631.666f, -10.891f);
+        var stairMid = new Vector3(0.132f, 630.8f, -4.0f);
+
+        DutyFlowDocument BuildDoc(DutyFlowNavigationMode mode) => new()
+        {
+            TerritoryId = 974u,
+            DutyKey = "d04ktisis_hyperboreia",
+            DisplayName = "d04ktisis_hyperboreia",
+            MinLevel = 87,
+            Nodes =
+            [
+                new DutyFlowNode
+                {
+                    Id = "wp_17",
+                    Kind = DutyFlowNodeKind.PullAnchor,
+                    Position = new DutyFlowVector3(wp17.X, wp17.Y, wp17.Z),
+                    ToleranceYalms = 2.5f,
+                    NavigationMode = mode
+                }
+            ]
+        };
+
+        var micro = MicroMovementRequest.None with { RequiresVerifiedPath = true };
+
+        // 1. Auto mode triggers IsAutoSlopeBypass, which immediately falls back to verified Navex on frame 1 (no 7s stall).
+        {
+            var engine = new DutyFlowEngine(new TestDutyFlowPort());
+            Assert.True(engine.Start(BuildDoc(DutyFlowNavigationMode.Auto), DutyFlowRoleCategory.Melee, stairFoot, nowSec: 0f).IsValid);
+            var world = new SimulatedCombatWorld();
+            world.SetPlayer(world.Player with { PositionYalms = stairFoot });
+            var movement = new MockMemApiMovement(world);
+            var navigation = new MockMemApiNavigation(world)
+            {
+                IsAvailable = true,
+                DeferPlanCompletion = true,
+                CustomPathPlanner = (_, destination) => [stairMid, destination]
+            };
+            var controller = new MacroNavexController(navigation);
+            var arbiter = new MovementArbiter(movement, navigation, controller);
+
+            var step0 = engine.Tick(MakeFlowContext(stairFoot, nowSec: 0.25f));
+            Assert.True(step0.MoveRequest.BypassNavmesh);
+            Assert.True(step0.MoveRequest.IsAutoSlopeBypass);
+
+            var macro0 = ToMacroRequest(step0.MoveRequest);
+            var d0 = arbiter.Update(stairFoot, in micro, in macro0, nowSec: 0.25f);
+            Assert.False(d0.LocalMovementActive);
+            Assert.Equal(1, navigation.PlanCreateCount);
+            Assert.NotEqual(0UL, controller.ActivePlanId);
+            Assert.True(navigation.CompletePendingPlan(controller.ActivePlanId));
+
+            var d1 = arbiter.Update(stairFoot, in micro, in macro0, nowSec: 0.50f);
+            Assert.True(d1.LocalMovementActive);
+            Assert.Equal(stairMid, movement.DesiredDestination);
+        }
+
+        // 2. Explicit DirectWalk without AllowOffMeshTransition still stops when RequiresVerifiedPath is set.
+        {
+            var engine = new DutyFlowEngine(new TestDutyFlowPort());
+            Assert.True(engine.Start(BuildDoc(DutyFlowNavigationMode.DirectWalk), DutyFlowRoleCategory.Melee, stairFoot, nowSec: 0f).IsValid);
+            var world = new SimulatedCombatWorld();
+            world.SetPlayer(world.Player with { PositionYalms = stairFoot });
+            var movement = new MockMemApiMovement(world);
+            var navigation = new MockMemApiNavigation(world)
+            {
+                IsAvailable = true,
+                DeferPlanCompletion = true,
+                CustomPathPlanner = (_, destination) => [stairMid, destination]
+            };
+            var controller = new MacroNavexController(navigation);
+            var arbiter = new MovementArbiter(movement, navigation, controller);
+
+            var step0 = engine.Tick(MakeFlowContext(stairFoot, nowSec: 0.25f));
+            Assert.True(step0.MoveRequest.BypassNavmesh);
+            Assert.False(step0.MoveRequest.IsAutoSlopeBypass);
+
+            var macro0 = ToMacroRequest(step0.MoveRequest);
+            var d0 = arbiter.Update(stairFoot, in micro, in macro0, nowSec: 0.25f);
+            Assert.False(d0.LocalMovementActive);
+            Assert.Equal(0, navigation.PlanCreateCount);
+        }
     }
 
     [Theory]
@@ -1085,7 +1178,8 @@ public sealed class MovementSlopeAndCornerRegressionTests
                 DeflectDirection3D: new Vector3(move.DeflectDirectionXZ.X, 0f, move.DeflectDirectionXZ.Y),
                 BypassNavmesh: move.BypassNavmesh,
                 DirectMoveDirection3D: new Vector3(move.DirectMoveDirectionXZ.X, 0f, move.DirectMoveDirectionXZ.Y),
-                AllowOffMeshTransition: move.AllowOffMeshTransition)
+                AllowOffMeshTransition: move.AllowOffMeshTransition,
+                IsAutoSlopeBypass: move.IsAutoSlopeBypass)
             : MacroMovementRequest.None;
 
     private static CombatFrame MakeFrame(

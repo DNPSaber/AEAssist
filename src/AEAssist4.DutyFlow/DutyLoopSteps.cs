@@ -39,8 +39,7 @@ public sealed partial class DutyLoopOptions
     {
         EnabledPhases &= all;
         MateriaPhases &= all;
-        DesynthPhases &= all;
-        RestockPhases &= all;
+        RestrictInventoryPhases();
         WaitPhases &= all;
         CommandPhases &= all;
         PotionPhases &= DutyLoopPhase.Before | DutyLoopPhase.Between;

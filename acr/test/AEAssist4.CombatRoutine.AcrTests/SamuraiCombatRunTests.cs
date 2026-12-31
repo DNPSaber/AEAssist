@@ -3881,6 +3881,134 @@ public sealed class SamuraiCombatRunTests
     }
 
     [Fact]
+    public void PhaseGraphLateP5DoesNotTriggerSpuriousHagakureOrBlockBurstWhenExceedingSampleLength()
+    {
+        var p5Graph = new TimelinePhaseGraph(
+            "p5",
+            [new TimelinePhase("p5", "P5 Finale", null, [], [], [], [])]);
+        var phaseSchedule = new TimelineSchedule(515_000L, [], [], [], [], [], p5Graph);
+        var phaseTimeline = new StubPhaseTimeline(phaseSchedule, new TimelinePhaseState("p5", 145_000L, 4));
+        var frozen = FreezeSamuraiRotation(new StubSamuraiHostAbilities(
+            new StubSamuraiPositionalChannel(),
+            new StubSamuraiLogHost(),
+            phaseTimeline));
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        frozen.Enter?.Invoke(lifecycleCtx);
+        var ogcd = frozen.ResolverHandlers["Ogcd:samurai-ogcd"];
+
+        StatusSnapshot[] healthyWithDot =
+        [
+            new(1, FugetsuStatus, 1, 30_000, 1),
+            new(1, FukaStatus, 1, 30_000, 1),
+            new(Enemy, HiganbanaStatus, 1, 45_000, 1)
+        ];
+
+        ActionStateSnapshot BuildStates(ActionStateSnapshot state, uint? extraReadyId)
+        {
+            if (state.CanonicalId == HagakureId || (extraReadyId is { } id && state.CanonicalId == id))
+            {
+                return state.CanonicalId == MeikyoShisuiId
+                    ? state with { IsUsable = true, IsOffCooldown = true, CurrentCharges = 2, MaximumCharges = 2, NextChargeRemainingMs = 0 }
+                    : state with { IsUsable = true, IsOffCooldown = true, CooldownRemainingMs = 0 };
+            }
+
+            if (state.CanonicalId is IkishotenId or MeikyoShisuiId or SeneiId or GurenId
+                or ZanshinId or ShohaId or ShintenId or KyutenId or GyotenId or TrueNorthId)
+            {
+                return state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000, CurrentCharges = 0 };
+            }
+
+            return state;
+        }
+
+        foreach (var elapsedMs in new long[] { 512_500L, 540_000L })
+        {
+            var weaveWindow = new ExecutionWindow(
+                GcdCycle: 1, GcdDurationMs: 2_170, GcdRemainingMs: 1_500, GcdQueueOpenMs: 500,
+                AnimationLockRemainingMs: 0, EstimatedLatencyMs: 60, SafetyMarginMs: 100,
+                WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+                ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+                RemainingWeaveCapacity: 2, CanSubmitGcd: false, OgcdQueueOpen: true, CanSubmitOgcd: true,
+                SecondHalfOpen: false, ClosedForCycle: false);
+
+            // 1. 意气冲天与叶隐同时就绪：优先意气冲天，绝不交叶隐。
+            var ikiFrame = BuildSamuraiFrame(
+                frozen.ActionCatalog,
+                new SamuraiGauge(20, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+                isBoss: true,
+                combatElapsedMs: elapsedMs,
+                statuses: healthyWithDot,
+                actionOverride: s => BuildStates(s, IkishotenId)) with
+            {
+                ExecutionWindow = weaveWindow
+            };
+            frozen.Update?.Invoke(ikiFrame, lifecycleCtx);
+            var ikiRes = ogcd(ikiFrame, resolverCtx);
+            Assert.Equal(ResolverOutcome.Execute, ikiRes.Outcome);
+            Assert.Equal("ikishoten", ikiRes.Intent.ActionKey.Value);
+
+            // 2. 明镜止水与叶隐同时就绪：优先明镜止水，绝不交叶隐。
+            var meikyoFrame = BuildSamuraiFrame(
+                frozen.ActionCatalog,
+                new SamuraiGauge(20, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+                isBoss: true,
+                combatElapsedMs: elapsedMs,
+                statuses: healthyWithDot,
+                actionOverride: s => BuildStates(s, MeikyoShisuiId)) with
+            {
+                ExecutionWindow = weaveWindow
+            };
+            frozen.Update?.Invoke(meikyoFrame, lifecycleCtx);
+            var meikyoRes = ogcd(meikyoFrame, resolverCtx);
+            Assert.Equal(ResolverOutcome.Execute, meikyoRes.Outcome);
+            Assert.Equal("meikyo-shisui", meikyoRes.Intent.ActionKey.Value);
+
+            // 3. 仅叶隐就绪（其余爆发全 CD）：绝不在伪终战时强交叶隐。
+            var onlyHagakureFrame = BuildSamuraiFrame(
+                frozen.ActionCatalog,
+                new SamuraiGauge(20, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+                isBoss: true,
+                combatElapsedMs: elapsedMs,
+                statuses: healthyWithDot,
+                actionOverride: s => BuildStates(s, null)) with
+            {
+                ExecutionWindow = weaveWindow
+            };
+            frozen.Update?.Invoke(onlyHagakureFrame, lifecycleCtx);
+            Assert.Equal(ResolverOutcome.NoDecision, ogcd(onlyHagakureFrame, resolverCtx).Outcome);
+        }
+
+        // 4. 对比无相位图静态时间轴真实终战（剩 1000ms）：仅叶隐就绪时仍正确折算余闪。
+        var staticSchedule = new TimelineSchedule(515_000L, [], [], [], [], []);
+        var staticFrozen = FreezeSamuraiRotation(new StubSamuraiHostAbilities(
+            new StubSamuraiPositionalChannel(),
+            new StubSamuraiLogHost(),
+            new StaticTimeline(staticSchedule)));
+        staticFrozen.Enter?.Invoke(lifecycleCtx);
+        var realEndFrame = BuildSamuraiFrame(
+            staticFrozen.ActionCatalog,
+            new SamuraiGauge(20, 0, SamuraiSen.Setsu, SamuraiKaeshi.None),
+            isBoss: true,
+            combatElapsedMs: 514_000L,
+            statuses: healthyWithDot,
+            actionOverride: s => BuildStates(s, null)) with
+        {
+            ExecutionWindow = new ExecutionWindow(
+                GcdCycle: 1, GcdDurationMs: 2_170, GcdRemainingMs: 1_500, GcdQueueOpenMs: 500,
+                AnimationLockRemainingMs: 0, EstimatedLatencyMs: 60, SafetyMarginMs: 100,
+                WeaveLockBudgetMs: 600, WeavesThatFit: 2, AllowedWeaves: 2,
+                ConfirmedWeaveCount: 0, SubmittedWeaveReservations: 0, SubmittedReservations: 0,
+                RemainingWeaveCapacity: 2, CanSubmitGcd: false, OgcdQueueOpen: true, CanSubmitOgcd: true,
+                SecondHalfOpen: false, ClosedForCycle: false)
+        };
+        staticFrozen.Update?.Invoke(realEndFrame, lifecycleCtx);
+        var endRes = staticFrozen.ResolverHandlers["Ogcd:samurai-ogcd"](realEndFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, endRes.Outcome);
+        Assert.Equal("hagakure", endRes.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void PostRaiseMissingFugetsuAndFukaPrioritizesMeikyoEvenWithPartyBufferAndStarterCombo()
     {
         var frozen = FreezeSamuraiRotation();
@@ -4358,6 +4486,12 @@ public sealed class SamuraiCombatRunTests
         public TimelinePhaseState PhaseState => default;
     }
 
+    private sealed class StubPhaseTimeline(TimelineSchedule? current, TimelinePhaseState phaseState) : ICombatTimeline
+    {
+        public TimelineSchedule? Current => current;
+        public TimelinePhaseState PhaseState => phaseState;
+    }
+
     private sealed class HeadlessHotkeyInput : ICombatHotkeyInput
     {
         private static readonly HashSet<int> NoKeys = [];
@@ -4381,19 +4515,39 @@ public sealed class SamuraiCombatRunTests
         public void Error(string message) { }
     }
 
-    private sealed class StubSamuraiHostAbilities(IMeleePositionalPlanChannel channel, IGameLogHost log) : ICombatRoutineHostAbilities
+    private sealed class StubSamuraiHostAbilities(
+        IMeleePositionalPlanChannel channel,
+        IGameLogHost log,
+        ICombatTimeline? timeline = null) : ICombatRoutineHostAbilities
     {
-        public ICombatRoutineHostServices Services { get; } = new StubSamuraiHostServices(channel);
+        public ICombatRoutineHostServices Services { get; } = new StubSamuraiHostServices(channel, timeline);
         public IChatCommandHost Commands => throw new NotSupportedException();
         public IInterPluginHost Ipc => throw new NotSupportedException();
         public IGameChatHost Chat => throw new NotSupportedException();
         public IGameLogHost Log => log;
     }
 
-    private sealed class StubSamuraiHostServices(IMeleePositionalPlanChannel channel) : ICombatRoutineHostServices
+    private sealed class StubSamuraiHostServices(
+        IMeleePositionalPlanChannel channel,
+        ICombatTimeline? timeline = null) : ICombatRoutineHostServices
     {
-        public T? Get<T>() where T : class => typeof(T) == typeof(IMeleePositionalPlanChannel) ? channel as T : null;
-        public object? Get(Type serviceType) => serviceType == typeof(IMeleePositionalPlanChannel) ? channel : null;
+        public T? Get<T>() where T : class
+        {
+            if (typeof(T) == typeof(IMeleePositionalPlanChannel))
+                return channel as T;
+            if (typeof(T) == typeof(ICombatTimeline))
+                return timeline as T;
+            return null;
+        }
+
+        public object? Get(Type serviceType)
+        {
+            if (serviceType == typeof(IMeleePositionalPlanChannel))
+                return channel;
+            if (serviceType == typeof(ICombatTimeline))
+                return timeline;
+            return null;
+        }
     }
 
     private sealed class StubSamuraiFactStore : INamedValueSink

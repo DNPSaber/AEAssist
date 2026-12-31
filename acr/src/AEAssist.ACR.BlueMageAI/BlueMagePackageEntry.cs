@@ -29,6 +29,9 @@ public sealed class BlueMagePackageEntry : IRoutinePackage, ICombatRoutinePackag
         var targeting = new BlueMageTargeting(policy);
         var debugMonitor = new AcrDebugMonitor<BlueMageDebugMetrics>();
         var debugPanel = new BlueMageDebugPanel(debugMonitor);
+        const string windowKey = "blue-mage-gcd-window";
+        var window = new CasterWindow(policy.Gcd, debugMonitor.Record,
+            BlueMageGcdRules.IsSupportRule);
         return Rotation.Create()
             .ActionCatalog(BlueMageActions.Catalog)
             .Ui(BlueMageSettings.Ui)
@@ -65,6 +68,9 @@ public sealed class BlueMagePackageEntry : IRoutinePackage, ICombatRoutinePackag
                 debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Always, ruleId ?? "blu-idle-ogcd", in result);
                 return result;
             })
+            .Resolver(ResolverLane.Gcd, windowKey, static (_, _) => ResolverResult.NoDecision)
+            .WithCandidates(ResolverLane.Gcd, windowKey, window.BuildCandidates, window.OnAccepted)
+            .WithOutlook(window.BuildOutlook)
             .Resolver(ResolverLane.Gcd, "blue-mage-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);

@@ -36,7 +36,7 @@ internal static class MachinistOverdrive
 
         // 玩家受限时不能下令，人偶仍能输出。没有时间轴事实时沿用外部停手预告。
         var now = ctx.EffectiveNowMs;
-        if (ctx.Timeline.IsDowntimeAt(now))
+        if (ctx.Timeline.IsGlobalDowntimeAt(now, hasAttackableTarget: ctx.Attack.Target.ObjectId != 0))
             return false;
         var targetLossMs = ctx.Timeline.HasFacts
             ? ctx.Timeline.NextUntargetableStartMs(now) - now ?? long.MaxValue

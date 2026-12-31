@@ -151,13 +151,17 @@ public readonly record struct ForecastWindow
     public int BranchGroup { get; init; }
 
     /// <summary>映射到公开预报分区。</summary>
-    public ForecastPartition Partition => Kind switch
+    public ForecastPartition Partition
     {
-        ForecastWindowKind.Move or ForecastWindowKind.Disengage => ForecastPartition.Movement,
-        ForecastWindowKind.Station => ForecastPartition.Station,
-        ForecastWindowKind.TargetUntargetable => ForecastPartition.Targetable,
-        _ => ForecastPartition.Hazard
-    };
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get => Kind switch
+        {
+            ForecastWindowKind.Move or ForecastWindowKind.Disengage => ForecastPartition.Movement,
+            ForecastWindowKind.Station => ForecastPartition.Station,
+            ForecastWindowKind.TargetUntargetable => ForecastPartition.Targetable,
+            _ => ForecastPartition.Hazard
+        };
+    }
 }
 
 /// <summary>固定容量 64 的窗口内联数组缓冲区（纯值，零堆分配，不可跨回调保留）。</summary>
@@ -181,6 +185,12 @@ public readonly struct ForecastWindowList
     {
         _windows = windows;
         Count = count > ForecastLimits.MaxWindows ? (byte)ForecastLimits.MaxWindows : count;
+    }
+
+    internal static ReadOnlySpan<ForecastWindow> AsSpan(in ForecastWindowList list)
+    {
+        ReadOnlySpan<ForecastWindow> windows = list._windows;
+        return windows[..Math.Min((int)list.Count, windows.Length)];
     }
 
     /// <summary>按索引读取窗口；越界或超出 Count 返回 false。</summary>
@@ -351,17 +361,23 @@ public readonly record struct EncounterForecastView
     /// <summary>最早唤醒重算时刻（绝对宿主毫秒）；预算边界、窗口到期或证据失效时即使无事件也须重算。</summary>
     public long NextWakeAtMs { get; init; }
 
+    private readonly ForecastWindowList _windows;
+
     /// <summary>投影窗口列表（至多 64 个，按硬限制、最近截止、稳定事件键排序）。</summary>
-    public ForecastWindowList Windows { get; init; }
+    public ForecastWindowList Windows
+    {
+        get => _windows;
+        init => _windows = value;
+    }
 
     /// <summary>投影窗口数量（0..<see cref="ForecastLimits.MaxWindows"/>）。</summary>
-    public int WindowCount => Windows.Count;
+    public int WindowCount => ForecastWindowList.AsSpan(in _windows).Length;
 
     /// <summary>按索引读取投影窗口；越界或超出数量返回 false。</summary>
-    public bool TryGetWindow(int index, out ForecastWindow window) => Windows.TryGetWindow(index, out window);
+    public bool TryGetWindow(int index, out ForecastWindow window) => _windows.TryGetWindow(index, out window);
 
     /// <summary>按索引读取投影窗口；越界抛 <see cref="ArgumentOutOfRangeException"/>。</summary>
-    public ForecastWindow GetWindow(int index) => Windows.GetWindow(index);
+    public ForecastWindow GetWindow(int index) => _windows.GetWindow(index);
 
     /// <summary>读取分区证据期限（绝对宿主毫秒）；未启用或无证据时返回 0。</summary>
     public long GetEvidenceDeadline(ForecastPartition partition) => !IsAvailable
@@ -416,18 +432,14 @@ public readonly record struct EncounterForecastView
         var duration = request.DurationMs > 0 ? request.DurationMs : 0;
         var startOffset = scanStart - SampledAtMs;
         var scanEndOffset = startOffset + Math.Max(lookahead, duration);
-        var wasExpired = scanStart < SampledAtMs || (evidenceEnd > 0 && scanStart >= evidenceEnd);
+        var wasExpired = evidenceEnd > 0 && scanStart >= evidenceEnd;
 
         var matched = 0;
         var blocked = false;
         var blocker = default(ForecastWindow);
-        var blockerKindFound = false;
         long nextBlockingAtMs = 0;
-        var windows = Windows;
-        for (var index = 0; index < windows.Count; index++)
+        foreach (ref readonly var window in ForecastWindowList.AsSpan(in _windows))
         {
-            if (!windows.TryGetWindow(index, out var window))
-                break;
             var windowPartition = window.Partition;
             if (partition == ForecastPartition.Station)
             {
@@ -452,7 +464,7 @@ public readonly record struct EncounterForecastView
             if (!activeOrAhead)
                 continue;
             matched++;
-            if (!IsBlocking(partition, in window, request))
+            if (!IsBlocking(partition, in window))
                 continue;
 
             var startAbs = SampledAtMs + window.StartOffsetMs;
@@ -464,11 +476,10 @@ public readonly record struct EncounterForecastView
             {
                 blocked = true;
                 blocker = window;
-                blockerKindFound = true;
             }
         }
 
-        if (blocked && blockerKindFound)
+        if (blocked)
         {
             var deadline = blocker.EndUnknown || blocker.EndOffsetMs <= blocker.StartOffsetMs
                 ? evidenceEnd
@@ -578,7 +589,7 @@ public readonly record struct EncounterForecastView
             evidence = new ForecastEvidence
             {
                 Answer = ForecastAnswer.Unknown,
-                Coverage = IsAvailable ? GetCoverage(ForecastPartition.Hazard) : ForecastCoverage.Unknown,
+                Coverage = IsAvailable ? HazardCoverage : ForecastCoverage.Unknown,
                 Partition = ForecastPartition.Hazard,
                 SampledAtMs = SampledAtMs,
                 ContentRevision = ContentRevision,
@@ -602,16 +613,15 @@ public readonly record struct EncounterForecastView
         var blocked = false;
         var blocker = default(ForecastWindow);
         var matched = 0;
-        var windows = Windows;
-        for (var index = 0; index < windows.Count; index++)
+        var castAtOffset = atMs - SampledAtMs;
+        var hazardEnd = HazardEvidenceEndMs;
+        var expired = atMs < SampledAtMs || (hazardEnd > 0 && atMs >= hazardEnd);
+        foreach (ref readonly var window in ForecastWindowList.AsSpan(in _windows))
         {
-            if (!windows.TryGetWindow(index, out var window))
-                break;
             if (window.Kind is not (ForecastWindowKind.Hazard or ForecastWindowKind.ActionLock
                 or ForecastWindowKind.CastHold or ForecastWindowKind.Downtime or ForecastWindowKind.HpExit
                 or ForecastWindowKind.Move or ForecastWindowKind.Disengage))
                 continue;
-            var castAtOffset = atMs - SampledAtMs;
             if (!Overlaps(in window, castAtOffset, castAtOffset + castTimeMs, 0, castTimeMs))
                 continue;
             matched++;
@@ -625,12 +635,12 @@ public readonly record struct EncounterForecastView
         if (blocked)
         {
             var deadline = blocker.EndUnknown || blocker.EndOffsetMs <= blocker.StartOffsetMs
-                ? Math.Min(GetEvidenceDeadline(ForecastPartition.Hazard), SampledAtMs + ForecastLimits.ShortHorizonMs)
+                ? Math.Min(hazardEnd, SampledAtMs + ForecastLimits.ShortHorizonMs)
                 : SampledAtMs + blocker.EndOffsetMs;
             evidence = new ForecastEvidence
             {
                 Answer = ForecastAnswer.Blocked,
-                Coverage = GetCoverage(ForecastPartition.Hazard),
+                Coverage = HazardCoverage,
                 Partition = ForecastPartition.Hazard,
                 Source = blocker.Source,
                 DeadlineMs = deadline,
@@ -640,15 +650,14 @@ public readonly record struct EncounterForecastView
                 PhaseVisit = PhaseVisit,
                 MatchedWindows = matched,
                 NextBlockingAtMs = SampledAtMs + blocker.StartOffsetMs,
-                IsExpired = atMs < SampledAtMs || (GetEvidenceDeadline(ForecastPartition.Hazard) > 0 && atMs >= GetEvidenceDeadline(ForecastPartition.Hazard))
+                IsExpired = expired
             };
             return ForecastAnswer.Blocked;
         }
 
         // 读条可行性依赖短期几何证据：硬危险分区必须完整 Known 覆盖到读条结束，且不超过 6s 短期视界。
-        var hazardEnd = GetEvidenceDeadline(ForecastPartition.Hazard);
         var requiredEnd = atMs + castTimeMs;
-        var covered = GetCoverage(ForecastPartition.Hazard) == ForecastCoverage.Known
+        var covered = HazardCoverage == ForecastCoverage.Known
             && hazardEnd > 0
             && atMs >= SampledAtMs
             && atMs < hazardEnd
@@ -660,7 +669,7 @@ public readonly record struct EncounterForecastView
             evidence = new ForecastEvidence
             {
                 Answer = ForecastAnswer.Unknown,
-                Coverage = GetCoverage(ForecastPartition.Hazard),
+                Coverage = HazardCoverage,
                 Partition = ForecastPartition.Hazard,
                 Source = ForecastSourceKind.None,
                 DeadlineMs = hazardEnd,
@@ -670,7 +679,7 @@ public readonly record struct EncounterForecastView
                 PhaseVisit = PhaseVisit,
                 MatchedWindows = matched,
                 NextBlockingAtMs = unknown.NextBlockingAtMs,
-                IsExpired = atMs < SampledAtMs || (hazardEnd > 0 && atMs >= hazardEnd)
+                IsExpired = expired
             };
             return ForecastAnswer.Unknown;
         }
@@ -734,6 +743,7 @@ public readonly record struct EncounterForecastView
             : 0;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool MatchesSubject(ForecastPartition partition, in ForecastQuery request, in ForecastWindow window)
     {
         if (partition == ForecastPartition.Targetable)
@@ -741,6 +751,7 @@ public readonly record struct EncounterForecastView
         return window.AffectedSubject == 0 || (request.SubjectId != 0 && window.AffectedSubject == request.SubjectId);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static bool Overlaps(in ForecastWindow window, long startOffset, long endOffset, long lookahead, long duration)
     {
         // 全部换算为相对视图采样时点的偏移，避免绝对/相对混用；区间左闭右开。
@@ -751,7 +762,8 @@ public readonly record struct EncounterForecastView
         return window.StartOffsetMs <= startOffset && window.EndOffsetMs > startOffset;
     }
 
-    private static bool IsBlocking(ForecastPartition partition, in ForecastWindow window, in ForecastQuery request)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool IsBlocking(ForecastPartition partition, in ForecastWindow window)
     {
         return partition switch
         {

@@ -387,6 +387,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
             {
                 var selfId = world.Player.EntityId;
                 var endSec = world.NowSec + 5f;
+                var hasTetheredPuff = false;
 
                 for (var i = 0; i < _puffCount; i++)
                 {
@@ -416,7 +417,7 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                     var moveDir = MechanicsMath.NormalizeOrDefault(targetActor.PosXZ - puffActor.PosXZ, new Vector2(0f, 1f));
                     var movePos = puffActor.PosXZ + (moveDir * 10f);
                     var moveAngle = MechanicsMath.FacingFromDirection(moveDir);
-                    var baseId = 330600u + (uint)(i * 8);
+                    hasTetheredPuff = true;
 
                     if (p.Color == 3)
                     {
@@ -426,30 +427,32 @@ public sealed class C010trashEncounterScript : MultiBossEncounterScript
                             var coneAngle = moveAngle + ((45f + (c * 90f)) * DegToRad);
                             sink.SubmitHazard(HazardSpec.Cone(
                                 movePos, coneAngle, 60f, halfCone, world.NowSec, endSec,
-                                HazardCertainty.DeterministicStatic, p.EntityId, baseId + (uint)c, dangerWeight: 0.7f));
+                                HazardCertainty.DeterministicStatic, p.EntityId, HazardSpec.InstanceId(330600u + (uint)c, p.EntityId), dangerWeight: 0.7f));
                         }
                     }
                     else
                     {
                         sink.SubmitHazard(HazardSpec.Cross(
                             movePos, moveAngle, 60f, 5f, world.NowSec, endSec,
-                            HazardCertainty.DeterministicStatic, p.EntityId, baseId, dangerWeight: 0.7f));
+                            HazardCertainty.DeterministicStatic, p.EntityId, HazardSpec.InstanceId(330604u, p.EntityId), dangerWeight: 0.7f));
                     }
+                }
 
-                    // BMR PuffTethers1 uses Arena.Center, PuffTethers2 (after EasternEwers) uses PrimaryActor.Position.
-                    var bossOrigin = _sawEasternEwers && world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : ArenaCenter;
-                    if (_bossColor == 1)
-                    {
-                        sink.SubmitHazard(HazardSpec.Donut(
-                            bossOrigin, 5f, 60f, world.NowSec, endSec,
-                            id: 330700u, dangerWeight: 0.7f));
-                    }
-                    else if (_bossColor == 2)
-                    {
-                        sink.SubmitHazard(HazardSpec.Cross(
-                            bossOrigin, 0f, 60f, 5f, world.NowSec, endSec,
-                            id: 330701u, dangerWeight: 0.7f));
-                    }
+                if (!hasTetheredPuff)
+                    return;
+                // BMR PuffTethers1 uses Arena.Center, PuffTethers2 (after EasternEwers) uses PrimaryActor.Position.
+                var bossOrigin = _sawEasternEwers && world.HasPrimaryBoss ? world.PrimaryBoss.PosXZ : ArenaCenter;
+                if (_bossColor == 1)
+                {
+                    sink.SubmitHazard(HazardSpec.Donut(
+                        bossOrigin, 5f, 60f, world.NowSec, endSec,
+                        id: 330700u, dangerWeight: 0.7f));
+                }
+                else if (_bossColor == 2)
+                {
+                    sink.SubmitHazard(HazardSpec.Cross(
+                        bossOrigin, 0f, 60f, 5f, world.NowSec, endSec,
+                        id: 330701u, dangerWeight: 0.7f));
                 }
             }
 

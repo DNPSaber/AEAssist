@@ -264,7 +264,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
         var gcdMs = MeleePositionalQuery.EffectiveGcdDurationMs(frame, (int)HastedGcdRecastMs);
         var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
         var kazematoi = frame.JobGauge?.Ninja?.Kazematoi ?? 0;
-        var combo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
+        var combo = CurrentCombo(frame);
         var tcjActive = HasStatus(frame, TenChiJinStatus) || IsTenChiJinPending(frame);
         var mudraActive = IsMudraActiveOrPending(frame);
         var mudraOrTcjLocked = tcjActive || mudraActive;
@@ -330,7 +330,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
         var simKamaitachi = kamaitachiRem > 0
             && (inBurst
                 || kamaitachiRem <= 2L * gcdMs + ProcMarginMs
-                || EffectiveDowntimeInMs(frame, timeline, timelineNowMs) <= 2L * gcdMs
+                || EffectiveDowntimeInMs(frame, timeline, timelineNowMs, target.ObjectId != 0) <= 2L * gcdMs
                 || fightRemainingMs <= 4L * gcdMs);
 
         var simCombo = combo;
@@ -798,13 +798,13 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
             cachedRaidRemainingMs: ReadRaidBuffRemainingCached(frame, target?.ObjectId));
     }
 
-    internal static long EffectiveDowntimeInMs(ICombatFrame frame, AcrTimelineView? timeline, long timelineNowMs)
+    internal static long EffectiveDowntimeInMs(ICombatFrame frame, AcrTimelineView? timeline, long timelineNowMs, bool hasAttackableTarget = false)
     {
-        var timelineDowntime = timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue;
-        var hintDowntime = frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
+        if (timeline is not null)
+            return timeline.EffectiveDowntimeInMs(frame.WorldHints, timelineNowMs, hasAttackableTarget);
+        return frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
             ? hintMs
             : long.MaxValue;
-        return Math.Min(timelineDowntime, hintDowntime);
     }
 
     internal static long TimelineNowMs(ICombatFrame frame) =>
@@ -868,6 +868,11 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
             ? (byte)Math.Clamp(stacks, 0, byte.MaxValue)
             : (byte)0;
 
+    internal static uint CurrentCombo(ICombatFrame frame) =>
+        OpenerAndManualRecoveryPolicy.ComboAction(frame,
+            [SpinningEdge.CanonicalId, GustSlash.CanonicalId, DeathBlossom.CanonicalId,
+                AeolianEdge.CanonicalId, ArmorCrush.CanonicalId, HakkeMujinsatsu.CanonicalId]);
+
     internal static bool HasPendingMudra(ICombatFrame frame)
     {
         PredictMudraSeals(frame, out _, out var hasPendingDispatch, out _);
@@ -879,7 +884,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
 
     internal static bool IsTenChiJinPending(ICombatFrame frame) =>
         !HasStatus(frame, TenChiJinStatus)
-        && PendingEffectQuery.IsTransitionPending(frame, TenChiJin.Key, TransitionGraceMs, TenChiJinTerminalIds);
+        && OpenerAndManualRecoveryPolicy.AwaitingFollowUp(frame, TenChiJin, TransitionGraceMs, TenChiJinTerminalIds);
 
     internal static bool IsTenChiJinActiveOrPending(ICombatFrame frame) =>
         HasStatus(frame, TenChiJinStatus) || IsTenChiJinPending(frame);
@@ -889,7 +894,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
 
     internal static bool IsKassatsuPending(ICombatFrame frame) =>
         !HasStatus(frame, KassatsuStatus)
-        && PendingEffectQuery.IsTransitionPending(frame, Kassatsu.Key, TransitionGraceMs, KassatsuFollowUpIds);
+        && OpenerAndManualRecoveryPolicy.AwaitingFollowUp(frame, Kassatsu, TransitionGraceMs, KassatsuFollowUpIds);
 
     /// <summary>检查自天地人开启以来是否已提交/确认终结技（水遁/土遁/风遁），用于区分正常收尾与走位早断。</summary>
     internal static bool WasTcjCompletedNormally(ICombatFrame frame, long tcjStartedAtMs)
@@ -991,7 +996,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
                 break;
             }
 
-            if (entry.ActionKey == TenChiJin.Key || TryGetTcjStepKind(in entry) != 0)
+            if (OpenerAndManualRecoveryPolicy.Matches(in entry, TenChiJin) || TryGetTcjStepKind(in entry) != 0)
                 break;
 
             if (entry.OccurredAtMs < sinceMs)
@@ -1075,7 +1080,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
             if (entry.State is not (ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed))
                 continue;
 
-            if (entry.ActionKey == TenChiJin.Key || IsNinjutsuEntry(in entry) || TryGetMudraCode(in entry) != 0)
+            if (OpenerAndManualRecoveryPolicy.Matches(in entry, TenChiJin) || IsNinjutsuEntry(in entry) || TryGetMudraCode(in entry) != 0)
                 break;
 
             if (entry.OccurredAtMs < sinceMs)

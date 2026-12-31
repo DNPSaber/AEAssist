@@ -3804,6 +3804,36 @@ public sealed class BlackMageCombatRunTests
     }
 
     [Fact]
+    public void ConfirmedManualParadoxWaitsForFirestarterBeforeAnotherFireCast()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycle = new LifecycleContext(1, default);
+        var resolver = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"];
+        var id = BlackMageActions.Paradox.CanonicalId;
+        var frame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 14_500, false, false, true, true),
+            mp: 8_400, inCombat: true, level: 90, nowMs: 50_200, combatElapsedMs: 50_200,
+            canSubmitGcd: true, canSubmitOgcd: false) with
+        {
+            ExecutionHistory = new(new[]
+            {
+                new ExecutionHistoryEntry(1, new AttemptId(1, 1), null, new("host.manual." + id), id,
+                    1, 10, null, 50_100, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect)
+            })
+        };
+        frozen.Update?.Invoke(frame, lifecycle);
+        Assert.Equal(ResolverOutcome.NoDecision, gcd(frame, resolver).Outcome);
+        var landed = frame with
+        {
+            Header = new(50_400, 1, 1),
+            Statuses = new[] { new StatusSnapshot(1, BlackMageJobFacts.FirestarterStatus, 1, 10_000, 1) }
+        };
+        frozen.Update?.Invoke(landed, lifecycle);
+        Assert.Equal("fire-iii", gcd(landed, resolver).Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void Issue402_Af1WithZeroRemainingFirestarterPrefersFireIIIOverParadoxAndPendingFirestarterAvoidsAf1FireIV()
     {
         var frozen = LoadFrozenRotation();

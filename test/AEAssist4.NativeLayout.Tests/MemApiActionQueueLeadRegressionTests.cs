@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Services;
 using Dalamud.Game;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina;
@@ -25,7 +26,8 @@ public sealed class MemApiActionQueueLeadRegressionTests
     [Fact]
     public void CanQueueGcdAccepts480MsAnd500MsWithinAligned500MsWindowAndRejects510Ms()
     {
-        var objects = DispatchProxyStub.Create<IObjectTable>((m, _) => DispatchProxyStub.Default(m.ReturnType));
+        var player = DispatchProxyStub.Create<IPlayerCharacter>((m, _) => DispatchProxyStub.Default(m.ReturnType));
+        var objects = DispatchProxyStub.Create<IObjectTable>((m, _) => m.Name == "get_LocalPlayer" ? player : DispatchProxyStub.Default(m.ReturnType));
         var playerState = DispatchProxyStub.Create<IPlayerState>((m, _) => DispatchProxyStub.Default(m.ReturnType));
         var clock = DispatchProxyStub.Create<IClock>((m, _) => DispatchProxyStub.Default(m.ReturnType));
         var api = new MemApiAction(new NullDataManager(), objects, playerState, clock);

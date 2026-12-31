@@ -69,6 +69,7 @@ internal sealed class PlanCoordinator(SchedulerDiagnostics diagnostics)
         _plans.Clear();
         _activePlan = null;
         _activatedOpeners.Clear();
+        _countdownObserved = false;
         _closedGcdCycle = null;
         _holdActivation = null;
     }
@@ -188,28 +189,47 @@ internal sealed class PlanCoordinator(SchedulerDiagnostics diagnostics)
         return _activePlan?.StepLane != ActionLane.Gcd || window.CanSubmitGcd;
     }
 
-    public ActionIntent? Advance(in CombatFrame frame, IRotationCallbackHost? rotation, FrameView callbackFrame, long epoch)
+    private PlanStepResult? EvaluateStep(ActivePlan plan, IRotationCallbackHost rotation,
+        FrameView callbackFrame, long epoch, long nowMs)
     {
-        if (_activePlan is not { State: PlanState.Active })
-            return null;
-        if (rotation is null)
-            return null;
-        if (!_activePlan.IsEligible(frame))
-            return null;
-        // 异常隔离：callback 抛异常视为 CallbackFault Abort，不向外冒泡。
-        PlanStepResult result;
         try
         {
-            var invocation = _activePlan.Invocation;
-            result = rotation.AdvancePlan(callbackFrame, epoch, invocation);
+            return rotation.AdvancePlan(callbackFrame, epoch, plan.Invocation);
         }
         catch (Exception exception)
         {
             diagnostics.RecordPlanCallbackError(exception.GetType().Name);
-            diagnostics.EmitPlanCallbackFault(_activePlan.PlanKey, exception, frame.Header.SampledAtMs);
-            _activePlan.Abort(PlanAbortReason.CallbackFault, frame.Header.SampledAtMs);
+            diagnostics.EmitPlanCallbackFault(plan.PlanKey, exception, nowMs);
+            plan.Abort(PlanAbortReason.CallbackFault, nowMs);
             return null;
         }
+    }
+
+    // Capture readiness before the manual action consumes the cooldown or proc.
+    // Settle a previous receipt first so this submission belongs to the correct step.
+    public void PrepareManualAction(in CombatFrame frame, IRotationCallbackHost? rotation, FrameView callbackFrame, long epoch)
+    {
+        if (_activePlan is not { IsAutomaticOpener: true } plan || rotation is null || !plan.IsEligible(frame))
+            return;
+
+        var expected = plan.HasExpectedAction
+            ? PlanStepResult.Wait
+            : EvaluateStep(plan, rotation, callbackFrame, epoch, frame.Header.SampledAtMs);
+        if (expected is not { } result || !plan.RecoverManualStep(in frame, in result, rotation.ActionCatalog))
+            return;
+
+        if (plan.IsEligible(frame) && EvaluateStep(plan, rotation, callbackFrame, epoch, frame.Header.SampledAtMs) is { } next)
+            plan.RecoverManualStep(in frame, in next, rotation.ActionCatalog);
+    }
+
+    public ActionIntent? Advance(in CombatFrame frame, IRotationCallbackHost? rotation, FrameView callbackFrame, long epoch)
+    {
+        if (_activePlan is not { } plan || rotation is null || !plan.IsEligible(frame))
+            return null;
+        if (EvaluateStep(plan, rotation, callbackFrame, epoch, frame.Header.SampledAtMs) is not { } result
+            || plan.RecoverManualStep(in frame, in result, rotation.ActionCatalog))
+            return null;
+
         return result.Outcome switch
         {
             PlanStepOutcome.Wait => _activePlan.Wait(frame.Header.SampledAtMs),

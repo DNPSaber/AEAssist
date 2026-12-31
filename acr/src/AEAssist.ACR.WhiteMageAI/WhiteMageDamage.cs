@@ -647,7 +647,7 @@ internal static class WhiteMageDamage
         private long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } duration ? duration : 2500;
         private long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
         private long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
-        private long NextDowntimeInMs => Timeline.NextDowntimeInMs(TimelineNowMs);
+        private long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget);
         private bool BloodFull => Gauge is { BloodLily: >= LilyCap };
         private bool HasSacredSight(out int stacks, out long remainingMs) =>
             StatusQuery.TryGetActive(Frame, SelfId, SacredSightStatus, out stacks, out remainingMs);
@@ -974,7 +974,7 @@ internal static class WhiteMageDamage
                     Potion.Key,
                     in target,
                     Timeline.FightRemainingMs(TimelineNowMs),
-                    Timeline.NextDowntimeInMs(TimelineNowMs));
+                    Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget));
             }
         }
 
@@ -1003,7 +1003,7 @@ internal static class WhiteMageDamage
             && !PendingEffectQuery.IsActionOnDebounce(Frame, Presence.Key, 1_500)
             && Timeline.IsBurstAllowed(TimelineNowMs)
             && Timeline.FightRemainingMs(TimelineNowMs) > 2000
-            && Timeline.NextDowntimeInMs(TimelineNowMs) > 2500
+            && Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget) > 2500
             && IsBurstWindowReadyForPresence
             && !SaveBurstOnDyingTrash;
 
@@ -1035,7 +1035,7 @@ internal static class WhiteMageDamage
                     if (burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0 and <= AssizeBurstHoldMs)
                     {
                         var fightRem = Timeline.FightRemainingMs(TimelineNowMs);
-                        var downRem = Timeline.NextDowntimeInMs(TimelineNowMs);
+                        var downRem = Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget);
                         var safeFight = fightRem == long.MaxValue || (fightRem > AssizeBurstHoldMs + 1_000 && fightRem % AssizeCooldownMs > AssizeBurstHoldMs + 1_000);
                         var safeDown = downRem == long.MaxValue || (downRem > AssizeBurstHoldMs + 1_000 && downRem % AssizeCooldownMs > AssizeBurstHoldMs + 1_000);
                         if (safeFight && safeDown)

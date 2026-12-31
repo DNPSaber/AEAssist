@@ -9,6 +9,13 @@ namespace AEAssist.ACR.BlueMageAI;
 /// <summary>青魔法师 GCD 分阶段纯优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class BlueMageGcdRules
 {
+    internal const string CleanseRuleId = "blu.gcd.cleanse";
+    private const string HealRuleId = "blu.gcd.heal";
+    private const string GobskinRuleId = "blu.gcd.gobskin";
+
+    internal static bool IsSupportRule(string rule) =>
+        rule is CleanseRuleId or HealRuleId or GobskinRuleId;
+
     private const long FinalStingWindowMs = 4_500;
 
     private static readonly PriorityPhaseGuard<BlueMageGcdContext> HasTargetGuard =
@@ -23,9 +30,9 @@ internal static class BlueMageGcdRules
     /// <summary>阶段 1：驱散、应急/常规治疗、即刻复活与团伤哥布防御。</summary>
     internal static readonly PriorityRule<BlueMageGcdContext>[] CleanseAndHealRules =
     [
-        new("blu.gcd.cleanse", CleanseRule),
-        new("blu.gcd.heal", HealRule),
-        new("blu.gcd.gobskin", GobskinRule),
+        new(CleanseRuleId, CleanseRule),
+        new(HealRuleId, HealRule),
+        new(GobskinRuleId, GobskinRule),
     ];
 
     /// <summary>阶段 2：终极针斩杀、冻结超振动、怒发冲冠快照 DoT 与月之笛起手。</summary>

@@ -198,13 +198,15 @@ public sealed class D02DohnMhegMechanicsTests
             Assert.InRange(sink.Hazards[i8893].EndSec - t1, 2.8f, 3.2f);
             script.ActiveBossModule?.ResetRun();
 
-            // Boss 2: Griaule ownership (8906 Swinge, 8915 Raidwide, tether 8899).
+            // Griaule: Feeding Time uses action 8899 and tether 84.
             var b2Pos = new Vector3(7.156f, 0f, -339.132f);
             EntitySnapshot[] b2Entities = [MakeBoss(Boss2EntityId, OidBoss2, b2Pos)];
             Step(script, tracker, sink, 30_000L, ref frameIdx, new Vector2(7f, -330f), Boss2EntityId, b2Entities, Array.Empty<CombatEvent>());
             Assert.True(ContainsId(sink.EngineOwnedActionIds, 8906u));
             Assert.True(ContainsId(sink.EngineOwnedActionIds, 8915u));
-            Assert.True(ContainsId(sink.EngineOwnedTetherIds, 8899u));
+            Assert.True(ContainsId(sink.EngineOwnedActionIds, 8899u));
+            Assert.True(ContainsId(sink.EngineOwnedTetherIds, 84u));
+            Assert.False(ContainsId(sink.EngineOwnedTetherIds, 8899u));
             script.ActiveBossModule?.ResetRun();
 
             // Boss 3: Aenc Thon Lord of the Lingering Gaze (13550=4.0s CL, 13551=4.0s SA).

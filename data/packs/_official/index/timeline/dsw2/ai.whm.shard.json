@@ -12,13 +12,13 @@
       "variant": "ai.whm",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.whm/dsw2.job.json",
-      "sha256": "2a6d437d84e515841438f56fc80850503f1f94a138e8a16e24aa1154dfdb474b",
+      "sha256": "4887d3dba8ebf3169fee59d09cff34e379ef3a4bdd6c1aa83ffd10f3e31cdbfe",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.whm",
       "axisId": "whitemage-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.whm/P01_P1.cs",

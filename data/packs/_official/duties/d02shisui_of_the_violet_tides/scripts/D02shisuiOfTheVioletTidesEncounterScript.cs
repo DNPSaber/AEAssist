@@ -230,8 +230,9 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_active)
-                    sink.SubmitHazard(HazardSpec.Circle(_originXZ, 13f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: KickActionId, actionId: KickActionId));
+                var endSec = _endSec;
+                if (_active && endSec > world.NowSec)
+                    sink.SubmitHazard(HazardSpec.Circle(_originXZ, 13f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: KickActionId, actionId: KickActionId));
             }
         }
 
@@ -443,8 +444,9 @@ public sealed class D02shisuiOfTheVioletTidesEncounterScript : MultiBossEncounte
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_splashCount >= 10)
-                    sink.SubmitHazard(HazardSpec.Circle(_posXZ, 13f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: BlackTideActionId, actionId: BlackTideActionId));
+                var endSec = _endSec;
+                if (_splashCount >= 10 && endSec > world.NowSec)
+                    sink.SubmitHazard(HazardSpec.Circle(_posXZ, 13f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: BlackTideActionId, actionId: BlackTideActionId));
             }
         }
     }

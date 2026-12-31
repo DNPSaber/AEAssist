@@ -27,6 +27,9 @@ public sealed class WhiteMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
         var targeting = new WhiteMageTargeting(policy);
         var monitor = new AcrDebugMonitor<WhiteMageDebugMetrics>(traceCapacity: 24);
         var debugPanel = new WhiteMageDebugPanel(monitor);
+        const string windowKey = "white-mage-gcd-window";
+        var window = new CasterWindow(policy.ProbeGcd, monitor.Record,
+            WhiteMageGcdRules.IsSupportRule);
         return Rotation.Create()
             .ActionCatalog(WhiteMageActions.Catalog)
             .Ui(WhiteMageSettings.Ui)
@@ -50,6 +53,9 @@ public sealed class WhiteMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
                 monitor.Observe(frame, SampleMetrics);
             })
             .Resolver(ResolverLane.Always, "white-mage-caress", WhiteMageHealing.FollowTemperance)
+            .Resolver(ResolverLane.Gcd, windowKey, static (_, _) => ResolverResult.NoDecision)
+            .WithCandidates(ResolverLane.Gcd, windowKey, window.BuildCandidates, window.OnAccepted)
+            .WithOutlook(window.BuildOutlook)
             .Resolver(ResolverLane.Gcd, "white-mage-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);

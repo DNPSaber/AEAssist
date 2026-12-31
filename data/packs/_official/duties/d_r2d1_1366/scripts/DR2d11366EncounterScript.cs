@@ -331,8 +331,15 @@ public sealed class DR2d11366EncounterScript : MultiBossEncounterScript
                 if (!_active)
                     return;
 
-                var gaolCircle = HazardSpec.Circle(_gaolPosXZ, 8f, world.NowSec, _gaolEndSec, id: AidWhirlingGaol, actionId: AidWhirlingGaol, dangerWeight: 2f);
-                sink.SubmitHazard(in gaolCircle);
+                if (_gaolEndSec > world.NowSec)
+                {
+                    var gaolCircle = HazardSpec.Circle(_gaolPosXZ, 8f, world.NowSec, _gaolEndSec, id: AidWhirlingGaol, actionId: AidWhirlingGaol, dangerWeight: 2f);
+                    sink.SubmitHazard(in gaolCircle);
+                }
+
+                var imprisonEndSec = _imprisonEndSec;
+                if (imprisonEndSec <= world.NowSec)
+                    return;
 
                 var blockers = default(LineOfSightBlockerBuffer16);
                 byte blockerCount = 0;
@@ -353,8 +360,8 @@ public sealed class DR2d11366EncounterScript : MultiBossEncounterScript
                     Mode = LineOfSightMode.Radial,
                     OriginXZ = _gaolPosXZ,
                     MaxRangeYalms = 60f,
-                    StartSec = MathF.Max(world.NowSec, _imprisonEndSec - 0.5f),
-                    EndSec = _imprisonEndSec,
+                    StartSec = MathF.Max(world.NowSec, imprisonEndSec - 0.5f),
+                    EndSec = imprisonEndSec,
                     SafeInsideHitbox = false,
                     BlockersImpassable = true,
                     DangerWeight = 6f,

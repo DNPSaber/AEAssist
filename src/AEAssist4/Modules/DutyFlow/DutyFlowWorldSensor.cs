@@ -117,6 +117,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             IsCasting: frame.Player.IsCasting == true,
             PlayerId: frame.Player.ObjectId,
             PlayerLevel: frame.Player.Level ?? 0,
+            PlayerJobId: (byte)(frame.Player.JobId ?? 0),
             PlayerRole: ToRole(frame.Player.JobId, frame.Player.Role),
             PlayerPosition: playerPosition,
             FoodRemainingSec: food,
@@ -344,20 +345,23 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             var isOwnedByParty = entity.OwnerObjectId is > 0UL and not 0xE000_0000UL
                 && IsPartyOrPlayerObjectId(in frame, entity.OwnerObjectId.Value);
 
+            var isHostileCategory = entity.Category == CombatEntityCategory.Hostile;
+            var isHostileOrInCombat = isHostileCategory
+                || entity.IsHostile == true
+                || (!isOwnedByParty && entity.InCombat == true);
             var matchesTrackedBossDataId = !isOwnedByParty && trackedBossDataId != 0u && entity.DataId == trackedBossDataId;
-            if (!isOwnedByParty && (entity.IsBoss == true || matchesTrackedBossDataId) && entity.ObjectId != 0UL)
+            if (!isOwnedByParty && (matchesTrackedBossDataId || (entity.IsBoss == true && isHostileOrInCombat)) && entity.ObjectId != 0UL)
             {
                 if (_trackedBossObjectIds.Count < MaxTrackedBossObjects)
                     _trackedBossObjectIds.Add(entity.ObjectId);
             }
 
             var isTrackedBoss = !isOwnedByParty
-                && (entity.IsBoss == true
-                    || matchesTrackedBossDataId
+                && (matchesTrackedBossDataId
+                    || (entity.IsBoss == true && isHostileOrInCombat)
                     || (entity.ObjectId != 0UL && _trackedBossObjectIds.Contains(entity.ObjectId)));
 
             // 敌人倒下后或首领转阶段不可选中时会被归为友方；尸体、当前跟踪首领与非友方归属的交战中 BattleNpc 均须保留。
-            var isHostileCategory = entity.Category == CombatEntityCategory.Hostile;
             var isCorpse = entity is { IsDead: true, ObjectKind: EntityObjectKind.BattleNpc };
             var isUntargetableBossOrCombatNpc = isTrackedBoss || (!isOwnedByParty && entity.InCombat == true);
             if (!isHostileCategory && !isCorpse && !isUntargetableBossOrCombatNpc)

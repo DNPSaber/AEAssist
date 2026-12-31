@@ -17,74 +17,7 @@ internal sealed partial class BlackMagePolicy
     /// <summary>候选构建绑定的 resolver 名称（与 <c>BlackMagePackageEntry</c> 声明一致，诊断键为 Gcd:blackmage-gcd-window）。</summary>
     internal const string WindowGcdResolverName = "blackmage-gcd-window";
 
-    /// <summary>把只读 <see cref="DecisionView"/> 适配为设置读取上下文；单线程复用实例以避免每次评估堆分配，不改任何宿主状态。</summary>
-    private sealed class DecisionViewContext : ICallbackContext
-    {
-        private DecisionView _view;
-
-        public void Bind(in DecisionView view) => _view = view;
-
-        public void Reset() => _view = default;
-
-        public long ExecutionEpoch => _view.ExecutionEpoch;
-
-        public InvocationIdentity Invocation => _view.InvocationKey;
-
-        public bool TryGetSetting(string key, out SettingValue value) => _view.SettingsRead.TryGetSetting(key, out value);
-    }
-
-    private readonly DecisionViewContext _decisionViewContext = new();
-    private readonly OpenWindowFrameView _openWindowFrameView = new();
-
-    /// <summary>纯前瞻排队窗关闭时的零分配帧包装：仅把 <see cref="ExecutionWindow.CanSubmitGcd"/> 视图置为 true，其余全部转发原帧，避免装箱 1.9 KB 的 <see cref="CombatFrame"/>。</summary>
-    private sealed class OpenWindowFrameView : ICombatFrame
-    {
-        private ICombatFrame? _inner;
-
-        public void Bind(ICombatFrame inner) => _inner = inner;
-
-        public void Reset() => _inner = null;
-
-        private ICombatFrame Inner => _inner!;
-
-        public CombatFrameHeader Header => Inner.Header;
-        public PlayerSnapshot Player => Inner.Player;
-        public CurrentTargetSnapshot CurrentTarget => Inner.CurrentTarget;
-        public ReadOnlyMemory<PartyMemberSnapshot> Party => Inner.Party;
-        public ReadOnlyMemory<EntitySnapshot> Entities => Inner.Entities;
-        public ReadOnlyMemory<StatusSnapshot> Statuses => Inner.Statuses;
-        public JobGaugePayload? JobGauge => Inner.JobGauge;
-        public ReadOnlyMemory<ActionStateSnapshot> ActionStates => Inner.ActionStates;
-        public bool? IsActionTargetReachable(ActionCatalogKey action, ulong targetObjectId) => Inner.IsActionTargetReachable(action, targetObjectId);
-        public bool IsGcdRetryDeferred(ActionCatalogKey action, ulong targetObjectId) => Inner.IsGcdRetryDeferred(action, targetObjectId);
-        public EncounterSnapshot Encounter => Inner.Encounter;
-        public ExecutionWindow ExecutionWindow => Inner.ExecutionWindow with { CanSubmitGcd = true };
-        public CombatEventBatch Events => Inner.Events;
-        public ExecutionHistory ExecutionHistory => Inner.ExecutionHistory;
-        public PriorityRequestHistory PriorityRequestHistory => Inner.PriorityRequestHistory;
-        public TargetMemorySnapshot TargetMemory => Inner.TargetMemory;
-        public ActionStateIndex ActionIndex => Inner.ActionIndex;
-        public StatusIndex StatusIndex => Inner.StatusIndex;
-        public EntityIndex EntityIndex => Inner.EntityIndex;
-        public EnemyListSnapshot EnemyList => Inner.EnemyList;
-        public ReadOnlyMemory<BlockedTarget> BlockedTargets => Inner.BlockedTargets;
-        public AoeTargetingDecision AoeTargeting => Inner.AoeTargeting;
-        public bool AutoMitigationEnabled => Inner.AutoMitigationEnabled;
-        public bool AutoPotionEnabled => Inner.AutoPotionEnabled;
-        public bool AutoTrueNorthEnabled => Inner.AutoTrueNorthEnabled;
-        public bool BurstDisabled => Inner.BurstDisabled;
-        public bool AoeDisabled => Inner.AoeDisabled;
-        public bool DungeonSaveBurstDisabled => Inner.DungeonSaveBurstDisabled;
-        public float? DamageDashMaxRangeYalms => Inner.DamageDashMaxRangeYalms;
-        public bool IsProactiveAttack => Inner.IsProactiveAttack;
-        public WorldHints WorldHints => Inner.WorldHints;
-        public bool HoldCasts => Inner.HoldCasts;
-        public bool? HasAnyDispellableStatus => Inner.HasAnyDispellableStatus;
-        public FieldWaymarkSnapshot FieldWaymarks => Inner.FieldWaymarks;
-        public TargetSignSnapshot TargetSigns => Inner.TargetSigns;
-        public long? NextPartyRaidBuffInMs => Inner.NextPartyRaidBuffInMs;
-        public bool AnyPartyInterruptReady => Inner.AnyPartyInterruptReady;
-    }
+    private readonly GcdPreviewFrame _previewFrame = new();
 
     /// <summary>v3 候选构建：受限移动/读条窗口内复用同一 GCD 优先级链纯求值并写出候选（最多 1 项，附单步可信计划）。</summary>
     public void BuildWindowGcdCandidates(ICombatFrame frame, in DecisionView view, ref CandidateWriter writer)
@@ -163,29 +96,20 @@ internal sealed partial class BlackMagePolicy
         if (!TryState(frame, out var level, out var gauge))
             return false;
         var evalFrame = frame;
-        var usingOpenWindowView = false;
         // 纯前瞻可在排队窗关闭时求下一发：用预分配包装视图仅替换只读 CanSubmitGcd，避免装箱 CombatFrame；非 CombatFrame 实现保持原门控。
-        if (allowClosedWindow && !frame.ExecutionWindow.CanSubmitGcd && frame is CombatFrame)
-        {
-            _openWindowFrameView.Bind(frame);
-            evalFrame = _openWindowFrameView;
-            usingOpenWindowView = true;
-        }
-        if (!evalFrame.ExecutionWindow.CanSubmitGcd)
-        {
-            if (usingOpenWindowView)
-                _openWindowFrameView.Reset();
+        if (!frame.ExecutionWindow.CanSubmitGcd && (!allowClosedWindow || frame is not CombatFrame))
             return false;
-        }
 
         _timeline.Refresh(_timelineSource);
-        _decisionViewContext.Bind(in view);
+        _previewFrame.Bind(frame, in view);
+        if (!frame.ExecutionWindow.CanSubmitGcd)
+            evalFrame = _previewFrame;
         try
         {
             var snapshot = _tracker.CaptureSnapshot(evalFrame);
             var probe = new BlackMageContext(
                 evalFrame,
-                _decisionViewContext,
+                _previewFrame,
                 this,
                 _timeline,
                 level,
@@ -198,7 +122,7 @@ internal sealed partial class BlackMagePolicy
                 in snapshot);
             castConstrained = probe.CastConstrained;
 
-            var adviceState = new AdviceEvalState(this, _decisionViewContext, ActionKind.Gcd);
+            var adviceState = new AdviceEvalState(this, _previewFrame, ActionKind.Gcd);
             result = AoeTargetingHelper.TryResolveAdvice(
                     evalFrame,
                     AttackRange,
@@ -212,16 +136,14 @@ internal sealed partial class BlackMagePolicy
                     aimedAt: null,
                     circleHits: null,
                     GcdEvalMode.Execute,
-                    _decisionViewContext,
+                    _previewFrame,
                     ignoreWorldMaxCastTime: false,
                     out matchedRuleId);
             return true;
         }
         finally
         {
-            _decisionViewContext.Reset();
-            if (usingOpenWindowView)
-                _openWindowFrameView.Reset();
+            _previewFrame.Reset();
         }
     }
 

@@ -12,13 +12,13 @@
       "variant": "ai.sam",
       "root": "bundle",
       "path": "duties/dsw2/timeline/jobs/ai.sam/dsw2.job.json",
-      "sha256": "0c034df95e9d22592a5533edc713cd6f9794b3cb93b141ad24d19f41975f6cc2",
+      "sha256": "757147becdd3964cd65fdea08f3f269a6d3367db7415451a196c3a1ea8a4bfeb",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",
       "acrId": "ai.sam",
       "axisId": "samurai-dsw2",
-      "encounterHash": "cb1838d85b3fac98",
+      "encounterHash": "d1be142297a85c7d",
       "files": [
         {
           "path": "duties/dsw2/timeline/jobs/ai.sam/P01_P1.cs",

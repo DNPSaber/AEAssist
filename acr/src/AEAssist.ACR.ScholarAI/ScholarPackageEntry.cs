@@ -27,6 +27,9 @@ public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackage
         var monitor = new AcrDebugMonitor<ScholarDebugMetrics>(traceCapacity: 24);
         var debugPanel = new ScholarDebugPanel(monitor);
         var sampleMetrics = new Func<ICombatFrame, ScholarDebugMetrics>(policy.SampleDebugMetrics);
+        const string windowKey = "scholar-gcd-window";
+        var window = new CasterWindow(policy.ProbeGcd, monitor.Record,
+            ScholarGcdRules.IsSupportRule);
         return Rotation.Create()
             .ActionCatalog(ScholarActions.Catalog)
             .Ui(ScholarSettings.Ui)
@@ -57,6 +60,9 @@ public sealed class ScholarPackageEntry : IRoutinePackage, ICombatRoutinePackage
                 monitor.Record(frame.Header.SampledAtMs, ResolverLane.Pull, ruleId ?? "sch-pull", in result);
                 return result;
             })
+            .Resolver(ResolverLane.Gcd, windowKey, static (_, _) => ResolverResult.NoDecision)
+            .WithCandidates(ResolverLane.Gcd, windowKey, window.BuildCandidates, window.OnAccepted)
+            .WithOutlook(window.BuildOutlook)
             .Resolver(ResolverLane.Gcd, "scholar-gcd", (frame, context) =>
             {
                 var result = policy.Gcd(frame, context, out var ruleId);

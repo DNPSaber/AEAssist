@@ -13,6 +13,8 @@ public readonly struct LoSMeta
     public bool SafeInsideHitbox { get; init; }
     /// <summary>遮挡体内部是否不可穿越。</summary>
     public bool BlockersImpassable { get; init; }
+    /// <summary>遮挡体有效阴影半径缩放系数（0 视为 1.0）。</summary>
+    public float BlockerShadowRadiusScale { get; init; }
     public byte SegmentBlockerCount { get; init; }
     public LineOfSightSegmentBlockerBuffer8 SegmentBlockers { get; init; }
 }
@@ -235,6 +237,7 @@ public sealed class HazardGeometrySoa
             LoSSegmentBlockerCount = los.SegmentBlockerCount,
             LoSSafeInsideHitbox = los.SafeInsideHitbox,
             LoSBlockersImpassable = los.BlockersImpassable,
+            LoSBlockerShadowRadiusScale = los.BlockerShadowRadiusScale,
             IsInvertedSafeZone = isInverted,
             BlinkBarrier = BlinkBarrier[index],
             BlocksKnockbackTransit = (Flags[index] & FlagBlocksKnockbackTransit) != 0
@@ -295,7 +298,8 @@ public sealed class HazardGeometrySoa
                 SegmentBlockerCount = h.LoSSegmentBlockerCount,
                 SegmentBlockers = h.LoSSegmentBlockers,
                 SafeInsideHitbox = h.LoSSafeInsideHitbox,
-                BlockersImpassable = h.LoSBlockersImpassable
+                BlockersImpassable = h.LoSBlockersImpassable,
+                BlockerShadowRadiusScale = h.LoSBlockerShadowRadiusScale
             };
         }
         else if (h.Kind == HazardKind.KnockbackPreImage && PreImagePoolCount < PreImageArenaPool.Length)

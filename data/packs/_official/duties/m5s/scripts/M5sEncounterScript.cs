@@ -1870,7 +1870,7 @@ public sealed class M5sEncounterScript : EcsEncounterModule
             var myPolarity = _polarity[selfSlot];
             var myExpire = _expireAt[selfSlot];
             var now = world.NowSec;
-            if (_numBaits < 8 && myExpire - now > 5.5f)
+            if (myExpire <= now || (_numBaits < 8 && myExpire - now > 5.5f))
                 return;
 
             for (var i = 0; i < world.Party.Length; i++)
@@ -1880,11 +1880,12 @@ public sealed class M5sEncounterScript : EcsEncounterModule
                 if (slot == selfSlot || (uint)slot >= 8u || _polarity[slot] == 0 || member.IsDead)
                     continue;
 
-                var remaining = _expireAt[slot] - now;
-                if (remaining > 5.5f || remaining < -1f)
+                var expireAt = _expireAt[slot];
+                var remaining = expireAt - now;
+                if (remaining > 5.5f || remaining <= 0f)
                     continue;
 
-                var isPartner = _polarity[slot] == -myPolarity && MathF.Abs(_expireAt[slot] - myExpire) < 2.2f;
+                var isPartner = _polarity[slot] == -myPolarity && MathF.Abs(expireAt - myExpire) < 2.2f;
                 if (isPartner)
                 {
                     sink.SubmitCoupledBand(new CoupledBandSpec
@@ -1896,7 +1897,7 @@ public sealed class M5sEncounterScript : EcsEncounterModule
                         MinDistanceYalms = 0f,
                         MaxDistanceYalms = 2f,
                         StartSec = now,
-                        EndSec = _expireAt[slot],
+                        EndSec = expireAt,
                         Weight = 2.5f,
                         ActionId = SidWavelengthAlpha,
                         IsContinuous = true
@@ -1905,7 +1906,7 @@ public sealed class M5sEncounterScript : EcsEncounterModule
                 else
                 {
                     sink.SubmitHazard(HazardSpec.Circle(
-                        member.PosXZ, 2.5f, MathF.Max(now, _expireAt[slot] - 0.35f), _expireAt[slot],
+                        member.PosXZ, 2.5f, MathF.Max(now, expireAt - 0.35f), expireAt,
                         HazardCertainty.AllyOwnedDynamic, member.EntityId, 0x56000000u ^ (uint)slot, dangerWeight: 2f, actionId: 0u));
                 }
             }

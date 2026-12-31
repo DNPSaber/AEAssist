@@ -336,7 +336,8 @@ public sealed class D04malikahsWellEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (!_active)
+                var endSec = _endSec;
+                if (endSec <= world.NowSec || !_active)
                     return;
                 // Wait until 15594 Falling Rocks clear (~1.1s before 15592) so exit paths are not crowded out.
                 var spec = new HazardSpec
@@ -348,8 +349,8 @@ public sealed class D04malikahsWellEncounterScript : MultiBossEncounterScript
                     OriginXZ = _startXZ,
                     SecondaryXZ = _endXZ,
                     Param1 = 9f,
-                    StartSec = MathF.Max(world.NowSec, _endSec - 1.1f),
-                    EndSec = _endSec,
+                    StartSec = MathF.Max(world.NowSec, endSec - 1.1f),
+                    EndSec = endSec,
                     DangerWeight = 2f,
                     TargetPartyMask = PartyBitMask.All8
                 };

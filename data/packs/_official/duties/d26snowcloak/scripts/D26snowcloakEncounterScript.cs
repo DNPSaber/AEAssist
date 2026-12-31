@@ -98,8 +98,9 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
             {
                 if (_shrunk)
                     sink.SetArenaBounds(ArenaBoundsSpec.Circle(center, 12f));
-                if (_warningActive)
-                    sink.SubmitHazard(HazardSpec.Donut(center, 12f, 20f, MathF.Max(world.NowSec, _warningEndSec - 0.35f), _warningEndSec, id: TundraActionId, actionId: TundraActionId));
+                var endSec = _warningEndSec;
+                if (_warningActive && endSec > world.NowSec)
+                    sink.SubmitHazard(HazardSpec.Donut(center, 12f, 20f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: TundraActionId, actionId: TundraActionId));
             }
         }
 

@@ -32,6 +32,7 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
     private readonly float _dangerWeight;
     private readonly bool _safeInsideHitbox;
     private readonly bool _blockersImpassable;
+    private readonly float _blockerShadowRadiusScale;
     private readonly LineOfSightMode _mode;
 
     private readonly ActiveCast[] _casts = new ActiveCast[MaxActiveCasts];
@@ -55,7 +56,8 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
         uint? gateMapEffectState = null,
         float defaultDurationSec = 7f,
         float dangerWeight = 6f,
-        LineOfSightSegmentBlocker[]? segmentBlockers = null)
+        LineOfSightSegmentBlocker[]? segmentBlockers = null,
+        float blockerShadowRadiusScale = 1f)
         : base(module)
     {
         ActionId = actionId;
@@ -73,6 +75,7 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
         _gateMapEffectState = gateMapEffectState;
         _defaultDurationSec = MathF.Max(0.5f, defaultDurationSec);
         _dangerWeight = dangerWeight > 0f ? dangerWeight : 6f;
+        _blockerShadowRadiusScale = blockerShadowRadiusScale is > 0f and <= 1f ? blockerShadowRadiusScale : 1f;
         _mapEffectGateOpen = !gateMapEffectIndex.HasValue;
     }
 
@@ -229,6 +232,10 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
         if (_count == 0)
             return;
 
+        // 配置了 MapEffect 掩体生成门控但门控尚未打开时（例如阿蒙冰柱落地前的空窗），不提前发射零掩体必死 AoE 避免误报 Unavoidable 与白交疾跑。
+        if (_gateMapEffectIndex.HasValue && !_mapEffectGateOpen)
+            return;
+
         var blockers = default(LineOfSightBlockerBuffer16);
         byte blockerCount = 0;
         var segBlockers = default(LineOfSightSegmentBlockerBuffer8);
@@ -324,6 +331,7 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
                 EndSec = endSec,
                 SafeInsideHitbox = _safeInsideHitbox,
                 BlockersImpassable = _blockersImpassable,
+                BlockerShadowRadiusScale = _blockerShadowRadiusScale,
                 DangerWeight = _dangerWeight,
                 OwnerEntityId = ownerId,
                 TargetPartyMask = PartyBitMask.All8,
@@ -353,6 +361,10 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
     private void RemoveCastsByCaster(ulong casterId)
     {
         if (_count == 0)
+            return;
+
+        // 配置了 MapEffect 掩体生成门控但门控尚未打开时（例如阿蒙冰柱落地前的空窗），不提前发射零掩体必死 AoE 避免误报 Unavoidable 与白交疾跑。
+        if (_gateMapEffectIndex.HasValue && !_mapEffectGateOpen)
             return;
 
         if (casterId != 0UL)

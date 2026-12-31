@@ -53,7 +53,7 @@ internal readonly ref struct DragoonGcdContext(
 
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
-    public long DowntimeInMs => DragoonPolicy.EffectiveDowntimeInMs(Frame, Timeline, NowMs);
+    public long DowntimeInMs => DragoonPolicy.EffectiveDowntimeInMs(Frame, Timeline, NowMs, hasAttackableTarget: true);
 
     public bool AllowLowPotencyRangedFiller
     {
@@ -99,7 +99,7 @@ internal readonly ref struct DragoonOgcdContext(
 
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
-    public long DowntimeInMs => DragoonPolicy.EffectiveDowntimeInMs(Frame, Timeline, NowMs);
+    public long DowntimeInMs => DragoonPolicy.EffectiveDowntimeInMs(Frame, Timeline, NowMs, hasAttackableTarget: true);
     public bool FightEnding => FightRemainingMs <= DragoonPolicy.FightEndDumpMs;
     public bool DowntimeImminent => DowntimeInMs is > 0 and <= DragoonPolicy.DowntimeDumpMs;
     public bool DowntimeBurstHold => DowntimeInMs is > 0 and <= 10_000;

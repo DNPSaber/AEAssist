@@ -796,12 +796,16 @@ public sealed class MovementArbiter
                     WithinArrivalDeadband: false,
                     RemainingHysteresisSec: 0f), MovementLockReason.MacroSetPos);
             }
-            if (macro.BypassNavmesh)
+            var fallbackAutoSlopeToVerifiedNavex = macro.BypassNavmesh
+                && macro.IsAutoSlopeBypass
+                && micro.RequiresVerifiedPath
+                && !AllowsOffMeshTransitionBypass(in macro, in micro);
+            if (macro.BypassNavmesh && !fallbackAutoSlopeToVerifiedNavex)
             {
                 ReleaseMacroTarget();
                 if (micro.RequiresVerifiedPath && !AllowsOffMeshTransitionBypass(in macro, in micro))
                 {
-                    // 不能在存疑地面直走。由流程继续计时，让自动坡道重算回 Navex，显式直走仍可超时退出。
+                    // 显式 DirectWalk 节点在存疑地面禁止直走，由流程继续计时至超时退出。
                     _movement.Stop();
                     return Record(new MovementArbiterDecision(_owner, false, false, 0f), MovementLockReason.MacroDirect);
                 }
@@ -1329,6 +1333,7 @@ public sealed class MovementArbiter
             hash = (hash * 31) + (macro.BypassNavmesh ? 32 : 0);
             hash = (hash * 31) + (macro.UseSetPos ? 64 : 0);
             hash = (hash * 31) + (macro.AllowOffMeshTransition ? 128 : 0);
+            hash = (hash * 31) + (macro.IsAutoSlopeBypass ? 256 : 0);
             return hash;
         }
     }

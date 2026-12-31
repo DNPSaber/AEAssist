@@ -8,6 +8,12 @@ namespace AEAssist.ACR.RedMageAI;
 /// <summary>赤魔法师 GCD 分层优先级规则表（自顶向下静态求值，热路径零堆分配）。</summary>
 internal static class RedMageGcdRules
 {
+    private const string VercureRuleId = "rdm.gcd.vercure";
+    private const string VerraiseRuleId = "rdm.gcd.verraise";
+
+    internal static bool IsSupportRule(string rule) =>
+        rule is VercureRuleId or VerraiseRuleId;
+
 
     private static readonly PriorityPhase<RedMageContext> PrecombatPhase =
         PriorityPhase<RedMageContext>.Rule("rdm.gcd.precombat", Precombat, CanEvaluatePrecombat);
@@ -46,8 +52,8 @@ internal static class RedMageGcdRules
 
     private static readonly PriorityPhase<RedMageContext>[] Phases =
     [
-        PriorityPhase<RedMageContext>.Rule("rdm.gcd.vercure", VercureRule, CanEvaluateVercure),
-        PriorityPhase<RedMageContext>.Rule("rdm.gcd.verraise", VerraiseRule, CanEvaluateVerraise),
+        PriorityPhase<RedMageContext>.Rule(VercureRuleId, VercureRule, CanEvaluateVercure),
+        PriorityPhase<RedMageContext>.Rule(VerraiseRuleId, VerraiseRule, CanEvaluateVerraise),
         PrecombatPhase,
         PriorityPhase<RedMageContext>.Table(CanEvaluateCombatGcd, FinisherAndMeleeComboRules),
         PriorityPhase<RedMageContext>.Table(CanEvaluateStandardGcd, UrgentProcRules),
@@ -238,7 +244,8 @@ internal static class RedMageGcdRules
     {
         var frame = ctx.Frame;
         if (!ctx.PullWindowFallback
-            && (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown || ctx.Target.InCombat != true))
+            && (ctx.Target.InCombat != true || (TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown
+                && !OpenerAndManualRecoveryPolicy.PullAlreadyStarted(frame))))
             return ResolverResult.NoDecision;
 
         var level = ctx.Level;

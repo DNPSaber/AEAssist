@@ -23,7 +23,12 @@ public interface IDutyLoopPort
     bool TryCount(uint itemId, out int count) { count = 0; return false; }
     bool TryReadRested(out bool hasRestedXp) { hasRestedXp = false; return false; }
     bool TryBlueSpell(int number, out bool learned) { learned = false; return false; }
-    bool TryCollectionComplete(uint conditionId, out bool complete) { complete = false; return false; }
+    /// <summary>无法读取进度时返回 false，不能将未知状态当成未收齐而继续排本。</summary>
+    bool TryCollectionComplete(uint conditionId, DutyCollectionProvider preference, out bool complete)
+    {
+        complete = false;
+        return false;
+    }
     bool TryLifestreamBusy(out bool busy) { busy = false; return false; }
     bool TrySndBusy(out bool busy) { busy = false; return false; }
     /// <summary>仅调用已注册的插件命令，禁止将未匹配的输入转发至游戏聊天。</summary>

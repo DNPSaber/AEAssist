@@ -23,6 +23,11 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
     internal const long HiganbanaMinHorizonMs = 24_000;
     private const long IaijutsuSkipLogPeriodMs = 5_000;
 
+    internal static uint CurrentCombo(ICombatFrame frame) =>
+        OpenerAndManualRecoveryPolicy.ComboAction(frame,
+            [Hakaze.CanonicalId, GyofuId, Jinpu.CanonicalId, Shifu.CanonicalId, Fuga.CanonicalId, Fuko.CanonicalId,
+                Gekko.CanonicalId, Kasha.CanonicalId, Yukikaze.CanonicalId, Mangetsu.CanonicalId, Oka.CanonicalId]);
+
     internal static readonly uint[] MeikyoFinisherIds =
     [
         Gekko.CanonicalId,
@@ -205,7 +210,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
 
         var hasMeikyo = HasStatus(frame, MeikyoShisuiStatus);
         var isMeikyoPending = !hasMeikyo
-            && PendingEffectQuery.IsTransitionPending(frame, MeikyoShisui.Key, MeikyoGraceMs, MeikyoFinisherIds);
+            && OpenerAndManualRecoveryPolicy.AwaitingFollowUp(frame, MeikyoShisui, MeikyoGraceMs, MeikyoFinisherIds);
         var meikyoState = level >= MeikyoShisuiLevel ? FrameQuery.Action(frame, MeikyoShisui.Key) : null;
         var meikyoCharges = meikyoState?.CurrentCharges ?? 0;
         var meikyoMaxCharges = meikyoState?.MaximumCharges ?? (byte)(level >= EnhancedMeikyoShisuiLevel ? 2 : 1);
@@ -240,7 +245,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
             || HasStatus(frame, TsubameGaeshiReadyStatus)
             || HasStatus(frame, TendoKaeshiSetsugekkaReadyStatus);
         var ogiReady = level >= OgiNamikiriLevel && HasStatus(frame, OgiNamikiriReadyStatus);
-        var lastCombo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
+        var lastCombo = CurrentCombo(frame);
         var fugetsuMs = level < JinpuLevel ? 40_000L : Remaining(frame, FugetsuStatus);
         var fukaMs = level < ShifuLevel ? 40_000L : Remaining(frame, FukaStatus);
         var hasHiganbana = level >= HiganbanaLevel

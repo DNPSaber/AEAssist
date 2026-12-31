@@ -315,25 +315,47 @@
       "id": "lgb_wp_12",
       "kind": "PullAnchor",
       "position": {
-        "x": 18.47,
+        "x": 84.94,
         "y": -120,
-        "z": -121.76
+        "z": -125.36
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 85,
+          "y": -120,
+          "z": -139.86
+        }
+      ],
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },
     {
       "id": "lgb_wp_13",
-      "kind": "PullAnchor",
+      "kind": "Transition",
       "position": {
-        "x": 32.718,
-        "y": -120,
-        "z": -74.144
+        "x": 85.59,
+        "y": -118.8,
+        "z": -110.82
       },
-      "toleranceYalms": 2.5,
-      "clearRadiusYalms": 16,
-      "pullPolicy": "NpcTankLead"
+      "toleranceYalms": 0.9,
+      "waypoints": [
+        {
+          "x": 85.2,
+          "y": -120,
+          "z": -118.6
+        }
+      ],
+      "dataId": 0,
+      "interactableKind": "Generic",
+      "requiresYesNo": false,
+      "expectedDestination": {
+        "x": 49.36,
+        "y": -94,
+        "z": -60.94
+      },
+      "transitionMinDisplacementYalms": 50,
+      "transitionTimeoutSec": 20
     },
     {
       "id": "lgb_wp_29",
@@ -344,6 +366,23 @@
         "z": -79.931
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 49.36,
+          "y": -94,
+          "z": -60.94
+        },
+        {
+          "x": 24,
+          "y": -94,
+          "z": -63
+        },
+        {
+          "x": 15,
+          "y": -94,
+          "z": -80
+        }
+      ],
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },

@@ -204,6 +204,12 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate
 
 ### 6.2 增量路由与 CI
 
+`linux-headless.yml` 根据 PR 路径运行整包校验。官方包、生成器和场地解析等相关变动还会检查路点与场地变化覆盖。
+
+`NavigationAndTopologyAuditTests` 按严重程度、副本、区域和具体节点或脚本组件，对照 `test/AEAssist4.DutyDataGen.Tests/Fixtures/navigation-findings.txt`。新增异常会令检查失败。修复后同步删除对应记录，避免原问题再次出现。原有零容忍规则和总量上限仍然生效。
+
+`check-mapeffects` 对比 `test/AEAssist4.DutyDataGen.Tests/Fixtures/map-effect-coverage.json` 中各副本、阶段与场地编号的缺口，新增缺口会使检查失败。只有动态处理、无法静态确认编号的阶段标为 `UnverifiedCoverage`，已有记录允许保留。失去已明确覆盖的编号或删除原有动态处理也会失败。客户端数据更新后，用本机 `audit-mapeffects --coverage-out <新文件>` 重新提取范围，逐项核对后更新夹具。
+
 - **`verify.ps1` / `verify.mjs`**：
   - `data/packs/**` 触发 `DutyDataGen validate-pack --pack data/packs/_official` 与 `Timeline.Validator validate --level=all --pack data/packs/_official`；
   - `global/duties/**` 或 `duties/<dutyKey>/**`（排除 `duties/<dutyKey>/timeline/**`）触发 `DutyDataGen validate --data data/packs/_official`（按受影响 `--duty` 或全量过滤）；

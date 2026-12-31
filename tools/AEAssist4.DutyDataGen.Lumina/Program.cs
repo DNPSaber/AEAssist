@@ -52,7 +52,8 @@ public static partial class Program
                 "audit-flows" => RunAuditFlows(args),
                 "audit-arenas" => ArenaTopologyAuditor.Run(ParseStrictOptions(args, ["game", "catalog", "duty", "out"], [])),
                 "dump-mapeffects" => RunDumpMapEffects(args),
-                "audit-mapeffects" => MapEffectExtractor.RunAudit(ParseStrictOptions(args, ["game", "catalog", "duty", "out"], [])),
+                "audit-mapeffects" => MapEffectExtractor.RunAudit(ParseStrictOptions(args, ["game", "catalog", "duty", "out", "coverage-out"], [])),
+                "check-mapeffects" => MapEffectCoverage.Check(ParseStrictOptions(args, ["catalog", "fixture", "out"], [])),
                 "dump-actions" => ExcelSheetDumper.RunDumpActions(ParseStrictOptions(args, ["game", "game-dir", "ids", "ids-file", "name-contains", "name-exact", "id-min", "id-max", "limit", "out"], [])),
                 "dump-statuses" => ExcelSheetDumper.RunDumpStatuses(ParseStrictOptions(args, ["game", "game-dir", "ids", "ids-file", "name-contains", "name-exact", "id-min", "id-max", "limit", "out"], [])),
                 _ => UnknownCommand(cmd)
@@ -2081,7 +2082,8 @@ public static partial class Program
         Console.WriteLine("  audit-flows --game <ffxiv-game-dir> --data <data/packs/_official> [--out <report-path>] [--duty <key[,id...]>] [--dry-run] [--fix] [--apply-tier <HighConfidenceVertical|HighConfidenceSmallHorizontal>]");
         Console.WriteLine("  audit-arenas --game <ffxiv-game-dir> --catalog <arena-catalog.json> [--duty <key[,key...]>] [--out <report.json>]");
         Console.WriteLine("  dump-mapeffects --game <ffxiv-game-dir> (--territory <id[,id...]> | --all-managed) [--collision-only] [--out <report.json>]");
-        Console.WriteLine("  audit-mapeffects --game <ffxiv-game-dir> --catalog <arena-catalog.json> [--duty <key[,key...]>] [--out <report.json>]");
+        Console.WriteLine("  audit-mapeffects --game <ffxiv-game-dir> --catalog <arena-catalog.json> [--duty <key[,key...]>] [--out <report.json>] [--coverage-out <fixture.json>]");
+        Console.WriteLine("  check-mapeffects --catalog <arena-catalog.json> --fixture <fixture.json> [--out <report.json>]");
         Console.WriteLine("  dump-actions [--game-dir <ffxiv-game-dir>] [--ids <1,2>] [--ids-file <path>] [--name-contains <a,b>] [--name-exact <a,b>] [--id-min <n>] [--id-max <n>] [--limit <n>] [--out <path.json>]");
         Console.WriteLine("  dump-statuses [--game-dir <ffxiv-game-dir>] [--ids <1,2>] [--ids-file <path>] [--name-contains <a,b>] [--name-exact <a,b>] [--id-min <n>] [--id-max <n>] [--limit <n>] [--out <path.json>]");
     }

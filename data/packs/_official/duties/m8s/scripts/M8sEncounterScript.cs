@@ -782,11 +782,12 @@ public sealed class M8sEncounterScript : EcsEncounterModule
 
             if (_greatDivideActive)
             {
-                if (world.NowSec > _gdEndSec + 0.5f)
+                var gdEndSec = _gdEndSec;
+                if (world.NowSec > gdEndSec + 0.5f)
                 {
                     _greatDivideActive = false;
                 }
-                else
+                else if (gdEndSec > world.NowSec)
                 {
                     var selfIsTank = world.Player.Role == JobRole.Tank;
                     if (!selfIsTank)
@@ -802,7 +803,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                         {
                             sink.SubmitHazard(HazardSpec.Rect(
                                 _gdOrigin, _gdFacing, 60f, 3f,
-                                MathF.Max(world.NowSec, _gdEndSec - 0.35f), _gdEndSec,
+                                MathF.Max(world.NowSec, gdEndSec - 0.35f), gdEndSec,
                                 certainty: HazardCertainty.AllyOwnedDynamic,
                                 ownerEntityId: _gdTargetId,
                                 id: AidGreatDivide,
@@ -820,7 +821,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                             TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                             Weight = 5f,
                             StartSec = world.NowSec,
-                            EndSec = _gdEndSec,
+                            EndSec = gdEndSec,
                             IsMandatory = true
                         });
                     }
@@ -829,7 +830,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                         Kind = CombatHintKind.TankBuster,
                         TargetEntityId = _gdTargetId,
                         ActionOrStatusId = AidGreatDivide,
-                        TriggerAtSec = _gdEndSec,
+                        TriggerAtSec = gdEndSec,
                         Severity = 4,
                         HintCode = "great_divide_tb",
                         TargetPartyMask = PartyBitMask.All8
@@ -839,17 +840,19 @@ public sealed class M8sEncounterScript : EcsEncounterModule
 
             if (_moon1Active)
             {
-                if (world.NowSec <= _moon1EndSec + 0.5f)
-                    sink.SubmitHazard(HazardSpec.Circle(_moon1Pos, 8f, MathF.Max(world.NowSec, _moon1EndSec - 0.35f), _moon1EndSec, id: AidMooncleaver1, actionId: AidMooncleaver1));
-                else
+                var endSec = _moon1EndSec;
+                if (endSec > world.NowSec)
+                    sink.SubmitHazard(HazardSpec.Circle(_moon1Pos, 8f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: AidMooncleaver1, actionId: AidMooncleaver1));
+                else if (world.NowSec > endSec + 0.5f)
                     _moon1Active = false;
             }
 
             if (_moon2Active)
             {
-                if (world.NowSec <= _moon2EndSec + 0.5f)
-                    sink.SubmitHazard(HazardSpec.Circle(_moon2Pos, 8f, MathF.Max(world.NowSec, _moon2EndSec - 0.35f), _moon2EndSec, id: AidMooncleaver2, actionId: AidMooncleaver2));
-                else
+                var endSec = _moon2EndSec;
+                if (endSec > world.NowSec)
+                    sink.SubmitHazard(HazardSpec.Circle(_moon2Pos, 8f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: AidMooncleaver2, actionId: AidMooncleaver2));
+                else if (world.NowSec > endSec + 0.5f)
                     _moon2Active = false;
             }
         }
@@ -1177,21 +1180,17 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                     _hasRect = true;
                     break;
                 case AidWolvesReignTeleport1:
-                    _teleOrigin = origin;
-                    _teleEndSec = end + 3.6f;
-                    _teleIsCone = true;
-                    _teleOriginNeedsBossSync = !cast.HasLocation;
-                    _teleStartBossPos = caster.PosXZ;
-                    _teleAoe = HazardSpec.Cone(origin, MechanicsMath.FacingFromDirection(ArenaCenterXZ - origin), 40f, 60f * DegToRad, MathF.Max(nowSec, _teleEndSec - 0.35f), _teleEndSec, HazardCertainty.DeterministicStatic, id: AidWolvesReignCone, actionId: AidWolvesReignCone);
-                    _hasTeleAoe = true;
-                    break;
                 case AidWolvesReignTeleport2:
+                    var teleEndSec = end + 3.6f;
+                    var teleStartSec = MathF.Max(nowSec, teleEndSec - 0.35f);
                     _teleOrigin = origin;
-                    _teleEndSec = end + 3.6f;
-                    _teleIsCone = false;
+                    _teleEndSec = teleEndSec;
+                    _teleIsCone = cast.ActionId == AidWolvesReignTeleport1;
                     _teleOriginNeedsBossSync = !cast.HasLocation;
                     _teleStartBossPos = caster.PosXZ;
-                    _teleAoe = HazardSpec.Circle(origin, 14f, MathF.Max(nowSec, _teleEndSec - 0.35f), _teleEndSec, HazardCertainty.DeterministicStatic, id: AidWolvesReignCircleBig, actionId: AidWolvesReignCircleBig);
+                    _teleAoe = _teleIsCone
+                        ? HazardSpec.Cone(origin, MechanicsMath.FacingFromDirection(ArenaCenterXZ - origin), 40f, 60f * DegToRad, teleStartSec, teleEndSec, HazardCertainty.DeterministicStatic, id: AidWolvesReignCone, actionId: AidWolvesReignCone)
+                        : HazardSpec.Circle(origin, 14f, teleStartSec, teleEndSec, HazardCertainty.DeterministicStatic, id: AidWolvesReignCircleBig, actionId: AidWolvesReignCircleBig);
                     _hasTeleAoe = true;
                     break;
                 case AidWolvesReignCone:
@@ -1233,7 +1232,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
 
         public override void Update(in EncounterWorldView world)
         {
-            if (_hasTeleAoe && _teleOriginNeedsBossSync && world.HasPrimaryBoss)
+            if (_hasTeleAoe && _teleEndSec > world.NowSec && _teleOriginNeedsBossSync && world.HasPrimaryBoss)
             {
                 var bossPos = world.PrimaryBoss.PosXZ;
                 if (Vector2.DistanceSquared(bossPos, _teleStartBossPos) > 4f)
@@ -1300,6 +1299,9 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                     _hasTeleAoe = false;
                     return;
                 }
+
+                if (_teleEndSec <= world.NowSec)
+                    return;
 
                 sink.SubmitHazard(in _teleAoe);
                 var party = world.Party;
@@ -3628,8 +3630,12 @@ public sealed class M8sEncounterScript : EcsEncounterModule
             for (var i = 0; i < _voidzoneCount; i++)
                 sink.SubmitHazard(HazardSpec.Circle(_voidzones[i], 9f, world.NowSec, world.NowSec + 60f, id: OidWindVoidzone ^ unchecked((uint)(i + 1)), actionId: AidTwofoldTempestCircle));
 
-            if (_tetherActive && _activationSec > 0f && world.NowSec > _activationSec + 3f)
+            var activationSec = _activationSec;
+            if (_tetherActive && activationSec > 0f && world.NowSec > activationSec + 3f)
                 _tetherActive = false;
+
+            if (activationSec <= world.NowSec)
+                return;
 
             EncounterActor tt = default;
             var hasTetherActor = _tetherActive && world.TryFindActor(_tetherTargetId, out tt);
@@ -3655,7 +3661,6 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                     }
                     if (dropPlat >= 0)
                     {
-                        var endSec = _activationSec > world.NowSec ? _activationSec : world.NowSec + 6f;
                         sink.SubmitGoal(new GoalHintSpec
                         {
                             Kind = GoalHintKind.PointAnchor,
@@ -3664,7 +3669,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                             TargetPartyMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8,
                             Weight = 4.5f,
                             StartSec = world.NowSec,
-                            EndSec = endSec,
+                            EndSec = activationSec,
                             IsMandatory = true
                         });
                     }
@@ -3673,13 +3678,13 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                 {
                     var slot = tt.PartySlot >= 0 ? tt.PartySlot : -1;
                     sink.SubmitHazard(HazardSpec.Circle(
-                        tt.PosXZ, 6f, MathF.Max(world.NowSec, _activationSec - 0.35f), _activationSec,
+                        tt.PosXZ, 6f, MathF.Max(world.NowSec, activationSec - 0.35f), activationSec,
                         HazardCertainty.AllyOwnedDynamic, tt.EntityId, AidTwofoldTempestCircle,
                         targetPartyMask: PartyBitMask.All8.Without(slot), actionId: AidTwofoldTempestCircle));
                 }
             }
 
-            if (_activationSec > world.NowSec && _activationSec <= world.NowSec + 10f)
+            if (activationSec <= world.NowSec + 10f)
             {
                 var selfHasVuln = (uint)selfSlot < 8u && _vulnMask.Has(selfSlot);
                 if (selfHasVuln)
@@ -3707,7 +3712,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                     {
                         sink.SubmitHazard(HazardSpec.Rect(
                             ArenaCenterXZ, PlatformAnglesRad[bestIdx], 40f, 8f,
-                            MathF.Max(world.NowSec, _activationSec - 0.35f), _activationSec,
+                            MathF.Max(world.NowSec, activationSec - 0.35f), activationSec,
                             certainty: HazardCertainty.DeterministicStatic, id: AidTwofoldTempestRect,
                             targetPartyMask: _vulnMask, actionId: AidTwofoldTempestRect));
                     }
@@ -3743,7 +3748,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                             TargetPartyMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8,
                             Weight = 4.5f,
                             StartSec = world.NowSec,
-                            EndSec = _activationSec,
+                            EndSec = activationSec,
                             IsMandatory = true
                         });
                     }
@@ -3775,7 +3780,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                                 TargetPartyMask = selfSlot >= 0 ? PartyBitMask.FromSlot(selfSlot) : PartyBitMask.All8,
                                 Weight = 4.0f,
                                 StartSec = world.NowSec,
-                                EndSec = _activationSec,
+                                EndSec = activationSec,
                                 IsMandatory = false
                             });
                         }
@@ -4406,11 +4411,12 @@ public sealed class M8sEncounterScript : EcsEncounterModule
 
             if (_h8Active)
             {
-                if (world.NowSec > _h8EndSec + 1.5f)
+                var h8EndSec = _h8EndSec;
+                if (world.NowSec > h8EndSec + 1.5f)
                 {
                     _h8Active = false;
                 }
-                else
+                else if (h8EndSec > world.NowSec)
                 {
                     // Mainstream 8-1-1-2-8 rotation: Wave 1 = All8, Wave 2 = MT (or ST), Wave 3 = ST (or MT), Wave 4 = MT+ST, Wave 5 = All8.
                     var h8Order = Module.ActiveStrategy.GetOption("howling_eight.order", "81128");
@@ -4438,14 +4444,14 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                             TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                             Weight = 5f,
                             StartSec = world.NowSec,
-                            EndSec = _h8EndSec,
+                            EndSec = h8EndSec,
                             IsMandatory = true
                         });
                     }
                     else
                     {
                         sink.SubmitHazard(HazardSpec.Circle(
-                            _h8Pos, 8f, MathF.Max(world.NowSec, _h8EndSec - 0.35f), _h8EndSec,
+                            _h8Pos, 8f, MathF.Max(world.NowSec, h8EndSec - 0.35f), h8EndSec,
                             HazardCertainty.DeterministicStatic, 0UL, AidHowlingEightFirst1,
                             dangerWeight: 3f, actionId: AidHowlingEightFirst1));
 
@@ -4464,7 +4470,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                                     TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                                     Weight = 3.5f,
                                     StartSec = world.NowSec,
-                                    EndSec = _h8EndSec,
+                                    EndSec = h8EndSec,
                                     IsMandatory = false
                                 });
                             }
@@ -4475,7 +4481,7 @@ public sealed class M8sEncounterScript : EcsEncounterModule
                     {
                         Kind = CombatHintKind.Raidwide,
                         ActionOrStatusId = AidHowlingEightFirst1,
-                        TriggerAtSec = _h8EndSec,
+                        TriggerAtSec = h8EndSec,
                         Severity = 4,
                         HintCode = "howling_eight",
                         TargetPartyMask = PartyBitMask.All8

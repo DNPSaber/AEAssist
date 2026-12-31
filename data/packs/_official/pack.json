@@ -105,7 +105,7 @@
       "cfcId": 1094,
       "encounterId": "dmad",
       "path": "index/duties/dmad.index.json",
-      "sha256": "432a74c0d9404c26d55a9310f5ca8c6e4bc75e6c4182fc3f63e7c8e1dd46ab1b",
+      "sha256": "a04de564a6777ef5199e847c1a66fd9e080ba70aab24218642d8a33a011fe69f",
       "entryCount": 8,
       "jobShardCount": 21,
       "roles": [
@@ -122,7 +122,7 @@
       "cfcId": 788,
       "encounterId": "dsw2",
       "path": "index/duties/dsw2.index.json",
-      "sha256": "6b62d0c5e7671338b418a054be27cc415fc8287a36083d3b481117667c35610b",
+      "sha256": "c44ddcc6e9b10080dfd751d521a35f2b1ec58721ba0766bc42f4d8b8f773dc8f",
       "entryCount": 8,
       "jobShardCount": 21,
       "roles": [
@@ -156,7 +156,7 @@
       "cfcId": 1116,
       "encounterId": "ex75",
       "path": "index/duties/ex75.index.json",
-      "sha256": "432ea26ad5b3ddc010f3d41e25471c36d22792eeb9e9fa6af840257e2b00aaa2",
+      "sha256": "cc6d0518dabc8df8755f472814f493f17bcff85894c2c60292cc37dde1e179e3",
       "entryCount": 8,
       "jobShardCount": 21,
       "roles": [
@@ -173,7 +173,7 @@
       "cfcId": 1006,
       "encounterId": "fru",
       "path": "index/duties/fru.index.json",
-      "sha256": "c106f482a2a75193e33054c9fee09b93706275b655830e20ed35d181eaa12bc4",
+      "sha256": "02f32d0ba255c0076c4c6a97a43760f2ee02a1e8058c8860e8e5288d8507113d",
       "entryCount": 8,
       "jobShardCount": 21,
       "roles": [
@@ -224,7 +224,7 @@
       "cfcId": 1075,
       "encounterId": "m12s",
       "path": "index/duties/m12s.index.json",
-      "sha256": "89658eea904546a45c6bb84fc0256dc2cd72ab00693a8b63952dc983661e8f4b",
+      "sha256": "dc598b48d960fbe0d8d813637dfc5abe4c7828726be8b03cb73632f255b09dbc",
       "entryCount": 8,
       "jobShardCount": 21,
       "roles": [
@@ -258,7 +258,7 @@
       "cfcId": 694,
       "encounterId": "tea",
       "path": "index/duties/tea.index.json",
-      "sha256": "f1845a42630f93912154eea1bb723009c071610eb507eee9bf8843a310e1489c",
+      "sha256": "ac8de8bea7648388e480b6027a811ffc070b70da518931c3702eece3cc67bf84",
       "entryCount": 8,
       "jobShardCount": 21,
       "roles": [
@@ -275,7 +275,7 @@
       "cfcId": 908,
       "encounterId": "top",
       "path": "index/duties/top.index.json",
-      "sha256": "b624a189cb348104f213ade88aa39949999b5eb7b26ad00054284f48495d7596",
+      "sha256": "c57f3f735f78eb133d533fce8f7f98ceac34ef272f4ae73fed64c6cb0a869b6c",
       "entryCount": 8,
       "jobShardCount": 21,
       "roles": [
@@ -292,7 +292,7 @@
       "cfcId": 280,
       "encounterId": "ucob",
       "path": "index/duties/ucob.index.json",
-      "sha256": "a48a4a9931f04f35537fe2be7ff5324b3601c5ced00668bebe932799079955b0",
+      "sha256": "12190dbf72a1c59c388498d9da7e52932224aeeb1048b9633c3540067766b1e8",
       "entryCount": 8,
       "jobShardCount": 21,
       "roles": [
@@ -326,7 +326,7 @@
       "id": "duties/bucket-arr",
       "expansion": "arr",
       "path": "index/duties/bucket-arr.index.json",
-      "sha256": "f2fd411bc5f5742907762d1cbdb89f7ec0bc6f551e77d764d9d435e4d7d8d832",
+      "sha256": "8df236b745cdb9ca5a288c80d8a62e5d2a426904784bfa12d4b7d807adba924d",
       "entryCount": 92,
       "roles": [
         "encounterScript",
@@ -486,7 +486,7 @@
       "id": "duties/bucket-dt",
       "expansion": "dt",
       "path": "index/duties/bucket-dt.index.json",
-      "sha256": "be4957bafb908cb25b2872a54d38b1b1deab8b00db7649dd969bfafd8cf6ad3e",
+      "sha256": "3b99d3894bf670b18359b486b14f658f19aac912164758d2c446859d1589c707",
       "entryCount": 170,
       "roles": [
         "encounterScript",
@@ -647,7 +647,7 @@
       "id": "duties/bucket-ew",
       "expansion": "ew",
       "path": "index/duties/bucket-ew.index.json",
-      "sha256": "88281fbebcf755490ea297d2a4be7d78d302a68bcd0e129093f2b608cec66583",
+      "sha256": "bfe5e4d667e5eaf2d9b586a52ddf93b36b0726e1adf6f04b5c4fc6b171a90406",
       "entryCount": 91,
       "roles": [
         "encounterScript",
@@ -858,7 +858,7 @@
       "id": "duties/bucket-hw",
       "expansion": "hw",
       "path": "index/duties/bucket-hw.index.json",
-      "sha256": "5636a3adad8031826b9ef4f469ad899847f90a417dadb6e90decd56597f28d3d",
+      "sha256": "25d3891cc274b9d2798dceef9fffdc442d1acc2689ca39b7f8f68e040c0ae0fb",
       "entryCount": 78,
       "roles": [
         "encounterScript",
@@ -1009,7 +1009,7 @@
       "id": "duties/bucket-overworld",
       "expansion": "overworld",
       "path": "index/duties/bucket-overworld.index.json",
-      "sha256": "de034516bcd45594c3bd003311e61dc6d5631fb5d2a93661c99016b6fd39a77f",
+      "sha256": "97c67d6eea570dc2e5169381034b6c7b4b019e83702497dc1a78dc022513b753",
       "entryCount": 194,
       "roles": [
         "overworldScript"
@@ -1216,7 +1216,7 @@
       "id": "duties/bucket-sb",
       "expansion": "sb",
       "path": "index/duties/bucket-sb.index.json",
-      "sha256": "a61de83e4e45ce63ee228e9b40f7d07e1a9e1abc8232c47199885b0695d0eb3a",
+      "sha256": "11b77e31695e1896b7b3141ac46ab2eceaeabd6f9340f583cc2ebc4f71e2a49a",
       "entryCount": 73,
       "roles": [
         "encounterScript",
@@ -1359,7 +1359,7 @@
       "id": "duties/bucket-shb",
       "expansion": "shb",
       "path": "index/duties/bucket-shb.index.json",
-      "sha256": "d6efc71180d245f17e0a4b4b5460e481d45260eff2b8479ba87e0698043b51f0",
+      "sha256": "fa1311579addc08ecf5a824ea32aebb521d6c868e6cadee5c85dc331160f8c63",
       "entryCount": 61,
       "roles": [
         "encounterScript",

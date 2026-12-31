@@ -178,12 +178,19 @@ public sealed class DancerCombatRunTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ClosedPositionChecksTheChosenAllyWhenAnEnemyIsSelected(bool offCooldown)
+    [InlineData(ResolverLane.Ogcd, true, ClosedPositionId, ResolverOutcome.Execute)]
+    [InlineData(ResolverLane.Ogcd, false, ClosedPositionId, ResolverOutcome.NoDecision)]
+    [InlineData(ResolverLane.Pull, true, ClosedPositionId, ResolverOutcome.Execute)]
+    [InlineData(ResolverLane.Pull, false, ClosedPositionId, ResolverOutcome.NoDecision)]
+    [InlineData(ResolverLane.Pull, true, ClosedPositionId + 1, ResolverOutcome.NoDecision)]
+    public void ClosedPositionChecksTheChosenAllyWhenAnEnemyIsSelected(
+        ResolverLane lane, bool offCooldown, uint resolvedId, ResolverOutcome expected)
     {
         var ally = Ally(FirstAlly, 2, JobId.Dragoon, JobRole.MeleeDps);
-        InRotation(World(100, ally), mitigate: false, (_, combat, rotation) =>
+        var world = World(100, ally);
+        if (lane == ResolverLane.Pull)
+            world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null, DutyState = DutyState.InProgress });
+        InRotation(world, mitigate: false, (_, combat, rotation) =>
         {
             var frame = combat.Snapshot.LastFrame with
             {
@@ -192,14 +199,16 @@ public sealed class DancerCombatRunTests
                 ActionStates = new[] { default(ActionStateSnapshot) with
                 {
                     ActionKey = DancerActions.ClosedPosition.Key, CanonicalId = ClosedPositionId,
-                    Availability = Availability.Available, ResolvedId = ClosedPositionId,
+                    Availability = Availability.Available, ResolvedId = resolvedId,
                     IsUnlocked = true, IsUsable = false, IsOffCooldown = offCooldown, IsResourceSufficient = true
                 } }
             };
-            var key = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            if (lane == ResolverLane.Pull)
+                frame = frame with { ExecutionWindow = OpenDancerWindow() with { CanSubmitOgcd = false } };
+            var key = rotation.ResolverRegistrations.Single(r => r.Lane == lane).Key;
             var result = rotation.Resolve(frame, key, combat.Snapshot.Epoch);
-            Assert.Equal(offCooldown ? ResolverOutcome.Execute : ResolverOutcome.NoDecision, result.Outcome);
-            if (offCooldown)
+            Assert.Equal(expected, result.Outcome);
+            if (expected == ResolverOutcome.Execute)
             {
                 Assert.Equal(DancerActions.ClosedPosition.Key, result.Intent.ActionKey);
                 Assert.Equal(ActionTarget.ForObjectId(FirstAlly), result.Intent.Target);

@@ -1249,7 +1249,10 @@ public sealed partial class DutyFlowEngine
 
     private bool TryAdvanceLandedCrossFloorTransition(in DutyFlowContext ctx, DutyFlowNode currentNode)
     {
-        if (_document is null || _document.RequiresDirectTeleport || _setPosPullNpcActive || _setPosPullNpcPendingLanding || _nodeIndex + 1 >= _document.Nodes.Count)
+        if (ctx.IsBetweenAreas || _document is null || _document.RequiresDirectTeleport || _nodeIndex + 1 >= _document.Nodes.Count)
+            return false;
+
+        if (_setPosPullNpcActive && !(_sawBetweenAreasOnNode || ctx.SawBetweenAreas) && IsPlayerWithinSetPosPullNpcHoverZone(ctx.PlayerPosition))
             return false;
 
         var currPos = currentNode.Position.ToVector3();
@@ -1269,10 +1272,13 @@ public sealed partial class DutyFlowEngine
         var transPos = nextNode.Position.ToVector3();
         var destPos = transDest.ToVector3();
         var notNearCurrent = !IsWithinHeight(playerPos, currPos, MathF.Max(currentNode.ToleranceYalms, 6f), MaxArrivalHeightDeltaYalms);
-        var landedOnDestFloor = MathF.Abs(transPos.Y - destPos.Y) > CrossFloorDeltaYalms
-            && MathF.Abs(playerPos.Y - transPos.Y) > CrossFloorDeltaYalms
-            && MathF.Abs(playerPos.Y - destPos.Y) <= MaxArrivalHeightDeltaYalms;
-        if (!notNearCurrent || !landedOnDestFloor)
+        var landedOnDestFloor = IsLandedOnCrossFloorTransitionDestination(playerPos, transPos, destPos);
+        var spanEnough = Vector3.DistanceSquared(transPos, destPos) >= 12f * 12f
+            || MathF.Abs(transPos.Y - destPos.Y) > CrossFloorDeltaYalms;
+        var reachedDestAfterArea = (_sawBetweenAreasOnNode || ctx.SawBetweenAreas)
+            && spanEnough
+            && IsWithinHeight(playerPos, destPos, MathF.Max(nextNode.ToleranceYalms, 4f), MaxArrivalHeightDeltaYalms);
+        if (!notNearCurrent || (!landedOnDestFloor && !reachedDestAfterArea))
             return false;
 
         AdvanceDirectlyToNode(_nodeIndex + 1, playerPos, ctx.NowSec);
@@ -1347,9 +1353,7 @@ public sealed partial class DutyFlowEngine
             var notNearCurrent = !IsWithinHeight(playerPos, currPos, MathF.Max(currentNode.ToleranceYalms, 6f), MaxArrivalHeightDeltaYalms);
             var spanEnough = Vector3.DistanceSquared(transPos, destPos) >= 12f * 12f
                 || MathF.Abs(transPos.Y - destPos.Y) > CrossFloorDeltaYalms;
-            var landedOnDestFloor = MathF.Abs(transPos.Y - destPos.Y) > CrossFloorDeltaYalms
-                && MathF.Abs(playerPos.Y - transPos.Y) > CrossFloorDeltaYalms
-                && MathF.Abs(playerPos.Y - destPos.Y) <= MaxArrivalHeightDeltaYalms;
+            var landedOnDestFloor = IsLandedOnCrossFloorTransitionDestination(playerPos, transPos, destPos);
             var reachedDest = IsWithinHeight(playerPos, destPos, MathF.Max(nextNode.ToleranceYalms, 4f), MaxArrivalHeightDeltaYalms);
             if (notNearCurrent && spanEnough && (landedOnDestFloor || reachedDest))
             {
@@ -3781,10 +3785,11 @@ public sealed partial class DutyFlowEngine
             effectiveBypass = false;
         }
 
-        _wasAutoSlopeBypassLastTick = effectiveBypass
+        var isAutoSlopeBypass = effectiveBypass
             && _hasLatchedSlopeBypass
             && Vector3.DistanceSquared(_latchedSlopeBypassTarget, target) <= 0.25f
             && !IsCurrentNodeExplicitDirectWalk();
+        _wasAutoSlopeBypassLastTick = isAutoSlopeBypass;
 
         var move = new DutyFlowMoveRequest(
             IsActive: true,
@@ -3796,7 +3801,8 @@ public sealed partial class DutyFlowEngine
             ShouldReplan: stuck.ShouldReplan,
             BypassNavmesh: effectiveBypass,
             DirectMoveDirectionXZ: directMoveDirectionXZ,
-            AllowOffMeshTransition: allowOffMeshTransition);
+            AllowOffMeshTransition: allowOffMeshTransition,
+            IsAutoSlopeBypass: isAutoSlopeBypass);
 
         return BuildResult(move, stuck, shouldAbort: false, in ctx);
     }
@@ -4383,11 +4389,9 @@ public sealed partial class DutyFlowEngine
             return territoryChanged || reachedDest;
 
         // 跨楼层/副地图转场：玩家海拔已离开本节点所在楼层超过 CrossFloorDeltaYalms 且落在 ExpectedDestination 所在楼层，
-        // 即使实际落点偏离配置的 ExpectedDestination 较远（如 1314 trans_5 跨子地图落点偏移），也须立即确认转场完成。
+        // 即使实际落点偏离配置的 ExpectedDestination 较远或处于斜坡低处（如 974 trans_18 / 1314 trans_5），也须立即确认转场完成。
         var landedOnDestinationFloor = node.ExpectedDestination is { } floorDest
-            && MathF.Abs(node.Position.Y - floorDest.Y) > CrossFloorDeltaYalms
-            && MathF.Abs(ctx.PlayerPosition.Y - node.Position.Y) > CrossFloorDeltaYalms
-            && MathF.Abs(ctx.PlayerPosition.Y - floorDest.Y) <= MaxArrivalHeightDeltaYalms;
+            && IsLandedOnCrossFloorTransitionDestination(ctx.PlayerPosition, node.Position.ToVector3(), floorDest.ToVector3());
 
         var minDisp = MathF.Max(node.TransitionMinDisplacementYalms, 12f);
         var minDispSq = minDisp * minDisp;
@@ -4401,6 +4405,19 @@ public sealed partial class DutyFlowEngine
                 || Vector3.DistanceSquared(ctx.PlayerPosition, _lastNodePlayerPos) >= minDispSq)
             && (node.ExpectedDestination is null || reachedDest || landedOnDestinationFloor);
         return territoryChanged || reachedDest || landedOnDestinationFloor || displacedAfterBetweenAreas || singleTickJump;
+    }
+
+    private static bool IsLandedOnCrossFloorTransitionDestination(Vector3 playerPos, Vector3 transPos, Vector3 destPos)
+    {
+        var floorSpanY = MathF.Abs(transPos.Y - destPos.Y);
+        if (floorSpanY <= CrossFloorDeltaYalms)
+            return false;
+
+        if (MathF.Abs(playerPos.Y - transPos.Y) <= CrossFloorDeltaYalms)
+            return false;
+
+        var destFloorTolY = Math.Clamp(floorSpanY * 0.45f, MaxArrivalHeightDeltaYalms, CrossFloorDeltaYalms);
+        return MathF.Abs(playerPos.Y - destPos.Y) <= destFloorTolY;
     }
 
     private static bool IsVerticalLiftTransition(DutyFlowNode node) =>

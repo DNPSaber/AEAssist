@@ -52,6 +52,19 @@ public readonly struct HazardSpec
     /// <summary>稳定原语 ID（跨帧迟滞关联）。</summary>
     public uint Id { get; init; }
 
+    /// <summary>Use a persistent actor ID or creation sequence, never the current collection index.</summary>
+    public static uint InstanceId(uint familyId, ulong instanceKey)
+    {
+        // Mix both halves of the key, and keep synthetic IDs above the action ID range.
+        unchecked
+        {
+            var value = instanceKey ^ (familyId * 0x9E3779B97F4A7C15UL);
+            value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9UL;
+            value = (value ^ (value >> 27)) * 0x94D049BB133111EBUL;
+            return 0x80000000u | (uint)(value ^ (value >> 31));
+        }
+    }
+
     /// <summary>关联的技能 ActionId（0 表示未绑定，供回放归因与诊断使用）。</summary>
     public uint ActionId { get; init; }
 

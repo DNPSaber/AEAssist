@@ -369,7 +369,7 @@ internal readonly ref struct PictomancerContext
         var isPrecombat = frame.Encounter.InCombat != true && !frame.IsProactiveAttack;
         if (isPrecombat)
         {
-            var isCountdown = TargetSelection.PhaseOf(frame) == TargetSelectionPhase.Countdown;
+            var isCountdown = OpenerAndManualRecoveryPolicy.WaitingForPull(frame);
             EntitySnapshot preTarget = default;
             ulong? preNative = null;
             var preHasTarget = !isCountdown && TryAttackTarget(frame, null, out preTarget, out preNative);
@@ -390,7 +390,7 @@ internal readonly ref struct PictomancerContext
             hasTarget, target, native,
             nowMs,
             policy.Timeline.FightRemainingMs(nowMs),
-            policy.Timeline.NextDowntimeInMs(nowMs),
+            policy.Timeline.EffectiveDowntimeInMs(default, nowMs, hasTarget),
             isOgcd: false);
     }
 
@@ -414,7 +414,7 @@ internal readonly ref struct PictomancerContext
             hasTarget: true, target, native,
             nowMs,
             policy.Timeline.FightRemainingMs(nowMs),
-            policy.Timeline.NextDowntimeInMs(nowMs),
+            policy.Timeline.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget: true),
             isOgcd: true);
     }
 

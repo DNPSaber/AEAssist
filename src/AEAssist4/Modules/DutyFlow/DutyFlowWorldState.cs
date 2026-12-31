@@ -26,4 +26,5 @@ public readonly record struct DutyFlowWorldState(
     // 主角是否处于会替换常规技能栏的变身/角色扮演状态（与眩晕/定身等 CC 控制解耦）。
     bool IsActionReplacingTransformed = false,
     bool HasSpiritbondBuff = false,
-    bool HasCompanyExpBuff = false);
+    bool HasCompanyExpBuff = false,
+    byte PlayerJobId = 0);

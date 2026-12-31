@@ -1753,17 +1753,20 @@ internal sealed class BlackMageTracker
                 continue;
             }
 
-            var isUmbralSoul = entry.ActionKey == UmbralSoul.Key;
-            var isParadox = entry.ActionKey == Paradox.Key;
+            var key = OpenerAndManualRecoveryPolicy.IsManual(in entry) && entry.ActualId != 0
+                ? KeyForActionId(entry.ActualId)
+                : entry.ActionKey;
+            var isUmbralSoul = key == UmbralSoul.Key;
+            var isParadox = key == Paradox.Key;
             var isInstant = isUmbralSoul
                 || isParadox
                 || currentInstantReady
                 || _lastInstantReady
-                || (entry.ActionKey == FireIII.Key && (currentFirestarter || _lastFirestarter));
+                || (key == FireIII.Key && (currentFirestarter || _lastFirestarter));
             if (!isInstant)
                 continue;
 
-            var actionId = entry.ActualId != 0 ? entry.ActualId : CanonicalIdForKey(entry.ActionKey);
+            var actionId = entry.ActualId != 0 ? entry.ActualId : CanonicalIdForKey(key);
             if (actionId == 0)
                 continue;
 
@@ -1771,7 +1774,7 @@ internal sealed class BlackMageTracker
             ApplyCompletedCast(
                 frame,
                 actionId,
-                entry.ActionKey,
+                key,
                 inUi,
                 inAf,
                 startedInUi: inUi,
@@ -1942,7 +1945,8 @@ internal sealed class BlackMageTracker
             ref readonly var entry = ref entries[i];
             if (entry.OccurredAtMs < sinceMs)
                 continue;
-            var matched = key != default ? entry.ActionKey == key : (actionId != 0 && entry.ActualId == actionId);
+            var matched = key != default && entry.ActionKey == key
+                || (actionId != 0 && entry.ActualId == actionId && (key == default || OpenerAndManualRecoveryPolicy.IsManual(in entry)));
             if (!matched)
                 continue;
             if (!found || entry.Sequence > latest.Sequence)
