@@ -3,6 +3,8 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Mechanics;
 using Dalamud.Plugin.Services;
+using Lumina.Excel;
+using Lumina.Excel.Exceptions;
 using Lumina.Excel.Sheets;
 
 namespace AEAssist4.Framework.MemApi;
@@ -17,8 +19,9 @@ internal sealed class MemApiData : IMemApiData
     //   ItemAction.Data[2] ∈ {15, 30} 是用药场景
     private const uint ConsumableActionType = 49;
     private const int FoodRowIndex = 1;
-    // Data[0] 为 48（进食）的还有葡萄、矿泉水等食材，因此食物另按“食品”分类筛选。
+    // 矿泉水、低地葡萄等能提供经验加成的物品归在“食材”下。
     private const uint FoodStatusId = 48;
+    private const uint IngredientUiCategoryId = 45;
     private const uint MealUiCategoryId = 46;
 
     private readonly IDataManager _dataManager;
@@ -275,10 +278,14 @@ internal sealed class MemApiData : IMemApiData
     {
         if (_foodItems is not null)
             return _foodItems;
-        var items = CollectFoodItems();
-        if (items is null)
+        if (_dataManager.GetExcelSheet<Item>() is not { } itemSheet)
             return [];
-        _foodItems = items;
+
+        var foodSheet = TryGetFoodSheet();
+        var items = CollectFoodItems(itemSheet, foodSheet);
+        // 缺少经验数据时只返回普通食品，等下次打开列表再尝试补全。
+        if (foodSheet is not null)
+            _foodItems = items;
         return items;
     }
 
@@ -290,38 +297,69 @@ internal sealed class MemApiData : IMemApiData
             return cached;
         if (_dataManager.GetExcelSheet<Item>() is not { } itemSheet)
             return null;
-
-        FoodItemInfo? resolved = null;
-        if (itemSheet.TryGetRow(itemId, out var item)
-            && item.ItemUICategory.RowId == MealUiCategoryId
-            && item.ItemAction.TryGetValue(out var itemAction)
-            && itemAction.Data[0] == FoodStatusId)
+        if (!itemSheet.TryGetRow(itemId, out var item) || GetFoodRowId(item) is not { } foodId)
         {
-            var name = item.Name.ToString();
-            if (name.Length > 0)
-                resolved = new FoodItemInfo(item.RowId, name, item.LevelItem.RowId);
+            _foodItemByIdCache[itemId] = null;
+            return null;
         }
 
-        _foodItemByIdCache[itemId] = resolved;
+        var foodSheet = TryGetFoodSheet();
+        var resolved = ResolveFoodItem(item, foodId, foodSheet);
+        if (foodSheet is not null)
+            _foodItemByIdCache[itemId] = resolved;
         return resolved;
     }
 
-    private List<FoodItemInfo>? CollectFoodItems()
+    private ExcelSheet<ItemFood>? TryGetFoodSheet()
+    {
+        try
+        {
+            return _dataManager.GetExcelSheet<ItemFood>();
+        }
+        catch (Exception ex) when (ex is SheetNotFoundException or MismatchedColumnHashException or UnsupportedLanguageException)
+        {
+            // 经验表缺失或与客户端版本不匹配时，仍可通过物品分类和进食动作识别食品。
+            return null;
+        }
+    }
+
+    private static uint? GetFoodRowId(Item item)
+    {
+        // 部分坐骑和卡片的动作首字段也是 48，先按物品分类排除。
+        if (item.ItemUICategory.RowId is not (MealUiCategoryId or IngredientUiCategoryId)
+            || !item.ItemAction.TryGetValue(out var action)
+            || action.Data[0] != FoodStatusId)
+            return null;
+
+        return action.Data[FoodRowIndex];
+    }
+
+    private static FoodItemInfo? ResolveFoodItem(Item item, uint foodId, ExcelSheet<ItemFood>? foodSheet)
+    {
+        // 空引用不能当作 ItemFood 第 0 行读取，该行也可能有经验加成。
+        var bonus = foodId != 0 && foodSheet is not null && foodSheet.TryGetRow(foodId, out var food)
+            ? food.EXPBonusPercent
+            : (byte)0;
+        if (!IsSelectableFood(item.ItemUICategory.RowId, bonus))
+            return null;
+
+        var name = item.Name.ToString();
+        return name.Length == 0
+            ? null
+            : new FoodItemInfo(item.RowId, name, item.LevelItem.RowId) { ExpBonusPercent = bonus };
+    }
+
+    // 保留原有食品，食材仅在确有经验加成时开放选择。
+    internal static bool IsSelectableFood(uint categoryId, byte expBonusPercent) =>
+        categoryId == MealUiCategoryId || (categoryId == IngredientUiCategoryId && expBonusPercent > 0);
+
+    private static List<FoodItemInfo> CollectFoodItems(ExcelSheet<Item> itemSheet, ExcelSheet<ItemFood>? foodSheet)
     {
         var items = new List<FoodItemInfo>();
-        if (_dataManager.GetExcelSheet<Item>() is not { } itemSheet)
-            return null;
         foreach (var item in itemSheet)
         {
-            if (item.ItemUICategory.RowId == MealUiCategoryId
-                && item.ItemAction.TryGetValue(out var itemAction)
-                && itemAction.Data[0] == FoodStatusId)
-            {
-                var name = item.Name.ToString();
-                if (name.Length == 0)
-                    continue;
-                items.Add(new FoodItemInfo(item.RowId, name, item.LevelItem.RowId));
-            }
+            if (GetFoodRowId(item) is { } foodId && ResolveFoodItem(item, foodId, foodSheet) is { } food)
+                items.Add(food);
         }
 
         items.Sort((left, right) =>

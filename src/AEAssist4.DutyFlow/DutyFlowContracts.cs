@@ -128,7 +128,8 @@ public readonly record struct DutyFlowMoveRequest(
     bool ShouldReplan,
     bool BypassNavmesh = false,
     Vector2 DirectMoveDirectionXZ = default,
-    bool HoldPosition = false)
+    bool HoldPosition = false,
+    bool AllowOffMeshTransition = false)
 {
     /// <summary>空请求（不请求宏观移动）。</summary>
     public static DutyFlowMoveRequest None { get; } = new(
@@ -141,7 +142,8 @@ public readonly record struct DutyFlowMoveRequest(
         ShouldReplan: false,
         BypassNavmesh: false,
         DirectMoveDirectionXZ: Vector2.Zero,
-        HoldPosition: false);
+        HoldPosition: false,
+        AllowOffMeshTransition: false);
 }
 
 /// <summary>单局副本流程状态机唯一状态枚举。</summary>

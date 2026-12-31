@@ -908,6 +908,52 @@ public sealed class CombatPositioningTests
         public void PlanRelease(ulong planId) { }
     }
 
+    [Fact]
+    public void CrossFloorHostilesAreExcludedFromCombatPositioningUntilPlayerReachesTheirFloor()
+    {
+        var controller = new CombatPositioningController();
+        var lowerPos = new Vector3(-132.724f, 496f, 55.637f);
+        var upperMobPos = new Vector3(-146.074f, 624.003f, 57.65f);
+        var upperLandingPos = new Vector3(-155.835f, 624f, -2.537f);
+
+        var lowerContext = new CombatPositioningDutyContext(
+            IsDutyFlowEnabled: true,
+            IsActive: true,
+            IsNonBossCombatHold: false,
+            IsBossArena: true,
+            IsInsideBossArena: true,
+            AnchorPosition: new Vector3(-144f, 496f, 49f),
+            LeashRadiusYalms: 19.5f);
+
+        var lowerFrame = MakeFrame(
+            JobRole.MagicDps,
+            lowerPos,
+            inCombat: true,
+            currentTargetId: 0UL,
+            entities: [MakeHostile(1073746485UL, upperMobPos, inCombat: true, targetId: 1UL)]);
+        var blockedReq = controller.Evaluate(in lowerFrame, in lowerContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.False(blockedReq.IsActive);
+        Assert.Equal(0, controller.LastDiagnostics.CapturedHostileCount);
+
+        var upperContext = lowerContext with
+        {
+            IsNonBossCombatHold = true,
+            IsBossArena = false,
+            IsInsideBossArena = false,
+            AnchorPosition = new Vector3(-139.23f, 624.003f, 55.609f)
+        };
+        var upperFrame = MakeFrame(
+            JobRole.MagicDps,
+            upperLandingPos,
+            inCombat: true,
+            currentTargetId: 0UL,
+            entities: [MakeHostile(1073746485UL, upperMobPos, inCombat: true, targetId: 1UL)]);
+        var engagedReq = controller.Evaluate(in upperFrame, in upperContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 2.0f);
+        Assert.True(engagedReq.IsActive);
+        Assert.Equal(1, controller.LastDiagnostics.CapturedHostileCount);
+        Assert.Equal(1073746485UL, controller.LastDiagnostics.SelectedTargetId);
+    }
+
     private sealed class SnapTestNavigationStub : IMemApiNavigation
     {
         private ulong _nextId = 1UL;

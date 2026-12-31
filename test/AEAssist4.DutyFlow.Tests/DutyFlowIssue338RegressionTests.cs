@@ -159,22 +159,24 @@ public sealed class DutyFlowIssue338RegressionTests
         Assert.True(engine.Start(doc, DutyFlowRoleCategory.Caster, upperLipPos, nowSec: t).IsValid);
         Assert.True(engine.JumpToNode(19, upperLipPos, nowSec: t));
 
-        // Drop 1: from upper waterfall lip toward mid-tier waypoint must bypass Navex.
+        // Drop 1: from upper waterfall lip toward mid-tier waypoint must bypass Navex and allow off-mesh transition.
         t += 0.2f;
         var step1 = engine.Tick(MakeContext(upperLipPos, nowSec: t));
         Assert.Equal(DutyFlowState.RunningNode, step1.State);
         Assert.Equal("trans_15", step1.NodeId);
         Assert.True(step1.MoveRequest.IsActive);
         Assert.True(step1.MoveRequest.BypassNavmesh);
+        Assert.True(step1.MoveRequest.AllowOffMeshTransition);
         Assert.Equal(midWp, step1.MoveRequest.TargetPosition);
 
-        // Arriving at mid-tier waypoint advances to trans_15.Position while still bypassing Navex.
+        // Arriving at mid-tier waypoint advances to trans_15.Position while still bypassing Navex and allowing off-mesh transition.
         t += 1f;
         var step2 = engine.Tick(MakeContext(midWp, nowSec: t));
         Assert.Equal(DutyFlowState.RunningNode, step2.State);
         Assert.Equal("trans_15", step2.NodeId);
         Assert.True(step2.MoveRequest.IsActive);
         Assert.True(step2.MoveRequest.BypassNavmesh);
+        Assert.True(step2.MoveRequest.AllowOffMeshTransition);
         Assert.Equal(trans15Pos, step2.MoveRequest.TargetPosition);
 
         // Drop 2: reaching trans_15.Position enters WaitingTransition and drives straight off the edge (Z < -204).
@@ -184,13 +186,57 @@ public sealed class DutyFlowIssue338RegressionTests
         Assert.Equal("trans_15", step3.NodeId);
         Assert.True(step3.MoveRequest.IsActive);
         Assert.True(step3.MoveRequest.BypassNavmesh);
+        Assert.True(step3.MoveRequest.AllowOffMeshTransition);
         Assert.True(step3.MoveRequest.DirectMoveDirectionXZ.Y < -0.95f,
             $"Expected direct heading south-ish toward Z=-204 drop, got {step3.MoveRequest.DirectMoveDirectionXZ}");
+
+        // Nudge phase (> DirectMoveDurationSec) still marks direct off-mesh transition nudges as allowed.
+        t += 3.5f;
+        var nudgeStep = engine.Tick(MakeContext(trans15Pos, nowSec: t));
+        Assert.Equal(DutyFlowState.WaitingTransition, nudgeStep.State);
+        Assert.Equal("trans_15", nudgeStep.NodeId);
+        Assert.True(nudgeStep.MoveRequest.IsActive);
+        Assert.True(nudgeStep.MoveRequest.BypassNavmesh);
+        Assert.True(nudgeStep.MoveRequest.AllowOffMeshTransition);
 
         // Landing in the lower pool completes trans_15 and advances to node [20] pull_16.
         t += 1.5f;
         var step4 = engine.Tick(MakeContext(lowerPoolPos, nowSec: t));
         Assert.Equal(DutyFlowState.RunningNode, step4.State);
         Assert.Equal("pull_16", step4.NodeId);
+    }
+
+    [Theory]
+    [InlineData(DutyFlowNavigationMode.Auto)]
+    [InlineData(DutyFlowNavigationMode.DirectWalk)]
+    public void RegularPullAnchorNeverSetsAllowOffMeshTransition(DutyFlowNavigationMode mode)
+    {
+        var start = new Vector3(0f, 48f, 0f);
+        var goal = new Vector3(15f, 42f, 0f);
+        var doc = new DutyFlowDocument
+        {
+            TerritoryId = 823u,
+            DutyKey = "non_transition_test",
+            DisplayName = "Non-transition PullAnchor",
+            MinLevel = 75,
+            Nodes =
+            [
+                new DutyFlowNode
+                {
+                    Id = "pull_slope",
+                    Kind = DutyFlowNodeKind.PullAnchor,
+                    Position = new DutyFlowVector3(goal.X, goal.Y, goal.Z),
+                    ToleranceYalms = 1.5f,
+                    NavigationMode = mode
+                }
+            ]
+        };
+
+        var engine = new DutyFlowEngine(new RecordingFlowPort());
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, start, nowSec: 0f).IsValid);
+        var step = engine.Tick(MakeContext(start, nowSec: 0.2f));
+        Assert.True(step.MoveRequest.IsActive);
+        Assert.True(step.MoveRequest.BypassNavmesh);
+        Assert.False(step.MoveRequest.AllowOffMeshTransition);
     }
 }

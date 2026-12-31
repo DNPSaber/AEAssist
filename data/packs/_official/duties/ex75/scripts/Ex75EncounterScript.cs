@@ -538,6 +538,8 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
         private const int MaxCasts = 24;
         private const int MaxVacuums = 16;
+        private const int MaxDetonatedVacuums = 16;
+        private const float DetonatedVacuumSuppressSec = 5.0f;
 
         private struct CastEntry
         {
@@ -561,8 +563,17 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             public bool MovedThisFrame;
         }
 
+        private struct DetonatedVacuumEntry
+        {
+            public bool Active;
+            public ulong EntityId;
+            public Vector2 PosXZ;
+            public float ExpireSec;
+        }
+
         private readonly CastEntry[] _casts = new CastEntry[MaxCasts];
         private readonly VacuumTrack[] _vacuums = new VacuumTrack[MaxVacuums];
+        private readonly DetonatedVacuumEntry[] _detonated = new DetonatedVacuumEntry[MaxDetonatedVacuums];
 
         public Ex75VacuumComponent(EncounterModule module) : base(module) { }
 
@@ -570,6 +581,60 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         {
             Array.Clear(_casts, 0, _casts.Length);
             Array.Clear(_vacuums, 0, _vacuums.Length);
+            Array.Clear(_detonated, 0, _detonated.Length);
+        }
+
+        private void RecordDetonatedVacuum(ulong entityId, Vector2 posXZ, float nowSec)
+        {
+            var expireSec = nowSec + DetonatedVacuumSuppressSec;
+            var freeIdx = -1;
+            var oldestIdx = 0;
+            var oldestExpire = float.MaxValue;
+            for (var i = 0; i < MaxDetonatedVacuums; i++)
+            {
+                if (_detonated[i].Active &&
+                    ((entityId != 0UL && _detonated[i].EntityId == entityId) ||
+                     Vector2.DistanceSquared(_detonated[i].PosXZ, posXZ) <= 2.25f))
+                {
+                    _detonated[i].EntityId = entityId != 0UL ? entityId : _detonated[i].EntityId;
+                    _detonated[i].PosXZ = posXZ;
+                    _detonated[i].ExpireSec = expireSec;
+                    return;
+                }
+                if (!_detonated[i].Active && freeIdx < 0)
+                    freeIdx = i;
+                if (_detonated[i].Active && _detonated[i].ExpireSec < oldestExpire)
+                {
+                    oldestExpire = _detonated[i].ExpireSec;
+                    oldestIdx = i;
+                }
+            }
+            var idx = freeIdx >= 0 ? freeIdx : oldestIdx;
+            _detonated[idx] = new DetonatedVacuumEntry
+            {
+                Active = true,
+                EntityId = entityId,
+                PosXZ = posXZ,
+                ExpireSec = expireSec
+            };
+        }
+
+        private bool IsRecentlyDetonatedVacuum(ulong entityId, Vector2 posXZ, float nowSec)
+        {
+            for (var i = 0; i < MaxDetonatedVacuums; i++)
+            {
+                if (!_detonated[i].Active)
+                    continue;
+                if (nowSec > _detonated[i].ExpireSec)
+                {
+                    _detonated[i].Active = false;
+                    continue;
+                }
+                if ((entityId != 0UL && _detonated[i].EntityId == entityId) ||
+                    Vector2.DistanceSquared(_detonated[i].PosXZ, posXZ) <= 2.25f)
+                    return true;
+            }
+            return false;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -663,6 +728,11 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             // Never clear pending 50001 detonation entries when the preceding 49995..49997 dash finishes.
             if (cast.ActionId == AidSilentTorrentDash || cast.ActionId == AidSilentTorrentDash2 || cast.ActionId == AidSilentTorrentDash3)
                 return;
+            if (cast.ActionId == AidVoidVacuumDetonate)
+            {
+                var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                RecordDetonatedVacuum(caster.EntityId, origin, nowSec);
+            }
             for (var i = 0; i < MaxCasts; i++)
             {
                 if (_casts[i].Active && _casts[i].CasterId == caster.EntityId && _casts[i].ActionId == cast.ActionId)
@@ -693,6 +763,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             if (cast.ActionId != AidVoidVacuumDetonate)
                 return;
             var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            RecordDetonatedVacuum(caster.EntityId, origin, nowSec);
             for (var i = 0; i < MaxCasts; i++)
             {
                 if (_casts[i].Active && !_casts[i].IsArc &&
@@ -784,6 +855,12 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     _casts[i].Active = false;
             }
 
+            for (var i = 0; i < MaxDetonatedVacuums; i++)
+            {
+                if (_detonated[i].Active && world.NowSec > _detonated[i].ExpireSec)
+                    _detonated[i].Active = false;
+            }
+
             // Track stationary VoidVacuum actors (DataId 0x4DC4, RenderFlags == 0, >2y from center).
             for (var i = 0; i < MaxVacuums; i++)
                 _vacuums[i].Active = false;
@@ -795,6 +872,8 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     continue;
 
                 var pos = a.PosXZ;
+                if (IsRecentlyDetonatedVacuum(a.EntityId, pos, world.NowSec))
+                    continue;
                 if (Vector2.DistanceSquared(pos, world.Arena.CenterXZ) <= 4f)
                     continue;
                 if (pos.LengthSquared() <= 4f && world.Arena.CenterXZ.LengthSquared() > 25f)
@@ -940,11 +1019,12 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         private readonly OrbEntry[] _orbs = new OrbEntry[MaxOrbs];
         private readonly ConeEntry[] _cones = new ConeEntry[MaxCones];
         private readonly float[] _vulnExpireSec = new float[8];
+        private readonly float[] _vulnPreArmExpireSec = new float[8];
+        private bool _selfVulnSeenInWorld;
         private int _playerSlot = -1;
         private Vector2 _playerPosXZ;
         private bool _fastOrdered;
         private bool _slowOrdered;
-        private bool _orderedCcw;
 
         public Ex75GazeOfTheVoidSoaksComponent(EncounterModule module) : base(module) { }
 
@@ -953,11 +1033,12 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             Array.Clear(_orbs, 0, _orbs.Length);
             Array.Clear(_cones, 0, _cones.Length);
             Array.Clear(_vulnExpireSec, 0, _vulnExpireSec.Length);
+            Array.Clear(_vulnPreArmExpireSec, 0, _vulnPreArmExpireSec.Length);
+            _selfVulnSeenInWorld = false;
             _playerSlot = -1;
             _playerPosXZ = Vector2.Zero;
             _fastOrdered = false;
             _slowOrdered = false;
-            _orderedCcw = false;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1087,7 +1168,11 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             // ActionEffect arrives ~17-20ms before StatusApplied 2941; pre-arm local vuln briefly when popping an orb nearby
             // so activating the paired slow orb never causes a 1-frame jump toward the slow orb while vulned.
             if ((uint)_playerSlot < 8u && Vector2.DistanceSquared(_playerPosXZ, poppedPosXZ) <= 49f)
-                _vulnExpireSec[_playerSlot] = MathF.Max(_vulnExpireSec[_playerSlot], nowSec + 0.6f);
+            {
+                var preArmUntil = nowSec + 0.6f;
+                _vulnPreArmExpireSec[_playerSlot] = MathF.Max(_vulnPreArmExpireSec[_playerSlot], preArmUntil);
+                _vulnExpireSec[_playerSlot] = MathF.Max(_vulnExpireSec[_playerSlot], preArmUntil);
+            }
 
             if (matchedOrder >= 0)
             {
@@ -1108,7 +1193,22 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
         {
             if (status.StatusId == SidMagicVulnerabilityUp && (uint)actor.PartySlot < 8u)
-                _vulnExpireSec[actor.PartySlot] = nowSec + MathF.Max(0.5f, status.RemainingSec);
+            {
+                var dur = status.RemainingSec > 0f && float.IsFinite(status.RemainingSec) ? status.RemainingSec : 5.0f;
+                _vulnExpireSec[actor.PartySlot] = nowSec + dur;
+                _vulnPreArmExpireSec[actor.PartySlot] = 0f;
+            }
+        }
+
+        public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (status.StatusId == SidMagicVulnerabilityUp && (uint)actor.PartySlot < 8u)
+            {
+                _vulnExpireSec[actor.PartySlot] = 0f;
+                _vulnPreArmExpireSec[actor.PartySlot] = 0f;
+                if (actor.PartySlot == _playerSlot)
+                    _selfVulnSeenInWorld = false;
+            }
         }
 
         public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
@@ -1134,8 +1234,21 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         {
             _playerSlot = world.PlayerSlot;
             _playerPosXZ = world.Player.PosXZ;
-            if ((uint)world.PlayerSlot < 8u && world.TryGetStatus(world.Player.EntityId, SidMagicVulnerabilityUp, out var selfVuln))
-                _vulnExpireSec[world.PlayerSlot] = MathF.Max(_vulnExpireSec[world.PlayerSlot], world.NowSec + MathF.Max(0.25f, selfVuln.RemainingSec));
+            if ((uint)world.PlayerSlot < 8u)
+            {
+                if (world.TryGetStatus(world.Player.EntityId, SidMagicVulnerabilityUp, out var selfVuln))
+                {
+                    _selfVulnSeenInWorld = true;
+                    var rem = selfVuln.RemainingSec > 0f && float.IsFinite(selfVuln.RemainingSec) ? selfVuln.RemainingSec : 0.02f;
+                    _vulnExpireSec[world.PlayerSlot] = world.NowSec + rem;
+                    _vulnPreArmExpireSec[world.PlayerSlot] = 0f;
+                }
+                else if (_selfVulnSeenInWorld && world.NowSec > _vulnPreArmExpireSec[world.PlayerSlot])
+                {
+                    _selfVulnSeenInWorld = false;
+                    _vulnExpireSec[world.PlayerSlot] = 0f;
+                }
+            }
 
             for (var i = 0; i < MaxCones; i++)
             {
@@ -1230,13 +1343,6 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
 
             var meteorainOpt = Module.ActiveStrategy.GetOption("p1.meteorain", "std_cw");
             var jpClockMode = string.Equals(meteorainOpt, "jp_clock", StringComparison.OrdinalIgnoreCase);
-            if (_orderedCcw != jpClockMode)
-            {
-                _orderedCcw = jpClockMode;
-                _fastOrdered = false;
-                _slowOrdered = false;
-                OrganizeOrbs();
-            }
 
             var vulnedPositions = PartyPositionMask.None;
             for (var i = 0; i < world.Party.Length; i++)
@@ -1425,8 +1531,10 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             {
                 if (!_orbs[i].Active || _orbs[i].Imminent != imminent)
                     continue;
+                // All standard EX75 strategies (Default / Game8 / CN Moogle) assign orb pairs clockwise from the Big Tank orb:
+                // 0=MT+ST (Big), 1=H1+H2, 2=D1+D2, 3=D3+D4.
                 var a = MechanicsMath.FacingFromDirection(_orbs[i].LastPosXZ - ArenaCenterXZ);
-                var d = _orderedCcw ? (a - startAngle) : (startAngle - a);
+                var d = startAngle - a;
                 if (d < 0f)
                     d += MechanicsMath.TwoPi;
                 keys[i] = i == start ? 0f : d;
@@ -2105,11 +2213,12 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 _noMoveEndSec = nowSec + NoMoveBridgeFallbackSec;
             }
 
-            // ActionEffect lands ~0.28s after cast.EndSec; pad endSec and give 1.10s active dodge lead for 5y puddles
-            // (preserves StartSec > now+3s during SID 4562 and > now+1s immediately after SID 4562 clears).
+            // ActionEffect lands ~0.21-0.28s after cast.EndSec; pad endSec by +0.30s and use standard 0.35s delayed-snapshot lead
+            // (with solver SnapshotCushionSec ~0.35s, gives ~0.60-0.65s real pre-detonation clearance while preserving ~1.6s straight-line
+            // exit across center puddles after SID 4562 ends so roles go directly to 8-way clock spots without detouring).
             var meltdownEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + (cast.ActionId == AidMeltdown1 ? 4.2f : 5.2f);
             var endSec = meltdownEnd + 0.30f;
-            var startSec = MathF.Max(nowSec, endSec - 1.10f);
+            var startSec = MathF.Max(nowSec, endSec - 0.35f);
             for (var i = 0; i < MaxEntries; i++)
             {
                 if (_entries[i].Active && _entries[i].CasterId == caster.EntityId && _entries[i].ActionId == cast.ActionId)
@@ -2645,6 +2754,9 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         private const float ActivationDelay = 6.0f;
         private const float PerimeterKiteRadiusYalms = 17.0f;
         private const float PrePosLeadAngleRad = 65f * (MathF.PI / 180f);
+        private const float JumpPrePosLeadAngleRad = 35f * (MathF.PI / 180f);
+        private const float JumpPrePosExtraLeadAngleRad = 20f * (MathF.PI / 180f);
+        private const float JumpHandoffLeadSec = 5.6f;
         private const float KiteTangentStepAngleRad = 40f * (MathF.PI / 180f);
         private const float KiteExtraStepAngleRad = 25f * (MathF.PI / 180f);
 
@@ -2667,6 +2779,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             public bool Active;
             public ulong SourceId;
             public ulong TargetId;
+            public float ObservedAtSec;
         }
 
         private readonly ChaserEntry[] _chasers = new ChaserEntry[MaxChasers];
@@ -2747,6 +2860,11 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             {
                 var alreadyKnown = HasSeenChaser(source.EntityId);
                 RecordKnownChaser(source.EntityId);
+                for (var j = 0; j < MaxJumps; j++)
+                {
+                    if (_jumps[j].Active && _jumps[j].TargetId == tether.TargetEntityId)
+                        _jumps[j].Active = false;
+                }
                 for (var i = 0; i < MaxChasers; i++)
                 {
                     if (_chasers[i].Active && _chasers[i].SourceId == source.EntityId)
@@ -2782,9 +2900,23 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             {
                 for (var i = 0; i < MaxJumps; i++)
                 {
+                    if (_jumps[i].Active && _jumps[i].SourceId == source.EntityId && _jumps[i].TargetId == tether.TargetEntityId)
+                    {
+                        _jumps[i].ObservedAtSec = nowSec;
+                        return;
+                    }
+                }
+                for (var i = 0; i < MaxJumps; i++)
+                {
                     if (!_jumps[i].Active)
                     {
-                        _jumps[i] = new JumpEntry { Active = true, SourceId = source.EntityId, TargetId = tether.TargetEntityId };
+                        _jumps[i] = new JumpEntry
+                        {
+                            Active = true,
+                            SourceId = source.EntityId,
+                            TargetId = tether.TargetEntityId,
+                            ObservedAtSec = nowSec
+                        };
                         return;
                     }
                 }
@@ -2963,6 +3095,11 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 if (_chasers[i].Active && world.NowSec > _chasers[i].NextAtSec + 3.5f)
                     _chasers[i].Active = false;
             }
+            for (var i = 0; i < MaxJumps; i++)
+            {
+                if (_jumps[i].Active && world.NowSec > _jumps[i].ObservedAtSec + 8.0f)
+                    _jumps[i].Active = false;
+            }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -2971,6 +3108,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             var huntOpt = strategy.GetOption("p4.naught_hunts", strategy.PreferClockwise ? "std_cw" : "cn_moogle_ccw");
             var kiteClockwise = !huntOpt.Contains("ccw", StringComparison.OrdinalIgnoreCase);
             var selfMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
+            var anyChasingSelf = false;
 
             for (var i = 0; i < MaxChasers; i++)
             {
@@ -2978,6 +3116,8 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     continue;
                 ref readonly var c = ref _chasers[i];
                 var chasingSelf = c.TargetId == world.Player.EntityId && !world.Player.IsDead;
+                if (chasingSelf)
+                    anyChasingSelf = true;
 
                 if (c.IsInitialCast)
                 {
@@ -3135,8 +3275,10 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             {
                 if (!_jumps[i].Active)
                     continue;
-                if (world.TryFindActor(_jumps[i].SourceId, out var src) &&
-                    world.TryFindActor(_jumps[i].TargetId, out var dst))
+                ref readonly var jmp = ref _jumps[i];
+                var hasSrc = world.TryFindActor(jmp.SourceId, out var src);
+                var hasDst = world.TryFindActor(jmp.TargetId, out var dst);
+                if (hasSrc && hasDst)
                 {
                     sink.SubmitRadarMarker(new RadarMarkerSpec
                     {
@@ -3146,6 +3288,72 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         SecondaryXZ = dst.PosXZ,
                         Label = "hunt_jump"
                     });
+                }
+
+                // Tether 405 previews the wave-2 chaser handoff ~5.6s before Tether 404 transfers.
+                // Pre-position the receiving player ahead of the current kiter on the outer perimeter and pre-arm Sprint
+                // so they are already in place when the chaser jumps instead of starting late from mid-arena.
+                if (!anyChasingSelf && !world.Player.IsDead && jmp.TargetId == world.Player.EntityId && hasSrc)
+                {
+                    var hasLinkedChaser = false;
+                    var linkedChaserPosXZ = Vector2.Zero;
+                    for (var cIdx = 0; cIdx < MaxChasers; cIdx++)
+                    {
+                        if (_chasers[cIdx].Active && _chasers[cIdx].TargetId == jmp.SourceId)
+                        {
+                            hasLinkedChaser = true;
+                            linkedChaserPosXZ = _chasers[cIdx].PosXZ;
+                            break;
+                        }
+                    }
+
+                    var srcDir = MechanicsMath.NormalizeOrDefault(
+                        src.PosXZ - ArenaCenterXZ,
+                        hasLinkedChaser
+                            ? MechanicsMath.NormalizeOrDefault(linkedChaserPosXZ - ArenaCenterXZ, new Vector2(0f, -1f))
+                            : new Vector2(0f, -1f));
+
+                    // Follow the kiting teammate's actual direction around the arena when clearly established; fall back to strategy.
+                    var effectiveCw = kiteClockwise;
+                    if (hasLinkedChaser)
+                    {
+                        var orbDir = MechanicsMath.NormalizeOrDefault(linkedChaserPosXZ - ArenaCenterXZ, srcDir);
+                        var delta = MechanicsMath.AngleDelta(
+                            MechanicsMath.FacingFromDirection(orbDir),
+                            MechanicsMath.FacingFromDirection(srcDir));
+                        if (MathF.Abs(delta) > 8f * (MathF.PI / 180f))
+                            effectiveCw = delta < 0f;
+                    }
+
+                    var prePosXZ = ArenaCenterXZ + (RotateDirectionXZ(srcDir, JumpPrePosLeadAngleRad, effectiveCw) * PerimeterKiteRadiusYalms);
+                    if (hasLinkedChaser && Vector2.Distance(prePosXZ, linkedChaserPosXZ) < ChaseRadius + (MoveDistance * 2f))
+                        prePosXZ = ArenaCenterXZ + (RotateDirectionXZ(srcDir, JumpPrePosLeadAngleRad + JumpPrePosExtraLeadAngleRad, effectiveCw) * PerimeterKiteRadiusYalms);
+
+                    var handoffSec = MathF.Max(world.NowSec + 0.5f, jmp.ObservedAtSec + JumpHandoffLeadSec);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = prePosXZ,
+                        DeadbandYalms = 2.0f,
+                        RadiusYalms = 2.0f,
+                        TargetPartyMask = selfMask,
+                        Weight = 5.0f,
+                        StartSec = world.NowSec,
+                        EndSec = handoffSec,
+                        IsMandatory = true
+                    });
+                    if (handoffSec - world.NowSec <= 2.5f)
+                    {
+                        sink.SubmitSprintWindow(new SprintWindowSpec
+                        {
+                            WindowId = TetherNaughtHuntJump,
+                            Priority = SprintPriority.MandatoryHard,
+                            StartSec = MathF.Max(world.NowSec, handoffSec - 2.0f),
+                            EndSec = handoffSec + 0.5f,
+                            MinDistanceYalms = 18f,
+                            ReasonCode = "ex75_naught_hunts_handoff"
+                        });
+                    }
                 }
             }
         }

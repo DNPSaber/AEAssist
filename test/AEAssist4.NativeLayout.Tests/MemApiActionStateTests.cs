@@ -4,6 +4,7 @@ using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Services;
 using Dalamud.Game;
 using Dalamud.Game.ClientState.Objects.SubKinds;
+using Dalamud.Game.ClientState.Objects.Types;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
@@ -489,9 +490,155 @@ public sealed class MemApiActionStateTests
         });
     }
 
-    private static MemApiAction CreateMemApiAction(IPlayerCharacter? localPlayer = null)
+    [Theory]
+    [InlineData(2265u)]
+    [InlineData(2266u)]
+    [InlineData(2267u)]
+    [InlineData(2270u)]
+    [InlineData(2271u)]
+    [InlineData(2272u)]
+    [InlineData(16491u)]
+    [InlineData(16492u)]
+    public void TryUseActionDispatchesNinjaDerivedNinjutsuThroughBaseActionWhenAdjustedMatches(uint derivedId)
     {
-        var objects = DispatchProxyStub.Create<IObjectTable>((method, _) => method.Name == "get_LocalPlayer"
+        const uint targetId = 0x4000_0123u;
+        var targetObj = DispatchProxyStub.Create<IGameObject>((method, _) => method.Name switch
+        {
+            "get_EntityId" => targetId,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var objects = DispatchProxyStub.Create<IObjectTable>((method, args) => method.Name switch
+        {
+            "SearchByEntityId" when (uint)args![0]! == targetId => targetObj,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var api = CreateMemApiAction(objects: objects);
+        var state = new NativeActionStubState();
+        state.AdjustedByAction[2260u] = derivedId;
+        state.AdjustedByAction[derivedId] = derivedId;
+        state.UseActionReturn = 1;
+
+        WithNativeStub(state, () =>
+        {
+            var result = api.TryUseAction(derivedId, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(targetId));
+            Assert.True(result.Succeeded);
+            Assert.Equal(2260u, result.NativeSubmittedActionId);
+            Assert.Equal(1, state.UseActionCalls);
+            Assert.Equal(ActionType.Action, state.LastUseActionType);
+            Assert.Equal(2260u, state.LastUseActionId);
+            Assert.Equal((ulong)targetId, state.LastUseTargetId);
+        });
+    }
+
+    [Theory]
+    [InlineData(2271u, 2260u)]
+    [InlineData(2271u, 2272u)]
+    public void TryUseActionKeepsDerivedNinjutsuIdWhenLiveAdjustedBaseDoesNotMatch(uint requestedId, uint liveAdjustedBase)
+    {
+        const uint targetId = 0x4000_0124u;
+        var targetObj = DispatchProxyStub.Create<IGameObject>((method, _) => method.Name switch
+        {
+            "get_EntityId" => targetId,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var objects = DispatchProxyStub.Create<IObjectTable>((method, args) => method.Name switch
+        {
+            "SearchByEntityId" when (uint)args![0]! == targetId => targetObj,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var api = CreateMemApiAction(objects: objects);
+        var state = new NativeActionStubState();
+        state.AdjustedByAction[2260u] = liveAdjustedBase;
+        state.AdjustedByAction[requestedId] = requestedId;
+        state.UseActionReturn = 1;
+
+        WithNativeStub(state, () =>
+        {
+            var result = api.TryUseAction(requestedId, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(targetId));
+            Assert.True(result.Succeeded);
+            Assert.Null(result.NativeSubmittedActionId);
+            Assert.Equal(1, state.UseActionCalls);
+            Assert.Equal(requestedId, state.LastUseActionId);
+        });
+    }
+
+    [Fact]
+    public void TryUseActionExactActionDoesNotRewriteDerivedNinjutsuToBase()
+    {
+        const uint targetId = 0x4000_0125u;
+        const uint suitonId = 2271u;
+        var targetObj = DispatchProxyStub.Create<IGameObject>((method, _) => method.Name switch
+        {
+            "get_EntityId" => targetId,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var objects = DispatchProxyStub.Create<IObjectTable>((method, args) => method.Name switch
+        {
+            "SearchByEntityId" when (uint)args![0]! == targetId => targetObj,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var api = CreateMemApiAction(objects: objects);
+        var state = new NativeActionStubState();
+        state.AdjustedByAction[2260u] = suitonId;
+        state.AdjustedByAction[suitonId] = suitonId;
+        state.UseActionReturn = 1;
+
+        WithNativeStub(state, () =>
+        {
+            var result = api.TryUseAction(suitonId, NativeActionKind.ExactAction, ResolvedActionTarget.ForObjectId(targetId));
+            Assert.True(result.Succeeded);
+            Assert.Null(result.NativeSubmittedActionId);
+            Assert.Equal(1, state.UseActionCalls);
+            Assert.Equal(suitonId, state.LastUseActionId);
+        });
+    }
+
+    [Fact]
+    public void SecondaryAcceptanceRecognizesBaseOrDerivedNinjutsuQueueWrite()
+    {
+        Assert.True(MemApiAction.IsSecondaryAcceptanceObserved(
+            beforeSequence: 10,
+            beforeQueued: false,
+            beforeQueuedActionId: 0,
+            beforeQueuedTargetId: 0,
+            afterSequence: 10,
+            afterQueued: true,
+            afterQueuedActionId: 2260u,
+            afterQueuedTargetId: 99UL,
+            expectedAdjustedActionId: 2271u,
+            expectedTargetEntityId: 99UL,
+            expectedNativeActionId: 2260u));
+
+        Assert.True(MemApiAction.IsSecondaryAcceptanceObserved(
+            beforeSequence: 10,
+            beforeQueued: false,
+            beforeQueuedActionId: 0,
+            beforeQueuedTargetId: 0,
+            afterSequence: 10,
+            afterQueued: true,
+            afterQueuedActionId: 2271u,
+            afterQueuedTargetId: 99UL,
+            expectedAdjustedActionId: 2271u,
+            expectedTargetEntityId: 99UL,
+            expectedNativeActionId: 2260u));
+
+        Assert.False(MemApiAction.IsSecondaryAcceptanceObserved(
+            beforeSequence: 10,
+            beforeQueued: true,
+            beforeQueuedActionId: 2260u,
+            beforeQueuedTargetId: 99UL,
+            afterSequence: 10,
+            afterQueued: true,
+            afterQueuedActionId: 2260u,
+            afterQueuedTargetId: 99UL,
+            expectedAdjustedActionId: 2271u,
+            expectedTargetEntityId: 99UL,
+            expectedNativeActionId: 2260u));
+    }
+
+    private static MemApiAction CreateMemApiAction(IPlayerCharacter? localPlayer = null, IObjectTable? objects = null)
+    {
+        objects ??= DispatchProxyStub.Create<IObjectTable>((method, _) => method.Name == "get_LocalPlayer"
             ? localPlayer : DispatchProxyStub.Default(method.ReturnType));
         var playerState = DispatchProxyStub.Create<IPlayerState>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var clock = DispatchProxyStub.Create<IClock>((method, _) => DispatchProxyStub.Default(method.ReturnType));
@@ -547,6 +694,7 @@ public sealed class MemApiActionStateTests
                 ActionManager.Addresses.GetActionRange.Value = (nint)(delegate* unmanaged<uint, float>)&StubGetActionRange;
                 ActionManager.Addresses.IsActionOffCooldown.Value = (nint)(delegate* unmanaged<ActionManager*, ActionType, uint, byte>)&StubIsActionOffCooldown;
                 ActionManager.Addresses.CheckActionResources.Value = (nint)(delegate* unmanaged<ActionManager*, ActionType, uint, void*, uint>)&StubCheckActionResources;
+                ActionManager.Addresses.UseAction.Value = (nint)(delegate* unmanaged<ActionManager*, ActionType, uint, ulong, uint, ActionManager.UseActionMode, uint, bool*, byte>)&StubUseAction;
 
                 testBody();
             }
@@ -569,6 +717,7 @@ public sealed class MemApiActionStateTests
                 ActionManager.Addresses.GetActionRange.Value = 0;
                 ActionManager.Addresses.IsActionOffCooldown.Value = 0;
                 ActionManager.Addresses.CheckActionResources.Value = 0;
+                ActionManager.Addresses.UseAction.Value = 0;
 
                 if (managerPin.IsAllocated)
                     managerPin.Free();
@@ -660,6 +809,26 @@ public sealed class MemApiActionStateTests
         return state.UnlockedLinks.Contains(unlockLinkOrQuestId) ? (byte)1 : (byte)0;
     }
 
+    [UnmanagedCallersOnly]
+    private static unsafe byte StubUseAction(
+        ActionManager* _,
+        ActionType type,
+        uint actionId,
+        ulong targetId,
+        uint __,
+        ActionManager.UseActionMode ___,
+        uint ____,
+        bool* _____)
+    {
+        if (_stub is not { } state)
+            return 0;
+        state.UseActionCalls++;
+        state.LastUseActionType = type;
+        state.LastUseActionId = actionId;
+        state.LastUseTargetId = targetId;
+        return state.UseActionReturn;
+    }
+
     private sealed class NativeActionStubState
     {
         public ActionManager Manager;
@@ -670,6 +839,11 @@ public sealed class MemApiActionStateTests
         public int ActionStatusQueries;
         public int ResourceQueries;
         public int UnlockLinkQueries;
+        public int UseActionCalls;
+        public ActionType LastUseActionType;
+        public uint LastUseActionId;
+        public ulong LastUseTargetId;
+        public byte UseActionReturn;
         public HashSet<uint> UnlockedLinks { get; } = [];
         public Dictionary<uint, uint> AdjustedByAction { get; } = [];
         public Dictionary<uint, ushort> MaxChargesByAction { get; } = [];

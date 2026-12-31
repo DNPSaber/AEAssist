@@ -198,9 +198,9 @@ public sealed class Wave2CrossLaneSeamRegressionTests : IDisposable
 
             var distAfter = Vector2.Distance(new Vector2(world.Player.PositionYalms.X, world.Player.PositionYalms.Z), Vector2.Zero);
             var maxAttackR = mechanics.LastCombatValueField.EffectiveMaxAttackRangeYalms;
-            if (sawMicroWalkDrive && distAfter <= maxAttackR + 0.02f)
+            if (sawMicroWalkDrive && distAfter <= maxAttackR + 0.02f && !mechanics.LastTakeoverActive)
             {
-                // 再推进一帧验证抵达攻击环后干净停步，不持续抢占移动。
+                // 已走满内收深度并释放移动接管：再推进一帧验证稳定保持静止，不持续抢占移动。
                 var settledFrame = MakeBossFrame(
                     sampledAtMs: 10_050L + (tick * 50L),
                     territoryId: territoryId,
@@ -315,7 +315,7 @@ public sealed class Wave2CrossLaneSeamRegressionTests : IDisposable
                 world.Advance(50);
 
                 var dist = Vector2.Distance(new Vector2(world.Player.PositionYalms.X, world.Player.PositionYalms.Z), Vector2.Zero);
-                if (dist <= mechanics.LastCombatValueField.EffectiveMaxAttackRangeYalms + 0.02f)
+                if (dist <= mechanics.LastCombatValueField.EffectiveMaxAttackRangeYalms + 0.02f && !mechanics.LastTakeoverActive)
                 {
                     var settledFrame = MakeBossFrame(
                         sampledAtMs: 10_050L + (tick * 50L),

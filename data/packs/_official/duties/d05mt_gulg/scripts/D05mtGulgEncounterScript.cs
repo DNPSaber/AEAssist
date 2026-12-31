@@ -307,7 +307,9 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             {
                 if (_donutActive && world.NowSec <= _endSec + 0.1f)
                 {
-                    var spec = HazardSpec.Donut(ArenaCenter, 14.5f, 30f, MathF.Max(world.NowSec, _endSec - 0.35f), _endSec, id: 15644u, dangerWeight: 2.5f, actionId: 15644u);
+                    var end = MathF.Max(_endSec, world.NowSec + 0.05f);
+                    var start = MathF.Max(world.NowSec, end - 0.35f);
+                    var spec = HazardSpec.Donut(ArenaCenter, 14.5f, 30f, start, end, id: 15644u, dangerWeight: 2.5f, actionId: 15644u);
                     sink.SubmitHazard(in spec);
                 }
                 if (_shifted)
@@ -327,48 +329,76 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
 
         private sealed class GoldChaserComponent(EncounterModule module) : EncounterComponent(module)
         {
+            private struct RingSpawn
+            {
+                public Vector2 OriginXZ;
+                public float FacingRad;
+            }
+
             private struct ChaserRect
             {
                 public Vector2 OriginXZ;
+                public float FacingRad;
                 public float EndSec;
+                public uint Id;
             }
 
-            private readonly Vector2[] _ringPositions = new Vector2[6];
+            private readonly RingSpawn[] _ringSpawns = new RingSpawn[6];
             private int _ringCount;
             private readonly ChaserRect[] _aoes = new ChaserRect[6];
             private int _aoeCount;
             private float _activationSec;
+            private uint _nextId;
 
             public override void Reset()
             {
                 _ringCount = 0;
                 _aoeCount = 0;
                 _activationSec = 0f;
+                _nextId = 0u;
             }
 
-            public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(15655u);
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(15652u);
+                sink.RegisterOwnedActionId(15653u);
+                sink.RegisterOwnedActionId(15655u);
+                sink.RegisterOwnedActionId(17066u);
+            }
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
                 if (cast.ActionId == 15652u)
                 {
+                    _ringCount = 0;
+                    _aoeCount = 0;
                     _activationSec = nowSec;
                 }
                 else if (cast.ActionId == 15655u)
                 {
                     if (_aoeCount > 0)
-                        Array.Copy(_aoes, 1, _aoes, 0, --_aoeCount);
+                    {
+                        var removeIndex = FindMatchingAoeIndex(caster.PosXZ);
+                        RemoveAoeAt(removeIndex);
+                    }
                     if (_aoeCount == 0)
+                    {
                         _ringCount = 0;
+                        _activationSec = 0f;
+                    }
                 }
             }
 
             public override void OnActorCreated(in EncounterActor actor, float nowSec)
             {
-                if (actor.DataId != 0x1EAB62u || _ringCount >= _ringPositions.Length)
+                if (actor.DataId != 0x1EAB62u || _ringCount >= _ringSpawns.Length)
                     return;
 
-                _ringPositions[_ringCount++] = actor.PosXZ;
+                _ringSpawns[_ringCount++] = new RingSpawn
+                {
+                    OriginXZ = actor.PosXZ,
+                    FacingRad = actor.FacingRad
+                };
                 if (_ringCount < 2)
                     return;
 
@@ -376,17 +406,29 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 switch (_ringCount)
                 {
                     case 2:
-                        AddAoe(_ringPositions[0], baseTime + 7.1f);
-                        AddAoe(_ringPositions[1], baseTime + 7.6f);
+                        AddPair(_ringSpawns[0], _ringSpawns[1], baseTime + 7.20f, baseTime + 7.75f);
                         break;
                     case 4:
-                        AddAoe(_ringPositions[2], baseTime + 8.1f);
-                        AddAoe(_ringPositions[3], baseTime + 8.6f);
+                        AddPair(_ringSpawns[2], _ringSpawns[3], baseTime + 8.25f, baseTime + 8.75f);
                         break;
                     case 6:
-                        AddAoe(_ringPositions[4], baseTime + 9.1f);
-                        AddAoe(_ringPositions[5], baseTime + 11.1f);
+                        AddPair(_ringSpawns[4], _ringSpawns[5], baseTime + 9.25f, baseTime + 11.25f);
                         break;
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _aoeCount - 1; i >= 0; i--)
+                {
+                    if (world.NowSec > _aoes[i].EndSec + 3.0f)
+                        RemoveAoeAt(i);
+                }
+
+                if (_aoeCount == 0 && _ringCount > 0 && _activationSec > 0f && world.NowSec > _activationSec + 18.0f)
+                {
+                    _ringCount = 0;
+                    _activationSec = 0f;
                 }
             }
 
@@ -396,16 +438,75 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 for (var i = 0; i < limit; i++)
                 {
                     ref readonly var a = ref _aoes[i];
-                    var start = MathF.Max(world.NowSec, a.EndSec - 0.35f);
-                    var spec = HazardSpec.Rect(a.OriginXZ, 0f, 40f, 2.5f, start, a.EndSec, id: 15655u + (uint)i, dangerWeight: i < 2 ? 2.5f : 1.5f, actionId: 15655u);
+                    var end = MathF.Max(a.EndSec, world.NowSec + 0.35f);
+                    var start = MathF.Max(world.NowSec, end - 0.35f);
+                    var spec = HazardSpec.Rect(
+                        a.OriginXZ,
+                        a.FacingRad,
+                        40f,
+                        2.5f,
+                        start,
+                        end,
+                        backLengthYalms: 4f,
+                        id: a.Id,
+                        dangerWeight: i < 2 ? 2.5f : 1.5f,
+                        actionId: 15655u);
                     sink.SubmitHazard(in spec);
                 }
             }
 
-            private void AddAoe(Vector2 pos, float endSec)
+            private void AddPair(RingSpawn first, RingSpawn second, float firstEndSec, float secondEndSec)
+            {
+                // Orbs fly along forward (-Z when facing +/-PI); the ring closer to the starting edge fires first.
+                var (sin, cos) = MathF.SinCos(first.FacingRad);
+                var projFirst = (first.OriginXZ.X * sin) + (first.OriginXZ.Y * cos);
+                var projSecond = (second.OriginXZ.X * sin) + (second.OriginXZ.Y * cos);
+                if (projSecond < projFirst)
+                    (first, second) = (second, first);
+
+                AddAoe(first, firstEndSec);
+                AddAoe(second, secondEndSec);
+            }
+
+            private void AddAoe(RingSpawn ring, float endSec)
             {
                 if (_aoeCount < _aoes.Length)
-                    _aoes[_aoeCount++] = new ChaserRect { OriginXZ = pos, EndSec = endSec };
+                {
+                    _aoes[_aoeCount++] = new ChaserRect
+                    {
+                        OriginXZ = ring.OriginXZ,
+                        FacingRad = ring.FacingRad,
+                        EndSec = endSec,
+                        Id = 15655u + _nextId++
+                    };
+                }
+            }
+
+            private int FindMatchingAoeIndex(Vector2 casterPosXZ)
+            {
+                var bestIndex = 0;
+                var bestDeltaX = float.MaxValue;
+                for (var i = 0; i < _aoeCount; i++)
+                {
+                    var dx = MathF.Abs(_aoes[i].OriginXZ.X - casterPosXZ.X);
+                    if (dx < bestDeltaX)
+                    {
+                        bestDeltaX = dx;
+                        bestIndex = i;
+                    }
+                }
+
+                return bestDeltaX <= 2.5f ? bestIndex : 0;
+            }
+
+            private void RemoveAoeAt(int index)
+            {
+                if (index < 0 || index >= _aoeCount)
+                    return;
+                var remaining = _aoeCount - index - 1;
+                if (remaining > 0)
+                    Array.Copy(_aoes, index + 1, _aoes, index, remaining);
+                _aoes[--_aoeCount] = default;
             }
         }
     }

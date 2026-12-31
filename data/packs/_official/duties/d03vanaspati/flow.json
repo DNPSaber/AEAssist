@@ -64,23 +64,114 @@
   ],
   "nodes": [
     {
-      "id": "trans_1",
-      "kind": "Transition",
-      "label": "auto_transition",
+      "id": "pull_1",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -186,
+        "y": 6.337,
+        "z": 321
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -187,
+          "y": 1.221,
+          "z": 353
+        }
+      ],
+      "clearRadiusYalms": 20,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_2",
+      "kind": "PullAnchor",
       "position": {
         "x": -205.43,
-        "y": 15.48,
+        "y": 15.481,
         "z": 271.22
       },
       "toleranceYalms": 2.5,
-      "bypassNavmesh": true,
-      "expectedDestination": {
-        "x": -375.01,
-        "y": 14.5,
-        "z": 81.24
+      "waypoints": [
+        {
+          "x": -206,
+          "y": 11.572,
+          "z": 297
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_3",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -204,
+        "y": 14.2,
+        "z": 184
       },
-      "transitionMinDisplacementYalms": 25,
-      "transitionTimeoutSec": 18
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -200,
+          "y": 15.487,
+          "z": 238
+        },
+        {
+          "x": -194,
+          "y": 14.2,
+          "z": 209
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_4",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -296,
+        "y": 14.2,
+        "z": 165
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -232,
+          "y": 14.2,
+          "z": 173
+        },
+        {
+          "x": -260,
+          "y": 14.2,
+          "z": 161
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_5",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -374,
+        "y": 14.2,
+        "z": 123
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -320,
+          "y": 14.2,
+          "z": 163
+        },
+        {
+          "x": -345,
+          "y": 14.2,
+          "z": 145
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
     },
     {
       "id": "boss_1_d031snatcher",
@@ -92,6 +183,13 @@
         "z": 81.24
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -375.15,
+          "y": 14.5,
+          "z": 99.58
+        }
+      ],
       "bossKey": "d03vanaspati_b1",
       "primaryBossDataId": 13288,
       "arenaBounds": {
@@ -107,23 +205,47 @@
       "partyGatherDistanceYalms": 25
     },
     {
-      "id": "trans_2",
-      "kind": "Transition",
-      "label": "cutscene_transition",
+      "id": "pull_6",
+      "kind": "PullAnchor",
       "position": {
-        "x": -375.01,
-        "y": 14.5,
-        "z": 81.24
+        "x": -394,
+        "y": 30.153,
+        "z": -1
       },
       "toleranceYalms": 2.5,
-      "bypassNavmesh": true,
-      "expectedDestination": {
-        "x": -330.68,
-        "y": 41,
-        "z": -146.37
+      "waypoints": [
+        {
+          "x": -388,
+          "y": 15.377,
+          "z": 54
+        },
+        {
+          "x": -398,
+          "y": 23.417,
+          "z": 28
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_7",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -369,
+        "y": 39.873,
+        "z": -56
       },
-      "transitionMinDisplacementYalms": 25,
-      "transitionTimeoutSec": 18
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -375,
+          "y": 35.659,
+          "z": -26
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
     },
     {
       "id": "pull_wave_3",
@@ -135,6 +257,18 @@
         "z": -146.37
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -356,
+          "y": 40.16,
+          "z": -83
+        },
+        {
+          "x": -338,
+          "y": 40.609,
+          "z": -108
+        }
+      ],
       "clearRadiusYalms": 24,
       "pullPolicy": "NpcTankLead",
       "postCombatWaveGraceSec": 3
@@ -157,6 +291,25 @@
       "searchRadiusYalms": 15,
       "interactTimeoutSec": 10,
       "optional": true
+    },
+    {
+      "id": "pull_8",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -303.69,
+        "y": 40.87,
+        "z": -240.29
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -318.86,
+          "y": 40.92,
+          "z": -200.42
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
     },
     {
       "id": "chest_5",
@@ -187,6 +340,13 @@
         "z": -347.53
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -295.55,
+          "y": 41.54,
+          "z": -304.86
+        }
+      ],
       "bossKey": "d03vanaspati_b2",
       "primaryBossDataId": 13289,
       "arenaBounds": {
@@ -211,15 +371,77 @@
         "z": -406.51
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -295,
+          "y": 41.53,
+          "z": -393.5
+        }
+      ],
       "bypassNavmesh": true,
       "directMoveDurationSec": 5,
       "expectedDestination": {
-        "x": 307.18,
-        "y": 53.89,
-        "z": -6.11
+        "x": 277.76,
+        "y": 40.17,
+        "z": 151.56
       },
       "transitionMinDisplacementYalms": 20,
-      "transitionTimeoutSec": 11
+      "transitionTimeoutSec": 18
+    },
+    {
+      "id": "pull_9",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 258,
+        "y": 46,
+        "z": 107
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 266,
+          "y": 46,
+          "z": 130
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_10",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 298,
+        "y": 62,
+        "z": 43
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 272,
+          "y": 52.437,
+          "z": 86
+        },
+        {
+          "x": 286,
+          "y": 58.643,
+          "z": 65
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_11",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 299,
+        "y": 56.539,
+        "z": 17
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
     },
     {
       "id": "chest_8",
@@ -241,6 +463,25 @@
       "optional": true
     },
     {
+      "id": "pull_12",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 309.66,
+        "y": 57.8,
+        "z": -66.89
+      },
+      "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 290.05,
+          "y": 56.79,
+          "z": -9.06
+        }
+      ],
+      "clearRadiusYalms": 22,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "chest_9",
       "kind": "Interactable",
       "label": "treasure_coffer",
@@ -250,18 +491,6 @@
         "z": -110.32
       },
       "toleranceYalms": 2.5,
-      "waypoints": [
-        {
-          "x": 290.05,
-          "y": 56.79,
-          "z": -9.06
-        },
-        {
-          "x": 309.66,
-          "y": 57.8,
-          "z": -66.89
-        }
-      ],
       "dataId": 0,
       "interactableKind": "Chest",
       "requiresYesNo": false,
@@ -281,6 +510,13 @@
         "z": -157.43
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": 299.98,
+          "y": 55.01,
+          "z": -142.88
+        }
+      ],
       "bossKey": "d03vanaspati_b3",
       "primaryBossDataId": 13291,
       "arenaBounds": {

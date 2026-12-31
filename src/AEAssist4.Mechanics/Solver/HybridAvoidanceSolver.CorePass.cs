@@ -184,7 +184,7 @@ public sealed partial class HybridAvoidanceSolver
             if (float.IsNaN(minSdf) || minSdf < 0f) continue;
 
             // 无论是否存在动态旋转/移动危险，始终执行线段清障校验，防止 L0 直线穿过毒池或场地空洞。
-            if (!AnalyticRefiner.IsSegmentClear(workspace, in domain, player.Position, c, nowSec, arriveSec, config, allowDelayedSnapshotEscape: true))
+            if (!AnalyticRefiner.IsSegmentClear(workspace, in domain, player.Position, c, nowSec, arriveSec, config, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: hasUrgentUnsatisfiedHardGoal))
                 continue;
 
             feasiblePts[feasibleCount] = c;
@@ -338,7 +338,8 @@ public sealed partial class HybridAvoidanceSolver
                     workspace, in domain, player.Position, in goal, in hardConstraints, in combatValue,
                     useLayeredObjective, player.HasActiveStationAnchor, speed, nowSec, config,
                     out var failedNarrow, out var failFrom, out var failTo, earliestThreatSec,
-                    minHorizonEndSec: enforceJointHorizon ? nowSec + config.L0HorizonSafeSec : float.NegativeInfinity);
+                    minHorizonEndSec: enforceJointHorizon ? nowSec + config.L0HorizonSafeSec : float.NegativeInfinity,
+                    allowPreActiveCrossing: hasUrgentUnsatisfiedHardGoal);
 
                 if (!failedNarrow && wpCount > 0)
                 {

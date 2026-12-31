@@ -49,6 +49,9 @@ public readonly record struct MicroMovementRequest(
     /// <summary>战斗中无危险走廊地面存疑：仅允许 CombatPositioning 沿已核验路径移动，不得放行给脱战宏导航。</summary>
     internal bool CombatOnlyVerifiedPath { get; init; }
 
+    /// <summary>脱战且无任何危险、锁向或移动约束，仅因脚下动态地面探测不通过触发的保守停步（可供显式离网步行转场豁免）。</summary>
+    internal bool IsIdleFloorOnlyHold { get; init; }
+
     /// <summary>Empty micro movement request.</summary>
     public static MicroMovementRequest None => default;
 
@@ -99,6 +102,7 @@ public readonly record struct MicroMovementRequest(
 /// <param name="UseSetPos">是否以直接坐标传送（SetPos）方式驱动副本流程宏观移动（仅在副本内且无显式方向向量时生效）。</param>
 /// <param name="SetPosCooldownSec">SetPos 两次传送之间的最小冷却秒数。</param>
 /// <param name="HoldPosition">是否为高空悬停/定点持位请求（收紧垂直死区以防重力下坠并允许脱离悬停时立即落地）。</param>
+/// <param name="AllowOffMeshTransition">是否为显式离网步行转场节点（脱战无危险时豁免纯脚下地格保守停步约束）。</param>
 public readonly record struct MacroMovementRequest(
     bool IsActive,
     Vector3 Destination3D,
@@ -110,7 +114,8 @@ public readonly record struct MacroMovementRequest(
     Vector3 DirectMoveDirection3D = default,
     bool UseSetPos = false,
     float SetPosCooldownSec = 0.25f,
-    bool HoldPosition = false)
+    bool HoldPosition = false,
+    bool AllowOffMeshTransition = false)
 {
     /// <summary>Empty macro movement request.</summary>
     public static MacroMovementRequest None => default;

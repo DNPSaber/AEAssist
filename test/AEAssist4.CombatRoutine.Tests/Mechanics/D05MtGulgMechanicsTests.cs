@@ -463,4 +463,137 @@ public sealed class D05MtGulgMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void Issue410_Boss3GoldChaser_RectFacesNorthCoversLiveHitAndSolvesSafeEastLanes()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            var livePlayerPos = new Vector2(-241.230f, 228.593f);
+            var boss = MakeNpc(BossEntityId, OidObscenity, new Vector2(-240f, 263f), facingRad: -MathF.PI);
+
+            static EntitySnapshot MakeRing(ulong id, float x, float z) => new(
+                ObjectId: id,
+                DataId: 0x1EAB62u,
+                Category: CombatEntityCategory.Friendly,
+                PositionYalms: new Vector3(x, 210f, z),
+                HitboxRadiusYalms: 0.5f,
+                FacingRadians: -MathF.PI,
+                IsMoving: false,
+                IsCasting: false,
+                CastActionId: null,
+                CastRemainingMs: null,
+                IsTargetable: false,
+                IsHostile: false,
+                IsDead: false,
+                InCombat: false,
+                CurrentHp: 0u,
+                MaxHp: 0u,
+                CurrentMp: 0u,
+                MaxMp: 0u,
+                CurrentTargetObjectId: null)
+            {
+                ObjectKind = EntityObjectKind.EventObj
+            };
+
+            // 1. 复现 0032.jsonl：15652 (制戒) 于 128.53s 结算。
+            StepBoss(script, tracker, sink, 128_530L, ref frameIdx,
+                livePlayerPos,
+                [boss],
+                [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 15652u, 128_530L, 0, seq++)],
+                out var b3Module);
+
+            Assert.True(ContainsId(sink.EngineOwnedActionIds, 15652u));
+            Assert.True(ContainsId(sink.EngineOwnedActionIds, 15653u));
+            Assert.True(ContainsId(sink.EngineOwnedActionIds, 15655u));
+            Assert.True(ContainsId(sink.EngineOwnedActionIds, 17066u));
+
+            // 2. 6 个金色指环分三批刷出（故意颠倒第二对的到达顺序以验证按起飞侧投影排序）。
+            var ring1 = MakeRing(0x4000_9001UL, -252.5f, 253.0f);
+            var ring2 = MakeRing(0x4000_9002UL, -247.5f, 251.5f);
+            var ring3 = MakeRing(0x4000_9003UL, -242.5f, 250.0f);
+            var ring4 = MakeRing(0x4000_9004UL, -237.5f, 248.5f);
+            var ring5 = MakeRing(0x4000_9005UL, -232.5f, 247.0f);
+            var ring6 = MakeRing(0x4000_9006UL, -227.5f, 241.0f);
+
+            StepBoss(script, tracker, sink, 130_460L, ref frameIdx, livePlayerPos, [boss, ring1, ring2], Array.Empty<CombatEvent>(), out _);
+            StepBoss(script, tracker, sink, 130_990L, ref frameIdx, livePlayerPos, [boss, ring1, ring2, ring4, ring3], Array.Empty<CombatEvent>(), out _);
+            var solveNowSec = StepBoss(script, tracker, sink, 132_570L, ref frameIdx, livePlayerPos, [boss, ring1, ring2, ring4, ring3, ring5, ring6], Array.Empty<CombatEvent>(), out _);
+
+            Assert.Equal(4, sink.Hazards.Length);
+
+            var coversLivePlayer = false;
+            var coversOrbBackOrigin = false;
+            var hazards = new HazardPrimitive[sink.Hazards.Length];
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                var h = sink.Hazards[i];
+                hazards[i] = h;
+                Assert.Equal(HazardKind.Rect, h.Kind);
+                Assert.Equal(15655u, sink.HazardMeta[i].ActionId);
+                Assert.True(MathF.Abs(MathF.Abs(h.FacingRadians) - MathF.PI) < 0.05f,
+                    $"Expected north-facing rect (~+/-PI), got {h.FacingRadians}.");
+                if (h.SignedDistance(livePlayerPos) < 0f)
+                    coversLivePlayer = true;
+                if (MathF.Abs(h.Origin.X - (-242.5f)) < 0.1f && h.SignedDistance(new Vector2(-242.5f, 253.629f)) <= 0f)
+                    coversOrbBackOrigin = true;
+            }
+
+            Assert.True(coversLivePlayer, "GoldChaser lane 3 (-242.5) must cover live hit point (-241.23, 228.593).");
+            Assert.True(coversOrbBackOrigin, "GoldChaser rect must include back-length coverage up to orb cast Z=253.629.");
+
+            // 3. 求解器必须把处于第 3 道内的玩家引导到东侧安全车道（第 5/6 道 X > -235）。
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(sink.ArenaBounds);
+            var cfg = SolverConfig.Default with { SafetyMarginYalms = 0.25f };
+            var plan = solver.Solve(ws, in domain, hazards, GoalSpec.None(), SolverPlayerState.Standing(livePlayerPos, 6.0f), solveNowSec, in cfg);
+            Assert.NotEqual(SolveTier.Unavoidable, plan.Tier);
+            Assert.True(plan.NeedsMove);
+            Assert.True(plan.TargetPoint.X > -235.0f, $"Expected safe target east of lane 4 (X > -235), got {plan.TargetPoint}.");
+
+            // 4. 预测时刻刚过但 15655 结算稍晚到达时，危险区必须保持存活不提前消失。
+            var lateNowSec = StepBoss(script, tracker, sink, 136_000L, ref frameIdx, livePlayerPos, [boss, ring1, ring2, ring4, ring3, ring5, ring6], Array.Empty<CombatEvent>(), out _);
+            Assert.Equal(4, sink.Hazards.Length);
+            Assert.True(sink.Hazards[0].EndSec > lateNowSec, "Active lane 1 must stay alive until 15655 ActionEffect arrives.");
+
+            // 5. 前三道按实际光球坐标依次结算后，剩余第 4/5/6 道按顺序保留且第 3 道不再覆盖玩家。
+            var orb1 = MakeNpc(0x4000_9101UL, 0x27D0u, new Vector2(-252.522f, 256.440f), facingRad: MathF.PI);
+            var orb2 = MakeNpc(0x4000_9102UL, 0x27D0u, new Vector2(-247.517f, 255.070f), facingRad: MathF.PI);
+            var orb3 = MakeNpc(0x4000_9103UL, 0x27D0u, new Vector2(-242.512f, 253.629f), facingRad: MathF.PI);
+            StepBoss(script, tracker, sink, 136_770L, ref frameIdx, livePlayerPos,
+                [boss, ring4, ring5, ring6, orb1, orb2, orb3],
+                [
+                    new CombatEvent(CombatEventKind.ActionEffect, orb1.ObjectId, 15655u, 135_705L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, orb2.ObjectId, 15655u, 136_273L, 0, seq++),
+                    new CombatEvent(CombatEventKind.ActionEffect, orb3.ObjectId, 15655u, 136_764L, 0, seq++),
+                ],
+                out _);
+
+            var remainingRects = 0;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                if (sink.HazardMeta[i].ActionId == 15655u)
+                {
+                    remainingRects++;
+                    Assert.True(sink.Hazards[i].SignedDistance(livePlayerPos) > 0f,
+                        "Cleared lanes 1-3 must no longer cover livePlayerPos.");
+                }
+            }
+            Assert.Equal(3, remainingRects);
+
+            b3Module.ResetRun();
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

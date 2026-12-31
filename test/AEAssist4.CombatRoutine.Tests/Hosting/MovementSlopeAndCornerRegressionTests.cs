@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.DutyFlow;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Mechanics;
@@ -802,6 +803,265 @@ public sealed class MovementSlopeAndCornerRegressionTests
         Assert.Equal(!hasVerifiedRoute, aborted);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void QitanaWaterfallOffMeshTransitionBypassesIdleFloorHoldAndVerifiedPathWithoutStalling(
+        bool corridorWalkable,
+        bool useSetPosMode)
+    {
+        var doc = JsonSerializer.Deserialize(File.ReadAllText(FindRepoFlowPath("d03qitana_ravel")), DutyFlowJsonContext.Default.DutyFlowDocument)!;
+        var trans15 = doc.Nodes[19];
+        Assert.Equal("trans_15", trans15.Id);
+        var midWp = trans15.Waypoints[0].ToVector3();
+        var edgePos = trans15.Position.ToVector3();
+        var edgeXZ = new Vector2(edgePos.X, edgePos.Z);
+        var nextXZ = edgeXZ + new Vector2(0f, -1.25f);
+
+        // 真实复现奇坦那神影洞第二个瀑布边缘：无界场地 + DynamicFloorGrid 悬崖格标为 Blocked。
+        var floor = new DynamicFloorGrid();
+        floor.SetAnchorCenteredAt(edgeXZ, edgePos.Y);
+        Assert.True(floor.SetCellState(edgeXZ, DynamicFloorCellState.Blocked, edgePos.Y));
+        Assert.True(floor.SetCellState(nextXZ, DynamicFloorCellState.Blocked, edgePos.Y));
+        floor.RecomputeConnectivity(edgeXZ, isArenaUnbounded: true);
+
+        var corridor = new RollingWalkablePatch();
+        corridor.UpdateAnchor(edgePos, sessionEpoch: 1);
+        Assert.True(corridor.ApplyProbeResult(edgeXZ, isWalkable: corridorWalkable));
+        Assert.True(corridor.ApplyProbeResult(nextXZ, isWalkable: corridorWalkable));
+        var domain = new WalkableDomain(ArenaBounds.CreateUnbounded(), corridor, floor);
+
+        var perception = new PerceptionFrameSnapshot
+        {
+            IsFrameExecutable = true,
+            PlayerPos3D = edgePos,
+            PlayerXZ = edgeXZ,
+            NowSec = 1.0f,
+            InCombat = false
+        };
+        var objective = new CombatObjectiveFrameOutput { PlayerState = new SolverPlayerState { Position = edgeXZ } };
+        var solve = new TacticalSolveFrameOutput
+        {
+            Domain = domain,
+            Result = new SolverResult
+            {
+                Tier = SolveTier.L0Analytic,
+                PlanNeedsMove = true,
+                NeedsMove = true,
+                NextWaypoint = nextXZ,
+                TargetPoint = nextXZ
+            }
+        };
+
+        var micro = WalkAndFacingArbiterSystem.BuildMicroRequest(
+            perception, objective, solve, domain, [], [], LatencyBudgetModel.Default, default, default,
+            controlMove: true, takeoverActive: false, hasActiveHazardOrBranch: false, hasActiveBranchMask: false,
+            mobilityRequestedPreFacing: false, holdPositionForPreFacing: false, effectiveLockedFacingRad: null,
+            safetyMarginYalms: 0.25f);
+
+        if (corridorWalkable)
+        {
+            Assert.True(micro.RequiresVerifiedPath);
+            Assert.False(micro.CombatOnlyVerifiedPath);
+        }
+        else
+        {
+            Assert.True(micro.HoldPosition);
+            Assert.True(micro.IsIdleFloorOnlyHold);
+        }
+
+        var engine = new DutyFlowEngine(new TestDutyFlowPort());
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, midWp, nowSec: 0f).IsValid);
+        Assert.True(engine.JumpToNode(19, midWp, nowSec: 0f));
+        var approach = engine.Tick(MakeFlowContext(midWp, nowSec: 0.2f) with { TerritoryId = 823u });
+        Assert.True(approach.MoveRequest.AllowOffMeshTransition);
+
+        var world = new SimulatedCombatWorld();
+        world.SetEncounter(world.Encounter with { InCombat = false });
+        world.SetPlayer(world.Player with { PositionYalms = edgePos, Job = JobId.Ninja, Role = JobRole.MeleeDps });
+        using var host = new MockDalamudHost(world);
+        var config = new Configuration();
+        config.DutyFlow.Enabled = true;
+        config.DutyFlow.MovementMode = useSetPosMode ? DutyFlowMovementMode.SetPos : DutyFlowMovementMode.Navex;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world) { IsAvailable = true };
+        var arbiter = new MovementArbiter(movement, navigation);
+        var macroSource = new MutableMacroSource();
+        var microSource = new MutableMicroSource { Current = micro };
+        var patchSampler = new RollingPatchSampler(navigation, new RollingWalkablePatch());
+        var aura = new StubDutyAura { InCombatFlag = false };
+        using var service = new MovementService(
+            config,
+            arbiter,
+            patchSampler,
+            microSource,
+            macroSource,
+            new MockMemApiDuty(world),
+            arbiter.MacroNavexController,
+            host.ObjectTable,
+            world.Clock,
+            condition: host.Condition,
+            auras: aura);
+
+        // 连续推进 2.5s：不得在瀑布边缘刹车，看门狗必须保持 Normal，且沿 -Z 方向直走跳落。
+        for (var tick = 1; tick <= 10; tick++)
+        {
+            var nowSec = 1.0f + tick * 0.25f;
+            var step = engine.Tick(MakeFlowContext(edgePos, nowSec) with { TerritoryId = 823u });
+            Assert.Equal(DutyFlowState.WaitingTransition, step.State);
+            Assert.Equal("trans_15", step.NodeId);
+            Assert.Equal(StuckRecoveryStage.Normal, step.StuckDecision.Stage);
+            Assert.True(step.MoveRequest.BypassNavmesh);
+            Assert.True(step.MoveRequest.AllowOffMeshTransition);
+
+            var macro = ToMacroRequest(step.MoveRequest) with { UseSetPos = useSetPosMode };
+            macroSource.Current = macro;
+            world.Advance(250);
+            service.OnFrameworkUpdate();
+
+            Assert.Equal(MovementOwner.MacroNavex, service.CurrentOwner);
+            Assert.Equal(MovementLockReason.MacroDirect, service.LastLockReason);
+            Assert.True(movement.IsOverrideActive);
+            Assert.NotNull(movement.DesiredDirection);
+            Assert.True(movement.DesiredDirection!.Value.Z < -0.95f,
+                $"Expected waterfall drop heading along -Z, got {movement.DesiredDirection}");
+        }
+    }
+
+    [Fact]
+    public void OffMeshTransitionBypassRespectsCombatHazardFacingAndNonTransitionGuardrails()
+    {
+        var edgePos = new Vector3(37.338f, -40.1f, -200.363f);
+        var transitionMacro = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: edgePos + new Vector3(0f, 0f, -10f),
+            StopDistanceYalms: 0.35f,
+            BypassNavmesh: true,
+            DirectMoveDirection3D: new Vector3(0f, 0f, -1f),
+            AllowOffMeshTransition: true);
+
+        var world = new SimulatedCombatWorld();
+        world.SetEncounter(world.Encounter with { InCombat = false });
+        world.SetPlayer(world.Player with { PositionYalms = edgePos, Job = JobId.Ninja, Role = JobRole.MeleeDps });
+        using var host = new MockDalamudHost(world);
+        var config = new Configuration();
+        config.DutyFlow.Enabled = true;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world) { IsAvailable = true };
+        var arbiter = new MovementArbiter(movement, navigation);
+
+        // 1. 战斗态（CombatOnlyVerifiedPath=true）即使 AllowOffMeshTransition=true 也必须停步拦截。
+        var combatFloorMicro = MicroMovementRequest.None with
+        {
+            RequiresVerifiedPath = true,
+            CombatOnlyVerifiedPath = true,
+            TargetPoint3D = edgePos
+        };
+        var dCombat = arbiter.Update(edgePos, in combatFloorMicro, in transitionMacro, nowSec: 1.0f);
+        Assert.False(dCombat.LocalMovementActive);
+        Assert.False(movement.IsOverrideActive);
+
+        // 2. 真实危险区 HoldPosition（IsIdleFloorOnlyHold=false）仍须由 MicroSolver 最高优先级接管刹停。
+        var realHazardMicro = MicroMovementRequest.None with
+        {
+            IsActive = false,
+            HasActiveHazard = true,
+            HoldPosition = true,
+            IsIdleFloorOnlyHold = false,
+            TargetPoint3D = edgePos
+        };
+        var dHazard = arbiter.Update(edgePos, in realHazardMicro, in transitionMacro, nowSec: 1.2f);
+        Assert.Equal(MovementOwner.MicroSolver, dHazard.Owner);
+        Assert.False(dHazard.LocalMovementActive);
+        Assert.False(movement.IsOverrideActive);
+
+        // 3. 锁向约束（LockedFacingRad）即使带 IsIdleFloorOnlyHold 也必须由 MicroSolver 保持朝向锁定。
+        var facingMicro = MicroMovementRequest.None with
+        {
+            HoldPosition = true,
+            IsIdleFloorOnlyHold = true,
+            LockedFacingRad = 1.25f,
+            TargetPoint3D = edgePos
+        };
+        var dFacing = arbiter.Update(edgePos, in facingMicro, in transitionMacro, nowSec: 1.4f);
+        Assert.Equal(MovementOwner.MicroSolver, dFacing.Owner);
+        Assert.False(dFacing.LocalMovementActive);
+
+        // 4. 非转场普通 DirectWalk PullAnchor（AllowOffMeshTransition=false）遇到纯地格约束仍须刹停。
+        var pullAnchorMacro = transitionMacro with { AllowOffMeshTransition = false };
+        var idleFloorMicro = MicroMovementRequest.None with
+        {
+            HoldPosition = true,
+            HasActiveHazard = true,
+            IsIdleFloorOnlyHold = true,
+            TargetPoint3D = edgePos
+        };
+        var dPull = arbiter.Update(edgePos, in idleFloorMicro, in pullAnchorMacro, nowSec: 1.6f);
+        Assert.Equal(MovementOwner.MicroSolver, dPull.Owner);
+        Assert.False(dPull.LocalMovementActive);
+
+        // 5. MovementService 在真实 inCombat=true 时绝不豁免 RequiresVerifiedPath 或 IsIdleFloorOnlyHold。
+        var macroSource = new MutableMacroSource { Current = transitionMacro };
+        var microSource = new MutableMicroSource
+        {
+            Current = MicroMovementRequest.None with { RequiresVerifiedPath = true, TargetPoint3D = edgePos }
+        };
+        var aura = new StubDutyAura { InCombatFlag = true };
+        var patchSampler = new RollingPatchSampler(navigation, new RollingWalkablePatch());
+        using var service = new MovementService(
+            config,
+            new MovementArbiter(movement, navigation),
+            patchSampler,
+            microSource,
+            macroSource,
+            new MockMemApiDuty(world),
+            new MacroNavexController(navigation),
+            host.ObjectTable,
+            world.Clock,
+            condition: host.Condition,
+            auras: aura);
+        world.Advance(200);
+        service.OnFrameworkUpdate();
+        Assert.Equal(MovementOwner.MicroSolver, service.CurrentOwner);
+        Assert.False(movement.IsOverrideActive);
+
+        // 6. MovementService 在真实 inCombat=true 时也绝不豁免 IsIdleFloorOnlyHold。
+        microSource.Current = idleFloorMicro;
+        world.Advance(200);
+        service.OnFrameworkUpdate();
+        Assert.Equal(MovementOwner.MicroSolver, service.CurrentOwner);
+        Assert.False(movement.IsOverrideActive);
+    }
+
+    private sealed class MutableMacroSource : IMacroMovementSource
+    {
+        public MacroMovementRequest Current { get; set; } = MacroMovementRequest.None;
+        public MacroMovementRequest LatestMacroRequest => Current;
+    }
+
+    private sealed class MutableMicroSource : IMicroMovementSource
+    {
+        public MicroMovementRequest Current { get; set; } = MicroMovementRequest.None;
+        public MicroMovementRequest LatestMicroRequest => Current;
+    }
+
+    private sealed class StubDutyAura : IMemApiAura
+    {
+        public bool InCombatFlag { get; set; }
+        public bool IsInCombat() => InCombatFlag;
+        public bool IsBetweenAreas() => false;
+        public bool IsPlayerOccupied() => false;
+        public PlayerLocomotionFlags ReadLocomotionFlags() => PlayerLocomotionFlags.None;
+    }
+
     private static DutyFlowContext MakeFlowContext(Vector3 playerPos, float nowSec, bool sawBetweenAreas = false) => new()
     {
         NowSec = nowSec,
@@ -824,7 +1084,8 @@ public sealed class MovementSlopeAndCornerRegressionTests
                 ShouldJump: move.ShouldJump,
                 DeflectDirection3D: new Vector3(move.DeflectDirectionXZ.X, 0f, move.DeflectDirectionXZ.Y),
                 BypassNavmesh: move.BypassNavmesh,
-                DirectMoveDirection3D: new Vector3(move.DirectMoveDirectionXZ.X, 0f, move.DirectMoveDirectionXZ.Y))
+                DirectMoveDirection3D: new Vector3(move.DirectMoveDirectionXZ.X, 0f, move.DirectMoveDirectionXZ.Y),
+                AllowOffMeshTransition: move.AllowOffMeshTransition)
             : MacroMovementRequest.None;
 
     private static CombatFrame MakeFrame(

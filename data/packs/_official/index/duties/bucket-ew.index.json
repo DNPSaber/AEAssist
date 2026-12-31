@@ -244,7 +244,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d02tower_of_babil/flow.json",
-      "sha256": "94193895fd758ecfc8947311f7f63e31a0c513dba93d3e7f0bfb30715010d7aa",
+      "sha256": "7af11f4ba9040176734621f07e04d2deb0b37265351217eca530cd5937ee6719",
       "sourceId": "_official",
       "territoryId": 969,
       "cfcId": 785
@@ -272,7 +272,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d03vanaspati/flow.json",
-      "sha256": "2f82bf31c7689a553f03d4f4c36e18c81868fcabc5ea1a36dd1e4cbd7807f48e",
+      "sha256": "be45888eae1d83a51607763f0a5ee023836ca64e6fb24884cf429994a245e330",
       "sourceId": "_official",
       "territoryId": 970,
       "cfcId": 789

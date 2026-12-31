@@ -271,7 +271,7 @@ internal static class WalkAndFacingArbiterSystem
             var needsTightMeleeArrival = objective.EffectiveCombatValue.IsActive
                 && objective.EffectiveCombatValue.IsMelee
                 && objective.EffectiveCombatValue.HasCombatTarget
-                && !objective.EffectiveCombatValue.IsWithinAttackRange(playerXZ);
+                && (!objective.EffectiveCombatValue.IsWithinAttackRange(playerXZ) || objective.MeleeApproachTuckActive);
             var tightGoalDeadband = float.PositiveInfinity;
             if (objective.GoalIsMandatory
                 && goal.Kind == GoalKind.PointAnchor
@@ -347,11 +347,12 @@ internal static class WalkAndFacingArbiterSystem
                     nowSec,
                     safetyMarginYalms + solveOut.EffectiveExtraClearanceYalms + 1.5f)))
         {
-            // 仅脚下采样不通过时，约束后续路径来源，不能虚报危险或持续占用移动；战斗态仅放行给 CombatPositioning 核验路点。
-            if (result.PlanNeedsMove && perception.IsFrameExecutable
+            var isIdleFloorOnlyContext = result.PlanNeedsMove && perception.IsFrameExecutable
                 && !hasActiveHazardOrBranch && !hasActiveBranchMask && activeHazards.IsEmpty
                 && forbiddenArcs.IsEmpty && !effectiveLockedFacingRad.HasValue && !mobilityRequestedPreFacing
-                && !reqNeedStop && !HasMovementConstraint(in objective, in solveOut, in gate, in actuationOut)
+                && !reqNeedStop && !HasMovementConstraint(in objective, in solveOut, in gate, in actuationOut);
+            // 仅脚下采样不通过时，约束后续路径来源，不能虚报危险或持续占用移动；战斗态仅放行给 CombatPositioning 核验路点。
+            if (isIdleFloorOnlyContext
                 && (IsIdleCorridorFloorConflict(in domain, playerXZ, nowSec)
                     || (!perception.InCombat && CanYieldSlopeCorrection(in domain, in result, playerXZ))))
             {
@@ -376,7 +377,13 @@ internal static class WalkAndFacingArbiterSystem
                 StopFlushMarginMs: reqMarginMs,
                 PlannedNextCastMs: reqPlannedCastMs,
                 HoldPosition: true,
-                PreferFacingOverMove: preferFacingOverMove);
+                PreferFacingOverMove: preferFacingOverMove)
+            {
+                IsIdleFloorOnlyHold = isIdleFloorOnlyContext
+                    && !perception.InCombat
+                    && domain.Arena.IsUnbounded
+                    && domain.LearnedDeathwall.IsUnbounded
+            };
         }
 
         return MicroMovementRequest.None;

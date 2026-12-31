@@ -19,14 +19,15 @@ internal static class AnalyticRefiner
         out int failFromCell,
         out int failToCell,
         float earliestThreatSec = float.PositiveInfinity,
-        float minHorizonEndSec = float.NegativeInfinity)
+        float minHorizonEndSec = float.NegativeInfinity,
+        bool allowPreActiveCrossing = false)
     {
         var emptyHard = HardConstraintBuffer.Empty;
         var inactiveValue = CombatValueField.None;
         return RefineCorridor(
             ws, in domain, startPos, in goal, in emptyHard, in inactiveValue,
             useLayeredObjective: false, inActiveStationAnchor: goal.IsInActiveStationAnchor,
-            speed, nowSec, in cfg, out failedNarrowGap, out failFromCell, out failToCell, earliestThreatSec, minHorizonEndSec);
+            speed, nowSec, in cfg, out failedNarrowGap, out failFromCell, out failToCell, earliestThreatSec, minHorizonEndSec, allowPreActiveCrossing);
     }
 
     public static int RefineCorridor(
@@ -45,7 +46,8 @@ internal static class AnalyticRefiner
         out int failFromCell,
         out int failToCell,
         float earliestThreatSec = float.PositiveInfinity,
-        float minHorizonEndSec = float.NegativeInfinity)
+        float minHorizonEndSec = float.NegativeInfinity,
+        bool allowPreActiveCrossing = false)
     {
         failedNarrowGap = false;
         failFromCell = -1;
@@ -139,7 +141,7 @@ internal static class AnalyticRefiner
             }
 
             // 检查是否可通过直线切线跳过中间格，并记录最近可达拐点供拐弯处拉直使用。
-            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: anchorTime <= 1e-4f))
+            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: anchorTime <= 1e-4f, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f))
             {
                 lastClearPt = candidate;
                 lastClearRelT = relT;
@@ -172,7 +174,7 @@ internal static class AnalyticRefiner
                 if (wpCount >= SolverWorkspace.MaxWaypoints)
                     break;
 
-                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: anchorTime <= 1e-4f))
+                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: anchorTime <= 1e-4f, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f))
                 {
                     lastClearPt = candidate;
                     lastClearRelT = relT;
@@ -191,7 +193,7 @@ internal static class AnalyticRefiner
             }
 
             // 终点经梯度精修后若被窄缝阻挡，回退至未精修的走廊终点格心，避免精修破坏可行 SIPP 走廊。
-            if (isLast && candidate != pt && IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + relT, cfg, allowDelayedSnapshotEscape: anchorTime <= 1e-4f))
+            if (isLast && candidate != pt && IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + relT, cfg, allowDelayedSnapshotEscape: anchorTime <= 1e-4f, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f))
             {
                 ws.Waypoints[wpCount] = pt;
                 ws.WaypointArriveTimes[wpCount] = relT;
@@ -215,10 +217,10 @@ internal static class AnalyticRefiner
             var lastRelT = ws.CorridorArrivalTimes[len - 1];
             var refined = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + lastRelT, cfg, earliestThreatSec, minHorizonEndSec);
             var chosen = refined;
-            if (!IsSegmentClear(ws, in domain, startPos, chosen, nowSec, nowSec + lastRelT, cfg, allowDelayedSnapshotEscape: true))
+            if (!IsSegmentClear(ws, in domain, startPos, chosen, nowSec, nowSec + lastRelT, cfg, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: allowPreActiveCrossing))
             {
                 var clampedCenter = domain.ClampWalkable(lastCenter, nowSec + lastRelT);
-                if (IsSegmentClear(ws, in domain, startPos, clampedCenter, nowSec, nowSec + lastRelT, cfg, allowDelayedSnapshotEscape: true))
+                if (IsSegmentClear(ws, in domain, startPos, clampedCenter, nowSec, nowSec + lastRelT, cfg, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: allowPreActiveCrossing))
                 {
                     chosen = clampedCenter;
                 }
@@ -250,7 +252,8 @@ internal static class AnalyticRefiner
         float evalTimeSec,
         in SolverConfig cfg,
         float earliestThreatSec = float.PositiveInfinity,
-        float minHorizonEndSec = float.NegativeInfinity)
+        float minHorizonEndSec = float.NegativeInfinity,
+        bool allowPreActiveCrossing = false)
     {
         var emptyHard = HardConstraintBuffer.Empty;
         var inactiveValue = CombatValueField.None;
@@ -273,7 +276,8 @@ internal static class AnalyticRefiner
         float evalTimeSec,
         in SolverConfig cfg,
         float earliestThreatSec = float.PositiveInfinity,
-        float minHorizonEndSec = float.NegativeInfinity)
+        float minHorizonEndSec = float.NegativeInfinity,
+        bool allowPreActiveCrossing = false)
     {
         var p = domain.ClampWalkable(seed, evalTimeSec);
         var horizonEndSec = evalTimeSec + MathF.Max(0.1f, cfg.TerminalDwellSec);
@@ -363,7 +367,8 @@ internal static class AnalyticRefiner
         bool allowDelayedSnapshotEscape = false,
         bool allowNonMonotonicFiniteExit = false,
         int boundaryExitCircle = -1,
-        float? slideDurationSec = null)
+        float? slideDurationSec = null,
+        bool allowPreActiveCrossing = false)
     {
         var clearThreshold = slideDurationSec.HasValue ? 0f : -0.01f;
         var dist = Vector2.Distance(a, b);
@@ -414,7 +419,22 @@ internal static class AnalyticRefiner
                     : MathF.Max(startTimeSec, h.StartSec - cfg.SnapshotCushionSec);
                 var rawSdf0 = h.SignedDistanceAt(a, checkSec0);
                 var sdf0 = rawSdf0 - cfg.SafetyMarginYalms;
-                if (sdf0 < clearThreshold)
+                // 静态未来 AoE 若步行路径在快照缓冲窗起点（StartSec - SnapshotCushionSec）前已彻底脱出，
+                // 则交给下方 [subA, subB] 活跃子段连续校验与活跃期步进校验即可，与起点在圈外时一致，不再在未激活期误拒直穿。
+                var clearsBeforeActiveWindow = false;
+                if (sdf0 < clearThreshold && activatesMidWalk && !slideDurationSec.HasValue && !h.IsMovingOrRotating && duration > 1e-4f)
+                {
+                    var activeStartSec = h.StartSec - cfg.SnapshotCushionSec;
+                    if (activeStartSec > startTimeSec && activeStartSec <= endTimeSec)
+                    {
+                        var preFrac = Math.Clamp((activeStartSec - startTimeSec) / duration, 0f, 1f);
+                        var prePos = Vector2.Lerp(a, b, preFrac);
+                        var preSdf = h.SignedDistanceAt(prePos, activeStartSec) - cfg.SafetyMarginYalms;
+                        if (float.IsFinite(preSdf) && preSdf >= clearThreshold)
+                            clearsBeforeActiveWindow = true;
+                    }
+                }
+                if (sdf0 < clearThreshold && !clearsBeforeActiveWindow)
                 {
                     startOccupiedMask |= bit;
                     if (rawSdf0 >= 0f)
@@ -554,7 +574,13 @@ internal static class AnalyticRefiner
                         ? MathF.Max(evalSec, h.StartSec - cfg.SnapshotCushionSec)
                         : evalSec;
                     var sdfDelayed = h.SignedDistanceAt(p, delayCheckSec) - cfg.SafetyMarginYalms;
-                    if (s > 0 && (finiteExitAllowedMask & bit) == 0UL && sdfDelayed < prevOccSdf[i] - 0.02f)
+                    // 存在紧迫硬目标（如核心熔毁放完中心黄圈后去八方分散）时，允许步行在尚未进入快照缓冲窗（StartSec - SnapshotCushionSec）
+                    // 前先直线穿过静态未来 AoE 集群，进入缓冲窗后再严格单调远离并在 StartSec 前彻底脱出；无硬目标普通躲圈仍保持全程单调。
+                    var enforceMonotonic = !allowPreActiveCrossing
+                        || slideDurationSec.HasValue
+                        || h.IsMovingOrRotating
+                        || evalSec >= (h.StartSec - cfg.SnapshotCushionSec) - 1e-4f;
+                    if (s > 0 && enforceMonotonic && (finiteExitAllowedMask & bit) == 0UL && sdfDelayed < prevOccSdf[i] - 0.02f)
                         return false;
                     prevOccSdf[i] = sdfDelayed;
                     if (sdfDelayed >= clearThreshold)

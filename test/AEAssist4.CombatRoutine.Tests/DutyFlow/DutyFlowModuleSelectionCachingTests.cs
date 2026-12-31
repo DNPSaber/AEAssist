@@ -237,6 +237,17 @@ public sealed class DutyFlowModuleSelectionCachingTests
         }
     }
 
+    [Theory]
+    [InlineData(45u, 3, true)]  // 矿泉水、低地葡萄等经验食材
+    [InlineData(45u, 0, false)] // 没有经验加成的食材
+    [InlineData(46u, 4, true)]  // 柑橘气泡水
+    [InlineData(46u, 0, true)]  // 读不到加成时仍保留食品
+    [InlineData(63u, 3, false)] // 其他类别不能仅凭加成值进入列表
+    public void FoodPickerKeepsMealsAndIncludesOnlyExpGrantingIngredients(uint category, byte bonus, bool expected)
+    {
+        Assert.Equal(expected, MemApiData.IsSelectableFood(category, bonus));
+    }
+
     [Fact]
     public void RefreshOwnedFoodsUsesSinglePassInventoryCollectWithoutFullFoodSheetScan()
     {

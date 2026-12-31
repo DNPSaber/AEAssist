@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using AEAssist4.DutyFlow;
 using Xunit;
 
@@ -729,5 +730,136 @@ public sealed class DutyFlowSetPosPullNpcTests
         var rElevated = engineElevated.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: laggingNpc));
         Assert.Equal(DutyFlowState.RunningNode, rElevated.State);
         Assert.Equal(elevatedWp, rElevated.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void Issue422_SetPosPullAnchorWaitsPostLandingSettleBeforeAdvancingAndEngagesDelayedSpawn()
+    {
+        var p1 = new Vector3(40f, 10f, 0f);
+        var p2 = new Vector3(80f, 10f, 0f);
+        var hover1 = new Vector3(p1.X, p1.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, p1.Z);
+        var doc = CreateDoc(
+            new DutyFlowNode
+            {
+                Id = "p1",
+                Kind = DutyFlowNodeKind.PullAnchor,
+                Position = DutyFlowVector3.FromVector3(p1),
+                ClearRadiusYalms = 18f
+            },
+            new DutyFlowNode
+            {
+                Id = "p2",
+                Kind = DutyFlowNodeKind.PullAnchor,
+                Position = DutyFlowVector3.FromVector3(p2),
+                ClearRadiusYalms = 18f
+            });
+
+        // 1. 落地后 0.05s 无敌对时必须停留在 p1 观察窗内；0.6s 刷出延迟小怪后立即进入 CombatHold，不得跳去 p2。
+        var engineSpawn = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineSpawn.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var farNpc = new[] { NpcMember(2UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Tank) };
+        var gatheredNpc = new[] { NpcMember(2UL, hover1 + new Vector3(1f, 0f, 0f), DutyFlowRoleCategory.Tank) };
+        var groundedNpc = new[] { NpcMember(2UL, p1 + new Vector3(1f, 0f, 0f), DutyFlowRoleCategory.Tank) };
+
+        Assert.Equal(hover1, engineSpawn.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: farNpc)).MoveRequest.TargetPosition);
+        Assert.Equal(p1, engineSpawn.Tick(CreateContext(1.0f, hover1, party: gatheredNpc)).MoveRequest.TargetPosition);
+
+        var rEarly = engineSpawn.Tick(CreateContext(1.05f, p1, party: groundedNpc));
+        Assert.Equal(0, rEarly.NodeIndex);
+        Assert.Equal(DutyFlowState.RunningNode, rEarly.State);
+        Assert.False(rEarly.MoveRequest.IsActive);
+
+        var delayedMob = new[]
+        {
+            new DutyFlowActor
+            {
+                GameObjectId = 200UL,
+                Kind = DutyFlowActorKind.Enemy,
+                IsHostile = true,
+                Position = p1 + new Vector3(4f, 0f, 0f)
+            }
+        };
+        var rDelayedSpawn = engineSpawn.Tick(CreateContext(1.6f, p1, party: groundedNpc, nearby: delayedMob));
+        Assert.Equal(0, rDelayedSpawn.NodeIndex);
+        Assert.Equal(DutyFlowState.CombatHold, rDelayedSpawn.State);
+        Assert.False(rDelayedSpawn.MoveRequest.IsActive);
+
+        // 2. 进战并脱战后不再重复等待落地观察窗（通过脱战防抖后立即推进至 p2）。
+        _ = engineSpawn.Tick(CreateContext(2.0f, p1, inCombat: true, party: groundedNpc, nearby: delayedMob));
+        _ = engineSpawn.Tick(CreateContext(3.0f, p1, inCombat: false, party: groundedNpc));
+        var rAfterCombat = engineSpawn.Tick(CreateContext(3.65f, p1, inCombat: false, party: groundedNpc));
+        Assert.Equal(1, rAfterCombat.NodeIndex);
+
+        // 3. 无怪但亲信 NPC 仍高于地面时，1.3s 仍继续等待；NPC 落地后立即推进至 p2。
+        var engineWaitNpc = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineWaitNpc.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var elevatedNpc = new[] { NpcMember(2UL, p1 + new Vector3(0f, 30f, 0f), DutyFlowRoleCategory.Tank) };
+
+        Assert.Equal(hover1, engineWaitNpc.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: farNpc)).MoveRequest.TargetPosition);
+        Assert.Equal(p1, engineWaitNpc.Tick(CreateContext(0.5f, hover1, party: gatheredNpc)).MoveRequest.TargetPosition);
+
+        var rAtArrival = engineWaitNpc.Tick(CreateContext(1.0f, p1, party: elevatedNpc));
+        Assert.Equal(0, rAtArrival.NodeIndex);
+        Assert.False(rAtArrival.MoveRequest.IsActive);
+
+        var rStillAirborne = engineWaitNpc.Tick(CreateContext(2.3f, p1, party: elevatedNpc));
+        Assert.Equal(0, rStillAirborne.NodeIndex);
+        Assert.Equal(DutyFlowState.RunningNode, rStillAirborne.State);
+        Assert.False(rStillAirborne.MoveRequest.IsActive);
+
+        var rNpcLanded = engineWaitNpc.Tick(CreateContext(2.4f, p1, party: groundedNpc));
+        Assert.Equal(1, rNpcLanded.NodeIndex);
+
+        // 4. 若亲信 NPC 始终滞空，到达 SetPosPullNpcPostLandingMaxWaitSec 后自动放行推进至 p2。
+        var engineMaxWait = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineMaxWait.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        Assert.Equal(hover1, engineMaxWait.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), party: farNpc)).MoveRequest.TargetPosition);
+        Assert.Equal(p1, engineMaxWait.Tick(CreateContext(0.5f, hover1, party: gatheredNpc)).MoveRequest.TargetPosition);
+        Assert.Equal(0, engineMaxWait.Tick(CreateContext(1.0f, p1, party: elevatedNpc)).NodeIndex);
+        var rMaxWait = engineMaxWait.Tick(CreateContext(1.0f + DutyFlowEngine.SetPosPullNpcPostLandingMaxWaitSec + 0.05f, p1, party: elevatedNpc));
+        Assert.Equal(1, rMaxWait.NodeIndex);
+    }
+
+    [Fact]
+    public void Issue422_TowerOfBabilFirstSectionStaysInEastCorridorAndCoversHallBeforeBoss1()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        string? flowPath = null;
+        while (dir is not null)
+        {
+            var cand = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "d02tower_of_babil", "flow.json");
+            if (File.Exists(cand))
+            {
+                flowPath = cand;
+                break;
+            }
+            dir = dir.Parent;
+        }
+        Assert.NotNull(flowPath);
+
+        var doc = JsonSerializer.Deserialize(File.ReadAllText(flowPath!), DutyFlowJsonContext.Default.DutyFlowDocument);
+        Assert.NotNull(doc);
+        var validation = DutyFlowValidator.Validate(doc!);
+        Assert.True(validation.IsValid, string.Join("; ", validation.Issues.Select(i => $"{i.Code}:{i.Message}")));
+        Assert.Empty(validation.Issues);
+
+        var pull5 = Assert.Single(doc!.Nodes, n => n.Id == "pull_5");
+        var pull6 = Assert.Single(doc.Nodes, n => n.Id == "pull_6");
+        Assert.InRange(pull5.Position.X, -255f, -249f);
+        Assert.InRange(pull6.Position.X, -255f, -249f);
+
+        var pull7Idx = doc.Nodes.FindIndex(n => n.Id == "pull_7");
+        var pull7bIdx = doc.Nodes.FindIndex(n => n.Id == "pull_7b");
+        var pull7cIdx = doc.Nodes.FindIndex(n => n.Id == "pull_7c");
+        var wp8Idx = doc.Nodes.FindIndex(n => n.Id == "wp_8");
+        Assert.True(pull7Idx >= 0 && pull7bIdx == pull7Idx + 1 && pull7cIdx == pull7bIdx + 1 && wp8Idx == pull7cIdx + 1);
+
+        for (var i = pull7Idx; i < wp8Idx; i++)
+        {
+            var a = doc.Nodes[i].Position;
+            var b = doc.Nodes[i + 1].Position;
+            var hDist = MathF.Sqrt(DutyFlowVector3.HorizontalDistanceSquared(a, b));
+            Assert.True(hDist <= 55f, $"Segment {doc.Nodes[i].Id} -> {doc.Nodes[i + 1].Id} horizontal distance {hDist:F1}y exceeds 55y.");
+        }
     }
 }

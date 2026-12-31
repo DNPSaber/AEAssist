@@ -370,6 +370,27 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             && macro.DirectMoveDirection3D.LengthSquared() <= 1e-6f;
         // 实时战斗标志可早于避险快照到达，或战斗中无 CombatPositioning 接管时，严禁把地面约束放行给脱战宏导航；
         // 仅当帧停步（HoldPosition = true），不置 HasActiveHazard 以免自激续期 _microHoldUntilSec 导致 CombatPositioning 永久 YieldToPlanarMechanics。
+        var combatStateKnown = _condition is not null || _auras is not null;
+        var allowOffMeshTransitionBypass = combatStateKnown
+            && !inCombat
+            && !micro.CombatOnlyVerifiedPath
+            && !combatPositioningOwnsVerifiedRoute
+            && macro.IsActive
+            && macro.AllowOffMeshTransition
+            && (macro.BypassNavmesh || macro.DirectMoveDirection3D.LengthSquared() > 1e-6f);
+        if (allowOffMeshTransitionBypass)
+        {
+            if (micro.RequiresVerifiedPath)
+                micro = micro with { RequiresVerifiedPath = false };
+            else if (micro.IsIdleFloorOnlyHold && !micro.IsActive && !micro.LockedFacingRad.HasValue)
+                micro = MicroMovementRequest.None;
+        }
+        else if (micro.IsIdleFloorOnlyHold)
+        {
+            // 未通过宿主脱战与显式离网转场门禁时，禁止底层仲裁器豁免纯地格保守停步。
+            micro = micro with { IsIdleFloorOnlyHold = false };
+        }
+
         if (micro.RequiresVerifiedPath
             && !combatPositioningOwnsVerifiedRoute
             && !macroSetPosTeleport

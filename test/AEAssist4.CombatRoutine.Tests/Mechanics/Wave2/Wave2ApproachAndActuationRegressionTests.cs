@@ -787,6 +787,14 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
 
     private void WriteBoundedBossDuty(uint territoryId, string dutyKey, bool includeDistantHazard)
     {
+        var emitBody = includeDistantHazard
+            ? "sink.SubmitHazard(HazardSpec.Circle(new Vector2(0f, -14f), 2.5f, world.NowSec, world.NowSec + 5.0f, id: 8801u));"
+            : string.Empty;
+        WriteBoundedBossDutyWithBody(territoryId, dutyKey, emitBody);
+    }
+
+    private void WriteBoundedBossDutyWithBody(uint territoryId, string dutyKey, string emitBody)
+    {
         var scriptDir = Path.Combine(_rootDir, "scripts", dutyKey);
         Directory.CreateDirectory(scriptDir);
         var manifestDir = Path.Combine(_rootDir, "global", "duties");
@@ -808,9 +816,6 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
         });
         File.WriteAllText(manifestPath, JsonSerializer.Serialize(new DutyManifest { Entries = entries }));
 
-        var emitBody = includeDistantHazard
-            ? "sink.SubmitHazard(HazardSpec.Circle(new Vector2(0f, -14f), 2.5f, world.NowSec, world.NowSec + 5.0f, id: 8801u));"
-            : string.Empty;
         var className = "TestDuty_" + territoryId;
         File.WriteAllText(Path.Combine(scriptDir, $"{className}.cs"), $$"""
             using System.Numerics;
@@ -846,6 +851,192 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
                 }
             }
             """);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MeleeReEngage_TucksPastOuterEdgeIntoComfortDepthAndStopsCleanly(bool includeDistantHazard)
+    {
+        var territoryId = includeDistantHazard ? 9982u : 9981u;
+        var dutyKey = includeDistantHazard ? "w2_issue399_tuck_avoidance" : "w2_issue399_tuck_calm";
+        WriteBoundedBossDuty(territoryId, dutyKey, includeDistantHazard);
+
+        const float bossHitbox = 2.85f;
+        const float playerHitbox = 0.5f;
+        var startZ = bossHitbox + playerHitbox + 10.0f;
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Ninja,
+            Role = JobRole.MeleeDps,
+            Level = 100,
+            PositionYalms = new Vector3(0f, 0f, startZ),
+            FacingRadians = MathF.PI,
+            IsDead = false
+        });
+        using var host = new MockDalamudHost(world);
+
+        var config = new Configuration();
+        config.DutyFlow.Enabled = false;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AutoApproachTargetInCombat = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        config.Mechanics.AutoSprintEnabled = false;
+        config.Mechanics.CustomDutiesDirectory = _rootDir;
+
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world);
+        var arbiter = new MovementArbiter(movement, navigation, new MacroNavexController(navigation), new MacroNavexController(navigation));
+        var sampler = new RollingPatchSampler(navigation, new RollingWalkablePatch());
+        var clock = new ZeroClock();
+        using var encounterHost = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
+        Assert.True(encounterHost.PrewarmTerritoryForReplay(territoryId, TimeSpan.FromSeconds(30)));
+        using var solveDispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var mechanics = new MechanicsCoordinator(
+            config,
+            encounterHost,
+            new AutoHazardSensor(new EmptyGeometryData()),
+            solveDispatcher,
+            new MechanicsWorldHintsChannel(),
+            new MechanicsUnplannedHitTracker(),
+            movementArbiter: arbiter);
+        using var service = new MovementService(
+            config,
+            arbiter,
+            sampler,
+            mechanics,
+            new StubMacroSource(),
+            new MockMemApiDuty(world),
+            new MacroNavexController(navigation),
+            host.ObjectTable,
+            world.Clock,
+            combatPositioning: new CombatPositioningController(),
+            dutyContextSource: new StubDutyContextSource(),
+            mechanicsCoordinator: mechanics,
+            navigation: navigation);
+
+        var minHitboxDist = float.PositiveInfinity;
+        for (var tick = 0; tick < 80; tick++)
+        {
+            var frame = MakeCombatFrame(
+                sampledAtMs: 20_000L + (tick * 50L),
+                territoryId: territoryId,
+                jobId: JobId.Ninja,
+                role: JobRole.MeleeDps,
+                playerPos: world.Player.PositionYalms,
+                bossHitboxRadius: bossHitbox,
+                inBossBattle: true,
+                actionStates: []);
+
+            mechanics.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+            service.OnFrameworkUpdate();
+            world.Advance(50);
+
+            var hd = Vector2.Distance(new Vector2(world.Player.PositionYalms.X, world.Player.PositionYalms.Z), Vector2.Zero) - bossHitbox - playerHitbox;
+            if (hd < minHitboxDist)
+                minHitboxDist = hd;
+        }
+
+        Assert.True(minHitboxDist <= 2.50f, $"Expected melee re-engage (hazard={includeDistantHazard}) to tuck <= 2.50y, reached {minHitboxDist:F3}y.");
+        Assert.False(mechanics.LatestMicroRequest.IsActive, $"Expected movement to settle cleanly after tucking in, ended at {world.Player.PositionYalms}.");
+    }
+
+    [Fact]
+    public void MeleeReEngage_ReleasesTuckLatchWhenBossCenteredHazardBlocksInnerRing()
+    {
+        const uint territoryId = 9983u;
+        const string dutyKey = "w2_issue399_tuck_safety_release";
+        // Boss hitbox 2.85 + player hitbox 0.50 = 3.35; 危险圆半径 5.55f（距 2.40y 内收点 5.75f 仅 0.20y < 0.25y SafetyMarginYalms）。
+        WriteBoundedBossDutyWithBody(
+            territoryId,
+            dutyKey,
+            "sink.SubmitHazard(HazardSpec.Circle(Vector2.Zero, 5.55f, world.NowSec, world.NowSec + 10.0f, id: 8899u));");
+
+        const float bossHitbox = 2.85f;
+        const float playerHitbox = 0.5f;
+        var startZ = bossHitbox + playerHitbox + 2.80f;
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Ninja,
+            Role = JobRole.MeleeDps,
+            Level = 100,
+            PositionYalms = new Vector3(0f, 0f, startZ),
+            FacingRadians = MathF.PI,
+            IsDead = false
+        });
+        using var host = new MockDalamudHost(world);
+
+        var config = new Configuration();
+        config.DutyFlow.Enabled = false;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AutoApproachTargetInCombat = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        config.Mechanics.AutoSprintEnabled = false;
+        config.Mechanics.CustomDutiesDirectory = _rootDir;
+
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world);
+        var arbiter = new MovementArbiter(movement, navigation, new MacroNavexController(navigation), new MacroNavexController(navigation));
+        var sampler = new RollingPatchSampler(navigation, new RollingWalkablePatch());
+        var clock = new ZeroClock();
+        using var encounterHost = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
+        Assert.True(encounterHost.PrewarmTerritoryForReplay(territoryId, TimeSpan.FromSeconds(30)));
+        using var solveDispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var mechanics = new MechanicsCoordinator(
+            config,
+            encounterHost,
+            new AutoHazardSensor(new EmptyGeometryData()),
+            solveDispatcher,
+            new MechanicsWorldHintsChannel(),
+            new MechanicsUnplannedHitTracker(),
+            movementArbiter: arbiter);
+        using var service = new MovementService(
+            config,
+            arbiter,
+            sampler,
+            mechanics,
+            new StubMacroSource(),
+            new MockMemApiDuty(world),
+            new MacroNavexController(navigation),
+            host.ObjectTable,
+            world.Clock,
+            combatPositioning: new CombatPositioningController(),
+            dutyContextSource: new StubDutyContextSource(),
+            mechanicsCoordinator: mechanics,
+            navigation: navigation);
+
+        // 先在攻击环外（3.20y）一帧触发内收锁存，再移至 2.80y 安全边缘验证危险阻挡内收点时立即解除锁存。
+        var outerFrame = MakeCombatFrame(
+            sampledAtMs: 30_000L,
+            territoryId: territoryId,
+            jobId: JobId.Ninja,
+            role: JobRole.MeleeDps,
+            playerPos: new Vector3(0f, 0f, bossHitbox + playerHitbox + 3.20f),
+            bossHitboxRadius: bossHitbox,
+            inBossBattle: true,
+            actionStates: []);
+        mechanics.OnCombatFrame(in outerFrame, isCombatPaused: false, isCombatStopped: false);
+
+        var edgeFrame = MakeCombatFrame(
+            sampledAtMs: 30_050L,
+            territoryId: territoryId,
+            jobId: JobId.Ninja,
+            role: JobRole.MeleeDps,
+            playerPos: world.Player.PositionYalms,
+            bossHitboxRadius: bossHitbox,
+            inBossBattle: true,
+            actionStates: []);
+        mechanics.OnCombatFrame(in edgeFrame, isCombatPaused: false, isCombatStopped: false);
+        service.OnFrameworkUpdate();
+
+        Assert.False(mechanics.LatestMicroRequest.IsActive && mechanics.LatestMicroRequest.TargetPoint3D.Z < bossHitbox + playerHitbox + 2.65f,
+            $"Expected tuck latch to release when hazard blocks inner ring, got microReq={mechanics.LatestMicroRequest.IsActive} target={mechanics.LatestMicroRequest.TargetPoint3D}");
     }
 
     private static void TryDeleteDir(string path)

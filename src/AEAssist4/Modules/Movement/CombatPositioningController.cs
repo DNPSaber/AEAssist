@@ -34,6 +34,9 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     /// <summary>触发 Navex 寻路与 3D 高度差覆写的最小高度差（yalms）。</summary>
     public const float NavexHeightDeltaThresholdYalms = 2.0f;
 
+    /// <summary>允许纳入战斗走位目标筛选的最大垂直高度差（yalms），过滤多层副本上下层不可达敌对单位。</summary>
+    public const float MaxTargetVerticalDeltaYalms = 15f;
+
     /// <summary>触发亲信坦克兜底跟随的水平距离阈值（yalms）。</summary>
     public const float NpcTankFallbackDistanceYalms = 12.0f;
 
@@ -218,7 +221,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         _capturedPartyCount = Math.Min(partySpan.Length, MaxCapturedParty);
         partySpan[.._capturedPartyCount].CopyTo(_capturedParty);
 
-        _capturedHostileCount = CaptureLiveHostiles(frame.Entities.Span, frame.Player.ObjectId, _capturedHostiles);
+        _capturedHostileCount = CaptureLiveHostiles(frame.Entities.Span, frame.Player.ObjectId, frame.Player.PositionYalms, _capturedHostiles);
         _capturedEnemyListCount = CaptureEnemyListIds(frame.EnemyList, _capturedEnemyListIds);
 
         var effectiveRole = ResolveEffectiveRole(frame.Player.JobId, frame.Player.Role);
@@ -309,7 +312,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     {
         var effectiveRole = ResolveEffectiveRole(frame.Player.JobId, frame.Player.Role);
         InspectActionRanges(frame.ActionStates.Span, effectiveRole, out var primaryRange, out var hasCloseAoe);
-        var hCount = CaptureLiveHostiles(frame.Entities.Span, frame.Player.ObjectId, _capturedHostiles);
+        var hCount = CaptureLiveHostiles(frame.Entities.Span, frame.Player.ObjectId, frame.Player.PositionYalms, _capturedHostiles);
         var elCount = CaptureEnemyListIds(frame.EnemyList, _capturedEnemyListIds);
         var navQueries = new CorridorNavQueries(hasLineOfSight, isPointWalkable, isConnected, nearestWalkablePoint);
 
@@ -834,8 +837,10 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         return suppressMacroHold ? CombatPositioningRequest.HoldPosition(skipReason) : CombatPositioningRequest.None;
     }
 
-    private static int CaptureLiveHostiles(ReadOnlySpan<EntitySnapshot> entities, ulong playerObjectId, EntitySnapshot[] destination)
+    private static int CaptureLiveHostiles(ReadOnlySpan<EntitySnapshot> entities, ulong playerObjectId, Vector3? playerPosition, EntitySnapshot[] destination)
     {
+        var hasPlayerPos = playerPosition is { } playerPosVal && CorridorNavexRouter.IsFinite(playerPosVal);
+        var playerY = hasPlayerPos ? playerPosition!.Value.Y : 0f;
         var count = 0;
         for (var i = 0; i < entities.Length && count < destination.Length; i++)
         {
@@ -843,7 +848,8 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
             if (e.ObjectId != 0 && e.ObjectId != playerObjectId
                 && e.Category == CombatEntityCategory.Hostile && e.IsHostile == true
                 && e.IsDead == false && e.IsTargetable == true
-                && e.PositionYalms is { } pos && CorridorNavexRouter.IsFinite(pos))
+                && e.PositionYalms is { } pos && CorridorNavexRouter.IsFinite(pos)
+                && (!hasPlayerPos || MathF.Abs(pos.Y - playerY) <= MaxTargetVerticalDeltaYalms))
             {
                 destination[count++] = e;
             }
@@ -972,11 +978,20 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         return false;
     }
 
-    private static bool IsWithinSearchScope(Vector3 pos, Vector3 playerPos, in CombatPositioningDutyContext dutyContext, float maxFromAnchor) =>
-        CorridorNavexRouter.HorizontalDistance(pos, playerPos) <= MaxSearchFromPlayerYalms
-        || !float.IsFinite(maxFromAnchor)
-        || !CorridorNavexRouter.IsFinite(dutyContext.AnchorPosition)
-        || CorridorNavexRouter.HorizontalDistance(pos, dutyContext.AnchorPosition) <= maxFromAnchor;
+    private static bool IsWithinSearchScope(Vector3 pos, Vector3 playerPos, in CombatPositioningDutyContext dutyContext, float maxFromAnchor)
+    {
+        var anchorFinite = CorridorNavexRouter.IsFinite(dutyContext.AnchorPosition);
+        var minDy = MathF.Min(
+            MathF.Abs(pos.Y - playerPos.Y),
+            anchorFinite ? MathF.Abs(pos.Y - dutyContext.AnchorPosition.Y) : float.PositiveInfinity);
+        if (minDy > MaxTargetVerticalDeltaYalms)
+            return false;
+
+        return CorridorNavexRouter.HorizontalDistance(pos, playerPos) <= MaxSearchFromPlayerYalms
+            || !float.IsFinite(maxFromAnchor)
+            || !anchorFinite
+            || CorridorNavexRouter.HorizontalDistance(pos, dutyContext.AnchorPosition) <= maxFromAnchor;
+    }
 
     private static bool HasAnyEngagedHostile(ReadOnlySpan<EntitySnapshot> liveHostiles, ulong playerId, ReadOnlySpan<PartyMemberSnapshot> party, ReadOnlySpan<ulong> enemyListIds)
     {

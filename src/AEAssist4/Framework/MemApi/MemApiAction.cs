@@ -1410,6 +1410,25 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         }
     }
 
+    internal const uint NinjaNinjutsuBaseActionId = 2260;
+
+    /// <summary>判断是否为忍者结印派生的忍术/通灵之术动作 ID（原生热键栏始终通过 2260 触发）。</summary>
+    internal static bool IsNinjaDerivedNinjutsuId(uint actionId) => actionId is
+        2265 or 2266 or 2267 or 2268 or 2269 or 2270 or 2271 or 2272 or 16491 or 16492;
+
+    /// <summary>判断一次派发是否属于派生忍术通过基础忍术 2260 的预期提交。</summary>
+    internal static bool IsExpectedBaseDispatchForAdjusted(uint nativeSubmittedId, uint adjustedId) =>
+        nativeSubmittedId == NinjaNinjutsuBaseActionId && IsNinjaDerivedNinjutsuId(adjustedId);
+
+    // 仅当实时 GetAdjustedActionId(2260) 与预期派生忍术一致时才经由基础忍术 2260 派发，
+    // 既对齐原版热键栏语义避免触发监听派生 ID 的结印重放钩子，又防止结印过期或突变时误放错误忍术/兔子。
+    private static unsafe uint ResolveNativeUseActionId(ActionManager* am, NativeActionKind actionKind, uint adjusted) =>
+        actionKind == NativeActionKind.Action
+        && IsNinjaDerivedNinjutsuId(adjusted)
+        && am->GetAdjustedActionId(NinjaNinjutsuBaseActionId) == adjusted
+            ? NinjaNinjutsuBaseActionId
+            : adjusted;
+
     public unsafe ActionUseResult TryUseAction(uint actionId, NativeActionKind actionKind, ResolvedActionTarget target)
     {
         var am = ReadableInstance();
@@ -1434,6 +1453,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         // 少这个参数会让部分消耗品用不出去。
         var extraParam = actionType == ActionType.Item ? (uint)0xFFFF : 0u;
         var targetEntityId = targetResult.GameObject.EntityId;
+        var nativeActionId = actionType == ActionType.Action
+            ? ResolveNativeUseActionId(am, actionKind, adjusted)
+            : adjusted;
         var beforeSeq = am->LastUsedActionSequence;
         var beforeQueued = am->ActionQueued;
         var beforeQueuedId = am->QueuedActionId;
@@ -1442,7 +1464,7 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         EnterInternalDispatch();
         try
         {
-            accepted = am->UseAction(actionType, adjusted, targetEntityId, extraParam);
+            accepted = am->UseAction(actionType, nativeActionId, targetEntityId, extraParam);
         }
         finally
         {
@@ -1454,13 +1476,13 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             accepted = IsSecondaryAcceptanceObserved(
                 beforeSeq, beforeQueued, beforeQueuedId, beforeQueuedTarget,
                 am->LastUsedActionSequence, am->ActionQueued, am->QueuedActionId, am->QueuedTargetId.Id,
-                adjusted, targetEntityId);
+                adjusted, targetEntityId, nativeActionId);
         }
 
         return accepted
-            ? ActionUseSucceeded(actionId, adjusted)
-            : new ActionUseResult(false, ActionUseFailureKind.UseActionFailed, $"UseAction returned false for {actionKind} {adjusted} target {target.ObjectId}")
-                { NativeSubmittedActionId = adjusted };
+            ? ActionUseSucceeded(actionId, nativeActionId)
+            : new ActionUseResult(false, ActionUseFailureKind.UseActionFailed, $"UseAction returned false for {actionKind} {nativeActionId} target {target.ObjectId}")
+                { NativeSubmittedActionId = nativeActionId };
     }
 
     /// <summary>
@@ -1477,16 +1499,19 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         uint afterQueuedActionId,
         ulong afterQueuedTargetId,
         uint expectedAdjustedActionId,
-        ulong expectedTargetEntityId)
+        ulong expectedTargetEntityId,
+        uint expectedNativeActionId = 0)
     {
         if (afterSequence != beforeSequence)
             return true;
 
+        var matchedAction = afterQueuedActionId == expectedAdjustedActionId
+            || (expectedNativeActionId != 0 && afterQueuedActionId == expectedNativeActionId);
         return afterQueued
-            && afterQueuedActionId == expectedAdjustedActionId
+            && matchedAction
             && afterQueuedTargetId == expectedTargetEntityId
             && (!beforeQueued
-                || beforeQueuedActionId != expectedAdjustedActionId
+                || beforeQueuedActionId != afterQueuedActionId
                 || beforeQueuedTargetId != expectedTargetEntityId);
     }
 

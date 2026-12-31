@@ -81,7 +81,7 @@ internal sealed partial class DutyFlowModule : IModule
     private readonly List<string> _modeTagScratch = new(4);
     private readonly List<FoodItemInfo> _ownedFoods = [];
     private readonly HashSet<uint> _ownedItemIdsScratch = [];
-    private readonly Dictionary<uint, (string Name, uint ItemLevel, string Label)> _foodItemLabels = [];
+    private readonly Dictionary<uint, (FoodItemInfo Item, string Label)> _foodItemLabels = [];
     private readonly DutyFlowTraceEntry[] _traceScratch = new DutyFlowTraceEntry[DutyFlowTraceBuffer.Capacity];
 
     private DutyFlowExpansionCatalog.LabelFormatter _labelFormatter;
@@ -1846,22 +1846,21 @@ internal sealed partial class DutyFlowModule : IModule
 
     private string ResolveFoodItemLabel(FoodItemInfo item)
     {
-        var template = App.Loc("config.potion_entry"); // {0}（品级 {1}）
+        var template = App.Loc("dutyflow.food_entry_exp"); // {0}（品级 {1}）经验 +{2}%
         if (!string.Equals(_cachedFoodEntryTemplate, template, StringComparison.Ordinal))
         {
             _cachedFoodEntryTemplate = template;
             _foodItemLabels.Clear();
         }
 
-        if (_foodItemLabels.TryGetValue(item.ItemId, out var cached)
-            && string.Equals(cached.Name, item.Name, StringComparison.Ordinal)
-            && cached.ItemLevel == item.ItemLevel)
-        {
+        if (_foodItemLabels.TryGetValue(item.ItemId, out var cached) && cached.Item == item)
             return cached.Label;
-        }
 
-        var label = $"{App.Loc("config.potion_entry", item.Name, item.ItemLevel)}##{item.ItemId}"; // {0}（品级 {1}）
-        _foodItemLabels[item.ItemId] = (item.Name, item.ItemLevel, label);
+        var text = item.ExpBonusPercent > 0
+            ? App.Loc("dutyflow.food_entry_exp", item.Name, item.ItemLevel, item.ExpBonusPercent) // {0}（品级 {1}）经验 +{2}%
+            : App.Loc("config.potion_entry", item.Name, item.ItemLevel); // {0}（品级 {1}）
+        var label = $"{text}##{item.ItemId}";
+        _foodItemLabels[item.ItemId] = (item, label);
         return label;
     }
 

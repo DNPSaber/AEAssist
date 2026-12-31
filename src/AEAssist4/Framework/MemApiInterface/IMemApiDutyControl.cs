@@ -53,6 +53,9 @@ public readonly record struct EquipmentDurabilitySummary(
 /// <summary>副本进退本（亲信战友/剧情辅助器/任务搜索器）、复活确认、战利品、剧情跳过与装备修理 MemApi 接口。</summary>
 public interface IMemApiDutyControl
 {
+    /// <summary>进入或离开主随副本时，管理 Daily Routines 过场跳过模块的临时启用状态。</summary>
+    void SetAutoCutsceneSkipModuleLease(bool active) { }
+
     // ── 亲信战友与剧情辅助器 ───────────────────────────────────────
 
     /// <summary>通过亲信战友（<c>AgentDawn</c>）选中指定副本、配置队员并登记进本；不可用或副本未找到时返回 false。</summary>

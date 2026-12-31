@@ -39,6 +39,9 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
     private const float NavFailLogThrottleSec = 15f;
     private const float SprintAttemptThrottleSec = 1.0f;
     private const int MaxConsecutiveMissedFrames = 3;
+    private const uint CastrumMeridianumTerritoryId = 1043u;
+    private const uint PraetoriumTerritoryId = 1044u;
+    private const uint PortaDecumanaTerritoryId = 1048u;
     private const uint DungeonShortcutDataId = 2000700u;
 
     private readonly Configuration _configuration;
@@ -81,7 +84,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
     private bool _running;
     private DutyCycleState _lastObservedCycleState = DutyCycleState.Stopped;
     private DutyFoodIssue _loggedFoodIssue;
-    private bool _skipCutscenes;
+    private DutyRunPlan? _runningPlan;
     private float _nextCutsceneSkipSec;
     private float _repairCloseDeadlineSec = float.NegativeInfinity;
     private float _nextRepairCloseSec;
@@ -525,7 +528,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         var plan = BuildCyclePlan(_configuration.DutyFlow.GetActiveRunPlan());
         if (!_cycle.StartMaintenanceOnly(plan, phase, _clock.ElapsedMs / 1000f)) return false;
         _loopOwner = _loopPlayer!.ContentId;
-        _skipCutscenes = false;
+        _runningPlan = null;
         _repairCloseDeadlineSec = float.NegativeInfinity;
         _wasRepairWindowInUse = false;
         _lastObservedCycleState = _cycle.State;
@@ -548,7 +551,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         _lastBoundSelectedSourceId = string.Empty;
         var runPlan = _configuration.DutyFlow.GetActiveRunPlan();
         PrepareCatalogForCycleStart(runPlan);
-        _skipCutscenes = runPlan.AutoSkipCutscene;
+        _runningPlan = runPlan;
         _watchdog.Config = StuckWatchdogConfig.Default with { AbortAfterSec = runPlan.StuckAbortTimeoutSec };
         _repairCloseDeadlineSec = float.NegativeInfinity;
         _wasRepairWindowInUse = false;
@@ -742,7 +745,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         _pendingAutoLevelFullLoad = false;
         _pendingRepoReloadAfterDuty = false;
         var runPlan = _configuration.DutyFlow.GetActiveRunPlan();
-        _skipCutscenes = runPlan.AutoSkipCutscene;
+        _runningPlan = runPlan;
         _watchdog.Config = StuckWatchdogConfig.Default with { AbortAfterSec = runPlan.StuckAbortTimeoutSec };
         var cyclePlan = BuildCyclePlan(runPlan);
         _cycle.UpdatePlan(cyclePlan);
@@ -1248,6 +1251,8 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         var enabled = _configuration.DutyFlow.Enabled && !_configuration.ShouldDisableInPvp(_duty.IsPvP());
         if (!enabled && !recording)
         {
+            // StopCore 可能遇到临时 IPC 失败；保持轻量清理轮询，让租约网关按退避周期重试恢复。
+            _dutyControl.SetAutoCutsceneSkipModuleLease(false);
             // 中止后仍可在原地恢复，此处只跟踪副本会话。
             if (_sessionDefeatedBossIds.Count > 0 && !_auras.IsBetweenAreas())
                 UpdateSessionTracking(_duty.IsBoundByDuty() || _duty.IsOver(), _duty.GetCurrentTerritoryId());
@@ -1262,6 +1267,10 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         }
 
         var nowSec = _clock.ElapsedMs / 1000f;
+        // 读取本轮方案上的实时开关，避免每帧重新规范化配置。过场期间可能没有世界帧。
+        var canSkip = enabled && _running && !_cycle.IsPaused && _runningPlan?.AutoSkipCutscene == true;
+        _dutyControl.SetAutoCutsceneSkipModuleLease(canSkip && _duty.IsBoundByDuty()
+            && _duty.GetCurrentTerritoryId() is CastrumMeridianumTerritoryId or PraetoriumTerritoryId or PortaDecumanaTerritoryId);
         var inCutscene = _dutyControl.IsInCutscene();
         var betweenAreas = _auras.IsBetweenAreas();
         if (betweenAreas)
@@ -1273,7 +1282,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         if (_movementArbiter?.WasMacroTeleportedLastFrame == true)
             _sawMacroTeleportSinceLastTick = true;
 
-        if (enabled && !_cycle.IsPaused && inCutscene && _skipCutscenes && nowSec >= _nextCutsceneSkipSec)
+        if (canSkip && inCutscene && nowSec >= _nextCutsceneSkipSec)
         {
             _nextCutsceneSkipSec = nowSec + CutsceneSkipIntervalSec;
             _dutyControl.TrySkipCutscene();
@@ -1659,6 +1668,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
             return;
 
         _disposed = true;
+        _dutyControl.SetAutoCutsceneSkipModuleLease(false);
         if (_repositoryService is not null)
             _repositoryService.RepositoriesChanged -= NotifyRepositoriesChanged;
         if (_contentPackRuntime is not null)
@@ -1919,6 +1929,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
 
     private void ReleaseExternalCombatControls()
     {
+        _dutyControl.SetAutoCutsceneSkipModuleLease(false);
         if (_flowPort is HostDutyFlowPort hostPort)
             hostPort.ReleaseExternalCombatControls();
     }
@@ -3264,7 +3275,8 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
             DirectMoveDirection3D: new Vector3(move.DirectMoveDirectionXZ.X, 0f, move.DirectMoveDirectionXZ.Y),
             UseSetPos: useSetPos,
             SetPosCooldownSec: setPosCooldownSec,
-            HoldPosition: move.HoldPosition);
+            HoldPosition: move.HoldPosition,
+            AllowOffMeshTransition: move.AllowOffMeshTransition);
     }
 
     internal static DutyPrepOptions BuildPrepOptions(DutyRunPlan runPlan) => new()

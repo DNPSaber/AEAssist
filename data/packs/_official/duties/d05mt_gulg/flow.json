@@ -531,7 +531,8 @@
         }
       ],
       "clearRadiusYalms": 18,
-      "pullPolicy": "NpcTankLead"
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 10
     },
     {
       "id": "pull_20",

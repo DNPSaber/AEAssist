@@ -86,6 +86,86 @@ public sealed class DutyFlowHostTests : IDisposable
         Assert.Equal(DutyCycleState.Stopped, _duty.CycleState);
     }
 
+    [Theory]
+    [InlineData(1043u, 15u)]
+    [InlineData(1044u, 16u)]
+    [InlineData(1048u, 830u)]
+    public void LongCutsceneDutiesAcquireAndReleaseAutoSkipModuleLease(uint territoryId, uint conditionId)
+    {
+        File.WriteAllText(Path.Combine(_flows, $"{territoryId}.flow.json"), $$"""
+            { "schemaVersion": 1, "territoryId": {{territoryId}}, "contentFinderConditionId": {{conditionId}},
+              "dutyKey": "test_{{territoryId}}", "minLevel": 50, "partySize": 4,
+              "nodes": [{ "id": "pull", "kind": "PullAnchor", "position": { "x": 12, "y": 1, "z": 0 } }] }
+            """);
+        _world.SetHeader(territoryId, 1);
+        Encounter(DutyState.InProgress, started: false);
+        Frame();
+        Assert.False(_control.AutoCutsceneSkipModuleLease);
+
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.AutoSkipCutscene = false;
+        _duty.StartCycle();
+        Frame();
+        Assert.Equal(DutyCycleState.RunningDuty, _duty.CycleState);
+        Assert.False(_control.AutoCutsceneSkipModuleLease);
+        // 开场过场期间可能没有战斗帧，直接用实时区域和副本状态。
+        plan.AutoSkipCutscene = true;
+        _duty.OnFrameworkUpdate();
+        Assert.True(_control.AutoCutsceneSkipModuleLease);
+
+        Outside();
+        _duty.OnFrameworkUpdate();
+        Assert.False(_control.AutoCutsceneSkipModuleLease);
+    }
+
+    [Fact]
+    public void LongCutsceneLeaseFollowsPauseLiveSettingAndStop()
+    {
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        _duty.StartCycle();
+        Inside(started: false);
+        _duty.OnFrameworkUpdate();
+        Assert.False(_control.AutoCutsceneSkipModuleLease);
+
+        _world.SetHeader(1048u, 1);
+        _duty.OnFrameworkUpdate();
+        Assert.True(_control.AutoCutsceneSkipModuleLease);
+        _duty.PauseCycle();
+        Assert.False(_control.AutoCutsceneSkipModuleLease);
+        _duty.OnFrameworkUpdate();
+        Assert.False(_control.AutoCutsceneSkipModuleLease);
+        _duty.ResumeCycle();
+        _duty.OnFrameworkUpdate();
+        Assert.True(_control.AutoCutsceneSkipModuleLease);
+        plan.AutoSkipCutscene = false;
+        _duty.OnFrameworkUpdate();
+        Assert.False(_control.AutoCutsceneSkipModuleLease);
+        plan.AutoSkipCutscene = true;
+        _duty.OnFrameworkUpdate();
+        Assert.True(_control.AutoCutsceneSkipModuleLease);
+        _duty.AbortCycle();
+        Assert.False(_control.AutoCutsceneSkipModuleLease);
+    }
+
+    [Fact]
+    public void StoppedDutyFlowContinuesRetryingCutsceneModuleRestore()
+    {
+        _world.SetHeader(1048u, 1);
+        Encounter(DutyState.InProgress, started: false);
+        _duty.StartCycle();
+        _duty.OnFrameworkUpdate();
+        Assert.True(_control.AutoCutsceneSkipModuleLease);
+
+        _control.AutoCutsceneSkipUnloadFailures = 1;
+        _duty.StopCycle();
+        Assert.True(_control.AutoCutsceneSkipModuleLease);
+        Assert.Equal(1, _control.AutoCutsceneSkipReleaseAttempts);
+
+        _duty.OnFrameworkUpdate();
+        Assert.False(_control.AutoCutsceneSkipModuleLease);
+        Assert.Equal(2, _control.AutoCutsceneSkipReleaseAttempts);
+    }
+
     [Fact]
     public void OneFullRunSurvivesAWipeAndStopsAfterTheDefaultSingleClear()
     {
@@ -643,20 +723,38 @@ public sealed class DutyFlowHostTests : IDisposable
         Assert.Contains(_routine.Snapshot.LastFrame.Statuses.ToArray(), s => s.StatusId == buff);
     }
 
-    [Fact]
-    public void TheChosenFoodIsEatenOnceBeforeQueueing()
+    [Theory]
+    [InlineData(49248u, 0, 300, 1)]
+    [InlineData(4751u, 0, 300, 1)] // 矿泉水
+    [InlineData(4751u, 299, 300, 1)]
+    [InlineData(4751u, 300, 300, 0)]
+    [InlineData(4751u, 900, 300, 0)]
+    [InlineData(4751u, 299, 120, 0)]
+    public void FoodIsUsedOnceOnlyWhenMissingOrBelowTheRefreshThreshold(
+        uint food, int remainingSec, int thresholdSec, int expectedUses)
     {
-        const uint Food = 49248u;
-        _world.Declare(SimulatedActionSpec.Item(Food, recastMs: 5_000f, animationLockMs: 600f) with
+        _world.Declare(SimulatedActionSpec.Item(food, recastMs: 5_000f, animationLockMs: 600f) with
         {
             AppliedStatuses = [new SimulatedAppliedStatus(48u, 1_800_000L, Side: SimulatedStatusSide.Self)]
         });
-        _configuration.DutyFlow.GetActiveRunPlan().FoodItemId = Food;
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.FoodItemId = food;
+        plan.FoodRefreshRemainingSec = thresholdSec;
         _duty.StartCycle();
+        if (remainingSec > 0)
+        {
+            // Equipment 步骤先结束战备，随后轮到 Supplies 步骤的进食判断。
+            RunUntil(() => _duty.GetDebugSnapshot().LastPrepStatus.State == DutyPrepState.Completed, "equipment prep");
+            RunUntil(() => _duty.GetDebugSnapshot().LastPrepStatus.State == DutyPrepState.MaintainingConsumables, "food prep");
+            // 下一帧先推进 50 毫秒再判断进食，让采样时刻正好落在指定的剩余时间。
+            _world.ApplyPlayerStatus(48u, remainingSec * 1000L + 50L);
+        }
         RunUntil(DutyCycleState.EnteringDuty);
 
         Assert.Equal(DutyFoodIssue.None, _duty.FoodIssue);
-        Assert.Equal(Food, _world.LastActionId);
+        Assert.Equal(expectedUses, _world.UsedActionCount(food));
+        if (expectedUses > 0)
+            Assert.Equal(food, _world.LastActionId);
         Assert.Contains(_routine.Snapshot.LastFrame.Statuses.ToArray(), status => status.StatusId == 48u);
     }
 

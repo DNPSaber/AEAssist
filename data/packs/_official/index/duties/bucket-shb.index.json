@@ -241,14 +241,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d05mt_gulg/scripts",
-      "sha256": "347cc37f4fc74b034c0c52320d89d20c66002162a32d989ed4c8be9d24939bf3",
+      "sha256": "41e314fc9b43df993ef0afd491239ef6d99dfdb986a11c0fc841416facce0d78",
       "sourceId": "_official",
       "territoryId": 822,
       "scriptDirectory": "duties/d05mt_gulg/scripts",
       "files": [
         {
           "path": "duties/d05mt_gulg/scripts/D05mtGulgEncounterScript.cs",
-          "sha256": "5829522a36fa9237b4c863abda207d263d7b6a2d4d97086185e827d4b2944eac"
+          "sha256": "601fed60d03311dd5f69e1157d95a2b139195262733b68bb9b867da3d974b251"
         }
       ]
     },
@@ -258,7 +258,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d05mt_gulg/flow.json",
-      "sha256": "05826da779a088f0c844b794cdd02e8a7091228161d6943f9d6cfc087c8ee4a5",
+      "sha256": "28e062abf2f67ebe4519e03387ddb76f8e1a1269a738b748ff9712e252e66f37",
       "sourceId": "_official",
       "territoryId": 822,
       "cfcId": 659

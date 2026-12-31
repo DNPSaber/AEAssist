@@ -4,6 +4,7 @@ using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
+using Dalamud.Bindings.ImGui;
 
 namespace AEAssist4.DutyFlow;
 
@@ -90,7 +91,8 @@ internal sealed partial class DutyFlowModule
                 var label = SettingSearch.Label("dutyflow.food"); // 食物
                 using (UiLayout.WithLabeledItemWidth(FormComboWidth, label))
                     UiSelect.Combo(label, FoodPreview(settings.FoodItemId, lang), _drawFoodOptions);
-                UiTooltip.ForLast(App.Loc("dutyflow.food_hint")); // 优先 HQ
+                if (ImGui.IsItemHovered())
+                    UiTooltip.ForLast(App.Loc("dutyflow.food_hint", (int)MathF.Round(settings.FoodRefreshRemainingSec))); // 只列出背包里的食品和能加经验的食材。没有进食效果或剩余不足 {0} 秒时，排本前自动吃所选食物，优先 HQ。
                 if (settings.FoodItemId != 0)
                     settings.FoodRefreshRemainingSec = LoopNumber("dutyflow.loop.food", settings.FoodRefreshRemainingSec, 30, 1800);
                 var potion = settings.PotionItemId switch { 7059 => 0, 19885 => 1, _ => 2 };

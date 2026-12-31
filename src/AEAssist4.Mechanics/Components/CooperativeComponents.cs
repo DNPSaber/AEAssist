@@ -9,6 +9,9 @@ public sealed class Cleave : EncounterComponent
     /// <summary>最大并发追踪施法者数量。</summary>
     public const int MaxCasters = 4;
 
+    /// <summary>自动攻击常驻顺劈的虚拟持续视界（秒）；与 Voidzone 对齐，防止 SIPP/Aftermath 误判顺劈将在短时内消失而原地等待。</summary>
+    internal const float PersistentCleaveDurationSec = 3600f;
+
     private struct CasterEntry
     {
         public ulong CasterId;
@@ -148,7 +151,7 @@ public sealed class Cleave : EncounterComponent
                     continue;
                 if (!ActiveWhileCasting && actor.IsCasting)
                     continue;
-                EmitForBoss(in world, sink, in actor, world.NowSec, world.NowSec + 1.5f, fromActiveCast: false);
+                EmitForBoss(in world, sink, in actor, world.NowSec, world.NowSec + PersistentCleaveDurationSec, fromActiveCast: false);
                 matched++;
                 emittedAny = true;
             }
@@ -159,7 +162,7 @@ public sealed class Cleave : EncounterComponent
             && (ActiveWhileCasting || !world.PrimaryBoss.IsCasting))
         {
             var primary = world.PrimaryBoss;
-            EmitForBoss(in world, sink, in primary, world.NowSec, world.NowSec + 1.5f, fromActiveCast: false);
+            EmitForBoss(in world, sink, in primary, world.NowSec, world.NowSec + PersistentCleaveDurationSec, fromActiveCast: false);
             emittedAny = true;
         }
 

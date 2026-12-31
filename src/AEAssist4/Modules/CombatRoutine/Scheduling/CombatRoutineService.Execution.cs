@@ -1353,8 +1353,11 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         var result = _actions.TryUseAction(actualId, nativeKind, target);
         if (exact && result.Succeeded && simulateHotbarPress)
             _hotbarPresses.Pulse(_actions, adjusted, state.NowMs);
+        var expectedBaseDispatch = isAction && !exact && adjusted == actualId
+            && result.NativeSubmittedActionId is { } submittedId
+            && MemApiAction.IsExpectedBaseDispatchForAdjusted(submittedId, adjusted);
         if (!result.Succeeded || (isAction && (adjusted != actualId
-            || (result.NativeSubmittedActionId is { } nativeId && nativeId != actualId))))
+            || (result.NativeSubmittedActionId is { } nativeId && nativeId != actualId && !expectedBaseDispatch))))
             LogNativeActionResult(intent.ActionKey, actualId, isAction && (!exact || result.Succeeded) ? adjusted : null,
                 in target, result, state.NowMs);
         if (result.Succeeded && intent.PrePull && actualId == AEAssist4.Jobs.RedMage.RedMageActions.Acceleration.CanonicalId)
@@ -1364,9 +1367,13 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         if (result.Succeeded && before is not null)
         {
             var after = _actions.ReadActionQueue();
+            var queuedActionId = result.NativeSubmittedActionId is { } submitted
+                && after is { ActionId: var afterId } && afterId == submitted
+                ? submitted
+                : adjusted;
             if (simulateHotbarPress)
-                _hotbarPresses.Track(before, after, adjusted, target.ObjectId, _execution.LastFrame, state);
-            TrackPendingQueuedGcd(before, after, adjusted, target.ObjectId, _execution.LastFrame, state);
+                _hotbarPresses.Track(before, after, queuedActionId, target.ObjectId, _execution.LastFrame, state);
+            TrackPendingQueuedGcd(before, after, queuedActionId, target.ObjectId, _execution.LastFrame, state);
         }
         if (result.Succeeded)
         {

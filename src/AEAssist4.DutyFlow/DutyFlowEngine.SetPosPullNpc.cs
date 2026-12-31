@@ -16,6 +16,10 @@ public sealed partial class DutyFlowEngine
     internal const float SetPosPullNpcTimeoutSec = 10f;
     /// <summary>SetPos 高空拉取进战后的最大落地等待超时（秒）。</summary>
     public const float SetPosPullNpcLandingTimeoutSec = 3f;
+    /// <summary>SetPos 模式到达 PullAnchor 终锚点后的最短地面同步观察窗（秒），等待服务器触发刷怪与亲信落地接敌。</summary>
+    public const float SetPosPullNpcPostLandingSettleSec = 1.2f;
+    /// <summary>SetPos 模式到达 PullAnchor 终锚点后若仍有亲信 NPC 尚在高空下落时的最大等待上限（秒）。</summary>
+    public const float SetPosPullNpcPostLandingMaxWaitSec = 2.5f;
     internal const float SetPosPullNpcElevatedNodeMinDeltaYalms = 30f;
     internal const float SetPosPullNpcSkyAbsoluteDeltaYalms = 100f;
     private const float SetPosPullNpcHostileSenseMinRadiusYalms = 18f;
@@ -33,6 +37,9 @@ public sealed partial class DutyFlowEngine
     private Vector3 _setPosPullNpcLandingTarget;
     private float _setPosPullNpcLandingStartSec = float.NegativeInfinity;
     private float _setPosPullNpcLandingLastPauseTickSec = float.NegativeInfinity;
+    private float _setPosPullNpcPostLandingStartSec = float.NegativeInfinity;
+    private float _setPosPullNpcPostLandingLastPauseTickSec = float.NegativeInfinity;
+    private bool _hadCombatOnCurrentNode;
 
     /// <summary>当前活跃流程文档是否显式声明直接传送或自行编排了高空/集合等待（此时自动高空拉取亲信 NPC 旁路生效）。</summary>
     public bool IsSetPosPullNpcBypassedByDocument =>
@@ -47,6 +54,8 @@ public sealed partial class DutyFlowEngine
         _setPosPullNpcStartSec = float.NegativeInfinity;
         _setPosPullNpcLastPauseTickSec = float.NegativeInfinity;
         _setPosPullNpcCompletedWaypointIndex = -1;
+        _setPosPullNpcPostLandingStartSec = float.NegativeInfinity;
+        _setPosPullNpcPostLandingLastPauseTickSec = float.NegativeInfinity;
         ClearSetPosPullNpcLandingState();
     }
 
@@ -376,6 +385,66 @@ public sealed partial class DutyFlowEngine
             if (member.GameObjectId == ctx.PlayerGameObjectId || member.IsDead)
                 continue;
             if (member.IsNpcBuddy)
+                return true;
+        }
+
+        return false;
+    }
+
+    private void ClearSetPosPullNpcPostLandingTimer()
+    {
+        _setPosPullNpcPostLandingStartSec = float.NegativeInfinity;
+        _setPosPullNpcPostLandingLastPauseTickSec = float.NegativeInfinity;
+    }
+
+    /// <summary>
+    /// SetPos 拉取亲信模式首次抵达未战斗的 PullAnchor 终锚点后保留最短地面同步观察窗，
+    /// 防止落地 1 帧即跳走导致服务器未及时刷怪或高空亲信尚未落地接敌。
+    /// </summary>
+    private bool ShouldWaitAfterSetPosPullAnchorLanding(in DutyFlowContext ctx, DutyFlowNode node, Vector3 target)
+    {
+        if (!ctx.EnableSetPosPullNpc
+            || IsSetPosPullNpcBypassedByDocument
+            || node.IgnoreCombat
+            || _hadCombatOnCurrentNode)
+        {
+            return false;
+        }
+
+        if (ctx.IsBetweenAreas || ctx.IsCutscene)
+        {
+            if (!float.IsNegativeInfinity(_setPosPullNpcPostLandingLastPauseTickSec)
+                && float.IsFinite(ctx.NowSec)
+                && ctx.NowSec > _setPosPullNpcPostLandingLastPauseTickSec
+                && !float.IsNegativeInfinity(_setPosPullNpcPostLandingStartSec))
+            {
+                _setPosPullNpcPostLandingStartSec += ctx.NowSec - _setPosPullNpcPostLandingLastPauseTickSec;
+            }
+            _setPosPullNpcPostLandingLastPauseTickSec = ctx.NowSec;
+            return true;
+        }
+
+        _setPosPullNpcPostLandingLastPauseTickSec = float.NegativeInfinity;
+        if (float.IsNegativeInfinity(_setPosPullNpcPostLandingStartSec))
+            _setPosPullNpcPostLandingStartSec = ctx.NowSec;
+
+        var elapsed = ctx.NowSec - _setPosPullNpcPostLandingStartSec;
+        if (elapsed < SetPosPullNpcPostLandingSettleSec)
+            return true;
+
+        return elapsed < SetPosPullNpcPostLandingMaxWaitSec
+            && HasAliveNpcBuddyElevatedAbove(in ctx, target);
+    }
+
+    private static bool HasAliveNpcBuddyElevatedAbove(in DutyFlowContext ctx, Vector3 groundTarget)
+    {
+        var span = ctx.PartyActors.Span;
+        for (var i = 0; i < span.Length; i++)
+        {
+            ref readonly var member = ref span[i];
+            if (member.GameObjectId == ctx.PlayerGameObjectId || member.IsDead || !member.IsNpcBuddy)
+                continue;
+            if ((member.Position.Y - groundTarget.Y) > MaxArrivalHeightDeltaYalms)
                 return true;
         }
 

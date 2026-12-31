@@ -99,6 +99,8 @@ public readonly struct CombatObjectiveFrameOutput
     public int ForbiddenArcCount { get; init; }
     /// <summary>目标是否处于攻击环内。</summary>
     public bool TargetInAttackRing { get; init; }
+    /// <summary>本帧是否处于近战回归内收迟滞锁存态。</summary>
+    public bool MeleeApproachTuckActive { get; init; }
     /// <summary>当前是否复用到了有效的 ACR 位移租约。</summary>
     public bool HasActiveMobilityLease { get; init; }
     /// <summary>本帧生效的 ACR 位移租约。</summary>
@@ -229,6 +231,8 @@ public sealed partial class CombatObjectiveBuilder
     private long _lastDiscreteBossTurnMs = long.MinValue;
     private long _bossMotionTransientUntilMs = long.MinValue;
     private long _lastManualOverrideMs = long.MinValue;
+    private bool _meleeApproachTuckLatched;
+    private ulong _meleeApproachTuckTargetId;
     /// <summary>最近一帧从纯前瞻预告读取的只读下一发读条（非承诺）；无预告时为 default。</summary>
     public OutlookCastPreview LastOutlookCastPreview { get; private set; }
     /// <summary>最近一帧是否存在有效纯前瞻只读下一发读条预告。</summary>
@@ -429,6 +433,8 @@ public sealed partial class CombatObjectiveBuilder
         _lastDiscreteBossTurnMs = long.MinValue;
         _bossMotionTransientUntilMs = long.MinValue;
         _lastManualOverrideMs = long.MinValue;
+        _meleeApproachTuckLatched = false;
+        _meleeApproachTuckTargetId = 0UL;
     }
 
     /// <summary>在跳帧或不可执行帧快速清空瞬态计数与目标状态。</summary>
@@ -1452,6 +1458,67 @@ public sealed partial class CombatObjectiveBuilder
             && !effectiveCombatValue.IsWithinAttackRange(playerXZ)
             && HasAuthorizedReEngageOption(in mobilityOptions);
 
+        // 近战回归进出双阈值迟滞内收：一旦站到未内收攻击环外（> 2.85y），锁存内收目标直至进入内收深度（<= 2.40y）
+        // 或活跃危险挡住内收点（此时解除锁存，让近战安全停在 2.65~2.85y 边缘输出）。
+        var currentCombatTargetId = hasValidTarget ? (frame.CurrentTarget.ObjectId ?? 0UL) : 0UL;
+        var meleeTargetValid = hasValidTarget
+            && hasDefaultCombatGoal
+            && effectiveCombatValue.IsActive
+            && effectiveCombatValue.IsMelee
+            && effectiveCombatValue.HasCombatTarget
+            && currentCombatTargetId != 0UL;
+        var tuckedMeleeGoal = defaultCombatGoal;
+        var tuckedMeleeCombatValue = effectiveCombatValue;
+        if (!meleeTargetValid || isUserManualOverride || currentCombatTargetId != _meleeApproachTuckTargetId)
+        {
+            _meleeApproachTuckLatched = false;
+            _meleeApproachTuckTargetId = meleeTargetValid ? currentCombatTargetId : 0UL;
+        }
+        if (meleeTargetValid)
+        {
+            ComputeTuckedApproachGoal(
+                in defaultCombatGoal,
+                in effectiveCombatValue,
+                settings.Coop.ArrivalDeadbandYalms,
+                out tuckedMeleeGoal,
+                out tuckedMeleeCombatValue);
+            if (!effectiveCombatValue.IsWithinAttackRange(playerXZ))
+            {
+                _meleeApproachTuckLatched = true;
+                _meleeApproachTuckTargetId = currentCombatTargetId;
+            }
+            else if (_meleeApproachTuckLatched)
+            {
+                if (tuckedMeleeCombatValue.IsWithinAttackRange(playerXZ))
+                {
+                    _meleeApproachTuckLatched = false;
+                }
+                else if (activeHazards.Length > 0)
+                {
+                    var fromTarget = playerXZ - effectiveCombatValue.TargetPositionXZ;
+                    var distFromTarget = fromTarget.Length();
+                    if (distFromTarget > 1e-4f)
+                    {
+                        var inwardR = MathF.Min(distFromTarget, tuckedMeleeCombatValue.EffectiveMaxAttackRangeYalms);
+                        var inwardPt = effectiveCombatValue.TargetPositionXZ + ((fromTarget / distFromTarget) * inwardR);
+                        for (var hi = 0; hi < activeHazards.Length; hi++)
+                        {
+                            ref readonly var h = ref activeHazards[hi];
+                            if (h.Kind == HazardKind.KnockbackPreImage || h.DangerWeight <= 0f || h.EndSec <= nowSec)
+                                continue;
+                            var evalSec = MathF.Max(nowSec, h.StartSec);
+                            if (h.SignedDistanceAt(inwardPt, evalSec) < settings.Coop.SafetyMarginYalms)
+                            {
+                                _meleeApproachTuckLatched = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        var meleeApproachTuckActive = meleeTargetValid && _meleeApproachTuckLatched;
+
         // 战斗超距自动贴近完全归属机制避险模块（不依赖 DutyFlow）：
         // 增加手动移动 0.8s 让权冷却，消除玩家手控移动与自动贴近之间的拉锯，同时进入攻击环后即刻解除接管。
         var canApproach = !hasActiveAvoidanceContext
@@ -1492,7 +1559,8 @@ public sealed partial class CombatObjectiveBuilder
             };
             approachGoal = defaultCombatGoal with { MaxRangeYalms = approachCombatValue.EffectiveMaxAttackRangeYalms };
         }
-        var needsCombatRangeApproach = canApproach && !approachCombatValue.IsWithinAttackRange(playerXZ);
+        var needsCombatRangeApproach = canApproach
+            && (!approachCombatValue.IsWithinAttackRange(playerXZ) || meleeApproachTuckActive);
         if (needsCombatRangeApproach && !recoverSight)
             ComputeTuckedApproachGoal(in defaultCombatGoal, in effectiveCombatValue, settings.Coop.ArrivalDeadbandYalms, out approachGoal, out approachCombatValue);
 
@@ -1554,7 +1622,7 @@ public sealed partial class CombatObjectiveBuilder
         {
             effectiveGoal = defaultCombatGoal;
             if (hasActiveMechanicOrConstraint)
-                goal = defaultCombatGoal;
+                goal = meleeApproachTuckActive ? tuckedMeleeGoal : defaultCombatGoal;
             else if (needsCombatRangeApproach)
                 // 当存在已授权近战返场位移（needsReEngageMobility）时，保持 legacy goal 为 None，
                 // 避免 MobilityEdgePlanner.TryPlanEvadeOrAnchorEdge 把纯近战追击误判为 Evade-Edge（破坏 ReEngage 租约校验）；
@@ -1580,17 +1648,20 @@ public sealed partial class CombatObjectiveBuilder
                         }
                         : defaultCombatGoal);
             else if (hasActiveAvoidanceContext)
-                goal = defaultCombatGoal.Kind == GoalKind.PositionalSector
+            {
+                var avoidanceBaseGoal = meleeApproachTuckActive ? tuckedMeleeGoal : defaultCombatGoal;
+                goal = avoidanceBaseGoal.Kind == GoalKind.PositionalSector
                     ? GoalSpec.CreateMeleeTargetRing(
-                        defaultCombatGoal.TargetPosition,
-                        defaultCombatGoal.MinRangeYalms,
-                        defaultCombatGoal.MaxRangeYalms,
-                        defaultCombatGoal.UptimeWeight) with
+                        avoidanceBaseGoal.TargetPosition,
+                        avoidanceBaseGoal.MinRangeYalms,
+                        avoidanceBaseGoal.MaxRangeYalms,
+                        avoidanceBaseGoal.UptimeWeight) with
                     {
-                        SoftMarginYalms = defaultCombatGoal.SoftMarginYalms,
-                        EdgeSoftWeight = defaultCombatGoal.EdgeSoftWeight
+                        SoftMarginYalms = avoidanceBaseGoal.SoftMarginYalms,
+                        EdgeSoftWeight = avoidanceBaseGoal.EdgeSoftWeight
                     }
-                    : defaultCombatGoal;
+                    : avoidanceBaseGoal;
+            }
         }
         else if (!sink.HasGoal && !hasSlotGoal && goal.Kind == GoalKind.None && isSoftChoreographyDrift)
         {
@@ -1726,10 +1797,11 @@ public sealed partial class CombatObjectiveBuilder
             && !directionalParryActive
             && effectiveCombatValue.IsActive
             && effectiveCombatValue.IsMelee;
+        var baseAvoidanceCombatValue = meleeApproachTuckActive ? tuckedMeleeCombatValue : effectiveCombatValue;
         var solverCombatValue = hasActiveAvoidanceContext
             ? (futureOnlySuppressPositional
-                ? effectiveCombatValue with { BasePositionalWeight = 0f, SecondaryPositionalWeight = 0f }
-                : effectiveCombatValue)
+                ? baseAvoidanceCombatValue with { BasePositionalWeight = 0f, SecondaryPositionalWeight = 0f }
+                : baseAvoidanceCombatValue)
             : (needsCombatRangeApproach
                 ? approachCombatValue
                 : ((isSoftChoreographyDrift || needsCalmPositionalSteer || needsReEngageMobility)
@@ -1792,6 +1864,7 @@ public sealed partial class CombatObjectiveBuilder
             NextStageSlotCount = _nextStageSlotCount,
             ForbiddenArcCount = _forbiddenArcCount,
             TargetInAttackRing = targetInAttackRing,
+            MeleeApproachTuckActive = meleeApproachTuckActive,
             HasActiveMobilityLease = mobilityLease.IsActive && !mobilityLease.IsExpiredAt(nowMs),
             ActiveMobilityLease = mobilityLease,
             IsCombatRangeApproach = needsCombatRangeApproach,

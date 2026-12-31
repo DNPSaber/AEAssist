@@ -295,6 +295,163 @@ public sealed class HotbarPressSequenceTests
         }
     }
 
+    [Fact]
+    public void NinjutsuBaseDispatchSuppressesSuccessWarningTracksBaseQueueAndStillLogsFailure()
+    {
+        using var directory = new TemporaryDirectory();
+        var world = new SimulatedCombatWorld();
+        const ulong enemyId = 7UL;
+        world.SetPlayer(world.Player with { Job = JobId.Ninja, Role = JobRole.MeleeDps, Level = 70 });
+        Assert.True(world.TryReadLiveEntity(world.Player.ObjectId, out var player));
+        var enemy = CombatRoutineServiceFixture.Enemy(enemyId, 100) with { InCombat = true, PositionYalms = new(1, 0, 0) };
+        world.SetEntities([new(player, "Player"), new(enemy, "Boss")]);
+        world.SetCurrentTarget(enemyId);
+        world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with { InCombat = true, IsPvp = false, DutyState = DutyState.InProgress });
+        world.Declare(SimulatedActionSpec.Gcd(2260u, recastMs: 1_500, rangeYalms: 20f) with { ReplacementInto = 2271u });
+        world.Declare(SimulatedActionSpec.Gcd(2271u, recastMs: 1_500, rangeYalms: 20f));
+        // 先打一发其他 GCD 并精确推进至剩余 300ms 的 GCD 排队窗，避免受职业固有加速影响。
+        world.Declare(SimulatedActionSpec.Gcd(2240u, recastMs: 2_500, rangeYalms: 20f));
+        Assert.True(world.TryUseAction(2240u, NativeActionKind.Action, ResolvedActionTarget.ForObjectId(enemyId)).Succeeded);
+        var gcdRemainMs = (long)Math.Ceiling(world.GetRemainingGCDMs());
+        Assert.True(gcdRemainMs > 300);
+        world.Advance(gcdRemainMs - 300);
+        Assert.True(HotbarPressSequence.InQueueWindow(world.GetRemainingGCDMs()));
+
+        IMemApiAction api = world;
+        var queue = new ActionQueueRead(0, 0, 1);
+        var pulses = new List<uint>();
+        var acceptNext = true;
+        var ninjutsuKey = new ActionCatalogKey("ninjutsu");
+
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.ReadCurrentCast) => api.ReadCurrentCast(),
+            nameof(IMemApiAction.CurrentCastingActionId) => api.CurrentCastingActionId(),
+            nameof(IMemApiAction.IsUnlocked) => true,
+            nameof(IMemApiAction.IsLevelEnough) => true,
+            nameof(IMemApiAction.IsReady) => api.IsReady((uint)args![0]!),
+            nameof(IMemApiAction.IsReadyOnTarget) => api.IsReadyOnTarget((uint)args![0]!, (ulong)args[1]!),
+            nameof(IMemApiAction.CanQueueGcd) => api.CanQueueGcd((uint)args![0]!, (float)args[1]!, (ulong)args[2]!),
+            nameof(IMemApiAction.IsActionOffCooldown) => api.IsActionOffCooldown((uint)args![0]!),
+            nameof(IMemApiAction.IsResourceSufficient) => api.IsResourceSufficient((uint)args![0]!),
+            nameof(IMemApiAction.GetGCDDurationMs) => api.GetGCDDurationMs(),
+            nameof(IMemApiAction.GetRemainingGCDMs) => api.GetRemainingGCDMs(),
+            "get_AnimationLock" => api.AnimationLock,
+            nameof(IMemApiAction.GetCooldownMs) => api.GetCooldownMs((uint)args![0]!),
+            nameof(IMemApiAction.GetCastTimeMs) => api.GetCastTimeMs((uint)args![0]!),
+            nameof(IMemApiAction.GetActionRange) => api.GetActionRange((uint)args![0]!),
+            nameof(IMemApiAction.CheckActionChange) => api.CheckActionChange((uint)args![0]!),
+            nameof(IMemApiAction.CheckActionRange) => ActionRangeCheck.Ok,
+            nameof(IMemApiAction.RecastGroup) => api.RecastGroup((uint)args![0]!),
+            nameof(IMemApiAction.ReadActionSequence) => api.ReadActionSequence(),
+            nameof(IMemApiAction.ReadActionQueue) => queue,
+            nameof(IMemApiAction.ReadCombo) => api.ReadCombo(),
+            nameof(IMemApiAction.ReadPhantomActions) => api.ReadPhantomActions(),
+            nameof(IMemApiAction.PulseHotbarAction) => RecordPulse((uint)args![0]!),
+            nameof(IMemApiAction.TryUseAction) => SimulateNinjutsuUse((uint)args![0]!, (ResolvedActionTarget)args[2]!),
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { SimulateHotbarPress = true }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+        using var service = new CombatRoutineService(
+            actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
+            new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
+        service.IsEnabled = true;
+        var dispatcher = new RecordingDispatcher();
+        var timeline = new TimelineInterpreter();
+        var hotkeys = new CombatRoutineHotkeys(new RotationUiService(), dispatcher, new RecordingInput
+        {
+            State = new(IsFocused: true, IsTyping: false, IsPaused: false, InCombat: true,
+                PressedKeys: new HashSet<int>(), Control: false, Shift: false, Alt: false)
+        }, new HotkeyCapture());
+        var catalog = new ActionCatalog([new(ninjutsuKey, ContractActionKind.Gcd, 2260u, ActionTargetCompatibility.Hostile, true)]);
+        using var rotation = InstallTestGcdRotation(service, catalog, ninjutsuKey, JobId.Ninja, _ => { });
+        var target = ResolvedActionTarget.ForObjectId(enemyId);
+        var intent = new ActionIntent(ninjutsuKey, ContractActionKind.Gcd, ActionLane.Gcd, ActionTarget.CurrentTarget);
+
+        CoreLogger.Initialize(directory.Path);
+        CoreLogger.SetMinimumLevel(LogLevel.Info);
+        try
+        {
+            using var session = new CombatLogSession(directory.Path, "ninjutsu-base-dispatch-test", world.Clock);
+            CombatLog.SetCurrent(session);
+            session.BeginFight(new CombatLogStartInfo(
+                TerritoryId: 837, ContentId: null, DutyName: null, JobId: "Ninja", JobCode: "NIN",
+                RotationKey: null, RotationName: null, RuntimeSessionId: 1, Trigger: CombatStartTrigger.InCombat,
+                EncounterTimeline: null, JobTimeline: null, VerboseLog: false, CoreVersion: "test",
+                StartedAtMonoMs: world.MonotonicTimeMs));
+            var path = Assert.IsType<string>(session.ActiveFilePath);
+
+            // 1. 进入 GCD 排队窗并让调度器正式提交派生水遁(2271)，底层经基础忍术(2260)受理并写入队列(2260)。
+            service.ProcessFrame(hotkeys, timeline, dispatcher);
+            Assert.Contains(service.Snapshot.Attempts, attempt => attempt.ActionKey == ninjutsuKey && attempt.State == ActionAttemptState.Submitted);
+            Assert.Equal(2260u, queue.ActionId);
+            Assert.Equal([2271u, 2260u], pulses);
+
+            // 2. 推进至 140ms 脉冲节拍且仍处同一排队窗时，_hotbarPresses 应继续按基础 ID(2260)脉冲热栏。
+            pulses.Clear();
+            world.Advance(140);
+            service.ProcessFrame(hotkeys, timeline, dispatcher);
+            Assert.Equal([2260u], pulses);
+
+            // 3. 原生队列在序号未推进时静默清空，TrackPendingQueuedGcd 应取消在途 attempt。
+            queue = new ActionQueueRead(0, 0, queue.Sequence);
+            world.Advance(16);
+            service.ProcessFrame(hotkeys, timeline, dispatcher);
+            Assert.Contains(service.Snapshot.Attempts, attempt => attempt.ActionKey == ninjutsuKey && attempt.State == ActionAttemptState.Cancelled);
+
+            // 4. 模拟基础忍术(2260)提交失败，诊断日志仍应如实记录，而前面成功派发不应产生警告。
+            acceptNext = false;
+            IActionExecutionHost host = service;
+            Assert.False(host.Request(intent, 2271u, target));
+            session.EndFight(CombatEndReason.CombatEnded);
+
+            var rows = new List<JsonElement>();
+            foreach (var line in File.ReadLines(path))
+            {
+                using var record = JsonDocument.Parse(line);
+                if (record.RootElement.GetProperty("ev").GetString() == "sched.exec.native_action")
+                    rows.Add(record.RootElement.GetProperty("d").Clone());
+            }
+
+            var only = Assert.Single(rows);
+            Assert.Equal("ninjutsu", only.GetProperty("action").GetString());
+            Assert.Equal(2271u, only.GetProperty("frozenId").GetUInt32());
+            Assert.Equal(2260u, only.GetProperty("nativeId").GetUInt32());
+            Assert.False(only.GetProperty("accepted").GetBoolean());
+            Assert.Equal("UseActionFailed", only.GetProperty("failure").GetString());
+        }
+        finally
+        {
+            CombatLog.ClearCurrent();
+            CoreLogger.Shutdown();
+        }
+
+        object? RecordPulse(uint actionId)
+        {
+            pulses.Add(actionId);
+            return null;
+        }
+
+        ActionUseResult SimulateNinjutsuUse(uint actionId, ResolvedActionTarget resolvedTarget)
+        {
+            Assert.Equal(2271u, actionId);
+            if (!acceptNext)
+            {
+                return new ActionUseResult(false, ActionUseFailureKind.UseActionFailed, "rejected")
+                {
+                    NativeSubmittedActionId = 2260u
+                };
+            }
+            queue = new ActionQueueRead(2260u, resolvedTarget.ObjectId, queue.Sequence);
+            return ActionUseResult.Success with { NativeSubmittedActionId = 2260u };
+        }
+    }
+
     [Theory]
     [InlineData(false, null, false, false)]
     [InlineData(true, 36986u, false, false)]

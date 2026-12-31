@@ -428,7 +428,11 @@ public sealed partial class HybridAvoidanceSolver
         if (!prevHardOk)
             return false;
 
-        if (!AnalyticRefiner.IsSegmentClear(workspace, in domain, player.Position, prevClamped, nowSec, arrivePrevSec, config, allowDelayedSnapshotEscape: true))
+        var hasUrgentHard = !enforceJointHorizon
+            && (useLayeredObjective
+                ? !hardConstraints.IsAllSatisfiedAt(player.Position, player.HasActiveStationAnchor, nowSec)
+                : (goal.Kind != GoalKind.None && !goal.IsSatisfiedAt(player.Position, player.HasActiveStationAnchor)));
+        if (!AnalyticRefiner.IsSegmentClear(workspace, in domain, player.Position, prevClamped, nowSec, arrivePrevSec, config, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: hasUrgentHard))
             return false;
 
         // 截止死线安全检查：若旧目标已来不及跑达而新候选来得及，立即零延迟切换。

@@ -188,6 +188,8 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
     private const uint WarnIdBase = 0x7100_1000u;
     private const ushort TileGridArenaModifierId = 0x7002;
     private const short TileGridArenaModifierPriority = 18;
+    /// <summary>持久破洞格降级 Voidzone 的虚拟持续视界（秒）；与 Voidzone 对齐，防止 SIPP/Aftermath 误判破洞即将恢复而原地等待。</summary>
+    internal const float PersistentBrokenTileDurationSec = 3600f;
 
     private readonly TileGridMapEffectConfig _config;
     private readonly float[] _warnUntilSec = new float[TileGridMapEffectConfig.MaxCells];
@@ -341,7 +343,7 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
                     lengthYalms: cell.HalfHeight,
                     halfWidthYalms: cell.HalfWidth,
                     startSec: world.NowSec,
-                    endSec: world.NowSec + 1.0f,
+                    endSec: world.NowSec + PersistentBrokenTileDurationSec,
                     backLengthYalms: cell.HalfHeight,
                     id: VoidzoneIdBase + (uint)i,
                     dangerWeight: 5.0f,
