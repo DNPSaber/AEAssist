@@ -1129,11 +1129,14 @@ public sealed partial class HybridAvoidanceSolver
                 ? MathF.Min(effectiveDeadlineSec, goalDeadlineSec)
                 : goalDeadlineSec;
         }
-        // Start returning immediately, but only a hazard or a timed goal can make the trip late.
+        // Start returning immediately; being outside a learned deathwall is an active urgent threat
+        // (interrupt casts / allow sprint), while crossing a non-lethal script boundary preserves sprint unless another threat/goal is timed.
         float? arenaReturnThreatSec = null;
-        if (planNeedsMove && !domain.Arena.IsUnbounded && !domain.Arena.ContainsRawPoint(player.Position))
+        var outsideScriptArena = !domain.Arena.IsUnbounded && !domain.Arena.ContainsRawPoint(player.Position);
+        var outsideLearnedDeathwall = !domain.LearnedDeathwall.IsUnbounded && !domain.LearnedDeathwall.ContainsRawPoint(player.Position);
+        if (planNeedsMove && (outsideScriptArena || outsideLearnedDeathwall))
         {
-            if (domain.LearnedDeathwall.IsUnbounded || domain.LearnedDeathwall.ContainsRawPoint(player.Position))
+            if (!outsideLearnedDeathwall)
                 arenaReturnThreatSec = effectiveDeadlineSec;
             effectiveDeadlineSec = float.IsFinite(effectiveDeadlineSec)
                 ? MathF.Min(effectiveDeadlineSec, nowSec)

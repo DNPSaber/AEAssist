@@ -41,6 +41,7 @@ internal sealed class DutyFlowModuleStartup : IModuleStartup
         });
         services.TryAddSingleton<IDutyPrepPort, HostDutyPrepPort>();
         services.TryAddSingleton<IDutyCyclePort, HostDutyCyclePort>();
+        services.TryAddSingleton<IDutyLoopPort, MemApiDutyLoop>();
         services.TryAddSingleton<DutyFlowEngine>();
         services.TryAddSingleton<PrepAndRecoveryPlanner>();
         services.TryAddSingleton<DutyCycleOrchestrator>();

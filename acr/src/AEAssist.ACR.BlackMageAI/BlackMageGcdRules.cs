@@ -210,7 +210,7 @@ internal static class BlackMageGcdRules
         var deferToReachAf3First = gauge.InAstralFire
             && gauge.AstralFireStacks < ElementStackCap
             && !ctx.AoeOrCleave
-            && (ctx.Firestarter || (ctx.Level >= ParadoxLevel && gauge.IsParadoxActive && ctx.Mp >= ParadoxAfMpCost))
+            && (ctx.Firestarter || ctx.FirestarterPending || (ctx.Level >= ParadoxLevel && gauge.IsParadoxActive && ctx.Mp >= ParadoxAfMpCost))
             && ctx.RaidBuffLeftMs > ctx.GcdMs * 3L;
         var dumpForBuff = (inHighBuff || soloCasualBurst)
             && !noDamageBuffSoloMobilityReserve
@@ -429,6 +429,18 @@ internal static class BlackMageGcdRules
             && level >= FireIIILevel && ctx.CanUse(FireIII))
             return Hit(FireIII);
 
+        // AF1/AF2 悖论刚出手、火苗状态尚未回包落地：前瞻按瞬发火苗爆炎评估（避免三连/即刻误判下发为读条火四），执行期短窗等待火苗落地，避免抢打 1 层火火四。
+        if (!ctx.PrecombatEngaging
+            && ctx.FirestarterPending
+            && mp >= DespairMinMp
+            && gauge.AstralFireStacks < ElementStackCap
+            && level >= FireIIILevel)
+        {
+            return ctx.Forecast && ctx.CanUse(FireIII)
+                ? Hit(FireIII)
+                : ResolverResult.NoDecision;
+        }
+
         // 7.58 无火苗出冰（UI3+3UH -> Transpose(AF1)）：即使持有三连/即刻，仍优先打 AF1 悖论（540p 固有瞬发，保 3 灵极心并赠火苗），下发接火苗爆炎进 AF3。
         if (!ctx.PrecombatEngaging
             && !ctx.Firestarter
@@ -442,6 +454,25 @@ internal static class BlackMageGcdRules
         if (!ctx.PrecombatEngaging && ctx.InstantReady && mp >= DespairMinMp && gauge.AstralFireStacks < ElementStackCap
             && level >= FireIIILevel && ctx.CanUse(FireIII))
             return Hit(FireIII);
+
+        // AF1/AF2 兜底升级：无火苗、无悖论、无可用瞬发但蓝量充足时优先升满 AF3，避免整轮 1 层火读火四；
+        // 若身上残留临期即刻/三连（不足覆盖当前排队窗），短等其过期以避免临期排队误按瞬发硬读火三（#362）。
+        if (!ctx.PrecombatEngaging
+            && gauge.AstralFireStacks < ElementStackCap
+            && level >= FireIVLevel
+            && mp is { } afUpgradeMp)
+        {
+            var afF3Cost = gauge.UmbralHearts > 0 ? FireIIIMpCost : FireIIIMpCost * 2;
+            var nextF4CostAfterF3 = gauge.UmbralHearts > 1 ? FireIVMpCost : FireIVMpCost * 2;
+            if (afUpgradeMp >= afF3Cost + nextF4CostAfterF3 + DespairMinMp)
+            {
+                if (!ctx.Forecast && (ctx.TriplecastActive || ctx.SwiftcastActive))
+                    return ResolverResult.NoDecision;
+
+                if (ctx.CanCast(FireIII))
+                    return Hit(FireIII);
+            }
+        }
 
         if (level >= FireIVLevel)
         {

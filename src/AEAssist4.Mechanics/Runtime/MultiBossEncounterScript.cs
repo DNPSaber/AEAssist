@@ -56,6 +56,7 @@ public abstract class MultiBossEncounterScript : IEncounterScript
     }
 
     private const float ActiveStageBoundsHysteresisYalms = 2.0f;
+    private const float ConcentricCenterToleranceSq = 4.0f;
     private const int MaxTrackedStageMaskBits = 256;
 
     private readonly List<BossStageEntry> _stages = [];
@@ -79,6 +80,9 @@ public abstract class MultiBossEncounterScript : IEncounterScript
 
     /// <summary>当前激活的 Boss 阶段索引（-1 表示尚未激活）。</summary>
     public int ActiveBossIndex => _activeIndex;
+
+    /// <summary>是否允许在未匹配到存活首领 DataId 时按玩家坐标回退激活阶段；同心多阶段副本（如天青斗场）应覆写为 false。</summary>
+    protected virtual bool AllowPositionStageFallback => true;
 
     /// <summary>已注册的 Boss 阶段总数。</summary>
     public int BossStageCount => _stages.Count;
@@ -258,6 +262,16 @@ public abstract class MultiBossEncounterScript : IEncounterScript
         if (!float.IsFinite(playerXZ.X) || !float.IsFinite(playerXZ.Y))
             return -1;
 
+        if (!AllowPositionStageFallback)
+        {
+            if (outOfCombat && _activeIndex >= 0)
+            {
+                _stages[_activeIndex].Module.ResetRun();
+                _activeIndex = -1;
+            }
+            return -1;
+        }
+
         if (_activeIndex >= 0
             && !IsStageCompleted(_activeIndex)
             && _stages[_activeIndex].HasTriggerBounds
@@ -266,6 +280,8 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             return _activeIndex;
         }
 
+        var firstHitIdx = -1;
+        var firstHitCenter = Vector2.Zero;
         for (var i = 0; i < _stages.Count; i++)
         {
             if (IsStageCompleted(i))
@@ -273,9 +289,22 @@ public abstract class MultiBossEncounterScript : IEncounterScript
             if (_stages[i].HasTriggerBounds
                 && _stages[i].CachedTriggerBounds.ContainsRawPoint(playerXZ))
             {
-                return i;
+                if (firstHitIdx < 0)
+                {
+                    firstHitIdx = i;
+                    firstHitCenter = _stages[i].CachedTriggerBounds.Center;
+                }
+                else if (Vector2.DistanceSquared(firstHitCenter, _stages[i].CachedTriggerBounds.Center) <= ConcentricCenterToleranceSq)
+                {
+                    // 多个未完成阶段共享同心场地（圆心间距 <= 2y）且同时包含玩家坐标时存在歧义，禁止盲选首项，等待存活首领 DataId 精确匹配；
+                    // 非同心相邻走廊/房间边缘轻微交叠则仍按注册顺序命中首个阶段，保持普通迷宫兼容。
+                    return -1;
+                }
             }
         }
+
+        if (firstHitIdx >= 0)
+            return firstHitIdx;
 
         // 首领可能在战斗中暂时消失，脱战并离开场地后才释放禁打规则。
         if (outOfCombat && _activeIndex >= 0 && _stages[_activeIndex].HasTriggerBounds)

@@ -437,6 +437,46 @@ public sealed class AutoTrueNorthSchedulingTests
         Assert.DoesNotContain(managedScheduler.Attempts, a => a.ActualId == JobActionPositional.TrueNorthActionId);
     }
 
+    [Theory]
+    [InlineData(CombatDutyMode.Auto, true, false)]
+    [InlineData(CombatDutyMode.HighEnd, false, false)]
+    [InlineData(CombatDutyMode.Auto, false, true)]
+    [InlineData(CombatDutyMode.Casual, true, true)]
+    public void DisableAutoActionsInHighEndSuppressesManagedAndHostFallbackTrueNorthInHighEndMode(
+        CombatDutyMode dutyMode,
+        bool encounterIsHighEnd,
+        bool expectedActive)
+    {
+        var settings = new CombatRoutineSettings
+        {
+            AutoTrueNorth = true,
+            DisableAutoActionsInHighEnd = true,
+            DutyMode = dutyMode,
+        };
+        var baseFrame = BuildFrame(enemyFacingRadians: -MathF.PI * 0.5f);
+        var frame = baseFrame with { Encounter = baseFrame.Encounter with { IsHighEndDuty = encounterIsHighEnd } };
+
+        // 未自管真北的近战：高难下不触发宿主兜底，且帧视图广播 AutoTrueNorthEnabled = false。
+        var unmanagedScheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var unmanagedExecutor = new HarnessExecutionHost();
+        var unmanagedRotation = new StubMeleeRotation(managesAutoTrueNorth: false, desiredPositional: JobActionPositional.Rear);
+        unmanagedScheduler.ExecuteFrame(frame, State(nowMs: 10_000, gcdRemainingMs: 800), unmanagedExecutor, unmanagedRotation, enabled: true, paused: false);
+
+        Assert.Equal(expectedActive, unmanagedRotation.LastAutoTrueNorthEnabled);
+        if (expectedActive)
+            Assert.Single(unmanagedScheduler.Attempts, a => a.ActualId == JobActionPositional.TrueNorthActionId);
+        else
+            Assert.Empty(unmanagedScheduler.Attempts);
+
+        // 自管真北的近战：高难下收到 AutoTrueNorthEnabled = false。
+        var managedScheduler = CreateScheduler(settings, trueNorthReady: true, out _);
+        var managedExecutor = new HarnessExecutionHost();
+        var managedRotation = new StubMeleeRotation(managesAutoTrueNorth: true, desiredPositional: JobActionPositional.Rear);
+        managedScheduler.ExecuteFrame(frame, State(nowMs: 10_000, gcdRemainingMs: 800), managedExecutor, managedRotation, enabled: true, paused: false);
+
+        Assert.Equal(expectedActive, managedRotation.LastAutoTrueNorthEnabled);
+    }
+
     private static CombatScheduler CreateScheduler(
         CombatRoutineSettings settings,
         bool trueNorthReady,

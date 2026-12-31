@@ -121,6 +121,8 @@ public static class DutyFlowValidator
             issues.Add(Error("DF_PARTY_SIZE", string.Empty, $"PartySize {document.PartySize} must be within 1..24."));
 
         ValidateRoleProfiles(document.RoleProfiles, issues);
+        if (document.RouteChests is { } chests && (chests.Count > 128 || chests.Any(p => !p.IsFinite)))
+            issues.Add(Error("DF_ROUTE_CHESTS", string.Empty, "Expected at most 128 finite route chest positions."));
 
         if (document.Nodes.Count == 0)
         {

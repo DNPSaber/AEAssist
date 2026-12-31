@@ -41,6 +41,7 @@ public interface IMemApiCollision
 
     /// <summary>
     /// 使用视线遮挡碰撞掩码（0x4000，区别于角色实体掩码 0x2800/0x2000）检测两点间是否存在直线视线。
+    /// 直接在给定三维端点间发射射线（调用方若传入角色脚底坐标，须先抬升至眼高/胸高以免擦碰地面 0x4000 碰撞面）。
     /// 模块不可用或输入非法时返回 false；无阻挡命中时返回 true。
     /// </summary>
     bool HasLineOfSight(Vector3 from, Vector3 to) => false;

@@ -534,4 +534,60 @@ public sealed class NavigationAndTopologyAuditTests
         Assert.True(report.ScriptFindingsByCode.GetValueOrDefault("NAV_UNBOUNDED_BOSS_ARENA") <= 6);
         Assert.True(report.ScriptFindingsByCode.GetValueOrDefault("NAV_ARENA_MODIFIER_NEVER_RESTORED_IN_FIGHT") <= 29);
     }
+
+    [Fact]
+    public void NavigationAuditCommand_ExtractClassFeatures_DetectsArenaObstacleTrackerSiblingComponentsAndHandledIndices()
+    {
+        const string obstacleTrackerSource = """
+            public sealed class D121LikeModule : EcsEncounterModule
+            {
+                public D121LikeModule() : base(ArenaBoundsSpec.Circle(new Vector2(0f, 0f), 20f))
+                {
+                    ActivatePersistentComponent(new ArenaObstacleTracker(this, BaseBounds, DataIds, Cutouts));
+                }
+            }
+            """;
+
+        var trackerFeatures = NavigationAuditCommand.ExtractClassFeatures(
+            "D121LikeModule",
+            [new ScriptSource("D121Like.cs", "D121Like.cs", obstacleTrackerSource)]);
+        Assert.True(trackerFeatures.HasSetArenaModifier);
+        Assert.True(trackerFeatures.UsesMapEffect);
+        Assert.True(trackerFeatures.UsesMapEffectInArenaModifier);
+        Assert.Null(trackerFeatures.HandledMapEffectIndices);
+
+        const string siblingComponentSource = """
+            public sealed class M4sLikeModule : EcsEncounterModule
+            {
+                public M4sLikeModule() : base(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f))
+                {
+                    ActivatePersistentComponent(new StampedingSiblingComponent(this));
+                }
+            }
+
+            internal sealed class StampedingSiblingComponent(EncounterModule module) : EncounterComponent(module)
+            {
+                public override void OnMapEffect(in MapEffectEvent mapEffect)
+                {
+                    if (mapEffect.Index == 0x00 || mapEffect.Index is 0x02 or 0x03)
+                        Module.ClearArenaModifier(10);
+                }
+            }
+            """;
+
+        var siblingFeatures = NavigationAuditCommand.ExtractClassFeatures(
+            "M4sLikeModule",
+            [new ScriptSource("M4sLike.cs", "M4sLike.cs", siblingComponentSource)]);
+        Assert.True(siblingFeatures.HasSetArenaModifier);
+        Assert.True(siblingFeatures.UsesMapEffect);
+        Assert.True(siblingFeatures.UsesMapEffectInArenaModifier);
+        Assert.NotNull(siblingFeatures.HandledMapEffectIndices);
+        Assert.Equal(new ushort[] { 0, 2, 3 }, siblingFeatures.HandledMapEffectIndices!);
+
+        Assert.True(NavigationAuditCommand.ShouldAuditUnboundedBossArena("masked_carnivale", "Special"));
+        Assert.True(NavigationAuditCommand.ShouldAuditUnboundedBossArena("crucible_board1", "Special"));
+        Assert.False(NavigationAuditCommand.ShouldAuditUnboundedBossArena("eureka_anemos", "Special"));
+        Assert.False(NavigationAuditCommand.ShouldAuditUnboundedBossArena("criticalengagement_1346", "Special"));
+        Assert.False(NavigationAuditCommand.ShouldAuditUnboundedBossArena("ba1art", "Special"));
+    }
 }

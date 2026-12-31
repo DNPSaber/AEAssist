@@ -258,7 +258,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d05mt_gulg/flow.json",
-      "sha256": "ce047bcac752fe14e08384c47d0eb06fc98eca4e05cd50742003690761b2c00b",
+      "sha256": "05826da779a088f0c844b794cdd02e8a7091228161d6943f9d6cfc087c8ee4a5",
       "sourceId": "_official",
       "territoryId": 822,
       "cfcId": 659
@@ -811,14 +811,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/ex6warrioroflight/scripts",
-      "sha256": "a4f4c02d9e22e41a5f935a958f404b4eab1333ce4b3df8ee2e6ec87d4905f454",
+      "sha256": "8eea404066e609582ce7da602cf0eef7393deb9e0a4faf6966e08fc60b454322",
       "sourceId": "_official",
       "territoryId": 923,
       "scriptDirectory": "duties/ex6warrioroflight/scripts",
       "files": [
         {
           "path": "duties/ex6warrioroflight/scripts/Ex6warrioroflightEncounterScript.cs",
-          "sha256": "8747857c2a81b14f45ba73dc8418c91b616f10f22673ff9d4cdb176d34f93e55"
+          "sha256": "d73e66024d51092755718c4994b1dea3731042afd2431e23bf6ab05a92ad7810"
         }
       ]
     },

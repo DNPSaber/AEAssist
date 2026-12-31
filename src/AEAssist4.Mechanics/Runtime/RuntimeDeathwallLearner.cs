@@ -37,6 +37,7 @@ public sealed class RuntimeDeathwallLearner
     private const int MinSafeSamplesForOuterGate = 8;
     private const int MaxTrackedMembers = 8;
     private const int MaxActiveDotsPerMember = 4;
+    private const ulong InvalidObjectId = 0xE000_0000UL;
 
     private readonly MemberTrackState[] _members = new MemberTrackState[MaxTrackedMembers];
 
@@ -79,22 +80,28 @@ public sealed class RuntimeDeathwallLearner
     /// <summary>当前用于学习判定的估算场地中心（XZ 平面）。</summary>
     public Vector2 EstimatedCenterXZ { get; private set; }
 
-    /// <summary>判定指定状态 ID 是否属于典型场边持续伤害或即死白名单（与离线 Phase 1 挖掘器同步）。</summary>
+    /// <summary>判定指定状态 ID 是否属于典型场边持续伤害或即死白名单（与离线挖掘器同步）。</summary>
     public static bool IsBoundaryDotStatus(uint statusId) => statusId switch
     {
-        // Burns
-        267u or 284u or 530u or 2082u or 2194u or 3065u or 3066u => true,
-        // Bleed
-        273u or 320u or 643u or 2088u or 3077u or 3078u => true,
-        // Electrocution
-        271u or 2086u or 3073u or 3074u => true,
-        // Frostbite
-        268u or 285u or 2083u or 3067u or 3068u => true,
-        // Dropsy
-        272u or 2087u or 3075u or 3076u => true,
-        // Sludge
-        287u or 3086u => true,
-        // Doom
+        // Burns（火伤）
+        250u or 267u or 284u or 503u or 530u or 619u or 1787u or 2082u or 2194u or 2199u or 2401u
+            or 2916u or 2945u or 3065u or 3066u or 3218u or 3266u or 3267u or 3537u or 4503u or 4511u => true,
+        // Bleed（出血）
+        273u or 320u or 339u or 343u or 642u or 643u or 940u or 1714u or 2088u or 2389u or 2399u
+            or 2922u or 2951u or 3077u or 3078u or 4068u or 4137u or 4138u => true,
+        // Electrocution（感电，含天青斗场/ARR-SB 地面电圈 288u）
+        271u or 288u or 533u or 666u or 1328u or 1899u or 2086u or 2200u or 2646u
+            or 2920u or 2949u or 3073u or 3074u or 4504u => true,
+        // Frostbite（冻伤）
+        268u or 285u or 535u or 605u or 1788u or 2083u or 2917u or 2946u or 3067u or 3068u => true,
+        // Dropsy（水毒）
+        272u or 283u or 289u or 485u or 531u or 1736u or 2087u or 2774u
+            or 2921u or 2950u or 3075u or 3076u or 3777u or 3778u or 3797u or 3798u => true,
+        // Sludge（污泥）
+        270u or 287u or 534u or 1386u or 1474u or 2085u or 2919u or 2948u or 3071u or 3072u or 3086u => true,
+        // Windburn（裂伤）
+        235u or 269u or 286u or 532u or 1508u or 2084u or 2918u or 2947u or 3069u or 3070u or 3705u or 3706u => true,
+        // Doom（死亡宣告）
         210u or 910u or 1769u or 1970u or 2519u or 3364u => true,
         _ => false,
     };
@@ -153,7 +160,10 @@ public sealed class RuntimeDeathwallLearner
 
         // 重置本帧临时事件标记。
         for (var i = 0; i < MaxTrackedMembers; i++)
-            _members[i].PendingDotEventThisFrame = false;
+        {
+            _members[i].PendingEnvDotEventThisFrame = false;
+            _members[i].PendingEnemyDotEventThisFrame = false;
+        }
 
         // 0. 提前确保本地玩家及当前小队成员占用追踪槽位（便于当帧事件匹配）。
         EnsureMemberSlots(in frame);
@@ -170,8 +180,9 @@ public sealed class RuntimeDeathwallLearner
                 continue;
             }
 
-            var sourceIsAlly = ev.ActorObjectId != 0UL && FindMemberSlot(ev.ActorObjectId) >= 0;
-            var isEnemyAttack = ev.Kind is CombatEventKind.ActionEffect or CombatEventKind.CastStarted && !sourceIsAlly && ev.ActorObjectId != 0UL;
+            var isEnvSource = IsEnvironmentObjectId(ev.ActorObjectId);
+            var sourceIsAlly = !isEnvSource && FindMemberSlot(ev.ActorObjectId) >= 0;
+            var isEnemyAttack = ev.Kind is CombatEventKind.ActionEffect or CombatEventKind.CastStarted && !sourceIsAlly && !isEnvSource;
             var isBoundaryDot = ev.Kind == CombatEventKind.StatusApplied && IsBoundaryDotStatus(ev.ActionId) && !sourceIsAlly;
             if (!isEnemyAttack && !isBoundaryDot)
                 continue;
@@ -184,9 +195,13 @@ public sealed class RuntimeDeathwallLearner
                     _members[tgtSlot].HasEnemyAttack = true;
                     _members[tgtSlot].LastEnemyAttackSec = nowSec;
                 }
+                else if (isEnvSource)
+                {
+                    _members[tgtSlot].PendingEnvDotEventThisFrame = true;
+                }
                 else
                 {
-                    _members[tgtSlot].PendingDotEventThisFrame = true;
+                    _members[tgtSlot].PendingEnemyDotEventThisFrame = true;
                 }
             }
 
@@ -201,9 +216,13 @@ public sealed class RuntimeDeathwallLearner
                         _members[selfSlot].HasEnemyAttack = true;
                         _members[selfSlot].LastEnemyAttackSec = nowSec;
                     }
+                    else if (isEnvSource)
+                    {
+                        _members[selfSlot].PendingEnvDotEventThisFrame = true;
+                    }
                     else
                     {
-                        _members[selfSlot].PendingDotEventThisFrame = true;
+                        _members[selfSlot].PendingEnemyDotEventThisFrame = true;
                     }
                 }
             }
@@ -361,11 +380,13 @@ public sealed class RuntimeDeathwallLearner
         var effectivePos = hasPos ? posXZ : state.LastAlivePosXZ;
         var hasEffectivePos = hasPos || state.HasLastAlivePos;
 
-        // 边沿检测白名单 DoT 施加状态（仅当成员之前未持有该 DoT ID 时视作新施加）。
+        // 边沿检测白名单 DoT 施加状态，同时区分环境源（SourceObjectId 为空/0/InvalidObjectId）与敌方实体源。
         ActiveDotBuffer4 currDots = default;
         var currDotCount = 0;
         var hasAnyDotNow = false;
-        var gainedNewDotFromStatus = false;
+        var hasAnyEnvDotNow = false;
+        var gainedNewEnvDotFromStatus = false;
+        var gainedNewEnemyDotFromStatus = false;
 
         for (var i = 0; i < statuses.Length; i++)
         {
@@ -373,40 +394,69 @@ public sealed class RuntimeDeathwallLearner
             if (st.TargetObjectId != objectId || !IsBoundaryDotStatus(st.StatusId))
                 continue;
 
+            var isEnvSource = !st.SourceObjectId.HasValue || IsEnvironmentObjectId(st.SourceObjectId.Value);
+            if (!isEnvSource && FindMemberSlot(st.SourceObjectId!.Value) >= 0)
+                continue;
+
             hasAnyDotNow = true;
+            if (isEnvSource)
+                hasAnyEnvDotNow = true;
+
             if (!ContainsDot(in state.ActiveDots, state.ActiveDotCount, st.StatusId))
-                gainedNewDotFromStatus = true;
+            {
+                if (isEnvSource)
+                    gainedNewEnvDotFromStatus = true;
+                else
+                    gainedNewEnemyDotFromStatus = true;
+            }
 
             if (currDotCount < MaxActiveDotsPerMember && !ContainsDot(in currDots, currDotCount, st.StatusId))
                 currDots[currDotCount++] = st.StatusId;
         }
 
-        var gainedNewDot = state.PendingDotEventThisFrame || gainedNewDotFromStatus;
+        var gainedNewEnvDot = state.PendingEnvDotEventThisFrame || gainedNewEnvDotFromStatus;
+        var gainedNewEnemyDot = state.PendingEnemyDotEventThisFrame || gainedNewEnemyDotFromStatus;
+        var hasPendingDotEvent = state.PendingEnvDotEventThisFrame || state.PendingEnemyDotEventThisFrame;
         var hasRecentEnemyAttack = state.HasEnemyAttack && (nowSec - state.LastEnemyAttackSec <= RecentEnemyAttackWindowSec);
         var inCooldown = state.HasWallHit && (nowSec - state.LastWallHitSec < MemberHitCooldownSec);
 
         // 存活且未持场边 DoT：累加以更新安全正样本与活人越界自愈检测。
-        if (!isDeadNow && !hasAnyDotNow && !state.PendingDotEventThisFrame && hasPos)
+        if (!isDeadNow && !hasAnyDotNow && !hasPendingDotEvent && hasPos)
         {
             RecordSafeSample(posXZ, center);
             if (HasLearnedBounds && LearnedBounds.SignedDistanceInside(posXZ, applyPlayerInset: false) < -SelfHealOutsideMarginYalms)
                 anyHealthyOutside = true;
         }
 
-        // 触边检测：通道 1（场边 DoT 新施加）或通道 2（无归因外缘死亡）。
-        if (hasEffectivePos && !inCooldown && !hasRecentEnemyAttack)
+        // 触边检测：
+        // - 通道 1A（环境源场边 DoT）：Source 为环境（0/null）不受敌方普攻/读条 1.5s 窗与瞬时推挤 AoE 误屏蔽，
+        //   且当尚未学会边界或仍滞留于已学安全区之外时允许在冷却后重试学习（走回已学安全区内则不再重复收紧）。
+        // - 通道 1B（敌方实体源 DoT）与通道 2（无归因外缘死亡）：保留近期敌方攻击与活跃危险区防误判门控。
+        if (hasEffectivePos && !inCooldown)
         {
+            var envDotSustainedRetry = hasAnyEnvDotNow
+                && (!HasLearnedBounds || LearnedBounds.SignedDistanceInside(effectivePos, applyPlayerInset: false) < -0.5f);
+            var envDotTriggered = gainedNewEnvDot || envDotSustainedRetry;
             var justDied = state.Initialized && state.WasAlive && isDeadNow;
-            var dotTriggered = gainedNewDot;
+            var enemyChannelTriggered = !hasRecentEnemyAttack && (gainedNewEnemyDot || justDied);
 
-            if ((dotTriggered || justDied) && PassesOuterAndHazardGates(effectivePos, center, in scriptArena, activeHazards, nowSec, dotTriggered))
+            var shouldTighten = false;
+            if (envDotTriggered
+                && PassesOuterAndHazardGates(effectivePos, center, in scriptArena, activeHazards, nowSec, isDotChannel: true, bypassActiveHazardCheck: true))
             {
-                if (TightenBounds(effectivePos, center, in scriptArena))
-                {
-                    state.HasWallHit = true;
-                    state.LastWallHitSec = nowSec;
-                    changed = true;
-                }
+                shouldTighten = true;
+            }
+            else if (enemyChannelTriggered
+                && PassesOuterAndHazardGates(effectivePos, center, in scriptArena, activeHazards, nowSec, isDotChannel: gainedNewEnemyDot, bypassActiveHazardCheck: false))
+            {
+                shouldTighten = true;
+            }
+
+            if (shouldTighten && TightenBounds(effectivePos, center, in scriptArena))
+            {
+                state.HasWallHit = true;
+                state.LastWallHitSec = nowSec;
+                changed = true;
             }
         }
 
@@ -427,15 +477,16 @@ public sealed class RuntimeDeathwallLearner
         in ArenaBounds scriptArena,
         ReadOnlySpan<HazardPrimitive> activeHazards,
         float nowSec,
-        bool isDotChannel)
+        bool isDotChannel,
+        bool bypassActiveHazardCheck)
     {
         var rel = hitPos - center;
         var dist = rel.Length();
         if (!float.IsFinite(dist))
             return false;
 
-        // 明确处在活跃 Boss 危险原语内部时，优先归因给机制 AoE，不误收紧场边墙。
-        if (IsInsideAnyActiveHazard(hitPos, nowSec, activeHazards))
+        // 明确处在活跃 Boss 危险原语内部时，非环境源通道优先归因给机制 AoE，不误收紧场边墙。
+        if (!bypassActiveHazardCheck && IsInsideAnyActiveHazard(hitPos, nowSec, activeHazards))
             return false;
 
         if (_isRectMode)
@@ -793,6 +844,8 @@ public sealed class RuntimeDeathwallLearner
 
     private static bool IsFinite(float a, float b) => float.IsFinite(a) && float.IsFinite(b);
 
+    private static bool IsEnvironmentObjectId(ulong objectId) => objectId is 0UL or InvalidObjectId;
+
     [InlineArray(MaxActiveDotsPerMember)]
     private struct ActiveDotBuffer4
     {
@@ -810,7 +863,8 @@ public sealed class RuntimeDeathwallLearner
         public float LastEnemyAttackSec;
         public bool HasWallHit;
         public float LastWallHitSec;
-        public bool PendingDotEventThisFrame;
+        public bool PendingEnvDotEventThisFrame;
+        public bool PendingEnemyDotEventThisFrame;
         public ActiveDotBuffer4 ActiveDots;
         public int ActiveDotCount;
     }

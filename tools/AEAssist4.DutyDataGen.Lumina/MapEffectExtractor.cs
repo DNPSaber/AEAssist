@@ -50,7 +50,8 @@ internal sealed record MapEffectIndexDto(
     bool IsGateOrSealLike,
     List<string> ChangeKinds,
     List<MapEffectCollisionTargetDto> CollisionTargets,
-    List<MapEffectStateTransitionDto> States);
+    List<MapEffectStateTransitionDto> States,
+    bool IsVfxArenaCandidate = false);
 
 /// <summary>单个 TerritoryId 的离线 MapEffect 逆向导出文档。</summary>
 internal sealed record MapEffectTerritoryDumpDto(
@@ -94,7 +95,9 @@ internal sealed record MapEffectAuditFindingDto(
     List<string> ChangeKinds,
     List<ushort> InArenaIndices,
     List<ushort> GateOrSealIndices,
-    string Summary);
+    string Summary,
+    List<ushort>? VfxOnlyInArenaIndices = null,
+    List<ushort>? UncoveredCollisionIndices = null);
 
 /// <summary>全量 Boss 场地 MapEffect 碰撞盲区体检报告。</summary>
 internal sealed record MapEffectAuditReportDto(
@@ -127,6 +130,11 @@ internal sealed class MapEffectExtractor
     private static readonly string[] GateOrSealTokens =
     [
         "door", "gate", "seal", "barrier", "fence", "_dor", "_sec", "lvd_zone", "lvd_remake_zone", "bossgate", "wall_seal"
+    ];
+
+    private static readonly string[] VfxArenaTokens =
+    [
+        "sgvf_", "_vfx", "vfx_", "gimmick", "ring", "wall", "fire", "elec", "poison", "floor", "arena", "stage", "field", "border", "circle", "death"
     ];
 
     private static readonly JsonSerializerOptions ReadOptions = new()
@@ -689,6 +697,12 @@ internal sealed class MapEffectExtractor
         }
 
         var isGate = IsGateOrSealLike(placement, dtoTargets);
+        var isVfxArena = !affectsCol
+            && !isGate
+            && states.Count > 0
+            && (ContainsAnyToken(placement.AssetPath, VfxArenaTokens)
+                || ContainsAnyToken(placement.LayerName, VfxArenaTokens)
+                || ContainsAnyToken(placement.ObjectName, VfxArenaTokens));
         return new MapEffectIndexDto(
             Index: index,
             LayoutId: layoutId,
@@ -705,7 +719,8 @@ internal sealed class MapEffectExtractor
             IsGateOrSealLike: isGate,
             ChangeKinds: changeKinds.OrderBy(static k => k, StringComparer.Ordinal).ToList(),
             CollisionTargets: dtoTargets,
-            States: states);
+            States: states,
+            IsVfxArenaCandidate: isVfxArena);
     }
 
     private bool ProbeSubSgbHasCollision(string sgbPath, int depth, List<string> warnings)
@@ -847,7 +862,7 @@ internal sealed class MapEffectExtractor
         return allThinVerticalBoxes;
     }
 
-    private static MapEffectAuditFindingDto AuditArenaAgainstDump(ArenaCatalogItem item, MapEffectTerritoryDumpDto dump)
+    internal static MapEffectAuditFindingDto AuditArenaAgainstDump(ArenaCatalogItem item, MapEffectTerritoryDumpDto dump)
     {
         var arenaRadius = MathF.Max(item.HalfWidthOrRadius, item.HalfLength > 0f ? item.HalfLength : item.HalfWidthOrRadius);
         if (arenaRadius <= 1f)
@@ -858,44 +873,86 @@ internal sealed class MapEffectExtractor
         var aMaxZ = item.CenterZ + arenaRadius + ArenaOverlapPaddingYalms;
 
         var inArena = new List<ushort>();
+        var vfxOnlyInArena = new List<ushort>();
         var gateOrOut = new List<ushort>();
         var kinds = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var entry in dump.Entries)
         {
-            if (!entry.AffectsCollision)
-                continue;
-
-            if (entry.IsGateOrSealLike)
+            if (entry.AffectsCollision)
             {
-                gateOrOut.Add(entry.Index);
+                if (entry.IsGateOrSealLike)
+                {
+                    gateOrOut.Add(entry.Index);
+                    continue;
+                }
+
+                if (OverlapsArena(entry, item.CenterX, item.CenterZ, arenaRadius, aMinX, aMaxX, aMinZ, aMaxZ))
+                {
+                    inArena.Add(entry.Index);
+                    foreach (var k in entry.ChangeKinds)
+                        kinds.Add(k);
+                }
+                else
+                {
+                    gateOrOut.Add(entry.Index);
+                }
                 continue;
             }
 
-            if (OverlapsArena(entry, item.CenterX, item.CenterZ, arenaRadius, aMinX, aMaxX, aMinZ, aMaxZ))
+            if (entry.IsVfxArenaCandidate
+                && !entry.IsGateOrSealLike
+                && OverlapsArena(entry, item.CenterX, item.CenterZ, arenaRadius, aMinX, aMaxX, aMinZ, aMaxZ))
             {
-                inArena.Add(entry.Index);
-                foreach (var k in entry.ChangeKinds)
-                    kinds.Add(k);
-            }
-            else
-            {
-                gateOrOut.Add(entry.Index);
+                vfxOnlyInArena.Add(entry.Index);
+                kinds.Add("VfxOnlyArenaCandidate");
             }
         }
 
+        List<ushort>? uncovered = null;
         string severity;
-        if (inArena.Count == 0)
-            severity = "GateOrOutsideOnly";
-        else if (item.UsesMapEffect)
-            severity = "CoveredByScript";
+        if (inArena.Count > 0)
+        {
+            if (!item.UsesMapEffect)
+            {
+                severity = "HighRisk";
+            }
+            else if (item.HandledMapEffectIndices is { Count: > 0 } handled)
+            {
+                var handledSet = new HashSet<ushort>(handled);
+                var missing = inArena.Where(idx => !handledSet.Contains(idx)).ToList();
+                if (missing.Count > 0)
+                {
+                    uncovered = missing;
+                    severity = "PartialCoverage";
+                }
+                else
+                {
+                    severity = "CoveredByScript";
+                }
+            }
+            else
+            {
+                severity = "CoveredByScript";
+            }
+        }
+        else if (vfxOnlyInArena.Count > 0 && !item.UsesMapEffect)
+        {
+            severity = "VfxOnlyWarning";
+        }
         else
-            severity = "HighRisk";
+        {
+            severity = "GateOrOutsideOnly";
+        }
 
         var sortedKinds = kinds.OrderBy(static k => k, StringComparer.Ordinal).ToList();
-        var summary = inArena.Count == 0
-            ? $"No non-gate dynamic collision MapEffect near arena (gate/outside={gateOrOut.Count})."
-            : $"inArena=[{string.Join(",", inArena.Take(16))}{(inArena.Count > 16 ? ",..." : "")}] kinds=[{string.Join(",", sortedKinds)}] usesMapEffect={item.UsesMapEffect}";
+        var summary = severity switch
+        {
+            "PartialCoverage" => $"inArena=[{string.Join(",", inArena.Take(16))}{(inArena.Count > 16 ? ",..." : "")}] uncovered=[{string.Join(",", uncovered!.Take(16))}{(uncovered!.Count > 16 ? ",..." : "")}] kinds=[{string.Join(",", sortedKinds)}] usesMapEffect=True",
+            "VfxOnlyWarning" => $"vfxOnlyInArena=[{string.Join(",", vfxOnlyInArena.Take(16))}{(vfxOnlyInArena.Count > 16 ? ",..." : "")}] (no collision MapEffect, script lacks OnMapEffect)",
+            _ when inArena.Count == 0 => $"No non-gate dynamic collision MapEffect near arena (gate/outside={gateOrOut.Count}).",
+            _ => $"inArena=[{string.Join(",", inArena.Take(16))}{(inArena.Count > 16 ? ",..." : "")}] kinds=[{string.Join(",", sortedKinds)}] usesMapEffect={item.UsesMapEffect}"
+        };
 
         return new MapEffectAuditFindingDto(
             DutyKey: item.DutyKey,
@@ -912,7 +969,9 @@ internal sealed class MapEffectExtractor
             ChangeKinds: sortedKinds,
             InArenaIndices: inArena,
             GateOrSealIndices: gateOrOut,
-            Summary: summary);
+            Summary: summary,
+            VfxOnlyInArenaIndices: vfxOnlyInArena.Count > 0 ? vfxOnlyInArena : null,
+            UncoveredCollisionIndices: uncovered);
     }
 
     private static bool OverlapsArena(
@@ -1072,9 +1131,11 @@ internal sealed class MapEffectExtractor
     private static int SeverityOrder(string severity) => severity switch
     {
         "HighRisk" => 0,
-        "CoveredByScript" => 1,
-        "GateOrOutsideOnly" => 2,
-        _ => 3
+        "PartialCoverage" => 1,
+        "VfxOnlyWarning" => 2,
+        "CoveredByScript" => 3,
+        "GateOrOutsideOnly" => 4,
+        _ => 5
     };
 
     private static string BuildMarkdownReport(MapEffectAuditReportDto r)
@@ -1121,6 +1182,37 @@ internal sealed class MapEffectExtractor
             {
                 var idxList = string.Join(",", f.InArenaIndices.Take(12)) + (f.InArenaIndices.Count > 12 ? ",..." : "");
                 sb.AppendLine($"| `{f.DutyKey}` | {f.TerritoryId} | `{f.ModuleName}` (S{f.StageIndex}) | {f.ContentType} | {f.InArenaDynamicIndicesCount} | `{string.Join(",", f.ChangeKinds)}` | `{idxList}` |");
+            }
+        }
+
+        var partial = r.Findings.Where(static f => f.Severity == "PartialCoverage").ToList();
+        if (partial.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## PartialCoverage 明细（脚本已监听 OnMapEffect，但未覆盖全部场内动态碰撞 Index）");
+            sb.AppendLine();
+            sb.AppendLine("| 副本 | Territory | 模块 | 未覆盖 Index | 全部场内 Index |");
+            sb.AppendLine("|---|---:|---|---|---|");
+            foreach (var f in partial)
+            {
+                var miss = f.UncoveredCollisionIndices is { Count: > 0 } u ? string.Join(",", u.Take(12)) + (u.Count > 12 ? ",..." : "") : "-";
+                var all = string.Join(",", f.InArenaIndices.Take(12)) + (f.InArenaIndices.Count > 12 ? ",..." : "");
+                sb.AppendLine($"| `{f.DutyKey}` | {f.TerritoryId} | `{f.ModuleName}` (S{f.StageIndex}) | `{miss}` | `{all}` |");
+            }
+        }
+
+        var vfxOnly = r.Findings.Where(static f => f.Severity == "VfxOnlyWarning").ToList();
+        if (vfxOnly.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## VfxOnlyWarning 明细（场地内存在非碰撞 VFX/外圈环形 MapEffect 候选且脚本未监听 OnMapEffect）");
+            sb.AppendLine();
+            sb.AppendLine("| 副本 | Territory | 模块 | 类别 | 候选 VFX Index |");
+            sb.AppendLine("|---|---:|---|---|---|");
+            foreach (var f in vfxOnly)
+            {
+                var vfx = f.VfxOnlyInArenaIndices is { Count: > 0 } v ? string.Join(",", v.Take(12)) + (v.Count > 12 ? ",..." : "") : "-";
+                sb.AppendLine($"| `{f.DutyKey}` | {f.TerritoryId} | `{f.ModuleName}` (S{f.StageIndex}) | {f.ContentType} | `{vfx}` |");
             }
         }
         return sb.ToString();

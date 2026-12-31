@@ -62,6 +62,10 @@
       "useSprintBetweenPulls": false
     }
   ],
+  "routeChests": [
+    { "x": -101.501, "y": 6, "z": 282.486 },
+    { "x": -3.195, "y": 10, "z": 297.32 }
+  ],
   "nodes": [
     {
       "id": "pull_1",

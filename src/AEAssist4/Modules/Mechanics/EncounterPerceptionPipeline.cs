@@ -836,6 +836,8 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             var useGatedArenaForValidation = !hasEncounterEngine
                 || (frame.Encounter.InDeepDungeon == true && (!_arenaGate.IsBossEngaged || !_arenaGate.LastAllows));
             ref readonly var validationArena = ref (useGatedArenaForValidation ? ref arena : ref rawArena);
+            var suppressOutsideFallback = HasLocalPlayerBoundaryDot(in frame)
+                || (_deathwallLearner is { HasLearnedBounds: true });
             _arenaPhysicsValidator?.Observe(
                 in validationArena,
                 activeFloorGrid,
@@ -845,7 +847,8 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
                 _arenaGate.IsBossEngaged,
                 _encounterHost.ActiveDutyKey,
                 curStageId,
-                _baseHazards.AsSpan(0, baseCount));
+                _baseHazards.AsSpan(0, baseCount),
+                suppressOutsideFallback: suppressOutsideFallback);
 
             if (activeFloorGrid is { HasData: true, HasCompletedInitialScan: true }
                 && !arena.IsUnbounded

@@ -541,4 +541,36 @@ public sealed class DeathwallBoundaryMinerTests
             Waypoints = wps,
         };
     }
+
+    [Fact]
+    public void Electrocution288EnvironmentalDot_RecognizedWithoutLabelAndDuringAutoAttacks()
+    {
+        var opts = new DeathwallMiningOptions();
+        Assert.Contains(288u, opts.BoundaryDotStatusIds);
+        Assert.Contains(270u, opts.BoundaryDotStatusIds);
+        Assert.Contains(289u, opts.BoundaryDotStatusIds);
+        Assert.Contains(2920u, opts.BoundaryDotStatusIds);
+        Assert.Contains(3071u, opts.BoundaryDotStatusIds);
+        Assert.Contains(4504u, opts.BoundaryDotStatusIds);
+
+        var safePlayer = BuildCircularPlayer(1, "SafeP", DefaultCenter, maxRadius: 15.2f, startAngle: 0f, durationMs: 20_000, stepMs: 250);
+        var electricVictim = BuildWallHitPlayer(2, "BluPlayer", DefaultCenter + new Vector2(8f, 0f), DefaultCenter + new Vector2(16.79f, 0f), hitAtMs: 8_000, endMs: 20_000, stepMs: 250);
+        var boss = BuildBoss(99, "Boss", DefaultCenter, 20_000);
+
+        var events = new[]
+        {
+            // Boss auto-attack 500ms before stepping into outer electric ring.
+            new ReplayTimelineEvent { Sequence = 1, AtMs = 7_500, Kind = ReplayTimelineEventKind.ActionEffect, SourceActorId = 99, TargetActorId = 2, ActionId = 6497 },
+            // Environmental Electrocution (288) with empty label (tests ID-based detection, not English label fallback).
+            new ReplayTimelineEvent { Sequence = 2, AtMs = 8_000, Kind = ReplayTimelineEventKind.StatusApplied, SourceActorId = 0, TargetActorId = 2, ActionId = 288, Label = string.Empty },
+        };
+
+        var timeline = BuildTimeline("carnivale_15", 796u, 20_000, [boss, safePlayer, electricVictim], events);
+        var report = DeathwallBoundaryMiner.Mine(timeline, opts);
+
+        var neg = Assert.Single(report.Clusters[0].NegativeEvidence);
+        Assert.Equal(DeathwallNegativeEvidenceKind.BoundaryDotStatus, neg.EvidenceKind);
+        Assert.StartsWith("status_id:288", neg.Reason, StringComparison.Ordinal);
+        Assert.InRange(neg.RadialDistanceYalms, 16.5f, 17.0f);
+    }
 }

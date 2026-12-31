@@ -48,7 +48,7 @@ internal static class BmrFactExtractor
 
         foreach (var entry in entries)
         {
-            var effectiveIndex = BmrAstParser.BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes);
+            var effectiveIndex = BmrAstParser.BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes, entry.Namespace);
             var fact = ExtractModuleFact(modulesRoot, entry with { Index = effectiveIndex });
             if (fact is null || fact.CfcId == 0u)
                 continue;
@@ -93,7 +93,7 @@ internal static class BmrFactExtractor
         var results = new List<BmrBossFact>();
         foreach (var entry in entries)
         {
-            var effectiveIndex = BmrAstParser.BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes);
+            var effectiveIndex = BmrAstParser.BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes, entry.Namespace);
             var fact = ExtractModuleFact(string.Empty, entry with { Index = effectiveIndex });
             if (fact is null)
                 continue;

@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   issues: write
   pull-requests: write
 
@@ -18,13 +19,14 @@ jobs:
       startsWith(github.event.comment.body, '/review')
     runs-on: ubuntu-latest
     concurrency:
-      group: pr-review-gate-${{ github.event.issue.number }}
+      group: pr-review-gate-${{ github.event.comment.user.login }}
       cancel-in-progress: false
     outputs:
       allowed: ${{ steps.check.outputs.allowed }}
       pr_number: ${{ steps.check.outputs.pr_number }}
       comment_id: ${{ steps.check.outputs.comment_id }}
       commenter: ${{ steps.check.outputs.commenter }}
+      is_admin: ${{ steps.check.outputs.is_admin }}
       lang: ${{ steps.check.outputs.lang }}
       base_sha: ${{ steps.check.outputs.base_sha }}
       head_sha: ${{ steps.check.outputs.head_sha }}
@@ -155,35 +157,205 @@ jobs:
 
             if (!isAdmin) {
               const now = Date.now();
+              const maxPerPr = 2;
+              const maxPerAuthor24h = 20;
+              const authorWindowHours = 24;
+              const authorWindowMs = authorWindowHours * 60 * 60 * 1000;
               const cooldownMinutes = 5;
               const cooldownMs = cooldownMinutes * 60 * 1000;
-              const { data: comments } = await github.rest.issues.listComments({
-                owner, repo, issue_number, per_page: 100,
-                since: new Date(now - cooldownMs).toISOString()
+
+              const allPrComments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number, per_page: 100
               });
 
-              const candidates = comments
-                .filter(c =>
-                  c.id !== comment_id &&
-                  c.user.login === commenter &&
-                  parseReviewCommand(c.body) !== null &&
-                  (now - new Date(c.created_at).getTime()) < cooldownMs
-                )
+              const reactionCache = new Map();
+              const getCommentReactionFlags = async (targetCommentId) => {
+                if (reactionCache.has(targetCommentId)) {
+                  return reactionCache.get(targetCommentId);
+                }
+                try {
+                  const reactions = await github.paginate(github.rest.reactions.listForIssueComment, {
+                    owner, repo, comment_id: targetCommentId, per_page: 100
+                  });
+                  const flags = {
+                    hasBotEyes: reactions.some(r => r.content === 'eyes' && r.user?.type === 'Bot'),
+                    hasBotConfused: reactions.some(r => r.content === 'confused' && r.user?.type === 'Bot'),
+                  };
+                  reactionCache.set(targetCommentId, flags);
+                  return flags;
+                } catch (e) {
+                  core.warning(`Failed to check reactions on comment ${targetCommentId}: ${e.message}`);
+                  const fallback = { hasBotEyes: true, hasBotConfused: false };
+                  reactionCache.set(targetCommentId, fallback);
+                  return fallback;
+                }
+              };
+
+              // 1. 单 PR 上限：非管理员最多触发 2 次（失败不扣；结合 Bot 回复元信息防止删评论绕过）
+              const prMetaRe = /<!--\s*pr-review-meta\s+trigger:author\s+comment:(\d+)\s*-->/;
+              const countedPrCommentIds = new Set();
+              for (const c of allPrComments) {
+                if (c.user?.type !== 'Bot') continue;
+                const m = (c.body || '').match(prMetaRe);
+                if (m) {
+                  countedPrCommentIds.add(m[1]);
+                }
+              }
+
+              const authorTriggerComments = allPrComments.filter(c =>
+                c.id !== comment_id &&
+                c.user?.login === commenter &&
+                parseReviewCommand(c.body) !== null
+              );
+
+              for (const candidate of authorTriggerComments) {
+                if (countedPrCommentIds.size >= maxPerPr) break;
+                const cid = String(candidate.id);
+                if (countedPrCommentIds.has(cid)) continue;
+                const flags = await getCommentReactionFlags(candidate.id);
+                // 仅计入已通过 gate 且未标记失败（confused）的记录（含正在执行中与历史成功记录）
+                if (flags.hasBotEyes && !flags.hasBotConfused) {
+                  countedPrCommentIds.add(cid);
+                }
+              }
+
+              if (countedPrCommentIds.size >= maxPerPr) {
+                await reject(
+                  `无法执行 \`${cmdLabel}\`：当前 PR 的作者自助审核次数已达上限（${countedPrCommentIds.size}/${maxPerPr}），后续审核必须由仓库管理员介入触发。`,
+                  `Cannot run \`${cmdLabel}\`: this PR has reached the author review limit (${countedPrCommentIds.size}/${maxPerPr}). Further reviews must be triggered by a repository admin.`
+                );
+                return;
+              }
+
+              // 2. 单作者滚动 24 小时跨 PR 上限：非管理员最多 20 次（失败不扣；基于 Actions 运行记录防删评论/换 PR 绕过）
+              const windowStartMs = now - authorWindowMs;
+              const createdFilterDate = new Date(now - 48 * 60 * 60 * 1000).toISOString().slice(0, 10);
+              let author24hCount = 0;
+              let oldestCountedMs = null;
+
+              let hitInspectionCap = false;
+
+              try {
+                let reachedWindowEnd = false;
+                let inspectedSuccessRuns = 0;
+                const maxInspectedRuns = 100;
+
+                for await (const page of github.paginate.iterator(
+                  github.rest.actions.listWorkflowRuns,
+                  {
+                    owner,
+                    repo,
+                    workflow_id: 'pr-review.yml',
+                    actor: commenter,
+                    created: `>=${createdFilterDate}`,
+                    per_page: 100,
+                  }
+                )) {
+                  const runs = Array.isArray(page.data) ? page.data : (page.data?.workflow_runs || []);
+                  for (const run of runs) {
+                    if (run.id === context.runId) continue;
+                    const createdMs = new Date(run.created_at).getTime();
+                    if (!Number.isFinite(createdMs) || createdMs < windowStartMs) {
+                      reachedWindowEnd = true;
+                      break;
+                    }
+                    // 已结束且整体非成功的运行（review 失败/超时/取消或 gate 失败）不扣次数
+                    if (run.status === 'completed' && run.conclusion !== 'success') {
+                      continue;
+                    }
+
+                    inspectedSuccessRuns += 1;
+                    if (inspectedSuccessRuns > maxInspectedRuns) {
+                      core.warning(`Reached inspection cap (${maxInspectedRuns}) for actor ${commenter} within 24h.`);
+                      hitInspectionCap = true;
+                      reachedWindowEnd = true;
+                      break;
+                    }
+
+                    let counts = false;
+                    try {
+                      const { data: jobsData } = await github.rest.actions.listJobsForWorkflowRun({
+                        owner,
+                        repo,
+                        run_id: run.id,
+                        filter: 'latest',
+                        per_page: 20,
+                      });
+                      const jobs = jobsData.jobs || [];
+                      const reviewJob = jobs.find(j => j.name === 'review');
+                      if (reviewJob) {
+                        counts = reviewJob.status !== 'completed' || reviewJob.conclusion === 'success';
+                      } else if (run.status !== 'completed') {
+                        const gateJob = jobs.find(j => j.name === 'gate');
+                        if (gateJob && gateJob.status === 'completed' && gateJob.conclusion === 'success') {
+                          counts = true;
+                        }
+                      }
+                    } catch (e) {
+                      core.warning(`Failed to inspect jobs for workflow run ${run.id}: ${e.message}`);
+                      counts = true;
+                    }
+
+                    if (counts) {
+                      author24hCount += 1;
+                      if (oldestCountedMs === null || createdMs < oldestCountedMs) {
+                        oldestCountedMs = createdMs;
+                      }
+                      if (author24hCount >= maxPerAuthor24h) {
+                        reachedWindowEnd = true;
+                        break;
+                      }
+                    }
+                  }
+                  if (reachedWindowEnd) break;
+                }
+              } catch (e) {
+                core.warning(`Failed to check 24h quota for ${commenter}: ${e.message}`);
+                await reject(
+                  `暂无法执行 \`${cmdLabel}\`：校验过去 ${authorWindowHours} 小时审核次数时遇到 GitHub API 异常，请稍后重试或联系仓库管理员介入。`,
+                  `Cannot run \`${cmdLabel}\` right now: failed to verify your rolling ${authorWindowHours}-hour review quota due to a GitHub API error. Please retry later or ask a repository admin.`
+                );
+                return;
+              }
+
+              if (hitInspectionCap) {
+                await reject(
+                  `无法执行 \`${cmdLabel}\`：你在过去 ${authorWindowHours} 小时内的 \`/review\` 触发记录过多，无法自助审核，后续审核必须由仓库管理员介入触发。`,
+                  `Cannot run \`${cmdLabel}\`: too many \`/review\` trigger records within the past ${authorWindowHours} hours to continue self-service reviews. Further reviews must be triggered by a repository admin.`
+                );
+                return;
+              }
+
+              if (author24hCount >= maxPerAuthor24h) {
+                let waitHintZh = '';
+                let waitHintEn = '';
+                if (oldestCountedMs !== null) {
+                  const remainMs = Math.max(60000, (oldestCountedMs + authorWindowMs) - now);
+                  const totalMin = Math.ceil(remainMs / 60000);
+                  const hours = Math.floor(totalMin / 60);
+                  const mins = totalMin % 60;
+                  const remainTextZh = hours > 0 ? (mins > 0 ? `${hours} 小时 ${mins} 分钟` : `${hours} 小时`) : `${mins} 分钟`;
+                  const remainTextEn = hours > 0 ? (mins > 0 ? `${hours}h ${mins}m` : `${hours}h`) : `${mins}m`;
+                  waitHintZh = `（预计约 **${remainTextZh}** 后恢复 1 次额度）`;
+                  waitHintEn = ` (next slot available in about **${remainTextEn}**)`;
+                }
+                await reject(
+                  `无法执行 \`${cmdLabel}\`：你在过去 ${authorWindowHours} 小时内申请的审核次数已达上限（${author24hCount}/${maxPerAuthor24h}）${waitHintZh}，后续审核必须由仓库管理员介入触发。`,
+                  `Cannot run \`${cmdLabel}\`: you have reached the rolling ${authorWindowHours}-hour review limit (${author24hCount}/${maxPerAuthor24h})${waitHintEn}. Further reviews must be triggered by a repository admin.`
+                );
+                return;
+              }
+
+              // 3. 单 PR 5 分钟冷却（保留原有防连点机制）
+              const recentCandidates = authorTriggerComments
+                .filter(c => (now - new Date(c.created_at).getTime()) < cooldownMs)
                 .reverse()
                 .slice(0, 5);
 
               let recentTrigger = null;
-              for (const candidate of candidates) {
-                try {
-                  const { data: reactions } = await github.rest.reactions.listForIssueComment({
-                    owner, repo, comment_id: candidate.id, per_page: 100
-                  });
-                  if (reactions.some(r => r.content === 'eyes' && r.user?.type === 'Bot')) {
-                    recentTrigger = candidate;
-                    break;
-                  }
-                } catch (e) {
-                  core.warning(`Failed to check reactions on comment ${candidate.id}: ${e.message}`);
+              for (const candidate of recentCandidates) {
+                const flags = await getCommentReactionFlags(candidate.id);
+                if (flags.hasBotEyes) {
                   recentTrigger = candidate;
                   break;
                 }
@@ -207,6 +379,7 @@ jobs:
             core.setOutput('pr_number', String(issue_number));
             core.setOutput('comment_id', String(comment_id));
             core.setOutput('commenter', commenter);
+            core.setOutput('is_admin', isAdmin ? 'true' : 'false');
             core.setOutput('lang', lang);
             core.setOutput('base_sha', pr.base.sha);
             core.setOutput('head_sha', pr.head.sha);
@@ -225,6 +398,7 @@ jobs:
       PR_NUMBER: ${{ needs.gate.outputs.pr_number }}
       COMMENT_ID: ${{ needs.gate.outputs.comment_id }}
       COMMENTER: ${{ needs.gate.outputs.commenter }}
+      IS_ADMIN: ${{ needs.gate.outputs.is_admin }}
       REPO: ${{ github.repository }}
       REVIEW_LANG: ${{ needs.gate.outputs.lang }}
       BASE_SHA: ${{ needs.gate.outputs.base_sha }}
@@ -1215,7 +1389,12 @@ jobs:
             fail_with_code "empty_output" "agy returned empty review output."
           fi
 
-          # 9. 将审核意见贴回 PR
+          # 9. 将审核意见贴回 PR（附带不可见元信息，供单 PR 次数统计并防删评论绕过）
+          TRIGGER_ROLE="author"
+          if [ "${IS_ADMIN:-false}" = "true" ]; then
+            TRIGGER_ROLE="admin"
+          fi
+          printf '\n<!-- pr-review-meta trigger:%s comment:%s -->\n' "$TRIGGER_ROLE" "$COMMENT_ID" >> "$WORKDIR/review.md"
           gh pr comment "$PR_NUMBER" -R "$REPO" --body-file "$WORKDIR/review.md"
 
       - name: Notify failure on PR

@@ -103,7 +103,7 @@ public sealed class ArenaPhysicsValidator
         string? stageId) =>
         Observe(in arena, floorGrid, playerXZ, nowSec, inCombat, bossEngaged, dutyKey, stageId, ReadOnlySpan<HazardPrimitive>.Empty);
 
-    /// <summary>单帧观测脚本场地边界与实时物理地面一致性，并豁免已由地砖超 16 洞降级 Voidzone 覆盖的缺洞误报。</summary>
+    /// <summary>单帧观测脚本场地边界与实时物理地面一致性，并豁免已由地砖超 16 洞降级 Voidzone 覆盖的缺洞误报及场边 DoT 实心电圈回退。</summary>
     public void Observe(
         in ArenaBounds arena,
         DynamicFloorGrid floorGrid,
@@ -113,7 +113,8 @@ public sealed class ArenaPhysicsValidator
         bool bossEngaged,
         string? dutyKey,
         string? stageId,
-        ReadOnlySpan<HazardPrimitive> activeHazards)
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        bool suppressOutsideFallback = false)
     {
         if (!inCombat || !bossEngaged || arena.IsUnbounded || floorGrid is not { HasData: true, HasCompletedInitialScan: true })
         {
@@ -128,8 +129,10 @@ public sealed class ArenaPhysicsValidator
         var signedInside = arena.SignedDistanceInside(playerXZ, applyPlayerInset: false);
         var arenaKind = arena.Kind;
 
-        // 1. 脚本判界外，但玩家脚下物理地面为实心 Walkable。
-        var isOutsideButSolid = signedInside < -OutsideMarginYalms && cellState == DynamicFloorCellState.Walkable;
+        // 1. 脚本判界外，但玩家脚下物理地面为实心 Walkable；若玩家正承受场边 DoT 或已学即死墙，则实心外环正是逻辑致死区，禁止触发无界回退。
+        var isOutsideButSolid = !suppressOutsideFallback
+            && signedInside < -OutsideMarginYalms
+            && cellState == DynamicFloorCellState.Walkable;
         EvaluateTracker(
             ref _outsideSolid,
             isOutsideButSolid,

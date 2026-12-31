@@ -162,13 +162,47 @@ internal sealed class ActionsModule : IModule
     {
         var settings = _configuration.CombatRoutine;
 
-        var autoTankStance = settings.AutoTankStance;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("actions.auto_tank_stance"), ref autoTankStance)) // 自动盾姿
+        var disableAutoActionsInHighEnd = settings.DisableAutoActionsInHighEnd;
+        if (ConfigCheckbox.Draw(SettingSearch.Label("actions.disable_auto_actions_in_high_end"), ref disableAutoActionsInHighEnd)) // 高难环境自动无效化
         {
-            settings.AutoTankStance = autoTankStance;
+            settings.DisableAutoActionsInHighEnd = disableAutoActionsInHighEnd;
             _changed = true;
         }
-        UiTooltip.ForLast(App.Loc("actions.auto_tank_stance_hint")); // 自动盾姿说明
+        UiTooltip.ForLast(App.Loc("actions.disable_auto_actions_in_high_end_hint")); // 处于高难副本或强制高难模式时，自动盾姿、自动防击退与自动真北临时不生效。
+        if (settings.DisableAutoActionsInHighEnd && _combatRoutine?.ReadHostDutyModeState().EffectiveIsHighEnd == true)
+        {
+            UiLayout.SameLine();
+            StatusBadge.Warning(App.Loc("combat.override_highend_disabled")); // 高难已禁用
+        }
+
+        using (UiLayout.Indent())
+        {
+            var autoTankStance = settings.AutoTankStance;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("actions.auto_tank_stance"), ref autoTankStance)) // 自动盾姿
+            {
+                settings.AutoTankStance = autoTankStance;
+                _changed = true;
+            }
+            UiTooltip.ForLast(App.Loc("actions.auto_tank_stance_hint")); // 坦克在 PvE 战斗内外自动开启盾姿。
+
+            var autoAntiKnockback = settings.AutoAntiKnockback;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("actions.auto_anti_knockback"), ref autoAntiKnockback)) // 自动防击退
+            {
+                settings.AutoAntiKnockback = autoAntiKnockback;
+                _changed = true;
+            }
+            UiTooltip.ForLast(App.Loc("actions.auto_anti_knockback_hint")); // 在副本战斗中收到机制避险或时间轴的击退预测时，自动使用亲疏自行或沉稳咏唱。
+
+            var autoTrueNorth = settings.AutoTrueNorth;
+            if (ConfigCheckbox.Draw(SettingSearch.Label("actions.auto_true_north"), ref autoTrueNorth)) // 自动真北
+            {
+                settings.AutoTrueNorth = autoTrueNorth;
+                _changed = true;
+            }
+            UiTooltip.ForLast(App.Loc("actions.auto_true_north_hint")); // 近战即将打出身位技能且站位不对时，在 GCD 末段自动补真北（对所有近战 ACR 生效）。
+        }
+
+        UiLayout.Divider();
 
         var autoAutos = settings.AutoAutos;
         if (ConfigCheckbox.Draw(SettingSearch.Label("actions.auto_autos"), ref autoAutos)) // 自动平 A 管理
@@ -176,7 +210,7 @@ internal sealed class ActionsModule : IModule
             settings.AutoAutos = autoAutos;
             _changed = true;
         }
-        UiTooltip.ForLast(App.Loc("actions.auto_autos_hint")); // 自动平 A 管理说明
+        UiTooltip.ForLast(App.Loc("actions.auto_autos_hint")); // 开怪倒计时或停手机制期间自动关闭平 A，防止提前开怪或反伤。
 
         var autoPeloton = _combatRoutine?.IsAutoPelotonEnabled ?? settings.AutoPeloton;
         if (ConfigCheckbox.Draw(SettingSearch.Label("actions.auto_peloton"), ref autoPeloton)) // 自动速行
@@ -202,22 +236,6 @@ internal sealed class ActionsModule : IModule
                 UiSelect.Combo(pelotonScopeLabel, PelotonScopeLabel(selectedPelotonScope), _drawPelotonScopeOptions);
             UiTooltip.ForLast(App.Loc("actions.peloton_scope_hint")); // 限定自动速行的生效场景，如仅在副本或迷宫内启用。
         }
-
-        var autoAntiKnockback = settings.AutoAntiKnockback;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("actions.auto_anti_knockback"), ref autoAntiKnockback)) // 自动防击退
-        {
-            settings.AutoAntiKnockback = autoAntiKnockback;
-            _changed = true;
-        }
-        UiTooltip.ForLast(App.Loc("actions.auto_anti_knockback_hint")); // 自动防击退说明
-
-        var autoTrueNorth = settings.AutoTrueNorth;
-        if (ConfigCheckbox.Draw(SettingSearch.Label("actions.auto_true_north"), ref autoTrueNorth)) // 自动真北
-        {
-            settings.AutoTrueNorth = autoTrueNorth;
-            _changed = true;
-        }
-        UiTooltip.ForLast(App.Loc("actions.auto_true_north_hint")); // 自动真北说明
     }
 
     private void DrawItemControlContent()

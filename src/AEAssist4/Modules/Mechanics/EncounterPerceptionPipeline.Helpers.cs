@@ -122,6 +122,57 @@ public sealed partial class EncounterPerceptionPipeline
         return distToEdge > UnboundedAutoRaidwideEdgeEscapeReachYalms;
     }
 
+    /// <summary>判定本地玩家当帧是否持有或刚被施加非友方场边 DoT 状态（零堆分配，用于防止实心外圈电环/火墙被误降级为无界场地）。</summary>
+    internal static bool HasLocalPlayerBoundaryDot(in CombatFrame frame)
+    {
+        var selfId = frame.Player.ObjectId;
+        if (selfId == 0UL)
+            return false;
+
+        var statuses = frame.Statuses.Span;
+        for (var i = 0; i < statuses.Length; i++)
+        {
+            ref readonly var st = ref statuses[i];
+            if (st.TargetObjectId == selfId
+                && FrameQuery.IsStatusActive(in st)
+                && RuntimeDeathwallLearner.IsBoundaryDotStatus(st.StatusId)
+                && !IsFriendlyStatusSource(in frame, st.SourceObjectId))
+            {
+                return true;
+            }
+        }
+
+        var events = frame.Events.Events.Span;
+        for (var i = 0; i < events.Length; i++)
+        {
+            ref readonly var ev = ref events[i];
+            if (ev.Kind == CombatEventKind.StatusApplied
+                && RuntimeDeathwallLearner.IsBoundaryDotStatus(ev.ActionId)
+                && (ev.TargetObjectId == selfId || ev.TargetsLocalPlayer)
+                && !IsFriendlyStatusSource(in frame, ev.ActorObjectId == 0UL ? null : ev.ActorObjectId))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsFriendlyStatusSource(in CombatFrame frame, ulong? source)
+    {
+        if (source is null or 0UL or 0xE000_0000UL)
+            return false;
+        if (source == frame.Player.ObjectId)
+            return true;
+        var party = frame.Party.Span;
+        for (var i = 0; i < party.Length; i++)
+        {
+            if (party[i].ObjectId == source)
+                return true;
+        }
+        return false;
+    }
+
     private static bool ArePriorityTargetListsEqual(
         ReadOnlySpan<PriorityTargetSpec> a,
         ReadOnlySpan<PriorityTargetSpec> b)

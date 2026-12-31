@@ -198,7 +198,8 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
             Assert.Equal(HazardCertainty.AllyOwnedDynamic, cone.Certainty);
             Assert.Equal(tankId, cone.OwnerEntityId);
             Assert.Equal(AidEx73BlueShockwave, sink.HazardMeta[0].ActionId);
-            Assert.Equal(world.NowSec + 5.4f, cone.StartSec, precision: 3);
+            // 6 秒读条结束后 1.2 秒结算，瞬时扇形仅在结算前 0.5 秒生效。
+            Assert.Equal(world.NowSec + 6.7f, cone.StartSec, precision: 3);
             Assert.Equal(world.NowSec + 7.2f, cone.EndSec, precision: 3);
         }
         finally

@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -73,8 +74,17 @@ public sealed class P10npandaemoniumEncounterScript : EcsEncounterModule
     private static readonly Vector2[] LeftBridgePoly = MakeRect(new Vector2(83f, 92.5f), 4f, 1.75f);
     private static readonly Vector2[] RightBridgePoly = MakeRect(new Vector2(117f, 92.5f), 4f, 1.75f);
 
+    public static readonly ArenaBoundsSpec DefaultArena =
+        ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([MainPoly, WestPoly, EastPoly]));
+    public static readonly ArenaBoundsSpec ArenaWithLeftBridge =
+        ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([MainPoly, WestPoly, EastPoly, LeftBridgePoly]));
+    public static readonly ArenaBoundsSpec ArenaWithRightBridge =
+        ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([MainPoly, WestPoly, EastPoly, RightBridgePoly]));
     public static readonly ArenaBoundsSpec MultiPlatformArena =
         ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([MainPoly, WestPoly, EastPoly, LeftBridgePoly, RightBridgePoly]));
+
+    private const ushort ModIdBridges = 10;
+    private const short ModPrioBridges = 20;
 
     private static Vector2[] MakeRect(Vector2 center, float halfW, float halfL) =>
     [
@@ -88,7 +98,7 @@ public sealed class P10npandaemoniumEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public P10npandaemoniumEncounterScript()
-        : base(MultiPlatformArena)
+        : base(DefaultArena)
     {
         RegisterComponents();
     }
@@ -97,7 +107,7 @@ public sealed class P10npandaemoniumEncounterScript : EcsEncounterModule
     {
         // Omen-backed casts (33371, 33372, 33378, 33382, 33393, 33395, 33396) are intentionally left
         // to AutoHazardSensor (fixing Dividing Wings 33393 maxCasts: 6 truncation on 12 concurrent cones).
-        b.BaseArena(MultiPlatformArena);
+        b.BaseArena(DefaultArena);
         b.Oid(OidBoss, 10, isBoss: true);
 
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidMeltdownShell, statusId: 0u, severity: 2, hintCode: "meltdown");
@@ -149,18 +159,81 @@ public sealed class P10npandaemoniumEncounterScript : EcsEncounterModule
             this, AidCrumbleTower, defaultRadiusYalms: 2f, defaultMinSoakers: 1, defaultMaxSoakers: 2));
     }
 
+    internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+    {
+        SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        MechWorld.FlushDestroyQueue();
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
+    internal void ClearArenaModifierSynced(ushort modifierId)
+    {
+        ClearArenaModifier(modifierId);
+        var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+        if (idx >= 0)
+        {
+            MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+            MechWorld.FlushDestroyQueue();
+        }
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
     /// <summary>
-    /// Publishes the 3 verified islands and left/right bridge traversal affordances.
-    /// Does not fabricate unverified P10N MapEffect toggle indices.
+    /// Publishes the 3 verified islands, dynamically toggles left/right bridges via Lumina-verified
+    /// MapEffect indices 0x02 (Right Bridge) and 0x03 (Left Bridge) with states 0x00020001/0x00080004,
+    /// and tracks the Parted Plumes center voidzone on MapEffect index 0x04.
     /// </summary>
     private sealed class PlatformBridgeComponent : EncounterComponent
     {
+        private bool _lBridgeActive;
+        private bool _rBridgeActive;
+        private bool _centerVoidzoneActive;
+
         public PlatformBridgeComponent(EncounterModule module) : base(module) { }
 
         public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
 
         public override void Reset()
         {
+            _lBridgeActive = false;
+            _rBridgeActive = false;
+            _centerVoidzoneActive = false;
+            if (Module is P10npandaemoniumEncounterScript ecs)
+                ecs.ClearArenaModifierSynced(ModIdBridges);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.State is not (0x00020001u or 0x00080004u))
+                return;
+
+            if (mapEffect.Index == 0x04)
+            {
+                _centerVoidzoneActive = mapEffect.State == 0x00020001u;
+                return;
+            }
+
+            if (mapEffect.Index == 0x02)
+                _rBridgeActive = mapEffect.State == 0x00020001u;
+            else if (mapEffect.Index == 0x03)
+                _lBridgeActive = mapEffect.State == 0x00020001u;
+            else
+                return;
+
+            if (Module is not P10npandaemoniumEncounterScript ecs)
+                return;
+
+            var bounds = (_lBridgeActive, _rBridgeActive) switch
+            {
+                (true, true) => MultiPlatformArena,
+                (true, false) => ArenaWithLeftBridge,
+                (false, true) => ArenaWithRightBridge,
+                _ => DefaultArena
+            };
+            ecs.SetArenaModifierSynced(ModIdBridges, ModPrioBridges, ArenaModifierOp.ReplaceOuter, in bounds);
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -170,50 +243,69 @@ public sealed class P10npandaemoniumEncounterScript : EcsEncounterModule
             sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 1, Bounds = WestIsland, ElevationY = elevY, IsWalkableNow = true });
             sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 2, Bounds = EastIsland, ElevationY = elevY, IsWalkableNow = true });
 
-            sink.SubmitAffordance(new AffordanceSpec
+            if (_lBridgeActive)
             {
-                Id = 1001u,
-                TriggerKind = AffordanceTriggerKind.WalkInZone,
-                LaunchMode = AffordanceLaunchMode.FixedLanding,
-                FromIslandId = 0,
-                ToIslandId = 1,
-                TriggerXZ = new Vector2(87f, 92.5f),
-                TriggerRadiusYalms = 2f,
-                LandingXZ = new Vector2(78f, 92.5f)
-            });
-            sink.SubmitAffordance(new AffordanceSpec
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 1001u,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = 0,
+                    ToIslandId = 1,
+                    TriggerXZ = new Vector2(87f, 92.5f),
+                    TriggerRadiusYalms = 2f,
+                    LandingXZ = new Vector2(78f, 92.5f)
+                });
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 1002u,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = 1,
+                    ToIslandId = 0,
+                    TriggerXZ = new Vector2(79f, 92.5f),
+                    TriggerRadiusYalms = 2f,
+                    LandingXZ = new Vector2(88f, 92.5f)
+                });
+            }
+
+            if (_rBridgeActive)
             {
-                Id = 1002u,
-                TriggerKind = AffordanceTriggerKind.WalkInZone,
-                LaunchMode = AffordanceLaunchMode.FixedLanding,
-                FromIslandId = 1,
-                ToIslandId = 0,
-                TriggerXZ = new Vector2(79f, 92.5f),
-                TriggerRadiusYalms = 2f,
-                LandingXZ = new Vector2(88f, 92.5f)
-            });
-            sink.SubmitAffordance(new AffordanceSpec
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 1003u,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = 0,
+                    ToIslandId = 2,
+                    TriggerXZ = new Vector2(113f, 92.5f),
+                    TriggerRadiusYalms = 2f,
+                    LandingXZ = new Vector2(122f, 92.5f)
+                });
+                sink.SubmitAffordance(new AffordanceSpec
+                {
+                    Id = 1004u,
+                    TriggerKind = AffordanceTriggerKind.WalkInZone,
+                    LaunchMode = AffordanceLaunchMode.FixedLanding,
+                    FromIslandId = 2,
+                    ToIslandId = 0,
+                    TriggerXZ = new Vector2(121f, 92.5f),
+                    TriggerRadiusYalms = 2f,
+                    LandingXZ = new Vector2(112f, 92.5f)
+                });
+            }
+
+            if (_centerVoidzoneActive)
             {
-                Id = 1003u,
-                TriggerKind = AffordanceTriggerKind.WalkInZone,
-                LaunchMode = AffordanceLaunchMode.FixedLanding,
-                FromIslandId = 0,
-                ToIslandId = 2,
-                TriggerXZ = new Vector2(113f, 92.5f),
-                TriggerRadiusYalms = 2f,
-                LandingXZ = new Vector2(122f, 92.5f)
-            });
-            sink.SubmitAffordance(new AffordanceSpec
-            {
-                Id = 1004u,
-                TriggerKind = AffordanceTriggerKind.WalkInZone,
-                LaunchMode = AffordanceLaunchMode.FixedLanding,
-                FromIslandId = 2,
-                ToIslandId = 0,
-                TriggerXZ = new Vector2(121f, 92.5f),
-                TriggerRadiusYalms = 2f,
-                LandingXZ = new Vector2(112f, 92.5f)
-            });
+                sink.SubmitHazard(HazardSpec.Circle(
+                    originXZ: new Vector2(100f, 100f),
+                    radiusYalms: 8f,
+                    startSec: world.NowSec,
+                    endSec: world.NowSec + 10f,
+                    id: 0x04020001u,
+                    dangerWeight: 5f,
+                    actionId: 0u));
+            }
         }
     }
 

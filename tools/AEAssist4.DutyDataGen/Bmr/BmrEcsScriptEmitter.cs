@@ -372,10 +372,78 @@ internal static class BmrEcsScriptEmitter
         var cz = F(arena.CenterXZ.Y);
         var center = $"new Vector2({cx}, {cz})";
 
+        if (arena.Kind == BmrArenaKind.Unbounded)
+            return "ArenaBoundsSpec.Unbounded()";
+
+        if (arena.Kind == BmrArenaKind.Custom)
+        {
+            // Single convex polygon with 3..8 vertices and no holes/cutouts -> ConvexPolygon.
+            if (arena.OuterParts.Count <= 1
+                && arena.HolePolygons.Count == 0
+                && arena.Cutouts.Count == 0
+                && arena.OuterVertices.Count is >= 3 and <= 8
+                && BmrAstParser.IsConvexPolygon(arena.OuterVertices))
+            {
+                return $"ArenaBoundsSpec.ConvexPolygon([{FormatVector2List(arena.OuterVertices)}])";
+            }
+
+            // Multi-part outer, polygon holes, >8 vertices, or concave outer -> ComplexPolygonArena.
+            if (arena.OuterParts.Count > 1
+                || arena.HolePolygons.Count > 0
+                || arena.OuterVertices.Count > 8
+                || (arena.OuterVertices.Count >= 3 && !BmrAstParser.IsConvexPolygon(arena.OuterVertices)))
+            {
+                var outers = arena.OuterParts.Count > 0
+                    ? arena.OuterParts
+                    : [BuildFallbackRectRing(arena.CenterXZ, MathF.Max(1f, arena.HalfWidthOrRadius), MathF.Max(1f, arena.HalfLength), arena.RotationRad)];
+                var outerLit = string.Join(", ", outers.Where(p => p.Count >= 3).Select(p => $"new Vector2[] {{ {FormatVector2List(p)} }}"));
+                if (string.IsNullOrEmpty(outerLit))
+                    return $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfLength))}, {F(arena.RotationRad)})";
+
+                if (arena.HolePolygons.Count > 0)
+                {
+                    var holeLit = string.Join(", ", arena.HolePolygons.Where(h => h.Count >= 3).Select(h => $"new Vector2[] {{ {FormatVector2List(h)} }}"));
+                    return $"ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([{outerLit}], [{holeLit}]))";
+                }
+                return $"ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([{outerLit}]))";
+            }
+        }
+
+        // Any bounded outer Circle/Square/Rect/Custom with cutouts -> CustomDiff (single unrotated) or CustomMultiDiff (multi or rotated).
+        if (arena.Cutouts.Count > 0)
+        {
+            var outerHalfLenVal = arena.Kind switch
+            {
+                BmrArenaKind.Circle => 0f,
+                BmrArenaKind.Square => MathF.Max(1f, arena.HalfWidthOrRadius),
+                _ => MathF.Max(0f, arena.HalfLength)
+            };
+
+            if (arena.Cutouts.Count == 1
+                && MathF.Abs(arena.Cutouts[0].RotationRad) <= 1e-4f
+                && MathF.Abs(arena.RotationRad) <= 1e-4f)
+            {
+                var c = arena.Cutouts[0];
+                var cCenter = $"new Vector2({F(c.CenterXZ.X)}, {F(c.CenterXZ.Y)})";
+                var cHalfLen = c.IsRect ? F(MathF.Max(0.25f, c.Param2)) : "0f";
+                return $"ArenaBoundsSpec.CustomDiff({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(outerHalfLenVal)}, {cCenter}, {F(MathF.Max(0.25f, c.Param1))}, {cHalfLen})";
+            }
+
+            var cap = Math.Min(arena.Cutouts.Count, 16);
+            var items = new string[cap];
+            for (var i = 0; i < cap; i++)
+            {
+                var c = arena.Cutouts[i];
+                var cCenter = $"new Vector2({F(c.CenterXZ.X)}, {F(c.CenterXZ.Y)})";
+                items[i] = c.IsRect
+                    ? $"ArenaCutout.Rect({cCenter}, {F(MathF.Max(0.25f, c.Param1))}, {F(MathF.Max(0.25f, c.Param2))}, {F(c.RotationRad)})"
+                    : $"ArenaCutout.Circle({cCenter}, {F(MathF.Max(0.25f, c.Param1))})";
+            }
+            return $"ArenaBoundsSpec.CustomMultiDiff({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(outerHalfLenVal)}, [{string.Join(", ", items)}], {F(arena.RotationRad)})";
+        }
+
         switch (arena.Kind)
         {
-            case BmrArenaKind.Unbounded:
-                return "ArenaBoundsSpec.Unbounded()";
             case BmrArenaKind.Square:
             {
                 var hw = F(MathF.Max(1f, arena.HalfWidthOrRadius));
@@ -386,65 +454,8 @@ internal static class BmrEcsScriptEmitter
             case BmrArenaKind.Rect:
                 return $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfLength))}, {F(arena.RotationRad)})";
             case BmrArenaKind.Custom:
-            {
-                // Single convex polygon with 3..8 vertices and no holes/cutouts -> ConvexPolygon.
-                if (arena.OuterParts.Count <= 1
-                    && arena.HolePolygons.Count == 0
-                    && arena.Cutouts.Count == 0
-                    && arena.OuterVertices.Count is >= 3 and <= 8
-                    && BmrAstParser.IsConvexPolygon(arena.OuterVertices))
-                {
-                    return $"ArenaBoundsSpec.ConvexPolygon([{FormatVector2List(arena.OuterVertices)}])";
-                }
-
-                // Multi-part outer, polygon holes, >8 vertices, or concave outer -> ComplexPolygonArena.
-                if (arena.OuterParts.Count > 1
-                    || arena.HolePolygons.Count > 0
-                    || arena.OuterVertices.Count > 8
-                    || (arena.OuterVertices.Count >= 3 && !BmrAstParser.IsConvexPolygon(arena.OuterVertices)))
-                {
-                    var outers = arena.OuterParts.Count > 0
-                        ? arena.OuterParts
-                        : [BuildFallbackRectRing(arena.CenterXZ, MathF.Max(1f, arena.HalfWidthOrRadius), MathF.Max(1f, arena.HalfLength), arena.RotationRad)];
-                    var outerLit = string.Join(", ", outers.Where(p => p.Count >= 3).Select(p => $"new Vector2[] {{ {FormatVector2List(p)} }}"));
-                    if (string.IsNullOrEmpty(outerLit))
-                        return $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfLength))}, {F(arena.RotationRad)})";
-
-                    if (arena.HolePolygons.Count > 0)
-                    {
-                        var holeLit = string.Join(", ", arena.HolePolygons.Where(h => h.Count >= 3).Select(h => $"new Vector2[] {{ {FormatVector2List(h)} }}"));
-                        return $"ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([{outerLit}], [{holeLit}]))";
-                    }
-                    return $"ArenaBoundsSpec.FromComplexPolygon(ComplexPolygonArena.Create([{outerLit}]))";
-                }
-
-                // Outer Circle/Rect minus Circle/Rect cutouts -> CustomDiff / CustomMultiDiff.
-                if (arena.Cutouts.Count == 1)
-                {
-                    var c = arena.Cutouts[0];
-                    var cCenter = $"new Vector2({F(c.CenterXZ.X)}, {F(c.CenterXZ.Y)})";
-                    var cHalfLen = c.IsRect ? F(MathF.Max(0.25f, c.Param2)) : "0f";
-                    return $"ArenaBoundsSpec.CustomDiff({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(0f, arena.HalfLength))}, {cCenter}, {F(MathF.Max(0.25f, c.Param1))}, {cHalfLen})";
-                }
-
-                if (arena.Cutouts.Count > 1)
-                {
-                    var cap = Math.Min(arena.Cutouts.Count, 16);
-                    var items = new string[cap];
-                    for (var i = 0; i < cap; i++)
-                    {
-                        var c = arena.Cutouts[i];
-                        var cCenter = $"new Vector2({F(c.CenterXZ.X)}, {F(c.CenterXZ.Y)})";
-                        items[i] = c.IsRect
-                            ? $"ArenaCutout.Rect({cCenter}, {F(MathF.Max(0.25f, c.Param1))}, {F(MathF.Max(0.25f, c.Param2))}, {F(c.RotationRad)})"
-                            : $"ArenaCutout.Circle({cCenter}, {F(MathF.Max(0.25f, c.Param1))})";
-                    }
-                    return $"ArenaBoundsSpec.CustomMultiDiff({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(0f, arena.HalfLength))}, [{string.Join(", ", items)}], {F(arena.RotationRad)})";
-                }
-
                 // Fallback for unresolved custom arenas: Rect bounding box (NOT Circle!).
                 return $"ArenaBoundsSpec.Rect({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))}, {F(MathF.Max(1f, arena.HalfLength))}, {F(arena.RotationRad)})";
-            }
             default:
                 return $"ArenaBoundsSpec.Circle({center}, {F(MathF.Max(1f, arena.HalfWidthOrRadius))})";
         }

@@ -3623,7 +3623,9 @@ public sealed class CombatScheduler
             ExecutionWindow = LastWindow,
             AutoMitigationEnabled = _settings?.AutoMitigation ?? frame.AutoMitigationEnabled,
             AutoPotionEnabled = _settings?.AutoPotion ?? frame.AutoPotionEnabled,
-            AutoTrueNorthEnabled = _settings?.AutoTrueNorth ?? frame.AutoTrueNorthEnabled,
+            AutoTrueNorthEnabled = _settings is not null
+                ? _settings.IsAutoTrueNorthActive(frame.Encounter)
+                : frame.AutoTrueNorthEnabled,
             ExecutionHistory = _attempts.Snapshot(),
             PriorityRequestHistory = _priority.Queue.Snapshot(),
             HoldCasts = holdCasts || frame.HoldCasts

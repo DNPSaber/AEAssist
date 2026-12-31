@@ -27,7 +27,8 @@ internal sealed record ArenaCatalogItem(
     bool UsesPlatformIsland,
     bool UsesMapEffect,
     bool HasPointAnchorGoal,
-    bool HasMandatoryPointAnchor);
+    bool HasMandatoryPointAnchor,
+    List<ushort>? HandledMapEffectIndices = null);
 
 /// <summary>Boss 场地目录 JSON 文档。</summary>
 internal sealed record ArenaCatalogFile(

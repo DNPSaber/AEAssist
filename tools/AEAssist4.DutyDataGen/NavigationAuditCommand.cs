@@ -26,7 +26,8 @@ internal readonly record struct ScriptClassFeatures(
     bool UsesMapEffectInArenaModifier,
     bool HasPointAnchorGoal,
     bool HasMandatoryPointAnchor,
-    bool HasTerrainHintKeyword);
+    bool HasTerrainHintKeyword,
+    List<ushort>? HandledMapEffectIndices = null);
 
 /// <summary>供 DutyDataGen.Lumina audit-arenas 消费的单个 Boss 场地目录条目。</summary>
 internal sealed record ArenaCatalogEntry(
@@ -48,7 +49,8 @@ internal sealed record ArenaCatalogEntry(
     bool UsesPlatformIsland,
     bool UsesMapEffect,
     bool HasPointAnchorGoal,
-    bool HasMandatoryPointAnchor);
+    bool HasMandatoryPointAnchor,
+    List<ushort>? HandledMapEffectIndices = null);
 
 /// <summary>全量 Boss 场地目录文档。</summary>
 internal sealed record ArenaCatalogDocument(
@@ -730,9 +732,10 @@ internal static class NavigationAuditCommand
             UsesPlatformIsland: features.UsesPlatformIsland,
             UsesMapEffect: features.UsesMapEffect,
             HasPointAnchorGoal: features.HasPointAnchorGoal,
-            HasMandatoryPointAnchor: features.HasMandatoryPointAnchor));
+            HasMandatoryPointAnchor: features.HasMandatoryPointAnchor,
+            HandledMapEffectIndices: features.HandledMapEffectIndices));
 
-        if (bounds.Shape == ArenaShape.Unbounded && contentType is "Dungeon" or "Trial" or "Raid")
+        if (bounds.Shape == ArenaShape.Unbounded && ShouldAuditUnboundedBossArena(dutyKey, contentType))
         {
             scriptFindingBag.Add(new NavigationScriptFinding(
                 Severity: "Info",
@@ -745,6 +748,27 @@ internal static class NavigationAuditCommand
                 Line: 0,
                 Message: $"Boss module '{moduleName}' (stage {stageIndex}, {contentType}) uses ArenaShape.Unbounded."));
         }
+    }
+
+    /// <summary>判断指定副本在出现 <see cref="ArenaShape.Unbounded"/> 时是否应产出 <c>NAV_UNBOUNDED_BOSS_ARENA</c>（含封闭式 Special 如假面狂欢/斗兽奇弈，排除开放世界探索区）。</summary>
+    internal static bool ShouldAuditUnboundedBossArena(string dutyKey, string contentType)
+    {
+        if (contentType is "Dungeon" or "Trial" or "Raid")
+            return true;
+        if (!string.Equals(contentType, "Special", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return !IsOpenWorldForayDuty(dutyKey);
+    }
+
+    private static bool IsOpenWorldForayDuty(string dutyKey)
+    {
+        if (string.IsNullOrWhiteSpace(dutyKey))
+            return false;
+        return dutyKey.StartsWith("eureka_", StringComparison.OrdinalIgnoreCase)
+            || dutyKey.StartsWith("ba1", StringComparison.OrdinalIgnoreCase)
+            || dutyKey.StartsWith("cll1", StringComparison.OrdinalIgnoreCase)
+            || dutyKey.StartsWith("criticalengagement", StringComparison.OrdinalIgnoreCase)
+            || dutyKey.StartsWith("occult_", StringComparison.OrdinalIgnoreCase);
     }
 
     private static List<NavigationScriptFinding> AnalyzeScriptTrees(
@@ -1324,15 +1348,55 @@ internal static class NavigationAuditCommand
         var hasTerrainKeyword = false;
 
         List<ClassDeclarationSyntax> targetClasses = [];
-        if (!string.IsNullOrWhiteSpace(moduleTypeName))
+        var allClassesByName = new Dictionary<string, List<ClassDeclarationSyntax>>(StringComparer.Ordinal);
+        foreach (var (_, tree) in trees)
         {
-            foreach (var (_, tree) in trees)
+            var root = tree.GetRoot();
+            foreach (var cls in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
             {
-                var root = tree.GetRoot();
-                foreach (var cls in root.DescendantNodes().OfType<ClassDeclarationSyntax>())
+                var name = cls.Identifier.Text;
+                if (!allClassesByName.TryGetValue(name, out var list))
                 {
-                    if (string.Equals(cls.Identifier.Text, moduleTypeName, StringComparison.Ordinal))
-                        targetClasses.Add(cls);
+                    list = [];
+                    allClassesByName[name] = list;
+                }
+                list.Add(cls);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(moduleTypeName) && allClassesByName.TryGetValue(moduleTypeName, out var roots))
+        {
+            var seenClasses = new HashSet<ClassDeclarationSyntax>();
+            var queue = new Queue<ClassDeclarationSyntax>();
+            foreach (var rootCls in roots)
+            {
+                if (seenClasses.Add(rootCls))
+                {
+                    targetClasses.Add(rootCls);
+                    queue.Enqueue(rootCls);
+                }
+            }
+
+            // 追踪模块直接或间接实例化的同文件/同包顶层组件类（如 M4S 外置 EncounterComponent），避免因未嵌套导致漏判 OnMapEffect。
+            while (queue.Count > 0)
+            {
+                var cur = queue.Dequeue();
+                foreach (var creation in cur.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
+                {
+                    var createdName = GetSimpleTypeName(creation.Type);
+                    if (string.IsNullOrEmpty(createdName) || !allClassesByName.TryGetValue(createdName, out var candidates))
+                        continue;
+
+                    foreach (var cand in candidates)
+                    {
+                        if (IsEncounterModuleClass(cand))
+                            continue;
+                        if (seenClasses.Add(cand))
+                        {
+                            targetClasses.Add(cand);
+                            queue.Enqueue(cand);
+                        }
+                    }
                 }
             }
         }
@@ -1340,6 +1404,9 @@ internal static class NavigationAuditCommand
         IEnumerable<SyntaxNode> nodesToScan = targetClasses.Count > 0
             ? targetClasses
             : trees.Select(static t => t.Tree.GetRoot());
+
+        var handledIndexSet = new HashSet<ushort>();
+        var hasOpaqueMapEffectHandler = false;
 
         foreach (var scope in nodesToScan)
         {
@@ -1367,16 +1434,26 @@ internal static class NavigationAuditCommand
                     usesAffordance = true;
                 else if (text is "ReplaceWithIsland")
                     usesReplaceWithIsland = true;
-                else if (text is "OnMapEffect" or "TileGridMapEffectComponent")
+                else if (text is "OnMapEffect" or "OnLegacyMapEffect")
                     usesMapEffect = true;
+                else if (text is "TileGridMapEffectComponent" or "ArenaObstacleTracker")
+                {
+                    usesMapEffect = true;
+                    hasSetArena = true;
+                    hasOpaqueMapEffectHandler = true;
+                }
                 else if (text == "PointAnchor")
                     hasPointAnchor = true;
             }
 
             foreach (var method in scope.DescendantNodes().OfType<MethodDeclarationSyntax>())
             {
-                if (method.Identifier.Text == "OnMapEffect")
+                if (method.Identifier.Text is "OnMapEffect" or "OnLegacyMapEffect")
+                {
                     usesMapEffect = true;
+                    if (!TryCollectHandledMapEffectIndices(method, handledIndexSet))
+                        hasOpaqueMapEffectHandler = true;
+                }
             }
 
             foreach (var creation in scope.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
@@ -1427,7 +1504,7 @@ internal static class NavigationAuditCommand
                             foreach (var inv in member.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
                             {
                                 var invName = GetInvokedMemberName(inv);
-                                if (invName is "SetArenaModifier" or "SetArenaModifierSynced")
+                                if (invName is "SetArenaModifier" or "SetArenaModifierSynced" or "ClearArenaModifier" or "ClearArenaModifierSynced")
                                 {
                                     classModifiesArena = true;
                                     break;
@@ -1435,13 +1512,14 @@ internal static class NavigationAuditCommand
                             }
                         }
                     }
-                    if (!classUsesMapEffect)
+                    if (!classUsesMapEffect || !classModifiesArena)
                     {
                         foreach (var id in member.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
                         {
-                            if (id.Identifier.Text == "TileGridMapEffectComponent")
+                            if (id.Identifier.Text is "TileGridMapEffectComponent" or "ArenaObstacleTracker")
                             {
                                 classUsesMapEffect = true;
+                                classModifiesArena = true;
                                 break;
                             }
                         }
@@ -1451,6 +1529,10 @@ internal static class NavigationAuditCommand
                     usesMapEffectInArenaModifier = true;
             }
         }
+
+        List<ushort>? handledIndices = (!hasOpaqueMapEffectHandler && handledIndexSet.Count > 0)
+            ? handledIndexSet.OrderBy(static x => x).ToList()
+            : null;
 
         return new ScriptClassFeatures(
             HasSetArenaModifier: hasSetArena,
@@ -1462,7 +1544,170 @@ internal static class NavigationAuditCommand
             UsesMapEffectInArenaModifier: usesMapEffectInArenaModifier,
             HasPointAnchorGoal: hasPointAnchor,
             HasMandatoryPointAnchor: hasMandatoryPointAnchor,
-            HasTerrainHintKeyword: hasTerrainKeyword);
+            HasTerrainHintKeyword: hasTerrainKeyword,
+            HandledMapEffectIndices: handledIndices);
+    }
+
+    private static bool IsEncounterModuleClass(ClassDeclarationSyntax cls)
+    {
+        if (cls.BaseList is null)
+            return false;
+        var baseText = cls.BaseList.ToString();
+        return baseText.Contains("EncounterModule", StringComparison.Ordinal)
+            || baseText.Contains("MultiBossEncounterScript", StringComparison.Ordinal)
+            || baseText.Contains("BossModule", StringComparison.Ordinal);
+    }
+
+    /// <summary>尝试提取 <c>OnMapEffect</c> 方法显式匹配的常量 Index；若含区间/表驱动/动态计算则返回 <c>false</c> 以避免误报部分覆盖。</summary>
+    private static bool TryCollectHandledMapEffectIndices(MethodDeclarationSyntax method, HashSet<ushort> output)
+    {
+        SyntaxNode? body = (SyntaxNode?)method.Body ?? method.ExpressionBody;
+        if (body is null)
+            return false;
+
+        var paramName = method.ParameterList.Parameters.FirstOrDefault()?.Identifier.Text;
+        if (string.IsNullOrEmpty(paramName))
+            return false;
+
+        var foundAny = false;
+        var hasRangeOrDynamic = false;
+
+        bool IsIndexExpr(ExpressionSyntax expr) =>
+            expr is MemberAccessExpressionSyntax ma
+            && ma.Name.Identifier.Text == "Index"
+            && ma.Expression is IdentifierNameSyntax id
+            && id.Identifier.Text == paramName;
+
+        // 1. switch (mapEffect.Index) { case 0x01: ... }
+        foreach (var sw in body.DescendantNodesAndSelf().OfType<SwitchStatementSyntax>())
+        {
+            if (!IsIndexExpr(sw.Expression))
+                continue;
+            foreach (var sec in sw.Sections)
+            {
+                foreach (var label in sec.Labels)
+                {
+                    if (label is CaseSwitchLabelSyntax csl)
+                    {
+                        if (TryEvaluateUShortLiteral(csl.Value, out var val))
+                        {
+                            output.Add(val);
+                            foundAny = true;
+                        }
+                        else
+                        {
+                            hasRangeOrDynamic = true;
+                        }
+                    }
+                    else if (label is CasePatternSwitchLabelSyntax cpsl)
+                    {
+                        if (!TryCollectPatternUShorts(cpsl.Pattern, output, ref foundAny))
+                            hasRangeOrDynamic = true;
+                    }
+                }
+            }
+        }
+
+        // 2. mapEffect.Index switch { 0x01 => ..., _ => ... }
+        foreach (var swExpr in body.DescendantNodesAndSelf().OfType<SwitchExpressionSyntax>())
+        {
+            if (!IsIndexExpr(swExpr.GoverningExpression))
+                continue;
+            foreach (var arm in swExpr.Arms)
+            {
+                if (arm.Pattern is DiscardPatternSyntax)
+                    continue;
+                if (!TryCollectPatternUShorts(arm.Pattern, output, ref foundAny))
+                    hasRangeOrDynamic = true;
+            }
+        }
+
+        // 3. mapEffect.Index == 0x01 / 0x01 == mapEffect.Index / mapEffect.Index != 0x01 / mapEffect.Index < / >= ...
+        foreach (var bin in body.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>())
+        {
+            var leftIsIdx = IsIndexExpr(bin.Left);
+            var rightIsIdx = IsIndexExpr(bin.Right);
+            if (!leftIsIdx && !rightIsIdx)
+                continue;
+
+            var other = leftIsIdx ? bin.Right : bin.Left;
+            if (bin.IsKind(SyntaxKind.EqualsExpression) || bin.IsKind(SyntaxKind.NotEqualsExpression))
+            {
+                if (TryEvaluateUShortLiteral(other, out var val))
+                {
+                    output.Add(val);
+                    foundAny = true;
+                }
+                else
+                {
+                    hasRangeOrDynamic = true;
+                }
+            }
+            else if (bin.IsKind(SyntaxKind.LessThanExpression)
+                || bin.IsKind(SyntaxKind.LessThanOrEqualExpression)
+                || bin.IsKind(SyntaxKind.GreaterThanExpression)
+                || bin.IsKind(SyntaxKind.GreaterThanOrEqualExpression))
+            {
+                hasRangeOrDynamic = true;
+            }
+        }
+
+        // 4. mapEffect.Index is 0x01 or 0x02 / is >= 0 and <= 7
+        foreach (var isPat in body.DescendantNodesAndSelf().OfType<IsPatternExpressionSyntax>())
+        {
+            if (!IsIndexExpr(isPat.Expression))
+                continue;
+            if (!TryCollectPatternUShorts(isPat.Pattern, output, ref foundAny))
+                hasRangeOrDynamic = true;
+        }
+
+        return foundAny && !hasRangeOrDynamic;
+    }
+
+    private static bool TryCollectPatternUShorts(PatternSyntax pattern, HashSet<ushort> output, ref bool foundAny)
+    {
+        switch (pattern)
+        {
+            case ConstantPatternSyntax cp:
+                if (TryEvaluateUShortLiteral(cp.Expression, out var v))
+                {
+                    output.Add(v);
+                    foundAny = true;
+                    return true;
+                }
+                return false;
+            case BinaryPatternSyntax bp when bp.IsKind(SyntaxKind.OrPattern):
+                return TryCollectPatternUShorts(bp.Left, output, ref foundAny)
+                    & TryCollectPatternUShorts(bp.Right, output, ref foundAny);
+            case UnaryPatternSyntax up when up.IsKind(SyntaxKind.NotPattern):
+                return TryCollectPatternUShorts(up.Pattern, output, ref foundAny);
+            case ParenthesizedPatternSyntax pp:
+                return TryCollectPatternUShorts(pp.Pattern, output, ref foundAny);
+            default:
+                return false;
+        }
+    }
+
+    private static bool TryEvaluateUShortLiteral(ExpressionSyntax expr, out ushort value)
+    {
+        value = 0;
+        if (expr is ParenthesizedExpressionSyntax paren)
+            return TryEvaluateUShortLiteral(paren.Expression, out value);
+        if (expr is CastExpressionSyntax cast)
+            return TryEvaluateUShortLiteral(cast.Expression, out value);
+        if (expr is LiteralExpressionSyntax lit && lit.IsKind(SyntaxKind.NumericLiteralExpression))
+        {
+            switch (lit.Token.Value)
+            {
+                case byte b: value = b; return true;
+                case ushort us: value = us; return true;
+                case int i when i is >= 0 and <= ushort.MaxValue: value = (ushort)i; return true;
+                case uint u when u <= ushort.MaxValue: value = (ushort)u; return true;
+                case long l when l is >= 0 and <= ushort.MaxValue: value = (ushort)l; return true;
+                case ulong ul when ul <= ushort.MaxValue: value = (ushort)ul; return true;
+            }
+        }
+        return false;
     }
 
     private static bool IsDefaultRestoreSetArenaModifier(InvocationExpressionSyntax inv)

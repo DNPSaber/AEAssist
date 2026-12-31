@@ -26,7 +26,7 @@ namespace AEAssist4.ContentPacks;
     Justification = "Downloads, verifies, and extracts content packs off the framework thread; UI reads immutable snapshots and refreshes marshal via FrameworkDispatcher.")]
 [SuppressMessage("AEAssist4", "AEAS0011",
     Justification = "Serializes remote source tracking metadata and background install job status across IO and framework threads.")]
-public sealed class ContentPackInstallService : IContentPackInstallService, IDisposable
+public sealed partial class ContentPackInstallService : IContentPackInstallService, IDisposable
 {
     /// <summary>远程来源追踪文件名（与 pack.json 物理分离）。</summary>
     public const string SourcesFileName = "sources.json";

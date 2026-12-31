@@ -66,6 +66,9 @@ public sealed class ContentPackCardModel
     /// <summary>按角色分组的授权条目。</summary>
     public required IReadOnlyList<ContentPackRoleRowModel> RoleGroups { get; init; }
 
+    /// <summary>当前登录角色已持久授权的角色数量。</summary>
+    public int AuthorizedRoleCount { get; init; }
+
     /// <summary>远程来源追踪记录（如有）。</summary>
     public ContentPackSourceTracking? TrackedSource { get; init; }
 
@@ -184,8 +187,12 @@ public sealed class ContentPacksViewModel : IDisposable
     private string _searchQuery = string.Empty;
     private string _localPathInput = string.Empty;
     private string _remoteUrlInput = string.Empty;
+    private string _remoteLabelInput = string.Empty;
+    private string? _selectedAuthPackId;
+    private bool _initialRepoProbeTriggered;
     private ContentPackInstallJobSnapshot _jobStatus = ContentPackInstallJobSnapshot.Idle;
     private IReadOnlyList<ContentPackCardModel> _installedPacks = [];
+    private IReadOnlyList<ContentPackRepositorySourceSnapshot> _repositorySources = [];
     private IReadOnlyList<ContentPackDraftCardModel> _drafts = [];
     private IReadOnlyList<ContentPackConflictRowModel> _conflicts = [];
     private IReadOnlyList<ContentPackEffectiveSourceRowModel> _effectiveSources = [];
@@ -213,6 +220,7 @@ public sealed class ContentPacksViewModel : IDisposable
         if (_installService is not null)
         {
             _installService.JobStatusChanged += OnJobStatusChanged;
+            _installService.RepositorySourcesChanged += OnRepositorySourcesChanged;
             _jobStatus = _installService.JobStatus;
         }
         if (_characterIdentity is not null)
@@ -282,8 +290,25 @@ public sealed class ContentPacksViewModel : IDisposable
         set => _remoteUrlInput = value ?? string.Empty;
     }
 
+    /// <summary>远程配置仓库可选备注名输入缓冲。</summary>
+    public string RemoteLabelInput
+    {
+        get => _remoteLabelInput;
+        set => _remoteLabelInput = value ?? string.Empty;
+    }
+
+    /// <summary>当前在已安装包卡片中展开角色授权面板的受管包 ID（为空表示收起）。</summary>
+    public string? SelectedAuthPackId
+    {
+        get => _selectedAuthPackId;
+        set => _selectedAuthPackId = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
     /// <summary>已过滤的已安装包列表（官方只读包置顶）。</summary>
     public IReadOnlyList<ContentPackCardModel> InstalledPacks => _installedPacks;
+
+    /// <summary>当前已配置的第三方配置仓库源快照列表。</summary>
+    public IReadOnlyList<ContentPackRepositorySourceSnapshot> RepositorySources => _repositorySources;
 
     /// <summary>已过滤的本地稿列表。</summary>
     public IReadOnlyList<ContentPackDraftCardModel> Drafts => _drafts;
@@ -319,11 +344,104 @@ public sealed class ContentPacksViewModel : IDisposable
 
         var query = _searchQuery.Trim();
         _installedPacks = BuildInstalledPackModels(snapshot, lifecycle, query);
+        _repositorySources = _installService?.RepositorySources ?? [];
+        if (_selectedAuthPackId is not null && FindInstalledPack(_selectedAuthPackId) is null)
+            _selectedAuthPackId = null;
         _drafts = BuildDraftModels(snapshot, lifecycle, query);
         _conflicts = BuildConflictModels(_runtime, snapshot, query);
         (_effectiveSources, _totalEffectiveSourceCount) = BuildEffectiveSourceModels(snapshot, query);
 
         Changed?.Invoke();
+    }
+
+    /// <summary>按包 ID 查找已安装卡片模型（未命中返回 null）。</summary>
+    public ContentPackCardModel? FindInstalledPack(string packId)
+    {
+        for (var i = 0; i < _installedPacks.Count; i++)
+        {
+            if (string.Equals(_installedPacks[i].PackId, packId, StringComparison.OrdinalIgnoreCase))
+                return _installedPacks[i];
+        }
+
+        return null;
+    }
+
+    /// <summary>在管理页首次打开时触发已配置仓库源的按需探查（无已配置源时不发起网络请求）。</summary>
+    public void EnsureInitialRepositoryProbe()
+    {
+        if (_initialRepoProbeTriggered || _installService is null)
+            return;
+
+        _initialRepoProbeTriggered = true;
+        if (_installService.RepositorySources.Count > 0)
+            _installService.ProbeAllRepositorySources();
+    }
+
+    /// <summary>添加配置仓库源并立即探查；若输入为直链 .zip 归档则直接触发远程安装。</summary>
+    public bool AddRepositoryOrInstallArchive(string? url = null, string? label = null)
+    {
+        var target = (url ?? _remoteUrlInput).Trim();
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            SetFeedback(_loc("content_packs.empty_remote_url"), isError: true);
+            return false;
+        }
+
+        if (_installService is null)
+        {
+            SetFeedback("install service unavailable", isError: true);
+            return false;
+        }
+
+        if (target.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            _remoteUrlInput = string.Empty;
+            _remoteLabelInput = string.Empty;
+            _ = InstallRemoteAsync(target);
+            return true;
+        }
+
+        var displayLabel = (label ?? _remoteLabelInput).Trim();
+        if (!_installService.TryAddRepositorySource(target, displayLabel, out var error))
+        {
+            var feedback = string.Equals(error, "Repository URL is already configured.", StringComparison.Ordinal)
+                ? _loc("content_packs.feedback_repo_exists")
+                : (error ?? "invalid repository URL");
+            SetFeedback(feedback, isError: true);
+            return false;
+        }
+
+        _remoteUrlInput = string.Empty;
+        _remoteLabelInput = string.Empty;
+        SetFeedback(string.Format(_loc("content_packs.feedback_repo_added"), string.IsNullOrWhiteSpace(displayLabel) ? target : displayLabel), isError: false);
+        Rebuild();
+        return true;
+    }
+
+    /// <summary>移除指定配置仓库源（不删除已安装的配置包）。</summary>
+    public bool RemoveRepositorySource(string indexUrl)
+    {
+        if (_installService is null || !_installService.RemoveRepositorySource(indexUrl))
+            return false;
+
+        SetFeedback(string.Format(_loc("content_packs.feedback_repo_removed"), indexUrl), isError: false);
+        Rebuild();
+        return true;
+    }
+
+    /// <summary>触发单个配置仓库源的后台清单探查。</summary>
+    public void ProbeRepositorySource(string indexUrl) => _installService?.ProbeRepositorySource(indexUrl);
+
+    /// <summary>触发全部配置仓库源的后台清单探查。</summary>
+    public void ProbeAllRepositorySources() => _installService?.ProbeAllRepositorySources();
+
+    /// <summary>从指定已探查配置仓库源下载并安装单个配置包。</summary>
+    public ContextFreeTask<ContentPackInstallResult> InstallFromRepositoryAsync(string indexUrl, string packId, CancellationToken ct = default)
+    {
+        if (_installService is null)
+            return Task.FromResult(new ContentPackInstallResult(false, packId, null, null, "install service unavailable", false));
+
+        return _installService.InstallPackFromRepositoryAsync(indexUrl, packId, ct);
     }
 
     /// <summary>记录某受管包卡片的展开状态。</summary>
@@ -398,6 +516,8 @@ public sealed class ContentPacksViewModel : IDisposable
         if (ok)
         {
             _installService?.RemoveTrackedSource(packId);
+            if (string.Equals(_selectedAuthPackId, packId, StringComparison.OrdinalIgnoreCase))
+                _selectedAuthPackId = null;
             SetFeedback(string.Format(_loc("content_packs.feedback_uninstalled"), packId), isError: false);
         }
         else
@@ -549,7 +669,10 @@ public sealed class ContentPacksViewModel : IDisposable
         _disposed = true;
         _runtime.SnapshotChanged -= OnSnapshotChanged;
         if (_installService is not null)
+        {
             _installService.JobStatusChanged -= OnJobStatusChanged;
+            _installService.RepositorySourcesChanged -= OnRepositorySourcesChanged;
+        }
         if (_characterIdentity is not null)
             _characterIdentity.CharacterChanged -= OnCharacterChanged;
     }
@@ -641,6 +764,7 @@ public sealed class ContentPacksViewModel : IDisposable
                 AvailableVersion = update?.AvailableVersion,
                 ContainsScripts = roleGroups.Any(g => g.IsScriptRole),
                 RoleGroups = roleGroups,
+                AuthorizedRoleCount = roleGroups.Count(g => g.PersistedAuthorized),
                 TrackedSource = tracked,
                 Expanded = _expandedPackIds.Contains(packId),
             });
@@ -948,6 +1072,12 @@ public sealed class ContentPacksViewModel : IDisposable
             Rebuild();
         else
             Changed?.Invoke();
+    }
+
+    private void OnRepositorySourcesChanged()
+    {
+        if (!_disposed)
+            Rebuild();
     }
 
     private void OnCharacterChanged(ulong oldContentId, ulong newContentId)

@@ -17,6 +17,8 @@ using ContractActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;
 namespace AEAssist4.NativeLayout.Tests;
 
 // 验证真机帧与 MemApiAction.SampleActionState 的替换解析、多充能复唱、附加复唱组及队列读数行为。
+// 桩会改写进程级 ActionManager/UIState 地址，须与其他读原生单例的测试串行。
+[Collection("NativeActionManagerStubs")]
 public sealed class MemApiActionStateTests
 {
     private static readonly object NativeAddressesGate = new();
@@ -433,9 +435,64 @@ public sealed class MemApiActionStateTests
         });
     }
 
-    private static MemApiAction CreateMemApiAction()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HotkeySamplingQueriesNativeConditionsOnlyWithLocalPlayer(bool targetSelf)
     {
-        var objects = DispatchProxyStub.Create<IObjectTable>((method, _) => DispatchProxyStub.Default(method.ReturnType));
+        const uint fullMetalFieldId = 36982;
+        const uint unlockLink = 1;
+        var player = DispatchProxyStub.Create<IPlayerCharacter>((method, _) => method.Name switch
+        {
+            "get_Level" => (byte)100,
+            "get_EntityId" => 0x1000_0001u,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var zoning = CreateMemApiAction();
+        var onMap = CreateMemApiAction(player);
+        zoning.SeedActionMetaForTest(fullMetalFieldId, classJobLevel: 1, unlockLink: unlockLink);
+        onMap.SeedActionMetaForTest(fullMetalFieldId, classJobLevel: 1, unlockLink: unlockLink);
+        var state = new NativeActionStubState
+        {
+            CurrentChargesByAction = { [fullMetalFieldId] = 1 },
+            UnlockedLinks = { unlockLink },
+        };
+
+        WithNativeStub(state, () =>
+        {
+            // 1. 切图期间本地角色为空：仍返回充能读数，条件全判不满足，且不调用会解引用自身角色的原生条件查询。
+            var sampled = zoning.SampleHotkeyUiState(fullMetalFieldId, includeConditionChecks: true, targetSelfForConditions: targetSelf);
+            Assert.Equal(fullMetalFieldId, sampled.ActualActionId);
+            Assert.Equal(1u, sampled.CurrentCharges);
+            Assert.False(sampled.IsUnlocked);
+            Assert.False(sampled.IsLevelEnough);
+            Assert.False(sampled.IsResourceSufficient);
+            Assert.False(sampled.AreConditionsMet);
+            Assert.False(zoning.AreUseConditionsMet(fullMetalFieldId, targetSelf));
+            Assert.Equal(0, state.ActionStatusQueries);
+            Assert.Equal(0, state.ResourceQueries);
+            Assert.Equal(0, state.UnlockLinkQueries);
+
+            // 2. 回到地图后本地角色存在：照常查询原生使用条件并校验等级门槛。
+            sampled = onMap.SampleHotkeyUiState(fullMetalFieldId, includeConditionChecks: true, targetSelfForConditions: targetSelf);
+            Assert.True(sampled.IsUnlocked);
+            Assert.True(sampled.IsLevelEnough);
+            Assert.True(sampled.IsResourceSufficient);
+            Assert.True(sampled.AreConditionsMet);
+            Assert.True(state.ActionStatusQueries > 0);
+            Assert.True(state.ResourceQueries > 0);
+            Assert.True(state.UnlockLinkQueries > 0);
+
+            var statusQueriesBefore = state.ActionStatusQueries;
+            Assert.True(onMap.AreUseConditionsMet(fullMetalFieldId, targetSelf));
+            Assert.True(state.ActionStatusQueries > statusQueriesBefore);
+        });
+    }
+
+    private static MemApiAction CreateMemApiAction(IPlayerCharacter? localPlayer = null)
+    {
+        var objects = DispatchProxyStub.Create<IObjectTable>((method, _) => method.Name == "get_LocalPlayer"
+            ? localPlayer : DispatchProxyStub.Default(method.ReturnType));
         var playerState = DispatchProxyStub.Create<IPlayerState>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         var clock = DispatchProxyStub.Create<IClock>((method, _) => DispatchProxyStub.Default(method.ReturnType));
         return new MemApiAction(new NullDataManager(), objects, playerState, clock);
@@ -569,8 +626,13 @@ public sealed class MemApiActionStateTests
         _stub is { } s && s.CastTimeMsByAction.TryGetValue(actionId, out var ms) ? ms : 0;
 
     [UnmanagedCallersOnly]
-    private static unsafe uint StubGetActionStatus(ActionManager* _, ActionType __, uint actionId, ulong ___, byte ____, byte _____, uint* ______) =>
-        _stub is { } s && s.StatusByAction.TryGetValue(actionId, out var status) ? status : 0u;
+    private static unsafe uint StubGetActionStatus(ActionManager* _, ActionType __, uint actionId, ulong ___, byte ____, byte _____, uint* ______)
+    {
+        if (_stub is not { } state)
+            return 0u;
+        state.ActionStatusQueries++;
+        return state.StatusByAction.TryGetValue(actionId, out var status) ? status : 0u;
+    }
 
     [UnmanagedCallersOnly]
     private static float StubGetActionRange(uint actionId) =>
@@ -581,8 +643,13 @@ public sealed class MemApiActionStateTests
         _stub is { } s && s.OffCooldownByAction.TryGetValue(actionId, out var off) && off ? (byte)1 : (byte)0;
 
     [UnmanagedCallersOnly]
-    private static unsafe uint StubCheckActionResources(ActionManager* _, ActionType __, uint actionId, void* ___) =>
-        _stub is { } s && s.ResourceStatusByAction.TryGetValue(actionId, out var res) ? res : 0u;
+    private static unsafe uint StubCheckActionResources(ActionManager* _, ActionType __, uint actionId, void* ___)
+    {
+        if (_stub is not { } state)
+            return 0u;
+        state.ResourceQueries++;
+        return state.ResourceStatusByAction.TryGetValue(actionId, out var res) ? res : 0u;
+    }
 
     [UnmanagedCallersOnly]
     private static unsafe byte StubIsUnlockLinkUnlockedOrQuestCompleted(UIState* _, uint unlockLinkOrQuestId, byte __, byte ___)
@@ -600,6 +667,8 @@ public sealed class MemApiActionStateTests
         public nint ManagerPointer;
         public nint UiStatePointer;
         public int ZeroIdChargeQueries;
+        public int ActionStatusQueries;
+        public int ResourceQueries;
         public int UnlockLinkQueries;
         public HashSet<uint> UnlockedLinks { get; } = [];
         public Dictionary<uint, uint> AdjustedByAction { get; } = [];

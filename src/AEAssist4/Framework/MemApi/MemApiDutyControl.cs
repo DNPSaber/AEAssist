@@ -1,5 +1,6 @@
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.Services;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Enums;
@@ -22,9 +23,17 @@ namespace AEAssist4.Framework.MemApi;
 internal sealed unsafe class MemApiDutyControl(
     ICondition condition,
     IPlayerState playerState,
-    IDataManager dataManager) : IMemApiDutyControl
+    IDataManager dataManager,
+    IClock clock) : IMemApiDutyControl
 {
-    private const int EquippedRepairInventoryIndex = 7;
+    private enum RepairStep { Idle, Opening, Confirming, Applying, Closing, Cancelling }
+    private RepairStep _repairStep;
+    private readonly SelfRepairTimer _repairTimer = new();
+    private long _repairNext;
+    private ushort _repairWindow;
+    private ulong _repairOwner;
+    private int _repairBefore;
+    private bool _awaitingRepairDialog;
     private const int MaxItemCondition = 30_000;
     private const int ConditionPerPercent = 300;
     private const int ContentsFinderConfirmCommenceCallback = 8;
@@ -812,53 +821,337 @@ internal sealed unsafe class MemApiDutyControl(
         }
     }
 
-    public bool TrySelfRepairEquipped()
+    internal sealed class SelfRepairTimer
     {
+        private long _started;
+        private long? _pausedAt;
+
+        public void Start(long now)
+        {
+            _started = now;
+            _pausedAt = null;
+        }
+
+        public void SetPaused(bool paused, long now)
+        {
+            if (paused)
+                _pausedAt ??= now;
+            else if (_pausedAt is long since)
+            {
+                _started += Math.Max(0L, now - since);
+                _pausedAt = null;
+            }
+        }
+
+        public bool Expired(long now) => (_pausedAt ?? now) - _started >= 9000;
+    }
+
+    public void SetSelfRepairPaused(bool paused)
+    {
+        if (SelfRepairPending) _repairTimer.SetPaused(paused, clock.ElapsedMs);
+    }
+
+    public bool SelfRepairPending => _repairStep is not (RepairStep.Idle or RepairStep.Cancelling);
+
+    public bool SelfRepairCancelling => _repairStep == RepairStep.Cancelling;
+
+    public void CancelSelfRepair()
+    {
+        if (!SelfRepairPending) return;
+        _repairStep = RepairStep.Cancelling;
+        _repairNext = clock.ElapsedMs + 2500;
+        ContinueSelfRepairCleanup();
+    }
+
+    public void ContinueSelfRepairCleanup()
+    {
+        if (_repairStep != RepairStep.Cancelling) return;
         try
         {
-            if (RepairManager.StaticAddressPointers.pInstance == null
-                || RepairManager.MemberFunctionPointers.RepairAllItems == null)
-            {
-                return false;
-            }
-
-            var repair = RepairManager.Instance();
-            return repair != null && repair->RepairAllItems(isNpc: false, inventoryIndex: EquippedRepairInventoryIndex, arg0: 0);
+            ClosePendingSelfRepair();
         }
         catch (InvalidOperationException)
         {
+            ResetUnavailableSelfRepair();
+        }
+    }
+
+    private void ResetUnavailableSelfRepair()
+    {
+        _repairStep = RepairStep.Idle;
+        _repairWindow = 0;
+        _awaitingRepairDialog = false;
+    }
+
+    private void ClosePendingSelfRepair()
+    {
+        if (clock.ElapsedMs >= _repairNext || !playerState.IsLoaded || _repairOwner != playerState.ContentId ||
+            !CanOpenDutyAgent())
+        {
+            ResetUnavailableSelfRepair();
+            return;
+        }
+        var agent = AgentRepair.Instance();
+        var open = TryGetReadyAddon("Repair", out var window);
+        // 已观察过的自修窗口若已关闭，立即结束清理，避免重启被 2.5 秒清理窗口阻塞。
+        if (_repairWindow != 0 && (agent == null || (!open && !agent->IsAgentActive())))
+        {
+            ResetUnavailableSelfRepair();
+            return;
+        }
+        // GeneralAction 6 已提交时窗口可能还没创建。只在有界清理期内等待当前角色的自修窗口。
+        if (agent == null || !open || !agent->IsAgentActive() || agent->IsAddonRefreshPending) return;
+        if (!CanCloseSelfRepairWindow(_repairWindow, window->Id, agent->GetAddonId(),
+                agent->IsSelfRepairOpen, agent->NpcRepairCallback != null))
+        {
+            ResetUnavailableSelfRepair();
+            return;
+        }
+        _repairWindow = window->Id;
+        if (agent->DialogAddonId > 0)
+        {
+            // 只取消本次发起且尚未确认的自修，等原生确认框真正消失再关父窗口。
+            if (_awaitingRepairDialog && NativeConfirmDialog.TryGet((uint)agent->DialogAddonId, out var dialog))
+            {
+                _awaitingRepairDialog = false;
+                dialog->FireCallbackInt(NativeConfirmDialog.NoCallback);
+            }
+            return;
+        }
+        agent->Hide();
+        ResetUnavailableSelfRepair();
+    }
+
+    internal static bool CanCloseSelfRepairWindow(ushort expected, ushort current, uint agentId, bool self, bool npc)
+        => self && !npc && current != 0 && agentId == current && (expected == 0 || expected == current);
+
+    // 直接调用 RepairManager 返回 true 也可能没有修理任何装备。通过原生窗口打开
+    // 已装备页，每一步只发送一次，只确认本次修理关联的对话框，再由战备层复核耐久。
+    public bool TrySelfRepairEquipped()
+    {
+        if (_repairStep == RepairStep.Cancelling)
+        {
+            ContinueSelfRepairCleanup();
+            if (_repairStep == RepairStep.Cancelling) return false;
+        }
+        try
+        {
+            return AdvanceSelfRepair();
+        }
+        catch (InvalidOperationException)
+        {
+            // 无法访问原生窗口时不再提交操作，也不递归调用依赖同一代理的清理路径。
+            ResetUnavailableSelfRepair();
             return false;
         }
     }
 
+    private bool AdvanceSelfRepair()
+    {
+        var now = clock.ElapsedMs;
+        var agent = AgentRepair.Instance();
+        if (!CanOpenDutyAgent() || condition[ConditionFlag.InCombat] || !playerState.IsLoaded
+            || playerState.ContentId == 0 || agent == null ||
+            (SelfRepairPending && (_repairTimer.Expired(now) || playerState.ContentId != _repairOwner)))
+            return FailSelfRepair("unavailable or timed out");
+        if (SelfRepairPending && now < _repairNext) return false;
+        _repairNext = now + 150;
+        var open = TryGetReadyAddon("Repair", out var window);
+        if (_repairStep == RepairStep.Idle)
+        {
+            if (open || agent->IsAgentActive() || TryGetReadyAddon("SelectYesno", out _)) return false;
+            var actions = ActionManager.Instance();
+            if (actions == null || !actions->UseAction(ActionType.GeneralAction, 6)) return false;
+            _repairTimer.Start(now);
+            _awaitingRepairDialog = false;
+            _repairWindow = 0;
+            _repairOwner = playerState.ContentId;
+            _repairBefore = ReadEquippedDurability().LowestConditionPercent;
+            _repairStep = RepairStep.Opening;
+            CoreLogger.Info($"[DutyFlow] Self repair opened, minimum durability={_repairBefore}%");
+            return false;
+        }
+        if (!open)
+        {
+            if (_repairStep is not (RepairStep.Applying or RepairStep.Closing)) return false;
+            _repairStep = RepairStep.Idle;
+            _repairWindow = 0;
+            return true;
+        }
+        if (!agent->IsAgentActive() || agent->IsAddonRefreshPending) return false;
+        if (!agent->IsSelfRepairOpen || agent->NpcRepairCallback != null || window->Id == 0 || agent->GetAddonId() != window->Id ||
+            (_repairWindow != 0 && _repairWindow != window->Id))
+            return FailSelfRepair($"repair window changed (self={agent->IsSelfRepairOpen}, npc={agent->NpcRepairCallback != null}, agent={agent->GetAddonId()}, window={window->Id})");
+        _repairWindow = window->Id;
+        if (agent->Filter != AgentRepair.ItemFilter.Equipped)
+            return FailSelfRepair($"wrong equipment filter: {agent->Filter}");
+        if (_repairStep == RepairStep.Opening)
+        {
+            if (agent->DialogAddonId > 0 || TryGetReadyAddon("SelectYesno", out _)) return FailSelfRepair("unexpected dialog");
+            var button = ((AddonRepair*)window)->RepairAllButton;
+            if (button == null || !button->IsEnabled) return false;
+            _repairStep = RepairStep.Confirming;
+            _awaitingRepairDialog = true;
+            window->FireCallbackInt(0);
+        }
+        else if (_repairStep == RepairStep.Confirming)
+        {
+            if (!NativeConfirmDialog.TryGet((uint)agent->DialogAddonId, out var dialog)) return false;
+            _repairStep = RepairStep.Applying;
+            _awaitingRepairDialog = false;
+            dialog->FireCallbackInt(NativeConfirmDialog.YesCallback);
+            CoreLogger.Info("[DutyFlow] Self repair submitted for equipped items");
+        }
+        else if (_repairStep == RepairStep.Applying)
+        {
+            var after = ReadEquippedDurability();
+            if (after.EquippedItemCount == 0 || after.LowestConditionPercent <= _repairBefore
+                || NativeConfirmDialog.TryGet((uint)agent->DialogAddonId, out _)) return false;
+            _repairStep = RepairStep.Closing;
+            agent->Hide();
+        }
+        return false;
+    }
+
+    private bool FailSelfRepair(string reason)
+    {
+        CoreLogger.Warning($"[DutyFlow] Self repair stopped at {_repairStep}: {reason}");
+        CancelSelfRepair();
+        return false;
+    }
+
+    private readonly GearPiece[] _gearBefore = new GearPiece[RecommendedGearUpgrade.Slots];
+    private readonly GearPiece[] _gearExpected = new GearPiece[RecommendedGearUpgrade.Slots];
+    private readonly SelfRepairTimer _gearTimer = new();
+    private ulong _gearOwner;
+    private uint _gearJob;
+    private long _gearNext;
+    public bool RecommendedGearPending { get; private set; }
+    public bool RecommendedGearSubmitted { get; private set; }
+
+    public void SetRecommendedGearPaused(bool paused)
+    {
+        if (RecommendedGearPending) _gearTimer.SetPaused(paused, clock.ElapsedMs);
+    }
+
+    public void CancelRecommendedGear()
+    {
+        RecommendedGearPending = RecommendedGearSubmitted = false;
+        _gearOwner = 0;
+    }
+
     public bool TryEquipRecommendedGear()
     {
-        if (!playerState.IsLoaded || playerState.ClassJob.RowId == 0)
-            return false;
-
+        var now = clock.ElapsedMs;
         try
         {
-            var ui = UIModule.Instance();
-            var recommend = ui != null ? ui->GetRecommendEquipModule() : null;
-            if (recommend == null
-                || RecommendEquipModule.MemberFunctionPointers.SetupForClassJob == null
-                || RecommendEquipModule.MemberFunctionPointers.EquipRecommendedGear == null)
+            if (!playerState.IsLoaded || playerState.ContentId == 0 || playerState.ClassJob.RowId == 0 ||
+                !CanOpenDutyAgent() || condition[ConditionFlag.InCombat] || condition[ConditionFlag.Unconscious] ||
+                condition[ConditionFlag.InDutyQueue] || condition[ConditionFlag.OccupiedInEvent] ||
+                condition[ConditionFlag.Crafting] || condition[ConditionFlag.Gathering])
+                return SkipGearCheck("player unavailable");
+            var timedOut = false;
+            if (RecommendedGearPending)
             {
-                return false;
+                if (_gearOwner != playerState.ContentId || _gearJob != playerState.ClassJob.RowId)
+                    return SkipGearCheck("character or job changed");
+                timedOut = _gearTimer.Expired(now);
+                if (!RecommendedGearSubmitted && timedOut)
+                    return SkipGearCheck("timed out");
+                if (!timedOut && now < _gearNext) return false;
             }
 
-            if (!recommend->SetupForClassJob((byte)playerState.ClassJob.RowId))
-                return false;
+            _gearNext = now + 200;
+            var ui = UIModule.Instance();
+            var recommend = ui != null ? ui->GetRecommendEquipModule() : null;
+            if (recommend == null || RecommendEquipModule.MemberFunctionPointers.SetupForClassJob == null ||
+                RecommendEquipModule.MemberFunctionPointers.EquipRecommendedGear == null)
+                return SkipGearCheck("recommendation unavailable");
 
+            if (!RecommendedGearPending)
+            {
+                _gearBefore[0] = default;
+                _gearOwner = playerState.ContentId;
+                _gearJob = playerState.ClassJob.RowId;
+                _gearTimer.Start(now);
+                RecommendedGearPending = true;
+            }
+            if (recommend->IsUpdating)
+                return timedOut ? SkipGearCheck("timed out") : false;
+
+            Span<GearPiece> current = stackalloc GearPiece[RecommendedGearUpgrade.Slots];
+            if (!ReadGearPieces(current, null))
+                return timedOut ? SkipGearCheck("timed out") : false;
+            if (RecommendedGearSubmitted)
+            {
+                if (!RecommendedGearUpgrade.Matches(_gearExpected, current))
+                    return timedOut ? SkipGearCheck("timed out") : false;
+                _averageItemLevelCache = 0;
+                CoreLogger.Info($"[DutyFlow] Verified recommended gear upgrade for job {_gearJob}, average item level={ReadAverageItemLevel()}");
+                CancelRecommendedGear();
+                return true;
+            }
+            if (_gearBefore[0].ItemId == 0)
+            {
+                if (!recommend->SetupForClassJob((byte)_gearJob)) return false;
+                current.CopyTo(_gearBefore);
+                return false;
+            }
+            if (recommend->ClassJob != _gearJob || !current.SequenceEqual(_gearBefore) ||
+                !ReadGearPieces(_gearExpected, recommend))
+                return SkipGearCheck("equipment changed or recommendation incomplete");
+            if (!RecommendedGearUpgrade.IsUpgrade(current, _gearExpected))
+                return SkipGearCheck("no strict upgrade");
+
+            RecommendedGearSubmitted = true;
             recommend->EquipRecommendedGear();
-            // 换装后平均装等已变化，清掉缓存让下一次读取重算。
             _averageItemLevelCache = 0;
-            return true;
+            CoreLogger.Info($"[DutyFlow] Submitted recommended gear for job {_gearJob}, waiting for equipped slots");
+            return false;
         }
         catch (InvalidOperationException)
         {
-            return false;
+            return SkipGearCheck("gear data unavailable");
         }
+    }
+
+    private bool SkipGearCheck(string reason)
+    {
+        RecommendedGearPending = false;
+        CoreLogger.Info($"[DutyFlow] Recommended gear check ended: {reason}, submitted={RecommendedGearSubmitted}");
+        return false;
+    }
+
+    private bool ReadGearPieces(Span<GearPiece> result, RecommendEquipModule* recommendation)
+    {
+        var inventory = InventoryManager.Instance();
+        var equipped = inventory == null ? null : inventory->GetInventoryContainer(InventoryType.EquippedItems);
+        if (equipped == null || !equipped->IsLoaded || equipped->Items == null || equipped->Size < result.Length ||
+            dataManager.GameData?.GetExcelSheet<Lumina.Excel.Sheets.Item>() is not { } sheet)
+            return false;
+        var cap = dataManager.GameData.GetExcelSheet<Lumina.Excel.Sheets.ParamGrow>()?
+            .GetRowOrDefault((uint)playerState.Level)?.ItemLevelSync ?? 0;
+        result.Clear();
+        for (var i = 0; i < result.Length; i++)
+        {
+            if (i == 5) continue;
+            var item = recommendation == null ? &equipped->Items[i] : recommendation->RecommendedItems[i].Value;
+            if (item == null || item->ItemId == 0)
+            {
+                // 灵魂水晶不属于游戏推荐换装的部位。
+                if (i == 13 && recommendation != null) result[i] = _gearBefore[i];
+                continue;
+            }
+            if (item->IsSymbolic || !sheet.TryGetRow(item->ItemId, out var row)) return false;
+            var level = (int)row.LevelItem.RowId;
+            if (IsScalingItem(row))
+            {
+                if (cap == 0) return false;
+                level = Math.Min(level, cap);
+            }
+            result[i] = new GearPiece(item->ItemId, level, (item->Flags & InventoryItem.ItemFlags.HighQuality) != 0);
+        }
+        return result[0].ItemId != 0;
     }
 
     private static bool TryGetReadyAddon(string name, out AtkUnitBase* addon)

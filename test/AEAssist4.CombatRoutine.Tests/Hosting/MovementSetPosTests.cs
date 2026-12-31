@@ -1191,6 +1191,85 @@ public sealed class MovementSetPosTests
         Assert.Equal(MovementOwner.TransitLockout, service.CurrentOwner);
     }
 
+    [Fact]
+    public void MovementServiceAllowsSetPosLandingFromMidAirHoverEvenWhenInCombatWithVerifiedPathFloorConflict()
+    {
+        var world = new SimulatedCombatWorld();
+        var groundPos = new Vector3(322.1f, -78.9f, 49.1f);
+        var hoverPos = new Vector3(groundPos.X, groundPos.Y + 60f, groundPos.Z);
+        world.SetPlayer(world.Player with { PositionYalms = new Vector3(301.1f, -78.5f, 83.3f) });
+        using var host = new MockDalamudHost(world);
+        var config = new Configuration();
+        config.DutyFlow.Enabled = true;
+        config.DutyFlow.MovementMode = DutyFlowMovementMode.SetPos;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+
+        var mockMovement = new MockMemApiMovement(world);
+        var mockNav = new MockMemApiNavigation(world) { IsAvailable = false };
+        var arbiter = new MovementArbiter(mockMovement, mockNav);
+        var macroSource = new MutableMacroSource();
+        var microSource = new MutableMicroSource();
+        var patchSampler = new RollingPatchSampler(mockNav, new RollingWalkablePatch());
+        var aura = new StubAura();
+        using var service = new MovementService(
+            config,
+            arbiter,
+            patchSampler,
+            microSource,
+            macroSource,
+            new MockMemApiDuty(world),
+            arbiter.MacroNavexController,
+            host.ObjectTable,
+            world.Clock,
+            condition: host.Condition,
+            auras: aura);
+
+        // 1. 高空拉取 NPC：升空至 Y = -18.9 并 HoldPosition = true。
+        macroSource.Current = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: hoverPos,
+            StopDistanceYalms: 1.5f,
+            UseSetPos: true,
+            SetPosCooldownSec: 2.0f,
+            HoldPosition: true);
+        service.OnFrameworkUpdate();
+        Assert.Equal(hoverPos, world.Player.PositionYalms);
+
+        // 2. 0.5s 后高空进战：脚下无 Navex 网格导致微观层报 RequiresVerifiedPath + CombatOnlyVerifiedPath，
+        //    但宏观层输出纯 3D SetPos 落地请求（HoldPosition = false）：绝不能被转为 Micro HoldPosition 锁死在天上，必须立即落地！
+        aura.InCombatFlag = true;
+        microSource.Current = MicroMovementRequest.None with
+        {
+            RequiresVerifiedPath = true,
+            CombatOnlyVerifiedPath = true,
+            TargetPoint3D = hoverPos
+        };
+        macroSource.Current = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: groundPos,
+            StopDistanceYalms: 1.5f,
+            UseSetPos: true,
+            SetPosCooldownSec: 2.0f,
+            HoldPosition: false);
+        world.Advance(500);
+        service.OnFrameworkUpdate();
+        Assert.Equal(groundPos, world.Player.PositionYalms);
+        Assert.Equal(MovementOwner.MacroNavex, service.CurrentOwner);
+
+        // 3. 对照：若处于战斗态且宏观仅是常规非 SetPos 步行（或显式方向直走），RequiresVerifiedPath 仍须拦截为 Micro HoldPosition。
+        macroSource.Current = new MacroMovementRequest(
+            IsActive: true,
+            Destination3D: groundPos + new Vector3(10f, 0f, 0f),
+            StopDistanceYalms: 1.5f,
+            BypassNavmesh: true,
+            UseSetPos: false);
+        world.Advance(100);
+        service.OnFrameworkUpdate();
+        Assert.Equal(MovementOwner.MicroSolver, service.CurrentOwner);
+        Assert.Equal(groundPos, world.Player.PositionYalms);
+    }
+
     private sealed class MutableMacroSource : IMacroMovementSource
     {
         public MacroMovementRequest Current { get; set; } = MacroMovementRequest.None;
@@ -1202,10 +1281,17 @@ public sealed class MovementSetPosTests
         public MicroMovementRequest LatestMicroRequest => MicroMovementRequest.None;
     }
 
+    private sealed class MutableMicroSource : IMicroMovementSource
+    {
+        public MicroMovementRequest Current { get; set; } = MicroMovementRequest.None;
+        public MicroMovementRequest LatestMicroRequest => Current;
+    }
+
     private sealed class StubAura : IMemApiAura
     {
         public PlayerLocomotionFlags Flags { get; set; } = PlayerLocomotionFlags.None;
-        public bool IsInCombat() => false;
+        public bool InCombatFlag { get; set; }
+        public bool IsInCombat() => InCombatFlag;
         public bool IsBetweenAreas() => (Flags & PlayerLocomotionFlags.IsBetweenAreas) != 0;
         public bool IsPlayerOccupied() => (Flags & PlayerLocomotionFlags.IsOccupied) != 0;
         public PlayerLocomotionFlags ReadLocomotionFlags() => Flags;

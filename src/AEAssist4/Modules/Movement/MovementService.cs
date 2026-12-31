@@ -362,10 +362,17 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
 
         var combatPositioningOwnsVerifiedRoute = combatPositioningReq.IsActive
             || combatPositioningReq.SuppressMacroFallback;
+        // 宏观纯 3D SetPos 传送（无方向直走、非高空持位，例如高空拉 NPC 进战后立即落回地面点位）直接瞬移到已校地面坐标，
+        // 不经存疑地面步行，不得因玩家此刻正悬于空中（不在 Navex 网格上）把 RequiresVerifiedPath 转为 HoldPosition 卡死在天上。
+        var macroSetPosTeleport = macro.IsActive
+            && macro.UseSetPos
+            && !macro.HoldPosition
+            && macro.DirectMoveDirection3D.LengthSquared() <= 1e-6f;
         // 实时战斗标志可早于避险快照到达，或战斗中无 CombatPositioning 接管时，严禁把地面约束放行给脱战宏导航；
         // 仅当帧停步（HoldPosition = true），不置 HasActiveHazard 以免自激续期 _microHoldUntilSec 导致 CombatPositioning 永久 YieldToPlanarMechanics。
         if (micro.RequiresVerifiedPath
             && !combatPositioningOwnsVerifiedRoute
+            && !macroSetPosTeleport
             && (micro.CombatOnlyVerifiedPath || inCombat || (_condition is null && _auras is null)))
         {
             micro = micro with

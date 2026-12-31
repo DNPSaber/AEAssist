@@ -43,6 +43,12 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     /// <summary>技能超距/视线受阻反馈有效时长（毫秒）。</summary>
     public const long RangeFeedbackTtlMs = 1_500L;
 
+    /// <summary>角色 3D 物理视线检测眼高抬升（对齐 FFXIV 客户端 ActionManager 约 +2.0y 视线高度，避开地面 0x4000 碰撞面与低矮栏杆）。</summary>
+    internal const float CollisionLosEyeHeightYalms = 2.0f;
+
+    /// <summary>角色 3D 物理视线检测胸高回退抬升（应对低矮拱门/洞窟顶棚）。</summary>
+    internal const float CollisionLosChestHeightYalms = 1.0f;
+
     private const float TankEnterRangeYalms = 2.8f;
     private const float TankStopRangeYalms = 2.0f;
     private const float MeleeEnterRangeYalms = 2.8f;
@@ -65,6 +71,8 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     private readonly CombatPositioningGoalChannel? _goalChannel;
     private readonly IMemApiCollision? _collision;
     private readonly Func<Vector3, Vector3, bool>? _collisionHasLoS;
+    private readonly Func<Vector3, Vector3, bool>? _actorCollisionHasLoS;
+    private readonly Func<Vector3, float?>? _collisionGroundYResolver;
     private readonly CorridorNavexRouter _router = new();
 
     // 帧快照缓存（零堆分配，由 OnCombatFrame 写入、UpdateFromCapturedFrame 消费）。
@@ -122,6 +130,8 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         _goalChannel = goalChannel;
         _collision = collision;
         _collisionHasLoS = collision is null ? null : collision.HasLineOfSight;
+        _actorCollisionHasLoS = collision is null ? null : HasActorCollisionLineOfSight;
+        _collisionGroundYResolver = collision is null ? null : TryResolveCollisionGroundY;
     }
 
     /// <inheritdoc />
@@ -410,14 +420,15 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         }
         _lastTrackedTargetId = target.ObjectId;
 
-        var hasCollisionLos = _collision is { IsAvailable: true } && _collisionHasLoS is not null;
+        var hasCollisionLos = _collision is { IsAvailable: true } && _actorCollisionHasLoS is not null;
         var suppressNavmeshEdgeLosInBossArena = mechanicsContext.HasActiveBoundedArena
             || (dutyContext.IsBossArena && dutyContext.IsInsideBossArena && targetHitboxDist <= MeleeEnterRangeYalms);
-        // 具备真实 3D 碰撞视线时以其为准；处于机制有界平面首领场地或首领房近战贴脸距离内且无 3D 碰撞时，
+        // 具备真实 3D 碰撞视线时以抬升至眼高/胸高的 3D 射线为准（避开地面 0x4000 碰撞面）；
+        // 处于机制有界平面首领场地或首领房近战贴脸距离内且无 3D 碰撞时，
         // 不把导航网格边缘 QueryGroundHasLineOfSight=false 当作视线遮挡（避免 Boss 冲锋至场地边沿时触发假 los_blocked 抢锁；
         // 真实遮挡仍由服务端 feedbackLosBlocked / 562 或真实 3D 碰撞兜底）。
         var rawGroundLosClear = hasCollisionLos
-            ? _collisionHasLoS!(playerPos, targetPos)
+            ? HasActorCollisionLineOfSight(playerPos, targetPos)
             : (suppressNavmeshEdgeLosInBossArena || nav.HasLineOfSight is null || nav.HasLineOfSight(playerPos, targetPos));
         var groundLosClear = _router.UpdateDebouncedGroundLos(rawGroundLosClear, nowSec);
         var losClear = groundLosClear && !feedbackLosBlocked;
@@ -454,9 +465,15 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
 
         if (!losClear)
         {
-            if (_collision is { IsAvailable: true } && _collisionHasLoS is not null
+            if (hasCollisionLos
                 && TryFindLineOfSightUnblockPosition(
-                    playerPos, targetPos, _collisionHasLoS, out var losUnblockPos, isWalkable: nav.IsPointWalkable)
+                    playerPos,
+                    targetPos,
+                    _actorCollisionHasLoS!,
+                    out var losUnblockPos,
+                    isWalkable: nav.IsPointWalkable,
+                    isConnected: nav.IsConnected,
+                    resolveGroundY: _collisionGroundYResolver)
                 && CorridorNavexRouter.HorizontalDistance(playerPos, losUnblockPos) >= MinEffectiveMoveDeltaYalms)
             {
                 desiredDest = losUnblockPos;
@@ -1101,9 +1118,35 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     }
 
     /// <summary>
+    /// 角色脚底坐标到目标脚底坐标的 3D 物理视线检测：优先按眼高（+2.0y，对齐 FFXIV 客户端 ActionManager 射线高度）检测，
+    /// 若命中低矮拱门/洞顶再回退至胸高（+1.0y），避免脚底直线擦碰地面 0x4000 碰撞面触发假 <c>los_blocked</c>。
+    /// </summary>
+    private bool HasActorCollisionLineOfSight(Vector3 fromFoot, Vector3 toFoot)
+    {
+        var hasLos = _collisionHasLoS!;
+        var eyeOffset = new Vector3(0f, CollisionLosEyeHeightYalms, 0f);
+        if (hasLos(fromFoot + eyeOffset, toFoot + eyeOffset))
+            return true;
+
+        var chestOffset = new Vector3(0f, CollisionLosChestHeightYalms, 0f);
+        return hasLos(fromFoot + chestOffset, toFoot + chestOffset);
+    }
+
+    private float? TryResolveCollisionGroundY(Vector3 samplePos)
+    {
+        if (_collision is { IsAvailable: true }
+            && _collision.TryProbeFloor(new Vector2(samplePos.X, samplePos.Z), samplePos.Y, out var floorHit))
+        {
+            return floorHit.Point.Y;
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// 无 Navex 依赖的短半径 BFS 视线解锁（LoS unblock）回退求解器（零堆分配）：
     /// 从玩家当前位置出发按 <paramref name="stepYalms"/> 网格扩张搜索至 <paramref name="maxRadiusYalms"/>，
-    /// 返回首个同时满足可选可行走检查与 <paramref name="hasLineOfSight"/> 的最近站位。
+    /// 返回首个同时满足可选贴地高度修正、可行走/连通检查与 <paramref name="hasLineOfSight"/> 的最近站位。
     /// 合并后可直接接入 <c>IMemApiCollision.HasLineOfSight</c>（<c>0x4000</c> 掩码）。
     /// </summary>
     internal static bool TryFindLineOfSightUnblockPosition(
@@ -1113,7 +1156,9 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         out Vector3 unblockPos,
         float stepYalms = 1.5f,
         float maxRadiusYalms = 6.0f,
-        Func<Vector3, bool>? isWalkable = null)
+        Func<Vector3, bool>? isWalkable = null,
+        Func<Vector3, Vector3, bool>? isConnected = null,
+        Func<Vector3, float?>? resolveGroundY = null)
     {
         unblockPos = playerPos;
         if (hasLineOfSight(playerPos, targetPos))
@@ -1163,7 +1208,11 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
                     continue;
 
                 var candidate = new Vector3(playerPos.X + offX, playerPos.Y, playerPos.Z + offZ);
+                if (resolveGroundY is not null && resolveGroundY(candidate) is { } groundY && float.IsFinite(groundY))
+                    candidate.Y = groundY;
                 if (isWalkable is not null && !isWalkable(candidate))
+                    continue;
+                if (isConnected is not null && !isConnected(playerPos, candidate))
                     continue;
 
                 if (hasLineOfSight(candidate, targetPos))

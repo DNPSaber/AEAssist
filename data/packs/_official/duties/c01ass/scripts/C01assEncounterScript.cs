@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -30,15 +31,27 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
         public override uint TerritoryId => MapTerritoryId;
 
         public C010NTrash1Module()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(BuildArenaBounds())
         {
             RegisterComponents();
+        }
+
+        private static ArenaBoundsSpec BuildArenaBounds()
+        {
+            Span<ArenaCutout> cutouts = stackalloc ArenaCutout[2];
+            cutouts[0] = ArenaCutout.Rect(new Vector2(-298.975f, -85.515f), 5.075f, 6.305f);
+            cutouts[1] = ArenaCutout.Rect(new Vector2(-372.88f, -87.46f), 6.37f, 5.56f);
+            return ArenaBoundsSpec.CustomMultiDiff(
+                new Vector2(-335.24f, -87.275f),
+                70.42f,
+                27.655f,
+                cutouts);
         }
 
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Criterion/C01ASS/C010Trash/C010Trash1.cs
-            b.BaseArena(ArenaBoundsSpec.Unbounded());
+            b.BaseArena(BuildArenaBounds());
             b.Oid(0x3AD3u, 10, isBoss: true);
             b.SimpleAoe(31095u, HazardShape.Cone, 12f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(31093u, HazardShape.Cone, 30f, 1.047f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -83,11 +96,15 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
 
     private sealed class C011NSilkieModule : EcsEncounterModule
     {
+        private static readonly Vector2 ArenaCenter = new(-335f, -155f);
+        private const ushort ModIdArenaShrink = 10;
+        private const short ModPrioArenaShrink = 20;
+
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
         public C011NSilkieModule()
-            : base(ArenaBoundsSpec.Rect(new Vector2(-335f, -155f), 29.5f, 29.5f))
+            : base(ArenaBoundsSpec.Rect(ArenaCenter, 29.5f, 29.5f))
         {
             RegisterComponents();
         }
@@ -95,7 +112,7 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Criterion/C01ASS/C011Silkie/C011Silkie.cs
-            b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(-335f, -155f), 29.5f, 29.5f));
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 29.5f, 29.5f));
             b.Oid(0x39F2u, 10, isBoss: true);
             b.SimpleAoe(30605u, HazardShape.Cone, 60f, 0.393f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(30604u, HazardShape.Donut, 60f, 5f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -119,8 +136,53 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new SilkieArenaChangeComponent(this));
             ActivatePersistentComponent(new KnockbackComponent(this, 30607u, 16f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
             ActivatePersistentComponent(new KnockbackComponent(this, 30572u, 16f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        private sealed class SilkieArenaChangeComponent : EncounterComponent
+        {
+            public SilkieArenaChangeComponent(EncounterModule module) : base(module) { }
+
+            public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+            public override void Reset()
+            {
+                if (Module is C011NSilkieModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdArenaShrink);
+            }
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (mapEffect.Index == 0x01 && mapEffect.State == 0x00020001u && Module is C011NSilkieModule ecs)
+                {
+                    var shrunk = ArenaBoundsSpec.Rect(ArenaCenter, 20f, 20f);
+                    ecs.SetArenaModifierSynced(ModIdArenaShrink, ModPrioArenaShrink, ArenaModifierOp.ReplaceOuter, in shrunk);
+                }
+            }
         }
     }
 
@@ -209,11 +271,15 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
 
     private sealed class C013NShadowcasterModule : EcsEncounterModule
     {
+        private static readonly Vector2 ArenaCenter = new(289f, -105f);
+        private const ushort ModIdArenaShrink = 10;
+        private const short ModPrioArenaShrink = 20;
+
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
         public C013NShadowcasterModule()
-            : base(ArenaBoundsSpec.Unbounded())
+            : base(ArenaBoundsSpec.Rect(ArenaCenter, 24.5f, 29.5f))
         {
             RegisterComponents();
         }
@@ -221,7 +287,7 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
         protected override void BuildBlueprint(DutyEcsBuilder b)
         {
             // Source: Endwalker/Criterion/C01ASS/C013Shadowcaster/C013Shadowcaster.cs
-            b.BaseArena(ArenaBoundsSpec.Unbounded());
+            b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenter, 24.5f, 29.5f));
             b.Oid(0x39AAu, 10, isBoss: true);
             b.SimpleAoe(30399u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
             b.SimpleAoe(29857u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);
@@ -235,8 +301,53 @@ public sealed class C01assEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new ShadowcasterArenaChangeComponent(this));
             ActivatePersistentComponent(new CleaveComponent(this, 30404u, HazardShape.Cone, 40f, 0.524f, activeOnlyDuringCast: false, originAtTarget: false));
             ActivatePersistentComponent(new CleaveComponent(this, 29869u, HazardShape.Cone, 40f, 0.524f, activeOnlyDuringCast: false, originAtTarget: false));
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        private sealed class ShadowcasterArenaChangeComponent : EncounterComponent
+        {
+            public ShadowcasterArenaChangeComponent(EncounterModule module) : base(module) { }
+
+            public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+            public override void Reset()
+            {
+                if (Module is C013NShadowcasterModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdArenaShrink);
+            }
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (mapEffect.Index == 0x02 && mapEffect.State == 0x00080004u && Module is C013NShadowcasterModule ecs)
+                {
+                    var shrunk = ArenaBoundsSpec.Rect(ArenaCenter, 15f, 20f);
+                    ecs.SetArenaModifierSynced(ModIdArenaShrink, ModPrioArenaShrink, ArenaModifierOp.ReplaceOuter, in shrunk);
+                }
+            }
         }
     }
 }

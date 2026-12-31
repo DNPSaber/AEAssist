@@ -85,21 +85,23 @@ public sealed class DeathwallMiningOptions
     /// <summary>可选覆盖报告中的 DutyKey 与 C# 类型名。</summary>
     public string? DutyKeyHint { get; set; }
 
-    /// <summary>常见场边持续伤害 / 即死状态 ID 白名单。</summary>
+    /// <summary>常见场边持续伤害 / 即死状态 ID 白名单（与 <c>RuntimeDeathwallLearner.IsBoundaryDotStatus</c> 保持同步）。</summary>
     public HashSet<uint> BoundaryDotStatusIds { get; } =
     [
         // Burns
-        267u, 284u, 530u, 2082u, 2194u, 3065u, 3066u,
+        267u, 284u, 530u, 2082u, 2194u, 2916u, 2945u, 3065u, 3066u, 4503u,
         // Bleed
-        273u, 320u, 643u, 2088u, 3077u, 3078u,
+        273u, 320u, 643u, 2088u, 2922u, 2951u, 3077u, 3078u,
         // Electrocution
-        271u, 2086u, 3073u, 3074u,
+        271u, 288u, 1899u, 2086u, 2920u, 2949u, 3073u, 3074u, 4504u,
         // Frostbite
-        268u, 285u, 2083u, 3067u, 3068u,
+        268u, 285u, 2083u, 2917u, 2946u, 3067u, 3068u,
         // Dropsy
-        272u, 2087u, 3075u, 3076u,
+        272u, 289u, 2087u, 2921u, 2950u, 3075u, 3076u,
         // Sludge
-        287u, 3086u,
+        270u, 287u, 2085u, 2919u, 2948u, 3071u, 3072u, 3086u,
+        // Windburn
+        269u, 286u, 2084u, 2918u, 2947u, 3069u, 3070u,
         // Doom
         210u, 910u, 1769u, 1970u, 2519u, 3364u,
     ];
@@ -114,6 +116,7 @@ public sealed class DeathwallMiningOptions
         "frostbite",
         "dropsy",
         "sludge",
+        "windburn",
         "doom",
         "deathwall",
         "abyss",

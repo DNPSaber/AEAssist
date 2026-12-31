@@ -149,7 +149,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         Func<uint, bool>? hasSubmittedAction = null, bool emergencyWindow = false, bool allowEarlyWeave = false,
         bool trustPlannerDirective = false)
     {
-        if (!settings.AutoTrueNorth
+        if (!settings.IsAutoTrueNorthActive(frame.Encounter)
             || frame.Header.SampledAtMs < _trueNorthRetryAtMs
             || frame.Encounter.InCombat != true
             || frame.Encounter.IsPvp == true
@@ -244,7 +244,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
 
     public FrameworkActionChoice? SelectTankStance(in CombatFrame frame)
     {
-        if (!settings.AutoTankStance || frame.Header.SampledAtMs < _tankStanceRetryAtMs || frame.Encounter.IsPvp != false
+        if (!settings.IsAutoTankStanceActive(frame.Encounter) || frame.Header.SampledAtMs < _tankStanceRetryAtMs || frame.Encounter.IsPvp != false
             || frame.Player is not { JobId: { } job, Role: JobRole.Tank, IsDead: false }
             || HostActionDisruptionGuard.IsActionDisruptive(in frame))
             return null;
@@ -366,7 +366,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
         IMemApiAction? actions,
         float kbRemainingSec)
     {
-        if (!settings.AutoAntiKnockback
+        if (!settings.IsAutoAntiKnockbackActive(frame.Encounter)
             || actions is null
             || !float.IsFinite(kbRemainingSec)
             || kbRemainingSec <= AntiKnockbackConfirmWindowSec)
@@ -418,7 +418,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
 
     private FrameworkActionChoice? SelectAntiKnockback(in CombatFrame frame, long? knockbackAtMs, Func<uint, bool>? hasSubmittedAction)
     {
-        if (!settings.AutoAntiKnockback || knockbackAtMs is not { } impactAtMs)
+        if (!settings.IsAutoAntiKnockbackActive(frame.Encounter) || knockbackAtMs is not { } impactAtMs)
             return null;
 
         if (frame.WorldHints.AntiKnockbackPlan == AntiKnockbackPlanMode.PlanBIntentionalPosition)

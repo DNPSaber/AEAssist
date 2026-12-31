@@ -105,6 +105,7 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             || HasControlSuspendedCondition(_condition, locoFlags)
             || HasControlSuspendedStatus(in frame);
 
+        var food = ReadConsumables(in frame, out var spiritbond, out var companyExp);
         _state = new DutyFlowWorldState(
             TerritoryId: frame.Header.TerritoryId,
             // 客户端在通关与团灭时都会清掉“已开始”，因此是否在副本内只看绑定状态。
@@ -118,7 +119,9 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
             PlayerLevel: frame.Player.Level ?? 0,
             PlayerRole: ToRole(frame.Player.JobId, frame.Player.Role),
             PlayerPosition: playerPosition,
-            FoodRemainingSec: ReadFoodRemainingSec(in frame),
+            FoodRemainingSec: food,
+            HasSpiritbondBuff: spiritbond,
+            HasCompanyExpBuff: companyExp,
             EncounterInBossBattle: encounter.InBossBattle == true,
             CurrentTargetObjectId: frame.CurrentTarget.ObjectId ?? 0UL,
             IsPlayerControlSuspended: isControlSuspended,
@@ -261,16 +264,22 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
         _ => false
     };
 
-    private static float? ReadFoodRemainingSec(in CombatFrame frame)
+    private static float? ReadConsumables(in CombatFrame frame, out bool spiritbond, out bool companyExp)
     {
+        float? food = null;
+        spiritbond = companyExp = false;
         foreach (ref readonly var status in frame.Statuses.Span)
         {
+            if (status.TargetObjectId != frame.Player.ObjectId) continue;
             // 读不到剩余时间时按足够长处理，不重复进食。
-            if (status.StatusId == WellFedStatusId && status.TargetObjectId == frame.Player.ObjectId)
-                return status.RemainingMs is { } remaining ? remaining / 1000f : float.MaxValue;
+            if (status.StatusId == WellFedStatusId)
+                food = status.RemainingMs is { } remaining ? remaining / 1000f : float.MaxValue;
+            // 不覆盖已生效的药效、军用指南或部队同类增益。
+            spiritbond |= status.StatusId is 49 or 1083 or 361;
+            companyExp |= status.StatusId is 1080 or 365;
         }
 
-        return null;
+        return food;
     }
 
     private void CopyParty(in CombatFrame frame)

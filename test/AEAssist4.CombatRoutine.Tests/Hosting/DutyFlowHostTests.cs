@@ -89,6 +89,12 @@ public sealed class DutyFlowHostTests : IDisposable
     [Fact]
     public void OneFullRunSurvivesAWipeAndStopsAfterTheDefaultSingleClear()
     {
+        // 单次通关停机验证走自由模式（默认 1 次）；自动升级模式持续练级至 100 级上限。
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.SelectionMode = DutySelectionMode.SpecificDuty;
+        plan.TargetTerritoryId = Territory;
+        plan.TargetConditionId = 6u;
+
         _duty.StartCycle();
         RunUntil(DutyCycleState.EnteringDuty);
         Assert.Equal(6u, _control.LastQueuedDutySupportConditionId);
@@ -199,6 +205,256 @@ public sealed class DutyFlowHostTests : IDisposable
 
         Assert.Equal(DutyCycleState.Error, _duty.CycleState);
         Assert.Equal(0, _duty.CompletedRuns);
+    }
+
+    [Fact]
+    public void MissingRestedExperienceTimesOutWithoutCountingItAsExhausted()
+    {
+        _configuration.DutyFlow.GetActiveRunPlan().LoopOptions.StopNoRestedXp = true;
+        _duty.StartCycle();
+        RunSeconds(2f);
+        Assert.Equal(DutyCycleState.SelectingDuty, _duty.CycleState);
+        RunSeconds(15f);
+        Assert.Equal(DutyCycleState.Error, _duty.CycleState);
+        Assert.Contains("stop conditions", _duty.ErrorDetail);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+    }
+
+    [Fact]
+    public void SelfRepairWithoutGameAgentsDoesNotStartWork()
+    {
+        var control = ActivatorUtilities.CreateInstance<MemApiDutyControl>(_provider);
+        Assert.False(control.TrySelfRepairEquipped());
+        Assert.False(control.SelfRepairPending);
+        control.ContinueSelfRepairCleanup();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExitingBeforeLeaveRequestRefreshesItemLevelForFinalMaintenance(bool duringDelay)
+    {
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.SelectionMode = DutySelectionMode.SpecificDuty;
+        plan.TargetTerritoryId = Territory;
+        plan.TargetConditionId = 6u;
+        plan.LoopOptions.WaitPhases = DutyLoopPhase.After;
+        plan.LoopOptions.Settings(DutyLoopPhase.After).WaitMs = 3000;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Inside(started: true);
+        RunUntil(DutyCycleState.RunningDuty);
+        Encounter(DutyState.Complete, started: false);
+        RunUntil(duringDelay ? DutyCycleState.WaitingExitDelay : DutyCycleState.PostDutyLooting);
+        var before = _control.InvalidateItemLevelCacheCount;
+        Outside();
+        RunUntil(DutyCycleState.LoopMaintenance);
+        Assert.Equal(before + 1, _control.InvalidateItemLevelCacheCount);
+        RunUntil(DutyCycleState.Finished);
+        Assert.Equal(1, _duty.CompletedRuns);
+    }
+
+    [Fact]
+    public void RegularPartyChecksLocalGearOnceBeforeEachQueueAndNeverAfterFinalExit()
+    {
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.EntryMode = DutyEntryMode.DutyFinder;
+        plan.SelectionMode = DutySelectionMode.SpecificDuty;
+        plan.TargetTerritoryId = Territory;
+        plan.TargetConditionId = 6u;
+        plan.TargetRunCount = 2;
+        plan.AutoEquipRecommendedGear = true;
+        plan.LoopOptions.EquipPhases = DutyLoopPhase.Before | DutyLoopPhase.Between | DutyLoopPhase.After;
+        _world.SetParty([
+            Member(1, _world.Player.ObjectId, Vector3.Zero),
+            Member(2, 51UL, Vector3.One),
+            Member(3, 52UL, Vector3.One),
+            Member(4, 53UL, Vector3.One)
+        ]);
+        _duty.StartCycle();
+
+        for (var run = 1; run <= 2; run++)
+        {
+            RunUntil(DutyCycleState.Queueing);
+            Assert.Equal(run, _control.RecommendedGearCheckCount);
+            Assert.Equal(run, _control.EquipRecommendedGearCount);
+            Assert.True(_duty.GetDebugSnapshot().LastPrepStatus.EquippedRecommendedGear);
+            RunUntil(DutyCycleState.EnteringDuty);
+            Assert.Equal(6u, _control.LastQueuedRegularConditionId);
+            Assert.False(_control.LastRegularQueueOptions.UnrestrictedParty);
+            Inside(started: true);
+            RunUntil(DutyCycleState.RunningDuty);
+            Encounter(DutyState.Complete, started: false);
+            RunUntil(() => _control.LeaveDutyCount == run, "leave regular duty");
+            Assert.Equal(run, _control.RecommendedGearCheckCount);
+            Outside();
+        }
+
+        RunUntil(DutyCycleState.Finished);
+        Assert.Equal(2, _duty.CompletedRuns);
+        Assert.Equal(2, _control.RecommendedGearCheckCount);
+        Assert.Equal(2, _control.EquipRecommendedGearCount);
+    }
+
+    [Fact]
+    public void NoRecommendedUpgradeContinuesRegularQueueWithoutReportingAnEquip()
+    {
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.EntryMode = DutyEntryMode.DutyFinder;
+        plan.AutoEquipRecommendedGear = true;
+        _control.RecommendedUpgradeAvailable = false;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(6u, _control.LastQueuedRegularConditionId);
+        Assert.Equal(1, _control.RecommendedGearCheckCount);
+        Assert.Equal(0, _control.EquipRecommendedGearCount);
+        Assert.False(_duty.GetDebugSnapshot().LastPrepStatus.EquippedRecommendedGear);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RegularQueueWaitsForGearAndStoppingCancelsPendingWork(bool stop)
+    {
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.EntryMode = DutyEntryMode.DutyFinder;
+        plan.AutoEquipRecommendedGear = true;
+        _control.DelayRecommendedGear = true;
+        _duty.StartCycle();
+        RunUntil(() => _control.RecommendedGearPending, "gear recommendation");
+        RunSeconds(2f);
+        Assert.Equal(DutyCycleState.Preparing, _duty.CycleState);
+        Assert.Null(_control.LastQueuedRegularConditionId);
+        Assert.Equal(0, _control.EquipRecommendedGearCount);
+
+        if (stop)
+            _duty.StopCycle();
+        _control.DelayRecommendedGear = false;
+        if (stop)
+        {
+            RunSeconds(2f);
+            Assert.Equal(DutyCycleState.Stopped, _duty.CycleState);
+            Assert.Null(_control.LastQueuedRegularConditionId);
+            Assert.Equal(0, _control.EquipRecommendedGearCount);
+        }
+        else
+        {
+            RunUntil(DutyCycleState.EnteringDuty);
+            Assert.Equal(6u, _control.LastQueuedRegularConditionId);
+            Assert.Equal(1, _control.EquipRecommendedGearCount);
+        }
+        Assert.False(_control.RecommendedGearPending);
+        Assert.Equal(1, _control.RecommendedGearCheckCount);
+    }
+
+    [Fact]
+    public void PendingSelfRepairWaitsForTheEquippedItemsBeforeQueueing()
+    {
+        _configuration.DutyFlow.GetActiveRunPlan().RepairMode = DutyRepairMode.SelfThenNpc;
+        _control.Durability = new EquipmentDurabilitySummary(10, 14, 1, false);
+        _control.DelaySelfRepair = true;
+        _duty.StartCycle();
+        RunUntil(() => _control.SelfRepairPending, "self repair");
+        RunSeconds(3f);
+        Assert.Equal(DutyCycleState.Preparing, _duty.CycleState);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+
+        _control.DelaySelfRepair = false;
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(1, _control.SelfRepairCount);
+        Assert.Equal(100, _control.Durability.LowestConditionPercent);
+    }
+
+    [Fact]
+    public void EnteringDutyWhileRepairIsOpeningCancelsPendingRequest()
+    {
+        _configuration.DutyFlow.GetActiveRunPlan().RepairMode = DutyRepairMode.SelfDarkMatter;
+        _control.Durability = new EquipmentDurabilitySummary(10, 14, 1, false);
+        _control.DelaySelfRepair = true;
+        _duty.StartCycle();
+        RunUntil(() => _control.SelfRepairPending, "self repair");
+        Inside(started: false);
+        RunUntil(DutyCycleState.RunningDuty);
+        Assert.False(_control.SelfRepairPending);
+        Assert.Equal(0, _control.SelfRepairCount);
+    }
+
+    [Fact]
+    public void LongPauseSuspendsPendingRepairWithoutResubmitting()
+    {
+        _configuration.DutyFlow.GetActiveRunPlan().RepairMode = DutyRepairMode.SelfDarkMatter;
+        _control.Durability = new EquipmentDurabilitySummary(10, 14, 1, false);
+        _control.DelaySelfRepair = true;
+        _duty.StartCycle();
+        RunUntil(() => _control.SelfRepairPending, "self repair");
+        _duty.PauseCycle();
+        RunSeconds(12f);
+        Assert.True(_control.SelfRepairPaused);
+        _duty.ResumeCycle();
+        Assert.False(_control.SelfRepairPaused);
+        _control.DelaySelfRepair = false;
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(1, _control.SelfRepairCount);
+    }
+
+    [Fact]
+    public void StoppingDuringSelfRepairCancelsThePendingRequest()
+    {
+        _configuration.DutyFlow.GetActiveRunPlan().RepairMode = DutyRepairMode.SelfDarkMatter;
+        _control.Durability = new EquipmentDurabilitySummary(10, 14, 1, false);
+        _control.DelaySelfRepair = true;
+        _duty.StartCycle();
+        RunUntil(() => _control.SelfRepairPending, "self repair");
+        _duty.StopCycle();
+        Assert.True(_control.SelfRepairClosing);
+        _control.DelaySelfRepair = false;
+        RunSeconds(2f);
+        Assert.False(_control.SelfRepairPending);
+        Assert.False(_control.SelfRepairClosing);
+        Assert.Equal(0, _control.SelfRepairCount);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+    }
+
+    [Fact]
+    public void RestartingWhilePreviousSelfRepairIsClosingWaitsForCleanup()
+    {
+        _configuration.DutyFlow.GetActiveRunPlan().RepairMode = DutyRepairMode.SelfDarkMatter;
+        _control.Durability = new EquipmentDurabilitySummary(10, 14, 1, false);
+        _control.DelaySelfRepair = true;
+        _control.DelaySelfRepairCleanup = true;
+        _duty.StartCycle();
+        RunUntil(() => _control.SelfRepairPending, "self repair");
+        _duty.StopCycle();
+        Assert.True(_control.SelfRepairClosing);
+
+        _control.DelaySelfRepair = false;
+        _duty.StartCycle();
+        RunSeconds(1f);
+        Assert.Equal(DutyCycleState.Preparing, _duty.CycleState);
+        Assert.Equal(0, _control.SelfRepairCount);
+
+        _control.DelaySelfRepairCleanup = false;
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(1, _control.SelfRepairCount);
+        Assert.False(_control.SelfRepairClosing);
+    }
+
+    [Fact]
+    public void LongPauseSuspendsPendingRecommendedGearCheck()
+    {
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.AutoEquipRecommendedGear = true;
+        _control.DelayRecommendedGear = true;
+        _duty.StartCycle();
+        RunUntil(() => _control.RecommendedGearPending, "gear recommendation");
+        _duty.PauseCycle();
+        RunSeconds(12f);
+        Assert.True(_control.RecommendedGearPaused);
+        _duty.ResumeCycle();
+        Assert.False(_control.RecommendedGearPaused);
+        _control.DelayRecommendedGear = false;
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(1, _control.EquipRecommendedGearCount);
     }
 
     [Fact]
@@ -369,6 +625,24 @@ public sealed class DutyFlowHostTests : IDisposable
         Assert.InRange(_world.Player.PositionYalms.X, -5f, 5f);
     }
 
+    [Theory]
+    [InlineData(27960u, 49u)]
+    [InlineData(14948u, 1080u)]
+    public void OptionalConsumablesUseSimulatedCombatFrame(uint item, uint buff)
+    {
+        _world.Declare(SimulatedActionSpec.Item(item, recastMs: 5000f, animationLockMs: 600f) with
+        {
+            AppliedStatuses = [new SimulatedAppliedStatus(buff, 1800000L, Side: SimulatedStatusSide.Self)]
+        });
+        var options = _configuration.DutyFlow.GetActiveRunPlan().LoopOptions;
+        if (item == DutyLoopOptions.BattleManual) options.ManualPhases = DutyLoopPhase.Before;
+        else options.PotionPhases = DutyLoopPhase.Before;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(item, _world.LastActionId);
+        Assert.Contains(_routine.Snapshot.LastFrame.Statuses.ToArray(), s => s.StatusId == buff);
+    }
+
     [Fact]
     public void TheChosenFoodIsEatenOnceBeforeQueueing()
     {
@@ -482,6 +756,26 @@ public sealed class DutyFlowHostTests : IDisposable
         RunSeconds(1f);
         Assert.Equal(DutyCycleState.RunningDuty, _duty.CycleState);
         Assert.Equal(0, _duty.CurrentNodeIndex);
+    }
+
+    [Fact]
+    public void OrdinaryResumeHonorsRevokedSpendingBeforeLeavingDuty()
+    {
+        var options = _configuration.DutyFlow.GetActiveRunPlan().LoopOptions;
+        options.ExchangePhases = DutyLoopPhase.After;
+        options.ExchangeItemId = 21072;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Inside(started: true);
+        RunUntil(DutyCycleState.RunningDuty);
+        _duty.PauseCycle();
+        options.ExchangePhases = DutyLoopPhase.None;
+        options.KeepSeals = 80000;
+        _duty.ResumeCycle();
+        var plan = _provider.GetRequiredService<DutyCycleOrchestrator>().Plan;
+        Assert.Equal(DutyLoopPhase.None, plan.LoopOptions.ExchangePhases);
+        Assert.Equal(80000, plan.LoopOptions.KeepSeals);
+        Assert.False(_duty.IsPaused);
     }
 
     [Fact]

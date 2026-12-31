@@ -425,4 +425,103 @@ public sealed class BmrTranspilerTests
             try { Directory.Delete(root, recursive: true); } catch { /* ignore */ }
         }
     }
+
+    [Fact]
+    public void ParentNamespaceLayoutsResolveCircleAndRotatedCutouts()
+    {
+        const string layoutsSrc = """
+            namespace BossMod.Global.MaskedCarnivale;
+            public static class Layouts
+            {
+                public static readonly ArenaBoundsCircle CircleSmall = new(16.01379f);
+                public static readonly ArenaBoundsCircle CircleBig = new(24.5f);
+                public static readonly ArenaBoundsCustom LayoutBigQuad = new([new Polygon(new(100f, 100f), 25f, 40)], [new Square(new(100f, 100f), 4.9f, 45f.Degrees())]);
+                public static readonly ArenaBoundsCustom Layout4Quads = new([new Polygon(new(100f, 100f), 25f, 40)], [new Square(new(90f, 90f), 1.9f, 45f.Degrees()), new Square(new(110f, 90f), 1.9f, 45f.Degrees()), new Square(new(90f, 110f), 1.9f, 45f.Degrees()), new Square(new(110f, 110f), 1.9f, 45f.Degrees())]);
+                public static readonly ArenaBoundsCustom LayoutUnrotatedHole = new([new Polygon(new(100f, 100f), 25f, 40)], [new Circle(new(100f, 100f), 5f)]);
+            }
+            """;
+
+        const string stage15Src = """
+            namespace BossMod.Global.MaskedCarnivale.Stage15;
+            public enum OID : uint { Boss = 0x26F9 }
+            sealed class Stage15States : StateMachineBuilder { public Stage15States(BossModule m) : base(m) { TrivialPhase(); } }
+            [ModuleInfo(BossModuleInfo.Maturity.Verified, GroupType = BossModuleInfo.GroupType.MaskedCarnivale, GroupID = 610u)]
+            public sealed class Stage15(WorldState ws, Actor primary) : BossModule(ws, primary, new(100f, 100f), Layouts.CircleSmall);
+            """;
+
+        const string stageBigQuadSrc = """
+            namespace BossMod.Global.MaskedCarnivale.Stage06Act1;
+            public enum OID : uint { Boss = 0x2701 }
+            sealed class Stage06Act1States : StateMachineBuilder { public Stage06Act1States(BossModule m) : base(m) { TrivialPhase(); } }
+            [ModuleInfo(BossModuleInfo.Maturity.Verified, GroupType = BossModuleInfo.GroupType.MaskedCarnivale, GroupID = 610u)]
+            public sealed class Stage06Act1(WorldState ws, Actor primary) : BossModule(ws, primary, new(100f, 100f), Layouts.LayoutBigQuad);
+            """;
+
+        const string stage4QuadsSrc = """
+            namespace BossMod.Global.MaskedCarnivale.Stage07Act2;
+            public enum OID : uint { Boss = 0x2702 }
+            sealed class Stage07Act2States : StateMachineBuilder { public Stage07Act2States(BossModule m) : base(m) { TrivialPhase(); } }
+            [ModuleInfo(BossModuleInfo.Maturity.Verified, GroupType = BossModuleInfo.GroupType.MaskedCarnivale, GroupID = 610u)]
+            public sealed class Stage07Act2(WorldState ws, Actor primary) : BossModule(ws, primary, new(100f, 100f), Layouts.Layout4Quads);
+            """;
+
+        const string stageUnrotatedSrc = """
+            namespace BossMod.Global.MaskedCarnivale.StageUnrotated;
+            public enum OID : uint { Boss = 0x2703 }
+            sealed class StageUnrotatedStates : StateMachineBuilder { public StageUnrotatedStates(BossModule m) : base(m) { TrivialPhase(); } }
+            [ModuleInfo(BossModuleInfo.Maturity.Verified, GroupType = BossModuleInfo.GroupType.MaskedCarnivale, GroupID = 610u)]
+            public sealed class StageUnrotated(WorldState ws, Actor primary) : BossModule(ws, primary, new(100f, 100f), Layouts.LayoutUnrotatedHole);
+            """;
+
+        var mods = ParseInMemory(
+            ("Global/MaskedCarnivale/Layouts.cs", layoutsSrc),
+            ("Global/MaskedCarnivale/Stage15/Stage15.cs", stage15Src),
+            ("Global/MaskedCarnivale/Stage06Act1/Stage06Act1.cs", stageBigQuadSrc),
+            ("Global/MaskedCarnivale/Stage07Act2/Stage07Act2.cs", stage4QuadsSrc),
+            ("Global/MaskedCarnivale/StageUnrotated/StageUnrotated.cs", stageUnrotatedSrc));
+
+        Assert.Equal(4, mods.Count);
+
+        var s15 = mods.Single(m => m.ClassName == "Stage15");
+        Assert.True(s15.Arena.ArenaResolved);
+        Assert.Equal(BmrArenaKind.Circle, s15.Arena.Kind);
+        Assert.Equal("ArenaBoundsSpec.Circle(new Vector2(100f, 100f), 16.014f)", BmrEcsScriptEmitter.FormatArenaBounds(s15.Arena));
+
+        var bigQuad = mods.Single(m => m.ClassName == "Stage06Act1");
+        Assert.True(bigQuad.Arena.ArenaResolved);
+        Assert.Equal(BmrArenaKind.Circle, bigQuad.Arena.Kind);
+        Assert.Single(bigQuad.Arena.Cutouts);
+        var bigQuadCode = BmrEcsScriptEmitter.FormatArenaBounds(bigQuad.Arena);
+        Assert.Equal(
+            "ArenaBoundsSpec.CustomMultiDiff(new Vector2(100f, 100f), 25f, 0f, [ArenaCutout.Rect(new Vector2(100f, 100f), 4.9f, 4.9f, 0.785f)], 0f)",
+            bigQuadCode);
+
+        var fourQuads = mods.Single(m => m.ClassName == "Stage07Act2");
+        Assert.True(fourQuads.Arena.ArenaResolved);
+        Assert.Equal(4, fourQuads.Arena.Cutouts.Count);
+        var fourQuadsCode = BmrEcsScriptEmitter.FormatArenaBounds(fourQuads.Arena);
+        Assert.StartsWith("ArenaBoundsSpec.CustomMultiDiff(new Vector2(100f, 100f), 25f, 0f, [", fourQuadsCode);
+        Assert.Contains("ArenaCutout.Rect(new Vector2(90f, 90f), 1.9f, 1.9f, 0.785f)", fourQuadsCode);
+        Assert.Contains("ArenaCutout.Rect(new Vector2(110f, 110f), 1.9f, 1.9f, 0.785f)", fourQuadsCode);
+
+        var unrotated = mods.Single(m => m.ClassName == "StageUnrotated");
+        Assert.True(unrotated.Arena.ArenaResolved);
+        Assert.Single(unrotated.Arena.Cutouts);
+        Assert.Equal(
+            "ArenaBoundsSpec.CustomDiff(new Vector2(100f, 100f), 25f, 0f, new Vector2(100f, 100f), 5f, 0f)",
+            BmrEcsScriptEmitter.FormatArenaBounds(unrotated.Arena));
+
+        // BmrFactExtractor must also resolve parent-namespace layouts via BuildEffectiveScope.
+        var facts = BmrFactExtractor.ExtractFromSources(
+            [("Layouts.cs", layoutsSrc), ("Stage15.cs", stage15Src), ("Stage06Act1.cs", stageBigQuadSrc)],
+            "masked_carnivale",
+            796u,
+            610u);
+        var s15Fact = facts.Single(f => f.BossClassName == "Stage15");
+        Assert.True(s15Fact.Arena.ArenaResolved);
+        Assert.Equal(16.01379f, s15Fact.Arena.HalfWidthOrRadius, 3);
+        var bigQuadFact = facts.Single(f => f.BossClassName == "Stage06Act1");
+        Assert.True(bigQuadFact.Arena.ArenaResolved);
+        Assert.Equal(BmrArenaKind.Circle, bigQuadFact.Arena.Kind);
+    }
 }

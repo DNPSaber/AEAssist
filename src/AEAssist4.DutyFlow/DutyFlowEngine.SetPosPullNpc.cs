@@ -14,6 +14,8 @@ public sealed partial class DutyFlowEngine
     internal const float SetPosPullNpcPlayerArrivalRadiusYalms = 6f;
     internal const float SetPosPullNpcPlayerArrivalHeightYalms = 8f;
     internal const float SetPosPullNpcTimeoutSec = 10f;
+    /// <summary>SetPos 高空拉取进战后的最大落地等待超时（秒）。</summary>
+    public const float SetPosPullNpcLandingTimeoutSec = 3f;
     internal const float SetPosPullNpcElevatedNodeMinDeltaYalms = 30f;
     internal const float SetPosPullNpcSkyAbsoluteDeltaYalms = 100f;
     private const float SetPosPullNpcHostileSenseMinRadiusYalms = 18f;
@@ -22,10 +24,15 @@ public sealed partial class DutyFlowEngine
     private bool _documentHasManualSkyWait;
     private bool _setPosPullNpcActive;
     private int _setPosPullNpcWaypointIndex = -1;
+    private Vector3 _setPosPullNpcGroundTarget;
     private Vector3 _setPosPullNpcHoverPos;
     private float _setPosPullNpcStartSec = float.NegativeInfinity;
     private float _setPosPullNpcLastPauseTickSec = float.NegativeInfinity;
     private int _setPosPullNpcCompletedWaypointIndex = -1;
+    private bool _setPosPullNpcPendingLanding;
+    private Vector3 _setPosPullNpcLandingTarget;
+    private float _setPosPullNpcLandingStartSec = float.NegativeInfinity;
+    private float _setPosPullNpcLandingLastPauseTickSec = float.NegativeInfinity;
 
     /// <summary>当前活跃流程文档是否显式声明直接传送或自行编排了高空/集合等待（此时自动高空拉取亲信 NPC 旁路生效）。</summary>
     public bool IsSetPosPullNpcBypassedByDocument =>
@@ -35,20 +42,55 @@ public sealed partial class DutyFlowEngine
     {
         _setPosPullNpcActive = false;
         _setPosPullNpcWaypointIndex = -1;
+        _setPosPullNpcGroundTarget = Vector3.Zero;
         _setPosPullNpcHoverPos = Vector3.Zero;
         _setPosPullNpcStartSec = float.NegativeInfinity;
         _setPosPullNpcLastPauseTickSec = float.NegativeInfinity;
         _setPosPullNpcCompletedWaypointIndex = -1;
+        ClearSetPosPullNpcLandingState();
     }
 
-    private void CompleteSetPosPullNpc(int waypointIndex)
+    private void ClearSetPosPullNpcLandingState()
     {
+        _setPosPullNpcPendingLanding = false;
+        _setPosPullNpcLandingTarget = Vector3.Zero;
+        _setPosPullNpcLandingStartSec = float.NegativeInfinity;
+        _setPosPullNpcLandingLastPauseTickSec = float.NegativeInfinity;
+    }
+
+    private void ClearSetPosPullNpcLandingIfLanded(Vector3 playerPos)
+    {
+        if (_setPosPullNpcPendingLanding
+            && !IsPlayerElevatedAboveSetPosPullNpcGround(playerPos, _setPosPullNpcLandingTarget))
+        {
+            ClearSetPosPullNpcLandingState();
+        }
+    }
+
+    private static bool IsPlayerElevatedAboveSetPosPullNpcGround(Vector3 playerPos, Vector3 groundTarget) =>
+        (playerPos.Y - groundTarget.Y) > MaxArrivalHeightDeltaYalms;
+
+    private void CompleteSetPosPullNpc(int waypointIndex, bool armPendingLanding = false)
+    {
+        var groundTarget = _setPosPullNpcGroundTarget;
         _setPosPullNpcActive = false;
         _setPosPullNpcWaypointIndex = -1;
+        _setPosPullNpcGroundTarget = Vector3.Zero;
         _setPosPullNpcHoverPos = Vector3.Zero;
         _setPosPullNpcStartSec = float.NegativeInfinity;
         _setPosPullNpcLastPauseTickSec = float.NegativeInfinity;
         _setPosPullNpcCompletedWaypointIndex = waypointIndex;
+        if (armPendingLanding)
+        {
+            _setPosPullNpcPendingLanding = true;
+            _setPosPullNpcLandingTarget = groundTarget;
+            _setPosPullNpcLandingStartSec = float.NegativeInfinity;
+            _setPosPullNpcLandingLastPauseTickSec = float.NegativeInfinity;
+        }
+        else
+        {
+            ClearSetPosPullNpcLandingState();
+        }
     }
 
     private void AbortActiveSetPosPullNpcIfNeeded()
@@ -58,12 +100,82 @@ public sealed partial class DutyFlowEngine
     }
 
     /// <summary>
-    /// 当前是否应旁路治疗等待：高空拉取进行中、本路点刚完成高空拉取（落地前或刚落地）、
+    /// 高空拉取亲信 NPC 期间或刚结束尚未落回地面时若突然进战，必须先以 HoldPosition=false 立即 SetPos 落回原地面目标点，
+    /// 再交还 CombatHold 与战斗走位；落地期间不产出非首领 CombatAnchor 且暂挂施法，防止 CombatPositioning 抢占或高空读条把玩家锁死在高空。
+    /// </summary>
+    private bool TryRunSetPosPullNpcCombatLanding(in DutyFlowContext ctx, out DutyFlowStepResult result)
+    {
+        result = default;
+
+        if (_setPosPullNpcActive)
+            CompleteSetPosPullNpc(_setPosPullNpcWaypointIndex, armPendingLanding: ctx.InDuty && !ctx.IsDead);
+
+        if (!_setPosPullNpcPendingLanding)
+            return false;
+
+        if (!ctx.InDuty || ctx.IsDead)
+        {
+            ClearSetPosPullNpcLandingState();
+            return false;
+        }
+
+        if (!IsPlayerElevatedAboveSetPosPullNpcGround(ctx.PlayerPosition, _setPosPullNpcLandingTarget))
+        {
+            ClearSetPosPullNpcLandingState();
+            return false;
+        }
+
+        if (ctx.IsBetweenAreas || ctx.IsCutscene)
+        {
+            if (!float.IsNegativeInfinity(_setPosPullNpcLandingLastPauseTickSec)
+                && float.IsFinite(ctx.NowSec)
+                && ctx.NowSec > _setPosPullNpcLandingLastPauseTickSec
+                && !float.IsNegativeInfinity(_setPosPullNpcLandingStartSec))
+            {
+                _setPosPullNpcLandingStartSec += ctx.NowSec - _setPosPullNpcLandingLastPauseTickSec;
+            }
+            _setPosPullNpcLandingLastPauseTickSec = ctx.NowSec;
+            ApplyCombatState(active: false, suspendAutoTarget: true);
+            _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
+            SetState(DutyFlowState.WaitingTransition);
+            result = BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
+            return true;
+        }
+
+        _setPosPullNpcLandingLastPauseTickSec = float.NegativeInfinity;
+        if (float.IsNegativeInfinity(_setPosPullNpcLandingStartSec))
+            _setPosPullNpcLandingStartSec = ctx.NowSec;
+
+        if ((ctx.NowSec - _setPosPullNpcLandingStartSec) >= SetPosPullNpcLandingTimeoutSec)
+        {
+            ClearSetPosPullNpcLandingState();
+            return false;
+        }
+
+        ApplyCombatState(active: false, suspendAutoTarget: true);
+        _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
+        SetState(DutyFlowState.RunningNode);
+        var landMove = new DutyFlowMoveRequest(
+            IsActive: true,
+            TargetPosition: _setPosPullNpcLandingTarget,
+            StopDistanceYalms: SetPosPullNpcHoverStopDistanceYalms,
+            RequestSprint: false,
+            ShouldJump: false,
+            DeflectDirectionXZ: Vector2.Zero,
+            ShouldReplan: false,
+            BypassNavmesh: true,
+            HoldPosition: false);
+        result = BuildResult(landMove, default, shouldAbort: false);
+        return true;
+    }
+
+    /// <summary>
+    /// 当前是否应旁路治疗等待：高空拉取进行中、等待落地、本路点刚完成高空拉取（落地前或刚落地）、
     /// 或玩家仍显著高于目标点（如刚结束高空等待尚未落回地面）时不得输出 MoveRequest.None 造成高空自由落体或 30s 假死。
     /// </summary>
     private bool ShouldBypassHealerWaitForSetPosPullNpc(in DutyFlowContext ctx, Vector3 target)
     {
-        if (_setPosPullNpcActive)
+        if (_setPosPullNpcActive || _setPosPullNpcPendingLanding)
             return true;
 
         if (_setPosPullNpcCompletedWaypointIndex == _waypointIndex)
@@ -139,7 +251,7 @@ public sealed partial class DutyFlowEngine
             if (_setPosPullNpcWaypointIndex != waypointIndex)
             {
                 // 路点已切换：仅结束旧路点的悬停状态，不污染新路点的完成标记。
-                CompleteSetPosPullNpc(_setPosPullNpcWaypointIndex);
+                CompleteSetPosPullNpc(_setPosPullNpcWaypointIndex, armPendingLanding: ctx.InDuty && !ctx.IsDead);
                 return false;
             }
 
@@ -153,7 +265,7 @@ public sealed partial class DutyFlowEngine
                 || HasAnyPartyMemberInCombat(in ctx)
                 || !HasAnyAliveNpcBuddy(in ctx))
             {
-                CompleteSetPosPullNpc(waypointIndex);
+                CompleteSetPosPullNpc(waypointIndex, armPendingLanding: ctx.InDuty && !ctx.IsDead);
                 return false;
             }
 
@@ -185,19 +297,21 @@ public sealed partial class DutyFlowEngine
                     SetPosPullNpcGatherRadiusYalms,
                     SetPosPullNpcGatherHeightYalms))
             {
-                CompleteSetPosPullNpc(waypointIndex);
+                CompleteSetPosPullNpc(waypointIndex, armPendingLanding: true);
                 return false;
             }
 
             if ((ctx.NowSec - _setPosPullNpcStartSec) >= SetPosPullNpcTimeoutSec)
             {
-                CompleteSetPosPullNpc(waypointIndex);
+                CompleteSetPosPullNpc(waypointIndex, armPendingLanding: true);
                 return false;
             }
 
             result = BuildSetPosPullNpcHoverResult(in ctx, _setPosPullNpcHoverPos);
             return true;
         }
+
+        ClearSetPosPullNpcLandingIfLanded(ctx.PlayerPosition);
 
         if (!ctx.EnableSetPosPullNpc
             || IsSetPosPullNpcBypassedByDocument
@@ -226,9 +340,11 @@ public sealed partial class DutyFlowEngine
 
         _setPosPullNpcActive = true;
         _setPosPullNpcWaypointIndex = waypointIndex;
+        _setPosPullNpcGroundTarget = target;
         _setPosPullNpcHoverPos = new Vector3(target.X, target.Y + SetPosPullNpcHeightOffsetYalms, target.Z);
         _setPosPullNpcStartSec = ctx.NowSec;
         _setPosPullNpcLastPauseTickSec = float.NegativeInfinity;
+        ClearSetPosPullNpcLandingState();
         result = BuildSetPosPullNpcHoverResult(in ctx, _setPosPullNpcHoverPos);
         return true;
     }

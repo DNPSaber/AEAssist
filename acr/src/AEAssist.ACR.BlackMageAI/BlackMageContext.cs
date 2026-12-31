@@ -214,6 +214,7 @@ internal readonly ref struct BlackMageContext
     public byte TriplecastStacks => (byte)((PlayerBuffs & BlackMagePolicy.TriplecastStacksMask) >> BlackMagePolicy.TriplecastStacksShift);
     public byte ActiveInstantStacks => (byte)((SwiftcastActive ? 1 : 0) + TriplecastStacks);
     public bool InstantReady => BlackMagePolicy.HasUsableInstantForNextGcd(Frame, PlayerBuffs);
+    public bool InstantReadyAfterWeave => BlackMagePolicy.HasUsableInstantForNextGcd(Frame, PlayerBuffs, minLeadMs: 700L);
     public bool LeyLinesActive => (PlayerBuffs & BlackMagePolicy.BuffLeyLines) != 0;
     public bool CircleOfPowerActive => (PlayerBuffs & BlackMagePolicy.BuffCircleOfPower) != 0;
     public bool HasLeyLinesHaste =>
@@ -221,6 +222,7 @@ internal readonly ref struct BlackMageContext
         || (LeyLinesActive && !Frame.WorldHints.CasterMobility.IsAvailable && !Policy.HasObservedCircleOfPowerStatus);
     public bool Thunderhead => (PlayerBuffs & BlackMagePolicy.BuffThunderhead) != 0;
     public bool Firestarter => (PlayerBuffs & BlackMagePolicy.BuffFirestarter) != 0;
+    public bool FirestarterPending => !Firestarter && TrackerSnapshot.IsFirestarterPending(Frame, in _gauge);
 
     public bool HardcastRepeatedlyCancelled => TrackerSnapshot.IsHardcastRepeatedlyCancelled(Frame);
 

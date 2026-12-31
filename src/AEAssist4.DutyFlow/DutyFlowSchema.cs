@@ -502,6 +502,9 @@ public sealed class DutyFlowDocument
     /// <summary>按职能配置的拉怪与等待参数。</summary>
     public List<DutyFlowRoleProfile> RoleProfiles { get; set => field = value ?? []; } = [];
 
+    /// <summary>沿途宝箱位置。只用于匹配可交互的现场宝箱，不作为必经路点。</summary>
+    public List<DutyFlowVector3>? RouteChests { get; set; }
+
     /// <summary>副本流程节点序列。</summary>
     public List<DutyFlowNode> Nodes { get; set => field = value ?? []; } = [];
 

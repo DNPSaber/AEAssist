@@ -120,10 +120,12 @@ internal readonly record struct BlackMageTrackerSnapshot(
     int AcceptedCandidateLocalId = 0,
     uint AcceptedCandidateActualId = 0,
     bool AcceptedCandidateEffectApplied = false,
-    long ManualLeyLinesExitSuppressUntilMs = long.MinValue)
+    long ManualLeyLinesExitSuppressUntilMs = long.MinValue,
+    long FirestarterPendingUntilMs = long.MinValue)
 {
     internal const long TransposeEffectGraceMs = 1_200;
     internal const long StarSpiritEntryGraceMs = 4_000;
+    internal const long FirestarterPendingGraceMs = 1_200;
 
     /// <summary>判断近期硬读条是否连续被取消，需要立即改用瞬发资源打破打断循环。</summary>
     public bool IsHardcastRepeatedlyCancelled(ICombatFrame frame) =>
@@ -226,6 +228,13 @@ internal readonly record struct BlackMageTrackerSnapshot(
     public bool IsStarSpiritEntryActive(ICombatFrame frame) =>
         frame.Header.SampledAtMs <= StarSpiritEntryUntilMs;
 
+    /// <summary>判断星极火（未满 3 层）悖论已消耗后火苗状态是否仍在服务端回包宽限期内。</summary>
+    public bool IsFirestarterPending(ICombatFrame frame, in BlackMageGauge gauge) =>
+        gauge.InAstralFire
+        && gauge.AstralFireStacks < ElementStackCap
+        && !gauge.IsParadoxActive
+        && frame.Header.SampledAtMs <= FirestarterPendingUntilMs;
+
     /// <summary>判断玩家当前是否已停稳且连续静止达到指定阈值。</summary>
     public bool IsSettled(ICombatFrame frame, long minStationaryMs) =>
         frame.Player.IsMoving != true && StationaryDurationMs >= minStationaryMs;
@@ -276,6 +285,7 @@ internal sealed class BlackMageTracker
     private BlackMageElementTransition _transposeDirection;
     private long _starSpiritEntryUntilMs = long.MinValue;
     private long _starSpiritEntryArmedUntilMs = long.MinValue;
+    private long _firestarterPendingUntilMs = long.MinValue;
     // v3 受限窗口候选的受理记录（仅 accepted 通知写入；效果窗口与清理由 Observe 观测证据建立/回收）。
     private AttemptId _acceptedCandidateAttemptId;
     private long _acceptedCandidateSubmittedAtMs = long.MinValue;
@@ -363,6 +373,7 @@ internal sealed class BlackMageTracker
         _transposeDirection = BlackMageElementTransition.None;
         _starSpiritEntryUntilMs = long.MinValue;
         _starSpiritEntryArmedUntilMs = long.MinValue;
+        _firestarterPendingUntilMs = long.MinValue;
         ClearAcceptedCandidate();
         _handledInstantSequence = 0;
         _handledCancelHistorySequence = 0;
@@ -682,6 +693,17 @@ internal sealed class BlackMageTracker
         var currentFirestarter = HasOwnedStatus(frame, FirestarterStatus);
         var isCasting = frame.Player.IsCasting == true;
 
+        if (!inAf
+            || (gauge?.AstralFireStacks ?? 0) >= ElementStackCap
+            || currentFirestarter
+            || nowMs > _firestarterPendingUntilMs
+            || (_firestarterPendingUntilMs != long.MinValue
+                && (HasCastCancelledEvent(frame, Paradox.CanonicalId)
+                    || IsLatestActionFailed(frame, Paradox.Key, Paradox.CanonicalId))))
+        {
+            _firestarterPendingUntilMs = long.MinValue;
+        }
+
         // 2. 观测读条滑步完成（无 CastCancelled / 拒绝）或 ActionEffect / CastFinished 事件。
         if (!isCasting && _lastCastActionId is { } completedCastId && _lastCastRemainingMs <= 500)
         {
@@ -786,6 +808,13 @@ internal sealed class BlackMageTracker
         {
             if (g.InUmbralIce && mp < MaxMp)
                 SetPendingIceMpGain(nowMs, UmbralSoul.CanonicalId, UmbralSoul.Key, g.UmbralIceStacks, mp);
+            return;
+        }
+
+        if (key == Paradox.Key)
+        {
+            if (g.InAstralFire && g.AstralFireStacks < ElementStackCap && !firestarter)
+                _firestarterPendingUntilMs = nowMs + BlackMageTrackerSnapshot.FirestarterPendingGraceMs;
             return;
         }
 
@@ -922,7 +951,7 @@ internal sealed class BlackMageTracker
         if (!_acceptedCandidateEffectApplied)
         {
             _acceptedCandidateEffectApplied = true;
-            ApplyAcceptedCandidatePendingEffect(nowMs, inUi, inAf, uiStacks, mp, uh);
+            ApplyAcceptedCandidatePendingEffect(frame, nowMs, inUi, inAf, uiStacks, mp, uh);
         }
         else if (nowMs - _acceptedCandidateSubmittedAtMs > AcceptedCandidateStaleMs)
         {
@@ -955,7 +984,7 @@ internal sealed class BlackMageTracker
     }
 
     /// <summary>为已受理的瞬发候选建立待生效窗口（与 resolver 路径 TrackPostDecision 的瞬发分支同口径）；硬读条不在此建立。</summary>
-    private void ApplyAcceptedCandidatePendingEffect(long nowMs, bool inUi, bool inAf, byte uiStacks, uint mp, byte uh)
+    private void ApplyAcceptedCandidatePendingEffect(ICombatFrame frame, long nowMs, bool inUi, bool inAf, byte uiStacks, uint mp, byte uh)
     {
         var actionId = _acceptedCandidateActualId;
         var key = _acceptedCandidateActionKey;
@@ -965,6 +994,15 @@ internal sealed class BlackMageTracker
         {
             if (inUi && mp < MaxMp)
                 SetPendingIceMpGain(nowMs, actionId, key, uiStacks, mp);
+            return;
+        }
+        if (actionId == Paradox.CanonicalId)
+        {
+            if (inAf && !HasOwnedStatus(frame, FirestarterStatus)
+                && frame.JobGauge?.BlackMage is { AstralFireStacks: < ElementStackCap })
+            {
+                _firestarterPendingUntilMs = nowMs + BlackMageTrackerSnapshot.FirestarterPendingGraceMs;
+            }
             return;
         }
         if (!_acceptedCandidateWasInstant)
@@ -991,6 +1029,8 @@ internal sealed class BlackMageTracker
             ClearIceHeartAndMpPending();
         if (_pendingIceMpActionId == actionId)
             ClearPendingIceMpGain();
+        if (actionId == Paradox.CanonicalId)
+            _firestarterPendingUntilMs = long.MinValue;
     }
 
     /// <summary>采集当前帧只读追踪器快照（纯函数，不修改任何内部状态）。</summary>
@@ -1060,7 +1100,8 @@ internal sealed class BlackMageTracker
             _acceptedCandidateLocalId,
             _acceptedCandidateActualId,
             _acceptedCandidateEffectApplied,
-            _manualLeyLinesExitSuppressUntilMs);
+            _manualLeyLinesExitSuppressUntilMs,
+            _firestarterPendingUntilMs);
     }
 
     /// <summary>
@@ -1713,7 +1754,9 @@ internal sealed class BlackMageTracker
             }
 
             var isUmbralSoul = entry.ActionKey == UmbralSoul.Key;
+            var isParadox = entry.ActionKey == Paradox.Key;
             var isInstant = isUmbralSoul
+                || isParadox
                 || currentInstantReady
                 || _lastInstantReady
                 || (entry.ActionKey == FireIII.Key && (currentFirestarter || _lastFirestarter));
@@ -1779,6 +1822,14 @@ internal sealed class BlackMageTracker
         else if ((actionId == FireIII.CanonicalId || actionId == HighFireII.CanonicalId) && inUi && startedInUi)
         {
             SetElementTransition(nowMs, BlackMageElementTransition.ToAstralFire, actionId, key);
+        }
+        else if (actionId == Paradox.CanonicalId
+            && inAf
+            && startedInAf
+            && frame.JobGauge?.BlackMage is { AstralFireStacks: < ElementStackCap }
+            && !HasOwnedStatus(frame, FirestarterStatus))
+        {
+            _firestarterPendingUntilMs = nowMs + BlackMageTrackerSnapshot.FirestarterPendingGraceMs;
         }
     }
 
@@ -1917,6 +1968,7 @@ internal sealed class BlackMageTracker
         if (actionId == BlizzardIII.CanonicalId) return BlizzardIII.Key;
         if (actionId == FireIII.CanonicalId) return FireIII.Key;
         if (actionId == HighFireII.CanonicalId) return HighFireII.Key;
+        if (actionId == Paradox.CanonicalId) return Paradox.Key;
         return default;
     }
 
@@ -2095,6 +2147,7 @@ internal sealed class BlackMageTracker
         if (key == BlizzardIII.Key) return BlizzardIII.CanonicalId;
         if (key == FireIII.Key) return FireIII.CanonicalId;
         if (key == HighFireII.Key) return HighFireII.CanonicalId;
+        if (key == Paradox.Key) return Paradox.CanonicalId;
         return 0;
     }
 }

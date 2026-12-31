@@ -185,11 +185,25 @@ public sealed class P10NPandaemoniumMechanicsTests
             };
             Step(module, tracker, sink, 1_000L, ref frameIdx, new Vector2(100f, 100f), entities, []);
 
-            // Must no longer be Unbounded; Main/West/East/bridges must be inside and poison gap outside.
+            // Initially bridges are not built: Main/West/East are inside, void bridge slots and poison gaps are outside.
             Assert.NotEqual(ArenaBoundsKind.Unbounded, sink.ArenaBounds.Kind);
             Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(100f, 100f)));
             Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(75f, 85f)));
             Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(125f, 85f)));
+            Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(83f, 92.5f)));
+            Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(117f, 92.5f)));
+            Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(83f, 105f)));
+            Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(117f, 105f)));
+            Assert.Equal(3, sink.PlatformIslands.Length);
+            Assert.Empty(sink.Affordances.ToArray());
+
+            // MapEffect 0x02 (Right Bridge) & 0x03 (Left Bridge) with 0x00020001u open both bridges and 4 affordances.
+            var openBridges = new CombatEvent[]
+            {
+                new(CombatEventKind.MapEffect, 0UL, 0x00020001u, 2_000L, 1, 1, AuxiliaryValue: 0x02u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00020001u, 2_000L, 2, 2, AuxiliaryValue: 0x03u)
+            };
+            Step(module, tracker, sink, 2_000L, ref frameIdx, new Vector2(100f, 100f), entities, openBridges);
             Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(83f, 92.5f)));
             Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(117f, 92.5f)));
             Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(83f, 105f)));

@@ -238,4 +238,56 @@ public sealed class DutyFlowAutoLevelCandidatesTests
         });
         Assert.Equal(DutyCycleState.Finished, step.State);
     }
+
+    [Fact]
+    public void UnifiedAutoByLevelUsesCandidatesWhenConfiguredAndCapsAtLevel100ByDefault()
+    {
+        var flowPort = new StubFlowPort { Capabilities = DutyFlowCapabilities.ConfirmYesNo | DutyFlowCapabilities.UseReturn };
+        var engine = new DutyFlowEngine(flowPort);
+        var catalog = new DutyFlowCatalog();
+        var prep = new PrepAndRecoveryPlanner(new StubPrepPort());
+        var cyclePort = new StubCyclePort();
+        var orchestrator = new DutyCycleOrchestrator(catalog, cyclePort, prep, engine);
+
+        var docs = new Dictionary<(string, uint), DutyFlowDocument>
+        {
+            [("builtin", 837u)] = MakeDoc(837u, 676u, "d01holminster", minLevel: 71),
+            [("builtin", 821u)] = MakeDoc(821u, 649u, "d02dohn_mheg", minLevel: 73),
+        };
+
+        // 合并后的自动升级模式（SelectionMode = AutoByLevel，TargetLevel = 0 按默认满级 100 处理）
+        var plan = new DutyCyclePlan
+        {
+            EntryMode = DutyEntryMode.DutySupport,
+            SelectionMode = DutySelectionMode.AutoByLevel,
+            AutoLevelTargetLevel = 0,
+            TargetRunCount = 0,
+            AutoLevelCandidates =
+            [
+                new DutyFlowCandidateSpec("builtin", 837u, 676u, "d01holminster"),
+                new DutyFlowCandidateSpec("builtin", 821u, 649u, "d02dohn_mheg"),
+            ]
+        };
+
+        Assert.True(orchestrator.TrySelectDutyForLevel(
+            plan, 74, 400, _ => 380, _ => true, s => docs[(s.SourceId, s.TerritoryId)],
+            out var picked, out var cfc, out var src, out var err));
+        Assert.Equal(string.Empty, err);
+        Assert.Equal(821u, picked.TerritoryId);
+        Assert.Equal(649u, cfc);
+        Assert.Equal("builtin", src);
+
+        // 满级 100 时即使 AutoLevelTargetLevel 遗留为 0，也应立即正常结束，不再排本。
+        orchestrator.Start(plan, nowSec: 0f);
+        var capped = orchestrator.Tick(new DutyCycleContext
+        {
+            PlayerLevel = 100,
+            PlayerItemLevel = 700,
+            DutyItemLevelRequired = _ => 380,
+            IsDutyUnlocked = _ => true,
+            ResolveCandidateFlow = s => docs[(s.SourceId, s.TerritoryId)],
+            FlowContext = new DutyFlowContext { NowSec = 0.5f, InDuty = false, PlayerPosition = Vector3.Zero }
+        });
+        Assert.Equal(DutyCycleState.Finished, capped.State);
+    }
 }

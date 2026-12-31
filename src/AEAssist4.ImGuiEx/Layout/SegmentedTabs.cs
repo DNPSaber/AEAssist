@@ -64,12 +64,16 @@ public static class SegmentedTabs
 
     /// <summary>画出分段条，选中项由调用方保管；点了别的页签时改写 <paramref name="active"/> 并返回 true。</summary>
     public static bool Draw(string id, IReadOnlyList<string> labels, ref int active)
+        => Draw(id, labels, ref active, tooltips: null);
+
+    /// <summary>画出分段条（可为每枚页签附带悬停说明），选中项由调用方保管；点了别的页签时改写 <paramref name="active"/> 并返回 true。</summary>
+    public static bool Draw(string id, IReadOnlyList<string> labels, ref int active, IReadOnlyList<string?>? tooltips)
     {
         if (labels.Count == 0)
             return false;
 
         active = Math.Clamp(active, 0, labels.Count - 1);
-        var clicked = DrawCore(id, labels, active);
+        var clicked = DrawCore(id, labels, active, tooltips);
         if (clicked < 0 || clicked == active)
             return false;
         active = clicked;
@@ -131,7 +135,7 @@ public static class SegmentedTabs
     }
 
     // 画分段条；返回这一帧被点中的页签序号，没有点击返回 -1。
-    private static int DrawCore(string id, IReadOnlyList<string> labels, int active)
+    private static int DrawCore(string id, IReadOnlyList<string> labels, int active, IReadOnlyList<string?>? tooltips = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fontSize = ImGui.GetTextLineHeight();
@@ -188,6 +192,12 @@ public static class SegmentedTabs
                 {
                     hovered = i;
                     UiMouse.Hand();
+                }
+                if (tooltips is not null && i < tooltips.Count)
+                {
+                    var tip = tooltips[i];
+                    if (!string.IsNullOrEmpty(tip))
+                        UiTooltip.ForLast(tip);
                 }
                 if (!disabled && pressed && i != active)
                 {

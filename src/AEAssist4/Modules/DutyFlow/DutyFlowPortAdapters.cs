@@ -258,13 +258,20 @@ internal sealed class HostDutyPrepPort : IDutyPrepPort
     public DutyFlowPortResult EquipRecommendedGear()
         => _dutyControl.TryEquipRecommendedGear()
             ? DutyFlowPortResult.Succeeded
-            : DutyFlowPortResult.Failed("EquipRecommendedUnavailable");
+            : _dutyControl.RecommendedGearPending
+                ? DutyFlowPortResult.Waiting("EquipRecommendedPending")
+                : DutyFlowPortResult.Failed("EquipRecommendedUnavailable");
+
+    /// <inheritdoc />
+    public bool HasUnconfirmedGearChange => _dutyControl.RecommendedGearSubmitted;
 
     /// <inheritdoc />
     public DutyFlowPortResult RequestSelfRepair()
         => _dutyControl.TrySelfRepairEquipped()
             ? DutyFlowPortResult.Succeeded
-            : DutyFlowPortResult.Failed("SelfRepairUnavailable");
+            : _dutyControl.SelfRepairPending || _dutyControl.SelfRepairCancelling
+                ? DutyFlowPortResult.Waiting("SelfRepairPending")
+                : DutyFlowPortResult.Failed("SelfRepairUnavailable");
 
     /// <inheritdoc />
     public DutyFlowPortResult AdvanceNpcRepair(ulong npcGameObjectId)

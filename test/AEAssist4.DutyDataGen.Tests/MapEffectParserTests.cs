@@ -402,4 +402,105 @@ public sealed class MapEffectParserTests
         tailBytes.CopyTo(total, cursor);
         return total;
     }
+
+    [Fact]
+    public void AuditArenaAgainstDump_SurfacesVfxOnlyWarningAndPartialCoverage()
+    {
+        var vfxEntry = new MapEffectIndexDto(
+            Index: 1,
+            LayoutId: 1001u,
+            SourceLgb: "vfx.lgb",
+            LayerName: "LVD_BOSS_A_GIMMICK",
+            SgbPath: "bg/ex5/sgvf_x6ra_b4151.sgb",
+            WorldPosition: [100f, 0f, 100f],
+            WorldRotationRad: [0f, 0f, 0f],
+            WorldMin: null,
+            WorldMax: null,
+            HasDirectCollision: false,
+            HasSubSgbCollision: false,
+            AffectsCollision: false,
+            IsGateOrSealLike: false,
+            ChangeKinds: [],
+            CollisionTargets: [],
+            States: [new MapEffectStateTransitionDto(0, "0x0001", 1u, 1, 10, false, [], [])],
+            IsVfxArenaCandidate: true);
+
+        var vfxDump = new MapEffectTerritoryDumpDto(
+            TerritoryId: 1322u,
+            ContentFinderConditionId: 1070u,
+            InstanceContentId: 1u,
+            ManagedSgRowId: 234u,
+            DutyName: "M10N",
+            BgPath: "bg/test",
+            TotalIndices: 1,
+            MatchedIndices: 1,
+            CollisionAffectingIndices: 0,
+            NonGateCollisionIndices: 0,
+            Entries: [vfxEntry],
+            Warnings: []);
+
+        var m10nItem = new ArenaCatalogItem(
+            DutyKey: "m10ndaringdevils",
+            TerritoryId: 1322u,
+            ContentType: "Raid",
+            ModuleName: "M10nModule",
+            StageIndex: 0,
+            Shape: "Rect",
+            CenterX: 100f,
+            CenterZ: 100f,
+            HalfWidthOrRadius: 20f,
+            HalfLength: 20f,
+            RotationRad: 0f,
+            CutoutCount: 0,
+            ReferenceFloorY: 0f,
+            HasSetArenaModifier: false,
+            UsesComplexPolygon: false,
+            UsesPlatformIsland: false,
+            UsesMapEffect: false,
+            HasPointAnchorGoal: false,
+            HasMandatoryPointAnchor: false);
+
+        var vfxFinding = MapEffectExtractor.AuditArenaAgainstDump(m10nItem, vfxDump);
+        Assert.Equal("VfxOnlyWarning", vfxFinding.Severity);
+        Assert.NotNull(vfxFinding.VfxOnlyInArenaIndices);
+        Assert.Equal(new ushort[] { 1 }, vfxFinding.VfxOnlyInArenaIndices!);
+
+        static MapEffectIndexDto MakeColEntry(ushort idx) => new(
+            Index: idx,
+            LayoutId: 2000u + idx,
+            SourceLgb: "bg.lgb",
+            LayerName: "LVD_FLOOR",
+            SgbPath: "bg/test/tile.sgb",
+            WorldPosition: [100f, 0f, 100f],
+            WorldRotationRad: [0f, 0f, 0f],
+            WorldMin: [95f, -1f, 95f],
+            WorldMax: [105f, 1f, 105f],
+            HasDirectCollision: true,
+            HasSubSgbCollision: false,
+            AffectsCollision: true,
+            IsGateOrSealLike: false,
+            ChangeKinds: ["CollisionToggle"],
+            CollisionTargets: [],
+            States: [new MapEffectStateTransitionDto(0, "0x0001", 1u, 1, 10, true, ["CollisionToggle"], [])]);
+
+        var colDump = vfxDump with
+        {
+            TotalIndices = 3,
+            MatchedIndices = 3,
+            CollisionAffectingIndices = 3,
+            NonGateCollisionIndices = 3,
+            Entries = [MakeColEntry(0), MakeColEntry(1), MakeColEntry(2)]
+        };
+
+        var partialItem = m10nItem with { UsesMapEffect = true, HandledMapEffectIndices = [0] };
+        var partialFinding = MapEffectExtractor.AuditArenaAgainstDump(partialItem, colDump);
+        Assert.Equal("PartialCoverage", partialFinding.Severity);
+        Assert.NotNull(partialFinding.UncoveredCollisionIndices);
+        Assert.Equal(new ushort[] { 1, 2 }, partialFinding.UncoveredCollisionIndices!);
+
+        var fullItem = m10nItem with { UsesMapEffect = true, HandledMapEffectIndices = [0, 1, 2] };
+        var fullFinding = MapEffectExtractor.AuditArenaAgainstDump(fullItem, colDump);
+        Assert.Equal("CoveredByScript", fullFinding.Severity);
+        Assert.Null(fullFinding.UncoveredCollisionIndices);
+    }
 }

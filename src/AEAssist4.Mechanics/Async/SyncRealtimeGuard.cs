@@ -243,8 +243,11 @@ public sealed class SyncRealtimeGuard
             effectiveSafetyMargin,
             effectiveCushionSec,
             in traversalState);
+        var outsideLearnedDeathwall = !walkableDomain.LearnedDeathwall.IsUnbounded
+            && !walkableDomain.LearnedDeathwall.ContainsPlayer(input.SelfPositionXZ);
         var selfUnsafe = !traversalState.IsAirborneOrLocked
-            && HasImminentHazardViolation(frameHazards, input.SelfPositionXZ, input.NowSec, input.LatencyBudget, effectiveSafetyMargin, in traversalState);
+            && (outsideLearnedDeathwall
+                || HasImminentHazardViolation(frameHazards, input.SelfPositionXZ, input.NowSec, input.LatencyBudget, effectiveSafetyMargin, in traversalState));
 
         if (_hasActivePlan && input.NowSec > _activePlan.EndSec)
         {

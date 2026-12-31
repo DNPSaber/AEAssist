@@ -501,14 +501,14 @@ internal sealed partial class BlackMagePolicy
         return _playerBuffMemo.Store(frame.Header, frame.Statuses, mask, playerId);
     }
 
-    /// <summary>校验即刻/三连剩余时间是否足以覆盖当前 GCD 排队窗与安全余量，避免排队落地时过期导致硬读。</summary>
-    internal static bool HasUsableInstantForNextGcd(ICombatFrame frame, byte playerBuffs)
+    /// <summary>校验即刻/三连剩余时间是否足以覆盖当前 GCD 排队窗（及可选能力技动画锁）与安全余量，避免排队落地时过期导致硬读。</summary>
+    internal static bool HasUsableInstantForNextGcd(ICombatFrame frame, byte playerBuffs, long minLeadMs = 0L)
     {
         if ((playerBuffs & (BuffSwiftcast | BuffTriplecast)) == 0)
             return false;
 
         var playerId = frame.Player.ObjectId;
-        var minRemainingMs = Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0L) + InstantExpirySafetyMarginMs;
+        var minRemainingMs = Math.Max(minLeadMs, Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0L)) + InstantExpirySafetyMarginMs;
         var statuses = frame.Statuses.Span;
         for (var i = 0; i < statuses.Length; i++)
         {

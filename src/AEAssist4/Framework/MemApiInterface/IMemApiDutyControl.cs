@@ -128,6 +128,33 @@ public interface IMemApiDutyControl
     /// <summary>尝试执行自身修理已装备物品；不可用或修理失败返回 false。</summary>
     bool TrySelfRepairEquipped();
 
-    /// <summary>尝试一键装备当前职业最强装备（<c>RecommendEquipModule</c>）；不可用返回 false。</summary>
+    /// <summary>本次自修仍在等待修理界面或确认框，下一帧继续推进。</summary>
+    bool SelfRepairPending => false;
+
+    /// <summary>上一次自修仍在收尾关闭原生修理窗口，重启前应等待清理完成。</summary>
+    bool SelfRepairCancelling => false;
+
+    /// <summary>冻结或恢复已提交的自修计时，不影响取消后的窗口清理。</summary>
+    void SetSelfRepairPaused(bool paused) { }
+
+    /// <summary>结束本次自修，仅清理自己打开的修理窗口。</summary>
+    void CancelSelfRepair() { }
+
+    /// <summary>确认框关闭可能跨帧，继续清理已中止的自修窗口。</summary>
+    void ContinueSelfRepairCleanup() { }
+
+    /// <summary>只在确认本角色实际换上更优装备后返回 true。无升级、不可用或尚在等待时返回 false。</summary>
     bool TryEquipRecommendedGear();
+
+    /// <summary>仍在等待推荐结果或换装落地。</summary>
+    bool RecommendedGearPending => false;
+
+    /// <summary>已经提交换装但尚未核实，不能按无升级处理。</summary>
+    bool RecommendedGearSubmitted => false;
+
+    /// <summary>冻结或恢复进行中的推荐换装计时，避免长暂停后误判超时。</summary>
+    void SetRecommendedGearPaused(bool paused) { }
+
+    /// <summary>清除当前角色的换装观察状态，不再使用旧的推荐结果。</summary>
+    void CancelRecommendedGear() { }
 }

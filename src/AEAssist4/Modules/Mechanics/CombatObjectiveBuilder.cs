@@ -1093,15 +1093,16 @@ public sealed partial class CombatObjectiveBuilder
             sink.PlatformIslands);
 
         // 9c. 近战身位几何可行性 + 执行状态机 + 宿主全局真北协同规划（Boss 面向抖动迟滞、真挂墙 vs 贴墙分离、4 人本小怪静默、手动让权）。
-        // 平面首领场地与 DutyFlow 3D 走廊非首领驻守门控提前求值，避免走廊清怪期平静身位抢占 CorridorNavexRouter 或误报 HoldMechanicsWillArrive。
+        // 平面首领场地与 DutyFlow 3D 走廊非首领驻守/宏观推进门控提前求值：
+        // 避免走廊清怪期平静身位抢占 CorridorNavexRouter，也避免 Wait（HoldPositionDuringWait）或拉怪行进期
+        // 由平面 CombatApproach 抢锁跑向敌群、到位释放后又被宏观 SetPos/Navex 拉回造成反复拉扯。
         var inPlanarBossArena = !domain.Arena.IsUnbounded || perceptionPipeline.IsBossEngaged;
         var dutyCtx = _configuration.DutyFlow.Enabled
             ? (ResolveDutyContextSource()?.CurrentDutyContext ?? CombatPositioningDutyContext.None)
             : CombatPositioningDutyContext.None;
         var dutyFlowHoldingCorridor = _configuration.DutyFlow.Enabled
             && dutyCtx.IsDutyFlowEnabled
-            && dutyCtx.IsActive
-            && dutyCtx.IsNonBossCombatHold;
+            && ((dutyCtx.IsActive && dutyCtx.IsNonBossCombatHold) || dutyCtx.IsMacroMovementActive);
         var canDrivePlanarCombatApproach = inPlanarBossArena || (!dutyFlowHoldingCorridor && perception.InCombat);
 
         var meleePositionalFeedback = MeleePositionalFeedback.None;
@@ -1240,6 +1241,7 @@ public sealed partial class CombatObjectiveBuilder
                     && posTarget.IsBoss != true
                     && posTarget.IsDummy != true);
 
+            var autoTrueNorthActive = _configuration.CombatRoutine.IsAutoTrueNorthActive(frame.Encounter);
             var coordInput = new PositionalCoordinatorInput
             {
                 NowMs = nowMs,
@@ -1247,7 +1249,7 @@ public sealed partial class CombatObjectiveBuilder
                 IsTrulyOmnidirectional = isTargetOmni || feasibility.IsTrulyOmnidirectional,
                 TrueNorthBuffActive = hasTrueNorthBuff,
                 RecentlyUsedTrueNorth = recentlyUsedTrueNorth,
-                CanUseTrueNorth = _configuration.CombatRoutine.AutoTrueNorth && tnCharges > 0,
+                CanUseTrueNorth = autoTrueNorthActive && tnCharges > 0,
                 IsUserManualOverride = isUserManualOverride,
                 HasActiveHazardOrHardConstraint = hasActiveMechanicOrConstraint,
                 HasFutureHazards = mergedFutureCount > 0,
@@ -1282,7 +1284,7 @@ public sealed partial class CombatObjectiveBuilder
                 IsRearWallBlocked = feasibility.IsRearWallBlocked,
                 DeferToUserManualInput = coordOut.DeferToUserManualInput,
                 MechanicsWillWalkWhenDue = coordOut.MechanicsWillWalkWhenDue,
-                AutoTrueNorthEnabled = _configuration.CombatRoutine.AutoTrueNorth,
+                AutoTrueNorthEnabled = autoTrueNorthActive,
                 TrueNorthCharges = tnCharges,
                 NextChargeRemainingMs = tnNextRechargeMs,
                 TrueNorthBuffActive = hasTrueNorthBuff,

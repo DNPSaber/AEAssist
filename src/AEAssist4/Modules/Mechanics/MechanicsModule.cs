@@ -1,5 +1,6 @@
 using System.Globalization;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks.UI;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.Windows;
@@ -9,16 +10,19 @@ using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using AEAssist4.Interface;
 using AEAssist4.Movement;
-using AEAssist4.SystemData;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Plugin;
 
 namespace AEAssist4.Mechanics;
 
-/// <summary>机制避险设置页（分避险与引导、调试与诊断双页签）。</summary>
+/// <summary>机制避险设置页（分避险与引导、调试与诊断、配置仓库三页签）。</summary>
 internal sealed class MechanicsModule : IModule
 {
+    public const int TabGeneral = 0;
+    public const int TabDebug = 1;
+    public const int TabRepositories = 2;
+
     private const int MaxDisplayedHazards = 16;
     private const float ClearanceSliderWidth = 220f;
 
@@ -30,9 +34,9 @@ internal sealed class MechanicsModule : IModule
     private readonly MechanicsSolveDispatcher _solveDispatcher;
     private readonly MovementArbiter? _movementArbiter;
     private readonly MechanicsPluginConflictGuard? _conflictGuard;
-    private readonly MainWindow? _mainWindow;
+    private readonly ContentPacksPanel? _contentPacksPanel;
 
-    private readonly string[] _tabLabels = new string[2];
+    private readonly string[] _tabLabels = new string[3];
     private readonly string[] _maturityLabels = new string[3];
     private readonly Card _coreCard;
     private readonly Card _visualsCard;
@@ -60,7 +64,7 @@ internal sealed class MechanicsModule : IModule
         MechanicsSolveDispatcher solveDispatcher,
         MovementArbiter? movementArbiter = null,
         MechanicsPluginConflictGuard? conflictGuard = null,
-        MainWindow? mainWindow = null,
+        ContentPacksPanel? contentPacksPanel = null,
         MechanicsIpcProvider? ipcProvider = null)
     {
         _configuration = configuration;
@@ -71,7 +75,7 @@ internal sealed class MechanicsModule : IModule
         _solveDispatcher = solveDispatcher;
         _movementArbiter = movementArbiter;
         _conflictGuard = conflictGuard;
-        _mainWindow = mainWindow;
+        _contentPacksPanel = contentPacksPanel;
         _ = ipcProvider;
 
         _coreCard = new Card { Id = "mechanics_core_card", ContentsAction = DrawCoreCardContent };
@@ -106,22 +110,27 @@ internal sealed class MechanicsModule : IModule
 
         _tabLabels[0] = _localization.Translate("mechanics.tab_general"); // 避险与引导
         _tabLabels[1] = _localization.Translate("mechanics.tab_debug"); // 调试与诊断
+        _tabLabels[2] = _localization.Translate("mechanics.tab_repositories"); // 配置仓库
 
         SegmentedTabs.Draw("##mechanics-tabs", _tabLabels, ref _activeTab);
         // 切页签时下面的内容淡入并滑到位。
         using var page = UiLayout.PageEnter("##mechanics-page", _activeTab);
         UiLayout.Spacer();
 
-        if (_activeTab == 0)
+        if (_activeTab == TabGeneral)
         {
             _coreCard.Draw();
             _visualsCard.Draw();
         }
-        else
+        else if (_activeTab == TabDebug)
         {
             _debugLayersCard.Draw();
             _debugDiagCard.Draw();
             _debugListsCard.Draw();
+        }
+        else
+        {
+            _contentPacksPanel?.DrawContent();
         }
 
         if (_changed)
@@ -157,12 +166,6 @@ internal sealed class MechanicsModule : IModule
             StatusBadge.Success(_localization.Translate("mechanics.badge_takeover")); // 强制接管
         else
             StatusBadge.Info(_localization.Translate("mechanics.badge_assist")); // 纯视觉辅助
-        if (_mainWindow is not null)
-        {
-            UiLayout.SameLine();
-            if (ScaledButton.Small($"{_localization.Translate("content_packs.open_manager")}##mech-open-packs")) // 管理内容包
-                _mainWindow.NavigateTo("system", SystemDataModule.TabContentPacks);
-        }
         UiLayout.Divider();
 
         var enabled = !_isConflictBlocked && settings.Enabled;

@@ -97,7 +97,10 @@ public enum DutyPrepFailureReason : byte
     MateriaNotConfirmed = 5,
 
     /// <summary>修理完成后未能关闭 NPC 窗口。</summary>
-    NpcRepairNotClosed = 6
+    NpcRepairNotClosed = 6,
+
+    /// <summary>换装已经提交，无法确认装备栏结果。</summary>
+    GearNotConfirmed = 7
 }
 
 /// <summary>没有吃上食物的原因；不影响继续排本。</summary>
@@ -116,6 +119,41 @@ public enum DutyFoodIssue : byte
 /// <summary>战备维护配置选项。</summary>
 public sealed class DutyPrepOptions
 {
+    /// <summary>从原始战备生成独立的阶段选项，不在通关后再消耗进本补给。</summary>
+    internal DutyPrepOptions ForPhase(DutyLoopPhase phase, DutyLoopOptions loop, bool supplies = false)
+    {
+        var copy = (DutyPrepOptions)MemberwiseClone();
+        if (!loop.Enabled(phase)) phase = DutyLoopPhase.None;
+        if (loop.ExistingSettings(phase) is { } settings)
+        {
+            copy.RepairMode = settings.RepairMode;
+            copy.RepairThresholdPercent = settings.RepairThresholdPercent;
+            copy.RepairNpcSearchRangeYalms = settings.RepairNpcSearchRangeYalms;
+            copy.FoodItemId = settings.FoodItemId;
+            copy.FoodRefreshRemainingSec = settings.FoodRefreshRemainingSec;
+        }
+        copy.AutoExtractMateria = false; // 精炼由独立、可排序的维护步骤负责。
+        if (supplies)
+        {
+            copy.AutoEquipRecommendedGear = false;
+            copy.RepairMode = DutyRepairMode.Disabled;
+        }
+        else copy.FoodItemId = 0;
+        copy.SpiritbondPotionItemId = supplies && (loop.PotionPhases & phase) != 0 ? loop.PotionItemId : 0;
+        copy.CompanyExpScrollItemId = supplies && (loop.ManualPhases & phase) != 0 ? DutyLoopOptions.BattleManual : 0;
+        copy.AutoEquipRecommendedGear &= (loop.EquipPhases & phase & (DutyLoopPhase.Before | DutyLoopPhase.Between)) != 0;
+        if ((loop.FoodPhases & phase) == 0)
+            copy.FoodItemId = 0;
+        if ((loop.RepairPhases & phase) == 0)
+            copy.RepairMode = DutyRepairMode.Disabled;
+        if (phase == DutyLoopPhase.After)
+        {
+            copy.AutoExtractMateria = false;
+            copy.FoodItemId = copy.SpiritbondPotionItemId = copy.CompanyExpScrollItemId = 0;
+        }
+        return copy;
+    }
+
     /// <summary>是否自动穿戴最强推荐装备。</summary>
     public bool AutoEquipRecommendedGear { get; set; }
 
@@ -187,6 +225,9 @@ public interface IDutyPrepPort
 
     /// <summary>执行穿戴最强推荐装备。</summary>
     DutyFlowPortResult EquipRecommendedGear();
+
+    /// <summary>换装已提交但无法确认时必须停止，避免按过期装备继续修理或排队。</summary>
+    bool HasUnconfirmedGearChange => false;
 
     /// <summary>发起暗物质自修。</summary>
     DutyFlowPortResult RequestSelfRepair();
@@ -263,6 +304,7 @@ public sealed class PrepAndRecoveryPlanner
     private bool _foodSubmitted;
     private bool _foodHandled;
     private DutyConsumableSnapshot _buffsBeforeFood;
+    private float _optionalStartSec = float.NegativeInfinity;
     private float _lastSpiritbondAttemptSec = float.NegativeInfinity;
     private float _lastExpScrollAttemptSec = float.NegativeInfinity;
     private bool _spiritbondHandled;
@@ -331,6 +373,7 @@ public sealed class PrepAndRecoveryPlanner
             ShiftPositiveTimer(ref _nextActionAllowedSec, delta);
             ShiftTimer(ref _lastFoodAttemptSec, delta);
             ShiftTimer(ref _foodStartSec, delta);
+            ShiftTimer(ref _optionalStartSec, delta);
             ShiftTimer(ref _lastSpiritbondAttemptSec, delta);
             ShiftTimer(ref _lastExpScrollAttemptSec, delta);
         }
@@ -366,6 +409,7 @@ public sealed class PrepAndRecoveryPlanner
         _foodHandled = false;
         _buffsBeforeFood = default;
         FoodIssue = DutyFoodIssue.None;
+        _optionalStartSec = float.NegativeInfinity;
         _lastSpiritbondAttemptSec = float.NegativeInfinity;
         _lastExpScrollAttemptSec = float.NegativeInfinity;
         _spiritbondHandled = false;
@@ -398,17 +442,11 @@ public sealed class PrepAndRecoveryPlanner
                     _waitStartSec = ctx.NowSec;
 
                 var res = _port.EquipRecommendedGear();
-                if (res.IsWaiting)
-                {
-                    if ((ctx.NowSec - _waitStartSec) < EquipRecommendedTimeoutSec)
-                        return BuildStatus(0u, DutyFlowMoveRequest.None);
-
-                    _equippedGear = false;
-                    _waitStartSec = float.NegativeInfinity;
-                    _state = DutyPrepState.CheckingDurability;
+                if (res.IsWaiting && ctx.NowSec - _waitStartSec < EquipRecommendedTimeoutSec)
                     return BuildStatus(0u, DutyFlowMoveRequest.None);
-                }
 
+                if (_port.HasUnconfirmedGearChange)
+                    return Fail(DutyPrepFailureReason.GearNotConfirmed, "Gear update not confirmed. Check equipped items before restarting.");
                 _equippedGear = res.IsSucceeded;
                 _waitStartSec = float.NegativeInfinity;
                 _state = DutyPrepState.CheckingDurability;
@@ -779,63 +817,34 @@ public sealed class PrepAndRecoveryPlanner
             _expScrollHandled = true;
 
         var nowSec = ctx.NowSec;
-        if (ctx.InCombat || ctx.IsBetweenAreas || !float.IsFinite(nowSec))
-        {
-            allHandled = true;
+        if (float.IsNegativeInfinity(_optionalStartSec)) _optionalStartSec = nowSec;
+        // 药效可能迟到。提交后只看增益，不重发。可选增益缺失或冷却未结束时限时跳过。
+        if (nowSec - _lastSpiritbondAttemptSec >= 8f && float.IsFinite(_lastSpiritbondAttemptSec))
+            _spiritbondHandled = true;
+        if (nowSec - _lastExpScrollAttemptSec >= 8f && float.IsFinite(_lastExpScrollAttemptSec))
+            _expScrollHandled = true;
+        allHandled = (_spiritbondHandled && _expScrollHandled) || nowSec - _optionalStartSec >= FoodTimeoutSec;
+        if (allHandled || ctx.InCombat || ctx.IsBetweenAreas || ctx.IsPlayerBusy ||
+            !float.IsFinite(nowSec) || nowSec < _nextActionAllowedSec)
             return 0u;
-        }
 
-        if (_spiritbondHandled && _expScrollHandled)
-        {
-            allHandled = true;
+        var potion = !_spiritbondHandled;
+        if (float.IsFinite(potion ? _lastSpiritbondAttemptSec : _lastExpScrollAttemptSec))
             return 0u;
-        }
-
-        if (nowSec < _nextActionAllowedSec)
+        var item = potion ? options.SpiritbondPotionItemId : options.CompanyExpScrollItemId;
+        var result = _port.TryUseConsumable(item, ctx.PlayerGameObjectId);
+        ScheduleJitter(nowSec, options);
+        if (potion)
         {
-            allHandled = false;
-            return 0u;
+            _spiritbondHandled = result.IsFailed;
+            if (result.IsSucceeded) _lastSpiritbondAttemptSec = nowSec;
         }
-
-        var cooldown = ConsumableCooldownSec(options);
-
-        if (!_spiritbondHandled && IsCooldownReady(nowSec, _lastSpiritbondAttemptSec, cooldown))
+        else
         {
-            var res = _port.TryUseConsumable(options.SpiritbondPotionItemId, ctx.PlayerGameObjectId);
-            ScheduleJitter(nowSec, options);
-            if (res.IsSucceeded)
-            {
-                _lastSpiritbondAttemptSec = nowSec;
-                _spiritbondHandled = true;
-                allHandled = _expScrollHandled;
-                return options.SpiritbondPotionItemId;
-            }
-            if (res.IsFailed)
-                _spiritbondHandled = true;
-            else
-            {
-                allHandled = false;
-                return 0u;
-            }
+            _expScrollHandled = result.IsFailed;
+            if (result.IsSucceeded) _lastExpScrollAttemptSec = nowSec;
         }
-
-        if (!_expScrollHandled && IsCooldownReady(nowSec, _lastExpScrollAttemptSec, cooldown))
-        {
-            var res = _port.TryUseConsumable(options.CompanyExpScrollItemId, ctx.PlayerGameObjectId);
-            ScheduleJitter(nowSec, options);
-            if (res.IsSucceeded)
-            {
-                _lastExpScrollAttemptSec = nowSec;
-                _expScrollHandled = true;
-                allHandled = true;
-                return options.CompanyExpScrollItemId;
-            }
-            if (res.IsFailed)
-                _expScrollHandled = true;
-        }
-
-        allHandled = _spiritbondHandled && _expScrollHandled;
-        return 0u;
+        return result.IsSucceeded ? item : 0u;
     }
 
     /// <summary>在确定性拟人防抖窗口内消费一个动作令牌。</summary>

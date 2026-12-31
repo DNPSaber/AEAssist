@@ -95,7 +95,7 @@ internal static class BmrTimelineExporter
 
         foreach (var entry in entries.OrderBy(e => e.ClassDecl.Identifier.ValueText, StringComparer.Ordinal))
         {
-            var scope = BmrAstParser.BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes);
+            var scope = BmrAstParser.BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes, entry.Namespace);
             var cls = entry.ClassDecl;
             var modName = cls.Identifier.ValueText;
             var rel = Path.GetRelativePath(modulesRoot, entry.File).Replace('\\', '/');

@@ -72,7 +72,8 @@ public static class DutyFlowCandidateEvaluator
         ArgumentNullException.ThrowIfNull(resolveFlow);
         destination?.Clear();
 
-        var targetReached = autoLevelTargetLevel > 0 && playerLevel >= autoLevelTargetLevel;
+        var effectiveTargetLevel = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(autoLevelTargetLevel);
+        var targetReached = playerLevel >= effectiveTargetLevel;
         var bestIndex = -1;
         var bestMinLevel = -1;
         var bestRequiredIlvl = -1;

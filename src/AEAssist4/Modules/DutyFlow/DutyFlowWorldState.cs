@@ -24,4 +24,6 @@ public readonly record struct DutyFlowWorldState(
     // 主角是否处于跨区读图态（BetweenAreas / BetweenAreas51），用于区分真实过图转场与普通被控。
     bool IsBetweenAreas = false,
     // 主角是否处于会替换常规技能栏的变身/角色扮演状态（与眩晕/定身等 CC 控制解耦）。
-    bool IsActionReplacingTransformed = false);
+    bool IsActionReplacingTransformed = false,
+    bool HasSpiritbondBuff = false,
+    bool HasCompanyExpBuff = false);

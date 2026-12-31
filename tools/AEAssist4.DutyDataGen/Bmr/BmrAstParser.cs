@@ -115,22 +115,42 @@ internal sealed partial class BmrAstParser
         NamespaceIndex Index,
         IReadOnlyList<string>? Usings = null);
 
-    /// <summary>Builds a merged scope combining the module's own namespace (highest priority) with any <c>using BossMod.*</c> imports.</summary>
+    /// <summary>Builds a merged scope combining the module's own namespace (highest priority), enclosing parent namespaces (nearest first), and any <c>using BossMod.*</c> imports.</summary>
     internal static NamespaceIndex BuildEffectiveScope(
         NamespaceIndex localIndex,
         IReadOnlyList<string>? usings,
-        IReadOnlyDictionary<string, NamespaceIndex> allNamespaces)
+        IReadOnlyDictionary<string, NamespaceIndex> allNamespaces,
+        string? currentNamespace = null)
     {
-        if (usings is null || usings.Count == 0 || allNamespaces.Count == 0)
+        if (allNamespaces.Count == 0)
             return localIndex;
 
         var matched = new List<NamespaceIndex>();
         var seen = new HashSet<NamespaceIndex>();
         seen.Add(localIndex);
-        foreach (var u in usings)
+
+        // C# lexical namespace lookup: enclosing parent namespaces take precedence over explicit usings.
+        if (!string.IsNullOrWhiteSpace(currentNamespace))
         {
-            if (allNamespaces.TryGetValue(u, out var imported) && seen.Add(imported))
-                matched.Add(imported);
+            var ns = currentNamespace;
+            while (true)
+            {
+                var dot = ns.LastIndexOf('.');
+                if (dot <= 0)
+                    break;
+                ns = ns[..dot];
+                if (allNamespaces.TryGetValue(ns, out var parentNs) && seen.Add(parentNs))
+                    matched.Add(parentNs);
+            }
+        }
+
+        if (usings is not null)
+        {
+            foreach (var u in usings)
+            {
+                if (allNamespaces.TryGetValue(u, out var imported) && seen.Add(imported))
+                    matched.Add(imported);
+            }
         }
 
         if (matched.Count == 0)
@@ -365,7 +385,7 @@ internal sealed partial class BmrAstParser
         var results = new List<BmrParsedModule>(moduleDecls.Count);
         foreach (var entry in moduleDecls)
         {
-            var effectiveIndex = BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes);
+            var effectiveIndex = BuildEffectiveScope(entry.Index, entry.Usings, nsIndexes, entry.Namespace);
             var parsed = ParseModule(modulesRoot, entry.File, entry.Namespace, entry.ClassDecl, entry.ModuleInfoAttr, effectiveIndex);
             if (parsed is null)
                 continue;

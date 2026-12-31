@@ -272,11 +272,8 @@ public sealed class MovementAndDisplacementStatefulPropertyTests
                     epSes = step.SessionKey;
                     epTgt = step.TargetKey;
                     epBaseArmCount = latch.ArmCount;
-                    epArmedAtMs = latch.IsActive
-                        && eligibleContinuous
-                        && latch.DeadlineMs > nowMs
-                        ? latch.ArmedAtMs
-                        : null;
+                    // 换请求的这一帧还可能持有旧锁存。等 Evaluate 确认当前请求仍在持锁后再记录起点。
+                    epArmedAtMs = null;
                     epExpiredOnce = false;
                 }
 

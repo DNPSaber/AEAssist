@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using AEAssist4.Config;
 using AEAssist4.Framework.Windows;
+using AEAssist4.ImGuiEx.Automation;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
@@ -15,19 +16,52 @@ namespace AEAssist4.DutyFlow;
 internal sealed partial class DutyFlowModule
 {
     private const float AutoLevelListHeight = 190f;
+    private const float AutoLevelPickerHeight = 200f;
     private const float AutoLevelRowBtnScale = 0.80f;
 
     private readonly Dictionary<(string SourceId, uint TerritoryId, string DutyKey, int RequiredIlvl), string> _candidateRowLabelCache = [];
     private Action _drawAutoLevelCandidatesList = null!;
+    private Action _drawAutoLevelPoolContent = null!;
+    private Action _drawAutoLevelPickerList = null!;
+
+    private bool _autoLevelPoolExpanded;
+    private bool _autoLevelPickerExpanded;
 
     private int _cachedPlayerStatsLevel = -1;
     private int _cachedPlayerStatsIlvl = -1;
     private string _cachedPlayerStatsLang = string.Empty;
     private string _cachedPlayerStatsBadge = string.Empty;
 
+    private int _cachedPoolSummaryCount = -1;
+    private string _cachedPoolSummaryLang = string.Empty;
+    private string _cachedPoolSummaryText = string.Empty;
+
+    private int _cachedGoalCurLevel = -1;
+    private int _cachedGoalTargetLevel = -1;
+    private string _cachedGoalLang = string.Empty;
+    private string _cachedGoalText = string.Empty;
+
+    private int _cachedAutoPreviewLevel = -1;
+    private int _cachedAutoPreviewIlvl = -1;
+    private int _cachedAutoPreviewTargetLevel = -1;
+    private DutyEntryMode _cachedAutoPreviewEntryMode;
+    private DutyFlowMovementMode _cachedAutoPreviewMoveMode;
+    private int _cachedAutoPreviewCandidateCount = -1;
+    private int _cachedAutoPreviewFlowsVersion = -1;
+    private int _cachedAutoPreviewSourceVersion = -1;
+    private string _cachedAutoPreviewLang = string.Empty;
+    private string _cachedAutoPreviewText = string.Empty;
+    private string? _cachedAutoPreviewSourceTooltip;
+    private Vector4 _cachedAutoPreviewColor = UiColors.Info;
+    private bool _cachedAutoPreviewNeedsSetPos;
+    private bool _hasAutoPreviewCache;
+
     private string _cachedAutoLevelUpLabel = string.Empty;
     private string _cachedAutoLevelDownLabel = string.Empty;
     private string _cachedAutoLevelRemoveLabel = string.Empty;
+    private string _cachedCapChipLabel = string.Empty;
+    private string _cachedAddCatalogLabel = string.Empty;
+    private string _cachedHideCatalogLabel = string.Empty;
     private string _cachedStatusSelected = string.Empty;
     private string _cachedStatusReady = string.Empty;
     private string _cachedStatusDisabled = string.Empty;
@@ -46,20 +80,30 @@ internal sealed partial class DutyFlowModule
     private void InitializeAutoLevelCard()
     {
         _drawAutoLevelCandidatesList = DrawAutoLevelCandidateListContent;
+        _drawAutoLevelPoolContent = DrawAutoLevelPoolCardContent;
+        _drawAutoLevelPickerList = DrawAutoLevelPickerListContent;
     }
 
     private void InvalidateAutoLevelLabelCaches()
     {
         _candidateRowLabelCache.Clear();
+        _hasAutoPreviewCache = false;
     }
 
     private void EnsureAutoLevelLocalization(string lang)
     {
         _cachedPlayerStatsLang = string.Empty;
+        _cachedPoolSummaryLang = string.Empty;
+        _cachedGoalLang = string.Empty;
+        _cachedAutoPreviewLang = string.Empty;
+        _hasAutoPreviewCache = false;
         _candidateRowLabelCache.Clear();
         _cachedAutoLevelUpLabel = App.Loc("dutyflow.auto_level_up"); // 上移
         _cachedAutoLevelDownLabel = App.Loc("dutyflow.auto_level_down"); // 下移
         _cachedAutoLevelRemoveLabel = App.Loc("dutyflow.auto_level_remove"); // 移除
+        _cachedCapChipLabel = App.Loc("dutyflow.auto_level_cap_chip"); // 满级 100
+        _cachedAddCatalogLabel = App.Loc("dutyflow.auto_level_add_from_catalog"); // 添加候选副本
+        _cachedHideCatalogLabel = App.Loc("dutyflow.auto_level_hide_catalog"); // 收起副本列表
         _cachedStatusSelected = App.Loc("dutyflow.auto_level_status_selected"); // 当前匹配
         _cachedStatusReady = App.Loc("dutyflow.auto_level_status_ready"); // 可用
         _cachedStatusDisabled = App.Loc("dutyflow.auto_level_status_disabled"); // 已停用
@@ -123,48 +167,107 @@ internal sealed partial class DutyFlowModule
 
         _changed = true;
         _hasRefreshedPreview = false;
+        _hasAutoPreviewCache = false;
     }
 
-    private void DrawAutoLevelCardContent()
+    private void DrawAutoLevelModeSection(DutyRunPlan runPlan, string lang, Vector4 accent)
+    {
+        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+            UiText.Wrapped(App.Loc("dutyflow.auto_level_mode_desc")); // 按当前等级与装等自动选择最高可用练级副本，持续运行至达到目标等级。
+
+        UiLayout.Spacer();
+
+        // 当前实时匹配预览行
+        RefreshAutoLevelPreview(runPlan, lang);
+        UiText.Disabled(App.Loc("dutyflow.auto_level_next_label")); // 当前匹配：
+        UiLayout.SameLine();
+        StatusBadge.Draw(_cachedAutoPreviewText, _cachedAutoPreviewColor, id: "df-al-next-match");
+        if (!string.IsNullOrEmpty(_cachedAutoPreviewSourceTooltip))
+            UiTooltip.ForLast(_cachedAutoPreviewSourceTooltip);
+
+        UiLayout.Spacer();
+
+        // 目标等级输入 + 快捷档位胶囊（70 / 80 / 90 / 满级 100）
+        var effectiveTarget = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(runPlan.AutoLevelTargetLevel);
+        var targetLevel = effectiveTarget;
+        var targetLevelLabel = SettingSearch.Label("dutyflow.auto_level_target_level"); // 目标等级
+        using (UiLayout.WithLabeledItemWidth(RunCountInputWidth, targetLevelLabel))
+        {
+            if (UiInput.DigitsInt(targetLevelLabel, ref targetLevel, 1, DutyRunPlan.DefaultMaxLevel))
+            {
+                runPlan.AutoLevelTargetLevel = targetLevel;
+                _changed = true;
+                _hasAutoPreviewCache = false;
+                _hasRefreshedPreview = false;
+            }
+        }
+        UiTooltip.ForLast(App.Loc("dutyflow.auto_level_target_level_hint")); // 达到此等级后停止自动排本（1–100，默认 100 满级）。
+
+        DrawTargetLevelChip("##df-al-cap-70", "70", 70, runPlan, accent, firstChip: true);
+        DrawTargetLevelChip("##df-al-cap-80", "80", 80, runPlan, accent, firstChip: false);
+        DrawTargetLevelChip("##df-al-cap-90", "90", 90, runPlan, accent, firstChip: false);
+        DrawTargetLevelChip("##df-al-cap-100", _cachedCapChipLabel, DutyRunPlan.DefaultMaxLevel, runPlan, accent, firstChip: false);
+    }
+
+    private void DrawTargetLevelChip(string id, string label, int level, DutyRunPlan runPlan, Vector4 accent, bool firstChip)
+    {
+        var effectiveTarget = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(runPlan.AutoLevelTargetLevel);
+        var isActive = effectiveTarget == level;
+        var kind = isActive ? IslandButtonKind.Primary : IslandButtonKind.Bordered;
+        var gap = firstChip ? UiColors.SpaceMd * ImGuiHelpers.GlobalScale : ImGui.GetStyle().ItemSpacing.X;
+        var needed = IslandButton.Measure(label, kind).X + gap;
+        var remainOnPrevLine = (ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X) - ImGui.GetItemRectMax().X;
+        if (remainOnPrevLine >= needed)
+            UiLayout.SameLine(0f, gap);
+
+        if (IslandButton.Draw(id, label, kind, accent))
+        {
+            runPlan.AutoLevelTargetLevel = level;
+            _changed = true;
+            _hasAutoPreviewCache = false;
+            _hasRefreshedPreview = false;
+        }
+    }
+
+    private void DrawAutoLevelPoolCollapsibleCard(DutyRunPlan runPlan, string lang)
+    {
+        var accent = UiColors.Accent();
+        var count = runPlan.AutoLevelCandidates.Count;
+        var summary = GetCachedPoolSummaryText(count, lang);
+        CollapsibleCard.Draw(
+            "##df-auto-level-pool-card",
+            App.Loc("dutyflow.auto_level_pool_toggle"), // 自定义候选池（可选）
+            IslandGlyph.Route,
+            count > 0 ? accent : UiColors.Info,
+            ref _autoLevelPoolExpanded,
+            _drawAutoLevelPoolContent,
+            summary);
+    }
+
+    private void DrawAutoLevelPoolCardContent()
     {
         var settings = _configuration.DutyFlow;
         var runPlan = settings.GetActiveRunPlan();
-        var enabled = settings.Enabled;
-        var isPaused = _service.IsPaused;
-        var locked = enabled && !isPaused;
+        var locked = settings.Enabled && !_service.IsPaused;
         var accent = UiColors.Accent();
-        var style = ImGui.GetStyle();
         var lang = _localization?.CurrentLanguage ?? _configuration.UiLanguage ?? "zh-CN";
         EnsureDutySelectorLocalization(lang);
 
-        _autoLevelRenderEvals = _service.EvaluateAutoLevelCandidates(
-            runPlan,
-            out _autoLevelRenderPlayerLevel,
-            out _autoLevelRenderPlayerIlvl);
+        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+            UiText.Wrapped(App.Loc("dutyflow.auto_level_pool_hint")); // 不添加时自动从全部可用练级副本中择优；添加后仅从候选池按等级与装等择优。
 
-        // 标题行：标题 + 当前玩家等级/装等徽章 + 右侧清空按钮
-        UiText.Label(App.Loc("dutyflow.auto_level_card")); // 自动升级候选列表
-        UiLayout.SameLine();
-        StatusBadge.Draw(
-            GetCachedPlayerStatsBadge(_autoLevelRenderPlayerLevel, _autoLevelRenderPlayerIlvl, lang),
-            UiColors.Info,
-            id: "df-al-player-stats");
-
-        var clearLabel = App.Loc("dutyflow.auto_level_clear"); // 清空
-        var clearW = IslandButton.Measure(clearLabel, IslandButtonKind.Outline).X;
-        if (ImGui.GetContentRegionAvail().X >= clearW + style.ItemSpacing.X)
-        {
-            UiLayout.SameLine();
-            var rightAvail = ImGui.GetContentRegionAvail().X;
-            if (rightAvail > clearW)
-                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + rightAvail - clearW);
-        }
+        UiLayout.Spacer();
 
         using (UiLayout.Disabled(locked))
         {
+            var toggleLabel = _autoLevelPickerExpanded ? _cachedHideCatalogLabel : _cachedAddCatalogLabel;
+            if (IslandButton.Draw("##df-al-toggle-picker", toggleLabel, IslandButtonKind.Bordered, accent))
+                _autoLevelPickerExpanded = !_autoLevelPickerExpanded;
+
+            UiLayout.SameLine();
             if (IslandButton.Draw(
                     "##df-al-clear",
-                    clearLabel,
+                    App.Loc("dutyflow.auto_level_clear"), // 清空
                     IslandButtonKind.Outline,
                     UiColors.Error,
                     enabled: !locked && runPlan.AutoLevelCandidates.Count > 0))
@@ -172,50 +275,27 @@ internal sealed partial class DutyFlowModule
                 runPlan.AutoLevelCandidates.Clear();
                 _changed = true;
                 _hasRefreshedPreview = false;
+                _hasAutoPreviewCache = false;
             }
-        }
 
-        UiLayout.Divider();
-
-        using (UiLayout.Disabled(locked))
-        {
-            if (runPlan.SelectionMode != DutySelectionMode.AutoLevelCandidates)
+            if (_autoLevelPickerExpanded)
             {
-                if (IslandButton.Draw(
-                        "##df-al-activate",
-                        App.Loc("dutyflow.auto_level_activate"), // 切换为自动升级模式
-                        IslandButtonKind.Primary,
-                        accent))
-                {
-                    runPlan.SelectionMode = DutySelectionMode.AutoLevelCandidates;
-                    _changed = true;
-                    _hasRefreshedPreview = false;
-                }
-
                 UiLayout.Spacer();
+                DrawDutyBrowserFiltersAndList(runPlan, lang, AutoLevelPickerHeight, _drawAutoLevelPickerList);
             }
-
-            var targetLevel = runPlan.AutoLevelTargetLevel;
-            var targetLevelLabel = SettingSearch.Label("dutyflow.auto_level_target_level"); // 目标等级上限
-            using (UiLayout.WithLabeledItemWidth(RunCountInputWidth, targetLevelLabel))
-            {
-                if (UiInput.DigitsInt(targetLevelLabel, ref targetLevel, 0, 100))
-                {
-                    runPlan.AutoLevelTargetLevel = targetLevel;
-                    _changed = true;
-                }
-            }
-            UiTooltip.ForLast(App.Loc("dutyflow.auto_level_target_level_hint")); // 设为 0 表示不限制；达到目标等级后停止自动排本。
         }
-
-        UiLayout.Spacer();
 
         if (runPlan.AutoLevelCandidates.Count == 0)
-        {
-            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-                UiText.Wrapped(App.Loc("dutyflow.auto_level_empty")); // 暂未添加候选副本。点击上方副本行左侧「候选」可将任意来源的副本加入列表，系统会自动选择当前可进的最高等级副本。
             return;
-        }
+
+        UiLayout.Spacer();
+        UiLayout.Divider();
+        UiLayout.Spacer();
+
+        _autoLevelRenderEvals = _service.EvaluateAutoLevelCandidates(
+            runPlan,
+            out _autoLevelRenderPlayerLevel,
+            out _autoLevelRenderPlayerIlvl);
 
         UiLayout.Child(
             "##df-candidate-list",
@@ -223,11 +303,119 @@ internal sealed partial class DutyFlowModule
             _drawAutoLevelCandidatesList);
     }
 
+    private void DrawAutoLevelPickerListContent()
+    {
+        const float CandBtnScale = 0.82f;
+        var scale = ImGuiHelpers.GlobalScale;
+        var pad = 8f * scale;
+        UiLayout.Spacer();
+        using var indent = UiLayout.Indent(pad);
+
+        if (_service.IsPreviewFlowsLoading && _availableFlows.Count == 0 && _sourceGroups.Count == 0)
+        {
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Wrapped(_cachedLoadingLabel); // 正在加载副本流程…
+            return;
+        }
+
+        var rows = _dutyCatalog.Rows;
+        if (rows.Count == 0)
+        {
+            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+                UiText.Wrapped(_cachedEmptyLabel); // 没有符合筛选条件的副本
+            return;
+        }
+
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        var accent = UiColors.Accent();
+        var style = ImGui.GetStyle();
+        var btnSize = IslandButton.ComputeSize(
+            UiFont.MeasureScaled(UiText.VisibleSpan(_cachedCandToggleLabel), ImGui.GetFontSize() * CandBtnScale),
+            IslandButtonKind.Check,
+            chevron: false,
+            scale * CandBtnScale);
+        var rowContentHeight = MathF.Max(ImGui.GetTextLineHeight() + style.FramePadding.Y * 2f, btnSize.Y);
+
+        if (UiAutomationProbe.Enabled)
+        {
+            for (var i = 0; i < rows.Count; i++)
+                DrawAutoLevelPickerRow(rows[i], plan, rowContentHeight, CandBtnScale, accent);
+        }
+        else
+        {
+            var rowHeight = rowContentHeight + style.ItemSpacing.Y;
+            var clipper = ImGui.ImGuiListClipper();
+            try
+            {
+                clipper.Begin(rows.Count, rowHeight);
+                while (clipper.Step())
+                {
+                    for (var i = clipper.DisplayStart; i < clipper.DisplayEnd; i++)
+                        DrawAutoLevelPickerRow(rows[i], plan, rowContentHeight, CandBtnScale, accent);
+                }
+            }
+            finally
+            {
+                clipper.Destroy();
+            }
+        }
+
+        UiLayout.Spacer();
+    }
+
+    private void DrawAutoLevelPickerRow(
+        DutyFlowExpansionCatalog.SelectorRow row,
+        DutyRunPlan plan,
+        float rowContentHeight,
+        float candBtnScale,
+        Vector4 accent)
+    {
+        switch (row.Kind)
+        {
+            case DutyFlowExpansionCatalog.RowKind.Header:
+                DrawDutyExpansionHeaderRow(row.Label, rowContentHeight);
+                break;
+
+            case DutyFlowExpansionCatalog.RowKind.Flow:
+            {
+                var doc = row.Flow;
+                var inCandidates = doc is not null && IsAutoLevelCandidate(plan, row.SourceId, doc.TerritoryId, doc.DutyKey);
+                if (IslandButton.Draw(
+                        row.CandidateButtonId,
+                        _cachedCandToggleLabel,
+                        IslandButtonKind.Check,
+                        accent,
+                        isOn: inCandidates,
+                        rowHeight: rowContentHeight,
+                        contentScale: candBtnScale)
+                    && doc is not null)
+                {
+                    ToggleAutoLevelCandidate(plan, row.SourceId, doc);
+                }
+                UiTooltip.ForLast(inCandidates ? _cachedCandRemoveHint : _cachedCandAddHint);
+
+                UiLayout.SameLine();
+                ImGui.AlignTextToFramePadding();
+                if (UiSelect.Selectable(row.Label, inCandidates) && doc is not null)
+                    ToggleAutoLevelCandidate(plan, row.SourceId, doc);
+                break;
+            }
+
+            case DutyFlowExpansionCatalog.RowKind.DawnNoFlow:
+                ImGui.Dummy(new Vector2(0f, rowContentHeight));
+                UiLayout.SameLine(0f, 0f);
+                ImGui.AlignTextToFramePadding();
+                using (UiLayout.Disabled(true))
+                    UiSelect.Selectable(row.Label, false);
+                break;
+        }
+    }
+
     private void DrawAutoLevelCandidateListContent()
     {
         var settings = _configuration.DutyFlow;
         var runPlan = settings.GetActiveRunPlan();
-        var locked = settings.Enabled && ! _service.IsPaused;
+        var locked = settings.Enabled && !_service.IsPaused;
         var accent = UiColors.Accent();
         var scale = ImGuiHelpers.GlobalScale;
         var pad = 6f * scale;
@@ -294,13 +482,19 @@ internal sealed partial class DutyFlowModule
                     ResolveSourceDisplayNameById(eval.Spec.SourceId),
                     isBuiltIn ? UiColors.Info : accent,
                     id: "df-al-src");
+                var srcTip = ResolveSourceTooltipById(eval.Spec.SourceId);
+                if (!string.IsNullOrEmpty(srcTip))
+                    UiTooltip.ForLast(srcTip);
             }
 
             UiLayout.SameLine();
             var statusLabel = ResolveCandidateStatusLabel(in eval, out var statusColor);
             StatusBadge.Draw(statusLabel, statusColor, id: "df-al-status");
             if (ImGui.IsItemHovered())
-                UiTooltip.ForLast(FormatCandidateStatusTooltip(in eval, _autoLevelRenderPlayerLevel, _autoLevelRenderPlayerIlvl, runPlan.AutoLevelTargetLevel, runPlan.EntryMode));
+            {
+                var effectiveTarget = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(runPlan.AutoLevelTargetLevel);
+                UiTooltip.ForLast(FormatCandidateStatusTooltip(in eval, _autoLevelRenderPlayerLevel, _autoLevelRenderPlayerIlvl, effectiveTarget, runPlan.EntryMode));
+            }
 
             UiLayout.SameLine();
             ImGui.AlignTextToFramePadding();
@@ -326,6 +520,7 @@ internal sealed partial class DutyFlowModule
             runPlan.AutoLevelCandidates.RemoveAt(removeIndex);
             _changed = true;
             _hasRefreshedPreview = false;
+            _hasAutoPreviewCache = false;
         }
         else if (moveUpIndex > 0 && moveUpIndex < runPlan.AutoLevelCandidates.Count)
         {
@@ -333,6 +528,7 @@ internal sealed partial class DutyFlowModule
                 (runPlan.AutoLevelCandidates[moveUpIndex], runPlan.AutoLevelCandidates[moveUpIndex - 1]);
             _changed = true;
             _hasRefreshedPreview = false;
+            _hasAutoPreviewCache = false;
         }
         else if (moveDownIndex >= 0 && moveDownIndex + 1 < runPlan.AutoLevelCandidates.Count)
         {
@@ -340,9 +536,117 @@ internal sealed partial class DutyFlowModule
                 (runPlan.AutoLevelCandidates[moveDownIndex + 1], runPlan.AutoLevelCandidates[moveDownIndex]);
             _changed = true;
             _hasRefreshedPreview = false;
+            _hasAutoPreviewCache = false;
         }
 
         UiLayout.Spacer();
+    }
+
+    private void RefreshAutoLevelPreview(DutyRunPlan runPlan, string lang)
+    {
+        _service.ReadLivePlayerStats(out var liveLevel, out var liveIlvl);
+        var effectiveTarget = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(runPlan.AutoLevelTargetLevel);
+        var moveMode = _configuration.DutyFlow.MovementMode;
+        if (_hasAutoPreviewCache
+            && _cachedAutoPreviewLevel == liveLevel
+            && _cachedAutoPreviewIlvl == liveIlvl
+            && _cachedAutoPreviewTargetLevel == effectiveTarget
+            && _cachedAutoPreviewEntryMode == runPlan.EntryMode
+            && _cachedAutoPreviewMoveMode == moveMode
+            && _cachedAutoPreviewCandidateCount == runPlan.AutoLevelCandidates.Count
+            && _cachedAutoPreviewFlowsVersion == _availableFlowsVersion
+            && _cachedAutoPreviewSourceVersion == _sourceGroupsVersion
+            && string.Equals(_cachedAutoPreviewLang, lang, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var matched = _service.PreviewAutoLevelNextMatch(
+            runPlan,
+            out liveLevel,
+            out liveIlvl,
+            out var matchedSourceId,
+            out var reachedCap,
+            out var needsSetPos);
+
+        _cachedAutoPreviewLevel = liveLevel;
+        _cachedAutoPreviewIlvl = liveIlvl;
+        _cachedAutoPreviewTargetLevel = effectiveTarget;
+        _cachedAutoPreviewEntryMode = runPlan.EntryMode;
+        _cachedAutoPreviewMoveMode = moveMode;
+        _cachedAutoPreviewCandidateCount = runPlan.AutoLevelCandidates.Count;
+        _cachedAutoPreviewFlowsVersion = _availableFlowsVersion;
+        _cachedAutoPreviewSourceVersion = _sourceGroupsVersion;
+        _cachedAutoPreviewLang = lang;
+        _cachedAutoPreviewNeedsSetPos = needsSetPos;
+        _hasAutoPreviewCache = true;
+
+        if (reachedCap)
+        {
+            _cachedAutoPreviewText = App.Loc("dutyflow.auto_level_reached_cap", effectiveTarget); // 已达目标 Lv.{0}
+            _cachedAutoPreviewSourceTooltip = null;
+            _cachedAutoPreviewColor = UiColors.Success;
+            return;
+        }
+
+        if (matched is not null)
+        {
+            var flowName = _data.GetContentFinderConditionName(matched.ContentFinderConditionId)
+                ?? _data.GetTerritoryDutyName(matched.TerritoryId)
+                ?? (string.IsNullOrWhiteSpace(matched.DisplayName) ? matched.DutyKey : matched.DisplayName);
+            _cachedAutoPreviewText = _sourceGroups.Count > 1 && !string.IsNullOrWhiteSpace(matchedSourceId)
+                ? $"[Lv.{matched.MinLevel}] {flowName} · {ResolveSourceDisplayNameById(matchedSourceId)}"
+                : $"[Lv.{matched.MinLevel}] {flowName}";
+            _cachedAutoPreviewSourceTooltip = _sourceGroups.Count > 1 && !string.IsNullOrWhiteSpace(matchedSourceId)
+                ? ResolveSourceTooltipById(matchedSourceId)
+                : null;
+            _cachedAutoPreviewColor = UiColors.Success;
+            return;
+        }
+
+        _cachedAutoPreviewText = _service.IsPreviewFlowsLoading && _availableFlows.Count == 0
+            ? _cachedLoadingLabel
+            : App.Loc("dutyflow.auto_level_next_none"); // 暂无可进练级副本
+        _cachedAutoPreviewSourceTooltip = null;
+        _cachedAutoPreviewColor = needsSetPos ? UiColors.Warning : UiColors.TextMuted();
+    }
+
+    private string GetCachedPoolSummaryText(int count, string lang)
+    {
+        if (_cachedPoolSummaryCount == count && string.Equals(_cachedPoolSummaryLang, lang, StringComparison.Ordinal))
+            return _cachedPoolSummaryText;
+
+        _cachedPoolSummaryCount = count;
+        _cachedPoolSummaryLang = lang;
+        _cachedPoolSummaryText = count == 0
+            ? App.Loc("dutyflow.auto_level_pool_summary_default") // 默认全自动匹配
+            : App.Loc("dutyflow.auto_level_pool_summary_count", count); // 已选 {0} 项
+        return _cachedPoolSummaryText;
+    }
+
+    private string GetCachedAutoLevelGoalMetric(int playerLevel, int targetLevel, string lang, out Vector4? color)
+    {
+        var effectiveTarget = DutyCycleOrchestrator.ResolveEffectiveAutoLevelCap(targetLevel);
+        var reached = playerLevel > 0 && playerLevel >= effectiveTarget;
+        color = reached ? UiColors.Success : null;
+
+        if (_cachedGoalCurLevel == playerLevel
+            && _cachedGoalTargetLevel == effectiveTarget
+            && string.Equals(_cachedGoalLang, lang, StringComparison.Ordinal))
+        {
+            return _cachedGoalText;
+        }
+
+        _cachedGoalCurLevel = playerLevel;
+        _cachedGoalTargetLevel = effectiveTarget;
+        _cachedGoalLang = lang;
+        if (reached)
+            _cachedGoalText = App.Loc("dutyflow.auto_level_reached_cap", effectiveTarget); // 已达目标 Lv.{0}
+        else if (playerLevel > 0)
+            _cachedGoalText = string.Create(CultureInfo.InvariantCulture, $"Lv.{playerLevel} -> Lv.{effectiveTarget}");
+        else
+            _cachedGoalText = string.Create(CultureInfo.InvariantCulture, $"Lv.{effectiveTarget}");
+        return _cachedGoalText;
     }
 
     private string GetCachedPlayerStatsBadge(int playerLevel, int playerIlvl, string lang)

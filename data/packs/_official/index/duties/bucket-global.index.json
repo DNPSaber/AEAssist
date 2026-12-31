@@ -114,14 +114,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/masked_carnivale/scripts",
-      "sha256": "660faa425a86f7147ebd56c2a0a7667961c33958b2ef42df402fa8614899c1bf",
+      "sha256": "8d2a70b0f9ef067f04438ff22da1affb86e6f4ecfd222e0d827677798d722e3b",
       "sourceId": "_official",
       "territoryId": 796,
       "scriptDirectory": "duties/masked_carnivale/scripts",
       "files": [
         {
           "path": "duties/masked_carnivale/scripts/MaskedCarnivaleEncounterScript.cs",
-          "sha256": "3da56727a4192aec321e1bb0678f9990fc99e11e6bbf1ce3937f06c09fd6567f"
+          "sha256": "27aad5b06148df5a895e393f639f54067f41bb99be8cce2e7c4bda9586592372"
         }
       ]
     },

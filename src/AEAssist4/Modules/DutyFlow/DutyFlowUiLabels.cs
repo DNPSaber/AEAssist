@@ -25,6 +25,7 @@ internal static class DutyFlowUiLabels
             DutyCycleState.WaitingExitDelay => App.Loc("dutyflow.state.exit_delay"), // 准备退本
             DutyCycleState.LeavingDuty => App.Loc("dutyflow.state.leaving"), // 离开副本
             DutyCycleState.CooldownBetweenRuns => App.Loc("dutyflow.state.cooldown"), // 轮次间隔
+            DutyCycleState.LoopMaintenance => App.Loc("dutyflow.loop.title"), // 循环维护
             DutyCycleState.Finished => App.Loc("dutyflow.state.finished"), // 已完成
             DutyCycleState.Error => App.Loc("dutyflow.state.error"), // 异常停止
             _ => App.Loc("dutyflow.state.stopped"), // 已停止

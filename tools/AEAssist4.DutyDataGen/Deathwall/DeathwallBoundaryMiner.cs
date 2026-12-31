@@ -521,7 +521,8 @@ public static class DeathwallBoundaryMiner
 
             if (ev.Kind == ReplayTimelineEventKind.StatusApplied)
             {
-                var idMatch = ev.ActionId != 0u && opts.BoundaryDotStatusIds.Contains(ev.ActionId);
+                var idMatch = ev.ActionId != 0u
+                    && (RuntimeDeathwallLearner.IsBoundaryDotStatus(ev.ActionId) || opts.BoundaryDotStatusIds.Contains(ev.ActionId));
                 var kwMatch = MatchesBoundaryDotKeyword(ev.Label, opts.BoundaryDotKeywords);
                 if ((idMatch || kwMatch) && (isEnvironmentalSource || !hasRecentAttack))
                 {

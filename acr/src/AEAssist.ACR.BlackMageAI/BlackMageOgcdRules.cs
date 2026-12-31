@@ -678,7 +678,7 @@ internal static class BlackMageOgcdRules
             || !ctx.Gauge.InUmbralIce
             || !ctx.IceReadyToLeave
             || ctx.Firestarter
-            || !ctx.InstantReady
+            || !ctx.InstantReadyAfterWeave
             || (ctx.Level >= ParadoxLevel && ctx.Gauge.IsParadoxActive)
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
             || !ctx.Ready(Transpose))
@@ -1306,7 +1306,7 @@ internal static class BlackMageOgcdRules
                 ctx.ResolverContext,
                 ignoreWorldMaxCastTime: true,
                 out _);
-            return NextGcdCastTimeMs(ctx.Frame, in unconstrainedNextGcd, ctx.Firestarter, ctx.Thunderhead) > maxCastLimit;
+            return NextGcdCastTimeMs(ctx.Frame, in unconstrainedNextGcd, ctx.Firestarter || ctx.FirestarterPending, ctx.Thunderhead) > maxCastLimit;
         }
 
         return false;
@@ -1360,7 +1360,7 @@ internal static class BlackMageOgcdRules
                 ctx.ResolverContext,
                 ignoreWorldMaxCastTime: false,
                 out _);
-            nextGcdCastMs = NextGcdCastTimeMs(ctx.Frame, in nextGcd, ctx.Firestarter, ctx.Thunderhead);
+            nextGcdCastMs = NextGcdCastTimeMs(ctx.Frame, in nextGcd, ctx.Firestarter || ctx.FirestarterPending, ctx.Thunderhead);
             nextGcdNeedsCast = nextGcdCastMs > 0;
             if (nextGcd.Outcome == ResolverOutcome.Execute)
                 nextGcdKey = nextGcd.Intent.ActionKey;
@@ -1377,7 +1377,7 @@ internal static class BlackMageOgcdRules
                 ignoreWorldMaxCastTime: true,
                 out _);
             nextGcdBlockedByMaxCastTime = NextGcdCastTimeMs(
-                ctx.Frame, in unconstrainedNextGcd, ctx.Firestarter, ctx.Thunderhead) > maxCastLimit;
+                ctx.Frame, in unconstrainedNextGcd, ctx.Firestarter || ctx.FirestarterPending, ctx.Thunderhead) > maxCastLimit;
         }
     }
 

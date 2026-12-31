@@ -1,0 +1,210 @@
+using AEAssist4.Config;
+using AEAssist4.Framework.Windows;
+using AEAssist4.ImGuiEx.Controls;
+using AEAssist4.ImGuiEx.Layout;
+using AEAssist4.ImGuiEx.Primitives;
+using AEAssist4.ImGuiEx.Safety;
+
+namespace AEAssist4.DutyFlow;
+
+internal sealed partial class DutyFlowModule
+{
+    /// <summary>每行直接勾选，开启需要设置的动作时自动展开。</summary>
+    private bool DrawStepSwitches(DutyRunPlan plan, DutyLoopPhase phase, DutyMaintenanceStep step)
+    {
+        var options = plan.LoopOptions;
+        switch (step)
+        {
+            case DutyMaintenanceStep.Equipment:
+                if (phase != DutyLoopPhase.After)
+                {
+                    var equip = plan.AutoEquipRecommendedGear ? options.EquipPhases : DutyLoopPhase.None;
+                    var nextEquip = InlinePhase("dutyflow.loop.gear", equip, phase);
+                    if (nextEquip != equip)
+                    {
+                        options.EquipPhases = nextEquip;
+                        plan.AutoEquipRecommendedGear = nextEquip != DutyLoopPhase.None;
+                    }
+                    UiTooltip.ForLast(App.Loc("dutyflow.loop.gear_hint")); // 推荐装备仅在装等提高时更换
+                }
+                var repair = EffectiveRepairPhases(plan);
+                var nextRepair = InlinePhase("dutyflow.loop.repair", repair, phase);
+                if (repair != nextRepair) SetRepairPhases(plan, nextRepair);
+                return (nextRepair & ~repair) != 0;
+            case DutyMaintenanceStep.Supplies:
+                var pick = false;
+                if (options.Settings(phase).FoodItemId == 0)
+                {
+                    var label = App.Loc("dutyflow.loop.pick_food"); // 选择食物
+                    InlineLoopControl(label);
+                    pick = IslandButton.Draw("##df-pick-food", label, IslandButtonKind.Bordered, UiColors.Accent());
+                }
+                else
+                    options.FoodPhases = InlinePhase("dutyflow.loop.eat", options.FoodPhases, phase);
+                var potions = options.PotionPhases;
+                options.PotionPhases = InlinePhase("dutyflow.loop.potion", potions, phase);
+                options.ManualPhases = InlinePhase("dutyflow.loop.manual", options.ManualPhases, phase);
+                UiTooltip.ForLast(App.Loc("dutyflow.loop.manual_hint")); // 军用战斗指南
+                return pick || (options.PotionPhases & ~potions) != 0;
+            case DutyMaintenanceStep.Company:
+                return DrawCompanySwitches(options, phase);
+            case DutyMaintenanceStep.Wait:
+            case DutyMaintenanceStep.Commands:
+                var old = options.PhasesFor(step);
+                var next = InlinePhase("dutyflow.loop.on", old, phase);
+                if (step == DutyMaintenanceStep.Wait) options.WaitPhases = next;
+                else options.CommandPhases = next;
+                return (next & ~old) != 0;
+            case DutyMaintenanceStep.ExtractMateria:
+                var source = ResolveMateriaProvider(options, phase, _hasDrMateria, _hasCrossSortInventory);
+                var previous = options.MateriaPhases;
+                options.MateriaPhases = InlinePhase("dutyflow.loop.on", previous, phase, source.HasValue);
+                if ((options.MateriaPhases & ~previous) == 0) return false;
+                options.Settings(phase).MateriaProvider = source;
+                return true;
+            default:
+                var phases = InlinePhase("dutyflow.loop.on", options.PhasesFor(step), phase, _hasCrossSortInventory);
+                switch (step)
+                {
+                    case DutyMaintenanceStep.Desynthesize: options.DesynthPhases = phases; break;
+                    case DutyMaintenanceStep.Restock: options.RestockPhases = phases; break;
+                }
+                return false;
+        }
+    }
+
+    private void DrawStepSettings(DutyLoopOptions options, DutyLoopPhase phase, DutyMaintenanceStep step, string lang)
+    {
+        var settings = options.Settings(phase);
+        switch (step)
+        {
+            case DutyMaintenanceStep.Equipment:
+                if (phase != DutyLoopPhase.After)
+                    UiText.Wrapped(App.Loc("dutyflow.loop.gear_hint")); // 换装条件
+                if ((options.RepairPhases & phase) != 0 && settings.RepairMode != DutyRepairMode.Disabled)
+                    DrawRepairSettings(settings);
+                else
+                    UiText.Wrapped(App.Loc("dutyflow.loop.repair_hint")); // 开启修理后选择修理方式
+                break;
+            case DutyMaintenanceStep.Supplies:
+                var label = SettingSearch.Label("dutyflow.food"); // 食物
+                using (UiLayout.WithLabeledItemWidth(FormComboWidth, label))
+                    UiSelect.Combo(label, FoodPreview(settings.FoodItemId, lang), _drawFoodOptions);
+                UiTooltip.ForLast(App.Loc("dutyflow.food_hint")); // 优先 HQ
+                if (settings.FoodItemId != 0)
+                    settings.FoodRefreshRemainingSec = LoopNumber("dutyflow.loop.food", settings.FoodRefreshRemainingSec, 30, 1800);
+                var potion = settings.PotionItemId switch { 7059 => 0, 19885 => 1, _ => 2 };
+                if (SegmentedTabs.Draw("##df-loop-potion", _potionTabs, ref potion))
+                {
+                    settings.PotionItemId = potion switch { 0 => 7059u, 1 => 19885u, _ => 27960u };
+                    _changed = true;
+                }
+                UiText.Wrapped(App.Loc("dutyflow.loop.manual_hint")); // 军用战斗指南与精炼药
+                break;
+            case DutyMaintenanceStep.Company:
+                DrawCompanySettings(options, phase);
+                break;
+            case DutyMaintenanceStep.Wait:
+                settings.WaitMs = LoopNumber("dutyflow.loop.wait_ms", settings.WaitMs, 0, 3600000);
+                settings.WaitForLifestream = LoopFlag("dutyflow.loop.wait_ls", settings.WaitForLifestream, _hasLifestreamBusy);
+                settings.WaitForSnd = LoopFlag("dutyflow.loop.wait_snd", settings.WaitForSnd, _hasSnd);
+                if (!_hasLifestreamBusy || !_hasSnd)
+                    UiText.Wrapped(App.Loc("dutyflow.loop.wait_missing_hint")); // 插件不支持时不可新增勾选
+                break;
+            case DutyMaintenanceStep.Commands:
+                DrawLoopCommands(settings);
+                break;
+            case DutyMaintenanceStep.ExtractMateria:
+                DrawMateriaSettings(options, phase);
+                break;
+            default:
+                if (_hasCrossSortInventory)
+                    DrawCrossSortPage(step == DutyMaintenanceStep.Desynthesize ? "desynth" : "restock");
+                UiText.Wrapped(_hasCrossSortInventory
+                    ? App.Loc("dutyflow.loop.cross_hint") // 设置清单和数量上限
+                    : App.Loc("dutyflow.loop.bag_missing")); // 缺少背包服务
+                break;
+        }
+    }
+
+    private static readonly string[] MateriaSources = ["Daily Routines", "CrossSort"];
+
+    internal static DutyMateriaProvider? ResolveMateriaProvider(DutyLoopOptions options, DutyLoopPhase phase,
+        bool dr, bool cross)
+    {
+        var saved = options.Settings(phase).MateriaProvider;
+        if ((options.MateriaPhases & phase) == 0)
+        {
+            if (dr && cross) return saved ?? DutyMateriaProvider.DailyRoutines;
+            if (dr) return DutyMateriaProvider.DailyRoutines;
+            return cross ? DutyMateriaProvider.CrossSort : null;
+        }
+        // 已启用时保持原处理范围，不因插件卸载而扩大到兵装库和背包。
+        return (saved ?? DutyMateriaProvider.CrossSort) switch
+        {
+            DutyMateriaProvider.DailyRoutines when dr => DutyMateriaProvider.DailyRoutines,
+            DutyMateriaProvider.CrossSort when cross => DutyMateriaProvider.CrossSort,
+            _ => null
+        };
+    }
+
+    private void DrawMateriaSettings(DutyLoopOptions options, DutyLoopPhase phase)
+    {
+        var source = ResolveMateriaProvider(options, phase, _hasDrMateria, _hasCrossSortInventory);
+        if (source == null)
+        {
+            UiText.Wrapped(_hasDrMateria || _hasCrossSortInventory
+                ? App.Loc("dutyflow.loop.materia_offline_hint") // 原服务离线
+                : App.Loc("dutyflow.loop.materia_missing_hint")); // 需要精炼插件
+            return;
+        }
+        if (_hasDrMateria && _hasCrossSortInventory)
+        {
+            var selected = (int)source.Value;
+            if (SegmentedTabs.Draw("##df-materia-source", MateriaSources, ref selected))
+            {
+                options.Settings(phase).MateriaProvider = source = (DutyMateriaProvider)selected;
+                _changed = true;
+            }
+        }
+        if (source == DutyMateriaProvider.CrossSort) DrawCrossSortPage("materia");
+        UiText.Wrapped(source == DutyMateriaProvider.DailyRoutines
+            ? App.Loc("dutyflow.loop.materia_dr_hint") // 全部装备
+            : App.Loc("dutyflow.loop.materia_hint")); // 仅穿戴中
+    }
+
+    private static readonly DutyLoopPhase[] LoopPhases = [DutyLoopPhase.Before, DutyLoopPhase.Between, DutyLoopPhase.After];
+
+    internal static DutyLoopPhase EffectiveRepairPhases(DutyRunPlan plan)
+    {
+        var phases = plan.LoopOptions.RepairPhases;
+        foreach (var phase in LoopPhases)
+            if (plan.LoopOptions.Settings(phase).RepairMode == DutyRepairMode.Disabled)
+                phases &= ~phase;
+        return phases;
+    }
+
+    internal static void SetRepairPhases(DutyRunPlan plan, DutyLoopPhase phases)
+    {
+        plan.LoopOptions.RepairPhases = phases;
+        foreach (var phase in LoopPhases)
+        {
+            var settings = plan.LoopOptions.Settings(phase);
+            if ((phases & phase) != 0 && settings.RepairMode == DutyRepairMode.Disabled)
+                settings.RepairMode = DutyRepairMode.SelfThenNpc;
+        }
+    }
+
+    private void DrawRepairSettings(DutyLoopPhaseSettings settings)
+    {
+        var mode = (int)settings.RepairMode - 1;
+        if (SegmentedTabs.Draw("##df-repair-mode", _repairTabs, ref mode))
+        {
+            settings.RepairMode = (DutyRepairMode)(mode + 1);
+            _changed = true;
+        }
+        settings.RepairThresholdPercent = LoopNumber("dutyflow.loop.dur", settings.RepairThresholdPercent, 0, 99);
+        if (settings.RepairMode != DutyRepairMode.SelfDarkMatter)
+            settings.RepairNpcSearchRangeYalms = LoopNumber("dutyflow.loop.range", settings.RepairNpcSearchRangeYalms, 5, 60);
+    }
+}

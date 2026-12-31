@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http;
 using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
@@ -156,11 +157,11 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
                 return false;
             }
 
-            var displayLabel = string.IsNullOrWhiteSpace(label) ? BuildDefaultLabel(location) : label.Trim();
+            var explicitLabel = string.IsNullOrWhiteSpace(label) ? string.Empty : label.Trim();
             entries.Add(new DutyFlowRepositorySourceEntry
             {
                 Url = normalizedUrl,
-                Label = displayLabel,
+                Label = explicitLabel,
                 Enabled = true,
             });
             _configuration.DutyFlow.Normalize();
@@ -986,18 +987,19 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
 
                 if (existingByUrl.TryGetValue(entry.Url, out var existing))
                 {
+                    var resolvedLabel = RepositoryDisplayNameResolver.Resolve(entry.Label, existing.Manifest?.Name, entry.Url);
                     nextSources.Add(existing with
                     {
-                        Label = string.IsNullOrWhiteSpace(entry.Label) ? existing.Label : entry.Label,
+                        Label = resolvedLabel,
                         Enabled = entry.Enabled,
                     });
                 }
                 else
                 {
-                    var label = string.IsNullOrWhiteSpace(entry.Label) ? entry.Url : entry.Label;
+                    var resolvedLabel = RepositoryDisplayNameResolver.Resolve(entry.Label, manifestName: null, entry.Url);
                     nextSources.Add(new DutyFlowSourceSnapshot(
                         entry.Url,
-                        label,
+                        resolvedLabel,
                         entry.Enabled,
                         DutyFlowSourceProbeState.Idle,
                         Manifest: null,
@@ -1020,6 +1022,21 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         string? error)
     {
         var now = TimeProvider.System.GetUtcNow();
+        string? explicitUserLabel = null;
+        lock (_gate)
+        {
+            var entries = _configuration.DutyFlow.RepositorySources;
+            for (var i = 0; i < entries.Count; i++)
+            {
+                if (string.Equals(entries[i].Url, url, StringComparison.OrdinalIgnoreCase))
+                {
+                    explicitUserLabel = entries[i].Label;
+                    break;
+                }
+            }
+        }
+
+        var labelChanged = false;
         UpdateSnapshot(current =>
         {
             var next = new List<DutyFlowSourceSnapshot>(current.Sources.Count);
@@ -1027,10 +1044,16 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             {
                 if (string.Equals(item.Url, url, StringComparison.OrdinalIgnoreCase))
                 {
+                    var nextManifest = state == DutyFlowSourceProbeState.Ready ? manifest : state == DutyFlowSourceProbeState.Probing ? item.Manifest : null;
+                    var nextLabel = RepositoryDisplayNameResolver.Resolve(explicitUserLabel, nextManifest?.Name, item.Url);
+                    if (!string.Equals(item.Label, nextLabel, StringComparison.Ordinal))
+                        labelChanged = true;
+
                     next.Add(item with
                     {
+                        Label = nextLabel,
                         State = state,
-                        Manifest = state == DutyFlowSourceProbeState.Ready ? manifest : state == DutyFlowSourceProbeState.Probing ? item.Manifest : null,
+                        Manifest = nextManifest,
                         ResolvedManifestUri = state == DutyFlowSourceProbeState.Ready ? resolvedManifestUri : state == DutyFlowSourceProbeState.Probing ? item.ResolvedManifestUri : null,
                         Error = error,
                         LastProbedAtUtc = state is DutyFlowSourceProbeState.Ready or DutyFlowSourceProbeState.Failed ? now : item.LastProbedAtUtc,
@@ -1043,6 +1066,9 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             }
             return current with { Sources = next };
         });
+
+        if (labelChanged && state == DutyFlowSourceProbeState.Ready)
+            Interlocked.Increment(ref _contentRevision);
     }
 
     private void SetPackageOperation(string packageId, DutyFlowPackageOperationState state, string? error)
@@ -1076,11 +1102,6 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
 
         return Path.Combine(App.BaseDirectory, "DutyFlowRepos");
     }
-
-    private static string BuildDefaultLabel(DutyFlowRepositoryLocation location) =>
-        location.Provider is DutyFlowRepositoryProvider.GitHub or DutyFlowRepositoryProvider.Gitee
-            ? $"{location.Owner}/{location.Repo}"
-            : location.NormalizedInputUrl;
 
     private static bool IsTransientOrFormatError(Exception ex) =>
         ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException;

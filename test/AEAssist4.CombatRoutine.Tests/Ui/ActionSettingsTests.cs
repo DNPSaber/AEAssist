@@ -95,6 +95,7 @@ public sealed class ActionSettingsTests
         Assert.True(defaults.AutoCleanse);
         Assert.False(defaults.AutoAutos);
         Assert.True(defaults.AutoTrueNorth);
+        Assert.False(defaults.DisableAutoActionsInHighEnd);
         Assert.Null(defaults.BloodbathHpThresholdPercent);
         Assert.Equal(CombatRoutineSettings.DefaultBloodbathHpThresholdPercent, defaults.EffectiveBloodbathHpThresholdPercent);
 
@@ -102,6 +103,34 @@ public sealed class ActionSettingsTests
         Assert.Equal(0, defaults.EffectiveBloodbathHpThresholdPercent);
         defaults.BloodbathHpThresholdPercent = 120;
         Assert.Equal(CombatRoutineSettings.MaximumBloodbathHpThresholdPercent, defaults.EffectiveBloodbathHpThresholdPercent);
+    }
+
+    [Theory]
+    [InlineData(false, CombatDutyMode.Auto, true, true)]
+    [InlineData(false, CombatDutyMode.HighEnd, false, true)]
+    [InlineData(true, CombatDutyMode.Auto, true, false)]
+    [InlineData(true, CombatDutyMode.Auto, false, true)]
+    [InlineData(true, CombatDutyMode.HighEnd, false, false)]
+    [InlineData(true, CombatDutyMode.Casual, true, true)]
+    public void DisableAutoActionsInHighEndRespectsDutyModeAndEncounter(
+        bool disableInHighEnd,
+        CombatDutyMode dutyMode,
+        bool encounterIsHighEnd,
+        bool expectedActive)
+    {
+        var settings = new CombatRoutineSettings
+        {
+            DisableAutoActionsInHighEnd = disableInHighEnd,
+            DutyMode = dutyMode,
+            AutoTankStance = true,
+            AutoAntiKnockback = true,
+            AutoTrueNorth = true,
+        };
+        var encounter = default(EncounterSnapshot) with { IsHighEndDuty = encounterIsHighEnd };
+
+        Assert.Equal(expectedActive, settings.IsAutoTankStanceActive(encounter));
+        Assert.Equal(expectedActive, settings.IsAutoAntiKnockbackActive(encounter));
+        Assert.Equal(expectedActive, settings.IsAutoTrueNorthActive(encounter));
     }
 
     [Fact]

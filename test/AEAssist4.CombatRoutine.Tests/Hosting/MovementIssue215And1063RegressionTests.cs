@@ -191,6 +191,86 @@ public sealed class MovementIssue215And1063RegressionTests
     }
 
     [Fact]
+    public void CollisionLineOfSightLiftsActorFeetAboveFloorMeshAndAvoidsFalseLosBlocked()
+    {
+        // 复现 T1039（托托·拉克千狱）MT 贴脸拉怪与 Boss 1（y=-4.14）：
+        // FFXIV 地面碰撞体带 0x4000 材质位，脚底高度射线会直接擦碰凹凸/斜坡地面误判 los_blocked，
+        // 必须在眼高（+2.0y）或低矮洞顶回退胸高（+1.0y）检测视线。
+        var floorY = -4.14f;
+        var playerPos = new Vector3(-108.46f, floorY, 111.93f);
+        var bossPos = new Vector3(-107.40f, floorY + 0.01f, 111.90f);
+        var frame = MakeBossFrame(playerPos, bossPos) with
+        {
+            Player = MakeBossFrame(playerPos, bossPos).Player with
+            {
+                JobId = JobId.Gunbreaker,
+                Role = JobRole.Tank
+            }
+        };
+
+        var mechBoss = new CombatPositioningMechanicsContext(
+            IsControlMovementEnabled: true,
+            IsMicroActivelyDriving: false,
+            IsBossEngaged: true,
+            HasActiveBoundedArena: true,
+            HasActivePlanarGoal: true);
+
+        // 1. 地面 0x4000 阻挡脚底射线（Y <= floorY + 0.25），眼高/胸高均通畅 -> 礼让平面机制，绝不假 los_blocked。
+        var floorBlockingCollision = new HeightAwareStubCollision(
+            (from, to) => from.Y > floorY + 0.25f && to.Y > floorY + 0.25f);
+        var ctrl = new CombatPositioningController(collision: floorBlockingCollision);
+        var reqBoss = ctrl.Evaluate(
+            in frame,
+            in BossArenaDutyContext,
+            CombatPositioningRangeFeedback.None,
+            default,
+            hasLineOfSight: static (_, _) => true,
+            nowSec: 1.0f,
+            mechanicsContext: in mechBoss);
+        Assert.False(reqBoss.IsActive);
+        Assert.Equal("YieldToPlanarMechanics", ctrl.LastDiagnostics.SkipReason);
+        Assert.True(floorBlockingCollision.MinObservedFromY >= floorY + CombatPositioningController.CollisionLosEyeHeightYalms - 0.01f);
+
+        // 2. 低矮拱门挡住眼高（>= floorY + 1.8）但胸高（+1.0y）通畅 -> 同样判定视线清晰，不触发假绕柱。
+        var lowArchCollision = new HeightAwareStubCollision(
+            (from, to) => from.Y > floorY + 0.25f && from.Y < floorY + 1.8f && to.Y > floorY + 0.25f && to.Y < floorY + 1.8f);
+        var corridorDuty = new CombatPositioningDutyContext(
+            IsDutyFlowEnabled: true,
+            IsActive: true,
+            IsNonBossCombatHold: true,
+            IsBossArena: false,
+            IsInsideBossArena: false,
+            AnchorPosition: playerPos,
+            LeashRadiusYalms: 18f);
+        var ctrlArch = new CombatPositioningController(collision: lowArchCollision);
+        var reqCorridor = ctrlArch.Evaluate(
+            in frame,
+            in corridorDuty,
+            CombatPositioningRangeFeedback.None,
+            default,
+            hasLineOfSight: static (_, _) => true,
+            nowSec: 1.0f);
+        Assert.False(reqCorridor.IsActive);
+        Assert.Equal("WithinRange", ctrlArch.LastDiagnostics.SkipReason);
+
+        // 3. BFS 视线解锁在斜坡上贴地修正候选点 Y 并拒绝未连通的跨墙候选点。
+        var slopedTarget = new Vector3(0f, 2.0f, 8.0f);
+        var foundUnblock = CombatPositioningController.TryFindLineOfSightUnblockPosition(
+            new Vector3(0f, 0f, 0f),
+            slopedTarget,
+            hasLineOfSight: (cand, _) => MathF.Abs(cand.X) >= 1.5f && cand.Y >= 1.0f,
+            out var unblockPos,
+            stepYalms: 1.5f,
+            maxRadiusYalms: 4.5f,
+            isWalkable: static _ => true,
+            isConnected: static (_, cand) => cand.X < 0f,
+            resolveGroundY: static cand => cand.X < 0f ? 1.25f : 0f);
+        Assert.True(foundUnblock);
+        Assert.True(unblockPos.X <= -1.5f);
+        Assert.Equal(1.25f, unblockPos.Y, 3);
+    }
+
+    [Fact]
     public void WatchdogStageLoggerSuppressesFlipFlopDuringFrozenBusyFramesAndLogsGenuineRecoveryOnce()
     {
         var logged = StuckRecoveryStage.Normal;
@@ -333,5 +413,32 @@ public sealed class MovementIssue215And1063RegressionTests
             return false;
         }
         public bool HasLineOfSight(Vector3 from, Vector3 to) => losResult;
+    }
+
+    private sealed class HeightAwareStubCollision(Func<Vector3, Vector3, bool> losPredicate) : IMemApiCollision
+    {
+        public float MinObservedFromY { get; private set; } = float.PositiveInfinity;
+        public bool IsAvailable => true;
+        public bool TryRaycast(Vector3 origin, Vector3 direction, float maxDistance, out CollisionRaycastHit hit)
+        {
+            hit = default;
+            return false;
+        }
+        public bool TryProbeFloor(Vector2 worldXZ, float referenceY, out CollisionRaycastHit hit, float probeUpYalms = 1.5f, float maxDropYalms = 4.0f, float minNormalY = 0.7f)
+        {
+            hit = new CollisionRaycastHit(new Vector3(worldXZ.X, referenceY, worldXZ.Y), Vector3.UnitY, probeUpYalms, 0UL);
+            return true;
+        }
+        public bool TryProbeHorizontalBarrier(Vector2 fromXZ, Vector2 toXZ, float referenceY, out CollisionRaycastHit hit, float waistHeightYalms = 0.9f)
+        {
+            hit = default;
+            return false;
+        }
+        public bool HasLineOfSight(Vector3 from, Vector3 to)
+        {
+            if (from.Y < MinObservedFromY)
+                MinObservedFromY = from.Y;
+            return losPredicate(from, to);
+        }
     }
 }

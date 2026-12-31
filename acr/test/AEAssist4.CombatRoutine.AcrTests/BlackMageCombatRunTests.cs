@@ -3803,6 +3803,147 @@ public sealed class BlackMageCombatRunTests
         Assert.Contains(movingAttempts, a => a.ActualId == BlackMageActions.FireIV.CanonicalId);
     }
 
+    [Fact]
+    public void Issue402_Af1WithZeroRemainingFirestarterPrefersFireIIIOverParadoxAndPendingFirestarterAvoidsAf1FireIV()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"];
+
+        static ActionStateSnapshot WithCastTimes(ActionStateSnapshot state) => state.ActionKey.Value switch
+        {
+            "fire-iv" or "blizzard-iv" => state with { CastTimeMs = 2_000 },
+            "fire-iii" or "blizzard-iii" => state with { CastTimeMs = 3_500 },
+            "ley-lines" or "amplifier" or "manafont" => state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 40_000, CurrentCharges = 0 },
+            _ => state,
+        };
+
+        // 1. AF1 + 火悖论就绪 + 永久火苗（RemainingMs == 0）：直接打火苗爆炎进 AF3，绝不先打悖论覆盖火苗。
+        var af1BothFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 15_000, true, false, true, true),
+            mp: 10_000, inCombat: true, level: 90, nowMs: 40_000, combatElapsedMs: 40_000,
+            statuses: [new(1, BlackMageJobFacts.FirestarterStatus, 1, 0, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: WithCastTimes);
+        frozen.Update?.Invoke(af1BothFrame, lifecycleCtx);
+        var directF3p = gcd(af1BothFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, directF3p.Outcome);
+        Assert.Equal("fire-iii", directF3p.Intent.ActionKey.Value);
+
+        // 2. AF1 无火苗先打悖论 -> 服务端回包前（IsParadoxActive=false, Firestarter 未落地）：
+        //    织入窗内不得因误判下发为 2s 火四而浪费三连/即刻；执行窗短窗内不得抢打 1 层火火四；火苗（RemainingMs == 0）落地后立即打火苗爆炎。
+        var af1ParadoxFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 15_000, true, false, true, true),
+            mp: 10_000, inCombat: true, level: 90, nowMs: 50_000, combatElapsedMs: 50_000,
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: WithCastTimes);
+        frozen.Update?.Invoke(af1ParadoxFrame, lifecycleCtx);
+        var paradoxRes = gcd(af1ParadoxFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, paradoxRes.Outcome);
+        Assert.Equal("paradox", paradoxRes.Intent.ActionKey.Value);
+
+        var weaveBeforeF3pFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 14_500, false, false, true, true),
+            mp: 8_400, inCombat: true, level: 90, nowMs: 50_200, combatElapsedMs: 50_200,
+            canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: WithCastTimes);
+        frozen.Update?.Invoke(weaveBeforeF3pFrame, lifecycleCtx);
+        var weaveOgcd = ogcd(weaveBeforeF3pFrame, resolverCtx);
+        AssertNotAction(weaveOgcd, "triplecast");
+        AssertNotAction(weaveOgcd, "swiftcast");
+
+        var pendingGcdFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 14_200, false, false, true, true),
+            mp: 8_400, inCombat: true, level: 90, nowMs: 50_600, combatElapsedMs: 50_600,
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: WithCastTimes);
+        frozen.Update?.Invoke(pendingGcdFrame, lifecycleCtx);
+        var pendingGcd = gcd(pendingGcdFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, pendingGcd.Outcome);
+
+        var f3pLandedFrame = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 13_800, false, false, true, true),
+            mp: 8_400, inCombat: true, level: 90, nowMs: 51_000, combatElapsedMs: 51_000,
+            statuses: [new(1, BlackMageJobFacts.FirestarterStatus, 1, 0, 1)],
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: WithCastTimes);
+        frozen.Update?.Invoke(f3pLandedFrame, lifecycleCtx);
+        var f3pRes = gcd(f3pLandedFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, f3pRes.Outcome);
+        Assert.Equal("fire-iii", f3pRes.Intent.ActionKey.Value);
+    }
+
+    [Theory]
+    [InlineData(70)]
+    [InlineData(90)]
+    [InlineData(100)]
+    public void Issue402_Af1WithoutFirestarterOrParadoxUpgradesWithFireIIIInsteadOfCastingAf1FireIV(byte level)
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:blackmage-gcd"];
+
+        static ActionStateSnapshot WithCastTimes(ActionStateSnapshot state) => state.ActionKey.Value switch
+        {
+            "fire-iv" or "blizzard-iv" => state with { CastTimeMs = 2_000 },
+            "fire-iii" or "blizzard-iii" => state with { CastTimeMs = 3_500 },
+            _ => state,
+        };
+
+        // AF1 + 3 UH + 10k MP 且无火苗、无悖论、无瞬发：先用火三升满 AF3，绝不在 1 层火下直接读火四。
+        var af1HighMp = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 3, 0, 15_000, false, false, true, true),
+            mp: 10_000, inCombat: true, level: level, nowMs: 60_000, combatElapsedMs: 60_000,
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: WithCastTimes);
+        frozen.Update?.Invoke(af1HighMp, lifecycleCtx);
+        var upgradeDecision = gcd(af1HighMp, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, upgradeDecision.Outcome);
+        Assert.Equal("fire-iii", upgradeDecision.Intent.ActionKey.Value);
+
+        // 对照：AF1 + 0 UH + 低蓝（2400 MP，不足承担 4000 MP 硬读火三后再打火四+绝望）时仍正常收尾火四。
+        var af1LowMp = BuildResolverFrame(frozen.ActionCatalog,
+            new BlackMageGauge(0, 0, 1, 0, 0, 15_000, false, false, true, true),
+            mp: 2_400, inCombat: true, level: level, nowMs: 63_000, combatElapsedMs: 63_000,
+            canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: WithCastTimes);
+        frozen.Update?.Invoke(af1LowMp, lifecycleCtx);
+        var lowMpDecision = gcd(af1LowMp, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, lowMpDecision.Outcome);
+        Assert.Equal("fire-iv", lowMpDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void Issue402_TransposeInstantFireIIIDoesNotTransposeWhenInstantExpiresDuringAnimationLock()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"];
+        var ui3Ready = new BlackMageGauge(0, 3, 0, 3, 0, 15_000, false, true, false, true);
+
+        // Lv70 UI3 就绪、三连仅剩 500ms（<= 700ms 动画锁 + 150ms 余量）：不可星灵移位，避免动画锁内三连到期滞留 AF1。
+        var expiringUiFrame = BuildResolverFrame(frozen.ActionCatalog, ui3Ready,
+            mp: 10_000, inCombat: true, level: 70, nowMs: 50_000, combatElapsedMs: 50_000,
+            statuses: [new(1, BlackMageJobFacts.TriplecastStatus, 1, 500, 1)],
+            canSubmitGcd: false, canSubmitOgcd: true, actionOverride: BlockManafont);
+        frozen.Update?.Invoke(expiringUiFrame, lifecycleCtx);
+        AssertNotAction(ogcd(expiringUiFrame, resolverCtx), "transpose");
+
+        // 对照：三连剩余 1500ms（> 850ms）可安全星灵移位接瞬发 AF1 火三。
+        var validUiFrame = BuildResolverFrame(frozen.ActionCatalog, ui3Ready,
+            mp: 10_000, inCombat: true, level: 70, nowMs: 50_500, combatElapsedMs: 50_500,
+            statuses: [new(1, BlackMageJobFacts.TriplecastStatus, 1, 1_500, 1)],
+            canSubmitGcd: false, canSubmitOgcd: true, actionOverride: BlockManafont);
+        frozen.Update?.Invoke(validUiFrame, lifecycleCtx);
+        var validDecision = ogcd(validUiFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, validDecision.Outcome);
+        Assert.Equal("transpose", validDecision.Intent.ActionKey.Value);
+    }
+
     private static Vector3 PackPosition(int index) => index switch
     {
         0 => new(-7, 0, 0),

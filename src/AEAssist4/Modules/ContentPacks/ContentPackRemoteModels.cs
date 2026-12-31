@@ -90,3 +90,34 @@ public sealed record ContentPackUpdateCheckResult(
     bool Succeeded,
     IReadOnlyList<ContentPackUpdateInfo> Updates,
     IReadOnlyList<string> Errors);
+
+/// <summary>第三方配置仓库源探查状态。</summary>
+public enum ContentPackRepoProbeState : byte
+{
+    /// <summary>尚未探查。</summary>
+    Idle = 0,
+
+    /// <summary>正在请求远程索引清单。</summary>
+    Probing = 1,
+
+    /// <summary>索引清单获取并校验成功。</summary>
+    Ready = 2,
+
+    /// <summary>索引清单获取或校验失败。</summary>
+    Failed = 3,
+}
+
+/// <summary>持久化在 <c>&lt;packsRoot&gt;/repositories.json</c> 的配置仓库源条目。</summary>
+public sealed record ContentPackRepositorySourceConfig(
+    string Url,
+    string Label);
+
+/// <summary>单个配置仓库源的不可变运行时状态快照（供 UI 零分配读取）。</summary>
+public sealed record ContentPackRepositorySourceSnapshot(
+    string Url,
+    string Label,
+    ContentPackRepoProbeState State,
+    ContentPackRemoteIndex? Index,
+    string? Error,
+    string? Etag = null,
+    string? LastProbedUtc = null);

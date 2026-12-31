@@ -2418,6 +2418,128 @@ public sealed class FrameworkActionTests
         Assert.Equal(8, duty.DutyMembersNumber());
     }
 
+    [Fact]
+    public void DisableAutoActionsInHighEndSuppressesTankStanceAntiKnockbackAndTrueNorth()
+    {
+        const ulong playerId = 100UL;
+        const ulong enemyId = 200UL;
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, args) => method.Name switch
+        {
+            nameof(IMemApiAction.CheckActionChange) => (uint)args![0]!,
+            nameof(IMemApiAction.IsUnlocked) => true,
+            nameof(IMemApiAction.IsLevelEnough) => true,
+            nameof(IMemApiAction.IsReady) => true,
+            nameof(IMemApiAction.IsReadyOnTarget) => true,
+            nameof(IMemApiAction.IsResourceSufficient) => true,
+            nameof(IMemApiAction.GetCooldownMs) => 0f,
+            nameof(IMemApiAction.GetCastTimeMs) => 0L,
+            nameof(IMemApiAction.GetActionRange) => 30f,
+            nameof(IMemApiAction.CheckActionRange) => ActionRangeCheck.Ok,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var settings = new CombatRoutineSettings
+        {
+            IsEnabled = true,
+            DisableAutoActionsInHighEnd = true,
+            DutyMode = CombatDutyMode.Auto,
+            AutoTankStance = true,
+            AutoAntiKnockback = true,
+            AutoTrueNorth = true,
+            SecondWindHpThresholdPercent = 50,
+        };
+        var decision = new AEAssist4.Actions.FrameworkActionDecision(settings, actions);
+
+        var highEndEncounter = default(EncounterSnapshot) with
+        {
+            InCombat = true,
+            IsPvp = false,
+            DutyState = DutyState.InProgress,
+            IsHighEndDuty = true,
+        };
+        var casualEncounter = highEndEncounter with { IsHighEndDuty = false };
+
+        var tankFrame = default(CombatFrame) with
+        {
+            Header = new(SampledAtMs: 10_000L, TerritoryId: 100u, RuntimeSessionId: 1UL),
+            Player = default(PlayerSnapshot) with
+            {
+                ObjectId = playerId,
+                JobId = JobId.Paladin,
+                Role = JobRole.Tank,
+                Level = 100,
+                CurrentHp = 100_000u,
+                MaxHp = 100_000u,
+                IsDead = false,
+                InCombat = true,
+            },
+            Encounter = highEndEncounter,
+        };
+        var meleeFrame = default(CombatFrame) with
+        {
+            Header = new(SampledAtMs: 10_000L, TerritoryId: 100u, RuntimeSessionId: 1UL),
+            Player = default(PlayerSnapshot) with
+            {
+                ObjectId = playerId,
+                JobId = JobId.Samurai,
+                Role = JobRole.MeleeDps,
+                Level = 100,
+                CurrentHp = 20_000u,
+                MaxHp = 100_000u,
+                PositionYalms = new Vector3(0f, 0f, 2f),
+                HitboxRadiusYalms = 0.5f,
+                IsDead = false,
+                InCombat = true,
+            },
+            CurrentTarget = new(enemyId),
+            Encounter = highEndEncounter,
+            ExecutionWindow = default(ExecutionWindow) with
+            {
+                GcdDurationMs = 2_500L,
+                GcdRemainingMs = 700L,
+                RemainingWeaveCapacity = 1,
+            },
+            Entities = new[]
+            {
+                CombatRoutineServiceFixture.Friendly(playerId, 0) with { PositionYalms = new Vector3(0f, 0f, 2f), HitboxRadiusYalms = 0.5f },
+                CombatRoutineServiceFixture.Enemy(enemyId, 100) with
+                {
+                    PositionYalms = Vector3.Zero,
+                    FacingRadians = 0f,
+                    HitboxRadiusYalms = 0.5f,
+                    InCombat = true,
+                },
+            },
+        };
+
+        // 1. 高难副本（Auto 模式）下：自动盾姿、自动防击退（含 Plan A 可用性）与自动真北全部无效化；其他技能（如内丹）不受影响。
+        Assert.Null(decision.SelectTankStance(in tankFrame));
+        Assert.False(AEAssist4.Actions.FrameworkActionDecision.IsAntiKnockbackPlanAAvailable(in meleeFrame, settings, actions, kbRemainingSec: 2.5f));
+        var highEndSelect = decision.Select(in meleeFrame, canUseOgcd: true, out _, knockbackAtMs: 12_000L);
+        Assert.NotNull(highEndSelect);
+        Assert.Equal(SecondWind, highEndSelect!.Value.ActionId);
+        Assert.Null(decision.SelectTrueNorth(in meleeFrame, JobActionPositional.Rear, trustPlannerDirective: true));
+
+        // 2. 日常副本（Auto 模式）下：三项全部正常触发。
+        var casualTank = tankFrame with { Encounter = casualEncounter };
+        var casualMelee = meleeFrame with { Encounter = casualEncounter };
+        Assert.Equal(28u, decision.SelectTankStance(in casualTank)?.ActionId);
+        Assert.True(AEAssist4.Actions.FrameworkActionDecision.IsAntiKnockbackPlanAAvailable(in casualMelee, settings, actions, kbRemainingSec: 2.5f));
+        Assert.Equal(AEAssist4.Actions.FrameworkActionDecision.ArmsLengthId, decision.Select(in casualMelee, canUseOgcd: true, out _, knockbackAtMs: 12_000L)?.ActionId);
+        Assert.Equal(JobActionPositional.TrueNorthActionId, decision.SelectTrueNorth(in casualMelee, JobActionPositional.Rear, trustPlannerDirective: true)?.ActionId);
+
+        // 3. 手动强制高难模式：即使帧本身标记非高难也无效化。
+        settings.DutyMode = CombatDutyMode.HighEnd;
+        Assert.Null(decision.SelectTankStance(in casualTank));
+        Assert.False(AEAssist4.Actions.FrameworkActionDecision.IsAntiKnockbackPlanAAvailable(in casualMelee, settings, actions, kbRemainingSec: 2.5f));
+        Assert.Null(decision.SelectTrueNorth(in casualMelee, JobActionPositional.Rear, trustPlannerDirective: true));
+
+        // 4. 手动强制日常模式：即使帧本身标记高难也恢复生效。
+        settings.DutyMode = CombatDutyMode.Casual;
+        Assert.Equal(28u, decision.SelectTankStance(in tankFrame)?.ActionId);
+        Assert.True(AEAssist4.Actions.FrameworkActionDecision.IsAntiKnockbackPlanAAvailable(in meleeFrame, settings, actions, kbRemainingSec: 2.5f));
+        Assert.Equal(JobActionPositional.TrueNorthActionId, decision.SelectTrueNorth(in meleeFrame, JobActionPositional.Rear, trustPlannerDirective: true)?.ActionId);
+    }
+
     private sealed class StubDutyCondition : ICondition
     {
         private readonly HashSet<ConditionFlag> _flags = [];

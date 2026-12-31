@@ -9,8 +9,9 @@ internal static class ModuleSearchItems
 {
     internal static void Register(SettingSearchCatalog catalog)
     {
-        catalog.Add("actions", 0, "actions.cat_action_control", "actions.auto_tank_stance", "actions.auto_autos",
-            "actions.auto_peloton", "actions.peloton_scope", "actions.auto_anti_knockback", "actions.auto_true_north");
+        catalog.Add("actions", 0, "actions.cat_action_control", "actions.disable_auto_actions_in_high_end",
+            "actions.auto_tank_stance", "actions.auto_anti_knockback", "actions.auto_true_north",
+            "actions.auto_autos", "actions.auto_peloton", "actions.peloton_scope");
         catalog.Add("actions", 0, "actions.cat_item_control", "config.potion_section", "config.potion_str",
             "config.potion_dex", "config.potion_int", "config.potion_mind");
         catalog.Add("actions", 0, "actions.cat_interrupt_casting", "actions.queue_manual",
@@ -40,13 +41,15 @@ internal static class ModuleSearchItems
             "mechanics.show_traversal_guides");
         catalog.Add("mechanics", 1, "mechanics.debug_layers_card", "mechanics.debug_sipp_path",
             "mechanics.debug_hazard_labels", "mechanics.debug_slot_anchors", "mechanics.debug_corridor_cells");
+        catalog.Add("mechanics", 2, "mechanics.tab_repositories", "content_packs.add_repo_title",
+            "content_packs.installed_card", "content_packs.sources_card");
 
-        catalog.Add("dutyflow", 0, "dutyflow.core_card", "dutyflow.enabled", "dutyflow.movement_mode",
-            "dutyflow.setpos_cooldown", "dutyflow.setpos_pull_npc");
-        catalog.Add("dutyflow", 0, "dutyflow.plan_card", "dutyflow.section_duty", "dutyflow.entry_mode",
-            "dutyflow.target_auto", "dutyflow.filter_with_flow", "dutyflow.filter_match_mode",
-            "dutyflow.run_count", "dutyflow.food");
-        catalog.Add("dutyflow", 0, "dutyflow.display_card", "dutyflow.show_overlay", "dutyflow.show_waypoints_3d");
+        catalog.Add("dutyflow", 0, "dutyflow.core_card", "dutyflow.enabled");
+        catalog.Add("dutyflow", 0, "dutyflow.plan_card", "dutyflow.mode_auto_level", "dutyflow.mode_free",
+            "dutyflow.entry_mode", "dutyflow.auto_level_target_level", "dutyflow.filter_with_flow",
+            "dutyflow.filter_match_mode", "dutyflow.run_count", "dutyflow.food");
+        catalog.Add("dutyflow", 0, "dutyflow.options_card", "dutyflow.movement_mode", "dutyflow.setpos_cooldown",
+            "dutyflow.setpos_pull_npc", "dutyflow.show_overlay", "dutyflow.show_waypoints_3d");
         catalog.Add("dutyflow", 1, "dutyflow.card_manual_control", "dutyflow.debug.resume_mode", "dutyflow.debug.manual_node");
         catalog.Add("dutyflow", 2, "dutyflow.tab_repositories", "dutyflow.repo_add_title", "dutyflow.repo_installed_card");
 
@@ -57,8 +60,9 @@ internal static class ModuleSearchItems
         catalog.Add("system", SystemDataModule.TabSystem, "config.storage_section", "config.storage_override_label");
         catalog.Add("system", SystemDataModule.TabOnlineData, "online_data.recordings", "online_data.record_enemy_aoes");
         catalog.Add("system", SystemDataModule.TabContentPacks, "system.tab_content_packs",
-            "content_packs.tab_installed", "content_packs.tab_drafts", "content_packs.tab_conflicts",
-            "content_packs.import_local", "content_packs.install_remote", "content_packs.check_updates");
+            "content_packs.add_repo_title", "content_packs.installed_card", "content_packs.sources_card",
+            "content_packs.tab_drafts", "content_packs.tab_conflicts",
+            "content_packs.import_local", "content_packs.check_updates");
 
         RegisterAutomation(catalog);
     }

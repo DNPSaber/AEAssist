@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -90,11 +91,21 @@ public sealed class M10ndaringdevilsEncounterScript : EcsEncounterModule
     public const uint TetherWatersnaking = 380u;
     public const uint TetherFiresnaking = 381u;
 
+    public static readonly Vector2 ArenaCenterXZ = new(100f, 100f);
+    public const float ArenaHalfExtentYalms = 20f;
+    public const float ArenaCircleRadiusYalms = 20f;
+
+    private const ushort ModIdCircleArena = 10;
+    private const short ModPrioCircleArena = 20;
+
+    public static readonly ArenaBoundsSpec DefaultArena = ArenaBoundsSpec.Rect(ArenaCenterXZ, ArenaHalfExtentYalms, ArenaHalfExtentYalms);
+    public static readonly ArenaBoundsSpec CircleArena = ArenaBoundsSpec.Circle(ArenaCenterXZ, ArenaCircleRadiusYalms);
+
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
     public M10ndaringdevilsEncounterScript()
-        : base(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f))
+        : base(DefaultArena)
     {
         RegisterComponents();
     }
@@ -102,7 +113,7 @@ public sealed class M10ndaringdevilsEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Dawntrail/Raid/M10NDaringDevils/M10NDaringDevils.cs + FFLogs M10N kills + Lumina.
-        b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f));
+        b.BaseArena(DefaultArena);
         b.Oid(OidRedHot, 10, isBoss: true);
         b.Oid(OidDeepBlue, 10, isBoss: true);
         // 46499 (Xtreme Spectacular, 7.1s cast, XA=40 -> halfWidth 20f) is registered via SimpleAoeComponent below.
@@ -143,7 +154,90 @@ public sealed class M10ndaringdevilsEncounterScript : EcsEncounterModule
             0f,
             originSource: AoeOriginSource.CastLocation,
             defaultDurationSec: 7.1f));
+        ActivatePersistentComponent(new ArenaChangesComponent(this));
         ActivatePersistentComponent(new DaringDevilsOwnershipComponent(this));
+    }
+
+    internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+    {
+        SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        MechWorld.FlushDestroyQueue();
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
+    internal void ClearArenaModifierSynced(ushort modifierId)
+    {
+        ClearArenaModifier(modifierId);
+        var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+        if (idx >= 0)
+        {
+            MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+            MechWorld.FlushDestroyQueue();
+        }
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
+    /// <summary>
+    /// Handles square-to-circle arena transitions and donut corner-killzone telegraphs on Lumina-verified
+    /// MapEffect index 0x01 (sgvf_x6ra_b4151.sgb, identical to M10S).
+    /// </summary>
+    private sealed class ArenaChangesComponent : EncounterComponent
+    {
+        private bool _donutActive;
+        private float _donutEndSec;
+
+        public ArenaChangesComponent(EncounterModule module) : base(module) { }
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset()
+        {
+            _donutActive = false;
+            _donutEndSec = 0f;
+            if (Module is M10ndaringdevilsEncounterScript ecs)
+                ecs.ClearArenaModifierSynced(ModIdCircleArena);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.Index != 0x01 || Module is not M10ndaringdevilsEncounterScript ecs)
+                return;
+
+            switch (mapEffect.State)
+            {
+                case 0x00020001u:
+                    _donutActive = false;
+                    ecs.ClearArenaModifierSynced(ModIdCircleArena);
+                    break;
+                case 0x00200010u:
+                    _donutActive = true;
+                    _donutEndSec = mapEffect.ObservedAtSec + 5f;
+                    break;
+                case 0x00800040u:
+                    _donutActive = false;
+                    ecs.SetArenaModifierSynced(ModIdCircleArena, ModPrioCircleArena, ArenaModifierOp.ReplaceOuter, in CircleArena);
+                    break;
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (_donutActive && world.NowSec > _donutEndSec + 0.5f)
+                _donutActive = false;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (!_donutActive)
+                return;
+            var hazStart = MathF.Max(world.NowSec, _donutEndSec - 0.35f);
+            sink.SubmitHazard(HazardSpec.Donut(
+                ArenaCenterXZ, ArenaCircleRadiusYalms, 30f, hazStart, _donutEndSec,
+                HazardCertainty.DeterministicStatic, 0UL, 0x01200010u, dangerWeight: 5f, actionId: 0u));
+        }
     }
 
     /// <summary>

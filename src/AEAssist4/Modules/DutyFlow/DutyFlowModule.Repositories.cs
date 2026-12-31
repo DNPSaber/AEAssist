@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using AEAssist4.ContentPacks;
+using AEAssist4.ContentPacks.UI;
 using AEAssist4.DutyFlow.Repository;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
@@ -7,7 +7,6 @@ using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
 namespace AEAssist4.DutyFlow;
@@ -69,11 +68,8 @@ internal sealed partial class DutyFlowModule
         var repoService = _repositoryService!;
         var accent = UiColors.Accent();
 
-        UiText.Label(App.Loc("dutyflow.tab_repositories")); // 配置仓库
-        UiLayout.Divider();
-
-        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-            UiText.Wrapped(App.Loc("dutyflow.repo_root", repoService.ReposRootDirectory)); // 仓库目录：{0}
+        RepositoryUiPrimitives.DrawSectionHeader(App.Loc("dutyflow.tab_repositories")); // 配置仓库
+        RepositoryUiPrimitives.DrawMutedWrapped(App.Loc("dutyflow.repo_root", repoService.ReposRootDirectory)); // 仓库目录：{0}
 
         UiLayout.Spacer();
         if (IslandButton.Draw("##df-repo-refresh-all", App.Loc("dutyflow.repo_refresh_all"), IslandButtonKind.Bordered, accent)) // 全部刷新
@@ -81,7 +77,7 @@ internal sealed partial class DutyFlowModule
 
         UiLayout.SameLine();
         if (IslandButton.Draw("##df-repo-open-dir", App.Loc("dutyflow.repo_open_dir"), IslandButtonKind.Bordered, accent)) // 打开仓库目录
-            OpenReposDirectory(repoService.ReposRootDirectory);
+            _ = RepositoryUiPrimitives.TryOpenDirectory(repoService.ReposRootDirectory, out _repoOpenDirError);
 
         if (!string.IsNullOrWhiteSpace(_repoOpenDirError))
         {
@@ -90,8 +86,7 @@ internal sealed partial class DutyFlowModule
         }
 
         UiLayout.Spacer();
-        var searchWidth = MathF.Max(160f * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X);
-        IslandSearchBox.Draw("##df-repo-search", App.Loc("dutyflow.repo_search_hint"), ref _repoPackageSearch, searchWidth, maxLength: 128); // 搜索配置包、副本或资料片…
+        RepositoryUiPrimitives.DrawSearchBox("##df-repo-search", App.Loc("dutyflow.repo_search_hint"), ref _repoPackageSearch); // 搜索配置包、副本或资料片…
     }
 
     private void DrawRepoAddCardContent()
@@ -99,8 +94,7 @@ internal sealed partial class DutyFlowModule
         var repoService = _repositoryService!;
         var accent = UiColors.Accent();
 
-        UiText.Label(SettingSearch.Label("dutyflow.repo_add_title")); // 添加第三方配置仓库
-        UiLayout.Divider();
+        RepositoryUiPrimitives.DrawSectionHeader(SettingSearch.Label("dutyflow.repo_add_title")); // 添加第三方配置仓库
 
         var urlLabel = App.Loc("dutyflow.repo_url_label"); // 仓库地址
         using (UiLayout.WithLabeledItemWidth(360f, urlLabel))
@@ -140,10 +134,9 @@ internal sealed partial class DutyFlowModule
         var accent = UiColors.Accent();
         var query = _repoPackageSearch.Trim();
 
-        UiText.Label(SettingSearch.Label("dutyflow.repo_installed_card")); // 已安装的配置包
-        UiLayout.SameLine();
-        StatusBadge.Info(App.Loc("dutyflow.repo_installed_count_badge", snapshot.InstalledByPackageId.Count)); // {0} 个
-        UiLayout.Divider();
+        RepositoryUiPrimitives.DrawSectionHeader(
+            SettingSearch.Label("dutyflow.repo_installed_card"), // 已安装的配置包
+            App.Loc("dutyflow.repo_installed_count_badge", snapshot.InstalledByPackageId.Count)); // {0} 个
 
         _sortedInstalledPackages.Clear();
         foreach (var pkg in snapshot.InstalledByPackageId.Values)
@@ -155,16 +148,15 @@ internal sealed partial class DutyFlowModule
 
         if (_sortedInstalledPackages.Count == 0)
         {
-            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-                UiText.Wrapped(snapshot.InstalledByPackageId.Count == 0
-                    ? App.Loc("dutyflow.repo_installed_empty") // 尚未安装第三方配置包。
-                    : App.Loc("dutyflow.repo_no_matches")); // 没有匹配搜索条件的配置包
+            RepositoryUiPrimitives.DrawMutedWrapped(snapshot.InstalledByPackageId.Count == 0
+                ? App.Loc("dutyflow.repo_installed_empty") // 尚未安装第三方配置包
+                : App.Loc("dutyflow.repo_no_matches")); // 没有匹配搜索条件的配置包
             return;
         }
 
         _sortedInstalledPackages.Sort(static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.PackageId, b.PackageId));
 
-        using var table = ImRaii.Table("##DfRepoInstalledTable", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
+        using var table = ImRaii.Table("##DfRepoInstalledTable", 5, RepositoryUiPrimitives.PackageTableFlags);
         if (!table)
             return;
 
@@ -217,7 +209,7 @@ internal sealed partial class DutyFlowModule
             ImGui.TableNextColumn();
             using (UiLayout.Disabled(busy))
             {
-                if (DrawRepoDangerAction(
+                if (RepositoryUiPrimitives.DrawDangerAction(
                         _repoUninstallPkgDangerStates,
                         $"inst:{pkg.PackageId}",
                         App.Loc("dutyflow.repo_uninstall"), // 卸载
@@ -235,13 +227,11 @@ internal sealed partial class DutyFlowModule
         var repoService = _repositoryService!;
         var snapshot = repoService.Snapshot;
 
-        UiText.Label(App.Loc("dutyflow.repo_sources_card")); // 仓库源列表
-        UiLayout.Divider();
+        RepositoryUiPrimitives.DrawSectionHeader(App.Loc("dutyflow.repo_sources_card")); // 仓库源列表
 
         if (snapshot.Sources.Count == 0)
         {
-            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-                UiText.Wrapped(App.Loc("dutyflow.repo_empty")); // 尚未配置第三方仓库，请在上方填写 GitHub、Gitee 或清单地址。
+            RepositoryUiPrimitives.DrawMutedWrapped(App.Loc("dutyflow.repo_empty")); // 尚未配置第三方仓库，请在上方填写 GitHub、Gitee 或清单地址
             return;
         }
 
@@ -254,14 +244,12 @@ internal sealed partial class DutyFlowModule
         }
 
         if (query.Length > 0 && shownSources == 0)
-        {
-            using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-                UiText.Wrapped(App.Loc("dutyflow.repo_no_matches")); // 没有匹配搜索条件的配置包
-        }
+            RepositoryUiPrimitives.DrawMutedWrapped(App.Loc("dutyflow.repo_no_matches")); // 没有匹配搜索条件的配置包
     }
 
     private bool DrawRepoSourceSection(DutyFlowSourceSnapshot source, DutyFlowRepositorySnapshot snapshot, string query)
     {
+        var displayTitle = RepositoryDisplayNameResolver.Resolve(source.Label, source.Manifest?.Name, source.Url);
         IReadOnlyList<DutyFlowRepositoryPackage>? packagesToDraw = null;
         if (source.Manifest is { Packages: { } allPackages })
         {
@@ -285,7 +273,8 @@ internal sealed partial class DutyFlowModule
         }
         else if (query.Length > 0)
         {
-            if (!source.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
+            if (!displayTitle.Contains(query, StringComparison.OrdinalIgnoreCase)
+                && !source.Label.Contains(query, StringComparison.OrdinalIgnoreCase)
                 && !source.Url.Contains(query, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
@@ -296,7 +285,7 @@ internal sealed partial class DutyFlowModule
         var accent = UiColors.Accent();
 
         using var scope = ImRaii.PushId(source.Url);
-        UiLayout.TreeNode($"{source.Label}##df-source-node", () =>
+        UiLayout.TreeNode($"{displayTitle}##df-source-node", () =>
         {
             using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
                 UiText.Label(source.Url);
@@ -334,7 +323,7 @@ internal sealed partial class DutyFlowModule
             }
 
             UiLayout.SameLine();
-            if (DrawRepoDangerAction(
+            if (RepositoryUiPrimitives.DrawDangerAction(
                     _repoRemoveSourceDangerStates,
                     source.Url,
                     App.Loc("dutyflow.repo_remove"), // 移除
@@ -366,7 +355,7 @@ internal sealed partial class DutyFlowModule
             if (!string.IsNullOrWhiteSpace(manifest.Name) || !string.IsNullOrWhiteSpace(manifest.Author))
             {
                 using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
-                    UiText.Label($"{manifest.Name ?? source.Label} ({manifest.Author ?? "-"})");
+                    UiText.Label($"{manifest.Name ?? displayTitle} ({manifest.Author ?? "-"})");
             }
 
             if (packagesToDraw is null || packagesToDraw.Count == 0)
@@ -389,7 +378,7 @@ internal sealed partial class DutyFlowModule
         var repoService = _repositoryService!;
         var accent = UiColors.Accent();
 
-        using var table = ImRaii.Table("##DfRepoPackagesTable", 5, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp);
+        using var table = ImRaii.Table("##DfRepoPackagesTable", 5, RepositoryUiPrimitives.PackageTableFlags);
         if (!table)
             return;
 
@@ -456,7 +445,7 @@ internal sealed partial class DutyFlowModule
                 UiLayout.SameLine();
                 using (UiLayout.Disabled(busy))
                 {
-                    if (DrawRepoDangerAction(
+                    if (RepositoryUiPrimitives.DrawDangerAction(
                             _repoUninstallPkgDangerStates,
                             $"src:{sourceUrl}:{pkg.PackageId}",
                             App.Loc("dutyflow.repo_uninstall"), // 卸载
@@ -472,21 +461,19 @@ internal sealed partial class DutyFlowModule
 
     private static void DrawRepoSourceStatusBadge(DutyFlowSourceSnapshot source)
     {
-        switch (source.State)
+        var visualState = source.State switch
         {
-            case DutyFlowSourceProbeState.Probing:
-                StatusBadge.Info(App.Loc("dutyflow.repo_status_probing")); // 探查中…
-                break;
-            case DutyFlowSourceProbeState.Ready:
-                StatusBadge.Success(App.Loc("dutyflow.repo_status_ready", source.Manifest?.Packages.Count ?? 0)); // 就绪（{0} 个包）
-                break;
-            case DutyFlowSourceProbeState.Failed:
-                StatusBadge.Error(App.Loc("dutyflow.repo_status_failed")); // 探查失败
-                break;
-            default:
-                StatusBadge.Warning(App.Loc("dutyflow.repo_status_idle")); // 未探查
-                break;
-        }
+            DutyFlowSourceProbeState.Probing => RepositoryProbeVisualState.Probing,
+            DutyFlowSourceProbeState.Ready => RepositoryProbeVisualState.Ready,
+            DutyFlowSourceProbeState.Failed => RepositoryProbeVisualState.Failed,
+            _ => RepositoryProbeVisualState.Idle,
+        };
+        RepositoryUiPrimitives.DrawProbeStatusBadge(
+            visualState,
+            App.Loc("dutyflow.repo_status_idle"), // 未探查
+            App.Loc("dutyflow.repo_status_probing"), // 探查中…
+            App.Loc("dutyflow.repo_status_ready", source.Manifest?.Packages.Count ?? 0), // 就绪（{0} 个包）
+            App.Loc("dutyflow.repo_status_failed")); // 探查失败
     }
 
     private static void DrawRepoSourceAuthBadge(DutyFlowSourceAuthSnapshot? auth)
@@ -646,19 +633,6 @@ internal sealed partial class DutyFlowModule
     private static bool IsPackageOperationBusy(DutyFlowPackageOperationStatus? op) =>
         op is { State: DutyFlowPackageOperationState.Downloading or DutyFlowPackageOperationState.Validating or DutyFlowPackageOperationState.Installing or DutyFlowPackageOperationState.Uninstalling };
 
-    private static bool DrawRepoDangerAction(
-        Dictionary<string, UiDangerButtonState> states,
-        string key,
-        string label,
-        string confirmLabel,
-        long nowMs)
-    {
-        states.TryGetValue(key, out var state);
-        var confirmed = UiDangerButton.Draw(label, confirmLabel, ref state, nowMs);
-        states[key] = state;
-        return confirmed;
-    }
-
     private static bool RemotePackageMatchesQuery(DutyFlowRepositoryPackage pkg, string query)
     {
         if (pkg.PackageId.Contains(query, StringComparison.OrdinalIgnoreCase))
@@ -703,26 +677,5 @@ internal sealed partial class DutyFlowModule
         if (pkg.Duties.Count <= 3)
             return exp + string.Join(", ", pkg.Duties);
         return $"{exp}{pkg.Duties[0]}, {pkg.Duties[1]} (+{pkg.Duties.Count - 2})";
-    }
-
-    private void OpenReposDirectory(string reposDir)
-    {
-        if (string.IsNullOrWhiteSpace(reposDir))
-            return;
-
-        try
-        {
-            Directory.CreateDirectory(reposDir);
-            using var _ = Process.Start(new ProcessStartInfo
-            {
-                FileName = reposDir,
-                UseShellExecute = true,
-            });
-            _repoOpenDirError = null;
-        }
-        catch (Exception ex)
-        {
-            _repoOpenDirError = ex.Message;
-        }
     }
 }

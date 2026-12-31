@@ -108,8 +108,11 @@ public sealed class DutyRunPlan
     /// <summary>Target source identifier when SelectionMode is SpecificDuty (empty uses default layered precedence).</summary>
     public string TargetSourceId { get; set; } = string.Empty;
 
-    /// <summary>Target level cap for auto-leveling (0 means no cap; 1..100 stops when player level reaches this value).</summary>
-    public int AutoLevelTargetLevel { get; set; }
+    /// <summary>自动升级模式默认满级上限（当前为 100 级）。</summary>
+    public const int DefaultMaxLevel = DutyCyclePlan.DefaultMaxLevel;
+
+    /// <summary>Target level cap for auto-leveling (1..100, default 100; legacy 0 migrates to 100).</summary>
+    public int AutoLevelTargetLevel { get; set; } = DefaultMaxLevel;
 
     /// <summary>User-curated candidate list for AutoLevelCandidates mode.</summary>
     public List<DutyFlowAutoLevelCandidate> AutoLevelCandidates { get; set; } = [];
@@ -141,8 +144,17 @@ public sealed class DutyRunPlan
     /// <summary>Automatic loot roll rule.</summary>
     public DutyLootRule LootRule { get; set; } = DutyLootRule.NeedThenGreed;
 
+    /// <summary>在副本内开启首领场地的宝箱。</summary>
+    public bool OpenBossChests { get; set; } = true;
+
+    /// <summary>在副本内开启沿途可达的非首领宝箱。</summary>
+    public bool OpenNonBossChests { get; set; } = true;
+
     /// <summary>Whether to auto-equip recommended gear before queueing.</summary>
     public bool AutoEquipRecommendedGear { get; set; } = true;
+
+    /// <summary>当前计划的循环战备和可选军团服务。</summary>
+    public DutyLoopOptions LoopOptions { get; set; } = new();
 
     /// <summary>Automatic gear repair policy.</summary>
     public DutyRepairMode RepairMode { get; set; } = DutyRepairMode.SelfThenNpc;
@@ -189,7 +201,7 @@ public sealed class DutyRunPlan
             EntryMode = DutyEntryMode.DutySupport;
         if (!Enum.IsDefined(RosterStrategy))
             RosterStrategy = DutyRosterStrategy.GameDefault;
-        if (!Enum.IsDefined(SelectionMode))
+        if (!Enum.IsDefined(SelectionMode) || SelectionMode == DutySelectionMode.AutoLevelCandidates)
             SelectionMode = DutySelectionMode.AutoByLevel;
         if (!Enum.IsDefined(LootRule))
             LootRule = DutyLootRule.NeedThenGreed;
@@ -197,7 +209,9 @@ public sealed class DutyRunPlan
             RepairMode = DutyRepairMode.SelfThenNpc;
         TargetDutyKey ??= string.Empty;
         TargetSourceId = string.IsNullOrWhiteSpace(TargetSourceId) ? string.Empty : TargetSourceId.Trim();
-        AutoLevelTargetLevel = Math.Clamp(AutoLevelTargetLevel, 0, 100);
+        AutoLevelTargetLevel = AutoLevelTargetLevel <= 0
+            ? DefaultMaxLevel
+            : Math.Clamp(AutoLevelTargetLevel, 1, DefaultMaxLevel);
         AutoLevelCandidates ??= [];
         var seenCandidates = new HashSet<(string SourceId, uint TerritoryId, string DutyKey)>();
         var uniqueCandidates = new List<DutyFlowAutoLevelCandidate>(AutoLevelCandidates.Count);
@@ -227,6 +241,8 @@ public sealed class DutyRunPlan
 
         TargetRunCount = Math.Clamp(TargetRunCount, 0, MaxTargetRunCount);
         RepairThresholdPercent = Math.Clamp(RepairThresholdPercent, 1, 99);
+        LoopOptions ??= new();
+        LoopOptions.Normalize();
         NpcRepairSearchRangeYalms = float.IsFinite(NpcRepairSearchRangeYalms)
             ? Math.Clamp(NpcRepairSearchRangeYalms, 5f, 60f)
             : 50f;

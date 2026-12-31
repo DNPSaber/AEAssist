@@ -252,7 +252,8 @@ public sealed partial class MechanicsSolveDispatcher : IDisposable
         // and no multi-island/affordance/state requirement.
         // 走廊（无界场地）下不以 1.5y 粗格中心的 CorridorPatch 探针破坏安全空转判定，避免贴墙/拐角时不断触发异步求解并抢占寻路。
         // 动态物理地面仅在玩家明确站在已证实 Blocked 格时退出安全空转（不因 Unknown 格打断）。
-        var playerWithinArena = domain.Arena.IsUnbounded || domain.Arena.ContainsPlayer(player.Position);
+        var playerWithinArena = (domain.Arena.IsUnbounded || domain.Arena.ContainsPlayer(player.Position))
+            && (domain.LearnedDeathwall.IsUnbounded || domain.LearnedDeathwall.ContainsPlayer(player.Position));
         var playerOnBlockedFloor = domain.FloorGrid is { HasData: true }
             && domain.FloorGrid.GetCellState(player.Position) == DynamicFloorCellState.Blocked;
         var needsReEngageMobility = combatValue.IsActive

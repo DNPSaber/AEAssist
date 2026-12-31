@@ -16,7 +16,7 @@ public sealed class Ex6warrioroflightEncounterScript : EcsEncounterModule
     public override uint TerritoryId => MapTerritoryId;
 
     public Ex6warrioroflightEncounterScript()
-        : base(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 25f, 25f))
+        : base(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f))
     {
         RegisterComponents();
     }
@@ -24,7 +24,8 @@ public sealed class Ex6warrioroflightEncounterScript : EcsEncounterModule
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
         // Source: Shadowbringers/Extreme/Ex6WarriorOfLight/Ex6WarriorOfLight.cs
-        b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 25f, 25f));
+        // 40x40 square platform (halfWidth=20, halfLength=20); 25f previously included the 5y death-wall drop-off.
+        b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f));
         b.Oid(0x2DCDu, 10, isBoss: true);
         b.StayMoveStatus(960u, StatusFactPolarity.Pyretic);
         b.SimpleAoe(20223u, HazardShape.Circle, 6f, 0f, 0f, AoeOriginSource.CastLocation, isCharge: false);

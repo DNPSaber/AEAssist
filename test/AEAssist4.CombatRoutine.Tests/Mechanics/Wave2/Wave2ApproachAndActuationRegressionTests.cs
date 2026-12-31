@@ -419,6 +419,65 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
         Assert.True(mechanics.LatestMicroRequest.IsActive);
     }
 
+    [Fact]
+    public void DutyFlowEnabled_ActiveMacroMovement_UnboundedCombat_SuppressesPlanarCombatApproach()
+    {
+        // 复现 T1039 Wait 节点（HoldPositionDuringWait=true）或走廊拉怪行进期进战：
+        // DutyFlow 正主动发布宏观移动/驻点请求时，非首领平面 CombatApproach 不得抢锁跑向敌群，
+        // 避免到位释放后又被宏观 SetPos/Navex 拉回锚点形成反复拉扯。
+        var config = new Configuration();
+        config.DutyFlow.Enabled = true;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AutoApproachTargetInCombat = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        config.Mechanics.AutoSprintEnabled = false;
+
+        var clock = new ZeroClock();
+        using var encounterHost = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
+        using var solveDispatcher = new MechanicsSolveDispatcher(config, clock);
+        var activeMacroDutyCtx = new StubDutyContextSource
+        {
+            CurrentDutyContext = new CombatPositioningDutyContext(
+                IsDutyFlowEnabled: true,
+                IsActive: false,
+                IsNonBossCombatHold: false,
+                IsBossArena: false,
+                IsInsideBossArena: false,
+                AnchorPosition: Vector3.Zero,
+                LeashRadiusYalms: 0f)
+            {
+                IsMacroMovementActive = true
+            }
+        };
+        var objectiveBuilder = new CombatObjectiveBuilder(config, encounterHost);
+        objectiveBuilder.SetDutyContextSourceForTest(activeMacroDutyCtx);
+        using var mechanics = new MechanicsCoordinator(
+            config,
+            encounterHost,
+            new AutoHazardSensor(new EmptyGeometryData()),
+            solveDispatcher,
+            new MechanicsWorldHintsChannel(),
+            new MechanicsUnplannedHitTracker(),
+            objectiveBuilder: objectiveBuilder);
+
+        var frame = MakeCombatFrame(
+            sampledAtMs: 10_000L,
+            territoryId: 1039u,
+            jobId: JobId.Gunbreaker,
+            role: JobRole.Tank,
+            playerPos: new Vector3(0f, 0f, 12.5f),
+            bossHitboxRadius: 1.0f,
+            inBossBattle: false,
+            isBoss: false);
+
+        mechanics.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+
+        Assert.True(mechanics.LastArenaBounds.IsUnbounded);
+        Assert.False(mechanics.LastTakeoverActive, "Active DutyFlow macro movement must not be hijacked by planar CombatApproach.");
+        Assert.False(mechanics.LatestMicroRequest.IsActive);
+    }
+
     [Theory]
     [InlineData(25.71f, true, false, true)]
     [InlineData(25.71f, false, false, false)]

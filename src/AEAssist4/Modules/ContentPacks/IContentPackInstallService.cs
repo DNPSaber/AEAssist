@@ -45,4 +45,28 @@ public interface IContentPackInstallService
 
     /// <summary>移除指定受管包的远程来源追踪记录。</summary>
     bool RemoveTrackedSource(string packId);
+
+    /// <summary>当前已配置的远程内容包仓库源快照列表（首次访问时惰性加载，不发起网络请求）。</summary>
+    IReadOnlyList<ContentPackRepositorySourceSnapshot> RepositorySources { get; }
+
+    /// <summary>仓库源列表或探查状态变更事件（若配置了调度器，在框架线程派发）。</summary>
+    event Action? RepositorySourcesChanged;
+
+    /// <summary>添加并持久化一条远程内容包仓库源，随后在后台发起清单探查。</summary>
+    bool TryAddRepositorySource(string indexUrl, string? label, out string? error);
+
+    /// <summary>移除指定远程内容包仓库源（不卸载已安装的受管包）。</summary>
+    bool RemoveRepositorySource(string indexUrl);
+
+    /// <summary>触发单个仓库源的后台清单探查。</summary>
+    void ProbeRepositorySource(string indexUrl);
+
+    /// <summary>触发全部已配置仓库源的后台清单探查。</summary>
+    void ProbeAllRepositorySources();
+
+    /// <summary>从指定已探查仓库源下载并安装单个配置包。</summary>
+    ContextFreeTask<ContentPackInstallResult> InstallPackFromRepositoryAsync(
+        string indexUrl,
+        string packId,
+        CancellationToken ct = default);
 }

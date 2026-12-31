@@ -121,7 +121,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d02shisui_of_the_violet_tides/flow.json",
-      "sha256": "94c1452316b68e7d34c00cf5cb007b33676a34f446b8558f52278ff82844bc8b",
+      "sha256": "42e2a0d3674538d5c592035a128a4c60ffe8e832c0876a477acabc8e1d3094da",
       "sourceId": "_official",
       "territoryId": 1367,
       "cfcId": 235
@@ -177,7 +177,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d04doma_castle/flow.json",
-      "sha256": "9048fd587721f8828d84435ac6738076cd48ecc4549b59b1644ce08c67f4eaaa",
+      "sha256": "fb191d400a9a599b071b3a156e729eb6b3b4c35b9e21b20246a6f5c3060be826",
       "sourceId": "_official",
       "territoryId": 1144,
       "cfcId": 241
@@ -419,7 +419,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d_g3d1_1145/flow.json",
-      "sha256": "8b1cc86793c67e2beceeda3fa1b87104284f1d7a81f743815f39461cf1f73185",
+      "sha256": "1bbc917ed6a8bfa29111e546fb5a16dab61a24d3d4e8776170b4c809d0740dea",
       "sourceId": "_official",
       "territoryId": 1145,
       "cfcId": 242
@@ -447,7 +447,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d_o3d1_1142/flow.json",
-      "sha256": "9105b97e8e3fe09d04dcc4fc4fdad73c80e607ee9d702979f91f8852b2634109",
+      "sha256": "58ec9f156ddb7fa30fc63cdc6321fe8b4c56bb6457ee5d59c4c0a9cfeed156c6",
       "sourceId": "_official",
       "territoryId": 1142,
       "cfcId": 238

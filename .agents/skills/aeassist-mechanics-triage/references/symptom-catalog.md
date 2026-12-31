@@ -114,6 +114,24 @@
 - **易踩陷阱**：直接按所有施法者并发发射多份完全同波矩形阴影会占用 `HazardGeometrySoa.LoSPool` 槽位，需在组件 `Emit` 中按 `EndSec` 升序对同波等价施法者（全场平行平面矩形或近原点径向）去重合并，并保留 `ActionId` 归因与读条末帧保活。
 - **核查不变量**：`LineOfSightAoeComponent` 按 `CasterId` 多槽追踪并发施法（上限 `MaxActiveCasts`），`OnCastFinished`/`OnCastCancelled`/`OnActorDeath`/`OnActorDestroyed` 仅清理对应施法者；`Update` 对仍读同技能的施法者续期；`Emit` 输出合并后的独立波次并显式携带 `ActionId`。见 `LineOfSightMultiWaveRegressionTests`。
 
+### 1.20 实心地板外圈电/火/毒环被 `ArenaPhysicsValidator` 失配自愈误降级为 `Unbounded`
+- **现象特征**：脚本已正确声明内圈安全边界，但玩家被击退、减速或短暂误踩出边界进入外圈电环/火墙/毒环超过 `1.5s` 后，避险不再把角色拉回安全区，角色在实心地板电环内持续吃 DoT 直至阵亡。
+- **日志信号**：`trust.arena_mismatch` 报 `script_outside_but_floor_solid`，随后 `ArenaPhysicsValidator.IsScriptBoundsFallbackActive` 置 `true` 且 `EncounterPerceptionPipeline` 将有界场地降级为 `ArenaBounds.CreateUnbounded()`；同期存在非友方环境 DoT（如 `感电 (288)`）。
+- **易踩陷阱**：外圈电/火/毒环下方的物理碰撞地板通常是连续实心 `Walkable`（并非悬崖虚空）；不能仅凭「脚下地板实心」就判定脚本逻辑边界失效。
+- **核查不变量**：当本地玩家正持有边界 DoT（`RuntimeDeathwallLearner.IsBoundaryDotStatus`）或 `RuntimeDeathwallLearner.HasLearnedBounds` 激活时，必须抑制 `script_outside_but_floor_solid` 与 `IsScriptBoundsFallbackActive`（并即时撤销已激活的回退），禁止把有效逻辑场地边界降级为 `Unbounded`。
+
+### 1.21 BMR 转译器父命名空间共享场地丢失与同心多阶段坐标回退歧义
+- **现象特征**：共享同一父命名空间场地常量类（如 `Layouts.CircleSmall` / `LayoutBigQuad`）的多关卡副本（典型如天青斗场 60 关、宝物库）被批量转译为 `ArenaBoundsSpec.Unbounded()`，或圆形外框叠加旋转矩形挖洞时挖洞/旋转角丢失；恢复有界场地后，同心多阶段脚本在首领未刷新或 Act 切换间隙误激活 `_stages[0]` 的大圆边界。
+- **日志信号**：`trust.context` 显示 `scriptState=Loaded` 但 `arena=Unbounded`；或刚切阶段时 `activeModule` 跳回首阶段且外圈半径偏大。
+- **易踩陷阱**：`BmrAstParser.BuildEffectiveScope` 仅合并显式 `using` 而不沿 C# 词法作用域向上遍历父命名空间；`FormatArenaBounds` 仅在 `BmrArenaKind.Custom` 分支处理 `Cutouts` 且单洞误用无旋转参数的 `CustomDiff`；`MultiBossEncounterScript.ResolveStageByPosition` 在多个同心阶段同时包含玩家坐标时会命中首个阶段。
+- **核查不变量**：BMR 作用域合并须按「本命名空间 > 最近父命名空间 > 外层父命名空间 > 显式 using」顺序解析；`FormatArenaBounds` 对任意有界形状的 `Cutouts.Count > 0` 统一输出 `CustomDiff`（单洞零旋转）或 `CustomMultiDiff`（多洞或含旋转）；同心多阶段副本须在 `MultiBossEncounterScript` 禁用歧义坐标回退（`AllowPositionStageFallback => false` 且多阶段同时命中坐标时拒绝盲切）。
+
+### 1.22 纯视觉 VFX 外圈电/毒环 `MapEffect` 与碰撞型 `MapEffect` 的离线审计盲区差异
+- **现象特征**：离线 `audit-mapeffects` 与 `audit-arenas` 均未报 `HighRisk`，但副本实战中仍通过 `MapEffect` 开启外圈火/电/水环缩圈（如 `m10ndaringdevils`、`c01ass`、`c02amr`、`d_w1d2_1245`）；或脚本只处理了部分碰撞 `MapEffect` 索引却因布尔 `UsesMapEffect=true` 被误判为 `CoveredByScript`。
+- **日志信号**：`dump-mapeffects` 显示对应 Index 为 `AffectsCollision=false` 的 `sgvf_*` / VFX 资产但具备多条 SGB Timeline 状态，且物理碰撞 `audit-arenas` 呈实心地板 `Ok`。
+- **易踩陷阱**：允许玩家踏入吃 DoT/即死的外圈特效环通常不带 `CollisionBox(PushPlayerOut)` 或 `BG(ColReplace/ColBox)`；同时 `ExtractClassFeatures` 若漏扫 `ArenaObstacleTracker` 或同文件外置组件类（如 `m4s`），会产生反向误报。
+- **核查不变量**：离线审计须区分碰撞型 `HighRisk`、仅覆盖子集索引的 `PartialCoverage` 与非碰撞环形特效 `VfxOnlyWarning` 三类信号；脚本特征提取须同时识别 `TileGridMapEffectComponent`、`ArenaObstacleTracker` 与模块实例化的同文件外置组件类。
+
 ---
 
 ## 层 2–3：目标构造、纯库几何与多波求解层
@@ -170,6 +188,12 @@
 - **日志信号**：多颗掩体同时处于同一 `LineOfSightShelterSpec`；目标点落在非当前波掩体后方阴影深处，而更近的当前波掩体后方明明安全可达。
 - **易踩陷阱**：`SignedDistanceLineOfSight` 对所有掩体取并集 `MathF.Max`，且 `LineOfSightBlocker` 无波次/优先级字段；`EmitLineOfSightEscapeCandidates` 虽按玩家距离排序，仍会把全部掩体候选点交给求解器，最终可能因距原点更近或阴影更宽而舍近求远。同时须确认「同时生效的静态多掩体」不应误改。
 - **核查不变量**：读条期间按顺序击碎的多波掩体应按击碎顺序/真实单波施法逐波提交当前排有效掩体（并将后续波次留待前排销毁后激活），移除已碎掩体时兼顾实体 ID 与坐标匹配以防残留假掩体。
+
+### 2.10 `Unbounded` 场地 `LearnedDeathwall` 调度空闲早退与环境 DoT 被普攻误抑制
+- **现象特征**：在无界场地（`arena=Unbounded`）踩入外圈电/火/毒环吃到 `感电 (288)` 等环境 DoT 后，即使 AoE 已经结束，角色仍原地站定不回安全区，或法系不打断读条撤出。
+- **日志信号**：`StatusApplied` 显示 `actorId=0`（环境源）的场边 DoT，但 `RuntimeDeathwallLearner.HasLearnedBounds` 仍为 `false`；或已学出 `LearnedDeathwall` 后，在 `hazards=0` 的帧内 `MechanicsSolveDispatcher` 直接短接输出 `L0Stay`。
+- **易踩陷阱**：(a) `RuntimeDeathwallLearner.IsBoundaryDotStatus` 与离线 `DeathwallMiningOptions` 漏收 `288`（感电）等 Lumina 标准场边 DoT 族 ID；(b) 单人本/主坦每 1–3s 都在吃平 A，`hasRecentEnemyAttack`（1.5s 窗）与单帧边沿触发 `gainedNewDot` 叠加会永久吞掉环境 DoT 学习；(c) `MechanicsSolveDispatcher` 的 `playerWithinArena` 与 `HybridAvoidanceSolver.BuildResult` 仅检查 `domain.Arena` 而漏判 `domain.LearnedDeathwall`。
+- **核查不变量**：环境源（`SourceObjectId == 0`）边界 DoT 通道不受普通敌方普攻/技能窗口阻断，并在持续受 DoT 滞留外圈时允许按冷却周期重触发收紧；`MechanicsSolveDispatcher` 的空闲早退与 `HybridAvoidanceSolver.BuildResult` 的紧急断条判据必须同时检查 `domain.Arena` 与 `domain.LearnedDeathwall`。
 
 ---
 

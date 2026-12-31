@@ -5,7 +5,7 @@
 ## 本目录顶层类型与直属子目录
 
 直属子目录：
-- `UI/` — `ContentPacksViewModel`（纯逻辑视图模型）与 `ContentPacksPanel`（`AEAssist4.ImGuiEx` 浮岛面板，嵌入 `SystemDataModule.TabContentPacks`；官方只读置顶且不触发 L1/L2 全量读盘；暴露独立 `jobAxisScripts` 开关与脚本警示，不暴露 `overworldScript`）。
+- `UI/` — `RepositoryUiPrimitives`（机制避险与副本流程共用的配置仓库绘制基元）、`ContentPacksViewModel`（纯逻辑视图模型）与 `ContentPacksPanel`（四卡浮岛配置仓库面板，嵌入 `MechanicsModule.TabRepositories` 与 `SystemDataModule.TabContentPacks`；官方只读置顶且不触发 L1/L2 全量读盘；暴露独立 `jobAxisScripts` 开关与脚本警示，不暴露 `overworldScript`）。
 
 直属 `.cs`：
 - `ContentPackRoots.cs` — `ContentPackRoots(BundleRoot)`、`ContentPackSource`；`AllowedAliases = ["bundle"]`；提供 `IndexRoot`/`GlobalRoot`/`DutiesRoot`/`OverworldRegistryPath`；`FromRepository` → `data/packs/_official`。
@@ -19,7 +19,7 @@
 - `ContentPackLifecycleModels.cs` / `ContentPackLifecycleService.cs` — 受管包安装/更新/卸载（`.staging`/`.backups`/`.trash`、失败回滚、`_official` 只读）、按 `ContentId` 隔离的显式角色授权（`schemaVersion=2`，绑定版本 + L0 哈希，`jobAxisScripts` 独立授权）、本地稿（独立写、基包变更禁用保稿、显式 `RebaseLocalDraft`/`DeleteLocalDraft`）与会话临时覆写。
 - `IContentPackRuntime.cs` / `ContentPackRuntimeService.cs` / `ContentPackRuntimeSnapshot.cs` — 统一懒加载运行时服务与不可变快照（`source-selections.json` 持久化来源选择，损坏 fail-closed 备份；非框架线程 `StateChanged` 经 `FrameworkDispatcher.Post` 切回框架线程）。
 - `ContentPackArchiveExtractor.cs` — ZIP 安全解压（条目 ≤8192、单文件 ≤16 MB、总 ≤256 MB、拒绝 symlink 与大小写重名、唯一 `pack.json` 根探测与 Pack v2 头校验）。
-- `ContentPackRemoteModels.cs` / `IContentPackInstallService.cs` / `ContentPackInstallService.cs` — 本地 `.zip`/目录导入与 HTTPS-only 远程 `aeassist4-pack-index-v1` 安装更新（SSRF 防护、流式 SHA-256、`sources.json` 追踪、有界 2s 关闭排空）。
+- `ContentPackRemoteModels.cs` / `IContentPackInstallService.cs` / `ContentPackInstallService.cs` / `ContentPackInstallService.Repositories.cs` — 本地 `.zip`/目录导入与 HTTPS-only 远程 `aeassist4-pack-index-v1` 安装更新（SSRF 防护、流式 SHA-256、`sources.json` 追踪、`repositories.json` 仓库源持久化与按需探查、有界 2s 关闭排空）。
 - `ContentPackWorkspacePublisher.cs` — 工作区发布到本地稿与导出打包（`ContentPackDraftPublishResult`/`ContentPackExportResult`）。
 - `LegacyLocalPacksMigration.cs` — 自由目录 `Packs/local/{duties,timeline}`（不含 `draft.json`）向工作区 `migrated-local/` 的非破坏迁移工具。
 

@@ -150,4 +150,76 @@ public sealed class ConfigurationMigrationTests
         Assert.False(OverlayControlsOnboardingPopup.ShouldShow(true, false, false, false, null));
         Assert.False(OverlayControlsOnboardingPopup.ShouldShow(true, false, false, false, emptyPane));
     }
+
+    [Fact]
+    public void LegacyDutyFlowAutoLevelCandidatesMigratesIdempotentlyToUnifiedAutoLevelAtCap100()
+    {
+        var legacy = JsonSerializer.Deserialize<Configuration>("""
+            {
+              "Version": 2,
+              "DutyFlow": {
+                "Enabled": true,
+                "ActiveRunPlanId": "default",
+                "RunPlans": [
+                  {
+                    "PlanId": "default",
+                    "SelectionMode": 2,
+                    "AutoLevelTargetLevel": 0,
+                    "TargetRunCount": 1,
+                    "AutoLevelCandidates": [
+                      { "SourceId": "builtin", "TerritoryId": 837, "ContentFinderConditionId": 676, "DutyKey": "d01holminster", "Enabled": true }
+                    ]
+                  }
+                ]
+              }
+            }
+            """);
+        Assert.NotNull(legacy);
+
+        legacy!.Normalize();
+        var plan = legacy.DutyFlow.GetActiveRunPlan();
+        Assert.Equal(AEAssist4.DutyFlow.DutySelectionMode.AutoByLevel, plan.SelectionMode);
+        Assert.Equal(DutyRunPlan.DefaultMaxLevel, plan.AutoLevelTargetLevel);
+        Assert.Single(plan.AutoLevelCandidates);
+        Assert.Equal(837u, plan.AutoLevelCandidates[0].TerritoryId);
+
+        // 幂等性：再次 Normalize 保持一致，用户设置的自定义等级上限（如 90）不会被覆盖。
+        plan.AutoLevelTargetLevel = 90;
+        legacy.Normalize();
+        Assert.Equal(AEAssist4.DutyFlow.DutySelectionMode.AutoByLevel, plan.SelectionMode);
+        Assert.Equal(90, plan.AutoLevelTargetLevel);
+        Assert.Single(plan.AutoLevelCandidates);
+    }
+
+    [Fact]
+    public void LegacyDutyFlowFreeModePreservesSelectedDutyAndRepeatCount()
+    {
+        var legacy = JsonSerializer.Deserialize<Configuration>("""
+            {
+              "Version": 2,
+              "DutyFlow": {
+                "ActiveRunPlanId": "default",
+                "RunPlans": [
+                  {
+                    "PlanId": "default",
+                    "SelectionMode": 1,
+                    "TargetTerritoryId": 1040,
+                    "TargetConditionId": 6,
+                    "TargetDutyKey": "d06haukke",
+                    "TargetRunCount": 5
+                  }
+                ]
+              }
+            }
+            """);
+        Assert.NotNull(legacy);
+
+        legacy!.Normalize();
+        var plan = legacy.DutyFlow.GetActiveRunPlan();
+        Assert.Equal(AEAssist4.DutyFlow.DutySelectionMode.SpecificDuty, plan.SelectionMode);
+        Assert.Equal(1040u, plan.TargetTerritoryId);
+        Assert.Equal("d06haukke", plan.TargetDutyKey);
+        Assert.Equal(5, plan.TargetRunCount);
+        Assert.Equal(DutyRunPlan.DefaultMaxLevel, plan.AutoLevelTargetLevel);
+    }
 }

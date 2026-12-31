@@ -52,8 +52,162 @@ public sealed class P12s1athenaEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new P12S1ArenaTilesComponent(this));
             ActivatePersistentComponent(new P12S1TowerAndLimitCutComponent(this));
             ActivatePersistentComponent(new VoidzoneComponent(this, 6f, entityDataId: 2002922u, dropActionId: 33526u));
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        /// <summary>
+        /// Tracks P12S1 2x4 destructible arena tiles (X={90,110}, Z={85,95,105,115}, each hw=10, hl=5)
+        /// via Lumina SGB-verified MapEffect indices 0..7 (stateHi 0x0001/0x0002/0x0010/0x0020 disables
+        /// collision; 0x0004/0x0008 restores collision) with Savage cast fallbacks (Sample 33504,
+        /// PalladionDestroyPlatforms 33529, OnTheSoul 33540, TheosUltima 33530).
+        /// </summary>
+        private sealed class P12S1ArenaTilesComponent : EncounterComponent
+        {
+            private const ushort ModIdTiles = 10;
+            private const short ModPrioTiles = 20;
+            private const uint AidSample = 33504u;
+            private const uint AidPalladionDestroyPlatforms = 33529u;
+            private const uint AidTheosUltima = 33530u;
+            private const uint AidOnTheSoul = 33540u;
+
+            private static readonly Vector2 BaseCenter = new(100f, 100f);
+            private static readonly Vector2[] TileCenters =
+            [
+                new(90f, 85f), new(110f, 85f),
+                new(90f, 95f), new(110f, 95f),
+                new(90f, 105f), new(110f, 105f),
+                new(90f, 115f), new(110f, 115f)
+            ];
+
+            private readonly ArenaCutout[] _cutoutScratch = new ArenaCutout[8];
+            private byte _brokenMask;
+
+            public P12S1ArenaTilesComponent(EncounterModule module) : base(module) { }
+
+            public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+            public override void Reset()
+            {
+                _brokenMask = 0;
+                if (Module is P12S1AthenaModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdTiles);
+            }
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (mapEffect.Index > 7)
+                    return;
+
+                var stateHi = mapEffect.State >> 16;
+                var bit = (byte)(1 << mapEffect.Index);
+                byte nextMask;
+                if ((stateHi & 0x0033u) != 0u)
+                    nextMask = (byte)(_brokenMask | bit);
+                else if ((stateHi & 0x000Cu) != 0u)
+                    nextMask = (byte)(_brokenMask & ~bit);
+                else
+                    return;
+
+                if (nextMask == _brokenMask)
+                    return;
+                _brokenMask = nextMask;
+                ApplyBounds();
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec) =>
+                HandleTileEvent(in caster, in cast);
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec) =>
+                HandleTileEvent(in caster, in cast);
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_brokenMask != 0 && (!world.HasPrimaryBoss || world.PrimaryBoss.IsDead || !world.Player.InCombat))
+                    Reset();
+            }
+
+            private void HandleTileEvent(in EncounterActor caster, in ActorCastInfo cast)
+            {
+                switch (cast.ActionId)
+                {
+                    case AidSample:
+                    {
+                        var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                        if (MathF.Abs(loc.X - BaseCenter.X) > 22f || MathF.Abs(loc.Y - BaseCenter.Y) > 22f)
+                            return;
+                        var col = loc.X < BaseCenter.X ? 0 : 1;
+                        var row = Math.Clamp((int)MathF.Floor((loc.Y - 80f) / 10f), 0, 3);
+                        var nextMask = (byte)(_brokenMask | (1 << (row * 2 + col)));
+                        if (nextMask == 0xFF || nextMask == _brokenMask)
+                            return;
+                        _brokenMask = nextMask;
+                        ApplyBounds();
+                        break;
+                    }
+                    case AidPalladionDestroyPlatforms:
+                    {
+                        var loc = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                        var slamMask = loc.Y < BaseCenter.Y ? (byte)0x0F : (byte)0xF0;
+                        var nextMask = (byte)(_brokenMask | slamMask);
+                        if (nextMask == 0xFF || nextMask == _brokenMask)
+                            return;
+                        _brokenMask = nextMask;
+                        ApplyBounds();
+                        break;
+                    }
+                    case AidOnTheSoul:
+                    case AidTheosUltima:
+                        if (_brokenMask != 0)
+                            Reset();
+                        break;
+                }
+            }
+
+            private void ApplyBounds()
+            {
+                if (Module is not P12S1AthenaModule ecs)
+                    return;
+
+                if (_brokenMask == 0 || _brokenMask == 0xFF)
+                {
+                    ecs.ClearArenaModifierSynced(ModIdTiles);
+                    return;
+                }
+
+                var count = 0;
+                for (var i = 0; i < 8; i++)
+                {
+                    if ((_brokenMask & (1 << i)) != 0)
+                        _cutoutScratch[count++] = ArenaCutout.Rect(TileCenters[i], 10f, 5f);
+                }
+
+                var spec = ArenaBoundsSpec.CustomMultiDiff(BaseCenter, 20f, 20f, _cutoutScratch.AsSpan(0, count));
+                ecs.SetArenaModifierSynced(ModIdTiles, ModPrioTiles, ArenaModifierOp.ReplaceOuter, in spec);
+            }
         }
 
         private sealed class P12S1TowerAndLimitCutComponent : EncounterComponent
@@ -237,7 +391,89 @@ public sealed class P12s1athenaEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new P12S2GaiaochosArenaComponent(this));
             ActivatePersistentComponent(new TetherComponent(this, 9u, TetherMechanicKind.Chains, distanceYalms: 20f));
+        }
+
+        internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+        {
+            SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+            MechWorld.FlushDestroyQueue();
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        internal void ClearArenaModifierSynced(ushort modifierId)
+        {
+            ClearArenaModifier(modifierId);
+            var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+            if (idx >= 0)
+            {
+                MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+                MechWorld.FlushDestroyQueue();
+            }
+            ArenaCompositionSystem.Run(MechWorld, Blueprint);
+            CurrentBounds = MechWorld.EffectiveArenaBounds;
+        }
+
+        /// <summary>
+        /// Tracks P12S2 Gaiaochos small circular arena transition (Circle at (100,90) r=7y vs normal
+        /// Rect at (100,95) 20x15y) via Lumina SGB-verified MapEffect index 11 (sgbg_n5rc_a1_gmc06.sgb:
+        /// stateHi 0x0010/0x0020/0x0400 enables cbox_19 r=7 circle; 0x0001/0x0002/0x0040/0x0080/0x0100/0x0200
+        /// restores cbox_18 40x30 rect), MapEffect index 9 state 0x02000001 restore, and Gaiaochos cast 33574.
+        /// </summary>
+        private sealed class P12S2GaiaochosArenaComponent : EncounterComponent
+        {
+            private const ushort ModIdGaiaochos = 10;
+            private const short ModPrioGaiaochos = 20;
+            private const uint AidGaiaochos = 33574u;
+
+            private static readonly ArenaBoundsSpec SmallCircleArena =
+                ArenaBoundsSpec.Circle(new Vector2(100f, 90f), 7f);
+
+            public P12S2GaiaochosArenaComponent(EncounterModule module) : base(module) { }
+
+            public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+            public override void Reset()
+            {
+                if (Module is P12S2PallasAthenaModule ecs)
+                    ecs.ClearArenaModifierSynced(ModIdGaiaochos);
+            }
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (Module is not P12S2PallasAthenaModule ecs)
+                    return;
+
+                if (mapEffect.Index == 9 && mapEffect.State == 0x02000001u)
+                {
+                    ecs.ClearArenaModifierSynced(ModIdGaiaochos);
+                    return;
+                }
+
+                if (mapEffect.Index != 11)
+                    return;
+
+                var stateHi = mapEffect.State >> 16;
+                if ((stateHi & 0x0430u) != 0u)
+                    ecs.SetArenaModifierSynced(ModIdGaiaochos, ModPrioGaiaochos, ArenaModifierOp.ReplaceOuter, in SmallCircleArena);
+                else if ((stateHi & 0x03C3u) != 0u)
+                    ecs.ClearArenaModifierSynced(ModIdGaiaochos);
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidGaiaochos && Module is P12S2PallasAthenaModule ecs)
+                    ecs.SetArenaModifierSynced(ModIdGaiaochos, ModPrioGaiaochos, ArenaModifierOp.ReplaceOuter, in SmallCircleArena);
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidGaiaochos && Module is P12S2PallasAthenaModule ecs)
+                    ecs.SetArenaModifierSynced(ModIdGaiaochos, ModPrioGaiaochos, ArenaModifierOp.ReplaceOuter, in SmallCircleArena);
+            }
         }
     }
 }

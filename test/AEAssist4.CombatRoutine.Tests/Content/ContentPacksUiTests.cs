@@ -1,3 +1,7 @@
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Text;
 using System.Text.Json.Nodes;
 using AEAssist4.ContentPacks;
 using AEAssist4.ContentPacks.UI;
@@ -286,5 +290,116 @@ public sealed class ContentPacksUiTests
         Assert.False(lifecycle.IsRoleAuthorized("jobpack", ContentPackAuthorizationScopes.JobAxisScripts, CharB));
         Assert.True(runtime.TryResolveJobAxis("m10s", "ai.bard", out var resolved));
         Assert.True(resolved!.AllowJobAxisScripts);
+    }
+
+    [Fact]
+    public async Task RepositorySourceAddProbeInstallAndRemoveWorkflow()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var temp = new ContentPackTestFixtures.TempDirectory("ui-repo-sources");
+        var packsRoot = Path.Combine(temp.Path, "packs");
+
+        var alphaDir = CreatePackSource(temp, "src-alpha", "alpha", "1.0.0", "{\"strategies\":[{\"v\":1}]}", sourceId: "community-src");
+        var betaDir = CreatePackSource(temp, "src-beta", "beta", "2.1.0", "{\"strategies\":[{\"v\":2}]}", sourceId: "community-src");
+        var alphaZip = Path.Combine(temp.Path, "alpha.zip");
+        var betaZip = Path.Combine(temp.Path, "beta.zip");
+        ZipFile.CreateFromDirectory(alphaDir, alphaZip);
+        ZipFile.CreateFromDirectory(betaDir, betaZip);
+        var alphaSha = ContentPackPathPolicy.Sha256File(alphaZip);
+        var betaSha = ContentPackPathPolicy.Sha256File(betaZip);
+
+        const string indexUrl = "https://packs.example.test/index.json";
+        const string alphaUrl = "https://packs.example.test/alpha.zip";
+        const string betaUrl = "https://packs.example.test/beta.zip";
+
+        var indexJson = new JsonObject
+        {
+            ["schema"] = ContentPackRemoteIndex.ExpectedSchema,
+            ["schemaVersion"] = ContentPackRemoteIndex.ExpectedSchemaVersion,
+            ["sourceId"] = "community-src",
+            ["displayName"] = "Community Repo",
+            ["packs"] = new JsonArray(
+                new JsonObject
+                {
+                    ["packId"] = "alpha",
+                    ["version"] = "1.0.0",
+                    ["archiveUrl"] = alphaUrl,
+                    ["archiveSha256"] = alphaSha,
+                },
+                new JsonObject
+                {
+                    ["packId"] = "beta",
+                    ["version"] = "2.1.0",
+                    ["archiveUrl"] = betaUrl,
+                    ["archiveSha256"] = betaSha,
+                }),
+        }.ToJsonString();
+
+        var betaBytes = await File.ReadAllBytesAsync(betaZip, ct);
+        var alphaBytes = await File.ReadAllBytesAsync(alphaZip, ct);
+
+        using var handler = new FakeRepoHttpHandler(req =>
+        {
+            var url = req.RequestUri?.AbsoluteUri;
+            if (string.Equals(url, indexUrl, StringComparison.OrdinalIgnoreCase))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(indexJson, Encoding.UTF8, "application/json") };
+            if (string.Equals(url, alphaUrl, StringComparison.OrdinalIgnoreCase))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(alphaBytes) };
+            if (string.Equals(url, betaUrl, StringComparison.OrdinalIgnoreCase))
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(betaBytes) };
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        using var lifecycle = new ContentPackLifecycleService(packsRoot);
+        var identity = new FakeCharacterIdentity(CharA);
+        using var runtime = new ContentPackRuntimeService(lifecycle, identity);
+        using var installer = new ContentPackInstallService(runtime, dispatcher: null, handler: handler, allowLoopbackHttpForTests: true);
+        using var vm = new ContentPacksViewModel(runtime, installer, identity);
+
+        var probeDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        installer.RepositorySourcesChanged += () =>
+        {
+            if (installer.RepositorySources.Any(s => s.State == ContentPackRepoProbeState.Ready))
+                probeDone.TrySetResult();
+        };
+
+        // Add repository source -> persists & probes
+        Assert.True(vm.AddRepositoryOrInstallArchive(indexUrl, "Community"));
+        Assert.False(vm.AddRepositoryOrInstallArchive(indexUrl, "Duplicate"));
+        Assert.True(vm.FeedbackIsError);
+
+        await probeDone.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        var source = Assert.Single(vm.RepositorySources);
+        Assert.Equal("Community", source.Label);
+        Assert.Equal(ContentPackRepoProbeState.Ready, source.State);
+        Assert.NotNull(source.Index);
+        Assert.Equal(2, source.Index!.Packs.Count);
+
+        // Install second pack ("beta") specifically from the probed repository
+        var installResult = await vm.InstallFromRepositoryAsync(indexUrl, "beta", ct);
+        Assert.True(installResult.Succeeded, installResult.Error);
+        var installedBeta = Assert.Single(vm.InstalledPacks, p => p.PackId == "beta");
+        Assert.Equal("2.1.0", installedBeta.Version);
+        Assert.Equal(0, installedBeta.AuthorizedRoleCount);
+
+        // Authorize beta and verify AuthorizedRoleCount & SelectedAuthPackId tracking
+        vm.SelectedAuthPackId = "beta";
+        Assert.True(vm.ApplyPackAuthorizations("beta", [ContentPackRoles.Strategy]));
+        Assert.Equal(1, vm.FindInstalledPack("beta")!.AuthorizedRoleCount);
+
+        // Remove repository source without uninstalling beta
+        Assert.True(vm.RemoveRepositorySource(indexUrl));
+        Assert.Empty(vm.RepositorySources);
+        Assert.NotNull(vm.FindInstalledPack("beta"));
+
+        // Uninstall clears SelectedAuthPackId
+        Assert.True(vm.UninstallPack("beta"));
+        Assert.Null(vm.SelectedAuthPackId);
+    }
+
+    private sealed class FakeRepoHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
     }
 }

@@ -14,6 +14,9 @@ public readonly record struct CombatPositioningDutyContext(
     Vector3 AnchorPosition,
     float LeashRadiusYalms)
 {
+    /// <summary>副本流程本帧是否正主动发布宏观移动/驻点请求（例如 Wait 节点 HoldPositionDuringWait 或走廊拉怪推进中）。</summary>
+    public bool IsMacroMovementActive { get; init; }
+
     /// <summary>空上下文。</summary>
     public static CombatPositioningDutyContext None => default;
 }

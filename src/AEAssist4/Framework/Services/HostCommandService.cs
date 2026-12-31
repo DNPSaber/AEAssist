@@ -270,6 +270,22 @@ internal sealed class HostCommandService : IDisposable
         }
 
         var action = args[0];
+        if (string.Equals(action, "maintain", StringComparison.OrdinalIgnoreCase))
+        {
+            var phase = (args.Length == 2 ? args[1].ToLowerInvariant() : "") switch
+            {
+                "before" => DutyLoopPhase.Before,
+                "between" => DutyLoopPhase.Between,
+                "after" => DutyLoopPhase.After,
+                _ => DutyLoopPhase.None
+            };
+            if (phase == DutyLoopPhase.None || _dutyFlowService?.StartMaintenanceOnly(phase) != true)
+                HostChatFormatter.PrintError(_chatGui, _localization.Translate("command.trust_maintenance_unavailable")); // 请在副本外空闲时使用 /ae trust maintain before|between|after，并启用相应阶段。
+            else
+                HostChatFormatter.Print(_chatGui, _localization.Translate("command.trust_maintenance_started")); // 仅执行一次指定阶段的维护，不会排本。
+            return;
+        }
+
         if (args.Length == 1 && (string.Equals(action, "on", StringComparison.OrdinalIgnoreCase)
             || string.Equals(action, "start", StringComparison.OrdinalIgnoreCase)
             || string.Equals(action, "1", StringComparison.Ordinal)))

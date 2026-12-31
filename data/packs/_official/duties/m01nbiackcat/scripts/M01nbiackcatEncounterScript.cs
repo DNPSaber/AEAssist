@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
@@ -44,18 +45,23 @@ public sealed class M01nbiackcatEncounterScript : EcsEncounterModule
     public const uint TetherElevateA = 267u;              // 0x010B Elevate and Eviscerate player tether
     public const uint TetherElevateB = 268u;              // 0x010C Elevate and Eviscerate player tether
 
+    public static readonly Vector2 ArenaCenterXZ = new(100f, 100f);
+    public const float ArenaHalfExtentYalms = 20f;
+    private const ushort ModIdTileCutouts = 10;
+    private const short ModPrioTileCutouts = 20;
+
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
     public M01nbiackcatEncounterScript()
-        : base(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f))
+        : base(ArenaBoundsSpec.Rect(ArenaCenterXZ, ArenaHalfExtentYalms, ArenaHalfExtentYalms))
     {
         RegisterComponents();
     }
 
     protected override void BuildBlueprint(DutyEcsBuilder b)
     {
-        b.BaseArena(ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f));
+        b.BaseArena(ArenaBoundsSpec.Rect(ArenaCenterXZ, ArenaHalfExtentYalms, ArenaHalfExtentYalms));
         b.Oid(OidBoss, 10, isBoss: true);
         b.CombatHint(CombatHintKind.TankBuster, actionId: AidBiscuitMaker, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidBloodyScratch, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -85,10 +91,33 @@ public sealed class M01nbiackcatEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new ElevateAndCloneTetherComponent(this));
     }
 
+    internal void SetArenaModifierSynced(ushort modifierId, short priority, ArenaModifierOp op, in ArenaBoundsSpec bounds, float requiredPlayerYBelow = float.NaN)
+    {
+        SetArenaModifier(modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        TriggerRuleSystem.UpsertArenaModifier(MechWorld, modifierId, priority, op, in bounds, requiredPlayerYBelow);
+        MechWorld.FlushDestroyQueue();
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
+    internal void ClearArenaModifierSynced(ushort modifierId)
+    {
+        ClearArenaModifier(modifierId);
+        var idx = MechWorld.ArenaModifiers.FindByModifierId(modifierId);
+        if (idx >= 0)
+        {
+            MechWorld.MarkDestroyBySlot(MechWorld.ArenaModifiers.DenseToSlot[idx]);
+            MechWorld.FlushDestroyQueue();
+        }
+        ArenaCompositionSystem.Run(MechWorld, Blueprint);
+        CurrentBounds = MechWorld.EffectiveArenaBounds;
+    }
+
     /// <summary>
-    /// Tracks the 4x4 breakable tile arena (10x10y per tile over [80..120] x [80..120]) using verified
-    /// Mouser action events (37653/39275 telegraphs, 38053 authoritative hit/break).
-    /// Avoids fabricating unverified MapEffect index/state constants.
+    /// Tracks the 4x4 breakable tile arena (10x10y per tile over [80..120] x [80..120]) via both
+    /// Lumina-verified MapEffect indices 0x00..0x0F (shared ManagedSG=170 with M1S, carving real
+    /// ArenaBoundsSpec.CustomMultiDiff cutouts and handling tile repair) and verified Mouser action
+    /// events (37653/39275 telegraphs, 38053 authoritative hit/break).
     /// </summary>
     private sealed class MouserTileComponent : EncounterComponent
     {
@@ -99,6 +128,12 @@ public sealed class M01nbiackcatEncounterScript : EcsEncounterModule
         private const float TileHalfSize = 5f;
         private const float SnapshotWindowSec = 0.35f;
         private const int MaxActiveCasts = 32;
+
+        private const uint StateDamaged = 0x00020001u;
+        private const uint StateDestroyed = 0x00200010u;
+        private const uint StateRepairDestroyed = 0x01000004u;
+        private const uint StateRepairDamaged = 0x00800004u;
+        private const uint StateRepairShort = 0x00080004u;
 
         private struct CastSlot
         {
@@ -112,6 +147,7 @@ public sealed class M01nbiackcatEncounterScript : EcsEncounterModule
 
         private readonly byte[] _tileDamage = new byte[TileCount];
         private readonly CastSlot[] _casts = new CastSlot[MaxActiveCasts];
+        private ushort _destroyedMask;
 
         public MouserTileComponent(EncounterModule module) : base(module) { }
 
@@ -121,6 +157,70 @@ public sealed class M01nbiackcatEncounterScript : EcsEncounterModule
         {
             Array.Clear(_tileDamage);
             Array.Clear(_casts);
+            _destroyedMask = 0;
+            if (Module is M01nbiackcatEncounterScript ecs)
+                ecs.ClearArenaModifierSynced(ModIdTileCutouts);
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.Index > 0x0Fu)
+                return;
+
+            var idx = mapEffect.Index;
+            var bit = (ushort)(1u << idx);
+            switch (mapEffect.State)
+            {
+                case StateDamaged:
+                    if (_tileDamage[idx] < 1)
+                        _tileDamage[idx] = 1;
+                    break;
+                case StateDestroyed:
+                    _tileDamage[idx] = 2;
+                    _destroyedMask |= bit;
+                    UpdateBounds();
+                    break;
+                case StateRepairDestroyed:
+                case StateRepairDamaged:
+                case StateRepairShort:
+                    _tileDamage[idx] = 0;
+                    _destroyedMask &= (ushort)~bit;
+                    UpdateBounds();
+                    break;
+            }
+        }
+
+        private void UpdateBounds()
+        {
+            if (Module is not M01nbiackcatEncounterScript ecs)
+                return;
+
+            if (_destroyedMask == 0 || _destroyedMask == 0xFFFF)
+            {
+                ecs.ClearArenaModifierSynced(ModIdTileCutouts);
+                return;
+            }
+
+            Span<ArenaCutout> cutouts = stackalloc ArenaCutout[ArenaBoundsSpec.MaxCutouts];
+            var count = 0;
+            for (var i = 0; i < TileCount; i++)
+            {
+                if ((_destroyedMask & (1u << i)) != 0u)
+                {
+                    var x = -15f + 10f * (i & 3);
+                    var z = -15f + 10f * (i >> 2);
+                    cutouts[count++] = ArenaCutout.Rect(new Vector2(ArenaCenterXZ.X + x, ArenaCenterXZ.Y + z), TileHalfSize, TileHalfSize);
+                }
+            }
+
+            var bounds = ArenaBoundsSpec.CustomMultiDiff(
+                ArenaCenterXZ,
+                ArenaHalfExtentYalms,
+                ArenaHalfExtentYalms,
+                cutouts[..count],
+                rotationRad: 0f,
+                edgeInsetYalms: ArenaBoundsSpec.DefaultEdgeInsetYalms);
+            ecs.SetArenaModifierSynced(ModIdTileCutouts, ModPrioTileCutouts, ArenaModifierOp.ReplaceOuter, in bounds);
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)

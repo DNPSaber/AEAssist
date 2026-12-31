@@ -86,6 +86,8 @@ public sealed class CombatRoutineSettings
     public bool AutoPeloton { get; set; }
     // 自动速行生效的场景范围（默认所有 PvE 场景）。
     public PelotonSceneScope PelotonScope { get; set; } = PelotonSceneScope.AllPve;
+    // 高难环境（高难副本或强制高难模式）下自动无效化自动盾姿、自动防击退与自动真北。
+    public bool DisableAutoActionsInHighEnd { get; set; }
     // 在副本战斗中收到机制或时间轴击退预测时自动使用亲疏自行或沉稳咏唱。
     public bool AutoAntiKnockback { get; set; }
     // 近战职业在非全向目标的身位技能前，仅在 GCD 末段插槽且当前站位未满足背/侧身位时自动使用真北。
@@ -164,6 +166,25 @@ public sealed class CombatRoutineSettings
     internal CombatDutyMode EffectiveDutyMode => Enum.IsDefined(DutyMode)
         ? DutyMode
         : CombatDutyMode.Auto;
+
+    internal bool IsHighEndContext(EncounterSnapshot encounter) => EffectiveDutyMode switch
+    {
+        CombatDutyMode.HighEnd => true,
+        CombatDutyMode.Casual => false,
+        _ => encounter.IsHighEndDuty == true
+    };
+
+    internal bool IsAutoActionsSuppressedInHighEnd(EncounterSnapshot encounter)
+        => DisableAutoActionsInHighEnd && IsHighEndContext(encounter);
+
+    internal bool IsAutoTankStanceActive(EncounterSnapshot encounter)
+        => AutoTankStance && !IsAutoActionsSuppressedInHighEnd(encounter);
+
+    internal bool IsAutoAntiKnockbackActive(EncounterSnapshot encounter)
+        => AutoAntiKnockback && !IsAutoActionsSuppressedInHighEnd(encounter);
+
+    internal bool IsAutoTrueNorthActive(EncounterSnapshot encounter)
+        => AutoTrueNorth && !IsAutoActionsSuppressedInHighEnd(encounter);
 
     internal AcrSelectionMode EffectiveNormalAcrSelectionMode => Enum.IsDefined(NormalAcrSelectionMode)
         ? NormalAcrSelectionMode
