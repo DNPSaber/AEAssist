@@ -55,6 +55,7 @@ public class SimulatorWindow : GameWindow
     private CombatSmokeCheck? _combatSmoke;
     private readonly List<string> _smokeFrameworkErrors = [];
     private ReplayWorldPlayer? _replayPlayer;
+    private ReplayPreviewWindow? _replayPreview;
     private bool _replayRunToEnd;
     private RotationManager? _rotationManager;
     public bool SmokeSucceeded { get; private set; }
@@ -180,8 +181,11 @@ public class SimulatorWindow : GameWindow
             _directHitOverride ?? baseStats.DirectHit,
             _determinationOverride ?? baseStats.Determination));
         if (_replay is not null)
-            // 交互模式由宿主每帧发布器消费帧事件，这里不能再抢先清掉待投递事件。
+        {
+            // The mock host owns the original event queue. Preview seeks use an isolated world.
             _replayPlayer = new ReplayWorldPlayer(world, _replay, _schedule, drainUnpublishedEvents: false);
+            _replayPreview = new ReplayPreviewWindow(_replay, _schedule);
+        }
         else if (_schedule is not null)
             world.SetSchedule(_schedule);
     }
@@ -210,6 +214,7 @@ public class SimulatorWindow : GameWindow
                 else
                     replayPlayer.Advance(Math.Min(100L, remaining));
             }
+            _replayPreview?.Tick(args.Time);
             _host?.MockFramework.TriggerFrame();
         }
         catch (Exception ex)
@@ -307,6 +312,8 @@ public class SimulatorWindow : GameWindow
             _host.MockUiBuilder.NotifyDraw();
 
             DrawSimulatorTools();
+            if (_replayPlayer is { } hostPlayer)
+                _replayPreview?.Draw(hostPlayer, _world);
 
             ImGui.Render();
 

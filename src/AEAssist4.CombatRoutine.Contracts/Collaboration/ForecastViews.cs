@@ -71,7 +71,9 @@ public enum ForecastWindowKind : byte
     /// <summary>HP 阈值退场边短期外推，持续时间未知时不得假设延续。</summary>
     HpExit = 8,
     /// <summary>伤害/减伤归属等只读信息事件（不阻止读条，也不产生减伤请求）。</summary>
-    Damage = 9
+    Damage = 9,
+    /// <summary>Observed hostile cast with no inferred damage or forced movement.</summary>
+    ObservedCast = 10
 }
 
 /// <summary>事件键（dutyKey, run, phaseVisit, eventId, occurrence, kind, affectedSubject）；用于同事件跨源去重与多段区分。</summary>
@@ -162,6 +164,14 @@ public readonly record struct ForecastWindow
             _ => ForecastPartition.Hazard
         };
     }
+
+    internal bool BlocksCast => Kind switch
+    {
+        ForecastWindowKind.Move or ForecastWindowKind.Disengage => true,
+        ForecastWindowKind.Hazard or ForecastWindowKind.ActionLock or ForecastWindowKind.CastHold
+            or ForecastWindowKind.Downtime or ForecastWindowKind.HpExit => IsHard,
+        _ => false
+    };
 }
 
 /// <summary>固定容量 64 的窗口内联数组缓冲区（纯值，零堆分配，不可跨回调保留）。</summary>
@@ -618,9 +628,7 @@ public readonly record struct EncounterForecastView
         var expired = atMs < SampledAtMs || (hazardEnd > 0 && atMs >= hazardEnd);
         foreach (ref readonly var window in ForecastWindowList.AsSpan(in _windows))
         {
-            if (window.Kind is not (ForecastWindowKind.Hazard or ForecastWindowKind.ActionLock
-                or ForecastWindowKind.CastHold or ForecastWindowKind.Downtime or ForecastWindowKind.HpExit
-                or ForecastWindowKind.Move or ForecastWindowKind.Disengage))
+            if (!window.BlocksCast)
                 continue;
             if (!Overlaps(in window, castAtOffset, castAtOffset + castTimeMs, 0, castTimeMs))
                 continue;

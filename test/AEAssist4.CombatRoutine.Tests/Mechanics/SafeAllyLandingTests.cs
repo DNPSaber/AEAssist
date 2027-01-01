@@ -187,7 +187,7 @@ public sealed class SafeAllyLandingTests
         using var coordinator = new MechanicsCoordinator(
             config, host, new AutoHazardSensor(new MockMemApiData()), dispatcher, channel, new MechanicsUnplannedHitTracker());
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(world, auras, CombatRoutineServiceStubs.Client(), world, config,
+        using var service = CombatRoutineTestHost.Create(world, auras, CombatRoutineServiceStubs.Client(), world, config,
             CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras),
             worldHintsProvider: new CompositeWorldHintsProvider(channel), frameConsumers: [coordinator]);
         service.IsEnabled = true;

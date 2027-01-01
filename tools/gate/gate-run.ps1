@@ -220,7 +220,7 @@ function Resolve-AutoScope([string]$diffBase) {
 
         # 全局构建触发器 → all。
         if ($p -match '^(Directory\.Build\.(props|targets)|Directory\.Packages\.props|\.editorconfig|global\.json|NuGet\.config|AEAssist4\.sln|AEAssist4\.Headless\.slnf|acr/AEAssist\.ACR\.sln|acr/Directory\.Build\.(props|targets))$' -or
-            $p -match '^(src/AEAssist4\.Analyzers/|src/AEAssist4\.CombatRoutine\.Contracts/|src/AEAssist4\.Jobs/)') {
+            $p -match '^(src/AEAssist4\.Analyzers/|src/AEAssist4\.CombatRoutine\.Contracts/|src/AEAssist4\.ContentPacks/|src/AEAssist4\.Jobs/)') {
             $hasGlobal = $true
             $hasOtherThanTimeline = $true
             if (-not $globalSample) { $globalSample = $p }

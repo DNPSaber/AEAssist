@@ -354,7 +354,20 @@ public sealed class Wave2PipelineAndObjectiveIntegrationTests : IDisposable
         plainCoord.OnCombatFrame(in channelFrame2, isCombatPaused: false, isCombatStopped: false);
         var withoutChargesCv = plainCoord.LastCombatValueField;
         Assert.Equal(0f, withoutChargesCv.TrueNorthAvailableWeight);
+        Assert.Equal(PositionalSide.Flank, withoutChargesCv.DesiredPositional);
+        Assert.NotEqual(PositionalExecutionState.AcceptMiss, plainCoord.LastPositionalExecutionState);
         Assert.Equal(withoutChargesCv.ComputeEffectivePositionalWeight(), withTwoChargesCv.ComputeEffectivePositionalWeight(), precision: 4);
+
+        var dueFrame = MakeSamuraiFrame(12_150L, 100u, playerPos: new Vector3(0f, 0f, 4f), comboLastActionId: 0u) with
+        {
+            ExecutionWindow = channelFrame2.ExecutionWindow with { GcdRemainingMs = 0 }
+        };
+        var dueSnap = flankSnap with { SampledAtMs = 12_150L };
+        positionalChannel.Publish(in dueSnap);
+        plainCoord.OnCombatFrame(in dueFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.Equal(PositionalExecutionState.AcceptMiss, plainCoord.LastPositionalExecutionState);
+        Assert.Equal(PositionalSide.Any, plainCoord.LastCombatValueField.DesiredPositional);
+        Assert.Equal(0f, plainCoord.LastCombatValueField.ComputeEffectivePositionalWeight());
 
         // 仅当真北 Buff 已激活（HasTrueNorth = true）时才显式抑制身位走位权重归零。
         var channelFrame3 = MakeSamuraiFrame(12_200L, 100u, playerPos: new Vector3(0f, 0f, 4f), comboLastActionId: 0u);

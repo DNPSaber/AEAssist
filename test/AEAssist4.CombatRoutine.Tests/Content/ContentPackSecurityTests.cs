@@ -280,13 +280,25 @@ public sealed class ContentPackSecurityTests
         Assert.Contains("not staged", loadResult.Diagnostic, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public void JobAxisRootMustBeAnObjectEvenWhenHashesMatch(string json)
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("invalid-job-axis-root");
+        var source = BuildManagedJobAxisPack(temp, "invalid-job", "test-pack", out _, out _, jobOverride: json);
+        var result = ContentPackValidator.ValidateForDistribution(source, new ContentPackRoots(source));
+        Assert.Contains(result.Issues, i => i.Code == "ENTRY_INVALID" && i.Role == ContentPackRoles.JobAxis);
+    }
+
     private static string BuildManagedJobAxisPack(
         ContentPackTestFixtures.TempDirectory temp,
         string dirName,
         string packId,
         out string encHash,
         out string scriptFullPath,
-        bool crossDutyScriptInFilesManifest = false)
+        bool crossDutyScriptInFilesManifest = false,
+        string? jobOverride = null)
     {
         var sourceDir = Path.Combine(temp.Path, dirName);
         const string encJson = """
@@ -319,7 +331,7 @@ public sealed class ContentPackSecurityTests
         var scriptSha = ContentPackTestFixtures.WriteFile(sourceDir, scriptRel, scriptCode);
         scriptFullPath = Path.Combine(sourceDir, scriptRel.Replace('/', Path.DirectorySeparatorChar));
 
-        var jobJson = $$"""
+        var jobJson = jobOverride ?? $$"""
             {
               "schemaVersion": 4,
               "kind": "job",

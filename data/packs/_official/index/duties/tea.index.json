@@ -56,6 +56,18 @@
     },
     {
       "dutyKey": "tea",
+      "role": "forecast",
+      "variant": "tea",
+      "root": "bundle",
+      "path": "duties/tea/timeline/forecast.json",
+      "sha256": "9c424c240c7bab3d83a0662e5fdf97ef0876cf6cf378f7e8c78f960a6afaf67c",
+      "sourceId": "_official",
+      "territoryId": 887,
+      "encounterId": "tea",
+      "encounterHash": "ed193c0450f54699"
+    },
+    {
+      "dutyKey": "tea",
       "role": "strategy",
       "variant": "cn-pug",
       "root": "bundle",

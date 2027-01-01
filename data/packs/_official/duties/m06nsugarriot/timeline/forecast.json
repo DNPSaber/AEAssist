@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m06nsugarriot",
+  "encounterId": "ecs-m06nsugarriot",
+  "encounterHash": "355c416610d5b482",
+  "liveCasts": {"scriptHash":"355c416610d5b482b4b6d35492a94add497522450f9819f435a7360e49dedbd0","cast":[],"area":[42588,42590,42597,42603,42606,42609,42610,42613],"damage":[42607],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

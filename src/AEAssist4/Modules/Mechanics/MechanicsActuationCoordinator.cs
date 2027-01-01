@@ -307,50 +307,100 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
         if (actionId == 0u)
             return;
 
-        var hasExpectation = _pendingMobilityHasExpectation && _pendingMobilityActionId == actionId;
-        _hasPendingMobility = false;
-        _pendingMobilityRequest = default;
-        _shouldCancelPendingMobility = false;
-        _pendingMobilityHasExpectation = false;
-        _lastConfirmedMobilityActionId = actionId;
-        _lastConfirmedMobilityAtMs = nowMs;
-        _lastConfirmedMobilityAttempt = attempt;
-        _hasLastConfirmedMobilityAttempt = true;
-        if (hasExpectation)
+        DisplacementExpectation? expectation = null;
+        if (_pendingMobilityHasExpectation && _pendingMobilityActionId == actionId)
         {
-            _displacement.Begin(new DisplacementExpectation
+            expectation = new DisplacementExpectation
             {
                 Attempt = attempt,
+                SubmittedAtMs = nowMs,
                 Session = _pendingMobilitySession,
                 Generation = _pendingMobilityGeneration,
                 ActualId = actionId,
+                TargetObjectId = _pendingMobilityRequest.TargetObjectId,
                 OriginXZ = _pendingMobilityOriginXZ,
                 ExpectedLandingXZ = _pendingMobilityExpectedLandingXZ,
                 ExpectedRadiusYalms = DisplacementAttributionTracker.DefaultLandingRadiusYalms,
                 ExpiryMs = _pendingMobilityExpiryMs,
-                IsFireAndForget = false,
                 IsBlink = _pendingMobilityIsBlink
-            });
-            // 受理回执（含当帧确认）已到；坐标尚未变化时仍只等待实测，不提前重锚。
-            _displacement.ObserveReceipt(attempt, nowMs);
+            };
+        }
+        ClearMobilityBridgeFlags();
+        _lastConfirmedMobilityActionId = actionId;
+        _lastConfirmedMobilityAtMs = nowMs;
+        _lastConfirmedMobilityAttempt = attempt;
+        _hasLastConfirmedMobilityAttempt = true;
+        if (expectation is not { } actual)
+        {
+            _displacement.Reset();
+            return;
+        }
+        TrackDisplacement(in actual);
+    }
+
+    void IMobilityScheduleSource.ConfirmUnscheduledMovement(in ActionAttempt attempt, long session, Vector2 origin, Vector2 landing, bool isBlink)
+        => TrackDisplacement(new DisplacementExpectation
+        {
+            Attempt = attempt.Id,
+            SubmittedAtMs = attempt.SubmittedAtMs,
+            Session = session,
+            Generation = _mobilityGeneration,
+            ActualId = attempt.ActualId,
+            TargetObjectId = attempt.TargetObjectId ?? 0,
+            OriginXZ = origin,
+            ExpectedLandingXZ = landing,
+            ExpectedRadiusYalms = DisplacementAttributionTracker.DefaultLandingRadiusYalms,
+            ExpiryMs = attempt.DeadlineMs,
+            IsFireAndForget = attempt.ConfirmPolicy == ConfirmPolicy.FireAndForget,
+            IsBlink = isBlink
+        });
+
+    private void TrackDisplacement(in DisplacementExpectation expectation)
+    {
+        _displacement.Begin(in expectation);
+        _displacement.ObserveReceipt(expectation.Attempt, expectation.SubmittedAtMs);
+    }
+
+    // The planner samples before scheduler settlement. A same-frame rejection must veto the landing.
+    internal void ObservePendingMovementFailure(in CombatFrame frame)
+    {
+        if (!_displacement.HasExpectation)
+            return;
+
+        var expected = _displacement.ActiveExpectation;
+        foreach (ref readonly var evt in frame.Events.Events.Span)
+        {
+            if (evt.ActorObjectId != frame.Player.ObjectId || evt.ActionId != expected.ActualId
+                || evt.ObservedAtMs < expected.SubmittedAtMs)
+                continue;
+
+            // A self-centered action can report its first hit as the effect target.
+            if (expected.TargetObjectId != 0 && evt.TargetObjectId is > 0 and var target
+                && target != expected.TargetObjectId
+                && !(evt.Kind == CombatEventKind.ActionEffect && expected.TargetObjectId == evt.ActorObjectId))
+                continue;
+
+            if (evt.Kind == CombatEventKind.CastCancelled)
+                _displacement.ObserveCancelled(expected.Attempt);
+            else if (ActionConfirmationRules.IsRejection(in evt))
+                _displacement.ObserveRejected(expected.Attempt);
+            else
+                continue;
+            return;
         }
     }
 
-    /// <summary>
-    /// 当调度器把在途离散位移尝试结算为 Rejected/TimedOut/Cancelled 时回调，
-    /// 清理对应的位移归属预期以及仍匹配的确认/挂起去重锁。
-    /// </summary>
+    /// <summary>Only the matching attempt can release a scheduled mobility lock.</summary>
     public void NotifyMobilityAttemptTerminal(AttemptId attempt, ActionAttemptState state, long nowMs)
     {
-        _ = nowMs;
+        if (state == ActionAttemptState.Confirmed)
+        {
+            if (_displacement.HasExpectation && _displacement.ActiveExpectation.Attempt == attempt)
+                _displacement.ObserveReceipt(attempt, nowMs);
+            return;
+        }
         if (state is not (ActionAttemptState.Rejected or ActionAttemptState.TimedOut or ActionAttemptState.Cancelled))
             return;
-
-        var matchedAttempt = _hasLastConfirmedMobilityAttempt && _lastConfirmedMobilityAttempt == attempt;
-        var matchedActive = _displacement.HasExpectation && _displacement.ActiveExpectation.Attempt == attempt;
-        var matchedActionId = matchedActive
-            ? _displacement.ActiveExpectation.ActualId
-            : (matchedAttempt ? _lastConfirmedMobilityActionId : 0u);
 
         _ = state switch
         {
@@ -360,20 +410,12 @@ public sealed class MechanicsActuationCoordinator : IMobilityScheduleSource
             _ => DisplacementAttributionOutcome.None
         };
 
-        if (matchedAttempt || (matchedActionId != 0u && _lastConfirmedMobilityActionId == matchedActionId))
+        if (_hasLastConfirmedMobilityAttempt && _lastConfirmedMobilityAttempt == attempt)
         {
             _lastConfirmedMobilityActionId = 0u;
             _lastConfirmedMobilityAtMs = long.MinValue;
             _lastConfirmedMobilityAttempt = default;
             _hasLastConfirmedMobilityAttempt = false;
-        }
-
-        if (matchedActionId != 0u && _pendingMobilityActionId == matchedActionId)
-        {
-            _hasPendingMobility = false;
-            _pendingMobilityRequest = default;
-            _pendingMobilityHasExpectation = false;
-            _pendingMobilityActionId = 0u;
         }
     }
 

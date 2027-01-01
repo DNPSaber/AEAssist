@@ -54,7 +54,13 @@ public sealed partial class DutyFlowEngine
         if (isBossArena && !isCombatHold && !isInsideBoss && (!hasCtx || !ctx.InCombat))
             return DutyFlowCombatAnchor.None;
 
-        var isBossCombat = isBossArena && (isInsideBoss || _node.BossEngaged || (hasCtx && ctx.EncounterInBossBattle));
+        var isOutsideTrashCombat = isBossArena
+            && !isInsideBoss
+            && !_node.BossEngaged
+            && hasCtx
+            && !ctx.EncounterInBossBattle
+            && IsOutsideTrashCombatForAnchor(in ctx, node);
+        var isBossCombat = isBossArena && !isOutsideTrashCombat;
         var anchorPos = isBossCombat
             ? (node.ArenaBounds is { Shape: not DutyArenaShape.Unbounded }
                 ? node.ArenaBounds.Center.ToVector3()

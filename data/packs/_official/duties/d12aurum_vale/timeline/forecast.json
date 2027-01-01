@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d12aurum_vale",
+  "encounterId": "ecs-d12aurum_vale",
+  "encounterHash": "8314150bd9541bb3",
+  "liveCasts": {"scriptHash":"8314150bd9541bb3f98df996dd8cf60d4d984b721620bcf1b39a3f4f19318de1","cast":[],"area":[45741,45743,45744,45745,45746,45747,45996],"damage":[45742,45997,45998],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

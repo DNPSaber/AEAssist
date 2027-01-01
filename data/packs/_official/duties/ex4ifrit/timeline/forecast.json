@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex4ifrit",
+  "encounterId": "ecs-ex4ifrit",
+  "encounterHash": "7bfaf097ad15103f",
+  "liveCasts": {"scriptHash":"7bfaf097ad15103f1aef9d833d6a676be6ea09fb55005a79c368a2fdfe6ed2fe","cast":[],"area":[1359,1528,1532,1677],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

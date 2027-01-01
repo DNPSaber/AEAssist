@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t07zurvan",
+  "encounterId": "ecs-t07zurvan",
+  "encounterHash": "01d9da55c503488b",
+  "liveCasts": {"scriptHash":"01d9da55c503488b969cf3bdf496d0f67241bd292efa87bfbc00a250f6c99ca0","cast":[],"area":[7711,7714,7715,7716,7717,7723,7725,7732,7737,7738,7741,7744],"damage":[7731,7735],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

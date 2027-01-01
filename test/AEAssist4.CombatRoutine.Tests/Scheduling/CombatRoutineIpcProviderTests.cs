@@ -60,7 +60,7 @@ public sealed class CombatRoutineIpcProviderTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, ShowMeleePositionalIndicator = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, ipc.Plugins,
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldProjection: new FixedWorldProjection());
         service.IsEnabled = true;
@@ -183,7 +183,7 @@ public sealed class CombatRoutineIpcProviderTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             countingActions, auras, CombatRoutineServiceStubs.Client(), world, config, ipc.Plugins,
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
         service.IsEnabled = true;
@@ -270,7 +270,7 @@ public sealed class CombatRoutineIpcProviderTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true },
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -340,7 +340,7 @@ public sealed class CombatRoutineIpcProviderTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, ProactiveAttackEnabled = false }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        var service = new CombatRoutineService(
+        var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, ipc.Plugins,
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
         service.IsEnabled = true;
@@ -438,7 +438,7 @@ public sealed class CombatRoutineIpcProviderTests
         });
         var selector = new TargetSelectorService(config, targetApi, []);
         var auras = CombatRoutineServiceStubs.Aura();
-        var service = new CombatRoutineService(
+        var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, ipc.Plugins,
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras),
             targetSelector: selector);

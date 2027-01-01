@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t_r1fa_1047",
+  "encounterId": "ecs-t_r1fa_1047",
+  "encounterHash": "723578ac05749178",
+  "liveCasts": {"scriptHash":"723578ac057491781f61f9e6a84b43aa03bf50d6dfb24d441eafa2ec45947cf4","cast":[656,658,662,664,665,666],"area":[657,659,660,661],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

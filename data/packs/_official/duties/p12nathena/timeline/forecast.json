@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "p12nathena",
+  "encounterId": "ecs-p12nathena",
+  "encounterHash": "f84cf2fc6499372b",
+  "liveCasts": {"scriptHash":"f84cf2fc6499372b9d4f4231018fb78a57f60129de88fef656a5a71dd18f6688","cast":[33468,33471,33472,33473,33474,33475,33476,33477,33478,33479,33481,33483,33485,33486,33487,33488,33556,33557],"area":[33480,33482,33489,33491,33492,33493,33494,33495,33496],"damage":[33484,33490,33497],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

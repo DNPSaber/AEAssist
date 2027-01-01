@@ -543,6 +543,28 @@ public sealed class IslandFxTests
         Assert.Same(hidden, OverlayLayoutEdit.SetCapsuleVisible(hidden, false));
     }
 
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public void CapsulePositionLockOnlyBlocksNormalDragging(bool locked, bool hudEditing, bool expected)
+    {
+        Assert.Equal(expected, StatusCapsule.CanDragCapsule(locked, hudEditing));
+
+        var layout = new OverlayLayout(OverlayLayoutLimits.SchemaVersion, default, 0, [], OverlayLayoutLimits.DefaultAccentColor(), false);
+        var moved = OverlayLayoutEdit.SetCapsulePosition(layout, 320f, 48f);
+        var edited = OverlayLayoutEdit.SetCapsulePositionLocked(moved, locked);
+        Assert.Equal(locked, edited.CapsulePositionLocked);
+        Assert.Same(edited, OverlayLayoutEdit.SetCapsulePositionLocked(edited, locked));
+
+        // 重置位置是显式操作，不受拖动锁影响，也不会隐式解除锁定。
+        var reset = OverlayLayoutEdit.SetCapsulePosition(edited, float.NaN, float.NaN);
+        Assert.Null(reset.CapsuleX);
+        Assert.Null(reset.CapsuleY);
+        Assert.Equal(locked, reset.CapsulePositionLocked);
+    }
+
     // 过渡先快后慢：前一半时间走掉大半路程，约定的时长内正好落到目标上，不会永远差一点。
     [Fact]
     public void TransitionsStartFastSlowDownAndLandExactlyOnTheTarget()

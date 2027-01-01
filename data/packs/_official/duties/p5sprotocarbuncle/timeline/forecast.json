@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "p5sprotocarbuncle",
+  "encounterId": "ecs-p5sprotocarbuncle",
+  "encounterHash": "e26911a6c42ee420",
+  "liveCasts": {"scriptHash":"e26911a6c42ee42007bdb6e242d0d9d1f39a28610d0413f9ea791ff9a663eaf1","cast":[],"area":[30489,30491],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

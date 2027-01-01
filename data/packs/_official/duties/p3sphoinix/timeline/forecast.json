@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "p3sphoinix",
+  "encounterId": "ecs-p3sphoinix",
+  "encounterHash": "7a426062913631d1",
+  "liveCasts": {"scriptHash":"7a426062913631d18f92b70119fe9d1a338a0a54b2de7c2aa7bface2b52d37ba","cast":[],"area":[26362,26365,26370,26371,26373],"damage":[],"knockback":[26361]},
+  "coverage": [],
+  "windows": []
+}

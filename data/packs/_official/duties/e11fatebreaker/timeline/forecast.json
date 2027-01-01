@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "e11fatebreaker",
+  "encounterId": "ecs-e11fatebreaker",
+  "encounterHash": "243caa008c7c0caa",
+  "liveCasts": {"scriptHash":"243caa008c7c0caa5c46437ba999951a1c1255c66f46c86b8e3ae1230663afb2","cast":[19224,19225,19227,22066,22068,22069,22070,22072,22073,22074,22078,22079,22092,22097,22772,22790,22792],"area":[22060,22062,22063,22064,22065,22067,22071,22075,22076,22083,22085,22086,22093,22095],"damage":[22077,22094,22096],"knockback":[22061,22084,22091]},
+  "coverage": [],
+  "windows": []
+}

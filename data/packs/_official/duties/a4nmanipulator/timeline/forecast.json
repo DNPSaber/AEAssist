@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a4nmanipulator",
+  "encounterId": "ecs-a4nmanipulator",
+  "encounterHash": "f9742d17f572cf88",
+  "liveCasts": {"scriptHash":"f9742d17f572cf8867623dfeaa036bf5fd995e0c142e5a900a25de855e5ce96b","cast":[3937,3939,5053,5054,5096],"area":[],"damage":[3934,3938,4013],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

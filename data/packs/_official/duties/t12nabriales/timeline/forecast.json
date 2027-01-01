@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t12nabriales",
+  "encounterId": "ecs-t12nabriales",
+  "encounterHash": "5d3fb39d5d69cf35",
+  "liveCasts": {"scriptHash":"5d3fb39d5d69cf35f811e58584ff8c45d59e7e4a7eec91f3a385e39f152f06e5","cast":[3419,3421,3422,3423,3425,3427,3428,3429,3430,3431,3433,3436,3443,3444],"area":[3424,3434],"damage":[3420,3432,3437],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

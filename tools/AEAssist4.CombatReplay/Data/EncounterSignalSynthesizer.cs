@@ -180,6 +180,8 @@ public static class EncounterSignalSynthesizer
             DutyName = timeline.DutyName,
             DurationMs = timeline.DurationMs,
             InitialWeatherId = timeline.InitialWeatherId,
+            RecordedPhaseStartMs = timeline.RecordedPhaseStartMs,
+            RecordedLiveDecisions = timeline.RecordedLiveDecisions,
             Actors = mergedActors,
             Events = mergedEvents,
             HitRules = timeline.HitRules,

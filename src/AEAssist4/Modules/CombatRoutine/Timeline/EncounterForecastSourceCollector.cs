@@ -26,7 +26,7 @@ internal static class EncounterForecastSourceCollector
     {
         ArgumentNullException.ThrowIfNull(frame);
         var sampledAtMs = frame.Header.SampledAtMs;
-        var phaseId = phaseState.PhaseId;
+        var phaseId = schedule is null && annotation?.LiveCasts is not null ? null : phaseState.PhaseId;
         var phaseElapsedMs = phaseState.PhaseElapsedMs;
         var windows = new List<ForecastInputWindow>(32);
         var coverage = new List<ForecastCoverageInterval>(8);
@@ -57,9 +57,23 @@ internal static class EncounterForecastSourceCollector
                 if (endOffset <= 0)
                     continue;
 
-                var eventId = StableId("annotation:" + entry.PhaseId + ":" + entry.Id);
+                var eventId = annotation.LiveCasts is not null && entry.Id.StartsWith("timeline.event:", StringComparison.Ordinal)
+                    ? StableId(entry.Id)
+                    : StableId("annotation:" + entry.PhaseId + ":" + entry.Id);
                 switch (entry.Kind)
                 {
+                    case ForecastWindowKind.Damage:
+                        windows.Add(new ForecastInputWindow
+                        {
+                            Source = ForecastSourceKind.ForecastAnnotation,
+                            Kind = ForecastWindowKind.Damage,
+                            EventId = eventId,
+                            StartOffsetMs = Math.Max(0, startOffset),
+                            EndOffsetMs = Math.Min(PlanHorizonMs, endOffset),
+                            DeadlineOffsetMs = Math.Max(0, startOffset),
+                            Probability = 1f
+                        });
+                        break;
                     case ForecastWindowKind.Move:
                         windows.Add(new ForecastInputWindow
                         {
@@ -157,52 +171,41 @@ internal static class EncounterForecastSourceCollector
             for (var index = 0; index < phaseEvents.Count; index++)
             {
                 var ev = phaseEvents[index];
-                var impactOffset = ev.ImpactAtMs - phaseElapsedMs;
-                if (impactOffset < -1_000 || impactOffset > PlanHorizonMs)
+                if (ev.Skippable)
                     continue;
+                var impactOffset = ev.ImpactAtMs - phaseElapsedMs;
                 var kind = MapEventKind(ev.Kind);
-                var eventId = StableId("timeline.event:" + ev.Id);
-                if (kind == ForecastWindowKind.Move)
+                if (kind == ForecastWindowKind.ObservedCast || impactOffset >= PlanHorizonMs)
+                    continue;
+                var forcesMovement = kind == ForecastWindowKind.Move;
+                var end = impactOffset + (forcesMovement ? 1_000 : 500);
+                if (end <= 0)
+                    continue;
+                windows.Add(new ForecastInputWindow
                 {
-                    var start = Math.Max(0, impactOffset);
-                    windows.Add(new ForecastInputWindow
-                    {
-                        Source = ForecastSourceKind.Timeline,
-                        Kind = ForecastWindowKind.Move,
-                        EventId = eventId,
-                        Occurrence = 0,
-                        StartOffsetMs = start,
-                        EndOffsetMs = Math.Min(PlanHorizonMs, start + 1_000),
-                        DeadlineOffsetMs = start,
-                        DistanceYalms = 0f,
-                        Probability = 1f,
-                        IsHard = true
-                    });
-                }
-                else
-                {
-                    windows.Add(new ForecastInputWindow
-                    {
-                        Source = ForecastSourceKind.Timeline,
-                        Kind = ForecastWindowKind.Damage,
-                        EventId = eventId,
-                        Occurrence = 0,
-                        StartOffsetMs = Math.Max(0, impactOffset),
-                        EndOffsetMs = Math.Min(PlanHorizonMs, Math.Max(0, impactOffset) + 500),
-                        DeadlineOffsetMs = Math.Max(0, impactOffset),
-                        Probability = 1f
-                    });
-                }
+                    Source = ForecastSourceKind.Timeline,
+                    Kind = kind,
+                    EventId = StableId("timeline.event:" + ev.Id),
+                    StartOffsetMs = Math.Max(0, impactOffset),
+                    EndOffsetMs = Math.Min(PlanHorizonMs, end),
+                    DeadlineOffsetMs = Math.Max(0, impactOffset),
+                    Probability = 1f,
+                    IsHard = forcesMovement
+                });
             }
+        }
 
-            // ── 现场读条：优先按同目标/同动作/命中窗口唯一匹配合并到轴事件（只计一次、修正时刻）；歧义保留独立证据 ──
+        if (phase is not null || annotation?.LiveCasts is not null)
+        {
+            var phaseEvents = phase?.Events ?? [];
             var entities = frame.Entities.Span;
             for (var e = 0; e < entities.Length; e++)
             {
                 ref readonly var entity = ref entities[e];
                 if (entity.IsCasting != true || entity.CastActionId is not { } castActionId || castActionId == 0)
                     continue;
-                if (entity.IsDead == true || entity.IsHostile == false)
+                if (entity.IsDead == true || entity.IsHostile == false
+                    || entity.IsHostile is null && entity.Category != CombatEntityCategory.Hostile)
                     continue;
                 if (entity.CastRemainingMs is not { } remaining || remaining < 0 || remaining > PlanHorizonMs)
                     continue;
@@ -221,61 +224,19 @@ internal static class EncounterForecastSourceCollector
                     matchedIndex = index;
                 }
 
-                if (matchedCount == 1)
-                {
-                    var ev = phaseEvents[matchedIndex];
-                    var kind = MapEventKind(ev.Kind);
-                    var eventId = StableId("timeline.event:" + ev.Id);
-                    if (kind == ForecastWindowKind.Move)
-                    {
-                        windows.Add(new ForecastInputWindow
-                        {
-                            Source = ForecastSourceKind.LiveCast,
-                            Kind = ForecastWindowKind.Move,
-                            EventId = eventId,
-                            Occurrence = 0,
-                            StartOffsetMs = remaining,
-                            EndOffsetMs = remaining + 1_000,
-                            DeadlineOffsetMs = remaining,
-                            DistanceYalms = 0f,
-                            Probability = 1f,
-                            IsHard = true
-                        });
-                    }
-                    else
-                    {
-                        windows.Add(new ForecastInputWindow
-                        {
-                            Source = ForecastSourceKind.LiveCast,
-                            Kind = ForecastWindowKind.Damage,
-                            EventId = eventId,
-                            Occurrence = 0,
-                            StartOffsetMs = remaining,
-                            EndOffsetMs = remaining + 500,
-                            DeadlineOffsetMs = remaining,
-                            Probability = 1f
-                        });
-                    }
-                }
-                else
-                {
-                    // 无法唯一关联：保留独立现场证据，不改写任何轴事件，也不累计第二份预算。
-                    windows.Add(new ForecastInputWindow
-                    {
-                        Source = ForecastSourceKind.LiveCast,
-                        Kind = ForecastWindowKind.Damage,
-                        EventId = StableId("livecast:" + entity.ObjectId + ":" + castActionId),
-                        Occurrence = 0,
-                        StartOffsetMs = remaining,
-                        EndOffsetMs = remaining + 500,
-                        DeadlineOffsetMs = remaining,
-                        Probability = 1f
-                    });
-                }
+                var matched = matchedCount == 1 ? phaseEvents[matchedIndex] : null;
+                var eventId = matched is not null
+                    ? StableId("timeline.event:" + matched.Id)
+                    : StableId("livecast:" + entity.ObjectId + ":" + castActionId);
+                var live = annotation?.LiveCasts?.Classify(castActionId) ?? ForecastWindowKind.ObservedCast;
+                var axis = matched is not null ? MapEventKind(matched.Kind) : ForecastWindowKind.ObservedCast;
+                if (axis != ForecastWindowKind.ObservedCast)
+                    AddLiveCast(windows, eventId, axis, remaining);
+                if (axis == ForecastWindowKind.ObservedCast || live != ForecastWindowKind.ObservedCast && live != axis)
+                    AddLiveCast(windows, eventId, live, remaining);
             }
         }
 
-        // ── 外部世界提示：只投影明确报告的限制，不把空提示当作肯定安全 ──
         var hints = frame.WorldHints;
         var plan = hints.MovementPlan;
         if (plan.IsAvailable)
@@ -567,8 +528,28 @@ internal static class EncounterForecastSourceCollector
         return null;
     }
 
-    private static ForecastWindowKind MapEventKind(TimelineEncounterEventKind kind)
-        => kind == TimelineEncounterEventKind.Knockback ? ForecastWindowKind.Move : ForecastWindowKind.Damage;
+    private static void AddLiveCast(List<ForecastInputWindow> windows, int eventId, ForecastWindowKind kind, long remaining)
+    {
+        var forcesMovement = kind == ForecastWindowKind.Move;
+        windows.Add(new ForecastInputWindow
+        {
+            Source = ForecastSourceKind.LiveCast,
+            Kind = kind,
+            EventId = eventId,
+            StartOffsetMs = remaining,
+            EndOffsetMs = remaining + (forcesMovement ? 1_000 : 500),
+            DeadlineOffsetMs = remaining,
+            Probability = 1f,
+            IsHard = forcesMovement
+        });
+    }
+
+    private static ForecastWindowKind MapEventKind(TimelineEncounterEventKind kind) => kind switch
+    {
+        TimelineEncounterEventKind.Knockback => ForecastWindowKind.Move,
+        TimelineEncounterEventKind.Mechanic => ForecastWindowKind.ObservedCast,
+        _ => ForecastWindowKind.Damage
+    };
 
     /// <summary>稳定非零事件散列 ID（跨帧/跨进程稳定，不使用运行时随机 HashCode）。</summary>
     internal static int StableId(string text)

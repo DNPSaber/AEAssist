@@ -118,7 +118,13 @@ internal readonly ref struct GunbreakerGcdContext(
     public bool AllowLightningShot =>
         Target is { } target
         && Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-            Frame, in target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
+            Frame,
+            in target,
+            Distance,
+            DowntimeInMs,
+            SettingQuery.ReadBoolOrDefault(Context, GunbreakerSettings.AutoRangedFiller, true),
+            MeleeRange,
+            rangedQueueCommitMs: MeleeEngagementSnapshot.ReadConfiguredQueueCommitMs(Context));
 }
 
 /// <summary>单帧只读绝枪战士 oGCD 决策上下文（轻量帧核 + 按需只读属性，零堆分配栈结构体）。</summary>

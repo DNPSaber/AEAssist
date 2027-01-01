@@ -452,4 +452,193 @@ public sealed class D03SkydeepCenoteMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Theory]
+    [InlineData(110f, 90f, -1f)]
+    [InlineData(90f, 110f, 1f)]
+    public void Boss3_StonecarverImpact2_GuidesMandatoryLaunchAndMidlinePrePosition(
+        float firstCleaveX,
+        float secondCleaveX,
+        float expectedSafeSign)
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var sink = new EncounterMechanicSink();
+
+            var boss = MakeEnemy(BossEntityId, OidMaulskull, new Vector3(100f, -192f, -450f));
+            var circleHelper = MakeEnemy(1073772939UL, 9020u, new Vector3(100f, -192f, -440f), targetable: false);
+            var kbHelper = MakeEnemy(1073772938UL, 9020u, new Vector3(100f, -192f, -440f), targetable: false);
+            var cleave1Helper = MakeEnemy(1073772937UL, 9020u, new Vector3(firstCleaveX, -192f, -450f), targetable: false);
+            var cleave2Helper = MakeEnemy(1073772936UL, 9020u, new Vector3(secondCleaveX, -192f, -450f), targetable: false);
+            var player = MakePlayer(new Vector3(95.6f, -192f, -437.1f));
+            var actors = new EncounterActor[] { boss, circleHelper, kbHelper, cleave1Helper, cleave2Helper };
+            var party = new EncounterActor[] { player };
+
+            var active = Step(script, sink, 80.40f, actors, party, out _);
+
+            var circleCast = new ActorCastInfo
+            {
+                ActionId = 36666u,
+                StartSec = 80.433f,
+                EndSec = 89.373f,
+                HasLocation = true,
+                LocationXZ = new Vector2(100f, -440f),
+                RotationRad = 0f
+            };
+            var kbCast = new ActorCastInfo
+            {
+                ActionId = 36667u,
+                StartSec = 80.433f,
+                EndSec = 89.373f,
+                HasLocation = true,
+                LocationXZ = new Vector2(100f, -440f),
+                RotationRad = 0f
+            };
+            var cleave1Cast = new ActorCastInfo
+            {
+                ActionId = 36696u,
+                StartSec = 80.433f,
+                EndSec = 91.473f,
+                HasLocation = true,
+                LocationXZ = new Vector2(firstCleaveX, -450f),
+                RotationRad = 0f
+            };
+            var cleave2Cast = new ActorCastInfo
+            {
+                ActionId = 36697u,
+                StartSec = 80.433f,
+                EndSec = 93.973f,
+                HasLocation = true,
+                LocationXZ = new Vector2(secondCleaveX, -450f),
+                RotationRad = 0f
+            };
+
+            active.DispatchCastStarted(circleHelper, circleCast, 80.433f);
+            active.DispatchCastStarted(kbHelper, kbCast, 80.433f);
+            active.DispatchCastStarted(cleave1Helper, cleave1Cast, 80.433f);
+            active.DispatchCastStarted(cleave2Helper, cleave2Cast, 80.433f);
+
+            // During Impact2 knockback: mandatory knockback-dependent launch anchor outside 10m circle on safe side.
+            Step(script, sink, 82.0f, actors, party, out _);
+            Assert.True(sink.HasGoal);
+            Assert.True(sink.GoalIsMandatory);
+            Assert.True(sink.GoalIsKnockbackDependent);
+            var launchTarget = sink.Goal.TargetPosition;
+            var kbOrigin = new Vector2(100f, -440f);
+            Assert.True(Vector2.Distance(launchTarget, kbOrigin) > 10.5f);
+            Assert.True((launchTarget.X - 100f) * expectedSafeSign > 1.5f);
+
+            var preImage = KnockbackPreImage.CreateRadial(kbOrigin, 18f, 89.373f);
+            var landing = preImage.ComputeLandingPoint(launchTarget);
+            Assert.InRange(landing.X, 80.75f, 119.25f);
+            Assert.True((landing.X - 100f) * expectedSafeSign > 0f);
+            Assert.True(MathF.Abs(landing.X - 100f) < 6.0f);
+            Assert.InRange(landing.Y, -449.25f, -410.75f);
+
+            Assert.Contains(sink.FutureHazards.ToArray(), fh => fh.Kind == HazardKind.Rect && MathF.Abs(fh.Origin.X - secondCleaveX) < 0.05f);
+
+            // After knockback finishes and player landed far from midline: cleave 1 still active + cleave 2 queued => mandatory midline pre-position.
+            active.DispatchCastFinished(circleHelper, circleCast, 89.434f);
+            active.DispatchCastFinished(kbHelper, kbCast, 89.434f);
+            party[0] = MakePlayer(new Vector3(100f + (expectedSafeSign * 18.9f), -192f, -418.8f));
+            Step(script, sink, 90.2f, actors, party, out _);
+            Assert.True(sink.HasGoal);
+            Assert.True(sink.GoalIsMandatory);
+            Assert.False(sink.GoalIsKnockbackDependent);
+            Assert.InRange(sink.Goal.TargetPosition.X, 100f + (expectedSafeSign * 2.0f) - 0.1f, 100f + (expectedSafeSign * 2.0f) + 0.1f);
+
+            // Cleave 1 finishes while cleave 2 is still casting past its initial EndSec: cleave 2 stays alive and no midline lock remains.
+            active.DispatchCastFinished(cleave1Helper, cleave1Cast, 91.503f);
+            actors[4] = cleave2Helper with
+            {
+                IsCasting = true,
+                CastActionId = 36697u,
+                CastRemainingSec = 0.02f
+            };
+            Step(script, sink, 93.99f, actors, party, out _);
+            Assert.False(sink.HasGoal);
+            var lateHazards = sink.Hazards.ToArray();
+            var lateCleave2 = Assert.Single(lateHazards);
+            Assert.True(lateCleave2.EndSec > 93.99f);
+            Assert.InRange(lateCleave2.Origin.X, secondCleaveX - 0.05f, secondCleaveX + 0.05f);
+
+            // Once cleave 2 finishes and stops casting, it clears promptly.
+            actors[4] = cleave2Helper;
+            active.DispatchCastFinished(cleave2Helper, cleave2Cast, 94.001f);
+            Step(script, sink, 94.05f, actors, party, out _);
+            Assert.True(sink.Hazards.IsEmpty);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Boss3_DestructiveHeat_SpreadFromCastStaysActiveWhileCasterStillCasting()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var sink = new EncounterMechanicSink();
+
+            var boss = MakeEnemy(BossEntityId, OidMaulskull, new Vector3(100f, -192f, -450f));
+            var helperSelf = MakeEnemy(1073772935UL, 9020u, new Vector3(100f, -192f, -440f), targetable: false);
+            var helperAlly = MakeEnemy(1073772936UL, 9020u, new Vector3(100f, -192f, -440f), targetable: false);
+            var player = MakePlayer(new Vector3(96.9f, -192f, -426.1f));
+            var ally = new EncounterActor
+            {
+                EntityId = 1073772299UL,
+                Category = CombatEntityCategory.PartyMember,
+                PositionYalms = new Vector3(95.2f, -192f, -419.8f),
+                PartySlot = 1,
+                CurrentHp = 150_000u,
+                MaxHp = 150_000u
+            };
+            var actors = new EncounterActor[] { boss, helperSelf, helperAlly };
+            var party = new EncounterActor[] { player, ally };
+
+            var active = Step(script, sink, 28.00f, actors, party, out _);
+
+            var castSelf = new ActorCastInfo
+            {
+                ActionId = 36709u,
+                TargetEntityId = player.EntityId,
+                StartSec = 28.033f,
+                EndSec = 34.964f
+            };
+            var castAlly = new ActorCastInfo
+            {
+                ActionId = 36709u,
+                TargetEntityId = ally.EntityId,
+                StartSec = 28.033f,
+                EndSec = 34.964f
+            };
+            active.DispatchCastStarted(helperSelf, castSelf, 28.033f);
+            active.DispatchCastStarted(helperAlly, castAlly, 28.033f);
+
+            // Past initial EndSec (34.964s) while casters are still casting (tail delay before CastFinished at 35.033s).
+            actors[1] = helperSelf with { IsCasting = true, CastActionId = 36709u, CastRemainingSec = 0.02f };
+            actors[2] = helperAlly with { IsCasting = true, CastActionId = 36709u, CastRemainingSec = 0.02f };
+            Step(script, sink, 34.98f, actors, party, out _);
+
+            var hazards = sink.Hazards.ToArray();
+            var allySpread = Assert.Single(hazards);
+            Assert.True(allySpread.EndSec > 34.98f);
+
+            actors[1] = helperSelf;
+            actors[2] = helperAlly;
+            active.DispatchCastFinished(helperSelf, castSelf, 35.033f);
+            active.DispatchCastFinished(helperAlly, castAlly, 35.033f);
+            Step(script, sink, 35.05f, actors, party, out _);
+            Assert.True(sink.Hazards.IsEmpty);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d17pharossirius",
+  "encounterId": "ecs-d17pharossirius",
+  "encounterHash": "f3ac3aa9b6410d6f",
+  "liveCasts": {"scriptHash":"f3ac3aa9b6410d6f52d0f96e363bc128edb5408d1d35bd05d41b63afe589d0d1","cast":[],"area":[1482,1484,1487,1488,1494,1498,1499,1542,1658,1674],"damage":[1483,1485,1486,1491,1543,1672],"knockback":[1502]},
+  "coverage": [],
+  "windows": []
+}

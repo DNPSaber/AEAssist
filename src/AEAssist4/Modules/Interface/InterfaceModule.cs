@@ -21,7 +21,7 @@ namespace AEAssist4.Interface;
 
 // 主窗口「界面」模块：集中管理语言、毛玻璃与热键栏模拟、悬浮图标、状态胶囊、全局浮层样式与近战身位提示设置。
 [Module]
-internal sealed class InterfaceModule : IModule
+internal sealed partial class InterfaceModule : IModule
 {
     private const float ComboWidth = 320f;
     private const float PositionalItemWidth = 184f;
@@ -114,6 +114,7 @@ internal sealed class InterfaceModule : IModule
         _drawPositionalRanges = DrawPositionalRangesSection;
         _drawPositionalPoint = DrawPositionalPointSection;
         _drawPositionalModeOptions = DrawPositionalModeOptions;
+        _drawCompactToggleOptions = DrawCompactToggleOptions;
         _drawLanguageOptions = DrawLanguageOptions;
         _drawHudEditAction = hudEditMode is null ? null : DrawHudEditHeaderAction;
         _resetDockIconSizeAction = () => { _configuration.DockIconSize = Configuration.DefaultDockIconSize; _configuration.Save(_pluginInterface); };
@@ -432,6 +433,7 @@ internal sealed class InterfaceModule : IModule
         var session = _rotationUiService?.Current;
         var shared = _configuration.StatusCapsule;
         var visible = session?.OverlayLayout.CapsuleVisible ?? shared?.Visible ?? true;
+        var positionLocked = session?.OverlayLayout.CapsulePositionLocked ?? shared?.PositionLocked ?? false;
         var compact = session?.OverlayLayout.CapsuleCompact ?? shared?.Compact ?? false;
         var compactHidesOverlays = session?.OverlayLayout.CapsuleCompactHidesOverlays ?? shared?.CompactHidesOverlays ?? false;
         var activityVisible = session?.OverlayLayout.CapsuleActivityVisible ?? shared?.ActivityCapsuleVisible ?? true;
@@ -444,6 +446,15 @@ internal sealed class InterfaceModule : IModule
                 settings => settings with { Visible = next });
         }
 
+        if (ConfigCheckbox.Draw(SettingSearch.Label("interface.capsule_position_locked"), ref positionLocked)) // 锁定位置
+        {
+            var next = positionLocked;
+            UpdateCapsule(
+                layout => OverlayLayoutEdit.SetCapsulePositionLocked(layout, next),
+                settings => settings with { PositionLocked = next });
+        }
+        UiTooltip.ForLast(App.Loc("interface.capsule_position_locked_hint")); // 禁止普通拖动；HUD 布局编辑和重置位置仍可显式调整。
+
         if (ConfigCheckbox.Draw(SettingSearch.Label("interface.capsule_compact"), ref compact)) // 精简模式
         {
             var next = compact;
@@ -454,6 +465,9 @@ internal sealed class InterfaceModule : IModule
         UiTooltip.ForLast(App.Loc("interface.capsule_compact_hint")); // 选择精简时显示的功能。状态图标和展开按钮始终保留。
         if (compact)
             DrawCompactItems(session?.OverlayLayout.CapsuleCompactItems ?? shared?.CompactItems ?? CompactCapsuleItems.Default);
+        if (compact || SettingSearch.IsTarget("interface.capsule_toggle") || SettingSearch.IsTarget("interface.capsule_gauge")
+            || SettingSearch.IsTarget("interface.capsule_mechanic") || SettingSearch.IsTarget("interface.capsule_target_hints"))
+            DrawCompactFieldOptions(session);
 
         if (ConfigCheckbox.Draw(SettingSearch.Label("interface.capsule_compact_hide_overlays"), ref compactHidesOverlays)) // 精简模式隐藏其他浮层
         {

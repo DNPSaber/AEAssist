@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d08temple_of_the_fist",
+  "encounterId": "ecs-d08temple_of_the_fist",
+  "encounterHash": "0fdefd59eb3a8cd1",
+  "liveCasts": {"scriptHash":"0fdefd59eb3a8cd1bb7e19df023c3ca5d72e69e6ab49e89368336fa2643193bc","cast":[8161],"area":[8147,8148,8152,8157,8164,8165,8171,8173,8174],"damage":[8149,8150,8153,8166,8167],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

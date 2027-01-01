@@ -264,11 +264,18 @@ public sealed class E06GarudaMechanicsTests
             Assert.Contains(TetherHandsOfHell, ownedTethers);
             Assert.Contains(TetherStormOfFury, ownedTethers);
 
-            // Clean Omen AoEs remain owned by AutoHazardSensor.
-            Assert.DoesNotContain(AidVacuumSliceAuto, ownedActions);
-            Assert.DoesNotContain(AidExplosionAuto, ownedActions);
+            Assert.Contains(AidVacuumSliceAuto, ownedActions);
+            Assert.Contains(AidExplosionAuto, ownedActions);
+            Assert.Contains(AidIrresistiblePullAuto, ownedActions);
+            Assert.Contains(19421u, ownedActions);
+            Assert.Contains(19422u, ownedActions);
+            Assert.Contains(19423u, ownedActions);
+            Assert.Contains(19427u, ownedActions);
+            Assert.Contains(19428u, ownedActions);
+            Assert.Contains(19429u, ownedActions);
+
+            // Clean Omen AoE remains owned by AutoHazardSensor.
             Assert.DoesNotContain(AidSpikeOfFlameAuto, ownedActions);
-            Assert.DoesNotContain(AidIrresistiblePullAuto, ownedActions);
         }
         finally
         {
@@ -453,6 +460,167 @@ public sealed class E06GarudaMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(AidEruption, sink.HazardMeta[0].ActionId);
             Assert.Equal(3.5f, sink.Hazards[0].EndSec - t2, 1);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void VacuumSlice19413_AndIrresistiblePull20025_KeepPersistentWallAndPullGuardUntilMapEffectClear()
+    {
+        using var loaded = LoadE6NScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+            var tankPos = new Vector2(100f, 96f);
+            var dpsPos = new Vector2(108f, 100f);
+            var selfSafeSouth = new Vector2(89.2f, 114.8f); // Real 0011 MCH position
+            var selfSafeEast = new Vector2(112.5f, 113.8f); // Real 0012 MCH position
+            var pullHelper1 = 0x40000211UL;
+            var pullHelper2 = 0x40000212UL;
+            var orbId = 0x40000311UL;
+
+            var baseActors = MakeActors(tankPos, dpsPos);
+            var party = MakeParty(selfSafeSouth, tankPos, dpsPos);
+
+            // 1. Vacuum Slice (19413) casts along X axis (rot = PI/2) at (100,100), finishes at 82.2s, MapEffect appear at 82.7s.
+            var garudaActor = new EncounterActor
+            {
+                EntityId = GarudaEntityId,
+                DataId = OidGaruda,
+                PositionYalms = new Vector3(100f, 0f, 100f),
+                FacingRad = MathF.PI * 0.5f
+            };
+            Step(module, tracker, sink, 78_200L, ref frameIdx, selfSafeSouth, baseActors, party, []);
+            module.DispatchCastStarted(in garudaActor, new ActorCastInfo
+            {
+                ActionId = AidVacuumSliceAuto,
+                StartSec = 78.2f,
+                EndSec = 82.2f,
+                HasLocation = true,
+                LocationXZ = new Vector2(100f, 100f),
+                RotationRad = MathF.PI * 0.5f
+            }, 78.2f);
+            Step(module, tracker, sink, 82_200L, ref frameIdx, selfSafeSouth, baseActors, party,
+                [new CombatEvent(CombatEventKind.CastFinished, GarudaEntityId, AidVacuumSliceAuto, 82_200L, 2, 2UL)]);
+            Step(module, tracker, sink, 82_700L, ref frameIdx, selfSafeSouth, baseActors, party,
+                [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00800040u, 82_700L, 3, 3UL, AuxiliaryValue: 1u)]);
+
+            // At 90.0s (well past cast finish), wind wall Z in [96,104] MUST remain active.
+            Step(module, tracker, sink, 90_000L, ref frameIdx, selfSafeSouth, baseActors, party, []);
+            var wall90 = Assert.Single(sink.Hazards.ToArray());
+            Assert.Equal(AidVacuumSliceAuto, wall90.Id);
+            Assert.True(wall90.SignedDistance(new Vector2(89.2f, 100f)) < 0f);
+            Assert.True(wall90.SignedDistance(selfSafeSouth) > 0f);
+
+            // 2. Irresistible Pull (20025) + Tumultuous Nexus orb at (94,116) -> Knockback(-5y draw-in) + KnockbackDependent 9.2m guard + predicted orb at (94,111).
+            EntitySnapshot[] pullActors =
+            [
+                .. baseActors,
+                MakeEntity(pullHelper1, OidHelper, new Vector3(100f, 0f, 100f), isCasting: true, castActionId: AidIrresistiblePullAuto, castRemainingMs: 3700L, castTotalMs: 3700L, facingRad: 0f),
+                MakeEntity(pullHelper2, OidHelper, new Vector3(100f, 0f, 100f), isCasting: true, castActionId: AidIrresistiblePullAuto, castRemainingMs: 3700L, castTotalMs: 3700L, facingRad: MathF.PI),
+                MakeEntity(orbId, 0x2D11u, new Vector3(94f, 0f, 116f))
+            ];
+            Step(module, tracker, sink, 94_800L, ref frameIdx, selfSafeSouth, pullActors, party,
+                [
+                    new CombatEvent(CombatEventKind.CastStarted, pullHelper1, AidIrresistiblePullAuto, 94_800L, 4, 4UL),
+                    new CombatEvent(CombatEventKind.CastStarted, pullHelper2, AidIrresistiblePullAuto, 94_800L, 5, 5UL)
+                ]);
+
+            var kb = Assert.Single(sink.Knockbacks.ToArray());
+            Assert.Equal(KinematicsKind.Knockback, kb.Kind);
+            Assert.Equal(-5f, kb.DistanceYalms, precision: 2);
+            Assert.Equal(AidIrresistiblePullAuto, kb.ActionId);
+            Assert.InRange(kb.OriginXZ.X, 89.1f, 89.3f);
+            Assert.InRange(kb.OriginXZ.Y, 99.9f, 100.1f);
+
+            var hazards = sink.Hazards.ToArray();
+            var metas = sink.HazardMeta.ToArray();
+            var guardIdx = Array.FindIndex(hazards, h => h.Id == AidIrresistiblePullAuto);
+            Assert.True(guardIdx >= 0);
+            Assert.Equal(9.2f, hazards[guardIdx].Param2, precision: 2);
+            Assert.True(metas[guardIdx].KnockbackDependent);
+            Assert.True(hazards[guardIdx].SignedDistance(selfSafeSouth) > 0f);
+            Assert.True(hazards[guardIdx].SignedDistance(selfSafeEast) > 0f);
+
+            var predOrb = Assert.Single(hazards, h => h.Kind == HazardKind.Circle && h.Id >= AidExplosionAuto && h.Id < AidExplosionAuto + 8u);
+            Assert.Equal(8f, predOrb.Param1, precision: 2);
+            Assert.InRange(Vector2.Distance(predOrb.Origin, new Vector2(94f, 111f)), 0f, 0.1f);
+
+            // 3. After pull and explosion finish, DrawIn and orb clear while persistent wind wall stays until MapEffect clear.
+            Step(module, tracker, sink, 98_800L, ref frameIdx, selfSafeSouth, baseActors, party,
+                [
+                    new CombatEvent(CombatEventKind.CastFinished, pullHelper1, AidIrresistiblePullAuto, 98_800L, 6, 6UL),
+                    new CombatEvent(CombatEventKind.CastFinished, pullHelper2, AidIrresistiblePullAuto, 98_800L, 7, 7UL),
+                    new CombatEvent(CombatEventKind.ActionEffect, orbId, AidExplosionAuto, 98_800L, 8, 8UL)
+                ]);
+            Assert.Empty(sink.Knockbacks.ToArray());
+            var remaining = Assert.Single(sink.Hazards.ToArray());
+            Assert.Equal(AidVacuumSliceAuto, remaining.Id);
+
+            // 4. MapEffect clear removes the wind wall immediately.
+            Step(module, tracker, sink, 102_000L, ref frameIdx, selfSafeSouth, baseActors, party,
+                [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x02000004u, 102_000L, 9, 9UL, AuxiliaryValue: 1u)]);
+            Assert.Empty(sink.Hazards.ToArray());
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Ferostorm_EmitsOpposite90DegConesAndClearsOnResolveEvent()
+    {
+        using var loaded = LoadE6NScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+            var tankPos = new Vector2(100f, 96f);
+            var dpsPos = new Vector2(108f, 100f);
+            var selfPos = new Vector2(100f, 114f);
+            var actors = MakeActors(tankPos, dpsPos);
+            var party = MakeParty(selfPos, tankPos, dpsPos);
+
+            // 19422 (rot = 0) -> cones at -45 deg and +135 deg (half-angle 45 deg).
+            Step(module, tracker, sink, 9_200L, ref frameIdx, selfPos, actors, party,
+                [new CombatEvent(CombatEventKind.CastStarted, GarudaEntityId, 19422u, 9_200L, 1, 1UL)]);
+
+            var cones = sink.Hazards.ToArray();
+            Assert.Equal(2, cones.Length);
+            Assert.All(cones, c =>
+            {
+                Assert.Equal(HazardKind.Cone, c.Kind);
+                Assert.Equal(40f, c.Param1, precision: 2);
+                Assert.InRange(c.Param2, (MathF.PI * 0.25f) - 0.01f, (MathF.PI * 0.25f) + 0.01f);
+            });
+            Assert.Contains(cones, c => MathF.Abs(MechanicsMath.WrapAngleRad(c.FacingRadians - (-MathF.PI * 0.25f))) < 0.02f);
+            Assert.Contains(cones, c => MathF.Abs(MechanicsMath.WrapAngleRad(c.FacingRadians - (MathF.PI * 0.75f))) < 0.02f);
+
+            // CastFinished(19422) does NOT clear early; ActionEffect(19421) clears both.
+            Step(module, tracker, sink, 14_200L, ref frameIdx, selfPos, actors, party,
+                [new CombatEvent(CombatEventKind.CastFinished, GarudaEntityId, 19422u, 14_200L, 2, 2UL)]);
+            Assert.Equal(2, sink.Hazards.Length);
+
+            Step(module, tracker, sink, 14_640L, ref frameIdx, selfPos, actors, party,
+                [new CombatEvent(CombatEventKind.ActionEffect, HelperEntityId, 19421u, 14_640L, 3, 3UL)]);
+            Assert.Equal(0, sink.Hazards.Length);
+
+            // 19423 (rot = 0) -> cones at +45 deg and -135 deg.
+            Step(module, tracker, sink, 30_000L, ref frameIdx, selfPos, actors, party,
+                [new CombatEvent(CombatEventKind.CastStarted, GarudaEntityId, 19423u, 30_000L, 4, 4UL)]);
+            var cones2 = sink.Hazards.ToArray();
+            Assert.Equal(2, cones2.Length);
+            Assert.Contains(cones2, c => MathF.Abs(MechanicsMath.WrapAngleRad(c.FacingRadians - (MathF.PI * 0.25f))) < 0.02f);
+            Assert.Contains(cones2, c => MathF.Abs(MechanicsMath.WrapAngleRad(c.FacingRadians - (-MathF.PI * 0.75f))) < 0.02f);
         }
         finally
         {

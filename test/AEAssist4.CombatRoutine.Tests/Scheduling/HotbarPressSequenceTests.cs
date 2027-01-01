@@ -197,7 +197,7 @@ public sealed class HotbarPressSequenceTests
             CombatRoutine = new CombatRoutineSettings { SimulateHotbarPress = false }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         var dispatcher = new RecordingDispatcher();
@@ -357,7 +357,7 @@ public sealed class HotbarPressSequenceTests
             CombatRoutine = new CombatRoutineSettings { SimulateHotbarPress = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
@@ -529,7 +529,7 @@ public sealed class HotbarPressSequenceTests
             CombatRoutine = new CombatRoutineSettings { SimulateHotbarPress = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;

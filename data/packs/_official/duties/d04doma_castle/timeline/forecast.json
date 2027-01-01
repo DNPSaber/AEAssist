@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d04doma_castle",
+  "encounterId": "ecs-d04doma_castle",
+  "encounterHash": "cd96c64a5cadf6f1",
+  "liveCasts": {"scriptHash":"cd96c64a5cadf6f100cb21c8c12937e482a91e1c3372a6297df4817f9f6348fd","cast":[8360,8361,8362,8363,8366,9287],"area":[8349,8351,8352,8353,8354,8355,8357,8365,8367,8369],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

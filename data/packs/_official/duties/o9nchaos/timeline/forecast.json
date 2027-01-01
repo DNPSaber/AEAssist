@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o9nchaos",
+  "encounterId": "ecs-o9nchaos",
+  "encounterHash": "6b4687a937c0ee0a",
+  "liveCasts": {"scriptHash":"6b4687a937c0ee0a80dea5a588cbe2de5e3b827c2ca062883e54d89b2bdd420b","cast":[],"area":[12624,12637,12639,12640,12641,12651],"damage":[12623,12636,12645,12646,12647,12648,12649],"knockback":[12653,13336]},
+  "coverage": [],
+  "windows": []
+}

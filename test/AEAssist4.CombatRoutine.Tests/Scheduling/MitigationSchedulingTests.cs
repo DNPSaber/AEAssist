@@ -979,7 +979,7 @@ public sealed class MitigationSchedulingTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config,
             CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), timelineService,
             new WorldProbe(config, world, auras));

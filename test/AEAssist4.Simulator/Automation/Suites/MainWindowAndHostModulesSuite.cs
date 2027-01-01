@@ -1101,6 +1101,16 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             Require((session.Configuration.StatusCapsule?.Visible ?? true) == initialCapsule.Visible,
                 "StatusCapsule.Visible did not restore");
 
+            var capsulePositionLocked = session.Locate(MainWin, UiWidgetRole.Checkbox,
+                label: App.Loc("interface.capsule_position_locked"));
+            capsulePositionLocked.ExpectChecked(initialCapsule.PositionLocked);
+            capsulePositionLocked.Click();
+            Require((session.Configuration.StatusCapsule?.PositionLocked ?? false) == !initialCapsule.PositionLocked,
+                "StatusCapsule.PositionLocked did not flip");
+            capsulePositionLocked.Click();
+            Require((session.Configuration.StatusCapsule?.PositionLocked ?? false) == initialCapsule.PositionLocked,
+                "StatusCapsule.PositionLocked did not restore");
+
             var capsuleCompact = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("interface.capsule_compact"));
             capsuleCompact.ExpectChecked(initialCapsule.Compact);
             if (initialCapsule.Compact)
@@ -1891,9 +1901,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var initialAutoSprint = mechanics.AutoSprintEnabled;
             var initialExtraClearance = mechanics.Coop.ExtraSafetyClearanceYalms;
             var initialOrientation = mechanics.Radar.Orientation;
-            var initialRangeRings = mechanics.Radar.ShowRangeRings;
             var initialWaymarks = mechanics.Radar.ShowFieldWaymarks;
-            var initialClickThrough = mechanics.Radar.ClickThrough;
             var initialLockPosition = mechanics.Radar.LockPosition;
             var initialVisibility = mechanics.Radar.Visibility;
             var initialTransparentBg = mechanics.Radar.TransparentBackground;
@@ -1970,6 +1978,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             var savedParty = session.World.Party.ToArray();
 
             var savedWaymarks = session.World.ReadFieldWaymarks();
+            var savedPositionals = mechanics.Radar.ShowBossPositionals;
             var mockPluginInterface = App.Resolve<IDalamudPluginInterface>() as MockPluginInterface;
             try
             {
@@ -2039,7 +2048,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                             MaxHp: 2_000_000,
                             CurrentMp: 0,
                             MaxMp: 0,
-                            CurrentTargetObjectId: 9052UL),
+                            CurrentTargetObjectId: 9052UL) { IsBoss = true, IsOmnidirectional = false },
                         "RadarSimBoss")
                 ]);
                 session.World.SetCurrentTarget(RadarBossId);
@@ -2070,6 +2079,11 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 var self = liveSnap.Entities.Take(liveSnap.EntityCount).Single(e => e.IsSelf);
                 Require(MathF.Abs(self.FacingRad - MathF.PI * 0.5f) < 0.001f, "Radar lost the player's eastward facing");
 
+                session.World.EmitTether(9052ul, 9053ul, 41);
+                session.AdvanceWorld(ticks: 2, stepMs: 50);
+                Require(coordinator.TryGetSnapshot(out var guides) && guides.FieldWaymarks.Count == FieldWaymarkSnapshot.MaxSlots && guides.TetherCount == 1,
+                    "The live radar should retain current waymarks and tether endpoints");
+
                 var radarWinSnap = session.RequireWindow(RadarWin);
                 Require(radarWinSnap.Visible && radarWinSnap.Size.X >= 180f && radarWinSnap.Size.Y >= 180f,
                     $"Expected visible 2D tactical radar window >= 180x180, got Visible={radarWinSnap.Visible} Size={radarWinSnap.Size}");
@@ -2079,6 +2093,14 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.StepFrame(8);
                 session.CaptureWindow(RadarWin, "05e_mechanics_radar_overlay.png");
                 session.CaptureWindow(MainWin, "05e_mechanics_radar_settings.png");
+                var positionals = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_positionals"));
+                positionals.ScrollIntoView();
+                positionals.Click();
+                Require(mechanics.Radar.ShowBossPositionals, "Boss positionals did not activate");
+                session.StepFrame(12);
+                session.CaptureWindow(RadarWin, "05e_mechanics_radar_positionals.png");
+                positionals.Click();
+                Require(!mechanics.Radar.ShowBossPositionals, "Boss positionals did not restore");
 
                 // 验证雷达标题栏自动移动暂停/运行切换按钮双向交互。
                 var radarMoveBtn = session.Locate(RadarWin, UiWidgetRole.Button, idContains: "##ae4_radar_move_toggle");
@@ -2100,15 +2122,9 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 cameraUpBox.Click();
                 Require(mechanics.Radar.Orientation == RadarOrientationMode.NorthUp, "Radar orientation did not switch back to NorthUp");
 
-                // 验证距离参考环（默认隐藏）、鼠标穿透、背景透明与脱战自动隐藏双向切换。
-                var rangeRingsBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_show_range_rings"));
-                rangeRingsBox.ExpectChecked(false);
-                rangeRingsBox.Click();
-                Require(mechanics.Radar.ShowRangeRings, "Mechanics.Radar.ShowRangeRings did not turn on");
-                session.StepFrame(3);
-                rangeRingsBox.Click();
-                Require(!mechanics.Radar.ShowRangeRings, "Mechanics.Radar.ShowRangeRings did not turn off");
-
+                // 验证雷达职责标签与机制箭头开关，以及场地标点、背景透明与脱战自动隐藏双向切换。
+                CheckToggle(session, "mechanics.radar_roles", () => mechanics.Radar.ShowPartyRoles);
+                CheckToggle(session, "mechanics.radar_arrows", () => mechanics.Radar.ShowMechanicArrows);
                 var waymarksBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_show_field_waymarks")); // 显示场地标点
                 waymarksBox.ExpectChecked(true);
                 waymarksBox.Click();
@@ -2126,15 +2142,6 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.CaptureWindow(RadarWin, "05e_mechanics_radar_transparent.png");
                 transparentBox.Click();
                 Require(!mechanics.Radar.TransparentBackground, "Mechanics.Radar.TransparentBackground did not turn off");
-
-                var clickThroughBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_click_through"));
-                clickThroughBox.ExpectChecked(false);
-                clickThroughBox.Click();
-                Require(mechanics.Radar.ClickThrough, "Mechanics.Radar.ClickThrough did not turn on");
-                session.StepFrame(3);
-                Require(session.RequireWindow(RadarWin).Visible, "2D tactical radar should remain visible when click-through is enabled");
-                clickThroughBox.Click();
-                Require(!mechanics.Radar.ClickThrough, "Mechanics.Radar.ClickThrough did not turn off");
 
                 var lockPositionBox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("mechanics.radar_lock_position"));
                 lockPositionBox.ExpectChecked(false);
@@ -2263,13 +2270,12 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 mechanics.Coop.ExtraSafetyClearanceYalms = initialExtraClearance;
                 mechanics.Radar.Enabled = false;
                 mechanics.Radar.Orientation = initialOrientation;
-                mechanics.Radar.ShowRangeRings = initialRangeRings;
                 mechanics.Radar.ShowFieldWaymarks = initialWaymarks;
-                mechanics.Radar.ClickThrough = initialClickThrough;
                 mechanics.Radar.LockPosition = initialLockPosition;
                 mechanics.Radar.Visibility = initialVisibility;
                 mechanics.Radar.TransparentBackground = initialTransparentBg;
                 coordinator.InvalidateEpoch();
+                mechanics.Radar.ShowBossPositionals = savedPositionals;
                 session.World.SetFieldWaymarks(savedWaymarks);
                 session.World.SetEncounter(savedEncounter);
                 session.World.SetPlayer(savedPlayer);
@@ -2387,6 +2393,19 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
         CheckItem("combat.capsule_quick", CompactCapsuleItems.Quick);
         CheckItem("combat.capsule_all_settings", CompactCapsuleItems.Settings);
 
+        CheckToggle(session, "interface.capsule_gauge", () => session.Configuration.StatusCapsule!.CompactFields.ShowGauge);
+        CheckToggle(session, "interface.capsule_mechanic", () => session.Configuration.StatusCapsule!.CompactFields.ShowNextMechanic);
+        CheckToggle(session, "interface.capsule_target_hints", () => session.Configuration.StatusCapsule!.CompactFields.ShowTargetHints);
+        var customToggle = session.Locate(MainWin, UiWidgetRole.Combo, label: App.Loc("interface.capsule_toggle"));
+        customToggle.ScrollIntoView();
+        customToggle.SelectCombo(App.Loc("combat.burst_enabled"));
+        Require(session.Configuration.StatusCapsule?.CompactFields.Toggle?.Key == "host.combat.burst", "Compact burst toggle was not bound");
+        session.StepFrame(10);
+        session.CaptureWindow(MainWin, "06b_interface_capsule.png");
+        customToggle.SelectCombo(App.Loc("interface.capsule_toggle_off"));
+        Require(session.Configuration.StatusCapsule?.CompactFields.Toggle is null, "Compact toggle was not cleared");
+        Require(session.Configuration.StatusCapsule?.CompactItems == original, "Custom fields changed the icon selection");
+
         void CheckItem(string key, CompactCapsuleItems item)
         {
             var checkbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc(key));
@@ -2396,6 +2415,18 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             checkbox.Click();
             Require(session.Configuration.StatusCapsule?.CompactItems == original, $"Compact item {item} did not restore");
         }
+    }
+
+    private static void CheckToggle(UiTestSession session, string key, Func<bool> read)
+    {
+        var initial = read();
+        var checkbox = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc(key));
+        checkbox.ScrollIntoView();
+        checkbox.ExpectChecked(initial);
+        checkbox.Click();
+        Require(read() != initial, $"{key} did not flip");
+        checkbox.Click();
+        Require(read() == initial, $"{key} did not restore");
     }
 
     private static void CheckOverlayVisibility(UiTestSession session)

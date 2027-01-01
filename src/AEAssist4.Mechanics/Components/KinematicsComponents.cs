@@ -647,12 +647,18 @@ public sealed class Gaze : EncounterComponent
     public const int MaxCasts = 8;
     /// <summary>客户端读条结束后的服务端凝视快照宽限期（秒），与禁弧失效余量对齐。</summary>
     public const float PostCastGraceSec = 0.25f;
+    // 与 MemApiCombatFrameSnapshotSource.NpcCastFinishDelaySeconds 对齐，用于扣除 NPC 读条尾延迟。
+    private const float NpcCastFinishDelaySec = 0.30f;
+    private const float ActiveCastHardTimeoutSec = 1.50f;
 
     private struct GazeEntry
     {
         public ulong SourceEntityId;
         public Vector2 OriginXZ;
         public bool HasCastLocation;
+        public bool HasExactEndSec;
+        public bool HasNpcCastDelay;
+        public bool CastFinished;
         public float StartSec;
         public float EndSec;
     }
@@ -700,13 +706,34 @@ public sealed class Gaze : EncounterComponent
             return;
 
         var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-        var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f;
+        float endSec;
+        bool hasExact;
+        var hasNpcCastDelay = false;
+        if (cast.EndSec > nowSec)
+        {
+            hasNpcCastDelay = caster.CastTotalSec > 0.05f && cast.EndSec > nowSec + caster.CastTotalSec + 0.02f;
+            endSec = hasNpcCastDelay ? MathF.Max(nowSec, cast.EndSec - NpcCastFinishDelaySec) : cast.EndSec;
+            hasExact = true;
+        }
+        else if (caster.CastTotalSec > 0.05f)
+        {
+            endSec = nowSec + caster.CastTotalSec;
+            hasExact = true;
+        }
+        else
+        {
+            endSec = nowSec + 4f;
+            hasExact = false;
+        }
         for (var i = 0; i < _count; i++)
         {
             if (_casts[i].SourceEntityId == caster.EntityId)
             {
                 _casts[i].OriginXZ = origin;
                 _casts[i].HasCastLocation = cast.HasLocation;
+                _casts[i].HasExactEndSec = hasExact;
+                _casts[i].HasNpcCastDelay = hasNpcCastDelay;
+                _casts[i].CastFinished = false;
                 _casts[i].StartSec = nowSec;
                 _casts[i].EndSec = endSec;
                 return;
@@ -719,6 +746,9 @@ public sealed class Gaze : EncounterComponent
             SourceEntityId = caster.EntityId,
             OriginXZ = origin,
             HasCastLocation = cast.HasLocation,
+            HasExactEndSec = hasExact,
+            HasNpcCastDelay = hasNpcCastDelay,
+            CastFinished = false,
             StartSec = nowSec,
             EndSec = endSec
         };
@@ -733,7 +763,10 @@ public sealed class Gaze : EncounterComponent
         for (var i = 0; i < _count; i++)
         {
             if (_casts[i].SourceEntityId == caster.EntityId || caster.EntityId == 0UL)
+            {
                 _casts[i].EndSec = nowSec;
+                _casts[i].CastFinished = true;
+            }
         }
     }
 
@@ -757,10 +790,12 @@ public sealed class Gaze : EncounterComponent
         for (var i = _count - 1; i >= 0; i--)
         {
             ref var g = ref _casts[i];
+            var activelyCasting = false;
             if (g.SourceEntityId != 0UL && world.TryFindActor(g.SourceEntityId, out var actor))
             {
                 if (actor.IsCasting && actor.CastActionId == ActionId)
                 {
+                    activelyCasting = true;
                     if (actor.HasCastLocation)
                     {
                         g.OriginXZ = actor.CastLocationXZ;
@@ -771,14 +806,36 @@ public sealed class Gaze : EncounterComponent
                         g.OriginXZ = actor.PosXZ;
                     }
                     if (actor.CastRemainingSec > 0.05f)
-                        g.EndSec = MathF.Max(g.EndSec, world.NowSec + actor.CastRemainingSec);
+                    {
+                        if (!g.HasExactEndSec)
+                        {
+                            var hasNpcDelay = actor.CastTotalSec > 0.05f && actor.CastRemainingSec > actor.CastTotalSec + 0.02f;
+                            var rem = hasNpcDelay ? MathF.Max(0f, actor.CastRemainingSec - NpcCastFinishDelaySec) : actor.CastRemainingSec;
+                            g.EndSec = world.NowSec + rem;
+                            g.HasExactEndSec = true;
+                            g.HasNpcCastDelay = hasNpcDelay;
+                        }
+                        else if (g.HasNpcCastDelay)
+                        {
+                            var rem = actor.CastRemainingSec - NpcCastFinishDelaySec;
+                            if (rem > 0.05f)
+                                g.EndSec = MathF.Max(g.EndSec, world.NowSec + rem);
+                        }
+                        else
+                        {
+                            g.EndSec = MathF.Max(g.EndSec, world.NowSec + actor.CastRemainingSec);
+                        }
+                    }
                 }
                 else if (!g.HasCastLocation)
                 {
                     g.OriginXZ = actor.PosXZ;
                 }
             }
-            if (world.NowSec > g.EndSec + PostCastGraceSec)
+            var expireAt = activelyCasting && !g.CastFinished
+                ? g.EndSec + ActiveCastHardTimeoutSec
+                : g.EndSec + PostCastGraceSec;
+            if (world.NowSec > expireAt)
                 RemoveAt(i);
         }
     }
@@ -799,6 +856,7 @@ public sealed class Gaze : EncounterComponent
             if (RangeYalms > 0f && Vector2.DistanceSquared(world.Player.PosXZ, g.OriginXZ) > RangeYalms * RangeYalms)
                 continue;
 
+            var emitEndSec = !g.CastFinished && world.NowSec > g.EndSec ? world.NowSec : g.EndSec;
             sink.SubmitKinematicsOverride(new KinematicsSpec
             {
                 Kind = KinematicsKind.Gaze,
@@ -806,7 +864,7 @@ public sealed class Gaze : EncounterComponent
                 DirectionRad = ForwardOffsetRad,
                 DistanceYalms = RangeYalms,
                 StartSec = g.StartSec,
-                EndSec = g.EndSec,
+                EndSec = emitEndSec,
                 ActionId = ActionId,
                 SourceEntityId = g.SourceEntityId,
                 ExtraParam = InvertLookAt ? 1 : 0,

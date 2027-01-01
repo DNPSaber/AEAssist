@@ -94,6 +94,7 @@ public sealed partial class DutyFlowEngine
         public float SetPosPullNpcWaypointSettleStartSec = float.NegativeInfinity;
         public float SetPosPullNpcWaypointSettleLastPauseTickSec = float.NegativeInfinity;
         public bool SetPosPullNpcSawBetweenAreas;
+        public bool SetPosPullNpcRelowered;
         public bool SawMacroTeleportOnNode;
         public bool HadCombatOnCurrentNode;
     }

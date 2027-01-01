@@ -1133,8 +1133,8 @@ public sealed class ViperCombatRunTests
         var emptyCtx = new ResolverContext(1, default);
         var scheduler = new CombatScheduler();
 
-        // 1. 远程 12m 持有飞蛇之尾续剑预备且当前处于 GCD 排队窗时，打飞蛇之牙止损，绝不用第二个飞蛇之尾覆写预备状态。
-        var poisedFrame = BuildViperFrame(
+        // 1. 远程 12m 持有飞蛇之尾续剑预备：预输入前段（400ms）暂缓飞蛇之牙且绝不覆写续剑预备，排队尾段（150ms）打飞蛇之牙止损。
+        var poisedHoldFrame = BuildViperFrame(
             frozen.ActionCatalog,
             new ViperGauge(2, 0, 0, ViperDreadCombo.None, ViperSerpentCombo.None),
             distance: 12f,
@@ -1145,6 +1145,13 @@ public sealed class ViperCombatRunTests
             actionOverride: DisableViperProcs) with
         {
             ExecutionWindow = scheduler.CalculateWindow(new ExecutionHostState(1_500, 1, 400, 3_500, 0, false))
+        };
+        var poisedHoldResult = gcd(poisedHoldFrame, emptyCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, poisedHoldResult.Outcome);
+
+        var poisedFrame = poisedHoldFrame with
+        {
+            ExecutionWindow = scheduler.CalculateWindow(new ExecutionHostState(1_750, 1, 150, 3_500, 0, false))
         };
         var poisedResult = gcd(poisedFrame, emptyCtx);
         Assert.Equal(ResolverOutcome.Execute, poisedResult.Outcome);

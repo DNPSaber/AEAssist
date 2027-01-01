@@ -123,7 +123,9 @@ internal static class NinjaMicroRollout
     {
         var hasBunshin = NinjaPolicy.HasStatus(ctx.Frame, BunshinStatus);
         var nextNinki = EstimateNextGcdNinkiGainFromOgcd(in ctx, hasBunshin);
-        var kunaiWait = NinjaPolicy.EffectiveBurstWaitMs(ctx.Timeline, ctx.TimelineNowMs, ctx.KunaiCd);
+        var kunaiWait = ctx.Policy.HasOwnBurst(ctx.Frame, ctx.Target)
+            ? ctx.KunaiCd
+            : NinjaPolicy.EffectiveBurstWaitMs(ctx.Timeline, ctx.TimelineNowMs, ctx.KunaiCd, ctx.FightRemainingMs);
         return new NinjaMiniState(
             gcdMs: ClampPositiveMs(ctx.GcdMs, (int)HastedGcdRecastMs),
             gcdRemainingMs: ClampMs(ctx.Frame.ExecutionWindow.GcdRemainingMs ?? 0L),

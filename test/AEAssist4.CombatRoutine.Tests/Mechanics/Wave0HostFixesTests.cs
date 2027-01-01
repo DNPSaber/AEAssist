@@ -245,8 +245,11 @@ public sealed class Wave0HostFixesTests
         // 2. Cast targets South boss (away from North eye) -> safe, MUST NOT cancel!
         Assert.False(FacingGateEvaluator.ShouldCancelActiveCastForFacingGate(in southBossFrame, gate, BossId, 1_000L));
 
-        // 3. Cast finishes at 10.4s (before 10.70s pre-lock window) -> safe, MUST NOT cancel!
-        Assert.False(FacingGateEvaluator.ShouldCancelActiveCastForFacingGate(in northBossFrame, gate, BossId, 400L));
+        // 3. Cast finishes at 10.3s (before 10.35s pre-lock window) -> safe, MUST NOT cancel!
+        Assert.False(FacingGateEvaluator.ShouldCancelActiveCastForFacingGate(in northBossFrame, gate, BossId, 300L));
+
+        // 3b. Cast finishes at 10.4s (inside 650ms pre-lock window [10.35s, 11.25s]) -> MUST cancel!
+        Assert.True(FacingGateEvaluator.ShouldCancelActiveCastForFacingGate(in northBossFrame, gate, BossId, 400L));
 
         // 4. Cast finishes at 12.0s (well after 11.25s expiry, window [11.7s, 12.0s]) -> safe, MUST NOT cancel!
         Assert.False(FacingGateEvaluator.ShouldCancelActiveCastForFacingGate(in northBossFrame, gate, BossId, 2_000L));
@@ -288,7 +291,7 @@ public sealed class Wave0HostFixesTests
         var auras = CombatRoutineServiceStubs.Aura();
         var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((_, _) => null);
 
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions,
             auras,
             CombatRoutineServiceStubs.Client(),

@@ -7,6 +7,9 @@ namespace AEAssist4.Mechanics;
 /// <summary>AutoHazardSensor 几何过滤、危险原语构造与实体位置解析分部。</summary>
 public sealed partial class AutoHazardSensor
 {
+    internal static float? ReadCastFacing(in EntitySnapshot caster) =>
+        caster.CastRotation is { } rotation && float.IsFinite(rotation) ? rotation : null;
+
     private static bool ShouldEmitAutoGeometry(in ActionGeometryInfo geom, bool isOnlineAoe, float hitboxRadius = 0f)
     {
         if (geom.CastType is not (2 or 3 or 4 or 5 or 7 or 8 or 10 or 11 or 12 or 13 or 14))
@@ -143,7 +146,8 @@ public sealed partial class AutoHazardSensor
         var id = ComputeStableId(0x4341_0000u, actionId, caster.ObjectId);
         var range = (float)geom.EffectRange;
         var halfWidth = MathF.Max(1.0f, geom.XAxisModifier * 0.5f);
-        var facing = caster.CastRotation ?? caster.FacingRadians ?? 0f;
+        var castFacing = ReadCastFacing(in caster);
+        var facing = castFacing ?? caster.FacingRadians ?? 0f;
 
         // CastType 8：从施法者指向目标实体或落点的定向矩形（不加半圆帽、不误用 CastLocation 作起点）。
         if (geom.CastType == 8)
@@ -336,7 +340,7 @@ public sealed partial class AutoHazardSensor
 
                 // 若服务端未填 CastRotation 且有明确非自身目标，按施法者指向目标方向推导朝向。
                 // 锁定玩家自身时禁止每帧追踪玩家实时坐标重算朝向（避免与 CastType 8 类似的无休止躲避循环），保留施法者当前朝向。
-                if (!caster.CastRotation.HasValue
+                if (!castFacing.HasValue
                     && explicitCastTargetId != 0UL
                     && explicitCastTargetId != caster.ObjectId
                     && (playerId == 0UL || explicitCastTargetId != playerId)

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "paladin",
+  "encounterId": "ecs-paladin",
+  "encounterHash": "5b50c40ea4f0ace6",
+  "liveCasts": {"scriptHash":"5b50c40ea4f0ace6ff62cf06626967fdf5e38f507cb608bdccc9a7aa1572106a","cast":[],"area":[8134,8137,8141],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

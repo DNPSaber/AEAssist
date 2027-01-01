@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o3nhalicarnassus",
+  "encounterId": "ecs-o3nhalicarnassus",
+  "encounterHash": "7d6fdd0b6427e3e5",
+  "liveCasts": {"scriptHash":"7d6fdd0b6427e3e5bf3e261f91db0a4ef48558ff4dcf31eda4555d2c8edaa656","cast":[8943,8955,8956,8960,8964,8965,8972,9319,9320,9321,9322,9327,9329,9330,9331,9332,9333,9334],"area":[9312,9313,9314,9315,9316,9318,9323,9328],"damage":[9325],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

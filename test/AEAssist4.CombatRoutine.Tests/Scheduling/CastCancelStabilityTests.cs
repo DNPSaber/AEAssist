@@ -44,7 +44,7 @@ public sealed class CastCancelStabilityTests
         var auras = CombatRoutineServiceStubs.Aura();
         var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((_, _) => null);
 
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -116,7 +116,7 @@ public sealed class CastCancelStabilityTests
         var auras = CombatRoutineServiceStubs.Aura();
         var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((_, _) => null);
 
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -161,6 +161,72 @@ public sealed class CastCancelStabilityTests
         }
     }
 
+    [Theory]
+    [InlineData("exit")]
+    [InlineData("dispose")]
+    [InlineData("disable")]
+    [InlineData("stop")]
+    public void EndingRotationControlClearsLiveCastAndPositionalGuidance(string transition)
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetEncounter(new EncounterSnapshot { InCombat = true });
+        var actions = CombatRoutineServiceStubs.Action();
+        var auras = CombatRoutineServiceStubs.Aura();
+        var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+        var movement = new CasterMoveCommitmentChannel();
+        var positionals = new MeleePositionalPlanChannel();
+        var previews = new OutlookCastPreviewChannel();
+        using var service = CombatRoutineTestHost.Create(actions, auras, CombatRoutineServiceStubs.Client(), world,
+            config, DispatchProxyStub.Create<IDalamudPluginInterface>((_, _) => null), new EncounterTimelineLoader(),
+            null, new WorldProbe(config, actions, auras), moveCommitment: movement, positionalPlanChannel: positionals,
+            outlookPreview: previews);
+        service.IsEnabled = true;
+        var dispatcher = new RecordingDispatcher();
+        var hotkeys = CreateHotkeys(dispatcher);
+        var timeline = new TimelineInterpreter();
+        world.Advance(100);
+        service.ProcessFrame(hotkeys, timeline, dispatcher);
+        var now = world.MonotonicTimeMs;
+        movement.Publish(new CasterMoveCommitment
+        {
+            PlannedNextCastMs = 1500,
+            Flags = CasterMoveCommitmentFlags.IsValid | CasterMoveCommitmentFlags.NeedStopBeforeNextCast
+        }, now);
+        positionals.Publish(new MeleePositionalPlan { TargetObjectId = 7, PublishedAtMs = (int)now, Count = 1 });
+        previews.Publish(new OutlookCastPreview
+        {
+            SampledAtMs = now, ExpiresAtMs = now + 500, TargetObjectId = 7, CastTimeMs = 1500, HorizonMs = 500,
+            ActionKey = new ActionCatalogKey("outlook-cast")
+        }, now);
+        Assert.True(movement.TryGetLatest(now, out _));
+        Assert.True(previews.TryGetLatest(now, out _));
+        Assert.NotEqual(MeleePositionalPlan.None, positionals.Current);
+
+        switch (transition)
+        {
+            case "dispose":
+                service.Dispose();
+                break;
+            case "disable":
+                service.IsEnabled = false;
+                break;
+            case "stop":
+                service.IsStopped = true;
+                break;
+            case "exit":
+                world.SetEncounter(new EncounterSnapshot { InCombat = false });
+                world.Advance(20);
+                service.ProcessFrame(hotkeys, timeline, dispatcher);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(transition));
+        }
+
+        Assert.False(movement.TryGetLatest(world.MonotonicTimeMs, out _));
+        Assert.False(previews.TryGetLatest(world.MonotonicTimeMs, out _));
+        Assert.Equal(MeleePositionalPlan.None, positionals.Current);
+    }
+
     [Fact]
     public void SyncStopFlushState_DoesNotDeferHardcastWhenPlayerAndArbiterAreStationary()
     {
@@ -184,7 +250,7 @@ public sealed class CastCancelStabilityTests
         var auras = CombatRoutineServiceStubs.Aura();
         var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((_, _) => null);
 
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions,
             auras,
             CombatRoutineServiceStubs.Client(),

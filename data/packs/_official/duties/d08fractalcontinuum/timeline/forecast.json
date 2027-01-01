@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d08fractalcontinuum",
+  "encounterId": "ecs-d08fractalcontinuum",
+  "encounterHash": "561cd22ba964da40",
+  "liveCasts": {"scriptHash":"561cd22ba964da409e60ecbb8bd9c4db0b779057d533d8533d623eb7058cebc2","cast":[3028,4555],"area":[720,1135,1427,2143,2144,2145,2705,2706,3027,3965,3968,3969,3970,3971,3977,3985,3987,3988,4549,4556],"damage":[3962,3981],"knockback":[3972]},
+  "coverage": [],
+  "windows": []
+}

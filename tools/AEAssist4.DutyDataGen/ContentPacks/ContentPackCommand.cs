@@ -1,3 +1,4 @@
+using AEAssist4.ContentPacks;
 using System.Text;
 using System.Text.Json;
 
@@ -93,8 +94,8 @@ internal static class ContentPackCommand
                     File.WriteAllText(stagedPath, indexFile.Json, utf8NoBom);
                 }
 
-                var rootMap = new ContentPackRootMap(packDir);
-                var validation = ContentPackPackValidator.Validate(stagingDir, rootMap, expectedSourceId: null);
+                var rootMap = new ContentPackRoots(packDir);
+                var validation = ContentPackValidator.ValidateForDistribution(stagingDir, rootMap);
                 if (!validation.IsValid)
                 {
                     Console.Error.WriteLine($"[index] Generated index failed self-validation with {validation.Issues.Count} issue(s):");
@@ -141,7 +142,7 @@ internal static class ContentPackCommand
                 .Concat(document.IndexFiles.SelectMany(f => f.Entries))
                 .ToList();
             var foldedJobScripts = allEntries
-                .Where(e => e.Role == ContentPackRoleIds.JobAxis)
+                .Where(e => e.Role == ContentPackRoles.JobAxis)
                 .Sum(e => e.Files.Count);
 
             Console.WriteLine($"[index] Pack        : {packFile}");
@@ -202,14 +203,14 @@ internal static class ContentPackCommand
             }
 
             var showAll = options.ContainsKey("all");
-            var validation = ContentPackPackValidator.Validate(packDir, new ContentPackRootMap(packDir));
+            var validation = ContentPackValidator.ValidateForDistribution(packDir, new ContentPackRoots(packDir));
             var counts = validation.Entries.GroupBy(e => e.Role).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={g.Count()}");
-            var foldedScripts = validation.Entries.Where(e => e.Role == ContentPackRoleIds.JobAxis).Sum(e => e.Files.Count);
+            var foldedScripts = validation.Entries.Where(e => e.Role == ContentPackRoles.JobAxis).Sum(e => e.Files.Count);
             Console.WriteLine($"[validate-pack] Pack        : {Path.Combine(packDir, "pack.json")}");
             Console.WriteLine($"[validate-pack] Schema      : {validation.Schema ?? "<missing>"} v{validation.SchemaVersion?.ToString() ?? "?"}");
             Console.WriteLine($"[validate-pack] PackId      : {validation.PackId ?? "<missing>"} (origin={validation.Origin ?? "?"}, sourceId={validation.SourceId ?? "?"}, version={validation.Version ?? "?"}, priority={validation.Priority?.ToString() ?? "?"})");
             Console.WriteLine($"[validate-pack] Root        : bundle={packDir}");
-            Console.WriteLine($"[validate-pack] Tree        : dutyIndexes={validation.DutyIndexes.Count}, dutyBuckets={validation.DutyBuckets.Count}, jobShards={validation.JobShardCount}, foldedJobScripts={foldedScripts}");
+            Console.WriteLine($"[validate-pack] Tree        : dutyIndexes={validation.DutyIndexes.Count}, dutyBuckets={validation.DutyBuckets.Count}, jobShards={validation.JobShards.Count}, foldedJobScripts={foldedScripts}");
             Console.WriteLine($"[validate-pack] Entries     : {validation.Entries.Count} ({string.Join(", ", counts)})");
             Console.WriteLine($"[validate-pack] Errors      : {validation.Issues.Count}");
             var limit = showAll ? validation.Issues.Count : maxErrors;

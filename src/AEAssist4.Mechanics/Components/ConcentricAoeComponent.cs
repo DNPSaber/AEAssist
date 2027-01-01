@@ -139,6 +139,10 @@ public sealed class ConcentricAoeComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
+        if (_seqCount == 0)
+            return;
+
+        var matchedIdx = -1;
         for (var i = _seqCount - 1; i >= 0; i--)
         {
             ref var seq = ref _sequences[i];
@@ -146,17 +150,44 @@ public sealed class ConcentricAoeComponent : EncounterComponent
                 continue;
             if (cast.ActionId != _actionIds[seq.CurrentIndex])
                 continue;
-            if (_seqCount > 1 && seq.CasterId != 0UL && caster.EntityId != 0UL && seq.CasterId != caster.EntityId)
-                continue;
-
-            seq.HasAdvanced = true;
-            seq.CurrentIndex += _reverseOrder ? -1 : 1;
-            if (seq.CurrentIndex < 0 || seq.CurrentIndex >= _actionIds.Length)
-                RemoveAt(i);
-            else
-                seq.NextHitSec = nowSec + _intervalSec;
-            return;
+            if (_seqCount == 1 || seq.CasterId == 0UL || caster.EntityId == 0UL || seq.CasterId == caster.EntityId)
+            {
+                matchedIdx = i;
+                break;
+            }
         }
+
+        // 多序列且多 Helper 分离施放（如神龙 49171/49172/49173）时，按圆心距离回退匹配最近同心环序列。
+        if (matchedIdx < 0 && _seqCount > 1)
+        {
+            var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var bestDistSq = 2.25f;
+            for (var i = _seqCount - 1; i >= 0; i--)
+            {
+                ref var seq = ref _sequences[i];
+                if (seq.CurrentIndex < 0 || seq.CurrentIndex >= _actionIds.Length)
+                    continue;
+                if (cast.ActionId != _actionIds[seq.CurrentIndex])
+                    continue;
+                var distSq = Vector2.DistanceSquared(seq.CenterXZ, origin);
+                if (distSq <= bestDistSq)
+                {
+                    bestDistSq = distSq;
+                    matchedIdx = i;
+                }
+            }
+        }
+
+        if (matchedIdx < 0)
+            return;
+
+        ref var target = ref _sequences[matchedIdx];
+        target.HasAdvanced = true;
+        target.CurrentIndex += _reverseOrder ? -1 : 1;
+        if (target.CurrentIndex < 0 || target.CurrentIndex >= _actionIds.Length)
+            RemoveAt(matchedIdx);
+        else
+            target.NextHitSec = nowSec + _intervalSec;
     }
 
     /// <inheritdoc />

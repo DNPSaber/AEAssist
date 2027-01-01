@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using AEAssist4.ContentPacks;
 
 namespace AEAssist4.Studio;
 
@@ -23,13 +24,6 @@ public sealed class StudioPathGuard
     public static readonly string[] AllowedFlowExtensions = ["flow.json"];
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
-
-    private static readonly HashSet<string> ReservedWindowsDeviceNames = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "CON", "PRN", "AUX", "NUL",
-        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-    };
 
     private readonly string _overridesRoot;
     private readonly string _overridesRootWithSep;
@@ -97,25 +91,13 @@ public sealed class StudioPathGuard
             return false;
         }
 
-        var dutyDir = Path.GetFullPath(Path.Combine(_overridesRoot, cleanDutyKey));
-        var dutyDirWithSep = EnsureTrailingSeparator(dutyDir);
-        if (!dutyDirWithSep.StartsWith(_overridesRootWithSep, StringComparison.OrdinalIgnoreCase))
+        if (!ContentPackPathPolicy.TryResolveWithinRoot(
+                _overridesRoot, $"{cleanDutyKey}/{cleanFileName}", out fullPath, out _, out error))
         {
-            error = $"Duty directory for '{cleanDutyKey}' escapes overrides root.";
             errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
             return false;
         }
 
-        var candidate = Path.GetFullPath(Path.Combine(dutyDir, cleanFileName));
-        if (!candidate.StartsWith(dutyDirWithSep, StringComparison.OrdinalIgnoreCase)
-            || !candidate.StartsWith(_overridesRootWithSep, StringComparison.OrdinalIgnoreCase))
-        {
-            error = $"Override path '{cleanDutyKey}/{cleanFileName}' escapes overrides root.";
-            errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
-            return false;
-        }
-
-        fullPath = candidate;
         return true;
     }
 
@@ -144,31 +126,13 @@ public sealed class StudioPathGuard
         if (!TryValidateSingleSegment(dutyKey, "dutyKey", out var cleanDutyKey, out error, out errorCode))
             return false;
 
-        var rootFull = Path.GetFullPath(dutiesRoot);
-        var rootWithSep = EnsureTrailingSeparator(rootFull);
-        var dutyDir = Path.GetFullPath(Path.Combine(rootFull, cleanDutyKey));
-        var dutyDirWithSep = EnsureTrailingSeparator(dutyDir);
-        if (!dutyDirWithSep.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
+        if (!ContentPackPathPolicy.TryResolveWithinRoot(
+                dutiesRoot, $"{cleanDutyKey}/flow.json", out fullPath, out _, out error))
         {
-            error = $"Duty directory for '{cleanDutyKey}' escapes duties root.";
             errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
             return false;
         }
 
-        const string fileName = "flow.json";
-        var candidate = Path.GetFullPath(Path.Combine(dutyDir, fileName));
-        var parentDir = Path.GetDirectoryName(candidate);
-        if (string.IsNullOrEmpty(parentDir)
-            || !string.Equals(EnsureTrailingSeparator(parentDir), dutyDirWithSep, StringComparison.OrdinalIgnoreCase)
-            || !candidate.StartsWith(dutyDirWithSep, StringComparison.OrdinalIgnoreCase)
-            || !candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
-        {
-            error = $"Flow path '{cleanDutyKey}/{fileName}' escapes duties directory.";
-            errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
-            return false;
-        }
-
-        fullPath = candidate;
         return true;
     }
 
@@ -244,87 +208,25 @@ public sealed class StudioPathGuard
             return false;
         }
 
-        var resolvedCandidate = ResolveLinkTargetIfPresent(candidate);
         lock (_rootsLock)
         {
-            var inRoot = false;
             foreach (var root in _allowedReadRoots)
             {
-                if (resolvedCandidate.StartsWith(root, StringComparison.OrdinalIgnoreCase)
-                    && candidate.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                {
-                    inRoot = true;
-                    break;
-                }
-            }
-
-            if (!inRoot)
-            {
-                error = $"Path '{rawPath}' is outside allowed studio directories.";
-                errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
-                return false;
+                var relative = Path.GetRelativePath(root, candidate).Replace(Path.DirectorySeparatorChar, '/');
+                if (ContentPackPathPolicy.TryResolveWithinRoot(root, relative, out fullPath, out _, out _))
+                    return true;
             }
         }
 
-        fullPath = resolvedCandidate;
-        return true;
+        error = $"Path '{rawPath}' is outside allowed studio directories.";
+        errorCode = "STUDIO-PATH-OUTSIDE-ROOT";
+        return false;
     }
 
     /// <summary>校验相对于根目录的清单相对路径（禁止 rooted、<c>..</c>、非法字符与越界）。</summary>
     public static bool TryResolveContainedRelativePath(string rootDir, string? relativePath, out string fullPath)
-    {
-        fullPath = string.Empty;
-        if (string.IsNullOrWhiteSpace(rootDir) || string.IsNullOrWhiteSpace(relativePath))
-            return false;
-
-        var trimmed = relativePath.Trim();
-        if (Path.IsPathRooted(trimmed)
-            || trimmed.IndexOf('\0') >= 0
-            || trimmed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-        {
-            return false;
-        }
-
-        var segments = trimmed.Split(['/', '\\'], StringSplitOptions.None);
-        for (var i = 0; i < segments.Length; i++)
-        {
-            if (segments[i] == "..")
-                return false;
-        }
-
-        var rootWithSep = EnsureTrailingSeparator(rootDir);
-        var candidate = Path.GetFullPath(Path.Combine(rootWithSep, trimmed.Replace('/', Path.DirectorySeparatorChar)));
-        var resolved = ResolveLinkTargetIfPresent(candidate);
-        if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase)
-            || !resolved.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        fullPath = resolved;
-        return true;
-    }
-
-    private static string ResolveLinkTargetIfPresent(string fullPath)
-    {
-        try
-        {
-            if (File.Exists(fullPath))
-            {
-                var fi = new FileInfo(fullPath);
-                if (fi.LinkTarget is not null)
-                    return Path.GetFullPath(fi.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? fullPath);
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-
-        return fullPath;
-    }
+        => ContentPackPathPolicy.TryResolveWithinRoot(
+            rootDir, relativePath ?? string.Empty, out fullPath, out _, out _);
 
     /// <summary>原子写入 UTF-8（无 BOM）文本文件并刷盘，避免中途崩溃留下半截源码。</summary>
     public static void WriteTextAtomic(string fullPath, string content)
@@ -397,11 +299,7 @@ public sealed class StudioPathGuard
             return false;
         }
 
-        var stem = trimmed;
-        var dotIdx = stem.IndexOf('.');
-        if (dotIdx >= 0)
-            stem = stem[..dotIdx];
-        if (ReservedWindowsDeviceNames.Contains(stem.TrimEnd()))
+        if (ContentPackPathPolicy.IsDeviceName(trimmed))
         {
             error = $"Parameter '{paramLabel}' uses a reserved Windows device name.";
             errorCode = "STUDIO-PATH-RESERVED-NAME";

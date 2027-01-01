@@ -114,6 +114,7 @@ internal static class OverlayLayoutReconcile
             PaneTitles = source?.PaneTitles ?? defaults?.PaneTitles ?? OverlayLayoutLimits.DefaultPaneTitles,
             CapsuleX = capsulePlaced ? source!.CapsuleX : null,
             CapsuleY = capsulePlaced ? source!.CapsuleY : null,
+            CapsulePositionLocked = source?.CapsulePositionLocked ?? false,
             StandalonePanels = panels,
         };
     }
@@ -183,6 +184,7 @@ internal static class OverlayLayoutReconcile
             PaneTitles = stored.PaneTitles,
             CapsuleX = stored.CapsuleX,
             CapsuleY = stored.CapsuleY,
+            CapsulePositionLocked = stored.CapsulePositionLocked,
             StandalonePanels = stored.StandalonePanels ?? [],
         };
     }

@@ -27,6 +27,7 @@ public static class Program
         string? acrDir = null;
         string? userAcrDir = null;
         string? openDuty = null;
+        var openLatestReplay = false;
         var lang = "auto";
         var openBrowser = true;
 
@@ -86,6 +87,9 @@ public static class Program
                 case "--lang":
                     if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
                     lang = args[++i];
+                    break;
+                case "--open-latest-replay":
+                    openLatestReplay = true;
                     break;
                 case "--open-duty":
                     if (i + 1 >= args.Length) { Console.Error.WriteLine($"[Studio] Missing value for {arg}."); return 2; }
@@ -188,7 +192,7 @@ public static class Program
         {
             try
             {
-                var launchUrl = BuildLaunchUrl(server.BaseUri, openDuty);
+                var launchUrl = BuildLaunchUrl(server.BaseUri, openDuty, openLatestReplay);
                 Process.Start(new ProcessStartInfo(launchUrl) { UseShellExecute = true });
             }
             catch (Exception ex)
@@ -216,12 +220,16 @@ public static class Program
         Console.WriteLine("  --acr-dir <path>        Server-whitelisted bundled ACR directory for Tri-Engine replay");
         Console.WriteLine("  --user-acr-dir <path>   Server-whitelisted user/external ACR directory (overrides bundled)");
         Console.WriteLine("  --lang <zh-CN|en|auto>  Initial UI language");
+        Console.WriteLine("  --open-latest-replay    Open the most recent completed combat log");
         Console.WriteLine("  --open-duty <key|tid>   Open directly on the Flow tab for a dutyKey or TerritoryId");
         Console.WriteLine("  --no-browser            Do not auto-open browser");
     }
 
-    private static string BuildLaunchUrl(Uri baseUri, string? openDuty)
+    internal static string BuildLaunchUrl(Uri baseUri, string? openDuty, bool openLatestReplay = false)
     {
+        if (openLatestReplay)
+            return new Uri(baseUri, "/#tab=replay&latest=1").AbsoluteUri;
+
         if (string.IsNullOrWhiteSpace(openDuty))
             return baseUri.ToString();
 

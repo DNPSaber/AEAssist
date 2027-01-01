@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d07tendervalley",
+  "encounterId": "ecs-d07tendervalley",
+  "encounterHash": "97b85afb745cda65",
+  "liveCasts": {"scriptHash":"97b85afb745cda65e15fa5f71b161c7fbf49246a866aeba829f312bd89fe90e7","cast":[36742,36751,36752,36753,38538,39823,39824,39825],"area":[36401,36402,36545,36551,36553,36555,36749,36750,36754,36755,36757,37386,37391,38539,39154,39155,39221,39981,39982,39983],"damage":[36557,36744,36745,36748,37392,38468,38540,39242],"knockback":[36756,37390]},
+  "coverage": [],
+  "windows": []
+}

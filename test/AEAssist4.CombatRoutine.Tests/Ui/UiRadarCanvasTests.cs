@@ -173,7 +173,7 @@ public sealed class UiRadarCanvasTests
         var side = new Vector2(-dy, dx);
         var tail = (right + left) * 0.5f;
         AssertVectorNear(forward, Vector2.Normalize(tip - center), Eps);
-        AssertVectorNear(forward, Vector2.Normalize(tail - center), Eps);
+        AssertVectorNear(-forward, Vector2.Normalize(tail - center), Eps);
         Assert.True(Vector2.Dot(tip - tail, forward) > 0f);
         AssertVectorNear(side, Vector2.Normalize(right - left), Eps);
     }
@@ -251,21 +251,246 @@ public sealed class UiRadarCanvasTests
         Assert.Equal(RadarCanvasTransform.MaxZoom, baseline.WithZoom(999f).Zoom, Eps);
         Assert.Equal(1f, baseline.WithZoom(float.NaN).Zoom, Eps);
 
-        // 矩形 FitBounds 在相机旋转 35° 下四个世界角点仍全部落入画布内边距以内。
-        var rectFit = RadarCanvasTransform.FitBounds(
-            Vector2.Zero, new Vector2(300f, 220f), new Vector2(100f, 100f), new Vector2(24f, 14f),
-            RadarOrientationMode.CameraUp, cameraAzimuthRadians: 0.61f, zoom: 1f, dpiScale: 1.5f, paddingLogical: 8f);
+        // 矩形 FitBounds 在相机旋转 0°..350° 下缩放严格恒定（不呼吸）且四个世界角点均落入画布内边距以内。
+        var rectHalf = new Vector2(24f, 14f);
         var padPx = 8f * 1.5f - 0.1f;
         var worldCorners = new[]
         {
             new Vector2(76f, 86f), new Vector2(124f, 86f),
             new Vector2(124f, 114f), new Vector2(76f, 114f),
         };
-        foreach (var corner in worldCorners)
+        float? expectedCameraUpPpy = null;
+        for (var deg = 0; deg < 360; deg += 10)
         {
-            var pt = rectFit.WorldToScreen(corner);
-            Assert.InRange(pt.X, rectFit.CanvasMin.X + padPx, rectFit.CanvasMax.X - padPx);
-            Assert.InRange(pt.Y, rectFit.CanvasMin.Y + padPx, rectFit.CanvasMax.Y - padPx);
+            var azimuth = deg * MathF.PI / 180f;
+            var rectFit = RadarCanvasTransform.FitBounds(
+                Vector2.Zero, new Vector2(300f, 220f), new Vector2(100f, 100f), rectHalf,
+                RadarOrientationMode.CameraUp, cameraAzimuthRadians: azimuth, zoom: 1f, dpiScale: 1.5f, paddingLogical: 8f);
+            expectedCameraUpPpy ??= rectFit.PixelsPerYalm;
+            Assert.Equal(expectedCameraUpPpy.Value, rectFit.PixelsPerYalm, 1e-4f);
+
+            foreach (var corner in worldCorners)
+            {
+                var pt = rectFit.WorldToScreen(corner);
+                Assert.InRange(pt.X, rectFit.CanvasMin.X + padPx, rectFit.CanvasMax.X - padPx);
+                Assert.InRange(pt.Y, rectFit.CanvasMin.Y + padPx, rectFit.CanvasMax.Y - padPx);
+            }
+        }
+    }
+
+    [Fact]
+    public void ComputeTransformFillsBoundedArenasAndStaysScaleConstantWhileRotating()
+    {
+        var canvasMin = new Vector2(20f, 30f);
+        var screenSize = new Vector2(360f, 270f);
+        const float dpi = 1.5f;
+        const float padPx = MechanicsRadarOverlayRenderer.BoundedArenaPaddingLogical * dpi;
+
+        // 1. 圆形场地：NorthUp 下精确贴满短边。
+        var circleSnap = new RadarRenderSnapshot { Arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f) };
+        var circleNorth = MechanicsRadarOverlayRenderer.ComputeTransform(
+            circleSnap, canvasMin, screenSize, RadarOrientationMode.NorthUp, 0f, 1f, dpi);
+        Assert.Equal((screenSize.Y - padPx * 2f) / 40f, circleNorth.PixelsPerYalm, Eps);
+
+        // 2. 多种有界场地：验证 NorthUp 满窗贴合，且 CameraUp 旋转 36 个角度缩放恒定并完整入画。
+        var complex = ComplexPolygonArena.Create([
+            [
+                new Vector2(80f, 80f), new Vector2(120f, 80f), new Vector2(120f, 95f),
+                new Vector2(95f, 95f), new Vector2(95f, 120f), new Vector2(80f, 120f),
+            ]
+        ]);
+        var arenas = new[]
+        {
+            ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f),
+            ArenaBounds.CreateRect(new Vector2(100f, 100f), 22f, 14f, rotationRadians: 0f),
+            ArenaBounds.CreateRect(new Vector2(100f, 100f), 22f, 14f, rotationRadians: MathF.PI * 0.25f),
+            ArenaBounds.CreateConvexPolygon([
+                new Vector2(80f, 90f), new Vector2(100f, 75f), new Vector2(120f, 90f),
+                new Vector2(115f, 118f), new Vector2(85f, 118f),
+            ]),
+            ArenaBounds.CreateComposite(
+                ArenaBounds.CreateRect(new Vector2(100f, 100f), 20f, 20f),
+                [ArenaBounds.CreateCircle(new Vector2(100f, 100f), 6f)]),
+            ArenaBounds.CreateComplexPolygon(complex),
+        };
+
+        foreach (var arena in arenas)
+        {
+            var snap = new RadarRenderSnapshot { Arena = arena };
+            Assert.True(arena.TryComputeAabb(out var min, out var max));
+            var north = MechanicsRadarOverlayRenderer.ComputeTransform(
+                snap, canvasMin, screenSize, RadarOrientationMode.NorthUp, 0f, 1f, dpi);
+
+            var spanX = (max.X - min.X) * north.PixelsPerYalm;
+            var spanZ = (max.Y - min.Y) * north.PixelsPerYalm;
+            var availW = screenSize.X - padPx * 2f;
+            var availH = screenSize.Y - padPx * 2f;
+            Assert.True(MathF.Abs(spanX - availW) <= 0.1f || MathF.Abs(spanZ - availH) <= 0.1f,
+                $"Arena {arena.Kind} should touch at least one canvas axis in NorthUp.");
+
+            float? camPpy = null;
+            for (var deg = 0; deg < 360; deg += 10)
+            {
+                var t = MechanicsRadarOverlayRenderer.ComputeTransform(
+                    snap, canvasMin, screenSize, RadarOrientationMode.CameraUp, deg * MathF.PI / 180f, 1f, dpi);
+                camPpy ??= t.PixelsPerYalm;
+                Assert.Equal(camPpy.Value, t.PixelsPerYalm, 1e-4f);
+
+                AssertArenaContainedInCanvas(in arena, in t, padPx - 0.5f);
+            }
+        }
+
+        // 3. 多岛屿：CameraUp 下缩放恒定且所有岛屿角点均落入画布内。
+        var islandSnap = new RadarRenderSnapshot { IslandCount = 2 };
+        islandSnap.Islands[0] = new RadarIslandFootprint(0, ArenaBounds.CreateRect(new Vector2(85f, 100f), 8f, 12f), 0f, true);
+        islandSnap.Islands[1] = new RadarIslandFootprint(1, ArenaBounds.CreateRect(new Vector2(115f, 100f), 8f, 12f), 0f, true);
+        float? islPpy = null;
+        for (var deg = 0; deg < 360; deg += 10)
+        {
+            var t = MechanicsRadarOverlayRenderer.ComputeTransform(
+                islandSnap, canvasMin, screenSize, RadarOrientationMode.CameraUp, deg * MathF.PI / 180f, 1f, dpi);
+            islPpy ??= t.PixelsPerYalm;
+            Assert.Equal(islPpy.Value, t.PixelsPerYalm, 1e-4f);
+            var isl0Bounds = islandSnap.Islands[0].Bounds;
+            var isl1Bounds = islandSnap.Islands[1].Bounds;
+            AssertArenaContainedInCanvas(in isl0Bounds, in t, padPx - 0.5f);
+            AssertArenaContainedInCanvas(in isl1Bounds, in t, padPx - 0.5f);
+        }
+    }
+
+    [Fact]
+    public void ComputeArenaDeckStyleUsesHighContrastBlackWhitePaletteWhenTransparent()
+    {
+        var transparent = MechanicsRadarOverlayRenderer.ComputeArenaDeckStyle(transparentBackground: true, hasIslands: false, dpiScale: 1f);
+        Assert.Equal(0xC00F0F0Fu, transparent.ArenaFillCol);
+        Assert.Equal(0xFFFFFFFFu, transparent.ArenaBorderCol);
+        Assert.True(transparent.BorderThickness >= 1.6f);
+
+        var transparentIslands = MechanicsRadarOverlayRenderer.ComputeArenaDeckStyle(transparentBackground: true, hasIslands: true, dpiScale: 1.5f);
+        Assert.Equal(0xC00F0F0Fu, transparentIslands.ArenaFillCol);
+        Assert.Equal(0xFFFFFFFFu, transparentIslands.ArenaBorderCol);
+        Assert.Equal(3.0f, transparentIslands.BorderThickness, Eps);
+
+        var opaque = MechanicsRadarOverlayRenderer.ComputeArenaDeckStyle(transparentBackground: false, hasIslands: false, dpiScale: 1f);
+        Assert.NotEqual(0xC00F0F0Fu, opaque.ArenaFillCol);
+        Assert.NotEqual(0xFFFFFFFFu, opaque.ArenaBorderCol);
+    }
+
+    [Fact]
+    public void CardinalLabelPositionsAlignToBorderMidpointsAndFollowRotation()
+    {
+        var canvasMin = new Vector2(20f, 40f);
+        var logicalSize = new Vector2(240f, 240f);
+        const float dpi = 1.5f;
+        const float inset = 12f;
+
+        // 1. NorthUp：N/E/S/W 精确落在上/右/下/左四条边框正中。
+        var northUp = RadarCanvasTransform.FitBounds(
+            canvasMin, logicalSize, Vector2.Zero, 20f,
+            RadarOrientationMode.NorthUp, cameraAzimuthRadians: 0f, zoom: 1f, dpiScale: dpi);
+        var np = MechanicsRadarOverlayRenderer.ComputeCardinalLabelPositions(in northUp, inset);
+        AssertVectorNear(new Vector2(northUp.CanvasCenter.X, northUp.CanvasMin.Y + inset), np.North, Eps);
+        AssertVectorNear(new Vector2(northUp.CanvasMax.X - inset, northUp.CanvasCenter.Y), np.East, Eps);
+        AssertVectorNear(new Vector2(northUp.CanvasCenter.X, northUp.CanvasMax.Y - inset), np.South, Eps);
+        AssertVectorNear(new Vector2(northUp.CanvasMin.X + inset, northUp.CanvasCenter.Y), np.West, Eps);
+
+        // 2. CameraUp 面向东（azimuth = π/2）：东在上，南在右，西在下，北在左。
+        var facingEast = RadarCanvasTransform.FitBounds(
+            canvasMin, logicalSize, Vector2.Zero, 20f,
+            RadarOrientationMode.CameraUp, cameraAzimuthRadians: MathF.PI * 0.5f, zoom: 1f, dpiScale: dpi);
+        var ep = MechanicsRadarOverlayRenderer.ComputeCardinalLabelPositions(in facingEast, inset);
+        AssertVectorNear(new Vector2(facingEast.CanvasCenter.X, facingEast.CanvasMin.Y + inset), ep.East, Eps);
+        AssertVectorNear(new Vector2(facingEast.CanvasMax.X - inset, facingEast.CanvasCenter.Y), ep.South, Eps);
+        AssertVectorNear(new Vector2(facingEast.CanvasCenter.X, facingEast.CanvasMax.Y - inset), ep.West, Eps);
+        AssertVectorNear(new Vector2(facingEast.CanvasMin.X + inset, facingEast.CanvasCenter.Y), ep.North, Eps);
+
+        // 3. 任意角度旋转：四个方位严格落在内缩矩形边框上且成中心对称。
+        var minX = northUp.CanvasMin.X + inset;
+        var maxX = northUp.CanvasMax.X - inset;
+        var minY = northUp.CanvasMin.Y + inset;
+        var maxY = northUp.CanvasMax.Y - inset;
+        for (var deg = 0; deg < 360; deg += 10)
+        {
+            var rot = RadarCanvasTransform.FitBounds(
+                canvasMin, logicalSize, Vector2.Zero, 20f,
+                RadarOrientationMode.CameraUp, cameraAzimuthRadians: deg * MathF.PI / 180f, zoom: 1f, dpiScale: dpi);
+            var rp = MechanicsRadarOverlayRenderer.ComputeCardinalLabelPositions(in rot, inset);
+            foreach (var p in new[] { rp.North, rp.East, rp.South, rp.West })
+            {
+                Assert.InRange(p.X, minX - Eps, maxX + Eps);
+                Assert.InRange(p.Y, minY - Eps, maxY + Eps);
+                var onEdge = MathF.Abs(p.X - minX) <= Eps || MathF.Abs(p.X - maxX) <= Eps
+                    || MathF.Abs(p.Y - minY) <= Eps || MathF.Abs(p.Y - maxY) <= Eps;
+                Assert.True(onEdge, $"Cardinal point {p} at {deg}° should lie on inset border.");
+            }
+            AssertVectorNear(rot.CanvasCenter, (rp.North + rp.South) * 0.5f, Eps);
+            AssertVectorNear(rot.CanvasCenter, (rp.East + rp.West) * 0.5f, Eps);
+        }
+
+        // 4. 正北配色为不透明鲜红（ImGui ABGR）。
+        var nCol = MechanicsRadarOverlayRenderer.CardinalNorthCol;
+        var r = nCol & 0xFFu;
+        var g = (nCol >> 8) & 0xFFu;
+        var b = (nCol >> 16) & 0xFFu;
+        var a = (nCol >> 24) & 0xFFu;
+        Assert.Equal(255u, a);
+        Assert.Equal(255u, r);
+        Assert.True(g < 80u && b < 80u, $"Expected vivid red for north label, got RGBA=({r},{g},{b},{a}).");
+    }
+
+    private static void AssertArenaContainedInCanvas(in ArenaBounds arena, in RadarCanvasTransform transform, float minPadPx)
+    {
+        var minX = transform.CanvasMin.X + minPadPx;
+        var maxX = transform.CanvasMax.X - minPadPx;
+        var minY = transform.CanvasMin.Y + minPadPx;
+        var maxY = transform.CanvasMax.Y - minPadPx;
+
+        switch (arena.Kind)
+        {
+            case ArenaBoundsKind.Circle:
+                for (var s = 0; s < 16; s++)
+                {
+                    var (sin, cos) = MathF.SinCos(MathF.Tau * s / 16f);
+                    var pt = transform.WorldToScreen(arena.Center + new Vector2(cos * arena.Param1, sin * arena.Param1));
+                    Assert.InRange(pt.X, minX, maxX);
+                    Assert.InRange(pt.Y, minY, maxY);
+                }
+                break;
+            case ArenaBoundsKind.Rect:
+                arena.GetRectCornersCcw(out var v0, out var v1, out var v2, out var v3);
+                foreach (var c in new[] { v0, v1, v2, v3 })
+                {
+                    var pt = transform.WorldToScreen(c);
+                    Assert.InRange(pt.X, minX, maxX);
+                    Assert.InRange(pt.Y, minY, maxY);
+                }
+                break;
+            case ArenaBoundsKind.ConvexPolygon:
+                foreach (var v in arena.Vertices)
+                {
+                    var pt = transform.WorldToScreen(v);
+                    Assert.InRange(pt.X, minX, maxX);
+                    Assert.InRange(pt.Y, minY, maxY);
+                }
+                break;
+            case ArenaBoundsKind.Composite:
+                var outer = arena.Holes[0];
+                AssertArenaContainedInCanvas(in outer, in transform, minPadPx);
+                break;
+            case ArenaBoundsKind.ComplexPolygon when arena.ComplexPolygon is { } complex:
+                for (var i = 0; i < complex.PartCount; i++)
+                {
+                    var ring = complex.GetPartVertices(i, out var isHole);
+                    if (isHole)
+                        continue;
+                    foreach (var v in ring)
+                    {
+                        var pt = transform.WorldToScreen(v);
+                        Assert.InRange(pt.X, minX, maxX);
+                        Assert.InRange(pt.Y, minY, maxY);
+                    }
+                }
+                break;
         }
     }
 
@@ -422,17 +647,19 @@ public sealed class UiRadarCanvasTests
     }
 
     [Fact]
-    public void RadarUiSettingsDefaultsKeepRangeRingsAndIssue247TogglesOff()
+    public void RadarUiSettingsDefaultsKeepOptionalOverlayTogglesOff()
     {
         var settings = new RadarUiSettings();
         Assert.False(settings.Enabled);
-        Assert.False(settings.ShowRangeRings);
-        Assert.False(settings.ClickThrough);
         Assert.False(settings.LockPosition);
         Assert.Equal(OverlayVisibilityMode.Always, settings.Visibility);
         Assert.False(settings.TransparentBackground);
         Assert.True(settings.ShowBossHitboxRings);
         Assert.True(settings.ShowFieldWaymarks);
+
+        // 旧配置若开启过 ClickThrough，反序列化后自动迁移为 LockPosition。
+        var migrated = System.Text.Json.JsonSerializer.Deserialize<RadarUiSettings>("{\"ClickThrough\":true}")!;
+        Assert.True(migrated.LockPosition);
     }
 
     [Theory]
@@ -461,52 +688,81 @@ public sealed class UiRadarCanvasTests
     }
 
     [Fact]
-    public void ComputeRadarWindowFlagsAppliesClickThroughLockPositionAndTransparencyUnlessHudEditing()
+    public void ComputeWindowSizeAlwaysProducesSquareAndScalesWithZoomAndDpi()
+    {
+        var defaultSize = MechanicsRadarOverlayRenderer.ComputeDefaultWindowSize(1f);
+        Assert.Equal(defaultSize.X, defaultSize.Y);
+        Assert.Equal(280f, defaultSize.X);
+
+        Assert.Equal(RadarUiSettings.MinZoomScale, RadarUiSettings.NormalizeZoomScale(0.1f), Eps);
+        Assert.Equal(RadarUiSettings.MaxZoomScale, RadarUiSettings.NormalizeZoomScale(9.0f), Eps);
+        Assert.Equal(RadarUiSettings.DefaultZoomScale, RadarUiSettings.NormalizeZoomScale(float.NaN), Eps);
+
+        foreach (var dpi in new[] { 1.0f, 1.25f, 1.5f })
+        {
+            var prevSide = 0f;
+            foreach (var zoom in new[] { 0.5f, 1.0f, 1.5f, 3.0f })
+            {
+                var size = MechanicsRadarOverlayRenderer.ComputeWindowSize(zoom, dpi);
+                Assert.Equal(size.X, size.Y);
+                Assert.True(size.X > prevSide, $"Expected size to grow with zoom {zoom} at dpi {dpi}.");
+                prevSide = size.X;
+            }
+
+            Assert.Equal(
+                MechanicsRadarOverlayRenderer.ComputeWindowSize(RadarUiSettings.MinZoomScale, dpi),
+                MechanicsRadarOverlayRenderer.ComputeWindowSize(0.1f, dpi));
+            Assert.Equal(
+                MechanicsRadarOverlayRenderer.ComputeWindowSize(RadarUiSettings.MaxZoomScale, dpi),
+                MechanicsRadarOverlayRenderer.ComputeWindowSize(9.0f, dpi));
+            Assert.Equal(
+                MechanicsRadarOverlayRenderer.ComputeWindowSize(RadarUiSettings.DefaultZoomScale, dpi),
+                MechanicsRadarOverlayRenderer.ComputeWindowSize(float.NaN, dpi));
+        }
+    }
+
+    [Fact]
+    public void ComputeRadarWindowFlagsAppliesLockPositionAndTransparencyUnlessHudEditing()
     {
         var baseFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
-            clickThrough: false,
             lockPosition: false,
             transparentBackground: false,
             hudEditing: false);
         Assert.True((baseFlags & ImGuiWindowFlags.NoCollapse) != 0);
         Assert.True((baseFlags & ImGuiWindowFlags.NoTitleBar) != 0);
+        Assert.True((baseFlags & ImGuiWindowFlags.NoResize) != 0);
         Assert.True((baseFlags & ImGuiWindowFlags.NoInputs) == 0);
         Assert.True((baseFlags & ImGuiWindowFlags.NoMove) == 0);
-        Assert.True((baseFlags & ImGuiWindowFlags.NoResize) == 0);
         Assert.True((baseFlags & ImGuiWindowFlags.NoBackground) == 0);
 
         var lockedOnlyFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
-            clickThrough: false,
             lockPosition: true,
             transparentBackground: false,
             hudEditing: false);
-        Assert.True((lockedOnlyFlags & ImGuiWindowFlags.NoInputs) == 0);
+        Assert.True((lockedOnlyFlags & ImGuiWindowFlags.NoInputs) != 0);
         Assert.True((lockedOnlyFlags & ImGuiWindowFlags.NoMove) != 0);
         Assert.True((lockedOnlyFlags & ImGuiWindowFlags.NoResize) != 0);
         Assert.True((lockedOnlyFlags & ImGuiWindowFlags.NoBackground) == 0);
 
+        var lockedBtnPassFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
+            lockPosition: true,
+            transparentBackground: false,
+            hudEditing: false,
+            allowButtonPassThrough: true);
+        Assert.True((lockedBtnPassFlags & ImGuiWindowFlags.NoInputs) == 0);
+        Assert.True((lockedBtnPassFlags & ImGuiWindowFlags.NoMove) != 0);
+        Assert.True((lockedBtnPassFlags & ImGuiWindowFlags.NoResize) != 0);
+
         var lockedTransparentFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
-            clickThrough: false,
             lockPosition: true,
             transparentBackground: true,
             hudEditing: false);
-        Assert.True((lockedTransparentFlags & ImGuiWindowFlags.NoInputs) == 0);
+        Assert.True((lockedTransparentFlags & ImGuiWindowFlags.NoInputs) != 0);
         Assert.True((lockedTransparentFlags & ImGuiWindowFlags.NoMove) != 0);
         Assert.True((lockedTransparentFlags & ImGuiWindowFlags.NoResize) != 0);
         Assert.True((lockedTransparentFlags & ImGuiWindowFlags.NoBackground) != 0);
 
-        var clickThroughFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
-            clickThrough: true,
-            lockPosition: false,
-            transparentBackground: false,
-            hudEditing: false);
-        Assert.True((clickThroughFlags & ImGuiWindowFlags.NoInputs) != 0);
-        Assert.True((clickThroughFlags & ImGuiWindowFlags.NoMove) != 0);
-        Assert.True((clickThroughFlags & ImGuiWindowFlags.NoResize) != 0);
-        Assert.True((clickThroughFlags & ImGuiWindowFlags.NoBackground) == 0);
-
         var transparentFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
-            clickThrough: false,
             lockPosition: false,
             transparentBackground: true,
             hudEditing: false);
@@ -514,28 +770,9 @@ public sealed class UiRadarCanvasTests
         Assert.True((transparentFlags & ImGuiWindowFlags.NoTitleBar) != 0);
         Assert.True((transparentFlags & ImGuiWindowFlags.NoInputs) == 0);
         Assert.True((transparentFlags & ImGuiWindowFlags.NoMove) == 0);
-        Assert.True((transparentFlags & ImGuiWindowFlags.NoResize) == 0);
-
-        var allFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
-            clickThrough: true,
-            lockPosition: true,
-            transparentBackground: true,
-            hudEditing: false);
-        Assert.True((allFlags & ImGuiWindowFlags.NoInputs) != 0);
-        Assert.True((allFlags & ImGuiWindowFlags.NoMove) != 0);
-        Assert.True((allFlags & ImGuiWindowFlags.NoResize) != 0);
-        Assert.True((allFlags & ImGuiWindowFlags.NoBackground) != 0);
-        Assert.True((allFlags & ImGuiWindowFlags.NoTitleBar) != 0);
-
-        var hudEditAllFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
-            clickThrough: true,
-            lockPosition: true,
-            transparentBackground: true,
-            hudEditing: true);
-        Assert.Equal(baseFlags, hudEditAllFlags);
+        Assert.True((transparentFlags & ImGuiWindowFlags.NoResize) != 0);
 
         var hudEditLockedFlags = MechanicsRadarOverlayRenderer.ComputeRadarWindowFlags(
-            clickThrough: false,
             lockPosition: true,
             transparentBackground: true,
             hudEditing: true);
@@ -543,37 +780,63 @@ public sealed class UiRadarCanvasTests
     }
 
     [Theory]
-    [InlineData(false, false, false, false, true, true, false)]
-    [InlineData(false, false, true, false, true, true, true)]
-    [InlineData(false, true, false, false, true, false, false)]
-    [InlineData(false, true, true, false, true, false, false)]
-    [InlineData(true, false, false, false, false, false, false)]
-    [InlineData(true, false, true, false, false, false, false)]
-    [InlineData(true, true, true, false, false, false, false)]
-    [InlineData(false, true, true, true, true, true, false)]
-    [InlineData(true, true, true, true, true, true, false)]
-    public void RadarInteractionGuardsDistinguishLockPositionFromClickThrough(
-        bool clickThrough,
+    [InlineData(false, false, false, true, false)]
+    [InlineData(false, true, false, true, true)]
+    [InlineData(true, false, false, false, false)]
+    [InlineData(true, true, false, false, false)]
+    [InlineData(true, true, true, true, false)]
+    public void RadarInteractionGuardsHonorLockPositionAndHudEditing(
         bool lockPosition,
         bool transparentBackground,
         bool hudEditing,
-        bool expectedCanClickButtons,
-        bool expectedCanMoveOrResize,
+        bool expectedCanMove,
         bool expectedTransparentCanvasDrag)
     {
         Assert.Equal(
-            expectedCanClickButtons,
-            MechanicsRadarOverlayRenderer.CanClickRadarHeaderButtons(clickThrough, hudEditing));
-        Assert.Equal(
-            expectedCanMoveOrResize,
-            MechanicsRadarOverlayRenderer.CanMoveOrResizeRadar(clickThrough, lockPosition, hudEditing));
+            expectedCanMove,
+            MechanicsRadarOverlayRenderer.CanMoveRadar(lockPosition, hudEditing));
         Assert.Equal(
             expectedTransparentCanvasDrag,
             MechanicsRadarOverlayRenderer.ShouldEnableTransparentCanvasDrag(
-                clickThrough,
                 lockPosition,
                 transparentBackground,
                 hudEditing));
+    }
+
+    [Fact]
+    public void ButtonPassThroughArmIgnoresExternalCameraDragAndTracksClickLifecycle()
+    {
+        var min = new Vector2(100f, 50f);
+        var max = new Vector2(122f, 72f);
+        Assert.True(MechanicsRadarOverlayRenderer.IsPointInRect(new Vector2(100f, 50f), min, max));
+        Assert.True(MechanicsRadarOverlayRenderer.IsPointInRect(new Vector2(122f, 72f), min, max));
+        Assert.True(MechanicsRadarOverlayRenderer.IsPointInRect(new Vector2(110f, 60f), min, max));
+        Assert.False(MechanicsRadarOverlayRenderer.IsPointInRect(new Vector2(99.9f, 60f), min, max));
+        Assert.False(MechanicsRadarOverlayRenderer.IsPointInRect(new Vector2(float.NaN, 60f), min, max));
+
+        // 1. 空手悬停进入按钮 → 放行点击。
+        Assert.True(MechanicsRadarOverlayRenderer.UpdateButtonPassThroughArm(
+            currentlyArmed: false, hoveringButton: true, anyMouseDown: false, leftMouseDown: false));
+
+        // 2. 游戏内按住鼠标拖拽视角扫过按钮 → 不截获焦点。
+        Assert.False(MechanicsRadarOverlayRenderer.UpdateButtonPassThroughArm(
+            currentlyArmed: false, hoveringButton: true, anyMouseDown: true, leftMouseDown: false));
+        Assert.False(MechanicsRadarOverlayRenderer.UpdateButtonPassThroughArm(
+            currentlyArmed: false, hoveringButton: true, anyMouseDown: true, leftMouseDown: true));
+
+        // 3. 未悬停且未就绪 → 保持穿透。
+        Assert.False(MechanicsRadarOverlayRenderer.UpdateButtonPassThroughArm(
+            currentlyArmed: false, hoveringButton: false, anyMouseDown: false, leftMouseDown: false));
+
+        // 4. 已就绪期间按下左键 → 维持放行；稍微滑出按钮但未松手 → 仍维持放行以完成点击。
+        Assert.True(MechanicsRadarOverlayRenderer.UpdateButtonPassThroughArm(
+            currentlyArmed: true, hoveringButton: true, anyMouseDown: true, leftMouseDown: true));
+        Assert.True(MechanicsRadarOverlayRenderer.UpdateButtonPassThroughArm(
+            currentlyArmed: true, hoveringButton: false, anyMouseDown: true, leftMouseDown: true));
+
+        // 5. 松开左键且光标离开按钮 → 立即恢复画布穿透。
+        Assert.False(MechanicsRadarOverlayRenderer.UpdateButtonPassThroughArm(
+            currentlyArmed: true, hoveringButton: false, anyMouseDown: false, leftMouseDown: false));
     }
 
     [Fact]
@@ -599,6 +862,73 @@ public sealed class UiRadarCanvasTests
         Assert.True(settings.Enabled);
         Assert.True(settings.ControlMovement);
         Assert.True(MechanicsRadarOverlayRenderer.IsAutoMoveActive(settings));
+    }
+
+    [Fact]
+    public void RadarEntityFilterSkipsUntargetableHelpersAndMapsPartyMembersCorrectly()
+    {
+        const ulong selfId = 100UL;
+        var pos = new Vector3(123f, 0f, 80f);
+
+        // 不可选中高血量友好辅助 NPC（如副本预埋机制塔）不得混入雷达实体。
+        var helperTower = new EntitySnapshot(
+            ObjectId: 201UL,
+            DataId: 16154u,
+            Category: CombatEntityCategory.Friendly,
+            PositionYalms: pos,
+            HitboxRadiusYalms: 1.0f,
+            FacingRadians: 0.5f,
+            IsMoving: false,
+            IsCasting: false,
+            CastActionId: null,
+            CastRemainingMs: null,
+            IsTargetable: false,
+            IsHostile: false,
+            IsDead: false,
+            InCombat: false,
+            CurrentHp: 6_920_000u,
+            MaxHp: 6_920_000u,
+            CurrentMp: 0u,
+            MaxMp: 0u,
+            CurrentTargetObjectId: null)
+        {
+            IsBoss = true
+        };
+        Assert.False(TacticalPlannerRuntime.TryBuildRadarEntity(in helperTower, selfId, out _));
+
+        // 不可选中敌对首领与已死亡首领同样跳过。
+        var untargetableBoss = helperTower with { ObjectId = 202UL, Category = CombatEntityCategory.Hostile, IsHostile = true, IsTargetable = false };
+        var deadBoss = helperTower with { ObjectId = 203UL, Category = CombatEntityCategory.Hostile, IsHostile = true, IsTargetable = true, IsDead = true };
+        Assert.False(TacticalPlannerRuntime.TryBuildRadarEntity(in untargetableBoss, selfId, out _));
+        Assert.False(TacticalPlannerRuntime.TryBuildRadarEntity(in deadBoss, selfId, out _));
+
+        // 非小队友好单位不得误标为队友绿点。
+        var friendlyNpc = helperTower with { ObjectId = 204UL, IsTargetable = true, IsBoss = false };
+        Assert.False(TacticalPlannerRuntime.TryBuildRadarEntity(in friendlyNpc, selfId, out _));
+
+        // 存活小队成员映射为 IsParty 且非首领。
+        var partyMember = friendlyNpc with { ObjectId = 205UL, Category = CombatEntityCategory.PartyMember, HitboxRadiusYalms = 0.5f, FacingRadians = 1.25f };
+        Assert.True(TacticalPlannerRuntime.TryBuildRadarEntity(in partyMember, selfId, out var partyItem));
+        Assert.True(partyItem.IsParty);
+        Assert.False(partyItem.IsBoss);
+        Assert.False(partyItem.IsSelf);
+        AssertVectorNear(new Vector2(123f, 80f), partyItem.PositionXZ, Eps);
+        Assert.Equal(1.25f, partyItem.FacingRad, Eps);
+        Assert.Equal(0.5f, partyItem.HitboxRadius, Eps);
+
+        // 存活可选中敌对首领映射为 IsBoss 且非队友。
+        var realBoss = helperTower with { ObjectId = 206UL, DataId = 16153u, Category = CombatEntityCategory.Hostile, IsHostile = true, IsTargetable = true, HitboxRadiusYalms = 6.0f };
+        Assert.True(TacticalPlannerRuntime.TryBuildRadarEntity(in realBoss, selfId, out var bossItem));
+        Assert.True(bossItem.IsBoss);
+        Assert.False(bossItem.IsParty);
+        Assert.False(bossItem.IsSelf);
+        Assert.Equal(6.0f, bossItem.HitboxRadius, Eps);
+
+        // 自身与已死亡队友跳过。
+        var selfDup = partyMember with { ObjectId = selfId };
+        var deadParty = partyMember with { ObjectId = 207UL, IsDead = true };
+        Assert.False(TacticalPlannerRuntime.TryBuildRadarEntity(in selfDup, selfId, out _));
+        Assert.False(TacticalPlannerRuntime.TryBuildRadarEntity(in deadParty, selfId, out _));
     }
 
     private static void AssertThrowsOutOfRange(ref DrawListChannelsScope scope, int invalidChannel)

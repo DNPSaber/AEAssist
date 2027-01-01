@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d11lapis_manalis",
+  "encounterId": "ecs-d11lapis_manalis",
+  "encounterHash": "945893f627ad79b5",
+  "liveCasts": {"scriptHash":"945893f627ad79b532b23e248e3bf62941929adc8f4a1f5653aca112720d79d2","cast":[31120,31135,31357,31376,31383,32693,32694,32695,32696,32703],"area":[31113,31118,31123,31134,31136,31359,31361,31363,31386,32535,32691,32697,32783,32786,32787,32813,32814],"damage":[31110,31139,31365,32785],"knockback":[31122]},
+  "coverage": [],
+  "windows": []
+}

@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -14,6 +15,8 @@ public sealed partial class ContentPackInstallService
     private const int RepositoriesSchemaVersion = 1;
 
     private readonly object _reposLock = new();
+    private readonly Dictionary<string, (ContentPackRepositorySourceSnapshot Pending, Task<List<string>> Completion)> _repoProbes =
+        new(StringComparer.OrdinalIgnoreCase);
     private bool _reposLoaded;
     private List<ContentPackRepositorySourceSnapshot> _repoSources = [];
     private readonly Dictionary<string, string> _repoCustomLabels = new(StringComparer.OrdinalIgnoreCase);
@@ -26,7 +29,8 @@ public sealed partial class ContentPackInstallService
         get
         {
             EnsureRepositoriesLoaded();
-            return Volatile.Read(ref _repoSourcesSnapshot);
+            var sources = Volatile.Read(ref _repoSourcesSnapshot);
+            return Trust?.Merge(sources) ?? sources;
         }
     }
 
@@ -36,15 +40,25 @@ public sealed partial class ContentPackInstallService
     /// <inheritdoc />
     public bool TryAddRepositorySource(string indexUrl, string? label, out string? error)
     {
-        if (!TryParseAllowedInitialUri(indexUrl, out var parsedUri, out error))
+        EnsureRepositoriesLoaded();
+        if (Trust is not null && TrustRepositoryManifestAdapter.ResolveSourceUrl(indexUrl) is { } trustUrl)
+        {
+            if (!HasPackIndex(trustUrl) && !HasPackIndex(indexUrl.Trim()))
+                return Trust.Service.AddSource(indexUrl, label, out error);
+
+            error = "Repository URL is already configured.";
+            return false;
+        }
+
+        if (!_transport.TryParseAllowedInitialUri(indexUrl, out var parsedUri, out error))
             return false;
 
         var normalizedUrl = parsedUri.AbsoluteUri;
-        EnsureRepositoriesLoaded();
 
         lock (_reposLock)
         {
-            if (_repoSources.Any(s => string.Equals(s.Url, normalizedUrl, StringComparison.OrdinalIgnoreCase)))
+            if (Trust?.Owns(normalizedUrl) == true ||
+                _repoSources.Any(s => string.Equals(s.Url, normalizedUrl, StringComparison.OrdinalIgnoreCase)))
             {
                 error = "Repository URL is already configured.";
                 return false;
@@ -81,6 +95,8 @@ public sealed partial class ContentPackInstallService
 
         EnsureRepositoriesLoaded();
         var trimmed = indexUrl.Trim();
+        if (Trust?.Owns(trimmed) == true && !HasPackIndex(trimmed))
+            return Trust.Service.RemoveSource(trimmed);
         var removed = false;
         lock (_reposLock)
         {
@@ -88,6 +104,7 @@ public sealed partial class ContentPackInstallService
             if (removed)
             {
                 _repoCustomLabels.Remove(trimmed);
+                _repoProbes.Remove(trimmed);
                 SaveRepositoriesStoreLocked();
                 PublishRepositorySnapshotsLocked();
             }
@@ -106,29 +123,39 @@ public sealed partial class ContentPackInstallService
 
         EnsureRepositoriesLoaded();
         var trimmed = indexUrl.Trim();
-        string? etag = null;
+        if (Trust?.Owns(trimmed) == true && !HasPackIndex(trimmed))
+        {
+            Trust.Service.ProbeSource(trimmed);
+            return;
+        }
+        _ = StartPackProbe(trimmed);
+    }
+
+    private Task<List<string>>? StartPackProbe(string url)
+    {
+        Task<List<string>> task;
         lock (_reposLock)
         {
-            var idx = FindRepoIndexLocked(trimmed);
-            if (idx < 0)
-                return;
+            var idx = FindRepoIndexLocked(url);
+            if (idx < 0 || !RepositorySourceArbiter.SameIndex(_repoSources[idx].Url, url))
+                return null;
+            if (_repoProbes.TryGetValue(url, out var active))
+                return active.Completion;
 
             var existing = _repoSources[idx];
-            if (existing.State == ContentPackRepoProbeState.Probing)
-                return;
-
-            etag = existing.Etag;
-            _repoSources[idx] = existing with
+            var pending = existing with
             {
                 State = ContentPackRepoProbeState.Probing,
                 Error = null,
             };
+            _repoSources[idx] = pending;
             PublishRepositorySnapshotsLocked();
+            task = _work.RunAsync(_ => ProbeRepositorySourceCoreAsync(pending).AsTask());
+            _repoProbes[url] = (pending, task);
         }
 
         NotifyRepositorySourcesChanged();
-        var task = ProbeRepositorySourceCoreAsync(trimmed, etag);
-        TrackTask(task);
+        return task;
     }
 
     /// <inheritdoc />
@@ -138,14 +165,8 @@ public sealed partial class ContentPackInstallService
             return;
 
         EnsureRepositoriesLoaded();
-        string[] urls;
-        lock (_reposLock)
-        {
-            urls = _repoSources.Select(s => s.Url).ToArray();
-        }
-
-        for (var i = 0; i < urls.Length; i++)
-            ProbeRepositorySource(urls[i]);
+        foreach (var source in RepositorySources)
+            ProbeRepositorySource(source.Url);
     }
 
     /// <inheritdoc />
@@ -160,6 +181,22 @@ public sealed partial class ContentPackInstallService
         EnsureRepositoriesLoaded();
         ContentPackRemoteIndex? index = null;
         var trimmedUrl = indexUrl.Trim();
+        if (Trust?.Owns(trimmedUrl) == true && !HasPackIndex(trimmedUrl))
+        {
+            PublishJob(new(ContentPackInstallJobState.Running, "install_remote", packId, 0, null, false));
+            using var linked = _work.Link(ct);
+            try
+            {
+                var result = await _work.RunAsync(_ => Trust.InstallAsync(trimmedUrl, packId, linked.Token).AsTask()).ConfigureAwait(false);
+                PublishJob(new(result.Succeeded ? ContentPackInstallJobState.Succeeded : ContentPackInstallJobState.Failed,
+                    "install_remote", packId, result.Succeeded ? 1 : 0, result.Error ?? result.Version, !result.Succeeded));
+                return result;
+            }
+            catch (OperationCanceledException)
+            {
+                return PublishFailure("install_remote", packId, "installation cancelled");
+            }
+        }
         lock (_reposLock)
         {
             var idx = FindRepoIndexLocked(trimmedUrl);
@@ -179,28 +216,36 @@ public sealed partial class ContentPackInstallService
         if (entry is null)
             return PublishFailure("install_remote", packId, $"pack '{packId}' not found in repository index");
 
-        return await InstallFromRemoteArchiveAsync(
+        if (!RepositorySourceArbiter.CanInstall(GetTrackedSource(entry.PackId), trimmedUrl, index.SourceId))
+            return PublishFailure("install_remote", packId, DifferentRepository);
+
+        return await InstallArchiveAsync(
             entry.ArchiveUrl,
             entry.ArchiveSha256,
             index.SourceId,
             entry.PackManifestSha256,
             trimmedUrl,
+            entry.PackId,
+            entry.Version,
             ct);
     }
 
-    private async Task ProbeRepositorySourceCoreAsync(string indexUrl, string? etag)
+    private async ContextFreeTask<List<string>> ProbeRepositorySourceCoreAsync(ContentPackRepositorySourceSnapshot pending)
     {
+        var indexUrl = pending.Url;
+        var errors = new List<string>();
         try
         {
-            var fetch = await FetchRemoteIndexAsync(indexUrl, etag, _shutdown.Token);
+            var fetch = await FetchIndexCoreAsync(indexUrl, pending.Etag, _work.Token);
             var checkedUtc = GetUtcNowIso();
             ContentPackRemoteIndex? readyIndex = null;
+            ContentPackRepositorySourceSnapshot published;
 
             lock (_reposLock)
             {
                 var idx = FindRepoIndexLocked(indexUrl);
-                if (idx < 0)
-                    return;
+                if (idx < 0 || !ReferenceEquals(_repoSources[idx], pending))
+                    return [$"{indexUrl}: repository was removed during refresh"];
 
                 var current = _repoSources[idx];
                 if (!fetch.Succeeded)
@@ -248,73 +293,99 @@ public sealed partial class ContentPackInstallService
                     };
                 }
 
+                published = _repoSources[idx];
                 PublishRepositorySnapshotsLocked();
             }
 
             if (readyIndex is not null)
-                MergeAvailableUpdatesFromIndex(indexUrl, readyIndex);
-
-            NotifyRepositorySourcesChanged();
+                MergeAvailableUpdatesFromIndex(indexUrl, readyIndex, published.Etag, errors, published);
+            else
+                errors.Add($"{indexUrl}: {published.Error}");
+            return errors;
         }
-        catch (OperationCanceledException)
+        finally
         {
             lock (_reposLock)
             {
+                if (_repoProbes.TryGetValue(indexUrl, out var active) && ReferenceEquals(active.Pending, pending))
+                    _repoProbes.Remove(indexUrl);
                 var idx = FindRepoIndexLocked(indexUrl);
-                if (idx >= 0 && _repoSources[idx].State == ContentPackRepoProbeState.Probing)
+                if (idx >= 0 && ReferenceEquals(_repoSources[idx], pending))
                 {
-                    _repoSources[idx] = _repoSources[idx] with
-                    {
-                        State = ContentPackRepoProbeState.Idle,
-                    };
+                    _repoSources[idx] = pending with { State = ContentPackRepoProbeState.Idle };
                     PublishRepositorySnapshotsLocked();
                 }
             }
+
+            NotifyRepositorySourcesChanged();
         }
     }
 
-    private void MergeAvailableUpdatesFromIndex(string indexUrl, ContentPackRemoteIndex index)
+    private void MergeAvailableUpdatesFromIndex(
+        string indexUrl, ContentPackRemoteIndex index, string? etag, List<string> errors,
+        ContentPackRepositorySourceSnapshot? published = null, ContentPackIndexFetchResult? previous = null)
     {
-        var installedIds = _runtime.Lifecycle.ListInstalledPacks();
-        if (installedIds.Count == 0)
+        var remote = index.Packs.ToDictionary(p => p.PackId, StringComparer.OrdinalIgnoreCase);
+        var sources = ListTrackedSources().Where(t => t.IndexUrl is { } url && RepositorySourceArbiter.SameIndex(url, indexUrl)).ToArray();
+        if (sources.Length == 0)
             return;
 
-        var current = Volatile.Read(ref _availableUpdates);
-        var next = new Dictionary<string, ContentPackUpdateInfo>(current, StringComparer.OrdinalIgnoreCase);
-        var changed = false;
-
-        foreach (var entry in index.Packs)
+        // Merkle validation can read hundreds of files. Keep it outside the UI's source lock.
+        var versions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in sources)
         {
-            if (!_runtime.Lifecycle.TryGetInstalledPackInfo(entry.PackId, out var installedVersion, out _, out _))
-                continue;
-
-            var tracked = GetTrackedSource(entry.PackId);
-            if (tracked is not null && !string.Equals(tracked.ExpectedSourceId, index.SourceId, StringComparison.Ordinal))
-                continue;
-
-            if (!string.Equals(entry.Version, installedVersion, StringComparison.Ordinal))
-            {
-                next[entry.PackId] = new ContentPackUpdateInfo(
-                    entry.PackId,
-                    installedVersion,
-                    entry.Version,
-                    entry.ArchiveUrl,
-                    entry.ArchiveSha256,
-                    entry.PackManifestSha256,
-                    index.SourceId,
-                    indexUrl,
-                    entry.MinHostVersion,
-                    entry.UpdatedAt);
-                changed = true;
-            }
-            else if (next.Remove(entry.PackId))
-            {
-                changed = true;
-            }
+            if (remote.ContainsKey(source.PackId) && RepositorySourceArbiter.MatchesSource(source, indexUrl, index.SourceId)
+                && _runtime.Lifecycle.TryGetInstalledPackInfo(source.PackId, out var version, out _, out _))
+                versions[source.PackId] = version;
         }
 
-        if (changed)
+        var now = GetUtcNowIso();
+        lock (_sourcesLock)
+        {
+            if (published is not null
+                ? !Volatile.Read(ref _repoSourcesSnapshot).Any(row => ReferenceEquals(row, published))
+                : !ReferenceEquals(_checkedIndexes.GetValueOrDefault(indexUrl), previous))
+                return;
+
+            if (!TryLoadSourcesStoreLocked(out var tracked))
+                return;
+
+            // Publish a delta for this source only. Other repositories can finish probing concurrently.
+            var next = new Dictionary<string, ContentPackUpdateInfo>(_availableUpdates, StringComparer.OrdinalIgnoreCase);
+            var valid = false;
+            foreach (var source in sources)
+            {
+                if (!tracked.TryGetValue(source.PackId, out var current) || current != source)
+                    continue;
+                next.Remove(source.PackId);
+                if (!RepositorySourceArbiter.MatchesSource(source, indexUrl, index.SourceId))
+                {
+                    errors.Add($"{source.PackId}: sourceId mismatch (expected '{source.ExpectedSourceId}', index reported '{index.SourceId}')");
+                    continue;
+                }
+
+                valid = true;
+                tracked[source.PackId] = source with { Etag = etag, LastCheckedUtc = now };
+
+                if (!remote.TryGetValue(source.PackId, out var entry)
+                    || !versions.TryGetValue(entry.PackId, out var version)
+                    || string.Equals(entry.Version, version, StringComparison.Ordinal))
+                    continue;
+
+                next[entry.PackId] = new ContentPackUpdateInfo(
+                    entry.PackId, version, entry.Version, entry.ArchiveUrl, entry.ArchiveSha256,
+                    entry.PackManifestSha256, index.SourceId, indexUrl, entry.MinHostVersion, entry.UpdatedAt);
+            }
+
+            if (valid)
+            {
+                _checkedIndexes[indexUrl] = new(true, index, etag, false, null);
+                SaveSourcesStoreLocked(tracked);
+            }
+            else
+                _checkedIndexes.Remove(indexUrl);
             Volatile.Write(ref _availableUpdates, next.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase));
+        }
     }
 
     private void EnsureRepositoriesLoaded()
@@ -367,7 +438,7 @@ public sealed partial class ContentPackInstallService
                     continue;
 
                 var url = ReadString(item, "url");
-                if (string.IsNullOrWhiteSpace(url) || !TryParseAllowedInitialUri(url, out var uri, out _))
+                if (string.IsNullOrWhiteSpace(url) || !_transport.TryParseAllowedInitialUri(url, out var uri, out _))
                     continue;
 
                 var normalized = uri.AbsoluteUri;
@@ -387,12 +458,14 @@ public sealed partial class ContentPackInstallService
                     Error: null));
             }
         }
-        catch (JsonException)
+        catch (JsonException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             BackupCorruptRepositoriesFile(file);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
 
         return list;
@@ -446,8 +519,12 @@ public sealed partial class ContentPackInstallService
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
+
+    private bool HasPackIndex(string url) =>
+        Volatile.Read(ref _repoSourcesSnapshot).Any(s => string.Equals(s.Url, url, StringComparison.OrdinalIgnoreCase));
 
     private int FindRepoIndexLocked(string url)
     {

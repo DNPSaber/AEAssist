@@ -526,7 +526,8 @@ internal static class WarriorResidualOverride
                 }
                 return false;
             case 13:
-                if (ReadyOnTarget(ctx.Frame, Tomahawk, ctx.Target, ctx.WithinRangedReach))
+                if (ctx.AllowTomahawk
+                    && ReadyOnTarget(ctx.Frame, Tomahawk, ctx.Target, ctx.WithinRangedReach))
                 {
                     result = IntentBuild.Gcd(Tomahawk.Key, ctx.Hostile);
                     return true;

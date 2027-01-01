@@ -10,6 +10,8 @@ internal static class WarriorSettings
     public const string AutoPull = "auto-pull";
     public const string HoldOnslaughtWhileMoving = "hold-onslaught-moving";
     public const string AutoInvuln = "auto-invuln";
+    public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
+    public const string RangedFillerGcdWindowMs = MeleeEngagementSnapshot.RangedFillerGcdWindowMsSettingKey;
     private const string ShirkOtherTank = "shirk-other-tank";
     private const string HotkeyReprisal = "mit.party.reprisal";
     private const string HotkeyShakeItOff = "mit.party.shake_it_off";
@@ -22,6 +24,13 @@ internal static class WarriorSettings
     public const string MutAutoInvulnOn = "mut.auto_invuln.on";
     public const string MutAutoInvulnOff = "mut.auto_invuln.off";
     public const string MutHoldOnslaughtMovingOn = "mut.hold_onslaught_moving.on";
+    private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
+    private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
+
+    private static readonly UiDependency[] AutoRangedFillerEnabled =
+    [
+        new(AutoRangedFiller, UiDependencyOperator.Equals, SettingValue.FromBool(true))
+    ];
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -63,6 +72,25 @@ internal static class WarriorSettings
                 defaultValue: true,
                 sectionKey: "ai.war.section.combat", // 战斗控制
                 descriptionKey: "ai.war.hold_onslaught_moving_hint")
+            .AddToggle(
+                AutoRangedFiller,
+                "ai.war.auto_ranged_filler", // 自动飞斧
+                "ai.war.short.auto_ranged_filler", // 飞斧
+                defaultValue: true,
+                sectionKey: "ai.war.section.combat", // 战斗控制
+                descriptionKey: "ai.war.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
+            .AddIntSetting(
+                RangedFillerGcdWindowMs,
+                "ai.war.ranged_filler_gcd_window_ms", // 远程填充排队窗口 (ms)
+                defaultValue: MeleeEngagementSnapshot.DefaultRangedQueueCommitMs,
+                minimum: 0,
+                maximum: 500,
+                step: 25,
+                sectionKey: "ai.war.section.combat", // 战斗控制
+                descriptionKey: "ai.war.ranged_filler_gcd_window_ms_hint",
+                dependencies: AutoRangedFillerEnabled)
             .AddOverlayHotkey(
                 ShirkOtherTank,
                 "ai.war.hotkey.shirk_other_tank", // 退避给另一名坦克
@@ -107,6 +135,12 @@ internal static class WarriorSettings
                 "Allow Holmgang in auto-mitigation",
                 "Keep Holmgang manual (disable auto-invulnerability)")
             .AddMutation(MutHoldOnslaughtMovingOn, HoldOnslaughtWhileMoving, SettingValue.FromBool(true), "Hold Onslaught and non-expiring Primal Rend while moving")
+            .AddBoolMutations(
+                MutAutoRangedFillerOn,
+                MutAutoRangedFillerOff,
+                AutoRangedFiller,
+                "Enable automatic Tomahawk fallback when disengaged",
+                "Disable automatic Tomahawk fallback")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoPullOff,

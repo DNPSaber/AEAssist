@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d02shisui_of_the_violet_tides",
+  "encounterId": "ecs-d02shisui_of_the_violet_tides",
+  "encounterHash": "45cc4c87090bc121",
+  "liveCasts": {"scriptHash":"45cc4c87090bc1211dfd1760ee11059e8bfef9ad08fdea1140e7ee69eb69c098","cast":[8052,8058,8059,8065,8066,8067],"area":[8057,8060,8069,8070],"damage":[8064],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

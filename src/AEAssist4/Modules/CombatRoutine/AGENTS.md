@@ -15,7 +15,7 @@
 - `Rotation/` — ACR 发现、可回收 ALC 加载、ABI 握手与热重载/卸载（`RotationManager`/`PackageAssemblyLoadContext`/`PackageInvocationRegistry`/`PackageRotationProxy`/`RotationFactStore`）。外部 ACR 走 `ACR/`，时间轴与副本内容走 `Packs/`（`ContentPacks/`）。
 - `Timeline/` — 时间轴加载、脚本宿主、监听与身位叶通道（`CombatTimelineService`/`CombatTimelineProvider`/`EncounterTimelineLoader`/`EncounterForecastLoader`/`EncounterForecastProjector`/`EncounterForecastSourceCollector`/`EncounterForecastRuntime`/`TimelineInterpreter`/`TimelineScriptHost`/`EncounterSensorHost`/`EncounterPhaseTracker`/`MeleePositionalPlanChannel`/`TimelinePositionalGuidanceChannel`）。
 - `Targeting/` — 帧采样发布（`CombatFramePublisher`/`ReadOnlyArrayMemoryManager`）、目标记忆与 `Selection/` 准入/拒绝记忆。
-- `Ui/` — 作者 UI 会话、状态胶囊、DTR 栏与浮窗（`RotationOverlayRenderer`/`StatusCapsule`/`CombatDtrBar`/`SettingsDrawer`/`AcrHubWindow`/`HostCombatControlsFacade`/`HostHotkeyBindingsFacade`/`HostMechanicsControlsFacade`/`RotationUiService`/`MeleePositionalOverlay`）；三类宿主控制门面均限定于当次 Draw 与当前会话。
+- `Ui/` — 作者 UI 会话、状态胶囊、DTR 栏与浮窗（`RotationOverlayRenderer`/`StatusCapsule`/`CompactCapsuleFrameState`/`CombatDtrBar`/`SettingsDrawer`/`AcrHubWindow`/`HostCombatControlsFacade`/`HostHotkeyBindingsFacade`/`HostMechanicsControlsFacade`/`RotationUiService`/`MeleePositionalOverlay`）；三类宿主控制门面均限定于当次 Draw 与当前会话。
 - `Diagnostics/` — `CombatRoutineDebugStateProvider`（`verdicts`）、`PlayerStatsDebugStateProvider`（`stats`）、`ActionPotencyDebugStateProvider`（`actions`）、`WorldProbe`/`WorldProbeLines`（`WORLD`）。
 - `Hosting/` — `CombatRoutineHostAbilitiesFacade`（能力与白名单，含 `IMeleePositionalPlanChannel`/`ICasterMoveCommitmentChannel`，`IClock` 必填，`Log` 限流 20/s，Dispose 后抛 `ObjectDisposedException`）。
 - `Hotkeys/` — `CombatRoutineHotkeys`（`[Service]`，非 `IFrameworkUpdate`）、`HotkeyCapture`、`ICombatHotkeyInput`、`DalamudKeyStateHotkeyInput`。
@@ -35,13 +35,13 @@
 - 重载 break-before-make：停旧会话（拒新回调 → drain → `Exit` → 释 root → `ALC.Unload`）再装新 DLL；`AcrRootDirectory` 经 `RuntimePathLayout.ResolveAcrRootDirectory`。
 - session 先入 `PackageInvocationRegistry` 再执行包代码；释放保证 `context.Unload()`；`_sessions`/`_records` 以 `Interlocked.Exchange`+`Volatile` 原子替换；选中失败走 `OnExitForFailedSelection()`。
 - v3 候选：`PackageRotationProxy` 实现 `BuildCandidates`/`NotifyCandidateAccepted`（齐全才启用）与 `InvokeOutlook`（普通决策点至多一次）；`RotationCandidateValidator` 拒 v1/v2 声明协作能力（`InvalidDefinition`）。
-- Outlook 读回：`CombatRoutineService` 仅在移动中且非手操时把预告并入 StopFlush，公开 `TryGetOutlookCastPreview`/`IsPendingQueuedCastFreezeActive`/`IsPendingQueuedCastActive`/`IsStopFlushDeferringCastNow`；暂停/停/禁/手操/换目标/切阶段/卸载清预告与 pending；仅硬读条受理且 attempt 记账后置 pending freeze。
+- Outlook 读回：`CombatRoutineService` 通过 `CombatCastTracker` 观察活跃读条、断条和移动锁，与 `CombatScheduler` 协调排队读条冻结，仅在移动中且非手操时把预告并入 StopFlush，公开 `TryGetOutlookCastPreview`/`IsPendingQueuedCastFreezeActive`/`IsPendingQueuedCastActive`/`IsStopFlushDeferringCastNow`；暂停/停/禁/手操/换目标/切阶段/卸载清预告与 pending；仅硬读条受理且 attempt 记账后置 pending freeze。
 
 ## Timeline、Targeting 与 Ui
 
 - `Timeline/`：`RuntimePathLayout.OfficialPackDirectory`（`Packs/_official`，`duties/<dutyKey>/timeline/`）提供 `encounter.json` 与 `jobs/<acrId>/<dutyKey>.job.json` + 平铺 `P*.cs`（`ITimelineJobScript`+`ITimelineJobPlan`）；脚本/计划提取器拒未声明引用（`InvalidReference`）。`EncounterSensorHost` 先于 `EncounterPhaseTracker.Tick`（独立熔断）；`TimelineInterpreter` 零分配按阶段执行与 `.Confirm`/`HoldBurst` 结算；`TryPreAdvancePhase` 产出唯一观测供幂等 `Tick` 消费，`TimelineSessionCoordinator` 经 `CombatTimelineService.PublishObservation` 原子发布；`EncounterForecastLoader` 发现同目录 `forecast.json`（外部 `<slug>.forecast.json`）并绑定（错误/失配/歧义隔离，不入哈希/候选），投影注入 `DecisionView.Forecast`/`Constraints`。
 - `Targeting/`：`TryPublish` 双缓冲→事件窗口→generation→帧头→目标/事件/玩家/实体/小队/状态/动作/量谱→复查 generation→索引→`OnPublished`；跳帧不回调、量谱非法仅丢量谱；`RunFrame` 先跑 `ICombatFrameTargetSelector`，ACR 经 `IAoeTargetingProvider` 写 `AoeTargeting`；`Selection/` 在 `Freeze` 拒目标。
-- `Ui/`：`RotationUiService` 经 `IRotationUiSession` 改值/派发，`RotationUiSchema.Freeze` 冻结扩展字段；`RotationOverlayRenderer`（优先级 7，`LayoutFlushThrottleMs=500`）绘浮窗/`StatusCapsule`/`SettingsDrawer`/`IAcrStandalonePanel`（`Draw()` 禁 IO）。
+- `Ui/`：`RotationUiService` 经 `IRotationUiSession` 改值/派发，`RotationUiSchema.Freeze` 冻结扩展字段；`RotationOverlayRenderer`（优先级 7，`LayoutFlushThrottleMs=500`）绘浮窗/`StatusCapsule`/`SettingsDrawer`/`IAcrStandalonePanel`（`Draw()` 禁 IO）。精简字段从 `ICombatFrameConsumer` 提取值，不能跨帧保留借用的实体表。
 
 ## 验证
 

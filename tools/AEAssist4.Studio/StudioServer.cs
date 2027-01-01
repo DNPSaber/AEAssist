@@ -30,9 +30,10 @@ namespace AEAssist4.Studio;
     "AEAssist4",
     "AEAS0011",
     Justification = "Offline standalone HTTP studio server manages concurrent HTTP requests using thread-safe collections and locks.")]
-public sealed class StudioServer : IAsyncDisposable, IDisposable
+public sealed partial class StudioServer : IAsyncDisposable, IDisposable
 {
     private const int MaxRequestBodyBytes = 16 * 1024 * 1024;
+    private const int MaxReplayBodyBytes = 96 * 1024 * 1024;
     private const long MaxLocalInputFileBytes = 64L * 1024 * 1024;
     private const string AuthHeaderName = "X-Studio-Token";
 
@@ -312,6 +313,26 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
 
             case "DELETE" when path == "/api/override":
                 await HandleDeleteOverrideAsync(ctx).ConfigureAwait(false);
+                return;
+
+            case "POST" when path == "/api/timeline/analyze":
+                await HandleAnalyzeTimelineAsync(ctx).ConfigureAwait(false);
+                return;
+
+            case "POST" when path == "/api/timeline/generate":
+                await HandleGenerateTimelineAsync(ctx).ConfigureAwait(false);
+                return;
+
+            case "POST" when path == "/api/replay/tape":
+                await HandleReplayTapeAsync(ctx).ConfigureAwait(false);
+                return;
+
+            case "POST" when path == "/api/replay/fixture":
+                await HandleExportFixtureAsync(ctx).ConfigureAwait(false);
+                return;
+
+            case "POST" when path == "/api/replay/latest":
+                await HandleLatestReplayAsync(ctx).ConfigureAwait(false);
                 return;
 
             case "POST" when path == "/api/replay":
@@ -905,7 +926,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
 
     private async Task HandleReplayAsync(HttpListenerContext ctx)
     {
-        var (req, status, err, errCode) = await ReadJsonBodyAsync<ReplayRequest>(ctx.Request, _cts.Token).ConfigureAwait(false);
+        var (req, status, err, errCode) = await ReadJsonBodyAsync<ReplayRequest>(ctx.Request, _cts.Token, MaxReplayBodyBytes).ConfigureAwait(false);
         if (req is null)
         {
             await WriteJsonAsync(ctx.Response, status, new StudioErrorResponse(false, err!, errCode!)).ConfigureAwait(false);
@@ -1095,7 +1116,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
 
     private async Task HandleParseCombatLogAsync(HttpListenerContext ctx)
     {
-        var (req, status, err, errCode) = await ReadJsonBodyAsync<ParseCombatLogRequest>(ctx.Request, _cts.Token).ConfigureAwait(false);
+        var (req, status, err, errCode) = await ReadJsonBodyAsync<ParseCombatLogRequest>(ctx.Request, _cts.Token, MaxReplayBodyBytes).ConfigureAwait(false);
         if (req is null)
         {
             await WriteJsonAsync(ctx.Response, status, new StudioErrorResponse(false, err!, errCode!)).ConfigureAwait(false);
@@ -1240,7 +1261,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
 
     private async Task HandleInspectTapeAsync(HttpListenerContext ctx)
     {
-        var (req, status, err, errCode) = await ReadJsonBodyAsync<InspectTapeRequest>(ctx.Request, _cts.Token).ConfigureAwait(false);
+        var (req, status, err, errCode) = await ReadJsonBodyAsync<InspectTapeRequest>(ctx.Request, _cts.Token, MaxReplayBodyBytes).ConfigureAwait(false);
         if (req is null)
         {
             await WriteJsonAsync(ctx.Response, status, new StudioErrorResponse(false, err!, errCode!)).ConfigureAwait(false);
@@ -1274,7 +1295,7 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
 
     private async Task HandleTriReplayAsync(HttpListenerContext ctx)
     {
-        var (req, status, err, errCode) = await ReadJsonBodyAsync<TriReplayRequest>(ctx.Request, _cts.Token).ConfigureAwait(false);
+        var (req, status, err, errCode) = await ReadJsonBodyAsync<TriReplayRequest>(ctx.Request, _cts.Token, MaxReplayBodyBytes).ConfigureAwait(false);
         if (req is null)
         {
             await WriteJsonAsync(ctx.Response, status, new StudioErrorResponse(false, err!, errCode!)).ConfigureAwait(false);
@@ -1446,33 +1467,9 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
         string? filePath,
         string inputKind)
     {
-        var raw = content;
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            if (string.IsNullOrWhiteSpace(filePath))
-                return (null, "Provide either inputContent or inputPath.", HttpStatusCode.BadRequest);
-
-            if (!_pathGuard.TryResolveSafeReadPath(
-                    filePath,
-                    StudioPathGuard.AllowedLogAndReplayExtensions,
-                    _workspace.CombatLogsDirectory,
-                    out var safePath,
-                    out var pathErr,
-                    out var pathCode))
-            {
-                var status = pathCode == "STUDIO-PATH-OUTSIDE-ROOT" ? HttpStatusCode.Forbidden : HttpStatusCode.BadRequest;
-                return (null, pathErr, status);
-            }
-
-            if (!File.Exists(safePath))
-                return (null, $"Input file not found: {safePath}", HttpStatusCode.NotFound);
-
-            var fileInfo = new FileInfo(safePath);
-            if (fileInfo.Length > MaxLocalInputFileBytes)
-                return (null, $"Input file exceeds {MaxLocalInputFileBytes} bytes.", HttpStatusCode.RequestEntityTooLarge);
-
-            raw = await File.ReadAllTextAsync(safePath, Encoding.UTF8, _cts.Token).ConfigureAwait(false);
-        }
+        var (raw, error, status) = await ReadReplaySourceAsync(content, filePath).ConfigureAwait(false);
+        if (raw is null)
+            return (null, error, status);
 
         try
         {
@@ -1648,13 +1645,14 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
 
     private static async Task<(T? Value, HttpStatusCode Status, string? Error, string? ErrorCode)> ReadJsonBodyAsync<T>(
         HttpListenerRequest request,
-        CancellationToken serverToken)
+        CancellationToken serverToken,
+        int maxBytes = MaxRequestBodyBytes)
     {
         if (!HasJsonContentType(request))
             return (default, HttpStatusCode.UnsupportedMediaType, "Content-Type must be application/json.", "STUDIO-UNSUPPORTED-MEDIA-TYPE");
 
-        if (request.ContentLength64 > MaxRequestBodyBytes)
-            return (default, HttpStatusCode.RequestEntityTooLarge, $"Request body exceeds {MaxRequestBodyBytes} bytes.", "STUDIO-BODY-TOO-LARGE");
+        if (request.ContentLength64 > maxBytes)
+            return (default, HttpStatusCode.RequestEntityTooLarge, $"Request body exceeds {maxBytes} bytes.", "STUDIO-BODY-TOO-LARGE");
 
         try
         {
@@ -1670,8 +1668,8 @@ public sealed class StudioServer : IAsyncDisposable, IDisposable
                 if (read <= 0)
                     break;
                 total += read;
-                if (total > MaxRequestBodyBytes)
-                    return (default, HttpStatusCode.RequestEntityTooLarge, $"Request body exceeds {MaxRequestBodyBytes} bytes.", "STUDIO-BODY-TOO-LARGE");
+                if (total > maxBytes)
+                    return (default, HttpStatusCode.RequestEntityTooLarge, $"Request body exceeds {maxBytes} bytes.", "STUDIO-BODY-TOO-LARGE");
                 ms.Write(buffer, 0, read);
             }
 

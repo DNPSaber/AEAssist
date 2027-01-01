@@ -532,6 +532,7 @@ public sealed class OverlayLayoutSessionTests
         var moved = OverlayLayoutEdit.SetCapsulePosition(second.OverlayLayout, 310, 85);
         Assert.True(second.ApplyOverlayLayout(moved with
         {
+            CapsulePositionLocked = true,
             CapsuleVisible = false,
             CapsuleCompact = true,
             CapsuleCompactItems = CompactCapsuleItems.None,
@@ -543,6 +544,7 @@ public sealed class OverlayLayoutSessionTests
         Assert.Equal(1004f, first.OverlayLayout.Panes[0].X);
         Assert.Equal(310f, first.OverlayLayout.CapsuleX);
         Assert.Equal(85f, first.OverlayLayout.CapsuleY);
+        Assert.True(first.OverlayLayout.CapsulePositionLocked);
         Assert.False(first.OverlayLayout.CapsuleVisible);
         Assert.True(first.OverlayLayout.CapsuleCompact);
         Assert.Equal(CompactCapsuleItems.None, first.OverlayLayout.VisibleCapsuleItems);
@@ -556,6 +558,7 @@ public sealed class OverlayLayoutSessionTests
         Assert.True(saved.StatusCapsule?.CompactHidesOverlays);
         Assert.Equal(CompactCapsuleItems.None, saved.StatusCapsule?.CompactItems);
         Assert.False(saved.StatusCapsule?.ActivityCapsuleVisible);
+        Assert.True(saved.StatusCapsule?.PositionLocked);
         using var restarted = new RotationUiService(saved.Normalize());
         await using var reopened = restarted.CreateSession(Identity, PackageSessionKey.Create("reopen"), firstDir.Path, Definition(), new HashSet<string>());
         restarted.SetCurrent(reopened);
@@ -569,11 +572,12 @@ public sealed class OverlayLayoutSessionTests
         Assert.Equal(CompactCapsuleItems.None, restored.VisibleCapsuleItems);
         Assert.True(restored.CapsuleCompactHidesOverlays);
         Assert.False(restored.CapsuleActivityVisible);
+        Assert.True(restored.CapsulePositionLocked);
     }
 
-    // 精简模式显示项只存在宿主共享配置；per-ACR 布局文件不得写出该字段（旧版严格读取未知字段会抛错），重开会话后仍能恢复用户选择。
+    // 精简模式显示项与位置锁只存在宿主共享配置；per-ACR 布局文件不得写出这些字段，重开后仍能恢复用户选择。
     [Fact]
-    public async Task CompactCapsuleItemsStayOutOfTheRotationLayoutFileAndRestoreFromSharedSettings()
+    public async Task SharedCapsuleOnlyFieldsStayOutOfTheRotationLayoutFileAndRestoreFromSharedSettings()
     {
         using var directory = new TemporaryDirectory();
         using var configDir = new TemporaryDirectory();
@@ -587,9 +591,11 @@ public sealed class OverlayLayoutSessionTests
             try
             {
                 await WaitForLayout(session, layout => layout.Revision == 1);
-                var edited = OverlayLayoutEdit.SetCapsuleCompactItems(
-                    OverlayLayoutEdit.SetCapsuleCompact(session.OverlayLayout, true),
-                    CompactCapsuleItems.None);
+                var edited = OverlayLayoutEdit.SetCapsulePositionLocked(
+                    OverlayLayoutEdit.SetCapsuleCompactItems(
+                        OverlayLayoutEdit.SetCapsuleCompact(session.OverlayLayout, true),
+                        CompactCapsuleItems.None),
+                    true);
                 Assert.True(session.ApplyOverlayLayout(edited));
                 service.FlushCapsuleSettings();
             }
@@ -602,15 +608,18 @@ public sealed class OverlayLayoutSessionTests
         var raw = await File.ReadAllTextAsync(Path.Combine(directory.Path, RotationUiService.OverlayLayoutFile), TestContext.Current.CancellationToken);
         Assert.Contains("\"capsuleCompact\":", raw, StringComparison.Ordinal);
         Assert.DoesNotContain("capsuleCompactItems", raw, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("capsulePositionLocked", raw, StringComparison.OrdinalIgnoreCase);
 
         var saved = Assert.IsType<Configuration>(new MockPluginInterface(null!, configDir.Path).GetPluginConfig());
         Assert.Equal(CompactCapsuleItems.None, saved.StatusCapsule?.CompactItems);
+        Assert.True(saved.StatusCapsule?.PositionLocked);
         using var restarted = new RotationUiService(saved.Normalize());
         await using var reopened = restarted.CreateSession(Identity, PackageSessionKey.Create("compact-items-reopen"), directory.Path, Definition(), new HashSet<string>());
         restarted.SetCurrent(reopened);
         var restored = await WaitForLayout(reopened, layout => layout.Revision == 2);
         Assert.True(restored.CapsuleCompact);
         Assert.Equal(CompactCapsuleItems.None, restored.VisibleCapsuleItems);
+        Assert.True(restored.CapsulePositionLocked);
     }
 
     [Fact]

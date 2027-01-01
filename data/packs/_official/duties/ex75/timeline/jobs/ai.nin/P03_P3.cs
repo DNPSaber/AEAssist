@@ -8,10 +8,10 @@ public sealed class P03_P3Script : ITimelineJobScript
     {
         plan.Phases("p3");
 
-        plan.AllowBurstWindow("p3", 0, 8125);
-        plan.AllowBurstWindow("p3", 53125, 61125);
-        plan.AllowBurstWindow("p3", 113125, 128125);
-        plan.AllowBurstWindow("p3", 173125, 181125);
+        plan.AllowBurstWindow("p3", 0, 20000);
+        plan.AllowBurstWindow("p3", 55000, 75000);
+        plan.AllowBurstWindow("p3", 115000, 140000);
+        plan.AllowBurstWindow("p3", 173125, 183095);
 
         plan.OnMechanic("p3", "p3_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .ForPositions(PartyPosition.D1)

@@ -96,12 +96,15 @@ internal readonly ref struct NinjaGcdContext(
     public long DokumoriCd => NinjaPolicy.CooldownRemaining(Frame, Mug);
     public long MeisuiCd => NinjaPolicy.CooldownRemaining(Frame, Meisui);
     public long KunaiOrTrickRemainingMs => NinjaPolicy.KunaiOrTrickRemaining(Frame, Target);
-    public long EffectiveKunaiWaitMs => NinjaPolicy.EffectiveBurstWaitMs(Timeline, TimelineNowMs, KunaiCd);
+    public long EffectiveKunaiWaitMs => Policy.HasOwnBurst(Frame, Target)
+        ? KunaiCd
+        : NinjaPolicy.EffectiveBurstWaitMs(Timeline, TimelineNowMs, KunaiCd, FightRemainingMs);
 
     public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(Frame, Target, Timeline, TimelineNowMs, Tracker);
     public bool ExpectedSoon => !DumpBeforeFightEnd && BurstClock.ExpectedSoon(GcdMs);
     public bool HoldBurstForRaid =>
-        BurstClock.ExpectedInMs is > NinjaPolicy.BurstHoldArriveThresholdMs and <= NinjaPolicy.BurstHoldWindowMs
+        !Policy.HasOwnBurst(Frame, Target)
+        && BurstClock.ExpectedInMs is > NinjaPolicy.BurstHoldArriveThresholdMs and <= NinjaPolicy.BurstHoldWindowMs
         && !DumpBeforeFightEnd;
     public bool InBurst => Policy.HasOwnBurst(Frame, Target) || BurstClock.RemainingMs > NinjaPolicy.ProcMarginMs;
 
@@ -112,7 +115,7 @@ internal readonly ref struct NinjaGcdContext(
         && !Frame.BurstDisabled
         && !Pack.IsDungeonTrash
         && !HoldBurstForRaid
-        && (Timeline?.IsBurstAllowed(TimelineNowMs) ?? true)
+        && (Policy.HasOwnBurst(Frame, Target) || !NinjaPolicy.IsTimelineBurstHeld(Timeline, TimelineNowMs, FightRemainingMs))
         && Level >= TrickAttackLevel
         && KunaiOrTrickRemainingMs == 0
         && KunaiCd == 0
@@ -203,7 +206,8 @@ internal readonly ref struct NinjaOgcdContext(
     public BurstWindowSnapshot BurstClock => Policy.ReadBurstWindow(Frame, Target, Timeline, TimelineNowMs, Tracker);
     public bool ExpectedSoon => !DumpBeforeFightEnd && BurstClock.ExpectedSoon(GcdMs);
     public bool HoldBurstForRaid =>
-        BurstClock.ExpectedInMs is > NinjaPolicy.BurstHoldArriveThresholdMs and <= NinjaPolicy.BurstHoldWindowMs
+        !Policy.HasOwnBurst(Frame, Target)
+        && BurstClock.ExpectedInMs is > NinjaPolicy.BurstHoldArriveThresholdMs and <= NinjaPolicy.BurstHoldWindowMs
         && !DumpBeforeFightEnd;
     public bool InBurst => Policy.HasOwnBurst(Frame, Target) || BurstClock.RemainingMs > NinjaPolicy.ProcMarginMs;
 
@@ -211,7 +215,10 @@ internal readonly ref struct NinjaOgcdContext(
     public long DokumoriCd => NinjaPolicy.CooldownRemaining(Frame, Mug);
     public long BunshinCd => NinjaPolicy.CooldownRemaining(Frame, Bunshin);
     public long KunaiOrTrickRemainingMs => NinjaPolicy.KunaiOrTrickRemaining(Frame, Target);
-    public bool BurstAllowed => !Frame.BurstDisabled && (Timeline?.IsBurstAllowed(TimelineNowMs) ?? true);
+    public bool BurstAllowed =>
+        !Frame.BurstDisabled
+        && (Policy.HasOwnBurst(Frame, Target)
+            || !NinjaPolicy.IsTimelineBurstHeld(Timeline, TimelineNowMs, FightRemainingMs));
 
     public bool SaveBurst => !Frame.DungeonSaveBurstDisabled;
     public DungeonPackMetrics Pack => Target is { } targetEnemy ? Policy.MeasureTrashCached(Frame, targetEnemy) : default;

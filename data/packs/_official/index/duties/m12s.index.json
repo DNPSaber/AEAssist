@@ -48,6 +48,18 @@
     },
     {
       "dutyKey": "m12s",
+      "role": "forecast",
+      "variant": "m12s",
+      "root": "bundle",
+      "path": "duties/m12s/timeline/forecast.json",
+      "sha256": "309a76e2d2cf51c4692d10b6a0b56ef16da22d5a921a36e4693838d73e2ae013",
+      "sourceId": "_official",
+      "territoryId": 1327,
+      "encounterId": "m12s",
+      "encounterHash": "8f87fd668ef02dd5"
+    },
+    {
+      "dutyKey": "m12s",
       "role": "strategy",
       "variant": "cn_moogle",
       "root": "bundle",

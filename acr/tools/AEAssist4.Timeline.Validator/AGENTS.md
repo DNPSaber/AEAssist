@@ -9,6 +9,7 @@
 - `TimelineCliConfig`：用户级持久化配置（`%LocalAppData%\AEAssist4\timeline-cli.json`），管理 FFLogs OAuth 凭据、区服与 `Packs/`（`packsDir`）探测；`runtime-paths.json` 指针按 schemaVersion=2 读取 `packsDir`/`bundledPacksDir`。
 - `TimelineDeployer` / `TimelineDeployOptions` / `TimelineDeployResult`：校验后部署 `encounter.json` / `<dutyKey>.job.json` 及扁平 `P*.cs` 脚本到用户内容包 `<packsDir>/<packId>/duties/<dutyKey>/timeline/...`（默认 `local`，`_official` 只读），覆盖前自动 `.bak` 备份。
 - `Validation/`：
+  - `ContentPackValidateCommand` 通过 `AEAssist4.ContentPacks` 校验整包，再检查轴与阶段、职业脚本、预报及流程的语义绑定。
   - `VerifyAcrCommand` / `VerifyAcrEntryReport` / `VerifyAcrReport`（`verify-acr`）：加载冻结 ACR 包、导出能力清单、战斗烟雾检查。
   - `CapabilitiesCommand` / `ExportedAcrPackage`（`export-capabilities`、`export-api`）：经 `PackageAssemblyLoadContext` 与 `JobCatalog` 导出 `AcrCapabilityManifest` 与 `AcrTimelineApiDocument`（按目录缓存）。
   - `TimelineValidatorRunner` / `ValidationRequest` / `ValidationReport` / `ValidationReportSerializer` / `ValidationFinding` / `ValidationLevelResult` / `ValidationLevel` / `ValidationSeverity`、`TimelinePositionalScriptAnalyzer` 与 `TimelineL1Validator`–`TimelineL5Simulator`（`validate`）：L1–L5 五级校验（L1 清单、双端 `scripts[]` 与可选 `positionalLocks[]`/事件 `positionalLock`、L2 阶段图/`TLSC*`/`TLPL*`/`TLEN*`/`SEC*`/`CS*`/封包回退告警、`Variable` 与脚本真北引导参数校验、L3 绑定、CD 推演与近战 2 层/45s 真北充能可行性校验、L4 沙箱与 `<0.2ms` 预算/ALC 卸载、L5 多路径/`Variable` 分支仿真与真北/锁窗指标，支持 `FastSimulation` 与 `ScriptOverrides`）。

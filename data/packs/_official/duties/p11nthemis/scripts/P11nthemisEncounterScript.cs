@@ -9,8 +9,10 @@ namespace AEAssist4.DutyScripts.P11nthemis;
 /// Encounter script for Anabaseios: The Eleventh Circle Normal (p11nthemis, CFC 940, Territory 1151).
 /// Covers Dike double tankbuster (33252/33253 + headmarker 218), Blinding Light spread (33249 + 466),
 /// Styx 4-hit party stack (33243/33244 + 305), Upheld Ruling dark shared tankbuster (33210 + 463 + tether 192)
-/// and light party stack (33209 + 318 + tether 193), Dark Perimeter / Lightburst exact donut/circle timings
-/// (33213/33214/34547/34548), Dismissal Ruling knockbacks (33274/33275), and raidwide hints (33223/33250).
+/// and light party stack (33209 + 318 + tether 193), Light and Dark / Sigils of Discord opposite-puddle
+/// safe zones (33219/33220/33221/33222/34704/34705 + statuses 3553/3554/3555/3556), Dark Perimeter / Lightburst
+/// exact donut/circle timings (33213/33214/34547/34548), Dismissal Ruling knockbacks (33274/33275),
+/// and raidwide hints (33223/33250).
 /// Clean standard-Omen rect/circle AoEs (33205-33208, 33239-33242, 34598) remain with AutoHazardSensor.
 /// </summary>
 public sealed class P11nthemisEncounterScript : EcsEncounterModule
@@ -67,6 +69,15 @@ public sealed class P11nthemisEncounterScript : EcsEncounterModule
     internal const uint TetherUpheldDark = 192u;  // 0x00C0 Boss->MT tether for 33210
     internal const uint TetherUpheldLight = 193u; // 0x00C1 Boss->Ally tether for 33209
 
+    internal const uint SidLightBalanced = 3553u;
+    internal const uint SidDarkBalanced = 3554u;
+    internal const uint SidLightDiscord = 3555u;
+    internal const uint SidDarkDiscord = 3556u;
+
+    internal static readonly Vector2 WestDarkPuddleXZ = new(88f, 100f);
+    internal static readonly Vector2 EastLightPuddleXZ = new(112f, 100f);
+    internal const float PuddleRadiusYalms = 8.0f;
+
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
@@ -107,6 +118,7 @@ public sealed class P11nthemisEncounterScript : EcsEncounterModule
 
         ActivatePersistentComponent(new DikeTankbusterComponent(this));
         ActivatePersistentComponent(new UpheldRulingComponent(this));
+        ActivatePersistentComponent(new LightAndDarkPuddleComponent(this));
         ActivatePersistentComponent(new RulingShellOwnershipComponent(this));
     }
 
@@ -453,6 +465,141 @@ public sealed class P11nthemisEncounterScript : EcsEncounterModule
     }
 
     /// <summary>
+    /// Tracks Light and Dark / Sigils of Discord (statuses 3553/3555 Light, 3554/3556 Dark).
+    /// Light players must stand in the west dark puddle (88, 100, r=8); Dark players must stand in the east light puddle (112, 100, r=8).
+    /// Uses an inverted continuous-avoidance circle so the solver intersects cleanly with Donuts and Knockback pre-images without false Unavoidable/sprint.
+    /// </summary>
+    private sealed class LightAndDarkPuddleComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        private const byte BitLightBalanced = 0x01;
+        private const byte BitLightDiscord = 0x02;
+        private const byte BitDarkBalanced = 0x04;
+        private const byte BitDarkDiscord = 0x08;
+        private const byte LightMask = BitLightBalanced | BitLightDiscord;
+        private const byte DarkMask = BitDarkBalanced | BitDarkDiscord;
+
+        private const uint HazardIdWestDarkPuddle = 0x5011_0001u;
+        private const uint HazardIdEastLightPuddle = 0x5011_0002u;
+        private const uint MapEffectCloseState = 0x00080004u;
+
+        private byte _localStatusMask;
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset()
+        {
+            _localStatusMask = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidLightAndDark);
+            sink.RegisterOwnedActionId(AidArcaneRevelation);
+            sink.RegisterOwnedActionId(AidUnfavorableRulingA);
+            sink.RegisterOwnedActionId(AidUnfavorableRulingB);
+            sink.RegisterOwnedActionId(AidUnfavorableRulingC);
+            sink.RegisterOwnedActionId(AidUnfavorableRulingD);
+        }
+
+        public override void OnStatusGain(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (!actor.IsLocalPlayer)
+                return;
+
+            var bit = StatusBit(status.StatusId);
+            if (bit != 0)
+                _localStatusMask |= bit;
+        }
+
+        public override void OnStatusLose(in EncounterActor actor, in ActorStatusEvent status, float nowSec)
+        {
+            if (!actor.IsLocalPlayer)
+                return;
+
+            var bit = StatusBit(status.StatusId);
+            if (bit != 0)
+                _localStatusMask &= (byte)~bit;
+        }
+
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.Index is 1 or 2 && mapEffect.State == MapEffectCloseState)
+                _localStatusMask = 0;
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidEmissarysWill)
+                _localStatusMask = 0;
+        }
+
+        public override void OnActorDeath(in EncounterActor actor, float nowSec)
+        {
+            if (actor.IsLocalPlayer)
+                _localStatusMask = 0;
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (world.Player.IsDead)
+            {
+                _localStatusMask = 0;
+                return;
+            }
+
+            var selfId = world.Player.EntityId;
+            byte liveMask = 0;
+            if (world.HasStatus(selfId, SidLightBalanced)) liveMask |= BitLightBalanced;
+            if (world.HasStatus(selfId, SidLightDiscord)) liveMask |= BitLightDiscord;
+            if (world.HasStatus(selfId, SidDarkBalanced)) liveMask |= BitDarkBalanced;
+            if (world.HasStatus(selfId, SidDarkDiscord)) liveMask |= BitDarkDiscord;
+            if (liveMask != 0)
+                _localStatusMask = liveMask;
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (world.Player.IsDead || _localStatusMask == 0)
+                return;
+
+            var isLight = (_localStatusMask & LightMask) != 0;
+            var isDark = (_localStatusMask & DarkMask) != 0;
+            if (isLight == isDark)
+                return;
+
+            var center = isLight ? WestDarkPuddleXZ : EastLightPuddleXZ;
+            var actionId = isLight ? AidUnfavorableRulingA : AidUnfavorableRulingB;
+            var hazardId = isLight ? HazardIdWestDarkPuddle : HazardIdEastLightPuddle;
+            var sourceId = world.HasPrimaryBoss ? world.PrimaryBoss.EntityId : 0UL;
+
+            var spec = HazardSpec.Circle(
+                center,
+                PuddleRadiusYalms,
+                world.NowSec,
+                world.NowSec + 3600f,
+                HazardCertainty.DeterministicStatic,
+                sourceId,
+                hazardId,
+                dangerWeight: 5.0f,
+                actionId: actionId) with
+            {
+                IsInvertedSafeZone = true,
+                IsContinuousAvoidance = true
+            };
+            sink.SubmitHazard(spec);
+        }
+
+        private static byte StatusBit(uint statusId) => statusId switch
+        {
+            SidLightBalanced => BitLightBalanced,
+            SidLightDiscord => BitLightDiscord,
+            SidDarkBalanced => BitDarkBalanced,
+            SidDarkDiscord => BitDarkDiscord,
+            _ => 0
+        };
+    }
+
+    /// <summary>
     /// Claims FFLogs-verified non-geometric boss shell casts so ownership accounting is complete.
     /// </summary>
     private sealed class RulingShellOwnershipComponent(EncounterModule module) : EncounterComponent(module)
@@ -465,10 +612,6 @@ public sealed class P11nthemisEncounterScript : EcsEncounterModule
         {
             sink.RegisterOwnedActionId(AidDivisiveShellA);
             sink.RegisterOwnedActionId(AidDivisiveShellB);
-            sink.RegisterOwnedActionId(AidLightAndDark);
-            sink.RegisterOwnedActionId(AidArcaneRevelation);
-            sink.RegisterOwnedActionId(AidUnfavorableRulingA);
-            sink.RegisterOwnedActionId(AidUnfavorableRulingB);
             sink.RegisterOwnedActionId(AidDissonance);
             sink.RegisterOwnedActionId(AidDivisiveLateShellA);
             sink.RegisterOwnedActionId(AidDivisiveLateShellB);
@@ -477,8 +620,6 @@ public sealed class P11nthemisEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidDismissalShellA);
             sink.RegisterOwnedActionId(AidDismissalShellB);
             sink.RegisterOwnedActionId(AidEruptionShell);
-            sink.RegisterOwnedActionId(AidUnfavorableRulingC);
-            sink.RegisterOwnedActionId(AidUnfavorableRulingD);
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink) { }

@@ -141,6 +141,7 @@ public sealed class StudioWorkspacePublishTests
         var jobDir = Path.Combine(timelineDir, "jobs", "ai.bard");
         Directory.CreateDirectory(flowDir);
         Directory.CreateDirectory(jobDir);
+        ContentPackTestFixtures.WriteFile(workspaceDir, "duties/m10s/scripts/Encounter.cs", "// Script group");
 
         var flowJson = """
             {
@@ -208,7 +209,7 @@ public sealed class StudioWorkspacePublishTests
 
         Assert.True(exp1.Succeeded, exp1.Error);
         Assert.True(exp2.Succeeded, exp2.Error);
-        Assert.Equal(3, exp1.EntryCount);
+        Assert.Equal(4, exp1.EntryCount);
         Assert.Equal(exp1.PackHash, exp2.PackHash);
         Assert.Equal(
             File.ReadAllBytes(Path.Combine(outDir1, "pack.json")),
@@ -235,6 +236,7 @@ public sealed class StudioWorkspacePublishTests
         Assert.True(validation.IsValid, string.Join("; ", validation.Issues.Select(static i => i.Format())));
         Assert.Equal("aeassist4-content-pack-v2", validation.Schema);
         Assert.Equal(2, validation.SchemaVersion);
+        Assert.Equal(1327u, Assert.Single(validation.Entries, e => e.Role == ContentPackRoles.EncounterScript).TerritoryId);
 
         var packsRoot = Path.Combine(temp.Path, "install-packs");
         using var lifecycle = new ContentPackLifecycleService(packsRoot);

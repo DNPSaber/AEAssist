@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d06alexandria",
+  "encounterId": "ecs-d06alexandria",
+  "encounterHash": "6c9d0ffb6b1bf56b",
+  "liveCasts": {"scriptHash":"6c9d0ffb6b1bf56b84b8ed0a68758f57ef15bebf308f3ab2a7c4765bd9793eee","cast":[36378,36379,36381,36382,36383,36385,36386,36783,36784,36794,39136,39243,39254,39255,39256],"area":[36327,36330,36331,36333,36334,36336,36793,39007,39008,39138,39238,39239,39249,39615,39616],"damage":[36323,36338,36339,36387,36765],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

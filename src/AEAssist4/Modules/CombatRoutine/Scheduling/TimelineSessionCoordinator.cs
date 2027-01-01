@@ -42,6 +42,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
     private readonly ITimelinePositionalGuidanceChannel? _positionalGuidance;
     private readonly IMobilityLeaseChannel? _mobilityLease;
     private readonly IContentPackRuntime? _contentPackRuntime;
+    private readonly ScriptForecastSource? _scriptForecasts;
     private readonly Action<string, TimelineNotifyKind> _notifySink;
     private readonly CombatJitPrewarmer? _jitPrewarmer;
     private readonly TimelineFightRecapTracker _recapTracker = new();
@@ -133,7 +134,10 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _jitPrewarmer = jitPrewarmer;
         _contentPackRuntime = contentPackRuntime;
         if (_contentPackRuntime is not null)
+        {
+            _scriptForecasts = new ScriptForecastSource(_contentPackRuntime, _allowAsyncScriptCompilation ? _dispatcher : null);
             _contentPackRuntime.SnapshotChanged += OnContentPackSnapshotChanged;
+        }
         _notifySink = EmitTimelineNotification;
         _runtimeRoot = pathLayout?.RuntimeRoot
             ?? pluginInterface.AssemblyLocation?.Directory?.FullName
@@ -141,6 +145,11 @@ public sealed class TimelineSessionCoordinator : IDisposable
             ?? AppContext.BaseDirectory;
         _pluginConfigDirectory = pluginInterface.GetPluginConfigDirectory();
     }
+
+    internal EncounterForecastAnnotation? GetScriptForecast(uint territoryId) => _scriptForecasts?.Current(territoryId);
+
+    private void PrepareScriptForecast(uint territoryId)
+        => _scriptForecasts?.Prepare(string.IsNullOrWhiteSpace(_configuration?.Mechanics.CustomDutiesDirectory) ? territoryId : 0u);
 
     public IReadOnlyList<string> CandidateNames => _timelineCandidateNames;
     public IReadOnlyList<TimelineCandidate> Candidates => _timelineCandidates;
@@ -166,6 +175,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         if (_disposed || territoryId == 0u || activeRotation is null)
             return;
 
+        PrepareScriptForecast(territoryId);
         _jitPrewarmer?.PrewarmRotationAsync(activeRotation);
 
         if (!_allowAsyncScriptCompilation || _dispatcher is not { } frameworkDispatcher)
@@ -372,6 +382,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
     /// <summary>在当帧 Trust 消费者之前加载时间轴并同步只读阶段状态（不派发时间轴命令/开关），消除 1 帧阶段错位。</summary>
     public void SyncPhaseStateBeforeFrameConsumers(in CombatFrame frame, LoadedRotation active, TimelineInterpreter timeline)
     {
+        PrepareScriptForecast(frame.Encounter.IsPvp == true ? 0u : frame.Header.TerritoryId);
         EnsureTimelineLoaded(in frame, active, timeline);
         _timelineSnapshot?.Set(_activeTimeline?.Schedule);
         if (_activeTimeline is null)
@@ -1170,6 +1181,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         _lastActiveRotation = null;
         DisposeTimelineScript();
         CancelAndDisposePrewarm();
+        _scriptForecasts?.Dispose();
         _scriptCompileCoordinator?.Dispose();
     }
 

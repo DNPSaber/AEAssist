@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t14chimera",
+  "encounterId": "ecs-t14chimera",
+  "encounterHash": "2bbc82ee9015b119",
+  "liveCasts": {"scriptHash":"2bbc82ee9015b119b85c97eb6f1fd859bffa026dd937feabecade2ebfe36f9be","cast":[],"area":[1102,1103,1104,1105,1106,1282,1338,1339,1342],"damage":[1285],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

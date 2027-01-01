@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d_w1d3_1267",
+  "encounterId": "ecs-d_w1d3_1267",
+  "encounterHash": "f5496a97df34bee1",
+  "liveCasts": {"scriptHash":"f5496a97df34bee1b48d0bc3bd6813936e805d4035ea21e1e487d66791b4a373","cast":[42229],"area":[42232,42233,42234,42235,42236,42241,42244,42246,42248],"damage":[42231,42238,42242,42245,42247],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

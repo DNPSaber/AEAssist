@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o8nkefka",
+  "encounterId": "ecs-o8nkefka",
+  "encounterHash": "3f5ee996874e2df1",
+  "liveCasts": {"scriptHash":"3f5ee996874e2df10a043e522200aea67052e9ccd2ae2671ca2c96344fbfaf11","cast":[10515,10517,10519,10522,10523,10526,10529,10531,10533,10539,10540],"area":[10516,10518,10520,10521,10524,10525,10527,10528,10536,10537,10538],"damage":[10541,10542],"knockback":[10532,10535]},
+  "coverage": [],
+  "windows": []
+}

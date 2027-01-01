@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d13burn",
+  "encounterId": "ecs-d13burn",
+  "encounterHash": "cd329509409848c8",
+  "liveCasts": {"scriptHash":"cd329509409848c8ce112b507ee54f5c279a2b7bf6669efce29bc563e7122ee4","cast":[11637,11638,12609,12610,12614,12617,12692,13526],"area":[11636,11640,12613,12618,12690,12695,12696,12697],"damage":[11634,11635,12619,12691],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

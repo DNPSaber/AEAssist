@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m12nlindwurm",
+  "encounterId": "ecs-m12nlindwurm",
+  "encounterHash": "cddbd2d165f0c815",
+  "liveCasts": {"scriptHash":"cddbd2d165f0c8156d3d1b5433f94a3a3af91ddb468d1e894ab77c69551b0307","cast":[46195,46198,46199,46396,48371],"area":[46181,46182,46189,46191,46202,46203,46205,46207,46208,46211,46212,46213,46227,47547,48090,48091,48092,48093,48094,48095],"damage":[46226,46228,47549,47552,48096,48097],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

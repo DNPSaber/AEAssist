@@ -271,6 +271,11 @@ public static class GlobalTrueNorthPlanner
                     demands[..demandCount],
                     rttMs,
                     out step1Reserved);
+            if (step1EarlyDirective == TrueNorthDirectiveMode.None && ReserveSecondGcdLock(in input, in plan, rttMs))
+            {
+                step1EarlyDirective = TrueNorthDirectiveMode.HoldReservedForUpcomingLock;
+                step1Reserved = 1;
+            }
             var nonPosFlags = step1EarlyDirective == TrueNorthDirectiveMode.EarlyWeaveNow
                 ? (baseFlags | MeleePositionalFeedbackFlags.TrueNorthActiveOrCommitted)
                 : baseFlags;
@@ -502,6 +507,29 @@ public static class GlobalTrueNorthPlanner
             effectiveDesiredSide,
             nearestLockInMs,
             nearestLockDurationMs);
+    }
+
+    // Reserve the final charge through two fillers without starting an early walk or weave.
+    private static bool ReserveSecondGcdLock(in GlobalTrueNorthPlannerInput input, in MeleePositionalPlan plan, int rttMs)
+    {
+        if (!input.HasHorizonFeedback || !input.AutoTrueNorthEnabled || input.TrueNorthCharges != 1
+            || !plan.TryGetStep(2, out var step) || !step.HasPositional || !step.AllowsTrueNorth
+            || plan.GetStep(1).HasPositional || step.EtaMs <= 0 || step.EtaMs > MultiGcdPackingSpanMs
+            || input.NextChargeRemainingMs <= step.EtaMs
+            || (input.NextDowntimeInMs is >= 0 and var downtime && downtime < step.EtaMs + DowntimeSuppressionPadMs))
+            return false;
+
+        // A safe sector may still require a detour that misses the positional.
+        var budget = (long)step.EtaMs - WalkArrivalSafetyPadMs - rttMs;
+        if ((input.StepSafeMask & (1 << 2)) != 0 && CanReach(input.TimeToReachHorizonRequiredMs, budget))
+            return false;
+
+        return !step.HasAlternate || step.AlternatePenaltyPotency >= step.MissedPotency
+            || !input.SafeSectorsAtHorizonMask.ContainsSide(step.AlternateSide)
+            || !CanReach(input.TimeToReachHorizonAlternateMs, budget);
+
+        static bool CanReach(int travelMs, long budgetMs) =>
+            travelMs == 0 || (travelMs > 0 && travelMs < budgetMs);
     }
 
     private static TrueNorthDirectiveMode TryEvaluateStep1EarlyWeave(

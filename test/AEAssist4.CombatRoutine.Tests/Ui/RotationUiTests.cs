@@ -159,7 +159,7 @@ public sealed class RotationUiTests
         var configuration = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var actions = CombatRoutineServiceStubs.Action();
         var auras = CombatRoutineServiceStubs.Aura();
-        using var routine = new CombatRoutineService(actions, auras, CombatRoutineServiceStubs.Client(), world,
+        using var routine = CombatRoutineTestHost.Create(actions, auras, CombatRoutineServiceStubs.Client(), world,
             configuration, CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), null,
             new WorldProbe(configuration, actions, auras));
         var rotation = new HarnessRotation([], _ => ResolverResult.NoDecision);

@@ -8,6 +8,19 @@ namespace AEAssist4.Config;
 [Serializable]
 public sealed class RadarUiSettings
 {
+    /// <summary>最小雷达缩放倍率。</summary>
+    public const float MinZoomScale = 0.5f;
+
+    /// <summary>最大雷达缩放倍率。</summary>
+    public const float MaxZoomScale = 3.0f;
+
+    /// <summary>默认雷达缩放倍率。</summary>
+    public const float DefaultZoomScale = 1.0f;
+
+    /// <summary>将雷达缩放倍率钳制到合法范围，非有限值回退为默认值。</summary>
+    public static float NormalizeZoomScale(float value) =>
+        float.IsFinite(value) ? Math.Clamp(value, MinZoomScale, MaxZoomScale) : DefaultZoomScale;
+
     /// <summary>Whether to enable the 2D tactical radar overlay (default false).</summary>
     public bool Enabled { get; set; }
 
@@ -15,7 +28,7 @@ public sealed class RadarUiSettings
     public RadarOrientationMode Orientation { get; set; } = RadarOrientationMode.NorthUp;
 
     /// <summary>Radar zoom scale (0.5 to 3.0).</summary>
-    public float ZoomScale { get; set; } = 1.0f;
+    public float ZoomScale { get; set; } = DefaultZoomScale;
 
     /// <summary>Whether to render minimal 3D ground projection hints.</summary>
     public bool ShowWorld3DOverlay { get; set; } = true;
@@ -29,16 +42,23 @@ public sealed class RadarUiSettings
     /// <summary>是否在 2D 战术雷达上绘制首领与精英目标的判定范围圈。</summary>
     public bool ShowBossHitboxRings { get; set; } = true;
 
-    /// <summary>是否在 2D 战术雷达中心（无场地边界时为主角周围）绘制 5 yalms / 10 yalms 同心距离参考环与十字准线（默认隐藏）。</summary>
-    public bool ShowRangeRings { get; set; }
-
+    public bool ShowPartyRoles { get; set; } = true;
+    public bool ShowMechanicArrows { get; set; } = true;
+    public bool ShowBossPositionals { get; set; }
     /// <summary>是否在 2D 战术雷达上显示游戏内已放置的场地标点。</summary>
     public bool ShowFieldWaymarks { get; set; } = true;
 
-    /// <summary>是否开启 2D 战术雷达鼠标穿透（默认关闭；HUD 布局编辑模式下临时恢复操作）。</summary>
-    public bool ClickThrough { get; set; }
+    // 兼容旧配置：曾开启鼠标穿透的存档自动迁移到锁定位置（已包含画布穿透与按钮悬停点击）。
+    public bool ClickThrough
+    {
+        set
+        {
+            if (value)
+                LockPosition = true;
+        }
+    }
 
-    /// <summary>是否锁定 2D 战术雷达位置与尺寸（默认关闭；锁定后禁止拖动与缩放，但仍可点击雷达上的按钮；HUD 布局编辑模式下临时解锁）。</summary>
+    /// <summary>是否锁定 2D 战术雷达位置（默认关闭；锁定后禁止拖动并穿透画布以便拖拽视角，右上角自动移动开关仍可点击；HUD 布局编辑模式下临时解锁）。</summary>
     public bool LockPosition { get; set; }
 
     private OverlayVisibilityMode? _visibility;
@@ -70,7 +90,7 @@ public sealed class RadarUiSettings
     /// <summary>Normalizes radar UI settings.</summary>
     public void Normalize()
     {
-        ZoomScale = float.IsFinite(ZoomScale) ? Math.Clamp(ZoomScale, 0.5f, 3.0f) : 1.0f;
+        ZoomScale = NormalizeZoomScale(ZoomScale);
         Visibility = Visibility.Normalize();
     }
 }

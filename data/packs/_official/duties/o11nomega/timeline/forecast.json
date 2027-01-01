@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o11nomega",
+  "encounterId": "ecs-o11nomega",
+  "encounterHash": "41ff89bf5b755953",
+  "liveCasts": {"scriptHash":"41ff89bf5b7559538c7d5f5d6ec06300177895861b470ef2ebadeb80f01fc65f","cast":[],"area":[12925,12927,12929,12930,12931,12932,12933,13724,13737,13738],"damage":[12921,12922,12923,12934,12935],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o1nalteroite",
+  "encounterId": "ecs-o1nalteroite",
+  "encounterHash": "40fb100fb640fcd2",
+  "liveCasts": {"scriptHash":"40fb100fb640fcd25f427290210fd5e7375efc7400e4614a476661f52c48c34d","cast":[7896,7898],"area":[9178,9185],"damage":[9175,9179,9180],"knockback":[9186]},
+  "coverage": [],
+  "windows": []
+}

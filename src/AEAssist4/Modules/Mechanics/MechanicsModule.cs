@@ -390,16 +390,10 @@ internal sealed class MechanicsModule : IModule
                 SettingSearch.MarkLastItem("mechanics.radar_show_boss_hitbox_rings");
                 UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_boss_hitbox_rings_hint")); // 在 2D 战术雷达上显示首领与精英目标的判定范围圈。
 
-                var showRangeRings = settings.Radar.ShowRangeRings;
-                var rangeRingsLabel = _localization.Translate("mechanics.radar_show_range_rings"); // 显示距离参考环
-                if (ConfigCheckbox.Draw(rangeRingsLabel, ref showRangeRings))
-                {
-                    settings.Radar.ShowRangeRings = showRangeRings;
-                    _changed = true;
-                }
-                SettingSearch.MarkLastItem("mechanics.radar_show_range_rings");
-                UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_range_rings_hint")); // 在雷达中心（无场地边界时为主角周围）显示 5 米与 10 米同心距离参考环及十字准线。
-
+                var radar = settings.Radar;
+                radar.ShowBossPositionals = RadarOption("mechanics.radar_positionals", "mechanics.radar_positionals_hint", radar.ShowBossPositionals);
+                radar.ShowPartyRoles = RadarOption("mechanics.radar_roles", "mechanics.radar_roles_hint", radar.ShowPartyRoles, true);
+                radar.ShowMechanicArrows = RadarOption("mechanics.radar_arrows", "mechanics.radar_arrows_hint", radar.ShowMechanicArrows, true);
                 var waymarksLabel = _localization.Translate("mechanics.radar_show_field_waymarks"); // 显示场地标点
                 if (CanPlaceNextCheckboxOnSameLine(waymarksLabel))
                     UiLayout.SameLine();
@@ -412,18 +406,6 @@ internal sealed class MechanicsModule : IModule
                 SettingSearch.MarkLastItem("mechanics.radar_show_field_waymarks");
                 UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_field_waymarks_hint")); // 在雷达上显示已放置的标点。圆形为 A–D，方形为 1–4。
 
-                var clickThroughLabel = _localization.Translate("mechanics.radar_click_through"); // 鼠标穿透
-                if (CanPlaceNextCheckboxOnSameLine(clickThroughLabel))
-                    UiLayout.SameLine();
-                var clickThrough = settings.Radar.ClickThrough;
-                if (ConfigCheckbox.Draw(clickThroughLabel, ref clickThrough))
-                {
-                    settings.Radar.ClickThrough = clickThrough;
-                    _changed = true;
-                }
-                SettingSearch.MarkLastItem("mechanics.radar_click_through");
-                UiTooltip.ForLast(_localization.Translate("mechanics.radar_click_through_hint")); // 鼠标点击直接穿透雷达窗口，无法拖动、缩放或点击雷达按钮（HUD 布局编辑模式下临时恢复操作）。
-
                 var lockPositionLabel = _localization.Translate("mechanics.radar_lock_position"); // 锁定位置
                 if (CanPlaceNextCheckboxOnSameLine(lockPositionLabel))
                     UiLayout.SameLine();
@@ -434,7 +416,7 @@ internal sealed class MechanicsModule : IModule
                     _changed = true;
                 }
                 SettingSearch.MarkLastItem("mechanics.radar_lock_position");
-                UiTooltip.ForLast(_localization.Translate("mechanics.radar_lock_position_hint")); // 固定雷达位置与尺寸，禁止拖动和缩放，但仍可点击雷达上的按钮（HUD 布局编辑模式下临时解锁）。
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_lock_position_hint")); // 固定雷达位置并穿透画布以便拖拽视角，右上角自动移动开关仍可点击（HUD 布局编辑模式下临时解锁）。
 
                 var transparentLabel = _localization.Translate("mechanics.radar_transparent_background"); // 背景透明
                 if (CanPlaceNextCheckboxOnSameLine(transparentLabel))
@@ -446,7 +428,28 @@ internal sealed class MechanicsModule : IModule
                     _changed = true;
                 }
                 SettingSearch.MarkLastItem("mechanics.radar_transparent_background");
-                UiTooltip.ForLast(_localization.Translate("mechanics.radar_transparent_background_hint")); // 隐藏雷达窗口底色与外框，仅保留透明标题、场地轮廓、危险区与标记（未开穿透或锁定时仍可拖动缩放）。
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_transparent_background_hint")); // 隐藏雷达窗口底色与外框，仅保留透明标题、场地轮廓、危险区与标记（未锁定时仍可拖动位置）。
+
+                var zoomPercent = RadarUiSettings.NormalizeZoomScale(settings.Radar.ZoomScale) * 100f;
+                var zoomLabel = SettingSearch.Label("mechanics.radar_zoom_scale"); // 雷达缩放
+                using (UiLayout.WithLabeledItemWidth(ClearanceSliderWidth, zoomLabel))
+                {
+                    if (UiInput.SliderFloat(
+                            zoomLabel,
+                            ref zoomPercent,
+                            RadarUiSettings.MinZoomScale * 100f,
+                            RadarUiSettings.MaxZoomScale * 100f,
+                            "%.0f%%"))
+                    {
+                        settings.Radar.ZoomScale = RadarUiSettings.NormalizeZoomScale(MathF.Round(zoomPercent) / 100f);
+                    }
+                    if (ImGui.IsItemDeactivatedAfterEdit())
+                    {
+                        settings.Radar.Normalize();
+                        _configuration.Save(_pluginInterface);
+                    }
+                }
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_zoom_scale_hint")); // 按比例调整战术雷达正方形窗口与场地的显示大小（50%–300%）。
 
                 var visibilityChanged = false;
                 settings.Radar.Visibility = _radarVisibility.Draw("mechanics.radar_visibility", settings.Radar.Visibility, ref visibilityChanged);
@@ -737,5 +740,17 @@ internal sealed class MechanicsModule : IModule
         // 绘制后光标已回到下一行起点，须从上一项右缘量剩余宽度，避免长标签被卡片裁掉。
         var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
         return ImGui.GetItemRectMax().X + needed <= right;
+    }
+
+    private bool RadarOption(string key, string hint, bool value, bool sameLine = false)
+    {
+        var label = _localization.Translate(key);
+        if (sameLine && CanPlaceNextCheckboxOnSameLine(label))
+            UiLayout.SameLine();
+        if (ConfigCheckbox.Draw(label, ref value))
+            _changed = true;
+        SettingSearch.MarkLastItem(key);
+        UiTooltip.ForLast(_localization.Translate(hint));
+        return value;
     }
 }

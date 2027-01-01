@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex3endsinger",
+  "encounterId": "ecs-ex3endsinger",
+  "encounterHash": "dd7059c3adbe5a15",
+  "liveCasts": {"scriptHash":"dd7059c3adbe5a15fac25915b5982777d7b31fb96847dd6db22b36703b188054","cast":[28664,28665,28670,28671,28672,28673,28680,28700],"area":[28666,28668,28675,28678,28681,28682,28689,28705,28706,28717,28720],"damage":[28663,28722,29381],"knockback":[28667,28677]},
+  "coverage": [],
+  "windows": []
+}

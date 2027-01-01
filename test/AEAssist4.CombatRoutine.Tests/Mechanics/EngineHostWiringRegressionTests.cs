@@ -14,12 +14,8 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests.Mechanics;
 
 /// <summary>
-/// 宿主机制管线与战斗日志遥测共性缺陷回归测试（Phase 1 审计确认项）：
-/// P0-1 EncounterPerceptionPipeline 脚本边界自愈降级同步刷新 PerceptionFrameSnapshot.Arena 为 Unbounded；
-/// P0-2 WalkAndFacingArbiterSystem 覆盖 objective.HardConstraints 的紧公差强制 PointAnchor；
-/// P0-5 AutoHazardSensor 对活跃分摊宿主上的 CastType 7 圆形分摊与 CastType 4/12 直线分摊执行抑制；
-/// P0-6 CombatObjectiveBuilder 合并多眼渐进收紧、ThinIce/ForcedMarch 遵循 LearnedDeathwall/DynamicFloorGrid 与中段障碍采样；
-/// Telemetry CombatRoutineService.LogExtendedNativeEvent 记录 TargetVfx(EventVfx) 到 combat-log-v1。
+/// Exercises arena fallback, mandatory anchors, stack suppression, movement constraints
+/// and TargetVfx telemetry through the host mechanics pipeline.
 /// </summary>
 [Collection(CombatLogCollection.Name)]
 public sealed class EngineHostWiringRegressionTests : IDisposable
@@ -377,7 +373,7 @@ public sealed class EngineHostWiringRegressionTests : IDisposable
             Param1: 0x091Au,
             Param2: 2u);
 
-        CombatRoutineService.LogExtendedNativeEvent(in frame, in vfxEvent);
+        CombatRoutineTelemetry.LogExtendedNativeEvent(in frame, in vfxEvent);
         session.EndFight(CombatEndReason.CombatEnded);
 
         var lines = File.ReadAllLines(logPath);

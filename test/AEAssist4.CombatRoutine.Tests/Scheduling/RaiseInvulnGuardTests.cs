@@ -259,7 +259,7 @@ public sealed class RaiseInvulnGuardTests
         };
         var auras = CombatRoutineServiceStubs.Aura();
         using var configDir = new TemporaryDirectory("AEAssist4.RaiseInvulnGuardTests");
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),

@@ -344,11 +344,13 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
 
             var isOwnedByParty = entity.OwnerObjectId is > 0UL and not 0xE000_0000UL
                 && IsPartyOrPlayerObjectId(in frame, entity.OwnerObjectId.Value);
+            var isTargetingParty = entity.CurrentTargetObjectId is > 0UL
+                && IsPartyOrPlayerObjectId(in frame, entity.CurrentTargetObjectId.Value);
 
             var isHostileCategory = entity.Category == CombatEntityCategory.Hostile;
             var isHostileOrInCombat = isHostileCategory
                 || entity.IsHostile == true
-                || (!isOwnedByParty && entity.InCombat == true);
+                || (!isOwnedByParty && entity.InCombat == true && (entity.IsBoss == true || isTargetingParty));
             var matchesTrackedBossDataId = !isOwnedByParty && trackedBossDataId != 0u && entity.DataId == trackedBossDataId;
             if (!isOwnedByParty && (matchesTrackedBossDataId || (entity.IsBoss == true && isHostileOrInCombat)) && entity.ObjectId != 0UL)
             {
@@ -361,14 +363,14 @@ public sealed class DutyFlowWorldSensor : ICombatFrameConsumer
                     || (entity.IsBoss == true && isHostileOrInCombat)
                     || (entity.ObjectId != 0UL && _trackedBossObjectIds.Contains(entity.ObjectId)));
 
-            // 敌人倒下后或首领转阶段不可选中时会被归为友方；尸体、当前跟踪首领与非友方归属的交战中 BattleNpc 均须保留。
+            // 敌人倒下后或首领转阶段不可选中时会被归为友方；尸体、当前跟踪首领与正攻击小队的不可选中交战 BattleNpc 须保留，忽略背景互殴演出 NPC。
             var isCorpse = entity is { IsDead: true, ObjectKind: EntityObjectKind.BattleNpc };
-            var isUntargetableBossOrCombatNpc = isTrackedBoss || (!isOwnedByParty && entity.InCombat == true);
+            var isUntargetableBossOrCombatNpc = isTrackedBoss || (!isOwnedByParty && entity.InCombat == true && isTargetingParty);
             if (!isHostileCategory && !isCorpse && !isUntargetableBossOrCombatNpc)
                 continue;
 
             var isHostile = (entity.IsHostile != false && (isHostileCategory || entity.IsTargetable != false))
-                || (!isOwnedByParty && entity.IsDead != true && (isTrackedBoss || entity.InCombat == true));
+                || (!isOwnedByParty && entity.IsDead != true && (isTrackedBoss || (entity.InCombat == true && isTargetingParty)));
 
             _enemies[_enemyCount++] = new DutyFlowActor
             {

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d07neverreap",
+  "encounterId": "ecs-d07neverreap",
+  "encounterHash": "e6c0061088298170",
+  "liveCasts": {"scriptHash":"e6c0061088298170513d304afb5feb3bf94904043b842773a971a2742653cea1","cast":[3882,3884,3886,4108,4109,4114,4115,4118,4119],"area":[3883,3885,4111,4117,4985],"damage":[4112],"knockback":[4116]},
+  "coverage": [],
+  "windows": []
+}

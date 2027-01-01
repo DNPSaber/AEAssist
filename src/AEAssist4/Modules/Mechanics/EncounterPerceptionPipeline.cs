@@ -270,6 +270,12 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
 
     #region IMechanicPriorityTargetSource
 
+    public bool IsHighEndDuty(uint territoryId, uint? contentId) =>
+        _encounterHost.IsHighEndDuty(territoryId, contentId);
+
+    public DutyEcsBlueprint? GetTargetBlueprint(uint territoryId) =>
+        _exposePriorityTargetSource ? _encounterHost.GetTargetBlueprint(territoryId) : null;
+
     /// <inheritdoc />
     public int PriorityTargetCount => _exposePriorityTargetSource ? _sink.PriorityTargetCount : 0;
 

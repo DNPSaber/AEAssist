@@ -557,7 +557,7 @@ public sealed class SimulatedCombatWorldFidelityTests
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         config.TargetSelector.Enabled = false;
         var auras = CombatRoutineServiceStubs.Aura();
-        using var combat = new CombatRoutineService(
+        using var combat = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),

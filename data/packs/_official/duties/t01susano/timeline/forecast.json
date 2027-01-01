@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t01susano",
+  "encounterId": "ecs-t01susano",
+  "encounterHash": "8156a0d837687b6c",
+  "liveCasts": {"scriptHash":"8156a0d837687b6cc9240f239370ace32b783b3420f6533a8cd217e64ad9c8b5","cast":[8220,8221,8223,8228,8229,8231,8233,8234,8235],"area":[8222,8224,8227,8588,9631],"damage":[8225,8226,8230,9506],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

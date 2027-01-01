@@ -335,6 +335,136 @@ public sealed class StatusDamageGateTests
         Assert.Empty(blocked);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MesoTerminalSwitchesToAssignedHellmakerWhenHeadsmanHasStatusMatchedBoost(bool keepCurrentTarget)
+    {
+        StatusTextInfo[] mesoTexts =
+        [
+            new(4542, "罪犯被捕α", "被处刑人擒获，只能对特定目标造成伤害", 214255),
+            new(4543, "罪犯被捕β", "被处刑人擒获，只能对特定目标造成伤害", 214255),
+            new(4544, "罪犯被捕γ", "被处刑人擒获，只能对特定目标造成伤害", 214255),
+            new(4545, "罪犯被捕δ", "被处刑人擒获，只能对特定目标造成伤害", 214255),
+            new(4546, "捉拿罪犯α", "捉拿了罪犯，未被赋予罪犯被捕α状态的对象无法对自身造成伤害", 214252),
+            new(4547, "捉拿罪犯β", "捉拿了罪犯，未被赋予罪犯被捕β状态的对象无法对自身造成伤害", 214252),
+            new(4548, "捉拿罪犯γ", "捉拿了罪犯，未被赋予罪犯被捕γ状态的对象无法对自身造成伤害", 214252),
+            new(4549, "捉拿罪犯δ", "捉拿了罪犯，未被赋予罪犯被捕δ状态的对象无法对自身造成伤害", 214252),
+            new(4550, "破狱", "击败了擒获自己的处刑人，可以对所有处刑人造成伤害", 214293),
+        ];
+
+        var gate = new StatusDamageGate(CreateData(mesoTexts, []));
+        var world = new SimulatedCombatWorld();
+        world.SetHeader(1292, 1);
+        world.SetPlayer(SimulatedPlayer.Default);
+        world.SetEncounter(default(EncounterSnapshot) with
+        {
+            InCombat = true,
+            IsPvp = false,
+            ContentId = 1028,
+            DutyState = DutyState.InProgress,
+            IsDutyStarted = true,
+        });
+
+        var bossAlpha = new SimEntity(EnemyTargetRankerTests.Enemy(11, 10) with { DataId = 18576 }, "Headsman Alpha");
+        var bossBeta = new SimEntity(EnemyTargetRankerTests.Enemy(12, 24) with { DataId = 18577 }, "Headsman Beta");
+        var bossGamma = new SimEntity(EnemyTargetRankerTests.Enemy(13, 25) with { DataId = 18578 }, "Headsman Gamma");
+        var bossDelta = new SimEntity(EnemyTargetRankerTests.Enemy(14, 26) with { DataId = 18579 }, "Headsman Delta");
+        var ownHellmaker = new SimEntity(EnemyTargetRankerTests.Enemy(21, 18) with
+        {
+            DataId = 18642,
+            Category = CombatEntityCategory.Friendly,
+            IsHostile = false,
+            InCombat = false,
+        }, "Own Hellmaker") { ObjectKind = SimObjectKind.BattleNpc };
+        var otherHellmaker = new SimEntity(EnemyTargetRankerTests.Enemy(22, 28) with
+        {
+            DataId = 18642,
+            Category = CombatEntityCategory.Friendly,
+            IsHostile = false,
+            InCombat = false,
+        }, "Other Hellmaker") { ObjectKind = SimObjectKind.BattleNpc };
+
+        var playerId = world.Player.ObjectId;
+        StatusSnapshot[] captorStatuses =
+        [
+            Status(11, 4546), Status(12, 4547), Status(13, 4548), Status(14, 4549),
+        ];
+
+        var targets = DispatchProxyStub.Create<IMemApiTarget>((method, args) => method.Name switch
+        {
+            nameof(IMemApiTarget.TrySetHostileTarget) or nameof(IMemApiTarget.TrySetMechanicTarget) =>
+                SetWorldTarget(world, (ulong)args![0]!),
+            nameof(IMemApiTarget.TryClearTarget) => ClearWorldTarget(world),
+            nameof(IMemApiTarget.CanAttackUnflaggedBattleNpc) => false,
+            _ => DispatchProxyStub.Default(method.ReturnType),
+        });
+        var config = new Configuration
+        {
+            TargetSelector = new TargetSelectorSettings { Enabled = true, KeepCurrentTarget = keepCurrentTarget }
+        };
+        var selector = new TargetSelectorService(
+            config,
+            targets,
+            [BuiltInDutyTargetRuleCatalog.CreateMesoTerminal()],
+            statusDamageGate: gate);
+        var publisher = new CombatFramePublisher(world, new TargetMemory());
+
+        // 阶段 1：玩家带罪犯被捕α（4542），对应处刑人 11 进入 preferredTargets（+200），其余 3 名被屏蔽。
+        world.SetEntities([bossAlpha, bossBeta, bossGamma, bossDelta]);
+        world.SetEnemyList([11, 12, 13, 14]);
+        world.SetStatuses([.. captorStatuses, Status(playerId, 4542)]);
+        world.SetCurrentTarget(null);
+        Assert.True(publisher.TryPublish(frame => selector.TrySelectTarget(frame, out _)));
+        Assert.Equal(11UL, world.CurrentTargetObjectId);
+
+        // 阶段 2：本牢房 12m 内刷出中立且不在仇恨列表的焦热刑具 21，另有远端刑具 22。
+        // 即使处刑人 11 享有 StatusMatchedPriorityBoost（+200），显式副本规则提权的焦热刑具 21（+1）仍须胜出。
+        world.SetEntities([bossAlpha, bossBeta, bossGamma, bossDelta, ownHellmaker, otherHellmaker]);
+        world.Advance(160);
+        Assert.True(publisher.TryPublish(frame => selector.TrySelectTarget(frame, out _)));
+        Assert.Equal(21UL, world.CurrentTargetObjectId);
+
+        // 阶段 3：击破焦热刑具 21 后切回本牢房处刑人 11（KeepCurrentTarget 模式下模拟目标死亡后客户端清空当前目标）。
+        world.SetEntities([
+            bossAlpha, bossBeta, bossGamma, bossDelta,
+            ownHellmaker with { Snapshot = ownHellmaker.Snapshot with { CurrentHp = 0, IsDead = true } },
+            otherHellmaker,
+        ]);
+        if (keepCurrentTarget)
+            world.SetCurrentTarget(null);
+        world.Advance(160);
+        Assert.True(publisher.TryPublish(frame => selector.TrySelectTarget(frame, out _)));
+        Assert.Equal(11UL, world.CurrentTargetObjectId);
+
+        // 阶段 4：击破本牢房处刑人并获得破狱（4550）后，切到其他仍存活的处刑人，不切其他牢房刑具。
+        if (!keepCurrentTarget)
+        {
+            world.SetEntities([
+                bossAlpha with { Snapshot = bossAlpha.Snapshot with { CurrentHp = 0, IsDead = true } },
+                bossBeta, bossGamma, bossDelta,
+                otherHellmaker,
+            ]);
+            world.SetEnemyList([12, 13, 14]);
+            world.SetStatuses([Status(12, 4547), Status(13, 4548), Status(14, 4549), Status(playerId, 4550)]);
+            world.Advance(160);
+            Assert.True(publisher.TryPublish(frame => selector.TrySelectTarget(frame, out _)));
+            Assert.Equal(12UL, world.CurrentTargetObjectId);
+        }
+
+        static bool SetWorldTarget(SimulatedCombatWorld w, ulong id)
+        {
+            w.SetCurrentTarget(id);
+            return true;
+        }
+
+        static bool ClearWorldTarget(SimulatedCombatWorld w)
+        {
+            w.SetCurrentTarget(null);
+            return true;
+        }
+    }
+
     private static StatusDamageRuleSet Rules() =>
         StatusDamageRuleSet.Parse(ChineseTexts, id => ChineseBnpcNames.GetValueOrDefault(id));
 

@@ -50,9 +50,9 @@ internal sealed class EncounterForecastRuntime
     {
         ArgumentNullException.ThrowIfNull(frame);
         var nowMs = frame.Header.SampledAtMs;
-        if (schedule is null)
+        if (schedule is null && annotation?.LiveCasts is null)
         {
-            // 无时间轴（无轴副本/换轴/团灭后清空）：不沿用上一代投影。
+            // No bound source remains after switching territories or unloading an axis.
             Reset();
             forecast = default;
             constraints = default;
@@ -67,10 +67,18 @@ internal sealed class EncounterForecastRuntime
         var targetId = frame.CurrentTarget.ObjectId ?? 0;
         var partySlot = frame.Player.PartyPosition;
         var resourceSignature = ComputeResourceSignature(frame, targetId, downtimeForecast, phaseState);
-        if (_cache.TryGet(contentRevision, runGeneration, phaseState.TransitionCount, targetId, partySlot, resourceSignature, nowMs, out var cached))
+        if (_cache.TryGet(contentRevision, runGeneration, phaseState.TransitionCount, targetId, partySlot,
+                resourceSignature, nowMs, out forecast, out constraints))
         {
-            forecast = cached.View;
-            constraints = cached.Constraints;
+            if (constraints.MaxStationaryMs is { } stationary)
+            {
+                var remaining = Math.Max(0, stationary - Math.Max(0, nowMs - forecast.SampledAtMs));
+                constraints = constraints with
+                {
+                    MaxStationaryMs = remaining,
+                    MaxCastTimeMs = Math.Min(remaining, constraints.MaxCastTimeMs ?? long.MaxValue)
+                };
+            }
             return;
         }
 
@@ -139,6 +147,17 @@ internal sealed class EncounterForecastRuntime
             }
         }
         MixU64(ref hash, targetFlags);
+        MixU64(ref hash, frame.Header.TerritoryId);
+        foreach (ref readonly var entity in frame.Entities.Span)
+        {
+            if (entity.IsCasting != true || entity.IsDead == true || entity.IsHostile == false
+                || entity.IsHostile is null && entity.Category != CombatEntityCategory.Hostile
+                || entity.CastActionId is not > 0 || entity.CastRemainingMs is not >= 0)
+                continue;
+            MixU64(ref hash, entity.ObjectId);
+            MixU64(ref hash, entity.CastActionId.Value);
+            MixU64(ref hash, unchecked((ulong)(frame.Header.SampledAtMs + entity.CastRemainingMs.Value)));
+        }
 
         var hints = frame.WorldHints;
         MixU64(ref hash, hints.IsAvailable ? 1UL : 0UL);
@@ -147,6 +166,32 @@ internal sealed class EncounterForecastRuntime
         MixNullableI64(ref hash, hints.NextDowntimeInMs);
         MixNullableI64(ref hash, hints.NextDowntimeEndInMs);
         MixU64(ref hash, (ulong)hints.ImminentSpecialMode);
+
+        // Match the relative movement and targetability inputs consumed by the collector.
+        var plan = hints.MovementPlan;
+        MixU64(ref hash, plan.IsAvailable ? 1UL : 0UL);
+        if (plan.IsAvailable)
+        {
+            MixU64(ref hash, (uint)Math.Clamp(plan.HorizonMs, 0, ForecastLimits.ShortHorizonMs));
+            MixU64(ref hash, plan.CurrentlyUntargetable ? 1UL : 0UL);
+            MixU64(ref hash, unchecked((ulong)plan.NextUntargetableInMs));
+            if (plan.NextUntargetableInMs >= 0)
+                MixU64(ref hash, (uint)Math.Max(0, plan.NextUntargetableDurationMs));
+
+            var count = Math.Min((int)plan.SegmentCount, MovementPlanIntent.MaxSegments);
+            MixU64(ref hash, (uint)count);
+            for (var i = 0; i < count; i++)
+            {
+                var segment = plan.GetSegment(i);
+                var start = Math.Max(0, segment.StartEarliestMs);
+                var probability = segment.Probability > 0f ? Math.Min(1f, segment.Probability) : 1f;
+                MixU64(ref hash, (uint)start);
+                MixU64(ref hash, (uint)Math.Max(start, segment.DeadlineMs));
+                MixU64(ref hash, BitConverter.SingleToUInt32Bits(segment.DistanceYalms));
+                MixU64(ref hash, BitConverter.SingleToUInt32Bits(probability));
+                MixU64(ref hash, segment.MaxSingleStopMs <= 0 ? 1UL : 0UL);
+            }
+        }
 
         var caster = hints.CasterMobility;
         MixU64(ref hash, caster.IsAvailable ? 1UL : 0UL);

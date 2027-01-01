@@ -354,7 +354,7 @@ public sealed class OccultCrescentRaiseTests
             PositionYalms = new Vector3(4, 0, 0)
         };
         var source = new OccultRaiseSnapshotSource(OccultSouth, [selfEntity, deadMember], [deadParty]);
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions,
             CombatRoutineServiceStubs.Aura(),
             CombatRoutineServiceStubs.Client(),

@@ -436,6 +436,7 @@ internal static class DarkKnightResidualOverride
                 return false;
             case 4:
                 if (ctx.Level >= UnmendLevel
+                    && ctx.AllowUnmend
                     && ReadyOnTarget(ctx.Frame, Unmend, ctx.Target, ctx.WithinRangedReach))
                 {
                     result = IntentBuild.Gcd(Unmend.Key, ctx.Hostile);

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a21arachneeve",
+  "encounterId": "ecs-a21arachneeve",
+  "encounterHash": "3bdd3da4818ca985",
+  "liveCasts": {"scriptHash":"3bdd3da4818ca985b2a708584994fa136b1c6af5f59b38a6d14ba6c293edbb62","cast":[6094,6100,6146,6178,6202],"area":[6081,6083,6086,6093,6095,6096,6097,6098,6099,6103,6163,6172,6175,6176,6180,6181,6189,6200,6201,6204,6207,6226,6231,6238,6413,6453],"damage":[6085,6088,6090,6091,6144,6177,6179,6195,6229,6230,6233,6281],"knockback":[6190]},
+  "coverage": [],
+  "windows": []
+}

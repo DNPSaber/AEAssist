@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex2garuda",
+  "encounterId": "ecs-ex2garuda",
+  "encounterHash": "76ed5ecd3f6ac9b0",
+  "liveCasts": {"scriptHash":"76ed5ecd3f6ac9b0a2c29e6014e37f010bab3f015b500b387e7c746d8a39e694","cast":[],"area":[1380,1382,1549,1550,1553,1555,1777],"damage":[1384,1554],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

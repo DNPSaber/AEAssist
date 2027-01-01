@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "novicetank04",
+  "encounterId": "ecs-novicetank04",
+  "encounterHash": "3b63b63c56d21f63",
+  "liveCasts": {"scriptHash":"3b63b63c56d21f63ec2e79ec21e5acfb4c1fca973b2b4d70a4fb853c4f217418","cast":[],"area":[],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

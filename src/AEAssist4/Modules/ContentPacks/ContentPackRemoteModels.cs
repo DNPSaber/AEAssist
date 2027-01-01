@@ -120,4 +120,7 @@ public sealed record ContentPackRepositorySourceSnapshot(
     ContentPackRemoteIndex? Index,
     string? Error,
     string? Etag = null,
-    string? LastProbedUtc = null);
+    string? LastProbedUtc = null)
+{
+    public bool IsTrustRepository { get; init; }
+}

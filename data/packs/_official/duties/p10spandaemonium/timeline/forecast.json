@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "p10spandaemonium",
+  "encounterId": "ecs-p10spandaemonium",
+  "encounterHash": "b1f13ed511d5e97c",
+  "liveCasts": {"scriptHash":"b1f13ed511d5e97c01d2d4d82a4dbb53f1e3670a1d3103650930d35fd90e8cd9","cast":[33423,33424,33425,33426,33427,34489,34490,34491,34492],"area":[33405,33406,33407,33410,33413,33415,33418,33420,33422,33430,33432,33434,33435,33438,33440,33442,33443,33446,33447,34734,34736],"damage":[26708,33428],"knockback":[33416]},
+  "coverage": [],
+  "windows": []
+}

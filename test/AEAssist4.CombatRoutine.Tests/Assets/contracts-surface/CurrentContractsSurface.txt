@@ -436,6 +436,7 @@ enumval|AEAssist4.CombatRoutine.Contracts.ForecastWindowKind|Downtime = 7
 enumval|AEAssist4.CombatRoutine.Contracts.ForecastWindowKind|Hazard = 3
 enumval|AEAssist4.CombatRoutine.Contracts.ForecastWindowKind|HpExit = 8
 enumval|AEAssist4.CombatRoutine.Contracts.ForecastWindowKind|Move = 0
+enumval|AEAssist4.CombatRoutine.Contracts.ForecastWindowKind|ObservedCast = 10
 enumval|AEAssist4.CombatRoutine.Contracts.ForecastWindowKind|Station = 2
 enumval|AEAssist4.CombatRoutine.Contracts.ForecastWindowKind|TargetUntargetable = 5
 enumval|AEAssist4.CombatRoutine.Contracts.HostCombatToggle|Aoe = 1
@@ -2011,6 +2012,7 @@ method|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public virtual
 method|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public virtual int GetHashCode()
 method|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public virtual string ToString()
 method|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public void Deconstruct(out AEAssist4.CombatRoutine.Contracts.ForecastWindowKind Kind, out string Id, out string PhaseId, out AEAssist4.CombatRoutine.Contracts.PartyPositionMask Slots, out long StartMs, out long EndMs, out long DeadlineMs, out float DistanceYalms, out bool Continuous, out float MinRangeYalms, out float MaxRangeYalms, out string TargetKey, out string AnchorKey)
+method|AEAssist4.CombatRoutine.Contracts.ForecastCastProfile|public AEAssist4.CombatRoutine.Contracts.ForecastWindowKind Classify(uint actionId)
 method|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|private bool PrintMembers(System.Text.StringBuilder builder)
 method|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public bool Equals(AEAssist4.CombatRoutine.Contracts.ForecastEventKey other)
 method|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public static bool op_Equality(AEAssist4.CombatRoutine.Contracts.ForecastEventKey left, AEAssist4.CombatRoutine.Contracts.ForecastEventKey right)
@@ -3871,6 +3873,7 @@ property|AEAssist4.CombatRoutine.Contracts.EncounterCombatHints|public bool HasC
 property|AEAssist4.CombatRoutine.Contracts.EncounterCombatHints|public bool HasTankBusterTarget { get; }
 property|AEAssist4.CombatRoutine.Contracts.EncounterCombatHints|public ulong CleansePartyMask { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.EncounterCombatHints|public ulong TankBusterPlayersMask { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterForecastAnnotation|public AEAssist4.CombatRoutine.Contracts.ForecastCastProfile LiveCasts { get; }
 property|AEAssist4.CombatRoutine.Contracts.EncounterForecastAnnotation|public System.Collections.Generic.IReadOnlyList<AEAssist4.CombatRoutine.Contracts.ForecastAnnotationCoverage> Coverage { get; }
 property|AEAssist4.CombatRoutine.Contracts.EncounterForecastAnnotation|public System.Collections.Generic.IReadOnlyList<AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow> Windows { get; }
 property|AEAssist4.CombatRoutine.Contracts.EncounterForecastAnnotation|public long ContentRevision { get; }
@@ -4039,6 +4042,8 @@ property|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public strin
 property|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public string Id { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public string PhaseId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public string TargetKey { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.ForecastCastProfile|public int Count { get; }
+property|AEAssist4.CombatRoutine.Contracts.ForecastCastProfile|public string ScriptHash { get; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public AEAssist4.CombatRoutine.Contracts.ForecastWindowKind Kind { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public int EventId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public int Occurrence { get; init; }
@@ -5433,6 +5438,7 @@ type|sealed class|AEAssist4.CombatRoutine.Contracts.CommandSpec
 type|sealed class|AEAssist4.CombatRoutine.Contracts.EncounterForecastAnnotation
 type|sealed class|AEAssist4.CombatRoutine.Contracts.ExecutionEventContext
 type|sealed class|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationIssue
+type|sealed class|AEAssist4.CombatRoutine.Contracts.ForecastCastProfile
 type|sealed class|AEAssist4.CombatRoutine.Contracts.FrozenRotation
 type|sealed class|AEAssist4.CombatRoutine.Contracts.LifecycleContext
 type|sealed class|AEAssist4.CombatRoutine.Contracts.NamedCommandContext

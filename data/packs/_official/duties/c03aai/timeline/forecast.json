@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "c03aai",
+  "encounterId": "ecs-c03aai",
+  "encounterHash": "5a1bbc8cd32d3c82",
+  "liveCasts": {"scriptHash":"5a1bbc8cd32d3c82e4b65089fdde0d9f58da2897d287cc875a329c27faa2b7c4","cast":[],"area":[34959,34980,34984,34985,35148,35158,35177,35187,35537,35563,35768,35773,35774,35775,35777,35781,35785,35788,35789,35790,35795,35796,35814,35835,35839,35840,35898,35900,35915,35917,35940,35951],"damage":[],"knockback":[35150,35179]},
+  "coverage": [],
+  "windows": []
+}

@@ -643,7 +643,7 @@ public sealed class TimelineHotReloadAndRecapTests
         var client = CombatRoutineServiceStubs.Client();
 
         var timelineSnapshot = new CombatTimelineService();
-        var service = new CombatRoutineService(
+        var service = CombatRoutineTestHost.Create(
             actions,
             auras,
             client,

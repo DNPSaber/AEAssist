@@ -348,6 +348,8 @@ public static class ArenaCoordinateCalibrator
             DutyName = timeline.DutyName,
             DurationMs = timeline.DurationMs,
             InitialWeatherId = timeline.InitialWeatherId,
+            RecordedPhaseStartMs = timeline.RecordedPhaseStartMs,
+            RecordedLiveDecisions = timeline.RecordedLiveDecisions,
             Actors = calibratedActors,
             Events = calibratedEvents,
             HitRules = calibratedHitRules,

@@ -293,7 +293,7 @@ public sealed class HostMechanicsBugfixRegressionTests
 
             var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
             var auras = CombatRoutineServiceStubs.Aura();
-            using var service = new CombatRoutineService(
+            using var service = CombatRoutineTestHost.Create(
                 world,
                 auras,
                 CombatRoutineServiceStubs.Client(),
@@ -570,6 +570,76 @@ public sealed class HostMechanicsBugfixRegressionTests
         var choice = decision.Select(in stillUnsafeFrame, canUseOgcd: true, out _, knockbackAtMs: 11_000L);
         Assert.NotNull(choice);
         Assert.Equal(FrameworkActionDecision.SurecastId, choice!.Value.ActionId);
+    }
+
+    [Fact]
+    public void SelectAntiKnockback_TriggersAt3600msLead_AndPrioritizesOverHardSprint()
+    {
+        var settings = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = true };
+        var actionsStub = new StubActionApi();
+        var decision = new FrameworkActionDecision(settings, actionsStub);
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(10_000L, 1304u, 1UL),
+            Encounter = new EncounterSnapshot { TerritoryId = 1304u, DutyState = DutyState.InProgress, InCombat = true, IsPvp = false },
+            Player = MakePlayer(JobId.Summoner, JobRole.MagicDps, new Vector3(-192.9f, 0f, 163.4f)),
+            Entities = new[] { MakeAllyEntity(PlayerId, new Vector3(-192.9f, 0f, 163.4f)) }
+        };
+
+        // 1. 距击退 3600ms 时已进入 4200ms 触发窗（覆盖 1.5s 短 GCD 职业）；4500ms 尚不触发。
+        var early = decision.Select(in frame, canUseOgcd: true, out _, knockbackAtMs: 13_600L);
+        Assert.NotNull(early);
+        Assert.Equal(FrameworkActionDecision.SurecastId, early!.Value.ActionId);
+        Assert.Null(decision.Select(in frame, canUseOgcd: true, out _, knockbackAtMs: 14_500L));
+
+        // 2. 同时存在 HardSprint 与可防击退窗口时，防击退（7559 沉稳咏唱）必须抢在 HardSprint 之前提交。
+        var host = new SimpleRecordingActionHost();
+        var scheduler = new CombatScheduler(settings, aoeActions: null, diagnosticsEnabled: true, frameworkActionDecision: decision, actions: actionsStub);
+        Assert.True(scheduler.RequestSprintScheduled(new SprintScheduleRequest(
+            EarliestMs: 10_000L,
+            PonrMs: 10_100L,
+            DeadlineMs: 12_000L,
+            Priority: SprintSchedulePriority.MandatoryHard,
+            Source: "mechanics.sprint")).Succeeded);
+        var hostState = new ExecutionHostState(
+            NowMs: 10_000L,
+            ActorId: PlayerId,
+            GcdRemainingMs: 1_500f,
+            GcdDurationMs: 2_500f,
+            AnimationLockMs: 0f,
+            IsCasting: false,
+            GcdCycle: 1)
+        {
+            KnockbackAtMs = 11_200L
+        };
+        scheduler.ExecuteFrame(in frame, hostState, host, rotation: null, enabled: true, paused: false);
+        Assert.Single(host.SubmittedActionIds);
+        Assert.Equal(FrameworkActionDecision.SurecastId, host.SubmittedActionIds[0]);
+    }
+
+    private sealed class SimpleRecordingActionHost : IActionExecutionHost
+    {
+        public List<uint> SubmittedActionIds { get; } = [];
+
+        public FrozenSubmission Freeze(ActionIntent intent, CombatFrame frame)
+        {
+            var id = intent.ActionKey.Value switch
+            {
+                "host.action.surecast" => FrameworkActionDecision.SurecastId,
+                "host.action.arms-length" => FrameworkActionDecision.ArmsLengthId,
+                _ => CombatRoutineService.TryParseHostUtilityActionId(intent.ActionKey, out var utilId) ? utilId : 1u
+            };
+            return new FrozenSubmission(ErrorCode.None, id, ResolvedActionTarget.ForObjectId(frame.Player.ObjectId));
+        }
+
+        public ErrorCode ValidateLive(ActionIntent intent, uint actualId, ResolvedActionTarget target)
+            => ErrorCode.None;
+
+        public bool Request(ActionIntent intent, uint actualId, ResolvedActionTarget target)
+        {
+            SubmittedActionIds.Add(actualId);
+            return true;
+        }
     }
 
     [Fact]

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d16amdapor",
+  "encounterId": "ecs-d16amdapor",
+  "encounterHash": "0e54c5aa602695ed",
+  "liveCasts": {"scriptHash":"0e54c5aa602695ed9e7bc8bc12b29fbb1858c3afac8750df43ae198b71ed1578","cast":[1079],"area":[584,1045,1046,1072,1073,1077,1083,1084,1086,1087],"damage":[1074,1078,1085,1088],"knockback":[1047]},
+  "coverage": [],
+  "windows": []
+}

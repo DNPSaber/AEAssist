@@ -19,7 +19,7 @@ public readonly record struct ForecastAnnotationCoverage(
     public ForecastPartition Partition => Kind == ForecastWindowKind.Station ? ForecastPartition.Station : ForecastPartition.Movement;
 }
 
-/// <summary>forecast v1 单条窗口（move/disengage/station）；时间相对所在阶段入口，区间左闭右开。</summary>
+/// <summary>A phase-relative move, disengage, station or damage window with an exclusive end.</summary>
 public readonly record struct ForecastAnnotationWindow(
     ForecastWindowKind Kind,
     string Id,
@@ -48,7 +48,8 @@ public sealed class EncounterForecastAnnotation
         string? strategyId,
         long contentRevision,
         IReadOnlyList<ForecastAnnotationCoverage> coverage,
-        IReadOnlyList<ForecastAnnotationWindow> windows)
+        IReadOnlyList<ForecastAnnotationWindow> windows,
+        ForecastCastProfile? liveCasts)
     {
         DutyKey = dutyKey;
         EncounterId = encounterId;
@@ -57,6 +58,7 @@ public sealed class EncounterForecastAnnotation
         ContentRevision = contentRevision;
         Coverage = coverage;
         Windows = windows;
+        LiveCasts = liveCasts;
     }
 
     /// <summary>注解绑定的稳定副本键。</summary>
@@ -80,6 +82,9 @@ public sealed class EncounterForecastAnnotation
     /// <summary>预测窗口列表。</summary>
     public IReadOnlyList<ForecastAnnotationWindow> Windows { get; }
 
+    /// <summary>Optional script-bound live cast rules, independent of phase tracking.</summary>
+    public ForecastCastProfile? LiveCasts { get; }
+
     /// <summary>当前攻略是否适用；未声明 <see cref="StrategyId"/> 时恒适用。</summary>
     public bool AppliesToStrategy(string? strategyId)
         => StrategyId is null || string.Equals(StrategyId, strategyId, StringComparison.Ordinal);
@@ -97,7 +102,7 @@ public static class EncounterForecastDocument
 
     private static readonly HashSet<string> TopLevelFields = new(StringComparer.Ordinal)
     {
-        "schemaVersion", "dutyKey", "encounterId", "encounterHash", "coverage", "windows", "strategyId"
+        "schemaVersion", "dutyKey", "encounterId", "encounterHash", "coverage", "windows", "strategyId", "liveCasts"
     };
 
     private static readonly HashSet<string> CommonWindowFields = new(StringComparer.Ordinal)
@@ -168,7 +173,8 @@ public static class EncounterForecastDocument
             var encounterHash = ReadNonEmptyString(root, "encounterHash", origin, problems, required: true);
             var strategyId = ReadNonEmptyString(root, "strategyId", origin, problems, required: false);
 
-            var coverage = new List<ForecastAnnotationCoverage>();
+            var liveCasts = ForecastCastProfile.Parse(root, origin, problems);
+        var coverage = new List<ForecastAnnotationCoverage>();
             if (!root.TryGetProperty("coverage", out var coverageElement) || coverageElement.ValueKind != JsonValueKind.Array)
             {
                 problems.Add(new("FORECAST-SCHEMA", $"{origin}: 'coverage' must be an array."));
@@ -211,7 +217,7 @@ public static class EncounterForecastDocument
                 strategyId,
                 revision,
                 Array.AsReadOnly(coverage.ToArray()),
-                Array.AsReadOnly(windows.ToArray()));
+                Array.AsReadOnly(windows.ToArray()), liveCasts);
             issues = problems;
             return true;
         }
@@ -330,7 +336,7 @@ public static class EncounterForecastDocument
             return;
         }
 
-        if (!TryKind(item, "kind", prefix, problems, out var kind))
+        if (!TryKind(item, "kind", prefix, problems, out var kind, allowDamage: true))
             return;
 
         var allowed = new HashSet<string>(CommonWindowFields, StringComparer.Ordinal);
@@ -438,7 +444,7 @@ public static class EncounterForecastDocument
             anchorKey));
     }
 
-    private static bool TryKind(JsonElement item, string name, string prefix, List<ForecastAnnotationIssue> problems, out ForecastWindowKind kind)
+    private static bool TryKind(JsonElement item, string name, string prefix, List<ForecastAnnotationIssue> problems, out ForecastWindowKind kind, bool allowDamage = false)
     {
         kind = default;
         if (!item.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.String)
@@ -449,6 +455,9 @@ public static class EncounterForecastDocument
 
         switch (element.GetString())
         {
+            case "damage" when allowDamage:
+                kind = ForecastWindowKind.Damage;
+                return true;
             case "move":
                 kind = ForecastWindowKind.Move;
                 return true;
@@ -459,13 +468,14 @@ public static class EncounterForecastDocument
                 kind = ForecastWindowKind.Station;
                 return true;
             default:
-                problems.Add(new("FORECAST-RANGE", $"{prefix} has unsupported kind '{element.GetString()}' (expected move/disengage/station)."));
+                problems.Add(new("FORECAST-RANGE", $"{prefix} has unsupported kind '{element.GetString()}'."));
                 return false;
         }
     }
 
     private static string KindName(ForecastWindowKind kind) => kind switch
     {
+        ForecastWindowKind.Damage => "damage",
         ForecastWindowKind.Move => "move",
         ForecastWindowKind.Disengage => "disengage",
         ForecastWindowKind.Station => "station",

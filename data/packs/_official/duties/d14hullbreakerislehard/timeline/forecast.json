@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d14hullbreakerislehard",
+  "encounterId": "ecs-d14hullbreakerislehard",
+  "encounterHash": "c429fb2b2b6184d2",
+  "liveCasts": {"scriptHash":"c429fb2b2b6184d2d42b20a2a3a84160d17cc98fea61b1228ddea4625005adeb","cast":[],"area":[1003,6109,6110,6112,6116,6121,6123,6129,6132,6133,6135],"damage":[6119,6124,6137],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

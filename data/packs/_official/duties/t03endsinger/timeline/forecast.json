@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t03endsinger",
+  "encounterId": "ecs-t03endsinger",
+  "encounterHash": "39555a7731881178",
+  "liveCasts": {"scriptHash":"39555a7731881178a9f12e0cccd224d9f049bba9de85d9bed0b54cb9ac312ab8","cast":[26181,26183,26184],"area":[24142,26158,26164,26171,26174,26175,26179,26180,26182,26188,26190,26195,26197,26199,26205,26619],"damage":[26156,26187,26203,26206,26207,26208,26209,26242,26618,27481],"knockback":[27754]},
+  "coverage": [],
+  "windows": []
+}

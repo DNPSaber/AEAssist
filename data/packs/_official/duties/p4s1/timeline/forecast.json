@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "p4s1",
+  "encounterId": "ecs-p4s1",
+  "encounterHash": "3efb01a647c1f73b",
+  "liveCasts": {"scriptHash":"3efb01a647c1f73b7561fa0e6a430e38bcdb5c33eb8c5f1bf2726c2943af8511","cast":[],"area":[28280],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

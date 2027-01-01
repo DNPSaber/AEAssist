@@ -300,11 +300,30 @@ internal static class BlackMageGcdRules
         if (!ctx.Thunderhead
             || ctx.DotBlacklisted
             || ctx.SkipDotForDyingTrash
-            || ctx.ThunderAction is not { } thunderAction
-            || !ctx.CanUse(thunderAction))
+            || ctx.ThunderAction is not { } thunderAction)
         {
             return ResolverResult.NoDecision;
         }
+
+        // 当前目标处于边缘导致 CircleHits==1 时，优先改向可达且能命中 >=2 敌对的群体中心直接上高震雷，避免先误打单体高闪雷。
+        if (!ctx.PrecombatEngaging
+            && ctx.CircleHits == 1
+            && !ctx.Frame.AoeDisabled
+            && ctx.Level >= ThunderIVLevel)
+        {
+            if (ctx.AimedAt is null
+                && TrySelectClusterThunder(in ctx, out var clusterResult))
+            {
+                return clusterResult;
+            }
+
+            // 四人本同波小怪错峰变可选中或开怪聚拢窗口内，暂缓单体高闪雷避免白占云砧。
+            if (ctx.IsDungeonTrash && ShouldDeferSingleThunderForIncomingPack(in ctx))
+                return ResolverResult.NoDecision;
+        }
+
+        if (!ctx.CanUse(thunderAction))
+            return ResolverResult.NoDecision;
 
         if (ctx.PrecombatEngaging)
         {
@@ -334,6 +353,120 @@ internal static class BlackMageGcdRules
             : ResolverResult.NoDecision;
     }
 
+    private static bool TrySelectClusterThunder(in BlackMageContext ctx, out ResolverResult result)
+    {
+        result = ResolverResult.NoDecision;
+        if (BlackMagePolicy.ThunderFor(ctx.Level, 2) is not { } probeThunder)
+            return false;
+
+        var entities = ctx.Frame.Entities.Span;
+        var bestHits = 1;
+        var bestTargetDotMs = long.MaxValue;
+        EntitySnapshot bestTarget = default;
+        var found = false;
+
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            if (!TargetQuery.CanBeHitByAoe(entity)
+                || !TargetQuery.CanReach(ctx.Frame, probeThunder.Key, in entity, AttackRange))
+                continue;
+
+            var hits = TargetQuery.CountHostileInCircle(entities, entity.PositionYalms, SplashRadius);
+            if (hits < 2)
+                continue;
+
+            var dotMs = ctx.Policy.GetDotRemainingMs(ctx.Frame, entity.ObjectId);
+            if (hits > bestHits || (hits == bestHits && dotMs < bestTargetDotMs))
+            {
+                bestHits = hits;
+                bestTargetDotMs = dotMs;
+                bestTarget = entity;
+                found = true;
+            }
+        }
+
+        if (!found)
+            return false;
+
+        if (BlackMagePolicy.ThunderFor(ctx.Level, bestHits) is not { } clusterThunder)
+            return false;
+
+        ref readonly var tune = ref BlackMageTuning.Active;
+        var thunderRefreshMs = Math.Max(2_500L, (long)(ctx.GcdMs * tune.ThunderRefreshGcdMult));
+        if (ctx.RaidBuffLeftMs > 0 && bestTargetDotMs > 0 && !ctx.Gauge.InUmbralIce)
+            thunderRefreshMs = Math.Min(thunderRefreshMs, 500L);
+
+        var clusterMinDotMs = bestTargetDotMs;
+        if (bestTarget.PositionYalms is { } center)
+        {
+            var circle = new AoeCircle(center, SplashRadius);
+            for (var i = 0; i < entities.Length; i++)
+            {
+                ref readonly var enemy = ref entities[i];
+                if (!TargetQuery.CanBeHitByAoe(enemy) || !circle.Contains(enemy))
+                    continue;
+                var enemyDotMs = ctx.Policy.GetDotRemainingMs(ctx.Frame, enemy.ObjectId);
+                if (enemyDotMs < clusterMinDotMs)
+                    clusterMinDotMs = enemyDotMs;
+            }
+        }
+
+        var effectiveSurviveMs = Math.Min(ctx.TargetAliveMs, ctx.NextDowntimeInMs);
+        var deferForBuffFlareStar = bestTargetDotMs > 0
+            && ctx.Gauge.InAstralFire
+            && ctx.Level >= FlareStarLevel
+            && ctx.Gauge.AstralSoulStacks >= AstralSoulCap
+            && ctx.RaidBuffLeftMs is > 0
+            && ctx.RaidBuffLeftMs <= (long)(ctx.GcdMs * tune.DeferThunderForFlareStarGcds)
+            && ctx.CanCast(FlareStar);
+
+        if (!deferForBuffFlareStar
+            && clusterMinDotMs <= thunderRefreshMs
+            && effectiveSurviveMs >= 14_000L
+            && BlackMagePolicy.Ready(ctx.Frame, clusterThunder, targetObjectId: bestTarget.ObjectId))
+        {
+            result = IntentBuild.Gcd(clusterThunder.Key, ActionTarget.ForObjectId(bestTarget.ObjectId));
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool ShouldDeferSingleThunderForIncomingPack(in BlackMageContext ctx)
+    {
+        if (ctx.AliveCombatEnemies >= 2 && ctx.NowMs < 2_500L && ctx.DotRemainingMs == 0)
+            return true;
+
+        if (ctx.Target.PositionYalms is not { } targetPos)
+            return false;
+
+        const float nearbyRadiusSq = 12f * 12f;
+        var entities = ctx.Frame.Entities.Span;
+        for (var i = 0; i < entities.Length; i++)
+        {
+            ref readonly var entity = ref entities[i];
+            if (entity.ObjectId == ctx.Target.ObjectId
+                || entity.ObjectKind is not (null or EntityObjectKind.BattleNpc)
+                || entity.Category == CombatEntityCategory.PartyMember
+                || entity.IsDead != false
+                || entity.IsTargetable != false
+                || entity.IsHostile == false
+                || entity.MaxHp is not > 0
+                || entity.PositionYalms is not { } pos)
+            {
+                continue;
+            }
+
+            var dx = pos.X - targetPos.X;
+            var dz = pos.Z - targetPos.Z;
+            if ((dx * dx) + (dz * dz) <= nearbyRadiusSq)
+                return true;
+        }
+
+        return false;
+    }
+
     // 3. 3+ 目标群体星极火阶段。
     private static ResolverResult AoeAstralFire(in BlackMageContext ctx)
     {
@@ -361,6 +494,12 @@ internal static class BlackMageGcdRules
             return Hit(FireII);
         if (ctx.HoldForLowLevelAoeTranspose)
             return ResolverResult.NoDecision;
+        if (ctx.ShouldAoETransposeToIce || (ctx.Aoe && level >= FlareStarLevel && ctx.TransposePending))
+        {
+            return ctx.IsForecastWithTransposeLookahead && ctx.CanCast(Freeze)
+                ? Hit(Freeze)
+                : ResolverResult.NoDecision;
+        }
         if (level >= HighBlizzardIILevel && ctx.CanCast(HighBlizzardII))
             return ctx.ShouldWaitForManafont ? ResolverResult.NoDecision : Hit(HighBlizzardII);
         if (level < HighBlizzardIILevel && ctx.CanCast(BlizzardII))
@@ -575,7 +714,7 @@ internal static class BlackMageGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 3+ 目标群体灵极冰阶段（高冰冻 -> 星灵移位 -> 核爆）。
+    // 6. 3+ 目标群体灵极冰阶段（100 级：星灵移位 -> 玄冰 -> 填充/星灵移位 -> 核爆；低等级保留高冰冻）。
     private static ResolverResult AoeUmbralIce(in BlackMageContext ctx)
     {
         if (!ctx.Aoe)
@@ -584,10 +723,12 @@ internal static class BlackMageGcdRules
         var level = ctx.Level;
         var gauge = ctx.Gauge;
         var effectiveMp = ctx.EffectiveIceMp;
+        var iceReady = ctx.AoeIceReadyToLeave;
 
-        if (!ctx.IceReadyToLeave)
+        if (!iceReady)
         {
-            if (gauge.UmbralIceStacks < ElementStackCap
+            if (level < FlareStarLevel
+                && gauge.UmbralIceStacks < ElementStackCap
                 && (gauge.UmbralHearts >= UmbralHeartCap || ctx.IceHeartsPending)
                 && (effectiveMp >= 9_000 || ctx.IceMpPending))
             {
@@ -602,7 +743,7 @@ internal static class BlackMageGcdRules
                 return Hit(BlizzardII);
         }
 
-        if (ctx.IceReadyToLeave || (!ctx.PrecombatEngaging && (ctx.FightEnding || ctx.GcdDowntimeImminent)) || ctx.TransposePending)
+        if (iceReady || (!ctx.PrecombatEngaging && (ctx.FightEnding || ctx.GcdDowntimeImminent)) || ctx.TransposePending)
         {
             if (ctx.ShouldAoETranspose || ctx.TransposePending)
             {
@@ -616,11 +757,24 @@ internal static class BlackMageGcdRules
                 }
                 return ResolverResult.NoDecision;
             }
+            if (level >= FlareStarLevel)
+            {
+                if (gauge.PolyglotStacks > 0 && ctx.PolyglotAction is { } aoeCdPoly && ctx.CanCast(aoeCdPoly))
+                    return Hit(aoeCdPoly);
+                if (ctx.Thunderhead && !ctx.DotBlacklisted && !ctx.SkipDotForDyingTrash
+                    && ctx.DotRemainingMs <= 12_000
+                    && ctx.ThunderAction is { } aoeCdTh && ctx.CanUse(aoeCdTh))
+                    return Hit(aoeCdTh);
+                if (gauge.IsParadoxActive && ctx.CircleHits <= 5 && ctx.CanUse(Paradox))
+                    return Hit(Paradox);
+                if (ctx.CanCast(Freeze))
+                    return Hit(Freeze);
+            }
             if (level >= HighFireIILevel && ctx.CanCast(HighFireII))
                 return Hit(HighFireII);
             if (level < HighFireIILevel && level >= FireIILevel && ctx.CanCast(FireII))
                 return Hit(FireII);
-            if (ctx.PrecombatEngaging && ctx.IceReadyToLeave && gauge.PolyglotStacks > 0
+            if (ctx.PrecombatEngaging && iceReady && gauge.PolyglotStacks > 0
                 && BlackMagePolicy.PolyglotFor(level, cleave2: true, ctx.Frame.AoeDisabled) is { } aoePoly
                 && ctx.CanCast(aoePoly))
                 return Hit(aoePoly);

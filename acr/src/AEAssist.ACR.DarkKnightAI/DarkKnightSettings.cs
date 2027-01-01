@@ -10,6 +10,8 @@ internal static class DarkKnightSettings
     public const string AutoPull = "auto-pull";
     public const string EmergencyAllyTbn = "emergency-ally-tbn";
     public const string AutoInvuln = "auto-invuln";
+    public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
+    public const string RangedFillerGcdWindowMs = MeleeEngagementSnapshot.RangedFillerGcdWindowMsSettingKey;
     private const string ShirkOtherTank = "shirk-other-tank";
     private const string HotkeyReprisal = "mit.party.reprisal";
     private const string HotkeyDarkMissionary = "mit.party.dark_missionary";
@@ -22,6 +24,13 @@ internal static class DarkKnightSettings
     public const string MutEmergencyAllyTbnOff = "mut.emergency_ally_tbn.off";
     public const string MutAutoInvulnOn = "mut.auto_invuln.on";
     public const string MutAutoInvulnOff = "mut.auto_invuln.off";
+    private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
+    private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
+
+    private static readonly UiDependency[] AutoRangedFillerEnabled =
+    [
+        new(AutoRangedFiller, UiDependencyOperator.Equals, SettingValue.FromBool(true))
+    ];
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -63,6 +72,25 @@ internal static class DarkKnightSettings
                 defaultValue: false,
                 sectionKey: "ai.drk.section.combat", // 战斗控制
                 descriptionKey: "ai.drk.emergency_ally_tbn_hint")
+            .AddToggle(
+                AutoRangedFiller,
+                "ai.drk.auto_ranged_filler", // 自动伤残
+                "ai.drk.short.auto_ranged_filler", // 伤残
+                defaultValue: true,
+                sectionKey: "ai.drk.section.combat", // 战斗控制
+                descriptionKey: "ai.drk.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
+            .AddIntSetting(
+                RangedFillerGcdWindowMs,
+                "ai.drk.ranged_filler_gcd_window_ms", // 远程填充排队窗口 (ms)
+                defaultValue: MeleeEngagementSnapshot.DefaultRangedQueueCommitMs,
+                minimum: 0,
+                maximum: 500,
+                step: 25,
+                sectionKey: "ai.drk.section.combat", // 战斗控制
+                descriptionKey: "ai.drk.ranged_filler_gcd_window_ms_hint",
+                dependencies: AutoRangedFillerEnabled)
             .AddOverlayHotkey(
                 ShirkOtherTank,
                 "ai.drk.hotkey.shirk_other_tank", // 退避给另一名坦克
@@ -107,6 +135,12 @@ internal static class DarkKnightSettings
                 AutoInvuln,
                 "Allow Living Dead in auto-mitigation",
                 "Keep Living Dead manual (disable auto-invulnerability)")
+            .AddBoolMutations(
+                MutAutoRangedFillerOn,
+                MutAutoRangedFillerOff,
+                AutoRangedFiller,
+                "Enable automatic Unmend fallback when disengaged",
+                "Disable automatic Unmend fallback")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoPullOff,

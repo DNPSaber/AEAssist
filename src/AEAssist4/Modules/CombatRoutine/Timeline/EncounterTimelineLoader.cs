@@ -749,43 +749,9 @@ public sealed class EncounterTimelineLoader
                 }
 
                 var canonicalDutyKey = ResolveCanonicalDutyKey(packResolver, encounterId, resolvedEncounterDutyKey);
-                IReadOnlyList<string>? forecastManifestCandidates = null;
-                if (packResolver is not null
-                    && packResolver.TryResolve(canonicalDutyKey, ContentPackRoles.Forecast, encounterId, out var packForecast)
-                    && packForecast.Kind == ContentPackResolutionKind.Pack
-                    && !string.IsNullOrWhiteSpace(packForecast.AbsolutePath))
-                {
-                    forecastManifestCandidates = [packForecast.AbsolutePath];
-                }
-
-                EncounterForecastAttachResult forecastResult;
-                if (isNonOfficialRuntimeAxis)
-                {
-                    if (_contentPackRuntime is not null
-                        && _contentPackRuntime.TryResolve(canonicalDutyKey, ContentPackRoles.Forecast, variant: encounterId, sourceId: runtimeAxisEntry!.SourceId, out var forecastEntry, out _)
-                        && forecastEntry is not null
-                        && !string.IsNullOrWhiteSpace(forecastEntry.AbsolutePath))
-                    {
-                        forecastResult = new EncounterForecastLoader().BindCandidates(
-                            [forecastEntry.AbsolutePath],
-                            schedule,
-                            encounterId,
-                            canonicalDutyKey);
-                    }
-                    else
-                    {
-                        forecastResult = EncounterForecastAttachResult.Missing;
-                    }
-                }
-                else
-                {
-                    forecastResult = new EncounterForecastLoader().LoadCompanion(
-                        encounterFilePath,
-                        schedule,
-                        encounterId,
-                        expectedDutyKey: canonicalDutyKey,
-                        manifestCandidates: forecastManifestCandidates);
-                }
+                var forecastResult = new EncounterForecastLoader().LoadForAxis(
+                    encounterFilePath, schedule, encounterId, canonicalDutyKey,
+                    packResolver, _contentPackRuntime?.Current, runtimeAxisEntry);
                 forecastAnnotation = forecastResult.Annotation;
                 forecastSourcePath = forecastResult.SourcePath;
                 forecastIsolationReason = forecastResult.IsolationReason;

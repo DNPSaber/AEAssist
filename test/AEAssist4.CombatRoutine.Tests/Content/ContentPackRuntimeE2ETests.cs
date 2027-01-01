@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
@@ -92,6 +93,59 @@ public sealed class ContentPackRuntimeE2ETests
         // Refresh() 重建快照也不得预加载 L1/L2。
         var refreshed = runtime.Refresh();
         Assert.Equal(0, refreshed.OfficialResolver!.LoadedShardCount);
+    }
+
+    [Fact]
+    public void ScriptOnlyOverlayWithoutATerritoryUsesTheOfficialDutyMapping()
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("script-forecast-overlay");
+        var packsRoot = Path.Combine(temp.Path, "Packs");
+        var officialDir = ContentPackRoots.FromRepository(ContentAuditFixtures.FindRepoRoot()).BundleRoot;
+        var world = new SimulatedCombatWorld();
+        var client = new MockClientState(world);
+        var player = new MockPlayerState(world) { ContentId = CharA };
+        using var identity = new CharacterIdentityService(client, player);
+        using var lifecycle = new ContentPackLifecycleService(packsRoot, officialDir);
+        using var runtime = new ContentPackRuntimeService(lifecycle, identity);
+        using var source = new ScriptForecastSource(runtime, dispatcher: null);
+        const string key = "a10aquarius";
+        const string directory = "duties/a10aquarius/scripts";
+        const string file = directory + "/Replacement.cs";
+        const string companion = "duties/a10aquarius/timeline/forecast.json";
+        var dir = Path.Combine(temp.Path, "managed-overlay");
+        var sha = ContentPackTestFixtures.WriteFile(dir, file, "public sealed class Replacement { }");
+        var digest = ContentPackPathPolicy.ComputeScriptGroupHash([new ContentPackFile(file, sha)]);
+        var script = ContentPackTestFixtures.Entry(key, ContentPackRoles.EncounterScript, "main", "bundle", directory, digest, e =>
+        {
+            e["scriptDirectory"] = directory;
+            e["files"] = new JsonArray(new JsonObject { ["path"] = file, ["sha256"] = sha });
+        });
+        var id = ContentPackForecastBinding.ScriptId(key);
+        var revision = ContentPackForecastBinding.ScriptRevision(digest);
+        var forecastSha = ContentPackTestFixtures.WriteFile(dir, companion, $$$"""
+            {"schemaVersion":1,"dutyKey":"{{{key}}}","encounterId":"{{{id}}}","encounterHash":"{{{revision}}}",
+             "coverage":[],"windows":[],"liveCasts":{"scriptHash":"{{{digest}}}","knockback":[44444]}}
+            """);
+        var forecast = ContentPackTestFixtures.Entry(key, ContentPackRoles.Forecast, id, "bundle", companion, forecastSha, e =>
+        {
+            e["encounterId"] = id;
+            e["encounterHash"] = revision;
+        });
+        ContentPackTestFixtures.WritePackV2(dir, "alternative", "managed", "alternative", [script, forecast]);
+        var installed = lifecycle.InstallPack(dir);
+        Assert.True(installed.Succeeded, installed.Error);
+        source.Prepare(1248);
+        Assert.Equal(ForecastWindowKind.Move, source.Current(1248)?.LiveCasts?.Classify(40650));
+        Assert.NotNull(lifecycle.AuthorizePack("alternative", [ContentPackRoles.EncounterScript, ContentPackRoles.Forecast], CharA));
+        Assert.Null(source.Current(1248));
+        source.Prepare(1248);
+        Assert.Equal(ForecastWindowKind.Move, source.Current(1248)?.LiveCasts?.Classify(44444));
+        Assert.Equal(ForecastWindowKind.ObservedCast, source.Current(1248)?.LiveCasts?.Classify(40650));
+        source.Prepare(uint.MaxValue);
+        Assert.Null(source.Current(uint.MaxValue));
+        Assert.True(lifecycle.UninstallPack("alternative"));
+        source.Prepare(1248);
+        Assert.Equal(ForecastWindowKind.Move, source.Current(1248)?.LiveCasts?.Classify(40650));
     }
 
     [Fact]

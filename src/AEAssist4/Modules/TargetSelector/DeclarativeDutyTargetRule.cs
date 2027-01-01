@@ -10,13 +10,15 @@ namespace AEAssist4.TargetSelector;
 internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
 {
     private readonly DutyTargetRuleSpec _spec;
+    private readonly uint _scriptTerritoryId;
     private readonly uint[] _territoryIds;
     private readonly DutyTargetRuleInfo? _info;
 
     /// <summary>使用指定的纯 C# 副本选敌规则规约构造适配器。</summary>
-    public DeclarativeDutyTargetRule(DutyTargetRuleSpec spec)
+    public DeclarativeDutyTargetRule(DutyTargetRuleSpec spec, uint scriptTerritoryId = 0)
     {
         _spec = spec ?? throw new ArgumentNullException(nameof(spec));
+        _scriptTerritoryId = scriptTerritoryId;
 
         var seen = new HashSet<uint>();
         var territories = new List<uint>(spec.Scopes.Length);
@@ -448,7 +450,9 @@ internal sealed class DeclarativeDutyTargetRule : IDutyTargetRule
     }
 
     private bool Applies(in CombatFrame frame) =>
-        _spec.MatchesScope(frame.Header.TerritoryId, frame.Encounter.ContentId);
+        _spec.Scopes.Length == 0 && _scriptTerritoryId != 0
+            ? _scriptTerritoryId == frame.Header.TerritoryId
+            : _spec.MatchesScope(frame.Header.TerritoryId, frame.Encounter.ContentId);
 
     private static bool TryFindPlayerStatusOffset(in CombatFrame frame, uint startId, uint rangeLen, out uint offset)
     {

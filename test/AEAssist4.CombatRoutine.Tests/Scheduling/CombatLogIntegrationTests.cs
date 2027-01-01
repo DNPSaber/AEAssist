@@ -87,7 +87,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
         var dutyState = new StubDutyState();
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -322,6 +322,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
         world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
         {
             TerritoryId = 1234,
+            IsHighEndDuty = false,
             InCombat = true,
             CombatElapsedMs = 1_000,
             IsPvp = false,
@@ -424,7 +425,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
             world.SetCurrentTarget(id);
             return true;
         }
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -477,6 +478,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
         world.SetEncounter(SimulatedCombatWorld.DefaultEncounter with
         {
             TerritoryId = 1234,
+            IsHighEndDuty = false,
             InCombat = false,
             CombatElapsedMs = null,
             IsPvp = false,
@@ -543,7 +545,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
             }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -626,7 +628,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
 
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -775,7 +777,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
         var eventSource = new EventOverrideSource(world);
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -915,7 +917,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
 
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -1033,7 +1035,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
 
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -1125,7 +1127,7 @@ public sealed class CombatLogIntegrationTests : IDisposable
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
         var eventSource = new EventOverrideSource(world);
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),

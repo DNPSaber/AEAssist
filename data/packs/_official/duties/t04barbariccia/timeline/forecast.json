@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t04barbariccia",
+  "encounterId": "ecs-t04barbariccia",
+  "encounterHash": "114bcfecf9126949",
+  "liveCasts": {"scriptHash":"114bcfecf9126949612daeade0845251c5d25c05a02cbf878bd517267e2d59ba","cast":[],"area":[29647,29831,30135,30138,30139,30144,30145,30147,30155,30159,30168,30171,30172],"damage":[30134,30140,30142,30166],"knockback":[29805,30169]},
+  "coverage": [],
+  "windows": []
+}

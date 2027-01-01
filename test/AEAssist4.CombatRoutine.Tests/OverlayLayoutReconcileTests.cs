@@ -597,6 +597,27 @@ public sealed class OverlayLayoutReconcileTests
         Assert.Equal(legacy, (old with { CompactItems = (CompactCapsuleItems)(-1) }).Normalize().CompactItems);
     }
 
+    [Fact]
+    public void CapsulePositionLockSurvivesSharedConfigAndLayoutReconciliation()
+    {
+        var legacy = JsonSerializer.Deserialize<StatusCapsuleSettings>("""{"Compact":true}""");
+        Assert.NotNull(legacy);
+        Assert.False(legacy.PositionLocked);
+        var shared = legacy with { PositionLocked = true };
+        var roundTrip = JsonSerializer.Deserialize<StatusCapsuleSettings>(JsonSerializer.Serialize(shared));
+        Assert.True(roundTrip?.PositionLocked);
+
+        OverlayPane[] declared = [Pane("p1", items: ["a"])];
+        var fresh = OverlayLayoutReconcile.Apply(null, declared, Owner);
+        Assert.False(fresh.CapsulePositionLocked);
+        var edited = OverlayLayoutEdit.SetCapsulePositionLocked(fresh, true);
+        var kept = OverlayLayoutReconcile.Apply(edited, declared, Owner);
+        Assert.True(kept.CapsulePositionLocked);
+        var upgraded = OverlayLayoutReconcile.UpgradeIfNeeded(kept with { SchemaVersion = OverlayLayoutLimits.SchemaVersion - 1 });
+        Assert.True(upgraded?.CapsulePositionLocked);
+        Assert.DoesNotContain("capsulePositionLocked", JsonSerializer.Serialize(kept), StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(CompactCapsuleItems.None)]
     [InlineData(CompactCapsuleItems.Toggle)]

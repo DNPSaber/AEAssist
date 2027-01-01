@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d31amdaporkeephard",
+  "encounterId": "ecs-d31amdaporkeephard",
+  "encounterHash": "fd957a1839e74fba",
+  "liveCasts": {"scriptHash":"fd957a1839e74fbae992c4fd9d90af08329f0e5eec885c3ef3e96f1c1a06f023","cast":[],"area":[3164,3165,3166,3167,3169,3173,3180,3184,3186,3188],"damage":[3170,3179,3182,3183],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

@@ -22,7 +22,7 @@ namespace AEAssist4.CombatRoutine;
 // 其中运行与暂停时外圈环绕光颜色随当前 ACR 主题色同步变化，停止时保持中性灰不变，状态圆点始终保留语义色。
 // "快捷"面板是一扇自己管开合的浮出面板（IslandFlyout）：在里面显示 / 隐藏浮层、解锁位置都不会把它关掉。
 // 精简模式：点最右侧的尖角切换自选内容与完整胶囊，宽度随可见项变化。
-internal sealed class StatusCapsule
+internal sealed partial class StatusCapsule
 {
     internal const string WindowId = "###aeassist-status-capsule";
     internal const string QuickWindowId = "###aeassist-capsule-quick";
@@ -91,7 +91,7 @@ internal sealed class StatusCapsule
     private CompactCapsuleItems _lastItems;
     private UiToastState _hideToast;
 
-    public StatusCapsule(ICombatRoutineService combatRoutine, SettingsDrawer drawer, Func<OverlayLayout> current, Func<OverlayLayout, bool> apply, ILocalization? localization = null, HostWindowSwitchboard? hostWindows = null, HudEditModeService? hudEditMode = null)
+    public StatusCapsule(ICombatRoutineService combatRoutine, SettingsDrawer drawer, Func<OverlayLayout> current, Func<OverlayLayout, bool> apply, ILocalization? localization = null, HostWindowSwitchboard? hostWindows = null, HudEditModeService? hudEditMode = null, CompactCapsuleFrameState? compactState = null)
     {
         _combatRoutine = combatRoutine;
         _drawer = drawer;
@@ -100,6 +100,7 @@ internal sealed class StatusCapsule
         _localization = localization;
         _hostWindows = hostWindows;
         _hudEditMode = hudEditMode;
+        _compactState = compactState;
         _drawQuick = DrawQuick;
         _drawCapsuleContextMenu = DrawCapsuleContextMenu;
         _drawOpenerOptions = DrawOpenerOptions;
@@ -152,6 +153,8 @@ internal sealed class StatusCapsule
         _quick.Reset();
         _activity.Reset();
     }
+
+    internal static bool CanDragCapsule(bool positionLocked, bool hudEditing) => hudEditing || !positionLocked;
 
     public void Draw(IRotationUiSession session, OverlayLayout layout, bool visible, string acrName)
     {
@@ -360,6 +363,9 @@ internal sealed class StatusCapsule
                 UiTooltip.ForLast(App.Loc("combat.proactive_attack_hint")); // 主动攻击仅在调度运行时生效
             }
 
+            if (compact && _compactState is not null)
+                DrawCompactFields(drawList, _compactState, row, scale, capsuleScale, fontSize);
+
             if (Show(CompactCapsuleItems.Quick | CompactCapsuleItems.Settings))
                 Separator(drawList, row, scale);
 
@@ -453,22 +459,29 @@ internal sealed class StatusCapsule
         var mainViewport = ImGui.GetMainViewport();
         quickX = MathF.Floor(QuickPanelX(backingMin.X, QuickWidth * uiScale, mainViewport.Pos.X, mainViewport.Pos.X + mainViewport.Size.X, PopupGap * uiScale));
 
-        var dragging = IslandPanel.DragSurface("##capsule-drag", out var released);
-        if (dragging && !_dragging)
-            _dragStart = ImGui.GetWindowPos();
-        if (released)
+        if (!CanDragCapsule(layout.CapsulePositionLocked, hudEditing))
         {
-            var position = ImGui.GetWindowPos();
-            if (_hudEditMode is { IsActive: true })
-                position = _hudEditMode.Snap(position, scale);
-            if (position != _dragStart && float.IsFinite(position.X) && float.IsFinite(position.Y))
-            {
-                var clamped = ClampToViewport(position, mainViewport.Pos, mainViewport.Size, KeepVisible * scale);
-                _apply(OverlayLayoutEdit.SetCapsulePosition(_current(), clamped.X, clamped.Y));
-            }
+            _dragging = false;
         }
+        else
+        {
+            var dragging = IslandPanel.DragSurface("##capsule-drag", out var released);
+            if (dragging && !_dragging)
+                _dragStart = ImGui.GetWindowPos();
+            if (released)
+            {
+                var position = ImGui.GetWindowPos();
+                if (_hudEditMode is { IsActive: true })
+                    position = _hudEditMode.Snap(position, scale);
+                if (position != _dragStart && float.IsFinite(position.X) && float.IsFinite(position.Y))
+                {
+                    var clamped = ClampToViewport(position, mainViewport.Pos, mainViewport.Size, KeepVisible * scale);
+                    _apply(OverlayLayoutEdit.SetCapsulePosition(_current(), clamped.X, clamped.Y));
+                }
+            }
 
-        _dragging = dragging;
+            _dragging = dragging;
+        }
         return true;
     }
 

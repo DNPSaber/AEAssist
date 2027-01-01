@@ -147,6 +147,8 @@ internal static class ScenarioMultiAddSwitchBenchmark
 
             using var sp = services.BuildServiceProvider();
             var selector = sp.GetRequiredService<ICombatFrameTargetSelector>();
+            selector.SetTimelineSchedule(new TimelineSchedule(6_000, [], [],
+            [new TimelineTarget("boss", BossDataId, TimelineTargetRole.Focus, 0, null, [])], []));
             selector.SetTimelineTargetSwitchPolicy(TimelineTargetSwitchPolicy.LazyTurret, maxRangeYalms: 25f, phaseBound: true);
 
             var tracker = new FourAxisMetricsTracker();

@@ -265,7 +265,7 @@ internal static class EncounterForecastProjector
             if (window.Kind == ForecastWindowKind.ActionLock && window.IsHard && activeNow)
                 actionLocked = true;
 
-            if (BlocksCast(in window))
+            if (window.BlocksCast)
             {
                 if (activeNow)
                 {
@@ -422,14 +422,6 @@ internal static class EncounterForecastProjector
             truncated[index] = true;
     }
 
-    private static bool BlocksCast(in ForecastWindow window) => window.Kind switch
-    {
-        ForecastWindowKind.Move or ForecastWindowKind.Disengage => true,
-        ForecastWindowKind.Hazard or ForecastWindowKind.ActionLock or ForecastWindowKind.CastHold
-            or ForecastWindowKind.Downtime or ForecastWindowKind.HpExit => window.IsHard,
-        _ => false
-    };
-
     private static long ComputeNextWake(
         in EncounterForecastInput input,
         List<ForecastInputWindow> windows,
@@ -525,7 +517,8 @@ internal sealed class EncounterForecastCache
         PartyPosition partySlot,
         long resourceSignature,
         long nowMs,
-        out EncounterForecastProjection projection)
+        out EncounterForecastView forecast,
+        out ActionConstraintView constraints)
     {
         if (_valid
             && _key.ContentRevision == contentRevision
@@ -537,11 +530,13 @@ internal sealed class EncounterForecastCache
             && nowMs < _key.NextWakeAtMs)
         {
             HitCount++;
-            projection = _projection;
+            forecast = _projection.View;
+            constraints = _projection.Constraints;
             return true;
         }
 
-        projection = default;
+        forecast = default;
+        constraints = default;
         return false;
     }
 

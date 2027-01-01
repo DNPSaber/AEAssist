@@ -34,6 +34,14 @@ public sealed class M09NVampFataleMechanicsTests
     private const uint AidAetherlettingCast = 45895u;
     private const uint AidAetherlettingSpread = 45896u;
     private const uint AidVampStompCast = 45898u;
+    private const uint AidHalfMoon1 = 45906u;
+    private const uint AidHalfMoon2 = 45907u;
+    private const uint AidHalfMoon3 = 45908u;
+    private const uint AidHalfMoon4 = 45909u;
+    private const uint AidHalfMoon5 = 45910u;
+    private const uint AidHalfMoon6 = 45911u;
+    private const uint AidHalfMoon7 = 45912u;
+    private const uint AidHalfMoon8 = 45913u;
     private const uint AidHardcoreCast = 45914u;
     private const uint AidHardcoreSmall = 45915u;
     private const uint AidHardcoreBig = 45916u;
@@ -62,6 +70,8 @@ public sealed class M09NVampFataleMechanicsTests
     private const ulong AllyId = 0x1000_0002UL;
     private const ulong BossId = 0x4000_0100UL;
     private const ulong CoffinId = 0x4000_0101UL;
+    private const ulong Helper1Id = 0x4000_0201UL;
+    private const ulong Helper2Id = 0x4000_0202UL;
 
     private static string FindRepoRoot()
     {
@@ -198,7 +208,9 @@ public sealed class M09NVampFataleMechanicsTests
                 AidVampStompCast, AidHardcoreCast, AidHardcoreSmall, AidHardcoreBig,
                 AidBrutalRainCast, AidBrutalRainResolve, AidFlayingFryCast, AidFlayingFrySpread,
                 AidPenetratingPitchCast, AidPenetratingPitchStack,
-                AidCoffinDeadWakeCast, AidCoffinfillerCast, AidHalfMoonVisual1
+                AidCoffinDeadWakeCast, AidCoffinfillerCast, AidHalfMoonVisual1,
+                AidHalfMoon1, AidHalfMoon2, AidHalfMoon3, AidHalfMoon4,
+                AidHalfMoon5, AidHalfMoon6, AidHalfMoon7, AidHalfMoon8
             ];
             for (var i = 0; i < requiredOwnedActions.Length; i++)
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, requiredOwnedActions[i]), $"Missing owned action {requiredOwnedActions[i]}");
@@ -392,6 +404,128 @@ public sealed class M09NVampFataleMechanicsTests
             Assert.Equal(ArenaBoundsKind.Rect, sink.ArenaBounds.Kind);
             Assert.Equal(20f, sink.ArenaBounds.Param1, 2);
             Assert.Equal(20f, sink.ArenaBounds.Param2, 2);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void HalfMoon_Issue491_EmitsFirstCutImmediately_AndPromotesSecondCutImmediatelyAfterFirstFinishes()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            var livePlayerXZ = new Vector2(115.72f, 107.33f);
+
+            // 1. 复现 0003.jsonl 圆形场地 (MapEffect index=0x10 state=0x00020001)。
+            EntitySnapshot[] baseEntities =
+            [
+                MakePlayerEntity(SelfPlayerId, livePlayerXZ),
+                MakeBoss(BossId, OidVampFatale, new Vector2(99.992f, 99.992f))
+            ];
+            Step(module, tracker, sink, 380_000L, ref frameIdx, livePlayerXZ, baseEntities,
+            [
+                new CombatEvent(CombatEventKind.MapEffect, 0UL, MapEffectStateShow, 380_000L, 1, 1UL, AuxiliaryValue: 0x10u)
+            ]);
+            Assert.Equal(ArenaBoundsKind.Circle, sink.ArenaBounds.Kind);
+            Assert.Equal(20f, sink.ArenaBounds.Param1, 2);
+
+            // 2. 复现 t=384,264ms：45912（东半场大刀，4.966s）与 45913（西半场大刀，8.466s）同时起读条。
+            var helper1Cast = new EntitySnapshot(
+                Helper1Id, 9020u, CombatEntityCategory.Hostile, new Vector3(100f, 0f, 100f), 0.5f, 3.141f,
+                false, true, AidHalfMoon7, 4_966L, false, false, false, true, 1u, 1u, 0u, 0u, null)
+            {
+                ObjectKind = EntityObjectKind.BattleNpc,
+                CastLocation = new Vector3(95.995f, 0.137f, 99.992f),
+                CastRotation = 1.571f
+            };
+            var helper2Cast = new EntitySnapshot(
+                Helper2Id, 9020u, CombatEntityCategory.Hostile, new Vector3(100f, 0f, 100f), 0.5f, 3.141f,
+                false, true, AidHalfMoon8, 8_466L, false, false, false, true, 1u, 1u, 0u, 0u, null)
+            {
+                ObjectKind = EntityObjectKind.BattleNpc,
+                CastLocation = new Vector3(103.99f, 0.137f, 99.992f),
+                CastRotation = -1.571f
+            };
+            EntitySnapshot[] castingEntities =
+            [
+                MakePlayerEntity(SelfPlayerId, livePlayerXZ),
+                MakeBoss(BossId, OidVampFatale, new Vector2(99.992f, 99.992f)),
+                helper1Cast,
+                helper2Cast
+            ];
+
+            Step(module, tracker, sink, 384_264L, ref frameIdx, livePlayerXZ, castingEntities,
+            [
+                new CombatEvent(CombatEventKind.CastStarted, Helper1Id, AidHalfMoon7, 384_264L, 2, 2UL),
+                new CombatEvent(CombatEventKind.CastStarted, Helper2Id, AidHalfMoon8, 384_264L, 2, 3UL)
+            ]);
+
+            // 3. 读条后 100ms（剩余 ~4.87s，远早于旧 riskyWithSecondsLeft=2f 门槛）：
+            // 第一刀 45912 立刻作为活跃危险发射，第二刀 45913 同步作为 FutureHazard 预告。
+            var helper1After100 = helper1Cast with { CastRemainingMs = 4_866L };
+            var helper2After100 = helper2Cast with { CastRemainingMs = 8_366L };
+            EntitySnapshot[] entitiesAfter100 =
+            [
+                MakePlayerEntity(SelfPlayerId, livePlayerXZ),
+                MakeBoss(BossId, OidVampFatale, new Vector2(99.992f, 99.992f)),
+                helper1After100,
+                helper2After100
+            ];
+            var nowSec = Step(module, tracker, sink, 384_364L, ref frameIdx, livePlayerXZ, entitiesAfter100, Array.Empty<CombatEvent>());
+
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(AidHalfMoon7, sink.HazardMeta[0].ActionId);
+            Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
+            Assert.Equal(64f, sink.Hazards[0].Param1, 2);
+            Assert.True(sink.Hazards[0].SignedDistance(livePlayerXZ) < 0f);
+            Assert.True(sink.Hazards[0].SignedDistance(new Vector2(90f, 100f)) > 0f);
+
+            Assert.Equal(1, sink.FutureHazards.Length);
+            Assert.Equal(AidHalfMoon8 ^ unchecked((uint)Helper2Id), sink.FutureHazards[0].Id);
+            Assert.Equal(HazardKind.Cone, sink.FutureHazards[0].Kind);
+            Assert.Equal(64f, sink.FutureHazards[0].Param1, 2);
+            Assert.True(sink.FutureHazards[0].SignedDistance(new Vector2(90f, 100f)) < 0f);
+            Assert.True(sink.FutureHazards[0].SignedDistance(new Vector2(110f, 100f)) > 0f);
+
+            // 验算求解器：在 384.364s（剩余 ~4.87s）下玩家可以从 (115.72, 107.33) 求得可行安全点。
+            var solver = new HybridAvoidanceSolver();
+            var workspace = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(sink.ArenaBounds);
+            var playerState = SolverPlayerState.Standing(livePlayerXZ);
+            var solved = solver.Solve(workspace, in domain, sink.Hazards, GoalSpec.None(), in playerState, nowSec: nowSec, config: SolverConfig.CasterTurret);
+            Assert.NotEqual(SolveTier.Unavoidable, solved.Tier);
+            Assert.True(solved.TargetPoint.X < 95.995f, $"Expected safe point west of 95.995, got X={solved.TargetPoint.X:F2}");
+
+            // 4. 第一刀 45912 CastFinished（389,281ms）后，第二刀 45913（仍剩 ~3.5s）立刻晋升为活跃危险，无空窗期。
+            var helper2AfterFirst = helper2Cast with { CastRemainingMs = 3_449L };
+            EntitySnapshot[] entitiesAfterFirst =
+            [
+                MakePlayerEntity(SelfPlayerId, new Vector2(94f, 100f)),
+                MakeBoss(BossId, OidVampFatale, new Vector2(99.992f, 99.992f)),
+                helper2AfterFirst
+            ];
+            Step(module, tracker, sink, 389_281L, ref frameIdx, new Vector2(94f, 100f), entitiesAfterFirst,
+            [
+                new CombatEvent(CombatEventKind.CastFinished, Helper1Id, AidHalfMoon7, 389_281L, 3, 4UL)
+            ]);
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(AidHalfMoon8, sink.HazardMeta[0].ActionId);
+            Assert.Equal(0, sink.FutureHazards.Length);
+
+            // 5. 第二刀 45913 CastFinished 后全部清空。
+            Step(module, tracker, sink, 392_764L, ref frameIdx, new Vector2(102f, 100f), baseEntities,
+            [
+                new CombatEvent(CombatEventKind.CastFinished, Helper2Id, AidHalfMoon8, 392_764L, 4, 5UL)
+            ]);
+            Assert.Equal(0, sink.Hazards.Length);
+            Assert.Equal(0, sink.FutureHazards.Length);
         }
         finally
         {

@@ -198,8 +198,9 @@ internal readonly record struct BlackMageTrackerSnapshot(
                 return true;
             }
 
-            return (gauge.UmbralIceStacks >= ElementStackCap || (level < BlizzardIIILevel && effectiveIceMp >= 9_000))
-                && (effectiveIceMp >= 9_000 || iceMpPending)
+            return ((gauge.UmbralIceStacks >= ElementStackCap || (level < BlizzardIIILevel && effectiveIceMp >= 9_000))
+                    && (effectiveIceMp >= 9_000 || iceMpPending)
+                    || (level >= FlareStarLevel && gauge.UmbralHearts >= UmbralHeartCap && (effectiveIceMp >= 2_500 || iceMpPending)))
                 && FrameQuery.Action(frame, Transpose.Key) is { ResolvedId: { } resolvedId, CooldownDurationMs: > 0, CooldownRemainingMs: > 0 } tr
                 && resolvedId == Transpose.CanonicalId
                 && tr.CooldownDurationMs - tr.CooldownRemainingMs <= TransposeEffectGraceMs;

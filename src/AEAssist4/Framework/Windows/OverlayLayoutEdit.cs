@@ -123,6 +123,9 @@ internal static class OverlayLayoutEdit
     internal static OverlayLayout SetCapsuleVisible(OverlayLayout layout, bool visible)
         => layout.CapsuleVisible == visible ? layout : layout with { CapsuleVisible = visible };
 
+    internal static OverlayLayout SetCapsulePositionLocked(OverlayLayout layout, bool locked)
+        => layout.CapsulePositionLocked == locked ? layout : layout with { CapsulePositionLocked = locked };
+
     // 记下状态胶囊被拖到的位置；传入非有限数时回到"没摆过"（贴屏幕顶部居中）。
     internal static OverlayLayout SetCapsulePosition(OverlayLayout layout, float x, float y)
     {

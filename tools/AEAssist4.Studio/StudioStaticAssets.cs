@@ -22,14 +22,25 @@ internal static class StudioStaticAssets
 {
     private const string ResourcePrefix = "AEAssist4.Studio.StudioAssets.";
 
-    private static readonly IReadOnlyDictionary<string, AssetDescriptor> RouteMap =
-        new Dictionary<string, AssetDescriptor>(StringComparer.OrdinalIgnoreCase)
+    private static readonly IReadOnlyDictionary<string, AssetDescriptor> RouteMap = CreateRoutes();
+
+    private static Dictionary<string, AssetDescriptor> CreateRoutes()
+    {
+        var routes = new Dictionary<string, AssetDescriptor>(StringComparer.OrdinalIgnoreCase)
         {
             ["/"] = new("index.html", "text/html; charset=utf-8"),
             ["/assets/studio.css"] = new("studio.css", "text/css; charset=utf-8"),
-            ["/assets/studio-canvas.js"] = new("studio-canvas.js", "application/javascript; charset=utf-8"),
-            ["/assets/studio-app.js"] = new("studio-app.js", "application/javascript; charset=utf-8"),
         };
+        foreach (var name in typeof(StudioStaticAssets).Assembly.GetManifestResourceNames())
+        {
+            if (!name.StartsWith(ResourcePrefix + "studio-", StringComparison.Ordinal) ||
+                !name.EndsWith(".js", StringComparison.Ordinal))
+                continue;
+            var file = name[ResourcePrefix.Length..];
+            routes.Add("/assets/" + file, new(file, "application/javascript; charset=utf-8"));
+        }
+        return routes;
+    }
 
     private static readonly ConcurrentDictionary<string, CachedAsset> AssetCache = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<(string Token, string Lang), CachedAsset> IndexHtmlCache = new();

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "eurekaorthos_1106",
+  "encounterId": "ecs-eurekaorthos_1106",
+  "encounterHash": "303e4bc2a3c8c665",
+  "liveCasts": {"scriptHash":"303e4bc2a3c8c665053ece4face781226597953dac4872f03838c369b5a4031b","cast":[31427,31432,32930],"area":[31422,32933,32934,32935],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

@@ -18,7 +18,8 @@
     <nav class="tab-nav" role="tablist">
       <button class="tab-btn active" data-tab="flow" role="tab" data-i18n="tab.flow">副本流程 DAG</button>
       <button class="tab-btn" data-tab="encounter" role="tab" data-i18n="tab.encounter">Boss 机制与攻略</button>
-      <button class="tab-btn" data-tab="replay" role="tab" data-i18n="tab.replay">2D 回放与日志诊断</button>
+      <button class="tab-btn" data-tab="replay" role="tab" data-i18n="tab.replay">回放与复盘</button>
+      <button class="tab-btn" data-tab="timeline" role="tab" data-i18n="tab.timeline">从日志导轴</button>
     </nav>
 
     <div class="header-right">
@@ -246,16 +247,17 @@
       </aside>
     </section>
 
-    <!-- TAB 3: 2D Trajectory Replay & Combat Log Diagnostics -->
+    <!-- Recorded trajectories and diagnostics -->
     <section id="tab-replay" class="tab-panel">
       <aside class="island sidebar">
         <div class="panel-header">
           <h2 data-i18n="replay.loaderTitle">日志 / 回放输入</h2>
+          <button id="btn-last-replay" class="primary xs" data-i18n="replay.latest">复盘上一把</button>
         </div>
         <div class="replay-loader">
           <label class="file-drop" id="replay-file-drop">
             <input id="replay-file-input" type="file" accept=".jsonl,.json" />
-            <span data-i18n="replay.dropPrompt">选择或拖入 combat-log-v1 (.jsonl) 或 replay-trace.json</span>
+            <span data-i18n="replay.dropPrompt">选择或拖入战斗日志、FFLogs 缓存或回放轨迹</span>
           </label>
           <div class="form-row">
             <label data-i18n="replay.moduleKey">模块键（可选回放）</label>
@@ -303,6 +305,8 @@
           <div class="btn-row">
             <button id="btn-run-replay" class="primary xs" data-i18n="replay.runSim">运行闭环仿真</button>
             <button id="btn-run-tri-replay" class="xs" data-i18n="replay.triEngine">三引擎回放</button>
+            <button id="btn-raw-replay" class="xs" data-i18n="replay.raw" disabled>查看原始轨迹</button>
+            <button id="btn-open-timeline" class="xs" data-i18n="tab.timeline">从日志导轴</button>
             <button id="btn-load-sample-log" class="xs" data-i18n="replay.loadSample">加载演示日志</button>
           </div>
         </div>
@@ -312,11 +316,15 @@
       <section class="island center-stage">
         <div class="panel-header">
           <div class="stage-title">
-            <h2 id="replay-stage-title" data-i18n="replay.canvasTitle">2D 场地轨迹回放</h2>
+            <h2 id="replay-stage-title" data-i18n="replay.canvasTitle">场地轨迹回放</h2>
             <span id="replay-meta-pills" class="meta-pills"></span>
           </div>
           <div class="toolbar">
-            <button id="btn-replay-play" class="xs primary">Play</button>
+            <select id="replay-view" aria-label="Camera" class="xs">
+              <option value="2d">2D</option>
+              <option value="3d">3D</option>
+            </select>
+            <button id="btn-replay-play" class="xs primary" data-i18n="replay.play">播放</button>
             <button id="btn-replay-prev" class="xs">&lt;</button>
             <button id="btn-replay-next" class="xs">&gt;</button>
             <select id="replay-speed" class="xs">
@@ -353,12 +361,77 @@
           <h2 data-i18n="replay.diagTitle">诊断事件一键跳转</h2>
         </div>
         <div class="diag-tabs" id="replay-diag-tabs">
-          <button class="pill active" data-dtab="hits">Unplanned Hits <span id="cnt-hits">0</span></button>
+          <button class="pill active" data-dtab="review"><span data-i18n="replay.review">异常</span> <span id="cnt-review">0</span></button>
+          <button class="pill" data-dtab="solver"><span data-i18n="replay.solver">求解决策</span> <span id="cnt-solver">0</span></button>
+          <button class="pill" data-dtab="hits">Unplanned Hits <span id="cnt-hits">0</span></button>
           <button class="pill" data-dtab="guard">Guard Fallback <span id="cnt-guard">0</span></button>
           <button class="pill" data-dtab="rebind">Slot Rebind <span id="cnt-rebind">0</span></button>
           <button class="pill" data-dtab="bb">Blackboard <span id="cnt-bb">0</span></button>
         </div>
         <div id="replay-diag-list" class="item-list diag-jump-list"></div>
+        <section class="fixture-export" id="fixture-export" hidden>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="fixture-from" data-i18n="fixture.from">开始（毫秒）</label>
+              <input id="fixture-from" type="number" min="0" step="1" />
+            </div>
+            <div class="form-row">
+              <label for="fixture-to" data-i18n="fixture.to">结束（毫秒）</label>
+              <input id="fixture-to" type="number" min="1" step="1" />
+            </div>
+          </div>
+          <button id="btn-export-fixture" class="primary xs" data-i18n="fixture.export">导出脱敏回归样本</button>
+          <small data-i18n="fixture.privacy">保留战斗事件与坐标，移除姓名和账号标识。</small>
+        </section>
+      </aside>
+    </section>
+    <section id="tab-timeline" class="tab-panel">
+      <aside class="island sidebar">
+        <div class="panel-header"><h2 data-i18n="axis.source">时间轴来源</h2></div>
+        <div class="axis-stack">
+          <label class="file-drop" id="axis-drop">
+            <input id="axis-input" type="file" accept=".jsonl,.json" />
+            <span data-i18n="axis.drop">选择或拖入战斗日志或 FFLogs 缓存</span>
+          </label>
+          <button id="axis-from-replay" data-i18n="axis.fromReplay">使用当前回放</button>
+          <div id="axis-summary" class="mono" aria-live="polite"></div>
+          <div class="form-row">
+            <label for="axis-territory" data-i18n="axis.territory">区域 ID</label>
+            <input id="axis-territory" type="number" min="1" max="4294967295" step="1" />
+          </div>
+          <div class="form-row">
+            <label for="axis-job" data-i18n="axis.job">职业模板</label>
+            <select id="axis-job"></select>
+          </div>
+          <button id="axis-generate" class="primary" data-i18n="axis.generate">生成副本轴与职业轴</button>
+          <button id="axis-validate" data-i18n="axis.validate">校验 L1–L5</button>
+          <button id="axis-export" data-i18n="axis.export">下载 v4 草稿包</button>
+          <div id="axis-status" role="status"></div>
+          <small data-i18n="axis.draft">仅生成草稿。请核对阶段、高伤点与技能冷却。</small>
+        </div>
+      </aside>
+      <section class="island">
+        <div class="panel-header">
+          <h2 data-i18n="axis.chart">战斗时间轴</h2>
+          <div class="btn-row">
+            <button id="axis-add-phase" class="xs" data-i18n="axis.addPhase">＋阶段</button>
+            <button id="axis-add-event" class="xs" data-i18n="axis.addEvent">＋机制</button>
+            <select id="axis-zoom" class="xs" aria-label="Zoom">
+              <option value="0" selected data-i18n="axis.fit">总览</option>
+              <option value="8">8 px/s</option>
+              <option value="20">20 px/s</option>
+              <option value="50">50 px/s</option>
+            </select>
+          </div>
+        </div>
+        <div id="axis-gantt" tabindex="0"></div>
+        <div id="axis-legend" data-i18n="axis.legend">拖动以 100 毫秒为单位微调。红色表示高伤，虚线表示估算。</div>
+        <div id="axis-events"></div>
+        <section id="axis-results" aria-live="polite"></section>
+      </section>
+      <aside class="island inspector">
+        <div class="panel-header"><h2 data-i18n="axis.selection">所选时间点</h2></div>
+        <div id="axis-edit" class="axis-stack"></div>
       </aside>
     </section>
   </main>
@@ -393,7 +466,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/assets/studio-canvas.js"></script>
-  <script src="/assets/studio-app.js"></script>
+  <script type="module" src="/assets/studio-app.js"></script>
 </body>
 </html>

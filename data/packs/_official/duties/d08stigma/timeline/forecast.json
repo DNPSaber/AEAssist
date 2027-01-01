@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d08stigma",
+  "encounterId": "ecs-d08stigma",
+  "encounterHash": "1f851f5aa8d59909",
+  "liveCasts": {"scriptHash":"1f851f5aa8d5990980364ee0dbd544bc50bee6bcc19313384c03d112fc3c07a9","cast":[25383,25515,25516,25517,25518,25519,25520,25522],"area":[25376,25377,25379,25385,25387,25521,25642,25643,25645,25646,25650,25652,26873],"damage":[25524,25525,25644,25647,25648,25654],"knockback":[25386]},
+  "coverage": [],
+  "windows": []
+}

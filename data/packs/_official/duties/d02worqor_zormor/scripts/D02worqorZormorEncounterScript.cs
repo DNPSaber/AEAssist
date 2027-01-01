@@ -316,8 +316,12 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
 
         private sealed class WindEarthShotComponent : EncounterComponent
         {
+            private const uint AidEarthShotLine = 36299u;
             private const uint StateWind = 0x00800040u;
             private const uint StateEarth = 0x00200010u;
+            private const float DefaultEffectDelaySec = 6.0f;
+            private const float SnapshotWindowSec = 0.35f;
+            private const float PostMapEffectGraceSec = 0.25f;
 
             private static readonly float[] AnglesRad =
             [
@@ -355,6 +359,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             private float _lineRot2;
             private float _startSec;
             private float _endSec;
+            private float _clearAtSec;
 
             public WindEarthShotComponent(EncounterModule module) : base(module) { }
 
@@ -364,6 +369,12 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             {
                 _pattern = PatternKind.None;
                 _index = 0;
+                _clearAtSec = 0f;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidEarthShotLine);
             }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -374,7 +385,8 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                     var isWind = state == StateWind;
                     _index = mapEffect.Index;
                     _startSec = mapEffect.ObservedAtSec;
-                    _endSec = mapEffect.ObservedAtSec + 5.9f;
+                    _endSec = mapEffect.ObservedAtSec + DefaultEffectDelaySec;
+                    _clearAtSec = 0f;
                     switch (mapEffect.Index)
                     {
                         case 0x1E:
@@ -407,14 +419,34 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 }
                 else if (state is 0x02000001u or 0x04000004u or 0x08000004u or 0x01000001u)
                 {
+                    if (_pattern != PatternKind.None)
+                    {
+                        var graceEnd = mapEffect.ObservedAtSec + PostMapEffectGraceSec;
+                        if (graceEnd > _endSec)
+                            _endSec = graceEnd;
+                        _clearAtSec = graceEnd;
+                    }
+                }
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidEarthShotLine
+                    && _pattern is PatternKind.CircleAtPos or PatternKind.EarthLinesHazard)
+                {
                     _pattern = PatternKind.None;
+                    _clearAtSec = 0f;
                 }
             }
 
             public override void Update(in EncounterWorldView world)
             {
-                if (_pattern != PatternKind.None && world.NowSec > _endSec + 0.5f)
+                if (_pattern != PatternKind.None
+                    && ((_clearAtSec > 0f && world.NowSec > _clearAtSec) || world.NowSec > _endSec + 0.5f))
+                {
                     _pattern = PatternKind.None;
+                    _clearAtSec = 0f;
+                }
             }
 
             public bool IsPositionSafeForWindStack(Vector2 pos)
@@ -435,13 +467,14 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
+                var hazardStartSec = MathF.Max(world.NowSec, _endSec - SnapshotWindowSec);
                 switch (_pattern)
                 {
                     case PatternKind.DonutAtPos:
-                        sink.SubmitHazard(HazardSpec.Donut(_pos, 8f, 50f, _startSec, _endSec, id: 0x022001u, dangerWeight: 2f));
+                        sink.SubmitHazard(HazardSpec.Donut(_pos, 8f, 50f, hazardStartSec, _endSec, id: 0x022001u, dangerWeight: 2f));
                         break;
                     case PatternKind.CircleAtPos:
-                        sink.SubmitHazard(HazardSpec.Circle(_pos, 15f, _startSec, _endSec, id: 0x022002u, dangerWeight: 2f));
+                        sink.SubmitHazard(HazardSpec.Circle(_pos, 15f, hazardStartSec, _endSec, id: 0x022002u, dangerWeight: 2f, actionId: AidEarthShotLine));
                         break;
                     case PatternKind.WindLinesSafe:
                     {
@@ -464,15 +497,15 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                     }
                     case PatternKind.EarthLinesHazard:
                     {
-                        sink.SubmitHazard(HazardSpec.Rect(_linePos0, _lineRot0, 50f, 7f, _startSec, _endSec, backLengthYalms: 50f, id: 0x022020u, dangerWeight: 2f));
-                        sink.SubmitHazard(HazardSpec.Rect(_linePos1, _lineRot1, 50f, 7f, _startSec, _endSec, backLengthYalms: 50f, id: 0x022021u, dangerWeight: 2f));
-                        sink.SubmitHazard(HazardSpec.Rect(_linePos2, _lineRot2, 50f, 7f, _startSec, _endSec, backLengthYalms: 50f, id: 0x022022u, dangerWeight: 2f));
+                        sink.SubmitHazard(HazardSpec.Rect(_linePos0, _lineRot0, 50f, 7f, hazardStartSec, _endSec, backLengthYalms: 50f, id: 0x022020u, dangerWeight: 2f, actionId: AidEarthShotLine));
+                        sink.SubmitHazard(HazardSpec.Rect(_linePos1, _lineRot1, 50f, 7f, hazardStartSec, _endSec, backLengthYalms: 50f, id: 0x022021u, dangerWeight: 2f, actionId: AidEarthShotLine));
+                        sink.SubmitHazard(HazardSpec.Rect(_linePos2, _lineRot2, 50f, 7f, hazardStartSec, _endSec, backLengthYalms: 50f, id: 0x022022u, dangerWeight: 2f, actionId: AidEarthShotLine));
                         if (world.Player.Role != JobRole.Tank)
                         {
                             var is20 = _index == 0x20;
                             var dirRad = is20 ? -40f * DegToRad : 0f;
                             var halfW = is20 ? 1f : 10f;
-                            sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ, dirRad, 20f, halfW, _startSec, _endSec, backLengthYalms: 20f, id: 0x022023u, dangerWeight: 1.5f));
+                            sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ, dirRad, 20f, halfW, hazardStartSec, _endSec, backLengthYalms: 20f, id: 0x022023u, dangerWeight: 1.5f));
                         }
                         else
                         {
@@ -765,15 +798,121 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
         private sealed class AuraSphereComponent : EncounterComponent
         {
             private const uint OidAuraSphere = 0x4162u;
+            private const uint AidAuraSpherePlayer = 36321u;
+            private const uint AidAuraSphereBoss = 36322u;
+            private const int MaxTrackedOrbs = 16;
+            private const float MovingSpeedThresholdYps = 0.5f;
+            private const float MaxTrackedSpeedYps = 6.0f;
+            private const float DefaultPlayerSpeedYps = 6.0f;
+            private const float BossCollisionRadiusYalms = 3.8f;
+            private const float LeadThroughSec = 0.35f;
+            private const float GoalAimRadiusYalms = 0.25f;
+            private const float AllyClaimRadiusSq = 6.25f;
+
+            private struct OrbTrack
+            {
+                public ulong EntityId;
+                public Vector2 LastPosXZ;
+                public Vector2 VelXZ;
+                public float LastSampleSec;
+                public bool SeenThisFrame;
+            }
+
+            private readonly OrbTrack[] _tracks = new OrbTrack[MaxTrackedOrbs];
+            private int _trackCount;
 
             public AuraSphereComponent(EncounterModule module) : base(module) { }
 
+            public override void Reset()
+            {
+                Array.Clear(_tracks, 0, _trackCount);
+                _trackCount = 0;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidAuraSpherePlayer);
+                sink.RegisterOwnedActionId(AidAuraSphereBoss);
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = 0; i < _trackCount; i++)
+                    _tracks[i].SeenThisFrame = false;
+
+                var nowSec = world.NowSec;
+                for (var i = 0; i < world.Actors.Length; i++)
+                {
+                    ref readonly var a = ref world.Actors[i];
+                    if (a.DataId != OidAuraSphere || a.IsDead)
+                        continue;
+
+                    var found = -1;
+                    for (var j = 0; j < _trackCount; j++)
+                    {
+                        if (_tracks[j].EntityId == a.EntityId)
+                        {
+                            found = j;
+                            break;
+                        }
+                    }
+
+                    if (found >= 0)
+                    {
+                        ref var t = ref _tracks[found];
+                        t.SeenThisFrame = true;
+                        var dt = nowSec - t.LastSampleSec;
+                        if (dt >= 0.04f && dt <= 1.0f)
+                        {
+                            var rawVel = (a.PosXZ - t.LastPosXZ) / dt;
+                            var rawSpeed = rawVel.Length();
+                            if (rawSpeed > MaxTrackedSpeedYps)
+                                rawVel *= MaxTrackedSpeedYps / rawSpeed;
+                            t.VelXZ = t.VelXZ.LengthSquared() > 1e-4f
+                                ? Vector2.Lerp(t.VelXZ, rawVel, 0.5f)
+                                : rawVel;
+                            t.LastPosXZ = a.PosXZ;
+                            t.LastSampleSec = nowSec;
+                        }
+                    }
+                    else if (_trackCount < MaxTrackedOrbs)
+                    {
+                        _tracks[_trackCount++] = new OrbTrack
+                        {
+                            EntityId = a.EntityId,
+                            LastPosXZ = a.PosXZ,
+                            VelXZ = Vector2.Zero,
+                            LastSampleSec = nowSec,
+                            SeenThisFrame = true
+                        };
+                    }
+                }
+
+                for (var i = _trackCount - 1; i >= 0; i--)
+                {
+                    if (!_tracks[i].SeenThisFrame)
+                    {
+                        var last = _trackCount - 1;
+                        if (i < last)
+                            _tracks[i] = _tracks[last];
+                        _tracks[last] = default;
+                        _trackCount = last;
+                    }
+                }
+            }
+
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                var hasAny = false;
+                var selfId = world.Player.EntityId;
                 var selfPos = world.Player.PosXZ;
-                var bestDistSq = float.MaxValue;
-                var bestPos = Vector2.Zero;
+                var playerSpeed = DefaultPlayerSpeedYps;
+
+                var hasReachable = false;
+                var bestReachableCost = float.MaxValue;
+                var bestReachableAim = Vector2.Zero;
+                var hasFallback = false;
+                var bestFallbackCost = float.MaxValue;
+                var bestFallbackAim = Vector2.Zero;
 
                 for (var i = 0; i < world.Actors.Length; i++)
                 {
@@ -781,7 +920,6 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                     if (a.DataId != OidAuraSphere || a.IsDead)
                         continue;
 
-                    hasAny = true;
                     sink.SubmitRadarMarker(new RadarMarkerSpec
                     {
                         Id = 0x023200u ^ unchecked((uint)a.EntityId),
@@ -791,16 +929,94 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                         Label = "ORB"
                     });
 
-                    var dSq = Vector2.DistanceSquared(selfPos, a.PosXZ);
-                    if (dSq < bestDistSq)
+                    var vel = Vector2.Zero;
+                    for (var j = 0; j < _trackCount; j++)
                     {
-                        bestDistSq = dSq;
-                        bestPos = a.PosXZ;
+                        if (_tracks[j].EntityId == a.EntityId)
+                        {
+                            vel = _tracks[j].VelXZ;
+                            break;
+                        }
+                    }
+
+                    var speed = vel.Length();
+                    var isMoving = speed >= MovingSpeedThresholdYps;
+                    var r = a.PosXZ - selfPos;
+                    var dSelfSq = r.LengthSquared();
+                    var dSelf = MathF.Sqrt(dSelfSq);
+
+                    float tToBoss;
+                    float tIntercept;
+                    Vector2 aimPos;
+                    if (isMoving)
+                    {
+                        var distToCenter = Vector2.Distance(a.PosXZ, ArenaCenterXZ);
+                        var remToBoss = MathF.Max(0f, distToCenter - BossCollisionRadiusYalms);
+                        tToBoss = remToBoss / speed;
+
+                        var vp2 = playerSpeed * playerSpeed;
+                        var vo2 = speed * speed;
+                        if (playerSpeed > speed + 0.1f)
+                        {
+                            var diff = vp2 - vo2;
+                            var dotRV = Vector2.Dot(r, vel);
+                            var disc = dotRV * dotRV + diff * dSelfSq;
+                            tIntercept = disc >= 0f
+                                ? MathF.Max(0f, (dotRV + MathF.Sqrt(disc)) / diff)
+                                : dSelf / playerSpeed;
+                        }
+                        else
+                        {
+                            tIntercept = dSelf / playerSpeed;
+                        }
+
+                        var tAim = MathF.Min(tIntercept + LeadThroughSec, MathF.Max(0f, tToBoss - 0.10f));
+                        aimPos = a.PosXZ + vel * tAim;
+                    }
+                    else
+                    {
+                        tToBoss = 10f;
+                        tIntercept = dSelf / playerSpeed;
+                        aimPos = a.PosXZ;
+                    }
+
+                    var allyPenalty = 0f;
+                    for (var p = 0; p < world.Party.Length; p++)
+                    {
+                        ref readonly var ally = ref world.Party[p];
+                        if (ally.EntityId == selfId || ally.IsDead)
+                            continue;
+                        var dAllySq = Vector2.DistanceSquared(ally.PosXZ, a.PosXZ);
+                        if (dAllySq < AllyClaimRadiusSq && dAllySq < dSelfSq * 0.64f)
+                        {
+                            allyPenalty = 3.0f;
+                            break;
+                        }
+                    }
+
+                    var cost = tIntercept + allyPenalty;
+                    var reachable = !isMoving || tIntercept <= tToBoss - 0.15f;
+                    if (reachable)
+                    {
+                        if (!hasReachable || cost < bestReachableCost)
+                        {
+                            hasReachable = true;
+                            bestReachableCost = cost;
+                            bestReachableAim = aimPos;
+                        }
+                    }
+
+                    if (!hasFallback || cost < bestFallbackCost)
+                    {
+                        hasFallback = true;
+                        bestFallbackCost = cost;
+                        bestFallbackAim = aimPos;
                     }
                 }
 
-                if (hasAny)
+                if (hasReachable || hasFallback)
                 {
+                    var chosenAim = hasReachable ? bestReachableAim : bestFallbackAim;
                     sink.SubmitSprintWindow(new SprintWindowSpec
                     {
                         WindowId = 0x023201u,
@@ -812,9 +1028,9 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                     });
                     sink.SubmitGoal(new GoalHintSpec
                     {
-                        Kind = GoalHintKind.SoakDisk,
-                        TargetXZ = bestPos,
-                        RadiusYalms = 1f,
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = chosenAim,
+                        RadiusYalms = GoalAimRadiusYalms,
                         TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
                         Weight = 8f,
                         StartSec = world.NowSec,

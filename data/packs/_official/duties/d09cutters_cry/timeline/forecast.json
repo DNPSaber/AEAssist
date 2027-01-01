@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d09cutters_cry",
+  "encounterId": "ecs-d09cutters_cry",
+  "encounterHash": "f86b4b3938f606ac",
+  "liveCasts": {"scriptHash":"f86b4b3938f606acd3b39a42ecaf6c305e262bf886217efe70c4efe59f6e62c5","cast":[44228,44232,44233,44234,44240],"area":[44227,44229,44237,44238,44241,44242,44243,44245],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

@@ -457,13 +457,16 @@ public sealed class MechanicsCoordinator : ICombatFrameConsumer, IMicroMovementS
         _perception.SetAntiKnockbackPlanned(objective.AntiKnockbackPlan == AntiKnockbackPlanMode.PlanAUseAntiKnockback);
 
         // 3. 求解运行时层：合并 FutureHazards 并驱动同步/异步多层求解器。
+        _actuationBridge.ObserveDisplacementBeforeSolve(in frame, in perception, in objective,
+            _objectiveBuilder.ResolvedHazards, _perception.Sink.FutureHazards);
         var solveOut = _plannerRuntime.Solve(
             in frame,
             _perception,
             in perception,
             _objectiveBuilder,
             in objective,
-            controlMovement: controlMove);
+            controlMovement: controlMove,
+            observedLanding: LastDisplacementReanchorAllowed ? LastDisplacementReanchorPositionXZ : null);
 
         _lastRaisePositionUnsafe = solveOut.PlayerInDangerHint;
         var activeSink = _perception.Sink;

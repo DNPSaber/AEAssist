@@ -418,12 +418,35 @@ internal readonly ref struct BlackMageContext
             || IceHeartsPending
             || (!AoeOrCleave && BlackMageMicroRollout.ShouldLeaveIceEarlyWithoutBlizzardIV(MiniState)));
 
+    public bool AoeIceReadyToLeave =>
+        Aoe && Level >= FlareStarLevel
+            ? Gauge.InUmbralIce
+                && (Gauge.UmbralHearts >= UmbralHeartCap || IceHeartsPending)
+                && (EffectiveIceMp >= 2_500 || IceMpPending)
+            : IceReadyToLeave;
+
     public bool ShouldAoETranspose =>
         HasTarget
         && Gauge.InUmbralIce
-        && IceReadyToLeave
+        && (Aoe ? AoeIceReadyToLeave : IceReadyToLeave)
         && ((Aoe && Level >= FlareLevel) || (Cleave2 && !Aoe && Level >= FlareStarLevel))
         && Level >= TransposeLevel
+        && BlackMagePolicy.Ready(Frame, Transpose);
+
+    public bool ShouldAoETransposeToIce =>
+        HasTarget
+        && InCombat
+        && !PrecombatEngaging
+        && Aoe
+        && Level >= FlareStarLevel
+        && Gauge.InAstralFire
+        && Mp < FlareMinMp
+        && Gauge.AstralSoulStacks < AstralSoulCap
+        && !ShouldWaitForManafont
+        && !ElementTransitionPending
+        && !TransposePending
+        && Level >= TransposeLevel
+        && !PendingEffectQuery.IsActionOnDebounce(Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs)
         && BlackMagePolicy.Ready(Frame, Transpose);
 
     public long ManafontCooldownMs

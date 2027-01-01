@@ -137,14 +137,7 @@ public sealed class M09nvampfataleEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new SpreadFromCastComponent(this, AidFlayingFrySpread, 5f, suppressHeadmarkerId: IconFlayingFry));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, AidHardcoreBig, 15f, suppressHeadmarkerId: IconHardcoreBig));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, AidHardcoreSmall, 6f, suppressHeadmarkerId: IconHardcoreSmall));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidHalfMoon5, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidHalfMoon6, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidHalfMoon1, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidHalfMoon2, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidHalfMoon7, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidHalfMoon8, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidHalfMoon3, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidHalfMoon4, HazardShape.Cone, 64f, 1.571f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, maxCasts: 1, riskyWithSecondsLeft: 2f));
+        ActivatePersistentComponent(new HalfMoonComponent(this));
     }
 
     private sealed class VampFataleOwnershipComponent(EncounterModule module) : EncounterComponent(module)
@@ -250,6 +243,181 @@ public sealed class M09nvampfataleEncounterScript : EcsEncounterModule
             var start = MathF.Max(world.NowSec, _sidesAt - 0.35f);
             sink.SubmitHazard(HazardSpec.Rect(new Vector2(85f, 80f), 0f, 50f, 5f, start, _sidesAt, id: 0x90001u, actionId: AidSadisticScreechCast));
             sink.SubmitHazard(HazardSpec.Rect(new Vector2(115f, 80f), 0f, 50f, 5f, start, _sidesAt, id: 0x90002u, actionId: AidSadisticScreechCast));
+        }
+    }
+
+    private sealed class HalfMoonComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        private const float HalfAngle = MathF.PI * 0.5f;
+        private const float SnapshotWindowSec = 0.35f;
+
+        private struct ConeCast
+        {
+            public ulong CasterId;
+            public uint ActionId;
+            public Vector2 OriginXZ;
+            public float FacingRad;
+            public float Radius;
+            public float EndSec;
+        }
+
+        private readonly ConeCast[] _casts = new ConeCast[8];
+        private int _count;
+
+        public override void Reset()
+        {
+            Array.Clear(_casts, 0, _count);
+            _count = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidHalfMoon1);
+            sink.RegisterOwnedActionId(AidHalfMoon2);
+            sink.RegisterOwnedActionId(AidHalfMoon3);
+            sink.RegisterOwnedActionId(AidHalfMoon4);
+            sink.RegisterOwnedActionId(AidHalfMoon5);
+            sink.RegisterOwnedActionId(AidHalfMoon6);
+            sink.RegisterOwnedActionId(AidHalfMoon7);
+            sink.RegisterOwnedActionId(AidHalfMoon8);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            var radius = cast.ActionId switch
+            {
+                AidHalfMoon1 or AidHalfMoon2 or AidHalfMoon5 or AidHalfMoon6 => 60f,
+                AidHalfMoon3 or AidHalfMoon4 or AidHalfMoon7 or AidHalfMoon8 => 64f,
+                _ => 0f
+            };
+            if (radius <= 0f)
+                return;
+
+            var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_casts[i].CasterId == caster.EntityId && _casts[i].ActionId == cast.ActionId)
+                {
+                    _casts[i].OriginXZ = origin;
+                    _casts[i].FacingRad = cast.RotationRad;
+                    _casts[i].Radius = radius;
+                    _casts[i].EndSec = endSec;
+                    SortByEnd();
+                    return;
+                }
+            }
+
+            if (_count >= _casts.Length)
+                return;
+
+            _casts[_count++] = new ConeCast
+            {
+                CasterId = caster.EntityId,
+                ActionId = cast.ActionId,
+                OriginXZ = origin,
+                FacingRad = cast.RotationRad,
+                Radius = radius,
+                EndSec = endSec
+            };
+            SortByEnd();
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (IsHalfMoon(cast.ActionId))
+                RemoveByCast(caster.EntityId, cast.ActionId);
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (IsHalfMoon(cast.ActionId))
+                RemoveByCast(caster.EntityId, cast.ActionId);
+        }
+
+        public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveByCaster(actor.EntityId);
+
+        public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveByCaster(actor.EntityId);
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _casts[i].EndSec + 0.5f)
+                    RemoveAt(i);
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_count == 0)
+                return;
+
+            ref readonly var first = ref _casts[0];
+            var firstId = first.ActionId ^ unchecked((uint)first.CasterId);
+            var firstStart = MathF.Max(world.NowSec, first.EndSec - SnapshotWindowSec);
+            var firstHazard = HazardSpec.Cone(
+                first.OriginXZ, first.FacingRad, first.Radius, HalfAngle,
+                firstStart, first.EndSec,
+                ownerEntityId: first.CasterId, id: firstId, dangerWeight: 2.5f, actionId: first.ActionId);
+            sink.SubmitHazard(in firstHazard);
+
+            if (_count > 1)
+            {
+                ref readonly var second = ref _casts[1];
+                var secondId = second.ActionId ^ unchecked((uint)second.CasterId);
+                var secondStart = MathF.Max(world.NowSec, second.EndSec - SnapshotWindowSec);
+                var secondHazard = HazardSpec.Cone(
+                    second.OriginXZ, second.FacingRad, second.Radius, HalfAngle,
+                    secondStart, second.EndSec,
+                    ownerEntityId: second.CasterId, id: secondId, dangerWeight: 1.5f, actionId: second.ActionId);
+                sink.SubmitFutureHazard(in secondHazard);
+            }
+        }
+
+        private static bool IsHalfMoon(uint actionId) => actionId is
+            AidHalfMoon1 or AidHalfMoon2 or AidHalfMoon3 or AidHalfMoon4 or
+            AidHalfMoon5 or AidHalfMoon6 or AidHalfMoon7 or AidHalfMoon8;
+
+        private void RemoveByCast(ulong casterId, uint actionId)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_casts[i].CasterId == casterId && _casts[i].ActionId == actionId)
+                    RemoveAt(i);
+            }
+        }
+
+        private void RemoveByCaster(ulong casterId)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_casts[i].CasterId == casterId)
+                    RemoveAt(i);
+            }
+        }
+
+        private void SortByEnd()
+        {
+            for (var i = 1; i < _count; i++)
+            {
+                var key = _casts[i];
+                var j = i - 1;
+                while (j >= 0 && _casts[j].EndSec > key.EndSec)
+                {
+                    _casts[j + 1] = _casts[j];
+                    j--;
+                }
+                _casts[j + 1] = key;
+            }
+        }
+
+        private void RemoveAt(int index)
+        {
+            var remaining = _count - index - 1;
+            if (remaining > 0)
+                Array.Copy(_casts, index + 1, _casts, index, remaining);
+            _casts[--_count] = default;
         }
     }
 }

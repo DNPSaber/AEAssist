@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "e03leviathan",
+  "encounterId": "ecs-e03leviathan",
+  "encounterHash": "9eba0d34d8517604",
+  "liveCasts": {"scriptHash":"9eba0d34d8517604123ec314c794d3c39a935cecde57919fc7844a49fb9d2593","cast":[],"area":[16331,16333,16334,16335,16337,16342,16345,16347],"damage":[16324,16340,17435],"knockback":[16339]},
+  "coverage": [],
+  "windows": []
+}

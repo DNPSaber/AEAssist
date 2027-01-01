@@ -6,6 +6,14 @@ public sealed partial class DutyFlowEngine
 {
     /// <summary>SetPos 模式自动高空拉取亲信 NPC 相对目标点的默认抬升高度（yalms）。</summary>
     public const float SetPosPullNpcHeightOffsetYalms = 60f;
+    internal const float SetPosPullNpcMinHoverHeightOffsetYalms = 8f;
+    internal const float SetPosPullNpcUpperFloorSearchRadiusYalms = 35f;
+    internal const float SetPosPullNpcUpperFloorMinDeltaYalms = 12f;
+    internal const float SetPosPullNpcUpperFloorMaxDeltaYalms = SetPosPullNpcHeightOffsetYalms + 15f;
+    internal const float SetPosPullNpcUpperFloorRatio = 0.45f;
+    internal const float SetPosPullNpcCeilingClearanceYalms = 2.5f;
+    internal const float SetPosPullNpcGroundGatherRadiusYalms = 10f;
+    internal const float SetPosPullNpcTrappedRetryAfterSec = 3.0f;
     internal const float SetPosPullNpcTriggerDistanceYalms = 15f;
     internal const float SetPosPullNpcTransitTriggerDistanceYalms = 30f;
     internal const float SetPosPullNpcTriggerHeightYalms = 6f;
@@ -106,6 +114,141 @@ public sealed partial class DutyFlowEngine
         return !HasHostileWithin(in ctx, target, MathF.Max(node.ClearRadiusYalms, SetPosPullNpcHostileSenseMinRadiusYalms));
     }
 
+    /// <summary>获取当前待进行或正在进行的 SetPos 拉取亲信目标地面坐标（供宿主单次向上射线探测天花板高度）。</summary>
+    public bool TryGetCurrentSetPosPullTarget(out Vector3 target)
+    {
+        if (_node.SetPosPullNpcActive)
+        {
+            target = _node.SetPosPullNpcGroundTarget;
+            return true;
+        }
+
+        if (_document is not null && (uint)_nodeIndex < (uint)_document.Nodes.Count)
+        {
+            var node = _document.Nodes[_nodeIndex];
+            if (node.Kind == DutyFlowNodeKind.PullAnchor)
+            {
+                target = _node.WaypointIndex < node.Waypoints.Count
+                    ? node.Waypoints[_node.WaypointIndex].ToVector3()
+                    : node.Position.ToVector3();
+                return true;
+            }
+
+            if (node.Kind == DutyFlowNodeKind.BossArena)
+            {
+                target = node.Position.ToVector3();
+                return true;
+            }
+        }
+
+        target = Vector3.Zero;
+        return false;
+    }
+
+    private float ComputeSetPosPullNpcHoverOffset(in DutyFlowContext ctx, Vector3 target)
+    {
+        var offset = SetPosPullNpcHeightOffsetYalms;
+
+        // 防线 1：若路线文档中目标水平附近存在上层节点/路点/宝箱（如盘山二层悬崖），按其最小高差比例压低悬停高度。
+        if (_document is not null)
+        {
+            var maxHorizSq = SetPosPullNpcUpperFloorSearchRadiusYalms * SetPosPullNpcUpperFloorSearchRadiusYalms;
+            var minUpperDeltaY = float.PositiveInfinity;
+
+            void ConsiderCandidate(DutyFlowVector3 candidate)
+            {
+                var pos = candidate.ToVector3();
+                var deltaY = pos.Y - target.Y;
+                if (deltaY < SetPosPullNpcUpperFloorMinDeltaYalms || deltaY > SetPosPullNpcUpperFloorMaxDeltaYalms)
+                    return;
+                if (HorizontalDistanceSquared(pos, target) > maxHorizSq)
+                    return;
+                if (deltaY < minUpperDeltaY)
+                    minUpperDeltaY = deltaY;
+            }
+
+            var nodes = _document.Nodes;
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var n = nodes[i];
+                ConsiderCandidate(n.Position);
+                var wps = n.Waypoints;
+                for (var j = 0; j < wps.Count; j++)
+                    ConsiderCandidate(wps[j]);
+            }
+
+            if (_document.RouteChests is { } chests)
+            {
+                for (var i = 0; i < chests.Count; i++)
+                    ConsiderCandidate(chests[i]);
+            }
+
+            if (float.IsFinite(minUpperDeltaY))
+            {
+                var clamped = Math.Clamp(
+                    minUpperDeltaY * SetPosPullNpcUpperFloorRatio,
+                    SetPosPullNpcMinHoverHeightOffsetYalms,
+                    SetPosPullNpcHeightOffsetYalms);
+                if (clamped < offset)
+                    offset = clamped;
+            }
+        }
+
+        // 防线 2：若宿主物理碰撞向上射线命中实体天花板/悬崖底面，保留净空压低悬停点。
+        if (ctx.SetPosPullNpcCeilingY is { } ceilingY && float.IsFinite(ceilingY))
+        {
+            var ceilDeltaY = ceilingY - target.Y;
+            if (ceilDeltaY >= 4f)
+            {
+                var clamped = Math.Clamp(
+                    ceilDeltaY - SetPosPullNpcCeilingClearanceYalms,
+                    3f,
+                    SetPosPullNpcHeightOffsetYalms);
+                if (clamped < offset)
+                    offset = clamped;
+            }
+        }
+
+        return offset;
+    }
+
+    private static bool TryFindTrappedIntermediateNpcY(
+        in DutyFlowContext ctx,
+        Vector3 groundTarget,
+        Vector3 hoverPos,
+        out float trappedNpcY)
+    {
+        trappedNpcY = float.PositiveInfinity;
+        var minY = groundTarget.Y + SetPosPullNpcGatherHeightYalms;
+        var maxY = hoverPos.Y - SetPosPullNpcGatherHeightYalms;
+        if (maxY <= minY)
+            return false;
+
+        var hoverHorizSq = SetPosPullNpcGatherRadiusYalms * SetPosPullNpcGatherRadiusYalms;
+        var span = ctx.PartyActors.Span;
+        for (var i = 0; i < span.Length; i++)
+        {
+            ref readonly var member = ref span[i];
+            if (member.GameObjectId == ctx.PlayerGameObjectId || member.IsDead || !member.IsNpcBuddy)
+                continue;
+
+            var y = member.Position.Y;
+            if (y <= minY || y >= maxY)
+                continue;
+
+            if (HorizontalDistanceSquared(member.Position, hoverPos) <= hoverHorizSq
+                && MathF.Abs(y - hoverPos.Y) <= SetPosPullNpcGatherHeightYalms)
+            {
+                continue;
+            }
+
+            if (y < trappedNpcY)
+                trappedNpcY = y;
+        }
+
+        return float.IsFinite(trappedNpcY);
+    }
+
     private void CompleteSetPosPullNpc(int waypointIndex, bool armPendingLanding = false)
     {
         var groundTarget = _node.SetPosPullNpcGroundTarget;
@@ -116,6 +259,7 @@ public sealed partial class DutyFlowEngine
         _node.SetPosPullNpcStartSec = float.NegativeInfinity;
         _node.SetPosPullNpcLastPauseTickSec = float.NegativeInfinity;
         _node.SetPosPullNpcSawBetweenAreas = false;
+        _node.SetPosPullNpcRelowered = false;
         _node.SetPosPullNpcCompletedWaypointIndex = waypointIndex;
         if (armPendingLanding)
         {
@@ -359,21 +503,56 @@ public sealed partial class DutyFlowEngine
 
             _node.SetPosPullNpcLastPauseTickSec = float.NegativeInfinity;
 
+            var hoverDeltaY = MathF.Max(0f, _node.SetPosPullNpcHoverPos.Y - _node.SetPosPullNpcGroundTarget.Y);
+            var allowGroundGather = hoverDeltaY < (SetPosPullNpcHeightOffsetYalms - 1f);
+            var arrivalHeightTol = MathF.Min(SetPosPullNpcPlayerArrivalHeightYalms, MathF.Max(2f, hoverDeltaY * 0.4f));
             var playerAtHover = HorizontalDistanceSquared(ctx.PlayerPosition, _node.SetPosPullNpcHoverPos)
                 <= SetPosPullNpcPlayerArrivalRadiusYalms * SetPosPullNpcPlayerArrivalRadiusYalms
-                && MathF.Abs(ctx.PlayerPosition.Y - _node.SetPosPullNpcHoverPos.Y) <= SetPosPullNpcPlayerArrivalHeightYalms;
+                && MathF.Abs(ctx.PlayerPosition.Y - _node.SetPosPullNpcHoverPos.Y) <= arrivalHeightTol;
             if (playerAtHover
-                && AreAliveNpcBuddiesWithin(
-                    _node.SetPosPullNpcHoverPos,
-                    in ctx,
-                    SetPosPullNpcGatherRadiusYalms,
-                    SetPosPullNpcGatherHeightYalms))
+                && (AreAliveNpcBuddiesWithin(
+                        _node.SetPosPullNpcHoverPos,
+                        in ctx,
+                        SetPosPullNpcGatherRadiusYalms,
+                        SetPosPullNpcGatherHeightYalms)
+                    || (allowGroundGather
+                        && AreAliveNpcBuddiesWithin(
+                            _node.SetPosPullNpcGroundTarget,
+                            in ctx,
+                            SetPosPullNpcGroundGatherRadiusYalms,
+                            SetPosPullNpcGatherHeightYalms))))
             {
                 CompleteSetPosPullNpc(waypointIndex, armPendingLanding: true);
                 return false;
             }
 
-            if ((ctx.NowSec - _node.SetPosPullNpcStartSec) >= SetPosPullNpcTimeoutSec)
+            // 防线 3：悬停满 3s 若仍有亲信被截胡在玩家与地面之间的夹层平台，自动降高至夹层下方重拉一次。
+            var elapsed = ctx.NowSec - _node.SetPosPullNpcStartSec;
+            if (playerAtHover
+                && !_node.SetPosPullNpcRelowered
+                && elapsed >= SetPosPullNpcTrappedRetryAfterSec
+                && TryFindTrappedIntermediateNpcY(in ctx, _node.SetPosPullNpcGroundTarget, _node.SetPosPullNpcHoverPos, out var trappedY))
+            {
+                var lowerOffset = Math.Clamp(
+                    (trappedY - _node.SetPosPullNpcGroundTarget.Y) * 0.40f,
+                    SetPosPullNpcMinHoverHeightOffsetYalms,
+                    18f);
+                var loweredHoverY = _node.SetPosPullNpcGroundTarget.Y + lowerOffset;
+                if (loweredHoverY < _node.SetPosPullNpcHoverPos.Y - 2f)
+                {
+                    _node.SetPosPullNpcHoverPos = new Vector3(
+                        _node.SetPosPullNpcGroundTarget.X,
+                        loweredHoverY,
+                        _node.SetPosPullNpcGroundTarget.Z);
+                    _node.SetPosPullNpcRelowered = true;
+                    _node.SetPosPullNpcStartSec = ctx.NowSec;
+                    _node.SetPosPullNpcLastPauseTickSec = float.NegativeInfinity;
+                    result = BuildSetPosPullNpcHoverResult(in ctx, _node.SetPosPullNpcHoverPos);
+                    return true;
+                }
+            }
+
+            if (elapsed >= SetPosPullNpcTimeoutSec)
             {
                 CompleteSetPosPullNpc(waypointIndex, armPendingLanding: true);
                 return false;
@@ -411,13 +590,15 @@ public sealed partial class DutyFlowEngine
         if (AreAliveNpcBuddiesWithin(target, in ctx, triggerDist, SetPosPullNpcTriggerHeightYalms))
             return false;
 
+        var hoverOffset = ComputeSetPosPullNpcHoverOffset(in ctx, target);
         _node.SetPosPullNpcActive = true;
         _node.SetPosPullNpcWaypointIndex = waypointIndex;
         _node.SetPosPullNpcGroundTarget = target;
-        _node.SetPosPullNpcHoverPos = new Vector3(target.X, target.Y + SetPosPullNpcHeightOffsetYalms, target.Z);
+        _node.SetPosPullNpcHoverPos = new Vector3(target.X, target.Y + hoverOffset, target.Z);
         _node.SetPosPullNpcStartSec = ctx.NowSec;
         _node.SetPosPullNpcLastPauseTickSec = float.NegativeInfinity;
         _node.SetPosPullNpcSawBetweenAreas = false;
+        _node.SetPosPullNpcRelowered = false;
         ClearSetPosPullNpcLandingState();
         result = BuildSetPosPullNpcHoverResult(in ctx, _node.SetPosPullNpcHoverPos);
         return true;

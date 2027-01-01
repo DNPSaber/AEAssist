@@ -769,7 +769,7 @@ public sealed class BmrWave1To4IntegrationTests
         Assert.Equal(12.15f, narrowArc.ActivateAtSec, precision: 3);
         Assert.Equal(12.75f, narrowArc.ExpireAtSec, precision: 3);
 
-        // 同观测宽窄弧按实际生效窗去重：先 45°（11.85–12.20），再并集 72°（12.20–12.75）；每片只计一次该观测。
+        // 同观测宽窄弧按实际生效窗去重：先 45°（11.50–11.85），再并集 72°（11.85–12.75）；每片只计一次该观测。
         var gate = coordinator.LastFacingGate;
         Assert.True(gate.IsAvailable);
         var effective = gate.EffectiveArcs.ToArray();
@@ -777,10 +777,10 @@ public sealed class BmrWave1To4IntegrationTests
         Assert.All(effective, arc => Assert.Equal(1, arc.ObservationCount));
         Assert.All(effective, arc => Assert.Equal(FacingConstraintReasonMask.Gaze, arc.Reasons));
         Assert.Equal(MathF.PI * 0.25f, effective[0].HalfAngleRad, precision: 3);
-        Assert.Equal(11.85f, effective[0].StartSec, precision: 3);
-        Assert.Equal(12.20f, effective[0].EndSec, precision: 3);
+        Assert.Equal(11.50f, effective[0].StartSec, precision: 3);
+        Assert.Equal(11.85f, effective[0].EndSec, precision: 3);
         Assert.Equal(MathF.PI * 0.40f, effective[1].HalfAngleRad, precision: 3);
-        Assert.Equal(12.20f, effective[1].StartSec, precision: 3);
+        Assert.Equal(11.85f, effective[1].StartSec, precision: 3);
         Assert.Equal(12.75f, effective[1].EndSec, precision: 3);
 
         // 目标位于中心 +60°（3y 处横移 0.6y 同量级），由 B08 正式提交门与 B09 候选预检共用的 FacingGateEvaluator 判定。
@@ -799,8 +799,8 @@ public sealed class BmrWave1To4IntegrationTests
                 FacingGate = snapshot
             };
 
-        // 12.1s：仅 45° 窄弧生效，60° 目标已被证明在安全区（旧 blanket 抑制不放行，但同源有效弧证明安全后放行）。
-        var atNarrow = FrameAt(12_100L);
+        // 11.7s：仅 45° 窄弧生效，60° 目标已被证明在安全区（旧 blanket 抑制不放行，但同源有效弧证明安全后放行）。
+        var atNarrow = FrameAt(11_700L);
         var narrowHost = HostAt(atNarrow, gate);
         Assert.False(FacingGateEvaluator.BlocksTargetFacing(in atNarrow, in narrowHost, ActionTarget.CurrentTarget, ResolvedActionTarget.ForObjectId(BossId + 10), 0L));
 

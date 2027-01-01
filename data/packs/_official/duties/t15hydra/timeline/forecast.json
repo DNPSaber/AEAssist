@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t15hydra",
+  "encounterId": "ecs-t15hydra",
+  "encounterHash": "70bfca18ce3a3aad",
+  "liveCasts": {"scriptHash":"70bfca18ce3a3aad4980a8986f817fb158e20997a12fe8fe9c20b7df93ae14ac","cast":[684,686,688,1281],"area":[683,685,687,689,1277,1278,1280],"damage":[],"knockback":[1279]},
+  "coverage": [],
+  "windows": []
+}

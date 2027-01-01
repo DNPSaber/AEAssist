@@ -133,6 +133,81 @@ public sealed class AllyHardTargetAttackTests
         Assert.Empty(calls);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void HighEndPreservesTheObservedEnemyWhileHealing(bool focus, bool locked)
+    {
+        var calls = new List<ulong>();
+        var selector = new TargetSelectorService(Config(true, locked), RecordingTargets(calls), dutyRules: []);
+        if (focus)
+            selector.SetTimelineSchedule(new TimelineSchedule(100_000, [], [],
+            [
+                new TimelineTarget("boss", BossDataId, TimelineTargetRole.Focus, 0, null, []),
+                new TimelineTarget("add", EnemyDataId, TimelineTargetRole.Focus, 0, null, [])
+            ], []));
+        var nearAdd = Hostile(EnemyAId, EnemyDataId, new Vector3(4f, 0f, 0f));
+        var boss = Hostile(BossId, BossDataId, new Vector3(15f, 0f, 0f));
+        var entities = new[] { PartyMember(TankId), nearAdd, boss };
+
+        CombatFrame Tick(long now, ulong hard)
+        {
+            var frame = BuildFrame(now, hard, entities, [EnemyAId, BossId]);
+            return frame with { Encounter = frame.Encounter with { IsHighEndDuty = true } };
+        }
+
+        Assert.False(selector.TrySelectTarget(Tick(1_000, BossId), out _));
+        Assert.True(selector.TrySelectTarget(Tick(1_201, TankId), out var attack));
+        Assert.Equal(BossId, attack);
+        Assert.True(selector.LastSelectionIsVirtualTarget);
+        Assert.True(selector.TrySelectTarget(Tick(1_402, TankId), out attack));
+        Assert.Equal(BossId, attack);
+        Assert.Empty(calls);
+    }
+
+    [Theory]
+    [InlineData("reused")]
+    [InlineData("unlisted")]
+    [InlineData("removed")]
+    [InlineData("prepull")]
+    [InlineData("invincible")]
+    [InlineData("hp")]
+    [InlineData("ignored")]
+    [InlineData("friendly")]
+    public void HighEndCannotCarryAnInvalidEnemyAcrossAnAllySwitch(string reason)
+    {
+        var config = Config(true, keepCurrentTarget: true);
+        config.TargetSelector.ExcludeIgnoreMarkedTargets = true;
+        var calls = new List<ulong>();
+        var selector = new TargetSelectorService(config, RecordingTargets(calls), dutyRules: []);
+        var boss = Hostile(BossId, BossDataId, new Vector3(15f, 0f, 0f));
+        var ally = PartyMember(TankId);
+        var initial = BuildFrame(1_000, BossId, [ally, boss], [BossId]);
+        var encounter = initial.Encounter with { IsHighEndDuty = true, InCombat = reason != "prepull" };
+        Assert.False(selector.TrySelectTarget(initial with { Encounter = encounter }, out _));
+        if (reason is "invincible" or "hp" or "ignored" or "friendly")
+        {
+            var active = BuildFrame(1_200, TankId, [ally, boss], [BossId]);
+            Assert.True(selector.TrySelectTarget(active with { Encounter = encounter }, out var attack));
+            Assert.Equal(BossId, attack);
+        }
+        boss = reason switch
+        {
+            "reused" => boss with { DataId = EnemyDataId },
+            "invincible" => boss with { IsInvincible = true },
+            "hp" => boss with { CurrentHp = 1 },
+            "ignored" => boss with { HasIgnoreMarker = true },
+            "friendly" => boss with { IsHostile = false, Category = CombatEntityCategory.Friendly },
+            _ => boss
+        };
+        var heal = BuildFrame(1_400, TankId, reason == "removed" ? [ally] : [ally, boss],
+            reason == "unlisted" ? [] : [BossId]) with { Encounter = encounter };
+        Assert.False(selector.TrySelectTarget(in heal, out _));
+        Assert.False(selector.LastSelectionIsVirtualTarget);
+        Assert.Empty(calls);
+    }
+
     [Fact]
     public void VirtualTargetDies_SwitchesImmediately_AndClearsWithoutCallingTryClearTarget()
     {

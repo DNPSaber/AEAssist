@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d10stone_vigil",
+  "encounterId": "ecs-d10stone_vigil",
+  "encounterHash": "335b8243ea058e50",
+  "liveCasts": {"scriptHash":"335b8243ea058e50f5324beb6fdf242c646e9fdcd68863de8d6365faab5316e8","cast":[1027,28731],"area":[902,903,1022,1023,1024,1026,29053],"damage":[1025,28732],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

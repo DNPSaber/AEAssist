@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t07melusine",
+  "encounterId": "ecs-t07melusine",
+  "encounterHash": "0e3c95805ac660b1",
+  "liveCasts": {"scriptHash":"0e3c95805ac660b189ad6bd9833e46970e4a041f385265d5dae2633d9b14750b","cast":[1964,1965,1967,1968,1969,1979,2145],"area":[1963,1973,2144],"damage":[1970],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

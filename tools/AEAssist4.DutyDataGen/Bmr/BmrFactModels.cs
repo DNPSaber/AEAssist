@@ -148,6 +148,7 @@ internal sealed class Ae4StageFact
     public FactArena Arena { get; set; } = new(false, false, false, BmrArenaKind.Circle, Vector2.Zero, 20f, 20f, 0f, false);
     public HashSet<uint> AllReferencedUIntIds { get; } = [];
     public HashSet<uint> CustomHandledActionIds { get; } = [];
+    public HashSet<uint> RegisteredActionIds { get; } = [];
     public List<FactAoe> AoeFacts { get; } = [];
     public List<FactSpreadStack> SpreadStackFacts { get; } = [];
     public List<FactKnockback> KnockbackFacts { get; } = [];

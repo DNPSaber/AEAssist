@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a11ncruisechaser",
+  "encounterId": "ecs-a11ncruisechaser",
+  "encounterHash": "e323e9d0b81a9f9b",
+  "liveCasts": {"scriptHash":"e323e9d0b81a9f9b599ccad76f714d905db0349d82af4f36ffc8d25302b44d51","cast":[],"area":[6727,6735,6739,6740,6741,6745,6748,6749,6750,6751,6752],"damage":[6681,6829],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

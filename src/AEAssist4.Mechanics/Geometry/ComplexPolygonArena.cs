@@ -70,15 +70,20 @@ public sealed class ComplexPolygonArena
     private readonly BakedEdge[] _edges;
     private readonly PolyRange[] _parts;
     private readonly BakedTriangle[] _triangles;
+    private readonly BakedTriangle[] _holeTriangles;
 
     /// <summary>外轮廓多部件数量。</summary>
     public int OuterPartCount { get; }
     /// <summary>内部孔洞数量。</summary>
     public int HoleCount { get; }
+    /// <summary>全部部件数量（含外轮廓与孔洞）。</summary>
+    public int PartCount => _parts.Length;
     /// <summary>全部顶点总数。</summary>
     public int TotalVertexCount => _vertices.Length;
-    /// <summary>预烘焙三角剖分数量。</summary>
+    /// <summary>预烘焙外轮廓三角剖分数量。</summary>
     public int TriangleCount => _triangles.Length;
+    /// <summary>预烘焙孔洞三角剖分数量。</summary>
+    public int HoleTriangleCount => _holeTriangles.Length;
     /// <summary>全局包围盒最小角。</summary>
     public Vector2 Min { get; }
     /// <summary>全局包围盒最大角。</summary>
@@ -91,6 +96,7 @@ public sealed class ComplexPolygonArena
         BakedEdge[] edges,
         PolyRange[] parts,
         BakedTriangle[] triangles,
+        BakedTriangle[] holeTriangles,
         int outerPartCount,
         int holeCount,
         Vector2 min,
@@ -101,6 +107,7 @@ public sealed class ComplexPolygonArena
         _edges = edges;
         _parts = parts;
         _triangles = triangles;
+        _holeTriangles = holeTriangles;
         OuterPartCount = outerPartCount;
         HoleCount = holeCount;
         Min = min;
@@ -127,6 +134,7 @@ public sealed class ComplexPolygonArena
         var edgeList = new List<BakedEdge>();
         var partList = new List<PolyRange>();
         var triList = new List<BakedTriangle>();
+        var holeTriList = new List<BakedTriangle>();
 
         var outerCount = 0;
         var holeCount = 0;
@@ -151,7 +159,7 @@ public sealed class ComplexPolygonArena
                 var raw = holes[h];
                 if (raw is null || raw.Length < 3)
                     continue;
-                AppendRing(raw, isHole: true, vertList, edgeList, partList, triList, ref min, ref max, ref centroidSum, ref centroidWeight);
+                AppendRing(raw, isHole: true, vertList, edgeList, partList, holeTriList, ref min, ref max, ref centroidSum, ref centroidWeight);
                 holeCount++;
             }
         }
@@ -168,11 +176,58 @@ public sealed class ComplexPolygonArena
             edgeList.ToArray(),
             partList.ToArray(),
             triList.ToArray(),
+            holeTriList.ToArray(),
             outerCount,
             holeCount,
             min,
             max,
             centroid);
+    }
+
+    /// <summary>获取指定部件的 CCW 顶点切片及是否为孔洞（零堆分配）。</summary>
+    public ReadOnlySpan<Vector2> GetPartVertices(int partIndex, out bool isHole)
+    {
+        ref readonly var part = ref _parts[partIndex];
+        isHole = part.IsHole;
+        return _vertices.AsSpan(part.VertexStart, part.VertexCount);
+    }
+
+    /// <summary>读取指定索引的外轮廓预烘焙三角形（零堆分配）。</summary>
+    public void GetTriangle(int triangleIndex, out Vector2 a, out Vector2 b, out Vector2 c)
+    {
+        ref readonly var tri = ref _triangles[triangleIndex];
+        a = tri.A;
+        b = tri.B;
+        c = tri.C;
+    }
+
+    /// <summary>读取指定索引的孔洞预烘焙三角形（零堆分配）。</summary>
+    public void GetHoleTriangle(int triangleIndex, out Vector2 a, out Vector2 b, out Vector2 c)
+    {
+        ref readonly var tri = ref _holeTriangles[triangleIndex];
+        a = tri.A;
+        b = tri.B;
+        c = tri.C;
+    }
+
+    /// <summary>计算所有外轮廓顶点到 <paramref name="origin"/> 的最大距离（无外环返回 0，零堆分配）。</summary>
+    public float ComputeMaxRadiusFrom(Vector2 origin)
+    {
+        var maxDistSq = 0f;
+        for (var i = 0; i < _parts.Length; i++)
+        {
+            ref readonly var part = ref _parts[i];
+            if (part.IsHole)
+                continue;
+            var end = part.VertexStart + part.VertexCount;
+            for (var v = part.VertexStart; v < end; v++)
+            {
+                var dSq = Vector2.DistanceSquared(origin, _vertices[v]);
+                if (dSq > maxDistSq)
+                    maxDistSq = dSq;
+            }
+        }
+        return maxDistSq > 0f ? MathF.Sqrt(maxDistSq) : 0f;
     }
 
     /// <summary>计算场地包围盒（零堆分配）。</summary>
@@ -402,8 +457,7 @@ public sealed class ComplexPolygonArena
         globalMax = Vector2.Max(globalMax, rMax);
         partList.Add(new PolyRange(vStart, copy.Count, eStart, copy.Count, isHole, rMin, rMax));
 
-        if (!isHole)
-            TriangulateEarClipping(copy, triList);
+        TriangulateEarClipping(copy, triList);
     }
 
     private static void TriangulateEarClipping(List<Vector2> ccwRing, List<BakedTriangle> outTris)

@@ -462,6 +462,289 @@ public sealed class ContentPackInstallerTests
         Assert.Equal("{not valid json", File.ReadAllText(selFile));
     }
 
+    [Fact]
+    public async Task ParallelProbesUpdateOnlyTheirTrackedPacksAndNotModifiedKeepsPendingUpdates()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var temp = new ContentPackTestFixtures.TempDirectory("parallel-index");
+        using var lifecycle = new ContentPackLifecycleService(Path.Combine(temp.Path, "packs"));
+        using var runtime = new ContentPackRuntimeService(lifecycle);
+        const string root = "https://packs.example.test/";
+        var archives = new Dictionary<string, (byte[] Data, string Hash)>();
+        foreach (var id in new[] { "alpha", "beta" })
+        {
+            var dir = CreatePackSourceDir(temp, "src-" + id, id, "1.0.0", """{"strategies":[]}""", "shared");
+            var zip = CreateZipFromDirectory(dir, Path.Combine(temp.Path, id + ".zip"));
+            archives[id] = (File.ReadAllBytes(zip), ContentPackPathPolicy.Sha256File(zip));
+        }
+
+        var bothProbing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bothReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var requests = 0;
+        var unchanged = 0;
+        async Task<HttpResponseMessage> Respond(HttpRequestMessage request, CancellationToken ct)
+        {
+            var url = request.RequestUri!;
+            var id = Path.GetFileNameWithoutExtension(url.AbsolutePath);
+            if (url.AbsolutePath.EndsWith(".zip", StringComparison.Ordinal))
+                return new(HttpStatusCode.OK) { Content = new ByteArrayContent(archives[id].Data) };
+            if (request.Headers.IfNoneMatch.Count > 0)
+            {
+                Interlocked.Increment(ref unchanged);
+                return new(HttpStatusCode.NotModified);
+            }
+
+            if (Interlocked.Increment(ref requests) == 2)
+                bothProbing.TrySetResult();
+            await bothProbing.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            var packs = archives.Select(kv => new
+            {
+                packId = kv.Key,
+                version = id == kv.Key ? "2.0.0" : "foreign",
+                archiveUrl = root + kv.Key + ".zip",
+                archiveSha256 = kv.Value.Hash,
+            });
+            var reply = IndexResponse(packs);
+            reply.Headers.ETag = new("\"rev-2\"");
+            return reply;
+        }
+
+        using (var installer = new ContentPackInstallService(runtime, null, new AsyncHandler(Respond)))
+        {
+            installer.RepositorySourcesChanged += () =>
+            {
+                if (installer.AvailableUpdates.Count == 2)
+                    bothReady.TrySetResult();
+            };
+            foreach (var (id, archive) in archives)
+            {
+                var index = root + id + ".json";
+                var result = await installer.InstallFromRemoteArchiveAsync(
+                    root + id + ".zip", archive.Hash, "shared", indexUrl: index, ct: token);
+                Assert.True(result.Succeeded, result.Error);
+                Assert.True(installer.TryAddRepositorySource(index, null, out var error), error);
+            }
+
+            await bothReady.Task.WaitAsync(TimeSpan.FromSeconds(15), token);
+            var checkedResult = await installer.CheckForUpdatesAsync(token);
+            Assert.True(checkedResult.Succeeded);
+            Assert.Equal(2, unchanged);
+            Assert.Equal(2, checkedResult.Updates.Count);
+            Assert.All(checkedResult.Updates, update =>
+            {
+                Assert.Equal("2.0.0", update.AvailableVersion);
+                Assert.Equal(root + update.PackId + ".json", update.IndexUrl);
+            });
+            Assert.False((await installer.UpdateInstalledPackAsync("alpha", token)).Succeeded);
+            Assert.Equal("1.0.0", installer.GetTrackedSource("alpha")?.InstalledVersion);
+        }
+
+        using var reopened = new ContentPackInstallService(runtime, null, new AsyncHandler(Respond));
+        var afterRestart = await reopened.CheckForUpdatesAsync(token);
+        Assert.Equal(2, afterRestart.Updates.Count);
+        Assert.Equal(4, requests);
+        Assert.True(reopened.RemoveTrackedSource("alpha"));
+        Assert.Equal("beta", Assert.Single(reopened.AvailableUpdates).Key);
+    }
+
+    [Fact]
+    public async Task CheckingATrackedRepositoryRefreshesBothViewsInOneRequest()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var temp = new ContentPackTestFixtures.TempDirectory("tracked-index");
+        using var lifecycle = new ContentPackLifecycleService(Path.Combine(temp.Path, "packs"));
+        using var runtime = new ContentPackRuntimeService(lifecycle);
+        const string index = "https://packs.example.test/alpha.json";
+        const string archiveUrl = "https://packs.example.test/alpha.zip";
+        var dir = CreatePackSourceDir(temp, "src", "alpha", "1.0.0", """{"strategies":[]}""", "shared");
+        var zip = CreateZipFromDirectory(dir, Path.Combine(temp.Path, "alpha.zip"));
+        var hash = ContentPackPathPolicy.Sha256File(zip);
+        var requests = 0;
+        var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var installer = new ContentPackInstallService(runtime, null, new AsyncHandler(async (request, ct) =>
+        {
+            if (request.RequestUri!.AbsoluteUri == archiveUrl)
+                return new(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(zip)) };
+
+            var number = Interlocked.Increment(ref requests);
+            if (number == 2)
+            {
+                started.SetResult();
+                await resume.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            }
+            if (number > 2)
+                return new(HttpStatusCode.NotModified);
+
+            var version = number == 1 ? "2.0.0" : "3.0.0";
+            var response = IndexResponse(new[] { new { packId = "alpha", version, archiveUrl, archiveSha256 = hash } });
+            response.Headers.ETag = new($"\"{version}\"");
+            return response;
+        }));
+        installer.RepositorySourcesChanged += () =>
+        {
+            if (installer.AvailableUpdates.ContainsKey("alpha"))
+                ready.TrySetResult();
+        };
+        var result = await installer.InstallFromRemoteArchiveAsync(archiveUrl, hash, "shared", indexUrl: index, ct: token);
+        Assert.True(result.Succeeded, result.Error);
+        Assert.True(installer.TryAddRepositorySource(index, null, out var error), error);
+        await ready.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+        var check = installer.CheckForUpdatesAsync(token).AsTask();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+        installer.ProbeRepositorySource(index);
+        resume.SetResult();
+
+        Assert.True((await check).Succeeded);
+        Assert.Equal("3.0.0", Assert.Single(Assert.Single(installer.RepositorySources).Index!.Packs).Version);
+        Assert.Equal("3.0.0", installer.AvailableUpdates["alpha"].AvailableVersion);
+        Assert.Equal(2, requests);
+        Assert.True(installer.RemoveRepositorySource(index));
+        Assert.Equal("3.0.0", Assert.Single((await installer.CheckForUpdatesAsync(token)).Updates).AvailableVersion);
+        Assert.Equal(3, requests);
+    }
+
+    [Fact]
+    public async Task FinishingAnOlderDownloadDoesNotTakeOverAnInstalledPack()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var temp = new ContentPackTestFixtures.TempDirectory("concurrent-install");
+        using var lifecycle = new ContentPackLifecycleService(Path.Combine(temp.Path, "packs"));
+        using var runtime = new ContentPackRuntimeService(lifecycle);
+        const string root = "https://packs.example.test/";
+        var archives = new Dictionary<string, string>();
+        foreach (var id in new[] { "first", "second" })
+        {
+            var dir = CreatePackSourceDir(temp, id, "alpha", "1.0.0", """{"strategies":[]}""", id);
+            archives[id] = CreateZipFromDirectory(dir, Path.Combine(temp.Path, id + ".zip"));
+        }
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        async Task<HttpResponseMessage> Respond(HttpRequestMessage request, CancellationToken ct)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var id = Path.GetFileNameWithoutExtension(path);
+            if (path.EndsWith(".json", StringComparison.Ordinal))
+                return IndexResponse(new[] { new { packId = "alpha", version = "1.0.0", archiveUrl = root + id + ".zip",
+                    archiveSha256 = ContentPackPathPolicy.Sha256File(archives[id]) } }, id);
+            if (id == "first")
+            {
+                started.TrySetResult();
+                await resume.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            }
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(archives[id])) };
+        }
+
+        using var installer = new ContentPackInstallService(runtime, null, new AsyncHandler(Respond));
+        var first = installer.InstallPackFromRepositoryAsync(root + "first.json", "alpha", token).AsTask();
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+            var second = await installer.InstallPackFromRepositoryAsync(root + "second.json", "alpha", token);
+            Assert.True(second.Succeeded, second.Error);
+        }
+        finally
+        {
+            resume.TrySetResult();
+        }
+        Assert.False((await first).Succeeded);
+        Assert.Equal(root + "second.json", installer.GetTrackedSource("alpha")?.IndexUrl);
+        using var installed = JsonDocument.Parse(File.ReadAllText(Path.Combine(lifecycle.ManagedPackDirectory("alpha"), "pack.json")));
+        Assert.Equal("second", installed.RootElement.GetProperty("sourceId").GetString());
+    }
+
+    [Theory]
+    [InlineData("other.json", "shared", false)]
+    [InlineData("original.json", "other", false)]
+    [InlineData("original.json", "shared", true)]
+    public async Task ManualUpdateRequiresBothTrackedIndexAndSource(string index, string source, bool allowed)
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("manual-update");
+        using var lifecycle = new ContentPackLifecycleService(Path.Combine(temp.Path, "packs"));
+        using var runtime = new ContentPackRuntimeService(lifecycle);
+        const string root = "https://packs.example.test/";
+        const string archiveUrl = root + "new.zip";
+        var first = CreatePackSourceDir(temp, "first", "alpha", "1.0.0", """{"strategies":[]}""", "shared");
+        var second = CreatePackSourceDir(temp, "second", "alpha", "2.0.0", """{"strategies":[]}""", source);
+        var oldZip = CreateZipFromDirectory(first, Path.Combine(temp.Path, "first.zip"));
+        var newZip = CreateZipFromDirectory(second, Path.Combine(temp.Path, "second.zip"));
+        var row = new { packId = "alpha", version = "2.0.0", archiveUrl, archiveSha256 = ContentPackPathPolicy.Sha256File(newZip) };
+        var downloads = 0;
+        using var installer = new ContentPackInstallService(runtime, null, new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsoluteUri == root + index)
+                return IndexResponse(new[] { row }, source);
+            var path = oldZip;
+            if (request.RequestUri.AbsoluteUri == archiveUrl)
+            {
+                downloads++;
+                path = newZip;
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(path)) };
+        }));
+        var token = TestContext.Current.CancellationToken;
+        var initial = await installer.InstallFromRemoteArchiveAsync(
+            root + "old.zip", ContentPackPathPolicy.Sha256File(oldZip), "shared", indexUrl: root + "original.json", ct: token);
+        Assert.True(initial.Succeeded, initial.Error);
+        var original = installer.GetTrackedSource("alpha");
+        Assert.NotNull(original);
+        var updated = await installer.InstallPackFromRepositoryAsync(root + index, "alpha", token);
+        Assert.Equal(allowed, updated.Succeeded);
+        Assert.Equal(allowed ? 1 : 0, downloads);
+        if (!allowed)
+            Assert.Equal(original, installer.GetTrackedSource("alpha"));
+        var path = Path.Combine(lifecycle.ManagedPackDirectory("alpha"), "pack.json");
+        using var installed = JsonDocument.Parse(File.ReadAllText(path));
+        Assert.Equal(allowed ? "2.0.0" : "1.0.0", installed.RootElement.GetProperty("version").GetString());
+        Assert.Equal(allowed ? "2.0.0" : "1.0.0", installer.GetTrackedSource("alpha")?.InstalledVersion);
+    }
+
+    [Fact]
+    public async Task IndexCannotSubstituteAnotherPackageOrRepeatAnIdWithDifferentCasing()
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("wrong-index");
+        var dir = CreatePackSourceDir(temp, "actual", "actual", "1.0.0", """{"strategies":[]}""", "shared");
+        var zip = CreateZipFromDirectory(dir, Path.Combine(temp.Path, "actual.zip"));
+        const string archiveUrl = "https://packs.example.test/archive.zip";
+        const string index = "https://packs.example.test/index.json";
+        var row = new { packId = "selected", version = "1.0.0", archiveUrl, archiveSha256 = ContentPackPathPolicy.Sha256File(zip) };
+        using var lifecycle = new ContentPackLifecycleService(Path.Combine(temp.Path, "packs"));
+        using var runtime = new ContentPackRuntimeService(lifecycle);
+        using var installer = new ContentPackInstallService(runtime, null, new StubHandler(request => request.RequestUri!.AbsoluteUri switch
+        {
+            index => IndexResponse(new[] { row }),
+            archiveUrl => new(HttpStatusCode.OK) { Content = new ByteArrayContent(File.ReadAllBytes(zip)) },
+            _ => IndexResponse(new[] { row, row with { packId = "SELECTED" } }),
+        }));
+        var token = TestContext.Current.CancellationToken;
+        var result = await installer.InstallPackFromRepositoryAsync(index, "selected", token);
+        Assert.False(result.Succeeded);
+        Assert.Contains("packId", result.Error);
+        Assert.Empty(lifecycle.ListInstalledPacks());
+        var duplicate = await installer.FetchRemoteIndexAsync("https://packs.example.test/duplicate.json", ct: token);
+        Assert.False(duplicate.Succeeded);
+        Assert.Contains("duplicate packId", duplicate.Error);
+    }
+
+    private static HttpResponseMessage IndexResponse(object packs, string sourceId = "shared") => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(JsonSerializer.Serialize(new
+        {
+            schema = ContentPackRemoteIndex.ExpectedSchema,
+            schemaVersion = ContentPackRemoteIndex.ExpectedSchemaVersion,
+            sourceId,
+            packs,
+        }), Encoding.UTF8, "application/json"),
+    };
+
+    private sealed class AsyncHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => respond(request, cancellationToken);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

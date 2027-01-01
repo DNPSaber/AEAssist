@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t04tsukuyomi",
+  "encounterId": "ecs-t04tsukuyomi",
+  "encounterHash": "04f748ebcf5fd139",
+  "liveCasts": {"scriptHash":"04f748ebcf5fd1397a07f1a0b35cc150d640e243497ad65d114d29e7c6aa800a","cast":[],"area":[11235,11238,11239,11245,11257,11258,11259,11379,11436,11437,11955],"damage":[11234,11243,11246,11255,11256,11440,11897],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

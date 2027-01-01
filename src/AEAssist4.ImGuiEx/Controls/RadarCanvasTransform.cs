@@ -159,7 +159,7 @@ public readonly struct RadarCanvasTransform
 
     /// <summary>
     /// 按给定世界中心与矩形半尺寸 <c>(halfX, halfZ)</c> 自动贴合画布；
-    /// 在 <see cref="RadarOrientationMode.CameraUp"/> 下会按旋转后的外接包围盒计算贴合比例，确保矩形四角均落入画布内。
+    /// 在 <see cref="RadarOrientationMode.CameraUp"/> 下按恒定外接圆半径计算比例，确保旋转任意角度四角均落入画布内且不发生缩放呼吸。
     /// </summary>
     public static RadarCanvasTransform FitBounds(
         Vector2 canvasMinScreen,
@@ -180,25 +180,20 @@ public readonly struct RadarCanvasTransform
         var usableHalfW = MathF.Max(1f, safeLogical.X * 0.5f - safePadding);
         var usableHalfH = MathF.Max(1f, safeLogical.Y * 0.5f - safePadding);
 
-        float effHalfW;
-        float effHalfH;
+        float baseLogicalPpy;
         if (orientation == RadarOrientationMode.CameraUp)
         {
-            var safeAzimuth = float.IsFinite(cameraAzimuthRadians) ? cameraAzimuthRadians : 0f;
-            var (sinRot, cosRot) = MathF.SinCos(NormalizeRadians(safeAzimuth - MathF.PI));
-            var absCos = MathF.Abs(cosRot);
-            var absSin = MathF.Abs(sinRot);
-            effHalfW = hx * absCos + hz * absSin;
-            effHalfH = hx * absSin + hz * absCos;
+            var circumRadius = MathF.Max(MinHalfExtentYalms, MathF.Sqrt((hx * hx) + (hz * hz)));
+            var usableRadius = MathF.Min(usableHalfW, usableHalfH);
+            baseLogicalPpy = usableRadius / circumRadius;
         }
         else
         {
-            effHalfW = hx;
-            effHalfH = hz;
+            baseLogicalPpy = MathF.Min(
+                usableHalfW / MathF.Max(MinHalfExtentYalms, hx),
+                usableHalfH / MathF.Max(MinHalfExtentYalms, hz));
         }
 
-        var baseLogicalPpy = MathF.Min(usableHalfW / MathF.Max(MinHalfExtentYalms, effHalfW),
-            usableHalfH / MathF.Max(MinHalfExtentYalms, effHalfH));
         return new(canvasMinScreen, safeLogical, worldCenter, baseLogicalPpy, orientation, cameraAzimuthRadians, zoom, dpiScale);
     }
 

@@ -176,12 +176,13 @@ data/packs/_official/duties/<dutyKey>/timeline/...                       仓库�
 
 ## 可选预报伴随文件（`<slug>.forecast.json` v1）
 
-与副本轴同目录、同 slug 的可选只读预报注解（`EncounterForecastAnnotation`，`ForecastAnnotation.cs`）；`slug` 为 `.encounter.json` 文件名去掉 `.encounter.json`（无该后缀时取文件名去扩展名）。它只补充预报证据与覆盖声明，不是时间轴候选，不参与 `TimelineScheduleHash`，不改变 `.job.json` 的 `encounterHash`；缺失时按旧轴运行。
+副本轴 `encounter.json` 对应同目录 `forecast.json`，`<slug>.encounter.json` 对应 `<slug>.forecast.json`。`EncounterForecastAnnotation` 只补充只读预报证据与覆盖声明，不参与 `TimelineScheduleHash`，不改变职业轴的 `encounterHash`。缺失时按原轴运行。
 
 ### 发现、绑定与隔离
 
-- 运行时 `EncounterForecastLoader.LoadCompanion` 只读同目录 `<slug>.forecast.json`；`BindCandidates` 接受候选路径。多候选 `ContentRevision` 相同则去重，内容不同按歧义整份隔离。内容包索引的 `role=forecast` 候选（`manifestCandidates`）尚未接入运行时（当前无调用方传入，未验证）；宿主不会把 `.forecast.json` 当作时间轴候选。内容包索引（`data/packs/_official/pack.json`）可登记 `role=forecast` 条目（`encounterId` + `encounterHash` 必填），由 `validate --level=all --pack` 校验条目/伴随注解/实际 `TimelineScheduleHash` 三方一致；当前基线无真实 `.forecast.json`（索引 `forecast=0`），仅以合成夹具验证 L1/L2/L3，详见 [content-packs.md](../content-packs.md)。
-- 绑定口径（`EncounterForecastDocument.Bind`）：`dutyKey` 须匹配所选副本键（运行时取 `encounterId`）、`encounterId` 须匹配、`encounterHash` 须等于 `TimelineScheduleHash.Of(schedule)`；`coverage[]`/`windows[]` 的 `phaseId` 必须存在于 `phaseGraph.phases`；`slots` 在解析期校验。
+- `EncounterForecastLoader.LoadCompanion` 合并同目录伴随文件与索引 `role=forecast` 候选。同路径只读一次，同内容按 `ContentRevision` 去重，内容有歧义时隔离。第三方运行时轴只接受同源且已授权的预报。预报文件不作为时间轴候选。
+- 官方包有 428 份预报。13 份使用实际阶段和事件，415 份仅按现场读条分类，后者以 `ecs-<dutyKey>` 为标识，`encounterHash` 取脚本组 SHA-256 的前 16 位，`coverage` 和 `windows` 为空。未选轴时 `ScriptForecastSource` 按当前区域、来源、包及脚本组校验预报，切区或换包时清空。详见 [content-packs.md](../content-packs.md)。
+- 绑定口径（`EncounterForecastDocument.Bind`）：`dutyKey` 须匹配所选副本键（运行时解析为规范副本键）、`encounterId` 须匹配、`encounterHash` 须等于 `TimelineScheduleHash.Of(schedule)`；`coverage[]`/`windows[]` 的 `phaseId` 必须存在于 `phaseGraph.phases`；`slots` 在解析期校验。
 - `strategyId`（可选、非空字符串）仅在 `AppliesToStrategy(strategyId)` 时生效。当前运行时装载器未传入所选攻略 ID，带 `strategyId` 的注解按不适用处理（非错误、非隔离，`Annotation = null`）；运行时攻略选择接线未验证。L1 校验同样以 `strategyId: null` 绑定，给出 `L1-FORECAST-STRATEGY-MISMATCH` 警告（非 Error）。
 - 解析失败、文件不可读或超过 2 MB、哈希/身份/阶段失配、歧义 → **整份隔离**：`Annotation` 置空并保留来源与 `ForecastIsolationReason`（宿主记 Warning）；v4 轴、脚本与旧调度/现场提示照常加载，不被拒绝。
 - 内容修订 `ForecastContentRevision` 由副本轴哈希与注解内容 SHA-256 稳定混合（无注解时仍由副本轴哈希派生），与帧/代次无关，用于投影缓存键。
@@ -189,7 +190,7 @@ data/packs/_official/duties/<dutyKey>/timeline/...                       仓库�
 
 ### Schema
 
-顶层对象仅允许：`schemaVersion`（必填，必须为 `1`）、`dutyKey`（必填非空）、`encounterId`（必填非空）、`encounterHash`（必填非空，16 位小写 SHA-256）、`coverage`（必填数组）、`windows`（必填数组）、`strategyId`（可选非空）。未知顶层字段、未知嵌套字段或未知版本直接报错；任何字段类型/范围/重复错误整份拒绝。
+顶层对象仅允许：`schemaVersion`（必填，必须为 `1`）、`dutyKey`（必填非空）、`encounterId`（必填非空）、`encounterHash`（必填非空，16 位小写 SHA-256）、`coverage`（必填数组）、`windows`（必填数组）、`strategyId`（可选非空）、`liveCasts`（可选）。未知顶层字段、未知嵌套字段或未知版本直接报错；任何字段类型/范围/重复错误整份拒绝。
 
 ```json
 {
@@ -216,19 +217,30 @@ data/packs/_official/duties/<dutyKey>/timeline/...                       仓库�
 
 #### `windows[]`
 
-公共字段：`id`（阶段内唯一非空）、`phaseId`（须存在）、`kind`（`move` / `disengage` / `station`）、`slots`、`startMs`、`endMs`（`0 ≤ startMs < endMs`）。按 `kind` 附加字段：
+公共字段：`id`（阶段内唯一非空）、`phaseId`（须存在）、`kind`（`move` / `disengage` / `station` / `damage`）、`slots`、`startMs`、`endMs`（`0 ≤ startMs < endMs`）。按 `kind` 附加字段：
 
 | kind | 必填附加字段 | 约束与语义 |
 |---|---|---|
 | `move` | `deadlineMs`（long）、`distanceYalms`（float）、`continuous`（bool） | `startMs ≤ deadlineMs < endMs`；`distanceYalms` 有限且 `≥ 0` |
 | `disengage` | `minRangeYalms`、`maxRangeYalms`（float）、`targetKey`（string） | 两距离有限、`≥ 0` 且 `minRangeYalms ≤ maxRangeYalms`；`targetKey` 非空 |
 | `station` | `anchorKey`（string） | `anchorKey` 非空 |
+| `damage` | 无 | 只读伤害时刻，不提交减伤，不构成移动指令 |
 
 `targetKey` / `anchorKey` 是不透明映射键，需宿主解析为目标/锚点稳定 ID；当前 `EncounterForecastRuntime.Resolve` 的 `targetKeys` / `anchorKeys` 由调用方提供，但 `CombatRoutineService.ResolveDecisionForecast` 尚未传入（未接线/未验证）→ 解析不到的 `disengage` / `station` 窗口被跳过（不产生正向或否定证据）。
 
+### ECS 读条预报
+
+`liveCasts` 是可选对象。`scriptHash` 为脚本组 SHA-256（64 位十六进制）。已登记预报的摘要错误时，不再将同一文件作为散装伴随文件读取。`cast`、`area`、`damage`、`knockback` 是互斥的正整数动作编号数组。`cast` 与未分类动作只报告观测到的敌方读条时间。`area` 标示潜在范围伤害，`damage` 标示伤害，`knockback` 提供移动时限。打断、取消、消失或读条结束后撤销相应窗口。
+
+`ScriptForecastSource` 按地区和当前角色的授权快照读取同来源脚本与预报。无轴条目使用 `encounterId = ecs-<dutyKey>` 和脚本组摘要前 16 位，禁止声明固定阶段或覆盖时间窗。带轴条目保留轴的 `encounterHash`，同时校验脚本组摘要。无确定技能编号的脚本只提供实测读条时机。
+
+区域编号优先来自副本轴、清单或流程。缺少编号的脚本包只能沿用已确认的同名副本映射。更换区域、角色授权或内容包后，先清除原预报，再接收本次加载结果。自定义副本目录绕过内容包校验，启用时停用包内脚本预报。PvP 也不使用脚本预报。
+
+同一次读条可以同时造成伤害和击退。时间轴与脚本分别提供两种依据时，两条窗口使用同一事件编号，按类型分别合并。没有伤害分类的普通机制只在实际出现读条时记录。范围提示不会单独禁止读条，危险覆盖不足时 `CanHardcastAt` 仍返回 `Unknown`。
+
 ### L1 校验错误（`TimelineL1Validator.ValidateForecastCompanion`）
 
-L1 自动发现同目录 `<slug>.forecast.json` 并按同一 `EncounterForecastDocument` 口径校验；`L1-` 前缀加下列 issue code。缺失伴随文件不产生 finding；不改 `TimelineScheduleHash`，不把注解当候选。
+L1 自动发现同目录 `forecast.json` 或 `<slug>.forecast.json` 并按同一 `EncounterForecastDocument` 口径校验；`L1-` 前缀加下列 issue code。缺失伴随文件不产生 finding；不改 `TimelineScheduleHash`，不把注解当候选。
 
 | 阶段 | code | 说明 |
 |---|---|---|
@@ -243,7 +255,7 @@ L1 自动发现同目录 `<slug>.forecast.json` 并按同一 `EncounterForecastD
 - 收集器把 v4 阶段窗口/事件、现场读条、`WorldHints`（含 `MovementPlan` / 停手 / 特殊模式 / 机动提示）、HP 退场边、当前目标不可选中与注解合成输入，并保持停手、目标无敌、行动锁与普通危险分类；`Mechanics` / `SiteBranch` 来源枚举保留但当前采集器未产出（未验证）。投影器按事件键（`dutyKey` / run / 阶段访问代次 / 事件 ID / occurrence / kind / affectedSubject）去重（现场/显式来源优先），窗口上限 64、每组现场分支 8；溢出只截断投影并把受影响分区标 `Truncated`，不截断原护栏输入。
 - 视界：短期几何 6s、计划 60s、移动/驻留默认预算 30s。`ForecastLimits` 常量与 `EncounterForecastView.Query` / `CanHardcastAt` / `IsTargetableAt` 的未知/允许/受限语义见 `ForecastViews`；**未知不得当允许**；命中硬禁止窗口优先返回 `Blocked`（即使覆盖未知）。当前采集器未产出 `Hazard` 覆盖声明（注解只声明 Movement/Station，Targetable 由 `MovementPlan.HorizonMs` 提供），因此 `HazardCoverage` 保守保持 `Unknown` / `Truncated`；`CanHardcastAt` 仅当 Hazard 完整 `Known` 覆盖读条结束且 `≤ 6s` 时才可 `Allowed`（保守实现，未验证边界）。
 - **与当前运动约束的边界**：`coverage`/`windows`（`move`/`disengage`/`station`）、`MovementPlan` 与 `MovementPlanIntent` 都是未来停步意图/计划需求，不构成当前运动约束，也不授权提交；当前读条/定身预算与实测停稳由 `MotionConstraintBudget`/`WorldHints.MaxStationaryMs`（纯驻留、无滑步信用；`MaxCastTimeMs` 保守）、800ms `MovementStartLatch` 与 `CastSubmissionGate` 裁决。滑步信用仅对确认可滑步的动作单独计算（求解器默认 450ms 窗口），位置锁/引导不享信用；`CanHardcastAt` 只回答预报视界内的可读条性，不等于提交许可。
-- 缓存键为标量 `(ContentRevision, RunGeneration, PhaseVisit, TargetId, PartySlot, ResourceSignature, NextWakeAtMs)`（资源签名为职业 + 当前 MP + 是否有量谱）；无轴、run 变化、时钟回退以及换包/团灭/换轴时清空会话缓存。
+- 缓存使用 `ContentRevision`、`RunGeneration`、`PhaseVisit`、目标、资源签名和下次唤醒时间。读条取消、目标和移动计划变化会使结果失效。缺少时间轴和现场预报、战斗代次改变或时钟回退时重置缓存。
 - **31→30s 唤醒**：`Move` / `Disengage` / `Station` 窗口起点超过 `MovementBudgetMs`（30s）时，`NextWakeAtMs` 取 `StartOffsetMs − 30s`；并同时考虑窗口起止、证据到期与短期视界兜底。即使没有新事件，到达 `NextWakeAtMs` 后缓存必然失效并重算（如 31s 处需求在 1s 后唤醒进入 30s 预算）。
 
 ## 校验与注册规则

@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\AEAssist4.ContentPacks\AEAssist4.ContentPacks.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4\AEAssist4.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4.CombatRoutine.Contracts\AEAssist4.CombatRoutine.Contracts.csproj" />
     <ProjectReference Include="..\..\src\AEAssist4.DutyFlow\AEAssist4.DutyFlow.csproj" />
@@ -71,8 +72,7 @@
   <ItemGroup>
     <EmbeddedResource Include="StudioAssets\index.html" LogicalName="AEAssist4.Studio.StudioAssets.index.html" />
     <EmbeddedResource Include="StudioAssets\studio.css" LogicalName="AEAssist4.Studio.StudioAssets.studio.css" />
-    <EmbeddedResource Include="StudioAssets\studio-app.js" LogicalName="AEAssist4.Studio.StudioAssets.studio-app.js" />
-    <EmbeddedResource Include="StudioAssets\studio-canvas.js" LogicalName="AEAssist4.Studio.StudioAssets.studio-canvas.js" />
+    <EmbeddedResource Include="StudioAssets\studio-*.js" LogicalName="AEAssist4.Studio.StudioAssets.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

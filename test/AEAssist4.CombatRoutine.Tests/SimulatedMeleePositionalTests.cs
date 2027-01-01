@@ -689,7 +689,7 @@ public sealed class SimulatedMeleePositionalTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config,
             CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), null,
             new WorldProbe(config, world, auras));

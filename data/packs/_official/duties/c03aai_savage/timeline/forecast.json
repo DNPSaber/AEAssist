@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "c03aai_savage",
+  "encounterId": "ecs-c03aai_savage",
+  "encounterHash": "0c9d8cb534d42dec",
+  "liveCasts": {"scriptHash":"0c9d8cb534d42dec87f9efdda9bf7d7afd255a1ffa7bf78a8a2d746c2fed1248","cast":[],"area":[34959,34980,34984,34985,35148,35158,35177,35187,35537,35563,35768,35773,35774,35775,35777,35781,35785,35788,35789,35790,35795,35796,35814,35835,35839,35840,35898,35900,35915,35917,35940,35951],"damage":[],"knockback":[35150,35179]},
+  "coverage": [],
+  "windows": []
+}

@@ -2824,4 +2824,136 @@ public sealed class AcrCommonTests
         Assert.False(PendingEffectQuery.IsTransitionPending(rejectedFrame, meikyoKey, 1_500));
         Assert.True(PendingEffectQuery.WasActionRecentlyRejected(rejectedFrame, meikyoKey, 500));
     }
+
+    [Fact]
+    public void MeleeEngagementTrackerHoldsRangedFillerUntilGcdQueueCommitWindowAndAdaptsToLatency()
+    {
+        var tracker = new MeleeEngagementTracker();
+        static CombatFrame MakeFrame(long nowMs, float playerZ, long? gcdRemMs, long? latencyMs = null, long? safetyMs = null)
+        {
+            var player = new PlayerSnapshot(1, JobId.Warrior, 100, new System.Numerics.Vector3(0, 0, playerZ), 0, 100, 100, 10000, 10000, false)
+            {
+                HitboxRadiusYalms = 0.5f,
+            };
+            var boss = new EntitySnapshot(2, 100, CombatEntityCategory.Hostile, System.Numerics.Vector3.Zero, 1.0f, 0, false, false, 0, 0, true, true, false, true, 1000, 1000, 0, 0, 1);
+            return new CombatFrame(
+                new CombatFrameHeader(nowMs, 1, 1),
+                player,
+                new CurrentTargetSnapshot(2),
+                default,
+                new[] { boss },
+                default,
+                null,
+                default,
+                new EncounterSnapshot(true, nowMs, null, 1, 1, DutyState.InProgress, 0, false, false, false, 100),
+                default,
+                default,
+                default,
+                default,
+                default,
+                default)
+            {
+                ExecutionWindow = OpenWindow() with
+                {
+                    CanSubmitGcd = true,
+                    GcdRemainingMs = gcdRemMs,
+                    EstimatedLatencyMs = latencyMs,
+                    SafetyMarginMs = safetyMs
+                }
+            };
+        }
+
+        // ① 默认窗口 150ms：距目标 10y 站桩，在 485ms / 151ms 时暂缓，降至 150ms 才放行。
+        var f485 = MakeFrame(1_000, 11.5f, gcdRemMs: 485);
+        tracker.Observe(f485, f485.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(f485, f485.Entities.Span[0], 10.0f, long.MaxValue, true));
+
+        var f151 = MakeFrame(1_050, 11.5f, gcdRemMs: 151);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(f151, f151.Entities.Span[0], 10.0f, long.MaxValue, true));
+
+        var f150 = MakeFrame(1_051, 11.5f, gcdRemMs: 150);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(f150, f150.Entities.Span[0], 10.0f, long.MaxValue, true));
+
+        // ② 高延迟自适应：latency=200, safety=120 => 200+120+30=350ms 钳位上限 300ms。
+        var fHighLatHold = MakeFrame(1_100, 11.5f, gcdRemMs: 301, latencyMs: 200, safetyMs: 120);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(fHighLatHold, fHighLatHold.Entities.Span[0], 10.0f, long.MaxValue, true));
+
+        var fHighLatAllow = MakeFrame(1_101, 11.5f, gcdRemMs: 300, latencyMs: 200, safetyMs: 120);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(fHighLatAllow, fHighLatAllow.Entities.Span[0], 10.0f, long.MaxValue, true));
+
+        // ③ 显式配置阈值覆盖：传入 220ms 时覆盖默认 150ms 与自适应上限。
+        var fOverrideHold = MakeFrame(1_150, 11.5f, gcdRemMs: 221, latencyMs: 200, safetyMs: 120);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(fOverrideHold, fOverrideHold.Entities.Span[0], 10.0f, long.MaxValue, true, rangedQueueCommitMs: 220));
+
+        var fOverrideAllow = MakeFrame(1_151, 11.5f, gcdRemMs: 220);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(fOverrideAllow, fOverrideAllow.Entities.Span[0], 10.0f, long.MaxValue, true, rangedQueueCommitMs: 220));
+    }
+
+    [Fact]
+    public void MeleeEngagementTrackerBlocksBoundaryPenetrationWhileClosingOrJustEnteredMelee()
+    {
+        var tracker = new MeleeEngagementTracker();
+        static CombatFrame MakeFrame(long nowMs, float distYalms, bool moving, long gcdRemMs = 0)
+        {
+            var player = new PlayerSnapshot(1, JobId.Warrior, 100, new System.Numerics.Vector3(0, 0, distYalms + 4.5f), 0, 100, 100, 10000, 10000, moving)
+            {
+                HitboxRadiusYalms = 0.5f,
+            };
+            var boss = new EntitySnapshot(2, 100, CombatEntityCategory.Hostile, System.Numerics.Vector3.Zero, 4.0f, 0, false, false, 0, 0, true, true, false, true, 1000, 1000, 0, 0, 1);
+            return new CombatFrame(
+                new CombatFrameHeader(nowMs, 1, 1),
+                player,
+                new CurrentTargetSnapshot(2),
+                default,
+                new[] { boss },
+                default,
+                null,
+                default,
+                new EncounterSnapshot(true, nowMs, null, 1, 1, DutyState.InProgress, 0, false, false, false, 100),
+                default,
+                default,
+                default,
+                default,
+                default,
+                default)
+            {
+                ExecutionWindow = OpenWindow() with { CanSubmitGcd = true, GcdRemainingMs = gcdRemMs }
+            };
+        }
+
+        // ① 复现 #485 样本 A：先近战接触后出圈到 5.43y，快速跑回至圈内 2.59y（gap<=0 仍在接近），不得穿透防抖放飞斧。
+        var startInMelee = MakeFrame(1_000, 2.0f, moving: false);
+        tracker.Observe(startInMelee, startInMelee.Entities.Span[0], 3.0f);
+        var out1 = MakeFrame(1_200, 5.43f, moving: true);
+        tracker.Observe(out1, out1.Entities.Span[0], 3.0f);
+        var approach = MakeFrame(1_450, 3.24f, moving: true);
+        tracker.Observe(approach, approach.Entities.Span[0], 3.0f);
+        var enteredWhileClosing = MakeFrame(1_550, 2.59f, moving: true);
+        tracker.Observe(enteredWhileClosing, enteredWhileClosing.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(enteredWhileClosing, enteredWhileClosing.Entities.Span[0], 2.59f, long.MaxValue, true));
+
+        // ② 刚从圈外步入边界且移动中（速度已降缓）：250ms 内维持边界宽限，到期后放行避免原生不可达死锁。
+        tracker.Reset();
+        var melee0 = MakeFrame(2_000, 2.0f, moving: false);
+        tracker.Observe(melee0, melee0.Entities.Span[0], 3.0f);
+        var out2 = MakeFrame(2_200, 3.4f, moving: true);
+        tracker.Observe(out2, out2.Entities.Span[0], 3.0f);
+        var slowStepIn = MakeFrame(2_500, 2.95f, moving: true); // instantClosing = 0.45 / 0.3 = 1.5 => 0.9y/s < MinClosingSpeedYps
+        tracker.Observe(slowStepIn, slowStepIn.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(slowStepIn, slowStepIn.Entities.Span[0], 2.95f, long.MaxValue, true));
+
+        var graceAlmostDone = MakeFrame(2_700, 2.95f, moving: true);
+        tracker.Observe(graceAlmostDone, graceAlmostDone.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(graceAlmostDone, graceAlmostDone.Entities.Span[0], 2.95f, long.MaxValue, true));
+
+        var graceExpired = MakeFrame(2_760, 2.95f, moving: true);
+        tracker.Observe(graceExpired, graceExpired.Entities.Span[0], 3.0f);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(graceExpired, graceExpired.Entities.Span[0], 2.95f, long.MaxValue, true));
+
+        // ③ 无前史单帧静止（如近战技能原生不可达单测场景）：立即放行避免死锁。
+        tracker.Reset();
+        var stationaryBlocked = MakeFrame(3_000, 2.5f, moving: false);
+        tracker.Observe(stationaryBlocked, stationaryBlocked.Entities.Span[0], 3.0f);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(stationaryBlocked, stationaryBlocked.Entities.Span[0], 2.5f, long.MaxValue, true));
+    }
 }

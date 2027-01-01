@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t06rafflesia",
+  "encounterId": "ecs-t06rafflesia",
+  "encounterHash": "276f2e7fffea7640",
+  "liveCasts": {"scriptHash":"276f2e7fffea7640e2e6689051e6a8740ab3e23e1237a5931e5e30c2cf996962","cast":[1945,1946,1949,2169],"area":[1953,1954],"damage":[1943,1947,1950,1952,2156,2170],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

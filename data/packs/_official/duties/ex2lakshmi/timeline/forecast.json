@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex2lakshmi",
+  "encounterId": "ecs-ex2lakshmi",
+  "encounterHash": "a01ca93a7db9b12a",
+  "liveCasts": {"scriptHash":"a01ca93a7db9b12a772c24250c79427792db915dd32f09798ce3288c5f4c1ac8","cast":[],"area":[8540,9613],"damage":[8521],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

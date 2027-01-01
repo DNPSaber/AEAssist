@@ -674,36 +674,7 @@ public static partial class ContentPackWorkspacePublisher
                     }
                 }
 
-                // 2e. duties/<dutyKey>/scripts/*.cs
-                var scriptsDir = Path.Combine(dutyDir, "scripts");
-                if (Directory.Exists(scriptsDir))
-                {
-                    var csFiles = EnumerateFilesRecursiveOrdinal(scriptsDir, "*.cs");
-                    if (csFiles.Count > 0)
-                    {
-                        var fileEntries = csFiles
-                            .Select(f => new ContentPackFile(ToBundleRelative(stageDir, f), ContentPackPathPolicy.Sha256File(f)))
-                            .OrderBy(static f => f.Path, StringComparer.Ordinal)
-                            .ToArray();
-                        var dirRel = ToBundleRelative(stageDir, scriptsDir);
-                        entries.Add(new ContentPackEntry
-                        {
-                            SourceId = sourceId,
-                            PackId = string.Empty,
-                            DutyKey = dutyKey,
-                            Role = ContentPackRoles.EncounterScript,
-                            Variant = "main",
-                            RootAlias = "bundle",
-                            Path = dirRel,
-                            Sha256 = ContentPackPathPolicy.ComputeScriptGroupHash(fileEntries),
-                            TerritoryId = dutyTerritoryId,
-                            ScriptDirectory = dirRel,
-                            Files = fileEntries,
-                        });
-                    }
-                }
-
-                // 2f. duties/<dutyKey>/timeline/{encounter.json,forecast.json,jobs/<acrId>/*.job.json}
+                // 2e. duties/<dutyKey>/timeline/{encounter.json,forecast.json,jobs/<acrId>/*.job.json}
                 var timelineDir = Path.Combine(dutyDir, "timeline");
                 if (Directory.Exists(timelineDir))
                 {
@@ -761,6 +732,7 @@ public static partial class ContentPackWorkspacePublisher
                             PackId = string.Empty,
                             DutyKey = dutyKey,
                             Role = ContentPackRoles.Forecast,
+                            TerritoryId = dutyTerritoryId,
                             Variant = encId,
                             RootAlias = "bundle",
                             Path = rel,
@@ -780,6 +752,35 @@ public static partial class ContentPackWorkspacePublisher
                             if (jobEntry is not null)
                                 entries.Add(jobEntry);
                         }
+                    }
+                }
+
+                // 2f. duties/<dutyKey>/scripts/*.cs
+                var scriptsDir = Path.Combine(dutyDir, "scripts");
+                if (Directory.Exists(scriptsDir))
+                {
+                    var csFiles = EnumerateFilesRecursiveOrdinal(scriptsDir, "*.cs");
+                    if (csFiles.Count > 0)
+                    {
+                        var fileEntries = csFiles
+                            .Select(f => new ContentPackFile(ToBundleRelative(stageDir, f), ContentPackPathPolicy.Sha256File(f)))
+                            .OrderBy(static f => f.Path, StringComparer.Ordinal)
+                            .ToArray();
+                        var dirRel = ToBundleRelative(stageDir, scriptsDir);
+                        entries.Add(new ContentPackEntry
+                        {
+                            SourceId = sourceId,
+                            PackId = string.Empty,
+                            DutyKey = dutyKey,
+                            Role = ContentPackRoles.EncounterScript,
+                            Variant = "main",
+                            RootAlias = "bundle",
+                            Path = dirRel,
+                            Sha256 = ContentPackPathPolicy.ComputeScriptGroupHash(fileEntries),
+                            TerritoryId = dutyTerritoryId,
+                            ScriptDirectory = dirRel,
+                            Files = fileEntries,
+                        });
                     }
                 }
             }
@@ -915,7 +916,8 @@ public static partial class ContentPackWorkspacePublisher
         foreach (var (dutyKey, dutyEntries) in byDuty)
         {
             var isTimelineDuty = dutyEntries.Any(static e =>
-                e.Role is ContentPackRoles.EncounterAxis or ContentPackRoles.JobAxis or ContentPackRoles.Forecast);
+                e.Role is ContentPackRoles.EncounterAxis or ContentPackRoles.JobAxis
+                || e.Role == ContentPackRoles.Forecast && !ContentPackForecastBinding.IsScriptOnly(e));
 
             if (!isTimelineDuty)
             {

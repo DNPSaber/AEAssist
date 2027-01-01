@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d18sohmalhard",
+  "encounterId": "ecs-d18sohmalhard",
+  "encounterHash": "a946c0dd36b44f59",
+  "liveCasts": {"scriptHash":"a946c0dd36b44f5930bca6ef09fcf5826b825a7422e1ae316331f2e140f81b18","cast":[],"area":[7213,7221,7222,7223,7225,7226,7227,7230,7231,7233,7234,7235,7236],"damage":[7214,7216,7232,7240],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

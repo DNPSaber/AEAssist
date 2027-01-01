@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t07titanh",
+  "encounterId": "ecs-t07titanh",
+  "encounterHash": "82b8132c03ce9fc4",
+  "liveCasts": {"scriptHash":"82b8132c03ce9fc420a0d5c6877f33a044dc8050136375d41a1723f591266c79","cast":[1361,1362,1366],"area":[643,1052,1360,1363,1364],"damage":[1365],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

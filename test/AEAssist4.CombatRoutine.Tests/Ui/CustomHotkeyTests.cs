@@ -763,7 +763,7 @@ public sealed class CustomHotkeyTests
             var auras = DispatchProxyStub.Create<IMemApiAura>((method, _) => method.Name == nameof(IMemApiAura.IsInCombat)
                 ? InCombat
                 : DispatchProxyStub.Default(method.ReturnType));
-            Service = new CombatRoutineService(
+            Service = CombatRoutineTestHost.Create(
                 actionApi,
                 auras,
                 CombatRoutineServiceStubs.Client(),

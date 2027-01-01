@@ -7,6 +7,7 @@
 | 子目录 | 职责 |
 |---|---|
 | `Automation/` | `--ui-test` ImGui Playwright 风格自动化引擎：`UiTestSession`、`UiLocator`、`OffscreenFramebuffer`、`ImGuiWindowInspector`、`SyntheticInputDriver`、`FrameCapture`、`ScreenshotVerifier`、`GlIconProvider`、`Suites/` |
+| `Replay/` | `ReplayPreviewPlayer`、`ReplayPreviewWindow`、`ReplayPreviewScene` 在独立模拟世界播放 2D / 3D 轨迹，支持拖动与倍速 |
 | `Rendering/` | `ImGuiRenderer`：`Dalamud.Bindings.ImGui` 的 OpenGL 3.3 Core 渲染后端（Shader、VBO/IBO、高 DPI 与中文字体图集） |
 
 直属 `.cs` 顶层类型：

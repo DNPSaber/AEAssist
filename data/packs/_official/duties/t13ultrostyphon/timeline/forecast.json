@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t13ultrostyphon",
+  "encounterId": "ecs-t13ultrostyphon",
+  "encounterHash": "a07836501319c853",
+  "liveCasts": {"scriptHash":"a07836501319c8532c706e914e2a1f1322287b5b4921cda1ed1465bfadae014f","cast":[3119,3130,3132],"area":[3122,3125,3127,3131,3133,3134,3136,3137],"damage":[],"knockback":[3117,3126,3159]},
+  "coverage": [],
+  "windows": []
+}

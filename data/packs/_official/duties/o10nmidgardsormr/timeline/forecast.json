@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o10nmidgardsormr",
+  "encounterId": "ecs-o10nmidgardsormr",
+  "encounterHash": "bf46cd90a544d5d2",
+  "liveCasts": {"scriptHash":"bf46cd90a544d5d21b2c596cd036e4e14231994268c228573f8e9520a4a16256","cast":[12739,12743,12744,12745,12747,12749,12751,12752,13858,13860,13872],"area":[12742,12753,12754,12755,12865,13294,13755,13756,13867,13874],"damage":[12741,12757,13295,13865],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

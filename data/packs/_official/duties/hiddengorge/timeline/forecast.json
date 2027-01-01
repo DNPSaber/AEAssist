@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "hiddengorge",
+  "encounterId": "ecs-hiddengorge",
+  "encounterHash": "22c7819a4406b38c",
+  "liveCasts": {"scriptHash":"22c7819a4406b38c2721a5e000a7414f178749c81cc354919684bf95e900114b","cast":[],"area":[14562],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

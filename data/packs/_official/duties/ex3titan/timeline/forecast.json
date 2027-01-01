@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex3titan",
+  "encounterId": "ecs-ex3titan",
+  "encounterHash": "c9f189a85987f765",
+  "liveCasts": {"scriptHash":"c9f189a85987f765cf2c97e72edb7ec1af981cc9eb3869c4e24e262cae1f3ec8","cast":[],"area":[1463,1464,1470],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

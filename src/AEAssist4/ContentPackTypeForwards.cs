@@ -1,0 +1,21 @@
+using System.Runtime.CompilerServices;
+using AEAssist4.ContentPacks;
+
+[assembly: TypeForwardedTo(typeof(ContentPackBucketDescriptor))]
+[assembly: TypeForwardedTo(typeof(ContentPackDutyIndexDescriptor))]
+[assembly: TypeForwardedTo(typeof(ContentPackEntry))]
+[assembly: TypeForwardedTo(typeof(ContentPackFile))]
+[assembly: TypeForwardedTo(typeof(ContentPackFlowScriptNode))]
+[assembly: TypeForwardedTo(typeof(ContentPackJobShardDescriptor))]
+[assembly: TypeForwardedTo(typeof(ContentPackLoadedSource))]
+[assembly: TypeForwardedTo(typeof(ContentPackPathPolicy))]
+[assembly: TypeForwardedTo(typeof(ContentPackResolution))]
+[assembly: TypeForwardedTo(typeof(ContentPackResolutionKind))]
+[assembly: TypeForwardedTo(typeof(ContentPackResolver))]
+[assembly: TypeForwardedTo(typeof(ContentPackRoles))]
+[assembly: TypeForwardedTo(typeof(ContentPackRoots))]
+[assembly: TypeForwardedTo(typeof(ContentPackSource))]
+[assembly: TypeForwardedTo(typeof(ContentPackValidationIssue))]
+[assembly: TypeForwardedTo(typeof(ContentPackValidationMode))]
+[assembly: TypeForwardedTo(typeof(ContentPackValidationResult))]
+[assembly: TypeForwardedTo(typeof(ContentPackValidator))]

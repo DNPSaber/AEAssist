@@ -408,4 +408,50 @@ public sealed class T07ByakkoMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void IntermissionOrbsAndArenaShrink_Track10817To10818AndRestore()
+    {
+        using var loaded = LoadT07Script(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+            const ulong arenaObjId = 0x40000400UL;
+            const ulong orbHelperId = 0x40000401UL;
+            var arenaObj = MakeNpc(arenaObjId, 0x1EA1A1u, Vector3.Zero, CombatEntityCategory.Friendly, isTargetable: false, isHostile: false, hitboxRadius: 2f);
+            var boss = MakeNpc(BossEntityId, OidBoss, new Vector3(0f, -80f, 0f), isTargetable: false, isHostile: false);
+            var orbPos = new Vector3(0f, 0f, 9f);
+
+            Step(module, tracker, sink, 100_000L, ref frameIdx, new Vector2(0f, 5f), [boss, arenaObj],
+                [new CombatEvent(CombatEventKind.EventObjectAnimation, arenaObjId, 0x00040008u, 100_000L, 0, 1UL)]);
+            Assert.Equal(15f, sink.ArenaBounds.Param1);
+
+            Step(module, tracker, sink, 105_000L, ref frameIdx, new Vector2(0f, 5f), [boss, arenaObj],
+                [new CombatEvent(CombatEventKind.ActionEffect, orbHelperId, 10817u, 105_000L, 0, 2UL) { EffectPositionYalms = orbPos }]);
+            Assert.Equal(0, sink.Hazards.Length);
+            Assert.Equal(1, sink.FutureHazardCount);
+
+            Step(module, tracker, sink, 108_000L, ref frameIdx, new Vector2(0f, 5f), [boss, arenaObj], []);
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(10818u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(2f, sink.Hazards[0].Param1);
+            Assert.True(sink.Hazards[0].BlinkBarrier.IsDefined);
+
+            Step(module, tracker, sink, 111_100L, ref frameIdx, new Vector2(0f, 5f), [boss, arenaObj],
+                [new CombatEvent(CombatEventKind.ActionEffect, orbHelperId, 10818u, 111_100L, 0, 3UL) { EffectPositionYalms = orbPos }]);
+            Assert.Equal(0, sink.Hazards.Length);
+            Assert.Equal(0, sink.FutureHazardCount);
+
+            Step(module, tracker, sink, 120_000L, ref frameIdx, new Vector2(0f, 5f), [boss, arenaObj],
+                [new CombatEvent(CombatEventKind.EventObjectAnimation, arenaObjId, 0x00100020u, 120_000L, 0, 4UL)]);
+            Assert.Equal(19.5f, sink.ArenaBounds.Param1);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

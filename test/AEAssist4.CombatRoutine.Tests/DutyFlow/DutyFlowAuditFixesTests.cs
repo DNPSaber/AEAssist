@@ -1677,4 +1677,109 @@ public sealed class DutyFlowAuditFixesTests
         Assert.Equal(DutyFlowFailureReason.InteractTimeout, last.FailureReason);
         Assert.True(port.InteractCalls.Count >= 2);
     }
+
+    [Fact]
+    public void WorldSensorIgnoresUntargetableBackgroundCombatNpcsFightingEachOther()
+    {
+        var config = new Configuration();
+        config.DutyFlow.Enabled = true;
+        var sensor = new DutyFlowWorldSensor(config);
+
+        var playerPos = new Vector3(-805f, 0.3f, 767f);
+        var frame = default(CombatFrame) with
+        {
+            Header = new CombatFrameHeader(1000L, 1345u, 1),
+            Player = new PlayerSnapshot(100UL, JobId.BlackMage, 100, playerPos, 0f, 190_000, 190_000, 10_000, 10_000, false, false, null, null, false, false, 0UL)
+            {
+                Role = JobRole.MagicDps
+            },
+            Encounter = default(EncounterSnapshot) with { DutyState = DutyState.InProgress, IsDutyStarted = true, InCombat = false },
+            Party = new[]
+            {
+                new PartyMemberSnapshot(1, 100UL, JobId.BlackMage, 100, 190_000, 190_000, 10_000, 10_000, false)
+                {
+                    Role = JobRole.MagicDps,
+                    PositionYalms = playerPos
+                }
+            },
+            Entities = new[]
+            {
+                // 模拟 T1345 pull_2 两侧彼此互殴的不可选中背景演出 BattleNpc。
+                new EntitySnapshot(1073760846UL, 19461u, CombatEntityCategory.Friendly, new Vector3(-804f, 0.3f, 769f), 0.5f, 0f, null, false, null, null, IsTargetable: false, IsHostile: false, IsDead: false, InCombat: true, 564_900, 564_900, 0, 0, 1073760847UL)
+                {
+                    ObjectKind = EntityObjectKind.BattleNpc,
+                    IsBoss = false
+                },
+                new EntitySnapshot(1073760847UL, 19467u, CombatEntityCategory.Friendly, new Vector3(-803f, 0.3f, 770f), 3.45f, 0f, null, false, null, null, IsTargetable: false, IsHostile: false, IsDead: false, InCombat: true, 564_900, 564_900, 0, 0, 1073760846UL)
+                {
+                    ObjectKind = EntityObjectKind.BattleNpc,
+                    IsBoss = false
+                },
+                // 正攻击玩家的不可选中真交战怪仍须保留。
+                new EntitySnapshot(9001UL, 19500u, CombatEntityCategory.Friendly, new Vector3(-802f, 0.3f, 767f), 1.0f, 0f, null, false, null, null, IsTargetable: false, IsHostile: false, IsDead: false, InCombat: true, 50_000, 50_000, 0, 0, 100UL)
+                {
+                    ObjectKind = EntityObjectKind.BattleNpc,
+                    IsBoss = false
+                }
+            }
+        };
+
+        sensor.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+        Assert.True(sensor.TryTakeFrame(out _));
+        var enemies = sensor.Enemies.ToArray();
+        Assert.Single(enemies);
+        Assert.Equal(9001UL, enemies[0].GameObjectId);
+        Assert.True(enemies[0].IsHostile);
+
+        // 仅剩背景互殴 NPC 时，Enemies 应为空，pull_2 清怪后可正常推进而非死锁 CombatHold。
+        var bgOnlyFrame = frame with { Entities = frame.Entities.Slice(0, 2) };
+        sensor.OnCombatFrame(in bgOnlyFrame, isCombatPaused: false, isCombatStopped: false);
+        Assert.True(sensor.TryTakeFrame(out _));
+        Assert.Empty(sensor.Enemies.ToArray());
+
+        var port = new StubFlowPort();
+        var doc = new DutyFlowDocument
+        {
+            TerritoryId = 1345u,
+            DutyKey = "d13the_clyteum",
+            Nodes =
+            [
+                new DutyFlowNode
+                {
+                    Id = "pull_2",
+                    Kind = DutyFlowNodeKind.PullAnchor,
+                    Position = DutyFlowVector3.FromVector3(playerPos),
+                    ToleranceYalms = 2.5f,
+                    ClearRadiusYalms = 18f,
+                    PullPolicy = DutyPullPolicy.NpcTankLead
+                },
+                new DutyFlowNode
+                {
+                    Id = "wait_3",
+                    Kind = DutyFlowNodeKind.Wait,
+                    Position = new DutyFlowVector3(-727.258f, 0.2f, 722.503f),
+                    ToleranceYalms = 2.5f,
+                    WaitCondition = DutyFlowWaitCondition.None,
+                    WaitTimeoutSec = 5f
+                }
+            ]
+        };
+        var engine = new DutyFlowEngine(port);
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Caster, playerPos, nowSec: 0f).IsValid);
+        var step = engine.Tick(new DutyFlowContext
+        {
+            NowSec = 1f,
+            TerritoryId = 1345u,
+            InDuty = true,
+            IsDutyStarted = true,
+            InCombat = false,
+            PlayerGameObjectId = 100UL,
+            PlayerRole = DutyFlowRoleCategory.Caster,
+            PlayerPosition = playerPos,
+            PartyActors = sensor.Party,
+            NearbyActors = sensor.Enemies.ToArray()
+        });
+        Assert.NotEqual(DutyFlowState.CombatHold, step.State);
+        Assert.Equal("wait_3", engine.CurrentNodeId);
+    }
 }

@@ -1,14 +1,14 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AEAssist4.Framework.Async;
+using AEAssist4.DutyFlow.Repository;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
@@ -22,8 +22,6 @@ namespace AEAssist4.ContentPacks;
 /// 手动重定向防护、独立 <c>sources.json</c> 追踪与有界关闭排空；注册表刷新通过 <see cref="FrameworkDispatcher"/> 切回框架线程。
 /// </summary>
 [Service]
-[SuppressMessage("AEAssist4", "AEAS0010",
-    Justification = "Downloads, verifies, and extracts content packs off the framework thread; UI reads immutable snapshots and refreshes marshal via FrameworkDispatcher.")]
 [SuppressMessage("AEAssist4", "AEAS0011",
     Justification = "Serializes remote source tracking metadata and background install job status across IO and framework threads.")]
 public sealed partial class ContentPackInstallService : IContentPackInstallService, IDisposable
@@ -38,25 +36,23 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
     public const long MaxArchiveBytes = 128L * 1024 * 1024;
 
     private const int SourcesSchemaVersion = 1;
-    private const int MaxRedirects = 5;
     private const int CopyBufferSize = 64 * 1024;
     private const int HResultSharingViolation = unchecked((int)0x80070020);
     private const int HResultLockViolation = unchecked((int)0x80070021);
     private static readonly TimeSpan IndexTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ArchiveTimeout = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan ShutdownDrainTimeout = TimeSpan.FromSeconds(2);
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
     private readonly IContentPackRuntime _runtime;
     private readonly FrameworkDispatcher? _dispatcher;
-    private readonly HttpClient _http;
-    private readonly bool _allowLoopbackHttpForTests;
-    private readonly bool _usingDefaultHandler;
-    private readonly CancellationTokenSource _shutdown = new();
+    private readonly RepositoryTransport _transport;
+    private readonly ManagedBackgroundWorkHost _work = new(nameof(ContentPackInstallService));
     private readonly object _gate = new();
     private readonly object _sourcesLock = new();
-    private readonly HashSet<Task> _activeTasks = [];
+    private readonly object _remoteCommitLock = new();
+    private const string DifferentRepository = "The installed pack is tracked by a different repository.";
+    private readonly Dictionary<string, ContentPackIndexFetchResult> _checkedIndexes = new(StringComparer.Ordinal);
     private ContentPackInstallJobSnapshot _jobStatus = ContentPackInstallJobSnapshot.Idle;
     private FrozenDictionary<string, ContentPackUpdateInfo> _availableUpdates = FrozenDictionary<string, ContentPackUpdateInfo>.Empty;
     private string? _lastCorruptSourcesPathBackedUp;
@@ -64,10 +60,16 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
 
     /// <summary>DI 构造函数（严格惰性：不发起网络请求或扫描磁盘）。</summary>
     [ActivatorUtilitiesConstructor]
-    public ContentPackInstallService(IContentPackRuntime runtime, FrameworkDispatcher? dispatcher = null)
+    public ContentPackInstallService(IContentPackRuntime runtime, FrameworkDispatcher? dispatcher = null,
+        DutyFlowRepositoryService? dutyRepositories = null)
         : this(runtime, dispatcher, handler: null, allowLoopbackHttpForTests: false)
     {
+        Trust = dutyRepositories?.ManifestAdapter;
+        if (Trust is not null)
+            Trust.Service.SourcesChanged += NotifyRepositorySourcesChanged;
     }
+
+    internal TrustRepositoryManifestAdapter? Trust { get; }
 
     /// <summary>供离线单元测试注入自定义 <see cref="HttpMessageHandler"/> 与测试环回 HTTP 标志。</summary>
     internal ContentPackInstallService(
@@ -78,14 +80,7 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
     {
         _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
         _dispatcher = dispatcher;
-        _allowLoopbackHttpForTests = allowLoopbackHttpForTests;
-        _usingDefaultHandler = handler is null;
-
-        _http = new HttpClient(handler ?? CreateDefaultHandler(), disposeHandler: true)
-        {
-            Timeout = Timeout.InfiniteTimeSpan,
-        };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("AEAssist4/1.0");
+        _transport = new RepositoryTransport(handler, allowLoopbackHttpForTests, Timeout.InfiniteTimeSpan);
     }
 
     /// <inheritdoc />
@@ -103,14 +98,13 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         if (string.IsNullOrWhiteSpace(zipOrDirectoryPath))
             return PublishFailure("install_local", null, "local path is empty");
 
-        using var linked = CreateLinkedCancellation(ct);
+        using var linked = _work.Link(ct);
         var token = linked.Token;
         var fullPath = Path.GetFullPath(zipOrDirectoryPath.Trim());
         var targetName = Path.GetFileName(Path.TrimEndingDirectorySeparator(fullPath));
         PublishJob(new ContentPackInstallJobSnapshot(ContentPackInstallJobState.Running, "install_local", targetName, 0.1f, null, false));
 
-        var task = Task.Run(() => InstallFromLocalCore(fullPath, token), token);
-        TrackTask(task);
+        var task = _work.RunAsync(_ => Task.FromResult(InstallFromLocalCore(fullPath, token)));
         try
         {
             var result = await task.ConfigureAwait(false);
@@ -134,14 +128,20 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
     /// <inheritdoc />
     public async ContextFreeTask<ContentPackIndexFetchResult> FetchRemoteIndexAsync(string indexUrl, string? etag = null, CancellationToken ct = default)
     {
-        if (!TryParseAllowedInitialUri(indexUrl, out var originUri, out var uriError))
+        try { return await _work.RunAsync(_ => FetchIndexCoreAsync(indexUrl, etag, ct).AsTask()).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return new(false, null, null, false, "remote index request cancelled"); }
+    }
+
+    private async ContextFreeTask<ContentPackIndexFetchResult> FetchIndexCoreAsync(string indexUrl, string? etag, CancellationToken ct)
+    {
+        if (!_transport.TryParseAllowedInitialUri(indexUrl, out var originUri, out var uriError))
             return new ContentPackIndexFetchResult(false, null, null, false, uriError);
 
-        using var linked = CreateLinkedCancellation(ct, IndexTimeout);
+        using var linked = _work.Link(ct, IndexTimeout);
         var token = linked.Token;
         try
         {
-            using var response = await SendWithManualRedirectsAsync(originUri, etag, token).ConfigureAwait(false);
+            using var response = await _transport.GetAsync(originUri, etag, token);
             if (response.StatusCode == HttpStatusCode.NotModified)
                 return new ContentPackIndexFetchResult(true, null, response.Headers.ETag?.Tag ?? etag, true, null);
 
@@ -152,13 +152,13 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
             if (contentLength is > MaxIndexBytes)
                 return new ContentPackIndexFetchResult(false, null, null, false, $"remote index exceeds max size ({contentLength.Value} > {MaxIndexBytes})");
 
-            var payload = await ReadBoundedBytesAsync(response.Content, MaxIndexBytes, token).ConfigureAwait(false);
+            var payload = await RepositoryTransport.ReadBoundedBytesAsync(response.Content, MaxIndexBytes, token);
             if (!TryParseRemoteIndex(payload, out var index, out var parseError))
                 return new ContentPackIndexFetchResult(false, null, null, false, parseError);
 
             return new ContentPackIndexFetchResult(true, index, response.Headers.ETag?.Tag, false, null);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested && !_shutdown.IsCancellationRequested)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && !_work.Token.IsCancellationRequested)
         {
             return new ContentPackIndexFetchResult(false, null, null, false, "remote index request timed out");
         }
@@ -173,15 +173,27 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
     }
 
     /// <inheritdoc />
-    public async ContextFreeTask<ContentPackInstallResult> InstallFromRemoteArchiveAsync(
+    public ContextFreeTask<ContentPackInstallResult> InstallFromRemoteArchiveAsync(
         string archiveUrl,
         string? expectedSha256,
         string? expectedSourceId,
         string? expectedPackManifestSha256 = null,
         string? indexUrl = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        InstallArchiveAsync(archiveUrl, expectedSha256, expectedSourceId, expectedPackManifestSha256, indexUrl,
+            expectedPackId: null, expectedVersion: null, ct);
+
+    private async ContextFreeTask<ContentPackInstallResult> InstallArchiveAsync(
+        string archiveUrl,
+        string? expectedSha256,
+        string? expectedSourceId,
+        string? expectedPackManifestSha256,
+        string? indexUrl,
+        string? expectedPackId,
+        string? expectedVersion,
+        CancellationToken ct)
     {
-        if (!TryParseAllowedInitialUri(archiveUrl, out var originUri, out var uriError))
+        if (!_transport.TryParseAllowedInitialUri(archiveUrl, out var originUri, out var uriError))
             return PublishFailure("install_remote", archiveUrl, uriError);
 
         string? normalizedExpectedSha = null;
@@ -200,28 +212,34 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
                 return PublishFailure("install_remote", archiveUrl, "expected pack.json SHA-256 must be a 64-character hex string");
         }
 
-        if (!string.IsNullOrWhiteSpace(indexUrl) && !TryParseAllowedInitialUri(indexUrl, out _, out var indexUriError))
+        if (!string.IsNullOrWhiteSpace(indexUrl) && !_transport.TryParseAllowedInitialUri(indexUrl, out _, out var indexUriError))
             return PublishFailure("install_remote", archiveUrl, $"invalid index URL: {indexUriError}");
 
-        using var linked = CreateLinkedCancellation(ct, ArchiveTimeout);
+        using var linked = _work.Link(ct, ArchiveTimeout);
         var token = linked.Token;
         var label = Path.GetFileName(originUri.AbsolutePath);
         if (string.IsNullOrWhiteSpace(label))
             label = originUri.Host;
         PublishJob(new ContentPackInstallJobSnapshot(ContentPackInstallJobState.Running, "install_remote", label, 0.05f, null, false));
 
-        var task = InstallFromRemoteCoreAsync(
+        var task = _work.RunAsync(_ => InstallFromRemoteCoreAsync(
             originUri,
             archiveUrl.Trim(),
             normalizedExpectedSha,
             expectedSourceId?.Trim(),
             normalizedExpectedManifestSha,
             indexUrl?.Trim(),
+            expectedPackId,
+            expectedVersion,
             label,
-            token);
-        TrackTask(task);
+            token).AsTask());
 
-        var result = await task.ConfigureAwait(false);
+        ContentPackInstallResult result;
+        try { result = await task.ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            return PublishFailure("install_remote", label, "installation cancelled");
+        }
         if (result.Succeeded)
         {
             ClearAvailableUpdate(result.PackId);
@@ -239,87 +257,55 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
     /// <inheritdoc />
     public async ContextFreeTask<ContentPackUpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
     {
-        PublishJob(new ContentPackInstallJobSnapshot(ContentPackInstallJobState.Running, "check_updates", null, 0.1f, null, false));
-        var tracked = ListTrackedSources();
-        if (tracked.Count == 0)
-        {
-            Volatile.Write(ref _availableUpdates, FrozenDictionary<string, ContentPackUpdateInfo>.Empty);
-            PublishJob(new ContentPackInstallJobSnapshot(ContentPackInstallJobState.Succeeded, "check_updates", null, 1f, null, false));
-            return new ContentPackUpdateCheckResult(true, [], []);
-        }
+        using var linked = _work.Link(ct);
+        var token = linked.Token;
+        return await _work.RunAsync(_ => CheckTrackedUpdatesAsync(token).AsTask()).ConfigureAwait(false);
+    }
 
-        var updates = new Dictionary<string, ContentPackUpdateInfo>(StringComparer.OrdinalIgnoreCase);
+    private async ContextFreeTask<ContentPackUpdateCheckResult> CheckTrackedUpdatesAsync(CancellationToken ct)
+    {
+        EnsureRepositoriesLoaded();
+        PublishJob(new ContentPackInstallJobSnapshot(ContentPackInstallJobState.Running, "check_updates", null, 0.1f, null, false));
         var errors = new List<string>();
-        var groupedByIndex = tracked
-            .Where(t => !string.IsNullOrWhiteSpace(t.IndexUrl))
-            .GroupBy(t => t.IndexUrl!, StringComparer.OrdinalIgnoreCase)
+        var indexes = ListTrackedSources()
+            .Select(t => t.IndexUrl)
+            .OfType<string>()
+            .Where(url => !string.IsNullOrWhiteSpace(url))
+            .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        var checkedUtc = GetUtcNowIso();
-        var indexCount = Math.Max(1, groupedByIndex.Length);
-        var done = 0;
-
-        foreach (var group in groupedByIndex)
+        for (var i = 0; i < indexes.Length; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var indexUrl = group.Key;
-            var etag = group.Select(g => g.Etag).FirstOrDefault(e => !string.IsNullOrWhiteSpace(e));
-            var fetch = await FetchRemoteIndexAsync(indexUrl, etag, ct);
-            done++;
-            PublishJob(new ContentPackInstallJobSnapshot(ContentPackInstallJobState.Running, "check_updates", indexUrl, (float)done / indexCount, null, false));
-
-            if (!fetch.Succeeded)
+            var indexUrl = indexes[i];
+            if (StartPackProbe(indexUrl) is { } probe)
             {
-                errors.Add($"{indexUrl}: {fetch.Error}");
+                errors.AddRange(await probe.WaitAsync(ct).ConfigureAwait(false));
+                PublishJob(new ContentPackInstallJobSnapshot(ContentPackInstallJobState.Running, "check_updates", indexUrl,
+                    (float)(i + 1) / indexes.Length, null, false));
                 continue;
             }
 
-            if (fetch.NotModified)
+            ContentPackIndexFetchResult? previous;
+            lock (_sourcesLock)
+                _checkedIndexes.TryGetValue(indexUrl, out previous);
+
+            // A persisted ETag alone cannot reconstruct an outstanding update after a restart.
+            var fetch = await FetchIndexCoreAsync(indexUrl, previous?.Etag, ct);
+            ct.ThrowIfCancellationRequested();
+            PublishJob(new ContentPackInstallJobSnapshot(ContentPackInstallJobState.Running, "check_updates", indexUrl,
+                (float)(i + 1) / indexes.Length, null, false));
+            var index = fetch.NotModified ? previous?.Index : fetch.Index;
+            if (!fetch.Succeeded || index is null)
             {
-                foreach (var src in group)
-                    UpsertTrackedSource(src with { LastCheckedUtc = checkedUtc, Etag = fetch.Etag ?? src.Etag });
+                errors.Add($"{indexUrl}: {fetch.Error ?? "empty repository index"}");
                 continue;
             }
 
-            var index = fetch.Index!;
-            var byPackId = index.Packs.ToDictionary(p => p.PackId, StringComparer.OrdinalIgnoreCase);
-            foreach (var src in group)
-            {
-                var nextTracked = src with { Etag = fetch.Etag, LastCheckedUtc = checkedUtc };
-                UpsertTrackedSource(nextTracked);
-
-                if (!byPackId.TryGetValue(src.PackId, out var remoteEntry))
-                    continue;
-
-                if (!string.Equals(index.SourceId, src.ExpectedSourceId, StringComparison.Ordinal))
-                {
-                    errors.Add($"{src.PackId}: sourceId mismatch (expected '{src.ExpectedSourceId}', index reported '{index.SourceId}')");
-                    continue;
-                }
-
-                var installedVersion = _runtime.Lifecycle.TryGetInstalledPackInfo(src.PackId, out var liveVersion, out _, out _)
-                    ? liveVersion
-                    : src.InstalledVersion;
-
-                if (!string.Equals(remoteEntry.Version, installedVersion, StringComparison.Ordinal))
-                {
-                    updates[src.PackId] = new ContentPackUpdateInfo(
-                        src.PackId,
-                        installedVersion,
-                        remoteEntry.Version,
-                        remoteEntry.ArchiveUrl,
-                        remoteEntry.ArchiveSha256,
-                        remoteEntry.PackManifestSha256,
-                        index.SourceId,
-                        indexUrl,
-                        remoteEntry.MinHostVersion,
-                        remoteEntry.UpdatedAt);
-                }
-            }
+            MergeAvailableUpdatesFromIndex(indexUrl, index, fetch.Etag, errors, previous: previous);
         }
 
-        Volatile.Write(ref _availableUpdates, updates.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase));
-        var updateList = updates.Values.OrderBy(u => u.PackId, StringComparer.OrdinalIgnoreCase).ToArray();
+        var updateList = AvailableUpdates.Values.OrderBy(u => u.PackId, StringComparer.OrdinalIgnoreCase).ToArray();
         var succeeded = errors.Count == 0;
         PublishJob(new ContentPackInstallJobSnapshot(
             succeeded ? ContentPackInstallJobState.Succeeded : ContentPackInstallJobState.Failed,
@@ -340,12 +326,17 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         if (!AvailableUpdates.TryGetValue(packId, out var update))
             return PublishFailure("update", packId, $"no pending update found for '{packId}'");
 
-        return await InstallFromRemoteArchiveAsync(
+        if (update.IndexUrl is null || !RepositorySourceArbiter.MatchesSource(GetTrackedSource(packId), update.IndexUrl, update.ExpectedSourceId))
+            return PublishFailure("update", packId, "repository source has changed");
+
+        return await InstallArchiveAsync(
             update.ArchiveUrl,
             update.ArchiveSha256,
             update.ExpectedSourceId,
             update.PackManifestSha256,
             update.IndexUrl,
+            update.PackId,
+            update.AvailableVersion,
             ct);
     }
 
@@ -384,8 +375,10 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         {
             if (!TryLoadSourcesStoreLocked(out var map))
                 return false;
-            if (!map.Remove(packId))
+            if (!map.Remove(packId, out var removed))
                 return false;
+            if (removed.IndexUrl is { } url && !map.Values.Any(s => s.IndexUrl == url))
+                _checkedIndexes.Remove(url);
             SaveSourcesStoreLocked(map);
             ClearAvailableUpdate(packId);
             return true;
@@ -395,46 +388,15 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
     /// <inheritdoc />
     public void Dispose()
     {
-        Task[] pending;
         lock (_gate)
         {
             if (_disposed)
                 return;
             _disposed = true;
-            pending = _activeTasks.ToArray();
         }
-
-        try { _shutdown.Cancel(); }
-        catch (ObjectDisposedException) { }
-
-        var stopped = true;
-        if (pending.Length > 0)
-        {
-            try
-            {
-                if (!Task.WaitAll(pending, ShutdownDrainTimeout))
-                {
-                    stopped = false;
-                    CoreLogger.Warning("ContentPackInstallService worker did not stop within 2 s; deferring disposal");
-                    _ = Task.WhenAll(pending).ContinueWith(
-                        completed =>
-                        {
-                            if (completed.IsFaulted)
-                                CoreLogger.Warning($"ContentPackInstallService deferred task faulted: {completed.Exception?.GetBaseException().Message}");
-                            DisposeResources();
-                        },
-                        CancellationToken.None,
-                        TaskContinuationOptions.ExecuteSynchronously,
-                        TaskScheduler.Default);
-                }
-            }
-            catch (AggregateException)
-            {
-            }
-        }
-
-        if (stopped)
-            DisposeResources();
+        if (Trust is not null)
+            Trust.Service.SourcesChanged -= NotifyRepositorySourcesChanged;
+        _work.Stop(_transport.Dispose);
     }
 
     private ContentPackInstallResult InstallFromLocalCore(string fullPath, CancellationToken token)
@@ -465,17 +427,19 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         }
         finally
         {
-            TryDeleteDirectory(stagingDir);
+            ContentPackArchiveExtractor.TryDeleteDirectory(stagingDir);
         }
     }
 
-    private async Task<ContentPackInstallResult> InstallFromRemoteCoreAsync(
+    private async ContextFreeTask<ContentPackInstallResult> InstallFromRemoteCoreAsync(
         Uri originUri,
         string archiveUrl,
         string? expectedSha256,
         string? expectedSourceId,
         string? expectedPackManifestSha256,
         string? indexUrl,
+        string? expectedPackId,
+        string? expectedVersion,
         string label,
         CancellationToken token)
     {
@@ -486,7 +450,7 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(downloadZip)!);
-            var actualSha256 = await DownloadArchiveWithHashAsync(originUri, downloadZip, label, token).ConfigureAwait(false);
+            var actualSha256 = await DownloadArchiveWithHashAsync(originUri, downloadZip, label, token);
             if (expectedSha256 is not null && !FixedTimeEqualsAscii(actualSha256, expectedSha256))
                 return new ContentPackInstallResult(false, string.Empty, null, null, $"archive SHA-256 mismatch (expected {expectedSha256[..12]}..., got {actualSha256[..12]}...)", false);
 
@@ -511,23 +475,36 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
             if (!string.IsNullOrWhiteSpace(expectedSourceId) && !string.Equals(sourceId, expectedSourceId, StringComparison.Ordinal))
                 return new ContentPackInstallResult(false, packId, version, null, $"sourceId mismatch (expected '{expectedSourceId}', pack reported '{sourceId}')", false);
 
-            token.ThrowIfCancellationRequested();
-            var installResult = EnrichFileLockError(_runtime.Lifecycle.InstallPack(extracted.PackRootDirectory));
-            if (installResult.Succeeded)
-            {
-                UpsertTrackedSource(new ContentPackSourceTracking(
-                    installResult.PackId,
-                    indexUrl,
-                    archiveUrl,
-                    sourceId,
-                    installResult.Version ?? version,
-                    Etag: null,
-                    LastCheckedUtc: GetUtcNowIso()));
-            }
+            if (expectedPackId is not null && !string.Equals(expectedPackId, packId, StringComparison.OrdinalIgnoreCase))
+                return new ContentPackInstallResult(false, packId, version, null, "packId does not match the selected index entry", false);
+            if (expectedVersion is not null && !string.Equals(expectedVersion, version, StringComparison.Ordinal))
+                return new ContentPackInstallResult(false, packId, version, null, "version does not match the selected index entry", false);
 
-            return installResult;
+            // Serialize the final check and tracking update across concurrent downloads.
+            lock (_remoteCommitLock)
+            {
+                token.ThrowIfCancellationRequested();
+                if (!string.IsNullOrWhiteSpace(indexUrl)
+                    && !RepositorySourceArbiter.CanInstall(GetTrackedSource(packId), indexUrl, sourceId))
+                    return new ContentPackInstallResult(false, packId, version, null, DifferentRepository, false);
+
+                var installResult = EnrichFileLockError(_runtime.Lifecycle.InstallPack(extracted.PackRootDirectory));
+                if (installResult.Succeeded)
+                {
+                    UpsertTrackedSource(new ContentPackSourceTracking(
+                        installResult.PackId,
+                        indexUrl,
+                        archiveUrl,
+                        sourceId,
+                        installResult.Version ?? version,
+                        Etag: null,
+                        LastCheckedUtc: GetUtcNowIso()));
+                }
+
+                return installResult;
+            }
         }
-        catch (OperationCanceledException) when (!token.IsCancellationRequested || _shutdown.IsCancellationRequested)
+        catch (OperationCanceledException) when (!token.IsCancellationRequested || _work.Token.IsCancellationRequested)
         {
             return new ContentPackInstallResult(false, string.Empty, null, null, "remote download cancelled or timed out", false);
         }
@@ -537,18 +514,19 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
+            BoundaryDiagnostics.Record(ex);
             return new ContentPackInstallResult(false, string.Empty, null, null, FormatActionableIoError(ex), false);
         }
         finally
         {
             TryDeleteFile(downloadZip);
-            TryDeleteDirectory(stagingDir);
+            ContentPackArchiveExtractor.TryDeleteDirectory(stagingDir);
         }
     }
 
-    private async Task<string> DownloadArchiveWithHashAsync(Uri originUri, string destinationZip, string label, CancellationToken token)
+    private async ContextFreeTask<string> DownloadArchiveWithHashAsync(Uri originUri, string destinationZip, string label, CancellationToken token)
     {
-        using var response = await SendWithManualRedirectsAsync(originUri, etag: null, token).ConfigureAwait(false);
+        using var response = await _transport.GetAsync(originUri, etag: null, token);
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"HTTP {(int)response.StatusCode} ({response.ReasonPhrase})");
 
@@ -590,183 +568,6 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         }
 
         return Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
-    }
-
-    private async Task<HttpResponseMessage> SendWithManualRedirectsAsync(Uri originUri, string? etag, CancellationToken token)
-    {
-        var originIsLoopback = originUri.IsLoopback;
-        var currentUri = originUri;
-
-        for (var hop = 0; hop <= MaxRedirects; hop++)
-        {
-            await ValidateEndpointAsync(currentUri, originUri, originIsLoopback, isRedirect: hop > 0, token).ConfigureAwait(false);
-
-            using var request = new HttpRequestMessage(HttpMethod.Get, currentUri);
-            if (!string.IsNullOrWhiteSpace(etag) && hop == 0)
-            {
-                if (EntityTagHeaderValue.TryParse(etag, out var parsedEtag))
-                    request.Headers.IfNoneMatch.Add(parsedEtag);
-            }
-
-            var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
-            if (!IsRedirectStatus(response.StatusCode))
-                return response;
-
-            var location = response.Headers.Location;
-            response.Dispose();
-
-            if (location is null)
-                throw new HttpRequestException($"redirect ({(int)response.StatusCode}) missing Location header");
-
-            if (hop == MaxRedirects)
-                throw new HttpRequestException($"exceeded maximum redirect limit ({MaxRedirects})");
-
-            currentUri = location.IsAbsoluteUri ? location : new Uri(currentUri, location);
-        }
-
-        throw new HttpRequestException($"exceeded maximum redirect limit ({MaxRedirects})");
-    }
-
-    private async Task ValidateEndpointAsync(Uri targetUri, Uri originUri, bool originIsLoopback, bool isRedirect, CancellationToken token)
-    {
-        if (targetUri.Scheme != Uri.UriSchemeHttps && targetUri.Scheme != Uri.UriSchemeHttp)
-            throw new InvalidOperationException($"{(isRedirect ? "redirect to " : string.Empty)}unsupported scheme '{targetUri.Scheme}' rejected");
-
-        if (isRedirect && originUri.Scheme == Uri.UriSchemeHttps && targetUri.Scheme == Uri.UriSchemeHttp)
-            throw new InvalidOperationException("HTTPS to HTTP downgrade redirect rejected");
-
-        if (targetUri.Scheme == Uri.UriSchemeHttp && !(_allowLoopbackHttpForTests && targetUri.IsLoopback))
-            throw new InvalidOperationException($"{(isRedirect ? "redirect to " : string.Empty)}insecure HTTP endpoint rejected");
-
-        // 非测试环回模式下，hop 0 与重定向均拒绝 localhost/回环/私网/链路本地/ULA/IPv4-mapped IPv6。
-        var enforcePublicTarget = isRedirect ? !originIsLoopback : !_allowLoopbackHttpForTests;
-        if (enforcePublicTarget)
-        {
-            var label = isRedirect ? "redirect to " : string.Empty;
-            if (IsDisallowedHostname(targetUri.DnsSafeHost))
-                throw new InvalidOperationException($"{label}loopback host '{targetUri.DnsSafeHost}' rejected");
-
-            if (IPAddress.TryParse(targetUri.DnsSafeHost, out var literalIp))
-            {
-                if (IsPrivateOrLoopbackAddress(literalIp))
-                    throw new InvalidOperationException($"{label}private or loopback IP '{literalIp}' rejected");
-            }
-            else if (_usingDefaultHandler)
-            {
-                var addresses = await Dns.GetHostAddressesAsync(targetUri.DnsSafeHost, token).ConfigureAwait(false);
-                foreach (var address in addresses)
-                {
-                    if (IsPrivateOrLoopbackAddress(address))
-                        throw new InvalidOperationException($"{(isRedirect ? "redirect " : string.Empty)}host '{targetUri.DnsSafeHost}' resolves to private or loopback IP '{address}'");
-                }
-            }
-        }
-    }
-
-    private bool TryParseAllowedInitialUri(string? rawUrl, out Uri uri, out string? error)
-    {
-        uri = null!;
-        if (string.IsNullOrWhiteSpace(rawUrl))
-        {
-            error = "URL is empty";
-            return false;
-        }
-
-        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var parsed) || parsed is null)
-        {
-            error = "invalid URL format";
-            return false;
-        }
-
-        if (parsed.Scheme == Uri.UriSchemeHttps)
-        {
-            uri = parsed;
-            error = null;
-            return true;
-        }
-
-        if (_allowLoopbackHttpForTests && parsed.Scheme == Uri.UriSchemeHttp && parsed.IsLoopback)
-        {
-            uri = parsed;
-            error = null;
-            return true;
-        }
-
-        error = "only HTTPS URLs are allowed";
-        return false;
-    }
-
-    private static bool IsRedirectStatus(HttpStatusCode statusCode) => statusCode is
-        HttpStatusCode.MovedPermanently or
-        HttpStatusCode.Found or
-        HttpStatusCode.SeeOther or
-        HttpStatusCode.TemporaryRedirect or
-        HttpStatusCode.PermanentRedirect;
-
-    private static bool IsDisallowedHostname(string host)
-    {
-        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
-            return true;
-        return host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsPrivateOrLoopbackAddress(IPAddress address)
-    {
-        if (address.IsIPv4MappedToIPv6)
-            address = address.MapToIPv4();
-
-        if (IPAddress.IsLoopback(address))
-            return true;
-
-        if (address.AddressFamily == AddressFamily.InterNetwork)
-        {
-            Span<byte> b = stackalloc byte[4];
-            address.TryWriteBytes(b, out _);
-            return b[0] == 0
-                   || b[0] == 10
-                   || b[0] == 127
-                   || (b[0] == 169 && b[1] == 254)
-                   || (b[0] == 172 && b[1] is >= 16 and <= 31)
-                   || (b[0] == 192 && b[1] == 168)
-                   || b[0] >= 224;
-        }
-
-        if (address.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            if (address.Equals(IPAddress.IPv6None) || address.IsIPv6LinkLocal || address.IsIPv6Multicast || address.IsIPv6SiteLocal)
-                return true;
-
-            Span<byte> b = stackalloc byte[16];
-            address.TryWriteBytes(b, out _);
-            // fc00::/7 Unique Local Addresses
-            return (b[0] & 0xFE) == 0xFC;
-        }
-
-        return false;
-    }
-
-    private static async Task<byte[]> ReadBoundedBytesAsync(HttpContent content, long maxBytes, CancellationToken token)
-    {
-        var src = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
-        await using var _srcScope = src.ConfigureAwait(false);
-        using var ms = new MemoryStream();
-        var buffer = new byte[CopyBufferSize];
-        long total = 0;
-
-        while (true)
-        {
-            var read = await src.ReadAsync(buffer, token).ConfigureAwait(false);
-            if (read <= 0)
-                break;
-
-            total += read;
-            if (total > maxBytes)
-                throw new InvalidDataException($"response exceeded max allowed size ({maxBytes} bytes)");
-
-            ms.Write(buffer, 0, read);
-        }
-
-        return ms.ToArray();
     }
 
     private bool TryParseRemoteIndex(byte[] utf8Json, out ContentPackRemoteIndex? index, out string? error)
@@ -814,6 +615,7 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
             }
 
             var packs = new List<ContentPackRemoteEntry>();
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in packsEl.EnumerateArray())
             {
                 if (item.ValueKind != JsonValueKind.Object)
@@ -835,13 +637,18 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
                     return false;
                 }
 
+                if (!ids.Add(packId))
+                {
+                    error = $"duplicate packId '{packId}' in remote index";
+                    return false;
+                }
                 if (string.IsNullOrWhiteSpace(version))
                 {
                     error = $"remote index pack '{packId}' is missing version";
                     return false;
                 }
 
-                if (!TryParseAllowedInitialUri(archiveUrl, out _, out var urlErr))
+                if (!_transport.TryParseAllowedInitialUri(archiveUrl, out _, out var urlErr))
                 {
                     error = $"remote index pack '{packId}' has invalid archiveUrl: {urlErr}";
                     return false;
@@ -967,13 +774,15 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
 
             return true;
         }
-        catch (JsonException)
+        catch (JsonException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             BackupCorruptSourcesFile(file);
             return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
             return false;
         }
     }
@@ -984,6 +793,9 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         {
             if (!TryLoadSourcesStoreLocked(out var map))
                 return;
+            if (map.TryGetValue(record.PackId, out var old) && old.IndexUrl is { } url && url != record.IndexUrl
+                && !map.Values.Any(s => s != old && s.IndexUrl == url))
+                _checkedIndexes.Remove(url);
             map[record.PackId] = record;
             SaveSourcesStoreLocked(map);
         }
@@ -1040,17 +852,21 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 
     private void ClearAvailableUpdate(string packId)
     {
-        var current = Volatile.Read(ref _availableUpdates);
-        if (!current.ContainsKey(packId))
-            return;
-        var next = current.Where(kv => !string.Equals(kv.Key, packId, StringComparison.OrdinalIgnoreCase))
-            .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
-        Volatile.Write(ref _availableUpdates, next);
+        lock (_sourcesLock)
+        {
+            var current = Volatile.Read(ref _availableUpdates);
+            if (!current.ContainsKey(packId))
+                return;
+            var next = current.Where(kv => !string.Equals(kv.Key, packId, StringComparison.OrdinalIgnoreCase))
+                .ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+            Volatile.Write(ref _availableUpdates, next);
+        }
     }
 
     private ContentPackInstallResult PublishFailure(string operation, string? target, string? error)
@@ -1094,44 +910,6 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         _runtime.Refresh(reason);
     }
 
-    private CancellationTokenSource CreateLinkedCancellation(CancellationToken ct, TimeSpan? timeout = null)
-    {
-        CancellationTokenSource cts;
-        try
-        {
-            cts = CancellationTokenSource.CreateLinkedTokenSource(ct, _shutdown.Token);
-        }
-        catch (ObjectDisposedException)
-        {
-            cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.Cancel();
-        }
-
-        if (timeout is { } t)
-            cts.CancelAfter(t);
-        return cts;
-    }
-
-    private void TrackTask(Task task)
-    {
-        lock (_gate)
-        {
-            _activeTasks.Add(task);
-        }
-
-        _ = task.ContinueWith(
-            completed =>
-            {
-                if (completed.IsFaulted)
-                    CoreLogger.Warning($"ContentPackInstallService task faulted: {completed.Exception?.GetBaseException().Message}");
-                lock (_gate)
-                    _activeTasks.Remove(completed);
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-    }
-
     private static ContentPackInstallResult EnrichFileLockError(ContentPackInstallResult result)
     {
         if (result.Succeeded || string.IsNullOrWhiteSpace(result.Error))
@@ -1166,12 +944,6 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         Justification = "Records wall-clock LastCheckedUtc metadata on low-frequency remote index checks outside combat frames.")]
     private static string GetUtcNowIso() => DateTime.UtcNow.ToString("O");
 
-    private static HttpClientHandler CreateDefaultHandler() => new()
-    {
-        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-        AllowAutoRedirect = false,
-    };
-
     private static void TryDeleteFile(string path)
     {
         try
@@ -1181,26 +953,7 @@ public sealed partial class ContentPackInstallService : IContentPackInstallServi
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
-    }
-
-    private static void TryDeleteDirectory(string path)
-    {
-        try
-        {
-            if (Directory.Exists(path))
-                Directory.Delete(path, recursive: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
-
-    private void DisposeResources()
-    {
-        try { _shutdown.Dispose(); }
-        catch (ObjectDisposedException) { }
-        try { _http.Dispose(); }
-        catch (ObjectDisposedException) { }
     }
 }

@@ -227,7 +227,7 @@ public sealed class HostPotionCommandTests
         var actionStub = new PotionActionStub(TestDexPotionItemId, potionOwned, potionRecastMs);
         var auras = CombatRoutineServiceStubs.Aura();
         var timelineSnapshot = new CombatTimelineService();
-        var service = new CombatRoutineService(
+        var service = CombatRoutineTestHost.Create(
             actionStub,
             auras,
             CombatRoutineServiceStubs.Client(),

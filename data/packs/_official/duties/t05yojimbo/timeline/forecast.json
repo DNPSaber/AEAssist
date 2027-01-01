@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t05yojimbo",
+  "encounterId": "ecs-t05yojimbo",
+  "encounterHash": "f7f510fa1d6bb590",
+  "liveCasts": {"scriptHash":"f7f510fa1d6bb590364986c68ab81f64b7fecc573e1b598952dcd0b03a1c1896","cast":[],"area":[14382,14386,14400,14403],"damage":[14376,14397,14404],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

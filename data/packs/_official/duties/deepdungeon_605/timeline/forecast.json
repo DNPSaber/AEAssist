@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "deepdungeon_605",
+  "encounterId": "ecs-deepdungeon_605",
+  "encounterHash": "fdb80371d8ed2b9b",
+  "liveCasts": {"scriptHash":"fdb80371d8ed2b9bcb37ec06d69a9c27709715eb657f6047dea291df8e1456de","cast":[],"area":[7162,7163,7165],"damage":[7166],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

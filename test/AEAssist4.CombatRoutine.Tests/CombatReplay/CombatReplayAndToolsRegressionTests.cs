@@ -6,6 +6,7 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
 using AEAssist4.Simulation;
 using System.Numerics;
+using System.Text.Json;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.CombatReplay;
@@ -413,6 +414,53 @@ public sealed class CombatReplayAndToolsRegressionTests
         });
     }
 
+    [Theory]
+    [InlineData("duties/ucob/waymarks.json", true)]
+    [InlineData("duties/ucob/missing.json", false)]
+    [InlineData(@"duties\ucob\waymarks.json", false)]
+    [InlineData("../outside.json", false)]
+    public void ScriptOverlayReferencesOnlyCopiedPackFiles(string waymarks, bool copied)
+    {
+        var temp = Directory.CreateTempSubdirectory("ae4-replay-overlay-");
+        try
+        {
+            const string metadata = "global/duties/metadata.json";
+            const string strategy = "duties/ucob/strategy.json";
+            const string marks = "duties/ucob/waymarks.json";
+            const string manifest = "global/duties/manifest.json";
+            var source = temp.CreateSubdirectory("source").FullName;
+            var overlay = Path.Combine(temp.FullName, "staging", "overlay");
+            var script = Path.Combine(temp.FullName, "Boss.cs");
+            Directory.CreateDirectory(Path.Combine(source, "global", "duties"));
+            Directory.CreateDirectory(Path.Combine(source, "duties", "ucob"));
+            File.WriteAllText(script, "class Boss {}");
+            File.WriteAllText(Path.Combine(temp.FullName, "outside.json"), "outside");
+            foreach (var file in new[] { metadata, strategy, marks })
+                File.WriteAllText(Path.Combine(source, file), file);
+            File.WriteAllText(Path.Combine(source, manifest), JsonSerializer.Serialize(new DutyManifest
+            {
+                DutiesFile = metadata,
+                Entries = [new DutyManifestEntry { DutyKey = "ucob", TerritoryId = 733u, StrategiesFile = strategy, WaymarksFile = waymarks }],
+            }));
+
+            Assert.True(ReplayOverrideStaging.TryStageCustomScriptOverlay(
+                source, "ucob", 733u, script, overlay, out var staged));
+            Assert.Equal(overlay, staged);
+            var pack = JsonSerializer.Deserialize<DutyManifest>(File.ReadAllText(Path.Combine(overlay, manifest)))!;
+            var duty = Assert.Single(pack.Entries);
+            Assert.Equal(metadata, File.ReadAllText(Path.Combine(overlay, pack.DutiesFile)));
+            Assert.Equal(strategy, File.ReadAllText(Path.Combine(overlay, duty.StrategiesFile!)));
+            Assert.Equal("class Boss {}", File.ReadAllText(Path.Combine(overlay, duty.ScriptDirectory!, "Boss.cs")));
+            Assert.Equal(copied ? marks : null, duty.WaymarksFile);
+            Assert.Equal(copied, File.Exists(Path.Combine(overlay, marks)));
+            Assert.False(File.Exists(Path.Combine(temp.FullName, "staging", "outside.json")));
+        }
+        finally
+        {
+            temp.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void TriEngineReplayRunnerEmitsHazardsDespiteManyOutOfCombatHostileHelpers()
     {
@@ -507,6 +555,9 @@ public sealed class CombatReplayAndToolsRegressionTests
         });
 
         Assert.Equal("fru", report.ModuleKey);
+        Assert.Equal(71, report.PublishedFrames);
+        Assert.Equal(0, report.SkippedFrames);
+        Assert.Empty(report.Frames);
         Assert.True(report.Scorecard.HazardActiveFrameRatio > 0.0,
             $"Expected HazardActiveFrameRatio > 0 when 75 out-of-combat hostile helpers are present, got {report.Scorecard.HazardActiveFrameRatio}.");
     }

@@ -3,6 +3,7 @@ using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
+using AEAssist4.DutyFlow;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Di;
@@ -51,6 +52,12 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     private readonly IMemApiTargetOutline? _targetOutline;
     private readonly RotationManager? _rotationManager;
     private readonly RuntimePathLayout? _pathLayout;
+    private readonly DutyFlowStudioLauncher? _studioLauncher;
+    private readonly ILocalization? _localization;
+    private bool _recordedCombat;
+    private bool _lastFightAvailable;
+    private bool _launchReplay;
+    private bool _replayLaunchFailed;
     private readonly Configuration? _configuration;
     private readonly IDalamudPluginInterface? _pluginInterface;
     private readonly HostWindowSwitchboard? _hostWindows;
@@ -106,6 +113,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         IMemApiAura? aura = null,
         IMemApiDuty? duty = null,
         IDalamudPluginInterface? pluginInterface = null,
+        CompactCapsuleFrameState? compactState = null,
+        DutyFlowStudioLauncher? studioLauncher = null,
         IMechanicsControlService? mechanicsControls = null)
     {
         _ui = ui;
@@ -120,6 +129,8 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _targetOutline = targetOutline;
         _rotationManager = rotationManager;
         _pathLayout = pathLayout;
+        _studioLauncher = studioLauncher;
+        _localization = localization;
         _configuration = configuration;
         _pluginInterface = pluginInterface;
         _hostWindows = hostWindows;
@@ -143,7 +154,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
                 ? ApplyThrottledLayout(session, mutated)
                 : ApplyImmediateLayout(session, mutated));
         _drawer = new SettingsDrawer(dispatcher, clock, BuildLayout, applyLayout, _hubWindow, hostWindows);
-        _capsule = new StatusCapsule(combatRoutine, _drawer, BuildLayout, applyLayout, localization, hostWindows, hudEditMode);
+        _capsule = new StatusCapsule(combatRoutine, _drawer, BuildLayout, applyLayout, localization, hostWindows, hudEditMode, compactState);
         if (_hudEditMode is not null)
             _hudEditMode.ResetAllRequested += OnHudEditResetAll;
     }
@@ -300,6 +311,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
     {
         _ui.FlushCapsuleSettings();
         _hubWindow.TickHotkeyRecording();
+        UpdateReplayLauncher();
 
         if (_dirtySinceMs is not { } dirtySince)
             return;
@@ -314,6 +326,35 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         _dirtySinceMs = null;
         if (BuildLayout() is { } flushLayout)
             session.ApplyOverlayLayout(flushLayout);
+    }
+
+    private void UpdateReplayLauncher()
+    {
+        if (_studioLauncher is null || _pathLayout is null)
+            return;
+
+        if (CombatLog.IsActive)
+        {
+            _recordedCombat |= _aura?.IsInCombat() == true;
+            _lastFightAvailable = _replayLaunchFailed = _launchReplay = false;
+            return;
+        }
+
+        if (_recordedCombat)
+        {
+            _recordedCombat = false;
+            _lastFightAvailable = true;
+        }
+
+        if (!_launchReplay)
+            return;
+
+        _launchReplay = false;
+        var result = _studioLauncher.Launch(
+            _pathLayout.PacksDirectory, _pathLayout.BundledPacksDirectory,
+            _pathLayout.LogDirectory, _pathLayout.BundledAcrRootDirectory ?? _pathLayout.AcrRootDirectory,
+            _localization?.CurrentLanguage ?? _configuration?.UiLanguage, null, _pathLayout.AcrRootDirectory, openLatestReplay: true);
+        _replayLaunchFailed = !result.Succeeded;
     }
 
     private LoadedRotation? ResolveLoadedRotation(IRotationUiSession session)
@@ -584,6 +625,14 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
                 DrawControlsAlerts(capsuleVisible);
 
             DrawItems(session, pane, layout, currentLayout);
+
+            if (_lastFightAvailable && effectiveVisible && pane.IsPrimaryControls)
+            {
+                if (IslandButton.Draw("##last-fight", App.Loc("combat.replay.last_fight"), IslandButtonKind.Bordered, accent))
+                    _launchReplay = true;
+                if (_replayLaunchFailed)
+                    StatusBadge.Error(App.Loc("combat.replay.launch_failed"));
+            }
 
             if (effectiveVisible && (isHotkeys || !hasVisibleHotkeysPane)
                 && TryGetActiveGateFeedback(out var gateText))
@@ -1577,6 +1626,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
         public string Key { get; }
         public string TitleKey { get; }
         public OverlayPaneKind Kind { get; }
+        public bool IsPrimaryControls { get; }
         public Dictionary<string, OverlayItem> Items { get; private set; }
         public void ReplaceItems(Dictionary<string, OverlayItem> items) => Items = items;
         public string WindowIdSuffix { get; }
@@ -1599,6 +1649,7 @@ public sealed class RotationOverlayRenderer : IFrameworkUpdate, IUiOverlayRender
             TitleKey = titleKey;
             Kind = kind;
             Items = items;
+            IsPrimaryControls = kind == OverlayPaneKind.Controls && slotKey == RotationUiService.SynthesizedControlsPaneKey;
             FadeId = PaneFadeIdBase ^ ComputeStableHash(slotKey);
             WindowIdSuffix = "###acr-overlay-" + slotKey;
             ContextMenuId = "##overlay-ctx-" + key;

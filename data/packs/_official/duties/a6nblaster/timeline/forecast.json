@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a6nblaster",
+  "encounterId": "ecs-a6nblaster",
+  "encounterHash": "d00bad77be8ee43e",
+  "liveCasts": {"scriptHash":"d00bad77be8ee43e4b77b127f7f819b25cfb8288990c33574d765e4ade055a91","cast":[],"area":[5901,5906,5907,5911,5918,5924,5926,5927],"damage":[5919],"knockback":[5928]},
+  "coverage": [],
+  "windows": []
+}

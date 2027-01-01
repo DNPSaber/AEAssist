@@ -50,6 +50,7 @@ public static class Program
             {
                 "validate" => RunValidate(ParseValidateOptions(args)),
                 "index" => ContentPackCommand.RunIndex(args),
+                "derive-forecasts" => ForecastDerivationCommand.Run(ParseStrictOptions(args, ["pack"], ["check"])),
                 "validate-pack" => ContentPackCommand.RunValidatePack(args),
                 "export-metadata" => RunExportMetadata(ParseStrictOptions(args, ["maplist", "out"], [])),
                 _ => InvalidCommand(command)
@@ -332,6 +333,7 @@ public static class Program
         Console.WriteLine("Usage:");
         Console.WriteLine("  validate --data <data/packs/_official> [--duty <key[,key...]> ...] [--cache-dir <dir>] [--no-script-cache] [--max-errors <n>] [--all] [--strict-warnings]");
         Console.WriteLine("  index --pack <dir> [--pack-id <id>] [--origin official|managed|local] [--source-id <id>] [--version <ver>] [--priority <n>]");
+        Console.WriteLine("  derive-forecasts --pack <dir> [--check]");
         Console.WriteLine("  validate-pack --pack <dir> [--max-errors <n>] [--all]");
         Console.WriteLine("  export-metadata --maplist <maplist.json> --out <duties.json> (legacy bootstrapper; superseded by DutyDataGen.Lumina sync-metadata)");
         BmrTranspilerCommand.PrintUsage();

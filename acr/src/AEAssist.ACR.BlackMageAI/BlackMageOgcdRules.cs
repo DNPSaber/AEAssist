@@ -424,15 +424,35 @@ internal static class BlackMageOgcdRules
             : ResolverResult.NoDecision;
     }
 
-    // 1.5. 群体/2 目标灵极冰 III 就绪时，用星灵移位切入星极火 I 直打核爆 + 耀星（2T 无插槽时让位给瞬发填充避免 600ms IdleOgcd 卡 GCD）。
+    // 1.5. 群体/2 目标星灵移位：100 级 3+ 目标火末直接切灵极冰打玄冰；冰相就绪时切入星极火直打核爆 + 耀星（2T 无插槽时让位给瞬发填充避免 600ms IdleOgcd 卡 GCD）。
     private static ResolverResult TransposeAoe(in BlackMageContext ctx)
     {
-        if (!ctx.ShouldAoETranspose
-            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs))
+        if (PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs))
+            return ResolverResult.NoDecision;
+
+        if (ctx.ShouldAoETransposeToIce)
+            return SelfOgcd(Transpose, allowIdle: true);
+
+        if (!ctx.ShouldAoETranspose)
             return ResolverResult.NoDecision;
 
         var allowIdle = !(ctx.Cleave2 && !ctx.Aoe && !ctx.Frame.ExecutionWindow.CanSubmitOgcd && ctx.HasZeroClipCleaveTransposeFiller);
         return SelfOgcd(Transpose, allowIdle: allowIdle);
+    }
+
+    internal static ResolverResult EvaluateGcdTailTranspose(in BlackMageContext ctx, out string? matchedRuleId)
+    {
+        if (ctx.Aoe
+            && !ctx.PrecombatEngaging
+            && (ctx.ShouldAoETranspose || ctx.ShouldAoETransposeToIce)
+            && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs))
+        {
+            matchedRuleId = "blm.ogcd.transpose-aoe";
+            return SelfOgcd(Transpose, allowIdle: true);
+        }
+
+        matchedRuleId = null;
+        return ResolverResult.NoDecision;
     }
 
     // 1.6. 魔泉将好（约 1.5–4.5 GCD）时跳过冰三+冰四：星灵移位切灵极冰 I 吃冰悖论与瞬发填充，再切回星极火 I 衔接魔泉。

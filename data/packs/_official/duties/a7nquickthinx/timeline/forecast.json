@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a7nquickthinx",
+  "encounterId": "ecs-a7nquickthinx",
+  "encounterHash": "4f47485b74a6a62d",
+  "liveCasts": {"scriptHash":"4f47485b74a6a62d507d7fb29e5e8c5ee4a364200d64cad3cca013e0d3ab8972","cast":[5815],"area":[5566,5567,5613,5614,5812],"damage":[3821,5615],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

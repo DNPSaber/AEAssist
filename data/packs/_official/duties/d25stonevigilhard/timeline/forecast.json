@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d25stonevigilhard",
+  "encounterId": "ecs-d25stonevigilhard",
+  "encounterHash": "44c820416698064c",
+  "liveCasts": {"scriptHash":"44c820416698064cc173c4bf960b6211e14d2d1e4ca5d8e51d64014d821824da","cast":[2302,2303,2304],"area":[2294,2295,2297,2305,2306,2310,2311,2312,2313,2314],"damage":[2293,2299,2300,2315],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

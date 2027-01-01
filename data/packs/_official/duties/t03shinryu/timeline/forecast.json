@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t03shinryu",
+  "encounterId": "ecs-t03shinryu",
+  "encounterHash": "b7f9b67cd474e4b9",
+  "liveCasts": {"scriptHash":"b7f9b67cd474e4b9e64f144edc905e4ffccda37dd3528239eee599c37295830f","cast":[],"area":[8083,8090,8092,8093,8094,8100,8180,8730,9130,9146,9291,9456],"damage":[8076,8077,8078,8079,8085,8086,8088,8098],"knockback":[8075,8080,8097,8984]},
+  "coverage": [],
+  "windows": []
+}

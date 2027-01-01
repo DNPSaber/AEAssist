@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d16great_gubal_library_hard",
+  "encounterId": "ecs-d16great_gubal_library_hard",
+  "encounterHash": "982b524780bae149",
+  "liveCasts": {"scriptHash":"982b524780bae14915bc9319fbd252cb01d98c26f0e54f0340ab06112bef2514","cast":[6462,6471,6473,6475,6476,6477,6487,6488,6492,6493],"area":[6459,6461,6463,6464,6465,6466,6468,6472,6479,6480,6491,6494,6504,6505],"damage":[6469,6485,6489],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

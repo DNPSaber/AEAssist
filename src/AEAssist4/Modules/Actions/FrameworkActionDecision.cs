@@ -23,7 +23,7 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     private const uint PelotonStatusId = 1199;
     internal const uint ArmsLengthId = 7548;
     internal const uint SurecastId = 7559;
-    internal const long DefaultKnockbackLeadMs = 3_000L;
+    internal const long DefaultKnockbackLeadMs = 4_200L;
     internal const float AntiKnockbackConfirmWindowSec = 1.2f;
     private const float AntiKnockbackInFlightCooldownFloorMs = 117_000f;
     private const long AntiKnockbackInFlightHistoryWindowMs = 2_000L;
@@ -130,6 +130,14 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
             return cleanse;
         return !canUseOgcd || urgentOnly
             ? null : SelectLucidDreaming(frame) ?? SelectPeloton(frame);
+    }
+
+    public FrameworkActionChoice? SelectUrgentAntiKnockback(
+        in CombatFrame frame, long? knockbackAtMs, Func<uint, bool>? hasSubmittedAction = null)
+    {
+        if (HostActionDisruptionGuard.IsActionDisruptive(in frame))
+            return null;
+        return SelectAntiKnockback(frame, knockbackAtMs, hasSubmittedAction);
     }
 
     public FrameworkActionChoice? SelectDeferredHardcastRaise(in CombatFrame frame, bool canUseOgcd, out bool holdFrame,

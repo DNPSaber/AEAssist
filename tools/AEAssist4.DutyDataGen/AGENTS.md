@@ -5,14 +5,14 @@
 ## 本目录顶层类型与直属子目录
 
 直属 `.cs`：
-- `Program.cs` — CLI 入口与命令路由：`validate`、`index`、`validate-pack`、`generate-from-recording`、`import-bmr`、`import-bmr-overworld`、`export-bmr-timelines`、`export-bmr-extras`、`export-metadata`、`audit-bmr`、`diff-facts`、`mine-deathwall`。
+- `Program.cs` — CLI 入口与命令路由：`validate`、`index`、`derive-forecasts`、`audit-navigation`、`validate-pack`、`generate-from-recording`、`import-bmr`、`import-bmr-overworld`、`export-bmr-timelines`、`export-bmr-extras`、`export-metadata`、`audit-bmr`、`diff-facts`、`mine-deathwall`。
 - `DutyDataValidator.cs` — `DutyDataValidator`/`DutyDataValidationReport`：`validate --data data/packs/_official` 资产校验（自动归一 `<packRoot>/duties` 到 `<packRoot>`；并行 Roslyn 编译、`ScriptSafetyPolicy.CreateTrustEcsPolicy()`、实例化校验、禁止 `facts/` 与 `*.facts.json`；支持 `--duty`/`--all`/`--no-script-cache`/`--strict-warnings`）。
 - `ArenaScriptInvariantChecker.cs` / `GroupingGuardrailChecker.cs` / `HazardAndActionGuardrailChecker.cs` / `RecordingCommand.cs` — 场地脚本两级不变量、分组机制/攻略护栏、危险原语常量几何与 `ActionId`/`RegisterOwnedActionId` 归属护栏、录制导入与路线生成/校验。
 
 直属子目录：
 - `Bmr/` — BossModReborn AST 解析、ECS 与组件脚本生成、野外导入、审计与转场导出（`BmrEcsScriptEmitter`、`BmrAstParser*`、`BmrFact*`、`BmrTimelineExporter`、`BmrOverworldImporter`、`BmrExtrasExporter`）。
 - `Deathwall/` — 死亡之墙边界挖掘与 C# 发射（`DeathwallMineCommand`、`DeathwallBoundaryMiner`）。
-- `ContentPacks/` — Pack v2 三层 Merkle 索引构建、编解码、路径策略与包校验（`ContentPackIndexModels`、`ContentPackIndexBuilder`、`ContentPackIndexCodec`、`ContentPackPathPolicy`、`ContentPackPackValidator`、`ContentPackCommand`）。
+- `ContentPacks/` — `ContentPackIndexBuilder` 与 `ContentPackIndexCodec` 生成 Pack v2 索引。`ContentPackCommand` 使用 `AEAssist4.ContentPacks` 共享的路径与整包校验。`ForecastDerivationCommand` 从副本轴和脚本派生预报，`--check` 只读检查漂移。
 
 ## 约定
 
@@ -22,7 +22,7 @@
   - L1 `index/duties/<dutyKey>.index.json`（`aeassist4-content-pack-duty-v2` v2，13 份）：高难直属条目 + 21 个 `jobShards[]`。
   - L1 `index/duties/bucket-<exp>.index.json`（`aeassist4-content-pack-bucket-v2` v2，8 份）：7 个常规副本桶 + 官方 `bucket-overworld`（194 条 `overworldScript`）。
   - L2 `index/timeline/<dutyKey>/<acrId>.shard.json`（`aeassist4-content-pack-job-shard-v2` v2，273 份）：`jobAxis`（主 `.job.json` SHA-256 + 折叠 `files[{path,sha256,phaseIds}]`，覆盖 1,576 份职业脚本）。
-  - 合计 **1,157** 条逻辑条目，全部 `root=bundle`；两次生成 295 份索引文件字节完全一致。
+  - 合计 **1,585** 条逻辑条目（含 428 条 `forecast`），全部 `root=bundle`，生成 295 份索引文件。
 - **根别名与路径**：仅允许 `bundle`（=包目录）；`static` 须以 `global/` 开头（`global/overworld/overworld.json` 仅官方包），`overworldScript` 仅官方包且限 `global/overworld/scripts/<entryKey>`，其余角色须以 `duties/` 开头；拒绝 `..`/绝对/盘符/ADS/反斜杠/尾点空格/设备名/符号链接逃逸；`@global` 仅静态表；非官方包拒绝 `OVERWORLD_NOT_INDEXABLE`。
 - **三分支哈希口径**：`encounterScript` / `overworldScript` 为目录 + `ComputeScriptGroupHash(files)`；`jobAxis` 为 `.job.json` 单文件 SHA-256 + 逐个折叠脚本 `files[].sha256`（与 `.job.json` `scripts[]` 双向闭合）；其余角色为单文件 SHA-256。
 - **确定性**：固定字段顺序、2 空格缩进、LF、结尾换行、UTF-8 无 BOM；先写临时目录全量自检，再逐个 `WriteTextAtomic` 并清理过期 `index/` 文件，最后原子更新 `pack.json`。

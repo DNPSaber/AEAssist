@@ -264,7 +264,7 @@ internal sealed class AttemptLedger
             }
 
             // 带错误码或 ActionRejected 是拒绝证据；RequestAccepted 按策略直认或推进到已分发；ActionEffect 确认完成。
-            if (item.Kind == CombatEventKind.ActionRejected || item.ErrorCode != ContractErrorCode.None)
+            if (ActionConfirmationRules.IsRejection(in item))
             {
                 var rejectionCode = item.ErrorCode != ContractErrorCode.None ? item.ErrorCode : ContractErrorCode.RequestNotAccepted;
                 Transition(

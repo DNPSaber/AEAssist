@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Text;
 using AEAssist4.Config;
 using AEAssist4.ContentPacks;
+using AEAssist4.ContentPacks.UI;
 using AEAssist4.DutyFlow.Repository;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Localization;
@@ -55,7 +56,7 @@ internal sealed partial class DutyFlowModule : IModule
     private readonly RuntimePathLayout? _pathLayout;
     private readonly IMemApiNavigation? _navigation;
     private readonly StudioToolsService? _studioTools;
-    private readonly DutyFlowRepositoryService? _repositoryService;
+    private readonly TrustRepositoryPanel _repositoryPanel;
 
     private readonly string[] _tabLabels = new string[3];
     private readonly string[] _modeTabLabels = new string[2];
@@ -175,7 +176,8 @@ internal sealed partial class DutyFlowModule : IModule
         StudioToolsService? studioTools = null,
         DutyFlowRepositoryService? repositoryService = null,
         MainWindow? mainWindow = null,
-        ICommandManager? commandManager = null)
+        ICommandManager? commandManager = null,
+        IContentPackInstallService? packInstaller = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
@@ -195,7 +197,7 @@ internal sealed partial class DutyFlowModule : IModule
         _pathLayout = pathLayout;
         _navigation = navigation;
         _studioTools = studioTools;
-        _repositoryService = repositoryService;
+        _repositoryPanel = new TrustRepositoryPanel(repositoryService, clock, pathLayout, packInstaller);
         _ = mainWindow;
 
         _coreCard = new Card { Id = "dutyflow_core_card", ContentsAction = DrawCoreCardContent };
@@ -207,7 +209,7 @@ internal sealed partial class DutyFlowModule : IModule
         _diagCard = new Card { Id = "dutyflow_diag_card", ContentsAction = DrawDiagnosticsCardContent };
         _traceCard = new Card { Id = "dutyflow_trace_card", ContentsAction = DrawTraceCardContent };
         InitializeAutoLevelCard();
-        InitializeRepositoryTabCards();
+        _repositoryPanel.InitializeRepositoryTabCards();
 
         _drawFoodOptions = DrawFoodOptions;
         _drawEntryModeOptions = DrawEntryModeOptions;
@@ -272,7 +274,7 @@ internal sealed partial class DutyFlowModule : IModule
         }
         else
         {
-            DrawRepositoriesTabContent();
+            _repositoryPanel.DrawRepositoriesTabContent();
         }
 
         if (_changed)

@@ -7,9 +7,9 @@
 - **三层 Merkle 索引**（`_official/pack.json` + `_official/index/**` 共 **295** 份生成文件，两次 `index --pack` 字节一致）：
   - **L0 `pack.json`**（`aeassist4-content-pack-v2` v2）：`static[9]` + `dutyIndexes[13]` + `dutyBuckets[8]`。
   - **L1 `index/duties/<dutyKey>.index.json`**（**13** 份高难副本索引）：副本直属条目 + 21 个 L2 `jobShards[]`。
-  - **L1 `index/duties/bucket-<exp>.index.json`**（**8** 份分桶：`arr`/`hw`/`sb`/`shb`/`ew`/`dt`/`global` + 官方专用 `overworld`）：常规副本 `encounterScript`/`flow`/`flowScript`（`bucket-arr` 含 `scriptKeys: ["1036_sastasha","1062_snowcloak"]`）+ `bucket-overworld`（194 条 `overworldScript`）。
+  - **L1 `index/duties/bucket-<exp>.index.json`**（**8** 份分桶：`arr`/`hw`/`sb`/`shb`/`ew`/`dt`/`global` + 官方专用 `overworld`）：常规副本 `encounterScript`/`forecast`/`flow`/`flowScript`（`bucket-arr` 含 `scriptKeys: ["1036_sastasha","1062_snowcloak"]`）+ `bucket-overworld`（194 条 `overworldScript`）。
   - **L2 `index/timeline/<dutyKey>/<acrId>.shard.json`**（**273** 份 = 13×21）：`jobAxis` 以 `files[{path,sha256,phaseIds}]` 折叠 **1,576** 份职业脚本。
-  - 合计 **1,157** 逻辑条目、**10** 角色（`overworldScript` 仅限官方包 `_official`）：`static` 9、`encounterAxis` 13、`encounterScript` 428、`overworldScript` 194、`jobAxis` 273、`forecast` 0、`flow` 76、`flowScript` 2、`strategy` 81、`waymark` 81。全部 `root=bundle`；`static` 限 `global/`（`overworld/registry` 仅官方包），`overworldScript` 限官方包 `global/overworld/scripts/<entryKey>`，其余限 `duties/<dutyKey>/`。
+  - 合计 **1,585** 逻辑条目、**10** 角色（`overworldScript` 仅限官方包 `_official`）：`static` 9、`encounterAxis` 13、`encounterScript` 428、`overworldScript` 194、`jobAxis` 273、`forecast` 428、`flow` 76、`flowScript` 2、`strategy` 81、`waymark` 81。全部 `root=bundle`；`static` 限 `global/`（`overworld/registry` 仅官方包），`overworldScript` 限官方包 `global/overworld/scripts/<entryKey>`，其余限 `duties/<dutyKey>/`。
 - **`_official/global/`**（**203** 文件 = 8 份静态表 + 195 份野外资产）：
   - `duties/manifest.json` — **430** 条 `entries`（**428** `hasCustomScript: true` + 2 条深宫末层无专属脚本 PotD F191–200 `T607/C218`、HoH F91–100 `T785/C549`；路径全部相对包根，零 `..`；禁 `facts/` 与 `*.facts.json`）。
   - `duties/metadata.json` — **430** 副本五语元数据（零 `TerritoryId` 碰撞/零死引用；纯 ASCII、0 BOM、单文件 ≤1 MB）。
@@ -17,12 +17,12 @@
   - `deepdungeon/*.json` — `trash-casts.json`（90 读条）、`traps.json`（14,176 陷阱 + 8 显形 OID）、`floors.json`（40 floorsets / 3,920 陷阱圈）。
   - `quest-battles/*.json` — `quest-flows.json`（119 流程 / 137 `interactableIds`）、`roleplay-ids.json`（187 `actionIds` / 20 `statusIds`）。
   - `overworld/overworld.json` + `overworld/scripts/*.cs` — **194** 条野外记录与 **194** 份野外脚本，由官方包专属 `static:overworld/registry` 与 `bucket-overworld` 索引；运行时受 `EnableOverworldEncounters`/`PreferBuiltInHunts`/`OverworldMaturity`（默认 `VerifiedOnly`）门控，`removed_*` 恒返回 `NotFound("overworld-removed")`。
-- **`_official/duties/<dutyKey>/`**（**428** 目录，**2,443** 文件；全包内容 **2,646** 文件）：
+- **`_official/duties/<dutyKey>/`**（**428** 目录，**2,871** 文件；全包内容 **3,074** 文件）：
   - `scripts/*EncounterScript.cs` — **428** 组机制脚本（**449** `.cs`），经 Roslyn 编译、`ScriptSafetyPolicy` 扫描与实例化。
   - `flow.json` — **76** 份 3D 流程（`DawnContent` 76/76，0 `Unbounded`，0 Error/Warning）。
   - `flow-script.cs` — **2** 份隔离脚本（`d01sastasha` `1036_sastasha`、`d26snowcloak` `1062_snowcloak`）。
   - `strategies.json` / `waymarks.json` — 各 **27** 份配置（各 81 条预设）。
-  - `timeline/` — **13** 高难：`encounter.json`（13，schema v4）、可选 `forecast.json`（0）、`jobs/<acrId>/<dutyKey>.job.json`（273）与平铺 `P*.cs`（1,576）。
+  - `timeline/` — **13** 高难：`encounter.json`（13，schema v4）、`forecast.json`（428 份，含 415 份纯脚本预报）、`jobs/<acrId>/<dutyKey>.job.json`（273）与平铺 `P*.cs`（1,576）。
 
 ## 脚本编写关键不变量
 
@@ -42,6 +42,7 @@
 
 ```powershell
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/packs/_official
+dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll derive-forecasts --pack data/packs/_official
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack data/packs/_official
 dotnet exec Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate --level=all --pack data/packs/_official

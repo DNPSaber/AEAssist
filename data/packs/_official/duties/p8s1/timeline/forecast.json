@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "p8s1",
+  "encounterId": "ecs-p8s1",
+  "encounterHash": "1f1e50ac7e094527",
+  "liveCasts": {"scriptHash":"1f1e50ac7e09452784fba25b7c6cea955cff88cf5eb29d8871c0ac55dbd5ba50","cast":[],"area":[30994,30995,31015,31058,31059,31060,31368,31370],"damage":[30992,30993],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

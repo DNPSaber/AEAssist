@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d09yuweyawata_field_station",
+  "encounterId": "ecs-d09yuweyawata_field_station",
+  "encounterHash": "67aa5b3b80febb57",
+  "liveCasts": {"scriptHash":"67aa5b3b80febb57417646ada8df3b9446b81ab2b773aff288682f8672baf75c","cast":[40606,40607,40608,40609,40611,40613,40614,40615,40625,40626,40627,40641,40642,40644,40645,40661,40662,41121,41122],"area":[40605,40616,40637,40638,40646,40649,40651,40656,40657,40665,40666,40668,40671,40672,40675,40676,41118],"damage":[40603,40610,40618,40619,40631,40635,40640,40647,40658,41258,41267],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

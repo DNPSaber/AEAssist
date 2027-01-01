@@ -13,7 +13,7 @@ namespace AEAssist4.CombatRoutine.Tests.Hosting;
 // Regression tests for AEAssist4.Studio security hardening and AEAssist4.CombatReplay TriEngineReplayRunner coupling.
 // TriEngineReplayRunner invokes CoreEntry.Initialize, which mutates process-global App/CoreLogger state.
 [Collection(CoreLoggerSinkCollection.Name)]
-public sealed class CombatReplayAndStudioTests
+public sealed partial class CombatReplayAndStudioTests
 {
     private static string FindRepoRoot()
     {
@@ -141,10 +141,11 @@ public sealed class CombatReplayAndStudioTests
     {
         var repoRoot = FindRepoRoot();
         var dutiesDir = Path.Combine(repoRoot, "data", "packs", "_official");
-        var acrDir = Path.Combine(repoRoot, "Output", "Debug", "ACR");
-        var hasBuiltAcr = Directory.Exists(acrDir) && Directory.GetFiles(acrDir, "*.dll", SearchOption.AllDirectories).Length > 0;
+        var config = new DirectoryInfo(AppContext.BaseDirectory).Name;
+        var acrDir = Path.Combine(repoRoot, "Output", config, "ACR");
+        var hasBuiltAcr = File.Exists(Path.Combine(acrDir, "WarriorAI", "WarriorAI.dll"));
 
-        var timeline = new ReplayFightTimeline
+        static ReplayFightTimeline CreateTimeline(ulong selfId) => new()
         {
             SourceKind = ReplayInputSourceKind.CombatLogV1,
             FightKey = "smoke_tri_1",
@@ -156,6 +157,7 @@ public sealed class CombatReplayAndStudioTests
                 new ReplayActorTrack
                 {
                     ActorId = 1L,
+                    ObjectId = selfId,
                     Name = "Self",
                     Kind = ReplayEntityKind.Player,
                     JobId = JobId.Warrior,
@@ -165,6 +167,7 @@ public sealed class CombatReplayAndStudioTests
                 new ReplayActorTrack
                 {
                     ActorId = 100L,
+                    ObjectId = 0x4000_0064UL,
                     Name = "Boss",
                     Kind = ReplayEntityKind.Boss,
                     DataId = 0x1FDFu,
@@ -188,9 +191,10 @@ public sealed class CombatReplayAndStudioTests
             ]
         };
 
+        var timeline = CreateTimeline(0x1000_0001UL);
         var tape = EncounterTapeBuilder.Build(timeline, encounterKey: "ucob", strategyId: "default", disableWaymarks: true);
         var runner = new TriEngineReplayRunner();
-        var report = runner.Run(tape, new TriEngineReplayOptions
+        var options = new TriEngineReplayOptions
         {
             EnableAcr = true,
             AcrDirectory = hasBuiltAcr ? acrDir : null,
@@ -200,11 +204,33 @@ public sealed class CombatReplayAndStudioTests
             ModuleKey = "ucob",
             StepMs = 50L,
             MaxSimDurationMs = 1000L,
+            CaptureFrameTrace = true,
+            TraceSampleEveryTicks = 1,
             DisableWaymarks = true
-        });
+        };
 
+        var report = runner.Run(tape, options);
         Assert.NotNull(report);
-        Assert.True(report.Frames.Count > 0 || report.ElapsedWallMs >= 0);
+        Assert.Equal(21, report.PublishedFrames);
+        Assert.Equal(0, report.SkippedFrames);
+        Assert.Equal(21, report.Frames.Count);
+        Assert.Equal(0, report.Frames[0].AtMs);
+        Assert.Equal(1000, report.Frames[^1].AtMs);
+        Assert.Contains(report.Frames, frame => frame.Actors.Count > 0);
+        if (hasBuiltAcr)
+            Assert.True(report.AcrLoaded);
+
+        var sampled = runner.Run(tape, options with { EnableAcr = false, TraceSampleEveryTicks = 2 });
+        Assert.Equal(21, sampled.PublishedFrames);
+        Assert.Equal(0, sampled.SkippedFrames);
+        Assert.Equal(Enumerable.Range(0, 10).Select(i => 50L + i * 100L), sampled.Frames.Select(f => f.AtMs));
+
+        var invalidPlayer = EncounterTapeBuilder.Build(
+            CreateTimeline(0UL), encounterKey: "ucob", strategyId: "default", disableWaymarks: true);
+        var skipped = runner.Run(invalidPlayer, options with { EnableAcr = false, CaptureFrameTrace = false });
+        Assert.Equal(0, skipped.PublishedFrames);
+        Assert.Equal(21, skipped.SkippedFrames);
+        Assert.Empty(skipped.Frames);
     }
 
     [Fact]
@@ -527,6 +553,52 @@ public sealed class CombatReplayAndStudioTests
         }
     }
 
+    [Theory]
+    [InlineData("actorId")]
+    [InlineData("sourceActorId")]
+    public void LogPreviewRetainsOverlappingActorsAndClosesOnlyTheMatchingCast(string field)
+    {
+        var source = """
+            {"t":0,"ev":"combat.start","d":{"partyPosition":"MT"}}
+            {"t":0,"ev":"frame.actors","d":{"actors":[{"id":2,"kind":"Player","pos":"H1","x":5,"z":4,"f":2},{"id":1,"kind":"Player","pos":"MT","x":5,"z":4,"f":1},{"id":3,"kind":"Boss","x":5,"z":4,"f":3}]}}
+            {"t":100,"ev":"enc.event","d":{"kind":"CastStarted","actorId":3,"actionId":707,"castType":2,"effectRange":8,"actorX":5,"actorZ":4,"castTotalMs":4000}}
+            {"t":200,"ev":"enc.event","d":{"kind":"ActionEffect","actorId":4,"actionId":707}}
+            {"t":500,"ev":"enc.event","d":{"kind":"ActionEffect","actorId":3,"actionId":707}}
+            {"t":700,"ev":"combat.end","d":{"durationMs":700}}
+            """;
+        source = source.Replace("actorId", field, StringComparison.Ordinal);
+        var frames = StudioCombatLogParser.ParseJsonl(source).Frames;
+        Assert.Single(frames.Last(f => f.AtMs < 500).Hazards);
+        Assert.Empty(frames.Last(f => f.AtMs <= 700).Hazards);
+        Assert.Equal(3, frames[0].Actors.Count);
+        Assert.Equal(1L, frames[0].ClientActorId);
+        Assert.Equal(1f, frames[0].ClientFacingRad);
+        var trace = StudioReplayTape.Build(ReplayInputLoader.LoadFromCombatLogJsonl(source), "MT");
+        Assert.Equal(500, Assert.Single(trace.CastTrack).EndMs);
+    }
+
+    [Theory]
+    [InlineData("Boss")]
+    [InlineData("BattleNpc")]
+    [InlineData("mechanic")]
+    public void RepeatedCastsReplaceGeometryAndPlayerCastsAreIgnored(string casterKind)
+    {
+        const string source = """
+            {"t":0,"ev":"combat.start","d":{"partyPosition":"MT"}}
+            {"t":0,"ev":"frame.actors","d":{"actors":[{"id":1,"kind":"Player","pos":"MT","x":5,"z":4},{"id":3,"kind":"Boss","x":5,"z":4}]}}
+            {"t":100,"ev":"enc.event","d":{"kind":"CastStarted","actorId":3,"actionId":707,"castType":2,"effectRange":8,"actorX":5,"actorZ":4,"castTotalMs":4000}}
+            {"t":150,"ev":"enc.event","d":{"kind":"CastStarted","actorId":3,"actionId":707,"castType":2,"effectRange":8,"actorX":9,"actorZ":4,"castTotalMs":4000}}
+            {"t":200,"ev":"enc.event","d":{"kind":"CastStarted","actorId":1,"actionId":708,"castType":2,"effectRange":8,"actorX":2,"actorZ":4,"castTotalMs":4000}}
+            {"t":500,"ev":"enc.event","d":{"kind":"CastCancelled","actorId":3,"actionId":707}}
+            {"t":700,"ev":"combat.end","d":{"durationMs":700}}
+            """;
+        var frames = StudioCombatLogParser.ParseJsonl(source.Replace("Boss", casterKind, StringComparison.Ordinal)).Frames;
+        var active = Assert.Single(frames.Last(f => f.AtMs < 500).Hazards);
+        Assert.Equal(707u, active.Id);
+        Assert.Equal(9f, active.X);
+        Assert.Empty(frames[^1].Hazards);
+    }
+
     [Fact]
     public async Task StudioServesSingleDutyUxAndZoneLayeringAssets()
     {
@@ -545,10 +617,15 @@ public sealed class CombatReplayAndStudioTests
             Assert.Contains("btn-flow-autoname", html);
 
             var appJs = await client.GetStringAsync(new Uri(server.BaseUri, "/assets/studio-app.js"), ct);
-            Assert.Contains("segmentFlowZones", appJs);
-            Assert.Contains("computeAutoLabels", appJs);
-            Assert.Contains("matchesDutySearch", appJs);
+            Assert.Contains("type=\"module\"", html);
+            Assert.Contains("./studio-flow-model.js", appJs);
+            Assert.Contains("./studio-replay.js", appJs);
+            var flowModel = await client.GetStringAsync(new Uri(server.BaseUri, "/assets/studio-flow-model.js"), ct);
+            Assert.Contains("segmentFlowZones", flowModel);
+            Assert.Contains("computeAutoLabels", flowModel);
+            Assert.Contains("matchesDutySearch", flowModel);
             Assert.DoesNotContain("clusterFloors", appJs);
+            Assert.DoesNotContain("clusterFloors", flowModel);
 
             var canvasJs = await client.GetStringAsync(new Uri(server.BaseUri, "/assets/studio-canvas.js"), ct);
             Assert.Contains("zoneJumpHitBoxes", canvasJs);

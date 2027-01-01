@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ad01themerchantstale",
+  "encounterId": "ecs-ad01themerchantstale",
+  "encounterHash": "80475863a65a6ed1",
+  "liveCasts": {"scriptHash":"80475863a65a6ed140ebcfbf5c05c6aa6ca2cae25e365d604aaa781212c6d7cb","cast":[],"area":[45043,45428,45429,45461,45462,45487,45499,45518,45526,45528,45811,45816,45827,45835,45836,46655,46667,46669,46671,46673,46676,46680,46683,46747,47089,47397,47762],"damage":[45481,45490,45516,45520,45837,46646,46681,48136],"knockback":[45820]},
+  "coverage": [],
+  "windows": []
+}

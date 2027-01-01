@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "theexcitatron6000",
+  "encounterId": "ecs-theexcitatron6000",
+  "encounterHash": "e2998bf1b1e5e4f4",
+  "liveCasts": {"scriptHash":"e2998bf1b1e5e4f451e8e9e5978f07d1678c4f43951ff453ba5007261c7a0b9d","cast":[],"area":[6448,6449,6450,6451,6452,27990,27992,27994,27996,27998,28000,28001,28002,28189,28190],"damage":[27981,27982],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

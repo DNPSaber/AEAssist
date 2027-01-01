@@ -129,9 +129,9 @@ static class Program
         return FightSchedules.Resolve(schedule);
     }
 
-    /// <summary>按扩展名分派回放输入：<c>.jsonl</c> 走 combat-log-v1，其余按 FFLogs 缓存加载。</summary>
+    /// <summary>Loads combat logs, exported regression slices, or FFLogs caches.</summary>
     internal static ReplayFightTimeline LoadReplayFile(string path) =>
-        string.Equals(Path.GetExtension(path), ".jsonl", StringComparison.OrdinalIgnoreCase)
+        Path.GetExtension(path).ToLowerInvariant() is ".jsonl" or ".zip"
             ? ReplayInputLoader.LoadFromCombatLogFile(path)
             : ReplayInputLoader.LoadFromFflogsFiles(path);
 

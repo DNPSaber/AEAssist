@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t02innocence",
+  "encounterId": "ecs-t02innocence",
+  "encounterHash": "a66c77d6532437b9",
+  "liveCasts": {"scriptHash":"a66c77d6532437b9ac872a880e3c975bb1a37247e42e54b763231fa5553a9a4c","cast":[16025],"area":[16035,16049,16051,16056,16062,16063,16064,16069,16070,16071,16075],"damage":[16026,16030,16031,16067,18065],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

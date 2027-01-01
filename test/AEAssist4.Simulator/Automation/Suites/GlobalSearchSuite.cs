@@ -45,6 +45,16 @@ internal static class GlobalSearchSuite
             Jump("combat.hub_pane_titles", 1, UiWidgetRole.Checkbox);
             session.CaptureWindow(MainWin, "08_global_search_inline.png");
             Jump(clickthrough, 1, UiWidgetRole.Checkbox);
+            var before = config.StatusCapsule;
+            Jump("interface.capsule_gauge", 1, UiWidgetRole.Checkbox);
+            Jump("interface.capsule_mechanic", 1, UiWidgetRole.Checkbox);
+            Jump("interface.capsule_target_hints", 1, UiWidgetRole.Checkbox);
+            Jump("interface.capsule_toggle", 1, UiWidgetRole.Combo);
+            if (config.StatusCapsule != before)
+                throw new InvalidOperationException("Search changed compact mode or the selected fields");
+            Jump("mechanics.radar_positionals", 0, UiWidgetRole.Checkbox, "mechanics");
+            Jump("mechanics.radar_roles", 0, UiWidgetRole.Checkbox, "mechanics");
+            Jump("mechanics.radar_arrows", 0, UiWidgetRole.Checkbox, "mechanics");
             Jump(distance, 2, UiWidgetRole.SliderFloat);
             if (config.GlassEffect != initialGlass || config.OverlayStyle.PaneTitles != initialTitles
                 || config.OverlayStyle.Clickthrough != initialClickthrough
@@ -69,13 +79,13 @@ internal static class GlobalSearchSuite
                 return key == clickthrough ? result.WithValueText(App.Loc("config.overlay_style_section")) : result;
             }
 
-            void Jump(string key, int tab, UiWidgetRole role)
+            void Jump(string key, int tab, UiWidgetRole role, string module = "interface")
             {
                 Search(other[key]);
                 Result(key).Click();
                 session.StepFrame(20);
                 input.ExpectCount(0);
-                session.Locate(MainWin, UiWidgetRole.Tab, idContains: $"##interface-tabs-{tab}").ExpectChecked(true);
+                session.Locate(MainWin, UiWidgetRole.Tab, idContains: $"##{module}-tabs-{tab}").ExpectChecked(true);
                 // ExpectVisible 会代替用户滚动，检查跳转后原始位置。
                 var row = session.Locate(MainWin, role, label: App.Loc(key)).ResolveOne();
                 if (!row.Visible || row.Min.Y < row.ClipMin.Y || row.Max.Y > row.ClipMax.Y)

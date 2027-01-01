@@ -162,6 +162,16 @@ public sealed class SyncRealtimeGuard
         return true;
     }
 
+    // Only discard a trajectory when the confirmed landing is this frame's walkable position.
+    public bool TryReanchorAfterDisplacement(Vector2 landing, Vector2 self, in WalkableDomain domain, float nowSec)
+    {
+        if (landing != self || !float.IsFinite(self.X) || !float.IsFinite(self.Y)
+            || !float.IsFinite(nowSec) || !domain.ContainsWalkable(self, nowSec))
+            return false;
+        Reset();
+        return true;
+    }
+
     /// <summary>登记候选轨迹。</summary>
     public bool StageCandidatePlan(CommittedTrajectoryPlan candidate, ulong currentEpoch)
     {

@@ -55,5 +55,10 @@
   "ai.pld.reserve_oath": "Reserve 50 Oath",
   "ai.pld.reserve_oath_hint": "Only uses Sheltron or Holy Sheltron automatically at 100 Oath, saving 50 for Intervention or Cover. Manual actions and timeline commands are unaffected.",
   "ai.pld.changelog.4_2_1.title": "Auto-Mitigation Invulnerability Toggle",
-  "ai.pld.changelog.4_2_1.invuln": "Added an \"invulnerability in auto-mitigation\" toggle (on by default, shown in the controls overlay). Auto-mitigation now recognizes forced HP-to-1 mechanics and pauses auto-invulnerability afterwards; other personal mitigations remain available."
+  "ai.pld.changelog.4_2_1.invuln": "Added an \"invulnerability in auto-mitigation\" toggle (on by default, shown in the controls overlay). Auto-mitigation now recognizes forced HP-to-1 mechanics and pauses auto-invulnerability afterwards; other personal mitigations remain available.",
+  "ai.pld.auto_ranged_filler": "Auto Shield Lob",
+  "ai.pld.short.auto_ranged_filler": "Shield Lob",
+  "ai.pld.auto_ranged_filler_hint": "Automatically uses Shield Lob when out of melee range (countdown pulls and dungeon auto-pull are unaffected).",
+  "ai.pld.ranged_filler_gcd_window_ms": "Shield Lob queue window (ms)",
+  "ai.pld.ranged_filler_gcd_window_ms_hint": "Waits until remaining GCD is at or below this value before queuing Shield Lob when disengaged (default 150 ms; lower reduces early throws when returning to melee, higher helps with latency)."
 }

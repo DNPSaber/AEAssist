@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d27sastashahard",
+  "encounterId": "ecs-d27sastashahard",
+  "encounterHash": "2cc0c00c7479c33b",
+  "liveCasts": {"scriptHash":"2cc0c00c7479c33be03e72f34e1bc62d070529167af1caa961c222d2715bacd8","cast":[3060],"area":[1099,1299,3062,3064,3069,3070,3076],"damage":[971,3055],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

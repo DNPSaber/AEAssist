@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex5nidhogg",
+  "encounterId": "ecs-ex5nidhogg",
+  "encounterHash": "aec22300a559e5dd",
+  "liveCasts": {"scriptHash":"aec22300a559e5dd09b70dc766d2351db54560effa869435db84346b1b5609f8","cast":[],"area":[6037,6042,6043,6045,6047,6048,6051,6053,6054,6061,6062,6064,6066,6069,6072],"damage":[6068,6077],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

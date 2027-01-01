@@ -8,9 +8,9 @@ public sealed class P01_P1Script : ITimelineJobScript
     {
         plan.Phases("p1");
 
-        plan.AllowBurstWindow("p1", 5000, 20000);
-        plan.AllowBurstWindow("p1", 65000, 73000);
-        plan.AllowBurstWindow("p1", 125000, 140000);
+        plan.AllowBurstWindow("p1", 5000, 25000);
+        plan.AllowBurstWindow("p1", 65000, 80000);
+        plan.AllowBurstWindow("p1", 125000, 145000);
 
         plan.OnMechanic("p1", "p1_49984_1", TimelineAnchor.Impact, leadMs: 3000, windowMs: 2000)
             .ForPositions(PartyPosition.D1)

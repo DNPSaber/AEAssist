@@ -33,8 +33,33 @@ public readonly record struct MeleeEngagementSnapshot(
     /// <summary>新进战/切换目标/复活起身且移动趋近时的初始宽限时长（毫秒），避免速度尚未采样前第 1 帧误放低威力远程填充。</summary>
     public const long InitialApproachGraceMs = 450;
 
+    /// <summary>远程填充 GCD 排队窗口设置键（毫秒）。</summary>
+    public const string RangedFillerGcdWindowMsSettingKey = "ranged-filler-gcd-window-ms";
+
+    /// <summary>默认允许提交低威力远程填充的 GCD 剩余时间上限（毫秒）。</summary>
+    public const long DefaultRangedQueueCommitMs = 150;
+
+    /// <summary>高延迟自适应抬升允许提交低威力远程填充的 GCD 剩余时间上限（毫秒）。</summary>
+    public const long MaxRangedQueueCommitMs = 300;
+
+    /// <summary>刚从近战圈外跨入圈内且仍在移动时给予的边界同步宽限时长（毫秒）。</summary>
+    public const long MeleeEntryBoundaryGraceMs = 250;
+
     /// <summary>当前目标首次进入战斗追踪的帧时间戳（毫秒；未追踪时为 <see cref="long.MaxValue"/>）。</summary>
     public long TrackedSinceMs { get; init; } = long.MaxValue;
+
+    /// <summary>最近一次从近战圈外跨入近战圈内的帧时间戳（毫秒；未刚进圈时为 <see cref="long.MaxValue"/>）。</summary>
+    public long EnteredMeleeAtMs { get; init; } = long.MaxValue;
+
+    /// <summary>读取玩家配置的低威力远程填充 GCD 排队窗口（毫秒）；保持默认值时返回 null 以启用高延迟自适应。</summary>
+    public static long? ReadConfiguredQueueCommitMs(ICallbackContext? context)
+    {
+        var configured = SettingQuery.ReadIntOrDefault(
+            context,
+            RangedFillerGcdWindowMsSettingKey,
+            (int)DefaultRangedQueueCommitMs);
+        return configured == DefaultRangedQueueCommitMs ? null : Math.Clamp(configured, 0L, 500L);
+    }
 
     /// <summary>返回当前战斗中连续脱离目标近战圈的毫秒数。</summary>
     public long OutOfMeleeDurationMs(ICombatFrame frame) =>
@@ -73,10 +98,28 @@ public readonly record struct MeleeEngagementSnapshot(
         bool autoRangedFillerEnabled,
         float meleeRangeYalms = 3.0f,
         long baseHoldMs = 450,
-        long extendedHoldMs = 950)
+        long extendedHoldMs = 950,
+        long? rangedQueueCommitMs = null)
     {
         if (!autoRangedFillerEnabled)
             return false;
+
+        // 预输入窗口内若尚未进入排队尾段，先延迟低威力远程填充以留出回近战圈的缓冲时间。
+        var effectiveQueueCommitMs = rangedQueueCommitMs is { } configuredCommitMs
+            ? Math.Clamp(configuredCommitMs, 0L, 500L)
+            : Math.Clamp(
+                Math.Max(
+                    DefaultRangedQueueCommitMs,
+                    Math.Max(0L, frame.ExecutionWindow.EstimatedLatencyMs ?? 0L)
+                        + Math.Max(0L, frame.ExecutionWindow.SafetyMarginMs ?? 0L)
+                        + 30L),
+                DefaultRangedQueueCommitMs,
+                MaxRangedQueueCommitMs);
+        if (frame.ExecutionWindow.GcdRemainingMs is > 0 and var gcdRemMs
+            && gcdRemMs > effectiveQueueCommitMs)
+        {
+            return false;
+        }
 
         if (distanceYalms is not { } dist || !float.IsFinite(dist))
             return true;
@@ -89,7 +132,24 @@ public readonly record struct MeleeEngagementSnapshot(
 
         var gapYalms = dist - meleeRangeYalms;
         if (gapYalms <= 0f)
+        {
+            if (TrackedTargetId != target.ObjectId)
+                return true;
+
+            // 仍在高速接近中或刚从圈外步入边界时，暂缓因原生判定滞后落入的远程填充；静止站桩或超时后仍放行避免死锁。
+            if (ClosingSpeedYps >= MinClosingSpeedYps)
+                return false;
+
+            if (frame.Player.IsMoving == true
+                && ClosingSpeedYps > -MinClosingSpeedYps
+                && EnteredMeleeAtMs != long.MaxValue
+                && Math.Max(0L, frame.Header.SampledAtMs - EnteredMeleeAtMs) < MeleeEntryBoundaryGraceMs)
+            {
+                return false;
+            }
+
             return true;
+        }
 
         if (TrackedTargetId != target.ObjectId)
             return true;
@@ -160,13 +220,15 @@ public struct MeleeEngagementTracker
     private float _closingSpeedYps;
     private long _outOfMeleeSinceMs;
     private long _trackedSinceMs;
+    private long _enteredMeleeAtMs;
     private bool _hadMeleeContact;
 
     /// <summary>获取当前帧追踪器只读快照。</summary>
     public readonly MeleeEngagementSnapshot Snapshot =>
         new(_trackedTargetId, _outOfMeleeSinceMs == 0 ? long.MaxValue : _outOfMeleeSinceMs, _closingSpeedYps, _hadMeleeContact)
         {
-            TrackedSinceMs = _trackedSinceMs == 0 ? long.MaxValue : _trackedSinceMs
+            TrackedSinceMs = _trackedSinceMs == 0 ? long.MaxValue : _trackedSinceMs,
+            EnteredMeleeAtMs = _enteredMeleeAtMs == 0 ? long.MaxValue : _enteredMeleeAtMs
         };
 
     /// <summary>重置所有跨帧追踪状态。</summary>
@@ -220,6 +282,7 @@ public struct MeleeEngagementTracker
             _hadMeleeContact = dist <= meleeRangeYalms;
             _outOfMeleeSinceMs = long.MaxValue;
             _trackedSinceMs = nowMs;
+            _enteredMeleeAtMs = long.MaxValue;
             return;
         }
 
@@ -242,12 +305,16 @@ public struct MeleeEngagementTracker
 
         if (dist <= meleeRangeYalms)
         {
+            if (_outOfMeleeSinceMs != long.MaxValue)
+                _enteredMeleeAtMs = nowMs;
             _hadMeleeContact = true;
             _outOfMeleeSinceMs = long.MaxValue;
         }
-        else if (_hadMeleeContact && _outOfMeleeSinceMs == long.MaxValue)
+        else
         {
-            _outOfMeleeSinceMs = nowMs;
+            _enteredMeleeAtMs = long.MaxValue;
+            if (_hadMeleeContact && _outOfMeleeSinceMs == long.MaxValue)
+                _outOfMeleeSinceMs = nowMs;
         }
     }
 
@@ -259,6 +326,7 @@ public struct MeleeEngagementTracker
         _closingSpeedYps = 0f;
         _outOfMeleeSinceMs = long.MaxValue;
         _trackedSinceMs = long.MaxValue;
+        _enteredMeleeAtMs = long.MaxValue;
         _hadMeleeContact = false;
     }
 }

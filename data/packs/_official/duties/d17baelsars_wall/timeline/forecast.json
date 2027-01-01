@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d17baelsars_wall",
+  "encounterId": "ecs-d17baelsars_wall",
+  "encounterHash": "e507bce4ba816a05",
+  "liveCasts": {"scriptHash":"e507bce4ba816a0547ebe3acfd4880fafc00a58a50bd6ce5ddd88a5efa203645","cast":[7348,7364,7367,7369,7372],"area":[7347,7355,7360,7365,31352,31469],"damage":[7346,7356,7362,7363,7370],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

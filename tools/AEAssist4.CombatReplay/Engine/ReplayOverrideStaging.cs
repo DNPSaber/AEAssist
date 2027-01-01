@@ -97,8 +97,8 @@ internal static class ReplayOverrideStaging
 
         if (!string.IsNullOrWhiteSpace(baseDutiesDir) && Directory.Exists(baseDutiesDir))
         {
-            var manifestPath = Path.Combine(baseDutiesDir, "global", "duties", "manifest.json");
-            if (File.Exists(manifestPath))
+            if (ContentPackPathPolicy.TryResolveWithinRoot(baseDutiesDir, "global/duties/manifest.json",
+                    out var manifestPath, out _, out _) && File.Exists(manifestPath))
             {
                 try
                 {
@@ -144,12 +144,9 @@ internal static class ReplayOverrideStaging
             };
 
         Directory.CreateDirectory(overlayRoot);
-        if (!string.IsNullOrWhiteSpace(baseDutiesDir) && Directory.Exists(baseDutiesDir))
-        {
-            CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, dutiesFileName);
-            CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, effectiveEntry.StrategiesFile);
-            CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, effectiveEntry.WaymarksFile);
-        }
+        dutiesFileName = CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, dutiesFileName);
+        effectiveEntry.StrategiesFile = CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, effectiveEntry.StrategiesFile);
+        effectiveEntry.WaymarksFile = CopyOptionalRelativeFile(baseDutiesDir, overlayRoot, effectiveEntry.WaymarksFile);
 
         var overlayScriptDir = Path.Combine(overlayRoot, "duties", targetDutyKey, "scripts");
         Directory.CreateDirectory(overlayScriptDir);
@@ -173,33 +170,24 @@ internal static class ReplayOverrideStaging
         return true;
     }
 
-    private static void CopyOptionalRelativeFile(string baseDir, string overlayRoot, string? relPath)
+    private static string? CopyOptionalRelativeFile(string? baseDir, string overlayRoot, string? relPath)
     {
-        if (string.IsNullOrWhiteSpace(relPath) || Path.IsPathRooted(relPath))
-            return;
-
-        var normalized = relPath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
-        var baseFull = Path.GetFullPath(baseDir);
-        var baseWithSep = baseFull.EndsWith(Path.DirectorySeparatorChar) ? baseFull : baseFull + Path.DirectorySeparatorChar;
-        var src = Path.GetFullPath(Path.Combine(baseFull, normalized));
-        if (!src.StartsWith(baseWithSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(src))
-            return;
-
-        var overlayFull = Path.GetFullPath(overlayRoot);
-        var overlayWithSep = overlayFull.EndsWith(Path.DirectorySeparatorChar) ? overlayFull : overlayFull + Path.DirectorySeparatorChar;
-        var dst = Path.GetFullPath(Path.Combine(overlayFull, normalized));
-        if (!dst.StartsWith(overlayWithSep, StringComparison.OrdinalIgnoreCase))
-            return;
+        if (string.IsNullOrWhiteSpace(baseDir) || string.IsNullOrWhiteSpace(relPath)
+            || !ContentPackPathPolicy.TryResolveWithinRoot(baseDir, relPath, out var src, out _, out _)
+            || !ContentPackPathPolicy.TryResolveWithinRoot(overlayRoot, relPath, out var dst, out _, out _)
+            || !File.Exists(src))
+            return null;
 
         var dstDir = Path.GetDirectoryName(dst);
         if (!string.IsNullOrEmpty(dstDir))
             Directory.CreateDirectory(dstDir);
         File.Copy(src, dst, overwrite: true);
+        return relPath;
     }
 
     private static bool IsSafeDutyKey(string key)
     {
-        if (key is "." or ".." || key.Length > 64)
+        if (key.Length > 64 || !ContentPackPathPolicy.TryValidateRelativePath(key, out _, out _))
             return false;
         for (var i = 0; i < key.Length; i++)
         {

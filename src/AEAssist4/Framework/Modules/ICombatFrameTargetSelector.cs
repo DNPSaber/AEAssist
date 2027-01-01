@@ -70,6 +70,11 @@ public interface ICombatFrameTargetSelector
     /// <summary>最近一次目标切换是否由副本专属选敌规则（<c>IDutyTargetRule</c>）介入触发。</summary>
     bool LastSwitchTriggeredByDutyRule => false;
 
+    /// <summary>Active, eligible duty or timeline request that differs from the current target.</summary>
+    ulong PendingForcedTargetId => 0;
+
+    void OnSelectionSkipped() { }
+
     /// <summary>最近一次由副本专属选敌规则触发切换时对应的规则名称本地化键。</summary>
     string? LastSwitchDutyRuleNameKey => null;
 

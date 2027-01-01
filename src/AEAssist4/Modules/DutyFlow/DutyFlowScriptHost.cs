@@ -780,8 +780,6 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
                 && !string.IsNullOrWhiteSpace(resolvedRuntime.AbsolutePath))
             {
                 runtimeEntry = resolvedRuntime;
-                if (!runtimeEntry.IsOfficial)
-                    return (runtimeEntry.AbsolutePath, Path.GetDirectoryName(runtimeEntry.AbsolutePath), packCacheDir);
             }
         }
         else if (ContentPackLocator.TryCreate(_pathLayout?.OfficialPackDirectory, bundledDutiesDir, out var contentPackResolver)
@@ -799,23 +797,12 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
                     ? packResolution.DutyKey
                     : null);
 
-        if (_repositoryService is not null
-            && _repositoryService.TryResolveScriptFile(scriptKey, canonicalDutyKey, out var repoScriptPath))
-        {
-            return (repoScriptPath, Path.GetDirectoryName(repoScriptPath), packCacheDir);
-        }
-
-        if (_contentPackRuntime is not null)
-        {
-            return runtimeEntry is not null && !string.IsNullOrWhiteSpace(runtimeEntry.AbsolutePath)
-                ? (runtimeEntry.AbsolutePath, Path.GetDirectoryName(runtimeEntry.AbsolutePath), packCacheDir)
-                : (null, null, null);
-        }
-
-        if (packResolution is not null && !string.IsNullOrWhiteSpace(packResolution.AbsolutePath))
-            return (packResolution.AbsolutePath, Path.GetDirectoryName(packResolution.AbsolutePath), packCacheDir);
-
-        return (null, null, null);
+        var officialPath = runtimeEntry is { IsOfficial: true } ? runtimeEntry.AbsolutePath : packResolution?.AbsolutePath;
+        var selected = RepositorySourceArbiter.Resolve(runtimeEntry, _repositoryService, officialPath,
+            territoryId, canonicalDutyKey, 0u, scriptKey);
+        return string.IsNullOrWhiteSpace(selected.Path)
+            ? (null, null, null)
+            : (selected.Path, Path.GetDirectoryName(selected.Path), packCacheDir);
     }
 
     private static bool IsValidDutyKeySegment(string? dutyKey)

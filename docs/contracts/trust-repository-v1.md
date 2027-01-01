@@ -70,7 +70,9 @@ DutyFlowRepos/<packageId>/
 
 ## 4. 安装期安全与校验规则
 
-安装器（`DutyFlowPackageInstaller`）在 `.staging/` 暂存目录执行全套检查，任一项不通过即拒绝提交并清理暂存目录：
+`ContentPackInstallService` 通过 `TrustRepositoryManifestAdapter` 识别清单，复用 `RepositoryTransport` 与 `ContentPackArchiveExtractor`。`TrustRepositoryManifestAdapter` 把归档或散文件下载到 `.staging/` 下的独立目录。`DutyFlowPackageInstaller` 完成亲信格式校验和原子替换，失败时拒绝提交并清理暂存目录。
+
+同一地址只发布最近一次刷新的结果，移除仓库会废弃进行中的请求。仓库只能更新本来源安装的包。来自其他仓库的同名包与手动放置的目录不会被远端更新覆盖。卸载时先将原目录移至隐藏备份路径，残留的备份由后续启动清理。
 
 1. **完整性校验（SHA-256）**：
    - Zip 下载（`release` / `downloadUrl`）：**必须**提供并匹配 64 位十六进制 `sha256`。

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d12mistwake",
+  "encounterId": "ecs-d12mistwake",
+  "encounterHash": "45c00d19c5d43d26",
+  "liveCasts": {"scriptHash":"45c00d19c5d43d26dd9671f932725e5c721320df4bf13661fec2ce82aaa53f81","cast":[45299,45349],"area":[43332,43333,43334,43335,45293,45296,45297,45298,45302,45304,45337,45342,45343,45348,45353,46856],"damage":[43327,43329,45291,45305,45345,45351,45356],"knockback":[47022]},
+  "coverage": [],
+  "windows": []
+}

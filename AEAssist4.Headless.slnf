@@ -10,6 +10,7 @@
       "src\\AEAssist4.Jobs\\AEAssist4.Jobs.csproj",
       "src\\AEAssist4.Scripting\\AEAssist4.Scripting.csproj",
       "src\\AEAssist4.Mechanics\\AEAssist4.Mechanics.csproj",
+      "src\\AEAssist4.ContentPacks\\AEAssist4.ContentPacks.csproj",
       "src\\AEAssist4.DutyFlow\\AEAssist4.DutyFlow.csproj",
       "tools\\AEAssist4.CombatReplay\\AEAssist4.CombatReplay.csproj",
       "tools\\AEAssist4.Studio\\AEAssist4.Studio.csproj",

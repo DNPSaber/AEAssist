@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d15xelphatol",
+  "encounterId": "ecs-d15xelphatol",
+  "encounterHash": "9822c37800a30140",
+  "liveCasts": {"scriptHash":"9822c37800a30140379421c506f7ee0d30b4ce66f8baa4d63183159314ad4937","cast":[6604,6607,6609],"area":[720,1006,1656,2478,6413,6599,6606,6612,6617,6618,6619,6620,6621,6625,6627,6628,6852,32556,32557],"damage":[6613,6622,6629],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

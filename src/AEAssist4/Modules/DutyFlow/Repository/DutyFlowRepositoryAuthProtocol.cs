@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -201,7 +202,12 @@ internal static class DutyFlowRepositoryAuthProtocol
             return false;
         }
 
-        if (payload is null || string.IsNullOrWhiteSpace(payload.AccessToken))
+        if (payload is null)
+        {
+            error = "Token response must be a JSON object.";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(payload.AccessToken))
         {
             error = !string.IsNullOrWhiteSpace(payload.Message)
                 ? payload.Message.Trim()
@@ -340,6 +346,7 @@ internal static class DutyFlowRepositoryAuthProtocol
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
 
         return result;
@@ -363,6 +370,7 @@ internal static class DutyFlowRepositoryAuthProtocol
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                BoundaryDiagnostics.Record(ex);
             }
             return;
         }
@@ -387,8 +395,8 @@ internal static class DutyFlowRepositoryAuthProtocol
                 if (File.Exists(tempPath))
                     File.Delete(tempPath);
             }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (IOException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
+            catch (UnauthorizedAccessException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
         }
     }
 

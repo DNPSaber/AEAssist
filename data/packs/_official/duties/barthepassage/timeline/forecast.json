@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "barthepassage",
+  "encounterId": "ecs-barthepassage",
+  "encounterHash": "ae49eb2c8c8daf86",
+  "liveCasts": {"scriptHash":"ae49eb2c8c8daf8634ec4cd0ceebff1e0b1c94ac662fcaf3c845413d084bce88","cast":[],"area":[40896,40898,40900,40901,40904,40905,40906,40912,40914,40920,40930,40932,41787],"damage":[40916,40922,40927,41960],"knockback":[40909]},
+  "coverage": [],
+  "windows": []
+}

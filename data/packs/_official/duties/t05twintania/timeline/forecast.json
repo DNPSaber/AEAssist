@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t05twintania",
+  "encounterId": "ecs-t05twintania",
+  "encounterHash": "ed0944525aaa46d9",
+  "liveCasts": {"scriptHash":"ed0944525aaa46d97dd46aaa60d570a79e5727263bf60b8571e1c581cb195601","cast":[1246,1247,1248,1249,1251,1256,1451,1452,1453,1456,1457,1458],"area":[670,1243],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

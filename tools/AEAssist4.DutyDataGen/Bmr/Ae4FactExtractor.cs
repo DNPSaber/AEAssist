@@ -587,10 +587,13 @@ internal static class Ae4FactExtractor
         {
             if (inv.Expression is not MemberAccessExpressionSyntax ma)
                 continue;
+            var methodName = ma.Name.Identifier.ValueText;
+            if (methodName == "RegisterOwnedActionId" && inv.ArgumentList.Arguments.Count == 1
+                && TryEvalUInt(inv.ArgumentList.Arguments[0].Expression, table, owner, outer, out var ownedId) && ownedId != 0)
+                fact.RegisteredActionIds.Add(ownedId);
             if (!IsBuilderContext(inv))
                 continue;
 
-            var methodName = ma.Name.Identifier.ValueText;
             var args = inv.ArgumentList.Arguments;
 
             ExpressionSyntax? Arg(int idx, params string[] names)
@@ -660,6 +663,7 @@ internal static class Ae4FactExtractor
                     if (!TryUInt(0, out var aid, "actionId") || aid == 0u)
                         break;
                     fact.AllReferencedUIntIds.Add(aid);
+                    fact.RegisteredActionIds.Add(aid);
                     if (TryUInt(1, out var aTag, "semanticTag") && aTag > 0u && aTag <= ushort.MaxValue)
                         declaredTaggedFacts.Add(("Action", aid, (ushort)aTag));
                     if (TryFlt(3, out var p1, "param1") && p1 > 0f)

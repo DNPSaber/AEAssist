@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "thelostcanalsofuznair",
+  "encounterId": "ecs-thelostcanalsofuznair",
+  "encounterHash": "fed5f552c512def6",
+  "liveCasts": {"scriptHash":"fed5f552c512def6f6603afaee3413502fabce95c47e8d86750ace26562bc59a","cast":[9557],"area":[4486,4487,5352,8598,8599,9558],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

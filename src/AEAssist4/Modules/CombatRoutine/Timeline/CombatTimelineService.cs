@@ -18,6 +18,11 @@ public sealed class CombatTimelineService
     /// <summary>当前阶段状态机快照。</summary>
     public TimelinePhaseState PhaseState { get; private set; }
 
+    // Other timeline consumers may use the frozen phase. A live countdown needs a fresh observation.
+    private bool _phaseObserved;
+    internal TimelinePhaseState ObservedPhase => _phaseObserved ? PhaseState : default;
+    internal void BeginFrame() => _phaseObserved = false;
+
     /// <summary>宿主按实时阶段与动态暂缓结算的爆发状态。</summary>
     public TimelineBurstState BurstState { get; private set; } = TimelineBurstState.Empty;
 
@@ -42,6 +47,8 @@ public sealed class CombatTimelineService
     /// <summary>发布一份新快照（换轴、加载失败、换 rotation 时都可以写 null）。</summary>
     public void Set(TimelineSchedule? schedule)
     {
+        if (!ReferenceEquals(Current, schedule))
+            _phaseObserved = false;
         Current = schedule;
         if (schedule is null)
         {
@@ -82,12 +89,16 @@ public sealed class CombatTimelineService
     public void PublishObservation(long runGeneration, TimelinePhaseState phaseState, TimelineDowntimeForecast forecast)
     {
         RunGeneration = runGeneration;
-        PhaseState = phaseState;
+        SetPhaseState(phaseState);
         DowntimeForecast = forecast;
     }
 
     /// <summary>更新当前帧的阶段状态。</summary>
-    public void SetPhaseState(TimelinePhaseState phaseState) => PhaseState = phaseState;
+    public void SetPhaseState(TimelinePhaseState phaseState)
+    {
+        PhaseState = phaseState;
+        _phaseObserved = true;
+    }
 
     /// <summary>更新当前帧的实时爆发状态。</summary>
     public void SetBurstState(TimelineBurstState burstState) => BurstState = burstState;

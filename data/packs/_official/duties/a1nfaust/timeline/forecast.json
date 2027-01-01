@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a1nfaust",
+  "encounterId": "ecs-a1nfaust",
+  "encounterHash": "0b060ae9dac5b365",
+  "liveCasts": {"scriptHash":"0b060ae9dac5b365f6af499e452f4057b5cd8b0c4692620cc7fabe4608727ed2","cast":[],"area":[4370,4372,4374,4376,4381,4391],"damage":[4383],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t01ravana",
+  "encounterId": "ecs-t01ravana",
+  "encounterHash": "6d51ec91a71e0015",
+  "liveCasts": {"scriptHash":"6d51ec91a71e0015d5fdd6f4b82e5963d19ee98fcc4e5b00ab8acc29b891c4cd","cast":[3712,3713,3714,3716,3717,3718,3720,3724,3727,3728,3729,3730,3735,3736],"area":[3715,3719,3722,3723,3726,3737,3740,4770,5052,5059,5066],"damage":[3731,3741],"knockback":[3738]},
+  "coverage": [],
+  "windows": []
+}

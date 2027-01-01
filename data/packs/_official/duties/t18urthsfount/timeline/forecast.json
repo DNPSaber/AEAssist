@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t18urthsfount",
+  "encounterId": "ecs-t18urthsfount",
+  "encounterHash": "bbda56c7b5b0fa49",
+  "liveCasts": {"scriptHash":"bbda56c7b5b0fa491cedc80092ff0c2b5b5022849d08574076ba613aec86c386","cast":[3142,3147,3149,3151],"area":[3145,3148,3152],"damage":[3141,3144,3155],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

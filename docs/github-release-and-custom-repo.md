@@ -19,7 +19,7 @@ AEAssist4.zip
 ├── AEAssist4.dll              # 宿主插件主程序集（实现 IDalamudPlugin）
 ├── AEAssist4.json             # DalamudPackager 生成的插件清单
 ├── AEAssist4.deps.json        # 依赖解析清单（ME.DI / Roslyn 等）
-├── AEAssist4.*.dll            # Contracts / Jobs / ImGuiEx / Scripting / Mechanics / DutyFlow 等受管依赖
+├── AEAssist4.*.dll            # Contracts / ContentPacks / Jobs / ImGuiEx / Scripting / Mechanics / DutyFlow 等受管依赖
 ├── pack-combat-logs.bat       # 战斗日志打包脚本
 ├── images/icon.png            # 插件安装器图标
 ├── ACR/<Folder>/<Folder>.dll  # 内置 23 个战斗职业循环包

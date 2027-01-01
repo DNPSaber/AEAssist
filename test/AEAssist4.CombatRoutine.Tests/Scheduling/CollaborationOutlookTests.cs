@@ -883,7 +883,7 @@ public sealed class CollaborationOutlookTests
             HasActiveHazard: false,
             TargetPoint3D: new Vector3(10f, 0f, 0f),
             AllowMoveWhileCasting: false));
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions,
             auras,
             CombatRoutineServiceStubs.Client(),

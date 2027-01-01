@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d02worqor_zormor",
+  "encounterId": "ecs-d02worqor_zormor",
+  "encounterHash": "bb2edc2a143dbf96",
+  "liveCasts": {"scriptHash":"bb2edc2a143dbf9679b5253f63aa368252f4d70e6857700aa8d28cfcc41b1f49","cast":[36270,36271,36272,36296,36297,36299,36303,36304,36305,36311,36315,36321,36322,39260],"area":[36153,36278,36281,36290,36293,36294,36295,36298,36302,36306],"damage":[36280,36282,36307,36314,36320,36375,39074],"knockback":[36310]},
+  "coverage": [],
+  "windows": []
+}

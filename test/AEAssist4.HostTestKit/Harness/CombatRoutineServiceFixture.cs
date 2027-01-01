@@ -45,7 +45,7 @@ public sealed class CombatRoutineServiceFixture : ICombatFrameSnapshotSource, ID
                 Probe = new ProbeSettings { Enabled = false }
             };
             Configuration = configuration;
-            Service = new CombatRoutineService(
+            Service = CombatRoutineTestHost.Create(
                 action ?? CombatRoutineServiceStubs.Action(() => RangeCheck),
                 CombatRoutineServiceStubs.Aura(),
                 CombatRoutineServiceStubs.Client(),

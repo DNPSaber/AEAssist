@@ -39,13 +39,14 @@ public sealed class DutyFlowStudioLauncher
         string? acrDir,
         string? uiLanguage,
         string? openDutyKeyOrTerritoryId,
-        string? userAcrDir = null)
+        string? userAcrDir = null,
+        bool openLatestReplay = false)
     {
         try
         {
             if (IsLoopbackPortListening(DefaultStudioPort))
             {
-                var url = BuildStudioUrl(DefaultStudioPort, openDutyKeyOrTerritoryId);
+                var url = BuildStudioUrl(DefaultStudioPort, openDutyKeyOrTerritoryId, openLatestReplay);
                 using var _ = Process.Start(new ProcessStartInfo
                 {
                     FileName = url,
@@ -96,7 +97,8 @@ public sealed class DutyFlowStudioLauncher
                 uiLanguage,
                 openDutyKeyOrTerritoryId,
                 userAcrDir,
-                _pathLayout?.StudioWorkspaceDirectory);
+                _pathLayout?.StudioWorkspaceDirectory,
+                openLatestReplay);
             using var proc = Process.Start(startInfo);
             return new DutyFlowStudioLaunchResult(true, string.Empty);
         }
@@ -108,8 +110,11 @@ public sealed class DutyFlowStudioLauncher
     }
 
     /// <summary>构建直达 Flow 标签页与目标副本的浏览器地址。</summary>
-    internal static string BuildStudioUrl(int port, string? openDuty)
+    internal static string BuildStudioUrl(int port, string? openDuty, bool openLatestReplay = false)
     {
+        if (openLatestReplay)
+            return $"http://127.0.0.1:{port}/#tab=replay&latest=1";
+
         if (string.IsNullOrWhiteSpace(openDuty))
             return $"http://127.0.0.1:{port}/#tab=flow";
 
@@ -126,7 +131,8 @@ public sealed class DutyFlowStudioLauncher
         string? uiLanguage,
         string? openDuty,
         string? userAcrDir = null,
-        string? workspaceDir = null)
+        string? workspaceDir = null,
+        bool openLatestReplay = false)
     {
         if (!string.IsNullOrWhiteSpace(packsDir))
         {
@@ -180,7 +186,9 @@ public sealed class DutyFlowStudioLauncher
             args.Add(uiLanguage.Trim());
         }
 
-        if (!string.IsNullOrWhiteSpace(openDuty))
+        if (openLatestReplay)
+            args.Add("--open-latest-replay");
+        else if (!string.IsNullOrWhiteSpace(openDuty))
         {
             args.Add("--open-duty");
             args.Add(openDuty.Trim());

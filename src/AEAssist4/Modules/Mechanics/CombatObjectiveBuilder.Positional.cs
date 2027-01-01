@@ -14,6 +14,21 @@ public sealed partial class CombatObjectiveBuilder
     /// <summary>木人（Striking Dummy）的标准 NameId（541）。</summary>
     internal const uint StrikingDummyNameId = 541u;
 
+    private MeleeFacingForecast PredictPositionalFacing(in EntitySnapshot target, in ExecutionWindow window, long nowMs)
+    {
+        if (target.IsBoss != true || IsStrikingDummy(in target) || target.IsOmnidirectional == true
+            || target.IsCasting != true || target.CastActionId is not > 0
+            || target.CastRemainingMs is not > 0
+            || target.FacingRadians is not { } facing || !float.IsFinite(facing)
+            || _pendingFacingSinceMs == long.MinValue || nowMs - _pendingFacingSinceMs < BossFacingJitterSustainMs)
+            return default;
+
+        // Cast direction can describe an independent effect. Project only a sustained body turn.
+        var durationMs = window.GcdDurationMs is >= 1_000 and <= 3_000 ? window.GcdDurationMs.Value : 2_500L;
+        var horizonMs = Math.Clamp(window.GcdRemainingMs ?? 0L, 0L, durationMs) + 2 * durationMs;
+        return new MeleeFacingForecast(facing, (int)Math.Min(target.CastRemainingMs.Value, horizonMs));
+    }
+
     /// <summary>
     /// 判断目标是否为木人：结合快照 <see cref="EntitySnapshot.IsDummy"/> 与可选 NameId（541），
     /// 避免木人测试时被当作面向玩家的 Boss 处理。
@@ -249,6 +264,7 @@ public sealed partial class CombatObjectiveBuilder
             || nowMs <= _lastBossSampleMs
             || nowMs - _lastBossSampleMs > 1_000L)
         {
+            _pendingFacingSinceMs = long.MinValue;
             _bossMotionTargetId = targetId;
             _lastBossPosXZ = targetPosXZ;
             _lastBossObservedFacingRad = float.IsFinite(rawFacingRad) ? rawFacingRad : 0f;
@@ -315,7 +331,7 @@ public sealed partial class CombatObjectiveBuilder
             return rawFacingRad;
         }
 
-        if (targetIsCasting || diff <= 1e-3f)
+        if (diff <= 1e-3f)
         {
             _pendingFacingSinceMs = long.MinValue;
             return _stabilizedTargetFacingRad;
@@ -329,7 +345,7 @@ public sealed partial class CombatObjectiveBuilder
             return _stabilizedTargetFacingRad;
         }
 
-        if (nowMs - _pendingFacingSinceMs >= BossFacingJitterSustainMs)
+        if (!targetIsCasting && nowMs - _pendingFacingSinceMs >= BossFacingJitterSustainMs)
         {
             _stabilizedTargetFacingRad = rawFacingRad;
             _pendingFacingSinceMs = long.MinValue;
@@ -343,7 +359,8 @@ public sealed partial class CombatObjectiveBuilder
         ulong targetId,
         IMeleePositionalPlanChannel? planChannel,
         MeleePositionalSnapshotChannel? snapshotChannel,
-        out bool hasTrueNorthBuff)
+        out bool hasTrueNorthBuff,
+        out bool hasImpactTime)
     {
         hasTrueNorthBuff = frame.Player.ObjectId != 0UL
             && FrameQuery.HasStatus(in frame, frame.Player.ObjectId, JobActionPositional.TrueNorthStatusId);
@@ -355,12 +372,15 @@ public sealed partial class CombatObjectiveBuilder
             if (matchesTarget && (current.HasSteps || current.TrueNorthBuffActive || current.PublishedAtMs != 0))
             {
                 hasTrueNorthBuff |= current.TrueNorthBuffActive;
+                hasImpactTime = true;
                 return RebaseOrAdvancePlan(in current, in frame);
             }
         }
 
         var posByte = ResolveDesiredPositionalByte(in frame, targetId, snapshotChannel, out var snapHasTn);
         hasTrueNorthBuff |= snapHasTn;
+        // A side-only snapshot without a GCD clock has no deadline. Zero is a real deadline.
+        hasImpactTime = frame.ExecutionWindow.GcdRemainingMs is >= 0;
         var gcdRemMs = (int)Math.Max(0L, frame.ExecutionWindow.GcdRemainingMs ?? 0L);
         var flags = hasTrueNorthBuff ? MeleePositionalPlanFlags.TrueNorthBuffActive : MeleePositionalPlanFlags.None;
         return MeleePositionalPlan.FromSingleSide(

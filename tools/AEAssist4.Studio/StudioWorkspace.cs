@@ -464,6 +464,14 @@ public sealed class StudioWorkspace
             Path.Combine(repoRoot, "data", "packs"),
         ];
 
+        // A stale staging folder may predate the static manifest used by this editor.
+        foreach (var root in candidates)
+        {
+            var official = Path.Combine(root, "_official");
+            if (ContentPackPathPolicy.TryResolveWithinRoot(official, "global/duties/manifest.json",
+                    out var manifest, out _, out _) && File.Exists(manifest))
+                return Path.GetFullPath(root);
+        }
         foreach (var c in candidates)
         {
             if (Directory.Exists(c) && Directory.EnumerateDirectories(c).Any())

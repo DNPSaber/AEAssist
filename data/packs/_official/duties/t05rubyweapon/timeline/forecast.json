@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t05rubyweapon",
+  "encounterId": "ecs-t05rubyweapon",
+  "encounterHash": "00d07e8fde3153b7",
+  "liveCasts": {"scriptHash":"00d07e8fde3153b7cf0e15a3ff8fa458efd01953f74719aff75bd404b12d0aa0","cast":[19090,19096,19097,19100,19114,19115,19116,19120,19126,19127,19128,19131,19133,19136,19138,19140],"area":[19091,19092,19093,19104,19124,19132,19139,19141,19142,19714,19715,20071],"damage":[19094,19095,19105,19112,19113,19135,19137,19143,19144,20011],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

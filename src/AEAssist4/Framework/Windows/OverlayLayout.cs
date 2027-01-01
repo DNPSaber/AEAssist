@@ -108,6 +108,10 @@ public sealed record OverlayLayout(
     /// <summary>状态胶囊左上角 Y；null 的含义同 <see cref="CapsuleX"/>。</summary>
     public float? CapsuleY { get; init; }
 
+    /// <summary>是否禁止普通拖动；全职业共用，只保存在宿主共享配置，不写入 per-ACR 布局文件。</summary>
+    [JsonIgnore]
+    public bool CapsulePositionLocked { get; init; }
+
     /// <summary>ACR 声明的独立工具面板布局列表。</summary>
     public IReadOnlyList<StandalonePanelLayout> StandalonePanels { get; init; } = [];
 }

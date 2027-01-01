@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o5sphantomtrain",
+  "encounterId": "ecs-o5sphantomtrain",
+  "encounterHash": "c5c7e4931de9fe1e",
+  "liveCasts": {"scriptHash":"c5c7e4931de9fe1eeb00a16275c323c489671babb0cc36d8bac889818c8fd672","cast":[],"area":[10413,10420,10422,10423],"damage":[10417],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

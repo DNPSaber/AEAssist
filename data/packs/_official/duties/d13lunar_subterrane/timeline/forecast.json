@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d13lunar_subterrane",
+  "encounterId": "ecs-d13lunar_subterrane",
+  "encounterHash": "c67fa9f0f49aa233",
+  "liveCasts": {"scriptHash":"c67fa9f0f49aa23341f74868a3dd8fce36f0beeee1c90e940788b837ce0c9ac8","cast":[34789,34817,34819,34820,34994,35254,35871,36058],"area":[34443,34787,34788,34822,34995,34996,35002,35005,35006,35008,35009,35882,36056],"damage":[34782,34813,35010,35011,35204,35905],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

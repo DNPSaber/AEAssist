@@ -56,6 +56,18 @@
     },
     {
       "dutyKey": "ucob",
+      "role": "forecast",
+      "variant": "ucob",
+      "root": "bundle",
+      "path": "duties/ucob/timeline/forecast.json",
+      "sha256": "c847f7ff89b196e9566f052e890760340c842b3fbf34350bbb93738ce69f028b",
+      "sourceId": "_official",
+      "territoryId": 733,
+      "encounterId": "ucob",
+      "encounterHash": "de678a8424f30faf"
+    },
+    {
+      "dutyKey": "ucob",
       "role": "strategy",
       "variant": "cn-pug",
       "root": "bundle",

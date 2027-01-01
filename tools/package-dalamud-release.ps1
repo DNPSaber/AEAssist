@@ -39,6 +39,7 @@ $EffectiveRepoSlug = if (-not [string]::IsNullOrWhiteSpace($RepoSlug)) {
 
 foreach ($required in @(
     (Join-Path $PluginSrcDir "AEAssist4.dll"),
+    (Join-Path $PluginSrcDir "AEAssist4.ContentPacks.dll"),
     (Join-Path $PluginSrcDir "AEAssist4.json"),
     (Join-Path $PluginSrcDir "AEAssist4.deps.json"),
     (Join-Path $PluginSrcDir "images\icon.png"),
@@ -229,6 +230,7 @@ $AcrAllowedExtensions = if ($IncludePdb) { @(".dll", ".json", ".pdb") } else { @
 $AcrForbiddenCore = @(
     "AEAssist4.dll",
     "AEAssist4.CombatRoutine.Contracts.dll",
+    "AEAssist4.ContentPacks.dll",
     "AEAssist4.Jobs.dll",
     "AEAssist4.ImGuiEx.dll",
     "AEAssist4.Loader.dll"
@@ -413,6 +415,7 @@ try {
 
     $RequiredEntries = @(
         "AEAssist4.dll",
+        "AEAssist4.ContentPacks.dll",
         "AEAssist4.json",
         "AEAssist4.deps.json",
         "images/icon.png",

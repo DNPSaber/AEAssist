@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d03bardams_mettle",
+  "encounterId": "ecs-d03bardams_mettle",
+  "encounterHash": "56d267866e42c17a",
+  "liveCasts": {"scriptHash":"56d267866e42c17a2a90c2c3b276f33976e2c288ba557a496d527aeab0013956","cast":[7929,7940,7949,7950,9591,9592,9593,9594,9595,9596,9602],"area":[7927,7932,7934,7937,7948,7951,7953,7954,7955,9394,9395,9597,9598,9599,9600,9601],"damage":[7946],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

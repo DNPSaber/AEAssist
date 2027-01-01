@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d29keeper_of_the_lake",
+  "encounterId": "ecs-d29keeper_of_the_lake",
+  "encounterHash": "24bed5d4ffb8d622",
+  "liveCasts": {"scriptHash":"24bed5d4ffb8d62209b0cbc96d3dc08e50f46d3b1e20057749451334754727a6","cast":[3389,3390,29290,29891,29892],"area":[1433,1435,3392,3411,29271,29272,29275,29278,29279,29280,29283,29888,29889],"damage":[29273,29281,29602,29620],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

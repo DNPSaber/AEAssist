@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t04sephirot",
+  "encounterId": "ecs-t04sephirot",
+  "encounterHash": "5fef48e904c07174",
+  "liveCasts": {"scriptHash":"5fef48e904c071749dd6530da6746186784a79b43c63709b6e00a7d92fa3c1d8","cast":[],"area":[5579,5850,5853,5854,5855,5857,5859,5863,5864],"damage":[5497,5851,5868],"knockback":[5866,5867]},
+  "coverage": [],
+  "windows": []
+}

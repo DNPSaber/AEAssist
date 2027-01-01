@@ -20,7 +20,15 @@ public readonly record struct RadarEntityItem(
     float HitboxRadius,
     bool IsBoss,
     bool IsSelf,
-    bool IsParty);
+    bool IsParty)
+{
+    public PartyPosition PartyPosition { get; init; }
+    public JobRole Role { get; init; }
+    public bool IsOmnidirectional { get; init; }
+}
+
+/// <summary>Live tether endpoints, copied from the current actor positions.</summary>
+internal readonly record struct RadarTether(Vector2 Source, Vector2 Target);
 
 /// <summary>单个击退/吸引引导项快照（供 2D 战术雷达与 3D 场景引导共享，零堆分配）。</summary>
 public readonly record struct KnockbackGuideItem(
@@ -88,6 +96,12 @@ public sealed class RadarRenderSnapshot
 
     /// <summary>Entity buffer.</summary>
     public readonly RadarEntityItem[] Entities = new RadarEntityItem[MaxEntities];
+
+    internal const int MaxTethers = 16;
+    internal readonly RadarTether[] Tethers = new RadarTether[MaxTethers];
+    internal int TetherCount { get; set; }
+    internal Vector2? StackPoint { get; set; }
+    internal float StackRadius { get; set; }
 
     /// <summary>Knockback guide buffer.</summary>
     public readonly KnockbackGuideItem[] Knockbacks = new KnockbackGuideItem[MaxKnockbacks];
@@ -277,6 +291,9 @@ public sealed class RadarRenderSnapshot
         FieldWaymarks = default;
         HazardCount = 0;
         EntityCount = 0;
+        TetherCount = 0;
+        StackPoint = null;
+        StackRadius = 0f;
         KnockbackCount = 0;
         SlotAnchorCount = 0;
         WaypointCount = 0;

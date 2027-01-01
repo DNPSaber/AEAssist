@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t07byakko",
+  "encounterId": "ecs-t07byakko",
+  "encounterHash": "bca963ad9fea3803",
+  "liveCasts": {"scriptHash":"bca963ad9fea3803fdc73146ea79af7d0120cc31a6314e8e4c2dee176a5da57d","cast":[10222,10794,10808,10809,10817,10818,10820,10821,10824,10825,10826,10829,10830],"area":[10793,10796,10798,10800,10801,10802,10811,10819,10822,10828],"damage":[10797,10799,10827],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

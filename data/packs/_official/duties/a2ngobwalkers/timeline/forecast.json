@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a2ngobwalkers",
+  "encounterId": "ecs-a2ngobwalkers",
+  "encounterHash": "acadd8954b17c91a",
+  "liveCasts": {"scriptHash":"acadd8954b17c91a2ee35d2c71c76476c06328e94a40cea1710690ab33057584","cast":[4060],"area":[4909,4911],"damage":[4912],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

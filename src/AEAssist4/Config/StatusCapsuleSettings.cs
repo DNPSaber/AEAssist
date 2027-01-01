@@ -29,9 +29,11 @@ public sealed record StatusCapsuleSettings
 
     public float? X { get; init; }
     public float? Y { get; init; }
+    public bool PositionLocked { get; init; }
     public bool Visible { get; init; } = true;
     public bool Compact { get; init; }
     public CompactCapsuleItems CompactItems { get; init; } = CompactCapsuleItems.Default;
+    public CompactCapsuleSettings CompactFields { get; init; } = CompactCapsuleSettings.Default;
     public bool CompactHidesOverlays { get; init; }
     public bool ActivityCapsuleVisible { get; init; } = true;
     public float Scale { get; init; } = DefaultScale;
@@ -56,7 +58,7 @@ public sealed record StatusCapsuleSettings
         var scale = NormalizeScale(Scale);
         var backgroundAlpha = NormalizeBackgroundAlpha(BackgroundAlpha);
         var items = NormalizeCompactItems(CompactItems);
-        if (posValid && scale.Equals(Scale) && backgroundAlpha.Equals(BackgroundAlpha) && items == CompactItems)
+        if (posValid && scale.Equals(Scale) && backgroundAlpha.Equals(BackgroundAlpha) && items == CompactItems && CompactFields is not null)
             return this;
 
         return this with
@@ -64,6 +66,7 @@ public sealed record StatusCapsuleSettings
             X = posValid ? X : null,
             Y = posValid ? Y : null,
             CompactItems = items,
+            CompactFields = CompactFields ?? CompactCapsuleSettings.Default,
             Scale = scale,
             BackgroundAlpha = backgroundAlpha,
         };

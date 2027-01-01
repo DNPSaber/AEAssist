@@ -1,3 +1,4 @@
+using System.Numerics;
 using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
@@ -148,7 +149,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         if (lastFrame.WorldHints.ImminentSpecialMode == WorldSpecialMode.Pyretic)
             return false;
 
-        var nowMs = _source.MonotonicTimeMs;
+        var nowMs = _inputs.Source.MonotonicTimeMs;
         if (nowMs < request.EarliestMs || nowMs > request.DeadlineMs)
             return false;
         // 暂停直发的明确选择逻辑：与同帧机关技比较硬截止（相同优先机关技；不同优先更早者），
@@ -157,16 +158,16 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         if (!FrameworkUpdateScope.SelectPausedDirect(PausedDirectKind.Sprint, request.DeadlineMs, otherKind, otherDeadlineMs))
             return false;
 
-        var occupied = _auras.IsPlayerOccupied();
-        var isDead = _client.IsDead;
-        var betweenAreas = _auras.IsBetweenAreas();
-        var isCasting = _actions.ReadCurrentCast() is not null || _actions.CurrentCastingActionId() > 0;
+        var occupied = _api.Auras.IsPlayerOccupied();
+        var isDead = _api.Client.IsDead;
+        var betweenAreas = _api.Auras.IsBetweenAreas();
+        var isCasting = _api.Actions.ReadCurrentCast() is not null || _api.Actions.CurrentCastingActionId() > 0;
         if (occupied || isDead || betweenAreas || isCasting)
             return false;
-        if (_actions.AnimationLock > 0f)
+        if (_api.Actions.AnimationLock > 0f)
             return false;
-        if (!_actions.IsActionOffCooldown(SharedCombatFacts.SprintActionId)
-            || _actions.GetCooldownMs(SharedCombatFacts.SprintActionId) > 0f)
+        if (!_api.Actions.IsActionOffCooldown(SharedCombatFacts.SprintActionId)
+            || _api.Actions.GetCooldownMs(SharedCombatFacts.SprintActionId) > 0f)
             return false;
 
         if (!request.IsInHardPonrWindow(nowMs) && SprintJobGuardrails.HasDisruptiveStatus(in lastFrame))
@@ -174,13 +175,13 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
 
         var playerId = lastFrame.Player.ObjectId != 0
             ? lastFrame.Player.ObjectId
-            : (_client.LocalPlayer?.EntityId ?? 0UL);
+            : (_api.Client.LocalPlayer?.EntityId ?? 0UL);
         if (playerId == 0)
             return false;
 
         if (!FrameworkUpdateScope.TryConsumeActionRequest(ActionRequestSource.CombatPausedDirect))
             return false;
-        var result = _actions.TryUseAction(
+        var result = _api.Actions.TryUseAction(
             SharedCombatFacts.SprintActionId,
             Framework.MemApi.NativeActionKind.Action,
             ResolvedActionTarget.ForObjectId(playerId));
@@ -221,7 +222,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         if (lastFrame.WorldHints.ImminentSpecialMode == WorldSpecialMode.Pyretic)
             return false;
 
-        var nowMs = _source.MonotonicTimeMs;
+        var nowMs = _inputs.Source.MonotonicTimeMs;
         if (nowMs < request.EarliestMs || nowMs > request.DeadlineMs)
             return false;
         // 暂停直发的明确选择逻辑：与同帧必要疾跑比较硬截止（相同优先机关技；不同优先更早者），
@@ -230,29 +231,29 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         if (!FrameworkUpdateScope.SelectPausedDirect(PausedDirectKind.Mechanic, request.DeadlineMs, otherKind, otherDeadlineMs))
             return false;
 
-        var occupied = _auras.IsPlayerOccupied();
-        var isDead = _client.IsDead;
-        var betweenAreas = _auras.IsBetweenAreas();
-        var isCasting = _actions.ReadCurrentCast() is not null || _actions.CurrentCastingActionId() > 0;
+        var occupied = _api.Auras.IsPlayerOccupied();
+        var isDead = _api.Client.IsDead;
+        var betweenAreas = _api.Auras.IsBetweenAreas();
+        var isCasting = _api.Actions.ReadCurrentCast() is not null || _api.Actions.CurrentCastingActionId() > 0;
         if (occupied || isDead || betweenAreas || isCasting)
             return false;
-        if (_actions.AnimationLock > 0f)
+        if (_api.Actions.AnimationLock > 0f)
             return false;
 
-        var gcdRemMs = _actions.GetRemainingGCDMs();
+        var gcdRemMs = _api.Actions.GetRemainingGCDMs();
         if (!request.IsInHardPonrWindow(nowMs, gcdRemMs) && SprintJobGuardrails.HasDisruptiveStatus(in lastFrame))
             return false;
 
         var playerId = lastFrame.Player.ObjectId != 0
             ? lastFrame.Player.ObjectId
-            : (_client.LocalPlayer?.EntityId ?? 0UL);
+            : (_api.Client.LocalPlayer?.EntityId ?? 0UL);
         var targetId = request.TargetObjectId != 0UL ? request.TargetObjectId : playerId;
         if (!request.IsTargetArea && targetId == 0UL)
             return false;
 
-        var isReady = _actions.CurrentCharges(request.ActionId) > 0u
-            || (_actions.IsActionOffCooldown(request.ActionId) && _actions.GetCooldownMs(request.ActionId) <= 0f)
-            || (request.IsGcd && !request.IsTargetArea && _actions.CanQueueGcd(request.ActionId, _actions.GetCooldownMs(request.ActionId), targetId));
+        var isReady = _api.Actions.CurrentCharges(request.ActionId) > 0u
+            || (_api.Actions.IsActionOffCooldown(request.ActionId) && _api.Actions.GetCooldownMs(request.ActionId) <= 0f)
+            || (request.IsGcd && !request.IsTargetArea && _api.Actions.CanQueueGcd(request.ActionId, _api.Actions.GetCooldownMs(request.ActionId), targetId));
         if (!isReady)
             return false;
 
@@ -262,7 +263,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
 
         if (!FrameworkUpdateScope.TryConsumeActionRequest(ActionRequestSource.CombatPausedDirect))
             return false;
-        var result = _actions.TryUseAction(
+        var result = _api.Actions.TryUseAction(
             request.ActionId,
             Framework.MemApi.NativeActionKind.Action,
             resolvedTarget);
@@ -282,7 +283,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         otherDeadlineMs = 0L;
         if (self == PausedDirectKind.Sprint)
         {
-            if (_mechanicsActuation?.PendingDutyActionRequest is { } mechanic
+            if (_collaboration.Actuation?.PendingDutyActionRequest is { } mechanic
                 && nowMs >= mechanic.EarliestMs && nowMs <= mechanic.DeadlineMs)
             {
                 otherKind = PausedDirectKind.Mechanic;
@@ -391,8 +392,8 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
 
     private bool InvokeHostSprintCommand(string source)
     {
-        if (!_actions.IsActionOffCooldown(SharedCombatFacts.SprintActionId)
-            || _actions.GetCooldownMs(SharedCombatFacts.SprintActionId) > 0f)
+        if (!_api.Actions.IsActionOffCooldown(SharedCombatFacts.SprintActionId)
+            || _api.Actions.GetCooldownMs(SharedCombatFacts.SprintActionId) > 0f)
         {
             return false;
         }
@@ -423,7 +424,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             return true;
         }
         var frame = _activeTimelineFrame ?? _execution.LastFrame;
-        var nowMs = _activeTimelineFrame?.Header.SampledAtMs ?? _source.MonotonicTimeMs;
+        var nowMs = _activeTimelineFrame?.Header.SampledAtMs ?? _inputs.Source.MonotonicTimeMs;
         return FaceAwayController.Arm(nowMs, durationMs, frame.CurrentTarget.ObjectId);
     }
 
@@ -436,11 +437,11 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         if (frame.Player.ObjectId == 0)
             return false;
 
-        var itemId = _actions.ResolveUsableItemId(ResolveHostPotionItemId(in frame));
+        var itemId = _api.Actions.ResolveUsableItemId(ResolveHostPotionItemId(in frame));
         if (itemId == 0)
             return false;
 
-        var item = _actions.ReadItemState(itemId);
+        var item = _api.Actions.ReadItemState(itemId);
         if (!item.Owned || item.RecastRemainingMs > 0f)
             return false;
 
@@ -480,7 +481,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
 
     private uint ResolveHostPotionItemId(in CombatFrame frame)
     {
-        var job = frame.Player.JobId ?? _client.CurrentJob;
+        var job = frame.Player.JobId ?? _api.Client.CurrentJob;
         if (_potions.ResolveForJob(job) is > 0 and var configuredId)
             return configuredId;
 
@@ -537,7 +538,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             }
             : frame;
 
-        var actualId = _actions.CheckActionChange(hotkey.ActionId);
+        var actualId = _api.Actions.CheckActionChange(hotkey.ActionId);
         if (actualId == 0)
             actualId = hotkey.ActionId;
 
@@ -546,13 +547,13 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             in hotkeyFrame,
             hotkey,
             actionInfo,
-            _targets?.FocusTargetObjectId,
-            _targets?.MouseOverTargetObjectId);
+            _api.Targets?.FocusTargetObjectId,
+            _api.Targets?.MouseOverTargetObjectId);
         if (!resolution.Succeeded || resolution.Target is not { } frozenTarget)
             return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.InvalidTarget);
 
         var isGcd = actionInfo?.IsGcd
-            ?? (_actions.RecastGroup(actualId) == MemApiAction.GcdCooldownGroup - 1 || RaiseActionIds.Contains(actualId));
+            ?? (_api.Actions.RecastGroup(actualId) == MemApiAction.GcdCooldownGroup - 1 || FrameworkRaiseDecision.RaiseActionIds.Contains(actualId));
         var actionKey = new ActionCatalogKey($"{CustomHotkeyKeyPrefix}{actualId}");
         var actionKind = isGcd ? Contracts.ActionKind.Gcd : Contracts.ActionKind.Ogcd;
         var lane = isGcd ? ActionLane.Gcd : ActionLane.Ogcd;
@@ -565,9 +566,9 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         };
         var frozen = new FrozenSubmission(ContractErrorCode.None, actualId, frozenTarget)
         {
-            ExpectedCastTimeMs = _actions.GetCastTimeMs(actualId),
+            ExpectedCastTimeMs = _api.Actions.GetCastTimeMs(actualId),
         };
-        var requiresDeadTarget = actionInfo?.CanTargetDead == true || RaiseActionIds.Contains(actualId);
+        var requiresDeadTarget = actionInfo?.CanTargetDead == true || FrameworkRaiseDecision.RaiseActionIds.Contains(actualId);
         var isFriendlyTarget = actionInfo is { CanTargetHostile: false } info && (info.CanTargetParty || info.CanTargetAlly);
         var template = CodePathRequest(hotkey.Key, intent);
         return _execution.SubmitCustomHotkeyAction(
@@ -584,7 +585,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
     }
 
     private ActionTargetInfo? ResolveCustomActionTargetInfo(in CombatFrame frame, uint actualId)
-        => _data?.GetActionTargetInfo(actualId) ?? FallbackActionTargetInfo(in frame, actualId);
+        => _api.Data?.GetActionTargetInfo(actualId) ?? FallbackActionTargetInfo(in frame, actualId);
 
     private ActionTargetInfo? FallbackActionTargetInfo(in CombatFrame frame, uint actualId)
     {
@@ -597,7 +598,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                 if (spec.ActionId != actualId && spec.CanonicalId != actualId)
                     continue;
 
-                var requiresDead = spec.RequiresDeadPartyMember || spec.RequiresDeadPlayer || RaiseActionIds.Contains(actualId);
+                var requiresDead = spec.RequiresDeadPartyMember || spec.RequiresDeadPlayer || FrameworkRaiseDecision.RaiseActionIds.Contains(actualId);
                 var friendlyOnly = requiresDead || spec.DispelsTargetStatus;
                 return new ActionTargetInfo(
                     IsGcd: spec.Kind == SimulatedActionKind.Gcd,
@@ -610,7 +611,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             }
         }
 
-        if (RaiseActionIds.Contains(actualId))
+        if (FrameworkRaiseDecision.RaiseActionIds.Contains(actualId))
         {
             return new ActionTargetInfo(
                 IsGcd: true,
@@ -779,17 +780,17 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         {
             // 读条动作的确认事件要等读条结束才来，截止时间必须加上它的读条时长，
             // 否则长读条（复活、LB 等）会在读条中途被误判超时。
-            ExpectedCastTimeMs = _actions.GetCastTimeMs(actual)
+            ExpectedCastTimeMs = _api.Actions.GetCastTimeMs(actual)
         };
     }
 
     // 目标型 GCD 可以通过游戏队列出手；地面动作直接使用坐标，没有原生排队路径。
     private bool IsActionPlayable(ActionIntent intent, uint actual, ResolvedActionTarget target, bool checkExplicitTarget,
         bool ignoreActionQueued = false)
-        => _actions.IsUnlocked(actual) && _actions.IsLevelEnough(actual)
-            && ((checkExplicitTarget ? _actions.IsReadyOnTarget(actual, target.ObjectId) : _actions.IsReady(actual))
+        => _api.Actions.IsUnlocked(actual) && _api.Actions.IsLevelEnough(actual)
+            && ((checkExplicitTarget ? _api.Actions.IsReadyOnTarget(actual, target.ObjectId) : _api.Actions.IsReady(actual))
                 || (intent.Kind == Contracts.ActionKind.Gcd && target.Kind == ResolvedActionTargetKind.ObjectId
-                    && _actions.CanQueueGcd(actual, _actions.GetCooldownMs(actual), target.ObjectId, ignoreActionQueued)));
+                    && _api.Actions.CanQueueGcd(actual, _api.Actions.GetCooldownMs(actual), target.ObjectId, ignoreActionQueued)));
 
     ContractErrorCode IManualActionExecutionHost.ValidateManualAction(ActionIntent intent, uint actual, ResolvedActionTarget target)
         => ValidateManualActionCore(intent, actual, target, allowOverwriteQueuedGcd: false);
@@ -799,14 +800,14 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
 
     private ContractErrorCode ValidateManualActionCore(ActionIntent intent, uint actual, ResolvedActionTarget target, bool allowOverwriteQueuedGcd)
     {
-        if (!_source.TryReadLiveEntity(target.ObjectId, out var live) || live.IsTargetable != true
+        if (!_inputs.Source.TryReadLiveEntity(target.ObjectId, out var live) || live.IsTargetable != true
             || live.DataId != target.FrozenDataId)
             return ContractErrorCode.TargetUnavailable;
-        if (!allowOverwriteQueuedGcd && _actions.ReadActionQueue() is { ActionId: > 0 })
+        if (!allowOverwriteQueuedGcd && _api.Actions.ReadActionQueue() is { ActionId: > 0 })
             return ContractErrorCode.WindowUnavailable;
         if (!IsActionPlayable(intent, actual, target, checkExplicitTarget: true, ignoreActionQueued: allowOverwriteQueuedGcd))
             return ContractErrorCode.ActionUnavailable;
-        var rangeCheck = _actions.CheckActionRange(actual, target);
+        var rangeCheck = _api.Actions.CheckActionRange(actual, target);
         if (rangeCheck != Framework.MemApi.ActionRangeCheck.Ok)
         {
             return rangeCheck switch
@@ -849,7 +850,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
     {
         if (actualId == 0 || (target.Kind == ResolvedActionTargetKind.ObjectId && target.ObjectId == 0))
             return CandidateRangePreview.Unknown;
-        return _actions.CheckActionRange(actualId, target) switch
+        return _api.Actions.CheckActionRange(actualId, target) switch
         {
             Framework.MemApi.ActionRangeCheck.Ok => CandidateRangePreview.InRange,
             Framework.MemApi.ActionRangeCheck.OutOfRange => CandidateRangePreview.OutOfRange,
@@ -885,21 +886,21 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             && LivingDeadGuard.ShouldBlockDirectHeal(in frame, actual, target.ObjectId))
         {
             if (recordDiagnostics)
-                _probe.ObserveBlocked(ContractErrorCode.LivingDeadProtected, intent, actual, target, frame,
+                _inputs.Probe.ObserveBlocked(ContractErrorCode.LivingDeadProtected, intent, actual, target, frame,
                     Framework.MemApi.ActionRangeCheck.Ok, ProbeRotationSettings);
             return ContractErrorCode.LivingDeadProtected;
         }
         if (DutyActionAutomation.OwnsKey(intent.ActionKey))
-            return _dutyActions.Validate(_execution.LastFrame, intent.ActionKey, actual, target, _source);
+            return _dutyActions.Validate(_execution.LastFrame, intent.ActionKey, actual, target, _inputs.Source);
         if (FrameworkActionDecision.IsRaise(intent.ActionKey) && OccultCrescentCatalog.RaiseActionIds.Contains(actual))
-            return _dutyActions.ValidateOccultRaise(_execution.LastFrame, actual, target, _source);
+            return _dutyActions.ValidateOccultRaise(_execution.LastFrame, actual, target, _inputs.Source);
         if (TryParseHostUtilityActionId(intent.ActionKey, out var utilityActionId))
         {
             if (utilityActionId != actual)
                 return ContractErrorCode.ActionUnavailable;
             if (target.Kind != ResolvedActionTargetKind.ObjectId || target.ObjectId == 0)
                 return ContractErrorCode.InvalidTarget;
-            if (!_actions.IsActionOffCooldown(actual) || _actions.GetCooldownMs(actual) > 0f)
+            if (!_api.Actions.IsActionOffCooldown(actual) || _api.Actions.GetCooldownMs(actual) > 0f)
                 return ContractErrorCode.ActionUnavailable;
             return ContractErrorCode.None;
         }
@@ -917,33 +918,33 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                 return ContractErrorCode.ActionUnavailable;
             }
             if (MovementActionCatalog.TryGet(actual, out _)
-                && !IsMovementActionSafeByWorldHints(in lastFrame, actual, target, liveTarget: null, isMechanicAction: true))
+                && !IsMovementActionSafeByWorldHints(in lastFrame, actual, target, liveTarget: null, out _, isMechanicAction: true))
             {
                 return ContractErrorCode.ActionUnavailable;
             }
-            var ready = _actions.CurrentCharges(actual) > 0u
-                || (_actions.IsActionOffCooldown(actual) && _actions.GetCooldownMs(actual) <= 0f)
+            var ready = _api.Actions.CurrentCharges(actual) > 0u
+                || (_api.Actions.IsActionOffCooldown(actual) && _api.Actions.GetCooldownMs(actual) <= 0f)
                 || (intent.Kind == Contracts.ActionKind.Gcd
                     && target.Kind == ResolvedActionTargetKind.ObjectId
-                    && _actions.CanQueueGcd(actual, _actions.GetCooldownMs(actual), target.ObjectId));
+                    && _api.Actions.CanQueueGcd(actual, _api.Actions.GetCooldownMs(actual), target.ObjectId));
             return ready ? ContractErrorCode.None : ContractErrorCode.ActionUnavailable;
         }
         if (_rotation is null && !FrameworkActionDecision.OwnsKey(intent.ActionKey))
             return ContractErrorCode.StaleSession;
-        if (FrameworkActionDecision.IsTankStance(intent.ActionKey) && _actions.CheckActionChange(actual) != actual)
+        if (FrameworkActionDecision.IsTankStance(intent.ActionKey) && _api.Actions.CheckActionChange(actual) != actual)
             return ContractErrorCode.ActionUnavailable;
         if (intent.Kind is (Contracts.ActionKind.Gcd or Contracts.ActionKind.Ogcd)
             && _rotation?.Rotation.ActionCatalog is { } catalog
             && catalog.TryGetEntry(intent.ActionKey, out var catalogEntry)
             && (catalogEntry.AoeReplacementId != 0 || catalogEntry.AreaDamageReplacementId != 0)
             && !catalogEntry.HasAreaDamageAt(actual)
-            && catalogEntry.HasAreaDamageAt(_actions.CheckActionChange(actual)))
+            && catalogEntry.HasAreaDamageAt(_api.Actions.CheckActionChange(actual)))
             return ContractErrorCode.ActionUnavailable;
         // 窗口已由 CombatScheduler.Submit 判定，此处不重复检查以避免覆盖 plan 第三插物理上限。
         // 道具/药水直接检查背包持有与复唱；缺任一立即失败并由 plan 按跳过处理。
         if (intent.Kind is Contracts.ActionKind.Item or Contracts.ActionKind.Potion)
         {
-            var item = _actions.ReadItemState(actual);
+            var item = _api.Actions.ReadItemState(actual);
             if (item.Owned && item.RecastRemainingMs <= 0)
                 return ContractErrorCode.None;
             // ItemUnavailable 一个码盖住了"背包里没有"和"正在复唱"两件事，处理方式却完全不同
@@ -967,7 +968,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                 }
             }
             if (recordDiagnostics)
-                _probe.ObserveBlocked(ContractErrorCode.ItemUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.Ok);
+                _inputs.Probe.ObserveBlocked(ContractErrorCode.ItemUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.Ok);
             return ContractErrorCode.ItemUnavailable;
         }
         var frameworkRaise = FrameworkActionDecision.IsRaise(intent.ActionKey);
@@ -977,7 +978,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         var deadPartyMember = compatibility == ActionTargetCompatibility.DeadPartyMember;
         var targetsDead = frameworkRaise || deadPartyMember
             || (isCustomHotkey && (customHotkeyCandidate?.RequiresDeadTarget == true
-                || RaiseActionIds.Contains(actual) || customTargetInfo?.CanTargetDead == true));
+                || FrameworkRaiseDecision.RaiseActionIds.Contains(actual) || customTargetInfo?.CanTargetDead == true));
         var friendlyTarget = isCustomHotkey
             ? (customHotkeyCandidate?.IsFriendlyCustomTarget == true
                 || (customTargetInfo is { CanTargetHostile: false } info && (info.CanTargetParty || info.CanTargetAlly)))
@@ -996,30 +997,30 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         if (target.Kind == ResolvedActionTargetKind.ObjectId && target.ObjectId == 0)
         {
             if (recordDiagnostics)
-                _probe.ObserveBlocked(ContractErrorCode.InvalidTarget, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.TargetUnresolved, ProbeRotationSettings);
+                _inputs.Probe.ObserveBlocked(ContractErrorCode.InvalidTarget, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.TargetUnresolved, ProbeRotationSettings);
             return ContractErrorCode.InvalidTarget;
         }
         // 拆成两条早返回以满足 live 变量的定值分析（CS0165）。
         EntitySnapshot? liveTarget = null;
         if (target.Kind == ResolvedActionTargetKind.ObjectId)
         {
-            if (!_source.TryReadLiveEntity(target.ObjectId, out var live) || live.IsTargetable != true
+            if (!_inputs.Source.TryReadLiveEntity(target.ObjectId, out var live) || live.IsTargetable != true
                 || live.IsDead != targetsDead
                 || (frameworkRaise && !FrameworkRaiseDecision.AllowsTarget(_execution.LastFrame, live, _configuration.CombatRoutine.EffectiveRaiseScope))
-                || (targetsDead && RaiseActionIds.Contains(actual) && FrameworkRaiseDecision.HasPendingRaiseStatus(_execution.LastFrame, live.ObjectId))
+                || (targetsDead && FrameworkRaiseDecision.RaiseActionIds.Contains(actual) && FrameworkRaiseDecision.HasPendingRaiseStatus(_execution.LastFrame, live.ObjectId))
                 || (frameworkInterrupt && !FrameworkInterruptDecision.IsInterruptibleCast(live))
                 || (dungeonTrashTarget && !TargetSelection.IsDungeonTrash(live))
                 || (deadPartyMember && !ActionTargetResolver.IsDeadPartyMember(_execution.LastFrame, live)))
             {
                 if (recordDiagnostics)
-                    _probe.ObserveBlocked(ContractErrorCode.TargetUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.TargetUnresolved, ProbeRotationSettings);
+                    _inputs.Probe.ObserveBlocked(ContractErrorCode.TargetUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.TargetUnresolved, ProbeRotationSettings);
                 return ContractErrorCode.TargetUnavailable;
             }
             // 核对锁定时的 DataId，防止槽位回收后复用同 ObjectId 误击其他目标（不重解析）。
             if (target.FrozenDataId is { } expectedDataId && live.DataId != expectedDataId)
             {
                 if (recordDiagnostics)
-                    _probe.ObserveBlocked(ContractErrorCode.TargetUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.TargetUnresolved, ProbeRotationSettings);
+                    _inputs.Probe.ObserveBlocked(ContractErrorCode.TargetUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.TargetUnresolved, ProbeRotationSettings);
                 return ContractErrorCode.TargetUnavailable;
             }
             liveTarget = live;
@@ -1027,7 +1028,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         // 射程与视线分开报：合成一个 OutOfRange 会让"隔着墙"在诊断里永远显示成"太远了"。
         if (intent.Kind is Contracts.ActionKind.Gcd or Contracts.ActionKind.Ogcd)
         {
-            var rangeCheck = _actions.CheckActionRange(actual, target);
+            var rangeCheck = _api.Actions.CheckActionRange(actual, target);
             var lastHostState = _execution.LastHostState;
             var isHostileObjectTarget = !friendlyTarget
                 && target.Kind == ResolvedActionTargetKind.ObjectId
@@ -1054,7 +1055,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                     if (blockedCode == ContractErrorCode.LineOfSightBlocked
                         && HasAlternativeUnblockedHostile(in frame, target.ObjectId))
                         _rejections.Observe(target.ObjectId, _execution.LastFrame.Header.SampledAtMs);
-                    _probe.ObserveBlocked(blockedCode, intent, actual, target, _execution.LastFrame, rangeCheck, ProbeRotationSettings);
+                    _inputs.Probe.ObserveBlocked(blockedCode, intent, actual, target, _execution.LastFrame, rangeCheck, ProbeRotationSettings);
                 }
             }
             else if (recordDiagnostics && isHostileObjectTarget && LatestRangeFeedback.TargetObjectId != 0)
@@ -1088,7 +1089,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                 }
                 // 凝视/强制移动退出帧的朝向抑制属于临时关窗等待，返回 WindowUnavailable 以按 Info 记录而非误报 ActionUnavailable 告警。
                 if (recordDiagnostics)
-                    _probe.ObserveBlocked(ContractErrorCode.WindowUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
+                    _inputs.Probe.ObserveBlocked(ContractErrorCode.WindowUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
                 return ContractErrorCode.WindowUnavailable;
             }
             if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
@@ -1107,12 +1108,12 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                 }
                 var blockedCode = isCustomHotkey ? ContractErrorCode.CapabilityDenied : ContractErrorCode.ActionUnavailable;
                 if (recordDiagnostics)
-                    _probe.ObserveBlocked(blockedCode, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
+                    _inputs.Probe.ObserveBlocked(blockedCode, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
                 return blockedCode;
             }
             if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
                 && !isCustomHotkey
-                && !IsMovementActionSafeByWorldHints(in frame, actual, target, liveTarget))
+                && !IsMovementActionSafeByWorldHints(in frame, actual, target, liveTarget, out _))
             {
                 if (CombatLog.IsActive)
                 {
@@ -1126,7 +1127,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                         CombatLog.Field("targetId", target.ObjectId));
                 }
                 if (recordDiagnostics)
-                    _probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
+                    _inputs.Probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
                 return ContractErrorCode.ActionUnavailable;
             }
             if (rangeCheck == Framework.MemApi.ActionRangeCheck.Ok
@@ -1149,7 +1150,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                         CombatLog.Field("targetId", target.ObjectId));
                 }
                 if (recordDiagnostics)
-                    _probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
+                    _inputs.Probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, frame, rangeCheck, ProbeRotationSettings);
                 return ContractErrorCode.ActionUnavailable;
             }
             return rangeCheck switch
@@ -1163,13 +1164,34 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         return ContractErrorCode.None;
     }
 
+    bool IActionExecutionHost.TrackSubmittedMovement(
+        in CombatFrame frame,
+        in ActionAttempt attempt,
+        in ResolvedActionTarget target,
+        IMobilityScheduleSource source)
+    {
+        if (frame.Player.PositionYalms is not { } origin
+            || !IsMovementActionSafeByWorldHints(in frame, attempt.ActualId, target, null, out var projected)
+            || projected is not { } landing)
+        {
+            return false;
+        }
+
+        source.ConfirmUnscheduledMovement(in attempt, unchecked((long)frame.Header.RuntimeSessionId),
+            new(origin.X, origin.Z), new(landing.X, landing.Z),
+            isBlink: !MovementActionCatalog.RequiresSegmentPathSafety(attempt.ActualId));
+        return true;
+    }
+
     private bool IsMovementActionSafeByWorldHints(
         in CombatFrame frame,
         uint actual,
         ResolvedActionTarget target,
         EntitySnapshot? liveTarget,
+        out Vector3? projectedLanding,
         bool isMechanicAction = false)
     {
+        projectedLanding = null;
         if (frame.Encounter.IsPvp != true
             && frame.WorldHints.ImminentSpecialMode is WorldSpecialMode.Pyretic or WorldSpecialMode.Freezing
             && MovementActionCatalog.TryGet(actual, out _))
@@ -1177,7 +1199,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             return false;
         }
 
-        if (_worldHintsProvider is CompositeWorldHintsProvider { IsMechanicsSolverActive: true } trustProvider)
+        if (_collaboration.WorldHints is CompositeWorldHintsProvider { IsMechanicsSolverActive: true } trustProvider)
         {
             if (frame.Encounter.IsPvp == true
                 || !MovementActionCatalog.TryGet(actual, out var spec))
@@ -1230,6 +1252,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                         if (position is { } resolvedPos)
                         {
                             var dest = trustProvider.ResolveTargetDashDestination(playerPos, resolvedPos, hitbox ?? 0f);
+                            projectedLanding = dest;
                             return trustProvider.IsDashSafe(in frame, playerPos, dest, isBlink, allowOccupiedCircleExit);
                         }
                     }
@@ -1249,6 +1272,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                                 resolvedEnemyPos,
                                 spec.RangeYalms,
                                 frame.Player.FacingRadians ?? 0f);
+                            projectedLanding = dest;
                             return trustProvider.IsDashSafe(in frame, backPlayerPos, dest, isBlink);
                         }
                     }
@@ -1264,13 +1288,15 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                             facing,
                             spec.RangeYalms,
                             spec.Backwards);
+                        projectedLanding = dest;
                         return trustProvider.IsDashSafe(in frame, fixedPlayerPos, dest, isBlink);
                     }
                     return true;
 
                 case MovementActionKind.ObjectTeleport:
-                    if (_source.TryReadOwnedObjectPosition(spec.OwnedObjectDataId, out var objPos))
+                    if (_inputs.Source.TryReadOwnedObjectPosition(spec.OwnedObjectDataId, out var objPos))
                     {
+                        projectedLanding = objPos;
                         if (!trustProvider.IsPositionSafe(in frame, objPos))
                             return false;
                         return frame.Player.PositionYalms is not { } objPlayerPos
@@ -1280,9 +1306,10 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                     return false;
 
                 case MovementActionKind.GroundTeleport:
-                    return target.Kind != ResolvedActionTargetKind.Location
-                        || frame.Player.PositionYalms is not { } groundPlayerPos
-                        || trustProvider.IsDashSafe(in frame, groundPlayerPos, target.Location, isBlink);
+                    if (target.Kind != ResolvedActionTargetKind.Location || frame.Player.PositionYalms is not { } groundPlayerPos)
+                        return true;
+                    projectedLanding = target.Location;
+                    return trustProvider.IsDashSafe(in frame, groundPlayerPos, target.Location, isBlink);
 
                 default:
                     return true;
@@ -1302,9 +1329,9 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         // 等级、解锁和游戏就绪原因只在确实需要写日志时补读。
         if (_actionNotUsableGate.ShouldLog((int)actual, _execution.LastFrame.Header.SampledAtMs, 2_000, out var suppressed))
         {
-            var unlocked = _actions.IsUnlocked(actual);
-            var levelEnough = _actions.IsLevelEnough(actual);
-            var ready = checkExplicitTarget ? _actions.IsReadyOnTarget(actual, target.ObjectId) : _actions.IsReady(actual);
+            var unlocked = _api.Actions.IsUnlocked(actual);
+            var levelEnough = _api.Actions.IsLevelEnough(actual);
+            var ready = checkExplicitTarget ? _api.Actions.IsReadyOnTarget(actual, target.ObjectId) : _api.Actions.IsReady(actual);
             CoreLogger.Warning($"ACR action not usable: id={actual} unlocked={unlocked} levelEnough={levelEnough} ready={ready} key={intent.ActionKey.Value} suppressed={suppressed}");
             if (CombatLog.IsActive)
             {
@@ -1322,7 +1349,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                     CombatLog.Field("suppressed", suppressed));
             }
         }
-        _probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.Ok, ProbeRotationSettings);
+        _inputs.Probe.ObserveBlocked(ContractErrorCode.ActionUnavailable, intent, actual, target, _execution.LastFrame, Framework.MemApi.ActionRangeCheck.Ok, ProbeRotationSettings);
         return ContractErrorCode.ActionUnavailable;
     }
 
@@ -1344,17 +1371,17 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         var state = _execution.LastHostState;
         var trackQueue = isAction && intent.Lane == ActionLane.Gcd && target.Kind == ResolvedActionTargetKind.ObjectId
             && HotbarPressSequence.InQueueWindow(state.GcdRemainingMs);
-        var before = trackQueue ? _actions.ReadActionQueue() : null;
-        var adjusted = exact ? actualId : isAction ? _actions.CheckActionChange(actualId) : 0u;
+        var before = trackQueue ? _api.Actions.ReadActionQueue() : null;
+        var adjusted = exact ? actualId : isAction ? _api.Actions.CheckActionChange(actualId) : 0u;
         var simulateHotbarPress = _configuration.CombatRoutine.SimulateHotbarPress;
         if (!exact && isAction && simulateHotbarPress)
-            _hotbarPresses.Pulse(_actions, adjusted, state.NowMs);
+            _hotbarPresses.Pulse(_api.Actions, adjusted, state.NowMs);
 
         var nativeKind = exact ? NativeActionKind.ExactAction
             : intent.Kind is Contracts.ActionKind.Item or Contracts.ActionKind.Potion ? NativeActionKind.Item : NativeActionKind.Action;
-        var result = _actions.TryUseAction(actualId, nativeKind, target);
+        var result = _api.Actions.TryUseAction(actualId, nativeKind, target);
         if (exact && result.Succeeded && simulateHotbarPress)
-            _hotbarPresses.Pulse(_actions, adjusted, state.NowMs);
+            _hotbarPresses.Pulse(_api.Actions, adjusted, state.NowMs);
         var expectedBaseDispatch = isAction && !exact && adjusted == actualId
             && result.NativeSubmittedActionId is { } submittedId
             && MemApiAction.IsExpectedBaseDispatchForAdjusted(submittedId, adjusted);
@@ -1363,12 +1390,12 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             LogNativeActionResult(intent.ActionKey, actualId, isAction && (!exact || result.Succeeded) ? adjusted : null,
                 in target, result, state.NowMs);
         if (result.Succeeded && intent.PrePull && actualId == AEAssist4.Jobs.RedMage.RedMageActions.Acceleration.CanonicalId)
-            _actions.ScheduleOwnedStatusRemoval(
+            _api.Actions.ScheduleOwnedStatusRemoval(
                 AEAssist4.Jobs.RedMage.RedMageJobFacts.AccelerationStatus,
                 Math.Max(0L, (_execution.LastFrame.Encounter.CountdownRemainingMs ?? 15_000) - 10_000));
         if (result.Succeeded && before is not null)
         {
-            var after = _actions.ReadActionQueue();
+            var after = _api.Actions.ReadActionQueue();
             var queuedActionId = result.NativeSubmittedActionId is { } submitted
                 && after is { ActionId: var afterId } && afterId == submitted
                 ? submitted
@@ -1385,7 +1412,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             {
                 LatestRangeFeedback = CombatRangeFeedback.None;
             }
-            _targetOutlineController?.ObserveSubmitted(_execution.LastFrame, intent, target, state.NowMs);
+            _inputs.TargetOutlineController?.ObserveSubmitted(_execution.LastFrame, intent, target, state.NowMs);
             if (CombatLog.IsActive && intent.ActionKey.Value is "host.action.arms-length" or "host.action.surecast")
             {
                 CombatLog.Info(
@@ -1402,7 +1429,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         }
         // 探针在 `TryUseAction` 之后读：提交瞬间的"可用性/复唱/射程"读数与动作结果必须在同一行里，
         // 否则事后对不上"这一发是为什么出去的"。`LastFrame` 就是本帧 ACR 看过的那份帧。
-        _probe.ObserveUse(intent, actualId, target, result, _execution.LastFrame, ProbeRotationSettings);
+        _inputs.Probe.ObserveUse(intent, actualId, target, result, _execution.LastFrame, ProbeRotationSettings);
         return result.Succeeded;
     }
 
@@ -1488,7 +1515,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             return;
         }
 
-        var nowQueue = _actions.ReadActionQueue();
+        var nowQueue = _api.Actions.ReadActionQueue();
         if (nowQueue == tracked.Queue)
         {
             var lowestRemaining = Math.Min(tracked.LastGcdRemainingMs, state.GcdRemainingMs);

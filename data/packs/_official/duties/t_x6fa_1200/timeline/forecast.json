@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t_x6fa_1200",
+  "encounterId": "ecs-t_x6fa_1200",
+  "encounterHash": "c8be3e7b6c0cebe8",
+  "liveCasts": {"scriptHash":"c8be3e7b6c0cebe808b1dc1b958488f82a841b67e820246ac67e525b5a54f8bf","cast":[35567,37714,37720,37722,37729,37730,37738,37750],"area":[37709,37712,37734,37735,37741,37742,37743,37752,38184],"damage":[37707,37708,37715,37716,37718,37744,37754],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

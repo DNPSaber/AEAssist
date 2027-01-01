@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t05rubicante",
+  "encounterId": "ecs-t05rubicante",
+  "encounterHash": "39709a8a096fdd09",
+  "liveCasts": {"scriptHash":"39709a8a096fdd09e50deead6a09a8f533e03c0f3897ce6f209d123a2455fe7f","cast":[31940,31948,31950,31953,31959,31961,31965,31966,31974,31976],"area":[31942,31945,31946,31947,31949,31951,31957,31958,31960,31962,31967,31968,31969,31970,31971,31972,31973,31977,31979,32150],"damage":[31954,31955,31956,31978,32149],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

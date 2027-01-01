@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex5rubicante",
+  "encounterId": "ecs-ex5rubicante",
+  "encounterHash": "282a8314756beae5",
+  "liveCasts": {"scriptHash":"282a8314756beae568fce8b06d7bf6ec8e2aa439f7ed54988991822b739f92db","cast":[],"area":[31993,31995,31996,31997,31999,32002,32003,32004,32011,32013,32016,32032,32033,32034,32035,32036,32037,32038,32039,32045],"damage":[32009],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

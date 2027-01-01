@@ -85,7 +85,7 @@ public sealed partial class DutyFlowEngine
             _node.EngageWaitStartSec = float.NegativeInfinity;
 
             var bossBattleStarted = _node.BossEngaged || bossInCombat || ctx.EncounterInBossBattle;
-            if (inArena || !bossBattleStarted)
+            if (inArena || IsOutsideTrashCombat(in ctx, bossBattleStarted, bossAlive, bossInCombat))
                 return HoldForCombat(in ctx);
 
             ApplyCombatState(active: true, suspendAutoTarget: false);
@@ -117,7 +117,7 @@ public sealed partial class DutyFlowEngine
                 _node.NpcTankWaitStartSec = float.NegativeInfinity;
                 var bossBattleStarted = _node.BossEngaged || bossInCombat || ctx.EncounterInBossBattle;
                 var arrivedForBoss = inArena || (isUnboundedArena && _node.ArrivedAtStaging);
-                if (arrivedForBoss || !bossBattleStarted)
+                if (arrivedForBoss || IsOutsideTrashCombat(in ctx, bossBattleStarted, bossAlive, bossInCombat))
                 {
                     if (arrivedForBoss)
                     {
@@ -378,6 +378,18 @@ public sealed partial class DutyFlowEngine
                 IsInsideConvexPolygonBounds(bounds, position, BossArenaEntryInsetYalms),
             _ => IsWithin(position, node.Position.ToVector3(), MathF.Max(node.ToleranceYalms, UnboundedBossSafeEntryRadiusYalms))
         };
+    }
+
+    /// <summary>判定场外进战是否确为道中小怪战斗（首领未开打且观测到交战小怪或存活但未进战的首领），避免队友先开首领或踩在紫线边缘时误停在门外。</summary>
+    private static bool IsOutsideTrashCombat(in DutyFlowContext ctx, bool bossBattleStarted, bool bossAlive, bool bossInCombat) =>
+        !bossBattleStarted && (HasNonBossEnemyInCombat(in ctx) || (bossAlive && !bossInCombat));
+
+    private bool IsOutsideTrashCombatForAnchor(in DutyFlowContext ctx, DutyFlowNode node)
+    {
+        var effectiveBossDataId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : _node.ObservedBossDataId;
+        InspectBossArenaActors(in ctx, node, effectiveBossDataId, out var bossAlive, out var bossInCombat, out _, out _, out _);
+        var bossBattleStarted = _node.BossEngaged || bossInCombat || ctx.EncounterInBossBattle;
+        return IsOutsideTrashCombat(in ctx, bossBattleStarted, bossAlive, bossInCombat);
     }
 
     /// <summary>精确判定实体是否位于首领场地内（圆形、旋转矩形与凸多边形均按真实完整几何评估，不内缩）。</summary>

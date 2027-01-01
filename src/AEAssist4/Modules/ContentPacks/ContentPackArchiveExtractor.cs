@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
 
@@ -41,6 +42,18 @@ public static class ContentPackArchiveExtractor
         if (OfficialPackTrustAnchor.IsReparsePoint(zipPath))
             return Fail("archive file cannot be a symlink or reparse point");
 
+        return Extract(() => ZipFile.OpenRead(zipPath), destinationDir, null, cancellationToken);
+    }
+
+    internal sealed record ArchiveRules(string PackageId, int EntryLimit, long TotalLimit,
+        Func<string, string?> ValidateFile);
+
+    internal static ContentPackExtractResult Extract(Func<ZipArchive> open, string destinationDir,
+        ArchiveRules? rules, CancellationToken cancellationToken)
+    {
+        var entryLimit = rules?.EntryLimit ?? MaxEntries;
+        var totalLimit = rules?.TotalLimit ?? MaxTotalBytes;
+        var fileLimit = rules?.TotalLimit ?? MaxEntryBytes;
         if (string.IsNullOrWhiteSpace(destinationDir))
             return Fail("destination directory is required");
 
@@ -54,14 +67,18 @@ public static class ContentPackArchiveExtractor
             return Fail($"invalid destination directory: {ex.Message}");
         }
 
+        var extracting = false;
         try
         {
-            using var archive = ZipFile.OpenRead(zipPath);
+            using var archive = open();
+            if (Directory.Exists(destFull) && (OfficialPackTrustAnchor.IsReparsePoint(destFull)
+                || Directory.EnumerateFileSystemEntries(destFull).Any()))
+                return Fail("destination must be an empty directory");
             if (archive.Entries.Count == 0)
                 return Fail("archive is empty");
 
-            if (archive.Entries.Count > MaxEntries)
-                return Fail($"archive contains too many entries ({archive.Entries.Count} > {MaxEntries})");
+            if (archive.Entries.Count > entryLimit)
+                return Fail($"archive contains too many entries ({archive.Entries.Count} > {entryLimit})");
 
             var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -77,10 +94,10 @@ public static class ContentPackArchiveExtractor
                 cancellationToken.ThrowIfCancellationRequested();
 
                 var unixMode = (entry.ExternalAttributes >> 16) & UnixFileTypeMask;
-                if (unixMode == UnixSymlinkType)
+                if (unixMode == UnixSymlinkType || (entry.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0)
                     return Fail($"archive entry '{entry.FullName}' is a symbolic link");
 
-                var rawName = entry.FullName;
+                var rawName = rules is null ? entry.FullName : entry.FullName.Replace('\\', '/');
                 if (string.IsNullOrEmpty(rawName))
                     return Fail("archive contains an entry with an empty path");
 
@@ -106,11 +123,11 @@ public static class ContentPackArchiveExtractor
                 if (entry.Length < 0)
                     return Fail($"archive entry '{rawName}' has negative uncompressed length");
 
-                if (entry.Length > MaxEntryBytes)
-                    return Fail($"archive entry '{rawName}' exceeds max file size ({entry.Length} > {MaxEntryBytes})");
+                if (entry.Length > fileLimit)
+                    return Fail($"archive entry '{rawName}' exceeds max file size ({entry.Length} > {fileLimit})");
 
-                if (declaredTotal > MaxTotalBytes - entry.Length)
-                    return Fail($"archive total uncompressed size exceeds limit ({MaxTotalBytes} bytes)");
+                if (declaredTotal > totalLimit - entry.Length)
+                    return Fail($"archive total uncompressed size exceeds limit ({totalLimit} bytes)");
                 declaredTotal += entry.Length;
 
                 if (!seenFiles.Add(pathToValidate))
@@ -138,7 +155,21 @@ public static class ContentPackArchiveExtractor
             }
 
             string? wrapperFolder = null;
-            if (hasRootPackJson)
+            if (rules is not null)
+            {
+                if (seenFiles.Count == 0)
+                    return Fail("archive is empty");
+                var prefix = rules.PackageId + "/";
+                if (seenFiles.All(path => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                    wrapperFolder = prefix;
+                foreach (var file in seenFiles)
+                {
+                    var relative = wrapperFolder is null ? file : file[wrapperFolder.Length..];
+                    if (rules.ValidateFile(relative) is { } failure)
+                        return Fail(failure);
+                }
+            }
+            else if (hasRootPackJson)
             {
                 if (wrapperPackJsonDirs.Count > 0)
                     return Fail("archive contains ambiguous pack.json manifests at both root and subfolder");
@@ -153,13 +184,17 @@ public static class ContentPackArchiveExtractor
             }
 
             Directory.CreateDirectory(destFull);
+            extracting = true;
             var rootWithSep = destFull + Path.DirectorySeparatorChar;
             var buffer = new byte[CopyBufferSize];
             long totalExtracted = 0;
 
-            foreach (var (entry, relativePath, isDirectory) in validatedEntries)
+            foreach (var (entry, rawPath, isDirectory) in validatedEntries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (isDirectory && rules is not null)
+                    continue;
+                var relativePath = rules is not null && wrapperFolder is not null ? rawPath[wrapperFolder.Length..] : rawPath;
 
                 var targetPath = Path.GetFullPath(Path.Combine(destFull, relativePath.Replace('/', Path.DirectorySeparatorChar)));
                 if (!targetPath.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
@@ -177,7 +212,7 @@ public static class ContentPackArchiveExtractor
 
                 long entryExtracted = 0;
                 using var src = entry.Open();
-                using var dst = new FileStream(targetPath, FileMode.Create, FileAccess.Write, FileShare.None, CopyBufferSize);
+                using var dst = new FileStream(targetPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, CopyBufferSize);
                 while (true)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -186,22 +221,25 @@ public static class ContentPackArchiveExtractor
                         break;
 
                     entryExtracted += read;
-                    if (entryExtracted > MaxEntryBytes)
+                    if (entryExtracted > fileLimit)
                     {
                         dst.Dispose();
-                        return FailAndClean(destFull, $"archive entry '{relativePath}' exceeded max uncompressed size ({MaxEntryBytes} bytes)");
+                        return FailAndClean(destFull, $"archive entry '{relativePath}' exceeded max uncompressed size ({fileLimit} bytes)");
                     }
 
                     totalExtracted += read;
-                    if (totalExtracted > MaxTotalBytes)
+                    if (totalExtracted > totalLimit)
                     {
                         dst.Dispose();
-                        return FailAndClean(destFull, $"archive exceeded max total uncompressed size ({MaxTotalBytes} bytes)");
+                        return FailAndClean(destFull, $"archive exceeded max total uncompressed size ({totalLimit} bytes)");
                     }
 
                     dst.Write(buffer, 0, read);
                 }
             }
+
+            if (rules is not null)
+                return new ContentPackExtractResult(true, destFull, null);
 
             var packRoot = wrapperFolder is null
                 ? destFull
@@ -218,12 +256,14 @@ public static class ContentPackArchiveExtractor
         }
         catch (OperationCanceledException)
         {
-            TryDeleteDirectory(destFull);
+            if (extracting)
+                TryDeleteDirectory(destFull);
             throw;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            TryDeleteDirectory(destFull);
+            if (extracting)
+                TryDeleteDirectory(destFull);
             return Fail($"failed to extract archive: {ex.Message}");
         }
     }
@@ -273,7 +313,7 @@ public static class ContentPackArchiveExtractor
         return Fail(error);
     }
 
-    private static void TryDeleteDirectory(string path)
+    internal static void TryDeleteDirectory(string path)
     {
         try
         {
@@ -282,6 +322,7 @@ public static class ContentPackArchiveExtractor
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 }

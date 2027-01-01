@@ -1087,7 +1087,7 @@ public sealed class ProductionAcceptanceTests
             var toastGui = DispatchProxyStub.Create<IToastGui>((method, _) => DispatchProxyStub.Default(method.ReturnType));
             var timeline = new TimelineInterpreter();
             Timeline = timeline;
-            Service = new(actions, auras, client, Source, configuration, plugin, new EncounterTimelineLoader(), new CombatTimelineService(), new WorldProbe(configuration, actions, auras));
+            Service = CombatRoutineTestHost.Create(actions, auras, client, Source, configuration, plugin, new EncounterTimelineLoader(), new CombatTimelineService(), new WorldProbe(configuration, actions, auras));
             var dispatcher = new BindingDispatcher(Service, _ui);
             Manager = new(Service, client, _ui, new StubLocalization(), plugin, commands, chatGui, toastGui, configuration, HostServices(), timeline);
             var hotkeys = new CombatRoutineHotkeys(_ui, dispatcher, new EmptyInput(), new HotkeyCapture());

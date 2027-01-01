@@ -1553,7 +1553,7 @@ public sealed class ResolverCandidateTransactionTests
             Configuration = new Configuration { Probe = new ProbeSettings { Enabled = false } };
             var actions = CombatRoutineServiceStubs.ActionByTarget(
                 (actionId, _) => actionId == 10u ? action10Range : ActionRangeCheck.Ok);
-            Service = new CombatRoutineService(
+            Service = CombatRoutineTestHost.Create(
                 actions,
                 CombatRoutineServiceStubs.Aura(),
                 CombatRoutineServiceStubs.Client(),

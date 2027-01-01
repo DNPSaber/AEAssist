@@ -155,11 +155,30 @@ public sealed class BlackMagePackageEntry : IRoutinePackage, ICombatRoutinePacka
             })
             .Resolver(ResolverLane.Always, "blackmage-idle-ogcd", (frame, context) =>
             {
-                if (frame.ExecutionWindow is not { CanSubmitOgcd: false, CanSubmitIdleOgcd: true })
-                    return ResolverResult.NoDecision;
-                var result = policy.IdleOgcd(frame, context, out var ruleId);
-                debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Always, ruleId ?? "blm-idle-ogcd", in result);
-                return result;
+                var win = frame.ExecutionWindow;
+                if (win is { CanSubmitOgcd: false, CanSubmitIdleOgcd: true })
+                {
+                    var result = policy.IdleOgcd(frame, context, out var ruleId);
+                    debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Always, ruleId ?? "blm-idle-ogcd", in result);
+                    return result;
+                }
+
+                if (!win.CanSubmitOgcd
+                    && win.OgcdQueueOpen
+                    && !win.ClosedForCycle
+                    && !win.ServerAckPending
+                    && win.SubmittedReservations == 0
+                    && win.PrePullOpenMs is not > 0
+                    && win.GcdRemainingMs is > 0
+                    && win.GcdQueueOpenMs is > 0
+                    && win.GcdRemainingMs <= win.GcdQueueOpenMs)
+                {
+                    var tailResult = policy.GcdTailOgcd(frame, context, out var tailRuleId);
+                    debugMonitor.Record(frame.Header.SampledAtMs, ResolverLane.Always, tailRuleId ?? "blm-tail-ogcd", in tailResult);
+                    return tailResult;
+                }
+
+                return ResolverResult.NoDecision;
             })
             // v3 受限窗口接管：候选与纯前瞻只覆盖受限移动/读条窗口（移动、窄读条上限、停手迫近）；
             // 非受限帧不产出候选/空预告，继续由既有 blackmage-gcd 与旧路径处理；此键旧 handler 在

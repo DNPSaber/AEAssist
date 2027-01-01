@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o6nchadarnook",
+  "encounterId": "ecs-o6nchadarnook",
+  "encounterHash": "4b122483fa81350d",
+  "liveCasts": {"scriptHash":"4b122483fa81350d083452a2d5c39380cad7c67c7fc35e54865c0b22f25061e4","cast":[],"area":[10293,10295,10306],"damage":[10282,10284,10987],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

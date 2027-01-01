@@ -56,6 +56,18 @@
     },
     {
       "dutyKey": "fru",
+      "role": "forecast",
+      "variant": "fru",
+      "root": "bundle",
+      "path": "duties/fru/timeline/forecast.json",
+      "sha256": "35d633a9e9d5c1f1e126064b4088732f7d3e77f532ad3e237a32227f1ab12210",
+      "sourceId": "_official",
+      "territoryId": 1238,
+      "encounterId": "fru",
+      "encounterHash": "508e4171ceb50a9f"
+    },
+    {
+      "dutyKey": "fru",
       "role": "strategy",
       "variant": "cn-pug",
       "root": "bundle",

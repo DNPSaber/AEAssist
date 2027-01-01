@@ -323,6 +323,46 @@ public readonly struct ArenaBounds : IWalkableDomain
         };
     }
 
+    /// <summary>获取旋转矩形在世界 (X, Z) 平面上严格逆时针（CCW）排列的四个角点（零堆分配）。</summary>
+    public void GetRectCornersCcw(out Vector2 v0, out Vector2 v1, out Vector2 v2, out Vector2 v3)
+    {
+        v0 = FromRectLocal(-Param2, -Param1);
+        v1 = FromRectLocal(-Param2, Param1);
+        v2 = FromRectLocal(Param2, Param1);
+        v3 = FromRectLocal(Param2, -Param1);
+    }
+
+    /// <summary>计算场地外边界到给定中心点 <paramref name="origin"/> 的最大欧氏距离（无界返回 0，零堆分配）。</summary>
+    public float ComputeMaxRadiusFrom(Vector2 origin)
+    {
+        switch (Kind)
+        {
+            case ArenaBoundsKind.Circle:
+                return Vector2.Distance(origin, Center) + Param1;
+            case ArenaBoundsKind.Rect:
+            {
+                GetRectCornersCcw(out var v0, out var v1, out var v2, out var v3);
+                var maxSq = MathF.Max(
+                    MathF.Max(Vector2.DistanceSquared(origin, v0), Vector2.DistanceSquared(origin, v1)),
+                    MathF.Max(Vector2.DistanceSquared(origin, v2), Vector2.DistanceSquared(origin, v3)));
+                return MathF.Sqrt(maxSq);
+            }
+            case ArenaBoundsKind.ConvexPolygon when !_vertices.IsDefaultOrEmpty:
+            {
+                var maxSq = 0f;
+                for (var i = 0; i < _vertices.Length; i++)
+                    maxSq = MathF.Max(maxSq, Vector2.DistanceSquared(origin, _vertices[i]));
+                return MathF.Sqrt(maxSq);
+            }
+            case ArenaBoundsKind.Composite when !_holes.IsDefaultOrEmpty:
+                return _holes[0].ComputeMaxRadiusFrom(origin);
+            case ArenaBoundsKind.ComplexPolygon when _complexPolygon is not null:
+                return _complexPolygon.ComputeMaxRadiusFrom(origin);
+            default:
+                return 0f;
+        }
+    }
+
     /// <summary>计算场地包围盒。</summary>
     public bool TryComputeAabb(out Vector2 min, out Vector2 max)
     {

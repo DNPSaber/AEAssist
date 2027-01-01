@@ -102,6 +102,34 @@ public sealed class TacticalActuationBridge
         _targetDashDestResolver = ResolveWallSafeTargetDashDestination;
     }
 
+    internal void ObserveDisplacementBeforeSolve(
+        in CombatFrame frame,
+        in PerceptionFrameSnapshot perception,
+        in CombatObjectiveFrameOutput objective,
+        ReadOnlySpan<HazardPrimitive> activeHazards,
+        ReadOnlySpan<HazardPrimitive> futureHazards)
+    {
+        if (_actuationCoordinator is not { } coordinator
+            || (!coordinator.HasDisplacementExpectation && !coordinator.LastDisplacementReanchorAllowed))
+            return;
+
+        coordinator.ObservePendingMovementFailure(in frame);
+        if (!coordinator.HasDisplacementExpectation && !coordinator.LastDisplacementReanchorAllowed)
+            return;
+
+        var player = perception.PlayerXZ;
+        var now = perception.NowSec;
+        var coop = _configuration.Mechanics.Coop;
+        var walkable = perception.Domain.ContainsWalkable(player, now);
+        var safe = walkable && !objective.PlayerState.TraversalState.IsAirborneOrLocked
+            && WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(
+                activeHazards, player, now, now + 0.65f, coop.SafetyMarginYalms, coop.SnapshotCushionSec) >= 0f
+            && WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(
+                futureHazards, player, now, now + 0.65f, coop.SafetyMarginYalms, coop.SnapshotCushionSec) >= 0f;
+        coordinator.ObserveDisplacement(perception.NowMs, unchecked((long)frame.Header.RuntimeSessionId),
+            coordinator.MobilityGeneration, player, walkable, safe, objective.HasActiveUnexemptLocalKnockback);
+    }
+
     /// <summary>最近一帧提交给 <see cref="MovementArbiter"/> 的微移动与锁向请求。</summary>
     public MicroMovementRequest LatestMicroRequest { get; private set; } = MicroMovementRequest.None;
     /// <summary>最近一帧是否接管移动控制。</summary>
@@ -388,27 +416,6 @@ public sealed class TacticalActuationBridge
 
         var inMobilityPostSubmitSlide = _mobilityState.LastObservedConfirmedActionId != 0u
             && nowMs < _mobilityState.LocalDedupUntilMs;
-        if (_actuationCoordinator is not null)
-        {
-            // 位移归属：只在受理记账后的实际坐标匹配安全落点时允许重锚；击退重叠/不可行走/落点不符清除预期。
-            var attributionWalkable = domain.ContainsWalkable(playerXZ, nowSec);
-            var attributionSafe = attributionWalkable
-                && WorldHintsAndEdgeLogSystem.EvaluateMinHazardSdfOverWindow(
-                    activeHazards,
-                    playerXZ,
-                    nowSec,
-                    nowSec + 0.65f,
-                    settings.Coop.SafetyMarginYalms,
-                    probeSolverCfg.SnapshotCushionSec) >= 0f;
-            _actuationCoordinator.ObserveDisplacement(
-                nowMs,
-                unchecked((long)frame.Header.RuntimeSessionId),
-                _actuationCoordinator.MobilityGeneration,
-                playerXZ,
-                attributionWalkable,
-                attributionSafe,
-                objective.HasActiveUnexemptLocalKnockback);
-        }
         var hasOptionalFreeWeaveMobility = _mobilityState.LastRequest is { RequiresFreeWeave: true, IsSurvivalMandatory: false };
         var mobilityHandlingMoveNow = (_mobilityState.LastRequest.HasValue && !hasOptionalFreeWeaveMobility)
             || _mobilityState.IsAwaitingPreFacing

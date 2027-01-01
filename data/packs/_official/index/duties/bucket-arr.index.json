@@ -24,6 +24,18 @@
       ]
     },
     {
+      "dutyKey": "a10trash1",
+      "role": "forecast",
+      "variant": "ecs-a10trash1",
+      "root": "bundle",
+      "path": "duties/a10trash1/timeline/forecast.json",
+      "sha256": "49be66aa12e57665cd489969a19caf0b9b610998fa729b3a581ee8e68525b486",
+      "sourceId": "_official",
+      "territoryId": 174,
+      "encounterId": "ecs-a10trash1",
+      "encounterHash": "3ef5d4a3d8b9ed28"
+    },
+    {
       "dutyKey": "a20trash1",
       "role": "encounterScript",
       "variant": "main",
@@ -41,6 +53,18 @@
       ]
     },
     {
+      "dutyKey": "a20trash1",
+      "role": "forecast",
+      "variant": "ecs-a20trash1",
+      "root": "bundle",
+      "path": "duties/a20trash1/timeline/forecast.json",
+      "sha256": "0a2beb79ae322823dd8864a64734d833bcda41832d62bd3eedb8bfaabd8a51ea",
+      "sourceId": "_official",
+      "territoryId": 372,
+      "encounterId": "ecs-a20trash1",
+      "encounterHash": "079a906c5bb2b6ee"
+    },
+    {
       "dutyKey": "a31angramainyu",
       "role": "encounterScript",
       "variant": "main",
@@ -56,6 +80,18 @@
           "sha256": "5ac145f22dc22b5f264ee68678e715cbd23ed8730b34d9d2bd9ca81e56761faf"
         }
       ]
+    },
+    {
+      "dutyKey": "a31angramainyu",
+      "role": "forecast",
+      "variant": "ecs-a31angramainyu",
+      "root": "bundle",
+      "path": "duties/a31angramainyu/timeline/forecast.json",
+      "sha256": "f9db5cc4955735dee1c2eed43d45bd9519e020c5c5f2590ddf49c6938bcd3214",
+      "sourceId": "_official",
+      "territoryId": 151,
+      "encounterId": "ecs-a31angramainyu",
+      "encounterHash": "cd780e995b3a0cea"
     },
     {
       "dutyKey": "d01sastasha",
@@ -117,6 +153,18 @@
       ]
     },
     {
+      "dutyKey": "d01sastasha",
+      "role": "forecast",
+      "variant": "ecs-d01sastasha",
+      "root": "bundle",
+      "path": "duties/d01sastasha/timeline/forecast.json",
+      "sha256": "2d3b84a930a5ea9c79c95bb423ee121c0f372fd02736fbcabbd04fa58d585661",
+      "sourceId": "_official",
+      "territoryId": 1036,
+      "encounterId": "ecs-d01sastasha",
+      "encounterHash": "4cb16db6f822c7a8"
+    },
+    {
       "dutyKey": "d06haukke",
       "role": "encounterScript",
       "variant": "main",
@@ -143,6 +191,18 @@
       "sourceId": "_official",
       "territoryId": 1040,
       "cfcId": 6
+    },
+    {
+      "dutyKey": "d06haukke",
+      "role": "forecast",
+      "variant": "ecs-d06haukke",
+      "root": "bundle",
+      "path": "duties/d06haukke/timeline/forecast.json",
+      "sha256": "9ef845867749948c02fac95f2ef43f328fdfef6f01c31d2274dbfca159ef962d",
+      "sourceId": "_official",
+      "territoryId": 1040,
+      "encounterId": "ecs-d06haukke",
+      "encounterHash": "5e5d012ef44f5768"
     },
     {
       "dutyKey": "d09cutters_cry",
@@ -173,6 +233,18 @@
       "cfcId": 12
     },
     {
+      "dutyKey": "d09cutters_cry",
+      "role": "forecast",
+      "variant": "ecs-d09cutters_cry",
+      "root": "bundle",
+      "path": "duties/d09cutters_cry/timeline/forecast.json",
+      "sha256": "04d272d3becedeb687fd45ceb0735011b615562d0472564d93289f9598b75248",
+      "sourceId": "_official",
+      "territoryId": 1303,
+      "encounterId": "ecs-d09cutters_cry",
+      "encounterHash": "f86b4b3938f606ac"
+    },
+    {
       "dutyKey": "d10stone_vigil",
       "role": "encounterScript",
       "variant": "main",
@@ -199,6 +271,18 @@
       "sourceId": "_official",
       "territoryId": 1042,
       "cfcId": 11
+    },
+    {
+      "dutyKey": "d10stone_vigil",
+      "role": "forecast",
+      "variant": "ecs-d10stone_vigil",
+      "root": "bundle",
+      "path": "duties/d10stone_vigil/timeline/forecast.json",
+      "sha256": "5a7b0f2b57c23562db32c9fda8dd3b0c95e65ebd29707a68594a2d099233faad",
+      "sourceId": "_official",
+      "territoryId": 1042,
+      "encounterId": "ecs-d10stone_vigil",
+      "encounterHash": "335b8243ea058e50"
     },
     {
       "dutyKey": "d11dzemael_darkhold",
@@ -229,6 +313,18 @@
       "cfcId": 13
     },
     {
+      "dutyKey": "d11dzemael_darkhold",
+      "role": "forecast",
+      "variant": "ecs-d11dzemael_darkhold",
+      "root": "bundle",
+      "path": "duties/d11dzemael_darkhold/timeline/forecast.json",
+      "sha256": "41b49b09d9e919ee958a2be2b18ab5a8b6d62358d4571c48be03b0ea090d2459",
+      "sourceId": "_official",
+      "territoryId": 1330,
+      "encounterId": "ecs-d11dzemael_darkhold",
+      "encounterHash": "88543de8daf6e17c"
+    },
+    {
       "dutyKey": "d12aurum_vale",
       "role": "encounterScript",
       "variant": "main",
@@ -255,6 +351,18 @@
       "sourceId": "_official",
       "territoryId": 1331,
       "cfcId": 5
+    },
+    {
+      "dutyKey": "d12aurum_vale",
+      "role": "forecast",
+      "variant": "ecs-d12aurum_vale",
+      "root": "bundle",
+      "path": "duties/d12aurum_vale/timeline/forecast.json",
+      "sha256": "353ff7a648cb774d9996055990985e6252c3205f6ded1c3111892ebf38c0fc6c",
+      "sourceId": "_official",
+      "territoryId": 1331,
+      "encounterId": "ecs-d12aurum_vale",
+      "encounterHash": "8314150bd9541bb3"
     },
     {
       "dutyKey": "d14praetorium",
@@ -285,6 +393,18 @@
       "cfcId": 16
     },
     {
+      "dutyKey": "d14praetorium",
+      "role": "forecast",
+      "variant": "ecs-d14praetorium",
+      "root": "bundle",
+      "path": "duties/d14praetorium/timeline/forecast.json",
+      "sha256": "b8304705bdd83fbeecaab2cddca01287113599ee28cc31628937ce64fce85cc9",
+      "sourceId": "_official",
+      "territoryId": 1044,
+      "encounterId": "ecs-d14praetorium",
+      "encounterHash": "c4fe35eff8c097ca"
+    },
+    {
       "dutyKey": "d15wandererspalace",
       "role": "encounterScript",
       "variant": "main",
@@ -300,6 +420,18 @@
           "sha256": "5e6e421772cc9b5756d4f5ea24347eacfe099a9e8bc25e80c926d5ea13de33b3"
         }
       ]
+    },
+    {
+      "dutyKey": "d15wandererspalace",
+      "role": "forecast",
+      "variant": "ecs-d15wandererspalace",
+      "root": "bundle",
+      "path": "duties/d15wandererspalace/timeline/forecast.json",
+      "sha256": "6e527daab84455cc9e0a8089b6eb6e681b7be2f332f88819ff5d5f78b2c66865",
+      "sourceId": "_official",
+      "territoryId": 159,
+      "encounterId": "ecs-d15wandererspalace",
+      "encounterHash": "027d81c879a2585e"
     },
     {
       "dutyKey": "d16amdapor",
@@ -319,6 +451,18 @@
       ]
     },
     {
+      "dutyKey": "d16amdapor",
+      "role": "forecast",
+      "variant": "ecs-d16amdapor",
+      "root": "bundle",
+      "path": "duties/d16amdapor/timeline/forecast.json",
+      "sha256": "22bafd5d8f8e05620a9226306bdfa803b673f740d7f19c643fc08ef7d463aebb",
+      "sourceId": "_official",
+      "territoryId": 167,
+      "encounterId": "ecs-d16amdapor",
+      "encounterHash": "0e54c5aa602695ed"
+    },
+    {
       "dutyKey": "d17pharossirius",
       "role": "encounterScript",
       "variant": "main",
@@ -334,6 +478,18 @@
           "sha256": "78655d68394ea300690d79122af761f415946c879393cd9c3d1f32f6bfdd4fb2"
         }
       ]
+    },
+    {
+      "dutyKey": "d17pharossirius",
+      "role": "forecast",
+      "variant": "ecs-d17pharossirius",
+      "root": "bundle",
+      "path": "duties/d17pharossirius/timeline/forecast.json",
+      "sha256": "8b23020817195b0f6fca7d9724a3fd6e8191609efceaa6fe0c3584c6ba49aea6",
+      "sourceId": "_official",
+      "territoryId": 160,
+      "encounterId": "ecs-d17pharossirius",
+      "encounterHash": "f3ac3aa9b6410d6f"
     },
     {
       "dutyKey": "d18copperbell_mines_hard",
@@ -353,6 +509,18 @@
       ]
     },
     {
+      "dutyKey": "d18copperbell_mines_hard",
+      "role": "forecast",
+      "variant": "ecs-d18copperbell_mines_hard",
+      "root": "bundle",
+      "path": "duties/d18copperbell_mines_hard/timeline/forecast.json",
+      "sha256": "499d4db8392844ed9f2f34394c51de7ee666a80bc722fdd28a8d7efb991b0a31",
+      "sourceId": "_official",
+      "territoryId": 349,
+      "encounterId": "ecs-d18copperbell_mines_hard",
+      "encounterHash": "29f74995b3256dcd"
+    },
+    {
       "dutyKey": "d19haukkemanorhard",
       "role": "encounterScript",
       "variant": "main",
@@ -368,6 +536,18 @@
           "sha256": "619d38fe5b172084136c9c0b08e2e8e3e86b41364d43d4a47b9f318bdb58f144"
         }
       ]
+    },
+    {
+      "dutyKey": "d19haukkemanorhard",
+      "role": "forecast",
+      "variant": "ecs-d19haukkemanorhard",
+      "root": "bundle",
+      "path": "duties/d19haukkemanorhard/timeline/forecast.json",
+      "sha256": "cdbaf52dbe04b935dc7b858cd20134e54c466903c22a627682964aee869ce960",
+      "sourceId": "_official",
+      "territoryId": 350,
+      "encounterId": "ecs-d19haukkemanorhard",
+      "encounterHash": "2659564e0178c102"
     },
     {
       "dutyKey": "d20lostcityofamdapor",
@@ -387,6 +567,18 @@
       ]
     },
     {
+      "dutyKey": "d20lostcityofamdapor",
+      "role": "forecast",
+      "variant": "ecs-d20lostcityofamdapor",
+      "root": "bundle",
+      "path": "duties/d20lostcityofamdapor/timeline/forecast.json",
+      "sha256": "dc896e2d3ff058716cc77f58e6351b5e8634cae195fc1a043eb7e92e41595be7",
+      "sourceId": "_official",
+      "territoryId": 363,
+      "encounterId": "ecs-d20lostcityofamdapor",
+      "encounterHash": "090d8f6342bff627"
+    },
+    {
       "dutyKey": "d21halatalihard",
       "role": "encounterScript",
       "variant": "main",
@@ -402,6 +594,18 @@
           "sha256": "dee7885f29daf136bb3928a178607f486329c04e618c16573c4f9e525e65c2fa"
         }
       ]
+    },
+    {
+      "dutyKey": "d21halatalihard",
+      "role": "forecast",
+      "variant": "ecs-d21halatalihard",
+      "root": "bundle",
+      "path": "duties/d21halatalihard/timeline/forecast.json",
+      "sha256": "29efd38f789313350b48f20f43d34cc9de673b606c2974463d0b3706769231ac",
+      "sourceId": "_official",
+      "territoryId": 360,
+      "encounterId": "ecs-d21halatalihard",
+      "encounterHash": "f4488ac73d5725e2"
     },
     {
       "dutyKey": "d22brayfloxslongstophard",
@@ -421,6 +625,18 @@
       ]
     },
     {
+      "dutyKey": "d22brayfloxslongstophard",
+      "role": "forecast",
+      "variant": "ecs-d22brayfloxslongstophard",
+      "root": "bundle",
+      "path": "duties/d22brayfloxslongstophard/timeline/forecast.json",
+      "sha256": "dc2b9e08ff41ab403273f156f329e0529d71ec25734e6328f8f0a37aed776ebf",
+      "sourceId": "_official",
+      "territoryId": 362,
+      "encounterId": "ecs-d22brayfloxslongstophard",
+      "encounterHash": "f622c343ccc7dba1"
+    },
+    {
       "dutyKey": "d23hullbreakerisle",
       "role": "encounterScript",
       "variant": "main",
@@ -436,6 +652,18 @@
           "sha256": "1cef70af62122b277a7056fc622899ac0f52833802e575d43143361973a49fd9"
         }
       ]
+    },
+    {
+      "dutyKey": "d23hullbreakerisle",
+      "role": "forecast",
+      "variant": "ecs-d23hullbreakerisle",
+      "root": "bundle",
+      "path": "duties/d23hullbreakerisle/timeline/forecast.json",
+      "sha256": "aaf432e76b7a7660d88944eacf16e01d4eb61ff467e1ac87914e92040ca144ce",
+      "sourceId": "_official",
+      "territoryId": 361,
+      "encounterId": "ecs-d23hullbreakerisle",
+      "encounterHash": "21ddbac84e41085a"
     },
     {
       "dutyKey": "d24tamtaradeepcrofthard",
@@ -455,6 +683,18 @@
       ]
     },
     {
+      "dutyKey": "d24tamtaradeepcrofthard",
+      "role": "forecast",
+      "variant": "ecs-d24tamtaradeepcrofthard",
+      "root": "bundle",
+      "path": "duties/d24tamtaradeepcrofthard/timeline/forecast.json",
+      "sha256": "78a1f616e8e23b29353d141e0836d0700580bbc2fe891edb849b8325b975c9da",
+      "sourceId": "_official",
+      "territoryId": 373,
+      "encounterId": "ecs-d24tamtaradeepcrofthard",
+      "encounterHash": "a2d3836ad979cd16"
+    },
+    {
       "dutyKey": "d25stonevigilhard",
       "role": "encounterScript",
       "variant": "main",
@@ -470,6 +710,18 @@
           "sha256": "8a2963cb0e4140e5165909ad5c1896071565173a0dfaa3df741989850d85f7fe"
         }
       ]
+    },
+    {
+      "dutyKey": "d25stonevigilhard",
+      "role": "forecast",
+      "variant": "ecs-d25stonevigilhard",
+      "root": "bundle",
+      "path": "duties/d25stonevigilhard/timeline/forecast.json",
+      "sha256": "628d3590462da56665441091921320ae07d735c91a684fa50923a695f23af621",
+      "sourceId": "_official",
+      "territoryId": 365,
+      "encounterId": "ecs-d25stonevigilhard",
+      "encounterHash": "44c820416698064c"
     },
     {
       "dutyKey": "d26snowcloak",
@@ -538,6 +790,18 @@
       ]
     },
     {
+      "dutyKey": "d26snowcloak",
+      "role": "forecast",
+      "variant": "ecs-d26snowcloak",
+      "root": "bundle",
+      "path": "duties/d26snowcloak/timeline/forecast.json",
+      "sha256": "6287978e30415d3f4f6c869c663548322dcfe0c0f7524defaa6039bd7a3f5d8f",
+      "sourceId": "_official",
+      "territoryId": 1062,
+      "encounterId": "ecs-d26snowcloak",
+      "encounterHash": "0725af086b61875a"
+    },
+    {
       "dutyKey": "d27sastashahard",
       "role": "encounterScript",
       "variant": "main",
@@ -555,6 +819,18 @@
       ]
     },
     {
+      "dutyKey": "d27sastashahard",
+      "role": "forecast",
+      "variant": "ecs-d27sastashahard",
+      "root": "bundle",
+      "path": "duties/d27sastashahard/timeline/forecast.json",
+      "sha256": "f2a0dba000b568adc1fa45cb5cc31bdca62827502aaaaf79d89f555f16a3d57c",
+      "sourceId": "_official",
+      "territoryId": 387,
+      "encounterId": "ecs-d27sastashahard",
+      "encounterHash": "2cc0c00c7479c33b"
+    },
+    {
       "dutyKey": "d28sunkentempleofqarnhard",
       "role": "encounterScript",
       "variant": "main",
@@ -570,6 +846,18 @@
           "sha256": "d8b92a513bc4730e2d371531426454482b1f951b4d727757b39aff813093985e"
         }
       ]
+    },
+    {
+      "dutyKey": "d28sunkentempleofqarnhard",
+      "role": "forecast",
+      "variant": "ecs-d28sunkentempleofqarnhard",
+      "root": "bundle",
+      "path": "duties/d28sunkentempleofqarnhard/timeline/forecast.json",
+      "sha256": "e4e399f239113f76dad21b424c2dfc4dac4d0afebb39b94ffb1e64627f631563",
+      "sourceId": "_official",
+      "territoryId": 367,
+      "encounterId": "ecs-d28sunkentempleofqarnhard",
+      "encounterHash": "9b25d7f8df5e17e1"
     },
     {
       "dutyKey": "d29keeper_of_the_lake",
@@ -600,6 +888,18 @@
       "cfcId": 32
     },
     {
+      "dutyKey": "d29keeper_of_the_lake",
+      "role": "forecast",
+      "variant": "ecs-d29keeper_of_the_lake",
+      "root": "bundle",
+      "path": "duties/d29keeper_of_the_lake/timeline/forecast.json",
+      "sha256": "cc98db03e8e2fef8ad1be0ae1f730a372d762af70c1f287506cd713078221a20",
+      "sourceId": "_official",
+      "territoryId": 1063,
+      "encounterId": "ecs-d29keeper_of_the_lake",
+      "encounterHash": "24bed5d4ffb8d622"
+    },
+    {
       "dutyKey": "d30wandererspalacehard",
       "role": "encounterScript",
       "variant": "main",
@@ -617,6 +917,18 @@
       ]
     },
     {
+      "dutyKey": "d30wandererspalacehard",
+      "role": "forecast",
+      "variant": "ecs-d30wandererspalacehard",
+      "root": "bundle",
+      "path": "duties/d30wandererspalacehard/timeline/forecast.json",
+      "sha256": "939ce82c0ed648a7530971e00694172bfd1742f5937145c1221e65e723885bdf",
+      "sourceId": "_official",
+      "territoryId": 188,
+      "encounterId": "ecs-d30wandererspalacehard",
+      "encounterHash": "0fb733cb1f19fb1b"
+    },
+    {
       "dutyKey": "d31amdaporkeephard",
       "role": "encounterScript",
       "variant": "main",
@@ -632,6 +944,18 @@
           "sha256": "a46ea58e58da3d9286e37eb90a1d5a049316d8d6f400088335c474ddfbd17ad8"
         }
       ]
+    },
+    {
+      "dutyKey": "d31amdaporkeephard",
+      "role": "forecast",
+      "variant": "ecs-d31amdaporkeephard",
+      "root": "bundle",
+      "path": "duties/d31amdaporkeephard/timeline/forecast.json",
+      "sha256": "7607dae3ab3bbd78942f5a04e39325f46676cd582579b438a54d8175d2d061c3",
+      "sourceId": "_official",
+      "territoryId": 189,
+      "encounterId": "ecs-d31amdaporkeephard",
+      "encounterHash": "fd957a1839e74fba"
     },
     {
       "dutyKey": "d_f1d1_1037",
@@ -662,6 +986,18 @@
       "cfcId": 2
     },
     {
+      "dutyKey": "d_f1d1_1037",
+      "role": "forecast",
+      "variant": "ecs-d_f1d1_1037",
+      "root": "bundle",
+      "path": "duties/d_f1d1_1037/timeline/forecast.json",
+      "sha256": "de051faa40a870a12ce8cce934863ebdaca09c6e0c624a00f70b8df6594ed51e",
+      "sourceId": "_official",
+      "territoryId": 1037,
+      "encounterId": "ecs-d_f1d1_1037",
+      "encounterHash": "ee907d8f6f2cb0b7"
+    },
+    {
       "dutyKey": "d_f1r1_1039",
       "role": "encounterScript",
       "variant": "main",
@@ -688,6 +1024,18 @@
       "sourceId": "_official",
       "territoryId": 1039,
       "cfcId": 1
+    },
+    {
+      "dutyKey": "d_f1r1_1039",
+      "role": "forecast",
+      "variant": "ecs-d_f1r1_1039",
+      "root": "bundle",
+      "path": "duties/d_f1r1_1039/timeline/forecast.json",
+      "sha256": "7bba67cf5515eed0f5172e439e1c734a44921036e02e2e8cc360322014469b3c",
+      "sourceId": "_official",
+      "territoryId": 1039,
+      "encounterId": "ecs-d_f1r1_1039",
+      "encounterHash": "ed0825497fa00935"
     },
     {
       "dutyKey": "d_s1d2_1041",
@@ -718,6 +1066,18 @@
       "cfcId": 8
     },
     {
+      "dutyKey": "d_s1d2_1041",
+      "role": "forecast",
+      "variant": "ecs-d_s1d2_1041",
+      "root": "bundle",
+      "path": "duties/d_s1d2_1041/timeline/forecast.json",
+      "sha256": "38dc9834f90ba0fd302b7c1810488c64c04a83013be9c120baae8314bf01962e",
+      "sourceId": "_official",
+      "territoryId": 1041,
+      "encounterId": "ecs-d_s1d2_1041",
+      "encounterHash": "423bf6b22c824728"
+    },
+    {
       "dutyKey": "d_w1d1_1038",
       "role": "encounterScript",
       "variant": "main",
@@ -744,6 +1104,18 @@
       "sourceId": "_official",
       "territoryId": 1038,
       "cfcId": 3
+    },
+    {
+      "dutyKey": "d_w1d1_1038",
+      "role": "forecast",
+      "variant": "ecs-d_w1d1_1038",
+      "root": "bundle",
+      "path": "duties/d_w1d1_1038/timeline/forecast.json",
+      "sha256": "8311429d1559ad06cd32ef18755e12337ed8a8f66e49c2932871cada5356a464",
+      "sourceId": "_official",
+      "territoryId": 1038,
+      "encounterId": "ecs-d_w1d1_1038",
+      "encounterHash": "55867b9eff9286fb"
     },
     {
       "dutyKey": "d_w1d2_1245",
@@ -774,6 +1146,18 @@
       "cfcId": 7
     },
     {
+      "dutyKey": "d_w1d2_1245",
+      "role": "forecast",
+      "variant": "ecs-d_w1d2_1245",
+      "root": "bundle",
+      "path": "duties/d_w1d2_1245/timeline/forecast.json",
+      "sha256": "4a914214900e4407c1eed8fdbf4a57a97a1507de912727716c1e831321f74c99",
+      "sourceId": "_official",
+      "territoryId": 1245,
+      "encounterId": "ecs-d_w1d2_1245",
+      "encounterHash": "83c0fe65fc77aabb"
+    },
+    {
       "dutyKey": "d_w1d3_1267",
       "role": "encounterScript",
       "variant": "main",
@@ -800,6 +1184,18 @@
       "sourceId": "_official",
       "territoryId": 1267,
       "cfcId": 9
+    },
+    {
+      "dutyKey": "d_w1d3_1267",
+      "role": "forecast",
+      "variant": "ecs-d_w1d3_1267",
+      "root": "bundle",
+      "path": "duties/d_w1d3_1267/timeline/forecast.json",
+      "sha256": "915784d34412dd79c30c4bd0388b35a3f747b13af19900685638a103c264ce1f",
+      "sourceId": "_official",
+      "territoryId": 1267,
+      "encounterId": "ecs-d_w1d3_1267",
+      "encounterHash": "f5496a97df34bee1"
     },
     {
       "dutyKey": "d_w1d4_1043",
@@ -830,6 +1226,18 @@
       "cfcId": 15
     },
     {
+      "dutyKey": "d_w1d4_1043",
+      "role": "forecast",
+      "variant": "ecs-d_w1d4_1043",
+      "root": "bundle",
+      "path": "duties/d_w1d4_1043/timeline/forecast.json",
+      "sha256": "dc796abbf4f016ce9f2e95873d1f1311da476cb0716e59bf0f200fff55b95d43",
+      "sourceId": "_official",
+      "territoryId": 1043,
+      "encounterId": "ecs-d_w1d4_1043",
+      "encounterHash": "89620aa9e72baf79"
+    },
+    {
       "dutyKey": "ex1ultima",
       "role": "encounterScript",
       "variant": "main",
@@ -845,6 +1253,18 @@
           "sha256": "a54cb74ee1db660e9d11845fc392d5ab4b50c51a1722ff04116881c16735adc5"
         }
       ]
+    },
+    {
+      "dutyKey": "ex1ultima",
+      "role": "forecast",
+      "variant": "ecs-ex1ultima",
+      "root": "bundle",
+      "path": "duties/ex1ultima/timeline/forecast.json",
+      "sha256": "89602f3a454cd82ff21c7cb027ef799c7901f976450bdfedbf938699e566b998",
+      "sourceId": "_official",
+      "territoryId": 348,
+      "encounterId": "ecs-ex1ultima",
+      "encounterHash": "f9e719dd3cc0c264"
     },
     {
       "dutyKey": "ex2garuda",
@@ -864,6 +1284,18 @@
       ]
     },
     {
+      "dutyKey": "ex2garuda",
+      "role": "forecast",
+      "variant": "ecs-ex2garuda",
+      "root": "bundle",
+      "path": "duties/ex2garuda/timeline/forecast.json",
+      "sha256": "bc5ab83372dfb582409c5db1220db5d4d6053a7e86939d8e2d4c56b47eb56cf2",
+      "sourceId": "_official",
+      "territoryId": 297,
+      "encounterId": "ecs-ex2garuda",
+      "encounterHash": "76ed5ecd3f6ac9b0"
+    },
+    {
       "dutyKey": "ex3titan",
       "role": "encounterScript",
       "variant": "main",
@@ -879,6 +1311,18 @@
           "sha256": "be72ac8b8f78df2aece7c5c85e76f88fec435df2a944224944768346c96ab743"
         }
       ]
+    },
+    {
+      "dutyKey": "ex3titan",
+      "role": "forecast",
+      "variant": "ecs-ex3titan",
+      "root": "bundle",
+      "path": "duties/ex3titan/timeline/forecast.json",
+      "sha256": "c1ac799402dcde29ea9b51ed86626c6f691b94482498e965508708bae75d0008",
+      "sourceId": "_official",
+      "territoryId": 296,
+      "encounterId": "ecs-ex3titan",
+      "encounterHash": "c9f189a85987f765"
     },
     {
       "dutyKey": "ex4ifrit",
@@ -898,6 +1342,18 @@
       ]
     },
     {
+      "dutyKey": "ex4ifrit",
+      "role": "forecast",
+      "variant": "ecs-ex4ifrit",
+      "root": "bundle",
+      "path": "duties/ex4ifrit/timeline/forecast.json",
+      "sha256": "97902cd21a2ed8b36362114c9a1aa3a21324f19c25c827998ebc9a99e03d45fa",
+      "sourceId": "_official",
+      "territoryId": 295,
+      "encounterId": "ecs-ex4ifrit",
+      "encounterHash": "7bfaf097ad15103f"
+    },
+    {
       "dutyKey": "ex5ramuh",
       "role": "encounterScript",
       "variant": "main",
@@ -913,6 +1369,18 @@
           "sha256": "9bcef367ba8da52bc3bad948d1d19a5380881c5b9ef1484f7276e5f50d1dec3c"
         }
       ]
+    },
+    {
+      "dutyKey": "ex5ramuh",
+      "role": "forecast",
+      "variant": "ecs-ex5ramuh",
+      "root": "bundle",
+      "path": "duties/ex5ramuh/timeline/forecast.json",
+      "sha256": "5620f2037a70a897e3360912795813ac8f0b5a2dbfdfcabeab5219766782d695",
+      "sourceId": "_official",
+      "territoryId": 375,
+      "encounterId": "ecs-ex5ramuh",
+      "encounterHash": "51e1e950b42f823a"
     },
     {
       "dutyKey": "ex6shiva",
@@ -932,6 +1400,18 @@
       ]
     },
     {
+      "dutyKey": "ex6shiva",
+      "role": "forecast",
+      "variant": "ecs-ex6shiva",
+      "root": "bundle",
+      "path": "duties/ex6shiva/timeline/forecast.json",
+      "sha256": "6bca15d30463bbdd43487316e7ed85f6ac6ec86a6699032c18358c137594c760",
+      "sourceId": "_official",
+      "territoryId": 378,
+      "encounterId": "ecs-ex6shiva",
+      "encounterHash": "b40346ddb994d125"
+    },
+    {
       "dutyKey": "t01caduceus",
       "role": "encounterScript",
       "variant": "main",
@@ -947,6 +1427,18 @@
           "sha256": "cec425c688c72baa2c5a9d9cf7351bf25cd32616576d6411e3a49bc980735daa"
         }
       ]
+    },
+    {
+      "dutyKey": "t01caduceus",
+      "role": "forecast",
+      "variant": "ecs-t01caduceus",
+      "root": "bundle",
+      "path": "duties/t01caduceus/timeline/forecast.json",
+      "sha256": "167fc47c9956044418e1a62dc3d2cd562e31576d2eeeb47033536b992d87efe0",
+      "sourceId": "_official",
+      "territoryId": 241,
+      "encounterId": "ecs-t01caduceus",
+      "encounterHash": "1e332c479eb4c31d"
     },
     {
       "dutyKey": "t02multiads",
@@ -966,6 +1458,18 @@
       ]
     },
     {
+      "dutyKey": "t02multiads",
+      "role": "forecast",
+      "variant": "ecs-t02multiads",
+      "root": "bundle",
+      "path": "duties/t02multiads/timeline/forecast.json",
+      "sha256": "8d4f602fab02a79ddf636ba89962518f5c51f320e8a11a63a36a1f451e7e3767",
+      "sourceId": "_official",
+      "territoryId": 242,
+      "encounterId": "ecs-t02multiads",
+      "encounterHash": "aa2b7028c3df2c28"
+    },
+    {
       "dutyKey": "t04gauntlet",
       "role": "encounterScript",
       "variant": "main",
@@ -981,6 +1485,18 @@
           "sha256": "7677f24f4d4b36b89945de75f6798f51b54ed9a3510a0d08b74b688ae01d39c6"
         }
       ]
+    },
+    {
+      "dutyKey": "t04gauntlet",
+      "role": "forecast",
+      "variant": "ecs-t04gauntlet",
+      "root": "bundle",
+      "path": "duties/t04gauntlet/timeline/forecast.json",
+      "sha256": "98c3d9c2d46b08ee122f6a91a55f2c3e0901cc64fe09d098625bd73ac90911dc",
+      "sourceId": "_official",
+      "territoryId": 244,
+      "encounterId": "ecs-t04gauntlet",
+      "encounterHash": "25b32f6e288e710c"
     },
     {
       "dutyKey": "t05ifrith",
@@ -1000,6 +1516,18 @@
       ]
     },
     {
+      "dutyKey": "t05ifrith",
+      "role": "forecast",
+      "variant": "ecs-t05ifrith",
+      "root": "bundle",
+      "path": "duties/t05ifrith/timeline/forecast.json",
+      "sha256": "abe311e54fd50224d85663f4562e3565219678a6f637837f8db5f97b8e127ffa",
+      "sourceId": "_official",
+      "territoryId": 292,
+      "encounterId": "ecs-t05ifrith",
+      "encounterHash": "0e87e65dbe158ab1"
+    },
+    {
       "dutyKey": "t05twintania",
       "role": "encounterScript",
       "variant": "main",
@@ -1015,6 +1543,18 @@
           "sha256": "92b0718ae51f36485db6a893a5d79e935b22a13c881015031e83725ae90625ef"
         }
       ]
+    },
+    {
+      "dutyKey": "t05twintania",
+      "role": "forecast",
+      "variant": "ecs-t05twintania",
+      "root": "bundle",
+      "path": "duties/t05twintania/timeline/forecast.json",
+      "sha256": "1a0a4258cea22a9af1b1521f9fcbfe873e7de78d430f97058c5385ff3be7e72a",
+      "sourceId": "_official",
+      "territoryId": 245,
+      "encounterId": "ecs-t05twintania",
+      "encounterHash": "ed0944525aaa46d9"
     },
     {
       "dutyKey": "t06garudah",
@@ -1034,6 +1574,18 @@
       ]
     },
     {
+      "dutyKey": "t06garudah",
+      "role": "forecast",
+      "variant": "ecs-t06garudah",
+      "root": "bundle",
+      "path": "duties/t06garudah/timeline/forecast.json",
+      "sha256": "7a21d451a97684eefc7847756bd7d16470b79fe80e9e4fd61c32484aabbddd83",
+      "sourceId": "_official",
+      "territoryId": 294,
+      "encounterId": "ecs-t06garudah",
+      "encounterHash": "5e4a320f4c794dbe"
+    },
+    {
       "dutyKey": "t06rafflesia",
       "role": "encounterScript",
       "variant": "main",
@@ -1049,6 +1601,18 @@
           "sha256": "68e80b4814e1b0f83d37841d0758943b9b761172495b3d8839f1a51928e22a43"
         }
       ]
+    },
+    {
+      "dutyKey": "t06rafflesia",
+      "role": "forecast",
+      "variant": "ecs-t06rafflesia",
+      "root": "bundle",
+      "path": "duties/t06rafflesia/timeline/forecast.json",
+      "sha256": "8a45cbe385e7c339c2beca3bb764c57fa91dfdf8cf624a31bc8ab84cd4ea966a",
+      "sourceId": "_official",
+      "territoryId": 355,
+      "encounterId": "ecs-t06rafflesia",
+      "encounterHash": "276f2e7fffea7640"
     },
     {
       "dutyKey": "t07melusine",
@@ -1068,6 +1632,18 @@
       ]
     },
     {
+      "dutyKey": "t07melusine",
+      "role": "forecast",
+      "variant": "ecs-t07melusine",
+      "root": "bundle",
+      "path": "duties/t07melusine/timeline/forecast.json",
+      "sha256": "3d814ae3fbad7c660714a6a8f3bfa14e0c99f504ff9a456a05fa9b6ef5f0b7c4",
+      "sourceId": "_official",
+      "territoryId": 356,
+      "encounterId": "ecs-t07melusine",
+      "encounterHash": "0e3c95805ac660b1"
+    },
+    {
       "dutyKey": "t07titanh",
       "role": "encounterScript",
       "variant": "main",
@@ -1083,6 +1659,18 @@
           "sha256": "eeb27c6852fe266b6cc9856b07d9e0de30e7346108176893fae0ff8d2b360e90"
         }
       ]
+    },
+    {
+      "dutyKey": "t07titanh",
+      "role": "forecast",
+      "variant": "ecs-t07titanh",
+      "root": "bundle",
+      "path": "duties/t07titanh/timeline/forecast.json",
+      "sha256": "1a36c61c3c1df29fb025da83c5c6ae77eaa83c522c85d3d8f2b42ff2571a673d",
+      "sourceId": "_official",
+      "territoryId": 293,
+      "encounterId": "ecs-t07titanh",
+      "encounterHash": "82b8132c03ce9fc4"
     },
     {
       "dutyKey": "t08avatar",
@@ -1102,6 +1690,18 @@
       ]
     },
     {
+      "dutyKey": "t08avatar",
+      "role": "forecast",
+      "variant": "ecs-t08avatar",
+      "root": "bundle",
+      "path": "duties/t08avatar/timeline/forecast.json",
+      "sha256": "e341d9b7923216d14754af631c4eeeec4b06b45bee5c58ce80365239fd7ea0b7",
+      "sourceId": "_official",
+      "territoryId": 357,
+      "encounterId": "ecs-t08avatar",
+      "encounterHash": "a4a912edf013d51f"
+    },
+    {
       "dutyKey": "t08thornmarchh",
       "role": "encounterScript",
       "variant": "main",
@@ -1117,6 +1717,18 @@
           "sha256": "5d68ff8c7b0a8383aa5ac10ed056e0fbd7956a35dd3573e1f81c565d03d3651c"
         }
       ]
+    },
+    {
+      "dutyKey": "t08thornmarchh",
+      "role": "forecast",
+      "variant": "ecs-t08thornmarchh",
+      "root": "bundle",
+      "path": "duties/t08thornmarchh/timeline/forecast.json",
+      "sha256": "e91b95629c8667f77c25b1f031aced08d3bd6fae075b5bbc85131768525a8a41",
+      "sourceId": "_official",
+      "territoryId": 1067,
+      "encounterId": "ecs-t08thornmarchh",
+      "encounterHash": "7fc708ac27b91201"
     },
     {
       "dutyKey": "t09nael",
@@ -1136,6 +1748,18 @@
       ]
     },
     {
+      "dutyKey": "t09nael",
+      "role": "forecast",
+      "variant": "ecs-t09nael",
+      "root": "bundle",
+      "path": "duties/t09nael/timeline/forecast.json",
+      "sha256": "c429966bb47dbc0a8d1a7ca8b074cde5fbf2fc1733da79abb36cdab54d0304d5",
+      "sourceId": "_official",
+      "territoryId": 358,
+      "encounterId": "ecs-t09nael",
+      "encounterHash": "000c0b444ef729e4"
+    },
+    {
       "dutyKey": "t09whorleaterh",
       "role": "encounterScript",
       "variant": "main",
@@ -1151,6 +1775,18 @@
           "sha256": "916fa51933adbcd0dd6edca8123ffaa049bfe5f8514a6dcc7e38310005d04f15"
         }
       ]
+    },
+    {
+      "dutyKey": "t09whorleaterh",
+      "role": "forecast",
+      "variant": "ecs-t09whorleaterh",
+      "root": "bundle",
+      "path": "duties/t09whorleaterh/timeline/forecast.json",
+      "sha256": "5469805f07f62f2d3d05baa02bf2209ffd01c13695e8f7e6ccb4c065bbbd9af9",
+      "sourceId": "_official",
+      "territoryId": 281,
+      "encounterId": "ecs-t09whorleaterh",
+      "encounterHash": "87e1742468fe2c6e"
     },
     {
       "dutyKey": "t10imdugud",
@@ -1170,6 +1806,18 @@
       ]
     },
     {
+      "dutyKey": "t10imdugud",
+      "role": "forecast",
+      "variant": "ecs-t10imdugud",
+      "root": "bundle",
+      "path": "duties/t10imdugud/timeline/forecast.json",
+      "sha256": "4972102f86cc739c05bf02b340f5d9eae03fda6bc91c1d8fd30b02c2a4366f63",
+      "sourceId": "_official",
+      "territoryId": 193,
+      "encounterId": "ecs-t10imdugud",
+      "encounterHash": "61f8bcc43f2dbbf3"
+    },
+    {
       "dutyKey": "t10ramuhh",
       "role": "encounterScript",
       "variant": "main",
@@ -1185,6 +1833,18 @@
           "sha256": "016e693f5daaf9efff98b5bb849a4a1eba54b83ee254e00912cad83e15835909"
         }
       ]
+    },
+    {
+      "dutyKey": "t10ramuhh",
+      "role": "forecast",
+      "variant": "ecs-t10ramuhh",
+      "root": "bundle",
+      "path": "duties/t10ramuhh/timeline/forecast.json",
+      "sha256": "85d9a6e0baae466d495b253a2454909044c4aff169bbe1636ce420559354027f",
+      "sourceId": "_official",
+      "territoryId": 374,
+      "encounterId": "ecs-t10ramuhh",
+      "encounterHash": "1ca22eecf8087773"
     },
     {
       "dutyKey": "t11kaliya",
@@ -1204,6 +1864,18 @@
       ]
     },
     {
+      "dutyKey": "t11kaliya",
+      "role": "forecast",
+      "variant": "ecs-t11kaliya",
+      "root": "bundle",
+      "path": "duties/t11kaliya/timeline/forecast.json",
+      "sha256": "440fb471453290bf57ebdfc5c35abccacb50c8be65b10243ec3b52701b408ba0",
+      "sourceId": "_official",
+      "territoryId": 194,
+      "encounterId": "ecs-t11kaliya",
+      "encounterHash": "09bd774035d3d5f9"
+    },
+    {
       "dutyKey": "t11shivah",
       "role": "encounterScript",
       "variant": "main",
@@ -1219,6 +1891,18 @@
           "sha256": "e037b259923123d0cd1d029347712ba43d37ff439e6a32a508b4cddaee955d93"
         }
       ]
+    },
+    {
+      "dutyKey": "t11shivah",
+      "role": "forecast",
+      "variant": "ecs-t11shivah",
+      "root": "bundle",
+      "path": "duties/t11shivah/timeline/forecast.json",
+      "sha256": "f42311ded686c8654a490471292a5635ff325c1ead0b6a1074e208874f056477",
+      "sourceId": "_official",
+      "territoryId": 377,
+      "encounterId": "ecs-t11shivah",
+      "encounterHash": "08d8f960035449e1"
     },
     {
       "dutyKey": "t12nabriales",
@@ -1238,6 +1922,18 @@
       ]
     },
     {
+      "dutyKey": "t12nabriales",
+      "role": "forecast",
+      "variant": "ecs-t12nabriales",
+      "root": "bundle",
+      "path": "duties/t12nabriales/timeline/forecast.json",
+      "sha256": "96c9af5e279db73523e769d3c617f62143f5182f3348c0ebce5c3b7a2cbb920b",
+      "sourceId": "_official",
+      "territoryId": 426,
+      "encounterId": "ecs-t12nabriales",
+      "encounterHash": "5d3fb39d5d69cf35"
+    },
+    {
       "dutyKey": "t12phoenix",
       "role": "encounterScript",
       "variant": "main",
@@ -1253,6 +1949,18 @@
           "sha256": "a30c4ccf1a56a5b49b229b6ca7d5e36e5018c310cfdad348f54fb3be0858791f"
         }
       ]
+    },
+    {
+      "dutyKey": "t12phoenix",
+      "role": "forecast",
+      "variant": "ecs-t12phoenix",
+      "root": "bundle",
+      "path": "duties/t12phoenix/timeline/forecast.json",
+      "sha256": "4aeb0d9d3030bc5d66bdb72f220d73e3c261d8736af424df54cf2179664e49f1",
+      "sourceId": "_official",
+      "territoryId": 195,
+      "encounterId": "ecs-t12phoenix",
+      "encounterHash": "dd28b272e7b530c5"
     },
     {
       "dutyKey": "t13bahamutprime",
@@ -1272,6 +1980,18 @@
       ]
     },
     {
+      "dutyKey": "t13bahamutprime",
+      "role": "forecast",
+      "variant": "ecs-t13bahamutprime",
+      "root": "bundle",
+      "path": "duties/t13bahamutprime/timeline/forecast.json",
+      "sha256": "f8148898966e476f4d601a4167bf6ccdf3beb16710b26ab51a55df6a5ad465cc",
+      "sourceId": "_official",
+      "territoryId": 196,
+      "encounterId": "ecs-t13bahamutprime",
+      "encounterHash": "615c99b50bae54b4"
+    },
+    {
       "dutyKey": "t13ultrostyphon",
       "role": "encounterScript",
       "variant": "main",
@@ -1287,6 +2007,18 @@
           "sha256": "dc30678a2fc141f1ebad3d6a3d64bba57eff80ab51ac85f61206d0731fd511ab"
         }
       ]
+    },
+    {
+      "dutyKey": "t13ultrostyphon",
+      "role": "forecast",
+      "variant": "ecs-t13ultrostyphon",
+      "root": "bundle",
+      "path": "duties/t13ultrostyphon/timeline/forecast.json",
+      "sha256": "988811b4e8c3236d4305a382fa02608b596c16693f706b9e17273cedd1ffce16",
+      "sourceId": "_official",
+      "territoryId": 142,
+      "encounterId": "ecs-t13ultrostyphon",
+      "encounterHash": "a07836501319c853"
     },
     {
       "dutyKey": "t14chimera",
@@ -1306,6 +2038,18 @@
       ]
     },
     {
+      "dutyKey": "t14chimera",
+      "role": "forecast",
+      "variant": "ecs-t14chimera",
+      "root": "bundle",
+      "path": "duties/t14chimera/timeline/forecast.json",
+      "sha256": "0591a3d502c12f4d2ddd3e94e46383fe55ae30ec6b1970d97a985de18b3474fd",
+      "sourceId": "_official",
+      "territoryId": 368,
+      "encounterId": "ecs-t14chimera",
+      "encounterHash": "2bbc82ee9015b119"
+    },
+    {
       "dutyKey": "t15hydra",
       "role": "encounterScript",
       "variant": "main",
@@ -1321,6 +2065,18 @@
           "sha256": "84178ebbdbe773e07ede31061d05bfeede1111d680e249b95d4d2dd907df8e4f"
         }
       ]
+    },
+    {
+      "dutyKey": "t15hydra",
+      "role": "forecast",
+      "variant": "ecs-t15hydra",
+      "root": "bundle",
+      "path": "duties/t15hydra/timeline/forecast.json",
+      "sha256": "22f8b4a63f906820f05ee7f6ddd43947ff18841b00c7ed4defeddb13743d73ff",
+      "sourceId": "_official",
+      "territoryId": 369,
+      "encounterId": "ecs-t15hydra",
+      "encounterHash": "70bfca18ce3a3aad"
     },
     {
       "dutyKey": "t16gilgamesh",
@@ -1340,6 +2096,18 @@
       ]
     },
     {
+      "dutyKey": "t16gilgamesh",
+      "role": "forecast",
+      "variant": "ecs-t16gilgamesh",
+      "root": "bundle",
+      "path": "duties/t16gilgamesh/timeline/forecast.json",
+      "sha256": "fd3bd6176a10e6384dc2cf0c51c1b50f8b4c39fdf2a17e296956096096ac49f0",
+      "sourceId": "_official",
+      "territoryId": 366,
+      "encounterId": "ecs-t16gilgamesh",
+      "encounterHash": "309a2be6e0bb2ba6"
+    },
+    {
       "dutyKey": "t17bigkeep",
       "role": "encounterScript",
       "variant": "main",
@@ -1357,6 +2125,18 @@
       ]
     },
     {
+      "dutyKey": "t17bigkeep",
+      "role": "forecast",
+      "variant": "ecs-t17bigkeep",
+      "root": "bundle",
+      "path": "duties/t17bigkeep/timeline/forecast.json",
+      "sha256": "15cb5dadfce54a635cc021b7a3ce2322c2c34420c70481186db247417664583c",
+      "sourceId": "_official",
+      "territoryId": 396,
+      "encounterId": "ecs-t17bigkeep",
+      "encounterHash": "d5351f8e76d1b6b6"
+    },
+    {
       "dutyKey": "t18urthsfount",
       "role": "encounterScript",
       "variant": "main",
@@ -1372,6 +2152,18 @@
           "sha256": "de71ed046a720e7c4e78d78f9e89e8c31c90f227a31eac02c78fbf061c4ce771"
         }
       ]
+    },
+    {
+      "dutyKey": "t18urthsfount",
+      "role": "forecast",
+      "variant": "ecs-t18urthsfount",
+      "root": "bundle",
+      "path": "duties/t18urthsfount/timeline/forecast.json",
+      "sha256": "e5ebb25b7cc9a1322222e669d926c61d16318e4a19a9c5eaff774279f6aa45e5",
+      "sourceId": "_official",
+      "territoryId": 394,
+      "encounterId": "ecs-t18urthsfount",
+      "encounterHash": "bbda56c7b5b0fa49"
     },
     {
       "dutyKey": "t_r1fa_1047",
@@ -1402,6 +2194,18 @@
       "cfcId": 58
     },
     {
+      "dutyKey": "t_r1fa_1047",
+      "role": "forecast",
+      "variant": "ecs-t_r1fa_1047",
+      "root": "bundle",
+      "path": "duties/t_r1fa_1047/timeline/forecast.json",
+      "sha256": "71f0a021fff16949d1fe4afc879e1a3d42b8428bc4b3ac39367b1ab795817e23",
+      "sourceId": "_official",
+      "territoryId": 1047,
+      "encounterId": "ecs-t_r1fa_1047",
+      "encounterHash": "723578ac05749178"
+    },
+    {
       "dutyKey": "t_s1fa_1046",
       "role": "encounterScript",
       "variant": "main",
@@ -1428,6 +2232,18 @@
       "sourceId": "_official",
       "territoryId": 1046,
       "cfcId": 57
+    },
+    {
+      "dutyKey": "t_s1fa_1046",
+      "role": "forecast",
+      "variant": "ecs-t_s1fa_1046",
+      "root": "bundle",
+      "path": "duties/t_s1fa_1046/timeline/forecast.json",
+      "sha256": "ca861370531fb4cad6c581aee7ed934e70fb61bf14e460614c870d5f48874961",
+      "sourceId": "_official",
+      "territoryId": 1046,
+      "encounterId": "ecs-t_s1fa_1046",
+      "encounterHash": "322085b71ae376ab"
     },
     {
       "dutyKey": "t_w1d5_1048",
@@ -1458,6 +2274,18 @@
       "cfcId": 830
     },
     {
+      "dutyKey": "t_w1d5_1048",
+      "role": "forecast",
+      "variant": "ecs-t_w1d5_1048",
+      "root": "bundle",
+      "path": "duties/t_w1d5_1048/timeline/forecast.json",
+      "sha256": "2462b721614337d08dd29f85e345e18f71c05537ec684a4be9a2372fd3702193",
+      "sourceId": "_official",
+      "territoryId": 1048,
+      "encounterId": "ecs-t_w1d5_1048",
+      "encounterHash": "186a7efd9436a54c"
+    },
+    {
       "dutyKey": "t_w1fa_1045",
       "role": "encounterScript",
       "variant": "main",
@@ -1484,6 +2312,18 @@
       "sourceId": "_official",
       "territoryId": 1045,
       "cfcId": 56
+    },
+    {
+      "dutyKey": "t_w1fa_1045",
+      "role": "forecast",
+      "variant": "ecs-t_w1fa_1045",
+      "root": "bundle",
+      "path": "duties/t_w1fa_1045/timeline/forecast.json",
+      "sha256": "8d83f1d7933cf76cf8ae8d696c9027ef73364986e2bfb3214285f3094382d442",
+      "sourceId": "_official",
+      "territoryId": 1045,
+      "encounterId": "ecs-t_w1fa_1045",
+      "encounterHash": "726da8e79484fa8f"
     }
   ]
 }

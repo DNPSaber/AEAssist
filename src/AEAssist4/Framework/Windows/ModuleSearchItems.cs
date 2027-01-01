@@ -33,9 +33,10 @@ internal static class ModuleSearchItems
             "mechanics.extra_safety_clearance", "mechanics.async_solver");
         catalog.Add("mechanics", 0, "mechanics.section_radar_2d", "mechanics.radar_enabled",
             "mechanics.radar_camera_up", "mechanics.radar_show_boss_hitbox_rings",
-            "mechanics.radar_show_range_rings", "mechanics.radar_show_field_waymarks", "mechanics.radar_click_through",
+            "mechanics.radar_positionals", "mechanics.radar_roles", "mechanics.radar_arrows",
+            "mechanics.radar_show_field_waymarks",
             "mechanics.radar_lock_position", "mechanics.radar_transparent_background",
-            "mechanics.radar_visibility");
+            "mechanics.radar_zoom_scale", "mechanics.radar_visibility");
         catalog.Add("mechanics", 0, "mechanics.section_scene_3d", "mechanics.scene_guide_enabled",
             "mechanics.scene_guide_future_segments", "mechanics.scene_guide_knockback_chevrons",
             "mechanics.show_traversal_guides");

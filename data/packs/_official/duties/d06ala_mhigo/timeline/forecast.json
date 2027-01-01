@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d06ala_mhigo",
+  "encounterId": "ecs-d06ala_mhigo",
+  "encounterHash": "a67dc85859d801d6",
+  "liveCasts": {"scriptHash":"a67dc85859d801d68854faa90696d141a38fc0ade04ee6e9ba93c7267a595c35","cast":[8262,8265,8266,8267,8268,8288,8293,8296,8297,9606,9608,9609],"area":[8263,8276,8282,8283,8286,8289,8290,8294,8299,8300,9398,9607],"damage":[8269,8271,8301,8304],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "p6nhegemone",
+  "encounterId": "ecs-p6nhegemone",
+  "encounterHash": "f882c2bad854c8da",
+  "liveCasts": {"scriptHash":"f882c2bad854c8daca4875039e76368acf19d2913effa58e049dc5f8315b95fe","cast":[30797,30799,30811,30814,31213,31249,31250,31251],"area":[30809,30810,30812,30813,30815],"damage":[30798],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

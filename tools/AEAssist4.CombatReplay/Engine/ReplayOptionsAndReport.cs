@@ -175,7 +175,12 @@ public sealed record ReplayHazardTraceItem(
     [property: JsonPropertyName("z")] float Z,
     [property: JsonPropertyName("param1")] float Param1,
     [property: JsonPropertyName("param2")] float Param2,
-    [property: JsonPropertyName("facing")] float FacingRad);
+    [property: JsonPropertyName("facing")] float FacingRad)
+{
+    [JsonPropertyName("expiresAtMs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ExpiresAtMs { get; init; }
+}
 
 /// <summary>单帧 2D 轨迹快照（供 Trust Studio 2D 画布逐帧回放）。</summary>
 public sealed record ReplayFrameSnapshot

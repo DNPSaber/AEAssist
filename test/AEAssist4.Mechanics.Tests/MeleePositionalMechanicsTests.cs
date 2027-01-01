@@ -297,6 +297,40 @@ public sealed class MeleePositionalMechanicsTests
     }
 
     [Fact]
+    public void FacingForecastCoversImmediateImpactWithoutActivatingAnEmptyForecast()
+    {
+        var forecast = new MeleeFacingForecast(MathF.PI, 2_000);
+        Assert.Equal(MathF.PI, forecast.At(0, 0f));
+        Assert.Equal(MathF.PI, forecast.At(2_000, 0f));
+        Assert.Equal(0f, forecast.At(2_001, 0f));
+        Assert.Equal(0f, forecast.At(-1, 0f));
+        Assert.Equal(1f, default(MeleeFacingForecast).At(0, 1f));
+    }
+
+    [Fact]
+    public void CastFacingAppliesToEachImpactOnlyWhileTheCastIsLocked()
+    {
+        var domain = WalkableDomain.FromArena(ArenaBounds.CreateRect(Vector2.Zero, 15f, 15f));
+        ReadOnlySpan<HazardPrimitive> future =
+        [
+            HazardPrimitive.CreateRect(new Vector2(0f, -7.25f), 0f, 7.75f, 15f, 7.75f, startSec: 11.5f, endSec: 15f, id: 301u)
+        ];
+        ReadOnlySpan<MeleePositionalStep> steps =
+        [
+            new(1_800, JobActionPositional.Rear, 50),
+            new(4_000, JobActionPositional.Rear, 50)
+        ];
+        var plan = MeleePositionalPlan.Create(1UL, 10_000, MeleePositionalPlanFlags.None, steps);
+        var result = MeleePositionalFeasibilityEvaluator.Evaluate(in domain, [], future, HardConstraintBuffer.Empty,
+            Vector2.Zero, 0f, 2f, 3f, new Vector2(0f, 3f), 6f, 10f, 0.25f, 0.45f, false, in plan,
+            facingForecast: new MeleeFacingForecast(MathF.PI, 2_000));
+
+        Assert.Equal(0b01, result.StepSafeMask);
+        Assert.True(result.SafeSectorsAtNextPosMask.ContainsSide(JobActionPositional.Rear));
+        Assert.Equal(0, result.TimeToReachRequiredMs);
+    }
+
+    [Fact]
     public void PreemptionEdgeHashIncludesPositionalSecondaryAndQuantizedBossFacing()
     {
         var slot = new TacticalInputSlot();

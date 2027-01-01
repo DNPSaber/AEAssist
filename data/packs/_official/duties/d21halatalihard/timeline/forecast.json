@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d21halatalihard",
+  "encounterId": "ecs-d21halatalihard",
+  "encounterHash": "f4488ac73d5725e2",
+  "liveCasts": {"scriptHash":"f4488ac73d5725e2aeba5d2895a57eb2ee8d0f38871ab5cee4c96e416fc94a7f","cast":[2074,2075,2101,2103,2134],"area":[2077,2079,2080,2081,2102,2104,2128,2130,2131,2132,2141,2175],"damage":[2076,2099,2105,2127,2133],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

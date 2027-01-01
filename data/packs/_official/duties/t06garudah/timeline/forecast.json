@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t06garudah",
+  "encounterId": "ecs-t06garudah",
+  "encounterHash": "5e4a320f4c794dbe",
+  "liveCasts": {"scriptHash":"5e4a320f4c794dbe1a491ca36472d4fe5664f7980d97aba59c957db2566048de","cast":[],"area":[1380,1382,1386,1387],"damage":[1385],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

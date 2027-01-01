@@ -1,8 +1,14 @@
+using AEAssist4.CombatRoutine.Contracts;
+
 namespace AEAssist4.CombatRoutine;
 
 /// <summary>动作确认规则：判定宠物指令本地分发直认与舞者/忍者等变体 ActionEffect ID 兼容。</summary>
 internal static class ActionConfirmationRules
 {
+    internal static bool IsRejection(in CombatEvent item) =>
+        item.Kind == CombatEventKind.ActionRejected
+        || (item.ErrorCode != ErrorCode.None && item.Kind is (CombatEventKind.RequestAccepted or CombatEventKind.ActionEffect));
+
     /// <summary>返回该动作 ID 是否由宠物/召唤兽实体发出 ActionEffect（客户端分发即确认，无需等玩家名下战果）。</summary>
     public static bool ShouldConfirmOnLocalDispatch(uint actualId) => actualId is
         // 学者（Eos/Seraph 宠物执行）

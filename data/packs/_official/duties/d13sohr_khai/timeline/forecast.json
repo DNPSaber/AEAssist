@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d13sohr_khai",
+  "encounterId": "ecs-d13sohr_khai",
+  "encounterHash": "9555b66dc37aa375",
+  "liveCasts": {"scriptHash":"9555b66dc37aa3755f8d4a807d08fdce2e87627309b7fafd6c7c792ee764da8a","cast":[564,1911,5823,6010,6011,6013,6016,6019,6212,32132,32133],"area":[2478,4425,4428,4429,4700,4724,4794,5778,6236,6237,6240,6241,32131,32134,32135,32136,32137,32139],"damage":[6020,6107,32127,32128,32141],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

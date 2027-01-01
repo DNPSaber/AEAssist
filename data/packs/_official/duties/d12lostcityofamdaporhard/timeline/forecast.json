@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d12lostcityofamdaporhard",
+  "encounterId": "ecs-d12lostcityofamdaporhard",
+  "encounterHash": "dfcd5f9badc1250a",
+  "liveCasts": {"scriptHash":"dfcd5f9badc1250aa43f4332397c782f4675023206ac21769fe6b64968a747ec","cast":[],"area":[5571,5574,5583,5587,5595,5597,5600,5604],"damage":[5573,5757],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

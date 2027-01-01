@@ -142,7 +142,7 @@ internal static class NinjaOgcdRules
         && ctx.KunaiCd <= 4_000
         && ctx.ShadowWalker == 0
         && !NinjaPolicy.HasStatus(ctx.Frame, HideStatus)
-        && (ctx.Timeline?.IsBurstAllowed(ctx.TimelineNowMs) ?? true)
+        && ctx.BurstAllowed
         && (FrameQuery.Action(ctx.Frame, Ten.Key)?.CurrentCharges ?? 0) >= 1;
 
     private static bool ShouldYieldTenriToReadyKunai(in NinjaOgcdContext ctx) =>

@@ -47,5 +47,10 @@
   "ai.gnb.auto_invuln": "Allow invulnerability in auto-mitigation",
   "ai.gnb.auto_invuln_hint": "With Auto Mitigation on, uses Superbolide in emergencies or unmitigated tankbusters; pauses after forced-1-HP mechanics to avoid misfires.",
   "ai.gnb.changelog.4_2_1.title": "Auto-Mitigation Invulnerability Toggle",
-  "ai.gnb.changelog.4_2_1.invuln": "Added an \"invulnerability in auto-mitigation\" toggle (on by default, shown in the controls overlay). Auto-mitigation now recognizes forced HP-to-1 mechanics and pauses auto-invulnerability afterwards; other personal mitigations remain available."
+  "ai.gnb.changelog.4_2_1.invuln": "Added an \"invulnerability in auto-mitigation\" toggle (on by default, shown in the controls overlay). Auto-mitigation now recognizes forced HP-to-1 mechanics and pauses auto-invulnerability afterwards; other personal mitigations remain available.",
+  "ai.gnb.auto_ranged_filler": "Auto Lightning Shot",
+  "ai.gnb.short.auto_ranged_filler": "Lightning",
+  "ai.gnb.auto_ranged_filler_hint": "Automatically uses Lightning Shot when out of melee range (countdown pulls and dungeon auto-pull are unaffected).",
+  "ai.gnb.ranged_filler_gcd_window_ms": "Lightning Shot queue window (ms)",
+  "ai.gnb.ranged_filler_gcd_window_ms_hint": "Waits until remaining GCD is at or below this value before queuing Lightning Shot when disengaged (default 150 ms; lower reduces early throws when returning to melee, higher helps with latency)."
 }

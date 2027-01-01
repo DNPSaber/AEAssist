@@ -10,7 +10,7 @@
 - **信任与加载**：ACR 是同进程受信任内部 DLL，必须包含唯一 `IRoutinePackage`。宿主仅从 `ACR/{目录名}/{目录名}.dll` 加载，复用宿主的 Contracts、`AEAssist4.Jobs` 与 Dalamud/Lumina 程序集，其余依赖从包目录私有解析；目录内不得复制宿主契约 DLL。
 - **生命周期借用约束**：`CombatFrame`、借用集合与回调上下文仅在当前回调返回前有效。跨帧只保存标量，禁止缓存 frame、memory、context、delegate 或宿主对象。
 - **宿主时间轴早期策略**：副本轴 `schedule.earlyPolicies` 为仅声明、无回调的静态策略（输入限阶段/阶段时间窗/队内槽位/感知对象；输出限目标偏好/暂缓自动选敌/可撤销预站位），由宿主在选敌前求值；非法引用或输出在装载期停用该策略并记诊断（不拒整轴），不参与 `TimelineScheduleHash`。JSON 语法与拒绝原因见 [contracts/fight-schedule.md](contracts/fight-schedule.md#earlypolicies)。
-- **宿主时间轴预报伴随文件**：同目录 `forecast.json` / `<slug>.forecast.json` v1 为只读预报注解（`coverage`/`windows` 的 `move`/`disengage`/`station`），不携带回调、不是候选、不参与 `TimelineScheduleHash`；解析/哈希/阶段失配整份隔离而不拒绝 v4 轴，缺失按副本轴运行。schema 与 L1 错误见 [contracts/fight-schedule.md](contracts/fight-schedule.md) 的「可选预报伴随文件」。
+- **宿主时间轴预报伴随文件**：同目录 `forecast.json` / `<slug>.forecast.json` v1 为只读预报注解（`coverage`/`windows` 的 `move`/`disengage`/`station`），不携带回调、不是候选、不参与 `TimelineScheduleHash`；解析/哈希/阶段失配整份隔离而不拒绝 v4 轴，缺失按副本轴运行。可选 `liveCasts` 按脚本组校验版本，纯脚本副本由 `ScriptForecastSource` 按实测敌方读条投影，未分类技能仅报告时机。schema 与 L1 错误见 [contracts/fight-schedule.md](contracts/fight-schedule.md) 的「可选预报伴随文件」。
 
 ### v3 协作 ABI（`WithCandidates` / `WithOutlook`）
 
@@ -112,7 +112,7 @@ Forced 请求、High 请求、宿主 utility、`OnUpdate` 与 timeline 不受战
 - **第三插**：常规决策受 `CombatRoutineSettings.AllowTripleWeave`（默认关闭）封顶；plan 连续声明的 oGCD 步骤不受此开关限制，只要物理时间容得下即放行。
 - **周期校准**：`GcdCycle` 由宿主检测 GCD 结束时刻跳变递增，自动归位周期计数；plan 的 GCD 步骤携带 `HoldGcdCycle` 时关闭本周期剩余窗口直至进入排队窗或周期翻页。
 - **当前运动约束与提交门**：`CastSubmissionGate` 优先使用 `ExecutionHostState.MaxStationaryMs`（由 `MotionConstraintBudget` 计算的纯驻留上限，配 `ExternalMaxCastTimeMs` 与 `StartDelayMs`），否则回退保守 `MaxCastTimeMs`/`slackToDeadlineSec` 路径。可滑步读条（`castTimeMs > 0` 且位置锁为 0）按 `VerifiedSlideMs`（提交门默认 `DefaultSlidecastWindowMs = 450`）折算必要静止时间；位置锁（取自 `ActionPositionLockCatalog`）、引导与旧字段不享滑步信用，瞬发不受读条预算限制。实测移动（`IsMoving == true` 或 XZ 速度平方 `>= 0.25`）时硬读条直接以 `MeasuredMovement` 拦截。`MovementStartLatch`（800ms）对同一次移动请求仅武装一次，活动期作为 `HoldCasts` 阻断硬读条；StopFlush 独立运作（GCD 归零后连续停步超 150ms 破锁并进入 600ms 冷却，`out_of_range`/`los_blocked` 豁免）。
-- **共享方向门与位移归属**：`CombatObjectiveBuilder` 逐帧发布 `FacingConstraintSnapshot` 经 `ExecutionHostState.FacingGate` 由 `FacingGateEvaluator` 供候选预检与提交门/`ValidateLive` 共用；快照不可用时回退 `SuppressTargetFacingActions`，外部/手操背对始终阻断。`DisplacementAttributionTracker` 在位移受理记账后登记预期，仅回执已到且实测安全落点匹配时确认并暴露 `ReanchorAllowed`。
+- **共享方向门与位移归属**：`CombatObjectiveBuilder` 逐帧发布 `FacingConstraintSnapshot` 经 `ExecutionHostState.FacingGate` 由 `FacingGateEvaluator` 供候选预检与提交门/`ValidateLive` 共用；快照不可用时回退 `SuppressTargetFacingActions`，外部/手操背对始终阻断。`DisplacementAttributionTracker` 在位移受理记账后登记预期，仅回执已到且实测安全落点匹配时确认并暴露 `ReanchorAllowed`。位置和可行走性通过实时复核后才从实测落点重新规划。职业包不需要自行重置轨迹。
 - **Outlook 纯前瞻与受理后冻结**：`CombatScheduler` 在普通 Resolver 决策点（无激活 Plan、未被抢占）于候选构建/`Resolve` 之前对显式声明 `WithOutlook` 的 v3 包调用一次 `InvokeOutlook`；异常或无效结果只记诊断并撤销旧预告。仅消费首步可信硬读条（`CastTimeMs > 0`、`0 <= StartOffsetMs <= HorizonMs <= 500`、目标为当前目标且动作可用/解锁/资源足/已解析，不要求 `IsUsable`/`IsOffCooldown`），经 `OutlookCastPreviewChannel` 发布只读 `OutlookCastPreview` 供 StopFlush 预停。仅实际受理并记账的硬读条 GCD 建立 `_pendingQueuedCast` 冻结；暂停、停止、禁用、手操、换目标、切阶段或 attempt 拒绝/超时/取消均撤销预告与 pending。
 
 ### 帧输入面（`ICombatFrame`）与派生查询（`FrameQuery`）

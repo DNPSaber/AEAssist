@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t07doomtrain",
+  "encounterId": "ecs-t07doomtrain",
+  "encounterHash": "7c0de4e02db7ac11",
+  "liveCasts": {"scriptHash":"7c0de4e02db7ac11b9295a69c744b9bd8a60bb5508aa4700e250735165337716","cast":[45667],"area":[45649,45661],"damage":[45623,45624,45635,45638,45647,45648,45660],"knockback":[45618]},
+  "coverage": [],
+  "windows": []
+}

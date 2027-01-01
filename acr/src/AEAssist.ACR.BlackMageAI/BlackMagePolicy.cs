@@ -261,6 +261,36 @@ internal sealed partial class BlackMagePolicy
         return result;
     }
 
+    /// <summary>在 GCD 尾段排队窗内评估允许强插的群体星灵移位（避免玄冰/耀星后干等 GCD 归零）。</summary>
+    public ResolverResult GcdTailOgcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
+    {
+        _timeline.Refresh(_timelineSource);
+        if (!TryState(frame, out var level, out var gauge))
+        {
+            matchedRuleId = null;
+            return ResolverResult.NoDecision;
+        }
+
+        var snapshot = _tracker.CaptureSnapshot(frame);
+        var ctx = new BlackMageContext(
+            frame,
+            context,
+            this,
+            _timeline,
+            level,
+            in gauge,
+            GcdEvalMode.Execute,
+            ignoreWorldMaxCastTime: false,
+            isOgcd: true,
+            aimedAt: null,
+            circleHits: null,
+            in snapshot);
+        var result = BlackMageOgcdRules.EvaluateGcdTailTranspose(in ctx, out matchedRuleId);
+        _tracker.TrackPostDecision(frame, in result, matchedRuleId);
+        PublishDecisionCommitment(frame);
+        return result;
+    }
+
     private void PublishDecisionCommitment(ICombatFrame frame)
     {
         if (_commitmentChannel is null)

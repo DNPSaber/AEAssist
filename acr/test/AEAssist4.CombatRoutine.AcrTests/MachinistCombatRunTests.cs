@@ -358,15 +358,17 @@ public sealed partial class MachinistCombatRunTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void DutyTargetingOutlinesTheSeparateAoeTargetAndOnlyResortsTheHardTargetWhenEnabled(bool autoSelect)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void DutyTargetingOutlinesTheSeparateAoeTargetAndOnlyResortsTheHardTargetWhenEnabled(bool autoSelect, bool highEnd)
     {
         var outline = new RecordingTargetOutline();
         var trace = Run(4_600, enableBurst: false, level: 18, prepare: world =>
         {
             world.SetHeader(70, 1);
-            world.SetEncounter(world.Encounter with { InCombat = true, DutyState = DutyState.InProgress });
+            world.SetEncounter(world.Encounter with { InCombat = true, DutyState = DutyState.InProgress, IsHighEndDuty = highEnd });
             var initialTarget = EnemyEntity(10, new(-6, 0, 0));
             var nearest = EnemyEntity(14, new(-4, 0, 0));
             world.SetEntities([PlayerEntity(), initialTarget with { Snapshot = initialTarget.Snapshot with { CurrentHp = 20_000, MaxHp = 20_000 } },
@@ -381,8 +383,8 @@ public sealed partial class MachinistCombatRunTests
         {
             if (elapsed == 800)
                 App.Resolve<Configuration>().TargetSelector.Priority = TargetSelectorPriority.Nearest;
-            if (!autoSelect || elapsed <= 800 || elapsed >= 1_000)
-                Assert.Equal(autoSelect && elapsed >= 1_000 ? 14UL : 10UL, world.CurrentTargetObjectId);
+            if (!autoSelect || highEnd || elapsed <= 800 || elapsed >= 1_000)
+                Assert.Equal(autoSelect && !highEnd && elapsed >= 1_000 ? 14UL : 10UL, world.CurrentTargetObjectId);
 
             // 描边生命周期自预入队提交时刻（ObserveSubmitted）起维持 2500ms，而非排队释放时刻（onAction）。
             var spreadAttempts = App.Resolve<ICombatRoutineService>().Snapshot.Attempts

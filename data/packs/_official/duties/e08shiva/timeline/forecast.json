@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "e08shiva",
+  "encounterId": "ecs-e08shiva",
+  "encounterHash": "ebcafca48943467e",
+  "liveCasts": {"scriptHash":"ebcafca48943467ed22b2c68314a285bf77fc3b46d53a69ab957a2e9d010a444","cast":[19929,19951,19979],"area":[19931,19932,19938,19939,19948,19966,19967,19968,19976,19977,19978],"damage":[19927,19930,19937,19944,19945,19991,19992],"knockback":[19928]},
+  "coverage": [],
+  "windows": []
+}

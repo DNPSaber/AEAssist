@@ -70,6 +70,18 @@
     },
     {
       "dutyKey": "uwu",
+      "role": "forecast",
+      "variant": "uwu",
+      "root": "bundle",
+      "path": "duties/uwu/timeline/forecast.json",
+      "sha256": "4da330903c183b326d0ed1bdbc71e502d6ee55aacb553dfffdc218cd41a6dceb",
+      "sourceId": "_official",
+      "territoryId": 777,
+      "encounterId": "uwu",
+      "encounterHash": "7829759fb3377dcc"
+    },
+    {
+      "dutyKey": "uwu",
       "role": "strategy",
       "variant": "cn-pug",
       "root": "bundle",

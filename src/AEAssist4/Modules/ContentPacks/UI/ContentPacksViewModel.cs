@@ -193,6 +193,7 @@ public sealed class ContentPacksViewModel : IDisposable
     private bool _initialRepoProbeTriggered;
     private ContentPackInstallJobSnapshot _jobStatus = ContentPackInstallJobSnapshot.Idle;
     private IReadOnlyList<ContentPackCardModel> _installedPacks = [];
+    private IReadOnlyList<ContentPackCardModel> _allInstalledPacks = [];
     private IReadOnlyList<ContentPackRepositorySourceSnapshot> _repositorySources = [];
     private IReadOnlyList<ContentPackDraftCardModel> _drafts = [];
     private IReadOnlyList<ContentPackConflictRowModel> _conflicts = [];
@@ -344,9 +345,12 @@ public sealed class ContentPacksViewModel : IDisposable
             _jobStatus = _installService.JobStatus;
 
         var query = _searchQuery.Trim();
-        _installedPacks = BuildInstalledPackModels(snapshot, lifecycle, query);
+        _allInstalledPacks = BuildInstalledPackModels(snapshot, lifecycle);
+        _installedPacks = query.Length == 0
+            ? _allInstalledPacks
+            : _allInstalledPacks.Where(p => MatchesQuery(query, p.PackId, p.SourceId, p.Version, p.TrackedSource?.IndexUrl)).ToArray();
         _repositorySources = _installService?.RepositorySources ?? [];
-        if (_selectedAuthPackId is not null && FindInstalledPack(_selectedAuthPackId) is null)
+        if (_selectedAuthPackId is not null && FindVisiblePack(_selectedAuthPackId) is null)
             _selectedAuthPackId = null;
         _drafts = BuildDraftModels(snapshot, lifecycle, query);
         _conflicts = BuildConflictModels(_runtime, snapshot, query);
@@ -356,12 +360,16 @@ public sealed class ContentPacksViewModel : IDisposable
     }
 
     /// <summary>按包 ID 查找已安装卡片模型（未命中返回 null）。</summary>
-    public ContentPackCardModel? FindInstalledPack(string packId)
+    public ContentPackCardModel? FindInstalledPack(string packId) => FindPack(_allInstalledPacks, packId);
+
+    internal ContentPackCardModel? FindVisiblePack(string packId) => FindPack(_installedPacks, packId);
+
+    private static ContentPackCardModel? FindPack(IReadOnlyList<ContentPackCardModel> packs, string packId)
     {
-        for (var i = 0; i < _installedPacks.Count; i++)
+        for (var i = 0; i < packs.Count; i++)
         {
-            if (string.Equals(_installedPacks[i].PackId, packId, StringComparison.OrdinalIgnoreCase))
-                return _installedPacks[i];
+            if (string.Equals(packs[i].PackId, packId, StringComparison.OrdinalIgnoreCase))
+                return packs[i];
         }
 
         return null;
@@ -650,6 +658,14 @@ public sealed class ContentPacksViewModel : IDisposable
         if (_installService is null)
             return Task.FromResult(new ContentPackUpdateCheckResult(false, [], ["install service unavailable"]));
 
+        var tracked = _installService.ListTrackedSources();
+        foreach (var source in _installService.RepositorySources)
+        {
+            if (source.IsTrustRepository || !tracked.Any(item => item.IndexUrl is { } url
+                    && RepositorySourceArbiter.SameIndex(url, source.Url)))
+                _installService.ProbeRepositorySource(source.Url);
+        }
+
         return _installService.CheckForUpdatesAsync(ct);
     }
 
@@ -680,8 +696,7 @@ public sealed class ContentPacksViewModel : IDisposable
 
     private IReadOnlyList<ContentPackCardModel> BuildInstalledPackModels(
         ContentPackRuntimeSnapshot snapshot,
-        ContentPackLifecycleService lifecycle,
-        string query)
+        ContentPackLifecycleService lifecycle)
     {
         var list = new List<ContentPackCardModel>();
         var updates = _installService?.AvailableUpdates;
@@ -721,8 +736,7 @@ public sealed class ContentPacksViewModel : IDisposable
                 TrackedSource = null,
                 Expanded = false,
             };
-            if (MatchesQuery(query, officialCard.PackId, officialCard.SourceId, officialCard.Version))
-                list.Add(officialCard);
+            list.Add(officialCard);
         }
 
         // 受管包列表
@@ -746,9 +760,6 @@ public sealed class ContentPacksViewModel : IDisposable
             updates?.TryGetValue(packId, out update);
 
             var roleGroups = BuildPackRoleGroups(packId, validation.Entries, lifecycle, _currentContentId);
-            if (!MatchesQuery(query, packId, sourceId, version, tracked?.IndexUrl))
-                continue;
-
             list.Add(new ContentPackCardModel
             {
                 PackId = packId,

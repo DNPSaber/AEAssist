@@ -204,6 +204,264 @@ public sealed class TargetSelectorSystemicRegressionTests
         Assert.Equal(BossId, fallbackBoss);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HighEnd_OnlyActiveFocusCanAuthorizePassiveAcquisition(bool explicitMode)
+    {
+        var config = EnabledConfiguration();
+        config.TargetSelector.PrioritizeAttackMarkers = true;
+        var selected = new List<ulong>();
+        var selector = new TargetSelectorService(config, CreateRecordingTargetApi(selected), []);
+        var frame = HighEndFrame(null) with
+        {
+            Encounter = HighEndFrame(null).Encounter with
+            {
+                IsHighEndDuty = !explicitMode,
+                DutyMode = explicitMode ? CombatDutyMode.HighEnd : CombatDutyMode.Auto,
+            },
+        };
+        Assert.False(selector.TrySelectTarget(frame, out _));
+        selector.SetTimelineSchedule(new TimelineSchedule(100_000, [], [],
+        [
+            new TimelineTarget("boss", BossDataId, TimelineTargetRole.Focus, 20_000, 30_000, [], bnpcNameId: BossNameId),
+            new TimelineTarget("splash", AddDataId, TimelineTargetRole.Aoe, 0, 100_000, []),
+        ], []));
+        Assert.False(selector.TrySelectTarget(frame, out _));
+        Assert.True(selector.TrySelectTarget(HighEndFrame(null, 25_000), out var picked));
+        Assert.Equal(BossId, picked);
+        Assert.False(selector.TrySelectTarget(HighEndFrame(BossId, 40_000), out _));
+        Assert.False(selector.TrySelectTarget(HighEndFrame(null, 40_500), out _));
+        Assert.Equal([BossId], selected);
+    }
+
+    [Theory]
+    [InlineData(TimelineTargetPriority.Default)]
+    [InlineData(TimelineTargetPriority.LowestCurrentHp)]
+    public void HighEnd_EqualFocusTargetsKeepCurrentDespiteMarksAndDistance_ExplicitCasualRestoresRanking(
+        TimelineTargetPriority priority)
+    {
+        var config = EnabledConfiguration();
+        config.TargetSelector.PrioritizeAttackMarkers = true;
+        var selected = new List<ulong>();
+        var selector = new TargetSelectorService(config, CreateRecordingTargetApi(selected), []);
+        selector.SetTimelineSchedule(new TimelineSchedule(100_000, [], [],
+        [
+            new TimelineTarget("boss", BossDataId, TimelineTargetRole.Focus, 0, null, []),
+            new TimelineTarget("add", AddDataId, TimelineTargetRole.Focus, 0, null, []),
+        ], []));
+        selector.SetTimelinePriorityOverride(priority, phaseBound: true);
+        var frame = HighEndFrame(BossId);
+        Assert.False(selector.TrySelectTarget(frame, out _));
+        Assert.Empty(selected);
+        var casual = frame with { Encounter = frame.Encounter with { DutyMode = CombatDutyMode.Casual } };
+        Assert.True(selector.TrySelectTarget(casual, out var picked));
+        Assert.Equal(Wave2AddId, picked);
+    }
+
+    [Fact]
+    public void HighEnd_ManualClickRemainsAuthoritativeUntilNewFocusOrMechanic()
+    {
+        var selected = new List<ulong>();
+        var sink = new EncounterMechanicSink();
+        var selector = new TargetSelectorService(EnabledConfiguration(), CreateRecordingTargetApi(selected), [], priorityTargetSource: sink);
+        selector.SetTimelineSchedule(new TimelineSchedule(100_000, [], [],
+        [
+            new TimelineTarget("boss", BossDataId, TimelineTargetRole.Focus, 0, null, []),
+        ], []));
+        Assert.True(selector.TrySelectTarget(HighEndFrame(null), out _));
+        Assert.False(selector.TrySelectTarget(HighEndFrame(BossId, 10_100), out _));
+        Assert.False(selector.TrySelectTarget(HighEndFrame(Wave2AddId, 11_000), out _));
+        Assert.False(selector.TrySelectTarget(HighEndFrame(Wave2AddId, 18_000), out _));
+        sink.BeginFrame(18f);
+        sink.SubmitPriorityTarget(new PriorityTargetSpec
+        {
+            EntityId = BossId, DataId = BossDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 1000,
+        });
+        Assert.True(selector.TrySelectTarget(HighEndFrame(Wave2AddId, 18_001), out var forced));
+        Assert.Equal(BossId, forced);
+        Assert.Equal([BossId, BossId], selected);
+    }
+
+    [Fact]
+    public void HighEnd_DeferredRequestRechecksEligibilityAndClearsOnExpiryPhaseDeathOrTerritoryChange()
+    {
+        var selector = new TargetSelectorService(EnabledConfiguration(), CreateRecordingTargetApi([]), []);
+        var frame = HighEndFrame(BossId);
+        var casting = frame with { Player = frame.Player with { IsCasting = true } };
+        selector.SetTimelineTargetSwitchPolicy(TimelineTargetSwitchPolicy.WaitCastEnd);
+        selector.SetTimelineRequestedTarget(Wave2AddId, 12_000);
+        Assert.False(selector.TrySelectTarget(casting, out _));
+        Assert.Equal(Wave2AddId, selector.PendingForcedTargetId);
+        var blocked = casting with { BlockedTargets = new BlockedTarget[] { new(Wave2AddId, 11_000) } };
+        Assert.False(selector.TrySelectTarget(blocked, out _));
+        Assert.Equal(0UL, selector.PendingForcedTargetId);
+        Assert.False(selector.TrySelectTarget(HighEndFrame(BossId, 12_000), out _));
+        Assert.Equal(0UL, selector.PendingForcedTargetId);
+        selector.SetTimelineRequestedTarget(Wave2AddId, 20_000);
+        Assert.False(selector.TrySelectTarget(casting, out _));
+        Assert.Equal(Wave2AddId, selector.PendingForcedTargetId);
+        selector.ClearTimelinePhaseBoundOverrides();
+        Assert.Equal(0UL, selector.PendingForcedTargetId);
+        selector.SetTimelineRequestedTarget(Wave2AddId, 20_000);
+        Assert.True(selector.TrySelectTarget(frame, out var picked));
+        Assert.Equal(Wave2AddId, picked);
+        Assert.False(selector.TrySelectTarget(HighEndFrame(Wave2AddId, 13_000), out _));
+        Assert.Equal(0UL, selector.PendingForcedTargetId);
+        var nextTerritory = frame with { Header = new CombatFrameHeader(13_500, 1238, 2) };
+        Assert.False(selector.TrySelectTarget(nextTerritory, out _));
+        Assert.Equal(0UL, selector.PendingForcedTargetId);
+        selector.SetTimelineRequestedTarget(Wave2AddId, 20_000);
+        Assert.False(selector.TrySelectTarget(nextTerritory with { Player = frame.Player with { IsDead = true } }, out _));
+        Assert.False(selector.TrySelectTarget(nextTerritory, out _));
+        Assert.Equal(0UL, selector.PendingForcedTargetId);
+    }
+
+    [Fact]
+    public void LockedTargetCastKeepsTheCurrentPriorityHintUntilTheMechanicEnds()
+    {
+        var config = EnabledConfiguration();
+        config.TargetSelector.KeepCurrentTarget = true;
+        var sink = new EncounterMechanicSink();
+        var selected = new List<ulong>();
+        var selector = new TargetSelectorService(config, CreateRecordingTargetApi(selected), [], priorityTargetSource: sink);
+        sink.BeginFrame(10f);
+        sink.SubmitPriorityTarget(new PriorityTargetSpec
+        {
+            EntityId = Wave2AddId, DataId = AddDataId, Kind = PriorityTargetKind.FocusAdd,
+            Priority = 1000, ReasonCode = "focus_add"
+        });
+        var frame = HighEndFrame(BossId);
+        frame = frame with { Player = frame.Player with { IsCasting = true } };
+        Assert.False(selector.TrySelectTarget(in frame, out _));
+        Assert.Equal(Wave2AddId, selector.PendingForcedTargetId);
+        sink.BeginFrame(10.1f);
+        Assert.False(selector.TrySelectTarget(in frame, out _));
+        Assert.Equal(0UL, selector.PendingForcedTargetId);
+        Assert.Empty(selected);
+    }
+
+    private sealed class CountingAoe : AEAssist4.Framework.Modules.IAoeTargetingProvider
+    {
+        public int Calls { get; private set; }
+
+        public AoeTargetingDecision SelectAoeTarget(in CombatFrame frame, AoeTargetingContext targets, long epoch)
+        {
+            Calls++;
+            return default;
+        }
+    }
+
+    [Fact]
+    public void StableScriptRulesReuseAoeEvaluationUntilEligibilityChanges()
+    {
+        var source = new StageSource();
+        var selected = new List<ulong>();
+        var selector = new TargetSelectorService(EnabledConfiguration(), CreateRecordingTargetApi(selected), [], priorityTargetSource: source);
+        source.Active = new DutyEcsBlueprint
+        {
+            TerritoryId = Ex75TerritoryId,
+            ContentId = 1116,
+            TargetRuleSpecs =
+            [
+                new DutyTargetRuleSpec
+                {
+                    DataIdRules = [new DataIdTargetRule { DataId = AddDataId, Priority = 0, RequirePlayerStatusId = 42 }],
+                },
+            ],
+        };
+        var aoe = new CountingAoe();
+        CombatFrame Active(long now)
+        {
+            var frame = HighEndFrame(BossId, now);
+            return frame with { Statuses = new StatusSnapshot[] { new(PlayerId, 42, null, 8_000, null) } };
+        }
+
+        selector.TrySelectTarget(Active(10_000), aoe, 1L, out _, out _);
+        Assert.Equal(1, aoe.Calls);
+        selector.TrySelectTarget(Active(10_016), aoe, 1L, out _, out _);
+        Assert.Equal(1, aoe.Calls);
+        selector.TrySelectTarget(HighEndFrame(BossId, 10_032), aoe, 1L, out _, out _);
+        selector.TrySelectTarget(Active(10_048), aoe, 1L, out _, out _);
+        Assert.Equal(2, aoe.Calls);
+    }
+
+    [Fact]
+    public void LegacyHighEnd_MatchesOnlyActiveScriptAndRetiresRulesOnPhaseChange()
+    {
+        var source = new StageSource();
+        var selected = new List<ulong>();
+        var selector = new TargetSelectorService(EnabledConfiguration(), CreateRecordingTargetApi(selected), [], priorityTargetSource: source);
+        var frame = HighEndFrame(BossId);
+        frame = frame with { Encounter = frame.Encounter with { IsHighEndDuty = false } };
+        Assert.False(selector.TrySelectTarget(frame, out _));
+        source.Active = new DutyEcsBlueprint
+        {
+            TerritoryId = Ex75TerritoryId,
+            ContentId = 1116,
+            TargetRuleSpecs =
+            [
+                new DutyTargetRuleSpec
+                {
+                    DataIdRules = [new DataIdTargetRule { DataId = AddDataId, Priority = 40, RequirePlayerStatusId = 42 }],
+                },
+            ],
+        };
+        Assert.False(selector.TrySelectTarget(frame, out _));
+        Assert.True(selector.IsDamageExcluded(frame, frame.Entities.Span[1]));
+        var active = frame with { Statuses = new StatusSnapshot[] { new(PlayerId, 42, null, 8_000, null) } };
+        Assert.True(selector.TrySelectTarget(active, out var add));
+        Assert.Equal(Wave2AddId, add);
+        source.Active = new DutyEcsBlueprint { TerritoryId = 1238, Oids = [new(BossDataId, 1, PriorityHint: 5)] };
+        var newPhase = HighEndFrame(Wave2AddId, 10_005);
+        Assert.False(selector.TrySelectTarget(newPhase, out _));
+        Assert.False(selector.IsDamageExcluded(newPhase, newPhase.Entities.Span[1]));
+        source.Active = new DutyEcsBlueprint { TerritoryId = Ex75TerritoryId, Oids = [new(BossDataId, 1, PriorityHint: 5)] };
+        Assert.True(selector.TrySelectTarget(newPhase, out var boss));
+        Assert.Equal(BossId, boss);
+        Assert.Equal([Wave2AddId, BossId], selected);
+    }
+
+    [Fact]
+    public void ScriptBossCanReacquireWhenEmpty_ButCannotReplaceManualTargetOrOverrideAnAxisGap()
+    {
+        var source = new StageSource
+        {
+            Active = new DutyEcsBlueprint { Oids = [new(BossDataId, 1, IsBoss: true)] },
+        };
+        var selected = new List<ulong>();
+        var selector = new TargetSelectorService(EnabledConfiguration(), CreateRecordingTargetApi(selected), [], priorityTargetSource: source);
+        Assert.True(selector.TrySelectTarget(HighEndFrame(null), out var boss));
+        Assert.Equal(BossId, boss);
+        Assert.False(selector.TrySelectTarget(HighEndFrame(Wave2AddId, 12_000), out _));
+        Assert.False(selector.TrySelectTarget(HighEndFrame(Wave2AddId, 15_000), out _));
+        selector.SetTimelineSchedule(new TimelineSchedule(100_000, [], [],
+            [new TimelineTarget("later", BossDataId, TimelineTargetRole.Focus, 25_000, null, [])], []));
+        Assert.False(selector.TrySelectTarget(HighEndFrame(null, 18_000), out _));
+        Assert.Equal([BossId], selected);
+    }
+
+    private sealed class StageSource : IMechanicPriorityTargetSource
+    {
+        public DutyEcsBlueprint? Active { get; set; }
+        public bool IsHighEndDuty(uint territoryId, uint? contentId) => territoryId == Ex75TerritoryId;
+        public DutyEcsBlueprint? GetTargetBlueprint(uint territoryId) => Active;
+        public int PriorityTargetCount => 0;
+        public ReadOnlySpan<PriorityTargetSpec> PriorityTargets => [];
+        public PriorityTargetSpec GetPriorityTarget(int index) => throw new ArgumentOutOfRangeException(nameof(index));
+        public ulong PriorityTargetsFingerprint => 0;
+        public ulong PriorityTargetsGeneration => 0;
+    }
+
+    private static CombatFrame HighEndFrame(ulong? current, long now = 10_000)
+    {
+        var boss = Hostile(BossId, BossDataId, BossNameId, new Vector3(120, 0, 100), 5, 5_000_000);
+        var marked = Hostile(Wave2AddId, AddDataId, AddNameId, new Vector3(103, 0, 100), 1, 300_000)
+            with { AttackMarkerNumber = 1 };
+        var frame = BuildFrame(now, now, new Vector3(100, 0, 100), current, [boss, marked], []);
+        return frame with { Encounter = frame.Encounter with { IsHighEndDuty = true } };
+    }
+
     private static Configuration EnabledConfiguration() =>
         new()
         {

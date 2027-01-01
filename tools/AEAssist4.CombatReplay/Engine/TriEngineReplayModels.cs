@@ -431,6 +431,14 @@ public sealed record TriReplayFrameSnapshot
 /// <summary>三引擎无伤害闭环回放完整报告。</summary>
 public sealed class TriEngineReplayReport
 {
+    /// <summary>Host frames published independently of trace sampling.</summary>
+    [JsonPropertyName("publishedFrames")]
+    public long PublishedFrames { get; init; }
+
+    /// <summary>Frames rejected before reaching the combat scheduler.</summary>
+    [JsonPropertyName("skippedFrames")]
+    public long SkippedFrames { get; init; }
+
     /// <summary>战斗唯一标识。</summary>
     [JsonPropertyName("fightKey")]
     public string FightKey { get; init; } = string.Empty;

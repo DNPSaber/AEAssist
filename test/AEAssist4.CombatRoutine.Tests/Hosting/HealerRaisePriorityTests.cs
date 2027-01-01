@@ -319,7 +319,7 @@ public sealed class HealerRaisePriorityTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, AllowHardcastRaise = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
         service.IsEnabled = true;
@@ -348,7 +348,7 @@ public sealed class HealerRaisePriorityTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, CancelCastOnDeadTarget = false }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
@@ -386,7 +386,7 @@ public sealed class HealerRaisePriorityTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, CancelCastOnDeadTarget = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
@@ -444,7 +444,7 @@ public sealed class HealerRaisePriorityTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, AllowHardcastRaise = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
@@ -504,7 +504,7 @@ public sealed class HealerRaisePriorityTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, AllowHardcastRaise = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
@@ -539,7 +539,7 @@ public sealed class HealerRaisePriorityTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, AllowHardcastRaise = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), source, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
@@ -604,7 +604,7 @@ public sealed class HealerRaisePriorityTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, AllowHardcastRaise = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
@@ -641,7 +641,7 @@ public sealed class HealerRaisePriorityTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoRaise = true, CancelCastOnDeadTarget = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), source, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;

@@ -48,5 +48,10 @@
   "ai.drk.auto_invuln": "Allow invulnerability in auto-mitigation",
   "ai.drk.auto_invuln_hint": "With Auto Mitigation on, uses Living Dead in emergencies or unmitigated tankbusters; pauses after forced-1-HP mechanics to avoid misfires.",
   "ai.drk.changelog.4_2_0.title": "Auto-Mitigation Invulnerability Toggle",
-  "ai.drk.changelog.4_2_0.invuln": "Added an \"invulnerability in auto-mitigation\" toggle (on by default, shown in the controls overlay). Auto-mitigation now recognizes forced HP-to-1 mechanics and pauses auto-invulnerability afterwards; other personal mitigations remain available."
+  "ai.drk.changelog.4_2_0.invuln": "Added an \"invulnerability in auto-mitigation\" toggle (on by default, shown in the controls overlay). Auto-mitigation now recognizes forced HP-to-1 mechanics and pauses auto-invulnerability afterwards; other personal mitigations remain available.",
+  "ai.drk.auto_ranged_filler": "Auto Unmend",
+  "ai.drk.short.auto_ranged_filler": "Unmend",
+  "ai.drk.auto_ranged_filler_hint": "Automatically uses Unmend when out of melee range (countdown pulls and dungeon auto-pull are unaffected).",
+  "ai.drk.ranged_filler_gcd_window_ms": "Unmend queue window (ms)",
+  "ai.drk.ranged_filler_gcd_window_ms_hint": "Waits until remaining GCD is at or below this value before queuing Unmend when disengaged (default 150 ms; lower reduces early throws when returning to melee, higher helps with latency)."
 }

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m03nbrutebomber",
+  "encounterId": "ecs-m03nbrutebomber",
+  "encounterHash": "0d26e5a0172c7f31",
+  "liveCasts": {"scriptHash":"0d26e5a0172c7f31483839cdcbb5d13157fb4819ed4ad866f6c14959d401e6fe","cast":[37810,37811,37812,37837,39670,39671,39808],"area":[37813,37838,37839,37845,37929,38541,39638,39639],"damage":[37846],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "generationalbonding",
+  "encounterId": "ecs-generationalbonding",
+  "encounterHash": "965312aec19ad34d",
+  "liveCasts": {"scriptHash":"965312aec19ad34d3d6d4aa26f101d887745a90d4ab330971bb35e1d747b7d39","cast":[],"area":[31401,31405,31410,31412,31414,31417,31418,32619,32631,32632,32633,32711,32862],"damage":[31403],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

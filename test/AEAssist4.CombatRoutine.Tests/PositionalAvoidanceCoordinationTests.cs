@@ -542,6 +542,7 @@ public sealed class PositionalAvoidanceCoordinationTests
         var objFar = builder.Build(in farDetourFrame, pipe, in p1, false, false, true, default);
         Assert.False(objFar.IsCalmPositionalSteer);
         Assert.Equal(PositionalExecutionState.AcceptMiss, objFar.PositionalExecutionState);
+        Assert.Equal(PositionalSide.Any, objFar.EffectiveCombatValue.DesiredPositional);
 
         // 2. 1.4s 触发提前窗：距离 ~1.6y <= 3.5y，但 etaMs=1800 > 1400 -> Idle 等待不提前走，也不误交真北；进入 1300ms 才 CommittedWalk。
         builder.Reset();

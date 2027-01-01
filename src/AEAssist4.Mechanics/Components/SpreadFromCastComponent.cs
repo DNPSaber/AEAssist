@@ -158,17 +158,42 @@ public sealed class SpreadFromCastComponent : EncounterComponent
         var selfId = world.Player.EntityId;
         for (var i = _count - 1; i >= 0; i--)
         {
-            if (world.NowSec > _spreads[i].EndSec + 0.15f)
+            ref var s = ref _spreads[i];
+            EncounterActor caster = default;
+            var hasLiveCaster = s.CasterId != 0UL && world.TryFindActor(s.CasterId, out caster);
+            var stillCastingSame = hasLiveCaster && caster.IsCasting && caster.CastActionId == ActionId;
+
+            if (stillCastingSame)
+            {
+                if (caster.CastRemainingSec > 0.05f)
+                {
+                    var liveEnd = world.NowSec + caster.CastRemainingSec;
+                    if (liveEnd > s.EndSec)
+                        s.EndSec = liveEnd;
+                }
+                else if (world.NowSec >= s.EndSec)
+                {
+                    s.EndSec = world.NowSec + 0.25f;
+                }
+            }
+
+            if (hasLiveCaster && caster.IsDead)
             {
                 RemoveAt(i);
                 continue;
             }
 
-            if (_spreads[i].TargetId != selfId
-                && world.TryFindActor(_spreads[i].TargetId, out var target)
+            if (world.NowSec > s.EndSec + 0.15f && !stillCastingSame)
+            {
+                RemoveAt(i);
+                continue;
+            }
+
+            if (s.TargetId != selfId
+                && world.TryFindActor(s.TargetId, out var target)
                 && !target.IsDead)
             {
-                SampleAllyVelocity(ref _spreads[i], target.PosXZ, world.NowSec);
+                SampleAllyVelocity(ref s, target.PosXZ, world.NowSec);
             }
         }
     }

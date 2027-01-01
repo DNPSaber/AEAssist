@@ -122,7 +122,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                 }
                 else if (cast.ActionId == AidTrickyTreat)
                 {
-                    var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    var origin = caster.PosXZ;
                     var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 3.0f;
                     var idx = FindByEntityId(caster.EntityId);
                     if (idx < 0)

@@ -120,7 +120,13 @@ internal readonly ref struct DarkKnightGcdContext(
     public bool AllowUnmend =>
         Target is { } target
         && Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-            Frame, in target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
+            Frame,
+            in target,
+            Distance,
+            DowntimeInMs,
+            SettingQuery.ReadBoolOrDefault(Context, DarkKnightSettings.AutoRangedFiller, true),
+            MeleeRange,
+            rangedQueueCommitMs: MeleeEngagementSnapshot.ReadConfiguredQueueCommitMs(Context));
 
     public DarkKnightMiniState BuildMiniState() => DarkKnightMicroRollout.FromGcdContext(in this);
 }

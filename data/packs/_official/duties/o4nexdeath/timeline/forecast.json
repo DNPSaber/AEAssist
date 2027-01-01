@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o4nexdeath",
+  "encounterId": "ecs-o4nexdeath",
+  "encounterHash": "dcc2b5649ece4ef3",
+  "liveCasts": {"scriptHash":"dcc2b5649ece4ef3c47b3bafd01642874a6c87d7b4e904164a8d75c2813bfd49","cast":[],"area":[9402,9409,9411,9413,9419,9420],"damage":[9405,9407,9408,9414,9415,9416],"knockback":[9400]},
+  "coverage": [],
+  "windows": []
+}

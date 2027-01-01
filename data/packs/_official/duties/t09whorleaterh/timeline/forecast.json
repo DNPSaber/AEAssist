@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t09whorleaterh",
+  "encounterId": "ecs-t09whorleaterh",
+  "encounterHash": "87e1742468fe2c6e",
+  "liveCasts": {"scriptHash":"87e1742468fe2c6e66a5b4e8532e4b24142b7244c702ad4cb1097a22f1b21c32","cast":[],"area":[1864,1865,1873],"damage":[1866],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

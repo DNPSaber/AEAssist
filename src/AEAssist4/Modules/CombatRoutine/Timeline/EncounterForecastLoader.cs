@@ -1,5 +1,6 @@
 using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.ContentPacks;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -48,6 +49,64 @@ internal sealed class EncounterForecastLoader
             ? fileName[..slash]
             : Path.GetFileNameWithoutExtension(fileName);
         return slug.Length == 0 ? null : Path.Combine(directory, slug + ".forecast.json");
+    }
+
+    internal EncounterForecastAttachResult LoadForAxis(
+        string encounterPath, TimelineSchedule schedule, string encounterId, string dutyKey,
+        ContentPackResolver? resolver, ContentPackRuntimeSnapshot? snapshot, ResolvedPackEntry? axis)
+    {
+        string? candidate = null;
+        try
+        {
+            EncounterForecastAttachResult result;
+            if (axis is { IsOfficial: false })
+            {
+                if (snapshot is null
+                    || !snapshot.TryResolve(dutyKey, ContentPackRoles.Forecast, encounterId, axis.SourceId, out var entry, out _)
+                    || entry is null || entry.PackId != axis.PackId)
+                    return EncounterForecastAttachResult.Missing;
+
+                candidate = entry.AbsolutePath;
+                if (!string.Equals(ContentPackPathPolicy.Sha256File(candidate), entry.Sha256, StringComparison.OrdinalIgnoreCase))
+                    return EncounterForecastAttachResult.Isolate(candidate, "Forecast file differs from the authorized revision.");
+                result = BindCandidates([candidate], schedule, encounterId, dutyKey);
+            }
+            else
+            {
+                if (resolver is not null)
+                {
+                    if (resolver.TryResolve(dutyKey, ContentPackRoles.Forecast, encounterId, out var indexed))
+                        candidate = indexed.AbsolutePath;
+                    else if (indexed.Reason != "not-found")
+                    {
+                        // A failed indexed read must never fall back to the same file as a loose companion.
+                        return EncounterForecastAttachResult.Isolate(DiscoverCompanionPath(encounterPath),
+                            $"Indexed forecast rejected: {indexed.Reason}.");
+                    }
+                }
+
+                result = LoadCompanion(encounterPath, schedule, encounterId, dutyKey,
+                    manifestCandidates: candidate is null ? null : [candidate]);
+            }
+
+            if (result.Annotation?.LiveCasts is not { } profile)
+                return result;
+
+            string? scriptHash = null;
+            if (snapshot is not null && snapshot.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", null, out var active, out _))
+                scriptHash = active?.Sha256;
+            else if (axis is not { IsOfficial: false } && resolver is not null
+                && resolver.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", out var script))
+                scriptHash = script.Entry?.Sha256;
+
+            return string.Equals(profile.ScriptHash, scriptHash, StringComparison.OrdinalIgnoreCase)
+                ? result
+                : EncounterForecastAttachResult.Isolate(result.SourcePath, "Forecast does not match the selected encounter script group.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        {
+            return EncounterForecastAttachResult.Isolate(candidate, $"Forecast binding failed: {ex.Message}");
+        }
     }
 
     /// <summary>

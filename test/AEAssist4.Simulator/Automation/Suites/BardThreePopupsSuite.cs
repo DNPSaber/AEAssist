@@ -324,6 +324,19 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
                 return OverlayLayoutEdit.SetCapsulePosition(layout, 760f, 490f);
             }
 
+            void DragCapsule(System.Numerics.Vector2 delta)
+            {
+                var grab = session.RequireWindow(CapsuleWin).Pos + new System.Numerics.Vector2(70f, 24f);
+                session.Input.MoveMouse(grab);
+                session.StepFrame(2);
+                session.Input.MouseButton(Dalamud.Bindings.ImGui.ImGuiMouseButton.Left, true);
+                session.StepFrame(2);
+                session.Input.MoveMouse(grab + delta);
+                session.StepFrame(3);
+                session.Input.MouseButton(Dalamud.Bindings.ImGui.ImGuiMouseButton.Left, false);
+                session.StepFrame(3);
+            }
+
             ui.ApplyOverlayLayout(Arrange(ui.OverlayLayout, locked: false));
             session.StepFrame(4);
             var attack = session.Locate(CapsuleWin, UiWidgetRole.Button, idContains: "##capsule-proactive-attack");
@@ -370,6 +383,7 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.StepFrame(16);
             session.CaptureFullViewport("19b_capsule_stopped_compact.png", auditLayout: false);
             CheckCompactItems(session);
+            CheckCompactToggle(session);
             attack.Click();
             attack.ExpectChecked(attackBefore);
             fold.Click();
@@ -380,20 +394,44 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
 
             // 按住胶囊上没有按钮的地方拖：窗口跟着走，松手后位置写进布局。
             var capsuleBefore = session.RequireWindow(CapsuleWin).Pos;
-            var grab = capsuleBefore + new System.Numerics.Vector2(70f, 24f);
-            session.Input.MoveMouse(grab);
-            session.StepFrame(2);
-            session.Input.MouseButton(Dalamud.Bindings.ImGui.ImGuiMouseButton.Left, true);
-            session.StepFrame(2);
-            session.Input.MoveMouse(grab + new System.Numerics.Vector2(40f, 20f));
-            session.StepFrame(3);
-            session.Input.MouseButton(Dalamud.Bindings.ImGui.ImGuiMouseButton.Left, false);
-            session.StepFrame(3);
+            DragCapsule(new System.Numerics.Vector2(40f, 20f));
             var capsuleDelta = session.RequireWindow(CapsuleWin).Pos - capsuleBefore;
             Require(capsuleDelta == new System.Numerics.Vector2(40f, 20f), $"Dragging the capsule moved it by {capsuleDelta}, expected <40, 20>");
             var stored = CurrentBardSession(session).OverlayLayout;
             Require(stored.CapsuleX == capsuleBefore.X + 40f && stored.CapsuleY == capsuleBefore.Y + 20f,
                 $"Capsule position was not saved: {stored.CapsuleX}, {stored.CapsuleY}");
+
+            // 普通锁定状态不建立拖动区：窗口与存档坐标都不能变化；HUD 编辑是显式临时解锁，可拖动且保留锁。
+            ui.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsulePositionLocked(ui.OverlayLayout, true));
+            session.StepFrame(3);
+            var lockedBefore = session.RequireWindow(CapsuleWin).Pos;
+            DragCapsule(new System.Numerics.Vector2(40f, 20f));
+            Require(session.RequireWindow(CapsuleWin).Pos == lockedBefore, "Position-locked capsule moved outside HUD editing");
+            Require(ui.OverlayLayout.CapsuleX == lockedBefore.X && ui.OverlayLayout.CapsuleY == lockedBefore.Y,
+                "Position-locked capsule drag changed stored coordinates");
+
+            var hudEdit = App.Resolve<HudEditModeService>();
+            var previousHud = (hudEdit.IsActive, hudEdit.SnapToGrid);
+            try
+            {
+                hudEdit.SnapToGrid = false;
+                hudEdit.Enter();
+                session.StepFrame(12);
+                DragCapsule(new System.Numerics.Vector2(40f, 20f));
+                var expected = lockedBefore + new System.Numerics.Vector2(40f, 20f);
+                Require(session.RequireWindow(CapsuleWin).Pos == expected, "HUD editing did not explicitly unlock capsule dragging");
+                Require(ui.OverlayLayout.CapsulePositionLocked
+                    && ui.OverlayLayout.CapsuleX == expected.X && ui.OverlayLayout.CapsuleY == expected.Y,
+                    "HUD capsule drag must save coordinates without clearing the position lock");
+            }
+            finally
+            {
+                hudEdit.SetActive(previousHud.IsActive);
+                hudEdit.SnapToGrid = previousHud.SnapToGrid;
+                session.StepFrame(3);
+            }
+            ui.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsulePositionLocked(ui.OverlayLayout, false));
+            session.StepFrame(2);
 
             // 快捷面板：出现在胶囊下方。
             session.Locate(CapsuleWin, UiWidgetRole.Button, idContains: "##capsule-quick").Click();
@@ -974,6 +1012,68 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
         session.CombatRoutine.IsPaused = false;
         session.CombatRoutine.IsEnabled = true;
         session.StepFrame(3);
+    }
+
+    private static void CheckCompactToggle(UiTestSession session)
+    {
+        var capsule = session.Configuration.StatusCapsule ?? throw new InvalidOperationException("Compact settings missing.");
+        var ui = CurrentBardSession(session);
+        var original = ui.OverlayLayout;
+        var before = session.CombatRoutine.IsBurstEnabled;
+        var hasGauge = session.World.TryReadGauge(out var savedGauge) && savedGauge.Kind == JobGaugeKind.Bard;
+        try
+        {
+            session.Configuration.StatusCapsule = capsule with
+            {
+                CompactFields = new CompactCapsuleSettings
+                {
+                    ShowGauge = true,
+                    Toggle = new CapsuleToggleChoice(FrameworkCombatToggle.Burst.Key)
+                }
+            };
+            const CompactCapsuleItems items = CompactCapsuleItems.All;
+            ui.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleCompactItems(original, items));
+            session.StepFrame(10);
+            var updated = session.Configuration.StatusCapsule;
+            Require(updated?.CompactItems == items && updated.CompactFields.ShowGauge &&
+                    updated.CompactFields.Toggle?.Key == FrameworkCombatToggle.Burst.Key,
+                "Updating the compact icons lost the custom fields");
+            if (hasGauge)
+                session.World.SetGauge(new JobGaugePayload(JobGaugeKind.Bard, 1,
+                    new BardGauge(BardSong.WanderersMinuet, 30000, 3, 80, BardCoda.Wanderer, BardCoda.Mage, BardCoda.None)));
+            session.AdvanceWorld(1, 50);
+            session.StepFrame(15);
+            const string window = CombatRoutine.StatusCapsule.WindowId;
+            session.Locate(window, UiWidgetRole.Button, idContains: "##capsule-proactive-attack").ExpectVisible();
+            var toggle = session.Locate(window, UiWidgetRole.Button, idContains: "##capsule-custom-toggle");
+            toggle.ExpectChecked(before);
+            toggle.Click();
+            session.StepFrame(10);
+            toggle.ExpectChecked(!before);
+            Require(session.CombatRoutine.IsBurstEnabled != before, "Compact toggle did not update the host");
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(12);
+            session.CaptureWindow(window, "19b_capsule_custom.png");
+            ui.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleScale(ui.OverlayLayout, StatusCapsuleSettings.MaxScale));
+            session.StepFrame(18);
+            var fold = session.Locate(window, UiWidgetRole.Button, idContains: "##capsule-fold").ResolveOne();
+            Require(fold.Visible && fold.Min.X >= fold.ClipMin.X && fold.Max.X <= fold.ClipMax.X,
+                "All compact icons at maximum scale must keep the expand button visible");
+            session.CaptureWindow(window, "19c_capsule_max.png");
+            toggle.Click();
+            session.StepFrame(8);
+            Require(session.CombatRoutine.IsBurstEnabled == before && session.CombatRoutine.IsStopped,
+                "Restoring a compact toggle should leave the rotation stopped");
+        }
+        finally
+        {
+            if (hasGauge)
+                session.World.SetGauge(savedGauge);
+            ui.ApplyOverlayLayout(original);
+            session.Configuration.StatusCapsule = capsule;
+            session.CombatRoutine.IsBurstEnabled = before;
+            session.StepFrame(12);
+        }
     }
 
     // 用窗口实宽验证已隐藏按钮和分隔线不再占位，且全关后仍能从胶囊恢复。

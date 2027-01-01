@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t12phoenix",
+  "encounterId": "ecs-t12phoenix",
+  "encounterHash": "dd28b272e7b530c5",
+  "liveCasts": {"scriptHash":"dd28b272e7b530c55061799e25dbf22beb300c7a88780b9ec6d423814b0586a7","cast":[2953,2954,2957,2958,2959,2964,2965,2966,2967,2968,2972,2973,2974,2975,2977,2978,2980],"area":[2960,2961,2962,2963,2976,2979],"damage":[2951,2952,2955,2956,2969,2970,2971,3208],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d10underkeep",
+  "encounterId": "ecs-d10underkeep",
+  "encounterHash": "929aed8c58e7c83f",
+  "liveCasts": {"scriptHash":"929aed8c58e7c83f5446a0a714b4af82c33cb67a53b80e45facaec4f1703d1f5","cast":[42545,42566,42567,42737,43135],"area":[42521,42524,42540,42543,42546,42573,42575,42738,43130,43139,43160,43161,43261],"damage":[42525,42544,42547,42548,42579,43136],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

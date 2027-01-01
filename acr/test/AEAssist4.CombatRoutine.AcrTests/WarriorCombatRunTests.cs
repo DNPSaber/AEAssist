@@ -2446,6 +2446,79 @@ public sealed class WarriorCombatRunTests
     }
 
     [Fact]
+    public void Issue485_TomahawkRespectsGcdQueueWindowSettingAndToggleWithoutAffectingCountdownOrAutoPull()
+    {
+        InRotation(World(distance: 12), (_, loaded) =>
+        {
+            var rotation = loaded.Rotation;
+            var catalog = rotation.ActionCatalog;
+            var gcdKey = rotation.ResolverRegistrations.Last(r => r.Lane == ResolverLane.Gcd).Key;
+            var pullKey = rotation.ResolverRegistrations.First(r => r.Lane == ResolverLane.Pull).Key;
+            var boss = Entity(Enemy, CombatEntityCategory.Hostile, new Vector3(12f, 0, 0), 100_000).Snapshot with { IsBoss = true, IsDummy = false };
+            var baseFrame = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: true, inBossBattle: true, enemies: [boss]) with
+            {
+                CurrentTarget = new(Enemy)
+            };
+
+            // 1. 默认排队窗口 150ms：GcdRemainingMs=485 暂缓飞斧，降至 150ms 时放行。
+            var holdDefault = baseFrame with { ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 485 } };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(holdDefault, gcdKey, 1).Outcome);
+
+            var allowDefault = baseFrame with { ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 150 } };
+            var resDefault = rotation.Resolve(allowDefault, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, resDefault.Outcome);
+            Assert.Equal("tomahawk", resDefault.Intent.ActionKey.Value);
+
+            // 2. 自定义排队窗口 250ms：260ms 暂缓，200ms 放行。
+            Assert.True(loaded.Ui.SetSetting(AEAssist4.ACR.Common.MeleeEngagementSnapshot.RangedFillerGcdWindowMsSettingKey, SettingValue.FromInt64(250)));
+            loaded.Ui.PublishFrame();
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            var holdCustom = baseFrame with { ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 260 } };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(holdCustom, gcdKey, 1).Outcome);
+            var allowCustom = baseFrame with { ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 200 } };
+            Assert.Equal("tomahawk", rotation.Resolve(allowCustom, gcdKey, 1).Intent.ActionKey.Value);
+
+            // 3. 关闭 AutoRangedFiller：战斗回退被拦截，但倒计时开怪飞斧与迷宫自动拉怪均不受影响。
+            Assert.True(loaded.Ui.SetControl(MobilitySettingKeys.AutoRangedFiller, SettingValue.FromBool(false)));
+            Assert.True(loaded.Ui.SetControl("auto-pull", SettingValue.FromBool(true)));
+            loaded.Ui.PublishFrame();
+            rotation.SettingsValues = loaded.Ui.ContractSettings;
+            var blockedCombat = baseFrame with { ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 0 } };
+            Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(blockedCombat, gcdKey, 1).Outcome);
+
+            var countdownFrame = baseFrame with
+            {
+                Encounter = baseFrame.Encounter with { InCombat = false, CombatElapsedMs = null },
+                ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 0, PrePullOpenMs = 400 }
+            };
+            var countdownRes = rotation.Resolve(countdownFrame, gcdKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, countdownRes.Outcome);
+            Assert.Equal("tomahawk", countdownRes.Intent.ActionKey.Value);
+
+            var trash = Trash(Enemy, 12f, boss: false).Snapshot;
+            var dungeonPullBase = BuildFrame(catalog, hp: 100, mp: 10_000, inCombat: false, isDungeon: true, enemies: [trash]) with
+            {
+                Encounter = default(EncounterSnapshot) with
+                {
+                    InCombat = false,
+                    IsDungeon = true,
+                    IsDutyStarted = true,
+                    IsPvp = false,
+                    DutyState = DutyState.InProgress
+                },
+                CurrentTarget = new(Enemy),
+                ExecutionWindow = baseFrame.ExecutionWindow with { GcdRemainingMs = 0 }
+            };
+            var dungeonPullFrame = new ReachabilityFrame(dungeonPullBase, (action, targetId) =>
+                targetId == Enemy && action.Value == "tomahawk" ? true : null);
+            var pullRes = rotation.Resolve(dungeonPullFrame, pullKey, 1);
+            Assert.Equal(ResolverOutcome.Execute, pullRes.Outcome);
+            Assert.Equal("tomahawk", pullRes.Intent.ActionKey.Value);
+            return true;
+        });
+    }
+
+    [Fact]
     public void PendingBurstInfuriateHolmgangAndShakeItOffGuardsWorkAsExpected()
     {
         InRotation(World(), (_, loaded) =>
@@ -2900,7 +2973,7 @@ public sealed class WarriorCombatRunTests
     private static SimulatedCombatWorld AutoPullWorld(byte level = 100, float distance = 12f)
     {
         var world = World(level);
-        world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null, IsDutyStarted = true, IsDungeon = true });
+        world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null, IsDutyStarted = true, IsDungeon = true, IsHighEndDuty = false });
         world.SetEntities([
             Entity(world.Player.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100),
             IdlePullTarget(distance)

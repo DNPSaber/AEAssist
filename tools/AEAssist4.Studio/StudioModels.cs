@@ -1137,6 +1137,9 @@ public sealed record CombatLogFrameDto
     /// <summary>玩家客户端 Z。</summary>
     public float ClientZ { get; init; }
 
+    public long? ClientActorId { get; init; }
+    public float? ClientFacingRad { get; init; }
+
     /// <summary>移动计划目标 X（若有）。</summary>
     public float? TargetX { get; init; }
 
@@ -1153,6 +1156,13 @@ public sealed record CombatLogFrameDto
     public IReadOnlyList<CombatLogBlackboardLandmarkDto> Landmarks { get; init; } = [];
 }
 
+/// <summary>Most recent solver intent before an observed incident.</summary>
+public sealed record CombatLogSolverDecision(long AtMs, string Kind, string? Reason, float? X, float? Z);
+
+/// <summary>A recorded interruption, unplanned hit or gap between GCD submissions.</summary>
+public sealed record CombatLogReviewItem(long AtMs, string Kind, uint ActionId, string? Reason,
+    long? GapMs, CombatLogSolverDecision? Decision, long? EndMs = null);
+
 /// <summary>日志解析完整响应（<c>POST /api/parse-combat-log</c>）。</summary>
 public sealed record ParseCombatLogResponse
 {
@@ -1161,6 +1171,9 @@ public sealed record ParseCombatLogResponse
 
     /// <summary>战斗元数据摘要。</summary>
     public CombatLogMetadataDto Metadata { get; init; } = new();
+
+    public IReadOnlyList<CombatLogReviewItem> Review { get; init; } = [];
+    public IReadOnlyList<CombatLogSolverDecision> SolverDecisions { get; init; } = [];
 
     /// <summary>全部 <c>cat="trust"</c> 事件。</summary>
     public IReadOnlyList<CombatLogTrustEventDto> TrustEvents { get; init; } = [];

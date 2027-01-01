@@ -240,9 +240,12 @@ public sealed class ContentPacksUiTests
         Assert.False(vm.HasTempReplayOverride);
 
         // Search filter narrows packs
+        vm.SelectedAuthPackId = "alpha";
         vm.SearchQuery = "beta";
         var filtered = Assert.Single(vm.InstalledPacks);
         Assert.Equal("beta", filtered.PackId);
+        Assert.Null(vm.SelectedAuthPackId);
+        Assert.NotNull(vm.FindInstalledPack("alpha"));
 
         vm.SearchQuery = "nonexistent-pack";
         Assert.Empty(vm.InstalledPacks);
@@ -381,6 +384,11 @@ public sealed class ContentPacksUiTests
         var installedBeta = Assert.Single(vm.InstalledPacks, p => p.PackId == "beta");
         Assert.Equal("2.1.0", installedBeta.Version);
         Assert.Equal(0, installedBeta.AuthorizedRoleCount);
+
+        vm.SearchQuery = "not-a-match";
+        Assert.Empty(vm.InstalledPacks);
+        Assert.Equal(indexUrl, vm.FindInstalledPack("beta")?.TrackedSource?.IndexUrl);
+        vm.SearchQuery = string.Empty;
 
         // Authorize beta and verify AuthorizedRoleCount & SelectedAuthPackId tracking
         vm.SelectedAuthPackId = "beta";

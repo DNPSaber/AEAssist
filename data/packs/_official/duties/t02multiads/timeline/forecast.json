@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t02multiads",
+  "encounterId": "ecs-t02multiads",
+  "encounterHash": "aa2b7028c3df2c28",
+  "liveCasts": {"scriptHash":"aa2b7028c3df2c28aabea24764571715a24ebe485cb8349bda18f57be7d844c0","cast":[1216,1218],"area":[675,1217,1220,1222,1223,1227,1343,1412,1415],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

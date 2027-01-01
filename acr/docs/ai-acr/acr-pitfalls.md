@@ -127,9 +127,9 @@
 - **最小断言**：未声明候选的键保持标准 `Resolve`；候选键 0 项/非法批次不提交且不回退旧 handler；全批预检跳过不建 attempt/不占配额；正式校验失败不换招；受理通知异常/重复回执/停止/换代不产生第二次通知；`WithOutlook` 只读预告不建冻结，仅受理且 attempt 记账后的硬读条 GCD 才置 pending 冻结。
 
 #### P-25 共享方向门与位移归属的 ACR 边界
-- **根因与规则**：`FacingConstraintSnapshot`（多眼/反向/非眼同向/薄冰/强制移动/显式锁向/格挡/全局禁向，按生效窗去重、无安全交集 `NoSafeArc`）经 `FacingGateEvaluator` 同时供候选预检与正式提交门；未知或快照不可用时回退禁向与实时护栏，外部/手操背对始终阻断。`DisplacementAttributionTracker` 仅在受理回执到达且实测进入匹配、安全落点后暴露 `ReanchorAllowed`；FireAndForget、回执/坐标时序不匹配、击退重叠、队友换位、跨坑、越界、拒绝、超时、取消、换代或过期均不重锚。`SyncRealtimeGuard` 当前不消费 `ReanchorAllowed`；通过回调上下文发布/撤销的位移租约在凝视感知与方向门链路中保持可见、可撤销并到期失效。
+- **根因与规则**：`FacingConstraintSnapshot`（多眼/反向/非眼同向/薄冰/强制移动/显式锁向/格挡/全局禁向，按生效窗去重、无安全交集 `NoSafeArc`）经 `FacingGateEvaluator` 同时供候选预检与正式提交门；未知或快照不可用时回退禁向与实时护栏，外部/手操背对始终阻断。`DisplacementAttributionTracker` 仅在受理回执到达且实测进入匹配、安全落点后暴露 `ReanchorAllowed`；FireAndForget、回执/坐标时序不匹配、击退重叠、队友换位、跨坑、越界、拒绝、超时、取消、换代或过期均不重锚。`SyncRealtimeGuard.TryReanchorAfterDisplacement` 再核对本帧坐标与可行走性，确认后丢弃旧轨迹、旧速度与过期后台结果；通过回调上下文发布/撤销的位移租约在凝视感知与方向门链路中保持可见、可撤销并到期失效。
 - **公共原语**：`DecisionView.Constraints`、`WorldHints.MaxStationaryMs`、`FacingConstraintSnapshot`、`MechanicsCoordinator.LastDisplacementReanchorAllowed`。
-- **最小断言**：不得把动作受理、回执或 `ReanchorAllowed` 当作已按实测落点重锚；方向判定未知时保持保守禁向/实时护栏，候选预检与正式提交门方向口径一致。
+- **最小断言**：仅受理、仅回执或实测位置已变化均不能重锚；方向判定未知时保持保守禁向/实时护栏，候选预检与正式提交门方向口径一致。
 
 #### P-26 离线续演与默认关闭私有实验的边界
 - **根因与规则**：黑魔离线首步续演（`BlackMageContinuationEngine`：128 节点上限、T/T2 双终点稳定检验、先否决后比较、缺对照/截断/越界/递归/超预算整次回退基准）仅用于离线模块与测试，不接入线上 resolver。私有实验设置（黑魔 `experiment-double-ley-lines`、武士 `experiment-kaeshi-reserve` / `experiment-meditate` / `experiment-yaten`）均经 `AddToggleSetting` 声明、默认 `false`、不进入公开 `ui.Controls` 浮层，各发布对应 `blm.experiment.*` / `sam.experiment.*` 事实；任意证据缺失即回退原规则。武士自动默想仅在已知无目标窗口启动、退出后目标恢复首个合法 GCD 立即出手，手动默想始终受 `ChannelGuard` 保护、不被自动取消；夜天实验仅覆盖门控层。
@@ -163,5 +163,5 @@
 16. - [ ] `Ogcd()` 通道与 `IsPreparation = true` 减伤回调已通过 `PendingEffectQuery.IsActionOnDebounce(..., targetId)` 同时门控主技与次级回退。
 17. - [ ] 宿主共通技无重复实现，`Gcd`/`Ogcd` 自动减伤遵守 `AutoMitigationEnabled`，四坦接入 `TimelineControlsInvulnerability`，同职责浮层热键对齐，默认策略保留灵活远离库存技。
 18. - [ ] v3 候选/前瞻包候选只写 1–3 项合法动作，环境预检跳过与正式校验失败都不换招/不回退，受理通知不得当效果确认；`WithOutlook` 只读预告不建冻结，仅受理且 attempt 记账后的硬读条 GCD 才置 pending 冻结。
-19. - [ ] 方向门未知时回退保守禁向/实时护栏；位移受理/回执/`ReanchorAllowed` 不得当已落地重锚。
+19. - [ ] 方向门未知时回退保守禁向/实时护栏；位移受理与回执不替代实测安全落点。
 20. - [ ] 默认关闭实验使用私有设置（默认 `false`、不进入公开浮层）、独立记录策略与触发计数、证据缺失回退原规则，自动默想不干预手动引导，离线续演不接入线上 resolver。

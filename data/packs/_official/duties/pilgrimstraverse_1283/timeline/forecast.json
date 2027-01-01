@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "pilgrimstraverse_1283",
+  "encounterId": "ecs-pilgrimstraverse_1283",
+  "encounterHash": "5057287f1863c9c6",
+  "liveCasts": {"scriptHash":"5057287f1863c9c69a372bb02a21bd3f509ff891d74f70d51f56a9ea5cec91de","cast":[39642,39643,39674,39743,40551,40552,40553,44927],"area":[],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

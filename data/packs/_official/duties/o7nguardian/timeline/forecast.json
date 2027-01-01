@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "o7nguardian",
+  "encounterId": "ecs-o7nguardian",
+  "encounterHash": "98a1ff5d92f276e3",
+  "liveCasts": {"scriptHash":"98a1ff5d92f276e34ca12204bae73c1a1742eae8d24e5dcd7c90f6d7a98f92d1","cast":[10066,10076,10078,10082,10083,10084,10085,10089,10090,10093,10095,10096,10551,10552,10720,10721,10758,11072],"area":[10047,10077,10079,10080,10081,10087,10091,10097,10688],"damage":[10092,10094,10687],"knockback":[10086]},
+  "coverage": [],
+  "windows": []
+}

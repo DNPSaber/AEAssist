@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "p2nhippokampos",
+  "encounterId": "ecs-p2nhippokampos",
+  "encounterHash": "825bd349f11f9e86",
+  "liveCasts": {"scriptHash":"825bd349f11f9e86654fcaddde84c79974582a71dcd6540f257a710ae672c501","cast":[26625,26627,26628,26629,26632,26634,26635,26636,26677],"area":[26615,26616,26617,26621,26622,26624,26626,26630,26633,26637,26638],"damage":[26614,26639],"knockback":[26631]},
+  "coverage": [],
+  "windows": []
+}

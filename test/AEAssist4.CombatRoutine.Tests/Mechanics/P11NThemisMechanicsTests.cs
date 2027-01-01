@@ -1,6 +1,9 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
+using AEAssist4.Framework.MemApi;
 using AEAssist4.Mechanics;
+using AEAssist4.Simulator.Mocks;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Mechanics;
@@ -21,6 +24,10 @@ public sealed class P11NThemisMechanicsTests
     private const uint AidUpheldDark = 33210u;
     private const uint AidLightburst = 33213u;
     private const uint AidDarkPerimeter = 33214u;
+    private const uint AidLightAndDark = 33219u;
+    private const uint AidArcaneRevelation = 33220u;
+    private const uint AidUnfavorableRulingA = 33221u;
+    private const uint AidUnfavorableRulingB = 33222u;
     private const uint AidEmissarysWill = 33223u;
     internal const uint AidStyxCast = 33243u;
     private const uint AidStyxHit = 33244u;
@@ -32,6 +39,16 @@ public sealed class P11NThemisMechanicsTests
     private const uint AidDismissalKbB = 33275u;
     private const uint AidLightburstDelayed = 34547u;
     private const uint AidDarkPerimeterDelayed = 34548u;
+    private const uint AidUnfavorableRulingC = 34704u;
+    private const uint AidUnfavorableRulingD = 34705u;
+
+    private const uint SidLightBalanced = 3553u;
+    private const uint SidDarkBalanced = 3554u;
+    private const uint SidLightDiscord = 3555u;
+    private const uint SidDarkDiscord = 3556u;
+
+    private static readonly Vector2 WestDarkPuddleXZ = new(88f, 100f);
+    private static readonly Vector2 EastLightPuddleXZ = new(112f, 100f);
 
     // Clean standard-Omen AoEs intentionally left to AutoHazardSensor.
     private const uint AidCleanDivisive = 33205u;
@@ -391,5 +408,298 @@ public sealed class P11NThemisMechanicsTests
         {
             TryDeleteTempDir(tempDir);
         }
+    }
+
+    [Fact]
+    public void LightAndDarkDiscord_EmitsOppositePuddleInvertedSafeZone_AndSolvesDonutKnockbackIntersection()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = (EncounterModule)loaded.Script!;
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            var bossPos = new Vector3(100f, 0f, 100f);
+            var boss = MakeNpc(BossEntityId, BossDataId, bossPos);
+            var party = new PartyMemberSnapshot[]
+            {
+                MakeMember(0, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector3(119.58f, 0f, 102.55f))
+            };
+
+            // 1. Light's Discord (3555) -> west dark puddle (88, 100), r=8, inverted + continuous avoidance.
+            var startPos = new Vector2(119.58f, 102.55f);
+            var nowSec = Step(module, tracker, sink, 152_180L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, startPos, [boss], party,
+            [
+                new CombatEvent(CombatEventKind.StatusApplied, 0UL, SidLightDiscord, 152_180L, 4, seq++, TargetObjectId: DpsId)
+            ]);
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
+            Assert.Equal(WestDarkPuddleXZ, sink.Hazards[0].Origin);
+            Assert.Equal(8.0f, sink.Hazards[0].Param1, 2);
+            Assert.True(sink.Hazards[0].IsInvertedSafeZone);
+            Assert.True(sink.Hazards[0].IsContinuousAvoidance);
+            Assert.Equal(AidUnfavorableRulingA, sink.HazardMeta[0].ActionId);
+
+            // Real log coordinate scenario A: player at (119.58, 102.55) walks into west dark puddle without Unavoidable.
+            var arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f);
+            var domain = WalkableDomain.FromArena(arena);
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var cfg = SolverConfig.Default;
+            var playerA = SolverPlayerState.Standing(startPos, 6.0f);
+            var resA = solver.Solve(ws, in domain, sink.Hazards, GoalSpec.None(), in playerA, nowSec, in cfg);
+            Assert.True(resA.PlanNeedsMove);
+            Assert.NotEqual(SolveTier.Unavoidable, resA.Tier);
+            Assert.True(Vector2.Distance(resA.TargetPoint, WestDarkPuddleXZ) <= 7.75f,
+                $"Expected target inside west dark puddle, got {resA.TargetPoint} (dist={Vector2.Distance(resA.TargetPoint, WestDarkPuddleXZ):F2}).");
+
+            // Transition Discord (3555 removed) -> Balanced (3553 applied) on same frame stays continuously active.
+            Step(module, tracker, sink, 154_930L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(93.01f, 104.65f), [boss], party,
+            [
+                new CombatEvent(CombatEventKind.StatusApplied, 0UL, SidLightBalanced, 154_930L, 4, seq++, TargetObjectId: DpsId),
+                new CombatEvent(CombatEventKind.StatusRemoved, 0UL, SidLightDiscord, 154_930L, 4, seq++, TargetObjectId: DpsId)
+            ]);
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(WestDarkPuddleXZ, sink.Hazards[0].Origin);
+            Assert.True(sink.Hazards[0].IsInvertedSafeZone);
+
+            // Real log coordinate scenario B: West dark puddle + Outer Dark donut (34548, r=7..50) + Dismissal Ruling KB (33275, 11y).
+            var helperDonut = MakeNpc(HelperEntityId, BossDataId, bossPos, isTargetable: false, isCasting: true, castActionId: AidDarkPerimeterDelayed, castRemainingMs: 9200L, castTotalMs: 9200L, castLocation: bossPos);
+            var helperKb = MakeNpc(HelperEntityId + 1UL, BossDataId, bossPos, isTargetable: false, isCasting: true, castActionId: AidDismissalKbB, castRemainingMs: 5700L, castTotalMs: 5700L, castLocation: bossPos);
+            var tB = Step(module, tracker, sink, 158_400L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(94.16f, 99.52f), [boss, helperDonut, helperKb], party,
+            [
+                new CombatEvent(CombatEventKind.CastStarted, HelperEntityId, AidDarkPerimeterDelayed, 158_400L, 3, seq++, TargetObjectId: HelperEntityId) { EffectPositionYalms = bossPos },
+                new CombatEvent(CombatEventKind.CastStarted, HelperEntityId + 1UL, AidDismissalKbB, 158_400L, 3, seq++, TargetObjectId: HelperEntityId + 1UL) { EffectPositionYalms = bossPos }
+            ]);
+            Assert.True(sink.Knockbacks.Length == 1);
+            var kbPrim = sink.Knockbacks[0].ToKnockbackPreImage().ToHazardPrimitive(in arena, id: 0x4B42_0000u);
+            var combined = new HazardPrimitive[sink.Hazards.Length + 1];
+            sink.Hazards.CopyTo(combined);
+            combined[^1] = kbPrim;
+            var playerB = SolverPlayerState.Standing(new Vector2(94.16f, 99.52f), 6.0f);
+            var resB = solver.Solve(ws, in domain, combined, GoalSpec.None(), in playerB, tB, in cfg);
+            Assert.NotEqual(SolveTier.Unavoidable, resB.Tier);
+            Assert.True(Vector2.Distance(resB.TargetPoint, WestDarkPuddleXZ) <= 7.75f,
+                $"Expected target inside west dark puddle, got {resB.TargetPoint}.");
+            Assert.True(Vector2.Distance(resB.TargetPoint, new Vector2(100f, 100f)) <= 6.75f,
+                $"Expected target inside donut inner hole, got {resB.TargetPoint}.");
+            var kbLandingB = sink.Knockbacks[0].ToKnockbackPreImage().ComputeLandingPoint(resB.TargetPoint);
+            Assert.True(Vector2.Distance(kbLandingB, new Vector2(100f, 100f)) <= 19.5f,
+                $"Expected knockback landing inside arena, got {kbLandingB} (r={Vector2.Distance(kbLandingB, new Vector2(100f, 100f)):F2}).");
+
+            // Emissary's Will (33223) clears active puddle.
+            Step(module, tracker, sink, 174_000L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(94.16f, 99.52f), [boss], party,
+            [
+                new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, AidEmissarysWill, 174_000L, 3, seq++, TargetObjectId: DpsId)
+            ]);
+            Assert.True(sink.Hazards.IsEmpty);
+
+            // 2. Dark's Discord (3556) -> east light puddle (112, 100), r=8, ActionId=33222.
+            Step(module, tracker, sink, 243_080L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(93.55f, 94.19f), [boss], party,
+            [
+                new CombatEvent(CombatEventKind.StatusApplied, 0UL, SidDarkDiscord, 243_080L, 4, seq++, TargetObjectId: DpsId)
+            ]);
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(EastLightPuddleXZ, sink.Hazards[0].Origin);
+            Assert.Equal(8.0f, sink.Hazards[0].Param1, 2);
+            Assert.True(sink.Hazards[0].IsInvertedSafeZone);
+            Assert.Equal(AidUnfavorableRulingB, sink.HazardMeta[0].ActionId);
+
+            // Dark Balanced (3554) persists, MapEffect close state (0x00080004) clears.
+            Step(module, tracker, sink, 250_800L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(105.53f, 98.81f), [boss], party,
+            [
+                new CombatEvent(CombatEventKind.StatusApplied, 0UL, SidDarkBalanced, 250_800L, 4, seq++, TargetObjectId: DpsId),
+                new CombatEvent(CombatEventKind.StatusRemoved, 0UL, SidDarkDiscord, 250_800L, 4, seq++, TargetObjectId: DpsId)
+            ]);
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(EastLightPuddleXZ, sink.Hazards[0].Origin);
+
+            Step(module, tracker, sink, 281_430L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(105.53f, 98.81f), [boss], party,
+            [
+                new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00080004u, 281_430L, 0, seq++, AuxiliaryValue: 1u)
+            ]);
+            Assert.True(sink.Hazards.IsEmpty);
+
+            // Re-apply and verify ownership buckets + ResetRun.
+            Step(module, tracker, sink, 290_000L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(105.53f, 98.81f), [boss], party,
+            [
+                new CombatEvent(CombatEventKind.StatusApplied, 0UL, SidDarkDiscord, 290_000L, 4, seq++, TargetObjectId: DpsId)
+            ]);
+            var owned = sink.EngineOwnedActionIds.ToArray();
+            Assert.Contains(AidLightAndDark, owned);
+            Assert.Contains(AidArcaneRevelation, owned);
+            Assert.Contains(AidUnfavorableRulingA, owned);
+            Assert.Contains(AidUnfavorableRulingB, owned);
+            Assert.Contains(AidUnfavorableRulingC, owned);
+            Assert.Contains(AidUnfavorableRulingD, owned);
+
+            module.ResetRun();
+            Step(module, tracker, sink, 291_000L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(105.53f, 98.81f), [boss], party, Array.Empty<CombatEvent>());
+            Assert.True(sink.Hazards.IsEmpty);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void PostCastKnockbackHold_PreventsPrematureOutwardRun_AndReleasesOnDisplacementOrCancel()
+    {
+        var config = new Configuration();
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+
+        var data = new MockMemApiData();
+        // LightburstDelayed (34547): CastType=2 Circle, ER=13y.
+        data.SetActionGeometry(AidLightburstDelayed, new ActionGeometryInfo(CastType: 2, EffectRange: 13, XAxisModifier: 0, TargetArea: false));
+
+        using var host = new EncounterHost(config);
+        var pipeline = new EncounterPerceptionPipeline(config, host, new AutoHazardSensor(data));
+        var builder = new CombatObjectiveBuilder(config, host);
+
+        var arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f);
+        var domain = WalkableDomain.FromArena(arena);
+        var bossPos = new Vector3(100f, 0f, 100f);
+        const ulong kbCasterId = 0x4000_0202UL;
+        const ulong lightCasterId = 0x4000_0201UL;
+        var waitPos = new Vector2(106.32f, 101.18f); // r=6.43y, real log position at t=120.01s..123.01s.
+        const ulong runtimeSessionId = 1UL;
+        ulong seq = 1UL;
+
+        CombatObjectiveFrameOutput StepObjective(
+            long nowMs,
+            Vector2 playerPos,
+            bool emitLiveKb,
+            float kbEndSec,
+            bool hasLightburst,
+            float lightRemMs,
+            bool hasImmunityBuff,
+            CombatEvent[] events,
+            uint kbActionId = AidDismissalKbA)
+        {
+            var nowSec = nowMs / 1000f;
+            var entities = hasLightburst
+                ? new EntitySnapshot[]
+                {
+                    MakeNpc(BossEntityId, BossDataId, bossPos),
+                    MakeNpc(lightCasterId, 9020u, bossPos, isTargetable: false, isCasting: true, castActionId: AidLightburstDelayed, castRemainingMs: (long)lightRemMs, castTotalMs: 9200L, castLocation: bossPos)
+                }
+                : [MakeNpc(BossEntityId, BossDataId, bossPos)];
+            var statuses = hasImmunityBuff
+                ? new StatusSnapshot[] { new(DpsId, 1209u, DpsId, 4500L, 1) }
+                : Array.Empty<StatusSnapshot>();
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(nowMs, TerritoryP11N, runtimeSessionId),
+                Encounter = new EncounterSnapshot { TerritoryId = TerritoryP11N, InCombat = true },
+                Player = new PlayerSnapshot(
+                    DpsId, JobId.Machinist, 90, new Vector3(playerPos.X, 0f, playerPos.Y), 0f,
+                    85_818u, 85_818u, 10_000u, 10_000u,
+                    false, false, null, null, false, true, BossEntityId)
+                { Role = JobRole.RangedDps },
+                Entities = entities,
+                Party = new PartyMemberSnapshot[] { MakeMember(0, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector3(playerPos.X, 0f, playerPos.Y)) },
+                Statuses = statuses,
+                Events = new CombatEventBatch(Math.Max(0L, nowMs - 16L), nowMs, new EventLoss(EventLossKind.Complete, null), events)
+            };
+            var perception = pipeline.EnsurePerceivedForFrame(in frame) with
+            {
+                NowMs = nowMs,
+                NowSec = nowSec,
+                InCombat = true,
+                ControlMovement = true,
+                PlayerPos3D = new Vector3(playerPos.X, 0f, playerPos.Y),
+                PlayerXZ = playerPos,
+                Arena = arena,
+                Domain = domain,
+                HasAntiKnockbackImmunity = hasImmunityBuff,
+                AntiKnockbackRemainingSec = hasImmunityBuff ? 4.5f : 0f
+            };
+            if (emitLiveKb)
+            {
+                pipeline.Sink.SubmitKinematicsOverride(new KinematicsSpec
+                {
+                    Kind = KinematicsKind.Knockback,
+                    ActionId = kbActionId,
+                    SourceEntityId = kbCasterId,
+                    OriginXZ = new Vector2(100f, 100f),
+                    DistanceYalms = 11f,
+                    StartSec = nowSec - 3f,
+                    EndSec = kbEndSec,
+                    IsRadial = true,
+                    ImmuneCanNegate = true,
+                    TargetPartyMask = PartyBitMask.All8
+                });
+            }
+            // Note: passing combatRoutineEnabled=false simulates Arm's Length unavailable / on cooldown.
+            return builder.Build(in frame, pipeline, in perception, isCombatPaused: false, isCombatStopped: false, combatRoutineEnabled: false, default);
+        }
+
+        // 1. Live cast at t=122.90s: KB (33274) ends at 123.01s, Lightburst (34547, r=13y) remains ~3.61s.
+        var outLive = StepObjective(122_900L, waitPos, emitLiveKb: true, kbEndSec: 123.01f, hasLightburst: true, lightRemMs: 3610f, hasImmunityBuff: false, []);
+        Assert.True(outLive.HasActiveUnexemptLocalKnockback);
+
+        // 2. CastFinished at t=123.03s (sink.Knockbacks empty): Post-Cast Knockback Hold keeps pre-image alive!
+        var outHold = StepObjective(123_030L, waitPos, emitLiveKb: false, kbEndSec: 0f, hasLightburst: true, lightRemMs: 3480f, hasImmunityBuff: false,
+            [new CombatEvent(CombatEventKind.CastFinished, kbCasterId, AidDismissalKbA, 123_013L, 3, seq++, TargetObjectId: kbCasterId)]);
+        Assert.True(outHold.HasActiveUnexemptLocalKnockback, "Expected post-cast knockback hold to stay active after CastFinished.");
+        Assert.Contains(builder.ResolvedHazards.ToArray(), h => h.Kind == HazardKind.KnockbackPreImage && MathF.Abs(h.Param1 - 11f) < 0.01f);
+        Assert.Equal(AntiKnockbackPlanMode.None, outHold.AntiKnockbackPlan);
+
+        // Solver must hold/wait safely at r=6.43 during post-cast KB delay (final TargetPoint may be the post-KB destination).
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var playerHold = SolverPlayerState.Standing(waitPos, 6.0f);
+        var solveHold = solver.Solve(ws, in domain, builder.ResolvedHazards, GoalSpec.None(), in playerHold, 123.03f, SolverConfig.Default);
+        Assert.True(solveHold.HasSippWait || !solveHold.PlanNeedsMove,
+            $"Expected solver to hold/wait inside safe launch zone during post-cast KB delay, got tier={solveHold.Tier}, hasWait={solveHold.HasSippWait}, nextWp={solveHold.NextWaypoint}, target={solveHold.TargetPoint}.");
+        Assert.True(Vector2.Distance(solveHold.NextWaypoint, new Vector2(100f, 100f)) <= 8.5f,
+            $"Solver prematurely moved outward during post-cast KB delay: nextWp={solveHold.NextWaypoint} (r={Vector2.Distance(solveHold.NextWaypoint, new Vector2(100f, 100f)):F2}).");
+        if (solveHold.HasSippWait)
+        {
+            Assert.Equal(TrajectoryMoveMode.Wait, ws.RefinedWaypointModes[0]);
+            Assert.True(solveHold.WaitDurationSec >= 0.5f, $"Expected wait duration to cover post-cast KB delay, got {solveHold.WaitDurationSec:F2}s.");
+        }
+
+        // 3. Server displacement observed at t=123.55s (~25 yps radial push): hold releases immediately so player isn't pulled back into 34547!
+        _ = StepObjective(123_500L, waitPos, emitLiveKb: false, kbEndSec: 0f, hasLightburst: true, lightRemMs: 3010f, hasImmunityBuff: false, []);
+        var pushedPos = new Vector2(107.60f, 101.42f); // +1.30y in 0.05s = 26 yps radial.
+        var outReleased = StepObjective(123_550L, pushedPos, emitLiveKb: false, kbEndSec: 0f, hasLightburst: true, lightRemMs: 2960f, hasImmunityBuff: false, []);
+        Assert.False(outReleased.HasActiveUnexemptLocalKnockback, "Expected post-cast KB hold to release immediately upon observed KB displacement.");
+        Assert.DoesNotContain(builder.ResolvedHazards.ToArray(), h => h.Kind == HazardKind.KnockbackPreImage);
+
+        var landedPos = new Vector2(117.3f, 102.3f); // r=17.45y, safely outside 34547 circle.
+        _ = StepObjective(123_600L, landedPos, emitLiveKb: false, kbEndSec: 0f, hasLightburst: true, lightRemMs: 2910f, hasImmunityBuff: false, []);
+        var playerLanded = SolverPlayerState.Standing(landedPos, 6.0f);
+        var solveLanded = solver.Solve(ws, in domain, builder.ResolvedHazards, GoalSpec.None(), in playerLanded, 123.60f, SolverConfig.Default);
+        Assert.False(solveLanded.PlanNeedsMove, $"Expected player at {landedPos} (outside 34547) not to be pulled back in, got target={solveLanded.TargetPoint}.");
+
+        // 4. Negative A: CastCancelled never enters hold.
+        _ = StepObjective(140_000L, waitPos, emitLiveKb: true, kbEndSec: 140.5f, hasLightburst: false, lightRemMs: 0f, hasImmunityBuff: false, [], AidDismissalKbB);
+        var outCancel = StepObjective(140_100L, waitPos, emitLiveKb: false, kbEndSec: 0f, hasLightburst: false, lightRemMs: 0f, hasImmunityBuff: false,
+            [new CombatEvent(CombatEventKind.CastCancelled, kbCasterId, AidDismissalKbB, 140_090L, 3, seq++, TargetObjectId: kbCasterId)], AidDismissalKbB);
+        Assert.False(outCancel.HasActiveUnexemptLocalKnockback);
+        Assert.DoesNotContain(builder.ResolvedHazards.ToArray(), h => h.Kind == HazardKind.KnockbackPreImage);
+
+        // 5. Negative B: Observed Arm's Length immunity (1209) never enters hold.
+        _ = StepObjective(150_000L, waitPos, emitLiveKb: true, kbEndSec: 150.1f, hasLightburst: false, lightRemMs: 0f, hasImmunityBuff: true, []);
+        var outImmune = StepObjective(150_120L, waitPos, emitLiveKb: false, kbEndSec: 0f, hasLightburst: false, lightRemMs: 0f, hasImmunityBuff: true,
+            [new CombatEvent(CombatEventKind.CastFinished, kbCasterId, AidDismissalKbA, 150_100L, 3, seq++, TargetObjectId: kbCasterId)]);
+        Assert.False(outImmune.HasActiveUnexemptLocalKnockback);
+        Assert.DoesNotContain(builder.ResolvedHazards.ToArray(), h => h.Kind == HazardKind.KnockbackPreImage);
+
+        // 6. Negative C: Hold expires automatically after > 0.85s with no observed displacement.
+        _ = StepObjective(160_000L, waitPos, emitLiveKb: true, kbEndSec: 160.1f, hasLightburst: false, lightRemMs: 0f, hasImmunityBuff: false, []);
+        var outHoldStart = StepObjective(160_120L, waitPos, emitLiveKb: false, kbEndSec: 0f, hasLightburst: false, lightRemMs: 0f, hasImmunityBuff: false,
+            [new CombatEvent(CombatEventKind.CastFinished, kbCasterId, AidDismissalKbA, 160_100L, 3, seq++, TargetObjectId: kbCasterId)]);
+        Assert.True(outHoldStart.HasActiveUnexemptLocalKnockback);
+        var outExpired = StepObjective(161_050L, waitPos, emitLiveKb: false, kbEndSec: 0f, hasLightburst: false, lightRemMs: 0f, hasImmunityBuff: false, []);
+        Assert.False(outExpired.HasActiveUnexemptLocalKnockback);
+        Assert.DoesNotContain(builder.ResolvedHazards.ToArray(), h => h.Kind == HazardKind.KnockbackPreImage);
     }
 }

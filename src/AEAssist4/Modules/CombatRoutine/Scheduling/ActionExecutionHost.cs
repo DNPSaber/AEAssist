@@ -110,6 +110,9 @@ public interface IActionExecutionHost
             ? ValidateLive(candidate.Intent, candidate.Frozen.ActualId, target)
             : ContractErrorCode.InvalidTarget;
     bool Request(ActionIntent intent, uint actualId, ResolvedActionTarget target);
+    // Called only for accepted, journaled movements outside the mechanics queue.
+    internal bool TrackSubmittedMovement(
+        in CombatFrame frame, in ActionAttempt attempt, in ResolvedActionTarget target, IMobilityScheduleSource source) => false;
     // 候选正式解析前的可选只读射程/视线预览；实现不得写拒绝记忆、射程反馈、计数或任何游戏状态。
     // 未覆写或无法证明时返回 Unknown，交唯一正式校验判定。
     CandidateRangePreview PreviewCandidateRange(uint actualId, ResolvedActionTarget target) => CandidateRangePreview.Unknown;

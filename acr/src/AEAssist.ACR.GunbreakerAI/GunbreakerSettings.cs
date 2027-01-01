@@ -9,6 +9,8 @@ internal static class GunbreakerSettings
 {
     public const string AutoPull = "auto-pull";
     public const string AutoInvuln = "auto-invuln";
+    public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
+    public const string RangedFillerGcdWindowMs = MeleeEngagementSnapshot.RangedFillerGcdWindowMsSettingKey;
     private const string ShirkOtherTank = "shirk-other-tank";
     private const string HotkeyReprisal = "mit.party.reprisal";
     private const string HotkeyHeartOfLight = "mit.party.heart_of_light";
@@ -20,6 +22,13 @@ internal static class GunbreakerSettings
     public const string MutAutoPullOff = "mut.auto_pull.off";
     public const string MutAutoInvulnOn = "mut.auto_invuln.on";
     public const string MutAutoInvulnOff = "mut.auto_invuln.off";
+    private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
+    private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
+
+    private static readonly UiDependency[] AutoRangedFillerEnabled =
+    [
+        new(AutoRangedFiller, UiDependencyOperator.Equals, SettingValue.FromBool(true))
+    ];
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -55,6 +64,25 @@ internal static class GunbreakerSettings
                 defaultValue: TankMitigationQuery.AutoInvulnDefault,
                 sectionKey: "ai.gnb.section.combat", // 战斗控制
                 descriptionKey: "ai.gnb.auto_invuln_hint")
+            .AddToggle(
+                AutoRangedFiller,
+                "ai.gnb.auto_ranged_filler", // 自动闪雷弹
+                "ai.gnb.short.auto_ranged_filler", // 闪雷弹
+                defaultValue: true,
+                sectionKey: "ai.gnb.section.combat", // 战斗控制
+                descriptionKey: "ai.gnb.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
+            .AddIntSetting(
+                RangedFillerGcdWindowMs,
+                "ai.gnb.ranged_filler_gcd_window_ms", // 远程填充排队窗口 (ms)
+                defaultValue: MeleeEngagementSnapshot.DefaultRangedQueueCommitMs,
+                minimum: 0,
+                maximum: 500,
+                step: 25,
+                sectionKey: "ai.gnb.section.combat", // 战斗控制
+                descriptionKey: "ai.gnb.ranged_filler_gcd_window_ms_hint",
+                dependencies: AutoRangedFillerEnabled)
             .AddOverlayHotkey(
                 ShirkOtherTank,
                 "ai.gnb.hotkey.shirk_other_tank", // 退避给另一名坦克
@@ -98,6 +126,12 @@ internal static class GunbreakerSettings
                 AutoInvuln,
                 "Allow Superbolide in auto-mitigation",
                 "Keep Superbolide manual (disable auto-invulnerability)")
+            .AddBoolMutations(
+                MutAutoRangedFillerOn,
+                MutAutoRangedFillerOff,
+                AutoRangedFiller,
+                "Enable automatic Lightning Shot fallback when disengaged",
+                "Disable automatic Lightning Shot fallback")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoPullOff,

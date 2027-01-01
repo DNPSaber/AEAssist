@@ -696,6 +696,29 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
         Assert.Single(routine.Snapshot.Attempts);
     }
 
+    [Theory]
+    [InlineData(1_257f, 2_430f, 1_257L, 2_430L)]
+    [InlineData(0f, 2_500f, 0L, 2_500L)]
+    [InlineData(float.NaN, float.PositiveInfinity, null, null)]
+    [InlineData(-1f, 0f, null, null)]
+    public void FrameConsumersReceiveCurrentGcdTimingWithoutTargetSelector(
+        float remaining, float duration, long? expectedRemaining, long? expectedDuration)
+    {
+        var world = new SimulatedCombatWorld();
+        SetupInDuty(world, inCombat: true, started: true, pos: Vector3.Zero);
+        var actions = DispatchProxyStub.Create<IMemApiAction>((method, _) => method.Name switch
+        {
+            nameof(IMemApiAction.GetRemainingGCDMs) => remaining,
+            nameof(IMemApiAction.GetGCDDurationMs) => duration,
+            _ => DispatchProxyStub.Default(method.ReturnType)
+        });
+        var (consumer, _) = PublishFrame(world, actions);
+
+        Assert.Equal(1, consumer.FrameCalls);
+        Assert.Equal(expectedRemaining, consumer.Remaining);
+        Assert.Equal(expectedDuration, consumer.Duration);
+    }
+
     [Fact]
     public void TimelineDowntimeForecastMergesBeforeFrameConsumersAndWorldHintsEvaluate()
     {
@@ -703,13 +726,6 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
         SetupInDuty(world, inCombat: true, started: true, pos: Vector3.Zero);
         world.SetEncounter(world.Encounter with { CombatElapsedMs = 10_000 });
 
-        var config = new Configuration
-        {
-            Probe = new ProbeSettings { Enabled = false },
-            CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
-        };
-        var actions = CombatRoutineServiceStubs.Action();
-        var auras = CombatRoutineServiceStubs.Aura();
         var timelineSnapshot = new CombatTimelineService();
         timelineSnapshot.SetDowntimeForecast(new TimelineDowntimeForecast
         {
@@ -719,9 +735,25 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
             Source = TimelineDowntimeForecastSource.HpThreshold
         });
 
+        var (consumer, hintsProvider) = PublishFrame(world, CombatRoutineServiceStubs.Action(), timelineSnapshot);
+
+        Assert.Equal(5_000L, consumer.ObservedNextDowntimeInMs);
+        Assert.Equal(5_000L, hintsProvider.ObservedNextDowntimeInMs);
+    }
+
+    private static (CapturingFrameConsumer Consumer, CapturingWorldHintsProvider Hints) PublishFrame(
+        SimulatedCombatWorld world, IMemApiAction actions, CombatTimelineService? timelineSnapshot = null)
+    {
+        var config = new Configuration
+        {
+            Probe = new ProbeSettings { Enabled = false },
+            CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
+        };
+        var auras = CombatRoutineServiceStubs.Aura();
+
         var consumer = new CapturingFrameConsumer();
         var hintsProvider = new CapturingWorldHintsProvider();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -741,9 +773,7 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
             new HotkeyCapture());
 
         service.ProcessFrame(hotkeys, new TimelineInterpreter(), new BindingDispatcher(service, new RotationUiService()));
-
-        Assert.Equal(5_000L, consumer.ObservedNextDowntimeInMs);
-        Assert.Equal(5_000L, hintsProvider.ObservedNextDowntimeInMs);
+        return (consumer, hintsProvider);
     }
 
     [Fact]
@@ -762,7 +792,7 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
 
         var throwingConsumer = new ThrowingUnavailableConsumer();
         var healthyConsumer = new CapturingFrameConsumer();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions,
             auras,
             CombatRoutineServiceStubs.Client(),
@@ -987,8 +1017,17 @@ public sealed class Wave2BHostIntegrationFixesTests : IDisposable
         public long? ObservedNextDowntimeInMs { get; private set; }
         public int UnavailableCalls { get; private set; }
 
-        public void OnCombatFrame(in CombatFrame frame, bool isCombatPaused, bool isCombatStopped) =>
+        public int FrameCalls { get; private set; }
+        public long? Remaining { get; private set; }
+        public long? Duration { get; private set; }
+
+        public void OnCombatFrame(in CombatFrame frame, bool isCombatPaused, bool isCombatStopped)
+        {
+            FrameCalls++;
+            Remaining = frame.ExecutionWindow.GcdRemainingMs;
+            Duration = frame.ExecutionWindow.GcdDurationMs;
             ObservedNextDowntimeInMs = frame.WorldHints.NextDowntimeInMs;
+        }
 
         public void OnFrameUnavailable() => UnavailableCalls++;
     }

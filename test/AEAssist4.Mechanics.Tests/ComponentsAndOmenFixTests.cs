@@ -341,4 +341,66 @@ public sealed class ComponentsAndOmenFixTests
         gaze.OnActorDeath(in boss, nowSec: 32.0f);
         Assert.Equal(0, gaze.ActiveCount);
     }
+
+    [Fact]
+    public void Gaze_StripsNpcCastFinishDelayAndDoesNotDriftEndSecForward()
+    {
+        var module = new TestEncounterModule();
+        var self = new EncounterActor { EntityId = 100UL, PositionYalms = Vector3.Zero, Role = JobRole.MagicDps, PartySlot = 0 };
+        var bossCastingStart = new EncounterActor
+        {
+            EntityId = 900UL,
+            PositionYalms = new Vector3(-53f, 0f, -57f),
+            IsHostile = true,
+            PartySlot = -1,
+            IsCasting = true,
+            CastActionId = 36297u,
+            CastTotalSec = 4.7f,
+            CastRemainingSec = 4.933f
+        };
+        var gaze = new Gaze(module, actionId: 36297u);
+
+        // 真机 116.191s 起手 4.7s 读条，cast.EndSec 因 +0.30s 尾延迟为 121.124s，组件应扣除尾延迟锚定在 120.824s。
+        var startCast = new ActorCastInfo { ActionId = 36297u, EndSec = 116.191f + 4.933f };
+        gaze.OnCastStarted(in bossCastingStart, in startCast, nowSec: 116.191f);
+        var sinkStart = new RecordingMechanicSink();
+        var wStart = BuildWorld(module, 116.191f, self, [self], [self, bossCastingStart], bossCastingStart);
+        gaze.Emit(in wStart, sinkStart);
+        var expectedEnd = 116.191f + 4.933f - 0.30f;
+        Assert.Equal(expectedEnd, Assert.Single(sinkStart.Kinematics).EndSec, precision: 3);
+
+        // 读条满条前 120.391s：EndSec 未被后推，处于 0.65s 预锁窗内。
+        var bossPre = bossCastingStart with { CastRemainingSec = 0.733f };
+        var wPre = BuildWorld(module, 120.391f, self, [self], [self, bossPre], bossPre);
+        gaze.Update(in wPre);
+        var sinkPre = new RecordingMechanicSink();
+        gaze.Emit(in wPre, sinkPre);
+        var preEnd = Assert.Single(sinkPre.Kinematics).EndSec;
+        Assert.Equal(expectedEnd, preEnd, precision: 3);
+        Assert.True(preEnd - 120.391f <= 0.65f);
+
+        // 读条已满等待 CastFinished 期间（120.89s 与 121.05s，客户端仍报 CastRemainingSec=0.30s）：
+        // 仍保持活跃且 emitEndSec 贴住 nowSec，不提前解除也不无限后推原 EndSec。
+        var bossTail = bossCastingStart with { CastRemainingSec = 0.30f };
+        var wTail1 = BuildWorld(module, 120.89f, self, [self], [self, bossTail], bossTail);
+        gaze.Update(in wTail1);
+        var sinkTail1 = new RecordingMechanicSink();
+        gaze.Emit(in wTail1, sinkTail1);
+        Assert.Equal(120.89f, Assert.Single(sinkTail1.Kinematics).EndSec, precision: 3);
+
+        var wTail2 = BuildWorld(module, 121.05f, self, [self], [self, bossTail], bossTail);
+        gaze.Update(in wTail2);
+        var sinkTail2 = new RecordingMechanicSink();
+        gaze.Emit(in wTail2, sinkTail2);
+        Assert.Equal(121.05f, Assert.Single(sinkTail2.Kinematics).EndSec, precision: 3);
+
+        // 121.191s 收到 CastFinished：保留 +0.25s 宽限期并在 121.45s 干净移除。
+        gaze.OnCastFinished(in bossTail, new ActorCastInfo { ActionId = 36297u }, nowSec: 121.191f);
+        var wGrace = BuildWorld(module, 121.40f, self, [self], [self, bossTail], bossTail);
+        gaze.Update(in wGrace);
+        Assert.Equal(1, gaze.ActiveCount);
+        var wExpired = BuildWorld(module, 121.45f, self, [self], [self, bossTail], bossTail);
+        gaze.Update(in wExpired);
+        Assert.Equal(0, gaze.ActiveCount);
+    }
 }

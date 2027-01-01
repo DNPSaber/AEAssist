@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t04gauntlet",
+  "encounterId": "ecs-t04gauntlet",
+  "encounterHash": "25b32f6e288e710c",
+  "liveCasts": {"scriptHash":"25b32f6e288e710c209e9041dd16298b39faf4aa886b46cf78db69e4a0ddb60f","cast":[1236,1237,1258],"area":[1231,1233,1238],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

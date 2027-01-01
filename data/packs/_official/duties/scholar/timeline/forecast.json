@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "scholar",
+  "encounterId": "ecs-scholar",
+  "encounterHash": "e9201a04b8b70882",
+  "liveCasts": {"scriptHash":"e9201a04b8b70882ccdff3816ba8a0001219d6a6ce3a277f544571f910807729","cast":[],"area":[4366,5604,8635,8636,8637],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

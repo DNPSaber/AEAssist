@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t01caduceus",
+  "encounterId": "ecs-t01caduceus",
+  "encounterHash": "1e332c479eb4c31d",
+  "liveCasts": {"scriptHash":"1e332c479eb4c31dfa0c51d053b0e502eb206399250c0ad83837add5f1dd8af2","cast":[1447],"area":[1209,1210,1214,1220,1378,1448,1450],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

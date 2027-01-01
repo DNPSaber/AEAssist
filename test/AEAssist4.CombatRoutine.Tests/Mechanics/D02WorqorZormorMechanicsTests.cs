@@ -190,7 +190,7 @@ public sealed class D02WorqorZormorMechanicsTests
                     Array.Empty<CombatEvent>(), out _);
                 Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(-53f, -57f)));
                 Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(-10f, -57f)));
-                uint[] b2Actions = [36298u, 36297u, 36294u, 36293u, 36295u, 36153u, 36290u, 36282u];
+                uint[] b2Actions = [36298u, 36297u, 36294u, 36293u, 36295u, 36153u, 36290u, 36282u, 36299u];
                 for (var i = 0; i < b2Actions.Length; i++)
                     Assert.True(ContainsId(sink.EngineOwnedActionIds, b2Actions[i]), $"Missing B2 action {b2Actions[i]}");
             }
@@ -206,7 +206,7 @@ public sealed class D02WorqorZormorMechanicsTests
                 Assert.Equal(ArenaBoundsKind.Rect, sink.ArenaBounds.Kind);
                 Assert.True(sink.ArenaBounds.ContainsRawPoint(new Vector2(-54f, -195f)));
                 Assert.False(sink.ArenaBounds.ContainsRawPoint(new Vector2(-10f, -195f)));
-                uint[] b3Actions = [36302u, 36306u, 36310u, 36320u, 36307u, 36314u, 39074u, 36375u, 36315u];
+                uint[] b3Actions = [36302u, 36306u, 36310u, 36320u, 36307u, 36314u, 39074u, 36375u, 36315u, 36321u, 36322u];
                 for (var i = 0; i < b3Actions.Length; i++)
                     Assert.True(ContainsId(sink.EngineOwnedActionIds, b3Actions[i]), $"Missing B3 action {b3Actions[i]}");
             }
@@ -440,6 +440,278 @@ public sealed class D02WorqorZormorMechanicsTests
                 var dist = Vector2.Distance(landing, wPos);
                 Assert.True(dist > 5.0f, $"Knockback landing {landing} hit whirlwind {i} at {wPos} (dist={dist:F2}y).");
             }
+
+            mod.ResetRun();
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Issue483_Boss2Kahderyor_GazeWithNpcCastFinishDelayPreLocksBeforeInstantActionWindow()
+    {
+        var lowLatency = new LatencyBudgetModel(30f, hasRttSample: true);
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            // Live coordinates from 20270101_081600_T1193_SMN_0025.jsonl (116.191s CastStarted 36297u, CastTotal=4700ms, CastRem=4933ms).
+            var bossPos = new Vector2(-53.025f, -57.023f);
+            var playerPos = new Vector2(-49.681f, -42.011f);
+            const ulong gazeActorId = 0x4000_0201UL;
+            var boss = MakeNpc(BossEntityId, OidBoss2, bossPos);
+            var gazeCaster = MakeNpc(gazeActorId, 9020u, new Vector2(-53f, -57f)) with
+            {
+                IsCasting = true,
+                CastActionId = 36297u,
+                CastTotalMs = 4700L,
+                CastRemainingMs = 4933L
+            };
+
+            StepBoss(script, tracker, sink, 116_191L, ref frameIdx, playerPos, [boss, gazeCaster],
+                [new CombatEvent(CombatEventKind.CastStarted, gazeActorId, 36297u, 116_191L, 0, seq++)
+                {
+                    EffectPositionYalms = new Vector3(bossPos.X, 0f, bossPos.Y)
+                }], out var mod);
+
+            // At 120.391s (where enkindle-bahamut 7429 previously slipped through), gaze must already be pre-locked.
+            var casterPre = gazeCaster with { CastRemainingMs = 733L };
+            var tCheck = StepBoss(script, tracker, sink, 120_391L, ref frameIdx, playerPos, [boss, casterPre], Array.Empty<CombatEvent>(), out _);
+            Assert.Equal(1, sink.Gazes.Length);
+            Span<ForbiddenFacingArc> arcs = stackalloc ForbiddenFacingArc[2];
+            var arcCount = CombatObjectiveBuilder.BuildGazeForbiddenArcs(sink.Gazes, playerPos, arcs);
+            Assert.Equal(1, arcCount);
+
+            var facingBoss = MathF.Atan2(bossPos.X - playerPos.X, bossPos.Y - playerPos.Y);
+            Assert.True(SyncRealtimeGuard.TrySolveMinimumSafeFacing(
+                facingBoss, tCheck, in lowLatency, arcs[..arcCount], ReadOnlySpan<ForbiddenFacingArc>.Empty, out var safeFacing));
+            Assert.True(MathF.Abs(MechanicsMath.WrapAngleRad(safeFacing - arcs[0].CenterAngleRad)) >= arcs[0].HalfAngleRad - 1e-3f);
+
+            var gate = new FacingConstraintSnapshot();
+            gate.Begin(tCheck, available: true);
+            gate.TryAddArc(new FacingArcObservation
+            {
+                CenterAngleRad = arcs[0].CenterAngleRad,
+                HalfAngleRad = arcs[0].HalfAngleRad,
+                ActivateAtSec = arcs[0].ActivateAtSec,
+                ExpireAtSec = arcs[0].ExpireAtSec,
+                IsReturnStun = false,
+                Reason = FacingConstraintReason.Gaze
+            });
+            gate.Seal(lowLatency);
+            var preview = new FacingActionPreview
+            {
+                TurnKind = FacingActionTurnKind.TargetFacing,
+                TargetBearingRad = facingBoss,
+                AngularHalfWidthRad = 0.05f,
+                StartSec = tCheck,
+                EndSec = tCheck,
+                DirectionKnown = true
+            };
+            Assert.Equal(FacingGateVerdict.Forbidden, gate.Evaluate(in preview).Verdict);
+
+            // At 121.10s (waiting for server CastFinished), lock must remain active instead of expiring early.
+            var casterTail = gazeCaster with { CastRemainingMs = 300L };
+            var tTail = StepBoss(script, tracker, sink, 121_100L, ref frameIdx, playerPos, [boss, casterTail], Array.Empty<CombatEvent>(), out _);
+            Assert.Equal(1, sink.Gazes.Length);
+            var tailArcCount = CombatObjectiveBuilder.BuildGazeForbiddenArcs(sink.Gazes, playerPos, arcs);
+            Assert.Equal(1, tailArcCount);
+            Assert.True(SyncRealtimeGuard.TrySolveMinimumSafeFacing(
+                facingBoss, tTail, in lowLatency, arcs[..tailArcCount], ReadOnlySpan<ForbiddenFacingArc>.Empty, out _));
+
+            mod.ResetRun();
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Issue483_Boss2Kahderyor_EarthLinesUseDelayedSnapshotAndEscapeToNearSafePocket()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            var bossPos = new Vector2(-53.025f, -57.023f);
+            var boss = MakeNpc(BossEntityId, OidBoss2, bossPos);
+            const ulong npc1 = 0x1000_0011UL;
+            const ulong npc2 = 0x1000_0012UL;
+            const ulong npc3 = 0x1000_0013UL;
+
+            CombatFrame MakePartyFrame(long nowMs, Vector2 meXZ, Vector2 p1XZ, Vector2 p2XZ, Vector2 p3XZ, CombatEvent[] events) => new()
+            {
+                Header = new CombatFrameHeader(nowMs, TerritoryWz, frameIdx++),
+                Player = new PlayerSnapshot(
+                    SelfPlayerId, JobId.Summoner, 93, new Vector3(meXZ.X, 0f, meXZ.Y), 0f,
+                    76_135u, 76_135u, 10_000u, 10_000u, false, false, null, null, false, true, BossEntityId)
+                {
+                    Role = JobRole.MagicDps
+                },
+                Entities = new EntitySnapshot[] { boss },
+                Party = new PartyMemberSnapshot[]
+                {
+                    new(0, SelfPlayerId, JobId.Summoner, 93, 76_135u, 76_135u, 10_000u, 10_000u, false) { Role = JobRole.MagicDps, PositionYalms = new Vector3(meXZ.X, 0f, meXZ.Y) },
+                    new(1, npc1, JobId.WhiteMage, 93, 85_000u, 85_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, PositionYalms = new Vector3(p1XZ.X, 0f, p1XZ.Y) },
+                    new(2, npc2, JobId.Monk, 93, 85_000u, 85_000u, 10_000u, 10_000u, false) { Role = JobRole.MeleeDps, PositionYalms = new Vector3(p2XZ.X, 0f, p2XZ.Y) },
+                    new(3, npc3, JobId.Paladin, 93, 134_000u, 134_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, PositionYalms = new Vector3(p3XZ.X, 0f, p3XZ.Y) }
+                },
+                Statuses = Array.Empty<StatusSnapshot>(),
+                Events = new CombatEventBatch(Math.Max(0L, nowMs - 16L), nowMs, new EventLoss(EventLossKind.Complete, null), events)
+            };
+
+            EncounterModule mod;
+            float Step(long nowMs, Vector2 meXZ, Vector2 p1XZ, Vector2 p2XZ, Vector2 p3XZ, CombatEvent[] events, out EncounterModule m)
+            {
+                var f = MakePartyFrame(nowMs, meXZ, p1XZ, p2XZ, p3XZ, events);
+                m = script.SyncActiveBoss(in f)!;
+                var w = tracker.ProcessFrame(in f, activeModule: m);
+                sink.BeginFrame(w.NowSec);
+                m.Update(in w);
+                m.Emit(in w, sink);
+                return w.NowSec;
+            }
+
+            // 154.034s MapEffect index=0x20 state=0x00200010 (EarthLinesHazard).
+            var tMap = Step(154_034L, new Vector2(-50.57f, -41.98f), new Vector2(-46.0f, -54.0f), new Vector2(-53.0f, -50.0f), new Vector2(-53.0f, -64.0f),
+                [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00200010u, 154_034L, 0, seq++, AuxiliaryValue: 0x20u)], out mod);
+            Assert.True(sink.Hazards.Length >= 4);
+            var lineCount = 0;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                if (sink.HazardMeta[i].ActionId == 36299u)
+                {
+                    lineCount++;
+                    Assert.True(sink.Hazards[i].StartSec >= tMap + 5.5f, $"Expected delayed StartSec for earth line, got {sink.Hazards[i].StartSec - tMap:F2}s");
+                }
+            }
+            Assert.Equal(3, lineCount);
+
+            // 154.167s 36295u spread casts start on all 4 party members.
+            Step(154_167L, new Vector2(-50.57f, -41.98f), new Vector2(-46.0f, -54.0f), new Vector2(-53.0f, -50.0f), new Vector2(-53.0f, -64.0f),
+                [
+                    new CombatEvent(CombatEventKind.CastStarted, 0x4000_0301UL, 36295u, 154_167L, 0, seq++, TargetObjectId: SelfPlayerId),
+                    new CombatEvent(CombatEventKind.CastStarted, 0x4000_0302UL, 36295u, 154_167L, 0, seq++, TargetObjectId: npc1),
+                    new CombatEvent(CombatEventKind.CastStarted, 0x4000_0303UL, 36295u, 154_167L, 0, seq++, TargetObjectId: npc2),
+                    new CombatEvent(CombatEventKind.CastStarted, 0x4000_0304UL, 36295u, 154_167L, 0, seq++, TargetObjectId: npc3),
+                ], out _);
+
+            // 157.769s NPCs take South pocket; player at (-50.23, -40.04) must find a reachable pocket (< 20y), not Unavoidable 26.6m East.
+            var me157 = new Vector2(-50.23f, -40.04f);
+            var tSolve = Step(157_769L, me157, new Vector2(-44.2f, -41.4f), new Vector2(-53.02f, -47.5f), new Vector2(-53.02f, -58.5f), Array.Empty<CombatEvent>(), out _);
+            var solver = new HybridAvoidanceSolver();
+            var workspace = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(sink.ArenaBounds);
+            var playerState = new SolverPlayerState
+            {
+                Position = me157,
+                MoveSpeedYalmsPerSec = 6.0f,
+                IsCasting = false
+            };
+            var result = solver.Solve(
+                workspace,
+                in domain,
+                sink.Hazards,
+                GoalSpec.None(),
+                in playerState,
+                tSolve,
+                SolverConfig.CasterTurret);
+            var escapeDist = Vector2.Distance(me157, result.TargetPoint);
+            Assert.NotEqual(SolveTier.Unavoidable, result.Tier);
+            Assert.True(escapeDist < 20f, $"Expected near safe pocket (<20y), got {escapeDist:F2}y to {result.TargetPoint} (tier={result.Tier})");
+
+            // 159.967s MapEffect clear state arrives 72ms before 36299u hit: hazards must stay alive through grace window.
+            Step(159_967L, me157, new Vector2(-44.02f, -40.02f), new Vector2(-53.02f, -39.02f), new Vector2(-53.02f, -58.03f),
+                [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x01000001u, 159_967L, 0, seq++, AuxiliaryValue: 0x20u)], out _);
+            Step(160_039L, me157, new Vector2(-44.02f, -40.02f), new Vector2(-53.02f, -39.02f), new Vector2(-53.02f, -58.03f), Array.Empty<CombatEvent>(), out _);
+            var keptAlive = 0;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                if (sink.HazardMeta[i].ActionId == 36299u)
+                    keptAlive++;
+            Assert.Equal(3, keptAlive);
+
+            // Real 36299u ActionEffect clears immediately.
+            Step(160_050L, me157, new Vector2(-44.02f, -40.02f), new Vector2(-53.02f, -39.02f), new Vector2(-53.02f, -58.03f),
+                [new CombatEvent(CombatEventKind.ActionEffect, 0x4000_0399UL, 36299u, 160_050L, 0, seq++, TargetObjectId: SelfPlayerId)], out _);
+            var afterClear = 0;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                if (sink.HazardMeta[i].ActionId == 36299u)
+                    afterClear++;
+            Assert.Equal(0, afterClear);
+
+            mod.ResetRun();
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Issue483_Boss3Gurfurlur_AuraSphereLeadsAheadWhenApproachingFromBehind()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+
+            var bossPos = new Vector2(-54f, -195f);
+            var boss = MakeNpc(BossEntityId, OidBoss3, bossPos);
+            const ulong orbBehindId = 0x4000_8059UL;
+            const ulong orbLateId = 0x4000_8060UL;
+            var velDir = Vector2.Normalize(bossPos - new Vector2(-60.1f, -197.5f));
+            var orbVel = velDir * 2.5f;
+
+            // Player stands behind O59 moving toward Boss center at 2.5 y/s.
+            var mePos = new Vector2(-61.2f, -198.0f);
+            var orb0Pos = new Vector2(-60.1f, -197.5f);
+            var orb1Pos = orb0Pos + orbVel * 0.5f;
+
+            StepBoss(script, tracker, sink, 108_700L, ref frameIdx, mePos,
+                [boss, MakeNpc(orbBehindId, 0x4162u, orb0Pos)], Array.Empty<CombatEvent>(), out var mod);
+            StepBoss(script, tracker, sink, 109_200L, ref frameIdx, mePos,
+                [boss, MakeNpc(orbBehindId, 0x4162u, orb1Pos)], Array.Empty<CombatEvent>(), out _);
+
+            Assert.True(sink.HasGoal);
+            Assert.Equal(GoalKind.PointAnchor, sink.Goal.Kind);
+            Assert.True(sink.Goal.DeadbandYalms <= 0.30f, $"Expected tight PointAnchor radius, got {sink.Goal.DeadbandYalms}");
+            var aheadProj = Vector2.Dot(sink.Goal.TargetPosition - orb1Pos, velDir);
+            Assert.True(aheadProj > 0.3f, $"Expected aim point ahead of moving orb (proj={aheadProj:F2}y), target={sink.Goal.TargetPosition}, orb={orb1Pos}");
+
+            // When an orb is already too close to Boss (unreachable before impact), prefer another reachable orb.
+            var late0Pos = bossPos + new Vector2(-4.2f, 0f);
+            var late1Pos = late0Pos + new Vector2(0.25f, 0f); // ~0.15s left before Boss collision at 3.8y
+            var reach0Pos = new Vector2(-70f, -195f);
+            var reach1Pos = reach0Pos + new Vector2(1.25f, 0f);
+            var farPlayer = new Vector2(-69f, -195f);
+
+            mod.ResetRun();
+            StepBoss(script, tracker, sink, 110_000L, ref frameIdx, farPlayer,
+                [boss, MakeNpc(orbLateId, 0x4162u, late0Pos), MakeNpc(orbBehindId, 0x4162u, reach0Pos)],
+                Array.Empty<CombatEvent>(), out _);
+            StepBoss(script, tracker, sink, 110_500L, ref frameIdx, farPlayer,
+                [boss, MakeNpc(orbLateId, 0x4162u, late1Pos), MakeNpc(orbBehindId, 0x4162u, reach1Pos)],
+                Array.Empty<CombatEvent>(), out _);
+
+            Assert.True(sink.HasGoal);
+            Assert.True(Vector2.Distance(sink.Goal.TargetPosition, reach1Pos) < Vector2.Distance(sink.Goal.TargetPosition, late1Pos),
+                $"Expected reachable orb near {reach1Pos}, got {sink.Goal.TargetPosition}");
 
             mod.ResetRun();
         }

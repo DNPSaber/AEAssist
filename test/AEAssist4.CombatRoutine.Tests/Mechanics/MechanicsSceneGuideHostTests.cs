@@ -507,6 +507,8 @@ public sealed class MechanicsSceneGuideHostTests
 
         Assert.True(coordinator.TryGetSnapshot(out var snap));
         Assert.True(snap.PlanNeedsMove);
+        var ally = Assert.Single(snap.Entities[..snap.EntityCount], entity => entity.IsParty && !entity.IsSelf);
+        Assert.Equal(PartyPosition.H1, ally.PartyPosition);
         Assert.False(snap.NeedsMove);
         Assert.Equal(GuideUrgencyTier.PreviewHold, snap.UrgencyTier);
         Assert.True(snap.TrajectorySegmentCount >= 1);

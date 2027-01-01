@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "e07theidolofdarkness",
+  "encounterId": "ecs-e07theidolofdarkness",
+  "encounterHash": "6fbd3905c16160d7",
+  "liveCasts": {"scriptHash":"6fbd3905c16160d797c08486d82e83a367f6c61d33009bf48ca9c2b6ef4513b8","cast":[19490,19491,19499,19500,19504,19506,19507,19510,19511,19512,19513,19514,19515,19516,19517,19518,19520,19521,19523,19542,19545,19704,19722,19723,20067,20092,20094],"area":[19532,19540,20093],"damage":[19531,19537,19538,19539,20052,20054],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

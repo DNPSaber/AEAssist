@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "m01nbiackcat",
+  "encounterId": "ecs-m01nbiackcat",
+  "encounterHash": "97efe83a7fb6ee13",
+  "liveCasts": {"scriptHash":"97efe83a7fb6ee133027401fac428c4758ef0456a69b5af010f1f90328cdc962","cast":[37651,37653,37654,37655,38053,39250,39275],"area":[37658,37693,37695],"damage":[37696,37706],"knockback":[37662]},
+  "coverage": [],
+  "windows": []
+}

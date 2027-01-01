@@ -152,6 +152,9 @@ public sealed class ReplayActorTrack
     /// <summary>最大血量。</summary>
     public uint MaxHp { get; init; } = 100_000u;
 
+    /// <summary>Explicit combat-log maximum, excluding simulation defaults.</summary>
+    public uint? RecordedMaxHp { get; init; }
+
     /// <summary>初始可选中状态。</summary>
     public bool InitialTargetable { get; init; } = true;
 
@@ -172,6 +175,8 @@ public sealed class ReplayActorTrack
 
     /// <summary>按时间升序排列的位置采样轨道。</summary>
     public IReadOnlyList<ReplayActorWaypoint> Waypoints { get; init; } = [];
+
+    public bool IsHostile() => (Kind is ReplayEntityKind.Boss or ReplayEntityKind.Helper) && !IsFriendlyNpc;
 
     /// <summary>判断该实体在时刻 <paramref name="atMs"/> 是否处于存活并已刷新状态。</summary>
     public bool IsPresentAt(long atMs) =>
@@ -236,6 +241,18 @@ public sealed class ReplayActorTrack
     private static float FiniteOrZero(float value) => float.IsFinite(value) ? value : 0f;
 }
 
+/// <summary>Recorded cast geometry for visual playback only.</summary>
+public sealed record ReplayCastGeometry(
+    uint ActionId,
+    string Shape,
+    float X,
+    float Z,
+    float Param1,
+    float Param2,
+    float FacingRad,
+    long ExpiresAtMs,
+    long SourceActorId = 0L);
+
 /// <summary>统一时间线中的单条离散事件。</summary>
 public sealed record ReplayTimelineEvent
 {
@@ -277,6 +294,9 @@ public sealed record ReplayTimelineEvent
 
     /// <summary>读条总时长（毫秒，可选）。</summary>
     public long? CastDurationMs { get; init; }
+
+    /// <summary>Optional recorded geometry, independent of combat adjudication.</summary>
+    public ReplayCastGeometry? CastGeometry { get; init; }
 
     /// <summary>状态持续时长（毫秒，可选）。</summary>
     public long? DurationMs { get; init; }
@@ -365,4 +385,44 @@ public sealed class ReplayFightTimeline
 
     /// <summary>真机 <c>combat-log-v1</c> 中记录的实况决策事件流（<c>trust.*</c>）。</summary>
     public IReadOnlyList<ReplayRecordedLiveDecision> RecordedLiveDecisions { get; init; } = [];
+
+    /// <summary>Phase boundaries measured from pull, excluding the initial phase.</summary>
+    public IReadOnlyList<long> RecordedPhaseStartMs { get; init; } = [];
+
+    public IEnumerable<ReplayTimelineEvent> HostileEvents()
+    {
+        var known = Actors.ToDictionary(a => a.ActorId, a => a.IsHostile());
+        return Events.Where(e => known.GetValueOrDefault(e.SourceActorId, e.SourceDataId != 0));
+    }
+
+    public IReadOnlyList<ReplayCastWindow> BuildHostileCastTrack()
+    {
+        var casts = new List<ReplayCastWindow>();
+        var pending = new Dictionary<(long, uint), int>();
+        foreach (var e in HostileEvents().OrderBy(e => e.AtMs).ThenBy(e => e.Sequence))
+        {
+            if (e.Kind is not (ReplayTimelineEventKind.CastStarted or ReplayTimelineEventKind.CastCancelled
+                or ReplayTimelineEventKind.CastFinished or ReplayTimelineEventKind.ActionEffect))
+                continue;
+
+            var key = (e.SourceActorId, e.ActionId);
+            if (pending.Remove(key, out var index))
+            {
+                var cast = casts[index];
+                casts[index] = cast with { EndMs = Math.Min(e.AtMs, cast.EndMs) };
+            }
+
+            if (e.Kind != ReplayTimelineEventKind.CastStarted)
+                continue;
+            var end = e.CastGeometry?.ExpiresAtMs ?? e.AtMs + Math.Clamp(e.CastDurationMs ?? 0L, 1L, 120_000L);
+            if (end <= e.AtMs)
+                continue;
+            pending[key] = casts.Count;
+            casts.Add(new ReplayCastWindow(e, end));
+        }
+        return casts;
+    }
 }
+
+/// <summary>A hostile cast with its observed or predicted end time.</summary>
+public readonly record struct ReplayCastWindow(ReplayTimelineEvent Event, long EndMs);

@@ -30,6 +30,8 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
     internal const long TransitionGraceMs = 1_200;
     /// <summary>水遁预备提前量：在百雷铳/攻其不备真正可用前约 6 秒内铺设忍隐，避免 20 秒忍隐在等待窗口时过期。</summary>
     internal const long SuitonPrepLeadMs = 6_000;
+    /// <summary>时间轴爆发窗外最多暂缓上限（20 秒）：仅在下一允许窗临近且非终战收尾时暂缓，避免窄窗或转阶段相位漂移导致整轮爆发空转。</summary>
+    internal const long TimelineBurstHoldLimitMs = 20_000;
     private const long StationaryDotonThresholdMs = 1_500;
 
     private static readonly uint[] TenChiJinTerminalIds =
@@ -765,14 +767,26 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
         return Math.Max(kunai, trick);
     }
 
-    internal static long EffectiveBurstWaitMs(AcrTimelineView? timeline, long nowMs, long actionCdMs)
+    internal static bool IsTimelineBurstHeld(AcrTimelineView? timeline, long nowMs, long fightRemainingMs)
     {
-        if (timeline is null || timeline.IsBurstAllowed(nowMs))
+        if (timeline is not { HasBurstWindows: true } || timeline.IsBurstAllowed(nowMs))
+            return false;
+
+        var nextIn = timeline.NextAllowedBurstInMs(nowMs);
+        return nextIn <= TimelineBurstHoldLimitMs
+            && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 15_000);
+    }
+
+    internal static long EffectiveBurstWaitMs(
+        AcrTimelineView? timeline,
+        long nowMs,
+        long actionCdMs,
+        long fightRemainingMs = long.MaxValue)
+    {
+        if (!IsTimelineBurstHeld(timeline, nowMs, fightRemainingMs))
             return actionCdMs;
 
-        return timeline.HasBurstWindows
-            ? Math.Max(actionCdMs, timeline.NextAllowedBurstInMs(nowMs))
-            : long.MaxValue;
+        return Math.Max(actionCdMs, timeline!.NextAllowedBurstInMs(nowMs));
     }
 
     internal BurstWindowSnapshot ReadBurstWindow(

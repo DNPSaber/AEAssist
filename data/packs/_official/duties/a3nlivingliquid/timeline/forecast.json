@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a3nlivingliquid",
+  "encounterId": "ecs-a3nlivingliquid",
+  "encounterHash": "c2096974c1e5aa7e",
+  "liveCasts": {"scriptHash":"c2096974c1e5aa7ef0b6858d6f1e293d665bdd965520d626e0d6d1a844ed7522","cast":[3874,3876,3878,3880,3881,4160,4847,4850,4854,4858,4867,4868,4869,4870,4871,4872,4873,4874,4875,4878],"area":[4846,4848,4849,4851,4852,4853,4861,4862],"damage":[4855],"knockback":[4863]},
+  "coverage": [],
+  "windows": []
+}

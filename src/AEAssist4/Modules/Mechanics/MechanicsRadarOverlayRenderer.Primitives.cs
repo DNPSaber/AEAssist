@@ -37,7 +37,7 @@ public sealed partial class MechanicsRadarOverlayRenderer
         return found;
     }
 
-    // 箭头和圆点都用屏幕尺寸，缩放地图时保持可读，仅随雷达朝向旋转。
+    // 箭头采用屏幕尺寸并围绕玩家精确位置居中，缩放地图时保持可读，仅随雷达朝向旋转。
     internal static (Vector2 Tip, Vector2 Right, Vector2 Left)? ComputeSelfFacingArrow(
         in RadarCanvasTransform transform, Vector2 center, float facingRad)
     {
@@ -46,9 +46,9 @@ public sealed partial class MechanicsRadarOverlayRenderer
 
         var forward = transform.WorldDirectionToScreen(facingRad);
         var scale = transform.DpiScale;
-        var tip = center + forward * (14f * scale);
-        var tail = center + forward * (4.5f * scale);
-        var wing = new Vector2(-forward.Y, forward.X) * (4.6f * scale);
+        var tip = center + forward * (6.0f * scale);
+        var tail = center - forward * (3.8f * scale);
+        var wing = new Vector2(-forward.Y, forward.X) * (3.8f * scale);
         return (tip, tail + wing, tail - wing);
     }
 
@@ -111,70 +111,424 @@ public sealed partial class MechanicsRadarOverlayRenderer
         var p = transform.WorldToScreen(self.PositionXZ);
         var scale = transform.DpiScale;
         var selfRingCol = ImGui.ColorConvertFloat4ToU32(UiColors.Highlight);
-        var selfCoreCol = ImGui.ColorConvertFloat4ToU32(UiColors.TextOnAccent);
-        if (ComputeSelfFacingArrow(in transform, p, self.FacingRad) is { } arrow)
+        var arrow = ComputeSelfFacingArrow(in transform, p, self.FacingRad)
+            ?? ComputeSelfFacingArrow(in transform, p, MathF.PI);
+        if (arrow is { } tri)
         {
-            drawList.AddTriangle(arrow.Tip, arrow.Right, arrow.Left, contrastBgCol, 2.4f * scale);
-            drawList.AddTriangleFilled(arrow.Tip, arrow.Right, arrow.Left, selfRingCol);
+            drawList.AddTriangle(tri.Tip, tri.Right, tri.Left, contrastBgCol, 1.8f * scale);
+            drawList.AddTriangleFilled(tri.Tip, tri.Right, tri.Left, selfRingCol);
         }
-
-        drawList.AddCircleFilled(p, 6.2f * scale, contrastBgCol, 16);
-        drawList.AddCircleFilled(p, 4.6f * scale, selfRingCol, 16);
-        drawList.AddCircleFilled(p, 2.2f * scale, selfCoreCol, 10);
     }
 
-    private static void DrawRadarCompassBadge(ImDrawListPtr drawList, in RadarCanvasTransform transform, bool transparentBackground = false)
+    /// <summary>东南西北四个方位标记在雷达画布内缩边框上的屏幕中心坐标。</summary>
+    internal readonly record struct RadarCardinalPositions(Vector2 North, Vector2 East, Vector2 South, Vector2 West);
+
+    /// <summary>纯函数：将世界东南西北四个方向投射到雷达画布内缩矩形四条边框上（北朝上时精确位于上/右/下/左边框正中）。</summary>
+    internal static RadarCardinalPositions ComputeCardinalLabelPositions(in RadarCanvasTransform transform, float edgeInsetPx)
+    {
+        var safeInset = float.IsFinite(edgeInsetPx) && edgeInsetPx > 0f ? edgeInsetPx : 0f;
+        var center = transform.CanvasCenter;
+        var rx = MathF.Max(1f, (transform.ScreenSize.X * 0.5f) - safeInset);
+        var ry = MathF.Max(1f, (transform.ScreenSize.Y * 0.5f) - safeInset);
+
+        return new RadarCardinalPositions(
+            North: ProjectDirectionToRectEdge(center, rx, ry, transform.WorldDirectionToScreen(new Vector2(0f, -1f))),
+            East: ProjectDirectionToRectEdge(center, rx, ry, transform.WorldDirectionToScreen(new Vector2(1f, 0f))),
+            South: ProjectDirectionToRectEdge(center, rx, ry, transform.WorldDirectionToScreen(new Vector2(0f, 1f))),
+            West: ProjectDirectionToRectEdge(center, rx, ry, transform.WorldDirectionToScreen(new Vector2(-1f, 0f))));
+    }
+
+    private static Vector2 ProjectDirectionToRectEdge(Vector2 center, float halfW, float halfH, Vector2 dir)
+    {
+        var absX = MathF.Abs(dir.X);
+        var absY = MathF.Abs(dir.Y);
+        if (absX < 1e-6f && absY < 1e-6f)
+            return new Vector2(center.X, center.Y - halfH);
+
+        var tx = absX > 1e-6f ? halfW / absX : float.PositiveInfinity;
+        var ty = absY > 1e-6f ? halfH / absY : float.PositiveInfinity;
+        var t = MathF.Min(tx, ty);
+        return center + (dir * t);
+    }
+
+    private static void DrawRadarCardinalLabels(ImDrawListPtr drawList, in RadarCanvasTransform transform, bool transparentBackground = false)
     {
         var scale = transform.DpiScale;
-        var tiny = UiFont.TinySize;
-        var labelSize = UiFont.Measure(NorthLabel, tiny);
-        var radius = MathF.Max(14f * scale, labelSize.Length() * 0.5f + 5f * scale);
-        var margin = 8f * scale;
-        var center = new Vector2(transform.CanvasMax.X - margin - radius, transform.CanvasMin.Y + margin + radius);
-        if (center.X - radius < transform.CanvasMin.X + 4f * scale)
+        var minCanvasSide = MathF.Min(transform.ScreenSize.X, transform.ScreenSize.Y);
+        var northCap = MathF.Max(UiFont.SmallSize, minCanvasSide * 0.14f);
+        var northSize = MathF.Min(northCap, MathF.Max(UiFont.TitleSize, 19f * scale));
+        var otherSize = MathF.Min(MathF.Max(UiFont.TinySize, northSize - (2f * scale)), MathF.Max(UiFont.SectionSize, 15.5f * scale));
+        var edgeInsetPx = MathF.Max(9f * scale, (northSize * 0.45f) + (2f * scale));
+        if (transform.ScreenSize.X < edgeInsetPx * 4f || transform.ScreenSize.Y < edgeInsetPx * 4f)
             return;
 
-        var origin = transform.WorldToScreen(transform.WorldCenter);
-        var northPt = transform.WorldToScreen(transform.WorldCenter + new Vector2(0f, -1f));
-        var northVec = northPt - origin;
-        var len = northVec.Length();
-        var dir = len > 1e-4f ? northVec / len : new Vector2(0f, -1f);
-        var right = new Vector2(-dir.Y, dir.X);
+        var pos = ComputeCardinalLabelPositions(in transform, edgeInsetPx);
+        var otherCol = transparentBackground
+            ? 0xEBFFFFFFu
+            : ImGui.ColorConvertFloat4ToU32(UiColors.IslandText with { W = 0.86f });
 
-        var bgCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandSurface with { W = transparentBackground ? 0.55f : 0.78f });
-        var borderCol = ImGui.ColorConvertFloat4ToU32(UiColors.IslandBorder with { W = 0.90f });
-        var ptrCol = ImGui.ColorConvertFloat4ToU32(UiColors.Accent());
-        var textCol = ImGui.GetColorU32(UiColors.IslandText);
-
-        drawList.AddCircleFilled(center, radius, bgCol, 24);
-        drawList.AddCircle(center, radius, borderCol, 24, 1f);
-
-        var tip = center + dir * (radius - 2.5f * scale);
-        var baseL = center + dir * (radius - 6.5f * scale) - right * (3.0f * scale);
-        var baseR = center + dir * (radius - 6.5f * scale) + right * (3.0f * scale);
-        drawList.AddTriangleFilled(tip, baseL, baseR, ptrCol);
-
-        var labelPos = center - dir * (2.0f * scale) - labelSize * 0.5f;
-        UiFont.Draw(drawList, labelPos, textCol, NorthLabel, tiny);
+        DrawCardinalGlyph(drawList, pos.East, EastLabel, otherSize, otherCol, bold: false, scale);
+        DrawCardinalGlyph(drawList, pos.South, SouthLabel, otherSize, otherCol, bold: false, scale);
+        DrawCardinalGlyph(drawList, pos.West, WestLabel, otherSize, otherCol, bold: false, scale);
+        DrawCardinalGlyph(drawList, pos.North, NorthLabel, northSize, CardinalNorthCol, bold: true, scale);
     }
 
-    private static void DrawRadarBoundsDeck(ImDrawListPtr drawList, in RadarCanvasTransform transform, ArenaBounds bounds, uint fillCol, uint borderCol)
+    private static void DrawCardinalGlyph(
+        ImDrawListPtr drawList,
+        Vector2 center,
+        string text,
+        float fontSize,
+        uint color,
+        bool bold,
+        float scale)
     {
-        if (bounds.Kind == ArenaBoundsKind.Circle)
+        const uint outlineCol = 0xD8000000u;
+        var size = UiFont.MeasureScaled(text, fontSize);
+        var pos = center - (size * 0.5f);
+        var outlineStep = 1f;
+
+        // 四向细暗影确保在透明背景、白框或红色危险区边缘都清晰可读。
+        UiFont.DrawScaled(drawList, pos + new Vector2(-outlineStep, 0f), outlineCol, text, fontSize);
+        UiFont.DrawScaled(drawList, pos + new Vector2(outlineStep, 0f), outlineCol, text, fontSize);
+        UiFont.DrawScaled(drawList, pos + new Vector2(0f, -outlineStep), outlineCol, text, fontSize);
+        UiFont.DrawScaled(drawList, pos + new Vector2(0f, outlineStep), outlineCol, text, fontSize);
+
+        if (bold)
         {
-            var c = transform.WorldToScreen(bounds.Center);
-            var r = MathF.Max(3f, bounds.Param1 * transform.PixelsPerYalm);
-            drawList.AddCircleFilled(c, r, fillCol, 36);
-            drawList.AddCircle(c, r, borderCol, 36, 1.4f);
+            var boldStep = MathF.Max(1f, MathF.Round(1.25f * scale));
+            UiFont.DrawScaled(drawList, pos + new Vector2(boldStep, 0f), color, text, fontSize);
         }
-        else if (bounds.TryComputeAabb(out var min, out var max))
+
+        UiFont.DrawScaled(drawList, pos, color, text, fontSize);
+    }
+
+    /// <summary>场地甲板视觉配色与线宽描述（纯托管数值，可无头测试）。</summary>
+    internal readonly record struct ArenaDeckVisualStyle(
+        uint ArenaFillCol,
+        uint ArenaBorderCol,
+        float BorderThickness,
+        uint CollapsedFillCol,
+        uint CollapsedBorderCol);
+
+    /// <summary>计算 2D 战术雷达场地背景与轮廓配色；透明背景模式使用高对比黑底白框样式。</summary>
+    internal static ArenaDeckVisualStyle ComputeArenaDeckStyle(bool transparentBackground, bool hasIslands, float dpiScale)
+    {
+        var safeScale = float.IsFinite(dpiScale) && dpiScale > 0f ? dpiScale : 1f;
+        if (transparentBackground)
         {
-            var p0 = transform.WorldToScreen(min);
-            var p1 = transform.WorldToScreen(new Vector2(max.X, min.Y));
-            var p2 = transform.WorldToScreen(max);
-            var p3 = transform.WorldToScreen(new Vector2(min.X, max.Y));
-            drawList.AddQuadFilled(p0, p1, p2, p3, fillCol);
-            drawList.AddQuad(p0, p1, p2, p3, borderCol, 1.4f);
+            return new ArenaDeckVisualStyle(
+                ArenaFillCol: TransparentArenaBackgroundCol,
+                ArenaBorderCol: TransparentArenaBorderCol,
+                BorderThickness: MathF.Max(1.6f, 2.0f * safeScale),
+                CollapsedFillCol: TransparentCollapsedIslandFillCol,
+                CollapsedBorderCol: WorldDraw3D.PackColor(UiColors.Error with { W = 0.85f }));
+        }
+
+        var arenaOutline = WorldDraw3D.PackColor(UiColors.Mix(UiColors.IslandBorder, UiColors.Info, 0.25f) with { W = 0.85f });
+        var arenaFill = WorldDraw3D.PackColor(new Vector4(0.11f, 0.14f, hasIslands ? 0.21f : 0.20f, hasIslands ? 0.92f : 0.36f));
+        var collapsedFill = WorldDraw3D.PackColor(new Vector4(0.16f, 0.09f, 0.12f, 0.55f));
+        var collapsedBorder = WorldDraw3D.PackColor(UiColors.Error with { W = 0.45f });
+        return new ArenaDeckVisualStyle(
+            ArenaFillCol: arenaFill,
+            ArenaBorderCol: arenaOutline,
+            BorderThickness: MathF.Max(1.4f, 1.5f * safeScale),
+            CollapsedFillCol: collapsedFill,
+            CollapsedBorderCol: collapsedBorder);
+    }
+
+    private struct RadarDrawListGeometryConsumer : IClippedGeometryConsumer
+    {
+        private readonly ImDrawListPtr _drawList;
+        private readonly RadarCanvasTransform _transform;
+        private readonly uint _fillCol;
+        private readonly uint _strokeCol;
+        private readonly float _strokeThickness;
+        private readonly bool _drawFill;
+        private readonly bool _drawStroke;
+
+        public RadarDrawListGeometryConsumer(
+            ImDrawListPtr drawList,
+            in RadarCanvasTransform transform,
+            uint fillCol,
+            uint strokeCol,
+            float strokeThickness,
+            bool drawFill = true,
+            bool drawStroke = true)
+        {
+            _drawList = drawList;
+            _transform = transform;
+            _fillCol = fillCol;
+            _strokeCol = strokeCol;
+            _strokeThickness = strokeThickness;
+            _drawFill = drawFill;
+            _drawStroke = drawStroke;
+        }
+
+        public readonly void AcceptConvexFill(ReadOnlySpan<Vector2> worldPolygon)
+        {
+            if (!_drawFill || worldPolygon.Length < 3)
+                return;
+
+            var n = Math.Min(worldPolygon.Length, ArenaClipWorkspace.MaxPolygonVertices);
+            Span<Vector2> pts = stackalloc Vector2[n];
+            for (var i = 0; i < n; i++)
+                pts[i] = _transform.WorldToScreen(worldPolygon[i]);
+
+            _drawList.AddConvexPolyFilled(ref pts[0], n, _fillCol);
+        }
+
+        public readonly void AcceptStrokeSegment(Vector2 worldStart, Vector2 worldEnd)
+        {
+            if (!_drawStroke)
+                return;
+
+            _drawList.AddLine(
+                _transform.WorldToScreen(worldStart),
+                _transform.WorldToScreen(worldEnd),
+                _strokeCol,
+                _strokeThickness);
+        }
+    }
+
+    private static void DrawRadarBoundsFill(
+        ImDrawListPtr drawList,
+        in RadarCanvasTransform transform,
+        in ArenaBounds bounds,
+        uint fillCol,
+        ArenaClipWorkspace? clipWorkspace)
+    {
+        switch (bounds.Kind)
+        {
+            case ArenaBoundsKind.Circle:
+            {
+                var c = transform.WorldToScreen(bounds.Center);
+                var r = MathF.Max(3f, bounds.Param1 * transform.PixelsPerYalm);
+                drawList.AddCircleFilled(c, r, fillCol, ArenaShapeClipper.ArenaCircleSegments);
+                break;
+            }
+            case ArenaBoundsKind.Rect:
+            {
+                bounds.GetRectCornersCcw(out var v0, out var v1, out var v2, out var v3);
+                drawList.AddQuadFilled(
+                    transform.WorldToScreen(v0),
+                    transform.WorldToScreen(v1),
+                    transform.WorldToScreen(v2),
+                    transform.WorldToScreen(v3),
+                    fillCol);
+                break;
+            }
+            case ArenaBoundsKind.ConvexPolygon:
+            {
+                var verts = bounds.Vertices;
+                if (!verts.IsDefaultOrEmpty && verts.Length >= 3)
+                {
+                    var n = Math.Min(verts.Length, ArenaClipWorkspace.MaxPolygonVertices);
+                    Span<Vector2> pts = stackalloc Vector2[n];
+                    for (var i = 0; i < n; i++)
+                        pts[i] = transform.WorldToScreen(verts[i]);
+                    drawList.AddConvexPolyFilled(ref pts[0], n, fillCol);
+                }
+                break;
+            }
+            case ArenaBoundsKind.Composite:
+            case ArenaBoundsKind.ComplexPolygon:
+            {
+                if (clipWorkspace is not null)
+                {
+                    drawList.Flags &= ~ImDrawListFlags.AntiAliasedFill;
+                    var fillConsumer = new RadarDrawListGeometryConsumer(drawList, in transform, fillCol, 0u, 0f, drawFill: true, drawStroke: false);
+                    ArenaShapeClipper.EmitArenaDeckFill(in bounds, clipWorkspace, ref fillConsumer);
+                }
+                else if (bounds.TryComputeAabb(out var min, out var max))
+                {
+                    var p0 = transform.WorldToScreen(min);
+                    var p1 = transform.WorldToScreen(new Vector2(max.X, min.Y));
+                    var p2 = transform.WorldToScreen(max);
+                    var p3 = transform.WorldToScreen(new Vector2(min.X, max.Y));
+                    drawList.AddQuadFilled(p0, p1, p2, p3, fillCol);
+                }
+                break;
+            }
+        }
+    }
+
+    private static void DrawRadarBoundsStroke(
+        ImDrawListPtr drawList,
+        in RadarCanvasTransform transform,
+        in ArenaBounds bounds,
+        uint borderCol,
+        float thickness)
+    {
+        switch (bounds.Kind)
+        {
+            case ArenaBoundsKind.Circle:
+            {
+                var c = transform.WorldToScreen(bounds.Center);
+                var r = MathF.Max(3f, bounds.Param1 * transform.PixelsPerYalm);
+                drawList.AddCircle(c, r, borderCol, ArenaShapeClipper.ArenaCircleSegments, thickness);
+                break;
+            }
+            case ArenaBoundsKind.Rect:
+            {
+                bounds.GetRectCornersCcw(out var v0, out var v1, out var v2, out var v3);
+                drawList.AddQuad(
+                    transform.WorldToScreen(v0),
+                    transform.WorldToScreen(v1),
+                    transform.WorldToScreen(v2),
+                    transform.WorldToScreen(v3),
+                    borderCol,
+                    thickness);
+                break;
+            }
+            case ArenaBoundsKind.ConvexPolygon:
+            {
+                var verts = bounds.Vertices;
+                if (!verts.IsDefaultOrEmpty && verts.Length >= 3)
+                    DrawClosedWorldRing(drawList, in transform, verts.AsSpan(), borderCol, thickness);
+                break;
+            }
+            case ArenaBoundsKind.Composite:
+            {
+                var parts = bounds.Holes;
+                for (var i = 0; i < parts.Length; i++)
+                    DrawRadarBoundsStroke(drawList, in transform, parts[i], borderCol, thickness);
+                break;
+            }
+            case ArenaBoundsKind.ComplexPolygon when bounds.ComplexPolygon is { } complex:
+            {
+                var partCount = complex.PartCount;
+                for (var i = 0; i < partCount; i++)
+                {
+                    var ring = complex.GetPartVertices(i, out _);
+                    if (ring.Length >= 3)
+                        DrawClosedWorldRing(drawList, in transform, ring, borderCol, thickness);
+                }
+                break;
+            }
+        }
+    }
+
+    private static void DrawClosedWorldRing(
+        ImDrawListPtr drawList,
+        in RadarCanvasTransform transform,
+        ReadOnlySpan<Vector2> ring,
+        uint color,
+        float thickness)
+    {
+        var n = ring.Length;
+        if (n < 3)
+            return;
+
+        if (n <= 64)
+        {
+            Span<Vector2> pts = stackalloc Vector2[n];
+            for (var i = 0; i < n; i++)
+                pts[i] = transform.WorldToScreen(ring[i]);
+            drawList.AddPolyline(ref pts[0], n, color, ImDrawFlags.Closed, thickness);
+            return;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            drawList.AddLine(
+                transform.WorldToScreen(ring[i]),
+                transform.WorldToScreen(ring[(i + 1) % n]),
+                color,
+                thickness);
+        }
+    }
+
+    private static void DrawBossHitboxClipped(
+        ImDrawListPtr drawList,
+        in RadarCanvasTransform transform,
+        RadarRenderSnapshot snapshot,
+        in RadarEntityItem ent,
+        bool hasIslands,
+        int islandCount,
+        bool anyWalkableIsland,
+        bool hasArena,
+        in ArenaBounds arenaLocal,
+        in ArenaBounds learnedLocal,
+        ArenaClipWorkspace clipWorkspace,
+        uint bossCol,
+        uint bossCenterCol,
+        float scale)
+    {
+        var radiusYalms = MathF.Max(ent.HitboxRadius, transform.PixelsToWorldLength(4f));
+        var strokeConsumer = new RadarDrawListGeometryConsumer(drawList, in transform, 0u, bossCol, 1.8f, drawFill: false, drawStroke: true);
+        var centerInside = false;
+
+        if (hasIslands)
+        {
+            for (var k = 0; k < islandCount; k++)
+            {
+                ref readonly var island = ref snapshot.Islands[k];
+                if (anyWalkableIsland && !island.IsWalkableNow)
+                    continue;
+                if (island.Bounds.IsUnbounded)
+                    continue;
+
+                var islandBounds = island.Bounds;
+                ArenaShapeClipper.ClipCircleStroke(in islandBounds, ent.PositionXZ, radiusYalms, clipWorkspace, ref strokeConsumer);
+                if (!centerInside && islandBounds.ContainsRawPoint(ent.PositionXZ))
+                    centerInside = true;
+            }
+        }
+        else if (hasArena)
+        {
+            ArenaShapeClipper.ClipCircleStroke(in arenaLocal, ent.PositionXZ, radiusYalms, clipWorkspace, ref strokeConsumer);
+            centerInside = arenaLocal.ContainsRawPoint(ent.PositionXZ);
+        }
+        else
+        {
+            ArenaShapeClipper.ClipCircleStroke(in learnedLocal, ent.PositionXZ, radiusYalms, clipWorkspace, ref strokeConsumer);
+            centerInside = learnedLocal.ContainsRawPoint(ent.PositionXZ);
+        }
+
+        if (centerInside)
+            drawList.AddCircleFilled(transform.WorldToScreen(ent.PositionXZ), 2.5f * scale, bossCenterCol, 8);
+    }
+
+    private static void DrawHazardClipped(
+        ImDrawListPtr drawList,
+        in RadarCanvasTransform transform,
+        in ArenaBounds arena,
+        in HazardPrimitive prim,
+        ArenaClipWorkspace clipWorkspace,
+        uint fillCol,
+        uint strokeCol)
+    {
+        var hazardConsumer = new RadarDrawListGeometryConsumer(drawList, in transform, fillCol, strokeCol, 1.2f);
+        ArenaShapeClipper.ClipHazard(in arena, in prim, clipWorkspace, ref hazardConsumer);
+
+        if (prim.Kind != HazardKind.LineOfSight)
+            return;
+
+        const uint shadowFill = 0x554CE0A0u;
+        const uint shadowStroke = 0xCC4CE0A0u;
+        const uint blockerFill = 0xAA8A9BA8u;
+        const uint blockerStroke = 0xFFE6EEF2u;
+        var shadowConsumer = new RadarDrawListGeometryConsumer(drawList, in transform, shadowFill, shadowStroke, 1.0f);
+        var blockerConsumer = new RadarDrawListGeometryConsumer(drawList, in transform, blockerFill, blockerStroke, 1.2f);
+        var blockerCount = Math.Min((int)prim.LoSBlockerCount, LineOfSightShelterSpec.MaxBlockers);
+        var blockers = prim.LoSBlockers;
+        Span<Vector2> circleVerts = stackalloc Vector2[16];
+        for (var b = 0; b < blockerCount; b++)
+        {
+            var blocker = blockers[b];
+            if (!float.IsFinite(blocker.CenterXZ.X) || !float.IsFinite(blocker.CenterXZ.Y) || blocker.RadiusYalms <= 0.05f)
+                continue;
+
+            ArenaShapeClipper.ClipLineOfSightShadow(in arena, in prim, in blocker, clipWorkspace, ref shadowConsumer);
+
+            for (var s = 0; s < 16; s++)
+            {
+                var (sin, cos) = MathF.SinCos(MathF.Tau * s / 16f);
+                circleVerts[s] = blocker.CenterXZ + new Vector2(cos * blocker.RadiusYalms, sin * blocker.RadiusYalms);
+            }
+            ArenaShapeClipper.ClipConvexPolygon(in arena, circleVerts, clipWorkspace, ref blockerConsumer);
+            for (var s = 0; s < 16; s++)
+                ArenaShapeClipper.ClipStrokeSegment(in arena, circleVerts[s], circleVerts[(s + 1) % 16], clipWorkspace, ref blockerConsumer);
         }
     }
 
@@ -311,7 +665,7 @@ public sealed partial class MechanicsRadarOverlayRenderer
         var pillW = textSize.X + (padX * 2f);
         var pillH = textSize.Y + (padY * 2f);
         var centerX = (transform.CanvasMin.X + transform.CanvasMax.X) * 0.5f;
-        var min = new Vector2(centerX - (pillW * 0.5f), transform.CanvasMin.Y + (8f * scale));
+        var min = new Vector2(centerX - (pillW * 0.5f), transform.CanvasMin.Y + (26f * scale));
         var max = new Vector2(min.X + pillW, min.Y + pillH);
 
         var isDrop = (seg.Flags & TrajectorySegmentFlags.IsStateDropAction) != 0
@@ -612,7 +966,8 @@ public sealed partial class MechanicsRadarOverlayRenderer
     private static void DrawRadarKnockbacks(
         ImDrawListPtr drawList,
         in RadarCanvasTransform transform,
-        RadarRenderSnapshot snapshot)
+        RadarRenderSnapshot snapshot,
+        bool showArrows)
     {
         var count = Math.Clamp(snapshot.KnockbackCount, 0, RadarRenderSnapshot.MaxKnockbacks);
         if (count <= 0)
@@ -653,6 +1008,8 @@ public sealed partial class MechanicsRadarOverlayRenderer
                 : (kb.ImmunityState == KnockbackImmunityState.Unblockable ? unblockableCol : safeCol);
 
             drawList.AddLine(from, to, col, 2.0f * transform.DpiScale);
+            if (showArrows)
+                DrawGuideArrowhead(drawList, from, to, col, transform.DpiScale);
             drawList.AddCircle(to, 4.0f * transform.DpiScale, col, 12, 1.5f * transform.DpiScale);
             if (kb.ImmunityState == KnockbackImmunityState.Unblockable)
                 drawList.AddCircle(to, 6.8f * transform.DpiScale, col, 12, 1.2f * transform.DpiScale);

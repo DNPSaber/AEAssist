@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t11kaliya",
+  "encounterId": "ecs-t11kaliya",
+  "encounterHash": "09bd774035d3d5f9",
+  "liveCasts": {"scriptHash":"09bd774035d3d5f90c05077b862c465a1eb14f2e613ce7fd2f4cae378b9495fa","cast":[2939,2940,2949,2950],"area":[2924,2925,2926,2941,2942],"damage":[2927,2930,2936,2937,2938,2946],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

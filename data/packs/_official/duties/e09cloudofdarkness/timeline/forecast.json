@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "e09cloudofdarkness",
+  "encounterId": "ecs-e09cloudofdarkness",
+  "encounterHash": "e54bd9ea4170055d",
+  "liveCasts": {"scriptHash":"e54bd9ea4170055d057882c911f155dbfa65fcb5fa97f505398e15fc2811474a","cast":[],"area":[21027,21028,21979,21980,21985,21990,21991,21995,23295],"damage":[20386,20422,20821,21997],"knockback":[21982]},
+  "coverage": [],
+  "windows": []
+}

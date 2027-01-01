@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a10nlamebrix",
+  "encounterId": "ecs-a10nlamebrix",
+  "encounterHash": "5bdbc3b99ae637cf",
+  "liveCasts": {"scriptHash":"5bdbc3b99ae637cf3f22ec3d9cb9f9ee510572118fa48c509b10af21c262481f","cast":[],"area":[6836,6861,6862,6865,6866],"damage":[6863],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

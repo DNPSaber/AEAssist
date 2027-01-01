@@ -105,12 +105,13 @@
       "cfcId": 1094,
       "encounterId": "dmad",
       "path": "index/duties/dmad.index.json",
-      "sha256": "a04de564a6777ef5199e847c1a66fd9e080ba70aab24218642d8a33a011fe69f",
-      "entryCount": 8,
+      "sha256": "ba6147d7a6028e1e2fd7dc16fe5fd5ee53e01ff700f0035850d07ccb1401c4ac",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -122,12 +123,13 @@
       "cfcId": 788,
       "encounterId": "dsw2",
       "path": "index/duties/dsw2.index.json",
-      "sha256": "c44ddcc6e9b10080dfd751d521a35f2b1ec58721ba0766bc42f4d8b8f773dc8f",
-      "entryCount": 8,
+      "sha256": "5980d1d8fe4affcaa590308ab35578e9d8826fd78d334569c7060006c6ef69fe",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -139,12 +141,13 @@
       "cfcId": 1077,
       "encounterId": "ex74",
       "path": "index/duties/ex74.index.json",
-      "sha256": "61be9a7d8fa97fcdddb5ea951f070e42af24c26e258f25f154025cec7fbc79f5",
-      "entryCount": 8,
+      "sha256": "11f61a5ca65e82e2bd62965fd8c211f94fc966b21e1ac4752e3e0e03211fa46e",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -156,12 +159,13 @@
       "cfcId": 1116,
       "encounterId": "ex75",
       "path": "index/duties/ex75.index.json",
-      "sha256": "cc6d0518dabc8df8755f472814f493f17bcff85894c2c60292cc37dde1e179e3",
-      "entryCount": 8,
+      "sha256": "3462488ee045f5a85270149c97f560c94b05cd47de8c225b9dcb0d8230bd0f1a",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -173,12 +177,13 @@
       "cfcId": 1006,
       "encounterId": "fru",
       "path": "index/duties/fru.index.json",
-      "sha256": "02f32d0ba255c0076c4c6a97a43760f2ee02a1e8058c8860e8e5288d8507113d",
-      "entryCount": 8,
+      "sha256": "b9188e96e5df59395a3bd133f300d8cfc1cc7a80c24854601d9e5aedf3c9abac",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -190,12 +195,13 @@
       "cfcId": 1071,
       "encounterId": "m10s",
       "path": "index/duties/m10s.index.json",
-      "sha256": "6de0d529d73830c387670e60875e6a6fc429c795cfa11133ecdac77f9a69d4b5",
-      "entryCount": 8,
+      "sha256": "00de97cf9fd9fce2f3cc4702dc575607ec677e1eb43ce3a536f0edc6c1201aa9",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -207,12 +213,13 @@
       "cfcId": 1073,
       "encounterId": "m11s",
       "path": "index/duties/m11s.index.json",
-      "sha256": "fb62677829f0b2c9be46bde5d3e1f91bac05322d92f8ebe7cdab896a2adf65d6",
-      "entryCount": 8,
+      "sha256": "1318c2ecd1dc3d38c4fb911f7ab7818164eb8022beaaac0435dac9a1b16328af",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -224,12 +231,13 @@
       "cfcId": 1075,
       "encounterId": "m12s",
       "path": "index/duties/m12s.index.json",
-      "sha256": "dc598b48d960fbe0d8d813637dfc5abe4c7828726be8b03cb73632f255b09dbc",
-      "entryCount": 8,
+      "sha256": "146244cfbf38918acd5807b3953fc49a3eb4a6992b93f9739cf68559b8c339c8",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -241,12 +249,13 @@
       "cfcId": 1069,
       "encounterId": "m9s",
       "path": "index/duties/m9s.index.json",
-      "sha256": "2c6aa35c9fdf99d0f662db51b92939fae2985e3955c848814416915f395716f1",
-      "entryCount": 8,
+      "sha256": "a361e4c66e1179b49bd4a2e6e77fa5df5db0f7039e6646316c501e5006375d83",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -258,12 +267,13 @@
       "cfcId": 694,
       "encounterId": "tea",
       "path": "index/duties/tea.index.json",
-      "sha256": "ac8de8bea7648388e480b6027a811ffc070b70da518931c3702eece3cc67bf84",
-      "entryCount": 8,
+      "sha256": "d045715960c7ae59f2f3359a1c6a1f5cff10d7156fb9eee7a79dfb46823a0903",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -275,12 +285,13 @@
       "cfcId": 908,
       "encounterId": "top",
       "path": "index/duties/top.index.json",
-      "sha256": "c57f3f735f78eb133d533fce8f7f98ceac34ef272f4ae73fed64c6cb0a869b6c",
-      "entryCount": 8,
+      "sha256": "141ae019dfdb359e89ee933c5e98df0c80645fe7b2e7f46ae727e06c7d700489",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -292,12 +303,13 @@
       "cfcId": 280,
       "encounterId": "ucob",
       "path": "index/duties/ucob.index.json",
-      "sha256": "12190dbf72a1c59c388498d9da7e52932224aeeb1048b9633c3540067766b1e8",
-      "entryCount": 8,
+      "sha256": "a08f2e58f108994ff9f278c0a8894fb80d0bb062bb677b0a2554c46a3a822f4e",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -309,12 +321,13 @@
       "cfcId": 539,
       "encounterId": "uwu",
       "path": "index/duties/uwu.index.json",
-      "sha256": "fffae892979c913c639589f8ddea3f910ab375cea2eb6060e1599947893ed4aa",
-      "entryCount": 8,
+      "sha256": "dc59de1c442df9205c316358ccee6b8b490d447dacfdbabe1f411051e3853b09",
+      "entryCount": 9,
       "jobShardCount": 21,
       "roles": [
         "encounterAxis",
         "encounterScript",
+        "forecast",
         "jobAxis",
         "strategy",
         "waymark"
@@ -326,12 +339,13 @@
       "id": "duties/bucket-arr",
       "expansion": "arr",
       "path": "index/duties/bucket-arr.index.json",
-      "sha256": "8df236b745cdb9ca5a288c80d8a62e5d2a426904784bfa12d4b7d807adba924d",
-      "entryCount": 92,
+      "sha256": "cfb15ebe14c4d3eb6f58041914e58d5df37924ada669241b9dc9c3d11f951be0",
+      "entryCount": 162,
       "roles": [
         "encounterScript",
         "flow",
-        "flowScript"
+        "flowScript",
+        "forecast"
       ],
       "territoryIds": [
         142,
@@ -486,11 +500,12 @@
       "id": "duties/bucket-dt",
       "expansion": "dt",
       "path": "index/duties/bucket-dt.index.json",
-      "sha256": "a2dc8ddad594712f256487c986287dc860996c3a3b9ff8a7fbd421057adb47eb",
-      "entryCount": 170,
+      "sha256": "d70941865089d16946babaf4773d08933b699e142059dba2cf523ecf47371630",
+      "entryCount": 242,
       "roles": [
         "encounterScript",
         "flow",
+        "forecast",
         "strategy",
         "waymark"
       ],
@@ -647,11 +662,12 @@
       "id": "duties/bucket-ew",
       "expansion": "ew",
       "path": "index/duties/bucket-ew.index.json",
-      "sha256": "782201e1e8c5896b14012813180639063195b5e51c964f99b277d07bce55320d",
-      "entryCount": 91,
+      "sha256": "38d2ea3480b50b98ba44f32539ca8c98460ea67779068f2ed3d1b26b3147e15f",
+      "entryCount": 170,
       "roles": [
         "encounterScript",
-        "flow"
+        "flow",
+        "forecast"
       ],
       "territoryIds": [
         952,
@@ -820,10 +836,11 @@
       "id": "duties/bucket-global",
       "expansion": "global",
       "path": "index/duties/bucket-global.index.json",
-      "sha256": "340051956eea5d868b7003ce3207d2ba778ca402c746c94b9113f2a197e6e4d8",
-      "entryCount": 12,
+      "sha256": "5f76cf831eceaa6fc59e4973e795dc3ac9aa920b3e8a56f2a93e8a774461416e",
+      "entryCount": 24,
       "roles": [
-        "encounterScript"
+        "encounterScript",
+        "forecast"
       ],
       "territoryIds": [
         540,
@@ -858,11 +875,12 @@
       "id": "duties/bucket-hw",
       "expansion": "hw",
       "path": "index/duties/bucket-hw.index.json",
-      "sha256": "738027014e2850dbd8c3c764c0644cf5227a8adb0f65b68fb157a680deba4ecb",
-      "entryCount": 78,
+      "sha256": "a81936e4fd572d742729341d8af67ad8995d62e1ab240a6bb63d03c1efdc636f",
+      "entryCount": 146,
       "roles": [
         "encounterScript",
-        "flow"
+        "flow",
+        "forecast"
       ],
       "territoryIds": [
         420,
@@ -1216,11 +1234,12 @@
       "id": "duties/bucket-sb",
       "expansion": "sb",
       "path": "index/duties/bucket-sb.index.json",
-      "sha256": "11b77e31695e1896b7b3141ac46ab2eceaeabd6f9340f583cc2ebc4f71e2a49a",
-      "entryCount": 73,
+      "sha256": "f7b027ce76e18cf9a234ff7f02a65e8faf64bb17058f714f10a71c0a9be249a7",
+      "entryCount": 137,
       "roles": [
         "encounterScript",
-        "flow"
+        "flow",
+        "forecast"
       ],
       "territoryIds": [
         662,
@@ -1359,11 +1378,12 @@
       "id": "duties/bucket-shb",
       "expansion": "shb",
       "path": "index/duties/bucket-shb.index.json",
-      "sha256": "fa1311579addc08ecf5a824ea32aebb521d6c868e6cadee5c85dc331160f8c63",
-      "entryCount": 61,
+      "sha256": "640db99ef19a3f7c20d71e9432ed0e89ac6194b670e0449e8b1f34ea1dbf953b",
+      "entryCount": 111,
       "roles": [
         "encounterScript",
-        "flow"
+        "flow",
+        "forecast"
       ],
       "territoryIds": [
         821,

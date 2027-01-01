@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d02dohn_mheg",
+  "encounterId": "ecs-d02dohn_mheg",
+  "encounterHash": "ea536a3d1ef20508",
+  "liveCasts": {"scriptHash":"ea536a3d1ef20508b6427773236c3e565b8ea882267894c2cbce481ccb16eedb","cast":[8800,8899,8906,13547,13548,13552,13952,13953],"area":[8840,8852,8893,13550,13551],"damage":[7822,8857,8915,13708,13732,15723],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

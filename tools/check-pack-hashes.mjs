@@ -157,7 +157,7 @@ let jobShardCount = 0
 
 const isOfficialPack = packId === '_official' && doc.origin === 'official'
 
-function verifyLeafEntry(entry, index, sourceLabel, allowedRoles, isOverworldBucket = false) {
+function verifyLeafEntry(entry, index, sourceLabel, allowedRoles, isOverworldBucket = false, siblings = []) {
   totalEntries++
   if (!entry || typeof entry !== 'object') {
     errors.push(`${sourceLabel} entries[${index}]: entry must be an object`)
@@ -337,6 +337,31 @@ function verifyLeafEntry(entry, index, sourceLabel, allowedRoles, isOverworldBuc
     errors.push(`${lbl}: sha256 mismatch (expected ${entry.sha256}, actual ${actual})`)
     return
   }
+  if (role === 'forecast') {
+    try {
+      const forecast = JSON.parse(readFileSync(checked.abs, 'utf8'))
+      if (forecast.dutyKey !== dutyKey || forecast.encounterId !== entry.encounterId ||
+          entry.variant !== entry.encounterId || forecast.encounterHash !== entry.encounterHash) {
+        errors.push(lbl + ': forecast identity does not match its index')
+      }
+      const scriptOnly = entry.encounterId === 'ecs-' + dutyKey
+      if (allowedRoles === L1_BUCKET_ROLES && !scriptOnly) {
+        errors.push(lbl + ': only script-bound forecasts are valid in a bucket')
+      }
+      if (scriptOnly || forecast.liveCasts) {
+        const script = siblings.find(e => e?.role === 'encounterScript' && e.dutyKey === dutyKey && e.variant === 'main')
+        if (!script || !SHA256_RE.test(script.sha256) || forecast.liveCasts?.scriptHash !== script.sha256) {
+          errors.push(lbl + ': forecast does not match the encounter script group')
+        } else if (scriptOnly && (entry.encounterHash !== script.sha256.slice(0, 16) ||
+            entry.territoryId !== script.territoryId || relPath !== 'duties/' + dutyKey + '/timeline/forecast.json' ||
+            forecast.windows?.length !== 0 || forecast.coverage?.length !== 0)) {
+          errors.push(lbl + ': invalid script-only forecast binding')
+        }
+      }
+    } catch (error) {
+      errors.push(lbl + ': invalid forecast JSON: ' + error.message)
+    }
+  }
   verifiedFiles++
 }
 
@@ -371,7 +396,7 @@ function loadVerifiedJson(relPath, expectedSha, label) {
 
 const STATIC_ROLES = new Set(['static'])
 const L1_DUTY_ROLES = new Set(['encounterAxis', 'encounterScript', 'forecast', 'flow', 'flowScript', 'strategy', 'waymark'])
-const L1_BUCKET_ROLES = new Set(['encounterScript', 'flow', 'flowScript', 'strategy', 'waymark'])
+const L1_BUCKET_ROLES = new Set(['encounterScript', 'forecast', 'flow', 'flowScript', 'strategy', 'waymark'])
 const L1_OVERWORLD_BUCKET_ROLES = new Set(['overworldScript'])
 const L2_JOB_ROLES = new Set(['jobAxis'])
 
@@ -468,7 +493,7 @@ for (let i = 0; i < doc.dutyIndexes.length; i++) {
     if (entry && typeof entry === 'object' && entry.dutyKey !== dutyKey) {
       errors.push(`duty=${dutyKey} entries[${e}]: entry dutyKey '${entry.dutyKey}' does not match '${dutyKey}'`)
     }
-    verifyLeafEntry(entry, e, `duty=${dutyKey}`, L1_DUTY_ROLES)
+    verifyLeafEntry(entry, e, `duty=${dutyKey}`, L1_DUTY_ROLES, false, l1.entries)
   }
 
   const seenAcrIds = new Set()
@@ -642,7 +667,7 @@ for (let i = 0; i < doc.dutyBuckets.length; i++) {
   bucketCount++
   const allowedBucketRoles = isOverworldBucket ? L1_OVERWORLD_BUCKET_ROLES : L1_BUCKET_ROLES
   for (let e = 0; e < bucket.entries.length; e++) {
-    verifyLeafEntry(bucket.entries[e], e, `bucket=${id}`, allowedBucketRoles, isOverworldBucket)
+    verifyLeafEntry(bucket.entries[e], e, `bucket=${id}`, allowedBucketRoles, isOverworldBucket, bucket.entries)
   }
 }
 

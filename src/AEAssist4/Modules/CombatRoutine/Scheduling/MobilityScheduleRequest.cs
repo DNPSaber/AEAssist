@@ -74,6 +74,9 @@ internal interface IMobilityScheduleSource
     /// <summary>当调度器成功提交离散位移技能时同帧回调，用于联动机制侧在途防重复施放锁与位移归属预期。</summary>
     void ConfirmMobilityActionSubmitted(uint actionId, long nowMs, AttemptId attempt);
 
-    /// <summary>当已提交的机制离散位移尝试进入终态（拒绝/超时/取消）时回调，用于清理位移归属预期与陈旧在途锁。</summary>
+    // A job action can move the player without consuming the scheduled mechanics request.
+    void ConfirmUnscheduledMovement(in ActionAttempt attempt, long session, Vector2 origin, Vector2 landing, bool isBlink);
+
+    // A confirmation acknowledges the action, never its landing.
     void NotifyMobilityAttemptTerminal(AttemptId attempt, ActionAttemptState state, long nowMs) { }
 }

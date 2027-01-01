@@ -37,6 +37,15 @@ public sealed class T07byakkoEncounterScript : EcsEncounterModule
     public const uint AidSweepTheLegDonut = 10822u;     // 5.1s, Donut 25/5 (Omen 186)
     public const uint AidAnswerOnHigh = 10827u;         // 20.0s, Transition Raidwide (ER=100)
     public const uint AidFellSwoop = 10828u;            // Instant clear for HM 87 (ER=50)
+    public const uint AidIntermissionOrbSpawn = 10817u; // Instant visual spawn for intermission orb
+    public const uint AidIntermissionOrbAratama = 10818u; // Instant Circle r=2 intermission orb impact
+    public const uint AidIntermissionOrbVisual = 10222u; // Intermission orb phase visual
+    public const uint AidIntermissionEnd = 10794u;      // Intermission end visual
+
+    private const uint OidArenaFeatures = 0x1EA1A1u;    // Intermission arena shrink/restore feature
+    private const uint EAnimShrink = 0x00040008u;
+    private const uint EAnimRestore = 0x00100020u;
+    private const ushort IntermissionArenaModifierId = 1;
 
     // Verified T07 Normal headmarker icons (BMR CFC 290 cross-checked).
     public const uint IconFellSwoop = 87u;              // 15y spread/proximity marker -> 10828u
@@ -87,6 +96,8 @@ public sealed class T07byakkoEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new SpreadFromIconComponent(this, IconBombogenesis, 6f, durationSec: 8.1f, clearActionId: AidBombogenesis));
         ActivatePersistentComponent(new SpreadFromCastComponent(this, AidHeavenlyStrike, 3f, defaultDurationSec: 4.0f));
         ActivatePersistentComponent(new HighestStakesStackComponent(this));
+        ActivatePersistentComponent(new IntermissionArenaComponent(this));
+        ActivatePersistentComponent(new IntermissionOrbAratamaComponent(this));
         ActivatePersistentComponent(new ByakkoOwnershipComponent(this));
     }
 
@@ -186,6 +197,173 @@ public sealed class T07byakkoEncounterScript : EcsEncounterModule
     }
 
     /// <summary>
+    /// Tracks intermission arena shrink (r=15f) and restore (r=19.5f) driven by EAnim on OID 0x1EA1A1.
+    /// </summary>
+    private sealed class IntermissionArenaComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset() => Module.ClearArenaModifier(IntermissionArenaModifierId);
+
+        public override void OnActorEAnim(in EncounterActor actor, ushort param1, ushort param2, float nowSec)
+        {
+            if (actor.DataId != OidArenaFeatures)
+                return;
+
+            var state = ((uint)param1 << 16) | param2;
+            if (state == EAnimShrink)
+            {
+                var bounds = ArenaBoundsSpec.Circle(Vector2.Zero, 15f);
+                Module.SetArenaModifier(IntermissionArenaModifierId, priority: 10, ArenaModifierOp.ReplaceOuter, in bounds);
+            }
+            else if (state == EAnimRestore)
+            {
+                Module.ClearArenaModifier(IntermissionArenaModifierId);
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidIntermissionEnd)
+                Module.ClearArenaModifier(IntermissionArenaModifierId);
+        }
+    }
+
+    /// <summary>
+    /// Tracks intermission Aratama orbs spawned via 10817u and resolved via 10818u (Circle r=2f, 6.1s telegraph).
+    /// </summary>
+    private sealed class IntermissionOrbAratamaComponent(EncounterModule module) : EncounterComponent(module)
+    {
+        private const int MaxOrbs = 64;
+        private const float OrbRadiusYalms = 2f;
+        private const float OrbDelaySec = 6.1f;
+        private const float SnapshotWindowSec = 0.35f;
+        private const float ActiveLookaheadSec = 3.6f;
+        private const float MatchDistSq = 2.25f;
+        private const float ExpireGraceSec = 0.8f;
+
+        private struct OrbEntry
+        {
+            public uint Id;
+            public ulong CasterId;
+            public Vector2 Origin;
+            public float EndSec;
+        }
+
+        private readonly OrbEntry[] _orbs = new OrbEntry[MaxOrbs];
+        private int _count;
+        private uint _nextId = 1u;
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset()
+        {
+            _count = 0;
+            _nextId = 1u;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidIntermissionOrbVisual);
+            sink.RegisterOwnedActionId(AidIntermissionOrbSpawn);
+            sink.RegisterOwnedActionId(AidIntermissionOrbAratama);
+            sink.RegisterOwnedActionId(AidIntermissionEnd);
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            switch (cast.ActionId)
+            {
+                case AidIntermissionOrbSpawn:
+                {
+                    var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    if (_count >= MaxOrbs)
+                        RemoveAt(0);
+                    _orbs[_count++] = new OrbEntry
+                    {
+                        Id = _nextId++,
+                        CasterId = caster.EntityId,
+                        Origin = origin,
+                        EndSec = nowSec + OrbDelaySec
+                    };
+                    break;
+                }
+                case AidIntermissionOrbAratama:
+                {
+                    var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    var matchIdx = -1;
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (_orbs[i].CasterId == caster.EntityId
+                            && Vector2.DistanceSquared(_orbs[i].Origin, origin) <= MatchDistSq)
+                        {
+                            matchIdx = i;
+                            break;
+                        }
+                    }
+
+                    if (matchIdx < 0)
+                    {
+                        for (var i = 0; i < _count; i++)
+                        {
+                            if (Vector2.DistanceSquared(_orbs[i].Origin, origin) <= MatchDistSq)
+                            {
+                                matchIdx = i;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (matchIdx >= 0)
+                        RemoveAt(matchIdx);
+                    break;
+                }
+                case AidIntermissionEnd:
+                    _count = 0;
+                    break;
+            }
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _orbs[i].EndSec + ExpireGraceSec)
+                    RemoveAt(i);
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            var nowSec = world.NowSec;
+            for (var i = 0; i < _count; i++)
+            {
+                ref readonly var orb = ref _orbs[i];
+                var startSec = MathF.Max(nowSec, orb.EndSec - SnapshotWindowSec);
+                var spec = HazardSpec.Circle(
+                    orb.Origin,
+                    OrbRadiusYalms,
+                    startSec,
+                    orb.EndSec,
+                    HazardCertainty.DeterministicStatic,
+                    id: orb.Id,
+                    actionId: AidIntermissionOrbAratama);
+                if (orb.EndSec - nowSec <= ActiveLookaheadSec)
+                    sink.SubmitHazard(spec with { BlinkBarrier = new BlinkBarrier(startSec, orb.EndSec) });
+                else
+                    sink.SubmitFutureHazard(spec);
+            }
+        }
+
+        private void RemoveAt(int index)
+        {
+            for (var i = index; i < _count - 1; i++)
+                _orbs[i] = _orbs[i + 1];
+            _count--;
+        }
+    }
+
+    /// <summary>
     /// Explicitly owns verified T07 Byakko Normal CT=1/instant cast shells
     /// cross-checked 1-to-1 against Lumina geometry and encounter structure.
     /// Excludes unrelated neighboring action IDs.
@@ -198,7 +376,6 @@ public sealed class T07byakkoEncounterScript : EcsEncounterModule
 
         public override void RegisterOwnedIds(IMechanicSink sink)
         {
-            sink.RegisterOwnedActionId(10818u); // Aratama orb collision shell (ER=2)
             sink.RegisterOwnedActionId(10820u); // Imperial Guard follow-up instant shell
             sink.RegisterOwnedActionId(10821u); // Sweep the Leg CT=1 transition shell
             sink.RegisterOwnedActionId(10824u); // Bombardment instant hit shell (ER=2)

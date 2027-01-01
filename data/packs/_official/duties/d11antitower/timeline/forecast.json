@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d11antitower",
+  "encounterId": "ecs-d11antitower",
+  "encounterHash": "d9c8286b22935055",
+  "liveCasts": {"scriptHash":"d9c8286b2293505594482ef0624fa0d0becf723bc535848be0a30285efcb8765","cast":[5540,5543,5557,5559,31840],"area":[5538,5551,5552,5977,5979,31832,31838,31839],"damage":[5539,5556,31835,31837],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

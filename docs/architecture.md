@@ -24,7 +24,7 @@ AEAssist4 是基于 Dalamud 的 FFXIV 插件，IoC 使用 `Microsoft.Extensions.
 
 - **标准 Dalamud 插件入口**：`src/AEAssist4/Plugin.cs` 直接实现 `IDalamudPlugin`，由 Dalamud 自身的 `PluginLoadContext` 装载与卸载，通过构造注入接收 22 项 Dalamud 服务并转发至 `CoreEntry.Initialize`。分发与版本更新由 GitHub Releases 与 Dalamud 自定义插件仓库承担，详见 [github-release-and-custom-repo.md](github-release-and-custom-repo.md)。
 - **安装目录与持久化目录分离**：生产期只读随包内容（`AEAssist4.dll`、随包 `ACR/` 与官方内容包 `Packs/_official/`）位于 Dalamud 版本化安装目录；用户持久化数据（`Log/`、用户 `ACR/`、受管 `Packs/` 与本地稿、`DutyFlowRepos/`、`Tools/`）位于 `pluginConfigs/AEAssist4/`（或 `Configuration.DataRootOverride`）。
-- **Core 引用**：`CombatRoutine.Contracts`、`AEAssist4.Jobs`、`ImGuiEx`、`AEAssist4.Scripting`、`AEAssist4.Mechanics`、`AEAssist4.DutyFlow`、`Analyzers`（编译期）。
+- **Core 引用**：`CombatRoutine.Contracts`、`AEAssist4.Jobs`、`ImGuiEx`、`AEAssist4.Scripting`、`AEAssist4.Mechanics`、`AEAssist4.DutyFlow`、`AEAssist4.ContentPacks`、`Analyzers`（编译期）。
 - **职业定义与策略独立**：宿主不引用任何 `acr/` 工程。Core 和模拟世界通过只读 `JobCatalog` 按 `JobId` 或 `JobGaugeKind` 查询 23 个内置职业定义。重载 ACR 只替换策略，不影响职业事实、动作表和量谱。详见 [contracts/jobs.md](contracts/jobs.md)。
 - **ACR 包依赖**：`Contracts` 与 `AEAssist4.Jobs` 均以 `Private=false` 引用（不复制宿主 DLL 进包目录）；`AEAssist4.ACR.Common` 随包发布。包产出于 `Output/<配置>/ACR/{目录名}/{目录名}.dll`。
 - **单仓双根与 Simulation 依赖**：`AEAssist4.Simulation` 目标为 `net10.0-windows`，直接引用 Core（`AEAssist4`）、`CombatRoutine.Contracts`、`AEAssist4.Jobs` 与 `AEAssist4.CombatReplay.Core`。Dalamud 对象接口适配集中在 `test/AEAssist4.Simulator.Mocks`。
@@ -78,7 +78,7 @@ AEAssist4 是基于 Dalamud 的 FFXIV 插件，IoC 使用 `Microsoft.Extensions.
 
 槽位 2 与 4 为保留空槽，不复用。目标选择器经 `ICombatFrameTargetSelector` 消费同一战斗帧，在时间轴与调度器之前更新已确认硬目标（见 [target-selector.md](target-selector.md)）。
 
-`ManagedBackgroundWorkHost` 管理 Studio 工具、在线数据、配置落盘、战斗与求解器预热、脚本编译和时间轴加载。关闭时停止接收任务、发出取消并限时等待，超时任务结束后再释放取消源。需要变更主线程状态时经 `FrameworkDispatcher` 回送。后台异常和边界兜底由 `BoundaryDiagnostics` 聚合，提供 Debug RPC 计数和限频战斗日志。
+`ManagedBackgroundWorkHost` 管理内容安装、亲信仓库、Studio 工具、在线数据、配置落盘、战斗与求解器预热、脚本编译和时间轴加载。关闭时停止接收任务、发出取消并限时等待，超时任务结束后再释放取消源。需要变更主线程状态时经 `FrameworkDispatcher` 回送。后台异常和边界兜底由 `BoundaryDiagnostics` 聚合，提供 Debug RPC 计数和限频战斗日志。
 
 ## 游戏数据访问层
 
@@ -95,20 +95,22 @@ AEAssist4 是基于 Dalamud 的 FFXIV 插件，IoC 使用 `Microsoft.Extensions.
 
 `Modules/ContentPacks/`（命名空间 `AEAssist4.ContentPacks`）提供：
 
-- `ContentPackResolver` / `ContentPackValidator` / `ContentPackRoots`：L0→L1→L2 三层惰性解析与整包原子校验。`IndexOnly` 启动时零 L1/L2 读盘，按查询维度按需验签加载命中分片并在返回 `Pack` 时复核磁盘路径与 SHA-256；仅返回 `Pack` 或 `NotFound`。
+- 纯库 `AEAssist4.ContentPacks` 中的 `ContentPackResolver` / `ContentPackValidator` / `ContentPackRoots`：L0→L1→L2 三层惰性解析与整包原子校验。`IndexOnly` 启动时零 L1/L2 读盘，按查询维度按需验签加载命中分片并在返回 `Pack` 时复核磁盘路径与 SHA-256；仅返回 `Pack` 或 `NotFound`。
 - `ContentPackLocator`：按 `pack.json` 定位包目录，支持包根、包内子目录或运行期根路径；`TryResolvePackRootFromPack` 核验 `duties/manifest` 与 `duties/metadata` 同根有效。
 - `ContentPackLifecycleService` / `ContentPackRuntimeService`（`IContentPackRuntime`）：提供按 64 位 `ContentId` 隔离的不可变运行时快照、受管包安装/更新/卸载原子替换与失败回滚、显式角色授权（绑定版本与 L0 `pack.json` 哈希；`jobAxisScripts` 与 `jobAxis` 独立授权）、本地稿管理与会话级临时回放覆写。
-- `ContentPackInstallService`（`IContentPackInstallService`）与 `UI/ContentPacksPanel`：提供本地 `.zip`/目录导入与 HTTPS-only 远程 `aeassist4-pack-index-v1` 索引/归档安装更新器，管理面板嵌入主窗口「系统与数据 → 内容包」。
+- `ContentPackInstallService`（`IContentPackInstallService`）与 `UI/ContentPacksPanel` 提供本地归档和目录导入，在「系统与数据 → 内容包」管理 `aeassist4-pack-index-v1` 和 `trust-repo.json`。两类仓库通过 `ManagedBackgroundWorkHost` 管理后台任务，复用下载和解压逻辑。`TrustRepositoryManifestAdapter` 将亲信包交由 `DutyFlowRepositoryService` 管理，保留独立的来源、凭据和目录。
 
 主要消费点：`EncounterHost`、`EncounterTimelineLoader`、`TimelineSessionCoordinator`、`DutyFlowService`、`DutyFlowScriptHost`、`CombatReplay` 均经 `IContentPackRuntime` 或 `ContentPackLocator` 按需解析官方包及当前角色显式授权的叠加来源；`DutyFlowService` 与 `DutyFlowScriptHost` 另支持 `DutyFlowRepos/` 第三方配置包（见 [contracts/trust-repository-v1.md](contracts/trust-repository-v1.md)）。构建、打包、Studio 布局、校验与增量路由详见 [content-packs.md](content-packs.md)。
 
 ## ACR 子系统
 
+`CombatRoutineService` 负责逐帧编排。`CombatActionServices` 提供动作读写与副本动作，`CombatFrameInputs` 构造帧发布器，`CombatCollaborationHub` 聚合动作协商、运动和身位通道。`CombatCastTracker` 跟踪活跃读条、断条和移动锁，排队读条冻结与停步由 `CombatRoutineService` 和 `CombatScheduler` 协调。`CombatRoutineTelemetry` 记录战斗生命周期、阶段和事件，动作提交结果由调度器记录，`CombatIpcFacade` 成对管理循环和选敌 IPC。
+
 ACR 是受信任的同进程内部 DLL，宿主不实现安全沙箱、签名或程序集黑名单。正确性由以下机制保证：
 
 - **显式 ABI 握手**：`CombatRoutineContractVersion`（`Current = 3`、`MinSupported = 1`，支持区间 `[1, 3]`）与 `[assembly: CombatRoutinePackage(..., ContractVersion = ...)]`。宿主按程序集特性的命名参数判定版本：未显式声明 `ContractVersion` 的程序集按 v1 加载；版本不兼容直接拒载。v1/v2 包沿用 `Resolve` 回调运行；v3 包显式注册 `WithCandidates`/`WithOutlook` 后启用候选事务与只读停步预告（详见 [combat-routine-package-authoring.md](combat-routine-package-authoring.md)）。
 - **v3 候选事务**：普通战斗循环且无激活 Plan 时，注册了 `WithCandidates` 的键仅调用一次 `BuildCandidates`（不并行调用 `Resolve`）；`ResolverCandidateGate` 对 1–3 项候选做只读环境预检，非法批次（超 3 项、跨 lane、重复 ID、未知动作键等）整批拒绝；首个通过预检的候选进入唯一正式提交校验，失败不试下一候选、不回退；整批被环境跳过则结束本帧新动作（仅唯一首选超距时发布只读接敌需求）。`NotifyCandidateAccepted` 在请求受理且 attempt 记账后、`Submitted` 前恰好调用一次。
-- **共享方向门与位移归属**：`CombatObjectiveBuilder` 逐帧发布 `FacingConstraintSnapshot`（多眼/反向/非眼同向/薄冰/强制移动/显式锁向/定向格挡/全局禁向，同观测宽窄弧按生效窗去重切片，无安全交集标 `NoSafeArc`），经 `MechanicsSolverHintsAdapter → WorldHintsFrameOutput.FacingGate → ExecutionHostState.FacingGate` 由 `FacingGateEvaluator` 供候选预检与正式提交门/`ValidateLive` 共用；快照不可用时回退 `SuppressTargetFacingActions`，外部/手动背对始终阻断。`DisplacementAttributionTracker` 在位移受理记账后登记预期，仅回执已到且实测坐标安全落入预期范围时确认并置 `ReanchorAllowed`。
+- **共享方向门与位移归属**：`CombatObjectiveBuilder` 逐帧发布 `FacingConstraintSnapshot`（多眼/反向/非眼同向/薄冰/强制移动/显式锁向/定向格挡/全局禁向，同观测宽窄弧按生效窗去重切片，无安全交集标 `NoSafeArc`），经 `MechanicsSolverHintsAdapter → WorldHintsFrameOutput.FacingGate → ExecutionHostState.FacingGate` 由 `FacingGateEvaluator` 供候选预检与正式提交门/`ValidateLive` 共用；快照不可用时回退 `SuppressTargetFacingActions`，外部/手动背对始终阻断。`DisplacementAttributionTracker` 在位移受理记账后登记预期，仅回执已到且实测坐标安全落入预期范围时确认并置 `ReanchorAllowed`。`SyncRealtimeGuard.TryReanchorAfterDisplacement` 校验当前坐标和可行走性后重置轨迹与速度，并禁止旧后台轨迹覆盖新落点。
 - **v3 纯前瞻与只读停步预告**：普通战斗 Resolver 决策点在候选构建/`Resolve` 前对显式声明 `WithOutlook` 的 v3 包调用一次 `InvokeOutlook`；异常或无效结果隔离记诊断并撤销预告，不阻塞决策。仅首步可信硬读条经 `OutlookCastPreviewChannel` 发布只读 `OutlookCastPreview`，供 P11 `MovementService`、P5 `CombatRoutineService` 与 `CombatObjectiveBuilder` 在真实移动且非危险/非手操时只读驱动 StopFlush 预停。预告不建立冻结、不写 `CasterMoveCommitment`、不授予滑步信用；仅实际受理并记账的硬读条 GCD 建立 pending queued cast 冻结。
 - **请求配额与 Update 作用域复用**：`UpdateRequestBudget.FrameworkUpdateScope` 按线程缓存单实例复用，每次进入复位序号、标志、运动裁决与发布槽，避免跨 Update 泄漏；`SchedulerDiagnostics` 以无分配结构记录诊断并延迟格式化。
 - **当前运动约束与提交门**：内置机制求解器经 `MotionConstraintBudget` 同源产出纯驻留/净余量/滑步/锁定预算（`WorldHints.MaxStationaryMs` 为纯驻留上限，不含滑步信用；`WorldHints.MaxCastTimeMs` 为保守上限）。`CastSubmissionGate` 结合实测移动拦截、`MovementStartLatch`（800ms 一次性防饥饿锁存）与独立的 StopFlush 机制（150ms 超时 / 600ms 冷却）裁决硬读条提交；`MovementPlan` 与预报窗口仅表示未来停步意图，不构成当前执行授权。详见 [mechanics-and-dutyflow.md](mechanics-and-dutyflow.md) 与 [combat-routine-package-authoring.md](combat-routine-package-authoring.md)。

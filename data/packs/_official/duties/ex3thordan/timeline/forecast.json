@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex3thordan",
+  "encounterId": "ecs-ex3thordan",
+  "encounterHash": "77732bd6813cdfd8",
+  "liveCasts": {"scriptHash":"77732bd6813cdfd8336e597208d53020cd152b0ad9551aa27a17aa17aba8f153","cast":[],"area":[5246,5247,5248,5250,5252,5259,5268,5274,5277,5287,5292],"damage":[5269],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

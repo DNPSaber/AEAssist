@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d20lostcityofamdapor",
+  "encounterId": "ecs-d20lostcityofamdapor",
+  "encounterHash": "090d8f6342bff627",
+  "liveCasts": {"scriptHash":"090d8f6342bff6276e17649fd3e531d153950b130173a89246c37da599c466c4","cast":[],"area":[941,1848,1882,1890,1894,1895,1898,1900,1903,1904],"damage":[1883,1884,1893,1902],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

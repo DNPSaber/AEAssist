@@ -130,7 +130,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.p
 | `--crit=<1..10000>` / `--dh=<1..10000>` / `--det=<1..10000>` | 设置暴击/直击/信念 |
 | `--schedule=<free\|demo\|immune\|boss-id>` | 加载内置或 `test/AEAssist4.Simulation/Schedules/` 下的副本轴 |
 | `--encounter=<path>` | 读取 `*.encounter.json` 的 `schedule`（含阶段图）；与 `--schedule` 互斥 |
-| `--replay=<path>` | 用共享回放核心加载 FFLogs 缓存并驱动模拟世界；交互模式面板可逐步或一次推进回放 |
+| `--replay=<path>` | 加载 FFLogs 缓存、`combat-log-v1` 或脱敏 `.zip`。交互模式可步进宿主或独立拖动预览 |
 
 `--combat-smoke`、`--headless-smoke`、`--ui-test` 与 `--replay-check` 互斥，同时传入会抛出 `ArgumentException`。窗口模式运行后应检查 `Output/<配置>/Log/Simulator/Log-*.log` 中 `Framework update ... threw` 与 `OnUpdateFrame error` 均为 0。
 
@@ -146,6 +146,31 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.p
 - 无头回放每步经 `CopyEvents`/`OnPublished` 回收已投递帧事件，避免长场次累积到事件容量上限后丢事件；交互模式由宿主发布器回收。
 - `ReplayFightTimeline` 的离散事件与轨迹采样都携带可选血量字段（`SourceHp`/`TargetHp`/`Waypoints.CurrentHp` 等），供 `HpBelow` 等阶段触发消费；EventObj 的未知最大血量保持未知，不被伪造成固定满血；模拟世界阶段图现已支持 `weather-changed` 触发器。
 - FFLogs 与 `combat-log-v1` 两条输入通路都会传递这些事件血量字段；`combat-log-v1` 导出器同步写出 `sourceHp`/`sourceMaxHp`/`targetHp`/`targetMaxHp` 与轨迹 `hp`。
+
+### 复盘与回归样本
+
+脱战后点击战斗浮层的「复盘上一把」，或在 Studio 的「回放与复盘」中选取日志。命令行可用 `--open-latest-replay --logs-dir <Log目录>` 直接打开最近一场。Studio 从 `combats/` 或指定的日志目录选取带 `combat.end` 的已结束日志。红色标记对应有记录的非预期受击、公共冷却（GCD）空档和中断读条。点选标记可查看当时的求解决策。没有日志依据时不推断原因。
+
+选中异常后可微调起止毫秒数并下载脱敏样本。命令行使用同一导出器，输出路径须为新文件。
+
+```powershell
+dotnet Output/Tools/CombatReplay/AEAssist4.CombatReplay.dll export-fixture --combat-log fight.jsonl --from-ms 54000 --to-ms 64000 --out-file case.zip
+dotnet Output/Tools/CombatReplay/AEAssist4.CombatReplay.dll replay-log --combat-log case.zip --pos D4
+dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --replay-check --replay=case.zip
+```
+
+`slice.jsonl` 使用切片相对时间，重编号角色，保留允许的战斗数据和切入时仍生效的上下文。`case.json` 记录时长、角色数、事件数和可核对的受击或断读条。单测可直接用 `ReplayInputLoader.LoadFromCombatLogFile` 读取压缩包。对外提供样本前仍应检查战斗坐标与队伍构成。
+
+保留 `--replay` 并去掉 `--replay-check` 可打开模拟器。用 `Replay preview` 在 2D 与 3D 之间切换、拖动定位，或以 0.25 至 4 倍速播放。预览使用独立的模拟世界，往回拖动不会重复投递宿主事件。`Host time` 回到宿主进度。Studio 也可查看原始轨迹与模拟结果，缺失坐标时只能核对事件。
+
+### 从日志导轴
+
+1. 在 Studio「从日志导轴」载入 `combat-log-v1` 或 FFLogs 单场缓存，或选「使用当前回放」。核对区域 ID 和职业模板。
+2. 有阶段记录时沿用记录，否则按首领可选中变化推断。相同来源与技能在 400 毫秒内的受击合并。已知伤害达到目标最大生命的 35% 标为高伤，90% 标为致命。日志没有伤害值时，按同阶段相邻血量快照中的净掉血量估算。若至少半队同时掉血且前 1500 毫秒只有一个可归因的读条结算，可将这次变化关联至该技能。缺少最大血量时使用本场观测峰值估算等级。虚线标明推断项。多人同时出招、角色消失或死亡等情况需要人工核实。
+3. 点击「生成副本轴与职业轴」。在甘特图上拖动阶段、读条、减伤和团辅窗口，或输入精确毫秒数。修改阶段或机制后重新生成职业方案。
+4. 相同技能在同一时间开始读条时，共用一个时钟校准点，独立的机制事件全部保留。同技能连续读条的校准窗口不会重叠。点击「校验 L1–L5」运行完整的 `Timeline.Validator`。校验需要对应职业的 ACR 包和随工具提供的职业模板。开发环境可指定 `--acr-dir` 和环境变量 `AEASSIST4_TIMELINE_CLI`（指向校验器 DLL）。检查各层结果和冲突后下载 v4 草稿包。包内包含 `timeline/encounter.json`、`timeline/jobs/<acrId>/*.job.json` 及各阶段脚本。下载不会写入已启用的内容包。
+
+### 模拟世界与阶段对账
 
 时间轴侧用 `replay-simulator` 子命令对账（同一份独立判据与 500ms 容差，判定对象是模拟世界阶段图）：
 

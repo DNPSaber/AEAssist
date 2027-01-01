@@ -27,7 +27,9 @@ $VersionFile = if ([string]::IsNullOrWhiteSpace($env:AEAssistVersionFile)) { Joi
 
 foreach ($required in @(
     (Join-Path $TimelineSkillsSrcDir "cli\AEAssist4.Timeline.Validator.dll"),
+    (Join-Path $TimelineSkillsSrcDir "cli\AEAssist4.ContentPacks.dll"),
     (Join-Path $StudioToolsDir "AEAssist4.Studio.dll"),
+    (Join-Path $StudioToolsDir "AEAssist4.ContentPacks.dll"),
     (Join-Path $StudioToolsDir "AEAssist4.Studio.deps.json"),
     (Join-Path $StudioToolsDir "AEAssist4.Studio.runtimeconfig.json"),
     (Join-Path $ValidatorToolsDir "Microsoft.CodeAnalysis.dll"),
@@ -347,7 +349,9 @@ try {
         "shared/Microsoft.CodeAnalysis.dll",
         "shared/Microsoft.CodeAnalysis.CSharp.dll",
         "TimelineSkills/cli/AEAssist4.Timeline.Validator.dll",
+        "TimelineSkills/cli/AEAssist4.ContentPacks.dll",
         "Studio/AEAssist4.Studio.dll",
+        "Studio/AEAssist4.ContentPacks.dll",
         "Studio/AEAssist4.Studio.deps.json",
         "Studio/AEAssist4.Studio.runtimeconfig.json"
     )) {

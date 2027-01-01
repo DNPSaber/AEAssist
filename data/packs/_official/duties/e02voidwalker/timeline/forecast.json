@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "e02voidwalker",
+  "encounterId": "ecs-e02voidwalker",
+  "encounterHash": "2272556edb3c1ee2",
+  "liveCasts": {"scriptHash":"2272556edb3c1ee278193e66571beae8ddd7a7b94e4eb96c9792098cdc7e5351","cast":[15934,15935,15937,15938,15940,16566,16567,16568],"area":[15931,15932,15936,15939],"damage":[15949,15950,15982],"knockback":[15942]},
+  "coverage": [],
+  "windows": []
+}

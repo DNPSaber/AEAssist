@@ -29,7 +29,7 @@
 | `TankSupportBar/` | 四坦支援减热键栏动作、服务、设置与输入测试 |
 | `TargetSelector/` | 友军硬目标、禁攻抑制、高优目标/背对、快速切敌与 IPC 提供器测试 |
 | `Timeline/` | 异步预热、黑板、战斗日志与炮台桥接测试 |
-| `Ui/` | `RotationUi`、`ActionSettings`、`CustomUiTab`、热键捕获/冲突、浮层契约与 `ImGuiEx` 纯逻辑 |
+| `Ui/` | `RotationUi`、`ActionSettings`、`CustomUiTab`、热键捕获/冲突、雷达、精简胶囊、浮层契约与 `ImGuiEx` 纯逻辑 |
 
 直属 `.cs` 顶层类型：
 - 模拟世界与回放：`SimulatedCombatWorldCoreTests`、`SimulatedCombatWorldEventTests`、`SimulatedCombatWorldFidelityTests`、`SimulatedCombatWorldTimelineTests`、`SimulatedActionLedgerTests`、`SimulatedAoeSplashAndLayoutTests`、`SimulatedCountdownTests`、`SimulatedDancerTimingTests`、`SimulatedMeleePositionalTests`、`SimulatedPartyModelTests`、`SimulatorCliAndVerifierTests`、`ReplayWorldFixtures`、`ReplayWorldTests`、`CombatFrameAuraTests`

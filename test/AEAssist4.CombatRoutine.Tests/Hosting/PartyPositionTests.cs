@@ -113,7 +113,7 @@ public sealed class PartyPositionTests
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
         var plugins = CombatRoutineServiceStubs.PluginInterface();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world,
             auras,
             CombatRoutineServiceStubs.Client(),

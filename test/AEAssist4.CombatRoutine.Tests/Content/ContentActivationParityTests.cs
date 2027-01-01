@@ -658,12 +658,14 @@ public sealed class ContentActivationParityTests
         Assert.False(File.Exists(ContentAuditFixtures.RepoPath("acr", "config", "timelines", "_bmr_drafts", "timeline-repo.json")));
         Assert.Equal(1, draftFiles.Count(p => Path.GetFileName(p) == "README.md"));
 
-        // Pack v2 全量时间轴资产（1862 = 13 副本轴 + 273 职业轴 + 1576 脚本）+ global/i18n/game-dict.json（1）+ 作者资产 51 = 1914（原 timeline-repo.json 已退役）。
+        // Count forecasts separately from the original timeline and authoring assets.
         var timelineAssetCount = ContentAuditFixtures.Directories("data/packs/_official/duties")
             .Select(d => Path.Combine(d, "timeline"))
             .Where(Directory.Exists)
             .Sum(d => Directory.GetFiles(d, "*", SearchOption.AllDirectories).Length);
-        Assert.Equal(1862, timelineAssetCount);
+        var forecasts = ContentAuditFixtures.Files("data/packs/_official/duties", "forecast.json", recursive: true);
+        Assert.Equal(428, forecasts.Length);
+        Assert.Equal(1862 + forecasts.Length, timelineAssetCount);
         Assert.True(File.Exists(ContentAuditFixtures.RepoPath("data", "packs", "_official", "global", "i18n", "game-dict.json")));
         var movedTotal = timelineAssetCount
             + 1
@@ -672,7 +674,7 @@ public sealed class ContentActivationParityTests
             + ContentAuditFixtures.Files("acr/config/timelines/reports", "*", recursive: true).Length
             + ContentAuditFixtures.Files("acr/config/timelines", "fights.*").Length
             + ContentAuditFixtures.Files("acr/config/timelines", "BASELINE-README.md").Length;
-        Assert.Equal(1914, movedTotal);
+        Assert.Equal(1914 + forecasts.Length, movedTotal);
     }
 
     // 8. 野外 194 条：与主清单零匹配、脚本组一一对应、目录级 Catalog 可解析 DataId

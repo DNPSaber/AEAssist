@@ -114,6 +114,7 @@ public sealed class ContentPackRuntimeSnapshot
     private readonly FrozenSet<string> _overworldKeys;
     private readonly ResolvedPackEntry[] _overlayEntries;
     private readonly OfficialLazyCache _officialCache = new();
+    private readonly record struct FlowScriptLookup(string Key, string? Duty, uint Territory);
 
     /// <summary>按需惰性官方条目缓存（供框架线程与后台预热线程并发只读/幂等填充，保持稳态查询零分配）。</summary>
     [SuppressMessage("AEAssist4", "AEAS0011",
@@ -124,7 +125,7 @@ public sealed class ContentPackRuntimeSnapshot
         private readonly ConcurrentDictionary<DutyRoleKey, ResolvedPackEntry> _byRole = new(RoleKeyComparer);
         private readonly ConcurrentDictionary<string, ResolvedPackEntry> _byEncounterId = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<EncounterAcrKey, ResolvedPackEntry> _byEncounterAcr = new(EncAcrKeyComparer);
-        private readonly ConcurrentDictionary<string, ResolvedPackEntry> _byFlowScript = new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<FlowScriptLookup, ResolvedPackEntry> _byFlowScript = new(new FlowScriptLookupComparer());
         private readonly ConcurrentDictionary<string, ResolvedPackEntry> _byStatic = new(StringComparer.OrdinalIgnoreCase);
 
         public bool TryGetVariant(DutyRoleVariantKey key, out ResolvedPackEntry? entry) => _byVariant.TryGetValue(key, out entry);
@@ -135,8 +136,8 @@ public sealed class ContentPackRuntimeSnapshot
         public void AddEncounterId(string key, ResolvedPackEntry entry) => _byEncounterId.TryAdd(key, entry);
         public bool TryGetEncounterAcr(EncounterAcrKey key, out ResolvedPackEntry? entry) => _byEncounterAcr.TryGetValue(key, out entry);
         public void AddEncounterAcr(EncounterAcrKey key, ResolvedPackEntry entry) => _byEncounterAcr.TryAdd(key, entry);
-        public bool TryGetFlowScript(string key, out ResolvedPackEntry? entry) => _byFlowScript.TryGetValue(key, out entry);
-        public void AddFlowScript(string key, ResolvedPackEntry entry) => _byFlowScript.TryAdd(key, entry);
+        public bool TryGetFlowScript(FlowScriptLookup key, out ResolvedPackEntry? entry) => _byFlowScript.TryGetValue(key, out entry);
+        public void AddFlowScript(FlowScriptLookup key, ResolvedPackEntry entry) => _byFlowScript.TryAdd(key, entry);
         public bool TryGetStatic(string key, out ResolvedPackEntry? entry) => _byStatic.TryGetValue(key, out entry);
         public void AddStatic(string key, ResolvedPackEntry entry) => _byStatic.TryAdd(key, entry);
     }
@@ -469,8 +470,13 @@ public sealed class ContentPackRuntimeSnapshot
         if (string.IsNullOrWhiteSpace(scriptKey))
             return false;
 
-        if (_byFlowScriptKey.TryGetValue(scriptKey, out entry))
+        if (_byFlowScriptKey.TryGetValue(scriptKey, out var local)
+            && (string.IsNullOrWhiteSpace(dutyKey) || string.Equals(local.DutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
+            && (territoryId == 0u || local.TerritoryId is null or 0u || local.TerritoryId == territoryId))
+        {
+            entry = local;
             return true;
+        }
 
         if (_flowScriptAmbiguous.Contains(scriptKey) && OfficialResolver is null)
             return false;
@@ -478,7 +484,9 @@ public sealed class ContentPackRuntimeSnapshot
         if (OfficialResolver is null)
             return false;
 
-        if (_officialCache.TryGetFlowScript(scriptKey, out var cached))
+        // A miss for one duty must not poison lookups for another.
+        var cacheKey = new FlowScriptLookup(scriptKey, dutyKey, territoryId);
+        if (_officialCache.TryGetFlowScript(cacheKey, out var cached))
         {
             if (ReferenceEquals(cached, MissingSentinel))
                 return false;
@@ -495,7 +503,7 @@ public sealed class ContentPackRuntimeSnapshot
             resolved = MaterializeOfficialEntry(OfficialResolver, OfficialPackDirectory, res.Entry, res.AbsolutePath);
         }
 
-        _officialCache.AddFlowScript(scriptKey, resolved ?? MissingSentinel);
+        _officialCache.AddFlowScript(cacheKey, resolved ?? MissingSentinel);
         if (resolved is null)
             return false;
 
@@ -652,6 +660,18 @@ public sealed class ContentPackRuntimeSnapshot
     internal static IEqualityComparer<EncounterAcrKey> EncounterAcrComparer => EncAcrKeyComparer;
     internal static IEqualityComparer<DutyRoleVariantSourceKey> DutyRoleVariantSourceComparer => VariantSourceKeyComparer;
     internal static IEqualityComparer<DutyRoleSourceKey> DutyRoleSourceComparer => RoleSourceKeyComparer;
+
+    private sealed class FlowScriptLookupComparer : IEqualityComparer<FlowScriptLookup>
+    {
+        public bool Equals(FlowScriptLookup x, FlowScriptLookup y)
+            => x.Territory == y.Territory
+               && StringComparer.OrdinalIgnoreCase.Equals(x.Key, y.Key)
+               && StringComparer.OrdinalIgnoreCase.Equals(x.Duty, y.Duty);
+
+        public int GetHashCode(FlowScriptLookup obj)
+            => HashCode.Combine(obj.Territory, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Key),
+                obj.Duty is null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Duty));
+    }
 
     private sealed class DutyRoleVariantKeyComparer : IEqualityComparer<DutyRoleVariantKey>
     {

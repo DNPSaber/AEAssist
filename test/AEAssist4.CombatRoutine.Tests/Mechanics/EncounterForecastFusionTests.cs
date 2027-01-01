@@ -1,6 +1,10 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Tests.Content;
+using AEAssist4.Config;
+using AEAssist4.ContentPacks;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Mechanics;
@@ -98,17 +102,20 @@ public sealed class EncounterForecastFusionTests
         Assert.Equal(ForecastAnswer.Allowed, first.View.Query(ForecastPartition.Movement, 0));
 
         var cache = new EncounterForecastCache();
-        Assert.False(cache.TryGet(7, 1, 3, 0UL, PartyPosition.D4, 0, 0, out _));
+        Assert.False(cache.TryGet(7, 1, 3, 0UL, PartyPosition.D4, 0, 0, out _, out _));
         cache.Store(7, 1, 3, 0UL, PartyPosition.D4, 0, in first);
         Assert.Equal(1, cache.BuildCount);
 
         // 0.5s：同一标量键命中缓存；尚未到 30s 预算（剩余 30.5s），不产生移动需求。
-        Assert.True(cache.TryGet(7, 1, 3, 0UL, PartyPosition.D4, 0, 500, out var cached));
+        Assert.True(cache.TryGet(7, 1, 3, 0UL, PartyPosition.D4, 0, 500, out var cached, out var constraints));
+        Assert.Equal(first.Constraints, constraints);
         Assert.Equal(1, cache.HitCount);
-        Assert.Equal(ForecastAnswer.Allowed, cached.View.Query(ForecastPartition.Movement, 500));
+        Assert.Equal(ForecastAnswer.Allowed, cached.Query(ForecastPartition.Movement, 500));
 
         // 1.0s：到达 nextWakeAtMs，即使事件/资源全无变化也必须重算；31s 需求已进入 30s 预算。
-        Assert.False(cache.TryGet(7, 1, 3, 0UL, PartyPosition.D4, 0, 1_000, out _));
+        Assert.False(cache.TryGet(7, 1, 3, 0UL, PartyPosition.D4, 0, 1_000, out cached, out constraints));
+        Assert.False(cached.IsAvailable);
+        Assert.Equal(default, constraints);
         var inputAtOneSecond = Input(
             sampledAtMs: 1_000,
             contentRevision: 7,
@@ -125,6 +132,275 @@ public sealed class EncounterForecastFusionTests
         // 窗口结束后不再保留过期需求（覆盖完整且无窗口 → 允许）。
         var afterWindow = rebuilt.View.Query(new ForecastQuery { Partition = ForecastPartition.Movement, AtMs = 35_000, BudgetMs = -1 });
         Assert.Equal(ForecastAnswer.Allowed, afterWindow.Answer);
+    }
+
+    private static EncounterForecastAnnotation ReadScriptOnlyProfile(out string json)
+    {
+        json = """
+            {
+              "schemaVersion":1, "dutyKey":"fixture","encounterId":"ecs-fixture","encounterHash":"0123456789abcdef",
+              "coverage":[], "windows":[],
+              "liveCasts":{"scriptHash":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                  "damage":[100],"area":[200],"knockback":[300]}
+            }
+            """;
+        Assert.True(EncounterForecastDocument.TryParse(json, out var annotation, out var issues), string.Join(",", issues));
+        Assert.NotNull(annotation);
+        return annotation;
+    }
+
+    [Fact]
+    public void ScriptOnlyForecastTracksRealCastsAndExpiresImmediatelyOnCancel()
+    {
+        var annotation = ReadScriptOnlyProfile(out var json);
+        Assert.False(EncounterForecastDocument.TryParse(json.Replace("[100]", "[300]"), out _, out _));
+        Assert.False(EncounterForecastDocument.TryParse(json.Replace("\"area\"", "\"unknown\""), out _, out _));
+        var runtime = new EncounterForecastRuntime();
+        var entity = new EntitySnapshot
+        {
+            ObjectId = 55, IsCasting = true, CastActionId = 300, CastRemainingMs = 1200,
+            IsHostile = true, IsDead = false, Category = CombatEntityCategory.Hostile
+        };
+        (EncounterForecastView View, ActionConstraintView Constraints) Resolve(long at, EntitySnapshot caster)
+        {
+            var frame = Frame(at, PartyPosition.D4, entities: [caster]);
+            runtime.Resolve(frame, null, default, 1, default, annotation, annotation.ContentRevision,
+                out var view, out var constraints);
+            return (view, constraints);
+        }
+
+        var empty = Resolve(0, entity with { IsCasting = false });
+        Assert.True(empty.View.IsAvailable);
+        Assert.Equal(0, empty.View.Windows.Count);
+        Assert.Equal(ForecastCoverage.Unknown, empty.View.GetCoverage(ForecastPartition.Movement));
+        var knockback = Resolve(100, entity);
+        Assert.Equal(1, knockback.View.Windows.Count);
+        Assert.Equal(ForecastWindowKind.Move, knockback.View.GetWindow(0).Kind);
+        Assert.Equal(1200, knockback.Constraints.MaxStationaryMs);
+        Assert.Equal(ForecastAnswer.Blocked, knockback.View.CanHardcastAt(100, 2_000));
+        var countdown = Resolve(600, entity with { CastRemainingMs = 700 });
+        Assert.Equal(700, countdown.Constraints.MaxStationaryMs);
+        Assert.Equal(700, countdown.Constraints.MaxCastTimeMs);
+        Assert.Equal(1, runtime.HitCount);
+        Assert.Equal(0, Resolve(610, entity with { IsCasting = false }).View.Windows.Count);
+        Assert.Equal(0, Resolve(620, entity with { IsHostile = false }).View.Windows.Count);
+        Assert.Equal(0, Resolve(630, entity with { IsDead = true }).View.Windows.Count);
+
+        var area = Resolve(700, entity with { CastActionId = 200 });
+        Assert.Equal(ForecastWindowKind.Hazard, area.View.GetWindow(0).Kind);
+        Assert.False(area.View.GetWindow(0).IsHard);
+        Assert.Null(area.Constraints.MaxStationaryMs);
+        Assert.Equal(ForecastAnswer.Unknown, area.View.CanHardcastAt(700, 2_000));
+        Assert.Equal(ForecastWindowKind.Damage, Resolve(800, entity with { CastActionId = 100 }).View.GetWindow(0).Kind);
+        Assert.Equal(ForecastWindowKind.ObservedCast, Resolve(900, entity with { CastActionId = 101 }).View.GetWindow(0).Kind);
+        runtime.Resolve(Frame(1000, PartyPosition.D4), null, default, 1, default, null, 0, out var unbound, out _);
+        Assert.False(unbound.IsAvailable);
+    }
+
+    [Theory]
+    [InlineData(TimelineEncounterEventKind.Knockback, 1_000)]
+    [InlineData(TimelineEncounterEventKind.Raidwide, 500)]
+    public void RebuildingAfterImpactPreservesTheOriginalWindowEnd(TimelineEncounterEventKind kind, long duration)
+    {
+        var phase = new TimelinePhase(PhaseOne, "P2", entryTrigger: null, windows: [],
+            events: [new TimelineEncounterEvent("impact", 14_258, 46540, "Impact", 7_000, 6_999, kind,
+                TimelineDamageType.Magical, TimelineEventSeverity.High, PhaseOne)], transitions: [], syncPoints: []);
+        var schedule = new TimelineSchedule(30_000, [], [], [], []).WithPhaseGraph(new TimelinePhaseGraph(PhaseOne, [phase]));
+        EncounterForecastView Project(long elapsed)
+        {
+            var input = EncounterForecastSourceCollector.Collect(Frame(elapsed, PartyPosition.D4), schedule,
+                new TimelinePhaseState(PhaseOne, elapsed, 0), 1, default, null, 0, "fixture");
+            return EncounterForecastProjector.Project(in input).View;
+        }
+
+        var end = 21_257 + duration;
+        var tail = Project(end - 100);
+        Assert.Equal(1, tail.Windows.Count);
+        Assert.Equal(100, tail.GetWindow(0).EndOffsetMs);
+        Assert.Equal(0, Project(end).Windows.Count);
+        Assert.Equal(0, Project(end + 1).Windows.Count);
+    }
+
+    [Fact]
+    public void CancellingASkippableKnockbackRemovesTheMovementDeadline()
+    {
+        var phase = new TimelinePhase(PhaseOne, "P2", entryTrigger: null, windows: [],
+            events: [new TimelineEncounterEvent("p2_47559_1", 176_420, 47559, "Knockback", 800, 799,
+                TimelineEncounterEventKind.Knockback, TimelineDamageType.Physical, TimelineEventSeverity.High, PhaseOne,
+                skippable: true)], transitions: [], syncPoints: []);
+        var schedule = new TimelineSchedule(200_000, [], [], [], []).WithPhaseGraph(new TimelinePhaseGraph(PhaseOne, [phase]));
+        var caster = new EntitySnapshot
+        {
+            ObjectId = 55, IsCasting = true, CastActionId = 47559, CastRemainingMs = 719,
+            IsHostile = true, IsDead = false, Category = CombatEntityCategory.Hostile
+        };
+        var runtime = new EncounterForecastRuntime();
+        runtime.Resolve(Frame(0, PartyPosition.D4, entities: [caster]), schedule, new TimelinePhaseState(PhaseOne, 176_500, 0),
+            1, default, null, 7, out var casting, out var constraints);
+        Assert.Equal(719, constraints.MaxStationaryMs);
+        Assert.Equal(ForecastAnswer.Blocked, casting.CanHardcastAt(0, 2_000));
+        runtime.Resolve(Frame(100, PartyPosition.D4, entities: [caster with { IsCasting = false }]),
+            schedule, new TimelinePhaseState(PhaseOne, 176_600, 0), 1, default, null, 7, out var cancelled, out var cleared);
+        Assert.Null(cleared.MaxStationaryMs);
+        Assert.Equal(ForecastAnswer.Unknown, cancelled.CanHardcastAt(100, 2_000));
+    }
+
+    [Fact]
+    public void KnockbackCastAndRaidwideFromTheSameEventRetainBothEffects()
+    {
+        ReadScriptOnlyProfile(out var json);
+        Assert.True(EncounterForecastDocument.TryParse(json.Replace("[300]", "[47760]"), out var profile, out _));
+        Assert.NotNull(profile);
+        var phase = new TimelinePhase(PhaseOne, "P1", entryTrigger: null, windows: [],
+            events: [new TimelineEncounterEvent("p3_47760_1", 137_954, 47760, "Raidwide", 0, 0,
+                TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High, PhaseOne)],
+            transitions: [], syncPoints: []);
+        var schedule = new TimelineSchedule(200_000, [], [], [], []).WithPhaseGraph(new TimelinePhaseGraph(PhaseOne, [phase]));
+        var caster = new EntitySnapshot
+        {
+            ObjectId = 55, IsCasting = true, CastActionId = 47760, CastRemainingMs = 5_973,
+            IsHostile = true, IsDead = false, Category = CombatEntityCategory.Hostile
+        };
+        var frame = Frame(0, PartyPosition.D4, entities: [caster]);
+        foreach (var axis in new TimelineSchedule?[] { null, schedule })
+        {
+            var input = EncounterForecastSourceCollector.Collect(frame, axis, new TimelinePhaseState(PhaseOne, 131_981, 0),
+                1, default, profile, profile.ContentRevision, "fixture");
+            var projection = EncounterForecastProjector.Project(in input);
+            var view = projection.View;
+            var windows = Enumerable.Range(0, view.Windows.Count).Select(i => view.GetWindow(i)).ToArray();
+            var movement = Assert.Single(windows, w => w.Kind == ForecastWindowKind.Move);
+            Assert.Equal(5_973, projection.Constraints.MaxStationaryMs);
+            Assert.Equal(5_973, movement.DeadlineOffsetMs);
+            Assert.Equal(ForecastSourceKind.LiveCast, movement.Source);
+            Assert.Equal(axis is null ? 1 : 2, windows.Length);
+            if (axis is null)
+                continue;
+            var damage = Assert.Single(windows, w => w.Kind == ForecastWindowKind.Damage);
+            Assert.Equal(movement.EventId, damage.EventId);
+            Assert.Equal(ForecastSourceKind.LiveCast, damage.Source);
+        }
+    }
+
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(46570u)]
+    [InlineData(777u)]
+    public void GenericMechanicsAndUnclassifiedCastsDoNotPredictDamage(uint action)
+    {
+        var phase = new TimelinePhase(PhaseOne, "P1", entryTrigger: null, windows: [],
+            events: [new TimelineEncounterEvent("p3_46570_1", 1_200, 46570, "Mechanic", 0, 0,
+                TimelineEncounterEventKind.Mechanic, TimelineDamageType.Unknown, TimelineEventSeverity.High, PhaseOne)],
+            transitions: [], syncPoints: []);
+        var schedule = new TimelineSchedule(30_000, [], [], [], []).WithPhaseGraph(new TimelinePhaseGraph(PhaseOne, [phase]));
+        var caster = new EntitySnapshot
+        {
+            ObjectId = 99, IsCasting = action != 0, CastActionId = action, CastRemainingMs = 1_200,
+            IsHostile = true, IsDead = false, Category = CombatEntityCategory.Hostile
+        };
+        var frame = Frame(0, PartyPosition.D4, entities: [caster]);
+        var input = EncounterForecastSourceCollector.Collect(frame, schedule, new TimelinePhaseState(PhaseOne, 0, 0),
+            1, default, null, 0, "fixture");
+        var view = EncounterForecastProjector.Project(in input).View;
+        Assert.Equal(action == 0 ? 0 : 1, view.Windows.Count);
+        if (action != 0)
+            Assert.Equal(ForecastWindowKind.ObservedCast, view.GetWindow(0).Kind);
+    }
+
+    [Fact]
+    public void ScriptOnlyForecastRefreshesMovementSegmentsAndReusesUnchangedPlans()
+    {
+        var annotation = ReadScriptOnlyProfile(out _);
+        var runtime = new EncounterForecastRuntime();
+        (EncounterForecastView View, ActionConstraintView Constraints) Resolve(long now, MovementPlanIntent plan)
+        {
+            var hints = new WorldHints { IsAvailable = true, MovementPlan = plan };
+            runtime.Resolve(Frame(now, PartyPosition.D4, hints), null, default, 1, default, annotation,
+                annotation.ContentRevision, out var view, out var constraints);
+            return (view, constraints);
+        }
+
+        var first = new MovementSegment { StartEarliestMs = 900, DeadlineMs = 1_500, DistanceYalms = 3, Probability = 1 };
+        var second = first with { StartEarliestMs = 2_000, DeadlineMs = 2_600 };
+        var plan = MovementPlanIntent.Create(-1, 0, 5_000, TargetabilityFlags.None,
+            MovementIntentFlags.IsAvailable, [first, second]);
+        var empty = plan with { SegmentCount = 0 };
+        Assert.Null(Resolve(0, empty).Constraints.MaxStationaryMs);
+        var one = Resolve(10, plan with { SegmentCount = 1 });
+        Assert.Equal(1, one.View.Windows.Count);
+        Assert.Equal(900, one.Constraints.MaxStationaryMs);
+        Assert.Equal(ForecastAnswer.Blocked, one.View.CanHardcastAt(10, 1_000));
+
+        var both = Resolve(20, plan);
+        Assert.Equal(2, both.View.Windows.Count);
+        Assert.Equal(2_000, both.View.GetWindow(1).StartOffsetMs);
+        var unchanged = Resolve(70, plan);
+        Assert.Equal(3, runtime.BuildCount);
+        Assert.Equal(1, runtime.HitCount);
+        Assert.Equal(20, unchanged.View.SampledAtMs);
+        Assert.Equal(850, unchanged.Constraints.MaxStationaryMs);
+
+        var buffer = plan.Segments;
+        ForecastWindow ReviseSecond(long now, MovementSegment segment)
+        {
+            buffer[1] = segment;
+            return Resolve(now, plan with { Segments = buffer }).View.GetWindow(1);
+        }
+
+        second = second with { StartEarliestMs = 1_800 };
+        Assert.Equal(1_800, ReviseSecond(80, second).StartOffsetMs);
+        second = second with { DeadlineMs = 2_400 };
+        Assert.Equal(2_400, ReviseSecond(90, second).DeadlineOffsetMs);
+        second = second with { DistanceYalms = 6 };
+        Assert.Equal(6f, ReviseSecond(100, second).DistanceYalms);
+        second = second with { Probability = 0.5f };
+        Assert.Equal(0.5f, ReviseSecond(110, second).Probability);
+        Assert.False(ReviseSecond(120, second with { MaxSingleStopMs = 300 }).Continuous);
+
+        var removed = Resolve(130, empty);
+        Assert.Equal(0, removed.View.Windows.Count);
+        Assert.Null(removed.Constraints.MaxStationaryMs);
+        Assert.Null(removed.Constraints.MaxCastTimeMs);
+        Assert.Equal(130, Resolve(140, empty with { Segments = buffer }).View.SampledAtMs);
+
+        var full = MovementPlanIntent.Create(-1, 0, 5_000, TargetabilityFlags.None,
+            MovementIntentFlags.IsAvailable, [first, first, first, second]);
+        Assert.Equal(MovementPlanIntent.MaxSegments, Resolve(150, full).View.Windows.Count);
+        Assert.Equal(150, Resolve(160, full with { SegmentCount = byte.MaxValue }).View.SampledAtMs);
+        Assert.Equal(3, runtime.HitCount);
+    }
+
+    [Fact]
+    public void ScriptOnlyForecastRefreshesTargetabilityAndCoverageBeforeTheNextWake()
+    {
+        var annotation = ReadScriptOnlyProfile(out _);
+        var runtime = new EncounterForecastRuntime();
+        EncounterForecastView Resolve(long now, MovementPlanIntent plan)
+        {
+            var hints = new WorldHints { IsAvailable = true, MovementPlan = plan };
+            runtime.Resolve(Frame(now, PartyPosition.D4, hints, currentTarget: 7), null, default, 1, default,
+                annotation, annotation.ContentRevision, out var view, out _);
+            return view;
+        }
+
+        var open = MovementPlanIntent.Create(-1, 0, 5_000, TargetabilityFlags.None, MovementIntentFlags.IsAvailable, []);
+        Assert.Equal(ForecastAnswer.Allowed, Resolve(0, open).IsTargetableAt(7, 3_000));
+        var shortPlan = open with { HorizonMs = 1_000 };
+        Assert.Equal(ForecastAnswer.Unknown, Resolve(10, shortPlan).IsTargetableAt(7, 3_000));
+        var blocked = shortPlan with { TargetabilityFlags = TargetabilityFlags.CurrentlyUntargetable };
+        Assert.Equal(ForecastAnswer.Blocked, Resolve(20, blocked).IsTargetableAt(7, 20));
+        Assert.Equal(ForecastAnswer.Allowed, Resolve(30, shortPlan).IsTargetableAt(7, 30));
+
+        var upcoming = shortPlan with { NextUntargetableInMs = 200, NextUntargetableDurationMs = 100 };
+        Assert.Equal(ForecastAnswer.Blocked, Resolve(40, upcoming).IsTargetableAt(7, 300));
+        upcoming = upcoming with { NextUntargetableInMs = 400 };
+        Assert.Equal(ForecastAnswer.Allowed, Resolve(50, upcoming).IsTargetableAt(7, 300));
+        Assert.Equal(ForecastAnswer.Allowed, Resolve(60, upcoming).IsTargetableAt(7, 750));
+        Assert.Equal(1, runtime.HitCount);
+        upcoming = upcoming with { NextUntargetableDurationMs = 500 };
+        Assert.Equal(ForecastAnswer.Blocked, Resolve(70, upcoming).IsTargetableAt(7, 750));
+        var disabled = upcoming with { IntentFlags = MovementIntentFlags.None };
+        Assert.Equal(ForecastAnswer.Unknown, Resolve(80, disabled).IsTargetableAt(7, 750));
     }
 
     [Fact]
@@ -263,6 +539,7 @@ public sealed class EncounterForecastFusionTests
             ],
             windows:
             [
+                Hazard(eventId: 69, source: ForecastSourceKind.LiveCast, start: 300, end: 900, isHard: false),
                 Hazard(eventId: 70, source: ForecastSourceKind.Timeline, start: 4_000, end: 5_000),
                 TargetUntargetable(eventId: 71, subject: 7UL, source: ForecastSourceKind.Timeline, start: 2_000, end: 4_000),
                 Move(eventId: 72, occurrence: 0, source: ForecastSourceKind.ForecastAnnotation, start: 3_000, end: 4_000, deadline: 3_500),
@@ -574,6 +851,62 @@ public sealed class EncounterForecastFusionTests
         Assert.Null(withoutForecast.Publication!.ForecastAnnotation);
         Assert.Null(withoutForecast.Publication.ForecastIsolationReason);
         Assert.Equal(hash, TimelineScheduleHash.Of(withoutForecast.Publication.Schedule!));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void IndexedForecastTracksScriptRevisionAndCannotFallBackToModifiedCompanion(bool staleProfile)
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("forecast-revision");
+        var root = ContentPackTestFixtures.CreateRoots(temp).BundleRoot;
+        const string script = "duties/demo/scripts/Encounter.cs";
+        const string forecast = "duties/demo/timeline/forecast.json";
+        var timeline = Directory.CreateDirectory(Path.Combine(root, "duties", "demo", "timeline")).FullName;
+        var encounter = Path.Combine(timeline, "encounter.json");
+        File.Copy(WriteEncounter(timeline, "demo", includePhase: true), encounter);
+        var scheduleHash = HashOfEncounterFile(encounter);
+        var scriptSha = ContentPackTestFixtures.WriteFile(root, script, "// v1");
+        var groupSha = ContentPackPathPolicy.ComputeScriptGroupHash([new ContentPackFile(script, scriptSha)]);
+        var scriptEntry = ContentPackTestFixtures.Entry("demo", ContentPackRoles.EncounterScript, "main", "bundle",
+            "duties/demo/scripts", groupSha, e =>
+            {
+                e["scriptDirectory"] = "duties/demo/scripts";
+                e["files"] = new JsonArray(new JsonObject { ["path"] = script, ["sha256"] = scriptSha });
+            });
+        var binding = staleProfile ? new string('a', 64) : groupSha;
+        var annotation = $$$"""
+            {"schemaVersion":1,"dutyKey":"demo","encounterId":"demo","encounterHash":"{{{scheduleHash}}}",
+             "coverage":[],"windows":[],"liveCasts":{"scriptHash":"{{{binding}}}","knockback":[40650]}}
+            """;
+        var forecastSha = ContentPackTestFixtures.WriteFile(root, forecast, annotation);
+        var forecastEntry = ContentPackTestFixtures.Entry("demo", ContentPackRoles.Forecast, "demo", "bundle",
+            forecast, forecastSha, e =>
+            {
+                e["encounterId"] = "demo";
+                e["encounterHash"] = scheduleHash;
+            });
+        var axisEntry = ContentPackTestFixtures.Entry("demo", ContentPackRoles.EncounterAxis, "demo", "bundle",
+            "duties/demo/timeline/encounter.json", ContentPackPathPolicy.Sha256File(encounter), e =>
+            {
+                e["encounterId"] = "demo";
+                e["territoryId"] = 1323;
+                e["cfcId"] = 2001;
+            });
+        ContentPackTestFixtures.WritePackV2(root, "revision", "managed", null, [scriptEntry, axisEntry, forecastEntry]);
+
+        if (!staleProfile)
+        {
+            var initial = LoadEncounter(encounter);
+            Assert.Equal(ForecastWindowKind.Move, initial.Publication?.ForecastAnnotation?.LiveCasts?.Classify(40650));
+            ContentPackTestFixtures.WriteFile(root, forecast, annotation.Replace("40650", "40651", StringComparison.Ordinal));
+        }
+
+        var rejected = LoadEncounter(encounter);
+        Assert.Equal(EncounterTimelineLoadOutcome.Loaded, rejected.Outcome);
+        Assert.Equal(scheduleHash, TimelineScheduleHash.Of(rejected.Publication!.Schedule!));
+        Assert.Null(rejected.Publication.ForecastAnnotation);
+        Assert.Contains(staleProfile ? "script group" : "HASH_MISMATCH", rejected.Publication.ForecastIsolationReason);
     }
 
     [Fact]
@@ -909,6 +1242,94 @@ public sealed class EncounterForecastFusionTests
     }
 
     // ── 8) 投影经 B04 会话代理进入 DecisionView.Forecast/Constraints（BuildCandidates/InvokeOutlook） ──
+
+    [Fact]
+    public void OfficialScriptCastFlowsThroughHostAndBothV3CallbacksWithoutAJobAxis()
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("script-cast-callbacks");
+        var roots = ContentPackRoots.FromRepository(ContentAuditFixtures.FindRepoRoot());
+        using var lifecycle = new ContentPackLifecycleService(Path.Combine(temp.Path, "Packs"), roots.BundleRoot);
+        using var runtime = new ContentPackRuntimeService(lifecycle);
+        var config = new Configuration();
+        var plugin = CombatRoutineServiceStubs.PluginInterface(temp.Path);
+        var snapshot = new CombatTimelineService();
+        var loader = new EncounterTimelineLoader();
+        var coordinator = new TimelineSessionCoordinator(loader, plugin, snapshot, configuration: config, contentPackRuntime: runtime);
+        var actions = CombatRoutineServiceStubs.Action();
+        var auras = CombatRoutineServiceStubs.Aura();
+        var identity = new RotationIdentity(new("test"), new("v3"));
+        var probe = new ProxyProbe();
+        using var proxy = CreateProxy(identity, probe);
+        using var service = CombatRoutineTestHost.Create(actions, auras, CombatRoutineServiceStubs.Client(), new Source([], 1000),
+            config, plugin, loader, snapshot, new WorldProbe(config, actions, auras), timelineCoordinator: coordinator);
+        var active = new LoadedRotation("v3", "v3.dll", proxy, null!, identity, proxy.SessionKey);
+        ((ICombatRoutineHost)service).SetCurrentRotation(active);
+        var cast = new EntitySnapshot
+        {
+            ObjectId = 55, IsCasting = true, CastActionId = 40650, CastRemainingMs = 1200,
+            IsHostile = true, IsDead = false, Category = CombatEntityCategory.Hostile
+        };
+        var frame = Frame(1000, PartyPosition.D4, entities: [cast]) with { Header = new CombatFrameHeader(1000, 1248, 1, 0) };
+        coordinator.SyncPhaseStateBeforeFrameConsumers(in frame, active, new TimelineInterpreter());
+        Assert.Null(snapshot.Current);
+        proxy.BuildCandidates(frame, "Gcd:main", 1);
+        proxy.InvokeOutlook(frame, 1);
+        foreach (var view in new[] { Assert.Single(probe.BuildViews), Assert.Single(probe.OutlookViews) })
+        {
+            Assert.True(view.Forecast.IsAvailable);
+            Assert.Equal(ForecastWindowKind.Move, view.Forecast.GetWindow(0).Kind);
+            Assert.Equal(1200L, view.Constraints.MaxStationaryMs);
+        }
+
+        runtime.Refresh(ContentPackChangeReason.ManualRefresh);
+        proxy.InvokeOutlook(frame, 2);
+        Assert.False(probe.OutlookViews[^1].Forecast.IsAvailable);
+        coordinator.SyncPhaseStateBeforeFrameConsumers(in frame, active, new TimelineInterpreter());
+        proxy.InvokeOutlook(frame, 3);
+        Assert.True(probe.OutlookViews[^1].Forecast.IsAvailable);
+        var pvp = frame with { Encounter = frame.Encounter with { IsPvp = true } };
+        proxy.InvokeOutlook(pvp, 4);
+        Assert.False(probe.OutlookViews[^1].Forecast.IsAvailable);
+
+        var custom = Path.Combine(temp.Path, "override");
+        ContentPackTestFixtures.WriteFile(custom, "duties/a10aquarius/scripts/Encounter.cs",
+            "public sealed class AlternateEncounter { }");
+        config.Mechanics.CustomDutiesDirectory = custom;
+        coordinator.SyncPhaseStateBeforeFrameConsumers(in frame, active, new TimelineInterpreter());
+        proxy.InvokeOutlook(frame, 5);
+        Assert.False(probe.OutlookViews[^1].Forecast.IsAvailable);
+        Assert.Null(probe.OutlookViews[^1].Constraints.MaxStationaryMs);
+
+        config.Mechanics.CustomDutiesDirectory = string.Empty;
+        coordinator.SyncPhaseStateBeforeFrameConsumers(in frame, active, new TimelineInterpreter());
+        proxy.InvokeOutlook(frame, 6);
+        Assert.Equal(1_200, probe.OutlookViews[^1].Constraints.MaxStationaryMs);
+        var other = frame with { Header = frame.Header with { TerritoryId = 0 } };
+        proxy.InvokeOutlook(other, 7);
+        Assert.False(probe.OutlookViews[^1].Forecast.IsAvailable);
+
+        var phase = new TimelinePhase(PhaseOne, "P1", entryTrigger: null, windows: [],
+            events: [new TimelineEncounterEvent("raidwide", 5_000, 512, "Raidwide", 0, 0,
+                TimelineEncounterEventKind.Raidwide, TimelineDamageType.Magical, TimelineEventSeverity.High, PhaseOne)],
+            transitions: [], syncPoints: []);
+        var schedule = new TimelineSchedule(60_000, [], [], [], []).WithPhaseGraph(new TimelinePhaseGraph(PhaseOne, [phase]));
+        snapshot.Set(schedule);
+        snapshot.SetPhaseState(new TimelinePhaseState(PhaseOne, 0, 0));
+        var scriptProfile = coordinator.GetScriptForecast(1248);
+        Assert.NotNull(scriptProfile);
+        var annotation = new EncounterForecastAnnotation(scriptProfile.DutyKey, "test", TimelineScheduleHash.Of(schedule),
+            null, 1, [], [], scriptProfile.LiveCasts);
+        snapshot.SetForecastAnnotation(annotation, null, null, annotation.ContentRevision);
+        proxy.InvokeOutlook(frame, 8);
+        Assert.Equal(1_200, probe.OutlookViews[^1].Constraints.MaxStationaryMs);
+        config.Mechanics.CustomDutiesDirectory = custom;
+        proxy.InvokeOutlook(frame, 9);
+        var viewWithOverride = probe.OutlookViews[^1].Forecast;
+        Assert.True(viewWithOverride.IsAvailable);
+        Assert.Contains(Enumerable.Range(0, viewWithOverride.Windows.Count),
+            i => viewWithOverride.GetWindow(i).Kind == ForecastWindowKind.Damage);
+        Assert.Null(probe.OutlookViews[^1].Constraints.MaxStationaryMs);
+    }
 
     [Fact]
     public void ProjectionIsReadableThroughBuildCandidatesAndInvokeOutlook()

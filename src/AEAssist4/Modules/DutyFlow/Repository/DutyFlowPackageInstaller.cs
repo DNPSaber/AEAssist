@@ -5,6 +5,8 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using AEAssist4.Scripting;
+using AEAssist4.ContentPacks;
+using AEAssist4.Framework.Diagnostics;
 
 namespace AEAssist4.DutyFlow.Repository;
 
@@ -74,6 +76,10 @@ public static class DutyFlowPackageInstaller
 
     /// <summary>将 zip 压缩包安全解压到暂存目录，同时兼容包 ID 单层外包目录与扁平根目录两种格式。</summary>
     public static bool TryStageFromZip(byte[] zipBytes, string packageId, string stagingDir, out string? error)
+        => TryStageFromZip(zipBytes, packageId, stagingDir, out error, default);
+
+    internal static bool TryStageFromZip(byte[] zipBytes, string packageId, string stagingDir, out string? error,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(zipBytes);
         if (!DutyFlowRepositoryManifest.IsValidPackageId(packageId))
@@ -82,119 +88,15 @@ public static class DutyFlowPackageInstaller
             return false;
         }
 
-        RecreateEmptyDirectory(stagingDir);
-        var stagingFull = Path.GetFullPath(stagingDir);
-        var stagingWithSep = EnsureTrailingSeparator(stagingFull);
-
-        try
-        {
-            using var stream = new MemoryStream(zipBytes, writable: false);
-            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
-
-            var fileEntries = new List<(ZipArchiveEntry Entry, string NormalizedRawPath)>();
-            foreach (var entry in archive.Entries)
-            {
-                if (string.IsNullOrEmpty(entry.Name) && entry.FullName.EndsWith('/'))
-                    continue;
-
-                if (entry.FullName.StartsWith('/') || entry.FullName.StartsWith('\\'))
-                {
-                    TryDeleteDirectory(stagingFull);
-                    error = $"Archive entry must not be rooted: '{entry.FullName}'.";
-                    return false;
-                }
-
-                if (IsSymbolicLink(entry))
-                {
-                    TryDeleteDirectory(stagingFull);
-                    error = $"Archive contains a symbolic link: '{entry.FullName}'.";
-                    return false;
-                }
-
-                var normalizedRaw = entry.FullName.Replace('\\', '/');
-                if (string.IsNullOrEmpty(normalizedRaw) || normalizedRaw.EndsWith('/'))
-                    continue;
-
-                fileEntries.Add((entry, normalizedRaw));
-            }
-
-            if (fileEntries.Count == 0)
-            {
-                TryDeleteDirectory(stagingFull);
-                error = "Archive is empty.";
-                return false;
-            }
-
-            if (fileEntries.Count > MaxArchiveEntries)
-            {
-                TryDeleteDirectory(stagingFull);
-                error = $"Archive contains too many entries ({fileEntries.Count} > {MaxArchiveEntries}).";
-                return false;
-            }
-
-            var folderPrefix = packageId + "/";
-            var stripPrefix = fileEntries.All(item => item.NormalizedRawPath.StartsWith(folderPrefix, StringComparison.OrdinalIgnoreCase));
-
-            long totalUncompressed = 0;
-            foreach (var (entry, rawPath) in fileEntries)
-            {
-                var relPosix = stripPrefix ? rawPath[folderPrefix.Length..] : rawPath;
-                if (!TryValidateRelativePath(relPosix, out var normalizedRel, out error))
-                {
-                    TryDeleteDirectory(stagingFull);
-                    return false;
-                }
-
-                if (entry.Length < 0 || entry.Length > MaxArchiveUncompressedBytes - totalUncompressed)
-                {
-                    TryDeleteDirectory(stagingFull);
-                    error = $"Archive uncompressed size exceeds limit ({MaxArchiveUncompressedBytes} bytes).";
-                    return false;
-                }
-
-                var destPath = Path.GetFullPath(Path.Combine(stagingFull, normalizedRel.Replace('/', Path.DirectorySeparatorChar)));
-                if (!destPath.StartsWith(stagingWithSep, StringComparison.OrdinalIgnoreCase))
-                {
-                    TryDeleteDirectory(stagingFull);
-                    error = $"Archive entry escapes target directory: '{relPosix}'.";
-                    return false;
-                }
-
-                var destParent = Path.GetDirectoryName(destPath);
-                if (!string.IsNullOrEmpty(destParent))
-                    Directory.CreateDirectory(destParent);
-
-                using var entryStream = entry.Open();
-                using var output = File.Create(destPath);
-                var buffer = new byte[16 * 1024];
-                int read;
-                while ((read = entryStream.Read(buffer, 0, buffer.Length)) > 0)
-                {
-                    if (read > MaxArchiveUncompressedBytes - totalUncompressed)
-                    {
-                        output.Close();
-                        TryDeleteDirectory(stagingFull);
-                        error = $"Archive uncompressed size exceeds limit ({MaxArchiveUncompressedBytes} bytes).";
-                        return false;
-                    }
-
-                    totalUncompressed += read;
-                    output.Write(buffer, 0, read);
-                }
-            }
-        }
-        catch (InvalidDataException ex)
-        {
-            TryDeleteDirectory(stagingFull);
-            error = $"Invalid zip archive: {ex.Message}";
-            return false;
-        }
-
-        error = null;
-        return true;
+        var rules = new ContentPackArchiveExtractor.ArchiveRules(packageId, MaxArchiveEntries,
+            MaxArchiveUncompressedBytes, static path => TryValidateRelativePath(path, out _, out var reason) ? null : reason);
+        using var stream = new MemoryStream(zipBytes, writable: false);
+        var result = ContentPackArchiveExtractor.Extract(
+            () => new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true), stagingDir, rules, cancellationToken);
+        error = result.Error;
+        return result.Succeeded;
     }
 
-    /// <summary>将散文件列表校验并写入暂存目录。</summary>
     public static bool TryStageFromFiles(
         IReadOnlyList<(string RelativePath, byte[] Bytes)> files,
         string packageId,
@@ -229,13 +131,13 @@ public static class DutyFlowPackageInstaller
         {
             if (!TryValidateRelativePath(rawPath, out var normalizedRel, out error))
             {
-                TryDeleteDirectory(stagingFull);
+                ContentPackArchiveExtractor.TryDeleteDirectory(stagingFull);
                 return false;
             }
 
             if (bytes.Length > MaxArchiveUncompressedBytes - totalBytes)
             {
-                TryDeleteDirectory(stagingFull);
+                ContentPackArchiveExtractor.TryDeleteDirectory(stagingFull);
                 error = $"Package total size exceeds limit ({MaxArchiveUncompressedBytes} bytes).";
                 return false;
             }
@@ -245,7 +147,7 @@ public static class DutyFlowPackageInstaller
             var destPath = Path.GetFullPath(Path.Combine(stagingFull, normalizedRel.Replace('/', Path.DirectorySeparatorChar)));
             if (!destPath.StartsWith(stagingWithSep, StringComparison.OrdinalIgnoreCase))
             {
-                TryDeleteDirectory(stagingFull);
+                ContentPackArchiveExtractor.TryDeleteDirectory(stagingFull);
                 error = $"File path escapes target directory: '{rawPath}'.";
                 return false;
             }
@@ -464,7 +366,7 @@ public static class DutyFlowPackageInstaller
             }
             finally
             {
-                TryDeleteDirectory(tempCacheDir);
+                ContentPackArchiveExtractor.TryDeleteDirectory(tempCacheDir);
             }
         }
 
@@ -504,15 +406,17 @@ public static class DutyFlowPackageInstaller
             Directory.Move(stagingDir, targetDir);
 
             if (backedUp && Directory.Exists(backupDir))
-                TryDeleteDirectory(backupDir);
+                ContentPackArchiveExtractor.TryDeleteDirectory(backupDir);
         }
         catch
         {
             if (backedUp && !Directory.Exists(targetDir) && Directory.Exists(backupDir))
             {
                 try { Directory.Move(backupDir, targetDir); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    BoundaryDiagnostics.Record(ex);
+                }
             }
             throw;
         }
@@ -525,8 +429,13 @@ public static class DutyFlowPackageInstaller
             return;
 
         var targetDir = Path.Combine(reposRootDir, packageId);
-        if (Directory.Exists(targetDir))
-            Directory.Delete(targetDir, recursive: true);
+        if (!Directory.Exists(targetDir))
+            return;
+
+        // Detach atomically. Startup pruning handles transient locks during cleanup.
+        var retired = Path.Combine(reposRootDir, $".{packageId}.bak.{Guid.NewGuid():N}");
+        Directory.Move(targetDir, retired);
+        ContentPackArchiveExtractor.TryDeleteDirectory(retired);
     }
 
     /// <summary>清理超过保留期的 <c>.staging</c> 与 <c>.*.bak.*</c> 临时目录，不触碰正式配置包目录。</summary>
@@ -555,10 +464,11 @@ public static class DutyFlowPackageInstaller
             {
                 if (Directory.GetLastWriteTimeUtc(directory) > cutoff)
                     continue;
-                TryDeleteDirectory(directory);
+                ContentPackArchiveExtractor.TryDeleteDirectory(directory);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                BoundaryDiagnostics.Record(ex);
             }
         }
     }
@@ -615,6 +525,7 @@ public static class DutyFlowPackageInstaller
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                 {
+                    BoundaryDiagnostics.Record(ex);
                 }
             }
 
@@ -653,14 +564,7 @@ public static class DutyFlowPackageInstaller
         if (!TryValidateRelativePath(relativePath, out var normalizedRel, out _))
             return false;
 
-        var rootFull = Path.GetFullPath(packageDirectory);
-        var rootWithSep = EnsureTrailingSeparator(rootFull);
-        var candidate = Path.GetFullPath(Path.Combine(rootFull, normalizedRel.Replace('/', Path.DirectorySeparatorChar)));
-        if (!candidate.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase))
-            return false;
-
-        fullPath = candidate;
-        return true;
+        return ContentPackPathPolicy.TryResolveWithinRoot(packageDirectory, normalizedRel, out fullPath, out _, out _);
     }
 
     internal static bool TryValidateRelativePath(string rawPath, out string normalizedRel, out string? error)
@@ -693,6 +597,9 @@ public static class DutyFlowPackageInstaller
                 return false;
             }
         }
+
+        if (!ContentPackPathPolicy.TryValidateRelativePath(slashed, out _, out error))
+            return false;
 
         var segments = slashed.Split('/');
         foreach (var seg in segments)
@@ -792,6 +699,7 @@ public static class DutyFlowPackageInstaller
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
 
         return list;
@@ -852,14 +760,6 @@ public static class DutyFlowPackageInstaller
         return null;
     }
 
-    private static bool IsSymbolicLink(ZipArchiveEntry entry)
-    {
-        const int UnixFileTypeMask = 0xF000;
-        const int UnixSymbolicLink = 0xA000;
-        var mode = (entry.ExternalAttributes >> 16) & UnixFileTypeMask;
-        return mode == UnixSymbolicLink;
-    }
-
     private static void RecreateEmptyDirectory(string dir)
     {
         if (Directory.Exists(dir))
@@ -869,15 +769,4 @@ public static class DutyFlowPackageInstaller
 
     private static string EnsureTrailingSeparator(string path) =>
         path.EndsWith(Path.DirectorySeparatorChar) ? path : path + Path.DirectorySeparatorChar;
-
-    private static void TryDeleteDirectory(string dir)
-    {
-        try
-        {
-            if (Directory.Exists(dir))
-                Directory.Delete(dir, recursive: true);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
 }

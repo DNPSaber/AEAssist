@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d03qitana_ravel",
+  "encounterId": "ecs-d03qitana_ravel",
+  "encounterHash": "f509c18ab53de2db",
+  "liveCasts": {"scriptHash":"f509c18ab53de2db45511434e2bcf7375e3a014882f1af0f2dac5169775fd48d","cast":[15500,15508,15512,15520,15725,15916,15917,15918,16923,17168],"area":[15498,15503,15504,15509,15510,15511,15518,15522,15523,15525,15526,15527,15923,17387],"damage":[15497,15499,15505,15506,15507,15513,15515,17433],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

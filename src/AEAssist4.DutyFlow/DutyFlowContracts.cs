@@ -327,6 +327,9 @@ public readonly struct DutyFlowContext
 
     /// <summary>当前是否处于 SetPos 传送模式且启用了自动高空拉取亲信 NPC。</summary>
     public bool EnableSetPosPullNpc { get; init; }
+
+    /// <summary>宿主通过物理碰撞向上射线探测到的当前拉取目标正上方天花板世界 Y 坐标；无遮挡或未探测时为 null。</summary>
+    public float? SetPosPullNpcCeilingY { get; init; }
 }
 
 /// <summary>战斗保持或首领场地阶段的战斗站位锚点快照（纯值类型）。</summary>

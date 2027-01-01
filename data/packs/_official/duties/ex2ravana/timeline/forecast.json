@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex2ravana",
+  "encounterId": "ecs-ex2ravana",
+  "encounterHash": "2cff94c125b2d3f4",
+  "liveCasts": {"scriptHash":"2cff94c125b2d3f49a77f6d53d3c652d8181aa4870722df251fcdf1b7e1f2282","cast":[],"area":[3743,3758,3767,3769,3771,3772,5052],"damage":[3751,3756,3763],"knockback":[3759,3768,3776]},
+  "coverage": [],
+  "windows": []
+}

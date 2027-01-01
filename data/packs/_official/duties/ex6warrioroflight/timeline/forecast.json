@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex6warrioroflight",
+  "encounterId": "ecs-ex6warrioroflight",
+  "encounterHash": "8eea404066e60958",
+  "liveCasts": {"scriptHash":"8eea404066e609582ce7da602cf0eef7393deb9e0a4faf6966e08fc60b454322","cast":[],"area":[20202,20209,20210,20222,20223,20226,20230,20231,20236,20297,20298],"damage":[20233,20234,20235,20284,20826],"knockback":[20221]},
+  "coverage": [],
+  "windows": []
+}

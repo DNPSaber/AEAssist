@@ -52,7 +52,75 @@ public sealed class ContentPackResolutionTests
             DataRootDirectory: tempRoot,
             BundledPacksDirectory: null);
 
-    // 1. 官方索引：Pack v2 schema/元数据、三层分片计数、全量 870 逻辑条目与 1576 折叠脚本可校验/解析
+    [Fact]
+    public void BackgroundForecastFollowsTerritoryAndSnapshotBeforePublishing()
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("script-forecast-switch");
+        var roots = ContentPackRoots.FromRepository(RepoRoot());
+        using var lifecycle = new ContentPackLifecycleService(Path.Combine(temp.Path, "Packs"), roots.BundleRoot);
+        using var runtime = new ContentPackRuntimeService(lifecycle);
+        var dispatcher = new AEAssist4.Framework.Services.FrameworkDispatcher();
+        dispatcher.MarkFrameworkThread();
+        using var source = new ScriptForecastSource(runtime, dispatcher);
+
+        source.Prepare(1248);
+        source.Prepare(1321);
+        runtime.Refresh(ContentPackChangeReason.ManualRefresh);
+        source.Prepare(1321);
+        Assert.Null(source.Current(1321));
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            dispatcher.OnFrameworkUpdate();
+            return source.Current(1321) is not null;
+        }, TimeSpan.FromSeconds(10)));
+        Assert.Equal("m9s", source.Current(1321)?.DutyKey);
+        Assert.Null(source.Current(1248));
+        source.Prepare(0);
+        dispatcher.OnFrameworkUpdate();
+        Assert.Null(source.Current(1321));
+        Assert.Null(source.Current(0));
+    }
+
+    [Fact]
+    public void OfficialScriptForecastsFollowEveryTerritoryWithoutAnActiveJobAxis()
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("live-cast-coverage");
+        var roots = ContentPackRoots.FromRepository(RepoRoot());
+        using var lifecycle = new ContentPackLifecycleService(Path.Combine(temp.Path, "Packs"), roots.BundleRoot);
+        using var runtime = new ContentPackRuntimeService(lifecycle);
+        using var source = new ScriptForecastSource(runtime, dispatcher: null);
+        var scripts = LoadOfficial().GetEntriesByRole(ContentPackRoles.EncounterScript);
+        Assert.Equal(428, scripts.Count);
+        foreach (var script in scripts)
+        {
+            var territory = script.TerritoryId.GetValueOrDefault();
+            Assert.NotEqual(0u, territory);
+            source.Prepare(territory);
+            var forecast = source.Current(territory);
+            Assert.True(forecast is not null, script.DutyKey);
+            Assert.Equal(script.DutyKey, forecast.DutyKey);
+            Assert.Equal(script.Sha256, forecast.LiveCasts?.ScriptHash);
+            Assert.Null(source.Current(0u));
+            if (forecast.EncounterId == ContentPackForecastBinding.ScriptId(script.DutyKey))
+            {
+                Assert.Empty(forecast.Windows);
+                Assert.Empty(forecast.Coverage);
+            }
+        }
+
+        source.Prepare(0);
+        Assert.Null(source.Current(0));
+        source.Prepare(1321);
+        var first = source.Current(1321);
+        Assert.NotNull(first);
+        Assert.Equal(ForecastWindowKind.Damage, first.LiveCasts!.Classify(45956));
+        Assert.Contains(first.Windows, w => w.Id == "timeline.event:p1_45956_1" && w.StartMs == 11125);
+        runtime.Refresh(ContentPackChangeReason.ManualRefresh);
+        Assert.Null(source.Current(1321));
+        source.Prepare(1321);
+        Assert.Equal(first.ContentRevision, source.Current(1321)?.ContentRevision);
+    }
+
     [Fact]
     public void OfficialPackLoadsValidatesAndResolvesEveryEntry()
     {
@@ -89,6 +157,7 @@ public sealed class ContentPackResolutionTests
         var forecastFiles = Directory.Exists(roots.DutiesRoot)
             ? Directory.GetFiles(roots.DutiesRoot, "forecast.json", SearchOption.AllDirectories)
             : Array.Empty<string>();
+        Assert.Equal(428, forecastFiles.Length);
         Assert.Equal(1157 + forecastFiles.Length, entries.Count);
         var counts = entries.GroupBy(e => e.Role).ToDictionary(g => g.Key, g => g.Count());
         Assert.Equal(13, counts.GetValueOrDefault(ContentPackRoles.EncounterAxis));
@@ -139,7 +208,7 @@ public sealed class ContentPackResolutionTests
             Assert.Equal(64, entry.Sha256.Length);
         });
 
-        // 全量 1157 条目均能经解析入口复核路径/哈希并返回包内命中（removed_* 恒拒绝）。
+        // Resolve every indexed leaf and reject removed duties.
         foreach (var entry in entries)
         {
             if (ContentPackResolver.IsRemovedOverworldDutyKey(entry.DutyKey))
@@ -790,9 +859,73 @@ public sealed class ContentPackResolutionTests
         Assert.False(RelativePath(RepoRoot(), normalScript.AbsolutePath!).Contains("overworld", StringComparison.OrdinalIgnoreCase));
     }
 
+    [Theory]
+    [InlineData("entries")]
+    [InlineData("shards")]
+    public void DistributionRejectsLegacyFieldsWithoutChangingInstalledPackCompatibility(string field)
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("mixed-schema");
+        var roots = ContentPackTestFixtures.CreateRoots(temp);
+        ContentPackTestFixtures.WritePackV2(roots.BundleRoot, "mixed", "managed", "mixed", []);
+        var path = Path.Combine(roots.BundleRoot, "pack.json");
+        var manifest = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        manifest[field] = field == "entries" ? new JsonArray() : null;
+        File.WriteAllText(path, manifest.ToJsonString());
+
+        var installed = ContentPackValidator.Validate(roots.BundleRoot, roots);
+        Assert.True(installed.IsValid, string.Join(Environment.NewLine, installed.Issues.Select(i => i.Format())));
+        Assert.True(ContentPackValidator.Validate(roots.BundleRoot, roots, mode: ContentPackValidationMode.IndexOnly).IsValid);
+        var release = ContentPackValidator.ValidateForDistribution(roots.BundleRoot, roots);
+        Assert.Contains(release.Issues, i => i.Code == "LEGACY_MANIFEST_FIELD");
+    }
+
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData("demo", "wrong", false)]
+    [InlineData("other", "demo", false)]
+    [InlineData("demo", "demo", true)]
+    [InlineData("demo", "demo", true, "FORECAST")]
+    [InlineData("demo", "DEMO", true)]
+    public void DistributedForecastRequiresItsOwnEncounterAxisEvenWithNoPhases(
+        string? duty, string? encounter, bool valid, string? source = null)
+    {
+        using var temp = new ContentPackTestFixtures.TempDirectory("forecast-reference");
+        var roots = ContentPackTestFixtures.CreateRoots(temp);
+        const string path = "duties/demo/timeline/forecast.json";
+        var revision = TimelineScheduleHash.Of(new TimelineSchedule(60_000, [], [], [], []));
+        var sha = ContentPackTestFixtures.WriteFile(roots.BundleRoot, path,
+            $$$"""{"schemaVersion":1,"dutyKey":"demo","encounterId":"demo","encounterHash":"{{{revision}}}","coverage":[],"windows":[]}""");
+        var forecast = ContentPackTestFixtures.Entry("demo", ContentPackRoles.Forecast, "demo", "bundle", path, sha, e =>
+        {
+            if (source is not null)
+                e["sourceId"] = source;
+            e["encounterId"] = "demo";
+            e["encounterHash"] = revision;
+        });
+        var entries = new List<JsonObject> { forecast };
+        if (duty is not null && encounter is not null)
+        {
+            var axisPath = $"duties/{duty}/timeline/encounter.json";
+            var axisSha = ContentPackTestFixtures.WriteFile(roots.BundleRoot, axisPath,
+                JsonSerializer.Serialize(new { id = encounter, territoryId = 1001, contentId = 2001, schedule = new { lengthMs = 60_000 } }));
+            entries.Add(ContentPackTestFixtures.Entry(duty, ContentPackRoles.EncounterAxis, encounter, "bundle", axisPath, axisSha, e =>
+            {
+                e["encounterId"] = encounter;
+                e["territoryId"] = 1001;
+                e["cfcId"] = 2001;
+            }));
+        }
+        ContentPackTestFixtures.WritePackV2(roots.BundleRoot, "forecast", "managed", null, entries);
+        var result = ContentPackValidator.ValidateForDistribution(roots.BundleRoot, roots);
+        if (valid)
+            Assert.True(result.IsValid, string.Join(Environment.NewLine, result.Issues.Select(i => i.Format())));
+        else
+            Assert.Contains(result.Issues, i => i.Code == "CROSS_REFERENCE" && i.Role == ContentPackRoles.Forecast);
+    }
+
     // 10. forecast 角色：合法条目校验/解析，绑定键 encounterId+encounterHash 必需
     [Fact]
-    public void ForecastEntryValidatesAndResolvesWithEncounterHashBinding()
+    public void StandaloneManagedForecastPreservesBindingMetadataForRuntimeAxisLookup()
     {
         using var temp = new ContentPackTestFixtures.TempDirectory("forecast");
         var roots = ContentPackTestFixtures.CreateRoots(temp);

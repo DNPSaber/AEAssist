@@ -129,9 +129,9 @@ public sealed class PositionalExecutionCoordinator
     public const float CommittedWalkDistanceHysteresisYalms = 0.35f;
     /// <summary>主身位触发平静帧步行的最大提前窗口（毫秒）。</summary>
     public const int WalkTriggerLeadMs = 1_400;
-    /// <summary>瞬发无身位填充 Step[0] 允许向 Step[1] 预站位的最大剩余时间（毫秒）。</summary>
+    /// <summary>Maximum remaining filler time before pre-positioning.</summary>
     public const int InstantFillerStep0MaxEtaMs = 500;
-    /// <summary>瞬发无身位填充向 Step[1] 预站位的最大步行距离（yalms）。</summary>
+    /// <summary>Maximum pre-position movement in yalms.</summary>
     public const float InstantFillerMaxWalkYalms = 2.2f;
     /// <summary>活跃威胁结束后的身位步行静默稳定期（毫秒）。</summary>
     public const long PostHazardSettleMs = 500L;
@@ -375,19 +375,22 @@ public sealed class PositionalExecutionCoordinator
             return new PositionalCoordinatorOutput { State = _state };
         }
 
-        // 6. 当前步无身位（!Step[0].HasPositional）：仅在「瞬发填充 + 剩余 <=500ms + 紧邻 Step[1] 有身位 + 无未来危险 + 步行 <=2.2y」时允许短步预站位。
+        // Forecast two GCDs, but only walk during the last instant filler.
         if (!input.IsCasting
             && !input.HasFutureHazards
-            && !input.BossMotionTransient
+            && !primary.HasCastBeforeGcd
             && primary.EtaMs <= InstantFillerStep0MaxEtaMs
-            && input.Plan.TryGetStep(1, out var step1)
-            && step1.HasPositional
             && input.Feasibility.HorizonNextPosStepIndex == 1
-            && input.Feasibility.TimeToReachHorizonRequiredMs > 0)
+            && input.Plan.TryGetStep(1, out var upcoming)
+            && upcoming.HasPositional
+            && !upcoming.HasCastBeforeGcd
+            && !upcoming.IsCastGcd
+            && input.Feasibility.TimeToReachHorizonRequiredMs > 0
+            && input.Feasibility.TimeToReachHorizonRequiredMs + WalkReachMarginMs + input.EstimatedRttMs < upcoming.EtaMs)
         {
             var desiredSecByte = input.Feasibility.HorizonRecommendedSide is JobActionPositional.Rear or JobActionPositional.Flank
                 ? input.Feasibility.HorizonRecommendedSide
-                : step1.RequiredSide;
+                : upcoming.RequiredSide;
             var secSide = CombatValueField.PositionalSideFromByte(desiredSecByte);
             var hWalkDist = input.Feasibility.WalkDistanceToHorizonRequiredYalms;
             var wasPrePosWalk = _hasCommittedWalk

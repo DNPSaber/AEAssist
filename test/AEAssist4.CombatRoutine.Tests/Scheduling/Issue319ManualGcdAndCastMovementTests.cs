@@ -219,7 +219,7 @@ public sealed class Issue319ManualGcdAndCastMovementTests
             return null;
         });
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), manualActions: manual);
 
@@ -464,37 +464,37 @@ public sealed class Issue319ManualGcdAndCastMovementTests
     public void CastMovementLockPolicyEngagesDuringCombatCastAndUnlocksOnSlidecastOrEmergencyCancel()
     {
         // 战斗读条且剩余 > 450ms：启用锁定。
-        Assert.True(CombatRoutineService.ShouldLockMovementForCast(
+        Assert.True(CombatCastTracker.ShouldLockMovementForCast(
             lockSettingEnabled: true, executionEnabled: true, isEnabled: true, isPaused: false, isStopped: false,
             isDead: false, betweenAreas: false, actionsSuppressed: false, forceCancelCast: false,
             isPvp: false, inCombatOrCountdown: true, hasCombatCast: true, castRemainingMs: 1_100));
 
         // 进入 450ms 滑步窗口或读条剩余不可读（fail-open）：自动解锁。
-        Assert.False(CombatRoutineService.ShouldLockMovementForCast(
+        Assert.False(CombatCastTracker.ShouldLockMovementForCast(
             lockSettingEnabled: true, executionEnabled: true, isEnabled: true, isPaused: false, isStopped: false,
             isDead: false, betweenAreas: false, actionsSuppressed: false, forceCancelCast: false,
             isPvp: false, inCombatOrCountdown: true, hasCombatCast: true, castRemainingMs: 450));
-        Assert.False(CombatRoutineService.ShouldLockMovementForCast(
+        Assert.False(CombatCastTracker.ShouldLockMovementForCast(
             lockSettingEnabled: true, executionEnabled: true, isEnabled: true, isPaused: false, isStopped: false,
             isDead: false, betweenAreas: false, actionsSuppressed: false, forceCancelCast: false,
             isPvp: false, inCombatOrCountdown: true, hasCombatCast: true, castRemainingMs: null));
 
         // 机制紧急强制断条：立即解锁。
-        Assert.False(CombatRoutineService.ShouldLockMovementForCast(
+        Assert.False(CombatCastTracker.ShouldLockMovementForCast(
             lockSettingEnabled: true, executionEnabled: true, isEnabled: true, isPaused: false, isStopped: false,
             isDead: false, betweenAreas: false, actionsSuppressed: false, forceCancelCast: true,
             isPvp: false, inCombatOrCountdown: true, hasCombatCast: true, castRemainingMs: 1_200));
 
         // 开关关闭 / 暂停 / 非战斗非倒计时（如野外传送）：不锁定。
-        Assert.False(CombatRoutineService.ShouldLockMovementForCast(
+        Assert.False(CombatCastTracker.ShouldLockMovementForCast(
             lockSettingEnabled: false, executionEnabled: true, isEnabled: true, isPaused: false, isStopped: false,
             isDead: false, betweenAreas: false, actionsSuppressed: false, forceCancelCast: false,
             isPvp: false, inCombatOrCountdown: true, hasCombatCast: true, castRemainingMs: 1_200));
-        Assert.False(CombatRoutineService.ShouldLockMovementForCast(
+        Assert.False(CombatCastTracker.ShouldLockMovementForCast(
             lockSettingEnabled: true, executionEnabled: true, isEnabled: true, isPaused: true, isStopped: false,
             isDead: false, betweenAreas: false, actionsSuppressed: false, forceCancelCast: false,
             isPvp: false, inCombatOrCountdown: true, hasCombatCast: true, castRemainingMs: 1_200));
-        Assert.False(CombatRoutineService.ShouldLockMovementForCast(
+        Assert.False(CombatCastTracker.ShouldLockMovementForCast(
             lockSettingEnabled: true, executionEnabled: true, isEnabled: true, isPaused: false, isStopped: false,
             isDead: false, betweenAreas: false, actionsSuppressed: false, forceCancelCast: false,
             isPvp: false, inCombatOrCountdown: false, hasCombatCast: true, castRemainingMs: 1_200));
@@ -517,7 +517,7 @@ public sealed class Issue319ManualGcdAndCastMovementTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, LockMovementWhileCasting = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), movement: movement);
 

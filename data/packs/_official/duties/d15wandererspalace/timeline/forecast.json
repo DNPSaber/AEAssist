@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d15wandererspalace",
+  "encounterId": "ecs-d15wandererspalace",
+  "encounterHash": "027d81c879a2585e",
+  "liveCasts": {"scriptHash":"027d81c879a2585ed3d44d2b668179dacd12e95d18742a0dc57f760b80afeada","cast":[],"area":[941,942,1090],"damage":[1394],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

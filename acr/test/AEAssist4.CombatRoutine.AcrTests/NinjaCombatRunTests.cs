@@ -2646,6 +2646,157 @@ public sealed class NinjaCombatRunTests
         Assert.Equal("ten", gcd(twoTargetFrame, resolverCtx).Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void Issue484_OwnBurstContinuesDreamWithinADreamAndTenChiJinAfterNarrowTimelineWindowCloses()
+    {
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+
+        // 场景 A：P1 窄小爆发窗 65s-73s 刚关闭 200ms，目标仍有 12s 百雷铳，生杀已交，梦幻三段就绪必须继续打出。
+        var frozenMinor = LoadFrozenRotationWithTimeline(AllowedBurstWindow(65_000, 73_000));
+        var ogcdMinor = frozenMinor.ResolverHandlers["Ogcd:ninja-ogcd"];
+        var dwadFrame = BuildResolverFrame(frozenMinor.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 73_200, combatElapsedMs: 73_200, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new StatusSnapshot(7, KunaisBaneStatusId, 1, 12_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "assassinate" => ReadyAction(s),
+                "mug" or "trick-attack" or "bunshin" or "kassatsu" or "ten-chi-jin" or "tenri-jindo"
+                    or "true-north" or "meisui" or "bloodbath" or "feint" or "shade-shift" or "second-wind" or "arms-length"
+                    => OnCooldownAction(s, 60_000),
+                _ => s
+            });
+        frozenMinor.Update?.Invoke(dwadFrame, lifecycleCtx);
+        var dwadDecision = ogcdMinor(dwadFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, dwadDecision.Outcome);
+        Assert.Equal("assassinate", dwadDecision.Intent.ActionKey.Value);
+
+        // 场景 B：P3 窄窗 0-8.125s 刚关闭 675ms，目标仍有百雷铳/介毒，天地人就绪且站定安全必须继续打出。
+        var frozenMajor = LoadFrozenRotationWithTimeline(AllowedBurstWindow(0, 8_125));
+        var ogcdMajor = frozenMajor.ResolverHandlers["Ogcd:ninja-ogcd"];
+        var tcjFrame = BuildResolverFrame(frozenMajor.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 8_800, combatElapsedMs: 8_800, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses:
+            [
+                new StatusSnapshot(7, KunaisBaneStatusId, 1, 11_000, 1),
+                new StatusSnapshot(7, DokumoriStatusId, 1, 14_000, 1)
+            ],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "ten-chi-jin" => ReadyAction(s),
+                "mug" or "trick-attack" or "assassinate" or "bunshin" or "kassatsu" or "tenri-jindo"
+                    or "true-north" or "meisui" or "bloodbath" or "feint" or "shade-shift" or "second-wind" or "arms-length"
+                    => OnCooldownAction(s, 60_000),
+                _ => s
+            });
+        frozenMajor.Update?.Invoke(tcjFrame, lifecycleCtx);
+        var tcjDecision = ogcdMajor(tcjFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, tcjDecision.Outcome);
+        Assert.Equal("ten-chi-jin", tcjDecision.Intent.ActionKey.Value);
+
+        // 反向硬禁守卫：BurstDisabled = true 时即使目标身上有百雷铳，也不得释放梦幻三段或天地人。
+        var disabledDwad = dwadFrame with { BurstDisabled = true };
+        frozenMinor.Update?.Invoke(disabledDwad, lifecycleCtx);
+        AssertNotAction(ogcdMinor(disabledDwad, resolverCtx), "assassinate");
+
+        var disabledTcj = tcjFrame with { BurstDisabled = true };
+        frozenMajor.Update?.Invoke(disabledTcj, lifecycleCtx);
+        AssertNotAction(ogcdMajor(disabledTcj, resolverCtx), "ten-chi-jin");
+    }
+
+    [Fact]
+    public void Issue484_TimelineBurstHoldLimitReleasesStalled60sBurstWhenNextWindowExceeds20s()
+    {
+        var schedule = new TimelineSchedule(
+            300_000,
+            [],
+            [],
+            [],
+            [
+                new TimelineBurstWindow(53_125, 61_125, TimelineBurstMode.Allowed),
+                new TimelineBurstWindow(113_125, 128_125, TimelineBurstMode.Allowed)
+            ],
+            [],
+            null);
+        var frozen = LoadFrozenRotationWithTimeline(schedule);
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gcd = frozen.ResolverHandlers["Gcd:ninja-gcd"];
+        var ogcd = frozen.ResolverHandlers["Ogcd:ninja-ogcd"];
+
+        ActionStateSnapshot PrepGcdActions(ActionStateSnapshot s) => s.ActionKey.Value switch
+        {
+            "ten" => ReadyAction(s) with { CurrentCharges = 1, MaximumCharges = 2, NextChargeRemainingMs = 15_000 },
+            "trick-attack" => ReadyAction(s),
+            _ => ReadyAction(s)
+        };
+
+        // 1. 刚过前窗（64.6s），距后窗 48.525s > 20s：解除时间轴暂缓，允许铺水遁、打百雷铳与生杀。
+        var stalledSuitonFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 64_600, combatElapsedMs: 64_600, canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: PrepGcdActions);
+        frozen.Update?.Invoke(stalledSuitonFrame, lifecycleCtx);
+        var suitonDecision = gcd(stalledSuitonFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, suitonDecision.Outcome);
+        Assert.Equal("ten", suitonDecision.Intent.ActionKey.Value);
+
+        var stalledKunaiFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 64_600, combatElapsedMs: 64_600, canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new StatusSnapshot(1, ShadowWalkerStatusId, 1, 12_000, 1)],
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "trick-attack" => ReadyAction(s),
+                "mug" or "assassinate" or "bunshin" or "kassatsu" or "ten-chi-jin" or "tenri-jindo"
+                    or "true-north" or "meisui" or "bloodbath" or "feint" or "shade-shift" or "second-wind" or "arms-length"
+                    => OnCooldownAction(s, 60_000),
+                _ => s
+            });
+        frozen.Update?.Invoke(stalledKunaiFrame, lifecycleCtx);
+        var kunaiDecision = ogcd(stalledKunaiFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, kunaiDecision.Outcome);
+        Assert.Equal("trick-attack", kunaiDecision.Intent.ActionKey.Value);
+
+        var stalledKassatsuFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(20, 0), inCombat: true,
+            nowMs: 64_600, combatElapsedMs: 64_600, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value switch
+            {
+                "kassatsu" => ReadyAction(s),
+                "trick-attack" => OnCooldownAction(s, 45_000),
+                "mug" or "assassinate" or "bunshin" or "ten-chi-jin" or "tenri-jindo"
+                    or "true-north" or "meisui" or "bloodbath" or "feint" or "shade-shift" or "second-wind" or "arms-length"
+                    => OnCooldownAction(s, 60_000),
+                _ => s
+            });
+        frozen.Update?.Invoke(stalledKassatsuFrame, lifecycleCtx);
+        var kassatsuDecision = ogcd(stalledKassatsuFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, kassatsuDecision.Outcome);
+        Assert.Equal("kassatsu", kassatsuDecision.Intent.ActionKey.Value);
+
+        // 2. 距后窗 13.125s <= 20s 且无自身爆发：仍遵守时间轴暂缓。
+        var holdSuitonFrame = BuildResolverFrame(frozen.ActionCatalog, new NinjaGauge(0, 0), inCombat: true,
+            nowMs: 100_000, combatElapsedMs: 100_000, canSubmitGcd: true, canSubmitOgcd: false,
+            actionOverride: PrepGcdActions);
+        frozen.Update?.Invoke(holdSuitonFrame, lifecycleCtx);
+        AssertNotAction(gcd(holdSuitonFrame, resolverCtx), "ten");
+
+        var holdKunaiFrame = stalledKunaiFrame with { Header = stalledKunaiFrame.Header with { SampledAtMs = 100_000 }, Encounter = stalledKunaiFrame.Encounter with { CombatElapsedMs = 100_000 } };
+        frozen.Update?.Invoke(holdKunaiFrame, lifecycleCtx);
+        AssertNotAction(ogcd(holdKunaiFrame, resolverCtx), "trick-attack");
+
+        var holdKassatsuFrame = stalledKassatsuFrame with { Header = stalledKassatsuFrame.Header with { SampledAtMs = 100_000 }, Encounter = stalledKassatsuFrame.Encounter with { CombatElapsedMs = 100_000 } };
+        frozen.Update?.Invoke(holdKassatsuFrame, lifecycleCtx);
+        AssertNotAction(ogcd(holdKassatsuFrame, resolverCtx), "kassatsu");
+
+        // 3. 反向硬禁守卫：BurstDisabled = true 时即使距下一窗 > 20s 也不得放行百雷铳与生杀。
+        var hardDisabledKunai = stalledKunaiFrame with { BurstDisabled = true };
+        frozen.Update?.Invoke(hardDisabledKunai, lifecycleCtx);
+        AssertNotAction(ogcd(hardDisabledKunai, resolverCtx), "trick-attack");
+
+        var hardDisabledKassatsu = stalledKassatsuFrame with { BurstDisabled = true };
+        frozen.Update?.Invoke(hardDisabledKassatsu, lifecycleCtx);
+        AssertNotAction(ogcd(hardDisabledKassatsu, resolverCtx), "kassatsu");
+    }
+
     private sealed class HeadlessHotkeyInput : ICombatHotkeyInput
     {
         private static readonly HashSet<int> NoKeys = [];

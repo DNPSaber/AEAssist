@@ -12,6 +12,8 @@ internal static class PaladinSettings
     public const string AutoClemency = "auto-clemency";
     public const string AutoInvuln = "auto-invuln";
     public const string ReserveOath = "reserve-oath";
+    public const string AutoRangedFiller = MobilitySettingKeys.AutoRangedFiller;
+    public const string RangedFillerGcdWindowMs = MeleeEngagementSnapshot.RangedFillerGcdWindowMsSettingKey;
     private const string ShirkOtherTank = "shirk-other-tank";
     private const string HotkeyReprisal = "mit.party.reprisal";
     private const string HotkeyDivineVeil = "mit.party.divine_veil";
@@ -25,6 +27,13 @@ internal static class PaladinSettings
     public const string MutAutoInvulnOn = "mut.auto_invuln.on";
     public const string MutAutoInvulnOff = "mut.auto_invuln.off";
     public const string MutHoldInterveneMovingOn = "mut.hold_intervene_moving.on";
+    private const string MutAutoRangedFillerOn = "mut.auto_ranged_filler.on";
+    private const string MutAutoRangedFillerOff = "mut.auto_ranged_filler.off";
+
+    private static readonly UiDependency[] AutoRangedFillerEnabled =
+    [
+        new(AutoRangedFiller, UiDependencyOperator.Equals, SettingValue.FromBool(true))
+    ];
 
     public const string PresetHighEnd = "preset.high_end";
     public const string PresetDungeon = "preset.dungeon";
@@ -78,6 +87,25 @@ internal static class PaladinSettings
                 defaultValue: false,
                 sectionKey: "ai.pld.section.combat", // 战斗控制
                 descriptionKey: "ai.pld.reserve_oath_hint")
+            .AddToggle(
+                AutoRangedFiller,
+                "ai.pld.auto_ranged_filler", // 自动投盾
+                "ai.pld.short.auto_ranged_filler", // 投盾
+                defaultValue: true,
+                sectionKey: "ai.pld.section.combat", // 战斗控制
+                descriptionKey: "ai.pld.auto_ranged_filler_hint",
+                includeInOverlay: true,
+                defaultHidden: true)
+            .AddIntSetting(
+                RangedFillerGcdWindowMs,
+                "ai.pld.ranged_filler_gcd_window_ms", // 远程填充排队窗口 (ms)
+                defaultValue: MeleeEngagementSnapshot.DefaultRangedQueueCommitMs,
+                minimum: 0,
+                maximum: 500,
+                step: 25,
+                sectionKey: "ai.pld.section.combat", // 战斗控制
+                descriptionKey: "ai.pld.ranged_filler_gcd_window_ms_hint",
+                dependencies: AutoRangedFillerEnabled)
             .AddOverlayHotkey(
                 ShirkOtherTank,
                 "ai.pld.hotkey.shirk_other_tank", // 退避给另一名坦克
@@ -123,6 +151,12 @@ internal static class PaladinSettings
                 "Allow Hallowed Ground in auto-mitigation",
                 "Keep Hallowed Ground manual (disable auto-invulnerability)")
             .AddMutation(MutHoldInterveneMovingOn, HoldInterveneWhileMoving, SettingValue.FromBool(true), "Hold Intervene while moving")
+            .AddBoolMutations(
+                MutAutoRangedFillerOn,
+                MutAutoRangedFillerOff,
+                AutoRangedFiller,
+                "Enable automatic Shield Lob fallback when disengaged",
+                "Disable automatic Shield Lob fallback")
             .AddPreset(
                 PresetHighEnd,
                 MutAutoPullOff,

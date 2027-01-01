@@ -38,6 +38,7 @@ public sealed class DutyFlowSetPosPullNpcTests
         bool isCutscene = false,
         bool isBetweenAreas = false,
         bool wasMacroTeleportedLastFrame = false,
+        float? setPosPullNpcCeilingY = null,
         DutyFlowRoleCategory playerRole = DutyFlowRoleCategory.Melee,
         DutyFlowActor[]? party = null,
         DutyFlowActor[]? nearby = null) => new()
@@ -54,6 +55,7 @@ public sealed class DutyFlowSetPosPullNpcTests
         PlayerPosition = playerPos,
         WasMacroTeleportedLastFrame = wasMacroTeleportedLastFrame,
         EnableSetPosPullNpc = enableSetPosPullNpc,
+        SetPosPullNpcCeilingY = setPosPullNpcCeilingY,
         PartyActors = party ?? [],
         NearbyActors = nearby ?? []
     };
@@ -1214,5 +1216,178 @@ public sealed class DutyFlowSetPosPullNpcTests
         var rWalk = engineWalk.Tick(CreateContext(0f, anchor, enableSetPosPullNpc: false, wasMacroTeleportedLastFrame: false, party: npcOnStairs));
         Assert.Equal(1, rWalk.NodeIndex);
         Assert.Equal("walk_p2", rWalk.NodeId);
+    }
+
+    [Fact]
+    public void Issue478_WorqorZormorPull7AndWp8_ClampHoverHeightBelowUpperCliffLedge()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        string? flowPath = null;
+        while (dir is not null)
+        {
+            var cand = Path.Combine(dir.FullName, "data", "packs", "_official", "duties", "d02worqor_zormor", "flow.json");
+            if (File.Exists(cand))
+            {
+                flowPath = cand;
+                break;
+            }
+            dir = dir.Parent;
+        }
+        Assert.NotNull(flowPath);
+
+        var doc = JsonSerializer.Deserialize(File.ReadAllText(flowPath!), DutyFlowJsonContext.Default.DutyFlowDocument);
+        Assert.NotNull(doc);
+
+        var pull7Idx = doc!.Nodes.FindIndex(n => n.Id == "pull_7");
+        var wp8Idx = doc.Nodes.FindIndex(n => n.Id == "wp_8");
+        var pull1Idx = doc.Nodes.FindIndex(n => n.Id == "pull_1");
+        Assert.True(pull7Idx >= 0 && wp8Idx >= 0 && pull1Idx >= 0);
+
+        var pull7 = doc.Nodes[pull7Idx];
+        var wp8 = doc.Nodes[wp8Idx];
+        var pull1 = doc.Nodes[pull1Idx];
+        var pull7Pos = pull7.Position.ToVector3();
+        var wp8Pos = wp8.Position.ToVector3();
+        var pull1Pos = pull1.Position.ToVector3();
+        var farNpc = new[] { NpcMember(2UL, new Vector3(-130f, 20f, 70f), DutyFlowRoleCategory.Tank) };
+
+        // pull_7：先让亲信同层抵达首个路点并完成观察窗，随后推进至 pull_7 终锚点触发终锚点悬停，验证高度严格低于二层悬崖 69.77。
+        var pull7Wp = pull7.Waypoints[0].ToVector3();
+        var npcAtPull7Wp = new[] { NpcMember(2UL, pull7Wp + new Vector3(1f, 0f, 0f), DutyFlowRoleCategory.Tank) };
+        var engine7 = new DutyFlowEngine(new StubFlowPort());
+        var resume7 = CreateContext(0f, pull7Wp, party: npcAtPull7Wp);
+        Assert.True(engine7.ResumeWithDocument(doc, DutyFlowRoleCategory.Melee, pull7Idx, in resume7).IsValid);
+        var r7Wp = engine7.Tick(CreateContext(0f, pull7Wp, party: npcAtPull7Wp));
+        Assert.Equal(DutyFlowState.RunningNode, r7Wp.State);
+        Assert.False(r7Wp.MoveRequest.IsActive);
+        var r7 = engine7.Tick(CreateContext(0.6f, pull7Wp, party: npcAtPull7Wp));
+        Assert.Equal(DutyFlowState.WaitingTransition, r7.State);
+        Assert.Equal(pull7Pos.X, r7.MoveRequest.TargetPosition.X, 3);
+        Assert.Equal(pull7Pos.Z, r7.MoveRequest.TargetPosition.Z, 3);
+        Assert.True(r7.MoveRequest.TargetPosition.Y > pull7Pos.Y + 8f);
+        Assert.True(r7.MoveRequest.TargetPosition.Y < 69.77f, $"pull_7 hover Y={r7.MoveRequest.TargetPosition.Y:F2} must stay below upper cliff ledge 69.77.");
+
+        // wp_8：同样必须压低在二层悬崖 69.77 下方。
+        var engine8 = new DutyFlowEngine(new StubFlowPort());
+        var resume8 = CreateContext(0f, pull7Pos, party: farNpc);
+        Assert.True(engine8.ResumeWithDocument(doc, DutyFlowRoleCategory.Melee, wp8Idx, in resume8).IsValid);
+        var r8 = engine8.Tick(CreateContext(0f, pull7Pos, party: farNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, r8.State);
+        Assert.Equal(wp8Pos.X, r8.MoveRequest.TargetPosition.X, 3);
+        Assert.Equal(wp8Pos.Z, r8.MoveRequest.TargetPosition.Z, 3);
+        Assert.True(r8.MoveRequest.TargetPosition.Y > wp8Pos.Y + 8f);
+        Assert.True(r8.MoveRequest.TargetPosition.Y < 69.77f, $"wp_8 hover Y={r8.MoveRequest.TargetPosition.Y:F2} must stay below upper cliff ledge 69.77.");
+
+        // pull_1（开阔无上层节点重叠）：保持精确默认 +60f 抬升高度不变。
+        var engine1 = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engine1.Start(doc, DutyFlowRoleCategory.Melee, pull1.Waypoints[0].ToVector3(), nowSec: 0f).IsValid);
+        var farNpc1 = new[] { NpcMember(2UL, new Vector3(250f, -10f, 177f), DutyFlowRoleCategory.Tank) };
+        var r1 = engine1.Tick(CreateContext(0f, pull1.Waypoints[0].ToVector3(), party: farNpc1));
+        Assert.Equal(DutyFlowState.WaitingTransition, r1.State);
+        Assert.Equal(pull1.Waypoints[0].ToVector3().Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, r1.MoveRequest.TargetPosition.Y, 3);
+    }
+
+    [Fact]
+    public void Issue478_CeilingRaycastClampsHoverHeightBelowSolidCeiling()
+    {
+        var port = new StubFlowPort();
+        var engine = new DutyFlowEngine(port);
+        var target = new Vector3(40f, 10f, 0f);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_ceiling",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target),
+            ClearRadiusYalms = 15f
+        });
+
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(0f, 10f, 0f), nowSec: 0f).IsValid);
+        var farNpc = new[] { NpcMember(2UL, new Vector3(0f, 10f, 0f), DutyFlowRoleCategory.Tank) };
+        var ceilingY = target.Y + 18f;
+        var expectedHover = new Vector3(target.X, target.Y + 15.5f, target.Z);
+
+        // 天花板位于 target.Y + 18：悬停点应保留 2.5y 净空压低到 target.Y + 15.5。
+        var r0 = engine.Tick(CreateContext(0f, new Vector3(0f, 10f, 0f), setPosPullNpcCeilingY: ceilingY, party: farNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, r0.State);
+        Assert.Equal(expectedHover, r0.MoveRequest.TargetPosition);
+
+        // 玩家仍站在地面而亲信已聚集在地面：因未到达悬停高度（arrivalHeightTol=min(8, max(2, 15.5*0.4))=6.2 < 15.5），不得误判完成。
+        var groundNpcs = new[] { NpcMember(2UL, target + new Vector3(1f, 0f, 0f), DutyFlowRoleCategory.Tank) };
+        var rStillLow = engine.Tick(CreateContext(0.5f, target, setPosPullNpcCeilingY: ceilingY, party: groundNpcs));
+        Assert.Equal(DutyFlowState.WaitingTransition, rStillLow.State);
+        Assert.Equal(expectedHover, rStillLow.MoveRequest.TargetPosition);
+
+        // 玩家升至悬停高度后，地面聚集即刻放行。
+        var rDone = engine.Tick(CreateContext(1.0f, expectedHover, setPosPullNpcCeilingY: ceilingY, party: groundNpcs));
+        Assert.Equal(DutyFlowState.RunningNode, rDone.State);
+        Assert.Equal(target, rDone.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void Issue478_GroundGatherCompletesHoverAndTrappedIntermediateNpcTriggersRelower()
+    {
+        var target = new Vector3(-89.658f, 39.794f, 61.999f);
+        var defaultHover = new Vector3(target.X, target.Y + DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, target.Z);
+        var doc = CreateDoc(new DutyFlowNode
+        {
+            Id = "pull_trapped",
+            Kind = DutyFlowNodeKind.PullAnchor,
+            Position = DutyFlowVector3.FromVector3(target),
+            ClearRadiusYalms = 15f
+        });
+
+        // 1. 地面聚集（r=10, h=6）：仅在压低/重拉悬停（hoverDeltaY < 59）时生效，玩家到达悬停点且全部存活亲信已在地面 target 附近即刻放行落地。
+        var engineGather = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineGather.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(-130f, 39.794f, 61.999f), nowSec: 0f).IsValid);
+        var farNpc = new[] { NpcMember(2UL, new Vector3(-130f, 39.794f, 61.999f), DutyFlowRoleCategory.Tank) };
+        var ceilingY = target.Y + 18f;
+        var loweredCeilingHover = new Vector3(target.X, target.Y + 15.5f, target.Z);
+        Assert.Equal(
+            loweredCeilingHover,
+            engineGather.Tick(CreateContext(0f, new Vector3(-130f, 39.794f, 61.999f), setPosPullNpcCeilingY: ceilingY, party: farNpc)).MoveRequest.TargetPosition);
+
+        var npcsOnGround = new[]
+        {
+            NpcMember(2UL, target + new Vector3(8f, 0.5f, 0f), DutyFlowRoleCategory.Tank),
+            NpcMember(3UL, target + new Vector3(-7f, -0.5f, 3f), DutyFlowRoleCategory.Healer)
+        };
+        var rGroundDone = engineGather.Tick(CreateContext(0.5f, loweredCeilingHover, setPosPullNpcCeilingY: ceilingY, party: npcsOnGround));
+        Assert.Equal(DutyFlowState.RunningNode, rGroundDone.State);
+        Assert.Equal(target, rGroundDone.MoveRequest.TargetPosition);
+
+        // 2. 夹层截胡降高重拉：亲信卡在夹层 Y=69.77 满 3.1s 后自动降高至 ≈51.78 并重置计时，随后在较低悬停点聚集完成落地。
+        var engineRelower = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engineRelower.Start(doc, DutyFlowRoleCategory.Melee, new Vector3(-130f, 39.794f, 61.999f), nowSec: 0f).IsValid);
+        Assert.Equal(defaultHover, engineRelower.Tick(CreateContext(0f, new Vector3(-130f, 39.794f, 61.999f), party: farNpc)).MoveRequest.TargetPosition);
+
+        var trappedNpc = new[]
+        {
+            NpcMember(2UL, new Vector3(-93.89f, 69.77f, 51.19f), DutyFlowRoleCategory.Tank),
+            NpcMember(3UL, new Vector3(-92.00f, 69.77f, 52.00f), DutyFlowRoleCategory.Healer)
+        };
+        var rBeforeRetry = engineRelower.Tick(CreateContext(2.5f, defaultHover, party: trappedNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, rBeforeRetry.State);
+        Assert.Equal(defaultHover, rBeforeRetry.MoveRequest.TargetPosition);
+
+        var rRelower = engineRelower.Tick(CreateContext(3.1f, defaultHover, party: trappedNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, rRelower.State);
+        var expectedLowerY = target.Y + Math.Clamp((69.77f - target.Y) * 0.40f, 8f, 18f);
+        var loweredHover = new Vector3(target.X, expectedLowerY, target.Z);
+        Assert.Equal(loweredHover.Y, rRelower.MoveRequest.TargetPosition.Y, 2);
+
+        // 计时已重置：t=10.5s 仅过 7.4s < 10s 超时，仍保持较低悬停等待。
+        var rTimerReset = engineRelower.Tick(CreateContext(10.5f, loweredHover, party: trappedNpc));
+        Assert.Equal(DutyFlowState.WaitingTransition, rTimerReset.State);
+        Assert.Equal(loweredHover.Y, rTimerReset.MoveRequest.TargetPosition.Y, 2);
+
+        // 亲信在较低悬停点聚集后立即落地。
+        var npcsAtLowerHover = new[]
+        {
+            NpcMember(2UL, loweredHover + new Vector3(1f, 0f, 0f), DutyFlowRoleCategory.Tank),
+            NpcMember(3UL, loweredHover + new Vector3(-1f, 0f, 1f), DutyFlowRoleCategory.Healer)
+        };
+        var rLand = engineRelower.Tick(CreateContext(11.0f, loweredHover, party: npcsAtLowerHover));
+        Assert.Equal(DutyFlowState.RunningNode, rLand.State);
+        Assert.Equal(target, rLand.MoveRequest.TargetPosition);
     }
 }

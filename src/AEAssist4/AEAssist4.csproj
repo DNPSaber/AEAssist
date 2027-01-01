@@ -38,6 +38,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\AEAssist4.ContentPacks\AEAssist4.ContentPacks.csproj" />
     <ProjectReference Include="..\AEAssist4.CombatRoutine.Contracts\AEAssist4.CombatRoutine.Contracts.csproj" />
     <!-- 内置职业事实：宿主按 `JobCatalog` 路由职业定义，策略包只经该程序集共享这些类型。 -->
     <ProjectReference Include="..\AEAssist4.Jobs\AEAssist4.Jobs.csproj" />

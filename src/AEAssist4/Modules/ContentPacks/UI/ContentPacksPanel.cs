@@ -1,4 +1,5 @@
 using System.Globalization;
+using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Services;
 using AEAssist4.Framework.Windows;
@@ -24,6 +25,7 @@ internal sealed class ContentPacksPanel : IDisposable
 
     private readonly ContentPacksViewModel _vm;
     private readonly IClock _clock;
+    private readonly TrustRepositoryPanel? _trustPanel;
     private readonly Card _toolbarCard;
     private readonly Card _addCard;
     private readonly Card _installedCard;
@@ -50,9 +52,12 @@ internal sealed class ContentPacksPanel : IDisposable
         IContentPackRuntime runtime,
         IClock clock,
         IContentPackInstallService? installService = null,
-        ICharacterIdentityProvider? characterIdentity = null)
+        ICharacterIdentityProvider? characterIdentity = null,
+        RuntimePathLayout? pathLayout = null)
     {
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
+        if (installService is ContentPackInstallService { Trust: { } adapter })
+            _trustPanel = new TrustRepositoryPanel(adapter.Service, clock, pathLayout, installService);
         _vm = new ContentPacksViewModel(runtime, installService, characterIdentity, static key => App.Loc(key));
 
         _toolbarCard = new Card { Id = "cp_toolbar_card", ContentsAction = DrawToolbarCardContent };
@@ -203,7 +208,6 @@ internal sealed class ContentPacksPanel : IDisposable
         UiLayout.SameLine();
         if (IslandButton.Draw("##cp-check-updates", App.Loc("content_packs.check_updates"), IslandButtonKind.Bordered, accent)) // 检查更新
         {
-            _vm.ProbeAllRepositorySources();
             _ = _vm.CheckForUpdatesAsync();
         }
 
@@ -268,6 +272,12 @@ internal sealed class ContentPacksPanel : IDisposable
 
     private void DrawInstalledCardContent()
     {
+        DrawInstalledPacks();
+        _trustPanel?.DrawInstalled(_vm.SearchQuery.Trim());
+    }
+
+    private void DrawInstalledPacks()
+    {
         var packs = _vm.InstalledPacks;
         var accent = UiColors.Accent();
 
@@ -326,7 +336,7 @@ internal sealed class ContentPacksPanel : IDisposable
         }
 
         if (_vm.SelectedAuthPackId is { } selectedId
-            && _vm.FindInstalledPack(selectedId) is { IsOfficial: false } selectedPack)
+            && _vm.FindVisiblePack(selectedId) is { IsOfficial: false } selectedPack)
         {
             UiLayout.Spacer();
             UiLayout.Divider();
@@ -530,6 +540,9 @@ internal sealed class ContentPacksPanel : IDisposable
 
     private bool DrawRepositorySourceSection(ContentPackRepositorySourceSnapshot source, string query)
     {
+        if (source.IsTrustRepository)
+            return _trustPanel?.DrawSource(source.Url, query) ?? false;
+
         var displayTitle = RepositoryDisplayNameResolver.Resolve(source.Label, source.Index?.DisplayName, source.Url);
         IReadOnlyList<ContentPackRemoteEntry>? packsToDraw = null;
         if (source.Index is { Packs: { } allPacks })
@@ -638,7 +651,8 @@ internal sealed class ContentPacksPanel : IDisposable
         {
             var remote = packs[i];
             var installed = _vm.FindInstalledPack(remote.PackId);
-            var hasUpdate = installed is not null && !string.Equals(installed.Version, remote.Version, StringComparison.Ordinal);
+            var canInstall = RepositorySourceArbiter.CanInstall(installed?.TrackedSource, sourceUrl, sourceId);
+            var hasUpdate = canInstall && installed is not null && !string.Equals(installed.Version, remote.Version, StringComparison.Ordinal);
 
             using var rowScope = ImRaii.PushId(remote.PackId);
             ImGui.TableNextRow();
@@ -660,6 +674,8 @@ internal sealed class ContentPacksPanel : IDisposable
             ImGui.TableNextColumn();
             if (installed is null)
                 UiText.Disabled(App.Loc("content_packs.not_installed")); // 未安装
+            else if (!canInstall)
+                UiText.Disabled(App.Loc("content_packs.installed_elsewhere"));
             else if (hasUpdate)
                 StatusBadge.Warning(App.Loc("content_packs.update_available", remote.Version)); // 可更新至 {0}
             else
@@ -669,10 +685,10 @@ internal sealed class ContentPacksPanel : IDisposable
             var actionLabel = installed is null
                 ? App.Loc("content_packs.download") // 下载
                 : App.Loc("content_packs.update_pack"); // 更新
-            if (IslandButton.Draw("##cp-dl", actionLabel, IslandButtonKind.Primary, accent, enabled: !busy))
+            if (IslandButton.Draw("##cp-dl", actionLabel, IslandButtonKind.Primary, accent, enabled: !busy && canInstall))
                 _ = _vm.InstallFromRepositoryAsync(sourceUrl, remote.PackId);
 
-            if (installed is { IsOfficial: false })
+            if (canInstall && installed is { IsOfficial: false })
             {
                 UiLayout.SameLine();
                 if (IslandButton.Draw("##cp-src-auth", App.Loc("content_packs.auth_manage"), IslandButtonKind.Bordered, accent)) // 管理授权

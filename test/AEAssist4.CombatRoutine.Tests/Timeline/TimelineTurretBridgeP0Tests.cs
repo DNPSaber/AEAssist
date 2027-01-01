@@ -236,6 +236,7 @@ public sealed class TimelineTurretBridgeP0Tests
               "id": "trip-test",
               "schedule": {
                 "lengthMs": 60000,
+                "targets": [{ "id": "boss", "dataId": 17827, "role": "focus", "spawnMs": 0, "targetable": [] }],
                 "phaseGraph": {
                   "initialPhaseId": "p1",
                   "phases": [ { "id": "p1", "name": "P1" } ]

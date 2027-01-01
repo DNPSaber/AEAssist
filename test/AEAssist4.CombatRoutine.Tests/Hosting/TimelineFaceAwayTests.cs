@@ -483,7 +483,7 @@ public sealed class TimelineFaceAwayTests
         var actions = CombatRoutineServiceStubs.Action();
         var auras = CombatRoutineServiceStubs.Aura();
         var timelineSnapshot = new CombatTimelineService();
-        var service = new CombatRoutineService(
+        var service = CombatRoutineTestHost.Create(
             actions,
             auras,
             CombatRoutineServiceStubs.Client(),

@@ -132,6 +132,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             private readonly uint _actionId;
             private readonly float _distance;
             private bool _active;
+            private ulong _casterId;
             private Vector2 _originXZ;
             private float _startSec;
             private float _endSec;
@@ -146,7 +147,12 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             public Vector2 OriginXZ => _originXZ;
             public float EndSec => _endSec;
 
-            public override void Reset() => _active = false;
+            public override void Reset()
+            {
+                _active = false;
+                _casterId = 0UL;
+            }
+
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(_actionId);
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -154,6 +160,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId != _actionId)
                     return;
                 _active = true;
+                _casterId = caster.EntityId;
                 _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 _startSec = nowSec;
                 _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f;
@@ -165,9 +172,35 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                     _active = false;
             }
 
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == _actionId)
+                    _active = false;
+            }
+
             public override void Update(in EncounterWorldView world)
             {
-                if (_active && world.NowSec > _endSec + 0.15f)
+                if (!_active)
+                    return;
+
+                EncounterActor caster = default;
+                var hasLiveCaster = _casterId != 0UL && world.TryFindActor(_casterId, out caster);
+                var stillCastingSame = hasLiveCaster && caster.IsCasting && caster.CastActionId == _actionId;
+                if (stillCastingSame)
+                {
+                    if (caster.CastRemainingSec > 0.05f)
+                    {
+                        var liveEnd = world.NowSec + caster.CastRemainingSec;
+                        if (liveEnd > _endSec)
+                            _endSec = liveEnd;
+                    }
+                    else if (world.NowSec >= _endSec)
+                    {
+                        _endSec = world.NowSec + 0.25f;
+                    }
+                }
+
+                if (world.NowSec > _endSec + 0.15f && !stillCastingSame)
                     _active = false;
             }
 
@@ -201,6 +234,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             {
                 public uint HazardId;
                 public uint ActionId;
+                public ulong CasterId;
                 public Vector2 PosXZ;
                 public float RotRad;
                 public float EndSec;
@@ -235,30 +269,61 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId is not (Aid1 or Aid2 or Aid3 or Aid4) || _count >= _entries.Length)
                     return;
 
-                _entries[_count++] = new Entry
+                var entry = new Entry
                 {
                     HazardId = 0x033000u + _seq++,
                     ActionId = cast.ActionId,
+                    CasterId = caster.EntityId,
                     PosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                     RotRad = cast.RotationRad,
                     EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 9f
                 };
 
-                if (_count >= 2 && _entries[0].EndSec > _entries[1].EndSec)
-                    (_entries[0], _entries[1]) = (_entries[1], _entries[0]);
+                var insertAt = _count;
+                while (insertAt > 0 && _entries[insertAt - 1].EndSec > entry.EndSec)
+                {
+                    _entries[insertAt] = _entries[insertAt - 1];
+                    insertAt--;
+                }
+                _entries[insertAt] = entry;
+                _count++;
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (_count > 0 && cast.ActionId is Aid1 or Aid2 or Aid3 or Aid4)
-                    RemoveAt(0);
+                if (cast.ActionId is Aid1 or Aid2 or Aid3 or Aid4)
+                    RemoveMatching(caster.EntityId, cast.ActionId);
+            }
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId is Aid1 or Aid2 or Aid3 or Aid4)
+                    RemoveMatching(caster.EntityId, cast.ActionId);
             }
 
             public override void Update(in EncounterWorldView world)
             {
                 for (var i = _count - 1; i >= 0; i--)
                 {
-                    if (world.NowSec > _entries[i].EndSec + 0.5f)
+                    ref var e = ref _entries[i];
+                    EncounterActor caster = default;
+                    var hasLiveCaster = e.CasterId != 0UL && world.TryFindActor(e.CasterId, out caster);
+                    var stillCastingSame = hasLiveCaster && caster.IsCasting && caster.CastActionId == e.ActionId;
+                    if (stillCastingSame)
+                    {
+                        if (caster.CastRemainingSec > 0.05f)
+                        {
+                            var liveEnd = world.NowSec + caster.CastRemainingSec;
+                            if (liveEnd > e.EndSec)
+                                e.EndSec = liveEnd;
+                        }
+                        else if (world.NowSec >= e.EndSec)
+                        {
+                            e.EndSec = world.NowSec + 0.25f;
+                        }
+                    }
+
+                    if (world.NowSec > e.EndSec + 0.5f && !stillCastingSame)
                         RemoveAt(i);
                 }
             }
@@ -272,27 +337,80 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 {
                     ref readonly var e = ref _entries[i];
                     var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
-                    sink.SubmitHazard(HazardSpec.Rect(
+                    var spec = HazardSpec.Rect(
                         e.PosXZ, e.RotRad, 40f, 10f, startSec, e.EndSec,
-                        id: e.HazardId, dangerWeight: i == 0 ? 3f : 0.8f, actionId: e.ActionId));
+                        id: e.HazardId, dangerWeight: i == 0 ? 3f : 0.8f, actionId: e.ActionId);
+                    sink.SubmitHazard(in spec);
+                    if (i >= 1)
+                        sink.SubmitFutureHazard(in spec);
                 }
 
-                // Stay near the X=100 center line only while Impact2 knockback is active so Stonecarver cleaves never fight a mandatory anchor.
-                if (!_kb2.IsKbActive)
+                var safeSign = _entries[0].PosXZ.X > ArenaCenterXZ.X ? -1f : 1f;
+                var selfMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
+
+                // During Impact2 knockback, pin the player to the safe side of the X=100 midline just south of the 10m circle
+                // so radial knockback lands well inside the platform and close enough to cross for cleave 2.
+                if (_kb2.IsKbActive)
+                {
+                    var launchX = Math.Clamp(_kb2.OriginXZ.X + (safeSign * 2.0f), ArenaCenterXZ.X - 18f, ArenaCenterXZ.X + 18f);
+                    var launchZ = Math.Clamp(_kb2.OriginXZ.Y + 10.55f, ArenaCenterXZ.Y - 18f, ArenaCenterXZ.Y + 18f);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = new Vector2(launchX, launchZ),
+                        RadiusYalms = 0.65f,
+                        TargetPartyMask = selfMask,
+                        Weight = 5f,
+                        StartSec = world.NowSec,
+                        EndSec = _kb2.EndSec,
+                        IsMandatory = true,
+                        KnockbackDependent = true
+                    });
+                    return;
+                }
+
+                // While cleave 1 is still resolving with cleave 2 queued, pre-position near the safe side of the X=100 midline.
+                if (_count >= 2)
+                {
+                    var prePosX = ArenaCenterXZ.X + (safeSign * 2.0f);
+                    var prePosZ = Math.Clamp(world.Player.PosXZ.Y, ArenaCenterXZ.Y - 17.5f, ArenaCenterXZ.Y + 17.5f);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = new Vector2(prePosX, prePosZ),
+                        RadiusYalms = 1.5f,
+                        TargetPartyMask = selfMask,
+                        Weight = 4f,
+                        StartSec = world.NowSec,
+                        EndSec = _entries[0].EndSec,
+                        IsMandatory = true,
+                        KnockbackDependent = false
+                    });
+                }
+            }
+
+            private void RemoveMatching(ulong casterId, uint actionId)
+            {
+                if (_count == 0)
                     return;
 
-                var anchorZ = Math.Clamp(world.Player.PosXZ.Y, ArenaCenterXZ.Y - 18f, ArenaCenterXZ.Y + 18f);
-                sink.SubmitGoal(new GoalHintSpec
+                for (var i = 0; i < _count; i++)
                 {
-                    Kind = GoalHintKind.PointAnchor,
-                    TargetXZ = new Vector2(ArenaCenterXZ.X, anchorZ),
-                    RadiusYalms = 3.5f,
-                    TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
-                    Weight = 3f,
-                    StartSec = world.NowSec,
-                    EndSec = _kb2.EndSec,
-                    IsMandatory = false
-                });
+                    if (_entries[i].CasterId == casterId && _entries[i].ActionId == actionId)
+                    {
+                        RemoveAt(i);
+                        return;
+                    }
+                }
+
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_entries[i].ActionId == actionId)
+                    {
+                        RemoveAt(i);
+                        return;
+                    }
+                }
             }
 
             private void RemoveAt(int idx)

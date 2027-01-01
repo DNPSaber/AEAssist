@@ -48,9 +48,15 @@ internal static class ExecutionWindowGates
             return false;
         // 常规决策按 `CanSubmitOgcd`（已扣掉本周期已用插槽）；plan 步骤的序列布局本身就是容量声明，
         // 只看"从此刻起还插不插得下"，不再拿整周期总数和已用数相减。
+        var allowGcdTailIdleOgcd = !window.ServerAckPending
+            && window.SubmittedReservations == 0
+            && window.PrePullOpenMs is not > 0
+            && window.GcdRemainingMs is > 0
+            && window.GcdQueueOpenMs is > 0
+            && window.GcdRemainingMs <= window.GcdQueueOpenMs;
         if (!planStep && !window.CanSubmitOgcd
             && !(intent is { Lane: ActionLane.Ogcd, AllowIdleOgcd: true }
-                && (window.CanSubmitIdleOgcd || (forced && !window.ServerAckPending))))
+                && (window.CanSubmitIdleOgcd || allowGcdTailIdleOgcd || (forced && !window.ServerAckPending))))
             return false;
         if (planStep && (window.ServerAckPending || window.WeavesThatFit <= 0))
             return false;

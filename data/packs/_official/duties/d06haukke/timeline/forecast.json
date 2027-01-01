@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d06haukke",
+  "encounterId": "ecs-d06haukke",
+  "encounterHash": "5e5d012ef44f5768",
+  "liveCasts": {"scriptHash":"5e5d012ef44f57688aa5772654683dfba11cf8c54bad282b1bba2b84d01fbb5c","cast":[28643,28648],"area":[489,705,855,860,28646],"damage":[28645,28649],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

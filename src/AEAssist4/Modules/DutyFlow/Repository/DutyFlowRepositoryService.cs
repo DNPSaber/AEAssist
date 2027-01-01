@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http;
@@ -5,6 +6,7 @@ using AEAssist4.Config;
 using AEAssist4.ContentPacks;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
 using Dalamud.Plugin;
@@ -17,8 +19,6 @@ namespace AEAssist4.DutyFlow.Repository;
 /// Release/zip/散文件按需下载、流程与脚本安全校验、本地安装/启停/卸载以及框架线程热重载联动。
 /// </summary>
 [Service]
-[SuppressMessage("AEAssist4", "AEAS0010",
-    Justification = "Background Trust repository probing, package downloads, and Roslyn script validation run off the framework thread with bounded shutdown wait; UI reads immutable snapshots.")]
 [SuppressMessage("AEAssist4", "AEAS0011",
     Justification = "Synchronizes background task tracking, disabled package cache, and per-package in-flight installation guards across worker and framework threads.")]
 [SuppressMessage("AEAssist4", "AEAS0008",
@@ -31,10 +31,10 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
     private readonly FrameworkDispatcher? _dispatcher;
     private readonly string? _coreAssemblyDirectory;
     private readonly Action? _onRepositoriesChangedOverride;
-    private readonly HttpClient _http;
-    private readonly CancellationTokenSource _shutdown = new();
+    private readonly RepositoryTransport _transport;
+    private readonly ManagedBackgroundWorkHost _work = new(nameof(DutyFlowRepositoryService));
     private readonly object _gate = new();
-    private readonly HashSet<Task> _inFlightTasks = [];
+    private readonly Dictionary<string, object> _currentProbes = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _inFlightInstalls = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _disabledPackages = new(StringComparer.OrdinalIgnoreCase);
     private DutyFlowRepositorySnapshot _snapshot = DutyFlowRepositorySnapshot.Empty;
@@ -57,7 +57,8 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             handler: null,
             onRepositoriesChanged: null,
             openBrowser: null,
-            authTimeout: null)
+            authTimeout: null,
+            allowLoopbackForTests: false)
     {
     }
 
@@ -70,7 +71,8 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         string? coreAssemblyDirectory = null,
         Action? onRepositoriesChanged = null,
         Func<Uri, bool>? openBrowser = null,
-        TimeSpan? authTimeout = null)
+        TimeSpan? authTimeout = null,
+        bool allowLoopbackForTests = false)
         : this(
             configuration,
             pluginInterface,
@@ -80,7 +82,8 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             handler,
             onRepositoriesChanged,
             openBrowser,
-            authTimeout)
+            authTimeout,
+            allowLoopbackForTests)
     {
     }
 
@@ -93,8 +96,10 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         HttpMessageHandler? handler,
         Action? onRepositoriesChanged,
         Func<Uri, bool>? openBrowser,
-        TimeSpan? authTimeout)
+        TimeSpan? authTimeout,
+        bool allowLoopbackForTests)
     {
+        ManifestAdapter = new TrustRepositoryManifestAdapter(this);
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
         _pluginInterface = pluginInterface ?? throw new ArgumentNullException(nameof(pluginInterface));
         _coreAssemblyDirectory = coreAssemblyDirectory;
@@ -108,29 +113,26 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         SyncDisabledPackagesCacheLocked();
         LoadPersistedCredentialsLocked();
 
-        _http = new HttpClient(handler ?? CreateDefaultHandler(), disposeHandler: true)
-        {
-            Timeout = TimeSpan.FromSeconds(30),
-            MaxResponseContentBufferSize = MaxHttpResponseBytes,
-        };
-
+        _transport = new RepositoryTransport(handler,
+            allowLoopback: handler is not null && allowLoopbackForTests, TimeSpan.FromSeconds(30));
         try
         {
-            _http.DefaultRequestHeaders.UserAgent.ParseAdd("AEAssist4/1.0");
-            _http.DefaultRequestHeaders.Accept.ParseAdd("application/json, application/zip, application/octet-stream, */*");
             DutyFlowPackageInstaller.PruneStaleFolders(ReposRootDirectory);
             SyncSourcesFromConfiguration();
             RefreshInstalledSnapshot();
         }
         catch
         {
-            DisposeTransport();
+            _work.Stop(_transport.Dispose);
             throw;
         }
     }
 
     /// <summary>第三方配置包本地存储根目录（<c>DutyFlowRepos/</c>）。</summary>
     public string ReposRootDirectory { get; }
+
+    internal TrustRepositoryManifestAdapter ManifestAdapter { get; }
+    internal event Action? SourcesChanged;
 
     /// <summary>当前仓库源、已安装包与操作状态的不可变快照。</summary>
     public DutyFlowRepositorySnapshot Snapshot => Volatile.Read(ref _snapshot);
@@ -148,6 +150,9 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             return false;
 
         var normalizedUrl = location!.NormalizedInputUrl;
+        if (!_transport.TryParseAllowedInitialUri(normalizedUrl, out _, out error))
+            return false;
+
         lock (_gate)
         {
             var entries = _configuration.DutyFlow.RepositorySources;
@@ -189,6 +194,7 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             if (removed == 0)
                 return false;
 
+            _currentProbes.Remove(url);
             if (_credentials.Remove(url))
                 PersistCredentialsLocked();
 
@@ -249,10 +255,8 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
     /// <summary>触发单个仓库源的后台清单探查。</summary>
     public void ProbeSource(string url)
     {
-        if (_disposed || string.IsNullOrWhiteSpace(url))
-            return;
-
-        LaunchBackgroundTask(token => ProbeSourceAsync(url, token));
+        if (BeginProbe(url) is { } probe)
+            LaunchBackgroundTask(token => ManifestAdapter.ProbeAsync(url, probe, token).AsTask());
     }
 
     /// <summary>触发全部启用仓库源的后台清单探查与本地已安装包扫描。</summary>
@@ -271,26 +275,8 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
     }
 
     /// <summary>后台下载、校验并安装（或更新）指定仓库源中的配置包，成功后自动通知热重载。</summary>
-    public void InstallOrUpdatePackage(string sourceUrl, string packageId)
-    {
-        if (_disposed || string.IsNullOrWhiteSpace(sourceUrl) || string.IsNullOrWhiteSpace(packageId))
-            return;
-
-        lock (_gate)
-        {
-            if (_disposed)
-                return;
-
-            if (!_inFlightInstalls.Add(packageId))
-            {
-                CoreLogger.Warning($"Ignored duplicate install request for Trust repository package '{packageId}': an operation is already in progress.");
-                return;
-            }
-
-            if (!LaunchBackgroundTaskLocked(token => InstallOrUpdatePackageCoreWithGuardAsync(sourceUrl, packageId, token)))
-                _inFlightInstalls.Remove(packageId);
-        }
-    }
+    public void InstallOrUpdatePackage(string sourceUrl, string packageId) =>
+        _ = InstallOrUpdatePackageAsync(sourceUrl, packageId);
 
     /// <summary>卸载并删除本地 <c>DutyFlowRepos/&lt;packageId&gt;/</c> 目录，并清理其禁用标记与触发热重载。</summary>
     public bool UninstallPackage(string packageId)
@@ -366,6 +352,10 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
 
     /// <summary>从已启用的第三方配置包索引中 O(1) 解析匹配目标副本的单份流程文件路径（按 <c>PackageId</c> 升序确定性优先）。</summary>
     public bool TryResolveFlowFile(uint territoryId, string? dutyKey, uint conditionId, out string filePath)
+        => TryResolveFlowFile(territoryId, dutyKey, conditionId, null, out filePath);
+
+    internal bool TryResolveFlowFile(
+        uint territoryId, string? dutyKey, uint conditionId, string? officialDuty, out string filePath)
     {
         filePath = string.Empty;
         if (territoryId == 0u && string.IsNullOrWhiteSpace(dutyKey) && conditionId == 0u)
@@ -378,10 +368,8 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             for (var j = 0; j < pkg.Flows.Count; j++)
             {
                 var flow = pkg.Flows[j];
-                var matched = (territoryId != 0u && flow.TerritoryId == territoryId)
-                    || (!string.IsNullOrWhiteSpace(dutyKey) && string.Equals(flow.DutyKey, dutyKey, StringComparison.OrdinalIgnoreCase))
-                    || (conditionId != 0u && flow.ConditionId == conditionId);
-                if (!matched)
+                if (!RepositorySourceArbiter.MatchesDuty(territoryId, dutyKey, conditionId,
+                        flow.TerritoryId, flow.DutyKey, flow.ConditionId, officialDuty))
                     continue;
 
                 if (DutyFlowPackageInstaller.TryResolvePackageRelativeFile(pkg.PackageDirectory, flow.RelativePath, out var candidate)
@@ -410,7 +398,9 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             for (var j = 0; j < pkg.Scripts.Count; j++)
             {
                 var script = pkg.Scripts[j];
-                if (!string.Equals(script.ScriptKey, scriptKey, StringComparison.OrdinalIgnoreCase))
+                if (!string.Equals(script.ScriptKey, scriptKey, StringComparison.OrdinalIgnoreCase)
+                    || !string.IsNullOrWhiteSpace(dutyKey) && !string.IsNullOrWhiteSpace(script.DutyKey)
+                    && !string.Equals(dutyKey, script.DutyKey, StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 if (DutyFlowPackageInstaller.TryResolvePackageRelativeFile(pkg.PackageDirectory, script.RelativePath, out var candidate)
@@ -482,92 +472,48 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         }
     }
 
-    internal async Task<bool> ProbeSourceAsync(string url, CancellationToken cancellationToken = default)
+    internal Task<bool> ProbeSourceAsync(string url, CancellationToken cancellationToken = default)
+        => BeginProbe(url) is { } probe
+            ? ManifestAdapter.ProbeAsync(url, probe, cancellationToken).AsTask()
+            : Task.FromResult(false);
+
+    private object? BeginProbe(string url)
     {
-        if (!DutyFlowRepositoryUrlResolver.TryParse(url, out var location, out var parseError))
+        lock (_gate)
         {
-            UpdateSourceState(url, DutyFlowSourceProbeState.Failed, null, null, parseError);
-            return false;
+            if (_disposed || string.IsNullOrWhiteSpace(url)
+                || !_configuration.DutyFlow.RepositorySources.Any(s => string.Equals(s.Url, url, StringComparison.OrdinalIgnoreCase)))
+                return null;
+
+            // Reserve the request before dispatch so a delayed worker cannot supersede a newer click.
+            return _currentProbes[url] = new object();
         }
-
-        UpdateSourceState(url, DutyFlowSourceProbeState.Probing, null, null, null);
-
-        var candidates = DutyFlowRepositoryUrlResolver.BuildManifestProbeCandidates(location!);
-        string? lastError = null;
-
-        foreach (var candidate in candidates)
-        {
-            try
-            {
-                Uri manifestUri;
-                if (candidate.IsGiteeLatestReleaseApi)
-                {
-                    var releaseJson = await FetchBytesForSourceAsync(url, candidate.Uri, candidate.Uri, cancellationToken).ConfigureAwait(false);
-                    if (!DutyFlowRepositoryUrlResolver.TryExtractGiteeReleaseAssetUrl(
-                            releaseJson,
-                            DutyFlowRepositoryUrlResolver.ManifestFileName,
-                            out var resolvedAsset))
-                    {
-                        lastError = $"Latest Gitee release does not contain {DutyFlowRepositoryUrlResolver.ManifestFileName} asset.";
-                        continue;
-                    }
-                    manifestUri = resolvedAsset!;
-                }
-                else
-                {
-                    manifestUri = candidate.Uri;
-                }
-
-                var manifestBytes = await FetchBytesForSourceAsync(url, manifestUri, manifestUri, cancellationToken).ConfigureAwait(false);
-                if (!DutyFlowRepositoryManifest.TryParse(manifestBytes, out var manifest, out var manifestError))
-                {
-                    lastError = manifestError;
-                    continue;
-                }
-
-                UpdateSourceState(url, DutyFlowSourceProbeState.Ready, manifest, manifestUri, null);
-                return true;
-            }
-            catch (RepositoryAuthException ex) when (!cancellationToken.IsCancellationRequested)
-            {
-                lastError = ex.Message;
-                break;
-            }
-            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && IsTransientOrFormatError(ex))
-            {
-                lastError = ex.Message;
-            }
-        }
-
-        UpdateSourceState(url, DutyFlowSourceProbeState.Failed, null, null, lastError ?? $"Failed to locate {DutyFlowRepositoryUrlResolver.ManifestFileName}.");
-        return false;
     }
 
-    internal async Task<bool> InstallOrUpdatePackageAsync(string sourceUrl, string packageId, CancellationToken cancellationToken = default)
+    internal Task<bool> InstallOrUpdatePackageAsync(string sourceUrl, string packageId, CancellationToken cancellationToken = default)
     {
-        if (_disposed || string.IsNullOrWhiteSpace(sourceUrl) || string.IsNullOrWhiteSpace(packageId))
-            return false;
+        if (string.IsNullOrWhiteSpace(sourceUrl) || string.IsNullOrWhiteSpace(packageId))
+            return Task.FromResult(false);
 
         lock (_gate)
         {
             if (_disposed)
-                return false;
-
+                return Task.FromResult(false);
             if (!_inFlightInstalls.Add(packageId))
             {
                 CoreLogger.Warning($"Rejected concurrent install request for Trust repository package '{packageId}': an operation is already in progress.");
-                return false;
+                return Task.FromResult(false);
             }
-        }
 
-        return await InstallOrUpdatePackageCoreWithGuardAsync(sourceUrl, packageId, cancellationToken).ConfigureAwait(false);
+            return _work.RunAsync(_ => InstallOrUpdatePackageCoreWithGuardAsync(sourceUrl, packageId, cancellationToken).AsTask());
+        }
     }
 
-    private async Task<bool> InstallOrUpdatePackageCoreWithGuardAsync(string sourceUrl, string packageId, CancellationToken cancellationToken)
+    private async ContextFreeTask<bool> InstallOrUpdatePackageCoreWithGuardAsync(string sourceUrl, string packageId, CancellationToken cancellationToken)
     {
         try
         {
-            return await InstallOrUpdatePackageCoreAsync(sourceUrl, packageId, cancellationToken).ConfigureAwait(false);
+            return await InstallOrUpdatePackageCoreAsync(sourceUrl, packageId, cancellationToken);
         }
         finally
         {
@@ -576,32 +522,29 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         }
     }
 
-    private async Task<bool> InstallOrUpdatePackageCoreAsync(string sourceUrl, string packageId, CancellationToken cancellationToken)
+    private async ContextFreeTask<bool> InstallOrUpdatePackageCoreAsync(string sourceUrl, string packageId, CancellationToken cancellationToken)
     {
-        CancellationToken shutdownToken;
-        try
-        {
-            shutdownToken = _shutdown.Token;
-        }
-        catch (ObjectDisposedException)
-        {
-            return false;
-        }
-
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, shutdownToken);
-        return await ExecuteInstallPackageAsync(sourceUrl, packageId, cancellationToken, linkedCts.Token).ConfigureAwait(false);
+        using var linkedCts = _work.Link(cancellationToken);
+        return await ExecuteInstallPackageAsync(sourceUrl, packageId, cancellationToken, linkedCts.Token);
     }
 
-    private async Task<bool> ExecuteInstallPackageAsync(
+    private async ContextFreeTask<bool> ExecuteInstallPackageAsync(
         string sourceUrl,
         string packageId,
         CancellationToken callerToken,
         CancellationToken effectiveToken)
     {
         var source = Snapshot.Sources.FirstOrDefault(s => string.Equals(s.Url, sourceUrl, StringComparison.OrdinalIgnoreCase));
-        if (source?.Manifest is null || source.ResolvedManifestUri is null)
+        if (source is not { Enabled: true } || source.Manifest is null || source.ResolvedManifestUri is null)
         {
             SetPackageOperation(packageId, DutyFlowPackageOperationState.Failed, "Repository manifest is not loaded; refresh source first.");
+            return false;
+        }
+
+        if (Snapshot.InstalledByPackageId.TryGetValue(packageId, out var installed)
+            && !RepositorySourceArbiter.CanManageTrust(installed, source.Url))
+        {
+            SetPackageOperation(packageId, DutyFlowPackageOperationState.Failed, "The package is already installed from a different source.");
             return false;
         }
 
@@ -621,12 +564,6 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             return false;
         }
 
-        if (!DutyFlowRepositoryUrlResolver.TryParse(source.Url, out var location, out var urlError))
-        {
-            SetPackageOperation(packageId, DutyFlowPackageOperationState.Failed, urlError);
-            return false;
-        }
-
         SetPackageOperation(packageId, DutyFlowPackageOperationState.Downloading, null);
 
         var stagingRoot = Path.Combine(ReposRootDirectory, ".staging");
@@ -636,119 +573,11 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         {
             Directory.CreateDirectory(stagingRoot);
 
-            string? packageSha256 = null;
-            var staged = false;
-            var zipIntegrityOrSecurityFailed = false;
-            string? lastError = null;
-
-            var zipCandidates = DutyFlowRepositoryUrlResolver.BuildPackageZipCandidates(location!, source.ResolvedManifestUri, package);
-            if (zipCandidates.Count > 0 && string.IsNullOrWhiteSpace(package.Sha256))
+            var (packageSha256, stageError) = await ManifestAdapter.StageAsync(
+                source.Url, source.ResolvedManifestUri, package, stagingDir, effectiveToken);
+            if (stageError is not null)
             {
-                zipIntegrityOrSecurityFailed = true;
-                lastError = "SHA-256 is required for zip package downloads.";
-            }
-            else
-            {
-                foreach (var candidate in zipCandidates)
-                {
-                    try
-                    {
-                        var downloadUri = candidate.Uri;
-                        if (candidate.IsGiteeLatestReleaseApi)
-                        {
-                            var releaseJson = await FetchBytesForSourceAsync(sourceUrl, downloadUri, source.ResolvedManifestUri, effectiveToken).ConfigureAwait(false);
-                            if (!DutyFlowRepositoryUrlResolver.TryExtractGiteeReleaseAssetUrl(releaseJson, candidate.AssetName ?? string.Empty, out var resolvedAsset))
-                            {
-                                lastError = $"Latest Gitee release does not contain asset '{candidate.AssetName}'.";
-                                continue;
-                            }
-                            downloadUri = resolvedAsset!;
-                        }
-
-                        var zipBytes = await FetchBytesForSourceAsync(sourceUrl, downloadUri, source.ResolvedManifestUri, effectiveToken).ConfigureAwait(false);
-                        if (!DutyFlowPackageInstaller.VerifySha256(zipBytes, package.Sha256))
-                        {
-                            zipIntegrityOrSecurityFailed = true;
-                            lastError = "SHA-256 verification failed for downloaded package archive.";
-                            break;
-                        }
-
-                        if (!DutyFlowPackageInstaller.TryStageFromZip(zipBytes, package.PackageId, stagingDir, out var stageError))
-                        {
-                            zipIntegrityOrSecurityFailed = true;
-                            lastError = stageError;
-                            break;
-                        }
-
-                        packageSha256 = package.Sha256;
-                        staged = true;
-                        break;
-                    }
-                    catch (RepositoryAuthException ex) when (!effectiveToken.IsCancellationRequested)
-                    {
-                        zipIntegrityOrSecurityFailed = true;
-                        lastError = ex.Message;
-                        break;
-                    }
-                    catch (UnsafeRedirectException ex) when (!effectiveToken.IsCancellationRequested)
-                    {
-                        zipIntegrityOrSecurityFailed = true;
-                        lastError = ex.Message;
-                        break;
-                    }
-                    catch (Exception ex) when (!effectiveToken.IsCancellationRequested && IsTransientOrFormatError(ex))
-                    {
-                        lastError = ex.Message;
-                    }
-                }
-            }
-
-            if (!staged && !zipIntegrityOrSecurityFailed && package.Files.Count > 0)
-            {
-                try
-                {
-                    var downloadedFiles = new List<(string RelativePath, byte[] Bytes)>(package.Files.Count);
-                    foreach (var fileEntry in package.Files)
-                    {
-                        if (!DutyFlowPackageInstaller.TryValidateRelativePath(fileEntry.Path, out var safeRelPath, out var pathError))
-                            throw new InvalidDataException(pathError ?? $"Invalid file path '{fileEntry.Path}'.");
-
-                        if (!DutyFlowRepositoryUrlResolver.TryResolvePackageFileUri(source.ResolvedManifestUri, fileEntry, out var fileUri))
-                            throw new InvalidDataException($"Invalid file URL for '{safeRelPath}'.");
-
-                        var fileBytes = await FetchBytesForSourceAsync(sourceUrl, fileUri!, source.ResolvedManifestUri, effectiveToken).ConfigureAwait(false);
-                        if (DutyFlowPackageInstaller.RequiresSha256ForLooseFile(safeRelPath))
-                        {
-                            if (!DutyFlowPackageInstaller.VerifySha256(fileBytes, fileEntry.Sha256))
-                                throw new InvalidDataException($"SHA-256 is required and must match for script file '{safeRelPath}'.");
-                        }
-                        else if (!string.IsNullOrWhiteSpace(fileEntry.Sha256))
-                        {
-                            if (!DutyFlowPackageInstaller.VerifySha256(fileBytes, fileEntry.Sha256))
-                                throw new InvalidDataException($"SHA-256 verification failed for '{safeRelPath}'.");
-                        }
-
-                        downloadedFiles.Add((safeRelPath, fileBytes));
-                    }
-
-                    if (!DutyFlowPackageInstaller.TryStageFromFiles(downloadedFiles, package.PackageId, stagingDir, out var stageError))
-                    {
-                        lastError = stageError;
-                    }
-                    else
-                    {
-                        staged = true;
-                    }
-                }
-                catch (Exception ex) when (!effectiveToken.IsCancellationRequested && IsTransientOrFormatError(ex))
-                {
-                    lastError = ex.Message;
-                }
-            }
-
-            if (!staged)
-            {
-                SetPackageOperation(packageId, DutyFlowPackageOperationState.Failed, lastError ?? "Failed to download or stage Trust configuration package.");
+                SetPackageOperation(packageId, DutyFlowPackageOperationState.Failed, stageError);
                 return false;
             }
 
@@ -779,6 +608,7 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
                 Scripts: validatedScripts,
                 ScriptKeys: scriptKeys);
 
+            effectiveToken.ThrowIfCancellationRequested();
             DutyFlowPackageInstaller.CommitStagedPackage(ReposRootDirectory, package.PackageId, stagingDir, metadata);
             RefreshInstalledSnapshot();
             SetPackageOperation(packageId, DutyFlowPackageOperationState.Succeeded, null);
@@ -787,9 +617,12 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             CoreLogger.Info($"Installed Trust configuration package '{package.PackageId}' (version={package.Version ?? "-"}, flows={validatedFlows.Count}, scripts={validatedScripts.Count}) from {source.Url}.");
             return true;
         }
-        catch (OperationCanceledException) when (!callerToken.IsCancellationRequested && _shutdown.IsCancellationRequested)
+        catch (OperationCanceledException) when (effectiveToken.IsCancellationRequested)
         {
-            return false;
+            if (!callerToken.IsCancellationRequested)
+                return false;
+            SetPackageOperation(packageId, DutyFlowPackageOperationState.Failed, "Installation cancelled.");
+            throw;
         }
         catch (Exception ex) when (!effectiveToken.IsCancellationRequested)
         {
@@ -799,55 +632,23 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         }
         finally
         {
-            TryDeleteDirectory(stagingDir);
+            ContentPackArchiveExtractor.TryDeleteDirectory(stagingDir);
         }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        Task[] pending;
         lock (_gate)
         {
             if (_disposed)
                 return;
 
             _disposed = true;
+            _currentProbes.Clear();
             CancelAllActiveAuthFlowsLocked();
-            pending = [.. _inFlightTasks];
         }
-
-        _shutdown.Cancel();
-        var allStopped = true;
-        try
-        {
-            if (pending.Length > 0 && !Task.WhenAll(pending).Wait(TimeSpan.FromSeconds(2)))
-            {
-                allStopped = false;
-                CoreLogger.Warning("Trust repository background tasks did not stop within 2 s; deferring transport disposal until completion.");
-                _ = Task.WhenAll(pending).ContinueWith(
-                    static (completed, state) =>
-                    {
-                        if (completed.IsFaulted)
-                            CoreLogger.Warning($"Trust repository background task failed during deferred disposal: {completed.Exception?.GetBaseException().Message}");
-                        ((DutyFlowRepositoryService)state!).DisposeTransport();
-                    },
-                    this,
-                    CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
-            }
-        }
-        catch (AggregateException ex) when (ex.Flatten().InnerExceptions.All(static inner => inner is OperationCanceledException))
-        {
-        }
-        catch (Exception ex)
-        {
-            CoreLogger.Warning($"Trust repository background task stopped with an error: {ex.Message}");
-        }
-
-        if (allStopped)
-            DisposeTransport();
+        _work.Stop(_transport.Dispose);
     }
 
     private void NotifyContentChanged(bool onFrameworkThread)
@@ -864,6 +665,7 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
             }
             catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
             {
+                BoundaryDiagnostics.Record(ex);
             }
         }
         else
@@ -900,14 +702,6 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         _disabledPackages = next;
     }
 
-    private void DisposeTransport()
-    {
-        try { _shutdown.Dispose(); }
-        catch (ObjectDisposedException) { }
-        try { _http.Dispose(); }
-        catch (ObjectDisposedException) { }
-    }
-
     private void LaunchBackgroundTask(Func<CancellationToken, Task> work)
     {
         lock (_gate)
@@ -919,53 +713,9 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         if (_disposed)
             return false;
 
-        CancellationToken token;
-        try
-        {
-            token = _shutdown.Token;
-        }
-        catch (ObjectDisposedException)
-        {
-            return false;
-        }
-
-        var task = Task.Run(async () =>
-        {
-            try
-            {
-                await work(token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-            }
-            catch (Exception ex)
-            {
-                CoreLogger.Warning($"Trust repository background task failed: {ex.Message}");
-            }
-        });
-
-        _inFlightTasks.Add(task);
-        _ = task.ContinueWith(
-            static (completed, state) =>
-            {
-                if (completed.IsFaulted)
-                    CoreLogger.Warning($"Trust repository background task failed: {completed.Exception?.GetBaseException().Message}");
-                ((DutyFlowRepositoryService)state!).UntrackTask(completed);
-            },
-            this,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+        _ = _work.RunAsync(work);
         return true;
     }
-
-    private void UntrackTask(Task task)
-    {
-        lock (_gate)
-            _inFlightTasks.Remove(task);
-    }
-
-    private sealed class UnsafeRedirectException(string message) : IOException(message);
 
     private void SyncSourcesFromConfiguration()
     {
@@ -1012,63 +762,63 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
 
             return current with { Sources = nextSources };
         });
+        SourcesChanged?.Invoke();
     }
 
-    private void UpdateSourceState(
+    internal bool UpdateSourceState(
         string url,
+        object probe,
         DutyFlowSourceProbeState state,
         DutyFlowRepositoryManifest? manifest,
         Uri? resolvedManifestUri,
         string? error)
     {
         var now = TimeProvider.System.GetUtcNow();
-        string? explicitUserLabel = null;
+        var labelChanged = false;
         lock (_gate)
         {
-            var entries = _configuration.DutyFlow.RepositorySources;
-            for (var i = 0; i < entries.Count; i++)
+            if (!_currentProbes.TryGetValue(url, out var currentProbe) || !ReferenceEquals(currentProbe, probe))
+                return false;
+            if (state != DutyFlowSourceProbeState.Probing)
+                _currentProbes.Remove(url);
+
+            var explicitUserLabel = _configuration.DutyFlow.RepositorySources
+                .FirstOrDefault(entry => string.Equals(entry.Url, url, StringComparison.OrdinalIgnoreCase))?.Label;
+            UpdateSnapshot(current =>
             {
-                if (string.Equals(entries[i].Url, url, StringComparison.OrdinalIgnoreCase))
+                var next = new List<DutyFlowSourceSnapshot>(current.Sources.Count);
+                foreach (var item in current.Sources)
                 {
-                    explicitUserLabel = entries[i].Label;
-                    break;
+                    if (string.Equals(item.Url, url, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var nextManifest = state == DutyFlowSourceProbeState.Ready ? manifest : state == DutyFlowSourceProbeState.Probing ? item.Manifest : null;
+                        var nextLabel = RepositoryDisplayNameResolver.Resolve(explicitUserLabel, nextManifest?.Name, item.Url);
+                        if (!string.Equals(item.Label, nextLabel, StringComparison.Ordinal))
+                            labelChanged = true;
+
+                        next.Add(item with
+                        {
+                            Label = nextLabel,
+                            State = state,
+                            Manifest = nextManifest,
+                            ResolvedManifestUri = state == DutyFlowSourceProbeState.Ready ? resolvedManifestUri : state == DutyFlowSourceProbeState.Probing ? item.ResolvedManifestUri : null,
+                            Error = error,
+                            LastProbedAtUtc = state is DutyFlowSourceProbeState.Ready or DutyFlowSourceProbeState.Failed ? now : item.LastProbedAtUtc,
+                        });
+                    }
+                    else
+                    {
+                        next.Add(item);
+                    }
                 }
-            }
+                return current with { Sources = next };
+            });
         }
 
-        var labelChanged = false;
-        UpdateSnapshot(current =>
-        {
-            var next = new List<DutyFlowSourceSnapshot>(current.Sources.Count);
-            foreach (var item in current.Sources)
-            {
-                if (string.Equals(item.Url, url, StringComparison.OrdinalIgnoreCase))
-                {
-                    var nextManifest = state == DutyFlowSourceProbeState.Ready ? manifest : state == DutyFlowSourceProbeState.Probing ? item.Manifest : null;
-                    var nextLabel = RepositoryDisplayNameResolver.Resolve(explicitUserLabel, nextManifest?.Name, item.Url);
-                    if (!string.Equals(item.Label, nextLabel, StringComparison.Ordinal))
-                        labelChanged = true;
-
-                    next.Add(item with
-                    {
-                        Label = nextLabel,
-                        State = state,
-                        Manifest = nextManifest,
-                        ResolvedManifestUri = state == DutyFlowSourceProbeState.Ready ? resolvedManifestUri : state == DutyFlowSourceProbeState.Probing ? item.ResolvedManifestUri : null,
-                        Error = error,
-                        LastProbedAtUtc = state is DutyFlowSourceProbeState.Ready or DutyFlowSourceProbeState.Failed ? now : item.LastProbedAtUtc,
-                    });
-                }
-                else
-                {
-                    next.Add(item);
-                }
-            }
-            return current with { Sources = next };
-        });
-
+        SourcesChanged?.Invoke();
         if (labelChanged && state == DutyFlowSourceProbeState.Ready)
             Interlocked.Increment(ref _contentRevision);
+        return true;
     }
 
     private void SetPackageOperation(string packageId, DutyFlowPackageOperationState state, string? error)
@@ -1103,23 +853,6 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
         return Path.Combine(App.BaseDirectory, "DutyFlowRepos");
     }
 
-    private static bool IsTransientOrFormatError(Exception ex) =>
+    internal static bool IsTransientOrFormatError(Exception ex) =>
         ex is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException;
-
-    private static SocketsHttpHandler CreateDefaultHandler() => new()
-    {
-        AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-        AllowAutoRedirect = true,
-    };
-
-    private static void TryDeleteDirectory(string dir)
-    {
-        try
-        {
-            if (Directory.Exists(dir))
-                Directory.Delete(dir, recursive: true);
-        }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
 }

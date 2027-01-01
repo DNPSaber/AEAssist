@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "a11cetus",
+  "encounterId": "ecs-a11cetus",
+  "encounterHash": "dc6367c5da3a8470",
+  "liveCasts": {"scriptHash":"dc6367c5da3a847038bc18651f4cf43e3aed090df73dcffa38a7ef7d35056df1","cast":[5146,5152,5154,5162,5174,5175,5181,5185,5191,5192,5206,5374,5472],"area":[5143,5147,5148,5149,5150,5155,5156,5158,5161,5166,5172,5177,5179,5184,5195,5205,5207,5208,5341],"damage":[5153,5159,5182,5188,5212],"knockback":[5144,5160,5209]},
+  "coverage": [],
+  "windows": []
+}

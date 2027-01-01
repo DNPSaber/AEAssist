@@ -1002,6 +1002,10 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         private const float PartnerStagingMeetDistYalms = 4.0f;
         private const float MinStageRadiusFromCenterYalms = 5.5f;
         private const float MaxStageRadiusFromCenterYalms = 16.5f;
+        private const float TorrentAnchorRadiusYalms = 4.2f;
+        private const float TorrentAnchorToleranceYalms = 1.0f;
+        private const float OrbHelperSearchDistYalms = 10.0f;
+        private const float VulnPreStageClearanceYalms = 1.2f;
 
         private const int MaxOrbs = 8;
         private const int MaxCones = 24;
@@ -1023,6 +1027,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         {
             public bool Active;
             public ulong CasterId;
+            public int OrderIndex;
             public Vector2 OriginXZ;
             public float FacingRad;
             public float StartSec;
@@ -1038,6 +1043,11 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         private Vector2 _playerPosXZ;
         private bool _fastOrdered;
         private bool _slowOrdered;
+        private int _torrentNextOrder;
+        private bool _torrentHasDirection;
+        private float _torrentFirstFacingRad;
+        private float _torrentStepRad;
+        private int _torrentMaxResolvedOrder = -1;
 
         public Ex75GazeOfTheVoidSoaksComponent(EncounterModule module) : base(module) { }
 
@@ -1052,6 +1062,11 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             _playerPosXZ = Vector2.Zero;
             _fastOrdered = false;
             _slowOrdered = false;
+            _torrentNextOrder = 0;
+            _torrentHasDirection = false;
+            _torrentFirstFacingRad = 0f;
+            _torrentStepRad = 0f;
+            _torrentMaxResolvedOrder = -1;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -1100,6 +1115,23 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
         {
             if (cast.ActionId != AidGazeOfTheVoid2)
                 return;
+
+            var anyActiveCone = false;
+            for (var i = 0; i < MaxCones; i++)
+            {
+                if (_cones[i].Active)
+                {
+                    anyActiveCone = true;
+                    break;
+                }
+            }
+            if (!anyActiveCone)
+            {
+                _torrentNextOrder = 0;
+                _torrentHasDirection = false;
+                _torrentMaxResolvedOrder = -1;
+            }
+
             // ActionEffect lands ~0.24-0.32s after cast.EndSec; keep cone active until OnCastFinished/OnEventCast clears it.
             var endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 7f) + 0.35f;
             var startSec = MathF.Max(nowSec, endSec - 0.35f);
@@ -1107,10 +1139,26 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             {
                 if (!_cones[i].Active)
                 {
+                    var orderIndex = _torrentNextOrder++;
+                    if (orderIndex == 0)
+                    {
+                        _torrentFirstFacingRad = cast.RotationRad;
+                    }
+                    else if (orderIndex == 1 && !_torrentHasDirection)
+                    {
+                        var delta = MechanicsMath.WrapAngleRad(cast.RotationRad - _torrentFirstFacingRad);
+                        if (MathF.Abs(delta) > 0.25f)
+                        {
+                            _torrentStepRad = delta > 0f ? (MathF.PI * 0.25f) : -(MathF.PI * 0.25f);
+                            _torrentHasDirection = true;
+                        }
+                    }
+
                     _cones[i] = new ConeEntry
                     {
                         Active = true,
                         CasterId = caster.EntityId,
+                        OrderIndex = orderIndex,
                         OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                         FacingRad = cast.RotationRad,
                         StartSec = startSec,
@@ -1128,7 +1176,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             for (var i = 0; i < MaxCones; i++)
             {
                 if (_cones[i].Active && _cones[i].CasterId == caster.EntityId)
-                    _cones[i].Active = false;
+                    ClearConeAt(i);
             }
         }
 
@@ -1139,7 +1187,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             for (var i = 0; i < MaxCones; i++)
             {
                 if (_cones[i].Active && _cones[i].CasterId == caster.EntityId)
-                    _cones[i].Active = false;
+                    ClearConeAt(i);
             }
         }
 
@@ -1153,7 +1201,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         (_cones[i].CasterId == caster.EntityId ||
                          (MathF.Abs(MechanicsMath.WrapAngleRad(_cones[i].FacingRad - cast.RotationRad)) < 0.05f &&
                           MathF.Abs(_cones[i].EndSec - nowSec) < 1.0f)))
-                        _cones[i].Active = false;
+                        ClearConeAt(i);
                 }
                 return;
             }
@@ -1264,10 +1312,21 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 }
             }
 
+            var anyActiveCone = false;
             for (var i = 0; i < MaxCones; i++)
             {
-                if (_cones[i].Active && world.NowSec > _cones[i].EndSec + 0.5f)
-                    _cones[i].Active = false;
+                if (!_cones[i].Active)
+                    continue;
+                if (world.NowSec > _cones[i].EndSec + 0.5f)
+                    ClearConeAt(i);
+                else
+                    anyActiveCone = true;
+            }
+            if (!anyActiveCone)
+            {
+                _torrentNextOrder = 0;
+                _torrentHasDirection = false;
+                _torrentMaxResolvedOrder = -1;
             }
             for (var i = 0; i < MaxOrbs; i++)
             {
@@ -1293,6 +1352,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 if (_cones[i].Active && _cones[i].EndSec < earliestConeEnd)
                     earliestConeEnd = _cones[i].EndSec;
             }
+            var selfMask = (uint)world.PlayerSlot < 8u ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8;
             if (earliestConeEnd < float.MaxValue)
             {
                 for (var i = 0; i < MaxCones; i++)
@@ -1319,6 +1379,28 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         sink.SubmitHazard(in spec);
                     else
                         sink.SubmitFutureHazard(in spec);
+                }
+
+                // Guide the player through the standard 3-stage inner circle dodge (#7 start -> #0 -> #2).
+                if (_torrentHasDirection)
+                {
+                    var targetAngle = _torrentMaxResolvedOrder < 0
+                        ? (_torrentFirstFacingRad - _torrentStepRad)
+                        : (_torrentMaxResolvedOrder <= 1
+                            ? _torrentFirstFacingRad
+                            : (_torrentFirstFacingRad + (2f * _torrentStepRad)));
+                    var anchorXZ = ArenaCenterXZ + (MechanicsMath.DirectionFromFacing(targetAngle) * TorrentAnchorRadiusYalms);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = anchorXZ,
+                        RadiusYalms = TorrentAnchorToleranceYalms,
+                        TargetPartyMask = selfMask,
+                        Weight = 5.0f,
+                        StartSec = world.NowSec,
+                        EndSec = MathF.Max(world.NowSec + 0.2f, earliestConeEnd),
+                        IsMandatory = true
+                    });
                 }
             }
 
@@ -1382,6 +1464,34 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 }
             }
 
+            var partnerPos = GetOrbPartnerPosition(world.Player.PartyPosition);
+            var partnerExists = false;
+            var partnerAlive = false;
+            var partnerVuln = false;
+            var hasLivePartner = false;
+            var partnerPosXZ = Vector2.Zero;
+            if (partnerPos != PartyPosition.None)
+            {
+                for (var i = 0; i < world.Party.Length; i++)
+                {
+                    ref readonly var m = ref world.Party[i];
+                    if (m.PartyPosition != partnerPos)
+                        continue;
+                    partnerExists = true;
+                    partnerAlive = m.IsAlive;
+                    if (m.IsAlive)
+                    {
+                        partnerVuln = (uint)m.PartySlot < 8u && _vulnExpireSec[m.PartySlot] > world.NowSec;
+                        if (!partnerVuln)
+                        {
+                            hasLivePartner = true;
+                            partnerPosXZ = m.PosXZ;
+                        }
+                    }
+                    break;
+                }
+            }
+
             Span<int> soakOrbIndices = stackalloc int[MaxOrbs];
             var soakOrbCount = 0;
             for (var i = 0; i < MaxOrbs; i++)
@@ -1394,6 +1504,14 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     ? (o.Imminent && o.ClockOrder == myClockOrder)
                     : (o.Imminent && (o.Big == playerIsTank));
                 var canSoak = isMyOrb && !playerVuln;
+                if (canSoak && partnerExists && !partnerAlive && !playerIsTank)
+                {
+                    var waitOffset = o.Big ? BigOrbWaitOffsetYalms : SmallOrbWaitOffsetYalms;
+                    var contactTouchDist = o.Big ? 3.5f : 2.8f;
+                    CheckBackupSoakerForOrb(in world, o.LastPosXZ, world.Player.PosXZ, contactTouchDist, waitOffset, out _, out var helperApproaching);
+                    if (!helperApproaching)
+                        canSoak = false;
+                }
                 if (canSoak && soakOrbCount < MaxOrbs)
                 {
                     soakOrbIndices[soakOrbCount++] = i;
@@ -1439,26 +1557,6 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 soakOrbIndices[j + 1] = keyIdx;
             }
 
-            var partnerPos = GetOrbPartnerPosition(world.Player.PartyPosition);
-            var hasLivePartner = false;
-            var partnerPosXZ = Vector2.Zero;
-            if (partnerPos != PartyPosition.None)
-            {
-                for (var i = 0; i < world.Party.Length; i++)
-                {
-                    ref readonly var m = ref world.Party[i];
-                    if (m.PartyPosition != partnerPos || !m.IsAlive)
-                        continue;
-                    var partnerVuln = (uint)m.PartySlot < 8u && _vulnExpireSec[m.PartySlot] > world.NowSec;
-                    if (!partnerVuln)
-                    {
-                        hasLivePartner = true;
-                        partnerPosXZ = m.PosXZ;
-                    }
-                    break;
-                }
-            }
-
             var slotCount = 0;
             var slots = default(SlotCandidateBuffer8);
             var earliestResolveAtSec = float.PositiveInfinity;
@@ -1493,10 +1591,10 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                 var anchorXZ = o.LastPosXZ;
                 var coreRadius = o.Big ? 4.5f : 3.5f;
                 var isAssignedToMe = !hasOrderedMyOrb || o.ClockOrder == myClockOrder;
+                var waitOffset = o.Big ? BigOrbWaitOffsetYalms : SmallOrbWaitOffsetYalms;
+                var contactTouchDist = o.Big ? 3.5f : 2.8f;
                 if (isAssignedToMe && hasLivePartner && orbDistFromCenter > EmergencySoakOrbRadiusYalms)
                 {
-                    var waitOffset = o.Big ? BigOrbWaitOffsetYalms : SmallOrbWaitOffsetYalms;
-                    var contactTouchDist = o.Big ? 3.5f : 2.8f;
                     var partnerDistToOrb = Vector2.Distance(partnerPosXZ, o.LastPosXZ);
                     var partnerDistToSelf = Vector2.Distance(partnerPosXZ, world.Player.PosXZ);
                     var partnerReady = partnerDistToOrb <= contactTouchDist
@@ -1504,6 +1602,24 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     if (!partnerReady)
                     {
                         // Wait outside solo-trigger contact distance yet still inside the 5y/6y share blast radius.
+                        var stageDist = Math.Clamp(orbDistFromCenter - waitOffset, MinStageRadiusFromCenterYalms, MaxStageRadiusFromCenterYalms);
+                        anchorXZ = ArenaCenterXZ + (orbDir * stageDist);
+                        coreRadius = WaitSlotCoreRadiusYalms;
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            o.LastPosXZ,
+                            o.Big ? BigOrbContactAvoidYalms : SmallOrbContactAvoidYalms,
+                            world.NowSec,
+                            world.NowSec + 0.8f,
+                            id: AidBurst + 100u + (uint)orbIdx,
+                            dangerWeight: 3.5f,
+                            actionId: o.Big ? AidViolentBurst : AidBurst));
+                    }
+                }
+                else if (isAssignedToMe && partnerExists && !playerIsTank && (!partnerAlive || partnerVuln))
+                {
+                    CheckBackupSoakerForOrb(in world, o.LastPosXZ, world.Player.PosXZ, contactTouchDist, waitOffset, out var helperReady, out _);
+                    if (!helperReady)
+                    {
                         var stageDist = Math.Clamp(orbDistFromCenter - waitOffset, MinStageRadiusFromCenterYalms, MaxStageRadiusFromCenterYalms);
                         anchorXZ = ArenaCenterXZ + (orbDir * stageDist);
                         coreRadius = WaitSlotCoreRadiusYalms;
@@ -1551,6 +1667,106 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     ResolveAtSec = float.IsFinite(earliestResolveAtSec) ? earliestResolveAtSec : world.NowSec + 6.0f,
                     AllowedPartyMask = slotAllowedMask
                 });
+            }
+            else if (earliestConeEnd == float.MaxValue && playerVuln && myClockOrder >= 0)
+            {
+                // Pre-stage safely outside the next assigned orb while Magic Vulnerability Up (2941) is still ticking.
+                var nextOrbIdx = -1;
+                for (var i = 0; i < MaxOrbs; i++)
+                {
+                    if (_orbs[i].Active && _orbs[i].Imminent && _orbs[i].ClockOrder == myClockOrder)
+                    {
+                        nextOrbIdx = i;
+                        break;
+                    }
+                }
+                if (nextOrbIdx < 0)
+                {
+                    for (var i = 0; i < MaxOrbs; i++)
+                    {
+                        if (_orbs[i].Active && _orbs[i].ClockOrder == myClockOrder)
+                        {
+                            nextOrbIdx = i;
+                            break;
+                        }
+                    }
+                }
+                if (nextOrbIdx >= 0)
+                {
+                    ref readonly var no = ref _orbs[nextOrbIdx];
+                    var canPreStage = !partnerExists || partnerAlive;
+                    if (!canPreStage)
+                    {
+                        var waitOff = no.Big ? BigOrbWaitOffsetYalms : SmallOrbWaitOffsetYalms;
+                        var touchDist = no.Big ? 3.5f : 2.8f;
+                        CheckBackupSoakerForOrb(in world, no.LastPosXZ, world.Player.PosXZ, touchDist, waitOff, out _, out var helperApproaching);
+                        canPreStage = helperApproaching;
+                    }
+                    if (canPreStage)
+                    {
+                        var orbRadius = no.Big ? 6f : 5f;
+                        var preStageOffset = orbRadius + OrbHitboxSafetyPadYalms + VulnPreStageClearanceYalms;
+                        var toOrb = no.LastPosXZ - ArenaCenterXZ;
+                        var orbDist = toOrb.Length();
+                        var orbDir = orbDist > 0.05f ? toOrb / orbDist : new Vector2(0f, -1f);
+                        var preAnchor = no.LastPosXZ - (orbDir * preStageOffset);
+                        var fromCenter = preAnchor - ArenaCenterXZ;
+                        var fromCenterDist = fromCenter.Length();
+                        if (fromCenterDist > 17.5f)
+                            preAnchor = ArenaCenterXZ + ((fromCenter / fromCenterDist) * 17.5f);
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.PointAnchor,
+                            TargetXZ = preAnchor,
+                            RadiusYalms = 1.5f,
+                            TargetPartyMask = selfMask,
+                            Weight = 3.5f,
+                            StartSec = world.NowSec,
+                            EndSec = MathF.Max(world.NowSec + 0.15f, _vulnExpireSec[playerSlot]),
+                            IsMandatory = true
+                        });
+                    }
+                }
+            }
+        }
+
+        private void ClearConeAt(int index)
+        {
+            _cones[index].Active = false;
+            if (_cones[index].OrderIndex > _torrentMaxResolvedOrder)
+                _torrentMaxResolvedOrder = _cones[index].OrderIndex;
+        }
+
+        private void CheckBackupSoakerForOrb(
+            in EncounterWorldView world,
+            Vector2 orbPosXZ,
+            Vector2 selfPosXZ,
+            float contactTouchDist,
+            float waitOffset,
+            out bool helperReady,
+            out bool helperApproaching)
+        {
+            helperReady = false;
+            helperApproaching = false;
+            for (var i = 0; i < world.Party.Length; i++)
+            {
+                ref readonly var m = ref world.Party[i];
+                if (m.EntityId == world.Player.EntityId || !m.IsAlive)
+                    continue;
+                if ((uint)m.PartySlot < 8u && _vulnExpireSec[m.PartySlot] > world.NowSec)
+                    continue;
+
+                var distToOrb = Vector2.Distance(m.PosXZ, orbPosXZ);
+                var distToSelf = Vector2.Distance(m.PosXZ, selfPosXZ);
+                if (distToOrb <= contactTouchDist + 0.8f
+                    || (distToOrb <= waitOffset + 1.0f && distToSelf <= PartnerStagingMeetDistYalms))
+                {
+                    helperReady = true;
+                    helperApproaching = true;
+                    return;
+                }
+                if (distToOrb <= OrbHelperSearchDistYalms)
+                    helperApproaching = true;
             }
         }
 
@@ -2066,7 +2282,25 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
             }
             for (var i = 0; i < MaxAoes; i++)
             {
-                if (_aoes[i].Active && world.NowSec > _aoes[i].EndSec + 0.5f)
+                if (!_aoes[i].Active)
+                    continue;
+                EncounterActor caster = default;
+                var hasLiveCaster = _aoes[i].CasterId != 0UL && world.TryFindActor(_aoes[i].CasterId, out caster);
+                var stillCastingSame = hasLiveCaster && caster.IsCasting && caster.CastActionId == _aoes[i].ActionId;
+                if (stillCastingSame)
+                {
+                    if (caster.CastRemainingSec > 0.05f)
+                    {
+                        var liveEnd = world.NowSec + caster.CastRemainingSec;
+                        if (liveEnd > _aoes[i].EndSec)
+                            _aoes[i].EndSec = liveEnd;
+                    }
+                    else if (world.NowSec >= _aoes[i].EndSec)
+                    {
+                        _aoes[i].EndSec = world.NowSec + 0.25f;
+                    }
+                }
+                if (world.NowSec > _aoes[i].EndSec + 0.5f && !stillCastingSame)
                     _aoes[i].Active = false;
             }
         }
@@ -2136,16 +2370,20 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     if (m.EntityId == world.Player.EntityId)
                         selfIsCarrier = true;
 
-                    var dir = MechanicsMath.NormalizeOrDefault(m.PosXZ - src.PosXZ, new Vector2(0f, 1f));
+                    var offsetVec = m.PosXZ - src.PosXZ;
+                    var distToBoss = offsetVec.Length();
+                    var dir = distToBoss > 0.05f ? offsetVec / distToBoss : new Vector2(0f, 1f);
+                    // Return to Nothing (49983/49984) fires from outer rim inward toward the boss:
+                    // tanks stand outside the tethered carrier to take the front hit; non-tanks stand inside closer to the boss.
                     var stackPos = world.Player.Role == JobRole.Tank
-                        ? m.PosXZ - (dir * 3.0f)
-                        : m.PosXZ + (dir * 3.0f);
+                        ? src.PosXZ + (dir * MathF.Min(distToBoss + 2.5f, 18.5f))
+                        : src.PosXZ + (dir * MathF.Max(1.5f, distToBoss - 2.2f));
                     singleWcGoal = new GoalHintSpec
                     {
                         Kind = GoalHintKind.StackOnAlly,
                         TargetXZ = stackPos,
                         TargetEntityId = m.EntityId,
-                        RadiusYalms = 3f,
+                        RadiusYalms = 2.0f,
                         TargetPartyMask = PartyBitMask.All8,
                         Weight = 4.5f,
                         StartSec = _wcStartSec,
@@ -2182,7 +2420,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                         {
                             SlotIndex = (byte)wcCount,
                             AnchorXZ = stackPos,
-                            CoreRadiusYalms = 3f,
+                            CoreRadiusYalms = 2.0f,
                             AllowedPositions = carrierGroupMask,
                             ForbiddenPartyMask = isSingleMode ? PartyBitMask.Empty : BuildOppositePartyBitMask(in world, carrierGroupMask),
                             IsVitalSlot = true

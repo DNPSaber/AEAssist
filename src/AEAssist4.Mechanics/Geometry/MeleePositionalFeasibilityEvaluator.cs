@@ -4,6 +4,15 @@ using AEAssist4.Jobs;
 
 namespace AEAssist4.Mechanics;
 
+/// <summary>Observed body facing during a cast for near-term positional impacts.</summary>
+public readonly record struct MeleeFacingForecast(float BodyFacingRadians, int ValidForMs)
+{
+    public float At(int etaMs, float observed) =>
+        ValidForMs > 0 && etaMs >= 0 && etaMs <= ValidForMs && float.IsFinite(BodyFacingRadians)
+            ? BodyFacingRadians
+            : observed;
+}
+
 /// <summary>
 /// 近战身位几何可达性、安全扇区掩码与前瞻锁定窗口评估结果（纯值类型、零堆分配）。
 /// </summary>
@@ -132,7 +141,8 @@ public static class MeleePositionalFeasibilityEvaluator
         bool bossIsOmnidirectional,
         in MeleePositionalPlan plan,
         int preferredCornerSign = 0,
-        in TraversalStateSnapshot traversalState = default)
+        in TraversalStateSnapshot traversalState = default,
+        MeleeFacingForecast facingForecast = default)
     {
         var normPreferredSign = preferredCornerSign < 0 ? -1 : (preferredCornerSign > 0 ? 1 : 0);
 
@@ -203,10 +213,11 @@ public static class MeleePositionalFeasibilityEvaluator
         var primary = plan.Primary;
         var primaryEtaMs = Math.Max(0, primary.EtaMs);
         var targetSec = nowSec + (primaryEtaMs * 0.001f);
+        var primaryFacing = facingForecast.At(primaryEtaMs, bossFacingRad);
         var primaryDwellSec = primaryEtaMs > 50 ? PostLandingDwellSec : SampleDwellSec;
         var safeAtNext = EvaluateSectorMaskAtTime(
             in domain, activeHazards, futureHazards, in hardConstraints,
-            bossPosXZ, bossFacingRad, radiiSlice, targetSec, margin, cushion, in traversalState,
+            bossPosXZ, primaryFacing, radiiSlice, targetSec, margin, cushion, in traversalState,
             out var rearLockAtNext, out var flankLockAtNext, primaryDwellSec);
 
         // 3b. 多步前瞻（Steps[0..7]）：逐拍构建 StepSafeMask、定位首个实际身位落点与后续异侧身位对（用于 ±135° 贴缝连续性）。
@@ -228,7 +239,7 @@ public static class MeleePositionalFeasibilityEvaluator
                 ? safeAtNext
                 : EvaluateSectorMaskAtTime(
                     in domain, activeHazards, futureHazards, in hardConstraints,
-                    bossPosXZ, bossFacingRad, radiiSlice, stepSec, margin, cushion, in traversalState,
+                    bossPosXZ, facingForecast.At(stepEtaMs, bossFacingRad), radiiSlice, stepSec, margin, cushion, in traversalState,
                     out _, out _, PostLandingDwellSec);
 
             var stepSafe = step.HasPositional
@@ -248,6 +259,7 @@ public static class MeleePositionalFeasibilityEvaluator
                 }
                 else if (pairedOppositeSide == JobActionPositional.None
                     && step.RequiredSide != firstPosSideFound
+                    && facingForecast.At(stepEtaMs, bossFacingRad) == facingForecast.At(horizonEtaMs, bossFacingRad)
                     && (stepSec - nowSec) <= LookaheadHorizonSec)
                 {
                     pairedOppositeSide = step.RequiredSide;
@@ -267,7 +279,7 @@ public static class MeleePositionalFeasibilityEvaluator
             ? 0
             : ComputeTimeToReachSideMs(
                 in domain, activeHazards, futureHazards, in hardConstraints,
-                bossPosXZ, bossFacingRad, maxAttackR, radiiSlice,
+                bossPosXZ, primaryFacing, maxAttackR, radiiSlice,
                 playerPosXZ, speed, nowSec, targetSec, margin, cushion, in traversalState, reqSide,
                 out bestSafePosPt, out walkDistToReqYalms, out hasBestSafePosPt, normPreferredSign, primaryDwellSec);
 
@@ -275,7 +287,7 @@ public static class MeleePositionalFeasibilityEvaluator
             ? -1
             : ComputeTimeToReachSideMs(
                 in domain, activeHazards, futureHazards, in hardConstraints,
-                bossPosXZ, bossFacingRad, maxAttackR, radiiSlice,
+                bossPosXZ, primaryFacing, maxAttackR, radiiSlice,
                 playerPosXZ, speed, nowSec, targetSec, margin, cushion, in traversalState, altSide,
                 out _, out _, out _, normPreferredSign, primaryDwellSec);
 
@@ -285,9 +297,10 @@ public static class MeleePositionalFeasibilityEvaluator
         var evalCornerTargetSec = reqSide != JobActionPositional.None
             ? targetSec
             : (horizonStepIdx > 0 ? nowSec + (Math.Max(0, plan.GetStep(horizonStepIdx).EtaMs) * 0.001f) : targetSec);
+        var horizonFacing = facingForecast.At(horizonEtaMs, bossFacingRad);
         var bestCornerSign = SelectBestCornerSign(
             in domain, activeHazards, futureHazards, in hardConstraints,
-            bossPosXZ, bossFacingRad, radiiSlice, playerPosXZ,
+            bossPosXZ, horizonFacing, radiiSlice, playerPosXZ,
             nowSec, evalCornerTargetSec, margin, cushion, in traversalState,
             evalCornerSide, pairedOppositeSide, pairedOppositeSec, normPreferredSign,
             out var leftCornerFeasible, out var rightCornerFeasible);
@@ -316,7 +329,7 @@ public static class MeleePositionalFeasibilityEvaluator
             var hAlt = hStep.HasAlternate ? hStep.AlternateSide : JobActionPositional.None;
             timeToHorizonReqMs = ComputeTimeToReachSideMs(
                 in domain, activeHazards, futureHazards, in hardConstraints,
-                bossPosXZ, bossFacingRad, maxAttackR, radiiSlice,
+                bossPosXZ, horizonFacing, maxAttackR, radiiSlice,
                 playerPosXZ, speed, nowSec, hTargetSec, margin, cushion, in traversalState, hReq,
                 out var hBestPt, out walkDistToHorizonReqYalms, out var hHasBestPt, normPreferredSign, PostLandingDwellSec);
             if (reqSide == JobActionPositional.None && horizonStepIdx == 1 && hHasBestPt)
@@ -328,7 +341,7 @@ public static class MeleePositionalFeasibilityEvaluator
                 ? -1
                 : ComputeTimeToReachSideMs(
                     in domain, activeHazards, futureHazards, in hardConstraints,
-                    bossPosXZ, bossFacingRad, maxAttackR, radiiSlice,
+                    bossPosXZ, horizonFacing, maxAttackR, radiiSlice,
                     playerPosXZ, speed, nowSec, hTargetSec, margin, cushion, in traversalState, hAlt,
                     out _, out _, out _, normPreferredSign, PostLandingDwellSec);
             horizonRecommendedSide = SelectRecommendedSide(in hStep, safeAtHorizon, timeToHorizonReqMs, timeToHorizonAltMs);
@@ -338,7 +351,7 @@ public static class MeleePositionalFeasibilityEvaluator
         ScanUpcomingLockWindow(
             in domain, activeHazards, futureHazards, in hardConstraints,
             bossPosXZ, bossFacingRad, radiiSlice, nowSec, margin, cushion, in traversalState,
-            in plan, reqSide, out var nextLockInMs, out var nextLockDurationMs, out var upcomingLockReason);
+            in plan, reqSide, facingForecast, out var nextLockInMs, out var nextLockDurationMs, out var upcomingLockReason);
         if (lockReason == PositionalLockReason.None && nextLockInMs == 0 && upcomingLockReason != PositionalLockReason.None)
             lockReason = upcomingLockReason;
 
@@ -970,6 +983,7 @@ public static class MeleePositionalFeasibilityEvaluator
         in TraversalStateSnapshot traversalState,
         in MeleePositionalPlan plan,
         byte fallbackRequiredSide,
+        MeleeFacingForecast facingForecast,
         out int nextLockInMs,
         out int nextLockDurationMs,
         out PositionalLockReason lockReason)
@@ -1001,9 +1015,10 @@ public static class MeleePositionalFeasibilityEvaluator
         for (var i = 0; i < timeCount; i++)
         {
             var t = sampleTimes[i];
+            var facing = facingForecast.At((int)MathF.Round((t - nowSec) * 1000f), bossFacingRad);
             var maskAtT = EvaluateSectorMaskAtTime(
                 in domain, activeHazards, futureHazards, in hardConstraints,
-                bossPosXZ, bossFacingRad, radii, t, safetyMargin, snapshotCushionSec, in traversalState,
+                bossPosXZ, facing, radii, t, safetyMargin, snapshotCushionSec, in traversalState,
                 out var rearReason, out var flankReason, SampleDwellSec);
 
             var sideAtT = ResolvePlannedSideNearTime(in plan, nowSec, t, fallbackRequiredSide);

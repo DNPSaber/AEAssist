@@ -58,6 +58,18 @@
     },
     {
       "dutyKey": "dmad",
+      "role": "forecast",
+      "variant": "dmad",
+      "root": "bundle",
+      "path": "duties/dmad/timeline/forecast.json",
+      "sha256": "6f19e69fedb9f5fcd0d6626e472676837d7136b05e3f740951c0bda0b9a2f7c0",
+      "sourceId": "_official",
+      "territoryId": 1363,
+      "encounterId": "dmad",
+      "encounterHash": "d3648a607e9dae4f"
+    },
+    {
+      "dutyKey": "dmad",
       "role": "strategy",
       "variant": "cn_moogle",
       "root": "bundle",

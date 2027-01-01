@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "novicedps03",
+  "encounterId": "ecs-novicedps03",
+  "encounterHash": "e10147d28d2b891c",
+  "liveCasts": {"scriptHash":"e10147d28d2b891cffb29cc10f6ed535f87484edd8726a24498f01aa7351843c","cast":[],"area":[],"damage":[],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

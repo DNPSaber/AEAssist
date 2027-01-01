@@ -86,7 +86,13 @@ internal readonly ref struct PaladinGcdContext
     public bool AllowShieldLob =>
         HasTarget
         && Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-            Frame, in _target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
+            Frame,
+            in _target,
+            Distance,
+            DowntimeInMs,
+            SettingQuery.ReadBoolOrDefault(Context, PaladinSettings.AutoRangedFiller, true),
+            MeleeRange,
+            rangedQueueCommitMs: MeleeEngagementSnapshot.ReadConfiguredQueueCommitMs(Context));
 }
 
 /// <summary>

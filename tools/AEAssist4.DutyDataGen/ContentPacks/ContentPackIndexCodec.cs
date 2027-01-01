@@ -1,3 +1,4 @@
+using AEAssist4.ContentPacks;
 using System.Buffers;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -169,13 +170,13 @@ internal static class ContentPackIndexCodec
         writer.WriteEndObject();
     }
 
-    private static void WriteEntry(Utf8JsonWriter writer, ContentPackIndexEntry entry)
+    private static void WriteEntry(Utf8JsonWriter writer, ContentPackEntry entry)
     {
         writer.WriteStartObject();
         writer.WriteString("dutyKey", entry.DutyKey);
         writer.WriteString("role", entry.Role);
         writer.WriteString("variant", entry.Variant);
-        writer.WriteString("root", entry.Root);
+        writer.WriteString("root", entry.RootAlias);
         writer.WriteString("path", entry.Path);
         writer.WriteString("sha256", entry.Sha256);
         writer.WriteString("sourceId", entry.SourceId);

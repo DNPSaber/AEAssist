@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t13bahamutprime",
+  "encounterId": "ecs-t13bahamutprime",
+  "encounterHash": "615c99b50bae54b4",
+  "liveCasts": {"scriptHash":"615c99b50bae54b489bbb97d30a168cf69181b4694351d853d885e9894f01268","cast":[2989,2992,2996,2997,2998,2999,3000,3004,3012,3014],"area":[2993,2994,2995,3008,3016],"damage":[2990,2991,3001,3002,3003,3005,3009,3010],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

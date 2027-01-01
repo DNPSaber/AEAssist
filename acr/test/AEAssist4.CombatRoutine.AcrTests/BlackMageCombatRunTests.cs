@@ -178,13 +178,14 @@ public sealed class BlackMageCombatRunTests
     {
         var attempts = Run(100, enemyCount: 3, duration: 92_000);
         var ids = attempts.Select(x => x.ActualId).ToHashSet();
+        Assert.Contains(149u, ids);
         Assert.Contains(25794u, ids);
         Assert.Contains(162u, ids);
         Assert.Contains(36989u, ids);
-        Assert.Contains(25795u, ids);
         Assert.Contains(159u, ids);
         Assert.Contains(36987u, ids);
         Assert.Contains(7422u, ids);
+        Assert.DoesNotContain(25795u, ids);
     }
 
     [Fact]
@@ -1144,6 +1145,201 @@ public sealed class BlackMageCombatRunTests
     }
 
     [Fact]
+    public void AoeFlareStarTransposesToUmbralIceAndCastsFreezeInsteadOfHighBlizzardII()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var pack = BuildHostilePack(3, inCombat: true);
+        static ActionStateSnapshot ManafontOnCooldown(ActionStateSnapshot state) =>
+            state.ActionKey.Value == "manafont"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 60_000, CooldownDurationMs = 100_000, CurrentCharges = 0 }
+                : state;
+        static ActionStateSnapshot TransposeAndManafontOnCooldown(ActionStateSnapshot state) =>
+            state.ActionKey.Value == "transpose"
+                ? state with { IsUsable = false, IsOffCooldown = false, CooldownRemainingMs = 2_600, CooldownDurationMs = 5_000, CurrentCharges = 0 }
+                : ManafontOnCooldown(state);
+
+        // 1. AF3 空蓝且无星极魂、魔泉冷却中、星灵移位就绪 -> 不读高冰冻，GCD 返回 NoDecision，oGCD 与 GCD 尾段 Always 立即返回 transpose。
+        var afEmptyGauge = new BlackMageGauge(0, 0, 3, 0, 0, 20_000, false, false, true, true);
+        var gcdAfFrame = BuildResolverFrame(frozen.ActionCatalog, afEmptyGauge, mp: 0, inCombat: true,
+            canSubmitGcd: true, canSubmitOgcd: false, entities: pack, actionOverride: ManafontOnCooldown);
+        frozen.Update?.Invoke(gcdAfFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:blackmage-gcd"](gcdAfFrame, resolverCtx).Outcome);
+
+        var ogcdAfFrame = BuildResolverFrame(frozen.ActionCatalog, afEmptyGauge, mp: 0, inCombat: true,
+            canSubmitGcd: false, canSubmitOgcd: true, entities: pack, actionOverride: ManafontOnCooldown);
+        frozen.Update?.Invoke(ogcdAfFrame, lifecycleCtx);
+        var ogcdTranspose = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](ogcdAfFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, ogcdTranspose.Outcome);
+        Assert.Equal("transpose", ogcdTranspose.Intent.ActionKey.Value);
+        Assert.True(ogcdTranspose.Intent.AllowIdleOgcd);
+
+        var tailAfFrame = gcdAfFrame with
+        {
+            ExecutionWindow = gcdAfFrame.ExecutionWindow with
+            {
+                GcdRemainingMs = 350,
+                GcdQueueOpenMs = 500,
+                OgcdQueueOpen = true,
+                CanSubmitOgcd = false,
+                SubmittedReservations = 0
+            }
+        };
+        frozen.Update?.Invoke(tailAfFrame, lifecycleCtx);
+        var tailTranspose = frozen.ResolverHandlers["Always:blackmage-idle-ogcd"](tailAfFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, tailTranspose.Outcome);
+        Assert.Equal("transpose", tailTranspose.Intent.ActionKey.Value);
+        Assert.True(tailTranspose.Intent.AllowIdleOgcd);
+
+        // 2. 进入 UI1、MP=0、UH=0 -> 直接打玄冰（freeze），不读高冰冻。
+        var ui1EmptyGauge = new BlackMageGauge(0, 1, 0, 0, 0, 20_000, false, true, false, true);
+        var ui1Frame = BuildResolverFrame(frozen.ActionCatalog, ui1EmptyGauge, mp: 0, inCombat: true,
+            canSubmitGcd: true, canSubmitOgcd: false, entities: pack, actionOverride: TransposeAndManafontOnCooldown);
+        frozen.Update?.Invoke(ui1Frame, lifecycleCtx);
+        var freezeRes = frozen.ResolverHandlers["Gcd:blackmage-gcd"](ui1Frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, freezeRes.Outcome);
+        Assert.Equal("freeze", freezeRes.Intent.ActionKey.Value);
+
+        // 3. 玄冰后 UI1、MP=2500、UH=3、星灵移位冷却中 -> 使用瞬发填充或玄冰，绝不打高冰冻/高烈炎。
+        var ui1ReadyPolyGauge = new BlackMageGauge(1, 1, 0, 3, 0, 20_000, true, true, false, true);
+        var ui1PolyFrame = BuildResolverFrame(frozen.ActionCatalog, ui1ReadyPolyGauge, mp: 2_500, inCombat: true,
+            canSubmitGcd: true, canSubmitOgcd: false, entities: pack, actionOverride: TransposeAndManafontOnCooldown);
+        frozen.Update?.Invoke(ui1PolyFrame, lifecycleCtx);
+        var polyFiller = frozen.ResolverHandlers["Gcd:blackmage-gcd"](ui1PolyFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, polyFiller.Outcome);
+        Assert.Equal("foul", polyFiller.Intent.ActionKey.Value);
+
+        var ui1ReadyNoFillerGauge = new BlackMageGauge(0, 1, 0, 3, 0, 20_000, false, true, false, true);
+        var ui1NoFillerFrame = BuildResolverFrame(frozen.ActionCatalog, ui1ReadyNoFillerGauge, mp: 2_500, inCombat: true,
+            canSubmitGcd: true, canSubmitOgcd: false, entities: pack, actionOverride: TransposeAndManafontOnCooldown);
+        frozen.Update?.Invoke(ui1NoFillerFrame, lifecycleCtx);
+        var freezeFiller = frozen.ResolverHandlers["Gcd:blackmage-gcd"](ui1NoFillerFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, freezeFiller.Outcome);
+        Assert.Equal("freeze", freezeFiller.Intent.ActionKey.Value);
+
+        // 4. 星灵移位就绪时，GCD 返回 NoDecision，尾段 Always 立即返回 transpose。
+        var ui1ReadyFrame = BuildResolverFrame(frozen.ActionCatalog, ui1ReadyNoFillerGauge, mp: 2_500, inCombat: true,
+            canSubmitGcd: true, canSubmitOgcd: false, entities: pack, actionOverride: ManafontOnCooldown);
+        ui1ReadyFrame = ui1ReadyFrame with
+        {
+            ExecutionWindow = ui1ReadyFrame.ExecutionWindow with
+            {
+                GcdRemainingMs = 350,
+                GcdQueueOpenMs = 500,
+                OgcdQueueOpen = true,
+                CanSubmitOgcd = false,
+                SubmittedReservations = 0
+            }
+        };
+        frozen.Update?.Invoke(ui1ReadyFrame, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Gcd:blackmage-gcd"](ui1ReadyFrame, resolverCtx).Outcome);
+        var exitTranspose = frozen.ResolverHandlers["Always:blackmage-idle-ogcd"](ui1ReadyFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, exitTranspose.Outcome);
+        Assert.Equal("transpose", exitTranspose.Intent.ActionKey.Value);
+        Assert.True(exitTranspose.Intent.AllowIdleOgcd);
+    }
+
+    [Fact]
+    public void AoeFreezeTransposesInsideGcdTailWindowInsteadOfWaitingForZeroGcd()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var pack = BuildHostilePack(3, inCombat: true);
+        var ui1ReadyGauge = new BlackMageGauge(0, 1, 0, 3, 0, 20_000, false, true, false, true);
+        var frame = BuildResolverFrame(frozen.ActionCatalog, ui1ReadyGauge, mp: 2_500, inCombat: true,
+            canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, entities: pack);
+        frame = frame with
+        {
+            ExecutionWindow = frame.ExecutionWindow with
+            {
+                GcdDurationMs = 2_380,
+                GcdRemainingMs = 350,
+                GcdQueueOpenMs = 500,
+                AnimationLockRemainingMs = 0,
+                WeavesThatFit = 0,
+                AllowedWeaves = 0,
+                RemainingWeaveCapacity = 0,
+                SubmittedReservations = 0,
+                CanSubmitGcd = true,
+                OgcdQueueOpen = true,
+                CanSubmitOgcd = false,
+                SecondHalfOpen = true,
+                ClosedForCycle = false
+            }
+        };
+
+        frozen.Update?.Invoke(frame, lifecycleCtx);
+        var tailRes = frozen.ResolverHandlers["Always:blackmage-idle-ogcd"](frame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, tailRes.Outcome);
+        Assert.Equal("transpose", tailRes.Intent.ActionKey.Value);
+        Assert.True(tailRes.Intent.AllowIdleOgcd);
+
+        // 超过排队窗或存在回包栅栏时，Always 尾段入口不抢发。
+        var outsideQueue = frame with { ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = 700 } };
+        frozen.Update?.Invoke(outsideQueue, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Always:blackmage-idle-ogcd"](outsideQueue, resolverCtx).Outcome);
+
+        var ackPending = frame with { ExecutionWindow = frame.ExecutionWindow with { ServerAckPending = true } };
+        frozen.Update?.Invoke(ackPending, lifecycleCtx);
+        Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Always:blackmage-idle-ogcd"](ackPending, resolverCtx).Outcome);
+    }
+
+    [Fact]
+    public void MultiTargetThunderPrefersClusterHighThunderIIOverSingleTargetHighThunder()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var thunderhead = new[] { new StatusSnapshot(1, 3870, 1, 25_000, 1) };
+        var afGauge = new BlackMageGauge(0, 0, 3, 3, 0, 20_000, false, false, true, true);
+
+        // 情形 A：当前目标在边缘（CircleHits == 1），另外 2 只怪互距 <= 5m -> 直接对中心怪上高震雷。
+        EntitySnapshot[] edgeAndCluster =
+        [
+            new(10, 1, CombatEntityCategory.Hostile, new Vector3(-6f, 0, 8f), 0.5f, 0f, false, false, null, null, true, true, false, true, 1_500_000, 1_500_000, 0, 0, null),
+            new(11, 1, CombatEntityCategory.Hostile, new Vector3(2f, 0, 8f), 0.5f, 0f, false, false, null, null, true, true, false, true, 1_500_000, 1_500_000, 0, 0, null),
+            new(12, 1, CombatEntityCategory.Hostile, new Vector3(5f, 0, 8f), 0.5f, 0f, false, false, null, null, true, true, false, true, 1_500_000, 1_500_000, 0, 0, null),
+        ];
+        var edgeFrame = BuildResolverFrame(frozen.ActionCatalog, afGauge, mp: 10_000, inCombat: true,
+            nowMs: 5_000, statuses: thunderhead, isDungeon: true, entities: edgeAndCluster);
+        frozen.Update?.Invoke(edgeFrame, lifecycleCtx);
+        var clusterRes = frozen.ResolverHandlers["Gcd:blackmage-gcd"](edgeFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, clusterRes.Outcome);
+        Assert.Equal("high-thunder-ii", clusterRes.Intent.ActionKey.Value);
+        Assert.Equal(ActionTargetKind.ObjectId, clusterRes.Intent.Target.Kind);
+        Assert.True(clusterRes.Intent.Target.Value is 11UL or 12UL);
+
+        // 情形 B：4 人本同波 3 只小怪中 1 只刚变可选中、另 2 只在 12m 内尚不可选中 -> 暂缓单体高闪雷；
+        // 等另 2 只均变可选中后立即打出高震雷。
+        EntitySnapshot[] staggeredSpawning =
+        [
+            new(20, 1, CombatEntityCategory.Hostile, new Vector3(0f, 0, 8f), 0.5f, 0f, false, false, null, null, true, true, false, true, 1_500_000, 1_500_000, 0, 0, null),
+            new(21, 1, CombatEntityCategory.Hostile, new Vector3(3f, 0, 8f), 0.5f, 0f, false, false, null, null, false, true, false, false, 1_500_000, 1_500_000, 0, 0, null) { ObjectKind = EntityObjectKind.BattleNpc },
+            new(22, 1, CombatEntityCategory.Hostile, new Vector3(4f, 0, 8f), 0.5f, 0f, false, false, null, null, false, true, false, false, 1_500_000, 1_500_000, 0, 0, null) { ObjectKind = EntityObjectKind.BattleNpc },
+        ];
+        var staggeredFrame = BuildResolverFrame(frozen.ActionCatalog, afGauge, mp: 10_000, inCombat: true,
+            nowMs: 5_000, statuses: thunderhead, isDungeon: true, entities: staggeredSpawning);
+        frozen.Update?.Invoke(staggeredFrame, lifecycleCtx);
+        var staggeredRes = frozen.ResolverHandlers["Gcd:blackmage-gcd"](staggeredFrame, resolverCtx);
+        AssertNotAction(staggeredRes, "high-thunder");
+
+        EntitySnapshot[] allTargetable =
+        [
+            staggeredSpawning[0],
+            staggeredSpawning[1] with { IsTargetable = true, InCombat = true },
+            staggeredSpawning[2] with { IsTargetable = true, InCombat = true },
+        ];
+        var readyPackFrame = BuildResolverFrame(frozen.ActionCatalog, afGauge, mp: 10_000, inCombat: true,
+            nowMs: 5_500, statuses: thunderhead, isDungeon: true, entities: allTargetable);
+        frozen.Update?.Invoke(readyPackFrame, lifecycleCtx);
+        var readyPackRes = frozen.ResolverHandlers["Gcd:blackmage-gcd"](readyPackFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, readyPackRes.Outcome);
+        Assert.Equal("high-thunder-ii", readyPackRes.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void DungeonTrashDyingPackHoldsManafontLeyLinesTriplecastSwiftcastAndThunder()
     {
         var frozen = LoadFrozenRotation();
@@ -1516,14 +1712,15 @@ public sealed class BlackMageCombatRunTests
         frozen.Update?.Invoke(ogcdFrame, lifecycleCtx);
         var ogcdDecision = frozen.ResolverHandlers["Ogcd:blackmage-ogcd"](ogcdFrame, resolverCtx);
         AssertNotAction(ogcdDecision, "manafont");
+        Assert.Equal(ResolverOutcome.Execute, ogcdDecision.Outcome);
+        Assert.Equal("transpose", ogcdDecision.Intent.ActionKey.Value);
 
         var gcdPackFrame = BuildResolverFrame(frozen.ActionCatalog, afZeroMpGauge, mp: 0, inCombat: true,
             nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false, isDungeon: true, inBossBattle: false,
             entities: dyingPack);
         frozen.Update?.Invoke(gcdPackFrame, lifecycleCtx);
         var gcdPackDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](gcdPackFrame, resolverCtx);
-        Assert.Equal(ResolverOutcome.Execute, gcdPackDecision.Outcome);
-        Assert.Equal("high-blizzard-ii", gcdPackDecision.Intent.ActionKey.Value);
+        Assert.Equal(ResolverOutcome.NoDecision, gcdPackDecision.Outcome);
 
         var dyingSingle = BuildHostilePack(1, inCombat: true, hp: 20_000, maxHp: 100_000);
         var gcdSingleFrame = BuildResolverFrame(frozen.ActionCatalog, afZeroMpGauge, mp: 0, inCombat: true,

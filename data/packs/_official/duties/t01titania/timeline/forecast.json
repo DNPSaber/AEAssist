@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t01titania",
+  "encounterId": "ecs-t01titania",
+  "encounterHash": "2601cd610796551c",
+  "liveCasts": {"scriptHash":"2601cd610796551cfdb41bec555b9fcfb195d12c6f794974619a71e6655c6951","cast":[],"area":[15668,15694,15698,15701,15703,15704,15709,15710,15789,15875,16259,16927,17267],"damage":[15697,15699,15700,15702,15706,15707,15708],"knockback":[15705]},
+  "coverage": [],
+  "windows": []
+}

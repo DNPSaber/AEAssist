@@ -43,6 +43,7 @@ public static class Program
             {
                 "replay" => RunReplay(opts, fromCombatLog: false),
                 "replay-log" => RunReplay(opts, fromCombatLog: true),
+                "export-fixture" => RunFixtureExport(opts),
                 "compare" => RunCompare(opts),
                 "fetch" => await RunFetchAsync(opts).ConfigureAwait(false),
                 "fetch-cohort" => await RunFetchCohortAsync(opts).ConfigureAwait(false),
@@ -949,6 +950,26 @@ public static class Program
         return report.Passed ? 0 : 1;
     }
 
+    private static int RunFixtureExport(Dictionary<string, string> args)
+    {
+        if (!args.TryGetValue("combat-log", out var input) || !input.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase)
+            || !args.TryGetValue("out-file", out var output) || !output.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+            || !long.TryParse(args.GetValueOrDefault("from-ms"), CultureInfo.InvariantCulture, out var from)
+            || !long.TryParse(args.GetValueOrDefault("to-ms"), CultureInfo.InvariantCulture, out var to)
+            || from < 0 || to <= from)
+            return FailUsage("Specify --combat-log <path.jsonl> --from-ms <ms> --to-ms <ms> --out-file <new.zip>.");
+        if (new FileInfo(input).Length > ReplayInputLoader.DefaultMaxCombatLogFileBytes)
+            throw new InvalidDataException("Combat log exceeds the replay input limit.");
+
+        var archive = CombatLogFixture.CreateArchive(File.ReadAllText(input), from, to);
+        var path = Path.GetFullPath(output);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            stream.Write(archive);
+        Console.WriteLine($"Created {archive.Length} byte replay fixture in {path}");
+        return 0;
+    }
+
     private static int RunReplay(Dictionary<string, string> args, bool fromCombatLog)
     {
         var inputKey = fromCombatLog ? "combat-log" : "fflogs";
@@ -1145,6 +1166,7 @@ public static class Program
               matrix                (--fflogs <path> | --cohort <cohort.json>) [--mode standard|train-holdout|cv] [--folds 5] [--encounter <key>] [--strategies game8,cn-pug,naur] [--lumina-sqpack <path>] [--mobility-policy conservative|aggressive|disabled] [--dutyflow-approach] [--no-combat-approach] [--no-choreography] [--expand-perspectives] [--with-perturbations] [--high-fidelity] [--workers <N>] [--worker-single] [--out <path>]
               waymarks              --encounter <key> [--strategy <id>]
               replay                --fflogs <path> [--augment <path>] [--module <key>] [--pos D1] [--strategy game8] [--lumina-sqpack <path>] [--out-report <path>] [--out-log <path>] [--out-trace <path>] [--out-four-axis <path>] [--print-four-axis]
+              export-fixture        --combat-log <path.jsonl> --from-ms <ms> --to-ms <ms> --out-file <new.zip>
               replay-log            --combat-log <path> [--module <key>] [--pos D1] [--strategy game8] [--out-report <path>] [--out-trace <path>] [--out-four-axis <path>] [--print-four-axis]
               compare               --fflogs <path> [--strat-a game8] [--strat-b moogle] [--pos D1] [--lumina-sqpack <path>] [--out <path>]
               four-axis-bench       [--scenario <S1..S6|id>] [--out <path>] [--json] [--quiet]

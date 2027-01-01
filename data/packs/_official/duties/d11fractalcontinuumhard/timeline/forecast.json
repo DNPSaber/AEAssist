@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d11fractalcontinuumhard",
+  "encounterId": "ecs-d11fractalcontinuumhard",
+  "encounterHash": "256cf48774daeec7",
+  "liveCasts": {"scriptHash":"256cf48774daeec733e48d4cd643bc3b7c0b128311f9c51276cfcf287909a93a","cast":[],"area":[10130,10133,10135,10150,10152,10153,10157,10158,10159,10160,10168,10169,10173],"damage":[10131,10162,10163],"knockback":[10132]},
+  "coverage": [],
+  "windows": []
+}

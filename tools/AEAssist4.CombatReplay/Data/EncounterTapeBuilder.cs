@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AEAssist4.CombatReplay.Engine;
 using AEAssist4.CombatReplay.Waymarks;
+using AEAssist4.ContentPacks;
 
 namespace AEAssist4.CombatReplay.Data;
 
@@ -95,7 +96,7 @@ public static class EncounterTapeBuilder
         var candidates = SubstitutionTargetSelector.EvaluateCandidates(synthesized);
 
         // 5. 若未显式传入转阶段标记，按 Boss 不可选中→可选中边界推断基础阶段。
-        var phases = phaseTransitions ?? InferBasicPhases(synthesized);
+        var phases = phaseTransitions ?? ResolvePhaseMarkers(rawTimeline.RecordedPhaseStartMs.Count > 0 ? rawTimeline : synthesized);
 
         return new EncounterTape
         {
@@ -111,9 +112,18 @@ public static class EncounterTapeBuilder
         };
     }
 
-    private static IReadOnlyList<PhaseTransitionMarker> InferBasicPhases(ReplayFightTimeline timeline)
+    /// <summary>Prefer logged phase boundaries over inferred returns to targetability.</summary>
+    public static IReadOnlyList<PhaseTransitionMarker> ResolvePhaseMarkers(ReplayFightTimeline timeline)
     {
         var phases = new List<PhaseTransitionMarker> { new(1, "P1", 0L, 100f) };
+        foreach (var atMs in timeline.RecordedPhaseStartMs)
+        {
+            if (atMs > phases[^1].AtMs && atMs < timeline.DurationMs)
+                phases.Add(new PhaseTransitionMarker(phases.Count + 1, $"P{phases.Count + 1}", atMs));
+        }
+        if (phases.Count > 1)
+            return phases;
+
         var bossIds = new HashSet<long>();
         foreach (var actor in timeline.Actors)
         {
@@ -166,8 +176,8 @@ public static class EncounterTapeBuilder
             if (string.IsNullOrWhiteSpace(packRoot))
                 return map;
 
-            var manifestPath = Path.Combine(packRoot, "global", "duties", "manifest.json");
-            if (!File.Exists(manifestPath))
+            if (!ContentPackPathPolicy.TryResolveWithinRoot(packRoot, "global/duties/manifest.json",
+                    out var manifestPath, out _, out _) || !File.Exists(manifestPath))
                 return map;
 
             using var stream = File.OpenRead(manifestPath);

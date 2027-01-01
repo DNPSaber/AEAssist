@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t07diamondweapon",
+  "encounterId": "ecs-t07diamondweapon",
+  "encounterHash": "2bc0edace0f8d140",
+  "liveCasts": {"scriptHash":"2bc0edace0f8d1407cdf3454c0b3374cd65cf258ad6b70554300f0c4ea7ccac9","cast":[],"area":[24532,24533,24536,24537,24538,24539,24544,24550,24551,24552,24914],"damage":[24487,24535],"knockback":[24549]},
+  "coverage": [],
+  "windows": []
+}

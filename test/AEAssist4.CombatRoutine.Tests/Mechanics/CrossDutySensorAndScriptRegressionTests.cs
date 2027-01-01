@@ -498,7 +498,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
                 var frame = new CombatFrame
                 {
                     Header = new CombatFrameHeader(now, 1143u, 1UL),
-                    Encounter = new EncounterSnapshot(inCombat, now, null, 1143, 240, DutyState.InProgress, 1, false, true, false, 66),
+                    Encounter = new EncounterSnapshot(inCombat, now, null, 1143, 240, DutyState.InProgress, 1, false, false, false, 66),
                     Player = MakePlayer(position) with { InCombat = inCombat, JobId = JobId.Bard, Role = JobRole.RangedDps },
                     Entities = enemies,
                     EnemyList = new EnemyListSnapshot(Availability.Available, enemies.Select(e => new EnemyListEntry(e.ObjectId, 1)).ToArray())

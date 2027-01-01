@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "ex5varis",
+  "encounterId": "ecs-ex5varis",
+  "encounterHash": "b7a3e4c5e03dc968",
+  "liveCasts": {"scriptHash":"b7a3e4c5e03dc9689a61e25d2e071c07a6fd17e029240da38a0bc2c3c9cea96b","cast":[],"area":[19653,19656,19666,19667,19668,19669,19670,19691,19696],"damage":[19658,19661,19681,19692,20047],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

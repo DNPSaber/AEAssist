@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "t08thornmarchh",
+  "encounterId": "ecs-t08thornmarchh",
+  "encounterHash": "7fc708ac27b91201",
+  "liveCasts": {"scriptHash":"7fc708ac27b91201ecb4d2f5212083094c2fcaad0087f6f867dbe68ddbf52624","cast":[29188,29189,29190,29191,29193,29198,29200,29203,29205],"area":[29192,29199,29202,29204,29206,29207,29208,29213,29215,29216],"damage":[29209,29210,29211,29214,29217],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

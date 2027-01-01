@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "thehiddencanalsofuznair",
+  "encounterId": "ecs-thehiddencanalsofuznair",
+  "encounterHash": "7418c3148f09565e",
+  "liveCasts": {"scriptHash":"7418c3148f09565e2e3789f141fcf16216746cd986724e1606f28257f027ab40","cast":[],"area":[5352,6448,6449,6450,6451,6452,8598,8599,9891,9892,9894],"damage":[9893],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}

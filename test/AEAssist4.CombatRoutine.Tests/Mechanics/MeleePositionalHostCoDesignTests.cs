@@ -212,6 +212,117 @@ public sealed class MeleePositionalHostCoDesignTests
             $"Expected Slot[1] pre-position target ({preTargetXZ.X:F2}, {preTargetXZ.Y:F2}) inside Rear sector.");
     }
 
+    [Theory]
+    [InlineData(0f, MathF.PI, false)]
+    [InlineData(MathF.PI, 0f, true)]
+    [InlineData(MathF.PI, MathF.PI / 2, true)]
+    public void CastDirectionCannotOverrideObservedBodyFacing(float body, float direction, bool atRear)
+    {
+        var config = CreateEnabledConfig();
+        var channel = new MeleePositionalPlanChannel();
+        var hints = new MechanicsWorldHintsChannel();
+        var clock = new ZeroClock();
+        using var host = new EncounterHost(config, computeClock: clock);
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var coord = new MechanicsCoordinator(config, host, new AutoHazardSensor(new PositionalTestGeometry()),
+            dispatcher, hints, new MechanicsUnplannedHitTracker(), actions: new StubActionApi(), positionalPlanChannel: channel);
+        channel.Publish(MeleePositionalPlan.FromSingleSide(BossId, JobActionPositional.Rear,
+            etaMs: 1_300, missedPotency: 50, publishedAtMs: 10_000));
+
+        var frame = MakeSamFrame(10_000, new Vector3(0, 0, 4), body, gcdRemainingMs: 1_300, remainingWeaveCapacity: 1);
+        var boss = frame.Entities.Span[0] with
+        {
+            IsCasting = true,
+            CastActionId = 99999,
+            CastRemainingMs = 2_000,
+            CastRotation = direction
+        };
+        frame = frame with { Entities = new[] { boss } };
+        coord.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+
+        var output = hints.LatestOutput.WorldHints.MeleePositional;
+        Assert.True(output.IsAvailable);
+        Assert.Equal(body, coord.LastCombatValueField.TargetFacingRad, precision: 4);
+        Assert.False(output.IsActivelyMovingToPositional);
+        Assert.Equal(!atRear, output.TrueNorthActiveOrCommitted);
+    }
+
+    [Theory]
+    [InlineData(2_000, 0.17f)]
+    [InlineData(500, 0f)]
+    public void SustainedBodyTurnDuringCastOnlyProjectsThroughCastCompletion(int remaining, float projected)
+    {
+        var config = CreateEnabledConfig();
+        var channel = new MeleePositionalPlanChannel();
+        var hints = new MechanicsWorldHintsChannel();
+        var clock = new ZeroClock();
+        using var host = new EncounterHost(config, computeClock: clock);
+        using var dispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var coord = new MechanicsCoordinator(config, host, new AutoHazardSensor(new PositionalTestGeometry()),
+            dispatcher, hints, new MechanicsUnplannedHitTracker(), actions: new StubActionApi(), positionalPlanChannel: channel);
+        void Tick(int now, float body)
+        {
+            channel.Publish(MeleePositionalPlan.FromSingleSide(BossId, JobActionPositional.Rear,
+                etaMs: 1_300, missedPotency: 50, publishedAtMs: now));
+            var frame = MakeSamFrame(now, new Vector3(0, 0, -4), body, gcdRemainingMs: 1_300, remainingWeaveCapacity: 1);
+            var boss = frame.Entities.Span[0] with
+            {
+                IsCasting = true, CastActionId = 99999, CastRemainingMs = remaining + (10_300 - now),
+                CastRotation = MathF.PI
+            };
+            frame = frame with { Entities = new[] { boss } };
+            coord.OnCombatFrame(in frame, false, false);
+        }
+
+        Tick(10_000, 0f);
+        Tick(10_100, 0.17f);
+        Assert.Equal(0f, coord.LastCombatValueField.TargetFacingRad, precision: 4);
+        Tick(10_300, 0.17f);
+        Assert.Equal(projected, coord.LastCombatValueField.TargetFacingRad, precision: 4);
+    }
+
+    [Theory]
+    [InlineData(0, 20_000, true)]
+    [InlineData(4, 20_000, false)]
+    [InlineData(0, 2_000, false)]
+    [InlineData(4, 20_000, true, -1, -1)]
+    [InlineData(4, 20_000, true, 4_200, -1)]
+    [InlineData(4, 20_000, false, 4_199, -1)]
+    [InlineData(0, 20_000, true, -1, 5_000)]
+    [InlineData(0, 20_000, false, -1, 1_500)]
+    [InlineData(0, 20_000, false, -1, 0)]
+    public void BlockedRearAfterTwoFillersReservesTheLastChargeWithoutAnEarlyWalkOrWeave(
+        byte safeMask, int rechargeMs, bool reserve, int requiredMs = 0, int alternateMs = -1)
+    {
+        ReadOnlySpan<MeleePositionalStep> steps =
+        [
+            new(400, JobActionPositional.None, 0),
+            new(2_550, JobActionPositional.None, 0),
+            new(4_700, JobActionPositional.Rear, 50, alternateSide: JobActionPositional.Flank, alternatePenaltyPotency: 0)
+        ];
+        var input = new GlobalTrueNorthPlannerInput
+        {
+            TargetObjectId = BossId,
+            AutoTrueNorthEnabled = true,
+            TrueNorthCharges = 1,
+            NextChargeRemainingMs = rechargeMs,
+            HasHorizonFeedback = true,
+            RemainingWeaveCapacity = 1,
+            StepSafeMask = safeMask,
+            HorizonPositionalEtaMs = 4_700,
+            EstimatedLatencyMs = 100,
+            TimeToReachHorizonRequiredMs = requiredMs,
+            TimeToReachHorizonAlternateMs = alternateMs,
+            SafeSectorsAtHorizonMask = PositionalSectorMask.Flank | (safeMask != 0 ? PositionalSectorMask.Rear : PositionalSectorMask.None),
+            Plan = MeleePositionalPlan.Create(BossId, 10_000, MeleePositionalPlanFlags.None, steps)
+        };
+        var output = GlobalTrueNorthPlanner.Evaluate(in input);
+        Assert.Equal(reserve ? TrueNorthDirectiveMode.HoldReservedForUpcomingLock : TrueNorthDirectiveMode.None, output.TrueNorthDirective);
+        Assert.Equal(reserve ? 1 : 0, output.ReservedTrueNorthCharges);
+        Assert.False(output.TrueNorthActiveOrCommitted);
+        Assert.False(output.IsActivelyMovingToPositional);
+    }
+
     [Fact]
     public void HalfRoomRearHazard_RecommendsFlankReorderWithZeroTrueNorth()
     {
@@ -1014,7 +1125,7 @@ public sealed class MeleePositionalHostCoDesignTests
 
         // 16ms 后新 GCD 周期已启动（GcdRemainingMs 跳升至 2134ms）：必须立刻左移一步消除 1 帧旧身位滞后。
         var rolledFrame = MakeSamFrame(10_016L, new Vector3(3.5f, 0f, -2.0f), bossFacingRad: 0f, gcdRemainingMs: 2_134L, remainingWeaveCapacity: 2);
-        var resolvedRolled = CombatObjectiveBuilder.ResolveMeleePositionalPlan(in rolledFrame, BossId, planChannel, snapshotChannel: null, out _);
+        var resolvedRolled = CombatObjectiveBuilder.ResolveMeleePositionalPlan(in rolledFrame, BossId, planChannel, snapshotChannel: null, out _, out _);
         Assert.Equal((byte)2, resolvedRolled.Count);
         Assert.Equal(JobActionPositional.None, resolvedRolled.Primary.RequiredSide);
         Assert.Equal(JobActionPositional.Flank, resolvedRolled.GetStep(1).RequiredSide);
@@ -1022,7 +1133,7 @@ public sealed class MeleePositionalHostCoDesignTests
 
         // 未翻周期（30ms 后 GcdRemainingMs=70ms）：仅扣减 ageMs 校准剩余 ETA，不左移步骤。
         var sameCycleFrame = MakeSamFrame(10_030L, new Vector3(3.5f, 0f, -2.0f), bossFacingRad: 0f, gcdRemainingMs: 70L, remainingWeaveCapacity: 0);
-        var resolvedSame = CombatObjectiveBuilder.ResolveMeleePositionalPlan(in sameCycleFrame, BossId, planChannel, snapshotChannel: null, out _);
+        var resolvedSame = CombatObjectiveBuilder.ResolveMeleePositionalPlan(in sameCycleFrame, BossId, planChannel, snapshotChannel: null, out _, out _);
         Assert.Equal((byte)3, resolvedSame.Count);
         Assert.Equal(JobActionPositional.Rear, resolvedSame.Primary.RequiredSide);
         Assert.Equal(70, resolvedSame.Primary.EtaMs);
@@ -1377,7 +1488,7 @@ public sealed class MeleePositionalHostCoDesignTests
             jobId: JobId.Viper,
             gcdDurationMs: 1_500L,
             gcdRemainingMs: 1_380L);
-        var resolvedFast = CombatObjectiveBuilder.ResolveMeleePositionalPlan(in fastRolled, BossId, planChannel, snapshotChannel: null, out _);
+        var resolvedFast = CombatObjectiveBuilder.ResolveMeleePositionalPlan(in fastRolled, BossId, planChannel, snapshotChannel: null, out _, out _);
         Assert.Equal((byte)2, resolvedFast.Count);
         Assert.Equal(JobActionPositional.Rear, resolvedFast.Primary.RequiredSide);
 
@@ -1389,7 +1500,7 @@ public sealed class MeleePositionalHostCoDesignTests
             jobId: JobId.Ninja,
             gcdDurationMs: 500L,
             gcdRemainingMs: 480L);
-        var resolvedMudra = CombatObjectiveBuilder.ResolveMeleePositionalPlan(in mudraFrame, BossId, planChannel, snapshotChannel: null, out _);
+        var resolvedMudra = CombatObjectiveBuilder.ResolveMeleePositionalPlan(in mudraFrame, BossId, planChannel, snapshotChannel: null, out _, out _);
         Assert.Equal((byte)3, resolvedMudra.Count);
         Assert.Equal(JobActionPositional.None, resolvedMudra.Primary.RequiredSide);
     }

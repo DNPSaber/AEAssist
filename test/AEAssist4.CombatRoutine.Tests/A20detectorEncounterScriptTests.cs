@@ -868,14 +868,146 @@ public sealed class A20detectorEncounterScriptTests
                 entities: [kam, vzSentinel],
                 events: [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00080004u, 46_000L, 9, 1, AuxiliaryValue: 0x63u)]);
             var sinkBridgeHole = StepMultiBoss(script, tracker, in fBridgeHole);
-            Assert.Equal(ArenaBoundsKind.Composite, sinkBridgeHole.ArenaBounds.Kind);
+            Assert.Equal(ArenaBoundsKind.ComplexPolygon, sinkBridgeHole.ArenaBounds.Kind);
             Assert.True(sinkBridgeHole.ArenaBounds.ContainsRawPoint(new Vector2(-200f, 120f)));
             Assert.False(sinkBridgeHole.ArenaBounds.ContainsRawPoint(new Vector2(-200f, 150f)));
 
             var fDespawn = BuildFrame(47_000L, playerId, new Vector3(-200f, 0f, 160f), entities: [kam]);
             var sinkDespawn = StepMultiBoss(script, tracker, in fDespawn);
-            Assert.Equal(ArenaBoundsKind.Circle, sinkDespawn.ArenaBounds.Kind);
+            Assert.Equal(ArenaBoundsKind.ComplexPolygon, sinkDespawn.ArenaBounds.Kind);
             Assert.True(sinkDespawn.ArenaBounds.ContainsRawPoint(new Vector2(-200f, 150f)));
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Boss3_Kamlanaut_Issue490_P2ThreeBridgesPolygon_AndShieldBashLaunchAnchor_Work()
+    {
+        using var loaded = LoadA20Script(out var cacheDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            const ulong playerId = 1001UL;
+            const ulong kamId = 4001UL;
+            const ulong vzId = 4002UL;
+            var center = new Vector2(-200f, 150f);
+            var kam = MakeBoss(kamId, 0x48F8u, new Vector3(center.X, 0f, center.Y));
+            var livePlayerPos = new Vector3(-192.9f, 0f, 163.4f);
+
+            // 1. P2 转阶段后即使玩家站在主圆内 (-192.9, 163.4)，ArenaBounds 仍完整包含全部 3 条 40m 石桥。
+            var fP2 = BuildFrame(127_500L, playerId, livePlayerPos,
+                playerJob: JobId.Summoner, playerRole: JobRole.MagicDps,
+                entities: [kam],
+                events: [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00200010u, 127_500L, 1, 1, AuxiliaryValue: 0x00u)]);
+            var sinkP2 = StepMultiBoss(script, tracker, in fP2);
+            Assert.Equal(ArenaBoundsKind.ComplexPolygon, sinkP2.ArenaBounds.Kind);
+            Assert.True(sinkP2.ArenaBounds.ContainsRawPoint(new Vector2(-200f, 113.5f)));
+            Assert.True(sinkP2.ArenaBounds.SignedDistanceInside(new Vector2(-200f, 113.5f)) > 2.5f);
+            var swLanding = center + new Vector2(-0.8660254f, 0.5f) * 36.5f;
+            var seLanding = center + new Vector2(0.8660254f, 0.5f) * 36.5f;
+            Assert.True(sinkP2.ArenaBounds.ContainsRawPoint(swLanding));
+            Assert.True(sinkP2.ArenaBounds.SignedDistanceInside(swLanding) > 2.5f);
+            Assert.True(sinkP2.ArenaBounds.ContainsRawPoint(seLanding));
+            Assert.True(sinkP2.ArenaBounds.SignedDistanceInside(seLanding) > 2.5f);
+            Assert.False(sinkP2.ArenaBounds.ContainsRawPoint(new Vector2(-200f, 175f)));
+
+            // 2. 中心毒池激活时中心 (r=0) 被挖空，但 3 条桥与 r=7.5m 起跳位仍可行走。
+            var vzActive = MakeHelper(vzId, 0x1EBEEFu, new Vector3(center.X, 0f, center.Y), renderFlags: 0, objectKind: EntityObjectKind.EventObj);
+            var fHole = BuildFrame(130_000L, playerId, livePlayerPos,
+                playerJob: JobId.Summoner, playerRole: JobRole.MagicDps,
+                entities: [kam, vzActive]);
+            var sinkHole = StepMultiBoss(script, tracker, in fHole);
+            Assert.False(sinkHole.ArenaBounds.ContainsRawPoint(center));
+            Assert.True(sinkHole.ArenaBounds.ContainsRawPoint(new Vector2(-200f, 113.5f)));
+            Assert.True(sinkHole.ArenaBounds.ContainsRawPoint(seLanding));
+            Assert.True(sinkHole.ArenaBounds.ContainsRawPoint(center + new Vector2(0.8660254f, 0.5f) * 7.5f));
+
+            // 3. 桥塌陷 -> 恢复主圆 -> 桥重现，复现 0008.jsonl 时序。
+            var fCollapsed = BuildFrame(177_400L, playerId, livePlayerPos,
+                playerJob: JobId.Summoner, playerRole: JobRole.MagicDps,
+                entities: [kam],
+                events: [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 177_400L, 2, 1, AuxiliaryValue: 0x63u)]);
+            var sinkCollapsed = StepMultiBoss(script, tracker, in fCollapsed);
+            Assert.Equal(ArenaBoundsKind.Circle, sinkCollapsed.ArenaBounds.Kind);
+            Assert.False(sinkCollapsed.ArenaBounds.ContainsRawPoint(seLanding));
+
+            var fRestored = BuildFrame(205_400L, playerId, livePlayerPos,
+                playerJob: JobId.Summoner, playerRole: JobRole.MagicDps,
+                entities: [kam],
+                events: [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00080004u, 205_400L, 3, 1, AuxiliaryValue: 0x63u)]);
+            var sinkRestored = StepMultiBoss(script, tracker, in fRestored);
+            Assert.Equal(ArenaBoundsKind.ComplexPolygon, sinkRestored.ArenaBounds.Kind);
+            Assert.True(sinkRestored.ArenaBounds.ContainsRawPoint(seLanding));
+
+            // 4. 44222 盾牌猛击在 0008.jsonl 实战坐标 (-192.9, 163.4) 下发射 30m 径向击退 + 东南桥强制 KnockbackDependent 锚点。
+            var kamCasting = MakeBoss(kamId, 0x48F8u, new Vector3(center.X, 0f, center.Y),
+                castActionId: 44222u, castRemainingMs: 6_700L);
+            var fSbStart = BuildFrame(215_950L, playerId, livePlayerPos,
+                playerJob: JobId.Summoner, playerRole: JobRole.MagicDps,
+                entities: [kamCasting],
+                events: [new CombatEvent(CombatEventKind.CastStarted, kamId, 44222u, 215_900L, 4, 1)]);
+            var sinkSb = StepMultiBoss(script, tracker, in fSbStart);
+
+            var kb = Assert.Single(sinkSb.Knockbacks.ToArray());
+            Assert.Equal(44222u, kb.ActionId);
+            Assert.Equal(30f, kb.DistanceYalms);
+            Assert.True(kb.IsRadial);
+            Assert.True(kb.ImmuneCanNegate);
+
+            Assert.True(sinkSb.HasGoal);
+            Assert.Equal(GoalHintKind.PointAnchor, sinkSb.LastGoalHintKind);
+            Assert.True(sinkSb.GoalIsMandatory);
+            Assert.True(sinkSb.GoalIsKnockbackDependent);
+            var expectedLaunch = center + new Vector2(0.8660254f, 0.5f) * 7.5f;
+            Assert.InRange(Vector2.Distance(expectedLaunch, sinkSb.Goal.TargetPosition), 0f, 0.05f);
+
+            // 5. 验算锚点中心及圆周偏移 ±0.6m 吃 30m 径向击退后的落点均严格落在 3 桥安全区内。
+            var preImage = kb.ToKnockbackPreImage();
+            Vector2[] offsets =
+            [
+                Vector2.Zero,
+                new(0.6f, 0f),
+                new(-0.6f, 0f),
+                new(0f, 0.6f),
+                new(0f, -0.6f)
+            ];
+            foreach (var off in offsets)
+            {
+                var launch = sinkSb.Goal.TargetPosition + off;
+                var landing = preImage.ComputeLandingPoint(launch);
+                Assert.True(sinkSb.ArenaBounds.ContainsRawPoint(landing),
+                    $"Landing {landing} from launch {launch} must remain inside P2 3-bridge arena.");
+                Assert.True(sinkSb.ArenaBounds.SignedDistanceInside(landing) > 1.0f,
+                    $"Landing {landing} clearance {sinkSb.ArenaBounds.SignedDistanceInside(landing)} must exceed 1.0m.");
+            }
+
+            // 6. 44222 读条结束自动清空击退与锚点。
+            var fSbEnd = BuildFrame(222_900L, playerId, livePlayerPos,
+                playerJob: JobId.Summoner, playerRole: JobRole.MagicDps,
+                entities: [kam],
+                events: [new CombatEvent(CombatEventKind.CastFinished, kamId, 44222u, 222_850L, 5, 1)]);
+            var sinkSbEnd = StepMultiBoss(script, tracker, in fSbEnd);
+            Assert.Equal(0, sinkSbEnd.Knockbacks.Length);
+            Assert.False(sinkSbEnd.HasGoal);
+
+            // 7. P2 有桥时 44220 PrincelyBlow 坦克点名同样发射 KnockbackDependent 桥轴起跳锚点。
+            var fPbStart = BuildFrame(230_000L, playerId, livePlayerPos,
+                playerJob: JobId.Paladin, playerRole: JobRole.Tank,
+                entities: [kam],
+                events: [new CombatEvent(CombatEventKind.Headmarker, kamId, 613u, 230_000L, 6, 1, TargetObjectId: playerId)]);
+            var sinkPb = StepMultiBoss(script, tracker, in fPbStart);
+            var pbKb = Assert.Single(sinkPb.Knockbacks.ToArray());
+            Assert.Equal(44220u, pbKb.ActionId);
+            Assert.True(sinkPb.HasGoal);
+            Assert.Equal(GoalHintKind.PointAnchor, sinkPb.LastGoalHintKind);
+            Assert.True(sinkPb.GoalIsMandatory);
+            Assert.True(sinkPb.GoalIsKnockbackDependent);
+            Assert.InRange(Vector2.Distance(expectedLaunch, sinkPb.Goal.TargetPosition), 0f, 0.05f);
         }
         finally
         {

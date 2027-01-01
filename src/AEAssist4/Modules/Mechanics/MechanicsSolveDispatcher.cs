@@ -239,9 +239,20 @@ public sealed partial class MechanicsSolveDispatcher : IDisposable
         CombatValueField combatValue = default,
         MobilityOptionBuffer mobilityOptions = default,
         bool controlMovement = true,
-        bool allowDungeonExitIdle = false)
+        bool allowDungeonExitIdle = false,
+        Vector2? observedLanding = null)
     {
         EnsureStarted();
+        if (observedLanding is { } landing
+            && _guard!.TryReanchorAfterDisplacement(landing, player.Position, in domain, nowSec))
+        {
+            // Discard pre-landing worker results, including those still being computed.
+            _asyncHost?.InvalidateEpoch();
+            ClearCommitmentAndResetHysteresis();
+            _wasInGuardFallback = false;
+            _lastEdgeHash = 0UL;
+            selfVelocityXZ = Vector2.Zero;
+        }
         ExpireStaleCommitments(nowSec);
         var config = _configuration.Mechanics.Coop.ToSolverConfig();
         if (turretModeEnabled)

@@ -2334,6 +2334,8 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
         public override string DutyKey => Key;
         public override uint TerritoryId => MapTerritoryId;
 
+        private KamlanautArenaChangesComponent? _arenaChanges;
+
         public A23KamlanautModule()
             : base(ArenaBoundsSpec.Circle(new Vector2(-200f, 150f), 29.5f))
         {
@@ -2391,11 +2393,12 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
 
         private void RegisterComponents()
         {
-            ActivatePersistentComponent(new KamlanautArenaChangesComponent(this));
+            _arenaChanges = new KamlanautArenaChangesComponent(this);
+            ActivatePersistentComponent(_arenaChanges);
             ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Rect, 60f, 5f, actionId: 44220u, iconId: 613u, tetherId: 0u, isTankBuster: true, defaultDurationSec: 8.3f));
-            ActivatePersistentComponent(new PrincelyBlowKbComponent(this));
+            ActivatePersistentComponent(new PrincelyBlowKbComponent(this, _arenaChanges));
             ActivatePersistentComponent(new SublimeEstocComponent(this));
-            ActivatePersistentComponent(new KnockbackComponent(this, 44222u, 30f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
+            ActivatePersistentComponent(new ShieldBashComponent(this, _arenaChanges));
             ActivatePersistentComponent(new StackWithCastComponent(this, 44224u, 5f, isDonutStack: false, donutInnerRadiusYalms: 0f, suppressHeadmarkerId: 93u));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 44223u, 5f, suppressHeadmarkerId: 376u));
         }
@@ -2415,6 +2418,13 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
             private const uint AidIllumedFacet = 44217u;
             private const uint AidEmpyrealBanishIVVisual = 44907u;
 
+            private const float P2MainRadius = 20f;
+            private const float BridgeHalfWidth = 5f;
+            private const float BridgeOuterLength = 40f;
+            private const float CenterHoleRadius = 5f;
+            internal const float BridgeLaunchRadius = 7.5f;
+            internal const float BridgeLaunchAnchorRadius = 0.6f;
+
             private static readonly Vector2 Center = new(-200f, 150f);
             private static readonly float[] BridgeAngles =
             [
@@ -2422,6 +2432,12 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
                 120f * DegToRad,
                 240f * DegToRad
             ];
+
+            private static readonly ArenaBoundsSpec P2BridgesArenaSpec =
+                ArenaBoundsSpec.FromComplexPolygon(BuildP2BridgesPolygon(withCenterHole: false));
+
+            private static readonly ArenaBoundsSpec P2BridgesWithHoleArenaSpec =
+                ArenaBoundsSpec.FromComplexPolygon(BuildP2BridgesPolygon(withCenterHole: true));
 
             private bool _hasCenterVoidzone;
             private bool _inPhase2;
@@ -2433,11 +2449,80 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
             private float _donutWarnOuterRadius;
             private float _donutWarnEndSec;
             private uint _donutWarnActionId;
-            private int _activeBridgeIndex = -1;
 
             public KamlanautArenaChangesComponent(EncounterModule module) : base(module) { }
 
             public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+            public bool HasActiveBridges => _inPhase2 && !_bridgesCollapsed;
+
+            public static Vector2 FindNearestBridgeDirection(Vector2 posXZ)
+            {
+                var rel = posXZ - Center;
+                var bestDir = new Vector2(0f, -1f);
+                if (rel.LengthSquared() < 1e-4f)
+                    return bestDir;
+
+                var bestDot = float.NegativeInfinity;
+                for (var i = 0; i < BridgeAngles.Length; i++)
+                {
+                    var (sin, cos) = MathF.SinCos(BridgeAngles[i]);
+                    var dir = new Vector2(-sin, -cos);
+                    var dot = Vector2.Dot(rel, dir);
+                    if (dot > bestDot)
+                    {
+                        bestDot = dot;
+                        bestDir = dir;
+                    }
+                }
+                return bestDir;
+            }
+
+            private static ComplexPolygonArena BuildP2BridgesPolygon(bool withCenterHole)
+            {
+                var alpha = MathF.Asin(BridgeHalfWidth / P2MainRadius);
+                var joinRadius = P2MainRadius * MathF.Cos(alpha);
+                const int arcSegments = 16;
+                var outerCount = BridgeAngles.Length * (4 + (arcSegments - 1));
+                var outer = new Vector2[outerCount];
+                var idx = 0;
+
+                for (var i = 0; i < BridgeAngles.Length; i++)
+                {
+                    var theta = BridgeAngles[i];
+                    var (sin, cos) = MathF.SinCos(theta);
+                    var u = new Vector2(-sin, -cos);
+                    var v = new Vector2(-cos, sin);
+
+                    outer[idx++] = Center + (u * joinRadius) - (v * BridgeHalfWidth);
+                    outer[idx++] = Center + (u * BridgeOuterLength) - (v * BridgeHalfWidth);
+                    outer[idx++] = Center + (u * BridgeOuterLength) + (v * BridgeHalfWidth);
+                    outer[idx++] = Center + (u * joinRadius) + (v * BridgeHalfWidth);
+
+                    var nextTheta = i + 1 < BridgeAngles.Length ? BridgeAngles[i + 1] : (MathF.PI * 2f);
+                    var arcStart = theta + alpha;
+                    var arcEnd = nextTheta - alpha;
+                    for (var s = 1; s < arcSegments; s++)
+                    {
+                        var phi = arcStart + ((arcEnd - arcStart) * s / arcSegments);
+                        var (pSin, pCos) = MathF.SinCos(phi);
+                        outer[idx++] = new Vector2(Center.X - (P2MainRadius * pSin), Center.Y - (P2MainRadius * pCos));
+                    }
+                }
+
+                if (!withCenterHole)
+                    return ComplexPolygonArena.Create([outer]);
+
+                const int holeSegments = 24;
+                var hole = new Vector2[holeSegments];
+                for (var s = 0; s < holeSegments; s++)
+                {
+                    var phi = (MathF.PI * 2f) * s / holeSegments;
+                    var (hSin, hCos) = MathF.SinCos(phi);
+                    hole[s] = new Vector2(Center.X - (CenterHoleRadius * hSin), Center.Y - (CenterHoleRadius * hCos));
+                }
+                return ComplexPolygonArena.Create([outer], [hole]);
+            }
 
             public override void Reset()
             {
@@ -2451,7 +2536,6 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
                 _donutWarnOuterRadius = 0f;
                 _donutWarnEndSec = 0f;
                 _donutWarnActionId = 0u;
-                _activeBridgeIndex = -1;
                 Module.ClearArenaModifier(ModIdArena);
             }
 
@@ -2550,7 +2634,6 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
                             _donutWarnActive = false;
                             _inPhase2 = true;
                             _bridgesCollapsed = true;
-                            _activeBridgeIndex = -1;
                             ApplyArena();
                         }
                         else if (mapEffect.State == 0x00080004u)
@@ -2587,21 +2670,6 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
                     _hasCenterVoidzone = foundActiveVoidzone;
                     ApplyArena();
                 }
-
-                if (_inPhase2 && !_bridgesCollapsed)
-                {
-                    var bridgeIdx = FindBridgeContaining(world.Player.PosXZ);
-                    if (bridgeIdx != _activeBridgeIndex)
-                    {
-                        _activeBridgeIndex = bridgeIdx;
-                        ApplyArena();
-                    }
-                }
-                else if (_activeBridgeIndex >= 0)
-                {
-                    _activeBridgeIndex = -1;
-                    ApplyArena();
-                }
             }
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -2623,30 +2691,6 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
                 }
             }
 
-            private static int FindBridgeContaining(Vector2 posXZ)
-            {
-                var rel = posXZ - Center;
-                if (rel.LengthSquared() <= 20f * 20f)
-                    return -1;
-
-                for (var i = 0; i < BridgeAngles.Length; i++)
-                {
-                    var angle = BridgeAngles[i];
-                    var bridgeCenter = ComputeBridgeCenter(angle);
-                    var b = ArenaBounds.CreateRect(bridgeCenter, 5f, 20f, angle, 0f);
-                    if (b.ContainsRawPoint(posXZ))
-                        return i;
-                }
-                return -1;
-            }
-
-            private static Vector2 ComputeBridgeCenter(float angleRad)
-            {
-                // Rotate (0, -20) by angleRad in FFXIV XZ plane (same convention as BMR WDir.Rotate).
-                var (sin, cos) = MathF.SinCos(angleRad);
-                return new Vector2(Center.X - (20f * sin), Center.Y - (20f * cos));
-            }
-
             private void ApplyArena()
             {
                 if (!_inPhase2)
@@ -2656,33 +2700,134 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
                         Module.ClearArenaModifier(ModIdArena);
                         return;
                     }
-                    var p1Hole = ArenaBoundsSpec.CustomDiff(Center, 29.5f, 0f, Center, 5f);
+                    var p1Hole = ArenaBoundsSpec.CustomDiff(Center, 29.5f, 0f, Center, CenterHoleRadius);
                     Module.SetArenaModifier(ModIdArena, ModPrioArena, ArenaModifierOp.ReplaceOuter, in p1Hole);
                     return;
                 }
 
-                if (!_bridgesCollapsed && _activeBridgeIndex >= 0 && _activeBridgeIndex < BridgeAngles.Length)
+                if (!_bridgesCollapsed)
                 {
-                    var angle = BridgeAngles[_activeBridgeIndex];
-                    var bridgeCenter = ComputeBridgeCenter(angle);
-                    ArenaBoundsSpec bridgeBounds;
-                    if (_hasCenterVoidzone)
-                    {
-                        Span<ArenaCutout> hole = [ArenaCutout.Circle(Center, 5f)];
-                        bridgeBounds = ArenaBoundsSpec.CustomMultiDiff(bridgeCenter, 5f, 20f, hole, rotationRad: angle);
-                    }
-                    else
-                    {
-                        bridgeBounds = ArenaBoundsSpec.Rect(bridgeCenter, 5f, 20f, angle);
-                    }
-                    Module.SetArenaModifier(ModIdArena, ModPrioArena, ArenaModifierOp.ReplaceOuter, in bridgeBounds);
+                    var p2BridgeBounds = _hasCenterVoidzone ? P2BridgesWithHoleArenaSpec : P2BridgesArenaSpec;
+                    Module.SetArenaModifier(ModIdArena, ModPrioArena, ArenaModifierOp.ReplaceOuter, in p2BridgeBounds);
                     return;
                 }
 
                 var p2Bounds = _hasCenterVoidzone
-                    ? ArenaBoundsSpec.CustomDiff(Center, 20f, 0f, Center, 5f)
-                    : ArenaBoundsSpec.Circle(Center, 20f);
+                    ? ArenaBoundsSpec.CustomDiff(Center, P2MainRadius, 0f, Center, CenterHoleRadius)
+                    : ArenaBoundsSpec.Circle(Center, P2MainRadius);
                 Module.SetArenaModifier(ModIdArena, ModPrioArena, ArenaModifierOp.ReplaceOuter, in p2Bounds);
+            }
+        }
+
+        private sealed class ShieldBashComponent : EncounterComponent
+        {
+            private const uint AidShieldBash = 44222u;
+            private const float KnockbackDistance = 30f;
+
+            private readonly KamlanautArenaChangesComponent? _arenaChanges;
+            private bool _active;
+            private ulong _casterId;
+            private Vector2 _originXZ;
+            private float _startSec;
+            private float _endSec;
+
+            public ShieldBashComponent(EncounterModule module, KamlanautArenaChangesComponent? arenaChanges) : base(module)
+            {
+                _arenaChanges = arenaChanges;
+            }
+
+            public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+            public override void Reset()
+            {
+                _active = false;
+                _casterId = 0UL;
+                _originXZ = Vector2.Zero;
+                _startSec = 0f;
+                _endSec = 0f;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidShieldBash);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidShieldBash)
+                    return;
+
+                _active = true;
+                _casterId = caster.EntityId;
+                _originXZ = CastOriginOrCaster(in caster, in cast);
+                _startSec = nowSec;
+                _endSec = ResolveEndSec(in cast, nowSec, 6.7f);
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidShieldBash && (_casterId == 0UL || caster.EntityId == _casterId))
+                    Reset();
+            }
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidShieldBash && (_casterId == 0UL || caster.EntityId == _casterId))
+                    Reset();
+            }
+
+            public override void OnActorDeath(in EncounterActor actor, float nowSec)
+            {
+                if (_active && actor.EntityId == _casterId)
+                    Reset();
+            }
+
+            public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
+            {
+                if (_active && actor.EntityId == _casterId)
+                    Reset();
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                if (_active && world.NowSec > _endSec + 0.5f)
+                    Reset();
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_active || _endSec <= world.NowSec)
+                    return;
+
+                var startSec = _startSec > world.NowSec ? _startSec : world.NowSec;
+                sink.SubmitKinematicsOverride(new KinematicsSpec
+                {
+                    Kind = KinematicsKind.Knockback,
+                    ActionId = AidShieldBash,
+                    OriginXZ = _originXZ,
+                    DistanceYalms = KnockbackDistance,
+                    StartSec = startSec,
+                    EndSec = _endSec,
+                    IsRadial = true,
+                    ImmuneCanNegate = true,
+                    TargetPartyMask = PartyBitMask.All8
+                });
+
+                if (_arenaChanges is { HasActiveBridges: true })
+                {
+                    var bridgeDir = KamlanautArenaChangesComponent.FindNearestBridgeDirection(world.Player.PosXZ);
+                    var launchPos = _originXZ + (bridgeDir * KamlanautArenaChangesComponent.BridgeLaunchRadius);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = launchPos,
+                        RadiusYalms = KamlanautArenaChangesComponent.BridgeLaunchAnchorRadius,
+                        IsMandatory = true,
+                        KnockbackDependent = true,
+                        StartSec = startSec,
+                        EndSec = _endSec
+                    });
+                }
             }
         }
 
@@ -2694,11 +2839,15 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
 
             private static readonly Vector2 ArenaCenter = new(-200f, 150f);
 
+            private readonly KamlanautArenaChangesComponent? _arenaChanges;
             private readonly ulong[] _targets = new ulong[8];
             private int _targetCount;
             private float _endSec;
 
-            public PrincelyBlowKbComponent(EncounterModule module) : base(module) { }
+            public PrincelyBlowKbComponent(EncounterModule module, KamlanautArenaChangesComponent? arenaChanges) : base(module)
+            {
+                _arenaChanges = arenaChanges;
+            }
 
             public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
 
@@ -2785,6 +2934,22 @@ public sealed class A20detectorEncounterScript : MultiBossEncounterScript
                     ImmuneCanNegate = true,
                     TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8
                 });
+
+                if (_arenaChanges is { HasActiveBridges: true })
+                {
+                    var bridgeDir = KamlanautArenaChangesComponent.FindNearestBridgeDirection(world.Player.PosXZ);
+                    var launchPos = ArenaCenter + (bridgeDir * KamlanautArenaChangesComponent.BridgeLaunchRadius);
+                    sink.SubmitGoal(new GoalHintSpec
+                    {
+                        Kind = GoalHintKind.PointAnchor,
+                        TargetXZ = launchPos,
+                        RadiusYalms = KamlanautArenaChangesComponent.BridgeLaunchAnchorRadius,
+                        IsMandatory = true,
+                        KnockbackDependent = true,
+                        StartSec = world.NowSec,
+                        EndSec = _endSec
+                    });
+                }
             }
         }
 

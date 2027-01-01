@@ -36,8 +36,10 @@ internal static class InterfaceSearchItems
         catalog.Add(Module, 1, visibility, "interface.visibility_controls", "interface.visibility_hotkeys",
             "interface.visibility_capsule", "interface.visibility_tank", "interface.visibility_radar",
             "interface.visibility_hide_quest_event");
-        catalog.Add(Module, 1, capsule, "interface.capsule_visible", "interface.capsule_compact",
+        catalog.Add(Module, 1, capsule, "interface.capsule_visible", "interface.capsule_position_locked", "interface.capsule_compact",
             "interface.capsule_compact_hide_overlays", "interface.capsule_activity_visible",
+            "interface.capsule_toggle", "interface.capsule_gauge",
+            "interface.capsule_mechanic", "interface.capsule_target_hints",
             "interface.capsule_scale", "interface.capsule_background_alpha");
         catalog.Add(Module, 1, tank, "interface.tank_support_enable", "interface.tank_support_icon_size",
             "interface.tank_support_lock", "interface.tank_support_background", "interface.tank_support_bindings");

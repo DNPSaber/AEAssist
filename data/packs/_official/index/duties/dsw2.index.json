@@ -62,6 +62,18 @@
     },
     {
       "dutyKey": "dsw2",
+      "role": "forecast",
+      "variant": "dsw2",
+      "root": "bundle",
+      "path": "duties/dsw2/timeline/forecast.json",
+      "sha256": "c1f062c915cfe720a540cfbff52988c02b1335369aa73bf34447e1fa3e1e08ea",
+      "sourceId": "_official",
+      "territoryId": 968,
+      "encounterId": "dsw2",
+      "encounterHash": "d1be142297a85c7d"
+    },
+    {
+      "dutyKey": "dsw2",
       "role": "strategy",
       "variant": "cn-pug",
       "root": "bundle",

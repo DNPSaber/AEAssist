@@ -7,6 +7,12 @@ namespace AEAssist4.TargetSelector;
 /// </summary>
 public interface IMechanicPriorityTargetSource
 {
+    /// <summary>Use loaded metadata for older duties whose client flag may have changed.</summary>
+    bool IsHighEndDuty(uint territoryId, uint? contentId) => false;
+
+    /// <summary>Only the active encounter stage can supply target rules.</summary>
+    DutyEcsBlueprint? GetTargetBlueprint(uint territoryId) => null;
+
     /// <summary>当前帧激活的优先目标数量（0..16）。</summary>
     int PriorityTargetCount { get; }
 

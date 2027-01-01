@@ -13,7 +13,6 @@ public sealed partial class SimulatedCombatWorld
     // 固定常量与阶段状态：时间轴目标默认值与运行期 ID 段避开场景默认目标 7 与玩家 1。
     private const int TimelineTargetCapacity = 16;
     private const int DotBlacklistCapacity = 32;
-    private const int MaxSyncPointsPerPhase = 32;
     private const int MaxActivePhaseWindows = 64;
     private const uint DefaultTimelineTargetMaxHp = 1_000_000;
     private const ulong TimelineTargetObjectIdBase = 0x4000_0000UL;
@@ -34,7 +33,7 @@ public sealed partial class SimulatedCombatWorld
     private long _phaseStartMs;
     private long _phaseClockOffsetMs;
     private int _phaseTransitionCount;
-    private readonly bool[] _phaseSyncFired = new bool[MaxSyncPointsPerPhase];
+    private bool[] _phaseSyncFired = [];
     private readonly PhaseActiveWindow[] _phaseWindows = new PhaseActiveWindow[MaxActivePhaseWindows];
     private int _phaseWindowCount;
     private readonly ulong[] _phaseKnownActors = new ulong[EntityCapacity];
@@ -893,8 +892,17 @@ public sealed partial class SimulatedCombatWorld
         _phaseStatusDedup ??= new HashSet<ulong>(64);
         _phaseIdToIndex ??= new Dictionary<string, int>(graph.Phases.Count, StringComparer.Ordinal);
         _phaseIdToIndex.Clear();
+        var maxSyncPoints = 0;
         for (var index = 0; index < graph.Phases.Count; index++)
-            _phaseIdToIndex[graph.Phases[index].Id] = index;
+        {
+            var phase = graph.Phases[index];
+            _phaseIdToIndex[phase.Id] = index;
+            maxSyncPoints = Math.Max(maxSyncPoints, phase.SyncPoints.Count);
+        }
+
+        // Reserve the largest phase once so transitions never resize the buffer.
+        if (_phaseSyncFired.Length < maxSyncPoints)
+            _phaseSyncFired = new bool[maxSyncPoints];
     }
 
     private void ResetPhaseEvalMemo()

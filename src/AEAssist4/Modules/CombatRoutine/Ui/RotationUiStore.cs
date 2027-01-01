@@ -455,6 +455,7 @@ public sealed partial class RotationUiService
                 {
                     CapsuleX = sharedCapsule.X,
                     CapsuleY = sharedCapsule.Y,
+                    CapsulePositionLocked = sharedCapsule.PositionLocked,
                     CapsuleVisible = sharedCapsule.Visible,
                     CapsuleCompact = sharedCapsule.Compact,
                     CapsuleCompactItems = sharedCapsule.CompactItems,
@@ -783,6 +784,7 @@ public sealed partial class RotationUiService
                 PaneTitles = Merge(before.PaneTitles, edited.PaneTitles, restored.PaneTitles),
                 CapsuleX = Merge(before.CapsuleX, edited.CapsuleX, restored.CapsuleX),
                 CapsuleY = Merge(before.CapsuleY, edited.CapsuleY, restored.CapsuleY),
+                CapsulePositionLocked = Merge(before.CapsulePositionLocked, edited.CapsulePositionLocked, restored.CapsulePositionLocked),
                 CapsuleVisible = Merge(before.CapsuleVisible, edited.CapsuleVisible, restored.CapsuleVisible),
                 CapsuleCompact = Merge(before.CapsuleCompact, edited.CapsuleCompact, restored.CapsuleCompact),
                 CapsuleCompactItems = Merge(before.CapsuleCompactItems, edited.CapsuleCompactItems, restored.CapsuleCompactItems),

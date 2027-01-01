@@ -71,7 +71,7 @@ public sealed class PlayerOccupancyGateTests
             nameof(IDalamudPluginInterface.GetPluginConfigDirectory) => Path.GetTempPath(),
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, plugins,
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
 

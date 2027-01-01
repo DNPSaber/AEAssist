@@ -130,6 +130,40 @@ public sealed class CombatRoutineServiceWindowTests
     }
 
     [Fact]
+    public void AllowsIdleOgcdInGcdTailQueueWindowWhenNoReservationsOrServerAckPending()
+    {
+        var baseIntent = CombatRoutineServiceFixture.OgcdAt(CombatRoutineServiceFixture.Slot);
+        var idleIntent = baseIntent with { AllowIdleOgcd = true };
+
+        var tailWindow = new ExecutionWindow(
+            GcdCycle: 1,
+            GcdDurationMs: 2_380,
+            GcdRemainingMs: 350,
+            GcdQueueOpenMs: 500,
+            AnimationLockRemainingMs: 0,
+            EstimatedLatencyMs: 50,
+            SafetyMarginMs: 100,
+            WeaveLockBudgetMs: 600,
+            WeavesThatFit: 0,
+            AllowedWeaves: 0,
+            ConfirmedWeaveCount: 0,
+            SubmittedWeaveReservations: 0,
+            SubmittedReservations: 0,
+            RemainingWeaveCapacity: 0,
+            CanSubmitGcd: true,
+            OgcdQueueOpen: true,
+            CanSubmitOgcd: false,
+            SecondHalfOpen: true,
+            ClosedForCycle: false);
+
+        Assert.True(ExecutionWindowGates.Allows(idleIntent, tailWindow));
+        Assert.False(ExecutionWindowGates.Allows(baseIntent, tailWindow));
+        Assert.False(ExecutionWindowGates.Allows(idleIntent, tailWindow with { ServerAckPending = true }));
+        Assert.False(ExecutionWindowGates.Allows(idleIntent, tailWindow with { SubmittedReservations = 1 }));
+        Assert.False(ExecutionWindowGates.Allows(idleIntent, tailWindow with { GcdRemainingMs = 700 }));
+    }
+
+    [Fact]
     public void ForceCancelCastCancelsActiveCastWithCooldownAndSkipsWhenIdlePausedOrOutsideDuty()
     {
         var world = new SimulatedCombatWorld();
@@ -151,7 +185,7 @@ public sealed class CombatRoutineServiceWindowTests
             ForceCancelCast: forceCancelMechanic || forceCancelAi));
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
@@ -231,7 +265,7 @@ public sealed class CombatRoutineServiceWindowTests
             SuppressActions: pyretic));
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
@@ -287,7 +321,7 @@ public sealed class CombatRoutineServiceWindowTests
         });
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
@@ -432,12 +466,10 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { AutoAutos = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
-            new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras))
-        {
-            NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)])
-        };
+            new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
+        service.NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)]);
         service.IsEnabled = true;
 
         var chosenKey = longCastKey;
@@ -513,7 +545,8 @@ public sealed class CombatRoutineServiceWindowTests
     [InlineData(JobId.BlackMage, JobRole.MagicDps, 7559u, 2.0f, true, 0u, 0L, true)]
     [InlineData(JobId.Warrior, JobRole.Tank, 7548u, 2.0f, false, 0u, 0L, false)]
     [InlineData(JobId.Warrior, JobRole.Tank, 7548u, 0.5f, true, 0u, 0L, false)]
-    [InlineData(JobId.Warrior, JobRole.Tank, 7548u, 3.5f, true, 0u, 0L, false)]
+    [InlineData(JobId.Warrior, JobRole.Tank, 7548u, 3.5f, true, 0u, 0L, true)]
+    [InlineData(JobId.Warrior, JobRole.Tank, 7548u, 4.5f, true, 0u, 0L, false)]
     [InlineData(JobId.Warrior, JobRole.Tank, 7548u, 2.0f, true, 1209u, 4_000L, false)]
     [InlineData(JobId.Warrior, JobRole.Tank, 7548u, 2.0f, true, 2663u, 4_000L, false)]
     [InlineData(JobId.WhiteMage, JobRole.Healer, 7559u, 2.0f, true, 160u, 4_000L, false)]
@@ -547,7 +580,7 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = autoAntiKnockback }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
@@ -637,7 +670,7 @@ public sealed class CombatRoutineServiceWindowTests
             ])));
         }
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), timelineService, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
@@ -913,7 +946,7 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), source, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
 
@@ -1068,7 +1101,7 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, CancelCastOnDeadTarget = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
         service.IsEnabled = true;
@@ -1177,7 +1210,7 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), source, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras));
 
@@ -1431,7 +1464,7 @@ public sealed class CombatRoutineServiceWindowTests
                 CombatRoutine = new CombatRoutineSettings { IsEnabled = true, CancelCastOnDeadTarget = true }
             };
             var auras = CombatRoutineServiceStubs.Aura();
-            Service = new CombatRoutineService(
+            Service = CombatRoutineTestHost.Create(
                 actions, auras, CombatRoutineServiceStubs.Client(), source, config, CombatRoutineServiceStubs.PluginInterface(),
                 new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras), eventCapture: areaEffect);
             var catalog = new ActionCatalog([action]);
@@ -1633,7 +1666,7 @@ public sealed class CombatRoutineServiceWindowTests
         });
         var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             actions, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, actions, auras),
             rotationUi: uiService);
@@ -1685,12 +1718,10 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
-            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras))
-        {
-            NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)])
-        };
+            new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras));
+        service.NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)]);
         service.IsEnabled = true;
 
         WorldHints observedHints = default;
@@ -1758,13 +1789,11 @@ public sealed class CombatRoutineServiceWindowTests
             return null;
         });
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), manualActions: manual,
-            worldHintsProvider: new AEAssist4.Mechanics.CompositeWorldHintsProvider(channel))
-        {
-            NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)])
-        };
+            worldHintsProvider: new AEAssist4.Mechanics.CompositeWorldHintsProvider(channel));
+        service.NoCastingStatusRulesOverride = () => NoCastingStatusTable.Create([new(3793, NoCastingStopMode.OnExpire)]);
         using var rotation = InstallTestRotation(service, new ActionCatalog([blizzard]),
             (_, _) => ResolverResult.NoDecision, (_, _) => ResolverResult.NoDecision);
         var dispatcher = new RecordingDispatcher();
@@ -1836,7 +1865,7 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), data: data, worldHintsProvider: hints);
         service.IsEnabled = true;
@@ -1930,7 +1959,7 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, LivingDeadGuard = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(world, auras, CombatRoutineServiceStubs.Client(), world, config,
+        using var service = CombatRoutineTestHost.Create(world, auras, CombatRoutineServiceStubs.Client(), world, config,
             CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), null,
             new WorldProbe(config, world, auras));
         service.IsEnabled = true;
@@ -2014,7 +2043,7 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true, LivingDeadGuard = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(world, auras, CombatRoutineServiceStubs.Client(), world, config,
+        using var service = CombatRoutineTestHost.Create(world, auras, CombatRoutineServiceStubs.Client(), world, config,
             CombatRoutineServiceStubs.PluginInterface(), new EncounterTimelineLoader(), null,
             new WorldProbe(config, world, auras));
         service.IsEnabled = true;
@@ -2080,7 +2109,7 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;
@@ -2178,7 +2207,7 @@ public sealed class CombatRoutineServiceWindowTests
             CombatRoutine = new CombatRoutineSettings { IsEnabled = true }
         };
         var auras = CombatRoutineServiceStubs.Aura();
-        using var service = new CombatRoutineService(
+        using var service = CombatRoutineTestHost.Create(
             world, auras, CombatRoutineServiceStubs.Client(), world, config, CombatRoutineServiceStubs.PluginInterface(),
             new EncounterTimelineLoader(), null, new WorldProbe(config, world, auras), worldHintsProvider: hints);
         service.IsEnabled = true;

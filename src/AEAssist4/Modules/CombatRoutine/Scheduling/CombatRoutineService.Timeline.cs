@@ -22,14 +22,26 @@ public sealed partial class CombatRoutineService
             return;
         }
 
+        var annotation = snapshot.Current is null
+            ? _timelineCoordinator?.GetScriptForecast(frame.Header.TerritoryId)
+            : snapshot.ForecastAnnotation;
+        var revision = snapshot.Current is null ? annotation?.ContentRevision ?? 0 : snapshot.ForecastContentRevision;
+        if (annotation?.LiveCasts is not null && (frame.Encounter.IsPvp == true
+            || !string.IsNullOrWhiteSpace(_configuration.Mechanics.CustomDutiesDirectory)))
+        {
+            // A custom script directory bypasses the verified pack group.
+            annotation = null;
+            revision = 0;
+        }
+
         ForecastRuntime.Resolve(
             frame,
             snapshot.Current,
             snapshot.PhaseState,
             snapshot.RunGeneration,
             snapshot.DowntimeForecast,
-            snapshot.ForecastAnnotation,
-            snapshot.ForecastContentRevision,
+            annotation,
+            revision,
             out forecast,
             out constraints);
         constraints = MergeCurrentMotionConstraints(constraints);
@@ -86,10 +98,10 @@ public sealed partial class CombatRoutineService
     public bool TryDebugJumpToPhase(string phaseId, long entryOffsetMs = 0)
     {
         var isDebugOrSimulator = _configuration.DebugRpc.Enabled
-            || _source.GetType().FullName == "AEAssist4.Simulation.SimulatedCombatWorld";
+            || _inputs.Source.GetType().FullName == "AEAssist4.Simulation.SimulatedCombatWorld";
         if (!isDebugOrSimulator || _timelineCoordinator is null || _lastTimelineInterpreter is null)
             return false;
-        var nowMs = _source.MonotonicTimeMs;
+        var nowMs = _inputs.Source.MonotonicTimeMs;
         var jumped = _timelineCoordinator.TryDebugJumpToPhase(_lastTimelineInterpreter, phaseId, nowMs, entryOffsetMs, isDebugOrSimulator);
         if (jumped)
         {

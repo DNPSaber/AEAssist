@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "dutyKey": "d22brayfloxslongstophard",
+  "encounterId": "ecs-d22brayfloxslongstophard",
+  "encounterHash": "f622c343ccc7dba1",
+  "liveCasts": {"scriptHash":"f622c343ccc7dba1084ed927c0833f8d589d469bb433e2af9f73ba7f9ea9c921","cast":[],"area":[1918,1921,1923,1930,1931,1939,1940,2182],"damage":[1924],"knockback":[]},
+  "coverage": [],
+  "windows": []
+}
