@@ -355,9 +355,12 @@ public sealed partial class HybridAvoidanceSolver
                         prevWp = workspace.Waypoints[wi];
                     }
                     var lastWpArriveRel = workspace.WaypointArriveTimes[wpCount - 1];
-                    var arriveSec = nowSec + MathF.Max(
-                        MathF.Max(workspace.CorridorArrivalTimes[workspace.CorridorLength - 1], lastWpArriveRel),
-                        totalWaitRel + (pathLen / speed));
+                    var hasObstacleDomain = domain.Arena.Kind == ArenaBoundsKind.Composite || domain.FloorGrid is { HasData: true };
+                    var arriveSec = nowSec + (hasObstacleDomain && totalWaitRel <= 1e-4f
+                        ? (pathLen / speed)
+                        : MathF.Max(
+                            MathF.Max(workspace.CorridorArrivalTimes[workspace.CorridorLength - 1], lastWpArriveRel),
+                            totalWaitRel + (pathLen / speed)));
                     var l2FloorSec = enforceJointHorizon
                         ? MathF.Max(MathF.Max(0.1f, config.TerminalDwellSec), (nowSec + config.L0HorizonSafeSec) - arriveSec)
                         : MathF.Max(0.1f, config.TerminalDwellSec);

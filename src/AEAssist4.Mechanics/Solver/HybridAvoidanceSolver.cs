@@ -1232,9 +1232,9 @@ public sealed partial class HybridAvoidanceSolver
             mustInterrupt = false;
             timeUntilMove = float.PositiveInfinity;
         }
-        else if (slackSec < 0f)
+        else if (slackSec < 0f || tier == SolveTier.Unavoidable)
         {
-            // R3 EmergencyBreak：死线已不足，任何 HoldPolicyMode 都绝不能覆盖逃生。
+            // R3 EmergencyBreak：死线已不足或已无完全安全解，任何 HoldPolicyMode 都绝不能覆盖逃生。
             regime = CasterMovementRegime.EmergencyBreak;
             movePermittedNow = true;
             needsMove = true;

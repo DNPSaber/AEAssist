@@ -63,15 +63,26 @@ internal static class AnalyticRefiner
         var anchorTime = 0f;
         var hasLastClear = false;
         var hasWaited = false;
-        var hasLosHazard = false;
-        for (var hi = 0; hi < ws.ActiveHazardCount; hi++)
+        var hasObstacleDomain = domain.Arena.Kind == ArenaBoundsKind.Composite || domain.FloorGrid is { HasData: true };
+        var startOccupiedDelayedMask = 0UL;
+        var losHazardMask = 0UL;
+        var hLim = Math.Min(ws.ActiveHazardCount, 64);
+        for (var hi = 0; hi < hLim; hi++)
         {
-            if (ws.Hazards[hi].Kind == HazardKind.LineOfSight)
+            ref readonly var hz = ref ws.Hazards[hi];
+            var hBit = 1UL << hi;
+            if (hz.Kind == HazardKind.LineOfSight)
+                losHazardMask |= hBit;
+            if (!hz.IsMovingOrRotating
+                && hz.Kind != HazardKind.KnockbackPreImage
+                && !hz.IsInvertedSafeZone
+                && hz.StartSec > nowSec + 1e-4f
+                && (hz.SignedDistanceAt(startPos, hz.StartSec) - cfg.SafetyMarginYalms) < 0f)
             {
-                hasLosHazard = true;
-                break;
+                startOccupiedDelayedMask |= hBit;
             }
         }
+        var continueDelayedMask = startOccupiedDelayedMask | losHazardMask;
         var lastClearPt = startPos;
         var lastClearRelT = 0f;
 
@@ -91,12 +102,16 @@ internal static class AnalyticRefiner
                     pt = pushed;
             }
             // 中间走廊格保留 SIPP 格心做拉直，避免梯度精修把拐点拉入障碍边沿；仅终点格做解析精修。
+            var willWaitThisStep = departT > ws.CorridorArrivalTimes[i - 1] + 0.05f;
+            var estRelT = (hasObstacleDomain && !hasWaited && !willWaitThisStep)
+                ? anchorTime + (Vector2.Distance(anchor, pt) / effSpeed)
+                : relT;
             var candidate = isLast
-                ? RefinePoint(ws, in domain, pt, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + relT, cfg, earliestThreatSec, minHorizonEndSec)
+                ? RefinePoint(ws, in domain, pt, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + estRelT, cfg, earliestThreatSec, minHorizonEndSec)
                 : pt;
 
             // 若 SIPP 在上一格插入了等待窗口，不得跨等待点做直线拉直，须先落位等待点再从 departT 出发校验。
-            if (departT > ws.CorridorArrivalTimes[i - 1] + 0.05f)
+            if (willWaitThisStep)
             {
                 hasWaited = true;
                 // 仅当等待至 departT 后仍能在剩余时间 (relT - departT) 内以实际移速抵达 candidate 时，才允许把等待点拉回 anchor。
@@ -159,21 +174,26 @@ internal static class AnalyticRefiner
             }
 
             // 检查是否可通过直线切线跳过中间格，并记录最近可达拐点供拐弯处拉直使用。
-            var allowDelayedHere = anchorTime <= 1e-4f || (hasLosHazard && !hasWaited);
-            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f))
+            var allowDelayedHere = anchorTime <= 1e-4f
+                || (!hasWaited && (hasObstacleDomain ? continueDelayedMask != 0UL : losHazardMask != 0UL));
+            var delayedMaskHere = anchorTime <= 1e-4f || !hasObstacleDomain
+                ? ulong.MaxValue
+                : continueDelayedMask;
+            var segEndRelT = hasObstacleDomain && !hasWaited ? anchorTime + (Vector2.Distance(anchor, candidate) / effSpeed) : relT;
+            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: isLast || !hasObstacleDomain, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask))
             {
                 lastClearPt = candidate;
-                lastClearRelT = relT;
+                lastClearRelT = segEndRelT;
                 hasLastClear = true;
                 if (isLast)
                 {
                     ws.Waypoints[wpCount] = candidate;
-                    ws.WaypointArriveTimes[wpCount] = relT;
-                    ws.WaypointDepartTimes[wpCount] = relT;
+                    ws.WaypointArriveTimes[wpCount] = segEndRelT;
+                    ws.WaypointDepartTimes[wpCount] = segEndRelT;
                     ws.WaypointModes[wpCount] = TrajectoryMoveMode.Run;
                     wpCount++;
                     anchor = candidate;
-                    anchorTime = relT;
+                    anchorTime = segEndRelT;
                     hasLastClear = false;
                 }
                 continue;
@@ -193,17 +213,22 @@ internal static class AnalyticRefiner
                 if (wpCount >= SolverWorkspace.MaxWaypoints)
                     break;
 
-                allowDelayedHere = anchorTime <= 1e-4f || (hasLosHazard && !hasWaited);
-                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f))
+                allowDelayedHere = anchorTime <= 1e-4f
+                    || (!hasWaited && (hasObstacleDomain ? continueDelayedMask != 0UL : losHazardMask != 0UL));
+                delayedMaskHere = anchorTime <= 1e-4f || !hasObstacleDomain
+                    ? ulong.MaxValue
+                    : continueDelayedMask;
+                segEndRelT = hasObstacleDomain && !hasWaited ? anchorTime + (Vector2.Distance(anchor, candidate) / effSpeed) : relT;
+                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: isLast || !hasObstacleDomain, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask))
                 {
                     lastClearPt = candidate;
-                    lastClearRelT = relT;
+                    lastClearRelT = segEndRelT;
                     hasLastClear = true;
                     if (isLast)
                     {
                         ws.Waypoints[wpCount] = candidate;
-                        ws.WaypointArriveTimes[wpCount] = relT;
-                        ws.WaypointDepartTimes[wpCount] = relT;
+                        ws.WaypointArriveTimes[wpCount] = segEndRelT;
+                        ws.WaypointDepartTimes[wpCount] = segEndRelT;
                         ws.WaypointModes[wpCount] = TrajectoryMoveMode.Run;
                         wpCount++;
                         hasLastClear = false;
@@ -213,16 +238,24 @@ internal static class AnalyticRefiner
             }
 
             // 终点经梯度精修后若被窄缝阻挡，回退至未精修的走廊终点格心，避免精修破坏可行 SIPP 走廊。
-            allowDelayedHere = anchorTime <= 1e-4f || (hasLosHazard && !hasWaited);
-            if (isLast && candidate != pt && IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + relT, cfg, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f))
+            allowDelayedHere = anchorTime <= 1e-4f
+                || (!hasWaited && (hasObstacleDomain ? continueDelayedMask != 0UL : losHazardMask != 0UL));
+            delayedMaskHere = anchorTime <= 1e-4f || !hasObstacleDomain
+                ? ulong.MaxValue
+                : continueDelayedMask;
+            if (isLast && candidate != pt)
             {
-                ws.Waypoints[wpCount] = pt;
-                ws.WaypointArriveTimes[wpCount] = relT;
-                ws.WaypointDepartTimes[wpCount] = relT;
-                ws.WaypointModes[wpCount] = TrajectoryMoveMode.Run;
-                wpCount++;
-                hasLastClear = false;
-                continue;
+                var ptEndRelT = hasObstacleDomain && !hasWaited ? anchorTime + (Vector2.Distance(anchor, pt) / effSpeed) : relT;
+                if (IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + ptEndRelT, cfg, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: true, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask))
+                {
+                    ws.Waypoints[wpCount] = pt;
+                    ws.WaypointArriveTimes[wpCount] = ptEndRelT;
+                    ws.WaypointDepartTimes[wpCount] = ptEndRelT;
+                    ws.WaypointModes[wpCount] = TrajectoryMoveMode.Run;
+                    wpCount++;
+                    hasLastClear = false;
+                    continue;
+                }
             }
 
             failedNarrowGap = true;
@@ -238,12 +271,15 @@ internal static class AnalyticRefiner
             var lastRelT = ws.CorridorArrivalTimes[len - 1];
             var refined = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + lastRelT, cfg, earliestThreatSec, minHorizonEndSec);
             var chosen = refined;
-            if (!IsSegmentClear(ws, in domain, startPos, chosen, nowSec, nowSec + lastRelT, cfg, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: allowPreActiveCrossing))
+            var fallbackRelT = hasObstacleDomain && !hasWaited ? Vector2.Distance(startPos, chosen) / effSpeed : lastRelT;
+            if (!IsSegmentClear(ws, in domain, startPos, chosen, nowSec, nowSec + fallbackRelT, cfg, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: allowPreActiveCrossing, obstacleDetourDelayedMask: startOccupiedDelayedMask))
             {
                 var clampedCenter = domain.ClampWalkable(lastCenter, nowSec + lastRelT);
-                if (IsSegmentClear(ws, in domain, startPos, clampedCenter, nowSec, nowSec + lastRelT, cfg, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: allowPreActiveCrossing))
+                var clampedRelT = hasObstacleDomain && !hasWaited ? Vector2.Distance(startPos, clampedCenter) / effSpeed : lastRelT;
+                if (IsSegmentClear(ws, in domain, startPos, clampedCenter, nowSec, nowSec + clampedRelT, cfg, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: allowPreActiveCrossing, obstacleDetourDelayedMask: startOccupiedDelayedMask))
                 {
                     chosen = clampedCenter;
+                    fallbackRelT = clampedRelT;
                 }
                 else
                 {
@@ -254,8 +290,8 @@ internal static class AnalyticRefiner
                 }
             }
             ws.Waypoints[wpCount] = chosen;
-            ws.WaypointArriveTimes[wpCount] = lastRelT;
-            ws.WaypointDepartTimes[wpCount] = lastRelT;
+            ws.WaypointArriveTimes[wpCount] = fallbackRelT;
+            ws.WaypointDepartTimes[wpCount] = fallbackRelT;
             ws.WaypointModes[wpCount] = TrajectoryMoveMode.Run;
             wpCount++;
         }
@@ -389,7 +425,10 @@ internal static class AnalyticRefiner
         bool allowNonMonotonicFiniteExit = false,
         int boundaryExitCircle = -1,
         float? slideDurationSec = null,
-        bool allowPreActiveCrossing = false)
+        bool allowPreActiveCrossing = false,
+        bool requireExitDelayedByEnd = true,
+        ulong allowedDelayedHazardMask = ulong.MaxValue,
+        ulong obstacleDetourDelayedMask = 0UL)
     {
         var clearThreshold = slideDurationSec.HasValue ? 0f : -0.01f;
         var dist = Vector2.Distance(a, b);
@@ -428,13 +467,14 @@ internal static class AnalyticRefiner
             ref readonly var h = ref ws.Hazards[i];
             if (h.EndSec <= startTimeSec || h.StartSec - cfg.SnapshotCushionSec > endTimeSec)
                 continue;
+            var bit = 1UL << i;
             var activeAtStart = h.StartSec - cfg.SnapshotCushionSec <= startTimeSec;
             var activatesMidWalk = allowDelayedSnapshotEscape
+                && (allowedDelayedHazardMask & bit) != 0UL
                 && !activeAtStart
                 && h.StartSec - cfg.SnapshotCushionSec <= endTimeSec
                 && h.StartSec > startTimeSec;
 
-            var bit = 1UL << i;
             if (activeAtStart || activatesMidWalk)
             {
                 var checkSec0 = activeAtStart || !h.IsMovingOrRotating
@@ -600,8 +640,11 @@ internal static class AnalyticRefiner
                     // 存在紧迫硬目标（如核心熔毁放完中心黄圈后去八方分散）时，允许步行在尚未进入快照缓冲窗（StartSec - SnapshotCushionSec）
                     // 前先直线穿过静态未来 AoE 集群，进入缓冲窗后再严格单调远离并在 StartSec 前彻底脱出；
                     // 绕不可通行掩体/圆洞外侧跑向 LoS 阴影时，在快照缓冲窗前同样允许 SDF 短暂非单调（仍须在 StartSec 时彻底安全脱出）。
+                    var allowObstacleDetourBeforeCushion =
+                        (domain.Arena.Kind == ArenaBoundsKind.Composite || domain.FloorGrid is { HasData: true })
+                        && (obstacleDetourDelayedMask & bit) != 0UL;
                     var enforceMonotonic = !(h.Kind == HazardKind.LineOfSight && evalSec < (h.StartSec - cfg.SnapshotCushionSec) - 1e-4f)
-                        && (!allowPreActiveCrossing
+                        && ((!allowPreActiveCrossing && !allowObstacleDetourBeforeCushion)
                             || slideDurationSec.HasValue
                             || h.IsMovingOrRotating
                             || evalSec >= (h.StartSec - cfg.SnapshotCushionSec) - 1e-4f);
@@ -641,8 +684,9 @@ internal static class AnalyticRefiner
             }
         }
 
-        // 延迟快照途中逃生必须在段尾前彻底脱出，不得残留在快照缓冲窗内。
-        if ((activeOccupiedMask & delayedOccupiedMask) != 0UL)
+        // 延迟快照途中逃生在走廊末段或单段直解时必须在段尾前彻底脱出，不得残留在快照缓冲窗内；
+        // 多段走廊的中间拐点（requireExitDelayedByEnd == false）只要未越过 h.StartSec 且缓冲窗内单调远离，允许在下一段继续脱出。
+        if (requireExitDelayedByEnd && (activeOccupiedMask & delayedOccupiedMask) != 0UL)
             return false;
 
         // 若终点仍未完全脱出某个起点已踩中的活跃危险，至少须有明确逃离进展。

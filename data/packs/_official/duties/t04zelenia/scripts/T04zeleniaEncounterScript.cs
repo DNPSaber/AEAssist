@@ -22,11 +22,14 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
     public static readonly Vector2 ArenaCenterXZ = new(100f, 100f);
     public const float ArenaRadiusYalms = 16f;
     private const float RoseInnerRadiusYalms = 4f;
+    private const float RoseTileSampleRadiusYalms = 13.5f;
     private const ushort ModIdCenterHole = 20;
     private const short ModPrioCenterHole = 10;
 
     // Primary boss actor OID (verified against metadata.json primaryActorOid=18371).
     public const uint OidBoss = 0x47C3u;
+    public const uint OidMagicOrb = 0x485Bu;
+    public const uint TetherMagicOrb = 197u;
 
     // Verified normal-mode Action IDs (Lumina cn sqpack + combat-log-v1).
     public const uint AidShockVisual = 43056u;
@@ -100,6 +103,8 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
 
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidThornedCatharsis, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidValorousAscension, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidValorousAscension, statusId: 0u, severity: 2, hintCode: "raidwide", resolveActionId: AidValorousAscension2);
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidValorousAscension, statusId: 0u, severity: 2, hintCode: "raidwide", resolveActionId: AidValorousAscension3);
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidValorousAscension2, statusId: 0u, severity: 2, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidValorousAscension3, statusId: 0u, severity: 2, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidRosebloodBloom, statusId: 0u, severity: 3, hintCode: "raidwide");
@@ -197,6 +202,8 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
         private readonly bool[] _tileActive = new bool[TileCount];
         private readonly ThunderEntry[] _thunders = new ThunderEntry[MaxThunders];
         private int _thunderCount;
+        private bool _orbPending;
+        private int _predictedOrbTileIdx = -1;
 
         public RoseFloorAndThunderComponent(EncounterModule module) : base(module) { }
 
@@ -205,6 +212,8 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
             Array.Clear(_tileActive, 0, _tileActive.Length);
             Array.Clear(_thunders, 0, _thunderCount);
             _thunderCount = 0;
+            _orbPending = false;
+            _predictedOrbTileIdx = -1;
             Module.ClearArenaModifier(ModIdCenterHole);
         }
 
@@ -217,6 +226,13 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidThunderIIILargeLong);
             sink.RegisterOwnedActionId(AidMagicOrbSpawn);
             sink.RegisterOwnedActionId(AidMagicOrbLand);
+            sink.RegisterOwnedTetherId(TetherMagicOrb);
+        }
+
+        public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+        {
+            if (tether.TetherId == TetherMagicOrb)
+                _orbPending = true;
         }
 
         public override void OnMapEffect(in MapEffectEvent mapEffect)
@@ -232,6 +248,8 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
                 {
                     Module.ClearArenaModifier(ModIdCenterHole);
                     Array.Clear(_tileActive, 0, _tileActive.Length);
+                    _orbPending = false;
+                    _predictedOrbTileIdx = -1;
                 }
                 return;
             }
@@ -290,16 +308,18 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId == AidMagicOrbLand)
+            if (cast.ActionId == AidMagicOrbSpawn)
+            {
+                _orbPending = true;
+            }
+            else if (cast.ActionId == AidMagicOrbLand)
             {
                 var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 var idx = FindNearestTileIndex(pos);
                 if ((uint)idx < TileCount)
                     _tileActive[idx] = true;
-            }
-            else if (TryGetThunderParams(cast.ActionId, out _, out _))
-            {
-                RemoveThunder(caster.EntityId, cast.ActionId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+                _orbPending = false;
+                _predictedOrbTileIdx = -1;
             }
         }
 
@@ -307,13 +327,38 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
         {
             for (var i = _thunderCount - 1; i >= 0; i--)
             {
-                if (world.NowSec > _thunders[i].EndSec + 0.4f)
+                if (world.NowSec > _thunders[i].EndSec + 0.6f)
                     RemoveAt(i);
+            }
+
+            if (_orbPending)
+            {
+                var predicted = -1;
+                var actors = world.Actors;
+                for (var i = 0; i < actors.Length; i++)
+                {
+                    ref readonly var actor = ref actors[i];
+                    if (actor.DataId != OidMagicOrb || actor.IsDead)
+                        continue;
+                    if (Vector2.DistanceSquared(actor.PosXZ, ArenaCenterXZ) > 625f)
+                        continue;
+                    predicted = TryPredictOrbTargetTile(actor.PosXZ, actor.FacingRad, _tileActive);
+                    if (predicted >= 0)
+                        break;
+                }
+                _predictedOrbTileIdx = predicted;
             }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            var activeMask = 0;
+            for (var s = 0; s < TileCount; s++)
+            {
+                if (_tileActive[s] || s == _predictedOrbTileIdx)
+                    activeMask |= 1 << s;
+            }
+
             for (var i = 0; i < _thunderCount; i++)
             {
                 ref readonly var t = ref _thunders[i];
@@ -331,7 +376,7 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
                 var queueMask = 0;
                 for (var s = 0; s < TileCount; s++)
                 {
-                    if (!_tileActive[s])
+                    if ((activeMask & (1 << s)) == 0)
                         continue;
                     if (CircleIntersectsDonutSector(t.OriginXZ, t.Radius, ArenaCenterXZ, RoseInnerRadiusYalms, ArenaRadiusYalms, TileAnglesRad[s], ThirtyDegRad))
                         queueMask |= 1 << s;
@@ -351,9 +396,9 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
 
                         var left = (s + TileCount - 1) % TileCount;
                         var right = (s + 1) % TileCount;
-                        if (_tileActive[left] && (visitedMask & (1 << left)) == 0)
+                        if ((activeMask & (1 << left)) != 0 && (visitedMask & (1 << left)) == 0)
                             queueMask |= 1 << left;
-                        if (_tileActive[right] && (visitedMask & (1 << right)) == 0)
+                        if ((activeMask & (1 << right)) != 0 && (visitedMask & (1 << right)) == 0)
                             queueMask |= 1 << right;
                     }
                 }
@@ -400,6 +445,30 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
                 default:
                     radius = 0f; defaultDurationSec = 0f; return false;
             }
+        }
+
+        private static int TryPredictOrbTargetTile(Vector2 orbPos, float facingRad, bool[] tileActive)
+        {
+            var dir = new Vector2(MathF.Sin(facingRad), MathF.Cos(facingRad));
+            var bestIdx = -1;
+            var bestPerp = 2.5f;
+            for (var s = 0; s < TileCount; s++)
+            {
+                if (tileActive[s])
+                    continue;
+                var tc = ArenaCenterXZ + (new Vector2(MathF.Sin(TileAnglesRad[s]), MathF.Cos(TileAnglesRad[s])) * RoseTileSampleRadiusYalms);
+                var delta = tc - orbPos;
+                var proj = Vector2.Dot(delta, dir);
+                if (proj <= 1.0f)
+                    continue;
+                var perp = MathF.Abs((delta.X * dir.Y) - (delta.Y * dir.X));
+                if (perp < bestPerp)
+                {
+                    bestPerp = perp;
+                    bestIdx = s;
+                }
+            }
+            return bestIdx;
         }
 
         private static int FindNearestTileIndex(Vector2 posXZ)

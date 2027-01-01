@@ -1485,20 +1485,46 @@ internal sealed class BlackMageTracker
 
         if (plan.IsAvailable && plan.SegmentCount > 0 && !plan.CurrentlyUntargetable)
         {
+            var mobility = frame.WorldHints.CasterMobility;
+            var canRelaxPlannedInstantStop = mobility.IsAvailable
+                && mobility.Regime == CasterMovementRegime.PlannedInstant
+                && frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.Pyretic
+                && frame.WorldHints.ImminentSpecialMode != WorldSpecialMode.Freezing;
+            const int snapshotCushionMs = 350;
             for (var i = 0; i < plan.SegmentCount; i++)
             {
                 var seg = plan.GetSegment(i);
                 if (seg.Probability <= 0f || (seg.Flags & MovementSegmentFlags.OverlapsUntargetable) != 0)
                     continue;
 
+                var isFutureSeg = (seg.Flags & MovementSegmentFlags.IsFutureLookahead) != 0;
+                var evalSeg = seg;
+                if (!isFutureSeg
+                    && canRelaxPlannedInstantStop
+                    && (seg.Flags & MovementSegmentFlags.RequiresSprint) == 0
+                    && seg.MaxSingleStopMs == 0
+                    && seg.DeadlineMs > seg.StartEarliestMs)
+                {
+                    var physMoveMs = (int)Math.Ceiling(Math.Max(0f, seg.DistanceYalms) / BlackMageContext.PlayerMoveSpeedYps * 1_000.0);
+                    var physStopMs = seg.DeadlineMs - seg.StartEarliestMs - physMoveMs - snapshotCushionMs;
+                    if (physStopMs > 0)
+                    {
+                        evalSeg = seg with
+                        {
+                            MaxSingleStopMs = physStopMs,
+                            Flags = seg.Flags & ~MovementSegmentFlags.ContinuousRequired
+                        };
+                    }
+                }
+
                 anyTargetableSegment = true;
-                var isContinuous = (seg.Flags & MovementSegmentFlags.ContinuousRequired) != 0
-                    || seg.MaxSingleStopMs == 0;
-                var segMoveMs = Math.Max(0f, seg.DistanceYalms) / BlackMageContext.PlayerMoveSpeedYps * 1_000.0;
+                var isContinuous = (evalSeg.Flags & MovementSegmentFlags.ContinuousRequired) != 0
+                    || evalSeg.MaxSingleStopMs == 0;
+                var segMoveMs = Math.Max(0f, evalSeg.DistanceYalms) / BlackMageContext.PlayerMoveSpeedYps * 1_000.0;
                 var segCastMs = 0;
                 byte segK = 0;
                 var slidecastOk = !isContinuous
-                    && TryPlanSlidecastChain(in seg, gcdMs, segMoveMs, out segCastMs, out segK);
+                    && TryPlanSlidecastChain(in evalSeg, gcdMs, segMoveMs, out segCastMs, out segK);
 
                 var segInstantGcds = slidecastOk
                     ? 0.0

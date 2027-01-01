@@ -365,6 +365,115 @@ public sealed class BlackMageIntentCollabP1BTests
     }
 
     [Fact]
+    public void Stage0ContinuousFlag_WithPlannedInstantPhysicalSlack_StabilizesWithoutOscillation()
+    {
+        var blm = LoadBlackMageReflective();
+        var channel = new RecordingCommitmentChannel();
+        var policy = blm.CreatePolicy(null, channel);
+        var gauge = new BlackMageGauge(
+            PolyglotStacks: 2,
+            UmbralIceStacks: 0,
+            AstralFireStacks: 3,
+            UmbralHearts: 2,
+            AstralSoulStacks: 2,
+            EnochianRemainingMs: 12_000,
+            IsParadoxActive: false,
+            InUmbralIce: false,
+            InAstralFire: true,
+            IsEnochianActive: true);
+
+        var plan = MovementPlanIntent.Create(
+            nextUntargetableInMs: -1,
+            nextUntargetableDurationMs: 0,
+            horizonMs: 15_000,
+            targetabilityFlags: TargetabilityFlags.HasValidTarget,
+            intentFlags: MovementIntentFlags.IsAvailable,
+            segments:
+            [
+                new MovementSegment
+                {
+                    StartEarliestMs = 0,
+                    DeadlineMs = 4_350,
+                    DistanceYalms = 8.5f,
+                    MaxSingleStopMs = 0,
+                    Probability = 1.0f,
+                    Flags = MovementSegmentFlags.ContinuousRequired,
+                },
+            ]);
+
+        // 1. PlannedInstant 且物理余量充足（4350 - ceil(8.5/6*1000) - 350 = 2583ms >= 1550ms）-> 允许滑步链，避免 PlannedInstant/TurretHold 90Hz 振荡。
+        var framePlannedInstant = BuildFrame(
+            gauge,
+            mp: 10_000,
+            statuses: [],
+            worldHints: new WorldHints
+            {
+                IsAvailable = true,
+                IsPositionSafe = true,
+                MovementPlan = plan,
+                CasterMobility = new CasterMobilityHints
+                {
+                    Flags = CasterMobilityFlags.IsAvailable,
+                    Regime = CasterMovementRegime.PlannedInstant,
+                },
+            },
+            gcdDurationMs: 2_500);
+
+        blm.InvokeObserve(policy, framePlannedInstant);
+        Assert.True(channel.TryGetLatest(framePlannedInstant.Header.SampledAtMs, out var stabilized));
+        Assert.True(stabilized.IsValid);
+        Assert.Equal(2_000, stabilized.PlannedNextCastMs);
+        Assert.True(stabilized.RequestSlidecastAdvance);
+
+        // 2. Regime = EmergencyBreak -> 必须严格保持 PlannedNextCastMs == 0。
+        var frameEmergency = framePlannedInstant with
+        {
+            WorldHints = framePlannedInstant.WorldHints with
+            {
+                CasterMobility = new CasterMobilityHints
+                {
+                    Flags = CasterMobilityFlags.IsAvailable,
+                    Regime = CasterMovementRegime.EmergencyBreak,
+                },
+            },
+        };
+        var escapeChannel = new RecordingCommitmentChannel();
+        var escapePolicy = blm.CreatePolicy(null, escapeChannel);
+        blm.InvokeObserve(escapePolicy, frameEmergency);
+        Assert.True(escapeChannel.TryGetLatest(frameEmergency.Header.SampledAtMs, out var escapeCommit));
+        Assert.Equal(0, escapeCommit.PlannedNextCastMs);
+
+        // 3. RequiresSprint == true -> 必须严格保持 PlannedNextCastMs == 0。
+        var sprintPlan = MovementPlanIntent.Create(
+            nextUntargetableInMs: -1,
+            nextUntargetableDurationMs: 0,
+            horizonMs: 15_000,
+            targetabilityFlags: TargetabilityFlags.HasValidTarget,
+            intentFlags: MovementIntentFlags.IsAvailable,
+            segments:
+            [
+                new MovementSegment
+                {
+                    StartEarliestMs = 0,
+                    DeadlineMs = 4_350,
+                    DistanceYalms = 8.5f,
+                    MaxSingleStopMs = 0,
+                    Probability = 1.0f,
+                    Flags = MovementSegmentFlags.ContinuousRequired | MovementSegmentFlags.RequiresSprint,
+                },
+            ]);
+        var frameSprint = framePlannedInstant with
+        {
+            WorldHints = framePlannedInstant.WorldHints with { MovementPlan = sprintPlan },
+        };
+        var sprintChannel = new RecordingCommitmentChannel();
+        var sprintPolicy = blm.CreatePolicy(null, sprintChannel);
+        blm.InvokeObserve(sprintPolicy, frameSprint);
+        Assert.True(sprintChannel.TryGetLatest(frameSprint.Header.SampledAtMs, out var sprintCommit));
+        Assert.Equal(0, sprintCommit.PlannedNextCastMs);
+    }
+
+    [Fact]
     public void GcdOgcdAndCommitmentPublishing_AllocateZeroBytes()
     {
         var blm = LoadBlackMageReflective();

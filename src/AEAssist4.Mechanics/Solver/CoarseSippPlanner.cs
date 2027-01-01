@@ -75,11 +75,21 @@ internal static class CoarseSippPlanner
             }
         }
 
+        var hasObstacleDomain = domain.Arena.Kind == ArenaBoundsKind.Composite || domain.FloorGrid is { HasData: true };
         var hazardCount = Math.Min(ws.ActiveHazardCount, 64);
         for (var hIdx = 0; hIdx < hazardCount; hIdx++)
         {
             ref readonly var h = ref ws.Hazards[hIdx];
-            var startBit = Math.Clamp((int)MathF.Floor(MathF.Max(0f, h.StartSec - cfg.SnapshotCushionSec - nowSec) / dt), 0, TimeBitCount - 1);
+            var isStartOccupiedStaticDelayed = hasObstacleDomain
+                && !h.IsMovingOrRotating
+                && h.Kind != HazardKind.KnockbackPreImage
+                && !h.IsInvertedSafeZone
+                && h.StartSec > nowSec + 1e-4f
+                && (h.SignedDistanceAt(selfPos, h.StartSec) - cfg.SafetyMarginYalms) < 0f;
+            var blockFromSec = isStartOccupiedStaticDelayed
+                ? h.StartSec
+                : (h.StartSec - cfg.SnapshotCushionSec);
+            var startBit = Math.Clamp((int)MathF.Floor(MathF.Max(0f, blockFromSec - nowSec) / dt), 0, TimeBitCount - 1);
             var endBit = Math.Clamp((int)MathF.Ceiling(MathF.Max(0f, h.EndSec - nowSec) / dt), 0, TimeBitCount - 1);
             var blockedMask = endBit >= startBit ? BuildRangeMask(startBit, endBit) : 0UL;
             var inverted = h.IsInvertedSafeZone;
@@ -120,6 +130,9 @@ internal static class CoarseSippPlanner
                     }
 
                     var center = GetCellCenter(ws, idx);
+                    var evalPos = domain.ContainsWalkable(center, nowSec)
+                        ? center
+                        : domain.ClampWalkable(center, nowSec);
 
                     if (h.IsMovingOrRotating && endBit > startBit)
                     {
@@ -128,7 +141,7 @@ internal static class CoarseSippPlanner
                         var winEnd = nowSec + (endBit * dt);
                         var span = winEnd - winStart;
                         var linearSweep = h.LinearVelocity.Length() * span;
-                        var angRadius = Math.Clamp(h.Kind == HazardKind.Polygon ? h.Param1 : MathF.Max(h.Param1, Vector2.Distance(center, h.Origin)), 0f, 60f);
+                        var angRadius = Math.Clamp(h.Kind == HazardKind.Polygon ? h.Param1 : MathF.Max(h.Param1, Vector2.Distance(evalPos, h.Origin)), 0f, 60f);
                         var totalSweep = linearSweep + (MathF.Abs(h.AngularVelocityRadPerSec) * span * angRadius);
                         var stepDist = MathF.Max(0.25f, cfg.SafetyMarginYalms);
                         var subSamples = Math.Clamp((int)MathF.Ceiling(totalSweep / stepDist) + 1, 4, 24);
@@ -136,7 +149,7 @@ internal static class CoarseSippPlanner
                         for (var s = 0; s < subSamples; s++)
                         {
                             var sampleSec = winStart + (span * (s / (float)(subSamples - 1)));
-                            var sampleSdf = h.SignedDistanceAt(center, sampleSec) - cfg.SafetyMarginYalms;
+                            var sampleSdf = h.SignedDistanceAt(evalPos, sampleSec) - cfg.SafetyMarginYalms;
                             if (float.IsNaN(sampleSdf) || sampleSdf < 0f)
                             {
                                 var subStart = Math.Clamp((int)MathF.Floor(MathF.Max(0f, sampleSec - halfWidthSec - nowSec) / dt), startBit, endBit);
@@ -152,11 +165,11 @@ internal static class CoarseSippPlanner
                     else
                     {
                         var midSec = nowSec + (((startBit + endBit) * 0.5f) * dt);
-                        var sdf = h.SignedDistanceAt(center, midSec) - cfg.SafetyMarginYalms;
+                        var sdf = h.SignedDistanceAt(evalPos, midSec) - cfg.SafetyMarginYalms;
                         if (h.Kind == HazardKind.KnockbackPreImage && sdf >= 0f)
                         {
-                            var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in h, center);
-                            var landingSdf = EvaluateLandingHazardsMinSdf(ws, center, landing, h.StartSec, cfg);
+                            var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in h, evalPos);
+                            var landingSdf = EvaluateLandingHazardsMinSdf(ws, evalPos, landing, h.StartSec, cfg);
                             if (landingSdf < sdf)
                                 sdf = landingSdf;
                         }
@@ -294,6 +307,7 @@ internal static class CoarseSippPlanner
         var bestGoalFullySatisfied = false;
         var stepDistBase = ws.GridResolution;
         var maxNodes = Math.Clamp(cfg.MaxSippExpandedNodes, 64, SolverWorkspace.MaxSippNodes);
+        var hasObstacleDomain = domain.Arena.Kind == ArenaBoundsKind.Composite || domain.FloorGrid is { HasData: true };
         var stage0RefEndSec = float.IsFinite(earliestThreatSec) ? earliestThreatSec + 0.1f : nowSec + cfg.TerminalDwellSec;
 
         while (ws.OpenHeapCount > 0 && expandedNodes < maxNodes)
@@ -333,9 +347,14 @@ internal static class CoarseSippPlanner
 
             // Stage 0 避险不变量：若存在迫使离场的未来最早威胁（earliestThreatSec > nowSec），
             // 合法的 Stage 0 安全落点必须在 earliestThreatSec 之前抵达，硬拒绝晚到目标。
+            // 对无等待粗栅格节点放宽少量拉直余量，避免阶梯折线长度误杀连续可达落点（最终仍由 L2 连续路径校验把关）。
+            var hasNoWait = cur.ArrivalTimeSec <= (cur.GCost / speed) + 0.05f;
+            var coarseArrivalSlackSec = hasObstacleDomain && hasNoWait
+                ? MathF.Max(0.05f, MathF.Min(0.45f, (1.5f * ws.GridResolution) / speed))
+                : 0.05f;
             var arrivedAfterEarliestThreat = float.IsFinite(earliestThreatSec)
                 && earliestThreatSec > nowSec + 0.05f
-                && arrivalAbsSec > earliestThreatSec + 0.05f;
+                && arrivalAbsSec > earliestThreatSec + coarseArrivalSlackSec;
 
             if (!arrivedAfterEarliestThreat && dwellOk && ws.Cells[cur.CellIndex].IsWalkable
                 && TryEvaluateTerminal(ws, in domain, curCenter, arrivalAbsSec, evalHorizonSec, in cfg, out var terminal, out var minSdf))
@@ -399,7 +418,12 @@ internal static class CoarseSippPlanner
             var curEscapeSdf = 0f;
             var curEscapeMask = 0UL;
             if (cur.IntervalId == 255 || !curWalkable)
-                EvaluateInstantHazardState(ws, curCenter, arrivalAbsSec, cfg, out curEscapeSdf, out curEscapeMask);
+            {
+                var curEvalPos = curWalkable && !domain.ContainsWalkable(curCenter, arrivalAbsSec)
+                    ? domain.ClampWalkable(curCenter, arrivalAbsSec)
+                    : curCenter;
+                EvaluateInstantHazardState(ws, curEvalPos, arrivalAbsSec, cfg, out curEscapeSdf, out curEscapeMask);
+            }
 
             for (var k = 0; k < NeighborOffsets.Length; k++)
             {
@@ -482,7 +506,16 @@ internal static class CoarseSippPlanner
                 if (domain.IsBlockedBySoftObstacle(curCenter, nextCenter, nowSec + cur.ArrivalTimeSec))
                     continue;
 
-                var moveSec = (stepDistBase * scale) / speed;
+                var stepDist = hasObstacleDomain && curIdx == startIdx
+                    ? MathF.Max(
+                        0.05f,
+                        MathF.Min(
+                            stepDistBase * scale,
+                            Vector2.Distance(
+                                startPos,
+                                domain.ContainsWalkable(nextCenter, nowSec) ? nextCenter : domain.ClampWalkable(nextCenter, nowSec))))
+                    : (stepDistBase * scale);
+                var moveSec = stepDist / speed;
                 EnsureIntervals(ws, nextCell, cfg);
                 var intervalCount = ws.Cells[nextCell].IntervalCount;
 
@@ -490,10 +523,14 @@ internal static class CoarseSippPlanner
                 if (cur.IntervalId == 255 && intervalCount == 0)
                 {
                     var escArrive = cur.ArrivalTimeSec + moveSec;
-                    EvaluateInstantHazardState(ws, nextCenter, nowSec + escArrive, cfg, out var nextEscapeSdf, out var nextEscapeMask);
+                    var escAbsSec = nowSec + escArrive;
+                    var nextEvalPos = domain.ContainsWalkable(nextCenter, escAbsSec)
+                        ? nextCenter
+                        : domain.ClampWalkable(nextCenter, escAbsSec);
+                    EvaluateInstantHazardState(ws, nextEvalPos, escAbsSec, cfg, out var nextEscapeSdf, out var nextEscapeMask);
                     if ((nextEscapeMask & ~curEscapeMask) == 0UL && nextEscapeSdf > curEscapeSdf + 0.10f)
                     {
-                        var escGCost = cur.GCost + (stepDistBase * scale) + 0.5f;
+                        var escGCost = cur.GCost + stepDist + 0.5f;
                         var escKeySlot = nextCell * SolverWorkspace.MaxIntervalsPerCell;
                         if (ws.CellIntervalNodeGen[escKeySlot] != ws.SearchGeneration
                             || ws.SippNodes[ws.CellIntervalNodeIndex[escKeySlot]].GCost > escGCost)
@@ -541,7 +578,7 @@ internal static class CoarseSippPlanner
                     var waitPenaltyRate = combatValue.IsActive && combatValue.HasCombatTarget && !combatValue.IsWithinAttackRange(curCenter)
                         ? 5.0f
                         : 0.25f;
-                    var gCost = cur.GCost + (stepDistBase * scale) + (waitDelta * waitPenaltyRate) + ambigPenalty;
+                    var gCost = cur.GCost + stepDist + (waitDelta * waitPenaltyRate) + ambigPenalty;
                     var keySlot = (nextCell * SolverWorkspace.MaxIntervalsPerCell) + iv;
                     if (ws.CellIntervalNodeGen[keySlot] == ws.SearchGeneration)
                     {

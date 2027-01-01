@@ -165,12 +165,14 @@ public sealed class DutyEcsBuilder
         uint actionId = 0u,
         uint statusId = 0u,
         byte severity = 3,
-        string hintCode = "")
+        string hintCode = "",
+        uint resolveActionId = 0u)
     {
         _blueprint.CombatHints.Add(new CombatHintRule
         {
             Kind = kind,
             ActionId = actionId,
+            ResolveActionId = resolveActionId,
             StatusId = statusId,
             Severity = severity,
             HintCode = hintCode ?? string.Empty

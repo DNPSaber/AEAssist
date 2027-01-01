@@ -180,7 +180,7 @@ public sealed class T04ZeleniaMechanicsTests
                 Assert.DoesNotContain(id, ownedActions);
 
             Assert.Equal(new[] { 471u, 581u, 590u }.OrderBy(x => x), sink.EngineOwnedHeadmarkerIds.ToArray().OrderBy(x => x));
-            Assert.Empty(sink.EngineOwnedTetherIds.ToArray());
+            Assert.Equal(new[] { 197u }, sink.EngineOwnedTetherIds.ToArray());
             Assert.Contains(43072u, ownedActions);
             Assert.Contains(43073u, ownedActions);
             Assert.Contains(43087u, ownedActions);
@@ -567,6 +567,127 @@ public sealed class T04ZeleniaMechanicsTests
             Assert.True(sink.HasGoal);
             Assert.Equal(GoalHintKind.StackOnAlly, sink.LastGoalHintKind);
             Assert.Equal(AllyId, sink.Goal.TargetEntityId);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    private static float StepWithEntities(
+        EncounterModule module,
+        EncounterWorldTracker tracker,
+        EncounterMechanicSink sink,
+        long nowMs,
+        ref ulong frameIdx,
+        Vector2 playerXZ,
+        EntitySnapshot[] entities,
+        CombatEvent[] events)
+    {
+        var frame = MakeFrame(nowMs, frameIdx++, playerXZ, entities, events);
+        var world = tracker.ProcessFrame(in frame, activeModule: module);
+        sink.BeginFrame(world.NowSec);
+        module.Update(in world);
+        module.Emit(in world, sink);
+        return world.NowSec;
+    }
+
+    private static EntitySnapshot MakeMagicOrb(ulong entityId, Vector2 posXZ, float facingRad) => new(
+        ObjectId: entityId,
+        DataId: 0x485Bu,
+        Category: CombatEntityCategory.Hostile,
+        PositionYalms: new Vector3(posXZ.X, 0f, posXZ.Y),
+        HitboxRadiusYalms: 1.0f,
+        FacingRadians: facingRad,
+        IsMoving: true,
+        IsCasting: false,
+        CastActionId: null,
+        CastRemainingMs: null,
+        IsTargetable: false,
+        IsHostile: true,
+        IsDead: false,
+        InCombat: true,
+        CurrentHp: 188_300u,
+        MaxHp: 188_300u,
+        CurrentMp: 0u,
+        MaxMp: 0u,
+        CurrentTargetObjectId: null)
+    {
+        ObjectKind = EntityObjectKind.BattleNpc
+    };
+
+    [Theory]
+    [InlineData(100f, 80f, -0.413f, 88.273f, 106.737f, 99.99f, 113.97f)] // Predicts SW (4): S(3)-SW(4)-NW(5) = 3 connected sectors
+    [InlineData(82.679f, 110f, 2.507f, 99.992f, 86.442f, 87.90f, 93.01f)] // Predicts N (0): NE(1)-N(0)-NW(5) = 3 connected sectors
+    public void RoseFloor_MagicOrb18523Tether197_PredictsTargetTileBeforeLandAndClearsOnClose(
+        float orbX, float orbZ, float orbFacing, float probeX, float probeZ, float thunderX, float thunderZ)
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+            const ulong OrbId = 0x40000999UL;
+
+            var entities = new[] { MakeBoss(), MakeMagicOrb(OrbId, new Vector2(orbX, orbZ), orbFacing) };
+            // Open center hole and activate NE(5), S(7), NW(9) so SW(4) bridges S-NW and N(0) bridges NE-NW (3 connected sectors each).
+            StepWithEntities(module, tracker, sink, 240_127L, ref frameIdx, new Vector2(100f, 110f), entities,
+            [
+                new(CombatEventKind.MapEffect, 0UL, 0x00020001u, 240_127L, 1, 1UL, AuxiliaryValue: 1u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 240_127L, 1, 2UL, AuxiliaryValue: 5u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 240_127L, 1, 3UL, AuxiliaryValue: 7u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 240_127L, 1, 4UL, AuxiliaryValue: 9u),
+                new(CombatEventKind.Tether, BossEntityId, 197u, 240_127L, 1, 5UL, TargetObjectId: OrbId),
+                new(CombatEventKind.CastStarted, BossEntityId, 43439u, 240_127L, 1, 6UL) { EffectPositionYalms = new Vector3(thunderX, 0f, thunderZ) }
+            ]);
+
+            var sectors = sink.Hazards.ToArray().Where(h => h.Kind == HazardKind.DonutSector).ToArray();
+            Assert.Equal(3, sectors.Length);
+            Assert.Contains(sectors, s => s.SignedDistance(new Vector2(probeX, probeZ)) < 0f);
+
+            // Orb lands on the predicted tile -> remains active after orb disappears; a new thunder still conducts all 3 sectors; closing center hole clears all.
+            StepWithEntities(module, tracker, sink, 256_936L, ref frameIdx, new Vector2(100f, 110f), [MakeBoss()],
+            [
+                new(CombatEventKind.ActionEffect, OrbId, 43443u, 256_936L, 1, 7UL) { EffectPositionYalms = new Vector3(probeX, 0f, probeZ) },
+                new(CombatEventKind.CastStarted, BossEntityId, 43439u, 256_936L, 1, 8UL) { EffectPositionYalms = new Vector3(thunderX, 0f, thunderZ) }
+            ]);
+            sectors = sink.Hazards.ToArray().Where(h => h.Kind == HazardKind.DonutSector).ToArray();
+            Assert.Equal(3, sectors.Length);
+
+            StepWithEntities(module, tracker, sink, 268_171L, ref frameIdx, new Vector2(100f, 100f), [MakeBoss()],
+            [
+                new(CombatEventKind.MapEffect, 0UL, 0x00080004u, 268_171L, 1, 9UL, AuxiliaryValue: 1u)
+            ]);
+            Assert.DoesNotContain(sink.Hazards.ToArray(), h => h.Kind == HazardKind.DonutSector);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void ValorousAscension43071_PopulatesKnownRaidwideFor43072And43073()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            Step(module, tracker, sink, 308_475L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.CastStarted, BossEntityId, 43071u, 308_475L, 1, 1UL)
+            ]);
+
+            var raidwides = sink.KnownRaidwideActionIds.ToArray();
+            Assert.Contains(43071u, raidwides);
+            Assert.Contains(43072u, raidwides);
+            Assert.Contains(43073u, raidwides);
         }
         finally
         {
