@@ -24,7 +24,7 @@
   - `CombatRoutine/` — ACR 宿主编排、调度、热键、时间轴与浮层，见 `Modules/CombatRoutine/AGENTS.md`。
   - `ContentPacks/` — 内容包索引/解析/生命周期/安装更新与管理 UI（嵌入 `SystemDataModule.TabContentPacks`），见 `Modules/ContentPacks/AGENTS.md`。
   - `SystemData/` — `SystemDataModule`：系统设置、在线数据与内容包管理页签宿主。
-  - `Actions/` — 框架共通技能（`ActionsModule`、`FrameworkActionDecision`/`FrameworkInterruptDecision`/`FrameworkRaiseDecision`）：自动盾姿、内丹、浴血、醒梦、速行、防击退、打断、复活（含多变复活）与爆发药配置。
+  - `Actions/` — 框架共通技能（`ActionsModule`、`FrameworkActionDecision`/`FrameworkInterruptDecision`/`FrameworkRaiseDecision`）：自动盾姿、内丹、浴血、醒梦、速行、防击退、打断、复活（含多变与新月岛辅助复活）与爆发药配置。
   - `Automation/` — 新月岛辅助职业/多变技能自动配置页。
   - `Mechanics/` — `MechanicsCoordinator` 协调 `EncounterPerceptionPipeline`、`CombatObjectiveBuilder`、`TacticalPlannerRuntime`、`TacticalActuationBridge`（`Actuation/`）与 `PartyStackLanding`；另有 `MechanicsModule`/`EncounterHost`/`AutoHazardSensor`/`MechanicsRadarOverlayRenderer`。`MechanicsSettings.MobilityPolicy` 默认 `Conservative`，关闭时无线程或 IO。见 `docs/mechanics-and-dutyflow.md`。
   - `DutyFlow/` — 惰性纯 JSON 副本流程桥接（`DutyFlowModule`/`DutyFlowService`/`DutyFlowWorldSensor`/`DutyFlowPortAdapters`）：共用当帧 `CombatFrame`，只产移动意图，64 位 `GameObjectId`。见 `docs/mechanics-and-dutyflow.md`。

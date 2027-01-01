@@ -1244,14 +1244,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/t07zurvan/scripts",
-      "sha256": "4094ba96dabe9bfb094d82c7492f7fe722771f49e76f7c9731ad3262066a30c1",
+      "sha256": "01d9da55c503488b969cf3bdf496d0f67241bd292efa87bfbc00a250f6c99ca0",
       "sourceId": "_official",
       "territoryId": 637,
       "scriptDirectory": "duties/t07zurvan/scripts",
       "files": [
         {
           "path": "duties/t07zurvan/scripts/T07zurvanEncounterScript.cs",
-          "sha256": "0149120ebdd0531da1b4c1502f62e6f797281ebfeb26f561ccab71f5008a6d87"
+          "sha256": "f96dc686bd970af186b8c35702cef36422eb58fa9cc803ba24ee4fe54a8273ff"
         }
       ]
     },

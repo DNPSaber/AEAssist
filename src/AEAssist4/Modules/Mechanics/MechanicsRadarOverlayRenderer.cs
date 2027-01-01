@@ -491,6 +491,10 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
             }
         }
 
+        // 标点属于场地底图，危险范围、路径、角色和朝向始终绘制在其上方。
+        if (radarSettings?.ShowFieldWaymarks != false)
+            DrawFieldWaymarks(drawList, in transform, snapshot.FieldWaymarks);
+
         // Layer 1: timed hazards with accurate geometric shapes.
         channels.SetCurrentChannel(1);
         for (var i = 0; i < snapshot.HazardCount; i++)

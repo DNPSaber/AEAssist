@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine;
+using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Localization;
@@ -49,6 +50,59 @@ public sealed partial class MechanicsRadarOverlayRenderer
         var tail = center + forward * (4.5f * scale);
         var wing = new Vector2(-forward.Y, forward.X) * (4.6f * scale);
         return (tip, tail + wing, tail - wing);
+    }
+
+    internal static bool TryProjectFieldWaymark(
+        in RadarCanvasTransform transform, in FieldWaymarkSnapshot waymarks, int slot, out Vector2 center)
+    {
+        center = default;
+        if (!transform.IsValid || !waymarks.TryGet(slot, out var position) || !float.IsFinite(position.Y))
+            return false;
+
+        // 使用与角色相同的 XZ 投影。画布外的标点不吸附到边缘，以免误报位置。
+        center = transform.WorldToScreen(position);
+        return transform.IsScreenPointVisible(center);
+    }
+
+    private static void DrawFieldWaymarks(
+        ImDrawListPtr drawList, in RadarCanvasTransform transform, in FieldWaymarkSnapshot waymarks)
+    {
+        if (waymarks.ActiveMask == 0)
+            return;
+
+        // 按游戏槽位顺序，圆形字母和方形数字共用红、黄、蓝、紫四色（ImGui ABGR）。
+        const string labels = "ABCD1234";
+        const uint background = 0xDA160F0Cu;
+        var radius = MathF.Max(8f * transform.DpiScale, ImGui.GetFontSize() * 0.62f);
+        var halfSize = new Vector2(radius);
+        var stroke = 1.6f * transform.DpiScale;
+        for (var slot = 0; slot < FieldWaymarkSnapshot.MaxSlots; slot++)
+        {
+            if (!TryProjectFieldWaymark(in transform, in waymarks, slot, out var center))
+                continue;
+
+            var color = (slot % 4) switch
+            {
+                0 => 0xFF7973FFu,
+                1 => 0xFF59DEFFu,
+                2 => 0xFFFFBE63u,
+                _ => 0xFFFF92D5u
+            };
+            if (slot < (int)FieldWaymarkSlot.One)
+            {
+                drawList.AddCircleFilled(center, radius, background, 24);
+                drawList.AddCircle(center, radius, color, 24, stroke);
+            }
+            else
+            {
+                var rounding = 2f * transform.DpiScale;
+                drawList.AddRectFilled(center - halfSize, center + halfSize, background, rounding);
+                drawList.AddRect(center - halfSize, center + halfSize, color, rounding, ImDrawFlags.None, stroke);
+            }
+
+            var label = labels.AsSpan(slot, 1);
+            drawList.AddText(center - ImGui.CalcTextSize(label) * 0.5f, color, label);
+        }
     }
 
     private static void DrawRadarSelfMarker(

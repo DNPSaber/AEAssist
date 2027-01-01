@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -581,6 +582,42 @@ public sealed class OverlayLayoutReconcileTests
         Assert.True(upgraded.CapsuleCompactHidesOverlays);
         Assert.False(upgraded.CapsuleActivityVisible);
         Assert.False(upgraded.PaneTitles);
+    }
+
+    [Fact]
+    public void LegacyCompactCapsuleKeepsTheOriginalControlsAndDistinguishesExplicitNone()
+    {
+        const CompactCapsuleItems legacy = CompactCapsuleItems.StatusText | CompactCapsuleItems.Toggle
+            | CompactCapsuleItems.Stop | CompactCapsuleItems.ProactiveAttack;
+        var old = JsonSerializer.Deserialize<StatusCapsuleSettings>("""{"Compact":true}""");
+        Assert.NotNull(old);
+        Assert.Equal(legacy, old.Normalize().CompactItems);
+        var minimal = old with { CompactItems = CompactCapsuleItems.None };
+        Assert.Same(minimal, minimal.Normalize());
+        Assert.Equal(legacy, (old with { CompactItems = (CompactCapsuleItems)(-1) }).Normalize().CompactItems);
+    }
+
+    [Theory]
+    [InlineData(CompactCapsuleItems.None)]
+    [InlineData(CompactCapsuleItems.Toggle)]
+    [InlineData(CompactCapsuleItems.AcrName | CompactCapsuleItems.Quick | CompactCapsuleItems.Settings)]
+    public void CompactChoicesSurviveLayoutReconciliationAndOnlyApplyWhileFolded(CompactCapsuleItems items)
+    {
+        OverlayPane[] declared = [Pane("p1", items: ["a"])];
+        var fresh = OverlayLayoutReconcile.Apply(null, declared, Owner);
+        Assert.Equal(CompactCapsuleItems.Default, fresh.CapsuleCompactItems);
+        var edited = OverlayLayoutEdit.SetCapsuleCompactItems(fresh, items);
+        Assert.Same(edited, OverlayLayoutEdit.SetCapsuleCompactItems(edited, items));
+        Assert.Equal(CompactCapsuleItems.All, edited.VisibleCapsuleItems);
+        var compact = OverlayLayoutEdit.SetCapsuleCompact(edited, true);
+        var kept = OverlayLayoutReconcile.Apply(compact, declared, Owner);
+        Assert.Equal(items, kept.VisibleCapsuleItems);
+        var upgraded = OverlayLayoutReconcile.UpgradeIfNeeded(kept with { SchemaVersion = OverlayLayoutLimits.SchemaVersion - 1 });
+        Assert.NotNull(upgraded);
+        Assert.Equal(items, upgraded.VisibleCapsuleItems);
+        var expanded = OverlayLayoutEdit.SetCapsuleCompact(upgraded, false);
+        Assert.Equal(CompactCapsuleItems.All, expanded.VisibleCapsuleItems);
+        Assert.Equal(items, OverlayLayoutEdit.SetCapsuleCompact(expanded, true).VisibleCapsuleItems);
     }
 
     // 状态胶囊缩放与背景不透明度：默认值、合法值保留、越界/NaN/0 归一化与无变化返回同一实例不变量。

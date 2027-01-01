@@ -1160,6 +1160,17 @@ public sealed partial class HybridAvoidanceSolver
 
         var slideWin = ResolveSlideWindow(in config);
         var castWaitSec = player.IsCasting ? MathF.Max(0f, player.RemainingCastSec - slideWin) : 0f;
+        // 并发紧迫离散死线（脚下限时 AoE / 紧迫硬目标 / 已学致死墙）不可被常驻顺劈的 PlannedInstant 覆写降级，
+        // 必须保留正常 EmergencyBreak/MustInterruptCast 与生存疾跑判定；纯常驻顺劈或无紧迫有限死线时仍立即 PlannedInstant 撤离。
+        var hasUrgentDiscreteDeadline = float.IsFinite(effectiveDeadlineSec)
+            && (slackSec < 0f
+                || wantSprint
+                || (player.IsCasting && !player.SlidecastWindowActive && castWaitSec > slackSec)
+                || outsideLearnedDeathwall);
+        var isContinuousEscapeMove = !hasUrgentDiscreteDeadline
+            && planNeedsMove
+            && tier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
+            && IsInsideActiveContinuousAvoidance(ws, player.Position, nowSec, in config);
         var sCur = slackSec - castWaitSec;
         var stayedInStationAnchor = player.ValueZones.TryGetPrimarySelfAnchor(out var finalAnchor)
             && finalAnchor.Contains(target, DefaultStationStayToleranceYalms);
@@ -1171,7 +1182,17 @@ public sealed partial class HybridAvoidanceSolver
         CasterMovementRegime regime;
         byte slideSteps = 0;
 
-        if (!config.TurretModeEnabled)
+        if (isContinuousEscapeMove)
+        {
+            // 常驻无快照规避危险（如非读条常驻顺劈）无离散 PONR 死线：L0/L2 已给出单调脱出路径时立即按普通 PlannedInstant 撤离并禁起新读条，
+            // 不进 TurretHold / 滑步棘轮等待 / EmergencyBreak，也不触发 survival 疾跑。
+            regime = CasterMovementRegime.PlannedInstant;
+            movePermittedNow = true;
+            needsMove = true;
+            mustInterrupt = false;
+            timeUntilMove = 0f;
+        }
+        else if (!config.TurretModeEnabled)
         {
             // 仅当剩余读条超出宽裕时间时打断（修复 L2 无条件断条 RC-1），且不可因 tier == Unavoidable 豁免正在读条的近战（如武士居合）断条求生。
             mustInterrupt = player.IsCasting
@@ -1295,6 +1316,11 @@ public sealed partial class HybridAvoidanceSolver
             urgencyTier = GuideUrgencyTier.None;
             urgency01 = 0f;
         }
+        else if (isContinuousEscapeMove && (!float.IsFinite(effectiveDeadlineSec) || slackSec > 1.5f))
+        {
+            urgencyTier = GuideUrgencyTier.Comfortable;
+            urgency01 = 0.5f;
+        }
         else if (!needsMove)
         {
             urgencyTier = GuideUrgencyTier.PreviewHold;
@@ -1415,6 +1441,21 @@ public sealed partial class HybridAvoidanceSolver
         var effDist = MathF.Max(0f, pathDistance - config.ArrivalDeadbandYalms);
         var timeLeft = MathF.Max(0f, earliestThreatSec - nowSec - budgetSec);
         return (effDist / speed) > timeLeft && (effDist / config.SprintSpeedYalmsPerSec) <= timeLeft;
+    }
+
+    private static bool IsInsideActiveContinuousAvoidance(SolverWorkspace ws, Vector2 point, float nowSec, in SolverConfig config)
+    {
+        for (var i = 0; i < ws.ActiveHazardCount; i++)
+        {
+            ref readonly var h = ref ws.Hazards[i];
+            if (!h.IsContinuousAvoidance || h.DangerWeight <= 0f || nowSec >= h.EndSec)
+                continue;
+            if (h.StartSec > nowSec + 1e-4f)
+                continue;
+            if (h.SignedDistanceAt(point, nowSec) - config.SafetyMarginYalms < 0f)
+                return true;
+        }
+        return false;
     }
 
     // 有限死线的 R2 延迟判据：只有可信下一发读条（并由承诺声明可滑步时才计滑步信用）能放进纯驻留预算才允许等待。

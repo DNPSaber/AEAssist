@@ -369,6 +369,7 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
             session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
             session.StepFrame(16);
             session.CaptureFullViewport("19b_capsule_stopped_compact.png", auditLayout: false);
+            CheckCompactItems(session);
             attack.Click();
             attack.ExpectChecked(attackBefore);
             fold.Click();
@@ -973,6 +974,112 @@ internal sealed class BardThreePopupsSuite : IUiTestSuite
         session.CombatRoutine.IsPaused = false;
         session.CombatRoutine.IsEnabled = true;
         session.StepFrame(3);
+    }
+
+    // 用窗口实宽验证已隐藏按钮和分隔线不再占位，且全关后仍能从胶囊恢复。
+    private static void CheckCompactItems(UiTestSession session)
+    {
+        var ui = CurrentBardSession(session);
+        var original = ui.OverlayLayout;
+        const string capsule = CombatRoutine.StatusCapsule.WindowId;
+        var fold = session.Locate(capsule, UiWidgetRole.Button, idContains: "##capsule-fold");
+        var toggle = session.Locate(capsule, UiWidgetRole.Button, idContains: "##capsule-toggle");
+        var stop = session.Locate(capsule, UiWidgetRole.Button, idContains: "##capsule-stop");
+        var attack = session.Locate(capsule, UiWidgetRole.Button, idContains: "##capsule-proactive-attack");
+        var quick = session.Locate(capsule, UiWidgetRole.Button, idContains: "##capsule-quick");
+        var settings = session.Locate(capsule, UiWidgetRole.Button, idContains: "##capsule-settings");
+        try
+        {
+            toggle.ExpectVisible();
+            stop.ExpectVisible();
+            attack.ExpectVisible();
+            quick.ExpectCount(0);
+            settings.ExpectCount(0);
+            var defaultWidth = session.RequireWindow(capsule).Size.X;
+            session.CaptureWindow(capsule, "19b_compact_default.png");
+
+            const CompactCapsuleItems custom = CompactCapsuleItems.AcrName | CompactCapsuleItems.Quick | CompactCapsuleItems.Settings;
+            ui.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleCompactItems(original, custom));
+            session.StepFrame(30);
+            toggle.ExpectCount(0);
+            stop.ExpectCount(0);
+            attack.ExpectCount(0);
+            quick.ExpectVisible();
+            settings.ExpectVisible();
+            session.CaptureWindow(capsule, "19b_compact_custom.png");
+            quick.Click();
+            session.StepFrame(20);
+            Require(session.TryFindWindow(CombatRoutine.StatusCapsule.QuickWindowId) is { Visible: true }, "Compact quick button did not open its panel");
+            CheckSuppressedQuickButtons(session);
+
+            ui.ApplyOverlayLayout(OverlayLayoutEdit.SetCapsuleCompactItems(ui.OverlayLayout, CompactCapsuleItems.None));
+            session.Input.MoveMouse(new System.Numerics.Vector2(1400f, 880f));
+            session.StepFrame(1);
+            session.Locate(null, UiWidgetRole.Button, idContains: "##quick-compact-hide").ExpectCount(0);
+            session.StepFrame(30);
+            Require(session.TryFindWindow(CombatRoutine.StatusCapsule.QuickWindowId) is not { Visible: true }, "Hidden quick button left its panel open");
+            quick.ExpectCount(0);
+            settings.ExpectCount(0);
+            fold.ExpectVisible();
+            var minimalWidth = session.RequireWindow(capsule).Size.X;
+            Require(minimalWidth < defaultWidth * 0.5f, $"Minimal capsule width {minimalWidth} still reserves hidden controls ({defaultWidth})");
+            session.CaptureWindow(capsule, "19b_compact_minimal.png");
+
+            fold.Click();
+            session.StepFrame(30);
+            toggle.ExpectVisible();
+            stop.ExpectVisible();
+            attack.ExpectVisible();
+            quick.ExpectVisible();
+            settings.ExpectVisible();
+            Require(session.RequireWindow(capsule).Size.X > defaultWidth, "Expanded capsule did not return to full width");
+            fold.Click();
+            session.StepFrame(30);
+            Require(session.RequireWindow(capsule).Size.X == minimalWidth, "Folding again lost the minimal selection");
+        }
+        finally
+        {
+            ui.ApplyOverlayLayout(original);
+            session.StepFrame(30);
+        }
+    }
+
+    private static void CheckSuppressedQuickButtons(UiTestSession session)
+    {
+        var ui = CurrentBardSession(session);
+        var original = ui.OverlayLayout;
+        var link = session.Locate(null, UiWidgetRole.Button, idContains: "##quick-compact-hide");
+        if (!original.CapsuleCompactHidesOverlays)
+            link.Click();
+        session.StepFrame(10);
+        link.ExpectChecked(true);
+
+        var hotkeys = session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.capsule_pane_hotkeys"), idContains: "##quick-pane");
+        var controls = session.Locate(null, UiWidgetRole.Button, label: App.Loc("combat.launcher_controls"), idContains: "##quick-pane");
+        var adjust = session.Locate(null, UiWidgetRole.Button, idContains: "##quick-lock");
+        foreach (var button in new[] { hotkeys, controls, adjust })
+        {
+            var node = button.ExpectVisible();
+            Require(!node.Enabled, $"Compact link left {node.Label} enabled");
+            // 定位器会拒绝点击禁用项，直接注入鼠标操作以核对窗格存档确实未变化。
+            session.Input.MoveMouse(node.Center);
+            session.StepFrame(2);
+            session.Input.MouseButton(Dalamud.Bindings.ImGui.ImGuiMouseButton.Left, true);
+            session.StepFrame(1);
+            session.Input.MouseButton(Dalamud.Bindings.ImGui.ImGuiMouseButton.Left, false);
+            session.StepFrame(2);
+        }
+
+        link.Click();
+        session.StepFrame(10);
+        link.ExpectChecked(false);
+        Require(hotkeys.ExpectVisible().Enabled && controls.ExpectVisible().Enabled && adjust.ExpectVisible().Enabled,
+            "Removing the compact link must re-enable pane controls");
+        foreach (var before in original.Panes)
+        {
+            var after = FindPane(ui.OverlayLayout, before.PaneKey);
+            Require(before.Visible == after.Visible && before.Locked == after.Locked, $"Compact link changed {before.PaneKey} preferences");
+        }
     }
 
     private static CombatRoutine.Ui.IRotationUiSession CurrentBardSession(UiTestSession session)

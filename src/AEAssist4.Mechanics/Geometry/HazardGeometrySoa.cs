@@ -36,6 +36,7 @@ public sealed class HazardGeometrySoa
     public const byte FlagInvertedSafeZone = 1 << 2;
     private const byte FlagSuppressSpatialPreemptionJitter = 1 << 3;
     private const byte FlagBlocksKnockbackTransit = 1 << 4;
+    private const byte FlagContinuousAvoidance = 1 << 5;
 
     /// <summary>最大主危险槽容量。</summary>
     public readonly int Capacity;
@@ -240,7 +241,8 @@ public sealed class HazardGeometrySoa
             LoSBlockerShadowRadiusScale = los.BlockerShadowRadiusScale,
             IsInvertedSafeZone = isInverted,
             BlinkBarrier = BlinkBarrier[index],
-            BlocksKnockbackTransit = (Flags[index] & FlagBlocksKnockbackTransit) != 0
+            BlocksKnockbackTransit = (Flags[index] & FlagBlocksKnockbackTransit) != 0,
+            IsContinuousAvoidance = (Flags[index] & FlagContinuousAvoidance) != 0
         };
     }
 
@@ -266,6 +268,8 @@ public sealed class HazardGeometrySoa
             flags |= FlagSuppressSpatialPreemptionJitter;
         if (h.BlocksKnockbackTransit)
             flags |= FlagBlocksKnockbackTransit;
+        if (h.IsContinuousAvoidance)
+            flags |= FlagContinuousAvoidance;
         Flags[index] = flags;
 
         Id[index] = h.Id;

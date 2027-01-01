@@ -26,6 +26,13 @@ public sealed class CleaveComponent : EncounterComponent
     /// <summary>当前活跃施法者数量。</summary>
     public int ActiveCasterCount => _inner.ActiveCasterCount;
 
+    /// <summary>是否启用顺劈发射（默认 true；副本脚本可在特定机制窗口临时关闭，Reset 恢复）。</summary>
+    public bool Enabled
+    {
+        get => _inner.Enabled;
+        set => _inner.Enabled = value;
+    }
+
     /// <inheritdoc />
     public override void Reset() => _inner.Reset();
     /// <inheritdoc />

@@ -15,18 +15,23 @@ internal static class MachinistBurstForecast
     {
         var now = ctx.TimelineNowMs;
         var wait = ctx.AtSample(earliestMs);
+        // 野火必须在目标消失或停手前完整结算。窗尾不含结束时刻，目标刚好还剩 10 秒时仍可提交。
+        var lastWaitMs = ctx.TargetRemainingMs - MachinistPolicy.DowntimeWildfireMinMs;
+        if (wait > lastWaitMs)
+            return null;
+        var deadline = lastWaitMs < long.MaxValue - now ? now + lastWaitMs + 1 : long.MaxValue;
         var source = ctx.Policy.TimelineSource;
         if (source?.BurstState.IsLive == true || source?.Current?.PhaseGraph is not null)
         {
             return ctx.Timeline.CurrentAllowedBurstEndMs(now) is { } end && now + wait < end
-                ? (wait, end) : null;
+                ? (wait, Math.Min(end, deadline)) : null;
         }
 
         // 静态轴已扣除禁止段。若开窗落在两帧之间，重新检查向上取整后的那一帧。
-        while (wait < ctx.OgcdNextGcdMs)
+        while (wait < ctx.OgcdNextGcdMs && wait <= lastWaitMs)
         {
             if (ctx.Timeline.CurrentAllowedBurstEndMs(now + wait) is { } end)
-                return (wait, end);
+                return (wait, Math.Min(end, deadline));
             if (ctx.Timeline.NextAllowedBurstStartMs(now + wait) is not { } start || start - now >= ctx.OgcdNextGcdMs)
                 break;
             wait = ctx.AtSample(start - now);
@@ -64,7 +69,11 @@ internal static class MachinistBurstForecast
         if (ctx.Timeline.HasBurstWindows && schedule?.PhaseGraph is not null)
             return false;
 
-        const long recast = MachinistJobFacts.BurstRecastMs;
+        // 静态轴按复唱转好后首个可出手的采样帧比较两条时序，窗尾本身已经不能提交。
+        var recast = schedule is { PhaseGraph: null, BurstWindows.Count: > 0 }
+            && ctx.Policy.TimelineSource?.BurstState.IsLive == false
+            ? ctx.AtSample(MachinistJobFacts.BurstRecastMs)
+            : MachinistJobFacts.BurstRecastMs;
         // 两个候选都相对本帧计时。冷却或许可尚未满足时，不能把本帧算作一次可用机会。
         var now = ctx.TimelineNowMs;
         var early = now + earliestMs;

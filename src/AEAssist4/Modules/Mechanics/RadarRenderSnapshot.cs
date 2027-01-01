@@ -152,6 +152,9 @@ public sealed class RadarRenderSnapshot
     /// <summary>Current monotonic time in seconds.</summary>
     public float NowSec { get; set; }
 
+    /// <summary>与玩家位置同步采样的场地标点，未放置或读取失败时为空。</summary>
+    public FieldWaymarkSnapshot FieldWaymarks { get; set; }
+
     /// <summary>Player world XZ position.</summary>
     public Vector2 SelfPosition { get; set; }
 
@@ -271,6 +274,7 @@ public sealed class RadarRenderSnapshot
 
     private void ClearCore(bool preserveDynamicFloorCache)
     {
+        FieldWaymarks = default;
         HazardCount = 0;
         EntityCount = 0;
         KnockbackCount = 0;

@@ -280,7 +280,8 @@ public sealed partial class HybridAvoidanceSolver
                 var sdf = HazardSweep.EvaluateMinSdf(in h, p, winStart, winEnd, cfg.SafetyMarginYalms, out var firstHitSec) - cfg.SafetyMarginYalms;
                 if (float.IsNaN(sdf))
                     sdf = float.NegativeInfinity;
-                if (sdf < 0f && firstHitSec < earliestThreatSec)
+                // IsContinuousAvoidance 持续规避危险提供 minSdf 但不贡献离散快照 earliestThreatSec，避免 alreadyMissedSnapshot 误判。
+                if (sdf < 0f && !h.IsContinuousAvoidance && firstHitSec < earliestThreatSec)
                     earliestThreatSec = firstHitSec;
                 if (sdf < minSdf)
                     minSdf = sdf;
@@ -292,7 +293,7 @@ public sealed partial class HybridAvoidanceSolver
                 if (float.IsNaN(sdf))
                     sdf = float.NegativeInfinity;
                 var threatSec = MathF.Max(fromSec, h.StartSec);
-                if (sdf < 0f && threatSec < earliestThreatSec)
+                if (sdf < 0f && !h.IsContinuousAvoidance && threatSec < earliestThreatSec)
                     earliestThreatSec = threatSec;
                 if (sdf < minSdf)
                     minSdf = sdf;
@@ -302,7 +303,7 @@ public sealed partial class HybridAvoidanceSolver
                 {
                     var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in h, p);
                     var landingSdf = CoarseSippPlanner.EvaluateLandingHazardsMinSdf(ws, p, landing, h.StartSec, cfg);
-                    if (landingSdf < 0f && threatSec < earliestThreatSec)
+                    if (landingSdf < 0f && !h.IsContinuousAvoidance && threatSec < earliestThreatSec)
                         earliestThreatSec = threatSec;
                     if (landingSdf < minSdf)
                         minSdf = landingSdf;

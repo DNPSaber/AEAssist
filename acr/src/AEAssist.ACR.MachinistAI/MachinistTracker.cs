@@ -39,6 +39,19 @@ internal sealed class MachinistTracker
     private long? _lastNormalGcdMs;
     private SelfBurstCadenceTracker _burstCadence;
     private MachinistTargetTrend _targetTrend;
+    private long _lastGcdCycle;
+    private long _lastAnimLockMs;
+    private bool _trackingActionLock;
+    private bool _ignoreNextLock;
+    private long _recentOgcdSubmitMs = long.MinValue;
+    private long _actionLockStartMs;
+    private long _actionLockPeakEndMs;
+    private long _lockSample0;
+    private long _lockSample1;
+    private long _lockSample2;
+    private long _lockSample3;
+    private int _lockSampleCount;
+    private int _lockSampleIndex;
     private bool _hasReassembleTrackAttempt;
     private AttemptId _reassembleTrackAttemptId;
     private long _reassembleTrackCycle;
@@ -52,6 +65,42 @@ internal sealed class MachinistTracker
 
     /// <summary>最近两帧采样间隔（毫秒）。</summary>
     public long SampleGapMs => _sampleGapMs;
+
+    /// <summary>最近常规技能实测动画锁上限（毫秒，含原版客户端 RTT 膨胀；满 3 样本时取次大值过滤单次偶发毛刺，未观测时为 0）。</summary>
+    public long ObservedWeaveLockMs
+    {
+        get
+        {
+            if (_lockSampleCount == 0)
+                return 0;
+            if (_lockSampleCount == 1)
+                return _lockSample0;
+            if (_lockSampleCount == 2)
+                return Math.Max(_lockSample0, _lockSample1);
+
+            long max1 = 0, max2 = 0;
+            for (var i = 0; i < _lockSampleCount; i++)
+            {
+                var v = i switch
+                {
+                    0 => _lockSample0,
+                    1 => _lockSample1,
+                    2 => _lockSample2,
+                    _ => _lockSample3,
+                };
+                if (v >= max1)
+                {
+                    max2 = max1;
+                    max1 = v;
+                }
+                else if (v > max2)
+                {
+                    max2 = v;
+                }
+            }
+            return max2;
+        }
+    }
 
     public bool MayLoseTarget(ulong targetId, long nowMs, long requiredMs, long extraHp = 0) =>
         _targetTrend.MayExpireBefore(targetId, nowMs, requiredMs, extraHp);
@@ -133,6 +182,20 @@ internal sealed class MachinistTracker
             if (atMs <= _lastDeadAtMs || frame.Player.IsDead == true)
                 continue;
 
+            if (entry.State == ExecutionHistoryState.Submitted)
+            {
+                // 只允许最近一次提交的常规能力技作为起点，宿主通用动作不能沿用上一条请求。
+                _ignoreNextLock = entry.ActionKey == MachinistActions.Potion.Key
+                    || entry.ActionKey == MachinistPolicy.FlamethrowerKey
+                    || entry.ActualId == MachinistJobFacts.Flamethrower;
+                var known = MachinistActions.Catalog.TryGetEntry(entry.ActionKey, out var submittedEntry);
+                if (_ignoreNextLock || !known)
+                    _trackingActionLock = false;
+                _recentOgcdSubmitMs = !_ignoreNextLock && known && submittedEntry.Kind == ActionKind.Ogcd
+                    ? entry.OccurredAtMs
+                    : long.MinValue;
+            }
+
             if (entry.ActualId == MachinistJobFacts.Wildfire)
             {
                 if (entry.State is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed)
@@ -181,6 +244,8 @@ internal sealed class MachinistTracker
                 _reassembleTrackSettled = false;
             }
         }
+
+        ObserveActionLock(frame, now);
 
         if (_hasReassembleTrackAttempt && !_reassembleTrackSettled
             && (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, MachinistJobFacts.Reassembled) > 0
@@ -407,6 +472,93 @@ internal sealed class MachinistTracker
         return false;
     }
 
+    private void ObserveActionLock(ICombatFrame frame, long now)
+    {
+        var window = frame.ExecutionWindow;
+        var animLockMs = window.AnimationLockRemainingMs ?? 0;
+        var gcdCycle = window.GcdCycle;
+
+        if (frame.Player.IsDead == true || frame.Player.IsCasting == true)
+        {
+            _trackingActionLock = false;
+            _lastAnimLockMs = animLockMs;
+            _lastGcdCycle = gcdCycle;
+            return;
+        }
+
+        if (animLockMs > 0)
+        {
+            var newGcdCycle = gcdCycle > 0 && gcdCycle != _lastGcdCycle;
+            if (_lastAnimLockMs <= 0 || newGcdCycle)
+            {
+                // 尾插微卡 GCD 导致两段动画锁无缝衔接（无 animLockMs <= 0 间隔帧）时，
+                // 丢弃可能被拼接的上一段锁并按新 GCD 周期重新起算，防止临界合并值污染 4 样本窗口。
+                if (newGcdCycle && _lastAnimLockMs > 0)
+                    _trackingActionLock = false;
+
+                if (_ignoreNextLock)
+                {
+                    _trackingActionLock = false;
+                    _ignoreNextLock = false;
+                }
+                else
+                {
+                    long? startMs = null;
+                    if (newGcdCycle
+                        && window.GcdDurationMs is > 0 and var gcdDur
+                        && window.GcdRemainingMs is >= 0 and var gcdRem
+                        && gcdDur >= gcdRem)
+                    {
+                        startMs = now - (gcdDur - gcdRem);
+                    }
+                    else if (_lastAnimLockMs <= 0
+                        && _recentOgcdSubmitMs != long.MinValue
+                        && now - _recentOgcdSubmitMs is >= 0 and <= 250)
+                    {
+                        startMs = _recentOgcdSubmitMs;
+                    }
+
+                    if (startMs is { } observedStart)
+                    {
+                        _trackingActionLock = true;
+                        _actionLockStartMs = observedStart;
+                        _actionLockPeakEndMs = now + animLockMs;
+                    }
+                }
+            }
+            else if (_trackingActionLock)
+            {
+                var endMs = now + animLockMs;
+                if (endMs > _actionLockPeakEndMs)
+                    _actionLockPeakEndMs = endMs;
+            }
+        }
+        else if (_trackingActionLock)
+        {
+            var measured = _actionLockPeakEndMs - _actionLockStartMs;
+            if (measured is >= 400 and <= MachinistPolicy.MaxObservedWeaveLockMs)
+                RecordLockSample(measured);
+            _trackingActionLock = false;
+        }
+
+        _lastAnimLockMs = animLockMs;
+        _lastGcdCycle = gcdCycle;
+    }
+
+    private void RecordLockSample(long lockMs)
+    {
+        switch (_lockSampleIndex)
+        {
+            case 0: _lockSample0 = lockMs; break;
+            case 1: _lockSample1 = lockMs; break;
+            case 2: _lockSample2 = lockMs; break;
+            default: _lockSample3 = lockMs; break;
+        }
+        _lockSampleIndex = (_lockSampleIndex + 1) & 3;
+        if (_lockSampleCount < 4)
+            _lockSampleCount++;
+    }
+
     private void ResetExecutionMemory()
     {
         _previousSampleMs = null;
@@ -417,6 +569,14 @@ internal sealed class MachinistTracker
         _confirmedOverheatSequence = 0;
         _confirmedOverheatAttempt = null;
         _lastNormalGcdMs = null;
+        _lastGcdCycle = 0;
+        _lastAnimLockMs = 0;
+        _lockSample0 = 0;
+        _lockSample1 = 0;
+        _lockSample2 = 0;
+        _lockSample3 = 0;
+        _lockSampleCount = 0;
+        _lockSampleIndex = 0;
         _burstCadence.Reset();
         ClearVolatileCombatMemory();
     }
@@ -434,6 +594,11 @@ internal sealed class MachinistTracker
         _expectedPullAtMs = null;
         _countdownCancelled = false;
         _countdownReassembleHoldUntilMs = 0;
+        _trackingActionLock = false;
+        _ignoreNextLock = false;
+        _recentOgcdSubmitMs = long.MinValue;
+        _actionLockStartMs = 0;
+        _actionLockPeakEndMs = 0;
         _hasReassembleTrackAttempt = false;
         _reassembleTrackAttemptId = default;
         _reassembleTrackCycle = 0;

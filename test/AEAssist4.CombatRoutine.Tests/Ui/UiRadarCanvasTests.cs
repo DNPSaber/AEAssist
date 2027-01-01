@@ -392,6 +392,35 @@ public sealed class UiRadarCanvasTests
         Assert.Equal(0, minAlloc);
     }
 
+    [Theory]
+    [InlineData(RadarOrientationMode.NorthUp, 90f, 0f)]
+    [InlineData(RadarOrientationMode.CameraUp, 0f, -90f)]
+    public void FieldWaymarksUseWorldXZAndRotateWithTheRadar(RadarOrientationMode orientation, float dx, float dy)
+    {
+        var transform = RadarCanvasTransform.FitBounds(
+            new Vector2(40f, 20f), new Vector2(216f), new Vector2(100f), 20f, orientation,
+            cameraAzimuthRadians: MathF.PI * 0.5f, zoom: 1.5f, dpiScale: 1.5f, paddingLogical: 8f);
+        var marks = default(FieldWaymarkSnapshot).With(FieldWaymarkSlot.Four, new Vector3(108f, -30f, 100f));
+        Assert.True(MechanicsRadarOverlayRenderer.TryProjectFieldWaymark(in transform, in marks, (int)FieldWaymarkSlot.Four, out var point));
+        AssertVectorNear(transform.CanvasCenter + new Vector2(dx, dy), point, Eps);
+    }
+
+    [Fact]
+    public void FieldWaymarksRejectInactiveInvalidAndOffscreenPositionsButAllowWorldOrigin()
+    {
+        var transform = RadarCanvasTransform.FitBounds(Vector2.Zero, new Vector2(200f), Vector2.Zero, 20f);
+        var marks = default(FieldWaymarkSnapshot)
+            .With(FieldWaymarkSlot.A, Vector3.Zero)
+            .With(FieldWaymarkSlot.B, new Vector3(float.NaN, 0f, 0f))
+            .With(FieldWaymarkSlot.C, new Vector3(0f, float.PositiveInfinity, 0f))
+            .With(FieldWaymarkSlot.D, new Vector3(0f, 0f, float.NaN))
+            .With(FieldWaymarkSlot.One, new Vector3(0f, 0f, -50f));
+        Assert.True(MechanicsRadarOverlayRenderer.TryProjectFieldWaymark(in transform, in marks, 0, out var origin));
+        Assert.Equal(transform.CanvasCenter, origin);
+        for (var slot = 1; slot < FieldWaymarkSnapshot.MaxSlots; slot++)
+            Assert.False(MechanicsRadarOverlayRenderer.TryProjectFieldWaymark(in transform, in marks, slot, out _));
+    }
+
     [Fact]
     public void RadarUiSettingsDefaultsKeepRangeRingsAndIssue247TogglesOff()
     {
@@ -403,6 +432,7 @@ public sealed class UiRadarCanvasTests
         Assert.Equal(OverlayVisibilityMode.Always, settings.Visibility);
         Assert.False(settings.TransparentBackground);
         Assert.True(settings.ShowBossHitboxRings);
+        Assert.True(settings.ShowFieldWaymarks);
     }
 
     [Theory]

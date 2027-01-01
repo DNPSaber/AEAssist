@@ -390,6 +390,45 @@ public sealed class RadarAoeResidualRegressionTests
     }
 
     [Fact]
+    public void StandaloneRadarTracksWaymarkMovesAndRemovalBeforeCombat()
+    {
+        var config = new Configuration();
+        config.Mechanics.Enabled = false;
+        config.Mechanics.Radar.Enabled = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        var clock = new ZeroClock();
+        using var host = new EncounterHost(config, computeClock: clock);
+        using var coordinator = new MechanicsCoordinator(
+            config, host, new AutoHazardSensor(new MockMemApiData()), new MechanicsSolveDispatcher(config, clock),
+            new MechanicsWorldHintsChannel(), new MechanicsUnplannedHitTracker());
+
+        var first = MakeFrame(10_000L, Vector3.Zero, inCombat: false, entities: []) with
+        {
+            FieldWaymarks = default(FieldWaymarkSnapshot).With(FieldWaymarkSlot.A, new Vector3(0f, 0f, -10f))
+        };
+        coordinator.OnCombatFrame(in first, isCombatPaused: false, isCombatStopped: false);
+        Assert.True(coordinator.TryGetSnapshot(out var snapshot));
+        Assert.True(snapshot.FieldWaymarks.TryGet(FieldWaymarkSlot.A, out var original));
+        Assert.Equal(new Vector3(0f, 0f, -10f), original);
+
+        var destination = new Vector3(4f, 0f, -7f);
+        var moved = first with
+        {
+            Header = first.Header with { SampledAtMs = 10_100L },
+            FieldWaymarks = first.FieldWaymarks.With(FieldWaymarkSlot.A, destination)
+        };
+        coordinator.OnCombatFrame(in moved, isCombatPaused: false, isCombatStopped: false);
+        Assert.True(coordinator.TryGetSnapshot(out snapshot));
+        Assert.True(snapshot.FieldWaymarks.TryGet(FieldWaymarkSlot.A, out var updated));
+        Assert.Equal(destination, updated);
+
+        var cleared = first with { Header = first.Header with { SampledAtMs = 10_200L }, FieldWaymarks = default };
+        coordinator.OnCombatFrame(in cleared, isCombatPaused: false, isCombatStopped: false);
+        Assert.True(coordinator.TryGetSnapshot(out snapshot));
+        Assert.Equal(0, snapshot.FieldWaymarks.Count);
+    }
+
+    [Fact]
     public void CoordinatorClearsRadarSnapshotOnUnavailableAndDeathAndMarksCombatState()
     {
         var config = new Configuration();

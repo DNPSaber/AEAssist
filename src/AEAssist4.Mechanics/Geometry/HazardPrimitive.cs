@@ -157,6 +157,9 @@ public readonly struct HazardPrimitive
     /// <summary>是否阻断击退/吸引滑行路径穿越（持久地面毒池/即死地形为 true，读条预告 AoE 为 false）。</summary>
     public bool BlocksKnockbackTransit { get; init; }
 
+    /// <summary>是否为无离散快照的常驻规避危险（如非读条常驻追踪顺劈）：按 StartSec=nowSec 的持续危险参与路径/护栏避障，但不作为离散快照死线触发 alreadyMissedSnapshot。</summary>
+    public bool IsContinuousAvoidance { get; init; }
+
     /// <summary>宿主与多波求解共用的朝向判定。即使 ID 相同，也不能合并指向不同区域的预告。</summary>
     public bool HasSameForecastOrientation(in HazardPrimitive other)
     {

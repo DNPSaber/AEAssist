@@ -144,6 +144,9 @@ public sealed partial class MachinistCombatRunTests
     [InlineData(1296, 18701, 6_000, 1_800, Wildfire)]
     [InlineData(1296, 18701, 6_001, 1_800, Wildfire)]
     [InlineData(900, 77, 6_001, 1_800, Wildfire)]
+    // 默认两插至少需要 1,380 ms。即使插槽计数仍为 2，剩余 1,360 ms 也不能提前交野火。
+    [InlineData(1296, 18701, 6_001, 1_800, 0, false, 0, -1, 1_360)]
+    [InlineData(900, 77, 6_001, 1_800, 0, false, 0, -1, 1_360)]
     [InlineData(1296, 18701, 6_001, 1_800, 0, false, 902)]
     [InlineData(1296, 18701, 6_001, 1_800, Wildfire, false, 0, 30_000)]
     [InlineData(1296, 18701, 8_200, 21_799, Wildfire)]
@@ -155,7 +158,7 @@ public sealed partial class MachinistCombatRunTests
     [InlineData(900, 77, 7_000, 1_800, Hypercharge, true)]
     public void WildfireDoesNotChangeAtAnArbitraryTimeAfterTargetSelection(
         uint zone, uint enemy, int elapsed, int freeMs, uint expected,
-        bool pending = false, int cooldownMs = 0, int hint = -1)
+        bool pending = false, int cooldownMs = 0, int hint = -1, int gcdMs = 1_400)
     {
         InMachinistRotation((rotation, _, ogcdKey) =>
         {
@@ -174,7 +177,7 @@ public sealed partial class MachinistCombatRunTests
                 {
                     Machinist = new MachinistGauge { Heat = HeatCost }
                 },
-                ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = 1_360, RemainingWeaveCapacity = 2 },
+                ExecutionWindow = frame.ExecutionWindow with { GcdRemainingMs = gcdMs, RemainingWeaveCapacity = 2 },
                 WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = hint },
                 Statuses = freeMs > 0 ? new[] { new StatusSnapshot(player, Hypercharged, player, freeMs, 0) } : default,
                 ExecutionHistory = pending

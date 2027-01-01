@@ -23,6 +23,7 @@ public sealed class T07zurvanEncounterScript : EcsEncounterModule
     // Clean Omen/Gaze actions 7721 (Omen=15 270deg cone), 7722 (Omen=1 r=15), 7734 (VFX=25 gaze),
     // and 7740 (Omen=129 line) are intentionally left unowned for AutoHazardSensor.
     public const uint AidFlareStar = 7711u;          // 3.6s, CT=2, r=100, er=6, Omen=39
+    public const uint AidPurge = 7712u;              // 0.0s, CT=2, er=100 (P1 platform transition marker; already owned below)
     public const uint AidSoarCharge1 = 7714u;        // 4.0s, CT=8, r=100, xa=10, Omen=130
     public const uint AidSoarCharge2 = 7715u;        // 4.0s, CT=8, r=100, xa=10, Omen=130
     public const uint AidFlameHalberd = 7716u;       // 0.0s, CT=2, er=12 (resolves HM 44u)
@@ -45,6 +46,22 @@ public sealed class T07zurvanEncounterScript : EcsEncounterModule
     public const uint VoidzoneDataId1 = 2007716u;    // 8y
     public const uint VoidzoneDataId2 = 2007717u;    // 5y
     public const uint VoidzoneDataId3 = 2007718u;    // 6y
+
+    // P1 collapsing platforms (BMR Un4Zurvan P1Platforms and T637 combat log EAnim/EState cross-checked):
+    // EAnim state = (p1 << 16) | p2; crack warning 0x00040008 resolves ~5s later with collapse 0x00100020.
+    // Each platform corresponds to an outer 90-degree cone sector centered on the arena origin (radius 20y, half-angle 45 deg).
+    public const uint PlatformEDataId = 2007690u;    // 0x1EA28A -> cone facing +90 deg (+X)
+    public const uint PlatformNDataId = 2007691u;    // 0x1EA28B -> cone facing 180 deg (-Z)
+    public const uint PlatformWDataId = 2007692u;    // 0x1EA28C -> cone facing -90 deg (-X)
+    public const uint EAnimPlatformCrack = 0x00040008u;
+    public const uint EAnimPlatformCollapse = 0x00100020u;
+
+    // Broken Seal towers (BMR Un4Zurvan OID.FireTower = 0x1EA2A7 = 2007719 -> South Star 7772; OID.IceTower = 0x1EA2A8 = 2007720 -> North Star 7773):
+    // Status 1143 (fire sigil) soaks a FireTower; status 1144 (ice sigil) soaks an IceTower, both within the tower's 2y circle.
+    public const uint FireTowerDataId = 2007719u;
+    public const uint IceTowerDataId = 2007720u;
+    public const uint StatusFireSigil = 1143u;
+    public const uint StatusIceSigil = 1144u;
 
     // Verified real origin-centered circular arena (NOT a placeholder):
     // planmap.lgb LVD_maprange_01 Box (0,0,0) hw=30 hl=30, LVD_planmap_01 Cylinders centered (0,0),
@@ -157,8 +174,235 @@ public sealed class T07zurvanEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new CleaveComponent(this, AidAddFlare, HazardShape.Circle, 5f, 0f, activeOnlyDuringCast: false, enemyOids: [OidWitAdd], originAtTarget: true));
         ActivatePersistentComponent(new CleaveComponent(this, AidAddMetalCutter, HazardShape.Cone, 35.3f, 0.785f, activeOnlyDuringCast: false, enemyOids: [OidWitAdd], originAtTarget: false));
         // Scope boss Metal Cutter (7744u) to OidZurvan so add-phase enemies do not emit fake 37.4y cones.
-        ActivatePersistentComponent(new CleaveComponent(this, AidMetalCutter, HazardShape.Cone, 37.4f, 0.785f, activeOnlyDuringCast: false, enemyOids: [OidZurvan], originAtTarget: false));
+        var p1MetalCutter = new CleaveComponent(this, AidMetalCutter, HazardShape.Cone, 37.4f, 0.785f, activeOnlyDuringCast: false, enemyOids: [OidZurvan], originAtTarget: false);
+        ActivatePersistentComponent(p1MetalCutter);
+        ActivatePersistentComponent(new ZurvanPlatformComponent(this, p1MetalCutter));
+        ActivatePersistentComponent(new ZurvanBrokenSealComponent(this));
         ActivatePersistentComponent(new ZurvanOwnershipComponent(this));
+    }
+
+    /// <summary>
+    /// Models P1 outer platform collapse sectors: crack warning emits a 5s snapshot Cone hazard so solver steps off the dropping floor,
+    /// and collapsed platforms emit persistent broken-sector Cone hazards (in the degraded tile Voidzone ID band to exempt arena mismatch noise).
+    /// Also disables P1 Metal Cutter once the third platform cracks or collapses, or on AidPurge (7712), matching BMR
+    /// "no more cleaves after third platform becomes unsafe" and covering phase-skip transitions.
+    /// </summary>
+    private sealed class ZurvanPlatformComponent : EncounterComponent
+    {
+        private const int PlatformCount = 3;
+        private const int PlatformWIndex = 2;
+        private const float PlatformWarnDurationSec = 5.0f;
+        private const float SnapshotLeadSec = 0.35f;
+        private const float BrokenHorizonSec = 3600f;
+        private const uint BrokenHazardIdBase = 0x7100_0000u;
+        private const uint WarnHazardIdBase = 0x7100_1000u;
+
+        private readonly CleaveComponent _p1MetalCutter;
+        private readonly float[] _warnUntilSec = new float[PlatformCount];
+        private readonly bool[] _isBroken = new bool[PlatformCount];
+
+        public ZurvanPlatformComponent(EncounterModule module, CleaveComponent p1MetalCutter)
+            : base(module)
+        {
+            _p1MetalCutter = p1MetalCutter;
+        }
+
+        public override void Reset()
+        {
+            Array.Clear(_warnUntilSec);
+            Array.Clear(_isBroken);
+            _p1MetalCutter.Enabled = true;
+        }
+
+        public override void OnActorEAnim(in EncounterActor actor, ushort param1, ushort param2, float nowSec)
+        {
+            if (!TryGetPlatformIndex(actor.DataId, out var index))
+                return;
+
+            var state = ((uint)param1 << 16) | param2;
+            if (state == EAnimPlatformCrack)
+            {
+                _warnUntilSec[index] = nowSec + PlatformWarnDurationSec;
+                _isBroken[index] = false;
+                if (index == PlatformWIndex)
+                    _p1MetalCutter.Enabled = false;
+            }
+            else if (state == EAnimPlatformCollapse)
+            {
+                _warnUntilSec[index] = 0f;
+                _isBroken[index] = true;
+                if (index == PlatformWIndex)
+                    _p1MetalCutter.Enabled = false;
+            }
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            // Phase-skip / packet-loss safety net: direct AidPurge transition (7712u) also ends P1 Metal Cutter cleaves.
+            if (cast.ActionId == AidPurge)
+                _p1MetalCutter.Enabled = false;
+        }
+
+        public override void OnActorEState(in EncounterActor actor, ushort state, float nowSec)
+        {
+            if (!TryGetPlatformIndex(actor.DataId, out var index))
+                return;
+
+            // Lifecycle EState (e.g. state 16 restore at P1 phase cleanup) ends warning/broken state for this platform object.
+            _warnUntilSec[index] = 0f;
+            _isBroken[index] = false;
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            // Promote timed-out crack warnings to broken state so a lost collapse EAnim never drops hole coverage.
+            for (var i = 0; i < PlatformCount; i++)
+            {
+                if (!_isBroken[i] && _warnUntilSec[i] > 0f && world.NowSec >= _warnUntilSec[i])
+                {
+                    _warnUntilSec[i] = 0f;
+                    _isBroken[i] = true;
+                }
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            const float radius = 20f;
+            var halfAngle = MathF.PI * 0.25f;
+            for (var i = 0; i < PlatformCount; i++)
+            {
+                var facing = GetPlatformFacing(i);
+                if (_isBroken[i])
+                {
+                    sink.SubmitHazard(HazardSpec.Cone(
+                        Vector2.Zero,
+                        facing,
+                        radius,
+                        halfAngle,
+                        world.NowSec,
+                        world.NowSec + BrokenHorizonSec,
+                        dangerWeight: 5.0f,
+                        id: BrokenHazardIdBase + (uint)i,
+                        actionId: AidPurge) with { BlocksKnockbackTransit = true });
+                }
+                else if (_warnUntilSec[i] > world.NowSec)
+                {
+                    var startSec = MathF.Max(world.NowSec, _warnUntilSec[i] - SnapshotLeadSec);
+                    sink.SubmitHazard(HazardSpec.Cone(
+                        Vector2.Zero,
+                        facing,
+                        radius,
+                        halfAngle,
+                        startSec,
+                        _warnUntilSec[i],
+                        dangerWeight: 1.5f,
+                        id: WarnHazardIdBase + (uint)i,
+                        actionId: AidPurge));
+                }
+            }
+        }
+
+        private static float GetPlatformFacing(int index) => index switch
+        {
+            0 => MathF.PI * 0.5f,
+            1 => MathF.PI,
+            _ => -MathF.PI * 0.5f
+        };
+
+        private static bool TryGetPlatformIndex(uint dataId, out int index)
+        {
+            switch (dataId)
+            {
+                case PlatformEDataId: index = 0; return true;
+                case PlatformNDataId: index = 1; return true;
+                case PlatformWDataId: index = 2; return true;
+                default: index = -1; return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Guides local player with fire/ice sigils (1143/1144) into the matching FireTower (2007719) / IceTower (2007720) circle before star resolution.
+    /// Goal radius stays inside the 2y star circle and automatically stops as soon as the sigil status is removed.
+    /// </summary>
+    private sealed class ZurvanBrokenSealComponent : EncounterComponent
+    {
+        private const float RawSoakRadiusYalms = 1.8f; // GoalSpec safe soak inset reduces this to ~1.5y inside the 2y tower circle.
+        private const float GoalHorizonSec = 3.0f; // Fallback deadline horizon when sigil RemainingSec is missing or non-positive.
+        private const byte DespawnedEventState = 0x04;
+        private const byte PooledInactiveEventState = 0x07;
+
+        public ZurvanBrokenSealComponent(EncounterModule module)
+            : base(module)
+        {
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            var playerId = world.Player.EntityId;
+            if (playerId == 0UL)
+                return;
+
+            uint towerDataId;
+            uint sigilStatusId;
+            if (world.HasStatus(playerId, StatusIceSigil))
+            {
+                towerDataId = IceTowerDataId;
+                sigilStatusId = StatusIceSigil;
+            }
+            else if (world.HasStatus(playerId, StatusFireSigil))
+            {
+                towerDataId = FireTowerDataId;
+                sigilStatusId = StatusFireSigil;
+            }
+            else
+                return;
+
+            var playerPos = world.Player.PosXZ;
+            var bestPos = Vector2.Zero;
+            var bestDistSq = float.MaxValue;
+            var found = false;
+            var actors = world.Actors;
+            for (var i = 0; i < actors.Length; i++)
+            {
+                ref readonly var actor = ref actors[i];
+                if (actor.DataId != towerDataId || actor.EntityId == 0UL)
+                    continue;
+                if (actor.EventState == DespawnedEventState || actor.EventState == PooledInactiveEventState)
+                    continue;
+                var dSq = Vector2.DistanceSquared(actor.PosXZ, playerPos);
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestPos = actor.PosXZ;
+                    found = true;
+                }
+            }
+
+            if (!found)
+                return;
+
+            var deadlineHorizonSec = GoalHorizonSec;
+            if (world.TryGetStatus(playerId, sigilStatusId, out var sigilStatus)
+                && sigilStatus.RemainingSec > 0f
+                && float.IsFinite(sigilStatus.RemainingSec))
+            {
+                deadlineHorizonSec = sigilStatus.RemainingSec;
+            }
+
+            sink.SubmitGoal(new GoalHintSpec
+            {
+                Kind = GoalHintKind.SoakDisk,
+                TargetXZ = bestPos,
+                RadiusYalms = RawSoakRadiusYalms,
+                TargetPartyMask = PartyBitMask.All8,
+                Weight = 12f,
+                StartSec = world.NowSec,
+                EndSec = world.NowSec + deadlineHorizonSec,
+                IsMandatory = true
+            });
+        }
     }
 
     /// <summary>

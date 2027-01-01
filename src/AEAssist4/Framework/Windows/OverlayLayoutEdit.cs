@@ -93,6 +93,12 @@ internal static class OverlayLayoutEdit
     internal static OverlayLayout SetCapsuleCompact(OverlayLayout layout, bool compact)
         => layout.CapsuleCompact == compact ? layout : layout with { CapsuleCompact = compact };
 
+    internal static OverlayLayout SetCapsuleCompactItems(OverlayLayout layout, CompactCapsuleItems items)
+    {
+        items = StatusCapsuleSettings.NormalizeCompactItems(items);
+        return layout.CapsuleCompactItems == items ? layout : layout with { CapsuleCompactItems = items };
+    }
+
     internal static OverlayLayout SetCapsuleCompactHidesOverlays(OverlayLayout layout, bool hide)
         => layout.CapsuleCompactHidesOverlays == hide ? layout : layout with { CapsuleCompactHidesOverlays = hide };
 

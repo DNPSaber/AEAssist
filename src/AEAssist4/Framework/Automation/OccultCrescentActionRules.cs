@@ -12,15 +12,14 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
 {
     private const uint Predict = 41636;
     private const uint Dance = 46598;
-    private const uint RaisePending = 148;
-    private const uint RaisePendingSpecial = 1140;
-    private const uint CannotBeRaised = 4263;
     private const int StarfallMinimumHp = 99;
     private static readonly uint[] OffensivePredictions = [41637, 41638, 41640];
 
     public static bool InOccultCrescent(uint territoryId) => territoryId is 1252 or 1346;
 
-    public PhantomActionSlots ReadActions(in CombatFrame frame)
+    public PhantomActionSlots ReadActions(in CombatFrame frame) => ReadActions(actions, frame);
+
+    public static PhantomActionSlots ReadActions(IMemApiAction actions, in CombatFrame frame)
     {
         var active = actions.ReadPhantomActions();
         for (var index = 0; index < PhantomActionSlots.Count; index++)
@@ -57,7 +56,6 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
 
         var priority = action.Trigger switch
         {
-            PhantomTrigger.Raise => 100,
             PhantomTrigger.EmergencyGuard => 95,
             PhantomTrigger.Cleanse => 85,
             PhantomTrigger.SelfHeal or PhantomTrigger.Heal or PhantomTrigger.PartyHeal or PhantomTrigger.AreaHealTarget
@@ -76,7 +74,7 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
     }
 
     public ResolvedActionTarget? SelectTarget(in CombatFrame frame, PhantomAction rule, DutyActionSettings settings,
-        PhantomActionPolicy policy, RaiseTargetScope raiseScope)
+        PhantomActionPolicy policy)
     {
         var player = frame.Player;
         var playerId = player.ObjectId;
@@ -122,7 +120,6 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
             PhantomTrigger.SelfHeal => hp <= hpThreshold ? Lock(self) : null,
             PhantomTrigger.SelfRegen => hp <= hpThreshold && !HasStatus(frame, playerId, status) ? Lock(self) : null,
             PhantomTrigger.Chakra => hp <= hpThreshold || mp <= policy[MpAtMost] ? Lock(self) : null,
-            PhantomTrigger.Raise => SelectRaiseTarget(frame, rule, raiseScope),
             PhantomTrigger.Heal or PhantomTrigger.ManaHeal or PhantomTrigger.Cleanse
                 or PhantomTrigger.DelayedHeal or PhantomTrigger.AreaHealTarget or PhantomTrigger.ThreatenedAlly
                 or PhantomTrigger.EmergencyGuard => SelectAlly(frame, rule, self, policy),
@@ -246,54 +243,6 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
             default:
                 return TargetSelection.TryFindEntity(frame, playerId, out var self) ? Lock(self) : null;
         }
-    }
-
-    private ResolvedActionTarget? SelectRaiseTarget(in CombatFrame frame, PhantomAction rule, RaiseTargetScope raiseScope)
-    {
-        ResolvedActionTarget? best = null;
-        var bestScore = int.MaxValue;
-        foreach (ref readonly var member in frame.Party.Span)
-        {
-            if (member.ObjectId == 0 || member.ObjectId == frame.Player.ObjectId
-                || member.IsDead != true || member.IsTargetable == false
-                || !TargetSelection.TryFindEntity(frame, member.ObjectId, out var entity)
-                || !ActionTargetResolver.IsDeadPartyPlayer(frame, entity))
-                continue;
-            var score = ActionTargetResolver.RaiseTargetPriority(member.Role ?? entity.Role, RaiseTargetScope.PartyOnly);
-            if (score >= bestScore || ResolveRaiseCandidate(frame, rule, entity) is not { } resolved)
-                continue;
-            best = resolved;
-            bestScore = score;
-        }
-
-        if (raiseScope != RaiseTargetScope.PartyOnly)
-        {
-            foreach (ref readonly var entity in frame.Entities.Span)
-            {
-                if (!ActionTargetResolver.IsDeadFriendlyPlayer(frame, entity))
-                    continue;
-                var group = entity.IsAllianceMember ? RaiseTargetScope.PartyAndAlliance : RaiseTargetScope.AllPlayers;
-                var score = ActionTargetResolver.RaiseTargetPriority(entity.Role, group);
-                if (group > raiseScope || score >= bestScore
-                    || ResolveRaiseCandidate(frame, rule, entity) is not { } resolved)
-                    continue;
-                best = resolved;
-                bestScore = score;
-            }
-        }
-
-        return best;
-    }
-
-    private ResolvedActionTarget? ResolveRaiseCandidate(in CombatFrame frame, PhantomAction rule, in EntitySnapshot entity)
-    {
-        var id = entity.ObjectId;
-        if (HasStatus(frame, id, RaisePending) || HasStatus(frame, id, RaisePendingSpecial) || HasStatus(frame, id, CannotBeRaised)
-            || FrameQuery.HitboxDistanceYalms(frame.Player, entity) is not { } distance || distance > 30
-            || Lock(entity) is not { } frozen || actions.CheckActionRange(rule.Id, frozen) != ActionRangeCheck.Ok)
-            return null;
-        return actions.IsReadyOnTarget(rule.Id, id)
-            || rule.IsGcd && actions.CanQueueGcd(rule.Id, actions.GetCooldownMs(rule.Id), id) ? frozen : null;
     }
 
     private ResolvedActionTarget? SelectAlly(in CombatFrame frame, PhantomAction rule, in EntitySnapshot self, PhantomActionPolicy policy)

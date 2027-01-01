@@ -891,6 +891,8 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         }
         if (DutyActionAutomation.OwnsKey(intent.ActionKey))
             return _dutyActions.Validate(_execution.LastFrame, intent.ActionKey, actual, target, _source);
+        if (FrameworkActionDecision.IsRaise(intent.ActionKey) && OccultCrescentCatalog.RaiseActionIds.Contains(actual))
+            return _dutyActions.ValidateOccultRaise(_execution.LastFrame, actual, target, _source);
         if (TryParseHostUtilityActionId(intent.ActionKey, out var utilityActionId))
         {
             if (utilityActionId != actual)

@@ -451,7 +451,9 @@ internal sealed class InterfaceModule : IModule
                 layout => OverlayLayoutEdit.SetCapsuleCompact(layout, next),
                 settings => settings with { Compact = next });
         }
-        UiTooltip.ForLast(App.Loc("interface.capsule_compact_hint")); // 只保留状态、暂停 / 继续、停止与主动攻击。
+        UiTooltip.ForLast(App.Loc("interface.capsule_compact_hint")); // 选择精简时显示的功能。状态图标和展开按钮始终保留。
+        if (compact)
+            DrawCompactItems(session?.OverlayLayout.CapsuleCompactItems ?? shared?.CompactItems ?? CompactCapsuleItems.Default);
 
         if (ConfigCheckbox.Draw(SettingSearch.Label("interface.capsule_compact_hide_overlays"), ref compactHidesOverlays)) // 精简模式隐藏其他浮层
         {
@@ -535,6 +537,40 @@ internal sealed class InterfaceModule : IModule
             UiTooltip.ForLast(App.Loc("interface.capsule_activity_preview_hint")); // 触发一条示例提示，预览胶囊下方弹出效果。
         }
     }
+
+    private void DrawCompactItems(CompactCapsuleItems items)
+    {
+        using var id = ImRaii.PushId("capsule-compact-items");
+        using var indent = UiLayout.Indent();
+        ImGui.AlignTextToFramePadding(); // 让标签与同行首个复选框基线对齐。
+        UiText.Label(App.Loc("interface.capsule_compact_items")); // 精简时显示
+        var before = items;
+        DrawCompactItem(ref items, CompactCapsuleItems.StatusText, App.Loc("interface.capsule_compact_status")); // 状态文字
+        DrawCompactItem(ref items, CompactCapsuleItems.AcrName, App.Loc("interface.capsule_compact_acr")); // ACR 名称
+        DrawCompactItem(ref items, CompactCapsuleItems.Toggle, App.Loc("interface.capsule_compact_toggle")); // 运行 / 暂停
+        DrawCompactItem(ref items, CompactCapsuleItems.Stop, App.Loc("combat.state_stop")); // 停止
+        DrawCompactItem(ref items, CompactCapsuleItems.ProactiveAttack, App.Loc("combat.proactive_attack")); // 主动攻击
+        DrawCompactItem(ref items, CompactCapsuleItems.Quick, App.Loc("combat.capsule_quick")); // 快捷
+        DrawCompactItem(ref items, CompactCapsuleItems.Settings, App.Loc("combat.capsule_all_settings")); // 全部设置
+        if (items != before)
+            SaveCompactItems(items);
+    }
+
+    private static void DrawCompactItem(ref CompactCapsuleItems items, CompactCapsuleItems item, string label)
+    {
+        var style = ImGui.GetStyle();
+        var width = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize(label).X;
+        if (ImGui.GetItemRectMax().X + style.ItemSpacing.X + width <= ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X)
+            UiLayout.SameLine();
+        var visible = (items & item) != 0;
+        if (ConfigCheckbox.Draw(label, ref visible))
+            items ^= item;
+    }
+
+    private void SaveCompactItems(CompactCapsuleItems items)
+        => UpdateCapsule(
+            layout => OverlayLayoutEdit.SetCapsuleCompactItems(layout, items),
+            settings => settings with { CompactItems = items });
 
     private void UpdateCapsule(
         Func<OverlayLayout, OverlayLayout> mutateLayout,

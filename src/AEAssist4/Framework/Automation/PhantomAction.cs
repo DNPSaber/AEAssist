@@ -12,6 +12,8 @@ internal sealed record PhantomAction(uint Id, bool IsGcd, PhantomTrigger Trigger
 {
     public ActionCatalogKey Key { get; } = new($"{DutyActionAutomation.KeyPrefix}{Id}");
     public bool TargetsDead => Trigger == PhantomTrigger.Raise;
+    // 复活由框架复活流程统一处理（与常规/多变复活共享优先级与落地防重）。
+    public bool HandledByRaise => TargetsDead;
     public PhantomOptionDefinition[] Options { get; } = PhantomOptionDefinition.Describe(Id, Trigger, (int)Parameter);
 
     public PhantomActionPolicy Policy(DutyActionSettings settings) =>

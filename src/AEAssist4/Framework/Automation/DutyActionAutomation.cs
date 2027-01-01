@@ -67,9 +67,9 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         {
             var id = active[index];
             if (!OccultCrescentCatalog.Actions.TryGetValue(id, out var rule)
+                || rule.HandledByRaise
                 || !settings.IsActionEnabled(id, rule.OptInOnly)
                 || rule.IsRisky
-                || (rule.TargetsDead && !configuration.CombatRoutine.AutoRaise)
                 || (rule.IsGcd ? !gcdOpen : !ogcdOpen) || pending(id)
                 || _retryAt.TryGetValue(id, out var retryAt) && frame.Header.SampledAtMs < retryAt)
                 continue;
@@ -83,7 +83,7 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
                 && rule.Trigger is PhantomTrigger.Attack or PhantomTrigger.HpCostAttack)
                 continue;
             var selected = damage is { } incoming ? _occultCrescent.SelectMitigationTarget(frame, rule, incoming)
-                : _occultCrescent.SelectTarget(frame, rule, settings, policy, configuration.CombatRoutine.EffectiveRaiseScope);
+                : _occultCrescent.SelectTarget(frame, rule, settings, policy);
             if (selected is not { } proposed)
                 continue;
             var castTime = actions.GetCastTimeMs(id);
@@ -131,13 +131,29 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         return ErrorCode.ActionUnavailable;
     }
 
+    public ErrorCode ValidateOccultRaise(in CombatFrame frame, uint id, ResolvedActionTarget target,
+        ICombatFrameSnapshotSource source)
+    {
+        if (!OccultCrescentCatalog.Actions.TryGetValue(id, out var rule) || !rule.TargetsDead)
+            return ErrorCode.ActionUnavailable;
+        return ValidateOccultCore(frame, rule, target, source);
+    }
+
     private ErrorCode ValidateOccult(in CombatFrame frame, ActionCatalogKey key, uint id, ResolvedActionTarget target,
         ICombatFrameSnapshotSource source)
     {
-        if (!OccultCrescentCatalog.Actions.TryGetValue(id, out var rule) || key != rule.Key
-            || !OccultCrescentActionRules.InOccultCrescent(frame.Header.TerritoryId)
+        if (!OccultCrescentCatalog.Actions.TryGetValue(id, out var rule) || key != rule.Key)
+            return ErrorCode.ActionUnavailable;
+        return ValidateOccultCore(frame, rule, target, source);
+    }
+
+    private ErrorCode ValidateOccultCore(in CombatFrame frame, PhantomAction rule, ResolvedActionTarget target,
+        ICombatFrameSnapshotSource source)
+    {
+        var id = rule.Id;
+        if (!OccultCrescentActionRules.InOccultCrescent(frame.Header.TerritoryId)
             || configuration.DutyActions is not { AutoUseOccultCrescentActions: true } settings
-            || !settings.IsActionEnabled(id)
+            || !settings.IsActionEnabled(id, rule.OptInOnly)
             || rule.TargetsDead && !configuration.CombatRoutine.AutoRaise)
             return ErrorCode.ActionUnavailable;
         var active = _occultCrescent.ReadActions(frame);
@@ -150,7 +166,8 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
             || live.IsDead != rule.TargetsDead || live.DataId != target.FrozenDataId
             || TargetsInvincibleEnemy(frame, live) && OccultCrescentActionRules.RequiresDamageableEnemy(frame, rule, settings)
             || rule.TargetsDead && !ActionTargetResolver.AllowsRaiseTarget(frame, live, configuration.CombatRoutine.EffectiveRaiseScope)
-            || rule.TargetsDead && FrameworkRaiseDecision.HasPendingRaiseStatus(frame, live.ObjectId))
+            || rule.TargetsDead && (FrameworkRaiseDecision.HasPendingRaiseStatus(frame, live.ObjectId)
+                || FrameworkRaiseDecision.HasCannotBeRaisedStatus(frame, live.ObjectId)))
             return ErrorCode.TargetUnavailable;
         return CanSubmit(rule, target) ? ErrorCode.None : ErrorCode.ActionUnavailable;
     }

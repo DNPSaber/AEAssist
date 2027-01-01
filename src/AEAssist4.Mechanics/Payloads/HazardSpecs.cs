@@ -151,6 +151,12 @@ public readonly struct HazardSpec
     /// <summary>是否阻断击退/吸引滑行路径穿越（持久地面毒池/即死地形为 true，读条预告 AoE 为 false）。</summary>
     public bool BlocksKnockbackTransit { get; init; }
 
+    /// <summary>
+    /// 是否属于无离散快照的常驻规避几何（如非读条常驻追踪顺劈）：从 <see cref="StartSec"/> 起持续生效，
+    /// 但不存在单次快照判定的 PONR 死线；已在其中的玩家应按普通规划路径立即单调撤出，而非判 Unavoidable 或触发 survival 疾跑。
+    /// </summary>
+    public bool IsContinuousAvoidance { get; init; }
+
     /// <summary>创建圆形危险规约。</summary>
     public static HazardSpec Circle(
         Vector2 originXZ,
@@ -402,6 +408,8 @@ public readonly struct HazardSpec
             prim = prim with { BlinkBarrier = BlinkBarrier };
         if (BlocksKnockbackTransit)
             prim = prim with { BlocksKnockbackTransit = true };
+        if (IsContinuousAvoidance)
+            prim = prim with { IsContinuousAvoidance = true };
         return prim;
     }
 

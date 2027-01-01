@@ -400,6 +400,18 @@ internal sealed class MechanicsModule : IModule
                 SettingSearch.MarkLastItem("mechanics.radar_show_range_rings");
                 UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_range_rings_hint")); // 在雷达中心（无场地边界时为主角周围）显示 5 米与 10 米同心距离参考环及十字准线。
 
+                var waymarksLabel = _localization.Translate("mechanics.radar_show_field_waymarks"); // 显示场地标点
+                if (CanPlaceNextCheckboxOnSameLine(waymarksLabel))
+                    UiLayout.SameLine();
+                var showWaymarks = settings.Radar.ShowFieldWaymarks;
+                if (ConfigCheckbox.Draw(waymarksLabel, ref showWaymarks))
+                {
+                    settings.Radar.ShowFieldWaymarks = showWaymarks;
+                    _changed = true;
+                }
+                SettingSearch.MarkLastItem("mechanics.radar_show_field_waymarks");
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_show_field_waymarks_hint")); // 在雷达上显示已放置的标点。圆形为 A–D，方形为 1–4。
+
                 var clickThroughLabel = _localization.Translate("mechanics.radar_click_through"); // 鼠标穿透
                 if (CanPlaceNextCheckboxOnSameLine(clickThroughLabel))
                     UiLayout.SameLine();
@@ -720,9 +732,10 @@ internal sealed class MechanicsModule : IModule
     private static bool CanPlaceNextCheckboxOnSameLine(string nextLabel)
     {
         var style = ImGui.GetStyle();
-        var checkW = ImGui.GetFontSize() + style.FramePadding.Y * 2f;
         var textW = ImGui.CalcTextSize(UiText.VisibleSpan(nextLabel)).X;
-        var needed = checkW + style.ItemInnerSpacing.X + textW + style.ItemSpacing.X;
-        return ImGui.GetContentRegionAvail().X >= needed;
+        var needed = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + textW + style.ItemSpacing.X;
+        // 绘制后光标已回到下一行起点，须从上一项右缘量剩余宽度，避免长标签被卡片裁掉。
+        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        return ImGui.GetItemRectMax().X + needed <= right;
     }
 }

@@ -562,6 +562,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
         var snap = _radarBuffers[writeIdx];
         snap.ClearForReuse();
         snap.NowSec = nowSec;
+        snap.FieldWaymarks = frame.FieldWaymarks;
         snap.SelfPosition = playerXZ;
         snap.SelfY = playerPos3D.Y;
         snap.SelfFacingRad = frame.Player.FacingRadians ?? 0f;

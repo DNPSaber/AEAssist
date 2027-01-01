@@ -262,6 +262,7 @@ public sealed class DynamicFloorSampler
                 _delayedVerifyPending = false;
                 _delayedVerifyScheduledAtSec = 0f;
                 _pendingResampleAfterWave = false;
+                _lastMapEffectResampleSec = float.NegativeInfinity;
                 _unboundedSeedPending = false;
                 _unboundedSeedTried3x3 = false;
                 _recentMapEffectCount = 0;
@@ -321,6 +322,7 @@ public sealed class DynamicFloorSampler
                 _delayedVerifyPending = false;
                 _delayedVerifyScheduledAtSec = 0f;
                 _pendingResampleAfterWave = false;
+                _lastMapEffectResampleSec = float.NegativeInfinity;
                 _recentMapEffectCount = 0;
                 _recentMapEffectWriteIdx = 0;
                 _anchoredToBoundedArena = false;
@@ -376,15 +378,24 @@ public sealed class DynamicFloorSampler
                 EnqueueResampleWave(in arena, playerXZ);
                 startedNewWave = startedNewWave || _probeQueueCount > 0;
             }
-            else
+            else if (_waveInProgress && canImmediateResample)
             {
                 _pendingResampleAfterWave = true;
+            }
+            else
+            {
+                // 冷却期（含波次进行中处于冷却的事件与非波次冷却事件）：非波次不得置 _pendingResampleAfterWave 被同帧消费绕过冷却，
+                // 波次中冷却事件也不连锁 _pendingResampleAfterWave 造成背靠背重扫；统一由延迟二次校验在冷却后合并执行。
+                _delayedVerifyAtSec = MathF.Max(
+                    nowSec + DelayedMapEffectVerifySec,
+                    _lastMapEffectResampleSec + MapEffectResampleCooldownSec);
             }
         }
         else if (stageChanged)
         {
             if (!_waveInProgress)
             {
+                _lastMapEffectResampleSec = nowSec;
                 ResetBarrierCheckedFlags();
                 EnqueueResampleWave(in arena, playerXZ);
                 _pendingResampleAfterWave = false;
@@ -415,6 +426,7 @@ public sealed class DynamicFloorSampler
             }
             else
             {
+                _lastMapEffectResampleSec = nowSec;
                 ResetBarrierCheckedFlags();
                 EnqueueResampleWave(in arena, playerXZ);
                 startedNewWave = startedNewWave || _probeQueueCount > 0;
@@ -424,6 +436,7 @@ public sealed class DynamicFloorSampler
         if (!_waveInProgress && _pendingResampleAfterWave && !startedNewWave)
         {
             _pendingResampleAfterWave = false;
+            _lastMapEffectResampleSec = nowSec;
             ArmDiffSnapshotIfNeeded();
             _emitDiffOnWaveComplete = true;
             ResetBarrierCheckedFlags();
@@ -841,6 +854,14 @@ public sealed class DynamicFloorSampler
                 var high = (ushort)((ev.AuxiliaryValue >> 16) & 0xFFFFu);
                 entry = new TerrainMapEffectEntry(ev.ActionId, ev.AuxiliaryValue, low, high);
                 hasTerrainDirectorUpdate = true;
+            }
+            else if (ev.Kind is CombatEventKind.EventObjectAnimation or CombatEventKind.EventObjectState)
+            {
+                // 地板塌落/修复常通过 EventObj 的 EAnim/EState 切换碰撞体而不发 MapEffect（如祖尔宛外圈平台塌洞）；
+                // 触发物理重扫与延迟二次校验，但沿用 MapEffect 冷却与波次合并防高频装饰动画刷爆预算。
+                var low = (ushort)(ev.ActionId & 0xFFFFu);
+                var high = (ushort)((ev.ActionId >> 16) & 0xFFFFu);
+                entry = new TerrainMapEffectEntry(low, ev.ActionId, high, low);
             }
             else
             {

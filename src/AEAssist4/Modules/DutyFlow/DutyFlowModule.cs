@@ -1135,10 +1135,11 @@ internal sealed partial class DutyFlowModule : IModule
     private static bool CanPlaceNextCheckboxOnSameLine(string nextLabel)
     {
         var style = ImGui.GetStyle();
-        var checkW = ImGui.GetFontSize() + style.FramePadding.Y * 2f;
         var textW = ImGui.CalcTextSize(UiText.VisibleSpan(nextLabel)).X;
-        var needed = checkW + style.ItemInnerSpacing.X + textW + style.ItemSpacing.X;
-        return ImGui.GetContentRegionAvail().X >= needed;
+        var needed = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + textW + style.ItemSpacing.X;
+        // 绘制后光标已回到下一行起点，须从上一项右缘量剩余宽度，避免长标签被卡片裁掉。
+        var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        return ImGui.GetItemRectMax().X + needed <= right;
     }
 
     private static bool CanPlaceNextMetricOnSameLine(string label, string value, float gap)

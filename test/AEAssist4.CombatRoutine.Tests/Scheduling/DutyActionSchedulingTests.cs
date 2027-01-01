@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Automation;
@@ -1148,6 +1149,7 @@ public sealed class DutyActionSchedulingTests
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
         var scheduler = new CombatScheduler(config.CombatRoutine, aoeActions: null, diagnosticsEnabled: false,
+            frameworkActionDecision: new(config.CombatRoutine, actions, null, config.DutyActions),
             actions: actions, dutyActions: new(config, actions, null));
         var executor = new HarnessExecutionHost();
 
@@ -1216,8 +1218,10 @@ public sealed class DutyActionSchedulingTests
         var automation = new DutyActionAutomation(config, actions, null);
 
         var code = automation.Validate(frame, new ActionCatalogKey($"{DutyActionAutomation.KeyPrefix}{actionId}"), actionId, frozen, source);
+        var raiseCode = automation.ValidateOccultRaise(frame, actionId, frozen, source);
 
         Assert.Equal(expected, code);
+        Assert.Equal(expected, raiseCode);
     }
 
     private static (PartyMemberSnapshot Member, EntitySnapshot Entity) DeadPartyMember(ulong id, byte slot, JobRole role)
@@ -1335,6 +1339,7 @@ public sealed class DutyActionSchedulingTests
         var data = DispatchProxyStub.Create<IMemApiData>((method, _) => method.Name == nameof(IMemApiData.GetActionDamageType)
             ? damageType : DispatchProxyStub.Default(method.ReturnType));
         return new(config.CombatRoutine, knownAoe is { } aoe ? () => new HashSet<uint> { aoe } : null,
+            frameworkActionDecision: new(config.CombatRoutine, actions, data, config.DutyActions, duty),
             diagnosticsEnabled: false, tankBusterActions: knownBuster is { } buster ? () => new HashSet<uint> { buster } : null,
             damageMarkers: damageMarkers, actions: actions, dutyActions: new(config, actions, data, duty))
         {

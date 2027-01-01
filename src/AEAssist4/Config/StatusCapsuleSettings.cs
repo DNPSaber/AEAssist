@@ -1,5 +1,21 @@
 namespace AEAssist4.Config;
 
+/// <summary>精简胶囊的可选内容。状态图标与展开按钮始终保留。</summary>
+[Flags]
+public enum CompactCapsuleItems
+{
+    None = 0,
+    StatusText = 1 << 0,
+    AcrName = 1 << 1,
+    Toggle = 1 << 2,
+    Stop = 1 << 3,
+    ProactiveAttack = 1 << 4,
+    Quick = 1 << 5,
+    Settings = 1 << 6,
+    Default = StatusText | Toggle | Stop | ProactiveAttack,
+    All = Default | AcrName | Quick | Settings,
+}
+
 // 状态胶囊属于宿主，所有职业共用；无坐标时贴主视口顶部居中。
 [Serializable]
 public sealed record StatusCapsuleSettings
@@ -15,6 +31,7 @@ public sealed record StatusCapsuleSettings
     public float? Y { get; init; }
     public bool Visible { get; init; } = true;
     public bool Compact { get; init; }
+    public CompactCapsuleItems CompactItems { get; init; } = CompactCapsuleItems.Default;
     public bool CompactHidesOverlays { get; init; }
     public bool ActivityCapsuleVisible { get; init; } = true;
     public float Scale { get; init; } = DefaultScale;
@@ -30,18 +47,23 @@ public sealed record StatusCapsuleSettings
             ? Math.Clamp(alpha, MinBackgroundAlpha, MaxBackgroundAlpha)
             : DefaultBackgroundAlpha;
 
+    internal static CompactCapsuleItems NormalizeCompactItems(CompactCapsuleItems items)
+        => (items & ~CompactCapsuleItems.All) == 0 ? items : CompactCapsuleItems.Default;
+
     internal StatusCapsuleSettings Normalize()
     {
         var posValid = (X is null && Y is null) || (X is { } x && Y is { } y && float.IsFinite(x) && float.IsFinite(y));
         var scale = NormalizeScale(Scale);
         var backgroundAlpha = NormalizeBackgroundAlpha(BackgroundAlpha);
-        if (posValid && scale.Equals(Scale) && backgroundAlpha.Equals(BackgroundAlpha))
+        var items = NormalizeCompactItems(CompactItems);
+        if (posValid && scale.Equals(Scale) && backgroundAlpha.Equals(BackgroundAlpha) && items == CompactItems)
             return this;
 
         return this with
         {
             X = posValid ? X : null,
             Y = posValid ? Y : null,
+            CompactItems = items,
             Scale = scale,
             BackgroundAlpha = backgroundAlpha,
         };
