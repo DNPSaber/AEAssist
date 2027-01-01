@@ -51,7 +51,212 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
         private void RegisterComponents()
         {
             ActivatePersistentComponent(new PipedPourPuddlesComponent(this));
-            ActivatePersistentComponent(new SimpleAoeComponent(this, 36720u, HazardShape.Circle, 19f, 0f, 0f, AoeOriginSource.SourceActor, isChargeRect: false, defaultDurationSec: 3f));
+            ActivatePersistentComponent(new TeaAwhirlTeacupsComponent(this));
+        }
+
+        /// <summary>
+        /// Tracks Troubling Teacups (36716) possessed via Tether 276 / Cast 36721.
+        /// Once Tea Awhirl (36717) finishes, servers immediately teleport possessed 16850 teacups
+        /// to their final explosion spots 9-12s before the 2.7s Tricky Treat (36720, r=19y) cast starts.
+        /// </summary>
+        private sealed class TeaAwhirlTeacupsComponent : EncounterComponent
+        {
+            private const uint AidTroublingTeacups = 36716u;
+            private const uint AidTeaAwhirl = 36717u;
+            private const uint AidTrickyTreat = 36720u;
+            private const uint AidPossessTeacup = 36721u;
+            private const uint TidPossessTeacup = 276u;
+            private const float CupRadiusYalms = 19.0f;
+            private const float ForecastDelayAfterSpinSec = 1.0f;
+            private const int MaxTeacups = 4;
+
+            private struct TeacupEntry
+            {
+                public ulong EntityId;
+                public Vector2 EntryPosXZ;
+                public Vector2 OriginXZ;
+                public float EndSec;
+                public bool IsDestinationReady;
+                public bool HasRealCast;
+            }
+
+            private readonly TeacupEntry[] _cups = new TeacupEntry[MaxTeacups];
+            private int _count;
+            private bool _spinActive;
+            private float _spinFinishedSec;
+
+            public TeaAwhirlTeacupsComponent(EncounterModule module) : base(module) { }
+
+            public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+            public override void Reset()
+            {
+                Array.Clear(_cups, 0, _count);
+                _count = 0;
+                _spinActive = false;
+                _spinFinishedSec = 0f;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidTroublingTeacups);
+                sink.RegisterOwnedActionId(AidTeaAwhirl);
+                sink.RegisterOwnedActionId(AidTrickyTreat);
+                sink.RegisterOwnedActionId(AidPossessTeacup);
+                sink.RegisterOwnedTetherId(TidPossessTeacup);
+            }
+
+            public override void OnTethered(in EncounterActor source, in ActorTetherEvent tether, float nowSec)
+            {
+                if (tether.TetherId != TidPossessTeacup || tether.TargetEntityId == 0UL)
+                    return;
+                RegisterPossessed(tether.TargetEntityId, source.PosXZ);
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidPossessTeacup)
+                {
+                    var entryPos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    RegisterPossessed(caster.EntityId, entryPos);
+                }
+                else if (cast.ActionId == AidTrickyTreat)
+                {
+                    var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 3.0f;
+                    var idx = FindByEntityId(caster.EntityId);
+                    if (idx < 0)
+                    {
+                        if (_count >= MaxTeacups)
+                            return;
+                        idx = _count++;
+                        _cups[idx] = new TeacupEntry { EntityId = caster.EntityId, EntryPosXZ = origin };
+                    }
+                    _cups[idx].OriginXZ = origin;
+                    _cups[idx].EndSec = endSec;
+                    _cups[idx].IsDestinationReady = true;
+                    _cups[idx].HasRealCast = true;
+                }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidTeaAwhirl)
+                {
+                    _spinActive = true;
+                    _spinFinishedSec = nowSec;
+                    var forecastEnd = nowSec + (_count >= 2 ? 15.2f : 12.2f);
+                    for (var i = 0; i < _count; i++)
+                    {
+                        if (!_cups[i].HasRealCast)
+                            _cups[i].EndSec = forecastEnd;
+                    }
+                }
+                else if (cast.ActionId == AidTrickyTreat)
+                {
+                    RemoveByEntityId(caster.EntityId);
+                }
+            }
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidTrickyTreat)
+                    RemoveByEntityId(caster.EntityId);
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    ref var e = ref _cups[i];
+                    if (e.EndSec > 0f && world.NowSec > e.EndSec + 1.5f)
+                    {
+                        RemoveAt(i);
+                        continue;
+                    }
+
+                    if (!_spinActive || e.HasRealCast)
+                        continue;
+
+                    if (world.TryFindActor(e.EntityId, out var cup))
+                    {
+                        var teleported = Vector2.DistanceSquared(cup.PosXZ, e.EntryPosXZ) > 1.0f;
+                        if (teleported || world.NowSec >= _spinFinishedSec + ForecastDelayAfterSpinSec)
+                        {
+                            e.OriginXZ = cup.PosXZ;
+                            e.IsDestinationReady = true;
+                        }
+                    }
+                }
+
+                if (_count == 0)
+                    _spinActive = false;
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                for (var i = 0; i < _count; i++)
+                {
+                    ref readonly var e = ref _cups[i];
+                    if (!e.IsDestinationReady || e.EndSec <= world.NowSec)
+                        continue;
+
+                    var startSec = MathF.Max(world.NowSec, e.EndSec - 0.35f);
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        e.OriginXZ,
+                        CupRadiusYalms,
+                        startSec,
+                        e.EndSec,
+                        id: HazardSpec.InstanceId(AidTrickyTreat, e.EntityId),
+                        dangerWeight: 2.5f,
+                        actionId: AidTrickyTreat));
+                }
+            }
+
+            private void RegisterPossessed(ulong entityId, Vector2 entryPosXZ)
+            {
+                if (entityId == 0UL)
+                    return;
+                var idx = FindByEntityId(entityId);
+                if (idx >= 0)
+                {
+                    _cups[idx].EntryPosXZ = entryPosXZ;
+                    return;
+                }
+                if (_count >= MaxTeacups)
+                    return;
+                _cups[_count++] = new TeacupEntry
+                {
+                    EntityId = entityId,
+                    EntryPosXZ = entryPosXZ,
+                    OriginXZ = entryPosXZ
+                };
+            }
+
+            private int FindByEntityId(ulong entityId)
+            {
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_cups[i].EntityId == entityId)
+                        return i;
+                }
+                return -1;
+            }
+
+            private void RemoveByEntityId(ulong entityId)
+            {
+                var idx = FindByEntityId(entityId);
+                if (idx >= 0)
+                    RemoveAt(idx);
+            }
+
+            private void RemoveAt(int index)
+            {
+                var remaining = _count - index - 1;
+                if (remaining > 0)
+                    Array.Copy(_cups, index + 1, _cups, index, remaining);
+                _cups[--_count] = default;
+            }
         }
 
         /// <summary>
@@ -111,13 +316,9 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
 
             public override void RegisterOwnedIds(IMechanicSink sink)
             {
-                sink.RegisterOwnedActionId(AidTroublingTeacups);
-                sink.RegisterOwnedActionId(AidTeaAwhirl);
-                sink.RegisterOwnedActionId(AidPossessTeacup);
                 sink.RegisterOwnedActionId(AidPipedPour);
                 sink.RegisterOwnedActionId(AidPour);
                 sink.RegisterOwnedActionId(AidTeaAwaiting);
-                sink.RegisterOwnedTetherId(TidPossessTeacup);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -437,14 +638,14 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
             private static readonly Vector2 ArenaCenterXZ = new(148f, -433f);
             private static readonly Vector2[] GhostPanels =
             [
-                new(139f, -442f), // NW: center + (-9, -9)
-                new(157f, -442f), // NE: center + (+9, -9)
-                new(139f, -424f), // SW: center + (-9, +9)
-                new(157f, -424f), // SE: center + (+9, +9)
+                new(138f, -443f), // NW: center + (-10, -10)
+                new(158f, -443f), // NE: center + (+10, -10)
+                new(138f, -423f), // SW: center + (-10, +10)
+                new(158f, -423f), // SE: center + (+10, +10)
             ];
 
-            private const float PanelSoakRadiusYalms = 1.5f;
-            private const float PanelAvoidRadiusYalms = 2.8f;
+            private const float PanelSoakRadiusYalms = 0.9f;
+            private const float PanelAvoidRadiusYalms = 3.2f;
             private const float SpreadClearanceYalms = 8.5f;
             private const float TetherStretchDistanceYalms = 20f;
             private const float TetherMaxDurationSec = 12f;
@@ -742,7 +943,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                             Kind = GoalHintKind.SoakDisk,
                             TargetXZ = panel,
                             RadiusYalms = PanelSoakRadiusYalms,
-                            DeadbandYalms = 0.7f,
+                            DeadbandYalms = 0.4f,
                             TargetPartyMask = selfMask,
                             Weight = 16f,
                             StartSec = world.NowSec,
@@ -793,7 +994,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                         Label = t.IsGood ? "TETHER_OK" : "STRETCH"
                     });
 
-                    if (t.IsGood || needsPanelToggle || (_wallActive && !hasGhost))
+                    if (needsPanelToggle || (_wallActive && !hasGhost))
                         continue;
                     if (selfId != t.SourceId && selfId != t.TargetId)
                         continue;
@@ -803,6 +1004,22 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                     var requiredDist = ClampDistanceToRectArena(TetherStretchDistanceYalms, partner.PosXZ, in arenaSpec);
                     var endSec = MathF.Max(t.EndSec > 0f ? t.EndSec : t.StartSec + 9.7f, world.NowSec + 1.0f);
                     var snapStartSec = MathF.Max(world.NowSec, endSec - 0.35f);
+
+                    if (t.IsGood)
+                    {
+                        // Keep a soft-barrier circle slightly inside the 20y threshold so gap-closers
+                        // cannot yank the player back into bad tether range without forcing movement.
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            partner.PosXZ,
+                            MathF.Max(1f, requiredDist - 0.5f),
+                            snapStartSec,
+                            endSec,
+                            ownerEntityId: partner.EntityId,
+                            id: HazardSpec.InstanceId(8600u ^ TidGhostGood, partner.EntityId),
+                            dangerWeight: 1.5f,
+                            actionId: AidMaliciousMistTether2));
+                        continue;
+                    }
 
                     sink.SubmitHazard(HazardSpec.Circle(
                         partner.PosXZ,
@@ -947,8 +1164,186 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
 
         private void RegisterComponents()
         {
+            ActivatePersistentComponent(new MarchingDollsChargeComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36531u, HazardShape.Cone, 20f, 0.524f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f, maxCasts: 4));
             ActivatePersistentComponent(new ChasingAoeComponent(this, 39686u, 39687u, 4f, intervalSec: 1.6f, numHits: 5, iconId: 197u, tetherId: 0u, initialDelaySec: 0f, moveDistanceYalms: 3f, shape: HazardShape.Circle, param2: 0f));
+        }
+
+        /// <summary>
+        /// Tracks straight-line marching doll helpers firing instant EventCast 36534 (~175ms interval, ~3.6y/s)
+        /// after Team Spirit (36527) / Rush (36598). Uses velocity heading calibration and continuous avoidance
+        /// so players sidestep incoming dolls before getting rooted and capped with Good Head (3948).
+        /// </summary>
+        private sealed class MarchingDollsChargeComponent : EncounterComponent
+        {
+            private const uint AidTeamSpirit = 36527u;
+            private const uint AidRushCommand = 36598u;
+            private const uint AidDollReady = 36533u;
+            private const uint AidDollCharge = 36534u;
+            private const uint AidTightHug = 36535u;
+            private const float DollSpeedYps = 3.6f;
+            private const float StaleTimeoutSec = 0.65f;
+            private const float ExtrapolateCapSec = 0.45f;
+            private const float RectForwardLenYalms = 5.5f;
+            private const float RectBackLenYalms = 1.2f;
+            private const float RectHalfWidthYalms = 1.6f;
+            private const int MaxEntries = 16;
+
+            private struct DollEntry
+            {
+                public ulong EntityId;
+                public Vector2 LastPosXZ;
+                public float FacingRad;
+                public float LastTickSec;
+                public bool HasVelocity;
+            }
+
+            private readonly DollEntry[] _dolls = new DollEntry[MaxEntries];
+            private int _count;
+
+            public MarchingDollsChargeComponent(EncounterModule module) : base(module) { }
+
+            public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+            public override void Reset()
+            {
+                Array.Clear(_dolls, 0, _count);
+                _count = 0;
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidTeamSpirit);
+                sink.RegisterOwnedActionId(AidRushCommand);
+                sink.RegisterOwnedActionId(AidDollReady);
+                sink.RegisterOwnedActionId(AidDollCharge);
+                sink.RegisterOwnedActionId(AidTightHug);
+            }
+
+            public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == AidDollCharge)
+                {
+                    if (cast.TargetEntityId != 0UL)
+                    {
+                        RemoveByEntityId(caster.EntityId);
+                        return;
+                    }
+
+                    var curPos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    var idx = FindByEntityId(caster.EntityId);
+                    if (idx >= 0)
+                    {
+                        ref var e = ref _dolls[idx];
+                        var delta = curPos - e.LastPosXZ;
+                        if (delta.LengthSquared() > 0.0025f)
+                        {
+                            e.FacingRad = MathF.Atan2(delta.X, delta.Y);
+                            e.HasVelocity = true;
+                        }
+                        else if (!e.HasVelocity)
+                        {
+                            e.FacingRad = caster.FacingRad;
+                        }
+                        e.LastPosXZ = curPos;
+                        e.LastTickSec = nowSec;
+                    }
+                    else if (_count < MaxEntries)
+                    {
+                        _dolls[_count++] = new DollEntry
+                        {
+                            EntityId = caster.EntityId,
+                            LastPosXZ = curPos,
+                            FacingRad = caster.FacingRad,
+                            LastTickSec = nowSec,
+                            HasVelocity = false
+                        };
+                    }
+                }
+                else if (cast.ActionId == AidTightHug)
+                {
+                    var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    RemoveNearest(pos, 16.0f);
+                }
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (world.NowSec - _dolls[i].LastTickSec > StaleTimeoutSec)
+                        RemoveAt(i);
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                for (var i = 0; i < _count; i++)
+                {
+                    ref readonly var e = ref _dolls[i];
+                    var dir = new Vector2(MathF.Sin(e.FacingRad), MathF.Cos(e.FacingRad));
+                    var dt = Math.Clamp(world.NowSec - e.LastTickSec, 0f, ExtrapolateCapSec);
+                    var pos = e.LastPosXZ + (dir * (DollSpeedYps * dt));
+                    var spec = HazardSpec.Rect(
+                        pos,
+                        e.FacingRad,
+                        RectForwardLenYalms,
+                        RectHalfWidthYalms,
+                        world.NowSec,
+                        world.NowSec + 1.5f,
+                        backLengthYalms: RectBackLenYalms,
+                        id: HazardSpec.InstanceId(AidDollCharge, e.EntityId),
+                        dangerWeight: 2.5f,
+                        actionId: AidDollCharge) with
+                    {
+                        IsContinuousAvoidance = true,
+                        IsMovingOrRotating = true
+                    };
+                    sink.SubmitHazard(in spec);
+                }
+            }
+
+            private int FindByEntityId(ulong entityId)
+            {
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_dolls[i].EntityId == entityId)
+                        return i;
+                }
+                return -1;
+            }
+
+            private void RemoveByEntityId(ulong entityId)
+            {
+                var idx = FindByEntityId(entityId);
+                if (idx >= 0)
+                    RemoveAt(idx);
+            }
+
+            private void RemoveNearest(Vector2 posXZ, float maxDistSq)
+            {
+                var bestIdx = -1;
+                var bestDistSq = maxDistSq;
+                for (var i = 0; i < _count; i++)
+                {
+                    var dSq = Vector2.DistanceSquared(_dolls[i].LastPosXZ, posXZ);
+                    if (dSq <= bestDistSq)
+                    {
+                        bestDistSq = dSq;
+                        bestIdx = i;
+                    }
+                }
+                if (bestIdx >= 0)
+                    RemoveAt(bestIdx);
+            }
+
+            private void RemoveAt(int index)
+            {
+                var remaining = _count - index - 1;
+                if (remaining > 0)
+                    Array.Copy(_dolls, index + 1, _dolls, index, remaining);
+                _dolls[--_count] = default;
+            }
         }
     }
 }

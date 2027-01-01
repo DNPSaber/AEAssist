@@ -1,5 +1,6 @@
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Services;
@@ -109,11 +110,11 @@ public sealed class MechanicsIpcProviderTests
         var hub = new MechanicsIpcHub();
         using var provider = new MechanicsIpcProvider(hub.Plugins, config);
 
-        // 初始 15 字段往返回传应成功且不落盘。
+        // 初始配置往返回传应成功且不落盘。
         var initialJson = hub.GetConfig();
         using (var doc = JsonDocument.Parse(initialJson))
         {
-            Assert.Equal(15, doc.RootElement.EnumerateObject().Count());
+            Assert.Equal(19, doc.RootElement.EnumerateObject().Count());
             Assert.False(doc.RootElement.GetProperty("enabled").GetBoolean());
             Assert.False(doc.RootElement.GetProperty("controlMovement").GetBoolean());
             Assert.False(doc.RootElement.GetProperty("radarEnabled").GetBoolean());
@@ -322,7 +323,7 @@ public sealed class MechanicsIpcProviderTests
             Assert.Equal("None", doc.RootElement.GetProperty("arbiterOwner").GetString());
             Assert.False(doc.RootElement.GetProperty("asyncThreadRunning").GetBoolean());
             Assert.True(doc.RootElement.TryGetProperty("config", out var cfg));
-            Assert.Equal(15, cfg.EnumerateObject().Count());
+            Assert.Equal(19, cfg.EnumerateObject().Count());
         }
 
         // VisualAssist 模式（仅开启 2D 雷达），并确认变更触发 InvalidateEpoch（显式启动异步宿主以观测 Epoch 递增）。
@@ -337,6 +338,19 @@ public sealed class MechanicsIpcProviderTests
             Assert.False(doc.RootElement.GetProperty("isTakeoverConfigured").GetBoolean());
             Assert.True(doc.RootElement.GetProperty("asyncThreadRunning").GetBoolean());
         }
+
+        // 视觉细节变更同样失效求解 epoch，但幂等补丁不重复失效或保存。
+        epochBefore = coordinator.GetSolveStats().Epoch;
+        var savesBeforeVisual = hub.SaveCalls;
+        const string visualPatch = """{"showFuturePathSegments":false,"showKnockbackChevrons":false,"showTraversalGuides":false,"showBossHitboxRings":false}""";
+        Assert.True(hub.SetConfig(visualPatch));
+        Assert.True(coordinator.GetSolveStats().Epoch > epochBefore);
+        epochBefore = coordinator.GetSolveStats().Epoch;
+        Assert.True(hub.SetConfig(visualPatch));
+        Assert.Equal(epochBefore, coordinator.GetSolveStats().Epoch);
+        Assert.Equal(savesBeforeVisual + 1, hub.SaveCalls);
+        Assert.False(config.Mechanics.Enabled);
+        Assert.False(config.Mechanics.ControlMovement);
 
         // Takeover 模式（开启总开关与移动控制）。
         epochBefore = coordinator.GetSolveStats().Epoch;
@@ -365,6 +379,86 @@ public sealed class MechanicsIpcProviderTests
         // DeactivateIfConflictBlocked 仅在 _wasActive==true 时停线程；测试收尾显式停用。
         dispatcher.StopAndRelease();
         Assert.False(dispatcher.IsAsyncThreadRunning);
+    }
+
+    [Fact]
+    public void DuplicateConfigKeysKeepLegacyLastValueSemanticsAndValidateEveryOccurrence()
+    {
+        var config = new Configuration();
+        var hub = new MechanicsIpcHub();
+        using var provider = new MechanicsIpcProvider(hub.Plugins, config);
+
+        Assert.True(hub.SetConfig("""{"enabled":true,"Enabled":false}"""));
+        Assert.False(config.Mechanics.Enabled);
+        Assert.Equal(0, hub.SaveCalls);
+        Assert.True(hub.SetConfig("""{"enabled":false,"Enabled":true}"""));
+        Assert.True(config.Mechanics.Enabled);
+        Assert.Equal(1, hub.SaveCalls);
+        Assert.True(hub.SetConfig("""{"enabled":false,"enabled":true}"""));
+        Assert.True(config.Mechanics.Enabled);
+        Assert.Equal(1, hub.SaveCalls);
+        Assert.False(hub.SetConfig("""{"enabled":"invalid","Enabled":false}"""));
+        Assert.True(config.Mechanics.Enabled);
+        Assert.Equal(1, hub.SaveCalls);
+        Assert.False(hub.SetConfig("""{"enabled":false,"Enabled":"invalid"}"""));
+        Assert.True(config.Mechanics.Enabled);
+        Assert.Equal(1, hub.SaveCalls);
+        Assert.False(hub.SetConfig("""{"enabled":true,"Enabled":false,"unknown":false}"""));
+        Assert.True(config.Mechanics.Enabled);
+        Assert.Equal(1, hub.SaveCalls);
+    }
+
+    [Fact]
+    public void PanelAndIpcShareBackendWhileProviderDisposalOnlyClosesIpc()
+    {
+        var config = new Configuration();
+        var hub = new MechanicsIpcHub();
+        var controls = new MechanicsControlService(hub.Plugins, config);
+        using var provider = new MechanicsIpcProvider(hub.Plugins, config, controls: controls);
+        var panel = new HostMechanicsControlsFacade(controls);
+        using var scope = panel.BeginScope(PackageSessionKey.Create("mechanics-shared"), "test::rotation");
+
+        Assert.True(panel.SetConfig("""{"showTraversalGuides":false}""").Accepted);
+        using (var document = JsonDocument.Parse(hub.GetConfig()))
+            Assert.False(document.RootElement.GetProperty("showTraversalGuides").GetBoolean());
+        Assert.True(hub.SetConfig("""{"showBossHitboxRings":false}"""));
+        using (var document = JsonDocument.Parse(panel.GetConfig()))
+            Assert.False(document.RootElement.GetProperty("showBossHitboxRings").GetBoolean());
+
+        provider.Dispose();
+        Assert.False(hub.SetConfig("""{"enabled":true}"""));
+        Assert.Equal("{}", hub.GetState());
+        Assert.True(panel.IsAvailable);
+        Assert.True(panel.SetConfig("""{"showFuturePathSegments":false}""").Accepted);
+        Assert.Equal(3, hub.SaveCalls);
+        Assert.Equal(7, hub.UnregisteredChannels.Count);
+    }
+
+    [Fact]
+    public void VisualConfigPatchRoundTripsWithoutEnablingMovementAndRejectsInvalidBundles()
+    {
+        var config = new Configuration { Mechanics = new MechanicsSettings() };
+        var hub = new MechanicsIpcHub();
+        using var provider = new MechanicsIpcProvider(hub.Plugins, config);
+        const string patch = """{"showFuturePathSegments":false,"showKnockbackChevrons":false,"showTraversalGuides":false,"showBossHitboxRings":false}""";
+
+        Assert.True(hub.SetConfig(patch));
+        Assert.Equal(1, hub.SaveCalls);
+        using (var document = JsonDocument.Parse(hub.GetConfig()))
+        using (var state = JsonDocument.Parse(hub.GetState()))
+        {
+            foreach (var key in new[] { "showFuturePathSegments", "showKnockbackChevrons", "showTraversalGuides", "showBossHitboxRings" })
+            {
+                Assert.False(document.RootElement.GetProperty(key).GetBoolean());
+                Assert.False(state.RootElement.GetProperty("config").GetProperty(key).GetBoolean());
+                Assert.False(hub.SetConfig($"{{\"enabled\":true,\"{key}\":1}}"));
+            }
+        }
+        Assert.False(config.Mechanics.Enabled);
+        Assert.False(config.Mechanics.ControlMovement);
+        Assert.False(config.Mechanics.Radar.Enabled);
+        Assert.True(hub.SetConfig(patch));
+        Assert.Equal(1, hub.SaveCalls);
     }
 
     [Fact]

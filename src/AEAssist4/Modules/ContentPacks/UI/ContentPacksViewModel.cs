@@ -1,4 +1,5 @@
 using AEAssist4.Framework.Async;
+using AEAssist4.Framework.Diagnostics;
 
 namespace AEAssist4.ContentPacks.UI;
 
@@ -1026,6 +1027,7 @@ public sealed class ContentPacksViewModel : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
+            BoundaryDiagnostics.Record(ex);
             return null;
         }
     }

@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using AEAssist4.Framework.Di;
@@ -54,8 +55,9 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
             _plugins.ActivePluginsChanged += OnActivePluginsChanged;
             _subscribed = true;
         }
-        catch (Exception)
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 离线或插件事件不可用时在首次访问按列表探测。
         }
     }
@@ -159,8 +161,9 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
             {
                 _plugins.ActivePluginsChanged -= OnActivePluginsChanged;
             }
-            catch (Exception)
+            catch (Exception boundaryError)
             {
+                BoundaryDiagnostics.Record(boundaryError);
                 // 卸载阶段忽略宿主事件异常。
             }
         }
@@ -211,8 +214,9 @@ internal sealed class MemApiNavigation : IMemApiNavigation, IDisposable
                 }
             }
         }
-        catch (Exception)
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             loaded = false;
         }
 

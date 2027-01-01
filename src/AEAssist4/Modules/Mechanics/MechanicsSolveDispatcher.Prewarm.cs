@@ -1,6 +1,6 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Log;
 
 namespace AEAssist4.Mechanics;
@@ -12,6 +12,7 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed partial class MechanicsSolveDispatcher
 {
+    private readonly ManagedBackgroundWorkHost _warmup = new(nameof(MechanicsSolveDispatcher));
     private int _solverPrewarmStarted;
     private int _solverPrewarmCompleted;
     private Task? _solverPrewarmTask;
@@ -27,8 +28,6 @@ public sealed partial class MechanicsSolveDispatcher
     /// 使用完全隔离的局部 <see cref="TacticalPipelineKernel"/>、<see cref="TacticalInputSlot"/>、
     /// <see cref="CommittedTrajectoryPlan"/> 与 <see cref="SyncRealtimeGuard"/>，绝不触碰活跃求解状态或游戏内存。
     /// </summary>
-    [SuppressMessage("AEAssist4", "AEAS0010",
-        Justification = "One-shot background JIT warmup of pure-math tactical solver on duty entry using throwaway local workspace and zero shared state.")]
     public void PrewarmSolverAsync()
     {
         if (_disposed)
@@ -38,8 +37,10 @@ public sealed partial class MechanicsSolveDispatcher
             return;
 
         var clock = _computeClock;
-        var task = Task.Run(() =>
+        var task = _warmup.Run(token =>
         {
+            if (token.IsCancellationRequested)
+                return;
             try
             {
                 RunSyntheticSolverWarmup(clock);

@@ -1673,4 +1673,189 @@ public sealed class Ex73EncounterScriptRegressionTests
             TryDeleteTempDir(cacheDir);
         }
     }
+
+    [Fact]
+    public void Ex73_Issue434_GrandCrossWave2_PreservesTowerForbiddenAcrossEmptyUpdateAndSpreadFallback()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            const uint aidShock = 44573u;
+            const uint aidGcSpread = 44572u;
+            const uint iconGc = 611u;
+            const ulong selfId = 1008UL; // D4
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            var dpsIds = new[] { 1005UL, 1006UL, 1007UL, selfId };
+            var towerPositions = new[] { new Vector2(100f, 94.5f), new Vector2(105.5f, 100f), new Vector2(100f, 105.5f), new Vector2(94.5f, 100f) };
+
+            CombatFrame MakeFrame(long ms, ulong seq) => new()
+            {
+                Header = new CombatFrameHeader(ms, TerritoryEx73, seq),
+                Player = new PlayerSnapshot(selfId, JobId.BlackMage, 100, new Vector3(96.3f, 0f, 104.6f), 0f, 186_000u, 186_000u, 10_000u, 10_000u, true, false)
+                {
+                    PartyPosition = PartyPosition.D4
+                },
+                Party = new[]
+                {
+                    new PartyMemberSnapshot(0, 1001UL, JobId.Warrior, 100, 300_000u, 300_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.MT },
+                    new PartyMemberSnapshot(1, 1002UL, JobId.Paladin, 100, 300_000u, 300_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.ST },
+                    new PartyMemberSnapshot(2, 1003UL, JobId.WhiteMage, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.H1 },
+                    new PartyMemberSnapshot(3, 1004UL, JobId.Scholar, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.H2 },
+                    new PartyMemberSnapshot(4, 1005UL, JobId.Samurai, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.MeleeDps, ResolvedPartyPosition = PartyPosition.D1 },
+                    new PartyMemberSnapshot(5, 1006UL, JobId.Dragoon, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.MeleeDps, ResolvedPartyPosition = PartyPosition.D2 },
+                    new PartyMemberSnapshot(6, 1007UL, JobId.Bard, 100, 190_000u, 190_000u, 10_000u, 10_000u, false) { Role = JobRole.RangedDps, ResolvedPartyPosition = PartyPosition.D3 },
+                    new PartyMemberSnapshot(7, selfId, JobId.BlackMage, 100, 186_000u, 186_000u, 10_000u, 10_000u, false) { Role = JobRole.MagicDps, ResolvedPartyPosition = PartyPosition.D4 }
+                }
+            };
+
+            // 场景 1：波 2 无黄圈（_circleCount == 0），HM 611 早于 44573/44572 15ms 到达并经历一次空 Update。
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            AttachEx73Strategies(module);
+            var tracker = new EncounterWorldTracker();
+            var f0 = MakeFrame(160_000L, 1UL);
+            var w0 = tracker.ProcessFrame(in f0, module);
+            foreach (var id in dpsIds)
+                module.DispatchEventIcon(in boss, iconGc, id, w0.NowSec);
+            module.Update(in w0);
+
+            var f1 = MakeFrame(160_015L, 2UL);
+            var w1 = tracker.ProcessFrame(in f1, module);
+            for (var i = 0; i < 4; i++)
+            {
+                var tActor = new EncounterActor { EntityId = 4100UL + (ulong)i, PositionYalms = new Vector3(towerPositions[i].X, 0f, towerPositions[i].Y), IsHostile = true };
+                module.DispatchCastStarted(in tActor, new ActorCastInfo { ActionId = aidShock, LocationXZ = towerPositions[i], HasLocation = true, EndSec = w1.NowSec + 4.7f }, w1.NowSec);
+            }
+            foreach (var id in dpsIds)
+                module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = aidGcSpread, TargetEntityId = id, EndSec = w1.NowSec + 4.7f }, w1.NowSec);
+
+            var s1 = new EncounterMechanicSink();
+            s1.BeginFrame(w1.NowSec);
+            module.Update(in w1);
+            module.Emit(in w1, s1);
+
+            var expectedTowerMask = PartyBitMask.FromSlot(0).With(1).With(2).With(3);
+            var expectedSpreadMask = PartyBitMask.FromSlot(4).With(5).With(6).With(7);
+            var shockSpec1 = s1.SlotAssignments.ToArray().Single(s => s.RuleId == aidShock);
+            var spreadSpec1 = s1.SlotAssignments.ToArray().Single(s => s.RuleId == aidGcSpread);
+            Assert.Equal(expectedTowerMask, shockSpec1.AllowedPartyMask);
+            Assert.NotEqual(PartyBitMask.All8, shockSpec1.AllowedPartyMask);
+            Assert.Equal(4, spreadSpec1.SlotCount);
+            Assert.Equal(expectedSpreadMask, spreadSpec1.AllowedPartyMask);
+            Assert.True(spreadSpec1.IsSingleSoakerTowerSet);
+
+            // 场景 2：漏发 HM 611 时，仍可从活跃 44572 读条目标恢复 towerForbidden 与分散槽位。
+            module.ResetRun();
+            var f2 = MakeFrame(170_000L, 3UL);
+            var w2 = tracker.ProcessFrame(in f2, module);
+            for (var i = 0; i < 4; i++)
+            {
+                var tActor = new EncounterActor { EntityId = 4200UL + (ulong)i, PositionYalms = new Vector3(towerPositions[i].X, 0f, towerPositions[i].Y), IsHostile = true };
+                module.DispatchCastStarted(in tActor, new ActorCastInfo { ActionId = aidShock, LocationXZ = towerPositions[i], HasLocation = true, EndSec = w2.NowSec + 4.7f }, w2.NowSec);
+            }
+            foreach (var id in dpsIds)
+                module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = aidGcSpread, TargetEntityId = id, EndSec = w2.NowSec + 4.7f }, w2.NowSec);
+
+            var s2 = new EncounterMechanicSink();
+            s2.BeginFrame(w2.NowSec);
+            module.Update(in w2);
+            module.Emit(in w2, s2);
+
+            var shockSpec2 = s2.SlotAssignments.ToArray().Single(s => s.RuleId == aidShock);
+            var spreadSpec2 = s2.SlotAssignments.ToArray().Single(s => s.RuleId == aidGcSpread);
+            Assert.Equal(expectedTowerMask, shockSpec2.AllowedPartyMask);
+            Assert.Equal(4, spreadSpec2.SlotCount);
+            Assert.Equal(expectedSpreadMask, spreadSpec2.AllowedPartyMask);
+            Assert.True(spreadSpec2.IsSingleSoakerTowerSet);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue434_GrandCrossSpread_RebindsToOpenCornerWhenCommittedSlotOccupiedAndUnreachable()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            const uint aidShock = 44573u;
+            const uint aidGcSpread = 44572u;
+            const uint iconGc = 611u;
+            const ulong selfId = 1008UL; // D4
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            AttachEx73Strategies(module);
+            var tracker = new EncounterWorldTracker();
+
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            var towerPositions = new[] { new Vector2(100f, 94.5f), new Vector2(105.5f, 100f), new Vector2(100f, 105.5f), new Vector2(94.5f, 100f) };
+            var frame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(149_200L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(selfId, JobId.BlackMage, 100, new Vector3(96.3f, 0f, 104.6f), 0f, 186_000u, 186_000u, 10_000u, 10_000u, true, false)
+                {
+                    PartyPosition = PartyPosition.D4
+                },
+                Party = new[]
+                {
+                    new PartyMemberSnapshot(0, 1001UL, JobId.Warrior, 100, 300_000u, 300_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.MT },
+                    new PartyMemberSnapshot(1, 1002UL, JobId.Paladin, 100, 300_000u, 300_000u, 10_000u, 10_000u, false) { Role = JobRole.Tank, ResolvedPartyPosition = PartyPosition.ST },
+                    new PartyMemberSnapshot(2, 1003UL, JobId.WhiteMage, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.H1 },
+                    new PartyMemberSnapshot(3, 1004UL, JobId.Scholar, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.Healer, ResolvedPartyPosition = PartyPosition.H2 },
+                    new PartyMemberSnapshot(4, 1005UL, JobId.Samurai, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.MeleeDps, ResolvedPartyPosition = PartyPosition.D1 },
+                    new PartyMemberSnapshot(5, 1006UL, JobId.Dragoon, 100, 200_000u, 200_000u, 10_000u, 10_000u, false) { Role = JobRole.MeleeDps, ResolvedPartyPosition = PartyPosition.D2 },
+                    new PartyMemberSnapshot(6, 1007UL, JobId.Bard, 100, 190_000u, 190_000u, 10_000u, 10_000u, false) { Role = JobRole.RangedDps, ResolvedPartyPosition = PartyPosition.D3 },
+                    new PartyMemberSnapshot(7, selfId, JobId.BlackMage, 100, 186_000u, 186_000u, 10_000u, 10_000u, false) { Role = JobRole.MagicDps, ResolvedPartyPosition = PartyPosition.D4 }
+                }
+            };
+            var w0 = tracker.ProcessFrame(in frame, module);
+            const float resolveAt = 154.07f;
+            foreach (var id in new[] { 1005UL, 1006UL, 1007UL, selfId })
+                module.DispatchEventIcon(in boss, iconGc, id, w0.NowSec);
+            for (var i = 0; i < 4; i++)
+            {
+                var tActor = new EncounterActor { EntityId = 4300UL + (ulong)i, PositionYalms = new Vector3(towerPositions[i].X, 0f, towerPositions[i].Y), IsHostile = true };
+                module.DispatchCastStarted(in tActor, new ActorCastInfo { ActionId = aidShock, LocationXZ = towerPositions[i], HasLocation = true, EndSec = resolveAt }, w0.NowSec);
+            }
+
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, sink);
+            var spreadSpec = sink.SlotAssignments.ToArray().Single(s => s.RuleId == aidGcSpread);
+            Assert.True(spreadSpec.IsSingleSoakerTowerSet);
+
+            // 模拟 0182 波 1：初始 t=149.2s 队友尚在东侧 (106.8, 97.3)，D4 拿到偏好角 NE；
+            // 随后 NE 被队友稳占，NW 与 SW 各有队友，SE 空闲；在 t=152.1s 时 D4 位于 SW (96.3, 104.6)，距 NE 不可达、距 SE 可达。
+            var initialMembers = new[]
+            {
+                new SlotMemberState { EntityId = 1005UL, PartySlotIndex = 4, PartyPosition = PartyPosition.D1, Role = JobRole.MeleeDps, PositionXZ = new Vector2(106.8f, 97.3f), IsAlive = true, MoveSpeedYalmsPerSec = 6f },
+                new SlotMemberState { EntityId = 1006UL, PartySlotIndex = 5, PartyPosition = PartyPosition.D2, Role = JobRole.MeleeDps, PositionXZ = new Vector2(94.9f, 94.9f), IsAlive = true, MoveSpeedYalmsPerSec = 6f },
+                new SlotMemberState { EntityId = 1007UL, PartySlotIndex = 6, PartyPosition = PartyPosition.D3, Role = JobRole.RangedDps, PositionXZ = new Vector2(94.9f, 105.1f), IsAlive = true, MoveSpeedYalmsPerSec = 6f },
+                new SlotMemberState { EntityId = selfId, PartySlotIndex = 7, PartyPosition = PartyPosition.D4, Role = JobRole.MagicDps, PositionXZ = new Vector2(96.3f, 104.6f), IsAlive = true, MoveSpeedYalmsPerSec = 6f, IsSelf = true }
+            };
+            var members = new[]
+            {
+                initialMembers[0] with { PositionXZ = new Vector2(104.9f, 94.8f) },
+                initialMembers[1],
+                initialMembers[2],
+                initialMembers[3]
+            };
+            var solver = new CombinatorialSlotSolver();
+            var initial = solver.Solve(in spreadSpec, DutyStrategyRuntime.Default, initialMembers, 149.2f);
+            Assert.True(initial.SelfAnchorXZ.X > 102f && initial.SelfAnchorXZ.Y < 98f,
+                $"Expected initial NE anchor for D4, got {initial.SelfAnchorXZ}.");
+
+            SlotSolveResult final = default;
+            for (var t = 150.5f; t <= 152.15f; t += 0.4f)
+                final = solver.Solve(in spreadSpec, DutyStrategyRuntime.Default, members, t);
+
+            Assert.True(final.SelfAnchorXZ.X > 102f && final.SelfAnchorXZ.Y > 102f,
+                $"Expected D4 to rebind from occupied unreachable NE to open reachable SE, got {final.SelfAnchorXZ} (reason={final.RebindReason}).");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
 }

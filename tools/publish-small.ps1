@@ -14,6 +14,9 @@
 param(
     [string]$VersionFile = 'version.json',
     [string]$RepoSlug = 'AEAssistDev/AEAssist',
+    [Alias('TagOnly')]
+    [switch]$Cloud,
+    [switch]$Local,
     [switch]$DryRun,
     [switch]$AllowDirty,
     [switch]$NoPrompt,
@@ -30,6 +33,8 @@ $invokeArgs = @{
     VersionFile = $VersionFile
     RepoSlug    = $RepoSlug
 }
+if ($Cloud) { $invokeArgs.Cloud = $true }
+if ($Local) { $invokeArgs.Local = $true }
 if ($DryRun) { $invokeArgs.DryRun = $true }
 if ($AllowDirty) { $invokeArgs.AllowDirty = $true }
 if ($NoPrompt) { $invokeArgs.NoPrompt = $true }

@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.InteropServices;
@@ -174,8 +175,9 @@ internal sealed unsafe class MemApiMovement(
             // 纯原地转向仅更新角色朝向，不启用 RMIWalk Hook，也不干扰移动输入。
             ((Character*)player.Address)->SetRotation(normalized);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 离线或无游戏进程时零异常降级。
         }
     }
@@ -211,8 +213,9 @@ internal sealed unsafe class MemApiMovement(
             ((Character*)player.Address)->SetPosition(worldPosition.X, worldPosition.Y, worldPosition.Z);
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 离线或无游戏进程时零异常降级。
             return false;
         }
@@ -270,8 +273,9 @@ internal sealed unsafe class MemApiMovement(
                 return false;
             return am->UseAction(ActionType.GeneralAction, JumpGeneralActionId);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -292,8 +296,9 @@ internal sealed unsafe class MemApiMovement(
                     isWalking = control->IsWalking;
             }
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 脱离游戏进程时沿用默认奔跑速度估计。
         }
 
@@ -363,8 +368,9 @@ internal sealed unsafe class MemApiMovement(
             if (IsGamepadMovementActive(gamepadDeadzone, includeJump))
                 return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 原生输入管理器不可用时零异常降级为 false，不再回退 IKeyState 键盘轮询。
         }
 
@@ -703,8 +709,9 @@ internal sealed unsafe class MemApiMovement(
                 };
             }
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 读图或卸载时配置可能暂不可用。下次请求重新读取，不沿用旧模式。
         }
 
@@ -737,8 +744,9 @@ internal sealed unsafe class MemApiMovement(
             var view = (Matrix4x4)camera->SceneCamera.ViewMatrix;
             return TryProjectWorldDirectionToCamera(in view, worldDir, out sumLeft, out sumForward);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }

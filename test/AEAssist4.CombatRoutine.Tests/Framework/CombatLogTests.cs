@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using AEAssist4.Framework.Log;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Services;
 using Xunit;
 
@@ -695,6 +696,87 @@ public sealed class CombatLogTests : IDisposable
         Assert.True(richData.GetProperty("autoInterrupt").GetBoolean());
         Assert.False(richData.GetProperty("proactiveAttack").GetBoolean());
         Assert.Equal("HighEnd", richData.GetProperty("dutyMode").GetString());
+    }
+
+    [Fact]
+    public void BoundaryWindowPrioritizesRecentFailuresBeforeProjectionTrimsTheList()
+    {
+        var clock = new FakeClock(0);
+        var meter = new BoundaryDiagnostics(clock);
+        var error = new IOException();
+        var size = DebugProjectionLimits.Default.MaxCollectionItems;
+        for (var i = 0; i <= size; ++i)
+        {
+            clock.Advance(1);
+            meter.Observe(error, "Source.cs", "Read", i);
+        }
+        clock.Advance(1);
+        meter.Observe(error, "Source.cs", "Read", 1);
+
+        var snapshot = meter.Project();
+        var rows = snapshot["sites"]!.AsArray();
+        Assert.Equal(size, rows.Count);
+        Assert.Equal(size + 1, snapshot["totalSites"]!.GetValue<int>());
+        Assert.True(snapshot["sitesTruncated"]!.GetValue<bool>());
+        Assert.Equal(1, rows[0]!["line"]!.GetValue<int>());
+        Assert.Equal(2L, rows[0]!["count"]!.GetValue<long>());
+        Assert.Equal(size, rows[1]!["line"]!.GetValue<int>());
+        Assert.DoesNotContain(rows, row => row!["line"]!.GetValue<int>() == 0);
+        Assert.Equal(0L, snapshot["overflow"]!.GetValue<long>());
+    }
+
+    [Fact]
+    public void BoundaryCountersKeepTrackingKnownSitesAfterReachingCapacity()
+    {
+        var meter = new BoundaryDiagnostics(new FakeClock(0));
+        var error = new IOException();
+        for (var line = 1; line <= 512; line++)
+            Assert.True(meter.Observe(error, "Host.cs", "Request", line));
+        Assert.False(meter.Observe(error, "Host.cs", "Request", 513));
+        Assert.False(meter.Observe(error, "Host.cs", "Request", 1));
+
+        var empty = meter.Project(0);
+        Assert.Empty(empty["sites"]!.AsArray());
+        Assert.Equal(512, empty["totalSites"]!.GetValue<int>());
+        Assert.True(empty["sitesTruncated"]!.GetValue<bool>());
+
+        var snapshot = meter.Project(512);
+        Assert.False(snapshot.ContainsKey("sitesTruncated"));
+        Assert.Equal(1L, snapshot["overflow"]!.GetValue<long>());
+        var sites = snapshot["sites"]!.AsArray();
+        Assert.Equal(512, sites.Count);
+        Assert.Equal(2L, sites.Single(row => row!["line"]!.GetValue<int>() == 1)!["count"]!.GetValue<long>());
+    }
+
+    [Fact]
+    public void BoundaryFailuresCountEveryFallbackButSampleOnlyOncePerMinutePerSite()
+    {
+        var clock = new FakeClock(1_000);
+        using var session = new CombatLogSession(_tempDir, "1.0.0", clock);
+        CombatLog.SetCurrent(session);
+        session.BeginFight(CreateStartInfo(300, "WHM", clock.ElapsedMs));
+        var path = session.ActiveFilePath;
+        Assert.NotNull(path);
+        var meter = new BoundaryDiagnostics(clock);
+        var error = new IOException("sensitive message");
+        Assert.True(meter.Observe(error, "private/Native.cs", "Status", 34));
+        clock.Advance(59_999);
+        Assert.False(meter.Observe(error, "private/Native.cs", "Status", 34));
+        Assert.True(meter.Observe(error, "private/Native.cs", "Charge", 65));
+        clock.Advance(1);
+        Assert.True(meter.Observe(error, "private/Native.cs", "Status", 34));
+        session.EndFight(CombatEndReason.CombatEnded);
+
+        var samples = File.ReadAllLines(path).Where(row => row.Contains("combat.boundary_fallback")).ToArray();
+        Assert.Equal(3, samples.Length);
+        Assert.Contains("Native.Status:34", samples[0]);
+        Assert.Contains("Native.Charge:65", samples[1]);
+        using var last = JsonDocument.Parse(samples[2]);
+        Assert.Equal(3L, last.RootElement.GetProperty("d").GetProperty("count").GetInt64());
+        Assert.DoesNotContain(samples, row => row.Contains("private") || row.Contains("sensitive"));
+        var counters = meter.Project()["sites"]!.AsArray();
+        Assert.Equal(2, counters.Count);
+        Assert.Equal(3L, counters[0]!["count"]!.GetValue<long>());
     }
 
     private static CombatLogStartInfo CreateStartInfo(uint territoryId, string jobCode, long monoMs) => new(

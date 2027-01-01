@@ -296,6 +296,10 @@ public interface ICustomUiTabContext
     string Resolve(string textId, params object?[] args);
     /// <summary>宿主全局战斗开关与副本模式的受控双向同步门面；宿主未接入或最小测试上下文返回不可用实现。</summary>
     IHostCombatControls HostControls => UnavailableHostCombatControls.Instance;
+    /// <summary>当前绘制内可用的宿主热键绑定与录制能力；旧上下文默认不可用。</summary>
+    IHostHotkeyBindings HotkeyBindings => UnavailableHostHotkeyBindings.Instance;
+    /// <summary>当前绘制内可用的宿主机制配置与状态；旧上下文默认不可用。</summary>
+    IHostMechanicsControls MechanicsControls => UnavailableHostMechanicsControls.Instance;
 }
 
 /// <summary>ACR 自定义 ImGui tab。宿主在 rotation UI 窗口中渲染 Standard 页面之后，为每个声明的 tab 渲染独立页。Draw 中直接调用 ImGuiNET。</summary>

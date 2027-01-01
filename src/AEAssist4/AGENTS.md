@@ -26,8 +26,8 @@
   - `SystemData/` — `SystemDataModule`：系统设置、在线数据与内容包管理页签宿主。
   - `Actions/` — 框架共通技能（`ActionsModule`、`FrameworkActionDecision`/`FrameworkInterruptDecision`/`FrameworkRaiseDecision`）：自动盾姿、内丹、浴血、醒梦、速行、防击退、打断、复活（含多变与新月岛辅助复活）与爆发药配置。
   - `Automation/` — 新月岛辅助职业/多变技能自动配置页。
-  - `Mechanics/` — `MechanicsCoordinator` 协调 `EncounterPerceptionPipeline`、`CombatObjectiveBuilder`、`TacticalPlannerRuntime`、`TacticalActuationBridge`（`Actuation/`）与 `PartyStackLanding`；另有 `MechanicsModule`/`EncounterHost`/`AutoHazardSensor`/`MechanicsRadarOverlayRenderer`。`MechanicsSettings.MobilityPolicy` 默认 `Conservative`，关闭时无线程或 IO。见 `docs/mechanics-and-dutyflow.md`。
-  - `DutyFlow/` — 惰性纯 JSON 副本流程桥接（`DutyFlowModule`/`DutyFlowService`/`DutyFlowWorldSensor`/`DutyFlowPortAdapters`）：共用当帧 `CombatFrame`，只产移动意图，64 位 `GameObjectId`。见 `docs/mechanics-and-dutyflow.md`。
+  - `Mechanics/` — `MechanicsCoordinator` 协调 `EncounterPerceptionPipeline`、`CombatObjectiveBuilder`、`TacticalPlannerRuntime`、`TacticalActuationBridge`（`Actuation/`）与 `PartyStackLanding`；另有 `MechanicsModule`/`EncounterHost`/`AutoHazardSensor`/`MechanicsRadarOverlayRenderer`；`MechanicsControlService` 共用 IPC 与自绘面板的配置校验、冲突保护和保存路径。`MechanicsSettings.MobilityPolicy` 默认 `Conservative`，关闭时无线程或 IO。见 `docs/mechanics-and-dutyflow.md`。
+  - `DutyFlow/` — 惰性纯 JSON 副本流程桥接（`DutyFlowModule`/`DutyFlowService`/`DutyFlowWorldSensor`/`DutyFlowPortAdapters`）：共用当帧 `CombatFrame`，只产移动意图，64 位 `GameObjectId`。`DutyFlowWaypointEditor` 在独立副本上编辑，校验后只写本地稿。见 `docs/mechanics-and-dutyflow.md`。
   - `Movement/` — 统一运动仲裁（`MovementService`/`MovementArbiter`/`MacroNavexController`/`CombatPositioningController`/`CorridorNavexRouter`/`RollingPatchSampler`）：3D 走廊/LoS/高低差经 Navex 取路点，本地 `IMemApiMovement` 执行；优先级 `UserManual > TransitLockout > Mechanics > DutyFlow`。
   - `TargetSelector/` — 场景自动选敌、通用排序与 `DeclarativeDutyTargetRule` + `BuiltInDutyTargetRuleCatalog`（7 项内置副本规则，共享 `DutyTargetRuleSpec`），见 `docs/target-selector.md`。
   - `OnlineData/` — 在线数据中心页面（同步状态、来源与 AoE 名单检索）。

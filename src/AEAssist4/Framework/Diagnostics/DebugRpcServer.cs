@@ -60,7 +60,12 @@ public sealed class DebugRpcServer(
             if (_disposed)
                 return 0;
             try { return MaxConcurrentRequests - _slots.CurrentCount; }
-            catch (ObjectDisposedException) { return 0; }
+            catch (ObjectDisposedException ex)
+            {
+                if (!_disposed)
+                    BoundaryDiagnostics.Record(ex);
+                return 0;
+            }
         }
     }
 
@@ -94,12 +99,13 @@ public sealed class DebugRpcServer(
         }
         catch (Exception exception)
         {
+            BoundaryDiagnostics.Record(exception);
             // 绑不上（端口被占、权限不足）或后续启动失败时，关闭已启动的 listener 并把原因如实记进状态，然后继续跑插件。
             _running = false;
             _listener = null;
             state.Token = string.Empty;
             try { listener?.Stop(); }
-            catch (SocketException) { }
+            catch (SocketException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
             var currentShutdown = Interlocked.Exchange(ref _shutdown, null) ?? shutdown;
             currentShutdown?.CancelAndRelease();
             state.Status = new(Enabled: true, Bound: false, Url: null, FailureReason: exception.Message);
@@ -124,8 +130,9 @@ public sealed class DebugRpcServer(
         {
             listener?.Stop();
         }
-        catch (SocketException)
+        catch (SocketException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 已经关掉。
         }
 
@@ -135,8 +142,9 @@ public sealed class DebugRpcServer(
         {
             _acceptLoop?.Wait(RequestTimeout);
         }
-        catch (AggregateException)
+        catch (AggregateException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 接受循环的异常已经在它自己内部记过日志。
         }
 
@@ -173,8 +181,7 @@ public sealed class DebugRpcServer(
                 {
                     client.Dispose();
                     connectionAcquired = false;
-                    try { _connections.Release(); }
-                    catch (ObjectDisposedException) { }
+                    ReleaseSlot(_connections, cancellationToken);
                     return;
                 }
 
@@ -186,26 +193,32 @@ public sealed class DebugRpcServer(
                 || (ex is SocketException && (!_running || cancellationToken.IsCancellationRequested)))
             {
                 if (connectionAcquired)
-                {
-                    try { _connections.Release(); }
-                    catch (ObjectDisposedException) { }
-                }
+                    ReleaseSlot(_connections, cancellationToken);
 
                 // 取消或监听器被关掉：这是正常的收工路径，不是故障。
                 return;
             }
             catch (Exception ex)
             {
+                BoundaryDiagnostics.Record(ex);
                 if (connectionAcquired)
-                {
-                    try { _connections.Release(); }
-                    catch (ObjectDisposedException) { }
-                }
+                    ReleaseSlot(_connections, cancellationToken);
 
                 if (_running && !cancellationToken.IsCancellationRequested)
                     CoreLogger.Warning($"DebugRpcServer accept loop stopped unexpectedly: {ex.Message}");
                 return;
             }
+        }
+    }
+
+    private void ReleaseSlot(SemaphoreSlim slots, CancellationToken cancellationToken)
+    {
+        try { slots.Release(); }
+        catch (ObjectDisposedException ex)
+        {
+            // A connection can outlive the accept loop during shutdown.
+            if (!_disposed && _running && !cancellationToken.IsCancellationRequested)
+                BoundaryDiagnostics.Record(ex);
         }
     }
 
@@ -246,8 +259,7 @@ public sealed class DebugRpcServer(
                     if (acquired)
                     {
                         acquired = false;
-                        try { _slots.Release(); }
-                        catch (ObjectDisposedException) { }
+                        ReleaseSlot(_slots, cancellationToken);
                     }
 
                     await TryWriteAsync(client, response).ConfigureAwait(false);
@@ -268,18 +280,14 @@ public sealed class DebugRpcServer(
                 finally
                 {
                     if (acquired)
-                    {
-                        try { _slots.Release(); }
-                        catch (ObjectDisposedException) { }
-                    }
+                        ReleaseSlot(_slots, cancellationToken);
                 }
             }
         }
         finally
         {
             shutdown.Release();
-            try { _connections.Release(); }
-            catch (ObjectDisposedException) { }
+            ReleaseSlot(_connections, cancellationToken);
         }
     }
 
@@ -342,8 +350,9 @@ public sealed class DebugRpcServer(
             // 服务器停止时立刻给在途调用方明确答复，不让其白等超时。
             return DebugHttpResponse.Json(503, "{\"error\":\"stopped\"}");
         }
-        catch (TimeoutException)
+        catch (TimeoutException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 帧循环卡住时这是唯一能给的答案：明确说"我没等到"，而不是把调用方挂到天荒地老。
             // 排队的那个闭包之后仍会跑，`TrySetResult` 那时自然丢弃结果——不会有人收到它。
             return DebugHttpResponse.Json(503, "{\"error\":\"framework-thread-timeout\"}");
@@ -407,7 +416,7 @@ public sealed class DebugRpcServer(
         public void Cancel()
         {
             try { _cts.Cancel(); }
-            catch (ObjectDisposedException) { }
+            catch (ObjectDisposedException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
         }
 
         public void Release()
@@ -415,7 +424,7 @@ public sealed class DebugRpcServer(
             if (Interlocked.Decrement(ref _refs) == 0)
             {
                 try { _cts.Dispose(); }
-                catch (ObjectDisposedException) { }
+                catch (ObjectDisposedException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
             }
         }
 

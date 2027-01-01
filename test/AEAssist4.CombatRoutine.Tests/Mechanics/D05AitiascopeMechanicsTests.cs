@@ -388,4 +388,150 @@ public sealed class D05AitiascopeMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void Boss3Amon_Issue467_HoleDetourSucceedsUnderGuardNodeBudgetFromLoggedPositions()
+    {
+        var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            var bossPos = new Vector2(11f, -510f);
+            var icePos = new Vector2(11f, -490f);
+
+            var boss = MakeEntity(BossEntityId, OidAmon, bossPos, currentTargetObjectId: AllyPlayerId);
+            var ice = MakeEntity(0x4000_0200UL, 0x3470u, icePos, category: CombatEntityCategory.Friendly, isTargetable: false, isHostile: false) with
+            {
+                HitboxRadiusYalms = 6.5f
+            };
+            var allyXZ = new Vector2(11.032f, -478.721f);
+            var ally = MakeEntity(AllyPlayerId, 0u, allyXZ, category: CombatEntityCategory.PartyMember, isHostile: false);
+
+            Step(script, tracker, sink, 78_110L, ref frameIdx, new Vector2(16.062f, -505.403f), allyXZ,
+                [boss, ice, ally],
+                [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 25702u, 78_110L, 1, 1UL) { EffectPositionYalms = new Vector3(10.971f, -236f, -510.002f) }]);
+
+            var nowSec = Step(script, tracker, sink, 104_910L, ref frameIdx, new Vector2(16.062f, -505.403f), allyXZ,
+                [boss, ice, ally],
+                [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 104_910L, 2, 2UL, AuxiliaryValue: 0x05u)]);
+
+            var losIdx = -1;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                if (sink.HazardMeta[i].ActionId == 25702u)
+                {
+                    losIdx = i;
+                    break;
+                }
+            }
+            Assert.True(losIdx >= 0, "Expected 25702 LoS hazard after MapEffect(5, 0x00020001).");
+            var losHazard = sink.Hazards[losIdx];
+            var domain = WalkableDomain.FromArena(sink.ArenaBounds);
+            var cfg = SolverConfig.Default with { MaxSippExpandedNodes = 256 };
+            ReadOnlySpan<HazardPrimitive> hazards = [losHazard];
+
+            // 覆盖 Issue #467 两场日志中的四个北侧/东北侧真机坐标（含 SyncRealtimeGuard 的 256 节点预算）。
+            var cases = new (Vector2 Start, float Speed, float RemainingSec, string Label)[]
+            {
+                (new Vector2(16.062f, -505.403f), 7.8f, 5.14f, "0017_landing_sprint"),
+                (new Vector2(16.848f, -493.804f), 7.8f, 3.08f, "0017_north_rim_sprint"),
+                (new Vector2(20.627f, -495.416f), 6.0f, 4.80f, "0018_landing_walk"),
+                (new Vector2(18.037f, -489.164f), 6.0f, 3.40f, "0018_east_rim_walk")
+            };
+
+            foreach (var (start, speed, remSec, label) in cases)
+            {
+                var adjusted = losHazard with { StartSec = nowSec + remSec - 0.35f, EndSec = nowSec + remSec };
+                ReadOnlySpan<HazardPrimitive> caseHazards = [adjusted];
+                var solver = new HybridAvoidanceSolver();
+                var ws = new SolverWorkspace();
+                var player = SolverPlayerState.Standing(start, speed);
+                var result = solver.Solve(ws, in domain, caseHazards, GoalSpec.None(), in player, nowSec, in cfg);
+
+                Assert.True(result.Tier != SolveTier.Unavoidable,
+                    $"[{label}] Expected non-Unavoidable detour from {start}, got {result.Tier} -> {result.TargetPoint} (expanded={result.ExpandedSippNodes})");
+                Assert.True(adjusted.SignedDistance(result.TargetPoint) >= cfg.SafetyMarginYalms - 0.05f,
+                    $"[{label}] Target {result.TargetPoint} is not safe behind ice pillar, sd={adjusted.SignedDistance(result.TargetPoint):F2}");
+
+                // 验证规划出的所有折线段均不穿过中央圆洞（若起点已略微擦入 0.5y 边缘内缩带，允许单调离开后保持全程可行走）。
+                var prev = start;
+                var waypoints = ws.RefinedWaypoints;
+                var enteredWalkable = domain.ContainsWalkable(prev, nowSec + remSec);
+                for (var wi = 0; wi < waypoints.Length; wi++)
+                {
+                    var next = waypoints[wi];
+                    var steps = Math.Max(4, (int)MathF.Ceiling(Vector2.Distance(prev, next) / 0.25f));
+                    for (var si = 1; si <= steps; si++)
+                    {
+                        var sample = Vector2.Lerp(prev, next, si / (float)steps);
+                        var walkable = domain.ContainsWalkable(sample, nowSec + remSec);
+                        Assert.True(!enteredWalkable || walkable,
+                            $"[{label}] Waypoint segment {prev} -> {next} cuts through walkable boundary or hole at {sample}.");
+                        if (walkable)
+                            enteredWalkable = true;
+                    }
+                    prev = next;
+                }
+                Assert.True(enteredWalkable, $"[{label}] Path never entered walkable domain.");
+            }
+        }
+        finally
+        {
+            loaded.Dispose();
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Boss3Amon_Issue467_PrePositionsSouthOfIceBeforeLandingAndClearsAfterMapEffect()
+    {
+        var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            var bossPos = new Vector2(11f, -510f);
+            var icePos = new Vector2(11f, -490f);
+            var playerStart = new Vector2(16.062f, -505.403f);
+            var allyXZ = new Vector2(11.032f, -478.721f);
+
+            var boss = MakeEntity(BossEntityId, OidAmon, bossPos, currentTargetObjectId: AllyPlayerId);
+            var iceCaster = MakeEntity(0x4000_0201UL, 9020u, icePos, category: CombatEntityCategory.Hostile, isTargetable: false, isHostile: false);
+            var ally = MakeEntity(AllyPlayerId, 0u, allyXZ, category: CombatEntityCategory.PartyMember, isHostile: false);
+
+            // 1. 25702 与 27756 开始读条（距冰落 > 5s）：暂不发出预站位目标。
+            Step(script, tracker, sink, 78_110L, ref frameIdx, playerStart, allyXZ,
+                [boss, iceCaster, ally],
+                [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 25702u, 78_110L, 1, 1UL) { EffectPositionYalms = new Vector3(11f, -236f, -510f) }]);
+            Step(script, tracker, sink, 90_270L, ref frameIdx, playerStart, allyXZ,
+                [boss, iceCaster, ally],
+                [new CombatEvent(CombatEventKind.CastStarted, iceCaster.ObjectId, 27756u, 90_270L, 2, 2UL) { EffectPositionYalms = new Vector3(11f, -236f, -490f) }]);
+            Assert.False(sink.HasGoal);
+
+            // 2. 距 27756 落地剩 4.5s（104.97s - 4.5s = 100.47s）：发出指向冰柱正南侧 (11, -482) 的非强制预站位目标。
+            Step(script, tracker, sink, 100_500L, ref frameIdx, playerStart, allyXZ,
+                [boss, iceCaster, ally], []);
+            Assert.True(sink.HasGoal);
+            Assert.False(sink.GoalIsMandatory);
+            Assert.Equal(GoalHintKind.PointAnchor, sink.LastGoalHintKind);
+            Assert.True(Vector2.Distance(sink.Goal.TargetPosition, new Vector2(11f, -482f)) <= 0.5f,
+                $"Expected pre-position near (11, -482), got {sink.Goal.TargetPosition}");
+
+            // 3. MapEffect(5, 0x00020001) 冰柱落地后，撤除预站位目标，交由 LoS 危险接管。
+            Step(script, tracker, sink, 104_910L, ref frameIdx, playerStart, allyXZ,
+                [boss, iceCaster, ally],
+                [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 104_910L, 3, 3UL, AuxiliaryValue: 0x05u)]);
+            Assert.False(sink.HasGoal);
+        }
+        finally
+        {
+            loaded.Dispose();
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

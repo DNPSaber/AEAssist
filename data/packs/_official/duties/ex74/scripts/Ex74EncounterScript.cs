@@ -54,6 +54,9 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
     internal const ushort ModIdIntermission = 20;
     internal const short ModPrioIntermission = 40;
 
+    // 实测车沿位于 X=90 与 X=110，由 ArenaBounds 施加玩家边沿内缩。
+    private const float CarHalfWidth = 10f;
+
     private bool _expressNorthKb;
     private bool _electrayJpSides;
     private bool _electrayCnLpRows;
@@ -145,7 +148,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
         Span<ArenaCutout> cuts = stackalloc ArenaCutout[2];
         cuts[0] = ArenaCutout.Rect(new Vector2(102.5f, 97.5f), 2.01f, 2.01f);
         cuts[1] = ArenaCutout.Rect(new Vector2(97.5f, 107.5f), 2.01f, 2.01f);
-        return ArenaBoundsSpec.CustomMultiDiff(new Vector2(100f, 100f), 10.5f, 15f, cuts);
+        return ArenaBoundsSpec.CustomMultiDiff(new Vector2(100f, 100f), CarHalfWidth, 15f, cuts);
     }
 
     private void RegisterComponents()
@@ -243,11 +246,11 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     cuts[1] = ArenaCutout.Rect(new Vector2(92.575f, 157.425f), 2.5f, 2.5f);
                     cuts[2] = ArenaCutout.Rect(new Vector2(97.5f, 147.5f), 2.01f, 2.01f);
                     cuts[3] = ArenaCutout.Rect(new Vector2(102.5f, 157.5f), 2.01f, 2.01f);
-                    bounds = ArenaBoundsSpec.CustomMultiDiff(_carCenter, 10.5f, 15f, cuts.Slice(0, 4));
+                    bounds = ArenaBoundsSpec.CustomMultiDiff(_carCenter, CarHalfWidth, 15f, cuts.Slice(0, 4));
                     break;
                 case 4u:
                     cuts[0] = ArenaCutout.Rect(new Vector2(100f, 252.5f), 5f, 2f);
-                    bounds = ArenaBoundsSpec.CustomMultiDiff(_carCenter, 10.5f, 15f, cuts.Slice(0, 1));
+                    bounds = ArenaBoundsSpec.CustomMultiDiff(_carCenter, CarHalfWidth, 15f, cuts.Slice(0, 1));
                     Portal0Entrance = new Vector2(103.5f, 247.5f);
                     Portal0Exit = new Vector2(107.5f, 247.5f);
                     Portal1Entrance = new Vector2(96.5f, 260f);
@@ -268,8 +271,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                         }
                     }
                     bounds = cutCount == 0
-                        ? ArenaBoundsSpec.Rect(_carCenter, 10f, 14.5f)
-                        : ArenaBoundsSpec.CustomMultiDiff(_carCenter, 10.5f, 15f, cuts.Slice(0, cutCount));
+                        ? ArenaBoundsSpec.Rect(_carCenter, CarHalfWidth, 14.5f)
+                        : ArenaBoundsSpec.CustomMultiDiff(_carCenter, CarHalfWidth, 15f, cuts.Slice(0, cutCount));
                     break;
                 }
                 case 6u:
@@ -281,14 +284,14 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                         cuts[cutCount++] = ArenaCutout.Rect(new Vector2(107.5f, 340f), 2.5f, 5f);
                         cuts[cutCount++] = ArenaCutout.Rect(new Vector2(105f, 362.5f), 5f, 2.5f);
                     }
-                    bounds = ArenaBoundsSpec.CustomMultiDiff(_carCenter, 10.5f, 15f, cuts.Slice(0, cutCount));
+                    bounds = ArenaBoundsSpec.CustomMultiDiff(_carCenter, CarHalfWidth, 15f, cuts.Slice(0, cutCount));
                     Portal0Entrance = new Vector2(96.5f, 350f);
                     Portal0Exit = new Vector2(92.5f, 350f);
                     PortalCount = 1;
                     break;
                 }
                 default:
-                    bounds = ArenaBoundsSpec.Rect(_carCenter, 10f, 14.5f);
+                    bounds = ArenaBoundsSpec.Rect(_carCenter, CarHalfWidth, 14.5f);
                     break;
             }
             _script.SetArenaModifierSynced(ModIdCarLayout, ModPrioCarLayout, ArenaModifierOp.ReplaceOuter, in bounds);
@@ -446,7 +449,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 sink.SubmitPlatformIsland(new PlatformIslandSpec
                 {
                     IslandId = 0,
-                    Bounds = ArenaBoundsSpec.Rect(_carCenter, 10.5f, 15f),
+                    Bounds = ArenaBoundsSpec.Rect(_carCenter, CarHalfWidth, 15f),
                     ElevationY = 0f,
                     ElevationToleranceY = 3f,
                     IsWalkableNow = true
@@ -521,7 +524,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 sink.SubmitPlatformIsland(new PlatformIslandSpec
                 {
                     IslandId = 0,
-                    Bounds = ArenaBoundsSpec.Rect(_carCenter, 10.5f, 15f),
+                    Bounds = ArenaBoundsSpec.Rect(_carCenter, CarHalfWidth, 15f),
                     ElevationY = 0f,
                     ElevationToleranceY = 3f,
                     IsWalkableNow = true

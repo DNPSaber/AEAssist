@@ -6,6 +6,21 @@
 规定由宿主拥有的 rotation 热键：它们只派发已发布的命名流程，从不直接施放动作。键位、启用条件、冲突提示与各道门控分别归谁管，也在这里划定。
 ## Requirements
 
+### Requirement: 自绘面板编辑当前会话的热键绑定
+宿主 SHALL 向有效 Draw 作用域的自绘面板开放当前循环热键快照及设置、清除、恢复声明默认值入口。它们 SHALL 复用原生绑定、持久化与派发机制，拒绝未知键、非法组合键和过期会话；冲突提示 SHALL NOT 改变既有派发优先级。
+
+#### Scenario: 自绘修改与原生界面回读
+- **WHEN** 面板成功修改当前循环已登记热键的绑定
+- **THEN** 原生作者界面读取同一份修改，重载后通过既有持久化路径恢复
+
+#### Scenario: 录制复用宿主采集
+- **WHEN** 面板请求录制当前循环热键
+- **THEN** 宿主共享录制器采集组合键，录制期间不派发技能，修饰键不作为主键，Esc 取消而退格清除绑定
+
+#### Scenario: 录制面板失效
+- **WHEN** 面板不再维持录制或所属会话已被替换
+- **THEN** 面板拥有的录制被释放，且不得取消其他入口随后取得的录制
+
 ### Requirement: 热键绑定已声明的命名流程
 定义 SHALL 以 `(PackageId, RotationId, hotkeyKey)` 标识，并引用当前发布版本的 `Binding`。`BindingKind` SHALL 封闭为三种：`Command`（代码决定，名称命中已声明的 `Command`）、`Mutation`（声明式偏好，名称命中已声明的 `NamedSettingMutation.Key`，派发即应用该 mutation）、`PriorityRequest`（声明式动作，名称命中已声明的模板 source key）。热键声明本身 SHALL 是纯值：SHALL NOT 携带回调、predicate、直接动作、目标或意图。每个热键的 `Binding.Name` SHALL 在 rotation 冻结时命中对应宣告集合；未命中 SHALL 在加载期以 `InvalidDefinition` 拒绝整候选，而不是在运行期静默不分派。**不存在指向 plan 的绑定种类**：热键不得请求 plan，外部影响 plan 激活的唯一途径是 `Mutation`。
 

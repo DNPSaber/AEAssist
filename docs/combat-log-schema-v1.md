@@ -40,7 +40,7 @@
 
 | 分类 `cat` | 事件 ID（`ev`） |
 |---|---|
-| `combat` | `combat.start`, `combat.end`, `log.dropped`, `combat.heartbeat`, `combat.scope`, `combat.rotation`, `combat.toggle`, `combat.countdown` |
+| `combat` | `combat.start`, `combat.end`, `log.dropped`, `combat.heartbeat`, `combat.scope`, `combat.rotation`, `combat.toggle`, `combat.countdown`, `combat.boundary_fallback` |
 | `sched` | `sched.submit.ok`, `sched.submit.fail`, `sched.attempt`, `sched.cast.cancel`, `sched.cast.block`, `sched.no_decision`, `sched.opener`, `sched.exec.gate`, `sched.exec.not_usable`, `sched.exec.resolve_miss`, `sched.exec.native_action`, `sched.burst.suppress`, `sched.fault`, `sched.diag` |
 | `plan` | `plan.transition`, `plan.wait`, `plan.window_blocked` |
 | `req` | `req.manual.enqueue`, `req.manual.drop`, `req.accept`, `req.reject`, `req.expire`, `req.cmd.fault`, `req.mit.trigger`, `req.mit.skip`, `req.kb.trigger` |
@@ -50,6 +50,8 @@
 | `job` | `job.load`, `job.compile`, `job.run_reset`, `job.action.dispatch`, `job.action.drop`, `job.action.rejected`, `job.watch.fire`, `job.watch.expire`, `job.confirm`, `job.hold_burst`, `job.hold_interrupt`, `job.script.log`, `job.script.error`, `job.script.trip` |
 | `acr` | `acr.log`（汇总 ACR 的 `Log.Debug/Info/Warning/Error`，`src` 为 `<acrFolder>`） |
 | `trust` | `trust.context`（`MechanicsCoordinator` 边沿运行上下文：`dutyKey`/`scriptState`/`activeModule`/`stageId`/`controlMovement`/`bossEngaged`/`arenaGateAllows`/`arena`）、`trust.load`（`EncounterHost` 声明式目录加载/重载与耗时，`kind`: `catalog`/`catalog_reload`）、`trust.compile`（`EncounterHost` 主线程刷出单副本按需 Roslyn 编译结果、耗时与诊断数）、`trust.flow.node`（`DutyFlowPortAdapters` 纯 JSON 副本流程节点推进）、`trust.phase`（`MechanicsCoordinator` 阶段切换边沿 `{ prev, next, trigger: "stage_change" }`）、`trust.slot.assign`（`MechanicsCoordinator` 组合槽位分配 `{ ruleId, slotIndex, partyPos, allowedMask, reason }`）、`trust.slot.rebind`（`MechanicsCoordinator` 槽位重绑定 `{ ruleId, standardSlot, actualSlot, reason, partyPos }`）、`trust.move.plan`（`MechanicsCoordinator` 走位计划边沿变更，含目标坐标、距离、紧急度、控制模式 `reason`，以及可选 `px`/`pz`/`hazards`/`topHazardActionId`/`takeover`/`owner`/`stillness`）、`trust.sprint.plan`（`MechanicsCoordinator` 冲刺请求/清除边沿，含距离、余量秒数与 `hasSprintReady`）、`trust.positional.plan`（`WorldHintsAndEdgeLogSystem` 近战身位与全局真北协同规划边沿决策）、`trust.guard.fallback`（`MechanicsSolveDispatcher` 异步管线首帧/主线程护栏熔断回退同步保底，`fallbackLevel`: `sync_bootstrap`）、`trust.hit.unplanned`（`MechanicsUnplannedHitTracker` 受击法医抓拍：`actionId`/`actionName`/`sourceEntityId`/`sourceDataId`/`damage`/`mechanicHint`/`playerX`/`playerZ`，以及可选 `hitKind`/`coverage`/`solverState`/`dutyKey`/`activeModule`/`scriptState`/`stageId`/`playerY`/`playerRot`/`playerHp`/`playerMaxHp`/`playerMoving`/`playerCasting`/`playerDead`/`playerStatuses`/`sourceBnpcNameId`/`sourceName`/`srcX`/`srcY`/`srcZ`/`srcRot`/`srcHitbox`/`effectX`/`effectY`/`effectZ`/`cast`/`solver`/`arena`/`activeHazardCount`/`matchingHazardCount`/`hazards`）、`trust.terrain.diff`（动态地形网格变化与连通性差分：`dutyKey`/`stageId`/`mapEffects`/`disappearedCells`/`disappearedAabb`/`restoredCells`/`restoredAabb`/`reachableCells`/`disconnectedCells`）、`trust.arena_mismatch`（脚本声明场地边界与实时地形/玩家落点不一致告警：`dutyKey`/`stageId`/`kind`/`durationSec`/`playerX`/`playerZ`/`signedDistanceInside`/`insideBlockedCells`/`arenaKind`） |
+
+`combat.boundary_fallback` 记录原生调用、文件和通信边界的异常类型、代码位置与累计次数。同一位置每 60 秒最多记录一次样本，常规取消不计入。Debug RPC 的 `runtime.boundaryFailures` 默认返回最近 32 个位置的累计次数及距上次发生的毫秒数。`totalSites` 统计已记录的位置数，列表被截断时标记 `sitesTruncated`，`overflow` 统计超过 512 个位置后未收录的异常次数，不记录异常消息、用户路径或请求正文。
 
 ### 本地动作请求诊断
 

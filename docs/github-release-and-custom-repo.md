@@ -64,21 +64,44 @@ Dalamud 每次升级插件都会切换到新的 `<AssemblyVersion>/` 安装目�
 
 ### 一键发布至 GitHub Releases
 
+`publish-release.bat`（委托 `tools/publish-release.ps1`）与 `publish-small.bat`（委托 `tools/publish-small.ps1`）**默认走云端发版**（通过环境变量 `AEASSIST4_RELEASE_DEFAULT_CLOUD=1` 开启，无需本机安装 `.NET` 或 `gh`）：仅在本地完成更新日志预检、提交 `version.json` 并推送 `v<ver>` Tag，触发 `.github/workflows/release.yml` 在云端完成编译打包与发布。传 `-Local` 可切换回本地构建打包并用 `gh` 发布；分阶段日志写入 `artifacts/agent-logs/<publish-release|publish-small>.{notes,build,package,git,release}.log`。
+
 ```powershell
-.\publish-release.bat                 # 常规版本（y+1, z=0）
-.\publish-small.bat                   # 小版本（仅 z+1）
-.\publish-release.bat -Bump major     # 大版本（x+1, y=0, z=0）
-.\publish-release.bat -DryRun         # 仅构建打包并预览产物与 gh 命令，不改动 git / version.json / GitHub
+.\publish-release.bat                 # 常规版本（y+1, z=0）：默认推 Tag 触发云端构建发版
+.\publish-small.bat                   # 小版本（仅 z+1）：默认推 Tag 触发云端构建发版
+.\publish-release.bat -Bump major     # 大版本（x+1, y=0, z=0）：默认推 Tag 触发云端构建发版
+.\publish-release.bat -DryRun         # 预检更新日志并预览云端推 Tag 命令，不改动 git / version.json / GitHub
+.\publish-release.bat -Local          # 强制在本地构建打包并通过 gh 创建 Release
+.\publish-release.bat -Local -DryRun  # 仅本地构建打包并预览产物与 gh 命令
 .\publish-release.bat -NoPrompt       # 无弹窗模式（脚本/自动化调用）
 ```
 
-`publish-release.bat`（委托 `tools/publish-release.ps1`）与 `publish-small.bat`（委托 `tools/publish-small.ps1`）按以下顺序执行，并将分阶段完整日志写入 `artifacts/agent-logs/<publish-release|publish-small>.{notes,build,package,git,release}.log`：
+**本地模式（`-Local`）执行顺序**：
 
 1. **预检**：检查 `git`、`dotnet`、`gh auth status`、工作区干净性（可通过 `-AllowDirty` 放宽）、本地 Tag 未冲突，并运行 `generate-release-notes.mjs --check --markdown Output/Release/ReleaseNotes-<ver>.md`。
-2. **构建与打包**：携带锁定目标版本执行 `build-release.bat full`，产出 `Output/Release/AEAssist4.zip`、`Output/Release/AEAssist4-Tools.zip` 与 `Output/Release/pluginmaster.json` 并核对。
+2. **构建与打包**：携带锁定目标版本执行 `build-release.bat release`（加 `-FullBuild` 走 `full`），产出 `Output/Release/AEAssist4.zip`、`Output/Release/AEAssist4-Tools.zip` 与 `Output/Release/pluginmaster.json` 并核对。
 3. **DryRun 出口**：传 `-DryRun` 时打印目标版本、zip 体积、`pluginmaster.json` 预览与 `gh release create` 命令后退出，不触碰 `version.json`、git 或 GitHub。
 4. **写回与推送**：仅写回并提交 `version.json`（`chore(release): 更新发布版本号为 <ver>`），创建 Tag `v<ver>` 并推送分支与 Tag 至 `origin`。
 5. **创建 Release**：执行 `gh release create v<ver> Output/Release/AEAssist4.zip Output/Release/AEAssist4-Tools.zip Output/Release/pluginmaster.json --title "AEAssist4 v<ver>" --notes-file Output/Release/ReleaseNotes-<ver>.md`。交互模式成功后自动将更新日志 Markdown 复制到剪贴板并弹窗汇报。
+
+### 云端编译发版（推 Tag 触发 GitHub Actions）
+
+仓库提供 `.github/workflows/release.yml`，由 `publish-release.bat` / `publish-small.bat` 默认触发（直接调用 `.ps1` 脚本时可显式传 `-Cloud`）：在本地只提交版本号与推送 Tag，由 GitHub 托管的 `windows-latest` Runner 完成云端编译、打包、校验与发布（无需本机安装游戏或 `gh` CLI）。
+
+也可以手动更新并提交 `version.json`（`schemaVersion: 2`、`version: "<x.y.z>"`）后推送匹配的正式版本 Tag `v<x.y.z>`。云端工作流会依次执行：
+
+1. **校验 Tag 与 `version.json`**：要求 Tag 严格匹配 `vX.Y.Z` 且与检出的 `version.json` 一致。
+2. **拉取编译期 Dalamud dev DLL**：通过 `tools/setup-dalamud-dev.mjs` 自动下载并缓存（默认国服 `cn` + `latest`）。
+3. **更新日志预检与构建打包**：运行 `generate-release-notes.mjs --check` 并执行 `build-release.bat release`（传入绝对路径 `AEAssistVersionFile` 与 `AEAssistNotesMode=strict`），核对 `AEAssist4.zip`、`AEAssist4-Tools.zip`、`pluginmaster.json` 与 `ReleaseNotes-<ver>.md`。
+4. **发布与后置联动**：使用 `gh release create` 创建 Release（若同名 Release 已存在则拒绝覆盖）。由于 GitHub Actions 中使用默认 `GITHUB_TOKEN` 创建的 Release 不会二次触发其他 `release.published` 工作流，`.github/workflows/release.yml` 会在发布成功后直接串行调用 `tools/notify-discord-release.mjs`（失败不阻断整体发布，可手动补发）与 `tools/cleanup-releases.mjs`。
+
+**手动补发 / 重跑 / 云端预演（`workflow_dispatch`）**：在 Actions 页面手动触发 `Release` 工作流时支持以下参数：
+
+- `tag`：要构建发布的版本 Tag（如 `v1.9.0`；在 tag ref 上触发时可留空）。
+- `dalamud_region`：`cn`（默认）或 `global`。
+- `dalamud_tag`：国服 Dalamud Release 标签（默认 `latest`，仅 `cn` 生效，可用于在上游突变时锁定稳定版本）。
+- `dry_run`：仅完成云端编译打包并上传 Actions Artifact（保留 7 天），不创建 Release、不推送 Discord、不清理旧 Release。
+- `skip_discord`：跳过 Discord 更新日志推送。
 
 ### 自动清理历史 Release
 

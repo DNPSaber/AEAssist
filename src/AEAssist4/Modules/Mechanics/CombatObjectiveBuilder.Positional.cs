@@ -66,6 +66,10 @@ public sealed partial class CombatObjectiveBuilder
         var baseAttackRange = JobRangeFacts.AttackRange(role);
         if (baseAttackRange <= 0f)
             return false;
+        // 舞者大小舞结束技、结束动作与提拉纳射程均为 15y，平面 Boss 战将有效贴近范围收紧至 14y（rangedReach=13y），
+        // 防止躲机制拉远至 17..24y 后停留在 25y 远敏攻击环外导致舞步空放。
+        if (role == JobRole.RangedDps && frame.Player.JobId == JobId.Dancer)
+            baseAttackRange = MathF.Min(baseAttackRange, 14.0f);
 
         var targetRadius = target.HitboxRadiusYalms is { } tr && float.IsFinite(tr) && tr >= 0f ? tr : 0f;
         var playerRadius = frame.Player.HitboxRadiusYalms is { } pr && float.IsFinite(pr) && pr >= 0f ? pr : 0f;

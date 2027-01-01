@@ -23,6 +23,7 @@ internal sealed class AsyncCallbackSymbols
     private readonly INamedTypeSymbol? _contextFreeTask;
     private readonly INamedTypeSymbol? _contextFreeTaskOfT;
     private readonly INamedTypeSymbol? _frameworkDispatcher;
+    private readonly INamedTypeSymbol? _managedWorkHost;
     private readonly INamedTypeSymbol? _iFramework;
     private readonly INamedTypeSymbol? _iPluginLog;
     private readonly INamedTypeSymbol? _iPluginInterface;
@@ -45,10 +46,28 @@ internal sealed class AsyncCallbackSymbols
         _contextFreeTask = compilation.GetTypeByMetadataName("AEAssist4.Framework.Async.ContextFreeTask");
         _contextFreeTaskOfT = compilation.GetTypeByMetadataName("AEAssist4.Framework.Async.ContextFreeTask`1");
         _frameworkDispatcher = compilation.GetTypeByMetadataName("AEAssist4.Framework.Services.FrameworkDispatcher");
+        _managedWorkHost = compilation.GetTypeByMetadataName("AEAssist4.Framework.Async.ManagedBackgroundWorkHost");
         _iFramework = compilation.GetTypeByMetadataName("Dalamud.Plugin.Services.IFramework");
         _iPluginLog = compilation.GetTypeByMetadataName("Dalamud.Plugin.Services.IPluginLog");
         _iPluginInterface = compilation.GetTypeByMetadataName("Dalamud.Plugin.IDalamudPluginInterface");
         _configuration = compilation.GetTypeByMetadataName("AEAssist4.Config.Configuration");
+    }
+
+    public bool IsManagedWorkCallback(IMethodSymbol method) =>
+        _managedWorkHost is not null
+        && method.Name is "Run" or "RunAsync" or "Stop" or "StopWithCleanup" or "StopAsync"
+        && SymbolEqualityComparer.Default.Equals(method.ContainingType?.OriginalDefinition, _managedWorkHost);
+
+    public bool IsBackgroundEntryMethod(IMethodSymbol method)
+    {
+        if (method.ContainingType is not { } owner)
+            return false;
+
+        return IsManagedWorkCallback(method)
+            || (method.Name == "Run" && IsTask(owner))
+            || (method.Name == "ContinueWith" && IsTaskOrTaskOfT(owner))
+            || (method.Name == "StartNew" && IsTaskFactory(owner))
+            || (method.Name is "QueueUserWorkItem" or "UnsafeQueueUserWorkItem" && IsThreadPool(owner));
     }
 
     public bool IsTask(INamedTypeSymbol type)

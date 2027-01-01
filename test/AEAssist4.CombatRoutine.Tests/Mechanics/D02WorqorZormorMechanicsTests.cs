@@ -293,4 +293,159 @@ public sealed class D02WorqorZormorMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void Issue465_Boss2Kahderyor_GazePreLocksFacingEarlierUnderLowLatency()
+    {
+        var lowLatency = new LatencyBudgetModel(30f, hasRttSample: true);
+        Assert.True(lowLatency.ComputeFacingPreLockSec(isReturnStun: false) >= 0.65f);
+        Assert.True(lowLatency.ComputeFacingPreLockSec(isReturnStun: true) >= 0.70f);
+
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            // Live coordinates from 20270101_024819_T1193_NIN_0006.jsonl (36297u gaze).
+            var bossPos = new Vector2(-53.025f, -57.023f);
+            var playerPos = new Vector2(-68.13f, -59.35f);
+            var boss = MakeNpc(BossEntityId, OidBoss2, bossPos) with { IsCasting = true, CastActionId = 36297u, CastRemainingMs = 4700 };
+            var tStart = StepBoss(script, tracker, sink, 100_470L, ref frameIdx, playerPos, [boss],
+                [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36297u, 100_470L, 0, seq++)
+                {
+                    EffectPositionYalms = new Vector3(bossPos.X, 0f, bossPos.Y)
+                }], out var mod);
+
+            // At 0.55s before gaze resolution (104.62s), player facing boss (1.418 rad) must already be pre-locked away.
+            var bossLate = boss with { CastRemainingMs = 550 };
+            var tCheck = StepBoss(script, tracker, sink, 104_620L, ref frameIdx, playerPos, [bossLate], Array.Empty<CombatEvent>(), out _);
+            Assert.Equal(1, sink.Gazes.Length);
+            Span<ForbiddenFacingArc> arcs = stackalloc ForbiddenFacingArc[2];
+            var arcCount = CombatObjectiveBuilder.BuildGazeForbiddenArcs(sink.Gazes, playerPos, arcs);
+            Assert.Equal(1, arcCount);
+
+            var locked = SyncRealtimeGuard.TrySolveMinimumSafeFacing(
+                currentFacingRad: 1.418f,
+                nowSec: tCheck,
+                in lowLatency,
+                arcs[..arcCount],
+                ReadOnlySpan<ForbiddenFacingArc>.Empty,
+                out var safeFacingRad);
+            Assert.True(locked, $"Expected gaze pre-lock active at rem={sink.Gazes[0].EndSec - tCheck:F2}s (start={tStart:F2}s).");
+            var angleDiff = MathF.Abs(MechanicsMath.WrapAngleRad(safeFacingRad - arcs[0].CenterAngleRad));
+            Assert.True(angleDiff >= arcs[0].HalfAngleRad - 1e-3f, $"Expected safeFacingRad outside forbidden arc, diff={angleDiff:F3}");
+
+            // FacingConstraintSnapshot must also block instant boss-facing action (e.g. Throwing Dagger 2247).
+            var gate = new FacingConstraintSnapshot();
+            gate.Begin(tCheck, available: true);
+            gate.TryAddArc(new FacingArcObservation
+            {
+                CenterAngleRad = arcs[0].CenterAngleRad,
+                HalfAngleRad = arcs[0].HalfAngleRad,
+                ActivateAtSec = arcs[0].ActivateAtSec,
+                ExpireAtSec = arcs[0].ExpireAtSec,
+                IsReturnStun = false,
+                Reason = FacingConstraintReason.Gaze
+            });
+            gate.Seal(lowLatency);
+            var preview = new FacingActionPreview
+            {
+                TurnKind = FacingActionTurnKind.TargetFacing,
+                TargetBearingRad = MathF.Atan2(bossPos.X - playerPos.X, bossPos.Y - playerPos.Y),
+                AngularHalfWidthRad = 0.05f,
+                StartSec = tCheck,
+                EndSec = tCheck,
+                DirectionKnown = true
+            };
+            Assert.Equal(FacingGateVerdict.Forbidden, gate.Evaluate(in preview).Verdict);
+
+            mod.ResetRun();
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Issue465_Boss3Gurfurlur_Windswrath2KeepsAnchorAfterCastFinishedAndAvoidsMovingWhirlwinds()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            var bossPos = new Vector2(-54f, -195f);
+            var boss = MakeNpc(BossEntityId, OidBoss3, bossPos);
+
+            const ulong w1 = 0x4000_7001UL;
+            const ulong w2 = 0x4000_7002UL;
+            const ulong w3 = 0x4000_7003UL;
+            const ulong w4 = 0x4000_7004UL;
+
+            EntitySnapshot[] BuildEntitiesAt(float dtSec)
+            {
+                // Live moving whirlwinds moving +/-3.0 y/s along X at Z=-180/-190/-200/-210.
+                return
+                [
+                    boss,
+                    MakeNpc(w1, 0x4160u, new Vector2(-58.4f + 3.0f * dtSec, -180f)),
+                    MakeNpc(w2, 0x4160u, new Vector2(-49.7f - 3.0f * dtSec, -190f)),
+                    MakeNpc(w3, 0x4160u, new Vector2(-58.4f + 3.0f * dtSec, -200f)),
+                    MakeNpc(w4, 0x4160u, new Vector2(-49.7f - 3.0f * dtSec, -210f))
+                ];
+            }
+
+            // Start Windswrath 2 (39074u) and sample moving winds across two ticks 0.5s apart so velocity (3.0 y/s) is established.
+            StepBoss(script, tracker, sink, 143_270L, ref frameIdx, new Vector2(-50.3f, -194.4f), BuildEntitiesAt(0f),
+                [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 39074u, 143_270L, 0, seq++)
+                {
+                    EffectPositionYalms = new Vector3(bossPos.X, 0f, bossPos.Y)
+                }], out var mod);
+            StepBoss(script, tracker, sink, 157_000L, ref frameIdx, new Vector2(-50.3f, -194.4f), BuildEntitiesAt(0f), Array.Empty<CombatEvent>(), out _);
+            StepBoss(script, tracker, sink, 157_500L, ref frameIdx, new Vector2(-50.3f, -194.4f), BuildEntitiesAt(0.5f), Array.Empty<CombatEvent>(), out _);
+
+            // Moving whirlwinds must emit forward-lookahead Capsule hazards tagged with 36311u.
+            Assert.True(sink.Hazards.Length >= 4);
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.Equal(HazardKind.Capsule, sink.Hazards[i].Kind);
+                Assert.Equal(36311u, sink.HazardMeta[i].ActionId);
+            }
+
+            // Finish cast at 158.29s; anchor must remain active at 158.89s (+0.60s) during server KB delay.
+            StepBoss(script, tracker, sink, 158_290L, ref frameIdx, new Vector2(-50.3f, -194.4f), BuildEntitiesAt(1.29f),
+                [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 39074u, 158_290L, 0, seq++)], out _);
+            StepBoss(script, tracker, sink, 158_890L, ref frameIdx, new Vector2(-50.3f, -194.4f), BuildEntitiesAt(1.89f), Array.Empty<CombatEvent>(), out _);
+
+            Assert.True(sink.Knockbacks.Length > 0, "Expected knockback override kept alive after CastFinished.");
+            Assert.True(sink.HasGoal, "Expected mandatory safe knockback anchor kept alive after CastFinished.");
+
+            var anchor = sink.Goal.TargetPosition;
+            var dir = Vector2.Normalize(anchor - bossPos);
+            var landing = bossPos + dir * (3.5f + 15f);
+            // Verify 15y knockback landing clears all 4 extrapolated whirlwinds at t=159.79s (+0.90s).
+            var landingWinds = BuildEntitiesAt(2.79f);
+            for (var i = 1; i < landingWinds.Length; i++)
+            {
+                var wPos = new Vector2(landingWinds[i].PositionYalms!.Value.X, landingWinds[i].PositionYalms!.Value.Z);
+                var dist = Vector2.Distance(landing, wPos);
+                Assert.True(dist > 5.0f, $"Knockback landing {landing} hit whirlwind {i} at {wPos} (dist={dist:F2}y).");
+            }
+
+            mod.ResetRun();
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

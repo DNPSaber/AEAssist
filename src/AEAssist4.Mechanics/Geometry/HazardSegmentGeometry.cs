@@ -73,10 +73,16 @@ public static class HazardSegmentGeometry
         if (h.IsInvertedSafeZone)
             return MathF.Min(SanitizeSdf(h.SignedDistance(a)), SanitizeSdf(h.SignedDistance(b)));
 
-        var (sin, cos) = MathF.SinCos(h.FacingRadians);
-        var aLocal = ToLocal(h.Origin, sin, cos, a);
-        var bLocal = ToLocal(h.Origin, sin, cos, b);
-        return SegmentToAabbMinSdf(aLocal, bLocal, -h.Param3, h.Param1, -h.Param2, h.Param2);
+        return ComputeRectMinSdf(a, b, h.Origin, h.FacingRadians, h.Param1, h.Param2, h.Param3);
+    }
+
+    internal static float ComputeRectMinSdf(
+        Vector2 a, Vector2 b, Vector2 origin, float facingRadians, float length, float halfWidth, float backLength)
+    {
+        var (sin, cos) = MathF.SinCos(facingRadians);
+        var aLocal = ToLocal(origin, sin, cos, a);
+        var bLocal = ToLocal(origin, sin, cos, b);
+        return SegmentToAabbMinSdf(aLocal, bLocal, -backLength, length, -halfWidth, halfWidth);
     }
 
     private static float ComputeCrossMinSdf(in HazardPrimitive h, Vector2 a, Vector2 b)

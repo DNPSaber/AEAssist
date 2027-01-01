@@ -357,15 +357,7 @@ internal static class AsyncCallbackRules
         {
             if (semanticModel.GetSymbolInfo(inv, ct).Symbol is IMethodSymbol method)
             {
-                var target = method.ReducedFrom ?? method;
-                if (target.ContainingType is { } owner
-                    && ((target.Name == "Run" && symbols.IsTask(owner))
-                        || (target.Name == "ContinueWith" && symbols.IsTaskOrTaskOfT(owner))
-                        || (target.Name == "StartNew" && symbols.IsTaskFactory(owner))
-                        || (target.Name is "QueueUserWorkItem" or "UnsafeQueueUserWorkItem" && symbols.IsThreadPool(owner))))
-                {
-                    return true;
-                }
+                return symbols.IsBackgroundEntryMethod(method.ReducedFrom ?? method);
             }
         }
 

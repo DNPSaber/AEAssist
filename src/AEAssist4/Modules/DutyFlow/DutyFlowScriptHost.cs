@@ -5,6 +5,7 @@ using AEAssist4.Config;
 using AEAssist4.ContentPacks;
 using AEAssist4.DutyFlow.Repository;
 using AEAssist4.Framework;
+using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
 using AEAssist4.Mechanics;
@@ -473,8 +474,6 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
     }
 
     // 后台执行副本流程脚本 Roslyn 编译并通过 FrameworkDispatcher 切回框架线程挂载，按代次取消与清理过期 ALC。
-    [SuppressMessage("AEAssist4", "AEAS0010",
-        Justification = "Background Roslyn compilation seam for optional DutyFlow scripts so 60fps DutyFlowFrameUpdate never blocks.")]
     [SuppressMessage("AEAssist4", "AEAS0011",
         Justification = "Lock guards generation/in-flight/completed handoff between background DutyFlow compiler workers and the framework thread.")]
     private sealed class AsyncFlowScriptCompiler(
@@ -482,6 +481,7 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
         FrameworkDispatcher? dispatcher,
         Action onCompletedDrain) : IDisposable
     {
+        private readonly ManagedBackgroundWorkHost _work = new(nameof(AsyncFlowScriptCompiler));
         private readonly object _lock = new();
         private readonly Dictionary<string, (long Generation, CancellationTokenSource Cts, Task Task)> _inFlight =
             new(StringComparer.OrdinalIgnoreCase);
@@ -505,9 +505,9 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
                     return;
 
                 generation = _generation;
-                cts = new CancellationTokenSource();
+                cts = _work.Link(CancellationToken.None);
                 var token = cts.Token;
-                var task = Task.Run(() =>
+                var task = _work.Run(_ =>
                 {
                     try
                     {
@@ -571,7 +571,7 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
                         try { cts.Dispose(); }
                         catch (ObjectDisposedException) { }
                     }
-                }, CancellationToken.None);
+                });
 
                 _inFlight[scriptKey] = (generation, cts, task);
             }
@@ -634,6 +634,7 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
                 toUnload[i]?.Unload();
         }
 
+        [SuppressMessage("AEAssist4", "AEAS0010", Justification = "Offline script harness waits for the requested generation.")]
         public bool WaitForAllForTest(int timeoutMs)
         {
             Task[] tasks;
@@ -647,7 +648,7 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
                     tasks[idx++] = entry.Task;
             }
 
-            return Task.WaitAll(tasks, timeoutMs);
+            return ManagedBackgroundWorkHost.WaitForOffline(Task.WhenAll(tasks), TimeSpan.FromMilliseconds(timeoutMs));
         }
 
         public void Dispose()
@@ -660,6 +661,7 @@ public sealed class DutyFlowScriptHost : IDutyFlowScriptResolver, IDisposable
             }
 
             CancelAllAndDiscardPending();
+            _work.Dispose();
         }
     }
 

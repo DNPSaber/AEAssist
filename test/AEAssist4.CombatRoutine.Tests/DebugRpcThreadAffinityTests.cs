@@ -111,8 +111,10 @@ public sealed class DebugRpcThreadAffinityTests
         }
     }
 
-    [Fact]
-    public async Task StopWhileARequestIsInFlightNeverLeavesTheCallerHanging()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StopWhileARequestIsInFlightNeverLeavesTheCallerHanging(bool dispose)
     {
         using var fixture = new ServerFixture([new ProbeProvider("probe")]);
         fixture.MarkFrameworkThread();
@@ -125,15 +127,25 @@ public sealed class DebugRpcThreadAffinityTests
         while (fixture.InFlight < 1 && deadline.Elapsed < TimeSpan.FromSeconds(5))
             wait.SpinOnce();
         Assert.Equal(1, fixture.InFlight);
+        var failures = ShutdownErrors();
 
         // 在途请求还在等框架线程时就停：请求方必须拿到答复或明确失败。
-        fixture.StopServer();
+        if (dispose)
+            fixture.DisposeServer();
+        else
+            fixture.StopServer();
 
         using var response = await pending;
         Assert.True(
             response.StatusCode is HttpStatusCode.OK or HttpStatusCode.ServiceUnavailable,
             $"expected an answer or a clear failure, got {(int)response.StatusCode}");
         Assert.False(fixture.Status.Bound);
+        Assert.Equal(failures, ShutdownErrors());
+
+        static long ShutdownErrors() => BoundaryDiagnostics.Snapshot()["sites"]!.AsArray()
+            .Where(row => row!["source"]!.GetValue<string>() == nameof(DebugRpcServer)
+                && row["exception"]!.GetValue<string>() == nameof(ObjectDisposedException))
+            .Sum(row => row!["count"]!.GetValue<long>());
     }
 
     [Fact]
@@ -277,6 +289,8 @@ public sealed class DebugRpcThreadAffinityTests
         public void Start() => _server.Start();
 
         public void StopServer() => _server.Stop();
+
+        public void DisposeServer() => _server.Dispose();
 
         // 默认带上当前令牌：`Start()` 每次都会生成一个新的，测试不该各自记住它。
         // 令牌缺失/写错的路径由 `DebugRpcAuthTests` 单独钉住。

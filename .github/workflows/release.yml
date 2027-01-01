@@ -1,0 +1,328 @@
+# AEAssist4 云端编译与发版工作流（本地推 Tag 触发）。
+#
+# - 触发：推送正式版本 Tag（vX.Y.Z）自动执行；也支持 workflow_dispatch 手动补发、重跑或预演（dry_run）。
+# - 构建环境：GitHub 托管 windows-latest Runner，直接复用 build-release.bat release 与既有打包/校验脚本，
+#   通过 tools/setup-dalamud-dev.mjs 自动拉取编译期 Dalamud dev DLL（无需本机安装游戏或 XIVLauncherCN）。
+# - 联动说明：GITHUB_TOKEN 创建的 Release 不会二次触发 release.published 事件，
+#   因此本工作流在创建 Release 成功后直接串行调用 notify-discord-release.mjs 与 cleanup-releases.mjs。
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and publish (e.g. v1.9.0; optional when running on a tag ref)
+        type: string
+        required: false
+        default: ''
+      dalamud_region:
+        description: Dalamud dev archive region
+        type: choice
+        default: cn
+        options:
+          - cn
+          - global
+      dalamud_tag:
+        description: CN Dalamud release tag (only applies when dalamud_region=cn)
+        type: string
+        required: false
+        default: 'latest'
+      dry_run:
+        description: Build, package, and upload Actions artifacts without creating a GitHub Release
+        type: boolean
+        default: false
+      skip_discord:
+        description: Skip Discord release announcement
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event_name == 'push' && github.ref_name || inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+    steps:
+      - name: Resolve release tag
+        id: meta
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ('${{ github.event_name }}' -eq 'push') {
+            $tag = '${{ github.ref_name }}'.Trim()
+            $dryRun = 'false'
+            $region = 'cn'
+            $dalamudTag = 'latest'
+            $skipDiscord = 'false'
+          } else {
+            $inputTag = '${{ inputs.tag }}'.Trim()
+            if ($inputTag) {
+              $tag = $inputTag
+            } elseif ('${{ github.ref_type }}' -eq 'tag') {
+              $tag = '${{ github.ref_name }}'.Trim()
+            } else {
+              throw 'workflow_dispatch requires inputs.tag (e.g. v1.9.0) when not running on a tag ref.'
+            }
+            $dryRun = if ('${{ inputs.dry_run }}' -eq 'true') { 'true' } else { 'false' }
+            $region = '${{ inputs.dalamud_region }}'.Trim().ToLowerInvariant()
+            if (-not $region) { $region = 'cn' }
+            $dalamudTag = '${{ inputs.dalamud_tag }}'.Trim()
+            if (-not $dalamudTag) { $dalamudTag = 'latest' }
+            $skipDiscord = if ('${{ inputs.skip_discord }}' -eq 'true') { 'true' } else { 'false' }
+          }
+
+          if ($tag -notmatch '^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$') {
+            throw "Invalid release tag '$tag'. Expected strict SemVer tag format vX.Y.Z."
+          }
+          $version = $tag.Substring(1)
+
+          if ($region -notin @('cn', 'global')) {
+            throw "Invalid dalamud_region '$region'. Expected 'cn' or 'global'."
+          }
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "dry_run=$dryRun" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "region=$region" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "dalamud_tag=$dalamudTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "skip_discord=$skipDiscord" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release: tag=$tag version=$version dry_run=$dryRun region=$region dalamud_tag=$dalamudTag skip_discord=$skipDiscord"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify version.json matches tag
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $versionFile = Join-Path $env:GITHUB_WORKSPACE 'version.json'
+          if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) {
+            throw "version.json not found at $versionFile"
+          }
+          $doc = Get-Content -LiteralPath $versionFile -Raw -Encoding UTF8 | ConvertFrom-Json
+          $schema = if ($doc.PSObject.Properties['schemaVersion']) { [int]$doc.schemaVersion } else { 1 }
+          $fileVersion = ([string]$doc.version).Trim()
+          $targetVersion = '${{ steps.meta.outputs.version }}'
+          if ($schema -ne 2 -or $fileVersion -ne $targetVersion) {
+            throw "version.json mismatch: expected schemaVersion=2 and version='$targetVersion', got schemaVersion=$schema and version='$fileVersion'. Please update and commit version.json before tagging."
+          }
+          Write-Host "version.json verified: schemaVersion=$schema version=$fileVersion"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Ensure 7z extractor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Get-Command 7z -ErrorAction SilentlyContinue) {
+            Write-Host "7z already on PATH: $((Get-Command 7z).Source)"
+            exit 0
+          }
+          $defaultDir = 'C:\Program Files\7-Zip'
+          $defaultExe = Join-Path $defaultDir '7z.exe'
+          if (Test-Path -LiteralPath $defaultExe -PathType Leaf) {
+            $defaultDir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+            Write-Host "Added $defaultDir to GITHUB_PATH."
+            exit 0
+          }
+          Write-Host "7z not found; installing via Chocolatey..."
+          choco install 7zip.portable -y --no-progress
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to install 7zip.portable (exit code $LASTEXITCODE)."
+          }
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-win-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-win-
+
+      - name: Cache Dalamud dev assemblies
+        uses: actions/cache@v4
+        with:
+          path: artifacts/dalamud-dev
+          key: dalamud-dev-win-${{ steps.meta.outputs.region }}-${{ steps.meta.outputs.dalamud_tag }}-${{ hashFiles('tools/setup-dalamud-dev.mjs') }}
+          restore-keys: |
+            dalamud-dev-win-${{ steps.meta.outputs.region }}-
+
+      - name: Bootstrap Dalamud dev assemblies
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $region = '${{ steps.meta.outputs.region }}'
+          $dalamudTag = '${{ steps.meta.outputs.dalamud_tag }}'
+          if ($region -eq 'cn') {
+            node tools/setup-dalamud-dev.mjs --region cn --tag $dalamudTag
+          } else {
+            node tools/setup-dalamud-dev.mjs --region global
+          }
+          if ($LASTEXITCODE -ne 0) { throw "setup-dalamud-dev.mjs failed (exit code $LASTEXITCODE)." }
+          node tools/setup-dalamud-dev.mjs --check
+          if ($LASTEXITCODE -ne 0) { throw "Dalamud dev check failed (exit code $LASTEXITCODE)." }
+
+      - name: Check commits and generate release notes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '${{ steps.meta.outputs.version }}'
+          $notesPath = "Output/Release/ReleaseNotes-$ver.md"
+          node tools/generate-release-notes.mjs version.json --check --version $ver --markdown $notesPath
+          if ($LASTEXITCODE -ne 0) { throw "generate-release-notes.mjs failed (exit code $LASTEXITCODE)." }
+
+      - name: Build and package Dalamud release
+        shell: cmd
+        env:
+          AEAssistNotesMode: strict
+          AEAssistVersionFile: ${{ github.workspace }}\version.json
+          AEAssistReleaseVersion: ${{ steps.meta.outputs.version }}
+          AEAssistRepoSlug: ${{ github.repository }}
+        run: call build-release.bat release
+
+      - name: Verify packaged artifacts and summarize
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $ver = '${{ steps.meta.outputs.version }}'
+          $zipPath = 'Output/Release/AEAssist4.zip'
+          $toolsZipPath = 'Output/Release/AEAssist4-Tools.zip'
+          $masterPath = 'Output/Release/pluginmaster.json'
+          $notesPath = "Output/Release/ReleaseNotes-$ver.md"
+
+          foreach ($path in @($zipPath, $toolsZipPath, $masterPath, $notesPath)) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Missing release artifact: $path"
+            }
+          }
+
+          $masterRaw = Get-Content -LiteralPath $masterPath -Raw -Encoding UTF8
+          $master = $masterRaw | ConvertFrom-Json
+          $entry = if ($master -is [array]) { $master[0] } else { $master }
+          $expectedAsmVer = "$ver.0"
+          $expectedLinkPart = "/releases/download/$tag/AEAssist4.zip"
+          if ([string]$entry.AssemblyVersion -ne $expectedAsmVer) {
+            throw "pluginmaster.json AssemblyVersion mismatch: expected '$expectedAsmVer', got '$($entry.AssemblyVersion)'."
+          }
+          if (-not ([string]$entry.DownloadLinkInstall).Contains($expectedLinkPart)) {
+            throw "pluginmaster.json DownloadLinkInstall mismatch: expected to contain '$expectedLinkPart', got '$($entry.DownloadLinkInstall)'."
+          }
+
+          $zipSize = (Get-Item -LiteralPath $zipPath).Length / 1MB
+          $toolsSize = (Get-Item -LiteralPath $toolsZipPath).Length / 1MB
+          $modeLabel = if ('${{ steps.meta.outputs.dry_run }}' -eq 'true') { 'dry-run (artifact only)' } else { 'publish' }
+          $summary = @(
+            ('### AEAssist4 Release Build ({0})' -f $tag),
+            '',
+            ('- **Version**: `{0}` (AssemblyVersion: `{1}`)' -f $ver, $expectedAsmVer),
+            ('- **Mode**: `{0}`' -f $modeLabel),
+            ('- **AEAssist4.zip**: {0:N2} MB' -f $zipSize),
+            ('- **AEAssist4-Tools.zip**: {0:N2} MB' -f $toolsSize),
+            ('- **Dalamud dev**: region=`{0}` tag=`{1}`' -f '${{ steps.meta.outputs.region }}', '${{ steps.meta.outputs.dalamud_tag }}'),
+            '',
+            '#### pluginmaster.json',
+            '```json',
+            $masterRaw.TrimEnd(),
+            '```'
+          ) -join "`n"
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload dry-run artifacts
+        if: steps.meta.outputs.dry_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aeassist4-release-${{ steps.meta.outputs.tag }}
+          path: |
+            Output/Release/AEAssist4.zip
+            Output/Release/AEAssist4-Tools.zip
+            Output/Release/pluginmaster.json
+            Output/Release/ReleaseNotes-${{ steps.meta.outputs.version }}.md
+          retention-days: 7
+
+      - name: Create GitHub Release
+        id: publish
+        if: steps.meta.outputs.dry_run != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ steps.meta.outputs.tag }}'
+          $ver = '${{ steps.meta.outputs.version }}'
+          $repo = '${{ github.repository }}'
+          $notesPath = "Output\Release\ReleaseNotes-$ver.md"
+
+          $prevPref = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          try {
+            & gh release view $tag --repo $repo 2>&1 | Out-Null
+            $viewCode = $LASTEXITCODE
+          } finally {
+            $ErrorActionPreference = $prevPref
+          }
+          if ($viewCode -eq 0) {
+            throw "GitHub Release '$tag' already exists in $repo. Refusing to overwrite published assets."
+          }
+
+          & gh release create $tag 'Output\Release\AEAssist4.zip' 'Output\Release\AEAssist4-Tools.zip' 'Output\Release\pluginmaster.json' --repo $repo --title "AEAssist4 $tag" --notes-file $notesPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "gh release create failed (exit code $LASTEXITCODE)."
+          }
+
+      - name: Notify Discord release channels
+        id: discord
+        if: steps.publish.outcome == 'success' && steps.meta.outputs.skip_discord != 'true'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_WEBHOOK_ZH: ${{ secrets.DISCORD_WEBHOOK_ZH }}
+          DISCORD_WEBHOOK_EN: ${{ secrets.DISCORD_WEBHOOK_EN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tools/notify-discord-release.mjs --tag '${{ steps.meta.outputs.tag }}'
+          if ($LASTEXITCODE -ne 0) {
+            throw "notify-discord-release.mjs failed (exit code $LASTEXITCODE)."
+          }
+
+      - name: Cleanup old GitHub Releases
+        if: steps.publish.outcome == 'success'
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_COUNT: '3'
+          DRY_RUN: 'false'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tools/cleanup-releases.mjs
+          if ($LASTEXITCODE -ne 0) {
+            throw "cleanup-releases.mjs failed (exit code $LASTEXITCODE)."
+          }

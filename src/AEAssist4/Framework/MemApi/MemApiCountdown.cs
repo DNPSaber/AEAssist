@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 
 namespace AEAssist4.Framework.MemApi;
@@ -44,8 +45,9 @@ internal sealed class MemApiCountdown : IMemApiCountdown
         {
             return FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return null;
         }
     }

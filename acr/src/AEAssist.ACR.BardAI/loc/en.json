@@ -68,6 +68,8 @@
   "ai.bard.short.dot": "DoT",
   "ai.bard.hold_apex": "Hold Apex Arrow",
   "ai.bard.hold_apex_hint": "Holds Apex Arrow to bank Soul Voice for downtime, burst, or the next pull.",
+  "ai.bard.auto_cleanse": "Automatic Warden's Paean",
+  "ai.bard.auto_cleanse_hint": "Automatically cast Warden's Paean in combat on yourself or a party member within 30 yalms who has a dispellable debuff.",
   "ai.bard.short.hold_apex": "Hold Apex",
   "ai.bard.restore_hint": "Re-enable both DoTs and clear the banned action list",
   "ai.bard.hotkey.troubadour": "Troubadour",

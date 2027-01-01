@@ -108,7 +108,8 @@ public sealed class AsyncCallbackSafetyAnalyzer : DiagnosticAnalyzer
         if (invokedName is null)
             return;
 
-        if (invokedName is not ("ContinueWith" or "Run" or "StartNew" or "QueueUserWorkItem" or "UnsafeQueueUserWorkItem" or "RunOnFrameworkThread" or "RunOnTick"))
+        if (invokedName is not ("ContinueWith" or "Run" or "StartNew" or "QueueUserWorkItem" or "UnsafeQueueUserWorkItem"
+            or "RunOnFrameworkThread" or "RunOnTick" or "RunAsync" or "Stop" or "StopWithCleanup" or "StopAsync"))
             return;
 
         if (AnalyzerHelpers.IsInsideNameOf(node, context.SemanticModel, context.CancellationToken))
@@ -121,6 +122,14 @@ public sealed class AsyncCallbackSafetyAnalyzer : DiagnosticAnalyzer
         var owner = target.ContainingType;
         if (owner is null)
             return;
+
+        // The host observes faults even when the caller discards its task.
+        if (symbols.IsManagedWorkCallback(target))
+        {
+            AsyncCallbackFlowScanner.AnalyzeBackgroundDelegateArguments(
+                context, method, node.ArgumentList, symbols, $"ManagedBackgroundWorkHost.{target.Name}");
+            return;
+        }
 
         // 子规则 2：Task.ContinueWith / Task<T>.ContinueWith
         if (target.Name == "ContinueWith" && symbols.IsTaskOrTaskOfT(owner))

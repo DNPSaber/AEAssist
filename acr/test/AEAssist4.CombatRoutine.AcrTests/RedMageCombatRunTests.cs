@@ -2554,4 +2554,47 @@ public sealed class RedMageCombatRunTests
         public TimelineSchedule? Current => current;
         public TimelinePhaseState PhaseState => default;
     }
+
+    [Fact]
+    public void ManaficationHoldsForEmboldenAfterResetAndAtSyncedLevels()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var ogcd = frozen.ResolverHandlers["Ogcd:redmage-ogcd"];
+
+        // 1. 未观测过首轮爆发（模拟四人本跨波脱战或死亡/开关重开）且鼓励尚余 10s 冷却：魔元化必须暂缓等待鼓励对齐。
+        var holdFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(30, 30, 0),
+            inCombat: true, nowMs: 120_000, targetDistance: 12f, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value == "embolden"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 10_000 }
+                : s);
+        frozen.Update?.Invoke(holdFrame, lifecycleCtx);
+        AssertNotAction(ogcd(holdFrame, resolverCtx), "manafication");
+
+        // 2. 鼓励刚交出（JustEmboldened）后立即释放魔元化对齐。
+        var alignedFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(30, 30, 0),
+            inCombat: true, nowMs: 130_600, targetDistance: 12f, canSubmitGcd: false, canSubmitOgcd: true,
+            actionOverride: s => s.ActionKey.Value == "embolden"
+                ? s with { IsOffCooldown = false, IsUsable = false, CooldownRemainingMs = 119_500 }
+                : s);
+        frozen.Update?.Invoke(alignedFrame, lifecycleCtx);
+        var manaResult = ogcd(alignedFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, manaResult.Outcome);
+        Assert.Equal("manafication", manaResult.Intent.ActionKey.Value);
+
+        // 3. Lv.80 同步本 250s 连续战斗：除起手外魔元化均须与鼓励对齐（不得提前 10s 偷跑）。
+        var syncedAttempts = Run(80, 1, 250_000, countdownMs: 15_000);
+        var emboldens = syncedAttempts.Where(a => a.ActualId == EmboldenId).ToArray();
+        var manafications = syncedAttempts.Where(a => a.ActualId == ManaficationId).ToArray();
+        Assert.True(emboldens.Length >= 2 && manafications.Length >= 2,
+            $"Expected >=2 bursts at Lv80, emb=[{string.Join(",", emboldens.Select(e => e.SubmittedAtMs))}], mana=[{string.Join(",", manafications.Select(m => m.SubmittedAtMs))}]");
+        for (var i = 1; i < manafications.Length; i++)
+        {
+            var m = manafications[i];
+            var nearestEmb = emboldens.OrderBy(e => Math.Abs(e.SubmittedAtMs - m.SubmittedAtMs)).First();
+            Assert.True(m.SubmittedAtMs >= nearestEmb.SubmittedAtMs && m.SubmittedAtMs - nearestEmb.SubmittedAtMs <= 15_000,
+                $"Lv80 Manafication#{i}@{m.SubmittedAtMs} drifted from Embolden@{nearestEmb.SubmittedAtMs}");
+        }
+    }
 }

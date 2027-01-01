@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Kernel;
@@ -49,8 +50,9 @@ internal sealed unsafe class MemApiWorldProjection(IObjectTable objects, IFramew
             }
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 原生地址不可用时跳过绘制，避免中断战斗调度。
             return false;
         }

@@ -37,6 +37,7 @@ public sealed class FrameworkDebugStateProvider(DebugRpcState state, RuntimePath
         // 级别写成枚举名不写数字：读的人要的是"Debug 还是 Info"，而投影不跑在热路径上。
         target["logLevel"] = CoreLogger.MinimumLevel.ToString();
         // 一次性读取不可变状态快照，避免并发 Start/Stop 时同一 JSON 内四字段撕裂。
+        target["boundaryFailures"] = BoundaryDiagnostics.Snapshot(limits.MaxCollectionItems);
         var status = state.Status;
         target["rpc"] = new JsonObject
         {

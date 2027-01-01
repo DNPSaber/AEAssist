@@ -27,6 +27,8 @@ public readonly struct LatencyBudgetModel
     public const float TurnCommitMs = 50f;
     /// <summary>回返定身前额外抖动裕度（毫秒）。</summary>
     public const float ReturnStunJitterMs = 50f;
+    /// <summary>凝视与强移朝向预锁定时长下限（毫秒）：覆盖服务端快照提前量与至少 2 个朝向上报周期。</summary>
+    public const float MinFacingPreLockMs = 650f;
 
     /// <summary>使用实测 P95 网络往返采样构造预算模型。</summary>
     public LatencyBudgetModel(float measuredRttP95Ms, bool hasRttSample = true)
@@ -74,6 +76,10 @@ public readonly struct LatencyBudgetModel
         statusRemovedOrResolved || (nowSec + 1e-5f >= scheduledEndSec + StillnessReleaseFallbackSec);
 
     /// <summary>计算凝视背对与回返定身前朝向提前锁定时长（秒）。</summary>
-    public float ComputeFacingPreLockSec(bool isReturnStun) =>
-        (EffectiveRttMs + PositionReportTickMs + TurnCommitMs + (isReturnStun ? ReturnStunJitterMs : 0f)) * 0.001f;
+    public float ComputeFacingPreLockSec(bool isReturnStun)
+    {
+        var dynamicMs = EffectiveRttMs + (2f * PositionReportTickMs) + TurnCommitMs;
+        var baseMs = MathF.Max(MinFacingPreLockMs, dynamicMs);
+        return (baseMs + (isReturnStun ? ReturnStunJitterMs : 0f)) * 0.001f;
+    }
 }

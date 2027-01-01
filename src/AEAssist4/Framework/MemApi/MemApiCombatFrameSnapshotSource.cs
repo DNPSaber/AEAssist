@@ -6,6 +6,7 @@ using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
 using AEAssist4.Jobs;
@@ -1005,8 +1006,9 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
         {
             ui = UIState.Instance();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
         if (ui == null)

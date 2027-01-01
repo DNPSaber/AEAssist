@@ -7,8 +7,10 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.ContentPacks;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Modules;
 using AEAssist4.Framework.Services;
@@ -2218,6 +2220,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
             return false;
         }
     }
@@ -2595,12 +2598,11 @@ public sealed class TimelineSessionCoordinator : IDisposable
         TimelineResolveMeta ResolveMeta);
 
     // 后台执行冷 Roslyn 编译、计划提取、引用校验与进本范围预热，并通过 FrameworkDispatcher 切回框架线程原子挂载。
-    [SuppressMessage("AEAssist4", "AEAS0010",
-        Justification = "Cold Roslyn compilation, plan extraction, and duty-entry scope prewarm of timeline scripts run off the framework thread and post back via FrameworkDispatcher.")]
     [SuppressMessage("AEAssist4", "AEAS0008",
         Justification = "Measure background Roslyn compilation duration for combat log telemetry when no IClock is injected.")]
     private sealed class AsyncScriptCompileCoordinator(FrameworkDispatcher dispatcher, IClock? clock) : IDisposable
     {
+        private readonly ManagedBackgroundWorkHost _work = new(nameof(TimelineSessionCoordinator));
         private CancellationTokenSource? _activeCts;
         private long _generation;
         private long _activeCompileStartMs;
@@ -2708,11 +2710,11 @@ public sealed class TimelineSessionCoordinator : IDisposable
             _activeHasEncounterScript = mount.EncounterRequest is not null;
             _activePending = true;
 
-            var cts = new CancellationTokenSource();
+            var cts = _work.Link(default);
             _activeCts = cts;
             var token = cts.Token;
 
-            _ = Task.Run(() =>
+            _ = _work.Run(_ =>
             {
                 try
                 {
@@ -2756,7 +2758,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
                     try { cts.Dispose(); }
                     catch (ObjectDisposedException) { }
                 }
-            }, CancellationToken.None);
+            });
 
             return generation;
         }
@@ -2778,11 +2780,11 @@ public sealed class TimelineSessionCoordinator : IDisposable
             _inFlightPrewarmKey = scopeKey;
             Volatile.Write(ref _inFlightPrewarmGeneration, prewarmGeneration);
 
-            var cts = new CancellationTokenSource();
+            var cts = _work.Link(default);
             _prewarmCts = cts;
             var token = cts.Token;
 
-            var task = Task.Run(() =>
+            var task = _work.Run(_ =>
             {
                 var postedToMainThread = false;
                 try
@@ -2845,7 +2847,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
                     try { cts.Dispose(); }
                     catch (ObjectDisposedException) { }
                 }
-            }, CancellationToken.None);
+            });
 
             Volatile.Write(ref _activePrewarmTask, task);
             return prewarmGeneration;
@@ -3294,6 +3296,7 @@ public sealed class TimelineSessionCoordinator : IDisposable
                 return;
             CancelPending();
             CancelPrewarm();
+            _work.Dispose();
         }
     }
 }

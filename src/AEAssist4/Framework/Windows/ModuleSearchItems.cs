@@ -50,6 +50,7 @@ internal static class ModuleSearchItems
             "dutyflow.filter_match_mode", "dutyflow.run_count", "dutyflow.food");
         catalog.Add("dutyflow", 0, "dutyflow.options_card", "dutyflow.movement_mode", "dutyflow.setpos_cooldown",
             "dutyflow.setpos_pull_npc", "dutyflow.show_overlay", "dutyflow.show_waypoints_3d");
+        catalog.Add("dutyflow", 1, "dutyflow.card_recorder", "dutyflow.editor.open");
         catalog.Add("dutyflow", 1, "dutyflow.card_manual_control", "dutyflow.debug.resume_mode", "dutyflow.debug.manual_node");
         catalog.Add("dutyflow", 2, "dutyflow.tab_repositories", "dutyflow.repo_add_title", "dutyflow.repo_installed_card");
 

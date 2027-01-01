@@ -1,4 +1,5 @@
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Jobs;
 
 namespace AEAssist4.Framework.MemApi;
@@ -21,8 +22,9 @@ internal static class JobGaugeMapping
         {
             return JobCatalog.For(ResolveGaugeJob(job)) is { } definition && definition.Client.TryReadGauge(source, out payload);
         }
-        catch
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 来源抛错（量谱类型在当前客户端不存在、职业刚切换导致缓存里那个对象还没建起来）时，
             // 这一帧就是"没有量谱"。异常不能往上抛：发布器遇到异常是整帧跳过，那会把别的分区一起丢掉。
             payload = default;

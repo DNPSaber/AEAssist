@@ -522,6 +522,9 @@ public sealed partial class HybridAvoidanceSolver
         var escapeMargin = ComputeEscapeMargin(in cfg) + 0.05f;
         var bestDistSq = Vector2.DistanceSquared(selfPos, best);
         var blockedCircles = 0UL;
+        var hasHoleDetour = false;
+        var holeDetour = selfPos;
+        var holeDetourGoalDist = float.PositiveInfinity;
         Span<Vector2> proj = stackalloc Vector2[8];
         for (var i = 0; i < ws.ActiveHazardCount; i++)
         {
@@ -538,8 +541,18 @@ public sealed partial class HybridAvoidanceSolver
             }
             for (var k = 0; k < count; k++)
             {
-                if (!TryResolveEmergencyWalkableCandidate(ws, in domain, selfPos, proj[k], nowSec, evalSec, in cfg, out var c))
+                if (!TryResolveEmergencyWalkableCandidate(ws, in domain, selfPos, proj[k], nowSec, evalSec, in cfg, out var c, out var usedHoleDetour))
                     continue;
+                if (usedHoleDetour)
+                {
+                    var goalDist = Vector2.Distance(c, proj[k]);
+                    if (!hasHoleDetour || goalDist < holeDetourGoalDist)
+                    {
+                        hasHoleDetour = true;
+                        holeDetour = c;
+                        holeDetourGoalDist = goalDist;
+                    }
+                }
                 var sdf = AnalyticRefiner.EvaluateMinSdf(ws, c, evalSec, cfg);
                 if (float.IsNaN(sdf))
                     continue;
@@ -608,6 +621,9 @@ public sealed partial class HybridAvoidanceSolver
         // 保留已有安全投影和交点。全场都在圈内时，沿用原来的脱困方向与迟滞。
         if (bestSdf < 0f && blockedCircles != 0)
             best = FindBlockedCircleExit(ws, in domain, selfPos, nowSec, evalSec, speed, blockedCircles, escapeMargin, in cfg, best);
+        // 若常规候选均无法单步提升 SDF 而仍滞留洞边，优先沿圆洞切线推进绕行，避免死顶在不可通行洞沿原地停步。
+        if (bestSdf < 0f && hasHoleDetour && Vector2.DistanceSquared(selfPos, best) <= minMoveDist * minMoveDist)
+            best = holeDetour;
         _ = minMoveDist;
         if (!domain.ContainsWalkable(best, evalSec)
             || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, best, nowSec, evalSec))
@@ -885,13 +901,34 @@ public sealed partial class HybridAvoidanceSolver
         float nowSec,
         float evalSec,
         in SolverConfig cfg,
-        out Vector2 resolved)
+        out Vector2 resolved) =>
+        TryResolveEmergencyWalkableCandidate(ws, in domain, selfPos, rawCandidate, nowSec, evalSec, in cfg, out resolved, out _);
+
+    private static bool TryResolveEmergencyWalkableCandidate(
+        SolverWorkspace ws,
+        in WalkableDomain domain,
+        Vector2 selfPos,
+        Vector2 rawCandidate,
+        float nowSec,
+        float evalSec,
+        in SolverConfig cfg,
+        out Vector2 resolved,
+        out bool usedHoleDetour)
     {
+        usedHoleDetour = false;
         var c = domain.ClampWalkable(rawCandidate, evalSec);
         if (domain.ContainsWalkable(c, evalSec)
             && AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, c, nowSec, evalSec))
         {
             resolved = c;
+            return true;
+        }
+
+        if (domain.Arena.Kind == ArenaBoundsKind.Composite
+            && TryFindCompositeHoleDetour(in domain, selfPos, c, nowSec, evalSec, out var detour))
+        {
+            resolved = detour;
+            usedHoleDetour = true;
             return true;
         }
 
@@ -911,6 +948,132 @@ public sealed partial class HybridAvoidanceSolver
 
         resolved = selfPos;
         return false;
+    }
+
+    private static bool TryFindCompositeHoleDetour(
+        in WalkableDomain domain,
+        Vector2 selfPos,
+        Vector2 targetPos,
+        float nowSec,
+        float evalSec,
+        out Vector2 detour)
+    {
+        detour = selfPos;
+        var holes = domain.Arena.Holes;
+        if (holes.IsDefaultOrEmpty || holes.Length <= 1)
+            return false;
+
+        var seg = targetPos - selfPos;
+        var segLenSq = seg.LengthSquared();
+        if (segLenSq < 0.25f)
+            return false;
+
+        var segLen = MathF.Sqrt(segLenSq);
+        var toTarget = seg / segLen;
+        var perp = new Vector2(-toTarget.Y, toTarget.X);
+        var inset = domain.Arena.PlayerEdgeInsetYalms;
+
+        var bestHoleIdx = -1;
+        var bestT = float.PositiveInfinity;
+        var bestHoleRadius = 0f;
+        for (var i = 1; i < holes.Length; i++)
+        {
+            var hole = holes[i];
+            if (hole.Kind == ArenaBoundsKind.Unbounded)
+                continue;
+
+            var holeRadius = hole.Kind switch
+            {
+                ArenaBoundsKind.Circle => hole.Param1,
+                ArenaBoundsKind.Rect => MathF.Sqrt((hole.Param1 * hole.Param1) + (hole.Param2 * hole.Param2)),
+                _ => MathF.Max(0f, hole.Param1)
+            };
+            if (holeRadius <= 0.1f)
+                continue;
+
+            var t = Math.Clamp(Vector2.Dot(hole.Center - selfPos, toTarget), 0f, segLen);
+            var closest = selfPos + (toTarget * t);
+            var blockRadius = holeRadius + inset;
+            if (Vector2.DistanceSquared(closest, hole.Center) >= blockRadius * blockRadius)
+                continue;
+
+            if (t < bestT)
+            {
+                bestT = t;
+                bestHoleIdx = i;
+                bestHoleRadius = holeRadius;
+            }
+        }
+
+        if (bestHoleIdx < 0)
+            return false;
+
+        var blockingHole = holes[bestHoleIdx];
+        var sideOffset = bestHoleRadius + inset + 0.85f;
+        var found = false;
+        var bestScore = float.PositiveInfinity;
+        for (var sign = -1; sign <= 1; sign += 2)
+        {
+            var rawCand = blockingHole.Center + (perp * (sign * sideOffset));
+            var cand = domain.ClampWalkable(rawCand, evalSec);
+            if (Vector2.DistanceSquared(selfPos, cand) <= 0.25f)
+                continue;
+            if (!domain.ContainsWalkable(cand, evalSec)
+                || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, cand, nowSec, evalSec))
+            {
+                continue;
+            }
+
+            var distToTarget = Vector2.Distance(cand, targetPos);
+            if (distToTarget < bestScore)
+            {
+                bestScore = distToTarget;
+                detour = cand;
+                found = true;
+            }
+        }
+
+        if (found)
+            return true;
+
+        // 起点贴近圆洞外缘时，直连洞心两侧切点的弦会切入洞内；改沿起点外切线方向小步推进以严格外切绕洞。
+        var fromHole = selfPos - blockingHole.Center;
+        var fromHoleLen = fromHole.Length();
+        if (fromHoleLen > 1e-3f)
+        {
+            var radial = fromHole / fromHoleLen;
+            var tangent = new Vector2(-radial.Y, radial.X);
+            var safeOutward = MathF.Max(0f, (bestHoleRadius + inset + 0.35f) - fromHoleLen);
+            Span<float> stepLens = [2.5f, 4.0f, 5.5f];
+            for (var si = 0; si < stepLens.Length; si++)
+            {
+                var step = stepLens[si];
+                for (var sign = -1; sign <= 1; sign += 2)
+                {
+                    var rawCand = selfPos + (tangent * (sign * step)) + (radial * safeOutward);
+                    var cand = domain.ClampWalkable(rawCand, evalSec);
+                    if (Vector2.DistanceSquared(selfPos, cand) <= 0.25f)
+                        continue;
+                    if (!domain.ContainsWalkable(cand, evalSec)
+                        || !AnalyticRefiner.IsWalkableSegmentClear(in domain, selfPos, cand, nowSec, evalSec))
+                    {
+                        continue;
+                    }
+
+                    var distToTarget = Vector2.Distance(cand, targetPos);
+                    if (distToTarget < bestScore)
+                    {
+                        bestScore = distToTarget;
+                        detour = cand;
+                        found = true;
+                    }
+                }
+                if (found)
+                    break;
+            }
+        }
+
+        return found;
     }
 
     private static int EmitTrappedFallbackCandidates(

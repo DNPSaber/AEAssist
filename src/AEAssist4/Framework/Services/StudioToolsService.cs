@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO.Compression;
@@ -5,6 +6,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Log;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -16,8 +18,6 @@ namespace AEAssist4.Framework.Services;
 /// 下载、校验与原子更新 <c>AEAssist4-Tools.zip</c> 至持久化目录 <c>{DataRoot}/Tools/</c>。
 /// </summary>
 [Service]
-[SuppressMessage("AEAssist4", "AEAS0010",
-    Justification = "Downloads and extracts studio tools zip off the framework thread; UI reads immutable snapshots.")]
 [SuppressMessage("AEAssist4", "AEAS0011",
     Justification = "Synchronizes single in-flight tools download lifecycle across background and framework threads.")]
 public sealed class StudioToolsService : IDisposable
@@ -51,7 +51,7 @@ public sealed class StudioToolsService : IDisposable
     private readonly string _primaryDownloadUrl;
     private readonly string _fallbackDownloadUrl;
     private readonly HttpClient _http;
-    private readonly CancellationTokenSource _shutdown = new();
+    private readonly ManagedBackgroundWorkHost _work = new(nameof(StudioToolsService));
     private readonly object _gate = new();
     private Task? _downloadTask;
     private StudioToolsSnapshot _snapshot = StudioToolsSnapshot.Empty;
@@ -275,16 +275,6 @@ public sealed class StudioToolsService : IDisposable
             if (_disposed || _downloadTask is { IsCompleted: false })
                 return false;
 
-            CancellationToken token;
-            try
-            {
-                token = _shutdown.Token;
-            }
-            catch (ObjectDisposedException)
-            {
-                return false;
-            }
-
             Volatile.Write(ref _snapshot, new StudioToolsSnapshot(
                 StudioToolsState.Downloading,
                 toolsDir,
@@ -293,7 +283,7 @@ public sealed class StudioToolsService : IDisposable
                 0f,
                 null));
 
-            _downloadTask = Task.Run(() => InstallOrUpdateAsync(toolsDir, token));
+            _downloadTask = _work.RunAsync(token => InstallOrUpdateAsync(toolsDir, token).AsTask());
             return true;
         }
     }
@@ -305,7 +295,7 @@ public sealed class StudioToolsService : IDisposable
             return _downloadTask ?? Task.CompletedTask;
     }
 
-    private async Task InstallOrUpdateAsync(string toolsDir, CancellationToken cancellationToken)
+    private async ContextFreeTask InstallOrUpdateAsync(string toolsDir, CancellationToken cancellationToken)
     {
         var parentDir = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(toolsDir)))
             ?? Path.GetFullPath(toolsDir);
@@ -317,7 +307,7 @@ public sealed class StudioToolsService : IDisposable
         try
         {
             Directory.CreateDirectory(parentDir);
-            await DownloadArchiveWithFallbackAsync(toolsDir, tempZip, cancellationToken).ConfigureAwait(false);
+            await DownloadArchiveWithFallbackAsync(toolsDir, tempZip, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
             ExtractArchiveSafely(tempZip, stageDir, cancellationToken);
@@ -386,7 +376,7 @@ public sealed class StudioToolsService : IDisposable
         }
     }
 
-    private async Task DownloadArchiveWithFallbackAsync(string toolsDir, string destinationZip, CancellationToken cancellationToken)
+    private async ContextFreeTask DownloadArchiveWithFallbackAsync(string toolsDir, string destinationZip, CancellationToken cancellationToken)
     {
         using var primaryResp = await _http.GetAsync(_primaryDownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         HttpResponseMessage activeResp = primaryResp;
@@ -539,6 +529,7 @@ public sealed class StudioToolsService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            BoundaryDiagnostics.Record(ex);
             return null;
         }
     }
@@ -562,6 +553,7 @@ public sealed class StudioToolsService : IDisposable
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
+            BoundaryDiagnostics.Record(ex);
             return;
         }
 
@@ -580,6 +572,7 @@ public sealed class StudioToolsService : IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
+                    BoundaryDiagnostics.Record(ex);
                 }
             }
 
@@ -601,11 +594,13 @@ public sealed class StudioToolsService : IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
+                    BoundaryDiagnostics.Record(ex);
                 }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 
@@ -623,6 +618,7 @@ public sealed class StudioToolsService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            BoundaryDiagnostics.Record(ex);
             return null;
         }
     }
@@ -652,6 +648,7 @@ public sealed class StudioToolsService : IDisposable
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
+            BoundaryDiagnostics.Record(ex);
             return null;
         }
     }
@@ -699,6 +696,7 @@ public sealed class StudioToolsService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 
@@ -711,55 +709,18 @@ public sealed class StudioToolsService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 
     public void Dispose()
     {
-        Task? pending;
         lock (_gate)
         {
             if (_disposed)
                 return;
             _disposed = true;
-            pending = _downloadTask;
         }
-
-        try { _shutdown.Cancel(); }
-        catch (ObjectDisposedException) { }
-
-        var stopped = true;
-        try
-        {
-            if (pending is not null && !pending.Wait(TimeSpan.FromSeconds(2)))
-            {
-                stopped = false;
-                CoreLogger.Warning("Studio tools worker did not stop within 2 s; deferring resource disposal until completion");
-                _ = pending.ContinueWith(
-                    completed =>
-                    {
-                        if (completed.IsFaulted)
-                            CoreLogger.Warning($"Studio tools worker failed during deferred disposal: {completed.Exception?.GetBaseException().Message}");
-                        DisposeResources();
-                    },
-                    CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
-            }
-        }
-        catch (Exception)
-        {
-        }
-
-        if (stopped)
-            DisposeResources();
-    }
-
-    private void DisposeResources()
-    {
-        try { _shutdown.Dispose(); }
-        catch (ObjectDisposedException) { }
-        try { _http.Dispose(); }
-        catch (ObjectDisposedException) { }
+        _work.Stop(_http.Dispose);
     }
 }

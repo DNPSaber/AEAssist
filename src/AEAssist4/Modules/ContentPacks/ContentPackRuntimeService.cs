@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json;
@@ -316,13 +317,15 @@ public sealed class ContentPackRuntimeService : IContentPackRuntime, IDisposable
                 _selectedSources[new DutyRoleVariantKey(dutyKey, role, variant)] = sourceId.Trim();
             }
         }
-        catch (JsonException)
+        catch (JsonException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             BackupCorruptSourceSelectionsFile(file);
             _sourceSelectionsCorrupt = true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
             _sourceSelectionsCorrupt = true;
         }
     }
@@ -363,6 +366,7 @@ public sealed class ContentPackRuntimeService : IContentPackRuntime, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
             try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
@@ -380,6 +384,7 @@ public sealed class ContentPackRuntimeService : IContentPackRuntime, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 
@@ -983,6 +988,7 @@ public sealed class ContentPackRuntimeService : IContentPackRuntime, IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 }

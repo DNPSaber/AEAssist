@@ -1,4 +1,5 @@
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.DutyState;
 using Dalamud.Plugin.Services;
@@ -190,8 +191,9 @@ public sealed class MemApiDuty : IMemApiDuty, IDisposable
             var env = FFXIVClientStructs.FFXIV.Client.Graphics.Environment.EnvManager.Instance();
             return env != null ? env->ActiveWeather : (byte)0;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return 0;
         }
     }
@@ -226,8 +228,9 @@ public sealed class MemApiDuty : IMemApiDuty, IDisposable
         {
             return FFXIVClientStructs.FFXIV.Client.Game.GameMain.IsInPvPArea();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }

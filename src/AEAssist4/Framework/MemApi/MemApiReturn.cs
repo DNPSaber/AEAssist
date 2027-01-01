@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Di;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -41,8 +42,9 @@ internal sealed unsafe class MemApiReturn(IObjectTable objectTable) : IMemApiRet
                 actions->UseAction(ActionType.GeneralAction, ReturnGeneralActionId);
             return false;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }

@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Dalamud.Game.ClientState.Objects.Enums;
@@ -87,8 +88,9 @@ internal sealed unsafe partial class MemApiDutyLoop(
             count = quantity;
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -104,8 +106,9 @@ internal sealed unsafe partial class MemApiDutyLoop(
             hasRestedXp = hud->ExpRestedExperience > 0;
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 离线或原生地址尚未解析时无法判定，不能当作休息经验已耗尽。
             return false;
         }
@@ -139,8 +142,9 @@ internal sealed unsafe partial class MemApiDutyLoop(
             learned = state->IsUnlockLinkUnlockedOrQuestCompleted(link);
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -206,7 +210,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
             complete = collected;
             return true;
         }
-        catch (Exception) { return false; } // 可选插件可能刚刚卸载。
+        catch (Exception boundaryError) { BoundaryDiagnostics.Record(boundaryError); return false; } // 可选插件可能刚刚卸载。
     }
 
     private const string CompanyChannel = "CrossSort.Company.V1.";
@@ -218,7 +222,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
             var call = pluginInterface.GetIpcSubscriber<string, string>(CompanyChannel + "BagGear");
             return call.HasFunction ? ParseBagGear(call.InvokeFunc("")) : [];
         }
-        catch (Exception) { return []; } // 背包不可用时仍可按名称添加保护。
+        catch (Exception boundaryError) { BoundaryDiagnostics.Record(boundaryError); return []; } // 背包不可用时仍可按名称添加保护。
     }
 
     internal static uint[] ParseBagGear(string? value)
@@ -249,7 +253,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
             var call = pluginInterface.GetIpcSubscriber<string, string>(channel);
             return call.HasFunction ? call.InvokeFunc(argument) ?? "" : "";
         }
-        catch (Exception) { return ""; } // 兼容无快捷设置接口的旧版和热重载中的插件。
+        catch (Exception boundaryError) { BoundaryDiagnostics.Record(boundaryError); return ""; } // 兼容无快捷设置接口的旧版和热重载中的插件。
     }
 
     private const string SndBusy = "SomethingNeedDoing.IsAnyMacroRunning";
@@ -261,7 +265,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
     private static bool HasBusyService(IDalamudPluginInterface pluginInterface, string channel)
     {
         try { return pluginInterface.GetIpcSubscriber<bool>(channel) is { HasFunction: true }; }
-        catch (Exception e) when (e is NotImplementedException or ObjectDisposedException) { return false; }
+        catch (Exception e) when (e is NotImplementedException or ObjectDisposedException) { BoundaryDiagnostics.Record(e); return false; }
     }
 
     public bool TrySndBusy(out bool busy) => TryBusy(SndBusy, out busy);
@@ -278,7 +282,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
             busy = query.InvokeFunc();
             return true;
         }
-        catch (Exception) { return false; }
+        catch (Exception boundaryError) { BoundaryDiagnostics.Record(boundaryError); return false; }
     }
 
     internal static bool IsPluginCommand(string? command)
@@ -295,7 +299,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
         if (!player.IsLoaded || UnsafeState || !IsPluginCommand(command)) return false;
         // 只交给 Dalamud 已注册命令。找不到处理器时绝不回退到游戏聊天。
         try { return commands.ProcessCommand(command); }
-        catch (Exception) { return false; }
+        catch (Exception boundaryError) { BoundaryDiagnostics.Record(boundaryError); return false; }
     }
 
     public DutyFlowPortResult Start(DutyLoopAction action, DutyLoopOptions options)
@@ -419,6 +423,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
         }
         catch (Exception ex) when (ex is NotImplementedException or ObjectDisposedException)
         {
+            BoundaryDiagnostics.Record(ex);
             // 离线模拟器不提供 IPC，插件卸载时旧句柄也可能失效。
         }
         gates.Remove(channel);
@@ -595,6 +600,6 @@ internal sealed unsafe partial class MemApiDutyLoop(
             if (previous == Stage.Travel && Busy("Lifestream.IsBusy"))
                 plugins.GetIpcSubscriber<object>("Lifestream.Abort").InvokeAction();
         }
-        catch (Exception) { /* 插件卸载时已无可取消的 IPC，CrossSort 无轮询即停止。 */ }
+        catch (Exception boundaryError) { BoundaryDiagnostics.Record(boundaryError); /* 插件卸载时已无可取消的 IPC，CrossSort 无轮询即停止。 */ }
     }
 }

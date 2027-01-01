@@ -197,6 +197,313 @@ public sealed class DutyFlowEngineTests
             Assert.Equal("boss", Tick(engine, At(now)).NodeId);
     }
 
+    private static DutyFlowContext StepAt(float time, float x, float z = 0f) =>
+        At(time) with { PlayerPosition = new Vector3(x, 1f, z) };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RecoveryUsesTheConfirmedCheckpointAndClearedCorridor(bool wipe)
+    {
+        var engine = Started(new FakeDutyFlowPort(),
+            new DutyFlowNode { Id = "entry", Kind = DutyFlowNodeKind.Wait, WaitCondition = DutyFlowWaitCondition.ManualSignal, Position = new(0f, 1f, 0f) },
+            new DutyFlowNode { Id = "gate", Position = new(6f, 1f, 0f), IsCheckpoint = true },
+            new DutyFlowNode { Id = "cleared", Position = new(25f, 1f, 0f) },
+            new DutyFlowNode { Id = "pack", Position = new(55f, 1f, 0f) });
+
+        Tick(engine, At(1f) with { ManualWaitSignal = true });
+        Assert.Equal(-1, engine.LastReachedCheckpointNodeIndex);
+        Tick(engine, StepAt(2f, 6f));
+        Assert.Equal(1, engine.LastReachedCheckpointNodeIndex);
+        Assert.Equal("pack", Tick(engine, StepAt(3f, 25f)).NodeId);
+        Tick(engine, StepAt(4f, 52f) with { IsDead = true, IsDutyStarted = !wipe });
+        Tick(engine, At(5f) with { IsDead = true, IsDutyStarted = !wipe });
+        var revived = Tick(engine, At(6f));
+        Assert.Equal(3, engine.LastPreDeathNodeIndex);
+        Assert.Equal("pack", revived.NodeId);
+        Assert.Equal(new Vector3(55f, 1f, 0f), revived.MoveRequest.TargetPosition);
+        Assert.False(engine.GetDebugSnapshot(Vector3.Zero, 6f).RecoveringFromDeath);
+
+        engine.Stop();
+        Assert.Equal(-1, engine.LastPreDeathNodeIndex);
+        Assert.Equal(-1, engine.LastReachedCheckpointNodeIndex);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SameSectionReviveIgnoresForwardPortalsAfterUnlockingACheckpoint(bool entranceAvailable)
+    {
+        var port = new FakeDutyFlowPort();
+        var engine = Started(port,
+            new DutyFlowNode { Id = "gate", Position = new(0, 1, 0), IsCheckpoint = true },
+            NextNode);
+        Assert.Equal("next", Tick(engine, At(1f)).NodeId);
+        Assert.Equal(0, engine.LastReachedCheckpointNodeIndex);
+        Tick(engine, StepAt(2f, 42f) with { IsDead = true });
+        var portal = new DutyFlowActor
+        {
+            GameObjectId = 51UL, DataId = 2010000u, Kind = DutyFlowActorKind.Shortcut,
+            Position = new(42, 1, 0), IsInteractable = true
+        };
+        var entrance = new DutyFlowActor
+        {
+            GameObjectId = 52UL, DataId = 2000700u, Kind = DutyFlowActorKind.Shortcut,
+            Position = new(43, 1, 0), IsInteractable = entranceAvailable
+        };
+        var revived = Tick(engine, At(3f, portal, entrance) with { PlayerPosition = portal.Position });
+        if (entranceAvailable)
+            Assert.Equal(entrance.GameObjectId, Assert.Single(port.InteractedObjectIds));
+        else
+        {
+            Assert.Empty(port.InteractedObjectIds);
+            Assert.Equal("next", revived.NodeId);
+            Assert.False(engine.GetDebugSnapshot(portal.Position, 3f).RecoveringFromDeath);
+        }
+    }
+
+    [Fact]
+    public void RespawnAcrossTheBossRoomRetainsTheDefeatedBossCheckpoint()
+    {
+        var port = new FakeDutyFlowPort();
+        var arena = new DutyFlowNode
+        {
+            Id = "boss", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = BossId,
+            Position = new(0, 1, 0), WaitForParty = false,
+            ArenaBounds = new DutyFlowArenaBounds { Shape = DutyArenaShape.Circle, Center = new(0, 1, 0), Radius = 24f }
+        };
+        var engine = Started(port, arena, NextNode);
+        var farSide = new Vector3(17f, 1f, 0f);
+        Tick(engine, InCombat(At(1f, Boss())) with { PlayerPosition = farSide });
+        Tick(engine, At(2f, Boss(dead: true)) with { PlayerPosition = farSide });
+        Assert.Equal("next", Tick(engine, At(6f, Boss(dead: true)) with { PlayerPosition = farSide }).NodeId);
+        Assert.Equal(0, engine.LastReachedCheckpointNodeIndex);
+        Tick(engine, StepAt(7f, 44f) with { IsDead = true });
+        var revived = Tick(engine, StepAt(8f, -17f));
+        Assert.Equal("next", revived.NodeId);
+        Assert.Equal(0, engine.LastReachedCheckpointNodeIndex);
+        Assert.Empty(port.InteractedObjectIds);
+    }
+
+    [Fact]
+    public void RecoveryRetainsTheTurnAfterACheckpoint()
+    {
+        var engine = Started(new FakeDutyFlowPort(),
+            new DutyFlowNode { Id = "gate", Position = new(0f, 1f, 0f), IsCheckpoint = true },
+            new DutyFlowNode { Id = "corner", Position = new(18f, 1f, 0f) },
+            new DutyFlowNode { Id = "pack", Position = new(18f, 1f, 22f) });
+        Tick(engine, At(1f));
+        Assert.Equal("pack", Tick(engine, StepAt(2f, 18f)).NodeId);
+        Tick(engine, StepAt(3f, 18f, 20f) with { IsDead = true });
+        var revived = Tick(engine, At(4f));
+        Assert.Equal("corner", revived.NodeId);
+        Assert.Equal(new Vector3(18f, 1f, 0f), revived.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void CheckpointDoesNotCutAcrossAnUnclearedLoop()
+    {
+        var engine = Started(new FakeDutyFlowPort(),
+            new DutyFlowNode { Id = "gate", Position = new(0f, 1f, 0f), IsCheckpoint = true },
+            new DutyFlowNode { Id = "corner", Position = new(18f, 1f, 0f) },
+            new DutyFlowNode { Id = "bend", Position = new(18f, 1f, 18f) },
+            new DutyFlowNode { Id = "pack", Position = new(1f, 1f, 6f) });
+        Tick(engine, At(1f));
+        Tick(engine, StepAt(2f, 18f));
+        Assert.Equal("pack", Tick(engine, StepAt(3f, 18f, 18f)).NodeId);
+        Tick(engine, StepAt(4f, 3f, 7f) with { IsDead = true });
+        var revived = Tick(engine, At(5f));
+        Assert.Equal("corner", revived.NodeId);
+        Assert.Equal(new Vector3(18f, 1f, 0f), revived.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void CheckpointPreservesTheFirstUphillLegAfterDeath()
+    {
+        var engine = Started(new FakeDutyFlowPort(),
+            new DutyFlowNode { Id = "gate", Position = new(0f, 1f, 0f), IsCheckpoint = true },
+            new DutyFlowNode { Id = "incline", Position = new(20f, 9f, 0f) },
+            new DutyFlowNode { Id = "pack", Position = new(40f, 9f, 0f) });
+        Tick(engine, At(1f));
+        Assert.Equal("pack", Tick(engine, At(2f) with { PlayerPosition = new(20f, 9f, 0f) }).NodeId);
+        Tick(engine, At(3f) with { PlayerPosition = new(37f, 9f, 0f), IsDead = true });
+        var revived = Tick(engine, At(4f));
+        Assert.Equal("incline", revived.NodeId);
+        Assert.Equal(new Vector3(20, 9, 0), revived.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void AStationaryRespawnCannotBypassAnUphillSwitchback()
+    {
+        var engine = Started(new FakeDutyFlowPort(),
+            new DutyFlowNode
+            {
+                Id = "gate", Position = new(0, 1, 0), IsCheckpoint = true,
+                Kind = DutyFlowNodeKind.Wait, WaitCondition = DutyFlowWaitCondition.ManualSignal
+            },
+            new DutyFlowNode { Id = "incline", Position = new(30, 9, 0) },
+            new DutyFlowNode { Id = "pack", Position = new(8, 1, 5) });
+        Tick(engine, At(1f) with { ManualWaitSignal = true });
+        Assert.Equal("pack", Tick(engine, At(2f) with { PlayerPosition = new(30, 9, 0) }).NodeId);
+        Tick(engine, StepAt(3f, 8, 5) with { IsDead = true });
+        foreach (var now in new[] { 4f, 5f })
+        {
+            var revived = Tick(engine, At(now));
+            Assert.Equal("incline", revived.NodeId);
+            Assert.Equal(new Vector3(30, 9, 0), revived.MoveRequest.TargetPosition);
+        }
+    }
+
+    [Fact]
+    public void AShortcutToACheckpointKeepsTheFirstCornerAfterReloadingLinkedNodes()
+    {
+        var port = new FakeDutyFlowPort();
+        var gate = new DutyFlowNode { Id = "gate", Position = new(0, 1, 0), IsCheckpoint = true, NextNodeId = "corner" };
+        var bend = new DutyFlowNode { Id = "bend", Position = new(18, 1, 18), NextNodeId = "pack" };
+        var corner = new DutyFlowNode { Id = "corner", Position = new(18, 1, 0), NextNodeId = "bend" };
+        var pack = new DutyFlowNode { Id = "pack", Position = new(1, 1, 6) };
+        var doc = new DutyFlowDocument { TerritoryId = 1040, DutyKey = "test", Nodes = [gate, bend, corner, pack] };
+        var engine = Started(port, gate, bend, corner, pack);
+        Assert.Equal("corner", Tick(engine, At(1f)).NodeId);
+        Assert.Equal("bend", Tick(engine, StepAt(2f, 18)).NodeId);
+        Assert.Equal("pack", Tick(engine, StepAt(3f, 18, 18)).NodeId);
+        Assert.True(engine.ResumeWithDocument(doc, DutyFlowRoleCategory.Melee, 3, StepAt(4f, 18, 18)).IsValid);
+        Assert.Equal(0, engine.LastReachedCheckpointNodeIndex);
+        Tick(engine, StepAt(5f, 3, 7) with { IsDead = true });
+        var shortcut = new DutyFlowActor
+        {
+            GameObjectId = 0x1_0000_005FUL, DataId = 2000700u, Kind = DutyFlowActorKind.Shortcut,
+            Position = new(-100, 1, 0), IsInteractable = true
+        };
+        Tick(engine, At(6f, shortcut) with { PlayerPosition = shortcut.Position });
+        Assert.Single(port.InteractedObjectIds);
+        Tick(engine, At(7f) with { PlayerPosition = shortcut.Position, IsBetweenAreas = true });
+        var landing = Tick(engine, At(8f));
+        Assert.Equal("corner", landing.NodeId);
+        Assert.Equal(new Vector3(18, 1, 0), landing.MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void SkippingARemotelyDefeatedBossDoesNotMarkItsRoomAsReached()
+    {
+        var boss = new DutyFlowNode
+        {
+            Id = "room", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = BossId,
+            Position = new(150, 1, 0), WaitForParty = false
+        };
+        var doc = new DutyFlowDocument { TerritoryId = 1040, DutyKey = "test", Nodes = [boss, NextNode] };
+        var engine = new DutyFlowEngine(new FakeDutyFlowPort());
+        Assert.True(engine.ResumeWithDocument(doc, DutyFlowRoleCategory.Melee, 0, At(1f), [BossId]).IsValid);
+        Assert.Equal("next", Tick(engine, At(2f)).NodeId);
+        Assert.Equal(-1, engine.LastReachedCheckpointNodeIndex);
+    }
+
+    [Fact]
+    public void TimedOutWaitDoesNotUnlockAnUnconfirmedCheckpoint()
+    {
+        var engine = Started(new FakeDutyFlowPort(),
+            new DutyFlowNode
+            {
+                Id = "gate", Position = new(0f, 1f, 0f), Kind = DutyFlowNodeKind.Wait, IsCheckpoint = true,
+                WaitCondition = DutyFlowWaitCondition.ManualSignal, WaitTimeoutSec = 2f, ContinueOnTimeout = true
+            },
+            new DutyFlowNode { Id = "pack", Position = new(18f, 1f, 0f) });
+        Tick(engine, At(1f));
+        Assert.Equal("pack", Tick(engine, At(4f)).NodeId);
+        Assert.Equal(-1, engine.LastReachedCheckpointNodeIndex);
+    }
+
+    [Fact]
+    public void RepeatedDeathKeepsReachedWaypointsAndManualJumpClearsInteractionState()
+    {
+        var engine = Started(new FakeDutyFlowPort(),
+            new DutyFlowNode { Id = "route", Position = new(30f, 1f, 0f), Waypoints = [new(10f, 1f, 0f), new(20f, 1f, 0f)] },
+            new DutyFlowNode { Id = "door", Kind = DutyFlowNodeKind.Interactable, Position = new(40f, 1f, 0f), DataId = 7u });
+        Tick(engine, StepAt(1f, 10f));
+        Tick(engine, StepAt(2f, 10f) with { IsDead = true });
+        Tick(engine, StepAt(3f, 10f) with { IsDead = true });
+        var next = Tick(engine, StepAt(4f, 10f));
+        Assert.Equal(new Vector3(20f, 1f, 0f), next.MoveRequest.TargetPosition);
+
+        var door = new DutyFlowActor
+        {
+            GameObjectId = 0x1_0000_0001UL, DataId = 7u, Kind = DutyFlowActorKind.Interactable,
+            Position = new(40f, 1f, 0f), IsInteractable = true
+        };
+        Assert.True(engine.JumpToNode(1, door.Position, 5f));
+        Tick(engine, At(6f, door) with { PlayerPosition = door.Position });
+        Assert.Equal(door.GameObjectId, engine.GetDebugSnapshot(door.Position, 6f).ActiveInteractGameObjectId);
+        Assert.True(engine.JumpToNode(0, Vector3.Zero, 7f));
+        var snapshot = engine.GetDebugSnapshot(Vector3.Zero, 7f);
+        Assert.Equal(0UL, snapshot.ActiveInteractGameObjectId);
+        Assert.False(snapshot.InteractSubmitted);
+        Assert.Equal(0, snapshot.WaypointIndex);
+        Assert.Equal(-1, snapshot.LastPreDeathNodeIndex);
+        Assert.Equal(new Vector3(10f, 1f, 0f), Tick(engine, At(8f)).MoveRequest.TargetPosition);
+    }
+
+    [Fact]
+    public void RecoveryUsesTheLiveShortcutEvenWhenFloorsOverlapWithinFifteenYalms()
+    {
+        var port = new FakeDutyFlowPort();
+        var engine = Started(port,
+            new DutyFlowNode { Id = "entry", Position = new(0f, 1f, 0f) },
+            new DutyFlowNode { Id = "lift", Kind = DutyFlowNodeKind.Transition, Position = new(22f, 1f, 0f), ExpectedDestination = new(0f, 9f, 0f) },
+            new DutyFlowNode { Id = "pack", Position = new(0f, 9f, 0f) });
+        var upper = new Vector3(0f, 9f, 0f);
+        Assert.True(engine.JumpToNode(2, upper, 0f));
+        Tick(engine, At(1f) with { PlayerPosition = upper, IsDead = true });
+        var shortcut = new DutyFlowActor
+        {
+            GameObjectId = 0x1_0000_005FUL, DataId = 2000700u, Kind = DutyFlowActorKind.Shortcut,
+            Position = new(0f, 1f, 0f), IsInteractable = true
+        };
+        var revived = Tick(engine, At(2f, shortcut));
+        Assert.Equal(shortcut.GameObjectId, Assert.Single(port.InteractedObjectIds));
+        Assert.False(revived.MoveRequest.IsActive);
+        Assert.True(engine.GetDebugSnapshot(shortcut.Position, 2f).RecoveringFromDeath);
+        Tick(engine, At(3f) with { IsBetweenAreas = true });
+        Tick(engine, At(4f));
+        Assert.True(engine.GetDebugSnapshot(shortcut.Position, 4f).RecoveringFromDeath);
+        var landing = Tick(engine, At(5f) with { PlayerPosition = upper });
+        Assert.False(engine.GetDebugSnapshot(upper, 5f).RecoveringFromDeath);
+        Assert.Equal(DutyFlowState.Completed, landing.State);
+        Assert.Single(port.InteractedObjectIds);
+    }
+
+    [Fact]
+    public void ReloadRemapsOnlyAnUnchangedCheckpointBeforeTheResumeNode()
+    {
+        var checkpoint = new DutyFlowNode { Id = "gate", IsCheckpoint = true, Position = new(0f, 1f, 0f) };
+        var engine = Started(new FakeDutyFlowPort(), checkpoint, NextNode);
+        Tick(engine, At(1f));
+        Assert.Equal(0, engine.LastReachedCheckpointNodeIndex);
+        var reloaded = new DutyFlowDocument
+        {
+            TerritoryId = 1040u, DutyKey = "test",
+            Nodes = [new DutyFlowNode { Id = "start", Position = new(-15f, 1f, 0f) }, checkpoint, NextNode]
+        };
+        Assert.True(engine.ResumeWithDocument(reloaded, DutyFlowRoleCategory.Melee, 2, At(2f)).IsValid);
+        Assert.Equal(1, engine.LastReachedCheckpointNodeIndex);
+        Assert.True(engine.ResumeWithDocument(reloaded, DutyFlowRoleCategory.Melee, 0, At(3f)).IsValid);
+        Assert.Equal(-1, engine.LastReachedCheckpointNodeIndex);
+    }
+
+    [Fact]
+    public void SkippedOptionalStepDoesNotUnlockItsCheckpoint()
+    {
+        var engine = Started(new FakeDutyFlowPort(),
+            new DutyFlowNode
+            {
+                Id = "missing", Kind = DutyFlowNodeKind.Interactable, InteractableKind = DutyInteractableKind.Chest,
+                IsCheckpoint = true, Position = new(0f, 1f, 0f), Optional = true, MissingSkipTimeoutSec = 1f
+            }, NextNode);
+        for (var i = 1; i <= 8; i++)
+            Tick(engine, At(i));
+        Assert.Equal("next", engine.CurrentNodeId);
+        Assert.Equal(-1, engine.LastReachedCheckpointNodeIndex);
+    }
+
     [Fact]
     public void UnengagedBossFailsWithAReasonInsteadOfWaitingForever()
     {
@@ -510,5 +817,132 @@ public sealed class DutyFlowEngineTests
             Assert.Equal(new Vector3(60f, 1f, 0f), step.MoveRequest.TargetPosition);
         else
             Assert.Equal(DutyFlowFailureReason.TransitionTimeout, engine.FailureReason);
+    }
+
+    [Fact]
+    public void BossArenaOutsideCombatWithTrashMobsHoldsInPlaceInsteadOfRushingBoss()
+    {
+        var bossNode = new DutyFlowNode
+        {
+            Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = BossId,
+            Position = new DutyFlowVector3(80f, 1f, 0f), WaitForParty = false,
+            ArenaBounds = new DutyFlowArenaBounds { Shape = DutyArenaShape.Circle, Center = new DutyFlowVector3(80f, 1f, 0f), Radius = 15f }
+        };
+        var engine = Started(new FakeDutyFlowPort(), bossNode, NextNode);
+        var trash = new DutyFlowActor
+        {
+            GameObjectId = 701UL, DataId = 999u, Kind = DutyFlowActorKind.Enemy, IsHostile = true,
+            InCombat = true, Position = new Vector3(12f, 1f, 0f)
+        };
+        var idleBoss = new DutyFlowActor
+        {
+            GameObjectId = 9UL, DataId = BossId, Kind = DutyFlowActorKind.Enemy, IsHostile = true,
+            IsBoss = true, InCombat = false, Position = new Vector3(80f, 1f, 0f)
+        };
+
+        var fightingTrash = new DutyFlowContext
+        {
+            NowSec = 1f, TerritoryId = 1040u, InDuty = true, IsDutyStarted = true, InCombat = true,
+            EncounterInBossBattle = false, PlayerPosition = new Vector3(10f, 1f, 0f),
+            NearbyActors = new[] { trash, idleBoss }
+        };
+        var held = Tick(engine, fightingTrash);
+        Assert.Equal("boss_2", held.NodeId);
+        Assert.Equal(DutyFlowState.CombatHold, held.State);
+        Assert.False(held.MoveRequest.IsActive);
+        Assert.True(held.CombatAnchor.IsNonBossCombatHold);
+        Assert.False(held.CombatAnchor.IsBossArena);
+        Assert.False(held.CombatAnchor.IsInsideBossArena);
+
+        // 脱战并过防抖后恢复跑向 Boss 房，绝不跳过未击败的 boss_2。
+        var outOfCombat1 = new DutyFlowContext
+        {
+            NowSec = 2f, TerritoryId = 1040u, InDuty = true, IsDutyStarted = true, InCombat = false,
+            PlayerPosition = new Vector3(10f, 1f, 0f), NearbyActors = new[] { idleBoss }
+        };
+        Tick(engine, outOfCombat1);
+        var resumed = Tick(engine, outOfCombat1 with { NowSec = 3f });
+        Assert.Equal("boss_2", resumed.NodeId);
+        Assert.Equal(DutyFlowState.RunningNode, resumed.State);
+        Assert.True(resumed.MoveRequest.IsActive);
+    }
+
+    [Fact]
+    public void BossArenaOutsideNpcTankEngagedWithTrashMobsHoldsInPlaceInsteadOfRushingBoss()
+    {
+        var bossNode = new DutyFlowNode
+        {
+            Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = BossId,
+            Position = new DutyFlowVector3(80f, 1f, 0f), WaitForParty = false,
+            ArenaBounds = new DutyFlowArenaBounds { Shape = DutyArenaShape.Circle, Center = new DutyFlowVector3(80f, 1f, 0f), Radius = 15f }
+        };
+        var engine = Started(new FakeDutyFlowPort(), bossNode, NextNode);
+        var npcTank = new DutyFlowActor
+        {
+            GameObjectId = 201UL, Kind = DutyFlowActorKind.PartyMember, Role = DutyFlowRoleCategory.Tank,
+            Position = new Vector3(12f, 1f, 0f), InCombat = true, IsNpcBuddy = true
+        };
+        var trash = new DutyFlowActor
+        {
+            GameObjectId = 702UL, DataId = 999u, Kind = DutyFlowActorKind.Enemy, IsHostile = true,
+            InCombat = true, Position = new Vector3(14f, 1f, 0f)
+        };
+        var idleBoss = new DutyFlowActor
+        {
+            GameObjectId = 9UL, DataId = BossId, Kind = DutyFlowActorKind.Enemy, IsHostile = true,
+            IsBoss = true, InCombat = false, Position = new Vector3(80f, 1f, 0f)
+        };
+
+        var ctx = new DutyFlowContext
+        {
+            NowSec = 1f, TerritoryId = 1040u, InDuty = true, IsDutyStarted = true,
+            InCombat = false, EncounterInBossBattle = false, PlayerRole = DutyFlowRoleCategory.Melee,
+            PlayerPosition = new Vector3(10f, 1f, 0f),
+            PartyActors = new[] { npcTank },
+            NearbyActors = new[] { trash, idleBoss }
+        };
+        var held = Tick(engine, ctx);
+        Assert.Equal("boss_2", held.NodeId);
+        Assert.Equal(DutyFlowState.CombatHold, held.State);
+        Assert.False(held.MoveRequest.IsActive);
+        Assert.True(held.CombatAnchor.IsNonBossCombatHold);
+        Assert.False(held.CombatAnchor.IsBossArena);
+
+        var cleared = ctx with { NowSec = 2f, PartyActors = new[] { npcTank with { InCombat = false } }, NearbyActors = new[] { idleBoss } };
+        Tick(engine, cleared);
+        var resumed = Tick(engine, cleared with { NowSec = 3f });
+        Assert.Equal("boss_2", resumed.NodeId);
+        Assert.Equal(DutyFlowState.RunningNode, resumed.State);
+        Assert.True(resumed.MoveRequest.IsActive);
+    }
+
+    [Fact]
+    public void BossArenaOutsideCombatWithBossAlreadyEngagedStillRushesIntoArena()
+    {
+        var bossNode = new DutyFlowNode
+        {
+            Id = "boss_2", Kind = DutyFlowNodeKind.BossArena, PrimaryBossDataId = BossId,
+            Position = new DutyFlowVector3(80f, 1f, 0f), WaitForParty = false,
+            ArenaBounds = new DutyFlowArenaBounds { Shape = DutyArenaShape.Circle, Center = new DutyFlowVector3(80f, 1f, 0f), Radius = 15f }
+        };
+        var engine = Started(new FakeDutyFlowPort(), bossNode, NextNode);
+        var engagedBoss = new DutyFlowActor
+        {
+            GameObjectId = 9UL, DataId = BossId, Kind = DutyFlowActorKind.Enemy, IsHostile = true,
+            IsBoss = true, InCombat = true, Position = new Vector3(80f, 1f, 0f)
+        };
+
+        var ctx = new DutyFlowContext
+        {
+            NowSec = 1f, TerritoryId = 1040u, InDuty = true, IsDutyStarted = true, InCombat = true,
+            EncounterInBossBattle = true, PlayerPosition = new Vector3(50f, 1f, 0f),
+            NearbyActors = new[] { engagedBoss }
+        };
+        var step = Tick(engine, ctx);
+        Assert.Equal("boss_2", step.NodeId);
+        Assert.Equal(DutyFlowState.CombatHold, step.State);
+        Assert.True(step.MoveRequest.IsActive);
+        Assert.True(step.CombatAnchor.IsBossArena);
+        Assert.False(step.CombatAnchor.IsNonBossCombatHold);
     }
 }

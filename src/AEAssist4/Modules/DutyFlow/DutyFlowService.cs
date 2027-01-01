@@ -6,7 +6,9 @@ using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.ContentPacks;
 using AEAssist4.DutyFlow.Repository;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework;
+using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Lifecycle;
 using AEAssist4.Framework.Log;
@@ -149,10 +151,12 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         DutyFlowRepositoryService? repositoryService = null,
         IContentPackRuntime? contentPackRuntime = null,
         IPlayerState? loopPlayer = null,
-        IToastGui? loopToast = null)
+        IToastGui? loopToast = null,
+        IMemApiCollision? collision = null)
     {
         _loopPlayer = loopPlayer;
         _loopToast = loopToast;
+        _editorCollision = collision;
         _configuration = configuration;
         _catalog = catalog;
         _flowEngine = flowEngine;
@@ -1255,6 +1259,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
 
         _dutyControl.ContinueSelfRepairCleanup();
         PumpPendingPreviewFlows();
+        UpdateWaypointEditor();
 
         if (_running && _loopPlayer != null && _loopPlayer.ContentId != _loopOwner)
         {
@@ -2614,6 +2619,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
             return false;
         }
 
@@ -2657,6 +2663,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
             return false;
         }
 
@@ -2711,8 +2718,9 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
 
             return territoryId != 0u || !string.IsNullOrWhiteSpace(dutyKey) || conditionId != 0u;
         }
-        catch (JsonException)
+        catch (JsonException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -2989,12 +2997,11 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
         string? WarningMessage);
 
     /// <summary>后台线程执行官方内容包校验与流程 JSON 解析，完成后交回框架线程原子接管。</summary>
-    [SuppressMessage("AEAssist4", "AEAS0010",
-        Justification = "Background IO seam for DutyFlow UI preview catalog loading so ContentPackLocator validation and flow JSON parsing never block the framework thread.")]
     [SuppressMessage("AEAssist4", "AEAS0011",
         Justification = "Lock guards handoff of the staged DutyFlowCatalog built on the background worker back to the framework thread.")]
     private sealed class AsyncPreviewFlowLoader : IDisposable
     {
+        private readonly ManagedBackgroundWorkHost _work = new(nameof(AsyncPreviewFlowLoader));
         private readonly object _lock = new();
         private long _generation;
         private int _inFlight;
@@ -3054,8 +3061,10 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
                 Volatile.Write(ref _hasPending, 0);
                 Volatile.Write(ref _inFlight, 1);
 
-                _activeTask = Task.Run(() =>
+                _activeTask = _work.Run(token =>
                 {
+                    if (token.IsCancellationRequested)
+                        return;
                     var staged = new DutyFlowCatalog();
                     IReadOnlyList<DutyFlowSourceGroup> sourceGroups = [];
                     string? warning = null;
@@ -3072,6 +3081,8 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
                             keepLastValidOnError: false,
                             out _,
                             out warning);
+                        if (token.IsCancellationRequested)
+                            return;
                         sourceGroups = BuildSourceGroupsStatic(officialPackDir, bundledFlowsDir, extraSourceSpecs);
                     }
                     catch (Exception ex)
@@ -3126,13 +3137,14 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
             }
         }
 
+        [SuppressMessage("AEAssist4", "AEAS0010", Justification = "Offline preview harness waits for the pending catalog.")]
         public bool WaitForCompletion(int timeoutMs)
         {
             Task? task;
             lock (_lock)
                 task = _activeTask;
 
-            return task is null || task.Wait(timeoutMs);
+            return ManagedBackgroundWorkHost.WaitForOffline(task, TimeSpan.FromMilliseconds(timeoutMs));
         }
 
         public void Dispose()
@@ -3145,6 +3157,7 @@ public sealed partial class DutyFlowService : IFrameworkUpdate, IMacroMovementSo
                 Volatile.Write(ref _hasPending, 0);
                 Volatile.Write(ref _inFlight, 0);
             }
+            _work.Dispose();
         }
     }
 

@@ -1812,6 +1812,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                     session.StepFrame(6);
                     Require(session.RequireWindow(DutyFlowOverlayWin).Visible, "DutyFlow overlay should be visible inside duty when ShowInDutyOverlay is enabled");
                     session.ArrangeWindow(DutyFlowOverlayWin, 980f, 180f);
+                    CheckWaypointEditor(session);
                     service.StartCycle();
                     session.AdvanceWorld(1, 50);
                     Require(service.GetDebugSnapshot().FlowSnapshot.TotalNodes > 0, "DutyFlow overlay needs an active progress bar");
@@ -2425,6 +2426,36 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 Capsule: OverlayVisibilityMode.Always, TankSupportBar: OverlayVisibilityMode.Always
             } && saved.Mechanics.Radar.Visibility == OverlayVisibilityMode.Always,
             "Restoring always visible must persist for each overlay");
+    }
+
+    private static void CheckWaypointEditor(UiTestSession session)
+    {
+        const string editor = "###ae4_dutyflow_waypoint_editor";
+        session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##dutyflow-tabs-1").Click();
+        session.StepFrame(12);
+        var open = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-edit-waypoints");
+        open.ScrollIntoView();
+        open.Click();
+        session.StepFrame(8);
+        Require(session.RequireWindow(editor).Visible, "The waypoint toolbar did not open");
+        UiLocator Edit(string key) => session.Locate(editor, UiWidgetRole.Button, idContains: "##df-edit-" + key);
+        Edit("add").Click();
+        Edit("chest").Click();
+        Edit("chest").ExpectChecked(true);
+        Edit("checkpoint").Click();
+        Edit("checkpoint").ExpectChecked(true);
+        session.StepFrame(14);
+        session.CaptureWindow(editor, "05d_dutyflow_waypoints.png");
+        Edit("undo").Click();
+        Edit("checkpoint").ExpectChecked(false);
+        Edit("undo").Click();
+        Edit("point").ExpectChecked(true);
+        Edit("undo").Click();
+        Edit("close").Click();
+        session.StepFrame(3);
+        Require(session.TryFindWindow(editor)?.Visible != true, "The waypoint toolbar did not close");
+        session.Locate(MainWin, UiWidgetRole.Tab, idContains: "##dutyflow-tabs-0").Click();
+        session.StepFrame(12);
     }
 
     private static void CheckScaledVisibilityPopup(UiTestSession session)

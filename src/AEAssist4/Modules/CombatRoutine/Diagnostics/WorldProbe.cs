@@ -1,6 +1,7 @@
 using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
@@ -735,8 +736,9 @@ public sealed class WorldProbe : IWorldProbe, IDisposable
             {
                 recastGroup = _actions.RecastGroup(actualId);
             }
-            catch (Exception)
+            catch (Exception boundaryError)
             {
+                BoundaryDiagnostics.Record(boundaryError);
                 // 读不到就写 `-`：这个字段缺席不影响其余读数。
             }
 

@@ -152,6 +152,18 @@ public sealed class AllyKinematicsTracker
         return false;
     }
 
+    /// <summary>将当前活跃追踪的队友运动学快照拷贝至调用方栈缓冲区（零堆分配），返回写入数量。</summary>
+    public int CopyActiveKinematics(Span<AllyKinematics> destination)
+    {
+        var count = 0;
+        for (var s = 0; s < MaxTrackedAllies && count < destination.Length; s++)
+        {
+            if (_slots[s].Active)
+                destination[count++] = _slots[s].Kinematics;
+        }
+        return count;
+    }
+
     /// <summary>按平滑速度外推队友位置。</summary>
     public bool TryPredictPosition(ulong entityId, float dtSec, out Vector2 predictedPos)
     {

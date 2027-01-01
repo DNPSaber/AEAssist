@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -142,6 +143,7 @@ public sealed class ContentPackLifecycleService : IDisposable
                 }
                 catch (Exception ex)
                 {
+                    BoundaryDiagnostics.Record(ex);
                     var rolledBack = true;
                     if (Directory.Exists(target))
                         TryDelete(target);
@@ -153,6 +155,7 @@ public sealed class ContentPackLifecycleService : IDisposable
                         }
                         catch (Exception rollbackEx) when (rollbackEx is IOException or UnauthorizedAccessException)
                         {
+                            BoundaryDiagnostics.Record(rollbackEx);
                             rolledBack = false;
                         }
                     }
@@ -210,6 +213,7 @@ public sealed class ContentPackLifecycleService : IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                BoundaryDiagnostics.Record(ex);
                 if (Directory.Exists(trash) && !Directory.Exists(target))
                     try { Directory.Move(trash, target); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 return false;
@@ -738,6 +742,7 @@ public sealed class ContentPackLifecycleService : IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                BoundaryDiagnostics.Record(ex);
                 return null;
             }
         }
@@ -792,6 +797,7 @@ public sealed class ContentPackLifecycleService : IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                BoundaryDiagnostics.Record(ex);
                 return null;
             }
         }
@@ -827,6 +833,7 @@ public sealed class ContentPackLifecycleService : IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                BoundaryDiagnostics.Record(ex);
                 if (Directory.Exists(trash) && !Directory.Exists(target))
                     try { Directory.Move(trash, target); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 return false;
@@ -966,6 +973,7 @@ public sealed class ContentPackLifecycleService : IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                BoundaryDiagnostics.Record(ex);
                 return false;
             }
         }
@@ -1040,11 +1048,13 @@ public sealed class ContentPackLifecycleService : IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
+                    BoundaryDiagnostics.Record(ex);
                 }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 
@@ -1071,6 +1081,7 @@ public sealed class ContentPackLifecycleService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            BoundaryDiagnostics.Record(ex);
             return null;
         }
     }
@@ -1186,6 +1197,7 @@ public sealed class ContentPackLifecycleService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
 
         return false;
@@ -1262,6 +1274,7 @@ public sealed class ContentPackLifecycleService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            BoundaryDiagnostics.Record(ex);
             return null;
         }
     }
@@ -1373,13 +1386,15 @@ public sealed class ContentPackLifecycleService : IDisposable
 
             return true;
         }
-        catch (JsonException)
+        catch (JsonException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             BackupCorruptAuthorizationsFile(file);
             return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
             return false;
         }
     }
@@ -1397,6 +1412,7 @@ public sealed class ContentPackLifecycleService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 
@@ -1507,6 +1523,7 @@ public sealed class ContentPackLifecycleService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
         }
     }
 

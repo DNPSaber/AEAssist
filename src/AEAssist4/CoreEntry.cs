@@ -133,7 +133,9 @@ public class CoreEntry : IDisposable
                 ObserveStartupTask("EnemyAoeRecorder.Start", _aoeRecorder.Start());
             }
 
-            CoreLogger.Info($"AEAssist4 initialized: {pluginInterface.Manifest.Name}, version: {provider.GetRequiredService<CoreVersionInfo>().DisplayText}, baseDir: {layout.RuntimeRoot}, coreDir: {layout.CoreDirectory}, logDir: {layout.LogDirectory}, buildUtc: {DescribeBuildUtc(layout.RuntimeRoot, pluginInterface.AssemblyLocation?.FullName)}");
+            var versionInfo = provider.GetRequiredService<CoreVersionInfo>();
+            var commitSegment = string.IsNullOrWhiteSpace(versionInfo.GitCommit) ? string.Empty : $", commit: {versionInfo.GitCommit}";
+            CoreLogger.Info($"AEAssist4 initialized: {pluginInterface.Manifest.Name}, version: {versionInfo.DisplayText}{commitSegment}, baseDir: {layout.RuntimeRoot}, coreDir: {layout.CoreDirectory}, logDir: {layout.LogDirectory}, buildUtc: {DescribeBuildUtc(layout.RuntimeRoot, pluginInterface.AssemblyLocation?.FullName)}");
         }
         catch
         {
@@ -309,7 +311,7 @@ public class CoreEntry : IDisposable
         => RuntimePathLayout.ResolveCoreAssemblyFilePath(baseDir, assemblyLocation);
 
     // 构建时间戳：真机上"这次跑的是哪一版"最便宜的判据，复用 ResolveAssemblyFilePath 的路径解析策略。
-    private static string DescribeBuildUtc(string baseDir, string? loaderLocation)
+    internal static string DescribeBuildUtc(string baseDir, string? loaderLocation)
     {
         try
         {

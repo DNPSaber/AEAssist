@@ -7,6 +7,7 @@ using AEAssist4.Framework.Lifecycle;
 using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
+using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -98,7 +99,11 @@ public static class App
 
         var logDir = logDirectory ?? Path.Combine(baseDirectory, "Log");
         LogDirectory = logDir;
-        CoreLogger.Initialize(logDir, enableFileLogging);
+        var versionInfo = services.GetService<CoreVersionInfo>() ?? CoreVersionInfo.Create();
+        var pluginInterface = services.GetService<IDalamudPluginInterface>();
+        var logHeader = versionInfo.FormatLogHeader(
+            CoreEntry.DescribeBuildUtc(baseDirectory, pluginInterface?.AssemblyLocation?.FullName));
+        CoreLogger.Initialize(logDir, enableFileLogging, logHeader);
         CoreLogger.SetDalamudLog(services.GetRequiredService<IPluginLog>());
         if (enableCombatLog)
         {

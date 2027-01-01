@@ -493,6 +493,7 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
         {
             // Source: Endwalker/Dungeon/D05Aitiascope/D053Amon.cs
             ActivatePersistentComponent(new CurtainCallArenaChangeComponent(this));
+            ActivatePersistentComponent(new CurtainCallPrePositionComponent(this));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25691u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25692u, HazardShape.Cone, 20f, 0.393f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 11f));
             ActivatePersistentComponent(new SimpleAoeComponent(this, 25690u, HazardShape.Circle, 15f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 5f));
@@ -517,6 +518,102 @@ public sealed class D05aitiascopeEncounterScript : MultiBossEncounterScript
                 new CombatHintRule { Kind = CombatHintKind.Raidwide, ActionId = 25701u, StatusId = 0u, Severity = 3, HintCode = "raidwide" },
                 new CombatHintRule { Kind = CombatHintKind.TankBuster, ActionId = 25700u, StatusId = 0u, Severity = 4, HintCode = "tankbuster" },
             ]));
+        }
+
+        private sealed class CurtainCallPrePositionComponent(EncounterModule module) : EncounterComponent(module)
+        {
+            private static readonly Vector2 DefaultCurtainOriginXZ = new(11f, -510f);
+            private static readonly Vector2 DefaultIcePosXZ = new(11f, -490f);
+
+            private bool _curtainActive;
+            private bool _iceCasting;
+            private bool _iceLanded;
+            private Vector2 _curtainOriginXZ = DefaultCurtainOriginXZ;
+            private Vector2 _icePosXZ = DefaultIcePosXZ;
+            private float _iceEndSec;
+
+            public override void Reset()
+            {
+                _curtainActive = false;
+                _iceCasting = false;
+                _iceLanded = false;
+                _curtainOriginXZ = DefaultCurtainOriginXZ;
+                _icePosXZ = DefaultIcePosXZ;
+                _iceEndSec = 0f;
+            }
+
+            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 25702u)
+                {
+                    _curtainActive = true;
+                    _curtainOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                }
+                else if (cast.ActionId == 27756u)
+                {
+                    _iceCasting = true;
+                    _iceLanded = false;
+                    _icePosXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                    _iceEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 14.7f;
+                }
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 25702u)
+                    _curtainActive = false;
+                else if (cast.ActionId == 27756u)
+                    _iceCasting = false;
+            }
+
+            public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId == 25702u)
+                    _curtainActive = false;
+                else if (cast.ActionId == 27756u)
+                    _iceCasting = false;
+            }
+
+            public override void OnMapEffect(in MapEffectEvent mapEffect)
+            {
+                if (mapEffect.Index != 0x05)
+                    return;
+
+                if (mapEffect.State == 0x00020001u)
+                {
+                    _iceLanded = true;
+                }
+                else if (mapEffect.State == 0x00080004u)
+                {
+                    _curtainActive = false;
+                    _iceCasting = false;
+                    _iceLanded = false;
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                if (!_curtainActive || !_iceCasting || _iceLanded)
+                    return;
+                if (world.NowSec < _iceEndSec - 5.0f || world.NowSec > _iceEndSec + 0.5f)
+                    return;
+
+                var toIce = _icePosXZ - _curtainOriginXZ;
+                var len = toIce.Length();
+                var dir = len > 0.1f ? toIce / len : new Vector2(0f, 1f);
+                var prePos = _icePosXZ + (dir * 8.0f);
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.PointAnchor,
+                    TargetXZ = prePos,
+                    RadiusYalms = 2.0f,
+                    TargetPartyMask = PartyBitMask.All8,
+                    Weight = 4.0f,
+                    StartSec = world.NowSec,
+                    EndSec = MathF.Max(world.NowSec + 0.1f, _iceEndSec),
+                    IsMandatory = false
+                });
+            }
         }
 
         private sealed class CurtainCallArenaChangeComponent(EncounterModule module) : EncounterComponent(module)

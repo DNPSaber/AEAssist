@@ -234,8 +234,16 @@ internal static class DancerGcdRules
             : ResolverResult.NoDecision;
     }
 
+    private static bool IsInDutyForPreDance(in EncounterSnapshot encounter) =>
+        encounter.DutyState != DutyState.Complete
+        && (encounter.DutyState == DutyState.InProgress
+            || encounter.InMission == true
+            || encounter.IsDungeon == true
+            || encounter.InDeepDungeon == true);
+
     private static ResolverResult PullStandardStepRule(in DancerGcdContext ctx) =>
         ctx.AutoPreDance
+        && IsInDutyForPreDance(ctx.Frame.Encounter)
         && !ctx.Gauge.IsDancing
         && ctx.Level >= StandardStepLevel
         && Remaining(ctx.Frame, StandardFinishStatus) <= 15_000
@@ -434,7 +442,8 @@ internal static class DancerGcdRules
     // 起舞后不能穿插百花。若它最迟在第一步时转好，预留和直接起舞都应让位给可穿插的战技。
     private static bool ShouldWeaveFlourishBeforeStep(in DancerGcdContext ctx, long start)
     {
-        if (ctx.Level < FinishingMoveLevel || Remaining(ctx.Frame, TechnicalFinishStatus) <= start
+        if (ctx.Level < FlourishLevel
+            || (Remaining(ctx.Frame, TechnicalFinishStatus) <= start && Remaining(ctx.Frame, DevilmentStatus) <= start)
             || ctx.Frame.BurstDisabled || ctx.TimelineBurstHold || ctx.FightRemainingMs <= 8_000
             || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Flourish.Key, TransitionGraceMs))
             return false;

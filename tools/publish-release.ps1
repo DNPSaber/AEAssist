@@ -29,6 +29,11 @@ param(
     [string]$RepoSlug = 'AEAssistDev/AEAssist',
     # 日志文件名前缀，区分常规发布与小版本发布日志。
     [string]$LogPrefix = 'publish-release',
+    # 仅完成更新日志预检、写回 version.json、提交并推送 v<ver> Tag，由 GitHub Actions 云端编译打包与创建 Release。
+    [Alias('TagOnly')]
+    [switch]$Cloud,
+    # 强制在本地执行构建、打包与 gh release create（覆盖 .bat 默认的云端推 Tag 模式）。
+    [switch]$Local,
     # 仅构建打包并预览发布信息，不修改 version.json、git 或 GitHub。
     [switch]$DryRun,
     # 允许工作区存在未提交改动时继续发布（默认拒绝脏工作区）。
@@ -174,6 +179,43 @@ function Get-LogTail {
             }) -join [Environment]::NewLine)
 }
 
+function Invoke-PushReleaseTag {
+    param(
+        [Parameter(Mandatory)][string]$TargetVersionFilePath,
+        [Parameter(Mandatory)][string]$TargetVersionArg,
+        [Parameter(Mandatory)][string]$PublishedVersion,
+        [Parameter(Mandatory)][string]$ReleaseTagName,
+        [Parameter(Mandatory)][string]$GitLogPath
+    )
+    Write-VersionFileDoc -Path $TargetVersionFilePath -PublishedVersion $PublishedVersion
+    try {
+        if ((Invoke-GitLogged -GitArgs @('add', '--', $TargetVersionArg)) -ne 0) {
+            throw 'git add version.json 失败。'
+        }
+
+        & git diff --cached --quiet -- $TargetVersionArg
+        if ($LASTEXITCODE -ne 0) {
+            if ((Invoke-GitLogged -GitArgs @('commit', '-m', "chore(release): 更新发布版本号为 $PublishedVersion", '--', $TargetVersionArg)) -ne 0) {
+                throw 'git commit 失败。'
+            }
+        } else {
+            $script:gitLines.Add('(version.json 没有变化，跳过 commit)')
+        }
+
+        if ((Invoke-GitLogged -GitArgs @('tag', $ReleaseTagName)) -ne 0) {
+            throw "git tag $ReleaseTagName 失败。"
+        }
+        if ((Invoke-GitLogged -GitArgs @('push')) -ne 0) {
+            throw 'git push 分支失败。'
+        }
+        if ((Invoke-GitLogged -GitArgs @('push', 'origin', $ReleaseTagName)) -ne 0) {
+            throw "git push origin $ReleaseTagName 失败。"
+        }
+    } finally {
+        Set-Content -LiteralPath $GitLogPath -Value ($script:gitLines -join [Environment]::NewLine) -Encoding UTF8
+    }
+}
+
 function Show-ResultDialog {
     param(
         [Parameter(Mandatory)][ValidateSet('success', 'warning', 'failure')][string]$Outcome,
@@ -221,6 +263,11 @@ try {
     $summaryMessage = ''
 
     try {
+        if ($Cloud -and $Local) {
+            throw '参数 -Cloud 与 -Local 不能同时使用。'
+        }
+        $useCloud = ($Cloud -or ($env:AEASSIST4_RELEASE_DEFAULT_CLOUD -eq '1')) -and -not $Local
+
         if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) {
             $desktopGit = Get-ChildItem -Path "$env:LOCALAPPDATA\GitHubDesktop\app-*\resources\app\git\cmd\git.exe" -File -ErrorAction SilentlyContinue |
                 Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
@@ -229,7 +276,7 @@ try {
             }
             $env:Path = "$($desktopGit.DirectoryName);$env:Path"
         }
-        if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+        if (-not $useCloud -and -not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
             throw '找不到 dotnet，请安装 .NET 10 SDK 并加入 PATH。'
         }
         if (-not (Test-Path -LiteralPath $versionPath)) {
@@ -251,19 +298,21 @@ try {
         }
 
         if (-not $DryRun) {
-            if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
-                throw '找不到 GitHub CLI (gh)。请安装 https://cli.github.com/ 并执行 gh auth login 后重试（或使用 -DryRun 仅本地打包预演）。'
-            }
-            $prevPref = $ErrorActionPreference
-            $ErrorActionPreference = 'Continue'
-            try {
-                $authOut = & gh auth status 2>&1 | Out-String
-                $authCode = $LASTEXITCODE
-            } finally {
-                $ErrorActionPreference = $prevPref
-            }
-            if ($authCode -ne 0) {
-                throw "GitHub CLI (gh) 未登录或凭据失效，请先运行 gh auth login。`n$($authOut.Trim())"
+            if (-not $useCloud) {
+                if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+                    throw '找不到 GitHub CLI (gh)。请安装 https://cli.github.com/ 并执行 gh auth login 后重试（或使用 -DryRun / -Cloud）。'
+                }
+                $prevPref = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                    $authOut = & gh auth status 2>&1 | Out-String
+                    $authCode = $LASTEXITCODE
+                } finally {
+                    $ErrorActionPreference = $prevPref
+                }
+                if ($authCode -ne 0) {
+                    throw "GitHub CLI (gh) 未登录或凭据失效，请先运行 gh auth login。`n$($authOut.Trim())"
+                }
             }
 
             if (-not $AllowDirty) {
@@ -296,14 +345,36 @@ try {
             if ($tagExists) {
                 throw "本地已存在 Tag '$tagName'，请确认版本号后重试。"
             }
+
+            if ($useCloud) {
+                $prevPref = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                    $remoteTagOut = (& git ls-remote --tags origin "refs/tags/$tagName" 2>&1 | Out-String).Trim()
+                    $remoteTagCode = $LASTEXITCODE
+                } finally {
+                    $ErrorActionPreference = $prevPref
+                }
+                if ($remoteTagCode -ne 0) {
+                    throw "检查远端 Tag '$tagName' 失败（退出码 $remoteTagCode）：`n$remoteTagOut"
+                }
+                if (-not [string]::IsNullOrWhiteSpace($remoteTagOut)) {
+                    throw "远端 origin 已存在 Tag '$tagName'，请确认版本号后重试。"
+                }
+            }
         }
+
+        $actionsUrl = "https://github.com/$effectiveRepoSlug/actions/workflows/release.yml"
+        $customRepoUrl = "https://github.com/$effectiveRepoSlug/releases/latest/download/pluginmaster.json"
+        $releaseUrl = "https://github.com/$effectiveRepoSlug/releases/tag/$tagName"
 
         Write-Host ''
         Write-Host '============================================================' -ForegroundColor Cyan
-        Write-Host ' AEAssist4 GitHub Release publish'
+        Write-Host $(if ($useCloud) { ' AEAssist4 GitHub Actions Release (cloud tag push)' } else { ' AEAssist4 GitHub Release publish' })
         Write-Host "   repo    : $effectiveRepoSlug ($repo)"
         Write-Host "   mode    : $Bump ($bumpDesc)"
         Write-Host "   version : $targetVersion  (tag=$tagName, base=$($versionDoc.Version), from $versionPath)"
+        if ($useCloud) { Write-Host '   cloud   : true (push tag only; GitHub Actions builds & releases)' -ForegroundColor Cyan }
         if ($DryRun) { Write-Host '   dry-run : true (no git / GitHub changes)' -ForegroundColor Yellow }
         Write-Host '============================================================' -ForegroundColor Cyan
 
@@ -314,110 +385,114 @@ try {
         }
         if ($code -ne 0) { throw '提交信息或发布历史校验失败，请查看更新日志预检报告。' }
 
-        $stage = '构建与打包 Dalamud 发布资产'
-        $activeLog = $buildLog
-        $previousNotesMode = $env:AEAssistNotesMode
-        $previousVersionFile = $env:AEAssistVersionFile
-        $previousReleaseVersion = $env:AEAssistReleaseVersion
-        $previousReleaseBump = $env:AEAssistReleaseBump
-        $previousRepoSlug = $env:AEAssistRepoSlug
-        try {
-            $env:AEAssistNotesMode = 'strict'
-            $env:AEAssistVersionFile = $versionPath
-            $env:AEAssistReleaseVersion = $targetVersion
-            $env:AEAssistReleaseBump = $Bump
-            $env:AEAssistRepoSlug = $effectiveRepoSlug
-            $buildMode = if ($FullBuild) { 'full' } else { 'release' }
-            $code = Invoke-Logged -Title "构建与打包 (build-release.bat $buildMode)" -LogPath $buildLog -Action { cmd.exe /c build-release.bat $buildMode }
-        } finally {
-            $env:AEAssistNotesMode = $previousNotesMode
-            $env:AEAssistVersionFile = $previousVersionFile
-            $env:AEAssistReleaseVersion = $previousReleaseVersion
-            $env:AEAssistReleaseBump = $previousReleaseBump
-            $env:AEAssistRepoSlug = $previousRepoSlug
-        }
-        if ($code -ne 0) { throw "构建或打包失败（退出码 $code）。" }
-
-        $stage = '核对打包产物'
-        $activeLog = $packageLog
-        if (-not (Test-Path -LiteralPath $zipPath)) {
-            throw "缺少打包产物：$zipPath"
-        }
-        if (-not (Test-Path -LiteralPath $toolsZipPath)) {
-            throw "缺少打包产物：$toolsZipPath"
-        }
-        if (-not (Test-Path -LiteralPath $stagedMasterPath)) {
-            throw "缺少打包产物：$stagedMasterPath"
-        }
-        $zipInfo = Get-Item -LiteralPath $zipPath
-        $toolsZipInfo = Get-Item -LiteralPath $toolsZipPath
-        $masterContent = Get-Content -LiteralPath $stagedMasterPath -Raw -Encoding UTF8
-        $ghCommandPreview = "gh release create `"$tagName`" `"$zipPath`" `"$toolsZipPath`" `"$stagedMasterPath`" --repo `"$effectiveRepoSlug`" --title `"AEAssist4 $tagName`" --notes-file `"$releaseNotesFile`""
-
-        $customRepoUrl = "https://github.com/$effectiveRepoSlug/releases/latest/download/pluginmaster.json"
-        $pkgSummaryLines = @(
-            "TargetVersion : $targetVersion ($tagName)",
-            ("ZipArtifact   : {0} ({1:N2} MB)" -f $zipInfo.FullName, ($zipInfo.Length / 1MB)),
-            ("ToolsArtifact : {0} ({1:N2} MB)" -f $toolsZipInfo.FullName, ($toolsZipInfo.Length / 1MB)),
-            "PluginMaster  : $stagedMasterPath",
-            "CustomRepoUrl : $customRepoUrl",
-            "ReleaseNotes  : $releaseNotesFile",
-            "GhCommand     : $ghCommandPreview",
-            "",
-            "--- pluginmaster.json ---",
-            $masterContent.TrimEnd()
-        )
-        Set-Content -LiteralPath $packageLog -Value ($pkgSummaryLines -join [Environment]::NewLine) -Encoding UTF8
-
-        if ($DryRun) {
-            Write-Host ''
-            Write-Host '=== DryRun 预览（未修改 version.json、git 或 GitHub） ===' -ForegroundColor Yellow
-            Write-Host ($pkgSummaryLines -join [Environment]::NewLine)
-            $outcome = 'success'
-            $summaryMessage = "DryRun 完成：目标版本 $targetVersion（$tagName）。`n`n产物：`n- $zipPath ({0:N2} MB)`n- $toolsZipPath ({1:N2} MB)`n- $stagedMasterPath`n- $releaseNotesFile`n`n自定义插件库：$customRepoUrl`n`n未改动 version.json、git 或 GitHub。" -f ($zipInfo.Length / 1MB), ($toolsZipInfo.Length / 1MB)
+        if ($useCloud) {
+            $cloudPreviewLines = @(
+                "TargetVersion : $targetVersion ($tagName)",
+                "Mode          : cloud (push tag to trigger GitHub Actions)",
+                "VersionFile   : $versionPath",
+                "ReleaseNotes  : $releaseNotesFile",
+                "ActionsUrl    : $actionsUrl",
+                "ReleaseUrl    : $releaseUrl",
+                "CustomRepoUrl : $customRepoUrl",
+                "GitCommands   :",
+                "  git add -- $VersionFile",
+                "  git commit -m `"chore(release): 更新发布版本号为 $targetVersion`" -- $VersionFile",
+                "  git tag $tagName",
+                "  git push",
+                "  git push origin $tagName"
+            )
+            if ($DryRun) {
+                Set-Content -LiteralPath $gitLog -Value ($cloudPreviewLines -join [Environment]::NewLine) -Encoding UTF8
+                Write-Host ''
+                Write-Host '=== Cloud DryRun 预览（未修改 version.json、git 或 GitHub） ===' -ForegroundColor Yellow
+                Write-Host ($cloudPreviewLines -join [Environment]::NewLine)
+                $outcome = 'success'
+                $summaryMessage = "云端发布 DryRun 完成：目标版本 $targetVersion（$tagName）。`n`n更新日志：$releaseNotesFile`n云端构建入口：$actionsUrl`n自定义插件库：$customRepoUrl`n`n未改动 version.json、git 或 GitHub。"
+            } else {
+                $stage = '更新 version.json 并推送 Tag 触发云端发布'
+                $activeLog = $gitLog
+                Invoke-PushReleaseTag -TargetVersionFilePath $versionPath -TargetVersionArg $VersionFile -PublishedVersion $targetVersion -ReleaseTagName $tagName -GitLogPath $gitLog
+                $outcome = 'success'
+                $summaryMessage = "已提交 version.json 并推送 Tag $tagName，GitHub Actions 云端编译与发版已触发。`n`n构建进度：$actionsUrl`n发布页面（完成后）：$releaseUrl`n自定义插件库：$customRepoUrl"
+            }
         } else {
-            $stage = '更新 version.json 并推送 Tag'
-            $activeLog = $gitLog
-            Write-VersionFileDoc -Path $versionPath -PublishedVersion $targetVersion
-
+            $stage = '构建与打包 Dalamud 发布资产'
+            $activeLog = $buildLog
+            $previousNotesMode = $env:AEAssistNotesMode
+            $previousVersionFile = $env:AEAssistVersionFile
+            $previousReleaseVersion = $env:AEAssistReleaseVersion
+            $previousReleaseBump = $env:AEAssistReleaseBump
+            $previousRepoSlug = $env:AEAssistRepoSlug
             try {
-                if ((Invoke-GitLogged -GitArgs @('add', '--', $VersionFile)) -ne 0) {
-                    throw 'git add version.json 失败。'
-                }
-
-                & git diff --cached --quiet -- $VersionFile
-                if ($LASTEXITCODE -ne 0) {
-                    if ((Invoke-GitLogged -GitArgs @('commit', '-m', "chore(release): 更新发布版本号为 $targetVersion", '--', $VersionFile)) -ne 0) {
-                        throw 'git commit 失败。'
-                    }
-                } else {
-                    $script:gitLines.Add('(version.json 没有变化，跳过 commit)')
-                }
-
-                if ((Invoke-GitLogged -GitArgs @('tag', $tagName)) -ne 0) {
-                    throw "git tag $tagName 失败。"
-                }
-                if ((Invoke-GitLogged -GitArgs @('push')) -ne 0) {
-                    throw 'git push 分支失败。'
-                }
-                if ((Invoke-GitLogged -GitArgs @('push', 'origin', $tagName)) -ne 0) {
-                    throw "git push origin $tagName 失败。"
-                }
+                $env:AEAssistNotesMode = 'strict'
+                $env:AEAssistVersionFile = $versionPath
+                $env:AEAssistReleaseVersion = $targetVersion
+                $env:AEAssistReleaseBump = $Bump
+                $env:AEAssistRepoSlug = $effectiveRepoSlug
+                $buildMode = if ($FullBuild) { 'full' } else { 'release' }
+                $code = Invoke-Logged -Title "构建与打包 (build-release.bat $buildMode)" -LogPath $buildLog -Action { cmd.exe /c build-release.bat $buildMode }
             } finally {
-                Set-Content -LiteralPath $gitLog -Value ($script:gitLines -join [Environment]::NewLine) -Encoding UTF8
+                $env:AEAssistNotesMode = $previousNotesMode
+                $env:AEAssistVersionFile = $previousVersionFile
+                $env:AEAssistReleaseVersion = $previousReleaseVersion
+                $env:AEAssistReleaseBump = $previousReleaseBump
+                $env:AEAssistRepoSlug = $previousRepoSlug
             }
+            if ($code -ne 0) { throw "构建或打包失败（退出码 $code）。" }
 
-            $stage = '创建 GitHub Release'
-            $activeLog = $releaseLog
-            $code = Invoke-Logged -Title "创建 GitHub Release ($tagName)" -LogPath $releaseLog -Action {
-                & gh release create $tagName $zipPath $toolsZipPath $stagedMasterPath --repo $effectiveRepoSlug --title "AEAssist4 $tagName" --notes-file $releaseNotesFile
+            $stage = '核对打包产物'
+            $activeLog = $packageLog
+            if (-not (Test-Path -LiteralPath $zipPath)) {
+                throw "缺少打包产物：$zipPath"
             }
-            if ($code -ne 0) {
-                throw "gh release create 失败（退出码 $code）。Tag $tagName 已推送，排查日志后可手动补发 Release：$ghCommandPreview"
+            if (-not (Test-Path -LiteralPath $toolsZipPath)) {
+                throw "缺少打包产物：$toolsZipPath"
             }
+            if (-not (Test-Path -LiteralPath $stagedMasterPath)) {
+                throw "缺少打包产物：$stagedMasterPath"
+            }
+            $zipInfo = Get-Item -LiteralPath $zipPath
+            $toolsZipInfo = Get-Item -LiteralPath $toolsZipPath
+            $masterContent = Get-Content -LiteralPath $stagedMasterPath -Raw -Encoding UTF8
+            $ghCommandPreview = "gh release create `"$tagName`" `"$zipPath`" `"$toolsZipPath`" `"$stagedMasterPath`" --repo `"$effectiveRepoSlug`" --title `"AEAssist4 $tagName`" --notes-file `"$releaseNotesFile`""
 
-            $outcome = 'success'
-            $summaryMessage = "版本 $targetVersion（$tagName）已发布至 GitHub Releases，version.json 与 Tag 已同步推送。`n`nGitHub Release：https://github.com/$effectiveRepoSlug/releases/tag/$tagName`n自定义插件库：$customRepoUrl"
+            $pkgSummaryLines = @(
+                "TargetVersion : $targetVersion ($tagName)",
+                ("ZipArtifact   : {0} ({1:N2} MB)" -f $zipInfo.FullName, ($zipInfo.Length / 1MB)),
+                ("ToolsArtifact : {0} ({1:N2} MB)" -f $toolsZipInfo.FullName, ($toolsZipInfo.Length / 1MB)),
+                "PluginMaster  : $stagedMasterPath",
+                "CustomRepoUrl : $customRepoUrl",
+                "ReleaseNotes  : $releaseNotesFile",
+                "GhCommand     : $ghCommandPreview",
+                "",
+                "--- pluginmaster.json ---",
+                $masterContent.TrimEnd()
+            )
+            Set-Content -LiteralPath $packageLog -Value ($pkgSummaryLines -join [Environment]::NewLine) -Encoding UTF8
+
+            if ($DryRun) {
+                Write-Host ''
+                Write-Host '=== DryRun 预览（未修改 version.json、git 或 GitHub） ===' -ForegroundColor Yellow
+                Write-Host ($pkgSummaryLines -join [Environment]::NewLine)
+                $outcome = 'success'
+                $summaryMessage = "DryRun 完成：目标版本 $targetVersion（$tagName）。`n`n产物：`n- $zipPath ({0:N2} MB)`n- $toolsZipPath ({1:N2} MB)`n- $stagedMasterPath`n- $releaseNotesFile`n`n自定义插件库：$customRepoUrl`n`n未改动 version.json、git 或 GitHub。" -f ($zipInfo.Length / 1MB), ($toolsZipInfo.Length / 1MB)
+            } else {
+                $stage = '更新 version.json 并推送 Tag'
+                $activeLog = $gitLog
+                Invoke-PushReleaseTag -TargetVersionFilePath $versionPath -TargetVersionArg $VersionFile -PublishedVersion $targetVersion -ReleaseTagName $tagName -GitLogPath $gitLog
+
+                $stage = '创建 GitHub Release'
+                $activeLog = $releaseLog
+                $code = Invoke-Logged -Title "创建 GitHub Release ($tagName)" -LogPath $releaseLog -Action {
+                    & gh release create $tagName $zipPath $toolsZipPath $stagedMasterPath --repo $effectiveRepoSlug --title "AEAssist4 $tagName" --notes-file $releaseNotesFile
+                }
+                if ($code -ne 0) {
+                    throw "gh release create 失败（退出码 $code）。Tag $tagName 已推送，排查日志后可手动补发 Release：$ghCommandPreview"
+                }
+
+                $outcome = 'success'
+                $summaryMessage = "版本 $targetVersion（$tagName）已发布至 GitHub Releases，version.json 与 Tag 已同步推送。`n`nGitHub Release：$releaseUrl`n自定义插件库：$customRepoUrl"
+            }
         }
     } catch {
         $failureText = $_.Exception.Message

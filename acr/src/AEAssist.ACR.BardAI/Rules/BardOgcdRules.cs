@@ -42,6 +42,10 @@ public static class BardOgcdRules
             PrePullGuard,
             guard: static (in BardContext ctx) => ctx.IsPrePull),
         PriorityPhase<BardContext>.Rule(
+            "ogcd.auto-cleanse",
+            BardDefensiveRules.SelectAutoWardensPaean,
+            guard: static (in BardContext ctx) => ctx.AutoCleanseEnabled && ctx.Frame.Encounter.InCombat == true),
+        PriorityPhase<BardContext>.Rule(
             "ogcd.burst-potion",
             BurstPotion,
             guard: static (in BardContext ctx) => ctx.Targets.HasPrimary || ctx.Control.HasRequestedPotion(ctx.SampledAtMs)),

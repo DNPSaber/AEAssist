@@ -11,6 +11,7 @@ public static class BardAiSettings
 {
     public const string DotEnabled = "dot";
     public const string HoldApex = "hold_apex";
+    public const string AutoCleanse = "auto_cleanse";
     public const string BannedActions = "ban";
     public const string LockSeconds = "lock_seconds";
     public const string IronJawsSafety = "iron_jaws_safety";
@@ -105,6 +106,12 @@ public static class BardAiSettings
                 sectionKey: "ai.bard.section.combat", // 战斗控制
                 descriptionKey: "ai.bard.hold_apex_hint",
                 includeInOverlay: true)
+            .AddToggleSetting(
+                AutoCleanse,
+                "ai.bard.auto_cleanse", // 自动光阴神驱散
+                defaultValue: true,
+                sectionKey: "ai.bard.section.combat", // 战斗控制
+                descriptionKey: "ai.bard.auto_cleanse_hint")
             // ── ACR 总览设置页其余控件与参数 ─────────────────────────────
             .AddSelectSetting(
                 Opener,

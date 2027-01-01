@@ -698,7 +698,7 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
                 resolved,
                 visuals,
                 selfEntityId: SelfPlayerId);
-            Assert.Equal(3, coopOut.ResolvedHazardCount);
+            Assert.Equal(6, coopOut.ResolvedHazardCount);
 
             var activeResolved = resolved.AsSpan(0, coopOut.ResolvedHazardCount);
             var solver = new HybridAvoidanceSolver();
@@ -712,8 +712,202 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
             {
                 var sdf = activeResolved[i].SignedDistance(plan.TargetPoint);
                 Assert.True(sdf >= 0.25f - 1e-2f,
-                    $"Expected TargetPoint {plan.TargetPoint} outside ally beam {i} with margin, got sdf={sdf}.");
+                    $"Expected TargetPoint {plan.TargetPoint} outside resolved hazard {i} with margin, got sdf={sdf}.");
             }
+
+            b3Module.ResetRun();
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Theory]
+    [InlineData(7.9f, -36.6f)]
+    [InlineData(10.3f, -37.0f)]
+    public void Issue456_Boss3Hermes_TrueAeroFirstRangedPlayer_AvoidsSweepingVenatWithSelfBeam(float playerX, float playerZ)
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            // Live coordinates from 20261231_231738_T974_DNC_0037.jsonl (84.88s & 242.86s).
+            var bossPos = new Vector2(0f, -50f);
+            var playerPos = new Vector2(playerX, playerZ);
+            var emetPos = new Vector2(0f, -56f);
+            var hythloPos = new Vector2(6f, -50f);
+            var venatPos = new Vector2(1f, -44f);
+
+            const ulong emetId = 0x1000_0002UL;
+            const ulong hythloId = 0x1000_0003UL;
+            const ulong venatId = 0x1000_0004UL;
+            const ulong c1 = 0x4000_6001UL;
+            const ulong c2 = 0x4000_6002UL;
+            const ulong c3 = 0x4000_6003UL;
+            const ulong c4 = 0x4000_6004UL;
+
+            static EntitySnapshot MakePartyEntity(ulong id, Vector2 posXZ, JobRole role) => new(
+                ObjectId: id,
+                DataId: 0u,
+                Category: CombatEntityCategory.Friendly,
+                PositionYalms: new Vector3(posXZ.X, 0f, posXZ.Y),
+                HitboxRadiusYalms: 0.5f,
+                FacingRadians: 0f,
+                IsMoving: false,
+                IsCasting: false,
+                CastActionId: null,
+                CastRemainingMs: null,
+                IsTargetable: true,
+                IsHostile: false,
+                IsDead: false,
+                InCombat: true,
+                CurrentHp: 40_000u,
+                MaxHp: 40_000u,
+                CurrentMp: 10_000u,
+                MaxMp: 10_000u,
+                CurrentTargetObjectId: BossEntityId)
+            {
+                ObjectKind = EntityObjectKind.Player,
+                Role = role
+            };
+
+            CombatFrame BuildFrame(long nowMs, CombatEvent[] events)
+            {
+                var entities = new EntitySnapshot[]
+                {
+                    MakeNpc(BossEntityId, OidHermes, bossPos),
+                    MakePartyEntity(SelfPlayerId, playerPos, JobRole.RangedDps),
+                    MakePartyEntity(emetId, emetPos, JobRole.Tank),
+                    MakePartyEntity(hythloId, hythloPos, JobRole.RangedDps),
+                    MakePartyEntity(venatId, venatPos, JobRole.Healer)
+                };
+                return new CombatFrame
+                {
+                    Header = new CombatFrameHeader(nowMs, TerritoryKtisis, frameIdx++),
+                    Player = new PlayerSnapshot(
+                        ObjectId: SelfPlayerId,
+                        JobId: JobId.Dancer,
+                        Level: 87,
+                        PositionYalms: new Vector3(playerPos.X, 0f, playerPos.Y),
+                        FacingRadians: 0f,
+                        CurrentHp: 40_000u,
+                        MaxHp: 40_000u,
+                        CurrentMp: 10_000u,
+                        MaxMp: 10_000u,
+                        IsMoving: false,
+                        IsCasting: false,
+                        CastActionId: null,
+                        CastRemainingMs: null,
+                        IsDead: false,
+                        InCombat: true,
+                        CurrentTargetObjectId: BossEntityId)
+                    {
+                        Role = JobRole.RangedDps
+                    },
+                    Entities = entities,
+                    Party = new PartyMemberSnapshot[]
+                    {
+                        new(0, SelfPlayerId, JobId.Dancer, 87, 40_000u, 40_000u, 10_000u, 10_000u, false)
+                        {
+                            Role = JobRole.RangedDps,
+                            PositionYalms = new Vector3(playerPos.X, 0f, playerPos.Y)
+                        },
+                        new(1, emetId, JobId.DarkKnight, 87, 60_000u, 60_000u, 10_000u, 10_000u, false)
+                        {
+                            Role = JobRole.Tank,
+                            PositionYalms = new Vector3(emetPos.X, 0f, emetPos.Y)
+                        },
+                        new(2, hythloId, JobId.Bard, 87, 40_000u, 40_000u, 10_000u, 10_000u, false)
+                        {
+                            Role = JobRole.RangedDps,
+                            PositionYalms = new Vector3(hythloPos.X, 0f, hythloPos.Y)
+                        },
+                        new(3, venatId, JobId.WhiteMage, 87, 40_000u, 40_000u, 10_000u, 10_000u, false)
+                        {
+                            Role = JobRole.Healer,
+                            PositionYalms = new Vector3(venatPos.X, 0f, venatPos.Y)
+                        }
+                    },
+                    Statuses = Array.Empty<StatusSnapshot>(),
+                    Events = new CombatEventBatch(Math.Max(0L, nowMs - 16L), nowMs, new EventLoss(EventLossKind.Complete, null), events)
+                };
+            }
+
+            var frame0 = BuildFrame(79_890L,
+            [
+                new CombatEvent(CombatEventKind.ActionEffect, c1, 25887u, 79_890L, 0, seq++, TargetObjectId: SelfPlayerId),
+                new CombatEvent(CombatEventKind.ActionEffect, c2, 25887u, 79_890L, 0, seq++, TargetObjectId: emetId),
+                new CombatEvent(CombatEventKind.ActionEffect, c3, 25887u, 79_890L, 0, seq++, TargetObjectId: hythloId),
+                new CombatEvent(CombatEventKind.ActionEffect, c4, 25887u, 79_890L, 0, seq++, TargetObjectId: venatId)
+            ]);
+            var b3Module = script.SyncActiveBoss(in frame0);
+            Assert.NotNull(b3Module);
+            var world0 = tracker.ProcessFrame(in frame0, activeModule: b3Module);
+            sink.BeginFrame(world0.NowSec);
+            b3Module!.Update(in world0);
+            b3Module.Emit(in world0, sink);
+
+            // At 83.5s (inside MultiAllyImmediateLeadSec = 5.0s), self beam must project protection cones for all 3 NPCs.
+            var frame1 = BuildFrame(83_500L, Array.Empty<CombatEvent>());
+            var world1 = tracker.ProcessFrame(in frame1, activeModule: b3Module);
+            sink.BeginFrame(world1.NowSec);
+            b3Module.Update(in world1);
+            b3Module.Emit(in world1, sink);
+
+            var kinTracker = new AllyKinematicsTracker();
+            kinTracker.Update(
+            [
+                new AllySnapshot { EntityId = SelfPlayerId, Position = playerPos, Role = JobRole.RangedDps },
+                new AllySnapshot { EntityId = emetId, Position = emetPos, Role = JobRole.Tank },
+                new AllySnapshot { EntityId = hythloId, Position = hythloPos, Role = JobRole.RangedDps },
+                new AllySnapshot { EntityId = venatId, Position = venatPos, Role = JobRole.Healer }
+            ], bossPos, world1.NowSec);
+
+            var coopResolver = new CooperativeHazardResolver();
+            var resolved = new HazardPrimitive[16];
+            var visuals = new CooperativeHazardVisual[16];
+            var coopOut = coopResolver.Resolve(
+                sink.Hazards,
+                kinTracker,
+                SrdResolverOptions.Default,
+                playerPos,
+                6.0f,
+                world1.NowSec,
+                0.25f,
+                resolved,
+                visuals,
+                selfEntityId: SelfPlayerId);
+            Assert.Equal(6, coopOut.ResolvedHazardCount);
+
+            var activeResolved = resolved.AsSpan(0, coopOut.ResolvedHazardCount);
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(ArenaBounds.CreateCircle(bossPos, 20f));
+            var cfg = SolverConfig.Default with { SafetyMarginYalms = 0.25f };
+            var plan = solver.Solve(ws, in domain, activeResolved, GoalSpec.None(), SolverPlayerState.Standing(playerPos, 6.0f), world1.NowSec, in cfg);
+
+            Assert.NotEqual(SolveTier.Unavoidable, plan.Tier);
+            Assert.True(plan.NeedsMove);
+            for (var i = 0; i < activeResolved.Length; i++)
+            {
+                var sdf = activeResolved[i].SignedDistance(plan.TargetPoint);
+                Assert.True(sdf >= 0.25f - 1e-2f,
+                    $"Expected TargetPoint {plan.TargetPoint} outside resolved hazard {i} with margin, got sdf={sdf}.");
+            }
+
+            // Verify actual outgoing player 25900 beam from boss to TargetPoint misses every NPC ally.
+            var delta = plan.TargetPoint - bossPos;
+            var beamFacing = MathF.Atan2(delta.X, delta.Y);
+            var selfBeam = HazardPrimitive.CreateRect(bossPos, beamFacing, 40f, 3f, 0f, world1.NowSec, world1.NowSec + 1f);
+            Assert.True(selfBeam.SignedDistance(venatPos) > 0f, $"Self beam swept Venat: sdf={selfBeam.SignedDistance(venatPos)}");
+            Assert.True(selfBeam.SignedDistance(hythloPos) > 0f, $"Self beam swept Hythlodaeus: sdf={selfBeam.SignedDistance(hythloPos)}");
+            Assert.True(selfBeam.SignedDistance(emetPos) > 0f, $"Self beam swept Emet-Selch: sdf={selfBeam.SignedDistance(emetPos)}");
 
             b3Module.ResetRun();
         }

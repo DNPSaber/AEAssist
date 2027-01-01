@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
@@ -194,6 +195,7 @@ internal sealed unsafe partial class MemApiDutyControl(
         }
         catch (Exception ex)
         {
+            BoundaryDiagnostics.Record(ex);
             // 由调用方统一限制重试次数并在最终失败时告警。
             _lastRestoreFailure = ex.GetType().Name;
             return false;
@@ -305,8 +307,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             agent->RegisterForDuty();
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             _trustSelectState.Reset();
             return false;
         }
@@ -431,8 +434,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             _storyRetry.Submitted(contentFinderConditionId);
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             _storySelectState.Reset();
             return false;
         }
@@ -467,8 +471,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             queueInfo->QueueDuties(&cfcId, 1);
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -489,8 +494,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             if (cf != null && ReadQueueOptions(cf) == _appliedQueueOptions)
                 WriteQueueOptions(cf, in original);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
         }
     }
 
@@ -530,8 +536,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             queueInfo->CancelQueue();
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -557,8 +564,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             _storyRetry.Observe(state);
             return state;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return DutyQueueState.Idle;
         }
     }
@@ -574,8 +582,9 @@ internal sealed unsafe partial class MemApiDutyControl(
         {
             return addon->FireCallbackInt(ContentsFinderConfirmCommenceCallback);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -597,8 +606,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             EventFramework.LeaveCurrentContent(forced);
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -629,8 +639,9 @@ internal sealed unsafe partial class MemApiDutyControl(
                 return revive->FireCallbackInt(0);
             return false;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -648,8 +659,9 @@ internal sealed unsafe partial class MemApiDutyControl(
 
             return NativeConfirmDialog.TryGet(reviveAgent->AddonId, out dialog);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -670,8 +682,9 @@ internal sealed unsafe partial class MemApiDutyControl(
                 return skipAddon->FireCallbackInt(0);
             return false;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -715,8 +728,9 @@ internal sealed unsafe partial class MemApiDutyControl(
 
             return written;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return 0;
         }
     }
@@ -763,8 +777,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             values[1].Int = lootIndex;
             return addon->FireCallback(2, values);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -825,8 +840,9 @@ internal sealed unsafe partial class MemApiDutyControl(
 
             return UIState.IsInstanceContentUnlocked(row.Content.RowId);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return true;
         }
     }
@@ -966,8 +982,9 @@ internal sealed unsafe partial class MemApiDutyControl(
 
             return total / slots.Length;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return 0;
         }
     }
@@ -1028,8 +1045,9 @@ internal sealed unsafe partial class MemApiDutyControl(
                 ? default
                 : new EquipmentDurabilitySummary(itemCount, lowestPercent, belowThreshold, hasBroken);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return default;
         }
     }
@@ -1083,8 +1101,9 @@ internal sealed unsafe partial class MemApiDutyControl(
         {
             ClosePendingSelfRepair();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             ResetUnavailableSelfRepair();
         }
     }
@@ -1151,8 +1170,9 @@ internal sealed unsafe partial class MemApiDutyControl(
         {
             return AdvanceSelfRepair();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 无法访问原生窗口时不再提交操作，也不递归调用依赖同一代理的清理路径。
             ResetUnavailableSelfRepair();
             return false;
@@ -1335,8 +1355,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             CoreLogger.Info($"[DutyFlow] Submitted recommended gear for job {_gearJob}, waiting for equipped slots");
             return false;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return SkipGearCheck("gear data unavailable");
         }
     }
@@ -1397,8 +1418,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             addon = candidate;
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }

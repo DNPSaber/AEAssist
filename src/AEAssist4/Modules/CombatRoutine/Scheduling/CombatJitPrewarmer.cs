@@ -1,9 +1,11 @@
+using AEAssist4.Framework.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Log;
 using AEAssist4.Mechanics;
 using AEAssist4.TargetSelector;
@@ -17,8 +19,6 @@ namespace AEAssist4.CombatRoutine;
 /// 全程零副作用、零 Dalamud/MemApi 调用，且绝不跨任务保留对可回收 ACR 程序集上下文的强引用。
 /// </summary>
 [Service]
-[SuppressMessage("AEAssist4", "AEAS0010",
-    Justification = "Background Tier-0 JIT warmup via RuntimeHelpers.PrepareMethod runs off the framework thread on duty entry and ACR switch.")]
 [SuppressMessage("AEAssist4", "AEAS0011",
     Justification = "Dedicated dedup lock and cancellation state for idempotent background JIT prewarm tasks.")]
 public sealed class CombatJitPrewarmer : IDisposable
@@ -45,7 +45,7 @@ public sealed class CombatJitPrewarmer : IDisposable
 
     private readonly object _lock = new();
     private readonly HashSet<PackageSessionKey> _preparedSessions = [];
-    private CancellationTokenSource? _cts;
+    private readonly ManagedBackgroundWorkHost _work = new(nameof(CombatJitPrewarmer));
     private int _corePrewarmStarted;
     private int _preparedCoreMethodCount;
     private int _preparedRotationMethodCount;
@@ -74,11 +74,7 @@ public sealed class CombatJitPrewarmer : IDisposable
         if (Interlocked.CompareExchange(ref _corePrewarmStarted, 1, 0) != 0)
             return;
 
-        var token = GetOrCreateToken();
-        if (token.IsCancellationRequested)
-            return;
-
-        var task = Task.Run(() =>
+        var task = _work.Run(token =>
         {
             try
             {
@@ -124,10 +120,6 @@ public sealed class CombatJitPrewarmer : IDisposable
             }
         }
 
-        var token = GetOrCreateToken();
-        if (token.IsCancellationRequested)
-            return;
-
         var assemblyFileStem = string.IsNullOrWhiteSpace(rotation.AssemblyPath)
             ? null
             : Path.GetFileNameWithoutExtension(rotation.AssemblyPath);
@@ -136,7 +128,7 @@ public sealed class CombatJitPrewarmer : IDisposable
             : $"AEAssist4.ACR.{assemblyFileStem}.{sessionKey.Generation}";
         var weakRotationType = new WeakReference<Type>(rotation.Rotation.GetType());
 
-        var task = Task.Run(() =>
+        var task = _work.Run(token =>
         {
             try
             {
@@ -169,17 +161,6 @@ public sealed class CombatJitPrewarmer : IDisposable
         Volatile.Write(ref _lastRotationTask, task);
     }
 
-    private CancellationToken GetOrCreateToken()
-    {
-        lock (_lock)
-        {
-            if (Volatile.Read(ref _disposed) != 0)
-                return new CancellationToken(canceled: true);
-            _cts ??= new CancellationTokenSource();
-            return _cts.Token;
-        }
-    }
-
     private static AssemblyLoadContext? FindPackageLoadContext(string expectedAlcName)
     {
         foreach (var alc in AssemblyLoadContext.All)
@@ -205,10 +186,12 @@ public sealed class CombatJitPrewarmer : IDisposable
             }
             catch (ReflectionTypeLoadException ex)
             {
+                BoundaryDiagnostics.Record(ex);
                 types = ex.Types.Where(static t => t is not null).Cast<Type>().ToArray();
             }
-            catch (Exception)
+            catch (Exception boundaryError)
             {
+                BoundaryDiagnostics.Record(boundaryError);
                 continue;
             }
 
@@ -233,8 +216,9 @@ public sealed class CombatJitPrewarmer : IDisposable
         {
             methods = type.GetMethods(DeclaredMethodFlags);
         }
-        catch (Exception)
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return 0;
         }
 
@@ -257,8 +241,9 @@ public sealed class CombatJitPrewarmer : IDisposable
                 RuntimeHelpers.PrepareMethod(method.MethodHandle);
                 prepared++;
             }
-            catch (Exception)
+            catch (Exception boundaryError)
             {
+                BoundaryDiagnostics.Record(boundaryError);
                 // 个别无法预编译的特殊方法跳过即可，不影响其余热路径预热。
             }
         }
@@ -272,20 +257,8 @@ public sealed class CombatJitPrewarmer : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        CancellationTokenSource? cts;
         lock (_lock)
-        {
-            cts = _cts;
-            _cts = null;
             _preparedSessions.Clear();
-        }
-
-        if (cts is not null)
-        {
-            try { cts.Cancel(); }
-            catch (ObjectDisposedException) { }
-            try { cts.Dispose(); }
-            catch (ObjectDisposedException) { }
-        }
+        _work.Dispose();
     }
 }

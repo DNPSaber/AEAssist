@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -177,8 +178,8 @@ public static partial class ContentPackWorkspacePublisher
                 if (hadExisting && Directory.Exists(backupDir) && !Directory.Exists(draftDir))
                 {
                     try { Directory.Move(backupDir, draftDir); }
-                    catch (IOException) { }
-                    catch (UnauthorizedAccessException) { }
+                    catch (IOException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
+                    catch (UnauthorizedAccessException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
                 }
                 throw;
             }
@@ -340,8 +341,8 @@ public static partial class ContentPackWorkspacePublisher
                     if (hadExisting && Directory.Exists(backupDir) && !Directory.Exists(fullOutput))
                     {
                         try { Directory.Move(backupDir, fullOutput); }
-                        catch (IOException) { }
-                        catch (UnauthorizedAccessException) { }
+                        catch (IOException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
+                        catch (UnauthorizedAccessException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
                     }
                     throw;
                 }
@@ -1348,8 +1349,9 @@ public static partial class ContentPackWorkspacePublisher
                     return ids.ToList();
             }
         }
-        catch (JsonException)
+        catch (JsonException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
         }
 
         return ["default"];
@@ -1388,8 +1390,9 @@ public static partial class ContentPackWorkspacePublisher
 
             return [("default", defaultMapId, defaultCfcId)];
         }
-        catch (JsonException)
+        catch (JsonException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return [("default", 0u, fallbackCfcId)];
         }
     }
@@ -1534,8 +1537,8 @@ public static partial class ContentPackWorkspacePublisher
             if (File.Exists(path))
                 File.Delete(path);
         }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        catch (IOException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
+        catch (UnauthorizedAccessException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
     }
 
     private static void TryDeleteDirectory(string path)
@@ -1545,8 +1548,8 @@ public static partial class ContentPackWorkspacePublisher
             if (Directory.Exists(path))
                 Directory.Delete(path, recursive: true);
         }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        catch (IOException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
+        catch (UnauthorizedAccessException boundaryError) { BoundaryDiagnostics.Record(boundaryError); }
     }
 
     [GeneratedRegex(@"plan\.Phases\s*\(\s*(?:""(?<phase>[^""]+)""\s*,?\s*)+\)", RegexOptions.CultureInvariant)]

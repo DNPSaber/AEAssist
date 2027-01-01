@@ -4,7 +4,9 @@ using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.ContentPacks;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework;
+using AEAssist4.Framework.Async;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Services;
@@ -51,12 +53,8 @@ public readonly record struct EncounterDebugInfo(
 /// </summary>
 [SuppressMessage(
     "AEAssist4",
-    "AEAS0010",
-    Justification = "Optional background custom script prewarm uses Task.Run with generation serialization so Roslyn never blocks the 60fps framework thread.")]
-[SuppressMessage(
-    "AEAssist4",
     "AEAS0011",
-    Justification = "Script prewarm runs on a background Task.Run worker; _scriptSwapLock and _compileLock serialize ALC swap/disposal and compiler access across framework and prewarm threads.")]
+    Justification = "Serialize script activation, disposal and compiler access across framework and prewarm threads.")]
 public sealed class EncounterHost : IDisposable
 {
     private const int PrewarmEventBufferCapacity = 64;
@@ -74,6 +72,7 @@ public sealed class EncounterHost : IDisposable
     private DutyDataCatalog _catalog = new();
     private readonly DeepDungeonFloorMechanicProvider _deepDungeonMechanics = new();
     private readonly string? _scriptCacheDirectoryOverride;
+    private readonly ManagedBackgroundWorkHost _work = new(nameof(EncounterHost));
     private readonly object _scriptSwapLock = new();
     private readonly object _compileLock = new();
     private readonly BufferedPrewarmEvent[] _prewarmEventBuffer = new BufferedPrewarmEvent[PrewarmEventBufferCapacity];
@@ -621,7 +620,7 @@ public sealed class EncounterHost : IDisposable
 
             generation = ++_prewarmGeneration;
             prevCts = _prewarmCts;
-            cts = new CancellationTokenSource();
+            cts = _work.Link(CancellationToken.None);
             _prewarmCts = cts;
             staleCommit = _pendingPrewarmCommit;
             _pendingPrewarmCommit = null;
@@ -650,7 +649,7 @@ public sealed class EncounterHost : IDisposable
         ClearPrewarmEventBuffer();
 
         var token = cts.Token;
-        var prewarmTask = Task.Run(() =>
+        var prewarmTask = _work.Run(_ =>
         {
             try
             {
@@ -697,7 +696,7 @@ public sealed class EncounterHost : IDisposable
                 }
                 DisposeTokenSourceSafely(cts);
             }
-        }, CancellationToken.None);
+        });
         Volatile.Write(ref _prewarmTask, prewarmTask);
     }
 
@@ -705,6 +704,7 @@ public sealed class EncounterHost : IDisposable
     /// 离线回放预热：同步加载副本目录、切换至目标场景并等待后台自定义脚本编译完成，
     /// 确保首帧起即可激活自定义机制脚本（不影响线上 <see cref="EvaluateFrame"/> 的异步行为）。
     /// </summary>
+    [SuppressMessage("AEAssist4", "AEAS0010", Justification = "Offline replay must finish loading the encounter before stepping the clock.")]
     public bool PrewarmTerritoryForReplay(uint territoryId, TimeSpan timeout)
     {
         if (_disposed || territoryId == 0u)
@@ -720,9 +720,7 @@ public sealed class EncounterHost : IDisposable
 
         if (timeout > TimeSpan.Zero && Volatile.Read(ref _prewarmingManifestTerritoryId) == territoryId)
         {
-            var prewarmTask = Volatile.Read(ref _prewarmTask);
-            if (prewarmTask is not null && !prewarmTask.IsCompleted)
-                _ = prewarmTask.Wait(timeout);
+            ManagedBackgroundWorkHost.WaitForOffline(Volatile.Read(ref _prewarmTask), timeout);
         }
 
         DrainPendingPrewarmCommits();
@@ -734,6 +732,7 @@ public sealed class EncounterHost : IDisposable
     /// 离线回放与测试用同步预热：加载指定野外遭遇条目脚本并等待编译完成。
     /// 已移除条目（<c>removed_*</c>）或未知条目始终返回 false。
     /// </summary>
+    [SuppressMessage("AEAssist4", "AEAS0010", Justification = "Offline replay must finish loading the entry before stepping the clock.")]
     public bool PrewarmOverworldForReplay(string entryKey, TimeSpan timeout)
     {
         if (_disposed || string.IsNullOrWhiteSpace(entryKey))
@@ -752,9 +751,7 @@ public sealed class EncounterHost : IDisposable
 
         if (timeout > TimeSpan.Zero && string.Equals(Volatile.Read(ref _prewarmingDutyKey), entry.EntryKey, StringComparison.OrdinalIgnoreCase))
         {
-            var prewarmTask = Volatile.Read(ref _prewarmTask);
-            if (prewarmTask is not null && !prewarmTask.IsCompleted)
-                _ = prewarmTask.Wait(timeout);
+            ManagedBackgroundWorkHost.WaitForOffline(Volatile.Read(ref _prewarmTask), timeout);
         }
 
         DrainPendingPrewarmCommits();
@@ -875,6 +872,7 @@ public sealed class EncounterHost : IDisposable
         if (_contentPackRuntime is not null)
             _contentPackRuntime.SnapshotChanged -= OnContentPackSnapshotChanged;
         ReleaseAll();
+        _work.Dispose();
     }
 
     private EncounterModule? GetActiveEncounterModule()
@@ -1290,7 +1288,7 @@ public sealed class EncounterHost : IDisposable
 
             generation = ++_prewarmGeneration;
             prevCts = _prewarmCts;
-            cts = new CancellationTokenSource();
+            cts = _work.Link(CancellationToken.None);
             _prewarmCts = cts;
             staleCommit = _pendingPrewarmCommit;
             _pendingPrewarmCommit = null;
@@ -1305,7 +1303,7 @@ public sealed class EncounterHost : IDisposable
 
         var cacheDir = ResolveEncounterScriptCacheDirectory(cacheDirectoryOverride, packsDirectory, writableDutiesDir);
         var token = cts.Token;
-        var prewarmTask = Task.Run(() =>
+        var prewarmTask = _work.Run(_ =>
         {
             EncounterScriptLoadResult? loaded = null;
             try
@@ -1407,7 +1405,7 @@ public sealed class EncounterHost : IDisposable
                 }
                 DisposeTokenSourceSafely(cts);
             }
-        }, CancellationToken.None);
+        });
         Volatile.Write(ref _prewarmTask, prewarmTask);
     }
 
@@ -1566,6 +1564,7 @@ public sealed class EncounterHost : IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                 {
+                    BoundaryDiagnostics.Record(ex);
                     // 包文件异常时保持旧载荷，不中断切换。
                 }
             }
@@ -1587,6 +1586,7 @@ public sealed class EncounterHost : IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                 {
+                    BoundaryDiagnostics.Record(ex);
                     // 保持旧载荷。
                 }
             }
@@ -1622,7 +1622,7 @@ public sealed class EncounterHost : IDisposable
 
             generation = ++_prewarmGeneration;
             prevCts = _prewarmCts;
-            cts = new CancellationTokenSource();
+            cts = _work.Link(CancellationToken.None);
             _prewarmCts = cts;
             staleCommit = _pendingPrewarmCommit;
             _pendingPrewarmCommit = null;
@@ -1636,7 +1636,7 @@ public sealed class EncounterHost : IDisposable
         staleCommit?.Loaded?.Dispose();
 
         var token = cts.Token;
-        var prewarmTask = Task.Run(() =>
+        var prewarmTask = _work.Run(_ =>
         {
             try
             {
@@ -1685,7 +1685,7 @@ public sealed class EncounterHost : IDisposable
                 }
                 DisposeTokenSourceSafely(cts);
             }
-        }, CancellationToken.None);
+        });
         Volatile.Write(ref _prewarmTask, prewarmTask);
     }
 
@@ -2335,6 +2335,7 @@ public sealed class EncounterHost : IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                 {
+                    BoundaryDiagnostics.Record(ex);
                     // 包文件异常时保持旧载荷，不中断切换。
                 }
             }
@@ -2356,6 +2357,7 @@ public sealed class EncounterHost : IDisposable
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                 {
+                    BoundaryDiagnostics.Record(ex);
                     // 保持旧载荷。
                 }
             }

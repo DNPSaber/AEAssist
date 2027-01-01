@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Log;
 using NativeFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 
@@ -97,8 +98,9 @@ internal static unsafe class CombatIpcDecoder
                 receiver->Key2);
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }

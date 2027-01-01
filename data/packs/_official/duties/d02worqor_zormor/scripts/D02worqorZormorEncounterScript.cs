@@ -691,7 +691,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             ActivatePersistentComponent(new SledgeHammerLineStackComponent(this));
             ActivatePersistentComponent(new SpreadFromCastComponent(this, 36306u, 6f, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new KnockbackComponent(this, 36310u, 15f, isRadial: true, ignoreImmunity: false, isDrawIn: false));
-            var whirlwinds = ActivatePersistentComponent(new VoidzoneComponent(this, 5f, entityDataId: 16736u, dropActionId: 0u, despawnEventState: 7));
+            var whirlwinds = ActivatePersistentComponent(new BitingWindComponent(this));
             ActivatePersistentComponent(new Windswrath2Component(this, whirlwinds));
             // 36302 (Bombardment): Lumina cast=6.8s, ct=12, er=4, xa=4, ta=false -> SourceActor.
             ActivatePersistentComponent(new SimpleAoeComponent(this, 36302u, HazardShape.Rect, 4f, 2f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.8f));
@@ -1127,11 +1127,223 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             }
         }
 
+        private sealed class BitingWindComponent : EncounterComponent
+        {
+            private const uint AidBitingWind = 36311u;
+            private const uint OidBitingWind = 0x4160u;
+            private const int MaxWinds = 8;
+            private const float WindRadiusYalms = 5.2f;
+            private const float LookaheadLengthYalms = 2.5f;
+            private const float MinMoveSpeed = 0.5f;
+            private const float MaxValidSpeed = 12f;
+            private const float ArenaMinX = -74f;
+            private const float ArenaMaxX = -34f;
+
+            private struct WindSlot
+            {
+                public bool Active;
+                public ulong EntityId;
+                public Vector2 PosXZ;
+                public Vector2 VelXZ;
+                public float LastSeenSec;
+            }
+
+            private readonly WindSlot[] _slots = new WindSlot[MaxWinds];
+
+            public BitingWindComponent(EncounterModule module) : base(module) { }
+
+            public int ZoneCount
+            {
+                get
+                {
+                    var count = 0;
+                    for (var i = 0; i < MaxWinds; i++)
+                    {
+                        if (_slots[i].Active)
+                            count++;
+                    }
+                    return count;
+                }
+            }
+
+            public override void Reset() => Array.Clear(_slots);
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidBitingWind);
+            }
+
+            public override void Update(in EncounterWorldView world)
+            {
+                var nowSec = world.NowSec;
+                var actors = world.Actors;
+                for (var i = 0; i < actors.Length; i++)
+                {
+                    ref readonly var a = ref actors[i];
+                    if (a.DataId != OidBitingWind)
+                        continue;
+
+                    var existingIdx = FindSlot(a.EntityId);
+                    if (a.IsDead || a.EventState == 7)
+                    {
+                        if (existingIdx >= 0)
+                            _slots[existingIdx] = default;
+                        continue;
+                    }
+
+                    if (existingIdx >= 0)
+                    {
+                        ref var slot = ref _slots[existingIdx];
+                        var dt = nowSec - slot.LastSeenSec;
+                        if (dt > 0.02f)
+                        {
+                            var instVel = (a.PosXZ - slot.PosXZ) / dt;
+                            var speed = instVel.Length();
+                            if (speed <= MaxValidSpeed)
+                                slot.VelXZ = slot.VelXZ.LengthSquared() > 0.01f ? Vector2.Lerp(slot.VelXZ, instVel, 0.5f) : instVel;
+                            slot.PosXZ = a.PosXZ;
+                            slot.LastSeenSec = nowSec;
+                        }
+                    }
+                    else
+                    {
+                        var freeIdx = FindFreeSlot();
+                        if (freeIdx >= 0)
+                        {
+                            _slots[freeIdx] = new WindSlot
+                            {
+                                Active = true,
+                                EntityId = a.EntityId,
+                                PosXZ = a.PosXZ,
+                                VelXZ = Vector2.Zero,
+                                LastSeenSec = nowSec
+                            };
+                        }
+                    }
+                }
+
+                for (var i = 0; i < MaxWinds; i++)
+                {
+                    if (_slots[i].Active && (nowSec - _slots[i].LastSeenSec) > 0.5f)
+                        _slots[i] = default;
+                }
+            }
+
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+                var nowSec = world.NowSec;
+                var endSec = nowSec + 1.5f;
+                for (var i = 0; i < MaxWinds; i++)
+                {
+                    ref readonly var s = ref _slots[i];
+                    if (!s.Active)
+                        continue;
+
+                    var speed = s.VelXZ.Length();
+                    var hid = 0x023600u ^ unchecked((uint)s.EntityId);
+                    if (speed > MinMoveSpeed)
+                    {
+                        var dir = s.VelXZ / speed;
+                        var spec = new HazardSpec
+                        {
+                            Id = hid,
+                            ActionId = AidBitingWind,
+                            Shape = HazardShape.Capsule,
+                            Certainty = HazardCertainty.DeterministicStatic,
+                            OriginXZ = s.PosXZ,
+                            SecondaryXZ = s.PosXZ + dir * LookaheadLengthYalms,
+                            Param1 = WindRadiusYalms,
+                            OwnerEntityId = s.EntityId,
+                            TargetPartyMask = PartyBitMask.All8,
+                            StartSec = nowSec,
+                            EndSec = endSec,
+                            DangerWeight = 3f,
+                            BlocksKnockbackTransit = true
+                        };
+                        sink.SubmitHazard(in spec);
+                    }
+                    else
+                    {
+                        var spec = HazardSpec.Circle(
+                            s.PosXZ,
+                            WindRadiusYalms,
+                            nowSec,
+                            endSec,
+                            HazardCertainty.DeterministicStatic,
+                            s.EntityId,
+                            hid,
+                            dangerWeight: 3f,
+                            actionId: AidBitingWind) with
+                        {
+                            BlocksKnockbackTransit = true
+                        };
+                        sink.SubmitHazard(in spec);
+                    }
+                }
+            }
+
+            public float PredictMinSdfAt(Vector2 point, float dtSec)
+            {
+                var minSdf = float.PositiveInfinity;
+                var dt = MathF.Max(0f, dtSec);
+                for (var i = 0; i < MaxWinds; i++)
+                {
+                    ref readonly var s = ref _slots[i];
+                    if (!s.Active)
+                        continue;
+
+                    var predX = ReflectIntoArena(s.PosXZ.X + s.VelXZ.X * dt, ArenaMinX, ArenaMaxX);
+                    var predPos = new Vector2(predX, s.PosXZ.Y + s.VelXZ.Y * dt);
+                    var sdf = Vector2.Distance(point, predPos) - WindRadiusYalms;
+                    if (sdf < minSdf)
+                        minSdf = sdf;
+                }
+                return minSdf;
+            }
+
+            private static float ReflectIntoArena(float x, float minX, float maxX)
+            {
+                var width = maxX - minX;
+                if (width <= 1e-3f)
+                    return x;
+                var offset = x - minX;
+                var period = width * 2f;
+                offset %= period;
+                if (offset < 0f)
+                    offset += period;
+                return offset <= width ? minX + offset : maxX - (offset - width);
+            }
+
+            private int FindSlot(ulong entityId)
+            {
+                for (var i = 0; i < MaxWinds; i++)
+                {
+                    if (_slots[i].Active && _slots[i].EntityId == entityId)
+                        return i;
+                }
+                return -1;
+            }
+
+            private int FindFreeSlot()
+            {
+                for (var i = 0; i < MaxWinds; i++)
+                {
+                    if (!_slots[i].Active)
+                        return i;
+                }
+                return -1;
+            }
+        }
+
         private sealed class Windswrath2Component : EncounterComponent
         {
             private const uint AidWindswrath2 = 39074u;
             private const uint OidBitingWind = 0x4160u;
-            private readonly VoidzoneComponent _whirlwinds;
+            private const float KnockbackDistanceYalms = 15f;
+            private const float KnockbackPostCastGraceSec = 1.0f;
+            private const float StandRadiusYalms = 3.5f;
+            private const float ArenaInnerHalfExtent = 19.5f;
+            private readonly BitingWindComponent _whirlwinds;
 
             private enum WindPattern : byte { None = 0, EWEW = 1, WEWE = 2 }
             private WindPattern _pattern;
@@ -1140,6 +1352,8 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
             private float _startSec;
             private float _endSec;
             private int _lockedAngleIdx = -1;
+            private float _lockedAngleRad;
+            private bool _hasLockedAngle;
 
             private static readonly float[] AnglesWeWe =
             [
@@ -1157,7 +1371,19 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 75f * DegToRad,
             ];
 
-            public Windswrath2Component(EncounterModule module, VoidzoneComponent whirlwinds) : base(module)
+            private static readonly float[] FallbackAngles8 =
+            [
+                0f,
+                45f * DegToRad,
+                90f * DegToRad,
+                135f * DegToRad,
+                180f * DegToRad,
+                -135f * DegToRad,
+                -90f * DegToRad,
+                -45f * DegToRad,
+            ];
+
+            public Windswrath2Component(EncounterModule module, BitingWindComponent whirlwinds) : base(module)
             {
                 _whirlwinds = whirlwinds;
             }
@@ -1167,13 +1393,14 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 _active = false;
                 _pattern = WindPattern.None;
                 _lockedAngleIdx = -1;
+                _hasLockedAngle = false;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidWindswrath2);
 
             public override void OnActorCreated(in EncounterActor actor, float nowSec)
             {
-                if (actor.DataId == OidBitingWind && MathF.Abs(actor.PosXZ.Y + 180f) < 1f)
+                if (actor.DataId == OidBitingWind && MathF.Abs(actor.PosXZ.Y + 180f) < 1.5f)
                     _pattern = actor.PosXZ.X < ArenaCenterXZ.X ? WindPattern.EWEW : WindPattern.WEWE;
             }
 
@@ -1186,23 +1413,37 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 _startSec = nowSec;
                 _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 15f;
                 _lockedAngleIdx = -1;
+                _hasLockedAngle = false;
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == AidWindswrath2)
-                {
-                    _active = false;
-                    _lockedAngleIdx = -1;
-                }
+                // Keep knockback anchor alive until server displacement executes (~0.7s after CastFinished).
+                if (cast.ActionId == AidWindswrath2 && _active)
+                    _endSec = MathF.Max(_endSec, nowSec + KnockbackPostCastGraceSec);
             }
 
             public override void Update(in EncounterWorldView world)
             {
-                if (_active && world.NowSec > _endSec + 0.2f)
+                if (_pattern == WindPattern.None)
+                {
+                    var actors = world.Actors;
+                    for (var i = 0; i < actors.Length; i++)
+                    {
+                        ref readonly var a = ref actors[i];
+                        if (a.DataId == OidBitingWind && !a.IsDead && MathF.Abs(a.PosXZ.Y + 180f) < 1.5f)
+                        {
+                            _pattern = a.PosXZ.X < ArenaCenterXZ.X ? WindPattern.EWEW : WindPattern.WEWE;
+                            break;
+                        }
+                    }
+                }
+
+                if (_active && world.NowSec > _endSec + 0.1f)
                 {
                     _active = false;
                     _lockedAngleIdx = -1;
+                    _hasLockedAngle = false;
                 }
             }
 
@@ -1215,7 +1456,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 {
                     Kind = KinematicsKind.Knockback,
                     OriginXZ = _originXZ,
-                    DistanceYalms = 15f,
+                    DistanceYalms = KnockbackDistanceYalms,
                     StartSec = _startSec,
                     EndSec = _endSec,
                     IsRadial = true,
@@ -1226,39 +1467,47 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 if (_whirlwinds.ZoneCount == 0)
                     return;
 
-                if (_endSec - world.NowSec <= 3f && _pattern != WindPattern.None)
+                var remainingSec = MathF.Max(0f, _endSec - world.NowSec);
+                if (remainingSec <= 4.0f)
                 {
-                    var angles = _pattern == WindPattern.WEWE ? AnglesWeWe : AnglesEwEw;
-                    if (_lockedAngleIdx < 0 || _lockedAngleIdx >= angles.Length)
+                    var predDtSec = remainingSec + 0.5f;
+                    var needReselect = !_hasLockedAngle;
+                    if (_hasLockedAngle)
                     {
-                        var selfPos = world.Player.PosXZ;
-                        var bestIdx = 0;
-                        var bestDistSq = float.MaxValue;
-                        for (var i = 0; i < angles.Length; i++)
-                        {
-                            var dir = MechanicsMath.DirectionFromFacing(angles[i]);
-                            var cand = _originXZ + dir * 3.5f;
-                            var dSq = Vector2.DistanceSquared(selfPos, cand);
-                            if (dSq < bestDistSq)
-                            {
-                                bestDistSq = dSq;
-                                bestIdx = i;
-                            }
-                        }
-                        _lockedAngleIdx = bestIdx;
+                        var lockedDir = MechanicsMath.DirectionFromFacing(_lockedAngleRad);
+                        var lockedLanding = _originXZ + lockedDir * (StandRadiusYalms + KnockbackDistanceYalms);
+                        var lockedInArena = MathF.Abs(lockedLanding.X - ArenaCenterXZ.X) <= ArenaInnerHalfExtent
+                            && MathF.Abs(lockedLanding.Y - ArenaCenterXZ.Y) <= ArenaInnerHalfExtent;
+                        if (!lockedInArena || _whirlwinds.PredictMinSdfAt(lockedLanding, predDtSec) < 0.5f)
+                            needReselect = true;
                     }
-                    var bestPos = _originXZ + MechanicsMath.DirectionFromFacing(angles[_lockedAngleIdx]) * 3.5f;
-                    sink.SubmitGoal(new GoalHintSpec
+
+                    if (needReselect)
                     {
-                        Kind = GoalHintKind.PointAnchor,
-                        TargetXZ = bestPos,
-                        RadiusYalms = 1.5f,
-                        TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
-                        Weight = 6f,
-                        StartSec = world.NowSec,
-                        EndSec = _endSec,
-                        IsMandatory = true
-                    });
+                        var angles = _pattern switch
+                        {
+                            WindPattern.WEWE => AnglesWeWe,
+                            WindPattern.EWEW => AnglesEwEw,
+                            _ => FallbackAngles8
+                        };
+                        SelectSafeAngle(world.Player.PosXZ, angles, predDtSec);
+                    }
+
+                    if (_hasLockedAngle)
+                    {
+                        var bestPos = _originXZ + MechanicsMath.DirectionFromFacing(_lockedAngleRad) * StandRadiusYalms;
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.PointAnchor,
+                            TargetXZ = bestPos,
+                            RadiusYalms = 1.2f,
+                            TargetPartyMask = world.PlayerSlot >= 0 ? PartyBitMask.FromSlot(world.PlayerSlot) : PartyBitMask.All8,
+                            Weight = 8f,
+                            StartSec = world.NowSec,
+                            EndSec = _endSec,
+                            IsMandatory = true
+                        });
+                    }
                 }
                 else
                 {
@@ -1274,6 +1523,48 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                         IsMandatory = false
                     });
                 }
+            }
+
+            private void SelectSafeAngle(Vector2 selfPos, float[] angles, float predDtSec)
+            {
+                var foundSafe = false;
+                var bestSafeIdx = 0;
+                var bestSafeDistSq = float.MaxValue;
+                var bestFallbackIdx = 0;
+                var bestFallbackSdf = float.NegativeInfinity;
+
+                for (var i = 0; i < angles.Length; i++)
+                {
+                    var dir = MechanicsMath.DirectionFromFacing(angles[i]);
+                    var cand = _originXZ + dir * StandRadiusYalms;
+                    var landing = _originXZ + dir * (StandRadiusYalms + KnockbackDistanceYalms);
+                    var inArena = MathF.Abs(landing.X - ArenaCenterXZ.X) <= ArenaInnerHalfExtent
+                        && MathF.Abs(landing.Y - ArenaCenterXZ.Y) <= ArenaInnerHalfExtent;
+                    var landingSdf = _whirlwinds.PredictMinSdfAt(landing, predDtSec);
+                    var candSdf = _whirlwinds.PredictMinSdfAt(cand, 0f);
+                    var scoreSdf = inArena ? landingSdf : landingSdf - 10f;
+
+                    if (scoreSdf > bestFallbackSdf)
+                    {
+                        bestFallbackSdf = scoreSdf;
+                        bestFallbackIdx = i;
+                    }
+
+                    if (inArena && landingSdf >= 1.5f && candSdf >= 0.5f)
+                    {
+                        var dSq = Vector2.DistanceSquared(selfPos, cand);
+                        if (!foundSafe || dSq < bestSafeDistSq)
+                        {
+                            foundSafe = true;
+                            bestSafeDistSq = dSq;
+                            bestSafeIdx = i;
+                        }
+                    }
+                }
+
+                _lockedAngleIdx = foundSafe ? bestSafeIdx : bestFallbackIdx;
+                _lockedAngleRad = angles[_lockedAngleIdx];
+                _hasLockedAngle = true;
             }
         }
     }

@@ -1,6 +1,7 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Mechanics;
 using Dalamud.Plugin.Services;
 using Lumina.Excel;
@@ -417,6 +418,7 @@ internal sealed class MemApiData : IMemApiData
         }
         catch (Exception ex) when (ex is SheetNotFoundException or MismatchedColumnHashException or UnsupportedLanguageException)
         {
+            BoundaryDiagnostics.Record(ex);
             // 经验表缺失或与客户端版本不匹配时，仍可通过物品分类和进食动作识别食品。
             return null;
         }

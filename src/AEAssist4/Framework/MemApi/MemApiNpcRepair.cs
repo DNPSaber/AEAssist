@@ -1,4 +1,5 @@
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
@@ -81,8 +82,9 @@ internal sealed unsafe class MemApiNpcRepair(
                 TrySelectRepairOption();
             return false;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -121,8 +123,9 @@ internal sealed unsafe class MemApiNpcRepair(
 
             return !IsOccupied();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }

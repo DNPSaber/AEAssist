@@ -63,7 +63,6 @@
     }
   ],
   "routeChests": [
-    { "x": -94.834, "y": 69.993, "z": 48.417 },
     { "x": -160.731, "y": 80, "z": 34.327 },
     { "x": -69.418, "y": 358, "z": -91.997 }
   ],
@@ -257,17 +256,16 @@
       "pullPolicy": "NpcTankLead"
     },
     {
-      "id": "wait_9",
-      "kind": "Wait",
+      "id": "wp_9",
+      "kind": "PullAnchor",
       "position": {
         "x": -44.761,
         "y": 55.074,
         "z": 33.403
       },
       "toleranceYalms": 2.5,
-      "waitCondition": "None",
-      "waitThreshold": 0,
-      "waitTimeoutSec": 10
+      "clearRadiusYalms": 14,
+      "pullPolicy": "NpcTankLead"
     },
     {
       "id": "lgb_wp_10",
@@ -278,6 +276,13 @@
         "z": 43.299
       },
       "toleranceYalms": 2.5,
+      "waypoints": [
+        {
+          "x": -94.5,
+          "y": 72.9,
+          "z": 32.8
+        }
+      ],
       "clearRadiusYalms": 16,
       "pullPolicy": "NpcTankLead"
     },

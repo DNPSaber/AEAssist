@@ -172,13 +172,14 @@ public sealed class ForbiddenFacingArcHostTests
         snapshot.Seal();
 
         var effective = snapshot.EffectiveArcs.ToArray();
+        var preLock = LatencyBudgetModel.Default.ComputeFacingPreLockSec(isReturnStun: false);
         Assert.Equal(2, effective.Length);
         Assert.All(effective, arc => Assert.Equal(1, arc.ObservationCount));
         Assert.Equal(MathF.PI * 0.25f, effective[0].HalfAngleRad, precision: 3);
-        Assert.Equal(11.85f, effective[0].StartSec, precision: 3);
-        Assert.Equal(12.20f, effective[0].EndSec, precision: 3);
+        Assert.Equal(narrowArc.ActivateAtSec - preLock, effective[0].StartSec, precision: 3);
+        Assert.Equal(wideArc.ActivateAtSec - preLock, effective[0].EndSec, precision: 3);
         Assert.Equal(MathF.PI * 0.40f, effective[1].HalfAngleRad, precision: 3);
-        Assert.Equal(12.20f, effective[1].StartSec, precision: 3);
+        Assert.Equal(wideArc.ActivateAtSec - preLock, effective[1].StartSec, precision: 3);
         Assert.Equal(12.75f, effective[1].EndSec, precision: 3);
 
         // 60° 目标仅在宽弧有效期间被该观测限制。
@@ -191,7 +192,7 @@ public sealed class ForbiddenFacingArcHostTests
             EndSec = nowSec,
             DirectionKnown = true
         };
-        Assert.Equal(FacingGateVerdict.Safe, snapshot.Evaluate(At(12.1f)).Verdict);
+        Assert.Equal(FacingGateVerdict.Safe, snapshot.Evaluate(At(wideArc.ActivateAtSec - preLock - 0.1f)).Verdict);
         Assert.Equal(FacingGateVerdict.Forbidden, snapshot.Evaluate(At(12.4f)).Verdict);
         Assert.Equal(FacingGateVerdict.Safe, snapshot.Evaluate(At(12.8f)).Verdict);
     }

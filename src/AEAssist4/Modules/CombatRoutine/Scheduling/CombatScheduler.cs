@@ -2,6 +2,7 @@ using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Automation;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Log;
 using AEAssist4.Jobs;
 using AEAssist4.Jobs.Viper;
@@ -1552,8 +1553,9 @@ public sealed class CombatScheduler
                 hash.Add(phaseState.PhaseId, StringComparer.Ordinal);
                 hash.Add(phaseState.TransitionCount);
             }
-            catch
+            catch (Exception boundaryError)
             {
+                BoundaryDiagnostics.Record(boundaryError);
                 // 时间轴上下文不可用：仅按运行时/区域判定阶段身份，未知不伪造阶段匹配。
             }
         }

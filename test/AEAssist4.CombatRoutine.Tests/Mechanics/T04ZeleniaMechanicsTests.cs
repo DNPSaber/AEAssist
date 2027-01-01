@@ -179,8 +179,14 @@ public sealed class T04ZeleniaMechanicsTests
             foreach (var id in forbiddenEx72)
                 Assert.DoesNotContain(id, ownedActions);
 
-            Assert.Empty(sink.EngineOwnedHeadmarkerIds.ToArray());
+            Assert.Equal(new[] { 471u, 581u, 590u }.OrderBy(x => x), sink.EngineOwnedHeadmarkerIds.ToArray().OrderBy(x => x));
             Assert.Empty(sink.EngineOwnedTetherIds.ToArray());
+            Assert.Contains(43072u, ownedActions);
+            Assert.Contains(43073u, ownedActions);
+            Assert.Contains(43087u, ownedActions);
+            Assert.Contains(43090u, ownedActions);
+            Assert.Contains(43439u, ownedActions);
+            Assert.Contains(43443u, ownedActions);
         }
         finally
         {
@@ -392,6 +398,175 @@ public sealed class T04ZeleniaMechanicsTests
                 new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43095u, 52_000L, 1, 2UL)
             ]);
             Assert.NotNull(sink.NextRaidwideInSec);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void RoseFloor_R2ThunderConductsAcrossAdjacentActiveTilesAndOpensCenterHole()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            Step(module, tracker, sink, 180_100L, ref frameIdx, new Vector2(100f, 110f),
+            [
+                new(CombatEventKind.MapEffect, 0UL, 0x00020001u, 180_100L, 1, 1UL, AuxiliaryValue: 1u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 180_100L, 1, 2UL, AuxiliaryValue: 4u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 180_100L, 1, 3UL, AuxiliaryValue: 5u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 180_100L, 1, 4UL, AuxiliaryValue: 7u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 180_100L, 1, 5UL, AuxiliaryValue: 8u),
+            ]);
+            Assert.False(module.CurrentBounds.ToArenaBounds().ContainsRawPoint(new Vector2(100f, 100f)));
+
+            // Thunder III (43102) lands on SW tile 0x08 -> conducts into adjacent active S tile 0x07, not N/NE.
+            Step(module, tracker, sink, 191_130L, ref frameIdx, new Vector2(97.45f, 105.14f),
+            [
+                new(CombatEventKind.CastStarted, BossEntityId, 43102u, 191_130L, 1, 6UL)
+                {
+                    EffectPositionYalms = new Vector3(89.59f, 0f, 105.97f)
+                }
+            ]);
+
+            var sectors = sink.Hazards.ToArray().Where(h => h.Kind == HazardKind.DonutSector).ToArray();
+            Assert.Equal(2, sectors.Length);
+            Assert.Contains(sectors, s => s.SignedDistance(new Vector2(97.45f, 105.14f)) < 0f);
+            Assert.All(sectors, s => Assert.True(s.SignedDistance(new Vector2(93.5f, 97.5f)) > 0f)); // NW 0x09 safe
+            Assert.All(sectors, s => Assert.True(s.SignedDistance(new Vector2(106.5f, 97.5f)) > 0f)); // NE 0x05 unhit
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void RoseFloor_MagicOrb43443And43439_ExtendsConnectedComponentAndClearsOnHoleClose()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            Step(module, tracker, sink, 240_000L, ref frameIdx, new Vector2(100f, 110f),
+            [
+                new(CombatEventKind.MapEffect, 0UL, 0x00020001u, 240_000L, 1, 1UL, AuxiliaryValue: 1u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 240_000L, 1, 2UL, AuxiliaryValue: 5u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 240_000L, 1, 3UL, AuxiliaryValue: 7u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00400100u, 240_000L, 1, 4UL, AuxiliaryValue: 9u),
+                new(CombatEventKind.ActionEffect, 0x40000999UL, 43443u, 256_950L, 1, 5UL) { EffectPositionYalms = new Vector3(88.27f, 0f, 106.74f) },
+                new(CombatEventKind.CastStarted, BossEntityId, 43439u, 257_000L, 1, 6UL) { EffectPositionYalms = new Vector3(99.99f, 0f, 113.97f) },
+            ]);
+
+            var sectors = sink.Hazards.ToArray().Where(h => h.Kind == HazardKind.DonutSector).ToArray();
+            Assert.Equal(3, sectors.Length); // 0x07 + 0x08 + 0x09 connected
+
+            Step(module, tracker, sink, 265_000L, ref frameIdx, new Vector2(100f, 100f),
+            [
+                new(CombatEventKind.MapEffect, 0UL, 0x00080004u, 265_000L, 1, 7UL, AuxiliaryValue: 1u),
+            ]);
+            Assert.True(module.CurrentBounds.ToArenaBounds().ContainsRawPoint(new Vector2(100f, 100f)));
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void ThunderSlash6WaveStagger_LimitsRiskyWindowToAvoid360Lockout()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            for (var i = 0; i < 6; i++)
+            {
+                Step(module, tracker, sink, 85_670L + (i * 1_000L), ref frameIdx, new Vector2(100f, 108f),
+                [
+                    new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 43083u, 85_670L + (i * 1_000L), 1, (ulong)(i + 1))
+                    {
+                        EffectPositionYalms = new Vector3(100f, 0f, 100f)
+                    }
+                ]);
+            }
+
+            Assert.True(sink.Hazards.Length <= 2, $"Expected staggered Thunder Slash to emit <=2 risky cones, got {sink.Hazards.Length}.");
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void ShockPuddle581AndStockBreak590_TracksWaveActionIdDoubleEndAndAllyStack()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            // 1. HM 581 emits AllyOwnedDynamic in final 3s.
+            Step(module, tracker, sink, 23_670L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.Headmarker, BossEntityId, 581u, 23_670L, 1, 1UL, TargetObjectId: AllyId)
+            ]);
+            Assert.Empty(sink.Hazards.ToArray());
+
+            Step(module, tracker, sink, 29_000L, ref frameIdx, new Vector2(100f, 108f), []);
+            Assert.Single(sink.Hazards.ToArray());
+            Assert.Equal(43058u, sink.HazardMeta[0].ActionId);
+
+            // 2. Dual overlapping helpers: first 43063 keeps puddle alive, second clears it; 43059 updates ActionId.
+            const ulong h1 = 0x5001UL;
+            const ulong h2 = 0x5002UL;
+            var pos = new Vector3(96f, 0f, 105f);
+            Step(module, tracker, sink, 31_680L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.ActionEffect, h1, 43058u, 31_680L, 1, 2UL) { EffectPositionYalms = pos },
+                new(CombatEventKind.ActionEffect, h2, 43059u, 31_680L, 1, 3UL) { EffectPositionYalms = pos },
+            ]);
+            Assert.Single(sink.Hazards.ToArray());
+            Assert.Equal(43059u, sink.HazardMeta[0].ActionId);
+
+            Step(module, tracker, sink, 34_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.ActionEffect, h1, 43063u, 34_000L, 1, 4UL) { EffectPositionYalms = pos },
+            ]);
+            Assert.Single(sink.Hazards.ToArray());
+
+            Step(module, tracker, sink, 34_480L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.ActionEffect, h2, 43063u, 34_480L, 1, 5UL) { EffectPositionYalms = pos },
+            ]);
+            Assert.Empty(sink.Hazards.ToArray());
+
+            // 3. Stock Break HM 590 on ally -> StackOnAlly goal.
+            Step(module, tracker, sink, 217_320L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.Headmarker, BossEntityId, 590u, 217_320L, 1, 6UL, TargetObjectId: AllyId)
+            ]);
+            Assert.True(sink.HasGoal);
+            Assert.Equal(GoalHintKind.StackOnAlly, sink.LastGoalHintKind);
+            Assert.Equal(AllyId, sink.Goal.TargetEntityId);
         }
         finally
         {

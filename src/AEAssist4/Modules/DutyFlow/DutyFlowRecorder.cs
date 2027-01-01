@@ -633,6 +633,13 @@ public sealed class DutyFlowRecorder
             return new DutyFlowRecordSaveResult(false, string.Empty, "TerritoryId is zero.", []);
 
         var doc = BuildDocument(entryMode);
+        var result = WriteValidatedDocument(targetPath, doc);
+        _lastStatusMessage = result.Succeeded ? $"Saved {targetPath} ({doc.Nodes.Count} nodes)." : result.ErrorMessage;
+        return result;
+    }
+
+    internal static DutyFlowRecordSaveResult WriteValidatedDocument(string targetPath, DutyFlowDocument doc, bool overwrite = true)
+    {
         var validation = DutyFlowValidator.Validate(doc);
         if (!validation.IsValid)
         {
@@ -646,7 +653,6 @@ public sealed class DutyFlowRecorder
                 }
             }
 
-            _lastStatusMessage = firstErr;
             return new DutyFlowRecordSaveResult(false, targetPath, firstErr, validation.Issues);
         }
 
@@ -658,14 +664,12 @@ public sealed class DutyFlowRecorder
                 Directory.CreateDirectory(parentDir);
             var json = JsonSerializer.Serialize(doc, DutyFlowJsonContext.Default.DutyFlowDocument);
             File.WriteAllText(tempPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            File.Move(tempPath, targetPath, overwrite: true);
-            _lastStatusMessage = $"Saved {targetPath} ({doc.Nodes.Count} nodes).";
+            File.Move(tempPath, targetPath, overwrite);
             return new DutyFlowRecordSaveResult(true, targetPath, string.Empty, validation.Issues);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             TryDeleteTempFile(tempPath);
-            _lastStatusMessage = ex.Message;
             return new DutyFlowRecordSaveResult(false, targetPath, ex.Message, validation.Issues);
         }
     }
@@ -1298,6 +1302,7 @@ public sealed class DutyFlowRecorder
         Position = source.Position,
         ToleranceYalms = source.ToleranceYalms,
         NextNodeId = source.NextNodeId,
+        IsCheckpoint = source.IsCheckpoint,
         Waypoints = [.. source.Waypoints],
         ClearRadiusYalms = source.ClearRadiusYalms,
         PullPolicy = source.PullPolicy,

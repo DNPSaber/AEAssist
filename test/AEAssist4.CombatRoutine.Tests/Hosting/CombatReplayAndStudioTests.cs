@@ -349,7 +349,7 @@ public sealed class CombatReplayAndStudioTests
                   "allowZeroElevation": false,
                   "nodes": [
                     { "id": "start", "kind": "PullAnchor", "position": { "x": 0, "y": 1.5, "z": 0 }, "toleranceYalms": 2.5, "clearRadiusYalms": 18 },
-                    { "id": "boss", "kind": "BossArena", "position": { "x": 0, "y": 2.0, "z": -30 }, "toleranceYalms": 2.5 }
+                    { "id": "boss", "kind": "BossArena", "isCheckpoint": true, "position": { "x": 0, "y": 2.0, "z": -30 }, "toleranceYalms": 2.5 }
                   ]
                 }
                 """;
@@ -385,6 +385,7 @@ public sealed class CombatReplayAndStudioTests
             Assert.False(Directory.Exists(Path.Combine(packsDir, "local")));
             Assert.True(server.Workspace.FlowCatalog.TryGetByTerritory(9992u, out var loadedDoc));
             Assert.Equal("unit_test_flow", loadedDoc.DutyKey);
+            Assert.True(loadedDoc.Nodes.Single(node => node.Id == "boss").IsCheckpoint);
         }
         finally
         {

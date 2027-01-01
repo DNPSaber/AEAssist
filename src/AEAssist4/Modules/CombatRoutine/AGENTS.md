@@ -15,7 +15,7 @@
 - `Rotation/` — ACR 发现、可回收 ALC 加载、ABI 握手与热重载/卸载（`RotationManager`/`PackageAssemblyLoadContext`/`PackageInvocationRegistry`/`PackageRotationProxy`/`RotationFactStore`）。外部 ACR 走 `ACR/`，时间轴与副本内容走 `Packs/`（`ContentPacks/`）。
 - `Timeline/` — 时间轴加载、脚本宿主、监听与身位叶通道（`CombatTimelineService`/`CombatTimelineProvider`/`EncounterTimelineLoader`/`EncounterForecastLoader`/`EncounterForecastProjector`/`EncounterForecastSourceCollector`/`EncounterForecastRuntime`/`TimelineInterpreter`/`TimelineScriptHost`/`EncounterSensorHost`/`EncounterPhaseTracker`/`MeleePositionalPlanChannel`/`TimelinePositionalGuidanceChannel`）。
 - `Targeting/` — 帧采样发布（`CombatFramePublisher`/`ReadOnlyArrayMemoryManager`）、目标记忆与 `Selection/` 准入/拒绝记忆。
-- `Ui/` — 作者 UI 会话、状态胶囊、DTR 栏与浮窗（`RotationOverlayRenderer`/`StatusCapsule`/`CombatDtrBar`/`SettingsDrawer`/`AcrHubWindow`/`HostCombatControlsFacade`/`RotationUiService`/`MeleePositionalOverlay`）。
+- `Ui/` — 作者 UI 会话、状态胶囊、DTR 栏与浮窗（`RotationOverlayRenderer`/`StatusCapsule`/`CombatDtrBar`/`SettingsDrawer`/`AcrHubWindow`/`HostCombatControlsFacade`/`HostHotkeyBindingsFacade`/`HostMechanicsControlsFacade`/`RotationUiService`/`MeleePositionalOverlay`）；三类宿主控制门面均限定于当次 Draw 与当前会话。
 - `Diagnostics/` — `CombatRoutineDebugStateProvider`（`verdicts`）、`PlayerStatsDebugStateProvider`（`stats`）、`ActionPotencyDebugStateProvider`（`actions`）、`WorldProbe`/`WorldProbeLines`（`WORLD`）。
 - `Hosting/` — `CombatRoutineHostAbilitiesFacade`（能力与白名单，含 `IMeleePositionalPlanChannel`/`ICasterMoveCommitmentChannel`，`IClock` 必填，`Log` 限流 20/s，Dispose 后抛 `ObjectDisposedException`）。
 - `Hotkeys/` — `CombatRoutineHotkeys`（`[Service]`，非 `IFrameworkUpdate`）、`HotkeyCapture`、`ICombatHotkeyInput`、`DalamudKeyStateHotkeyInput`。

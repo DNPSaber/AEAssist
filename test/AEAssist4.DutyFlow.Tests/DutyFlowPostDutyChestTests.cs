@@ -347,4 +347,45 @@ public sealed class DutyFlowPostDutyChestTests
         // lgb_wp_7 应贴合真实上层道路表面（-49.238）而非下层埋地三角面（-51.411）。
         Assert.InRange(wp7.Position.Y, -50f, -48.5f);
     }
+
+    [Fact]
+    public void PostDutyChest_StepsCloserWhenChestStaysInteractableAtOuterRange()
+    {
+        var doc = BuildBossOnlyDoc(includeTrailingChest: false);
+        var flowPort = new RecordingFlowPort();
+        var cyclePort = new StubCyclePort();
+        var engine = new DutyFlowEngine(flowPort);
+        var orch = new DutyCycleOrchestrator(new DutyFlowCatalog(), cyclePort, new PrepAndRecoveryPlanner(new StubPrepPort()), engine);
+
+        var bossCenter = new Vector3(282.5f, 20f, -26.5f);
+        var chestPos = new Vector3(285.8f, 20f, -35.0f);
+        var bigChest = ChestActor(0x4000_DDDDUL, chestPos, interactable: true) with { HitboxRadiusYalms = 1.5f };
+
+        var startCtx = CycleCtx(0f, bossCenter, isDutyOver: false).FlowContext;
+        orch.Start(new DutyCyclePlan { ExitDutyDelaySec = 2f, TargetRunCount = 1 }, 0f);
+        Assert.True(orch.StartInDutyAtNode(doc, 0, in startCtx).IsValid);
+
+        // 玩家位于 3.2y 外（已处于 3.5 + 0.5 半径内）；先进入 PostDutyLooting，下一帧直接触发首次交互（此时宝箱仍可交互）。
+        var outerPos = chestPos + new Vector3(0f, 0f, 3.2f);
+        Assert.Equal(DutyCycleState.PostDutyLooting, orch.Tick(CycleCtx(1.0f, outerPos, isDutyOver: true, nearby: [bigChest])).State);
+        Assert.Equal(DutyCycleState.PostDutyLooting, orch.Tick(CycleCtx(1.1f, outerPos, isDutyOver: true, nearby: [bigChest])).State);
+        Assert.Single(flowPort.Interactions);
+
+        // 超过重试间隔（SubmittedInteractRetryIntervalSec = 3.0s）后必须触发阶梯逼近（发出走向宝箱且停步距离 <= 2.2y 的移动请求）。
+        var stepIn = orch.Tick(CycleCtx(4.2f, outerPos, isDutyOver: true, nearby: [bigChest]));
+        Assert.Equal(DutyCycleState.PostDutyLooting, stepIn.State);
+        Assert.True(stepIn.MoveRequest.IsActive);
+        Assert.Equal(chestPos, stepIn.MoveRequest.TargetPosition);
+        Assert.True(stepIn.MoveRequest.StopDistanceYalms <= 2.2f, $"Expected step-in stop distance <= 2.2y, actual={stepIn.MoveRequest.StopDistanceYalms:F2}");
+
+        // 走到 1.5y 内、静置并再次提交交互，随后宝箱消失正常完成。
+        var nearPos = chestPos + new Vector3(0f, 0f, 1.5f);
+        orch.Tick(CycleCtx(4.8f, nearPos, isDutyOver: true, nearby: [bigChest]));
+        orch.Tick(CycleCtx(5.2f, nearPos, isDutyOver: true, nearby: [bigChest]));
+        Assert.Equal(2, flowPort.Interactions.Count);
+
+        orch.Tick(CycleCtx(5.6f, nearPos, isDutyOver: true, nearby: []));
+        var done = orch.Tick(CycleCtx(7.4f, nearPos, isDutyOver: true, nearby: []));
+        Assert.Equal(DutyCycleState.WaitingExitDelay, done.State);
+    }
 }

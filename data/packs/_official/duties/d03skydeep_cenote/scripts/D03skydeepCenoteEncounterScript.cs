@@ -731,8 +731,10 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             private struct BurstAoe
             {
                 public uint HazardId;
+                public ulong SourceEntityId;
                 public Vector2 PosXZ;
                 public float EndSec;
+                public bool FromCast;
             }
 
             private readonly LargeBubble[] _bubbles = new LargeBubble[MaxLargeBubbles];
@@ -740,6 +742,9 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             private readonly BurstAoe[] _aoes = new BurstAoe[MaxLargeBubbles];
             private int _aoeCount;
             private uint _seq = 1u;
+            private bool _wavePending;
+            private float _waveOffsetX;
+            private float _waveEndSec;
 
             public BurstComponent(EncounterModule module) : base(module) { }
 
@@ -750,86 +755,198 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 Array.Clear(_aoes, 0, _aoeCount);
                 _aoeCount = 0;
                 _seq = 1u;
+                _wavePending = false;
+                _waveOffsetX = 0f;
+                _waveEndSec = 0f;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidBurst);
 
-            public override void OnActorCreated(in EncounterActor actor, float nowSec)
+            private void UpsertBubble(ulong entityId, Vector2 posXZ)
             {
-                if (actor.DataId != OidAiryBubble || MathF.Abs(actor.HitboxRadius - 1.1f) <= 0.05f)
-                    return;
                 for (var i = 0; i < _bubbleCount; i++)
                 {
-                    if (_bubbles[i].EntityId == actor.EntityId)
+                    if (_bubbles[i].EntityId == entityId)
                     {
-                        _bubbles[i].PosXZ = actor.PosXZ;
+                        _bubbles[i].PosXZ = posXZ;
                         return;
                     }
                 }
                 if (_bubbleCount < MaxLargeBubbles)
-                    _bubbles[_bubbleCount++] = new LargeBubble { EntityId = actor.EntityId, PosXZ = actor.PosXZ };
+                    _bubbles[_bubbleCount++] = new LargeBubble { EntityId = entityId, PosXZ = posXZ };
+            }
+
+            private void RemoveBubbleAt(int index)
+            {
+                var rem = _bubbleCount - index - 1;
+                if (rem > 0)
+                    Array.Copy(_bubbles, index + 1, _bubbles, index, rem);
+                _bubbles[--_bubbleCount] = default;
+            }
+
+            private void RemoveAoeAt(int index)
+            {
+                var rem = _aoeCount - index - 1;
+                if (rem > 0)
+                    Array.Copy(_aoes, index + 1, _aoes, index, rem);
+                _aoes[--_aoeCount] = default;
+            }
+
+            private bool HasAoeForSource(ulong entityId)
+            {
+                for (var i = 0; i < _aoeCount; i++)
+                {
+                    if (_aoes[i].SourceEntityId == entityId)
+                        return true;
+                }
+                return false;
+            }
+
+            private void SyncLargeBubbles(in EncounterWorldView world)
+            {
+                for (var i = _bubbleCount - 1; i >= 0; i--)
+                {
+                    if (!world.TryFindActor(_bubbles[i].EntityId, out var b))
+                        continue;
+                    if (b.IsDead || b.HitboxRadius <= 1.5f)
+                    {
+                        RemoveBubbleAt(i);
+                        continue;
+                    }
+                    _bubbles[i].PosXZ = b.PosXZ;
+                }
+
+                for (var i = 0; i < world.Actors.Length; i++)
+                {
+                    ref readonly var actor = ref world.Actors[i];
+                    if (actor.DataId == OidAiryBubble && !actor.IsDead && actor.HitboxRadius > 1.5f)
+                        UpsertBubble(actor.EntityId, actor.PosXZ);
+                }
+            }
+
+            public override void OnActorCreated(in EncounterActor actor, float nowSec)
+            {
+                if (actor.DataId != OidAiryBubble || actor.IsDead || actor.HitboxRadius <= 1.5f)
+                    return;
+                UpsertBubble(actor.EntityId, actor.PosXZ);
             }
 
             public override void OnActorDestroyed(in EncounterActor actor, float nowSec)
             {
                 for (var i = _bubbleCount - 1; i >= 0; i--)
                 {
-                    if (_bubbles[i].EntityId != actor.EntityId)
-                        continue;
-                    var rem = _bubbleCount - i - 1;
-                    if (rem > 0)
-                        Array.Copy(_bubbles, i + 1, _bubbles, i, rem);
-                    _bubbles[--_bubbleCount] = default;
+                    if (_bubbles[i].EntityId == actor.EntityId)
+                        RemoveBubbleAt(i);
                 }
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                float offsetX;
-                if (cast.ActionId == AidRollingCurrentWest)
-                    offsetX = 8f;
-                else if (cast.ActionId == AidRollingCurrentEast)
-                    offsetX = -8f;
-                else
+                if (cast.ActionId is AidRollingCurrentWest or AidRollingCurrentEast)
+                {
+                    var offsetX = cast.ActionId == AidRollingCurrentWest ? 8f : -8f;
+                    var endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + 3.4f;
+                    _wavePending = true;
+                    _waveOffsetX = offsetX;
+                    _waveEndSec = endSec;
+
+                    for (var i = _aoeCount - 1; i >= 0; i--)
+                    {
+                        if (!_aoes[i].FromCast)
+                            RemoveAoeAt(i);
+                    }
+
+                    for (var i = 0; i < _bubbleCount && _aoeCount < _aoes.Length; i++)
+                    {
+                        if (Vector2.DistanceSquared(_bubbles[i].PosXZ, ArenaCenterXZ) < 0.25f)
+                            continue;
+                        _aoes[_aoeCount++] = new BurstAoe
+                        {
+                            HazardId = 0x031300u + _seq++,
+                            SourceEntityId = _bubbles[i].EntityId,
+                            PosXZ = _bubbles[i].PosXZ + new Vector2(offsetX, 0f),
+                            EndSec = endSec,
+                            FromCast = false
+                        };
+                    }
+                    return;
+                }
+
+                if (cast.ActionId != AidBurst)
                     return;
 
-                var endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f) + 3.4f;
-                for (var i = 0; i < _bubbleCount && _aoeCount < _aoes.Length; i++)
+                _wavePending = false;
+                var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+                var burstEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.2f;
+                for (var i = 0; i < _aoeCount; i++)
+                {
+                    if (_aoes[i].SourceEntityId == caster.EntityId)
+                    {
+                        _aoes[i].PosXZ = pos;
+                        _aoes[i].EndSec = burstEndSec;
+                        _aoes[i].FromCast = true;
+                        return;
+                    }
+                }
+                if (_aoeCount < _aoes.Length)
                 {
                     _aoes[_aoeCount++] = new BurstAoe
                     {
                         HazardId = 0x031300u + _seq++,
-                        PosXZ = _bubbles[i].PosXZ + new Vector2(offsetX, 0f),
-                        EndSec = endSec
+                        SourceEntityId = caster.EntityId,
+                        PosXZ = pos,
+                        EndSec = burstEndSec,
+                        FromCast = true
                     };
                 }
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == AidBurst)
+                if (cast.ActionId != AidBurst)
+                    return;
+
+                for (var i = _aoeCount - 1; i >= 0; i--)
                 {
-                    Array.Clear(_aoes, 0, _aoeCount);
-                    _aoeCount = 0;
+                    if (_aoes[i].SourceEntityId == caster.EntityId)
+                        RemoveAoeAt(i);
                 }
             }
 
             public override void Update(in EncounterWorldView world)
             {
-                for (var i = 0; i < _bubbleCount; i++)
+                SyncLargeBubbles(in world);
+
+                if (_wavePending)
                 {
-                    if (world.TryFindActor(_bubbles[i].EntityId, out var b))
-                        _bubbles[i].PosXZ = b.PosXZ;
+                    if (world.NowSec > _waveEndSec + 0.5f)
+                    {
+                        _wavePending = false;
+                    }
+                    else if (world.NowSec < _waveEndSec - 1.5f)
+                    {
+                        for (var i = 0; i < _bubbleCount && _aoeCount < _aoes.Length; i++)
+                        {
+                            if (Vector2.DistanceSquared(_bubbles[i].PosXZ, ArenaCenterXZ) < 0.25f)
+                                continue;
+                            if (HasAoeForSource(_bubbles[i].EntityId))
+                                continue;
+                            _aoes[_aoeCount++] = new BurstAoe
+                            {
+                                HazardId = 0x031300u + _seq++,
+                                SourceEntityId = _bubbles[i].EntityId,
+                                PosXZ = _bubbles[i].PosXZ + new Vector2(_waveOffsetX, 0f),
+                                EndSec = _waveEndSec,
+                                FromCast = false
+                            };
+                        }
+                    }
                 }
+
                 for (var i = _aoeCount - 1; i >= 0; i--)
                 {
                     if (world.NowSec > _aoes[i].EndSec + 0.5f)
-                    {
-                        var rem = _aoeCount - i - 1;
-                        if (rem > 0)
-                            Array.Copy(_aoes, i + 1, _aoes, i, rem);
-                        _aoes[--_aoeCount] = default;
-                    }
+                        RemoveAoeAt(i);
                 }
             }
 
@@ -864,13 +981,21 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId != AidWave1)
                     return;
                 _active = true;
+                _endSec = (cast.EndSec > nowSec ? cast.EndSec : nowSec + 4f) + 6.3f;
+            }
+
+            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+            {
+                if (cast.ActionId != AidWave1)
+                    return;
+                _active = true;
                 _endSec = nowSec + 6.3f;
             }
 
             public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == AidWave2)
-                    _active = false;
+                if (cast.ActionId == AidWave2 && _active)
+                    _endSec = MathF.Min(_endSec, nowSec + 0.15f);
             }
 
             public override void Update(in EncounterWorldView world)

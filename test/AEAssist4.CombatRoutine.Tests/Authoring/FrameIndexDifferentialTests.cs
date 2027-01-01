@@ -63,13 +63,15 @@ public sealed class FrameIndexDifferentialTests
     [Fact]
     public void PopulatedIndexesDoNotFallBackToUnindexedEntriesOnMiss()
     {
-        var frame = FrameWith(states: [State("alpha", 10)]) with
+        var indexed = State("alpha", 10);
+        var frame = FrameWith(states: [indexed]) with
         {
-            ActionStates = new[] { State("beta", 11) },
+            ActionStates = new[] { indexed, State("beta", 11) },
             Entities = new C.EntitySnapshot[] { new() { ObjectId = 8, DataId = 101, IsTargetable = true, IsDead = false } },
             EntityIndex = new C.EntityIndex(new int[4], 3)
         };
 
+        Assert.Equal(indexed, FrameQuery.Action(in frame, new ActionCatalogKey("alpha")));
         Assert.Null(FrameQuery.Action(in frame, new ActionCatalogKey("beta")));
         Assert.False(FrameQuery.TryFindEntity(in frame, 8, out _));
         Assert.Equal(C.ErrorCode.TargetMissing, ActionTargetResolver.Resolve(in frame, C.ActionTarget.ForObjectId(8)).ErrorCode);

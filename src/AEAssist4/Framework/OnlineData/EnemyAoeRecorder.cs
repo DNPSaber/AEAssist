@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -15,8 +14,6 @@ namespace AEAssist4.Framework.OnlineData;
 
 // 关联实际敌方读条与动作结算，收集全队受伤而在线名单尚未收录的动作 ID。
 [Service]
-[SuppressMessage("AEAssist4", "AEAS0010",
-    Justification = "Restore runs on a pool thread; observations still arrive on the framework thread.")]
 public sealed class EnemyAoeRecorder : IDisposable
 {
     private const long CastEvidenceMs = 1_000;
@@ -26,7 +23,7 @@ public sealed class EnemyAoeRecorder : IDisposable
     private readonly Func<IReadOnlySet<uint>?> _onlineActions;
     private readonly Func<IReadOnlySet<uint>?>? _tankBusterActions;
     private readonly AtomicJsonStore<ImmutableSortedSet<uint>> _store;
-    private readonly CancellationTokenSource _shutdown = new();
+    private readonly ManagedBackgroundWorkHost _work = new(nameof(EnemyAoeRecorder));
     private readonly Dictionary<(ulong Caster, uint Action), long> _casts = [];
     private ImmutableSortedSet<uint>? _recorded;
     private (ulong Session, uint Territory, ulong Player)? _scope;
@@ -55,25 +52,25 @@ public sealed class EnemyAoeRecorder : IDisposable
     internal ImmutableSortedSet<uint> Recorded => Volatile.Read(ref _recorded) ?? ImmutableSortedSet<uint>.Empty;
     internal string? CaptureFailure { get; private set; }
 
-    internal ContextFreeTask Start() => _restore ??= Task.Run(RestoreAsync);
+    internal ContextFreeTask Start() => _restore ??= _work.RunAsync(token => RestoreAsync(token).AsTask());
 
     // 恢复在池线程上跑，观察在框架线程上跑。`_recorded` 是两道之间的门：它非空之前
     // `Observe` 一律早退，所以"恢复覆盖新记录"的窗口不存在；`_revision` 仍按跨线程字段处理，
     // 免得以后有人把这道门往前挪时留下一条裸 long 的读写。
-    private async Task RestoreAsync()
+    private async ContextFreeTask RestoreAsync(CancellationToken token)
     {
         try
         {
             AtomicJsonLoadResult<ImmutableSortedSet<uint>> cached;
             try
             {
-                cached = await _store.LoadForEditAsync(_shutdown.Token);
+                cached = await _store.LoadForEditAsync(token);
             }
             catch (IOException)
             {
                 // 文件短暂占用时延迟重试一次，避免把现有记录覆盖为空集合。
-                await Task.Delay(75, _shutdown.Token).ConfigureAwait(false);
-                cached = await _store.LoadForEditAsync(_shutdown.Token);
+                await ManagedBackgroundWorkHost.RetryDelay(75, token);
+                cached = await _store.LoadForEditAsync(token);
             }
 
             // 严格 Release-Acquire 序：先写 _revision 再写 _recorded，确保框架线程看到非空 _recorded 时，
@@ -81,7 +78,7 @@ public sealed class EnemyAoeRecorder : IDisposable
             Volatile.Write(ref _revision, cached.Revision);
             Volatile.Write(ref _recorded, cached.Payload ?? ImmutableSortedSet<uint>.Empty);
         }
-        catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -203,98 +200,22 @@ public sealed class EnemyAoeRecorder : IDisposable
 
     public void Dispose()
     {
+        if (StopCapture())
+            _work.StopWithCleanup(DisposeStoreAsync, TimeSpan.FromMilliseconds(500));
+    }
+
+    internal ContextFreeTask DisposeAsync() =>
+        StopCapture() ? _work.StopAsync(DisposeStoreAsync) : default;
+
+    private bool StopCapture()
+    {
         if (_disposed)
-            return;
+            return false;
         _disposed = true;
         if (_attempted)
             _effects.Stop();
-        try { _shutdown.Cancel(); }
-        catch (ObjectDisposedException) { }
-
-        var restoreDone = true;
-        if (_restore is { } restore)
-        {
-            try
-            {
-                if (!restore.Wait(TimeSpan.FromMilliseconds(500)))
-                {
-                    restoreDone = false;
-                    CoreLogger.Warning("Enemy AoE recorder restore did not finish within 500 ms; deferring cleanup");
-                    _ = restore.ContinueWith(
-                        completed =>
-                        {
-                            if (completed.IsFaulted)
-                                CoreLogger.Warning($"Enemy AoE recorder restore failed during deferred disposal: {completed.Exception?.GetBaseException().Message}");
-                            DisposeStoreAndShutdown();
-                        },
-                        CancellationToken.None,
-                        TaskContinuationOptions.ExecuteSynchronously,
-                        TaskScheduler.Default);
-                }
-            }
-            catch (Exception exception)
-            {
-                CoreLogger.Warning($"Enemy AoE recorder restore failed during dispose: {exception.Message}");
-            }
-        }
-
-        if (restoreDone)
-            DisposeStoreAndShutdown();
+        return true;
     }
 
-    internal async ValueTask DisposeAsync()
-    {
-        if (_disposed)
-            return;
-        _disposed = true;
-        if (_attempted)
-            _effects.Stop();
-        try { _shutdown.Cancel(); }
-        catch (ObjectDisposedException) { }
-
-        if (_restore is { } restore)
-        {
-            try
-            {
-                await restore.ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                CoreLogger.Warning($"Enemy AoE recorder restore failed during dispose: {exception.Message}");
-            }
-        }
-
-        try
-        {
-            await _store.DisposeAsync().ConfigureAwait(false);
-        }
-        catch (Exception exception)
-        {
-            CoreLogger.Warning($"Enemy AoE recorder store dispose failed: {exception.Message}");
-        }
-        finally
-        {
-            try { _shutdown.Dispose(); }
-            catch (ObjectDisposedException) { }
-        }
-    }
-
-    private void DisposeStoreAndShutdown()
-    {
-        try
-        {
-            var disposeTask = _store.DisposeAsync().AsTask();
-            if (!disposeTask.Wait(TimeSpan.FromMilliseconds(3_000)))
-                CoreLogger.Warning("Enemy AoE recorder store dispose did not finish within 3000 ms; abandoning it");
-        }
-        catch (Exception exception)
-        {
-            CoreLogger.Warning($"Enemy AoE recorder store dispose failed: {exception.Message}");
-        }
-        finally
-        {
-            try { _shutdown.Dispose(); }
-            catch (ObjectDisposedException) { }
-        }
-    }
+    private ContextFreeTask DisposeStoreAsync() => _store.DisposeAsync().AsTask();
 }

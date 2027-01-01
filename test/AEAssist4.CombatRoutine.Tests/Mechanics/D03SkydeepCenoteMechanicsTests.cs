@@ -269,4 +269,187 @@ public sealed class D03SkydeepCenoteMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void Boss1_BurstComponent_TracksPreExistingPooledBubblesResyncsOnCastAndRemovesIndividually()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var sink = new EncounterMechanicSink();
+
+            var boss = MakeEnemy(BossEntityId, OidFeatherRay, new Vector3(-105f, -52f, -160f));
+            var smallBubble = new EncounterActor
+            {
+                EntityId = 0x5001UL,
+                DataId = 0x41D4u,
+                Category = CombatEntityCategory.Hostile,
+                PositionYalms = new Vector3(-105f, -52f, -160f),
+                HitboxRadius = 1.1f,
+                PartySlot = -1
+            };
+            var idleLargeBubble = new EncounterActor
+            {
+                EntityId = 0x5002UL,
+                DataId = 0x41D4u,
+                Category = CombatEntityCategory.Hostile,
+                PositionYalms = new Vector3(-105f, -52f, -160f),
+                HitboxRadius = 2.2f,
+                PartySlot = -1
+            };
+            var largeBubble1 = new EncounterActor
+            {
+                EntityId = 0x5003UL,
+                DataId = 0x41D4u,
+                Category = CombatEntityCategory.Hostile,
+                PositionYalms = new Vector3(-101f, -52f, -156f),
+                HitboxRadius = 2.2f,
+                PartySlot = -1
+            };
+            var largeBubble2 = new EncounterActor
+            {
+                EntityId = 0x5004UL,
+                DataId = 0x41D4u,
+                Category = CombatEntityCategory.Hostile,
+                PositionYalms = new Vector3(-112f, -52f, -164f),
+                HitboxRadius = 2.2f,
+                PartySlot = -1
+            };
+            var unseenBubble = new EncounterActor
+            {
+                EntityId = 0x5005UL,
+                DataId = 0x41D4u,
+                Category = CombatEntityCategory.Hostile,
+                PositionYalms = new Vector3(-96f, -52f, -165f),
+                HitboxRadius = 2.2f,
+                PartySlot = -1
+            };
+            var actors = new EncounterActor[] { boss, smallBubble, idleLargeBubble, largeBubble1, largeBubble2 };
+            var party = new EncounterActor[] { MakePlayer(new Vector3(-105f, -52f, -155f)) };
+
+            // Do not dispatch ActorCreated: real pool actors already exist before combat starts.
+            var active = Step(script, sink, 10.0f, actors, party, out _);
+
+            active.DispatchCastStarted(boss, new ActorCastInfo
+            {
+                ActionId = 36737u, // Rolling Current East => X - 8
+                StartSec = 10.0f,
+                EndSec = 18.0f
+            }, 10.0f);
+            Step(script, sink, 10.1f, actors, party, out _);
+
+            var predicted = sink.Hazards.ToArray();
+            Assert.Equal(2, predicted.Length);
+            Assert.All(sink.HazardMeta.ToArray(), m => Assert.Equal(36738u, m.ActionId));
+            Assert.Contains(predicted, h => Vector2.Distance(h.Origin, new Vector2(-109f, -156f)) <= 0.05f && MathF.Abs(h.EndSec - 21.4f) <= 0.05f);
+            Assert.Contains(predicted, h => Vector2.Distance(h.Origin, new Vector2(-120f, -164f)) <= 0.05f && MathF.Abs(h.EndSec - 21.4f) <= 0.05f);
+
+            // Real Burst cast resyncs bubble 1 in place, and adds fallback entry for unseen bubble.
+            var burst1Cast = new ActorCastInfo
+            {
+                ActionId = 36738u,
+                StartSec = 18.0f,
+                EndSec = 19.2f,
+                HasLocation = true,
+                LocationXZ = new Vector2(-109.03f, -156.02f)
+            };
+            active.DispatchCastStarted(largeBubble1, burst1Cast, 18.0f);
+            active.DispatchCastStarted(unseenBubble, new ActorCastInfo
+            {
+                ActionId = 36738u,
+                StartSec = 18.1f,
+                EndSec = 19.5f,
+                HasLocation = true,
+                LocationXZ = new Vector2(-96f, -165f)
+            }, 18.1f);
+            Step(script, sink, 18.2f, actors, party, out _);
+
+            var synced = sink.Hazards.ToArray();
+            Assert.Equal(3, synced.Length);
+            Assert.Contains(synced, h => Vector2.Distance(h.Origin, new Vector2(-109.03f, -156.02f)) <= 0.02f && MathF.Abs(h.EndSec - 19.2f) <= 0.05f);
+            Assert.Contains(synced, h => Vector2.Distance(h.Origin, new Vector2(-96f, -165f)) <= 0.02f && MathF.Abs(h.EndSec - 19.5f) <= 0.05f);
+
+            // Finishing one bubble must not clear the other active bubble bursts.
+            active.DispatchCastFinished(largeBubble1, burst1Cast, 19.2f);
+            Step(script, sink, 19.25f, actors, party, out _);
+
+            var remaining = sink.Hazards.ToArray();
+            Assert.Equal(2, remaining.Length);
+            Assert.DoesNotContain(remaining, h => Vector2.Distance(h.Origin, new Vector2(-109.03f, -156.02f)) <= 0.05f);
+            Assert.Contains(remaining, h => Vector2.Distance(h.Origin, new Vector2(-120f, -164f)) <= 0.05f);
+            Assert.Contains(remaining, h => Vector2.Distance(h.Origin, new Vector2(-96f, -165f)) <= 0.05f);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Boss1_WorrisomeWavePlayer_StaysActiveThroughCastEndPlus6Point3Seconds()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var sink = new EncounterMechanicSink();
+
+            var boss = MakeEnemy(BossEntityId, OidFeatherRay, new Vector3(-105f, -52f, -160f));
+            var player = MakePlayer(new Vector3(-105f, -52f, -155f));
+            var ally1 = new EncounterActor
+            {
+                EntityId = 0x6001UL,
+                Category = CombatEntityCategory.PartyMember,
+                PositionYalms = new Vector3(-100f, -52f, -158f),
+                FacingRad = 0f,
+                PartySlot = 1,
+                CurrentHp = 150_000u,
+                MaxHp = 150_000u
+            };
+            var ally2 = new EncounterActor
+            {
+                EntityId = 0x6002UL,
+                Category = CombatEntityCategory.PartyMember,
+                PositionYalms = new Vector3(-110f, -52f, -158f),
+                FacingRad = MathF.PI,
+                PartySlot = 2,
+                CurrentHp = 150_000u,
+                MaxHp = 150_000u
+            };
+            var actors = new EncounterActor[] { boss };
+            var party = new EncounterActor[] { player, ally1, ally2 };
+
+            var active = Step(script, sink, 23.60f, actors, party, out _);
+            var wave1Cast = new ActorCastInfo
+            {
+                ActionId = 36728u,
+                StartSec = 23.68f,
+                EndSec = 27.60f,
+                HasLocation = true,
+                LocationXZ = new Vector2(-105f, -160f)
+            };
+            active.DispatchCastStarted(boss, wave1Cast, 23.68f);
+            active.DispatchCastFinished(boss, wave1Cast, 27.60f);
+
+            // Must still stay active 5.9s after cast finish (original code expired at t=29.98s).
+            Step(script, sink, 33.50f, actors, party, out _);
+            var activeMeta = sink.HazardMeta.ToArray();
+            Assert.Equal(2, activeMeta.Length);
+            Assert.All(activeMeta, m => Assert.Equal(36729u, m.ActionId));
+            Assert.All(sink.Hazards.ToArray(), h => Assert.InRange(h.EndSec, 33.85f, 33.95f));
+
+            // First ally Wave2 event must keep a brief 0.15s window for remaining allies before clearing.
+            active.DispatchEventCast(ally1, new ActorCastInfo { ActionId = 36729u, StartSec = 33.55f }, 33.55f);
+            Step(script, sink, 33.65f, actors, party, out _);
+            Assert.Equal(2, sink.Hazards.ToArray().Length);
+
+            Step(script, sink, 34.00f, actors, party, out _);
+            Assert.True(sink.Hazards.IsEmpty);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

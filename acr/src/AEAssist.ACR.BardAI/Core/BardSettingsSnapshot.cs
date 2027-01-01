@@ -7,6 +7,7 @@ namespace AEAssist.ACR.BardAI.Core;
 public readonly record struct BardSettingsSnapshot(
     bool DotEnabled,
     bool HoldApex,
+    bool AutoCleanseEnabled,
     long IronJawsSafetyMs,
     byte BurstStartGcd)
 {
@@ -14,6 +15,7 @@ public readonly record struct BardSettingsSnapshot(
     public static BardSettingsSnapshot Default => new(
         DotEnabled: true,
         HoldApex: false,
+        AutoCleanseEnabled: true,
         IronJawsSafetyMs: BardAiSettings.DefaultIronJawsSafetyMs,
         BurstStartGcd: BardAiSettings.DefaultBurstStartGcd);
 
@@ -26,6 +28,7 @@ public readonly record struct BardSettingsSnapshot(
     {
         var dotEnabled = SettingQuery.ReadBoolOrDefault(context, BardAiSettings.DotEnabled, previous.DotEnabled);
         var holdApex = SettingQuery.ReadBoolOrDefault(context, BardAiSettings.HoldApex, previous.HoldApex);
+        var autoCleanseEnabled = SettingQuery.ReadBoolOrDefault(context, BardAiSettings.AutoCleanse, previous.AutoCleanseEnabled);
 
         var ironJawsSafetyMs = previous.IronJawsSafetyMs;
         if (context.TryGetSetting(BardAiSettings.IronJawsSafety, out var safetyVal) && safetyVal.Kind == SettingValueKind.FiniteDouble)
@@ -53,6 +56,7 @@ public readonly record struct BardSettingsSnapshot(
         return new BardSettingsSnapshot(
             dotEnabled,
             holdApex,
+            autoCleanseEnabled,
             ironJawsSafetyMs,
             burstStart);
     }

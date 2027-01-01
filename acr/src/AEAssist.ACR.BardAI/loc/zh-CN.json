@@ -68,6 +68,8 @@
   "ai.bard.short.dot": "DoT",
   "ai.bard.hold_apex": "暂缓绝峰箭",
   "ai.bard.hold_apex_hint": "暂缓绝峰箭以囤积灵魂之声（适合留给转场、爆发或下波小怪）。",
+  "ai.bard.auto_cleanse": "自动光阴神驱散",
+  "ai.bard.auto_cleanse_hint": "战斗中自动使用光阴神的礼赞凯歌，驱散自身或 30 米内队友的可驱散异常状态。",
   "ai.bard.short.hold_apex": "留绝峰",
   "ai.bard.restore_hint": "一键重新开启双 DoT 维护并清空禁用技能列表",
   "ai.bard.hotkey.troubadour": "行吟",

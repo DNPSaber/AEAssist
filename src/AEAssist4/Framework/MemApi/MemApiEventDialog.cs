@@ -1,4 +1,5 @@
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.UI;
@@ -76,8 +77,9 @@ internal sealed unsafe class MemApiEventDialog(ICondition condition) : IMemApiEv
             var manager = RaptureAtkUnitManager.Instance();
             return manager == null ? null : manager->GetAddonByName(NativeConfirmDialog.AddonName, index);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return null;
         }
     }
@@ -89,8 +91,9 @@ internal sealed unsafe class MemApiEventDialog(ICondition condition) : IMemApiEv
         {
             module = AgentModule.Instance();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
         if (module == null)

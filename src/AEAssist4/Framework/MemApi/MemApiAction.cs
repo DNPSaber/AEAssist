@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
@@ -130,8 +131,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
                     {
                         StatusManager.ExecuteStatusOff(pending.StatusId, player.EntityId);
                     }
-                    catch (InvalidOperationException)
+                    catch (InvalidOperationException boundaryError)
                     {
+                        BoundaryDiagnostics.Record(boundaryError);
                     }
                 }
             }
@@ -225,8 +227,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         {
             manager = DutyActionManager.GetInstanceIfReady();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return default;
         }
 
@@ -256,8 +259,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         {
             manager = DutyActionManager.GetInstanceIfReady();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return 0;
         }
 
@@ -650,8 +654,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         {
             return ActionManager.Instance();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return null;
         }
     }
@@ -662,8 +667,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         {
             return UIState.Instance();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return null;
         }
     }
@@ -674,8 +680,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
         {
             return InventoryManager.Instance();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return null;
         }
     }
@@ -1198,8 +1205,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             PulseCrossHotbar(units, hotbars, manager, adjusted);
             PulseDoubleCrossHotbars(units, hotbars, manager, adjusted);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 客户端未初始化热栏或当前 SDK 未解析到入口时，跳过动画。
         }
     }
@@ -1352,8 +1360,9 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
             hotbarId = cross->GetExpandedHoldBarTarget(&left);
             useLeftSide = left;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return TryResolveExpandedHoldTargetFallback(cross->RaptureHotbarId, cross->ExpandedHoldMapValue, out hotbarId, out useLeftSide);
         }
 

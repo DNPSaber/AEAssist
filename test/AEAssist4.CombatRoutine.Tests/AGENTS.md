@@ -15,7 +15,7 @@
 | `CombatRoutine/` | `GlobalTrueNorthPlannerTests` 等通用循环辅助测试 |
 | `Content/` | Pack v2 激活一致性、分发、安全、安装、生命周期、运行时、UI、野外与 Studio 工作区测试 |
 | `Contracts/` | 契约 ABI 冻结、版本握手、时间轴 v4 校验、23 职业与 22 量谱映射、目标选择 |
-| `DutyFlow/` | 副本流程脚本行为与插件目录引用解析（`DutyFlowScriptReferenceTests`） |
+| `DutyFlow/` | 副本流程、路点编辑、脚本行为与插件目录引用解析（`DutyFlowScriptReferenceTests`） |
 | `Formal/` | `CsCheck` 状态机属性测试：运动/位移、`AttemptLedger`/Plan、内容包安全与生命周期 |
 | `Framework/` | 战斗日志写入与打包回归测试（`CombatLogTests`、`CombatLogPackerTests`） |
 | `Hosting/` | 框架线程与每帧管线、时间轴加载、目标准入与排序、副本规则与描边、占用门控、药水与在线数据 |

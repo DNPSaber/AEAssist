@@ -93,20 +93,10 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
-  <ItemGroup>
-    <AssemblyMetadata Include="BuildDate" Value="$(CoreBuildDate)" Condition="'$(CoreBuildDate)' != ''" />
-    <EmbeddedResource Include="Config\loc\*.json" />
-    <EmbeddedResource Include="$(IntermediateOutputPath)release-notes.json" LogicalName="AEAssist4.ReleaseNotes.json"
-                      Condition="'$(SkipReleaseNotes)' != 'true' Or '$(AEAssistNotesMode)' == 'strict' Or '$(AEAssistReleaseVersion)' != '' Or Exists('$(IntermediateOutputPath)release-notes.json')" />
-  </ItemGroup>
-
   <!-- 由 Git 发布边界生成，内容不变时不改 release-notes.json 时间戳；Core 更新、离线 zip 共用一份。
        常规增量构建用独立的 release-notes.stamp 跟踪 version.json、seed、脚本与 .git/HEAD（支持 git worktree 的 gitdir: 文件与 commondir）新鲜度，
        避免内容未变的提交后每次构建都重跑 node；开发内循环可传 -p:SkipReleaseNotes=true 跳过（strict 模式或显式 AEAssistReleaseVersion 下强制重算）。 -->
   <PropertyGroup>
-    <_NotesNode Condition="'$(OS)' == 'Windows_NT'">&quot;$(RepoRoot)tools\run-node.cmd&quot;</_NotesNode>
-    <_NotesNode Condition="'$(_NotesNode)' == ''">node</_NotesNode>
-    <_SkipReleaseNotesEffective Condition="'$(SkipReleaseNotes)' == 'true' And '$(AEAssistNotesMode)' != 'strict' And '$(AEAssistReleaseVersion)' == ''">true</_SkipReleaseNotesEffective>
     <_GitEntryPath>$(RepoRoot).git</_GitEntryPath>
     <_GitDirPath Condition="Exists('$(_GitEntryPath)/HEAD')">$(_GitEntryPath)</_GitDirPath>
     <_GitFileText Condition="'$(_GitDirPath)' == '' And Exists('$(_GitEntryPath)')">$([System.IO.File]::ReadAllText('$(_GitEntryPath)').Trim())</_GitFileText>
@@ -119,7 +109,28 @@
     <_GitCommonDirPath Condition="'$(_GitCommonDirPath)' == '' And '$(_GitDirPath)' != ''">$(_GitDirPath)</_GitCommonDirPath>
     <_GitHeadPath Condition="'$(_GitDirPath)' != ''">$(_GitDirPath)/HEAD</_GitHeadPath>
     <_GitHeadContent Condition="'$(_GitHeadPath)' != '' And Exists('$(_GitHeadPath)')">$([System.IO.File]::ReadAllText('$(_GitHeadPath)').Trim())</_GitHeadContent>
-    <_GitSymRefPath Condition="'$(_GitHeadContent)' != '' And $(_GitHeadContent.StartsWith('ref: '))">$(_GitCommonDirPath)/$(_GitHeadContent.Substring(5).Trim())</_GitSymRefPath>
+    <_GitSymRefName Condition="'$(_GitHeadContent)' != '' And $(_GitHeadContent.StartsWith('ref: '))">$(_GitHeadContent.Substring(5).Trim())</_GitSymRefName>
+    <_GitSymRefPath Condition="'$(_GitSymRefName)' != ''">$(_GitCommonDirPath)/$(_GitSymRefName)</_GitSymRefPath>
+    <!-- 仅在 EmbedBuildDate=true（Release/显式发布）或显式传入 -p:CoreGitCommit=... 时解析短 commit，避免影响 Debug 增量缓存。 -->
+    <_GitShaRaw Condition="'$(CoreGitCommit)' == '' And '$(EmbedBuildDate)' == 'true' And '$(_GitHeadContent)' != ''">$([System.Text.RegularExpressions.Regex]::Match('$(_GitHeadContent)', '^[0-9a-fA-F]{40}$').Value)</_GitShaRaw>
+    <_GitShaRaw Condition="'$(CoreGitCommit)' == '' And '$(EmbedBuildDate)' == 'true' And '$(_GitShaRaw)' == '' And '$(_GitSymRefPath)' != '' And Exists('$(_GitSymRefPath)')">$([System.IO.File]::ReadAllText('$(_GitSymRefPath)').Trim())</_GitShaRaw>
+    <_GitPackedRefsText Condition="'$(CoreGitCommit)' == '' And '$(EmbedBuildDate)' == 'true' And '$(_GitShaRaw)' == '' And '$(_GitSymRefName)' != '' And '$(_GitCommonDirPath)' != '' And Exists('$(_GitCommonDirPath)/packed-refs')">$([System.IO.File]::ReadAllText('$(_GitCommonDirPath)/packed-refs'))</_GitPackedRefsText>
+    <_GitShaRaw Condition="'$(CoreGitCommit)' == '' And '$(EmbedBuildDate)' == 'true' And '$(_GitShaRaw)' == '' And '$(_GitPackedRefsText)' != ''">$([System.Text.RegularExpressions.Regex]::Match($(_GitPackedRefsText), '(?m)^([0-9a-fA-F]{40})\s+' + [System.Text.RegularExpressions.Regex]::Escape('$(_GitSymRefName)') + '\r?$').Groups[1].Value)</_GitShaRaw>
+    <CoreGitCommit Condition="'$(CoreGitCommit)' == '' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(_GitShaRaw)', '^[0-9a-fA-F]{9,40}$'))">$(_GitShaRaw.Substring(0, 9).ToLowerInvariant())</CoreGitCommit>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="BuildDate" Value="$(CoreBuildDate)" Condition="'$(CoreBuildDate)' != ''" />
+    <AssemblyMetadata Include="GitCommit" Value="$(CoreGitCommit)" Condition="'$(CoreGitCommit)' != ''" />
+    <EmbeddedResource Include="Config\loc\*.json" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)release-notes.json" LogicalName="AEAssist4.ReleaseNotes.json"
+                      Condition="'$(SkipReleaseNotes)' != 'true' Or '$(AEAssistNotesMode)' == 'strict' Or '$(AEAssistReleaseVersion)' != '' Or Exists('$(IntermediateOutputPath)release-notes.json')" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <_NotesNode Condition="'$(OS)' == 'Windows_NT'">&quot;$(RepoRoot)tools\run-node.cmd&quot;</_NotesNode>
+    <_NotesNode Condition="'$(_NotesNode)' == ''">node</_NotesNode>
+    <_SkipReleaseNotesEffective Condition="'$(SkipReleaseNotes)' == 'true' And '$(AEAssistNotesMode)' != 'strict' And '$(AEAssistReleaseVersion)' == ''">true</_SkipReleaseNotesEffective>
     <_ReleaseNotesGitInputs Condition="'$(_GitHeadPath)' != '' And Exists('$(_GitHeadPath)')">$(_GitHeadPath)</_ReleaseNotesGitInputs>
     <_ReleaseNotesGitInputs Condition="'$(_ReleaseNotesGitInputs)' != '' And '$(_GitSymRefPath)' != '' And Exists('$(_GitSymRefPath)')">$(_ReleaseNotesGitInputs);$(_GitSymRefPath)</_ReleaseNotesGitInputs>
     <_ReleaseNotesGitInputs Condition="'$(_ReleaseNotesGitInputs)' != '' And '$(_GitCommonDirPath)' != '' And Exists('$(_GitCommonDirPath)/packed-refs')">$(_ReleaseNotesGitInputs);$(_GitCommonDirPath)/packed-refs</_ReleaseNotesGitInputs>

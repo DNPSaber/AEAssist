@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using AEAssist4.Config;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Localization;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Safety;
@@ -18,7 +19,7 @@ namespace AEAssist4.DutyFlow;
 /// 线段统一经 <see cref="WorldProjection.TryProjectSegment"/> 做齐次裁剪空间近平面裁剪，零鼠标拦截、零堆分配。
 /// </summary>
 [Service(typeof(IUiOverlayRenderer))]
-public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
+public sealed partial class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
 {
     /// <summary>非当前节点的水平渲染裁剪距离上限（yalms）。</summary>
     internal const float MaxRenderHorizontalDistanceYalms = 120f;
@@ -40,6 +41,7 @@ public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
     private const int LabelBufferLength = 96;
 
     private readonly Configuration _configuration;
+    private readonly ILocalization? _localization;
     private readonly DutyFlowService _service;
     private readonly IMemApiDuty _duty;
     private readonly IObjectTable? _objectTable;
@@ -55,9 +57,11 @@ public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
         IObjectTable? objectTable = null,
         IMemApiWorldProjection? worldProjection = null,
         MacroNavexController? navex = null,
-        CombatPositioningController? combatPositioning = null)
+        CombatPositioningController? combatPositioning = null,
+        ILocalization? localization = null)
     {
         _configuration = configuration;
+        _localization = localization;
         _service = service;
         _duty = duty;
         _objectTable = objectTable;
@@ -69,14 +73,25 @@ public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
     /// <inheritdoc />
     public void Draw()
     {
-        if (!_configuration.DutyFlow.ShowWaypoints3D)
+        var editor = _service.WaypointEditor;
+        if (editor is null)
+            _lastEditor = null;
+        if (!_configuration.DutyFlow.ShowWaypoints3D && editor is null)
             return;
 
         if (_configuration.ShouldDisableInPvp(_duty.IsPvP()))
             return;
 
         var inDuty = _duty.IsBoundByDuty();
-        if (!inDuty && !_service.IsRecording)
+        if (editor is not null)
+        {
+            if (!_service.TryGetEditorPlayer(out var territory, out var position) || editor.Document.TerritoryId != territory)
+                return;
+            DrawEditorToolbar(editor, position);
+            if (_service.WaypointEditor is null)
+                return;
+        }
+        else if (!inDuty && !_service.IsRecording)
             return;
 
         if (_worldProjection is null || !_worldProjection.TryGetProjection(out var projection))
@@ -100,9 +115,22 @@ public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
         var activeNodeIndex = flow.TotalNodes > 0 && flow.State != DutyFlowState.Idle
             ? flow.NodeIndex
             : -1;
-        var hasVisualNodes = _service.TryGetVisualNodes(territoryId, out var nodes, out var isRecordingDraft);
-        if (isRecordingDraft)
-            activeNodeIndex = -1;
+        IReadOnlyList<DutyFlowNode> nodes;
+        var isRecordingDraft = false;
+        var activeWaypoint = flow.WaypointIndex;
+        if (editor is not null)
+        {
+            nodes = editor.Document.Nodes;
+            activeNodeIndex = editor.SelectedIndex;
+            activeWaypoint = editor.WaypointIndex;
+        }
+        else
+        {
+            _service.TryGetVisualNodes(territoryId, out nodes, out isRecordingDraft);
+            if (isRecordingDraft)
+                activeNodeIndex = -1;
+        }
+        var hasVisualNodes = nodes.Count > 0;
 
         Span<Vector3> navWaypoints = stackalloc Vector3[MaxNavexWaypoints];
         var navIndex = 0;
@@ -110,7 +138,10 @@ public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
 
         // 几何层先画，文字标签按优先级后画以保证活跃目标与导航信息不被远处节点挤占配额。
         if (hasVisualNodes)
-            DrawFlowGeometry(drawList, origin, scale, in projection, nodes, playerPos, hasPlayerPos, activeNodeIndex, flow.WaypointIndex, isRecordingDraft);
+            DrawFlowGeometry(drawList, origin, scale, in projection, nodes, playerPos, hasPlayerPos, activeNodeIndex, activeWaypoint, isRecordingDraft);
+
+        if (editor?.SelectedNode is not null)
+            DrawEditorSelection(drawList, origin, scale, in projection, editor, playerPos);
 
         var combatAnchor = _service.LatestCombatAnchor;
         DrawCombatAnchorGeometry(drawList, origin, scale, in projection, in combatAnchor);
@@ -136,8 +167,8 @@ public sealed class DutyFlowWaypointOverlayRenderer : IUiOverlayRenderer
                 in projection,
                 nodes[activeNodeIndex],
                 activeNodeIndex,
-                flow.WaypointIndex,
-                flow.StuckSnapshot.Stage,
+                activeWaypoint,
+                editor is null ? flow.StuckSnapshot.Stage : default,
                 playerPos,
                 hasPlayerPos,
                 labelBuf,

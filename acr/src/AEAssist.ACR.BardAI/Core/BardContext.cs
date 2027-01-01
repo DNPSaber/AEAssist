@@ -98,6 +98,7 @@ public readonly ref struct BardContext
     public bool SecondaryDotBlocked => !_settings.DotEnabled || Control.SecondaryDotBlocked;
     public bool AutoPotionEnabled => Frame.AutoPotionEnabled;
     public bool AutoMitigationEnabled => Frame.AutoMitigationEnabled;
+    public bool AutoCleanseEnabled => _settings.AutoCleanseEnabled;
     public bool HoldApex => Control.HoldApex;
     public bool DungeonSaveBurst => !Frame.DungeonSaveBurstDisabled;
     public bool SaveBurstOnDyingTrash => Targets.HasPrimary

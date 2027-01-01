@@ -88,6 +88,12 @@ public interface IHostCombatControls
     bool IsAvailable { get; }
     /// <summary>宿主当前战斗循环运行态摘要（循环暂停或停手时仍可读取）。</summary>
     HostCombatRunState RunState { get; }
+    /// <summary>请求设置循环总启用状态；未接入时默认不可用。</summary>
+    HostSettingWriteResult SetEnabled(bool enabled) => new(HostSettingWriteOutcome.Unavailable);
+    /// <summary>请求设置循环暂停状态；恢复时保留时间轴与外部限制。</summary>
+    HostSettingWriteResult SetPaused(bool paused) => new(HostSettingWriteOutcome.Unavailable);
+    /// <summary>请求设置循环停止状态；停止沿用宿主原生清理语义，恢复不额外清除限制。</summary>
+    HostSettingWriteResult SetStopped(bool stopped) => new(HostSettingWriteOutcome.Unavailable);
     /// <summary>读取指定全局开关的玩家偏好与当前生效状态。</summary>
     bool TryReadToggle(HostCombatToggle toggle, out HostToggleState state);
     /// <summary>请求修改指定全局开关的玩家偏好；不会清除时间轴或命令临时限制。</summary>
@@ -98,7 +104,7 @@ public interface IHostCombatControls
     HostSettingWriteResult SetDutyMode(CombatDutyMode mode);
 }
 
-/// <summary>不可用的默认空实现：用于旧宿主或未挂载宿主能力的最小上下文。</summary>
+/// <summary>不可用的默认空实现：用于未挂载宿主能力的最小上下文。</summary>
 internal sealed class UnavailableHostCombatControls : IHostCombatControls
 {
     public static UnavailableHostCombatControls Instance { get; } = new();

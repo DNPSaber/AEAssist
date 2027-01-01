@@ -3331,6 +3331,148 @@ public sealed class DancerCombatRunTests
         Assert.Equal("dance-of-the-dawn", dawnFirst.Intent.ActionKey.Value);
     }
 
+    [Fact]
+    public void AutoPreDanceOnlyTriggersInsideActiveDutyNotInOverworldOrCompletedDuty()
+    {
+        var frozen = LoadFrozenDancerRotation();
+        var pullHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Pull).Key];
+        var world = World(100);
+        world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null, CountdownRemainingMs = null });
+        world.SetCurrentTarget(null);
+        world.SetEntities([Entity(SimulatedPlayer.Default.ObjectId, CombatEntityCategory.Friendly, Vector3.Zero, 100_000, inCombat: false)]);
+
+        var publisher = new CombatFramePublisher(world, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        var ctx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            ["auto-pre-dance"] = SettingValue.FromBool(true),
+        });
+
+        ResolverResult EvaluateForEncounter(EncounterSnapshot encounter)
+        {
+            ResolverResult res = ResolverResult.NoDecision;
+            Assert.True(publisher.TryPublish(frame =>
+            {
+                res = pullHandler(frame with { ExecutionWindow = OpenDancerWindow(), Encounter = encounter }, ctx);
+            }));
+            return res;
+        }
+
+        var overworld = world.Encounter with
+        {
+            InCombat = false,
+            DutyState = DutyState.None,
+            InMission = false,
+            IsDungeon = null,
+            InDeepDungeon = false
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, EvaluateForEncounter(overworld).Outcome);
+
+        var completedDuty = world.Encounter with
+        {
+            InCombat = false,
+            DutyState = DutyState.Complete,
+            InMission = false,
+            IsDungeon = true,
+            InDeepDungeon = false
+        };
+        Assert.Equal(ResolverOutcome.NoDecision, EvaluateForEncounter(completedDuty).Outcome);
+
+        var activeDuty = world.Encounter with
+        {
+            InCombat = false,
+            DutyState = DutyState.InProgress,
+            InMission = true,
+            IsDungeon = true,
+            InDeepDungeon = false
+        };
+        var activeResult = EvaluateForEncounter(activeDuty);
+        Assert.Equal(ResolverOutcome.Execute, activeResult.Outcome);
+        Assert.Equal("standard-step", activeResult.Intent.ActionKey.Value);
+    }
+
+    [Fact]
+    public void FlourishAlignsWithDevilmentDuringTwoMinuteBurstWithoutDelayingOddMinuteFlourish()
+    {
+        var frozen = LoadFrozenDancerRotation();
+        var ogcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Ogcd).Key];
+        var gcdHandler = frozen.ResolverHandlers[frozen.Resolvers.Single(static r => r.Lane == ResolverLane.Gcd).Key];
+
+        var world = World(100);
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, world.Player.ObjectId, 600_000, 1)]);
+
+        var publisher = new CombatFramePublisher(world, new TargetMemory());
+        publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+
+        ResolverResult EvalOgcd()
+        {
+            ResolverResult res = ResolverResult.NoDecision;
+            Assert.True(publisher.TryPublish(frame =>
+            {
+                res = ogcdHandler(frame with { ExecutionWindow = OpenDancerWindow() with { GcdRemainingMs = 1_500 } }, new ResolverContext(1, default));
+            }));
+            return res;
+        }
+
+        // (a) 技巧舞步 buff 生效（18s），探戈尚有 3s CD，百花就绪 → 暂缓百花等待探戈先开。
+        world.PutOnRecast(TechnicalStepId, 2_000);
+        world.PutOnRecast(DevilmentId, DancerJobFacts.DevilmentRecastMs - 3_000);
+        world.PutOnRecast(FlourishId, DancerJobFacts.FlourishRecastMs);
+        world.SetStatuses([
+            new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, world.Player.ObjectId, 600_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, TechnicalFinishStatus, world.Player.ObjectId, 18_000, 1),
+        ]);
+        var waitDevilment = EvalOgcd();
+        Assert.NotEqual("flourish", waitDevilment.Intent.ActionKey.Value);
+
+        // (b) 探戈生效后 → 立即释放百花。
+        world.Advance(100);
+        world.PutOnRecast(DevilmentId, 2_000);
+        world.PutOnRecast(FlourishId, DancerJobFacts.FlourishRecastMs);
+        world.SetStatuses([
+            new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, world.Player.ObjectId, 600_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, TechnicalFinishStatus, world.Player.ObjectId, 17_000, 1),
+            new StatusSnapshot(world.Player.ObjectId, DancerJobFacts.DevilmentStatus, world.Player.ObjectId, 18_000, 1),
+        ]);
+        var withDevilment = EvalOgcd();
+        Assert.Equal(ResolverOutcome.Execute, withDevilment.Outcome);
+        Assert.Equal("flourish", withDevilment.Intent.ActionKey.Value);
+
+        // (c) 60s 奇数百花（距大舞 52s、距探戈 58s，无爆发 buff）→ 立即正常释放不误等。
+        world.Advance(100);
+        world.PutOnRecast(TechnicalStepId, DancerJobFacts.TechnicalStepRecastMs - 52_000);
+        world.PutOnRecast(DevilmentId, DancerJobFacts.DevilmentRecastMs - 58_000);
+        world.PutOnRecast(FlourishId, DancerJobFacts.FlourishRecastMs);
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, world.Player.ObjectId, 600_000, 1)]);
+        var oddMinute = EvalOgcd();
+        Assert.Equal(ResolverOutcome.Execute, oddMinute.Outcome);
+        Assert.Equal("flourish", oddMinute.Intent.ActionKey.Value);
+
+        // (d) 89 级同步本爆发期（大舞/探戈生效、百花与小舞同时就绪）→ 不抢先跳小舞锁死百花 5s，留出穿插窗。
+        var syncedWorld = World(89);
+        syncedWorld.PutOnRecast(TechnicalStepId, 2_000);
+        syncedWorld.PutOnRecast(DevilmentId, 2_000);
+        syncedWorld.PutOnRecast(FlourishId, DancerJobFacts.FlourishRecastMs);
+        syncedWorld.PutOnRecast(StandardStepId, DancerJobFacts.StandardStepRecastMs);
+        syncedWorld.SetStatuses([
+            new StatusSnapshot(syncedWorld.Player.ObjectId, ClosedPositionStatus, syncedWorld.Player.ObjectId, 600_000, 1),
+            new StatusSnapshot(syncedWorld.Player.ObjectId, TechnicalFinishStatus, syncedWorld.Player.ObjectId, 17_000, 1),
+            new StatusSnapshot(syncedWorld.Player.ObjectId, DancerJobFacts.DevilmentStatus, syncedWorld.Player.ObjectId, 18_000, 1),
+        ]);
+        var syncedPublisher = new CombatFramePublisher(syncedWorld, new TargetMemory());
+        syncedPublisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
+            e.Key, e.CanonicalId, (byte)e.Kind, (byte)e.TargetCompatibility, e.RequiresReplacementResolution))]);
+        ResolverResult syncedGcd = ResolverResult.NoDecision;
+        Assert.True(syncedPublisher.TryPublish(frame =>
+        {
+            syncedGcd = gcdHandler(frame with { ExecutionWindow = OpenDancerWindow() }, new ResolverContext(1, default));
+        }));
+        Assert.NotEqual("standard-step", syncedGcd.Intent.ActionKey.Value);
+    }
+
     private static FrozenRotation LoadFrozenDancerRotation()
     {
         var asm = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(PackageDirectory(), "DancerAI.dll"));

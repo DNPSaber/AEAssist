@@ -2426,6 +2426,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         private PartyBitMask _towerForbidden;
         private readonly ulong[] _towerForbiddenIds = new ulong[8];
         private int _towerForbiddenCount;
+        private float _lastTowerForbiddenSec;
 
         private readonly CircleEntry[] _circles = new CircleEntry[MaxCircles];
         private int _circleCount;
@@ -2443,6 +2444,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             _towerCount = 0;
             _towerForbidden = PartyBitMask.Empty;
             _towerForbiddenCount = 0;
+            _lastTowerForbiddenSec = 0f;
             Array.Clear(_circles, 0, _circleCount);
             _circleCount = 0;
             Array.Clear(_proxs, 0, _proxCount);
@@ -2505,6 +2507,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         {
             if (iconId != IconGrandCross)
                 return;
+            _lastTowerForbiddenSec = nowSec;
             var resolvedId = EncounterWorldView.ResolveIconTargetEntityId(in actor, targetEntityId);
             if (resolvedId != 0UL)
             {
@@ -2715,7 +2718,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 if (world.NowSec > _towers[i].EndSec + 1.0f)
                     RemoveTowerAt(i);
             }
-            if (_towerCount == 0 && _towerForbiddenCount > 0 && _circleCount == 0)
+            // Only clear stale HM 611 markers after a timeout so wave 2 markers arriving before casts are not wiped.
+            if (_towerCount == 0 && _towerForbiddenCount > 0 && _circleCount == 0
+                && (world.NowSec - _lastTowerForbiddenSec) > 6.5f)
             {
                 _towerForbidden = PartyBitMask.Empty;
                 _towerForbiddenCount = 0;
@@ -2770,6 +2775,17 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 }
                 var selfSlot = world.PlayerSlot;
                 var selfForbidden = selfSlot >= 0 && towerForbidden.Has(selfSlot);
+                // Dual-source fallback: active GrandCrossSpread (44572) targets are also forbidden from Shock towers.
+                for (var i = 0; i < _circleCount; i++)
+                {
+                    ref readonly var c = ref _circles[i];
+                    if (!c.IsSpread || c.EntityId == 0UL)
+                        continue;
+                    if (c.EntityId == world.Player.EntityId)
+                        selfForbidden = true;
+                    if (world.TryFindPartySlot(c.EntityId, out var slot) && (uint)slot < 8u)
+                        towerForbidden = towerForbidden.With(slot);
+                }
 
                 var strategy = Module.ActiveStrategy;
                 var gcOpt = strategy.GetOption("grand_cross.towers", "clock_cw");
@@ -2920,7 +2936,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                         SlotCount = 4,
                         Slots = spreadSlots,
                         ResolveAtSec = earliest,
-                        AllowedPartyMask = towerForbidden
+                        AllowedPartyMask = towerForbidden,
+                        IsSingleSoakerTowerSet = true
                     });
                 }
             }

@@ -1,5 +1,6 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using Dalamud.Game.ClientState.JobGauge.Enums;
 using Dalamud.Game.ClientState.JobGauge.Types;
 using Dalamud.Plugin.Services;
@@ -231,8 +232,9 @@ internal sealed class MemApiJobGauge : IMemApiJobGauge
             {
                 mgr = ClientStructsGame.JobGaugeManager.Instance();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException boundaryError)
             {
+                BoundaryDiagnostics.Record(boundaryError);
                 return default;
             }
             if (mgr == null || mgr->ClassJobId != (byte)JobId.Beastmaster)

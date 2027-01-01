@@ -247,6 +247,116 @@ public sealed class BardControlAndDefensiveTests
         }));
     }
 
+    [Theory]
+    [InlineData(35)]
+    [InlineData(100)]
+    public void AutoWardensPaeanTargetsDispellableAllyAcrossLevelSync(int level)
+    {
+        const ulong allyId = 201UL;
+        var (world, publisher) = CreateCombatWorld();
+        world.SetPlayer(world.Player with { Level = checked((byte)level) });
+        world.SetParty([
+            new PartyMemberSnapshot(2, allyId, JobId.Paladin, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = new Vector3(0, 0, 10),
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true,
+            },
+        ]);
+        world.SetStatuses([
+            new StatusSnapshot(allyId, 999, TargetId, 15_000, 1) { CanDispel = true },
+        ]);
+        var entry = new BardAiRotationEntry();
+        var control = new BardControl();
+
+        ResolverResult ogcd = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            ogcd = entry.ResolveOgcd(
+                frame with { ExecutionWindow = OpenWindow(), AutoMitigationEnabled = true }, null, control);
+        }));
+
+        Assert.Equal(ResolverOutcome.Execute, ogcd.Outcome);
+        Assert.Equal(BardActions.Of(BardAction.WardensPaean).Key, ogcd.Intent.ActionKey);
+        Assert.Equal(ActionTarget.ForObjectId(allyId), ogcd.Intent.Target);
+    }
+
+    [Fact]
+    public void AutoWardensPaeanRejectsEmptyTargetsHostDisableAndCooldown()
+    {
+        const ulong allyId = 201UL;
+        var (world, publisher) = CreateCombatWorld();
+        world.SetParty([
+            new PartyMemberSnapshot(2, allyId, JobId.Paladin, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = new Vector3(0, 0, 40),
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true,
+            },
+        ]);
+        var entry = new BardAiRotationEntry();
+        var control = new BardControl();
+        var enabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            [BardAiSettings.AutoCleanse] = SettingValue.FromBool(true),
+        });
+        var disabledCtx = new ResolverContext(1, default, new Dictionary<string, SettingValue>(StringComparer.Ordinal)
+        {
+            [BardAiSettings.AutoCleanse] = SettingValue.FromBool(false),
+        });
+
+        // 队友虽带可驱散减益但超出 30m，不得回退自身空放。
+        world.SetStatuses([
+            new StatusSnapshot(allyId, 999, TargetId, 15_000, 1) { CanDispel = true },
+        ]);
+        ResolverResult ogcd = ResolverResult.NoDecision;
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            ogcd = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control);
+        }));
+        Assert.NotEqual(BardActions.Of(BardAction.WardensPaean).Key, ogcd.Intent.ActionKey);
+
+        // 自身存在可驱散减益时，关闭诗人自动驱散开关仍不得自动使用光阴神。
+        world.Advance(100);
+        world.SetStatuses([
+            new StatusSnapshot(PlayerId, 999, TargetId, 15_000, 1) { CanDispel = true },
+        ]);
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            ogcd = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, disabledCtx, control);
+        }));
+        Assert.NotEqual(BardActions.Of(BardAction.WardensPaean).Key, ogcd.Intent.ActionKey);
+
+        // 34 级尚未解锁光阴神，即使开关开启且存在可驱散减益也不得施放。
+        world.Advance(100);
+        world.SetPlayer(world.Player with { Level = 34 });
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            ogcd = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control);
+        }));
+        Assert.NotEqual(BardActions.Of(BardAction.WardensPaean).Key, ogcd.Intent.ActionKey);
+
+        // 开启后优先驱散自身；技能进入冷却后不再重复提交。
+        world.Advance(100);
+        world.SetPlayer(world.Player with { Level = 100 });
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            ogcd = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control);
+        }));
+        Assert.Equal(BardActions.Of(BardAction.WardensPaean).Key, ogcd.Intent.ActionKey);
+        Assert.Equal(ActionTarget.Self, ogcd.Intent.Target);
+
+        world.Advance(100);
+        world.PutOnRecast(BardActionIds.WardensPaean, 0);
+        Assert.True(publisher.TryPublish(frame =>
+        {
+            ogcd = entry.ResolveOgcd(frame with { ExecutionWindow = OpenWindow() }, enabledCtx, control);
+        }));
+        Assert.NotEqual(BardActions.Of(BardAction.WardensPaean).Key, ogcd.Intent.ActionKey);
+    }
+
     [Fact]
     public void DeathAndRaiseRecoveryLocksBurstWhenBurstHeadWasMissedAndUnlocksLater()
     {

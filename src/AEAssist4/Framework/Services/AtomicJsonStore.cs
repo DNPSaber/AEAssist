@@ -51,8 +51,6 @@ public readonly record struct AtomicJsonStoreState(
 }
 
 // 原子 JSON 持久化：主/备份文件 + 修订号 + 串行写循环。
-[SuppressMessage("AEAssist4", "AEAS0010",
-    Justification = "Own background write loop: file IO is offloaded from the framework thread on purpose.")]
 [SuppressMessage("AEAssist4", "AEAS0011",
     Justification = "The gate pairs the envelope with the file inside the write loop; callers only enqueue.")]
 public sealed class AtomicJsonStore<T> : IAsyncDisposable
@@ -70,6 +68,7 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
     private readonly JsonSerializerOptions _json;
     private readonly object _gate = new();
     private Candidate? _pending;
+    private ManagedBackgroundWorkHost? _work;
     private Task _writer = Task.CompletedTask;
     private bool _running;
     private long _highestQueuedRevision;
@@ -99,9 +98,9 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
 
     private async ContextFreeTask<AtomicJsonLoadResult<T>> LoadCoreAsync(CancellationToken cancellationToken, bool forEdit)
     {
-        var main = await TryLoadAsync(_main, AtomicJsonRecoveryKind.Main, forEdit, cancellationToken).ConfigureAwait(false);
+        var main = await TryLoadAsync(_main, AtomicJsonRecoveryKind.Main, forEdit, cancellationToken);
         if (main is { } validMain) return validMain;
-        var backup = await TryLoadAsync(_backup, AtomicJsonRecoveryKind.Backup, forEdit, cancellationToken).ConfigureAwait(false);
+        var backup = await TryLoadAsync(_backup, AtomicJsonRecoveryKind.Backup, forEdit, cancellationToken);
         return backup ?? new(_defaults, 0, AtomicJsonRecoveryKind.Defaults);
     }
 
@@ -125,7 +124,8 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
             {
                 _running = true;
                 // 取消只影响单份修订，不能取消共用的写循环。
-                _writer = Task.Run(WriteLoopAsync, CancellationToken.None);
+                _work ??= new(nameof(AtomicJsonStore<T>));
+                _writer = _work.RunAsync(_ => WriteLoopAsync().AsTask());
             }
             return new(AtomicJsonSaveKind.Accepted, revision);
         }
@@ -153,13 +153,17 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => new(DisposeCoreAsync().AsTask());
+
+    private async ContextFreeTask DisposeCoreAsync()
     {
         lock (_gate) _disposed = true;
         await DrainAsync();
+        if (_work is not null)
+            await _work.StopAsync(null);
     }
 
-    private async Task WriteLoopAsync()
+    private async ContextFreeTask WriteLoopAsync()
     {
         try
         {
@@ -178,7 +182,7 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
                 }
                 try
                 {
-                    await CommitAsync(candidate, candidate.CancellationToken).ConfigureAwait(false);
+                    await CommitAsync(candidate, candidate.CancellationToken);
                     lock (_gate)
                     {
                         var updatedSavedRevision = Math.Max(_state.LastSavedRevision, candidate.Revision);
@@ -234,7 +238,7 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
     // 失败去重键（文件路径 + 异常类型），确保不同文件各自独立首报 Error。
     private string FailureKey(string? failure) => failure is null ? string.Empty : $"{_main}|{failure}";
 
-    private async Task CommitAsync(Candidate candidate, CancellationToken cancellationToken)
+    private async ContextFreeTask CommitAsync(Candidate candidate, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var directory = Path.GetDirectoryName(_main);
@@ -331,7 +335,7 @@ public sealed class AtomicJsonStore<T> : IAsyncDisposable
         public int RefCount;
     }
 
-    private async ValueTask<AtomicJsonLoadResult<T>?> TryLoadAsync(string path, AtomicJsonRecoveryKind recovery, bool forEdit, CancellationToken cancellationToken)
+    private async ContextFreeTask<AtomicJsonLoadResult<T>?> TryLoadAsync(string path, AtomicJsonRecoveryKind recovery, bool forEdit, CancellationToken cancellationToken)
     {
         try
         {

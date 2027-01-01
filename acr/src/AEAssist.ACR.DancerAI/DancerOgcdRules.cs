@@ -13,6 +13,7 @@ internal static class DancerOgcdRules
     internal const string BurstWeaveWaitRuleId = "dnc.ogcd.reserve-burst-weave";
     private const long HoldFeathersBeforeFlourishMs = 1_000;
     private const long ClearFanDanceBeforeFlourishMs = 5_000;
+    private const int FlourishBurstAlignWindowMs = 15_000;
     private const long ImprovisationDoubleWeaveGcdMs = 1_300;
     private static long UrgentProcMs => (long)Math.Round(DancerTuning.Active.UrgentProcMs);
 
@@ -123,7 +124,26 @@ internal static class DancerOgcdRules
             return false;
 
         var mini = DancerMicroRollout.FromContext(in ctx);
-        return !DancerMicroRollout.ShouldHoldForImminentTech(in mini, (int)Math.Round(DancerTuning.Active.FlourishHoldBeforeTechMs));
+        if (DancerMicroRollout.ShouldHoldForImminentTech(in mini, (int)Math.Round(DancerTuning.Active.FlourishHoldBeforeTechMs)))
+            return false;
+
+        return !ShouldWaitForDevilmentInBurst(in ctx);
+    }
+
+    // 已进入 120s 爆发窗但探戈尚在冷却（超出同 GCD 双插预留上限 100ms、且将于本轮大舞内就绪）时，
+    // 暂缓百花等待探戈开启后再施放，避免百花触发的结束动作/扇舞·终打在探戈之外。
+    private static bool ShouldWaitForDevilmentInBurst(in DancerOgcdContext ctx)
+    {
+        if (Remaining(ctx.Frame, DevilmentStatus) > 0
+            || PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Devilment.Key, TransitionGraceMs)
+            || !CanPlanDevilment(in ctx))
+        {
+            return false;
+        }
+
+        var devilmentState = FrameQuery.Action(ctx.Frame, Devilment.Key);
+        return devilmentState is { IsUnlocked: true, CooldownRemainingMs: > MaxBurstWeaveWaitMs and <= FlourishBurstAlignWindowMs and var devCd }
+            && (ctx.TechBuffLeft <= 0 || devCd < ctx.TechBuffLeft);
     }
 
     private static bool DueWithin(in DancerOgcdContext ctx, in ActionCatalogEntry action, long ms)

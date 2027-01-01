@@ -1,4 +1,5 @@
 using AEAssist4.Config;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
 using Dalamud.Plugin;
@@ -37,8 +38,9 @@ public sealed class MechanicsPluginConflictGuard : IDisposable
             _pluginInterface.ActivePluginsChanged += OnActivePluginsChanged;
             _subscribed = true;
         }
-        catch (Exception)
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 离线替身或事件不可用时按定时重查/显式失效降级。
         }
     }

@@ -3,6 +3,7 @@ using Xunit;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Framework.Windows;
 using AEAssist4.Framework.Services;
+using AEAssist4.TankSupportBar;
 
 namespace AEAssist4.CombatRoutine.Tests;
 
@@ -113,6 +114,51 @@ public sealed class HotkeyCaptureTests
         Assert.Equal(0, dispatcher.Dispatches);
         // 但边沿照采——录制的全部意义就在这里。
         Assert.Equal(new HotkeyChord(VirtualKeys.VK_J), capture.TakeCapturedChord());
+        Assert.Equal(HotkeyGateReason.None, ui.LastGateDiagnosis.Reason);
+        Assert.True(session.InvokeHotkey("command", static _ => true));
+    }
+
+    [Fact]
+    public async Task TankSupportRecordingSuppressesOnlyKeyboardDispatch()
+    {
+        var (ui, session, directory) = Session();
+        using var _ = directory;
+        await using var __ = session;
+        var input = new RecordingInput { State = State(VirtualKeys.VK_J) };
+        var dispatcher = new RecordingDispatcher();
+        var capture = new HotkeyCapture();
+        using var tankInput = new TankSupportBarInput(null!, new(), capture: capture);
+        var hotkeys = new CombatRoutineHotkeys(ui, dispatcher, input, capture, tankInput);
+        ui.SetCurrent(session);
+        Assert.True(tankInput.BeginRecording(2));
+
+        hotkeys.Process(true, false, false, true, 1);
+
+        Assert.Equal(0, dispatcher.Dispatches);
+        Assert.Equal(HotkeyGateReason.None, ui.LastGateDiagnosis.Reason);
+        Assert.True(session.InvokeHotkey("command", static _ => true));
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public async Task RecordingPreservesRealHostGatesForClicks(bool enabled, bool paused, bool stopped)
+    {
+        var (ui, session, directory) = Session();
+        using var _ = directory;
+        await using var __ = session;
+        var input = new RecordingInput { State = State(VirtualKeys.VK_J) };
+        var dispatcher = new RecordingDispatcher();
+        var capture = new HotkeyCapture();
+        var hotkeys = new CombatRoutineHotkeys(ui, dispatcher, input, capture);
+        ui.SetCurrent(session);
+        capture.Begin("command");
+
+        hotkeys.Process(enabled, paused, stopped, true, 1);
+
+        Assert.Equal(0, dispatcher.Dispatches);
+        Assert.False(session.InvokeHotkey("command", static _ => true));
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -204,8 +205,9 @@ internal sealed unsafe class MemApiWorldInteraction(
             targetSystem->InteractWithObject((NativeGameObject*)obj.Address, checkLineOfSight);
             return true;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }

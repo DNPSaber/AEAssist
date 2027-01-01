@@ -60,6 +60,11 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     internal const float DefaultRangedStopRangeYalms = 17.0f;
     private const float RangedCloseAoeEnterRangeYalms = 11.0f;
     private const float RangedCloseAoeStopRangeYalms = 8.0f;
+    private const float DancerEnterRangeYalms = 14.0f;
+    private const float DancerStopRangeYalms = 11.5f;
+    private const float DancerAoeEnterRangeYalms = 4.2f;
+    private const float DancerAoeStopRangeYalms = 2.8f;
+    private const byte DancerWindmillLevel = 15;
     private const float HealerTankEnterRangeYalms = 20.0f;
     private const float HealerTankStopRangeYalms = 15.0f;
     private const float HazardSafetyMarginYalms = 0.35f;
@@ -91,6 +96,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     private CurrentTargetSnapshot _capturedCurrentTarget;
     private float _capturedPrimaryActionRange;
     private bool _capturedHasCloseAoeAction;
+    private bool _capturedAoeDisabled;
     private bool _hasCapturedFrame;
 
     private IMemApiNavigation? _cachedNavigation;
@@ -226,6 +232,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
 
         var effectiveRole = ResolveEffectiveRole(frame.Player.JobId, frame.Player.Role);
         InspectActionRanges(frame.ActionStates.Span, effectiveRole, out _capturedPrimaryActionRange, out _capturedHasCloseAoeAction);
+        _capturedAoeDisabled = frame.AoeDisabled;
         _hasCapturedFrame = true;
     }
 
@@ -236,6 +243,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         _capturedHostileCount = 0;
         _capturedPartyCount = 0;
         _capturedEnemyListCount = 0;
+        _capturedAoeDisabled = false;
         Reset();
     }
 
@@ -285,7 +293,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
             _capturedParty.AsSpan(0, _capturedPartyCount),
             _capturedHostiles.AsSpan(0, _capturedHostileCount),
             _capturedEnemyListIds.AsSpan(0, _capturedEnemyListCount),
-            _capturedPrimaryActionRange, _capturedHasCloseAoeAction,
+            _capturedPrimaryActionRange, _capturedHasCloseAoeAction, _capturedAoeDisabled,
             in dutyContext, in rangeFeedback, activeHazards, in navQueries, in navexFeedback, in mechanicsContext,
             nowSec, enabled, hazardSafetyMarginYalms, hardHazardSafetyMarginYalms);
 
@@ -322,7 +330,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         var req = EvaluateCore(
             frame.Header.SampledAtMs, in player, in encounter, in currentTarget,
             frame.Party.Span, _capturedHostiles.AsSpan(0, hCount), _capturedEnemyListIds.AsSpan(0, elCount),
-            primaryRange, hasCloseAoe,
+            primaryRange, hasCloseAoe, frame.AoeDisabled,
             in dutyContext, in rangeFeedback, activeHazards, in navQueries, in navexFeedback, in mechanicsContext,
             nowSec, enabled, hazardSafetyMarginYalms, hardHazardSafetyMarginYalms);
 
@@ -340,6 +348,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         ReadOnlySpan<ulong> enemyListIds,
         float primaryActionRange,
         bool hasCloseAoeAction,
+        bool aoeDisabled,
         in CombatPositioningDutyContext dutyContext,
         in CombatPositioningRangeFeedback rangeFeedback,
         ReadOnlySpan<HazardPrimitive> activeHazards,
@@ -448,7 +457,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
 
         // 3. 按职能计算进出迟滞距离与理想落点（仅在走廊推图、3D 绕障或纯 DutyFlow 模式下执行）。
         var plan = ComputeRoleEngagementPlan(
-            role, playerPos, targetPos, targetHitboxDist, combinedHitbox, player.ObjectId,
+            role, player.JobId, player.Level, aoeDisabled, playerPos, targetPos, targetHitboxDist, combinedHitbox, player.ObjectId,
             party, liveHostiles, enemyListIds, primaryActionRange, hasCloseAoeAction, in dutyContext);
 
         var desiredDest = plan.DesiredDest;
@@ -606,6 +615,9 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
 
     private RoleEngagementPlan ComputeRoleEngagementPlan(
         JobRole role,
+        JobId? jobId,
+        byte? playerLevel,
+        bool aoeDisabled,
         Vector3 playerPos,
         Vector3 targetPos,
         float targetHitboxDist,
@@ -658,6 +670,49 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
 
             case JobRole.RangedDps:
             {
+                if (jobId == JobId.Dancer)
+                {
+                    var dancerAoe = !aoeDisabled
+                        && playerLevel is null or >= DancerWindmillLevel
+                        && CountClusterHostiles(liveHostiles, targetPos, PackClusterRadiusYalms) >= 2;
+                    if (dancerAoe)
+                    {
+                        var anchorPoint = targetPos;
+                        var metricDist = targetHitboxDist;
+                        if (TryComputeEngagedPackCentroid(liveHostiles, playerId, party, enemyListIds, targetPos, PackClusterRadiusYalms, minPackCount: 2, out var centroid))
+                        {
+                            anchorPoint = CorridorNavexRouter.ClampToRadius(centroid, targetPos, combinedHitbox + DancerAoeStopRangeYalms);
+                            metricDist = MathF.Max(targetHitboxDist, MathF.Max(0f, CorridorNavexRouter.HorizontalDistance(playerPos, anchorPoint) - combinedHitbox));
+                        }
+
+                        var dest = CorridorNavexRouter.ClampToRadius(
+                            CorridorNavexRouter.ComputeStandPoint(playerPos, anchorPoint, combinedHitbox + MathF.Max(1.0f, DancerAoeStopRangeYalms - 0.8f)),
+                            targetPos,
+                            combinedHitbox + DancerAoeStopRangeYalms);
+                        return new RoleEngagementPlan(
+                            metricDist > DancerAoeEnterRangeYalms,
+                            metricDist <= DancerAoeStopRangeYalms,
+                            dest,
+                            anchorPoint,
+                            0f,
+                            combinedHitbox + DancerAoeStopRangeYalms,
+                            DancerAoeStopRangeYalms,
+                            false,
+                            "ranged_aoe_engage");
+                    }
+
+                    return new RoleEngagementPlan(
+                        targetHitboxDist > DancerEnterRangeYalms,
+                        targetHitboxDist <= DancerStopRangeYalms,
+                        CorridorNavexRouter.ComputeStandPoint(playerPos, targetPos, combinedHitbox + MathF.Max(2.0f, DancerStopRangeYalms - 1.0f)),
+                        targetPos,
+                        0f,
+                        combinedHitbox + DancerStopRangeYalms,
+                        DancerStopRangeYalms,
+                        false,
+                        "ranged_engage");
+                }
+
                 var closeAoe = hasCloseAoeAction && CountClusterHostiles(liveHostiles, targetPos, PackClusterRadiusYalms) >= 3;
                 var enterRange = closeAoe ? RangedCloseAoeEnterRangeYalms : DefaultRangedEnterRangeYalms;
                 var stopRange = closeAoe ? RangedCloseAoeStopRangeYalms : DefaultRangedStopRangeYalms;

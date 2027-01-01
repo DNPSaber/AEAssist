@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework;
 
 namespace AEAssist4.ContentPacks;
@@ -112,6 +113,7 @@ public static class OfficialPackTrustAnchor
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            BoundaryDiagnostics.Record(ex);
             return true;
         }
     }

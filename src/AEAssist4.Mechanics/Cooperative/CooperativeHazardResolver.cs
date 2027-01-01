@@ -94,6 +94,10 @@ public readonly struct CooperativeResolveOutput
 public sealed class CooperativeHazardResolver
 {
     private const int MaxTrackedHazards = 32;
+    private const float AllyBeamClearanceBufferYalms = 0.25f;
+    private const float AllyConeClearanceBufferRad = 0.04f;
+    private const float MaxProtectionConeHalfAngleRad = MathF.PI * 0.42f;
+    private const uint SelfAimProtectionIdBase = 0x5341_0000u;
     private readonly HazardTrackSlot[] _trackSlots = new HazardTrackSlot[MaxTrackedHazards];
 
     /// <summary>重置全部跨帧迟滞追踪槽位。</summary>
@@ -157,6 +161,8 @@ public sealed class CooperativeHazardResolver
         }
         var multiAllySimultaneous = distinctOwnerCount >= 2;
         var hasTrackedAllies = kinematicsTracker.TrackedCount > 0;
+        Span<AllyKinematics> trackedAllies = stackalloc AllyKinematics[AllyKinematicsTracker.MaxTrackedAllies];
+        var trackedAllyCount = hasTrackedAllies ? kinematicsTracker.CopyActiveKinematics(trackedAllies) : 0;
 
         for (var i = 0; i < MaxTrackedHazards; i++)
             if (_trackSlots[i].Active && (nowSec - _trackSlots[i].LastSeenSec) > 5.0f) _trackSlots[i].Active = false;
@@ -166,9 +172,27 @@ public sealed class CooperativeHazardResolver
             ref readonly var h = ref rawHazards[i];
             if (h.EndSec <= nowSec || h.DangerWeight <= 0f) continue;
 
-            // 自身携带的动态危险（如自身分散圈/自身连线）无法通过远离自身躲避，绝不可作为避险障碍输入求解器。
-            if (h.Certainty == HazardCertainty.SelfOwnedDynamic) continue;
-            if (h.Certainty == HazardCertainty.AllyOwnedDynamic && selfEntityId != 0UL && h.OwnerEntityId == selfEntityId) continue;
+            // 自身携带的动态圆无法通过远离自身躲避；但从非玩家原点朝自身发射的定向直线/扇形，
+            // 会因距离-角度不对称反扫近处队友，按闭式几何反投影为以原点为顶点的队友保护扇形。
+            var isSelfOwned = h.Certainty == HazardCertainty.SelfOwnedDynamic
+                || (h.Certainty == HazardCertainty.AllyOwnedDynamic && selfEntityId != 0UL && h.OwnerEntityId == selfEntityId);
+            if (isSelfOwned)
+            {
+                if (options.Enabled
+                    && trackedAllyCount > 0
+                    && !h.IsInvertedSafeZone
+                    && h.Kind is HazardKind.Rect or HazardKind.Cone
+                    && h.Param1 > 0.5f
+                    && h.Param2 > 0.05f
+                    && Vector2.DistanceSquared(h.Origin, selfPos) > 0.25f
+                    && multiAllyLeadSec > 0f
+                    && (ComputeActivationSec(in h, nowSec) - nowSec) <= multiAllyLeadSec)
+                {
+                    var effectiveSelfId = selfEntityId != 0UL ? selfEntityId : h.OwnerEntityId;
+                    EmitSelfAimedAllyProtectionCones(in h, trackedAllies[..trackedAllyCount], effectiveSelfId, outResolvedHazards, ref resolvedCount);
+                }
+                continue;
+            }
 
             if (h.Certainty != HazardCertainty.AllyOwnedDynamic || !options.Enabled)
             {
@@ -329,6 +353,62 @@ public sealed class CooperativeHazardResolver
         float.IsNaN(configuredLeadSec) || configuredLeadSec == 0f
             ? SrdResolverOptions.DefaultMultiAllyImmediateLeadSec
             : configuredLeadSec;
+
+    private static void EmitSelfAimedAllyProtectionCones(
+        in HazardPrimitive selfHazard,
+        ReadOnlySpan<AllyKinematics> trackedAllies,
+        ulong effectiveSelfId,
+        Span<HazardPrimitive> outResolvedHazards,
+        ref int resolvedCount)
+    {
+        var range = selfHazard.Param1;
+        for (var a = 0; a < trackedAllies.Length && resolvedCount < outResolvedHazards.Length; a++)
+        {
+            ref readonly var ally = ref trackedAllies[a];
+            if (ally.EntityId == 0UL || ally.EntityId == effectiveSelfId)
+                continue;
+            if ((ally.StatusFlags & AllyStatusFlags.Dead) != 0)
+                continue;
+
+            var delta = ally.Position - selfHazard.Origin;
+            var distSq = delta.LengthSquared();
+            if (distSq <= 0.0625f || distSq > range * range)
+                continue;
+
+            var dist = MathF.Sqrt(distSq);
+            float halfAngleRad;
+            if (selfHazard.Kind == HazardKind.Rect)
+            {
+                var effectiveHalfWidth = selfHazard.Param2 + AllyBeamClearanceBufferYalms;
+                halfAngleRad = effectiveHalfWidth >= dist
+                    ? MaxProtectionConeHalfAngleRad
+                    : MathF.Min(MaxProtectionConeHalfAngleRad, MathF.Asin(effectiveHalfWidth / dist));
+            }
+            else
+            {
+                halfAngleRad = MathF.Min(MaxProtectionConeHalfAngleRad, selfHazard.Param2 + AllyConeClearanceBufferRad);
+            }
+
+            if (halfAngleRad <= 1e-3f)
+                continue;
+
+            var facing = MathF.Atan2(delta.X, delta.Y);
+            outResolvedHazards[resolvedCount++] = HazardPrimitive.CreateCone(
+                selfHazard.Origin,
+                facing,
+                range,
+                halfAngleRad,
+                selfHazard.StartSec,
+                selfHazard.EndSec,
+                HazardCertainty.DeterministicStatic,
+                ownerEntityId: ally.EntityId,
+                id: unchecked(SelfAimProtectionIdBase ^ (selfHazard.Id * 17u) ^ (uint)(a + 1)),
+                dangerWeight: selfHazard.DangerWeight) with
+            {
+                SuppressSpatialPreemptionJitter = true
+            };
+        }
+    }
 
     private int FindOrCreateTrackSlot(ulong ownerEntityId, uint hazardId, HazardKind kind, float nowSec)
     {

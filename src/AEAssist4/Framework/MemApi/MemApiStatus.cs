@@ -1,4 +1,5 @@
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
@@ -18,8 +19,9 @@ public sealed class MemApiStatus(IObjectTable objectTable) : IMemApiStatus
         {
             return StatusManager.ExecuteStatusOff(statusId);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 脱离游戏进程（无头测试/模拟环境）时原生地址解析抛错，按不可用处理。
             return false;
         }

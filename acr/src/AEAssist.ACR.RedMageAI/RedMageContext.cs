@@ -332,6 +332,14 @@ internal readonly ref struct RedMageContext
                 || Combo == EnchantedMoulinet.CanonicalId || Combo == EnchantedMoulinetDeux.CanonicalId
                 || Combo == Verflare.CanonicalId || Combo == Verholy.CanonicalId || Combo == Scorch.CanonicalId;
             var recoverAfterFinisher = IsRepeatBurstWindow && !hasComboToProtect && (EmboldenLeftMs > 0 || JustEmboldened);
+            var emboldenActiveOrJustUsed = EmboldenLeftMs > 0 || JustEmboldened;
+            var holdForEmboldenAlign = Level >= EmboldenLevel
+                && !emboldenActiveOrJustUsed
+                && EmboldenCdMs > 0
+                && !FightEnding
+                && (FightRemainingMs == long.MaxValue || FightRemainingMs > EmboldenCdMs + 12_000);
+            if (holdForEmboldenAlign)
+                return false;
             var paired = PairedWindow;
             return (!IsRepeatBurstWindow && !hasComboToProtect && !manaHigh) || paired || recoverAfterFinisher;
         }

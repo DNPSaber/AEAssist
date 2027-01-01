@@ -7,6 +7,7 @@ using AEAssist4.Framework.Services;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using Dalamud.Plugin;
+using Dalamud.Plugin.Ipc;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests;
@@ -145,6 +146,115 @@ public sealed class HostCombatControlsTests
     }
 
     [Fact]
+    public void RunControlsUseNativeStateAndRejectRepeatedFlipsOrStaleSessions()
+    {
+        var saveCount = 0;
+        var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+        using var env = CreateService(config, CreateCountingPluginInterface(() => saveCount++));
+        var key = PackageSessionKey.Create("run-controls");
+        IRotationUiSession? current = CreateUiSessionStub(key);
+        var original = current;
+        var ui = DispatchProxyStub.Create<IRotationUiService>((method, _) =>
+            method.Name == "get_Current" ? current : null);
+        var facade = new HostCombatControlsFacade(env.Service, ui);
+
+        Assert.Equal(HostSettingWriteOutcome.SessionInactive, facade.SetEnabled(true).Outcome);
+        using (facade.BeginScope(key, "test::rot"))
+        {
+            var enabled = !env.Service.IsEnabled;
+            var before = saveCount;
+            Assert.True(facade.SetEnabled(enabled).Accepted);
+            Assert.Equal(enabled, env.Service.IsEnabled);
+            Assert.Equal(before + 1, saveCount);
+            Assert.True(facade.SetEnabled(enabled).Accepted);
+            Assert.Equal(before + 1, saveCount);
+            Assert.Equal(HostSettingWriteOutcome.RateLimited, facade.SetEnabled(!enabled).Outcome);
+
+            Assert.True(facade.SetPaused(true).Accepted);
+            Assert.True(facade.SetPaused(true).Accepted);
+            Assert.Equal(HostSettingWriteOutcome.RateLimited, facade.SetPaused(false).Outcome);
+            Assert.True(facade.SetStopped(true).Accepted);
+            Assert.True(facade.SetStopped(true).Accepted);
+            Assert.Equal(HostSettingWriteOutcome.RateLimited, facade.SetStopped(false).Outcome);
+            Assert.Equal(new HostCombatRunState(enabled, true, true), facade.RunState);
+
+            // 同包同会话键也不能把旧会话对象的权限转交给新对象。
+            current = CreateUiSessionStub(key);
+            Assert.Equal(HostSettingWriteOutcome.SessionInactive, facade.SetPaused(false).Outcome);
+            current = original;
+            Assert.Equal(HostSettingWriteOutcome.SessionInactive, facade.SetStopped(false).Outcome);
+        }
+
+        var expired = facade.BeginScope(key, "test::rot");
+        expired.Dispose();
+        using (facade.BeginScope(key, "test::rot"))
+        {
+            expired.Dispose();
+            Assert.True(facade.SetPaused(false).Accepted);
+            Assert.False(env.Service.IsPaused);
+        }
+        Assert.Equal(HostSettingWriteOutcome.SessionInactive, facade.SetStopped(false).Outcome);
+
+        using (facade.BeginScope(key, "test::other"))
+            Assert.Equal(HostSettingWriteOutcome.SessionInactive, facade.SetEnabled(true).Outcome);
+    }
+
+    [Fact]
+    public void ResumingPreservesExternalNoCastingAndCombatSuppressionWhileStoppingUsesNativeCleanup()
+    {
+        Action<float>? triggerNoCasting = null;
+        var provider = DispatchProxyStub.Create<ICallGateProvider<float, object?>>((method, args) =>
+        {
+            if (method.Name == "RegisterAction")
+                triggerNoCasting = (Action<float>)args![0]!;
+            return DispatchProxyStub.Default(method.ReturnType);
+        });
+        var plugins = DispatchProxyStub.Create<IDalamudPluginInterface>((method, args) =>
+            method.Name == "GetIpcProvider" && args?[0] is string channel
+                && channel == CombatRoutineIpcProvider.TriggerNoCastingChannel
+                ? provider : DispatchProxyStub.Default(method.ReturnType));
+        var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+        using var env = CreateService(config, plugins);
+        env.Service.IsEnabled = true;
+        env.Service.IsStopped = false;
+        var dispatcher = new NoOpDispatcher();
+        var hotkeys = new CombatRoutineHotkeys(new RotationUiService(), dispatcher, new NoOpHotkeyInput(), new HotkeyCapture());
+        var timeline = new TimelineInterpreter();
+        env.Tick(hotkeys, timeline, dispatcher, inCombat: true, advanceMs: 100);
+        Assert.NotNull(triggerNoCasting);
+        triggerNoCasting(10f);
+        env.Service.IsPaused = true;
+        var facade = new HostCombatControlsFacade(env.Service);
+        var key = PackageSessionKey.Create("run-restrictions");
+        using (facade.BeginScope(key, null))
+        {
+            Assert.True(facade.SetPaused(false).Accepted);
+            Assert.True(facade.SetStopped(false).Accepted);
+        }
+        env.Tick(hotkeys, timeline, dispatcher, inCombat: true, advanceMs: 100);
+        Assert.True(env.Service.Snapshot.HostState.ExternalNoCasting);
+
+        env.Service.SetExternalCombatSuppressed(true);
+        env.Service.IsPaused = true;
+        using (facade.BeginScope(key, null))
+        {
+            Assert.True(facade.SetPaused(false).Accepted);
+            Assert.True(facade.SetStopped(false).Accepted);
+        }
+        Assert.True(env.Service.IsExternalCombatSuppressed);
+        env.Tick(hotkeys, timeline, dispatcher, inCombat: true, advanceMs: 100);
+        Assert.True(env.Service.Snapshot.HostState.ExternalNoCasting);
+
+        using (facade.BeginScope(key, null))
+            Assert.True(facade.SetStopped(true).Accepted);
+        Assert.False(env.Service.IsExternalCombatSuppressed);
+        using (facade.BeginScope(key, null))
+            Assert.True(facade.SetStopped(false).Accepted);
+        env.Tick(hotkeys, timeline, dispatcher, inCombat: true, advanceMs: 100);
+        Assert.False(env.Service.Snapshot.HostState.ExternalNoCasting);
+    }
+
+    [Fact]
     public void RestrictionsDistinguishTimelineCommandAndDependencyAndPanelWritesDoNotBypassLimits()
     {
         using var dir = new TempDirectory();
@@ -234,9 +344,12 @@ public sealed class HostCombatControlsTests
 
         var facade = new HostCombatControlsFacade(env.Service);
         var sessionKey = PackageSessionKey.Create("host-controls-restrictions");
+        env.Service.IsPaused = true;
 
         using (facade.BeginScope(sessionKey, rotation.Key))
         {
+            Assert.True(facade.SetPaused(false).Accepted);
+            Assert.True(facade.SetStopped(false).Accepted);
             Assert.True(facade.TryReadToggle(HostCombatToggle.Burst, out var burst));
             Assert.True(burst.Setting);
             Assert.False(burst.Effective);
@@ -436,7 +549,12 @@ public sealed class HostCombatControlsTests
 
     private static IRotationUiSession CreateUiSessionStub(PackageSessionKey sessionKey)
         => DispatchProxyStub.Create<IRotationUiSession>((method, _) =>
-            method.Name == "get_" + nameof(IRotationUiSession.SessionKey) ? sessionKey : null);
+            method.Name switch
+            {
+                "get_" + nameof(IRotationUiSession.SessionKey) => sessionKey,
+                "get_" + nameof(IRotationUiSession.Owner) => new SettingsOwner(new(new("test"), new("rot"))),
+                _ => null,
+            });
 
     private static LoadedRotation CreateLoadedRotation(string rootDir, string commandName, NamedCommandCallback command)
     {

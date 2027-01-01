@@ -113,7 +113,9 @@ public readonly record struct HostInputState(
     // 单调毫秒时间（热键的 1 秒保底与按住重复都按它算）。
     long MonotonicMs = 0,
     bool IsEnabled = true,
-    bool IsStopped = false)
+    bool IsStopped = false,
+    // 录制或其它输入源占用当前采样：仅抑制物理键派发，不改变真实宿主运行态。
+    bool SuppressDispatch = false)
 {
     /// <summary>判断按键是否正被按住。</summary>
     public bool IsKeyHeld(int keyCode) => keyCode > 0 && PressedKeys.Contains(keyCode);
@@ -487,6 +489,13 @@ public sealed partial class RotationUiService : IRotationUiService, IDisposable
             _lastInputMs = input.MonotonicMs;
             _lastInCombat = input.InCombat;
             _lastHostAllowsDispatch = input.IsEnabled && !input.IsPaused && !input.IsStopped;
+            if (input.SuppressDispatch)
+            {
+                UnionWithPressed(_suppressedKeys, input.PressedKeys);
+                if (_held.Count != 0)
+                    _held.Clear();
+                return false;
+            }
             if (_closed || !input.IsFocused || input.IsTyping || input.IsPaused || !input.IsEnabled || input.IsStopped)
             {
                 // 关闭前在拦截点记录被挡日志，避免"按了无反应"无从排查。

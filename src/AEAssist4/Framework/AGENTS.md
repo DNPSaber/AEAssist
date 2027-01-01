@@ -10,10 +10,10 @@
 
 ## 直属子目录
 
-- `Async/` — `ContextFreeTask` 与 awaiter。
+- `Async/` — `ContextFreeTask` 与 awaiter，`ManagedBackgroundWorkHost` 统一跟踪后台任务、取消与限时排空。
 - `Automation/` — 副本动作选择、提交复核，新月岛辅助与多变技能目录、触发条件与 ACR 后补位。
 - `Di/` — 组合根 `ServiceRegistrar` 与 `[Service]`。
-- `Diagnostics/` — `IDebugStateProvider`、回环 HTTP `DebugRpcServer` 与 `runtime` section。
+- `Diagnostics/` — `IDebugStateProvider`、回环 HTTP `DebugRpcServer` 与 `runtime` section。`BoundaryDiagnostics` 记录边界异常次数与限频样本。
 - `Lifecycle/` — `IFrameworkUpdate`、`IFrameworkUpdateSuppression`。
 - `Localization/` — `ILocalization`、`LocalizationService`。
 - `Log/` — `CoreLogger`、五限流门控（`LogChangeGate`/`LogKeyChangeGate`/`LogPeriodicGate`/`LogKeyPeriodicGate`/`LogOnceSet`）、日志脱敏（`LogSanitizer*`）与结构化战斗日志（`CombatLog`/`CombatLogSession`/`CombatLogWriter`/`CombatLogToolsLauncher`/`CombatLogField`/`CombatLogStartInfo`）。
@@ -34,7 +34,7 @@
 - 时间受 `AEAS0008` 约束：帧内用 `frame.Header.SampledAtMs`，帧外用 `IClock`（`Clock` 白名单）；搜索/规划预算须用 `IComputeClock`（虚拟时钟单帧静止）。
 - `FrameworkDispatcher.Post` 永不内联，仅 `OnFrameworkUpdate`（优先级 0）排空；`SwitchToFrameworkThread()` 返回 `FrameworkThreadHandoff`，未 `MarkFrameworkThread` 同步抛异常。
 - `TimerManager` 为无锁单线程最小堆（`Wait(int)`→`TimerDelay`），`EnsureFrameworkThread` 守卫线程亲和性。
-- 后台 IO 须 `[SuppressMessage]` 豁免 `AEAS0010`/`AEAS0011`（清单见 `src/AEAssist4.Analyzers/AGENTS.md`）。
+- 后台工作交给 `ManagedBackgroundWorkHost`，在拥有者卸载时释放。独立通道与同步边界须说明 `AEAS0010`/`AEAS0011` 豁免原因（见 `src/AEAssist4.Analyzers/AGENTS.md`）。
 
 ## Async 与 Log
 

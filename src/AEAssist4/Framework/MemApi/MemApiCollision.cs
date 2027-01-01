@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using FFXIVClientStructs.FFXIV.Common.Component.BGCollision;
 using NativeFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 
@@ -49,8 +50,9 @@ internal sealed unsafe class MemApiCollision : IMemApiCollision
 
             return TryConvertNativeHit(in rawHit, out hit);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 脱离游戏进程（无头测试 / 模拟器）时 Instance() 或原生地址解析抛 InvalidOperationException。
             return false;
         }
@@ -96,8 +98,9 @@ internal sealed unsafe class MemApiCollision : IMemApiCollision
             // 无阻挡命中即代表两点之间存在清晰视线。
             return !bg->RaycastMaterialFilter(&rawHit, &from, &dirUnit, distance, DefaultRaycastLayerMask, (int*)&filter);
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return false;
         }
     }
@@ -236,8 +239,9 @@ internal sealed unsafe class MemApiCollision : IMemApiCollision
         {
             return TryGetReadyModule() != null;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 脱离游戏进程（无头测试 / 模拟器）时 Framework.Instance() 抛 InvalidOperationException。
             return false;
         }

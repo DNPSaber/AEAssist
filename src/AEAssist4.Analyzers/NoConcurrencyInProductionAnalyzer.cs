@@ -77,6 +77,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         "RunSynchronously",
         "Wait",
         "WaitAll",
+        "WaitForOffline",
         "WaitAny",
         "WaitOne",
         "SignalAndWait",
@@ -326,6 +327,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         private readonly INamedTypeSymbol? _channel;
         private readonly INamedTypeSymbol? _cts;
         private readonly INamedTypeSymbol? _timeSpan;
+        private readonly INamedTypeSymbol? _workHost;
         private readonly ImmutableHashSet<INamedTypeSymbol> _concurrentTypes;
         private readonly ImmutableHashSet<INamedTypeSymbol> _awaiterTypes;
         private readonly ImmutableHashSet<INamedTypeSymbol> _contextFreeTypes;
@@ -346,6 +348,7 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
             _channel = compilation.GetTypeByMetadataName("System.Threading.Channels.Channel");
             _cts = compilation.GetTypeByMetadataName("System.Threading.CancellationTokenSource");
             _timeSpan = compilation.GetTypeByMetadataName("System.TimeSpan");
+            _workHost = compilation.GetTypeByMetadataName("AEAssist4.Framework.Async.ManagedBackgroundWorkHost");
 
             _concurrentTypes = BuildTypeSet(compilation, ConcurrentTypeMetadataNames);
             _awaiterTypes = BuildTypeSet(compilation, AwaiterMetadataNames);
@@ -390,6 +393,9 @@ public sealed class NoConcurrencyInProductionAnalyzer : DiagnosticAnalyzer
         {
             var def = owner.OriginalDefinition;
             var cmp = SymbolEqualityComparer.Default;
+
+            if (member == "WaitForOffline" && cmp.Equals(def, _workHost))
+                return true;
 
             if (member == "GetResult" && _awaiterTypes.Contains(def))
                 return true;

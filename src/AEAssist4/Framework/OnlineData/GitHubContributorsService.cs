@@ -17,8 +17,6 @@ namespace AEAssist4.Framework.OnlineData;
 
 // 后台拉取并缓存 AEAssist GitHub 仓库贡献者名单与头像；框架线程只读不可变快照。
 [Service]
-[SuppressMessage("AEAssist4", "AEAS0010",
-    Justification = "Background HTTP fetch and avatar disk cache run off the framework thread; UI reads immutable snapshots.")]
 [SuppressMessage("AEAssist4", "AEAS0008",
     Justification = "Records wall-clock UTC timestamps for contributor cache freshness checks.")]
 internal sealed class GitHubContributorsService : IDisposable
@@ -37,7 +35,7 @@ internal sealed class GitHubContributorsService : IDisposable
     private readonly AtomicJsonStore<CachedContributorsDocument> _cacheStore;
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
-    private readonly CancellationTokenSource _shutdown = new();
+    private readonly ManagedBackgroundWorkHost _work = new(nameof(GitHubContributorsService));
 
     private GitHubContributorsSnapshot _snapshot = GitHubContributorsSnapshot.Empty;
     private EntityTagHeaderValue? _graphETag;
@@ -46,7 +44,6 @@ internal sealed class GitHubContributorsService : IDisposable
     private int _initialized;
     private int _fetchInFlight;
     private int _disposed;
-    private Task? _backgroundTask;
 
     /// <summary>由宿主在真实插件入口启用在线拉取；离线模拟器保持为 false。</summary>
     internal bool OnlineFetchEnabled { get; set; }
@@ -105,20 +102,7 @@ internal sealed class GitHubContributorsService : IDisposable
             return;
         }
 
-        CancellationToken token;
-        try
-        {
-            token = _shutdown.Token;
-        }
-        catch (ObjectDisposedException)
-        {
-            Interlocked.Exchange(ref _fetchInFlight, 0);
-            return;
-        }
-
-        TrackBackgroundTask(Task.Run(() => InitializeAndRefreshAsync(token), token));
-        if (Volatile.Read(ref _disposed) != 0)
-            Interlocked.Exchange(ref _backgroundTask, null);
+        _ = _work.RunAsync(token => InitializeAndRefreshAsync(token).AsTask());
     }
 
     /// <summary>手动触发一次立即刷新；若已有刷新在进行中则直接忽略。</summary>
@@ -137,39 +121,28 @@ internal sealed class GitHubContributorsService : IDisposable
             return;
         }
 
-        CancellationToken token;
+        _ = _work.RunAsync(token => RefreshCoreAsync(token).AsTask());
+    }
+
+    private async ContextFreeTask RefreshCoreAsync(CancellationToken token)
+    {
         try
         {
-            token = _shutdown.Token;
+            await RestoreFromCacheAsync(token);
+            if (OnlineFetchEnabled)
+                await FetchAndCacheAsync(token);
         }
-        catch (ObjectDisposedException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            CoreLogger.Warning($"Manual contributors refresh failed: {ex.Message}");
+        }
+        finally
         {
             Interlocked.Exchange(ref _fetchInFlight, 0);
-            return;
         }
-
-        TrackBackgroundTask(Task.Run(async () =>
-        {
-            try
-            {
-                await RestoreFromCacheAsync(token);
-                if (OnlineFetchEnabled)
-                    await FetchAndCacheAsync(token);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-            }
-            catch (Exception ex)
-            {
-                CoreLogger.Warning($"Manual contributors refresh failed: {ex.Message}");
-            }
-            finally
-            {
-                Interlocked.Exchange(ref _fetchInFlight, 0);
-            }
-        }, token));
-        if (Volatile.Read(ref _disposed) != 0)
-            Interlocked.Exchange(ref _backgroundTask, null);
     }
 
     /// <summary>供离线模拟器/测试注入确定性快照，避免发起真实网络请求。</summary>
@@ -312,7 +285,7 @@ internal sealed class GitHubContributorsService : IDisposable
 
                 if (retryOnAccepted && response.StatusCode == HttpStatusCode.Accepted && attempt == 0)
                 {
-                    await Task.Delay(1200, cancellationToken).ConfigureAwait(false);
+                    await ManagedBackgroundWorkHost.RetryDelay(1200, cancellationToken);
                     continue;
                 }
 
@@ -562,7 +535,7 @@ internal sealed class GitHubContributorsService : IDisposable
                 if (response.Content.Headers.ContentLength is > MaxAvatarBytes)
                     continue;
 
-                var bytes = await ReadBoundedBytesAsync(response.Content, MaxAvatarBytes, cancellationToken).ConfigureAwait(false);
+                var bytes = await ReadBoundedBytesAsync(response.Content, MaxAvatarBytes, cancellationToken);
                 if (bytes is null || bytes.Length == 0)
                     continue;
 
@@ -629,7 +602,7 @@ internal sealed class GitHubContributorsService : IDisposable
         }
     }
 
-    private static async Task<byte[]?> ReadBoundedBytesAsync(HttpContent content, int maxBytes, CancellationToken cancellationToken)
+    private static async ContextFreeTask<byte[]?> ReadBoundedBytesAsync(HttpContent content, int maxBytes, CancellationToken cancellationToken)
     {
         var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await using var _streamScope = stream.ConfigureAwait(false);
@@ -729,17 +702,6 @@ internal sealed class GitHubContributorsService : IDisposable
             && string.Equals(uri.Host, requiredHost, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void TrackBackgroundTask(Task task)
-    {
-        while (true)
-        {
-            var existing = Volatile.Read(ref _backgroundTask);
-            var next = existing is null || existing.IsCompleted ? task : Task.WhenAll(existing, task);
-            if (Interlocked.CompareExchange(ref _backgroundTask, next, existing) == existing)
-                return;
-        }
-    }
-
     private void Publish(GitHubContributorsSnapshot snapshot) => Volatile.Write(ref _snapshot, snapshot);
 
     public void Dispose()
@@ -747,53 +709,16 @@ internal sealed class GitHubContributorsService : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        _shutdown.Cancel();
-        var stopped = true;
-        try
-        {
-            if (Interlocked.Exchange(ref _backgroundTask, null) is { } task && !task.Wait(TimeSpan.FromMilliseconds(1500)))
-            {
-                stopped = false;
-                _ = task.ContinueWith(
-                    completed =>
-                    {
-                        if (completed.IsFaulted)
-                            CoreLogger.Warning($"Contributors background worker failed during deferred disposal: {completed.Exception?.GetBaseException().Message}");
-                        DisposeResources();
-                    },
-                    CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
-            }
-        }
-        catch (Exception ex)
-        {
-            CoreLogger.Warning($"Contributors background worker stopped with error: {ex.Message}");
-        }
-
-        if (stopped)
-            DisposeResources();
+        _work.StopWithCleanup(DisposeResourcesAsync, TimeSpan.FromMilliseconds(1500));
     }
 
-    private void DisposeResources()
+    private async ContextFreeTask DisposeResourcesAsync()
     {
-        try
-        {
-            _cacheStore.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(1));
-        }
-        catch (Exception ex)
-        {
-            CoreLogger.Warning($"Contributors cache store disposal failed: {ex.Message}");
-        }
+        try { await _cacheStore.DisposeAsync().ConfigureAwait(false); }
         finally
         {
-            try { _shutdown.Dispose(); }
-            catch (ObjectDisposedException) { }
             if (_ownsHttpClient)
-            {
-                try { _httpClient.Dispose(); }
-                catch (ObjectDisposedException) { }
-            }
+                _httpClient.Dispose();
         }
     }
 

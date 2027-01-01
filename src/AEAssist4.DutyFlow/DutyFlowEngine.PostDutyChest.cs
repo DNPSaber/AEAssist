@@ -27,6 +27,8 @@ public sealed partial class DutyFlowEngine
 
     private const int PostDutyChestMaxNavFailures = 6;
     private const float PostDutyChestFallbackRadiusWithBoundsYalms = 20.0f;
+    private const float PostDutyChestMaxExtraHitboxYalms = 0.5f;
+    private const float PostDutyChestApproachStopMaxYalms = 2.2f;
 
     private readonly HashSet<ulong> _postDutyChestSkippedIds = [];
     private readonly List<DutyFlowNode> _postDutyTrailingChestNodes = [];
@@ -48,6 +50,9 @@ public sealed partial class DutyFlowEngine
     private bool _postDutyChestApproached;
     private bool _postDutyChestSettled;
     private float _postDutyChestSettleUntilSec = float.NegativeInfinity;
+    private float _postDutyChestTightenedApproachDistYalms = float.NaN;
+    private float _postDutyChestStepInStartSec = float.NegativeInfinity;
+    private bool _postDutyChestStepInBlocked;
 
     /// <summary>当前是否正处于副本通关后的最终首领宝箱开启阶段。</summary>
     public bool IsPostDutyChestLootActive => _postDutyChestActive;
@@ -202,7 +207,7 @@ public sealed partial class DutyFlowEngine
                 return true;
             }
 
-            var pendingDist = ResolveInteractApproachDistance(ResolvePostDutyChestMaxInteractDistance(), in pendingChest, hasActor: true);
+            var pendingDist = ResolvePostDutyChestApproachDistance(ResolvePostDutyChestMaxInteractDistance(), in pendingChest);
             if (!IsWithin(ctx.PlayerPosition, pendingChest.Position, pendingDist))
             {
                 _postDutyChestInteractSubmitted = false;
@@ -213,6 +218,12 @@ public sealed partial class DutyFlowEngine
             {
                 if ((ctx.NowSec - _postDutyChestLastAttemptSec) >= SubmittedInteractRetryIntervalSec)
                 {
+                    if (TryPostDutyChestStepCloserOnNoEffect(in ctx, in pendingChest, ResolvePostDutyChestMaxInteractDistance(), out var stepInResult))
+                    {
+                        stepResult = stepInResult;
+                        return true;
+                    }
+
                     _postDutyChestLastAttemptSec = ctx.NowSec;
                     var retry = _port.TryInteract(pendingChest.GameObjectId, pendingChest.DataId, DutyInteractableKind.Chest);
                     if (retry.IsFailed)
@@ -246,29 +257,54 @@ public sealed partial class DutyFlowEngine
             var maxInteractDist = matchedNode is not null
                 ? matchedNode.MaxInteractDistanceYalms
                 : PostDutyChestDefaultMaxInteractDistanceYalms;
-            var interactDist = ResolveInteractApproachDistance(maxInteractDist, in chestActor, hasActor: true);
+            var interactDist = ResolvePostDutyChestApproachDistance(maxInteractDist, in chestActor);
 
             if (!IsWithin(ctx.PlayerPosition, chestActor.Position, interactDist))
             {
-                var stopDist = Math.Clamp(interactDist * 0.75f, 0.45f, 3.8f);
-                if (!TryBuildPostDutyChestApproachMove(in ctx, chestActor.Position, stopDist, out var moveResult))
+                if (float.IsFinite(_postDutyChestTightenedApproachDistYalms)
+                    && !float.IsNegativeInfinity(_postDutyChestStepInStartSec)
+                    && (ctx.NowSec - _postDutyChestStepInStartSec) >= InteractStepInMaxMoveSec)
                 {
-                    // 单个宝箱路径不可达或看门狗触发中止时仅放弃该宝箱，绝不让已通关副本失败。
-                    _postDutyChestSkippedIds.Add(chestActor.GameObjectId);
-                    ResetActivePostDutyChestInteraction();
-                    _emittedMoveRequestLastTick = false;
-                    stepResult = BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
-                    return true;
+                    var curDist = MathF.Sqrt(HorizontalDistanceSquared(ctx.PlayerPosition, chestActor.Position));
+                    _postDutyChestTightenedApproachDistYalms = curDist + InteractStepInBlockedMarginYalms;
+                    _postDutyChestStepInBlocked = true;
+                    _postDutyChestStepInStartSec = float.NegativeInfinity;
                 }
-
-                _postDutyChestApproached = true;
-                _postDutyChestSettled = false;
-                _postDutyChestSettleUntilSec = float.NegativeInfinity;
-                _emittedMoveRequestLastTick = moveResult.MoveRequest.IsActive;
-                stepResult = moveResult;
-                return true;
+                else
+                {
+                    var stopDist = Math.Clamp(interactDist * 0.65f, 0.45f, PostDutyChestApproachStopMaxYalms);
+                    if (!TryBuildPostDutyChestApproachMove(in ctx, chestActor.Position, stopDist, out var moveResult))
+                    {
+                        if (float.IsFinite(_postDutyChestTightenedApproachDistYalms))
+                        {
+                            var curDist = MathF.Sqrt(HorizontalDistanceSquared(ctx.PlayerPosition, chestActor.Position));
+                            _postDutyChestTightenedApproachDistYalms = curDist + InteractStepInBlockedMarginYalms;
+                            _postDutyChestStepInBlocked = true;
+                            _postDutyChestStepInStartSec = float.NegativeInfinity;
+                        }
+                        else
+                        {
+                            // 单个宝箱路径不可达或看门狗触发中止时仅放弃该宝箱，绝不让已通关副本失败。
+                            _postDutyChestSkippedIds.Add(chestActor.GameObjectId);
+                            ResetActivePostDutyChestInteraction();
+                            _emittedMoveRequestLastTick = false;
+                            stepResult = BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
+                            return true;
+                        }
+                    }
+                    else
+                    {
+                        _postDutyChestApproached = true;
+                        _postDutyChestSettled = false;
+                        _postDutyChestSettleUntilSec = float.NegativeInfinity;
+                        _emittedMoveRequestLastTick = moveResult.MoveRequest.IsActive;
+                        stepResult = moveResult;
+                        return true;
+                    }
+                }
             }
 
+            _postDutyChestStepInStartSec = float.NegativeInfinity;
             _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
 
             // 抵达交互半径后首帧停步静置 0.25s，防止移动惯性打断开箱交互。
@@ -415,6 +451,9 @@ public sealed partial class DutyFlowEngine
         _postDutyChestApproached = false;
         _postDutyChestSettled = false;
         _postDutyChestSettleUntilSec = float.NegativeInfinity;
+        _postDutyChestTightenedApproachDistYalms = float.NaN;
+        _postDutyChestStepInStartSec = float.NegativeInfinity;
+        _postDutyChestStepInBlocked = false;
     }
 
     internal void ShiftPostDutyChestTimers(float delta)
@@ -429,6 +468,58 @@ public sealed partial class DutyFlowEngine
         Shift(ref _postDutyChestInteractStartSec, delta);
         Shift(ref _postDutyChestLastAttemptSec, delta);
         Shift(ref _postDutyChestSettleUntilSec, delta);
+        Shift(ref _postDutyChestStepInStartSec, delta);
+    }
+
+    private float ResolvePostDutyChestApproachDistance(float maxInteractDistYalms, in DutyFlowActor actor)
+    {
+        var baseDist = MathF.Max(1.0f, maxInteractDistYalms);
+        if (float.IsFinite(actor.HitboxRadiusYalms) && actor.HitboxRadiusYalms > 0f)
+            baseDist += Math.Clamp(actor.HitboxRadiusYalms, 0f, PostDutyChestMaxExtraHitboxYalms);
+
+        return float.IsFinite(_postDutyChestTightenedApproachDistYalms)
+            ? MathF.Min(baseDist, _postDutyChestTightenedApproachDistYalms)
+            : baseDist;
+    }
+
+    private bool TryPostDutyChestStepCloserOnNoEffect(
+        in DutyFlowContext ctx,
+        in DutyFlowActor target,
+        float maxInteractDistYalms,
+        out DutyFlowStepResult moveResult)
+    {
+        moveResult = default;
+        if (_postDutyChestStepInBlocked)
+            return false;
+
+        var curDist = MathF.Sqrt(HorizontalDistanceSquared(ctx.PlayerPosition, target.Position));
+        if (curDist <= InteractStepInMinDistanceYalms)
+            return false;
+
+        var firstTier = MathF.Max(
+            InteractStepInMinDistanceYalms,
+            MathF.Min(curDist - 0.8f, MathF.Min(maxInteractDistYalms * 0.7f, InteractStepInFirstTierMaxYalms)));
+        var nextLimit = !float.IsFinite(_postDutyChestTightenedApproachDistYalms)
+            ? firstTier
+            : InteractStepInMinDistanceYalms;
+        if (nextLimit >= curDist - InteractStepInMinDeltaYalms)
+            return false;
+
+        var stopDist = Math.Clamp(nextLimit * 0.65f, 0.45f, PostDutyChestApproachStopMaxYalms);
+        if (!TryBuildPostDutyChestApproachMove(in ctx, target.Position, stopDist, out moveResult))
+        {
+            _postDutyChestStepInBlocked = true;
+            return false;
+        }
+
+        _postDutyChestTightenedApproachDistYalms = nextLimit;
+        _postDutyChestStepInStartSec = ctx.NowSec;
+        _postDutyChestInteractSubmitted = false;
+        _postDutyChestApproached = true;
+        _postDutyChestSettled = false;
+        _postDutyChestSettleUntilSec = float.NegativeInfinity;
+        _emittedMoveRequestLastTick = moveResult.MoveRequest.IsActive;
+        return true;
     }
 
     private float ResolvePostDutyChestSpawnWaitSec()

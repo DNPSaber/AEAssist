@@ -12,6 +12,7 @@ using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
+using AEAssist4.Mechanics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
@@ -33,8 +34,12 @@ internal sealed class AcrHubWindow
     private readonly IClock? _clock;
     private readonly IMemApiData? _data;
     private readonly HostCombatControlsFacade? _hostControls;
+    private readonly HostHotkeyBindingsFacade _hotkeyBindings;
+    private readonly HostMechanicsControlsFacade _mechanicsControls;
     private readonly CustomUiTabContext _customUiTabContext;
     private readonly AcrPanelContext _inlinePanelContext;
+    private bool _customPanelDrawn;
+    private string? _customPanelKey;
     private int _selectedNavIndex = DefaultNavIndex;
     private bool _searchInHub;
     private UiDangerButtonState _resetDefaultsState;
@@ -66,7 +71,8 @@ internal sealed class AcrHubWindow
         IClock? clock = null,
         IMemApiData? data = null,
         ICombatRoutineService? combatRoutine = null,
-        IRotationUiService? ui = null)
+        IRotationUiService? ui = null,
+        IMechanicsControlService? mechanicsControls = null)
     {
         _dispatcher = dispatcher;
         _hotkeyCapture = hotkeyCapture;
@@ -74,8 +80,10 @@ internal sealed class AcrHubWindow
         _clock = clock;
         _data = data;
         _hostControls = combatRoutine is null ? null : new HostCombatControlsFacade(combatRoutine, ui);
-        _customUiTabContext = new CustomUiTabContext(_hostControls);
-        _inlinePanelContext = new AcrPanelContext(isPoppedOut: false, _hostControls);
+        _hotkeyBindings = new HostHotkeyBindingsFacade(ui, hotkeyCapture);
+        _mechanicsControls = new HostMechanicsControlsFacade(mechanicsControls, ui);
+        _customUiTabContext = new CustomUiTabContext(_hostControls, _hotkeyBindings, _mechanicsControls);
+        _inlinePanelContext = new AcrPanelContext(isPoppedOut: false, _hostControls, _hotkeyBindings, _mechanicsControls);
     }
 
     // 导航条目描述符（纯数据，便于无头测试）。
@@ -140,6 +148,7 @@ internal sealed class AcrHubWindow
     // 重置瞬时状态（切换会话 / 卸载 ACR 时调用）。
     public void Reset()
     {
+        CancelPanelRecording();
         _selectedNavIndex = DefaultNavIndex;
         _resetDefaultsState.Reset();
         _hotkeyPageSeen = false;
@@ -157,10 +166,35 @@ internal sealed class AcrHubWindow
         _selectedCustomPartySlot = 1;
     }
 
+    internal void BeginPanelDrawFrame() => _customPanelDrawn = false;
+
+    internal void EndPanelDrawFrame()
+    {
+        if (!_customPanelDrawn)
+            CancelPanelRecording();
+    }
+
+    internal void CancelPanelRecording()
+    {
+        _hotkeyBindings.CancelRecording();
+        _customPanelKey = null;
+    }
+
+    private void ObserveCustomPanelDraw(string key)
+    {
+        if (!string.Equals(_customPanelKey, key, StringComparison.Ordinal))
+            CancelPanelRecording();
+        _customPanelKey = key;
+        _customPanelDrawn = true;
+    }
+
     // 在每帧 Update 调用：仅当 ImGui 绘制帧已推进且最新一帧未渲染热键面板（或从未进入热键面板）时作废录制态，
     // 避免失焦限帧等 Update 连续执行多次而尚未经过新一轮 Draw 时误取消录制。
     public void TickHotkeyRecording()
     {
+        if (_hotkeyCapture?.IsPanelRecording == true)
+            return;
+
         if (_hotkeyCapture is null || !_hotkeyCapture.IsRecording)
         {
             _hotkeyPageSeen = false;
@@ -217,7 +251,9 @@ internal sealed class AcrHubWindow
         if (!open)
         {
             applyLayout(OverlayLayoutEdit.SetHubOpen(layout, false));
-            _hotkeyCapture?.Cancel();
+            if (_hotkeyCapture?.IsPanelRecording != true)
+                _hotkeyCapture?.Cancel();
+            CancelPanelRecording();
             return;
         }
 
@@ -835,7 +871,8 @@ internal sealed class AcrHubWindow
 
     private void DrawInlineHotkeyControls(IRotationUiSession session, RotationHotkey hotkey, IReadOnlyDictionary<string, IReadOnlyList<string>> conflictPeers)
     {
-        var recording = _hotkeyCapture?.RecordingFor is { } rec && string.Equals(rec, hotkey.Key, StringComparison.Ordinal);
+        var recording = _hotkeyCapture is { IsPanelRecording: false, RecordingFor: { } rec }
+            && string.Equals(rec, hotkey.Key, StringComparison.Ordinal);
         var (enabled, chord) = session.ReadHotkey(hotkey.Key);
         var badge = recording ? HotkeyRecordingBadge : HotkeyFormatter.Format(chord);
 
@@ -1214,11 +1251,15 @@ internal sealed class AcrHubWindow
         try
         {
             using var _ = _hostControls?.BeginScope(session.SessionKey, rotation.Key);
+            using var hotkeys = _hotkeyBindings.BeginScope(session.SessionKey, rotation.Key);
+            using var mechanics = _mechanicsControls.BeginScope(session.SessionKey, rotation.Key);
+            ObserveCustomPanelDraw($"panel:{panelKey}");
             rotation.Rotation.DrawStandalonePanel(panelKey, _inlinePanelContext);
         }
         catch (Exception ex)
         {
             CoreLogger.Warning($"ACR standalone panel '{panelKey}' draw faulted: {ex.Message}");
+            CancelPanelRecording();
             StatusBadge.Error(App.Loc("combat.hub_panel_draw_error")); // 面板绘制出错，详见日志
         }
     }
@@ -1228,11 +1269,15 @@ internal sealed class AcrHubWindow
         try
         {
             using var _ = _hostControls?.BeginScope(session.SessionKey, rotation.Key);
+            using var hotkeys = _hotkeyBindings.BeginScope(session.SessionKey, rotation.Key);
+            using var mechanics = _mechanicsControls.BeginScope(session.SessionKey, rotation.Key);
+            ObserveCustomPanelDraw($"tab:{tabKey}");
             rotation.Rotation.DrawCustomUiTab(tabKey, _customUiTabContext);
         }
         catch (Exception ex)
         {
             CoreLogger.Warning($"ACR custom UI tab '{tabKey}' draw faulted: {ex.Message}");
+            CancelPanelRecording();
             StatusBadge.Error(App.Loc("combat.hub_panel_draw_error")); // 面板绘制出错，详见日志
         }
     }

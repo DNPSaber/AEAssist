@@ -35,6 +35,10 @@ public sealed class CombatRoutineHotkeys
     public void Process(bool enabled, bool paused, bool stopped, bool inCombat, long monotonicMs)
     {
         var session = _ui.Current;
+        var wasRecording = _capture.IsRecording;
+        _capture.ValidatePanelRecording();
+        // 会话卸载也可能取消录制；无会话时就消费旧抑制标记，不留给后续新会话。
+        wasRecording |= _capture.TakeDispatchSuppression();
         // 没有 ACR 会话时沿用旧行为直接返回；只有正在录制支援栏键位时才需要读键盘。
         if (session is null && _tankSupport?.IsRecording != true)
             return;
@@ -48,18 +52,20 @@ public sealed class CombatRoutineHotkeys
         // 支援栏录制不依赖会话。两套热键共用一次采样，先让原录制器观察按键。
         var tankWasRecording = _tankSupport?.IsRecording == true;
         var tankConsumed = _tankSupport?.Process(snapshot,
-            allowDispatch: session is not null && enabled && !paused && !stopped && !_capture.IsRecording) == true;
+            allowDispatch: session is not null && enabled && !paused && !stopped && !wasRecording && !_capture.IsRecording) == true;
         if (session is null)
             return;
 
         // 录制结束帧和支援键命中帧也只推进会话按键状态，避免重复派发。
-        if (_capture.IsRecording || tankWasRecording || _tankSupport?.IsRecording == true || tankConsumed)
+        if (wasRecording || _capture.IsRecording || tankWasRecording || _tankSupport?.IsRecording == true || tankConsumed)
         {
             // 录制期间一次都不派发：改键时按下去的那一下真的打出动作（或喝掉一瓶药），在副本里是事故。
             // 但输入仍要交给会话——它据此把按住的键记进抑制集合、并把这些键标成"这一帧已经按过了"，
             // 于是录制结束那一帧还按着的键不会被当成新边沿派发一次（`Process` 早返回的话，
             // 会话根本不知道这些键已经按过）。
-            session.EvaluateHotkeys(snapshot, static _ => false);
+            // 录到的新键可能尚未绑定任何热键，必须按物理键抑制到松手；
+            // 只让候选回调返回 false 无法阻止下一帧新绑定的键或长按重复补发。
+            session.EvaluateHotkeys(snapshot with { SuppressDispatch = true }, static _ => false);
             return;
         }
 

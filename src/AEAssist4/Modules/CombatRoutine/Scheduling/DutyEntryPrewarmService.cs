@@ -1,6 +1,7 @@
 using AEAssist4.Config;
 using AEAssist4.DutyFlow;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Lifecycle;
 using AEAssist4.Framework.Log;
 using AEAssist4.Framework.Services;
@@ -136,8 +137,9 @@ public sealed class DutyEntryPrewarmService : IFrameworkUpdate, IDisposable
         {
             return _services?.GetService<RotationManager>()?.Snapshot.CurrentRotation;
         }
-        catch (Exception)
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return null;
         }
     }

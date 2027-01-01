@@ -1,6 +1,7 @@
 using AEAssist4.Config;
 using AEAssist4.ContentPacks;
 using AEAssist4.DutyFlow.Repository;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Log;
 
 namespace AEAssist4.DutyFlow;
@@ -446,6 +447,7 @@ public sealed partial class DutyFlowService
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                BoundaryDiagnostics.Record(ex);
                 // 内置目录不可读时降级为空。
             }
         }
@@ -496,6 +498,7 @@ public sealed partial class DutyFlowService
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                BoundaryDiagnostics.Record(ex);
                 continue;
             }
 

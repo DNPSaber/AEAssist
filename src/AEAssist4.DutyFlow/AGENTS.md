@@ -16,7 +16,7 @@
 - `DutyFlowCatalog.cs` — 目录驱动扫描与单文件增量装载（支持 Pack v2 `duties/<dutyKey>/flow.json` 与传统 `*.flow.json`，跳过 `.cache`）、只读集合暴露、严格校验、`TryUpsertFile`/`RemoveByTerritory` 与基于 `_fileHashes` 哈希门控的原子热重载（跳过未变更文件的反序列化与校验，无硬编码路径、无后台线程）。
 - `DutyFlowContracts.cs` — `DutyFlowContext`、64 位 `GameObjectId` 的 `DutyFlowActor`、三态 `DutyFlowPortResult`、`IDutyFlowPort` 及状态/失败枚举（含 `RunScripts` 能力与 `ScriptFailed`/`ScriptUnavailable`）。
 - `DutyFlowScriptContracts.cs` — 隔离流程脚本契约：`DutyFlowScriptCommandKind`、`DutyFlowScriptContext`、`DutyFlowScriptResult`、`IDutyFlowScript` 与 `IDutyFlowScriptResolver`（含 `dutyKey`/`territoryId` 提示重载）。
-- `DutyFlowEngine.cs` — 单一纯数据驱动状态机（`Idle → RunningNode → CombatHold → Interacting → WaitingTransition → Completed / Failed`，支持 `DutyFlowNodeKind.Script`、`Optional`/`MissingSkipTimeoutSec`、`BypassNavmesh`/`DirectMoveDurationSec`、`PostCombatWaveGraceSec` 与 `DutyFlowWaitCondition.InCombat`）。
+- `DutyFlowEngine*.cs` — 纯状态机。按节点类型查表调度，`NodeRuntimeState` 在换节点时整体重置。`Script`、可选交互、直走、战后等怪与战斗等待各自保留策略。`Checkpoints` 按实际路径跟踪检查点，`DeathRecovery` 处理复活、捷径与回锚。
 - `DutyCycleOrchestrator.cs` — 亲信/剧情辅助器/常规排本外层进退本状态机（`IDutyCyclePort`）。
 - `PrepAndRecoveryPlanner.cs` — 装备推荐/修理/精炼/消耗品战备状态机（`IDutyPrepPort`，须经 `IsRepairConfirmed` / `IsMateriaExtractionConfirmed` 真实确认）。
 - `StuckWatchdog.cs` — 确定性三段式防卡死看门狗（3s 微偏 → 7s 重算 → 默认 180s 中止，零墙钟依赖）。

@@ -65,7 +65,8 @@ internal static class CoarseSippPlanner
                 var center = GetCellCenter(ws, idx);
                 ref var cell = ref ws.Cells[idx];
                 cell.Generation = gen;
-                cell.IsWalkable = domain.CellIntersectsWalkable(center, cellRadius, nowSec);
+                cell.IsWalkable = domain.CellIntersectsWalkable(center, cellRadius, nowSec)
+                    && (domain.Arena.Kind != ArenaBoundsKind.Composite || CellMayBeWalkable(domain.Arena, center, res * 0.5f));
                 cell.HazardMask = 0UL;
                 cell.SafeTimeMask = ulong.MaxValue;
                 cell.IsAmbiguous = false;
@@ -173,6 +174,38 @@ internal static class CoarseSippPlanner
         }
     }
 
+    private static bool CellMayBeWalkable(in ArenaBounds arena, Vector2 center, float halfSize)
+    {
+        var parts = arena.Holes.AsSpan();
+        if (parts.Length < 2 || parts[0].Kind != ArenaBoundsKind.Rect || parts[0].RotationRadians != 0f)
+            return true;
+
+        // 先将方格裁剪到内缩后的轴对齐外框内，再检验圆角矩形空洞是否连最远角点都完全覆盖。
+        ref readonly var outer = ref parts[0];
+        var extent = Vector2.Max(Vector2.Zero, new Vector2(outer.Param1, outer.Param2) - new Vector2(outer.PlayerEdgeInsetYalms));
+        var min = Vector2.Max(center - new Vector2(halfSize), outer.Center - extent);
+        var max = Vector2.Min(center + new Vector2(halfSize), outer.Center + extent);
+        if (min.X > max.X || min.Y > max.Y)
+            return false;
+
+        var mid = (min + max) * 0.5f;
+        for (var i = 1; i < parts.Length; i++)
+        {
+            ref readonly var hole = ref parts[i];
+            if (hole.Kind != ArenaBoundsKind.Rect || hole.RotationRadians != 0f)
+                continue;
+
+            // 仅当单个空洞覆盖裁剪区域最远角点时排除整格；切线贴边保持可通行。
+            var farthest = new Vector2(mid.X < hole.Center.X ? min.X : max.X, mid.Y < hole.Center.Y ? min.Y : max.Y);
+            var offset = Vector2.Abs(farthest - hole.Center);
+            if (offset.X - hole.Param1 >= arena.PlayerEdgeInsetYalms || offset.Y - hole.Param2 >= arena.PlayerEdgeInsetYalms)
+                continue;
+            if (hole.SignedDistanceInside(farthest, applyPlayerInset: false) > -arena.PlayerEdgeInsetYalms)
+                return false;
+        }
+        return true;
+    }
+
     public static bool Search(
         SolverWorkspace ws,
         in WalkableDomain domain,
@@ -224,9 +257,33 @@ internal static class CoarseSippPlanner
             return false;
 
         var heuristicGoal = useLayeredObjective && !hardConstraints.IsEmpty ? hardConstraints.PrimaryGoal : goal;
+        Span<Vector2> losHeuristicTargets = stackalloc Vector2[8];
+        var losTargetCount = 0;
+        if (heuristicGoal.Kind == GoalKind.None && ws.ActiveHazardCount > 0)
+        {
+            Span<Vector2> tempBuf = stackalloc Vector2[8];
+            var losMargin = cfg.SafetyMarginYalms + 0.35f;
+            for (var hi = 0; hi < ws.ActiveHazardCount && losTargetCount < losHeuristicTargets.Length; hi++)
+            {
+                ref readonly var h = ref ws.Hazards[hi];
+                if (h.Kind != HazardKind.LineOfSight)
+                    continue;
+                var evalSec = MathF.Max(h.StartSec, nowSec);
+                if (h.EndSec <= nowSec || h.SignedDistanceAt(startPos, evalSec) >= cfg.SafetyMarginYalms)
+                    continue;
+                var candCount = h.EmitEscapeProjections(startPos, losMargin, tempBuf);
+                for (var ci = 0; ci < candCount && losTargetCount < losHeuristicTargets.Length; ci++)
+                {
+                    var cand = tempBuf[ci];
+                    if (domain.ContainsWalkable(cand, nowSec) && h.SignedDistanceAt(cand, evalSec) >= cfg.SafetyMarginYalms)
+                        losHeuristicTargets[losTargetCount++] = cand;
+                }
+            }
+        }
+        ReadOnlySpan<Vector2> activeLosTargets = losHeuristicTargets[..losTargetCount];
         EnsureIntervals(ws, startCell, cfg);
         var startInterval = FindContainingInterval(ws, startCell, 0f);
-        var startIdx = AllocateNode(ws, startCell, startInterval, 0f, 0f, 0f, ComputeHeuristic(ws, startCell, in heuristicGoal, in combatValue), -1);
+        var startIdx = AllocateNode(ws, startCell, startInterval, 0f, 0f, 0f, ComputeHeuristic(ws, startCell, in heuristicGoal, in combatValue, activeLosTargets), -1);
         if (startIdx < 0)
             return false;
 
@@ -267,13 +324,12 @@ internal static class CoarseSippPlanner
             var evalHorizonSec = float.IsFinite(earliestThreatSec) && earliestThreatSec > arrivalAbsSec
                 ? MathF.Max(horizonFloorSec, (earliestThreatSec - arrivalAbsSec) + 0.1f)
                 : horizonFloorSec;
-            var minSdf = EvaluateCellHorizonSafety(ws, curCenter, arrivalAbsSec, evalHorizonSec, cfg);
             var requiredDwellSec = MathF.Min(cfg.TerminalDwellSec, 0.5f);
             if (enforceJointHorizon && nowSec + cfg.L0HorizonSafeSec > arrivalAbsSec)
                 requiredDwellSec = MathF.Max(requiredDwellSec, (nowSec + cfg.L0HorizonSafeSec) - arrivalAbsSec);
             if (float.IsFinite(earliestThreatSec) && earliestThreatSec > arrivalAbsSec)
                 requiredDwellSec = MathF.Max(requiredDwellSec, (earliestThreatSec - arrivalAbsSec) + 0.1f);
-            var dwellOk = cur.IntervalId != 255 && (curEnd - cur.ArrivalTimeSec) >= requiredDwellSec && minSdf >= 0f;
+            var dwellOk = cur.IntervalId != 255 && (curEnd - cur.ArrivalTimeSec) >= requiredDwellSec;
 
             // Stage 0 避险不变量：若存在迫使离场的未来最早威胁（earliestThreatSec > nowSec），
             // 合法的 Stage 0 安全落点必须在 earliestThreatSec 之前抵达，硬拒绝晚到目标。
@@ -281,44 +337,45 @@ internal static class CoarseSippPlanner
                 && earliestThreatSec > nowSec + 0.05f
                 && arrivalAbsSec > earliestThreatSec + 0.05f;
 
-            var hysteresisRadius = MathF.Max(0.75f, ws.GridResolution * 0.8f);
-            var hysteresisBonus = hasPrevTarget && Vector2.Distance(curCenter, prevTarget) <= hysteresisRadius ? 0.35f : 0f;
-            if (!arrivedAfterEarliestThreat && dwellOk && ws.Cells[cur.CellIndex].IsWalkable)
+            if (!arrivedAfterEarliestThreat && dwellOk && ws.Cells[cur.CellIndex].IsWalkable
+                && TryEvaluateTerminal(ws, in domain, curCenter, arrivalAbsSec, evalHorizonSec, in cfg, out var terminal, out var minSdf))
             {
+                var hysteresisRadius = MathF.Max(0.75f, ws.GridResolution * 0.8f);
+                var hysteresisBonus = hasPrevTarget && Vector2.Distance(terminal, prevTarget) <= hysteresisRadius ? 0.35f : 0f;
                 var goalSatisfied = useLayeredObjective
-                    ? hardConstraints.IsAllSatisfiedAt(curCenter, inActiveStationAnchor, arrivalAbsSec)
-                    : (goal.Kind == GoalKind.None || goal.IsSatisfiedAt(curCenter, inActiveStationAnchor));
+                    ? hardConstraints.IsAllSatisfiedAt(terminal, inActiveStationAnchor, arrivalAbsSec)
+                    : (goal.Kind == GoalKind.None || goal.IsSatisfiedAt(terminal, inActiveStationAnchor));
                 var fullySatisfied = goalSatisfied
-                    && (!combatValue.IsActive || combatValue.IsWithinAttackRange(curCenter));
+                    && (!combatValue.IsActive || combatValue.IsWithinAttackRange(terminal));
 
                 var hardPen = useLayeredObjective || combatValue.IsActive
-                    ? hardConstraints.EvaluatePenalty(curCenter, inActiveStationAnchor, arrivalAbsSec)
+                    ? hardConstraints.EvaluatePenalty(terminal, inActiveStationAnchor, arrivalAbsSec)
                     : 0f;
                 var baseScore = useLayeredObjective || combatValue.IsActive
                     ? hardPen + (combatValue.IsActive
-                        ? combatValue.EvaluateCost(curCenter, startPos, minSdf, stage1CostToGo: 0f, pathLengthOverrideYalms: cur.GCost)
+                        ? combatValue.EvaluateCost(terminal, startPos, minSdf, stage1CostToGo: 0f, pathLengthOverrideYalms: cur.GCost)
                         : cur.GCost) - hysteresisBonus
-                    : cur.GCost + goal.EvaluateCost(curCenter, startPos, minSdf, extraPenalty: 0f) + (goalSatisfied ? 0f : 2f) - hysteresisBonus;
+                    : cur.GCost + goal.EvaluateCost(terminal, startPos, minSdf, extraPenalty: 0f) + (goalSatisfied ? 0f : 2f) - hysteresisBonus;
 
                 var score = baseScore;
                 // 已验证 CombatValueField.EvaluateCost 与 GoalSpec.EvaluateCost 对 ctg >= 0 单调非减；
                 // 若乐观下界（ctg = 0）已无法超越当前最优解，直接跳过昂贵的双步前瞻计算。
                 if (ws.ActiveFutureHazardCount > 0 && !(bestGoalNode >= 0 && baseScore >= bestGoalScore))
                 {
-                    var ctg = MultiWaveLookahead.ComputeTwoStepCostToGo(ws, in domain, curCenter, arrivalAbsSec, stage0RefEndSec, in combatValue, in cfg);
+                    var ctg = MultiWaveLookahead.ComputeTwoStepCostToGo(ws, in domain, terminal, arrivalAbsSec, stage0RefEndSec, in combatValue, in cfg);
                     if (ctg > 0f && float.IsFinite(ctg))
                     {
                         if (useLayeredObjective || combatValue.IsActive)
                         {
                             var cvCost = combatValue.IsActive
-                                ? combatValue.EvaluateCost(curCenter, startPos, minSdf, ctg, pathLengthOverrideYalms: cur.GCost)
+                                ? combatValue.EvaluateCost(terminal, startPos, minSdf, ctg, pathLengthOverrideYalms: cur.GCost)
                                 : cur.GCost + (MultiWaveLookahead.DefaultStage1CostToGoWeight * ctg);
                             score = hardPen + cvCost - hysteresisBonus;
                         }
                         else
                         {
                             var ctgPenalty = MultiWaveLookahead.DefaultStage1CostToGoWeight * ctg;
-                            score = cur.GCost + goal.EvaluateCost(curCenter, startPos, minSdf, ctgPenalty) + (goalSatisfied ? 0f : 2f) - hysteresisBonus;
+                            score = cur.GCost + goal.EvaluateCost(terminal, startPos, minSdf, ctgPenalty) + (goalSatisfied ? 0f : 2f) - hysteresisBonus;
                         }
                     }
                 }
@@ -383,7 +440,7 @@ internal static class CoarseSippPlanner
                                     if (ws.CellIntervalNodeGen[retKeySlot] != ws.SearchGeneration
                                         || ws.SippNodes[ws.CellIntervalNodeIndex[retKeySlot]].GCost > retGCost)
                                     {
-                                        var hRet = ComputeHeuristic(ws, nextCell, in heuristicGoal, in combatValue);
+                                        var hRet = ComputeHeuristic(ws, nextCell, in heuristicGoal, in combatValue, activeLosTargets);
                                         var retNodeIdx = AllocateNode(ws, nextCell, 255, retArrive, cur.ArrivalTimeSec, retGCost, retGCost + hRet, curIdx);
                                         if (retNodeIdx >= 0)
                                         {
@@ -401,9 +458,14 @@ internal static class CoarseSippPlanner
 
                 if (curWalkable && dx != 0 && dz != 0)
                 {
-                    var orthCell1 = (cz * ws.GridCols) + nx;
-                    var orthCell2 = (nz * ws.GridCols) + cx;
-                    if (!ws.Cells[orthCell1].IsWalkable && !ws.Cells[orthCell2].IsWalkable)
+                    var blockedX = !ws.Cells[(cz * ws.GridCols) + nx].IsWalkable;
+                    var blockedZ = !ws.Cells[(nz * ws.GridCols) + cx].IsWalkable;
+                    if (blockedX && blockedZ)
+                        continue;
+                    // 避免在斜穿实体箱角的对角边上消耗走廊重试预算。
+                    if ((blockedX || blockedZ) && domain.Arena.Kind == ArenaBoundsKind.Composite
+                        && AnalyticRefiner.CrossesRectangularHole(domain.Arena,
+                            domain.Arena.ClampInside(curCenter), domain.Arena.ClampInside(nextCenter)))
                         continue;
                 }
 
@@ -436,7 +498,7 @@ internal static class CoarseSippPlanner
                         if (ws.CellIntervalNodeGen[escKeySlot] != ws.SearchGeneration
                             || ws.SippNodes[ws.CellIntervalNodeIndex[escKeySlot]].GCost > escGCost)
                         {
-                            var hEsc = ComputeHeuristic(ws, nextCell, in heuristicGoal, in combatValue);
+                            var hEsc = ComputeHeuristic(ws, nextCell, in heuristicGoal, in combatValue, activeLosTargets);
                             var escNodeIdx = AllocateNode(ws, nextCell, 255, escArrive, cur.ArrivalTimeSec, escGCost, escGCost + hEsc, curIdx);
                             if (escNodeIdx >= 0)
                             {
@@ -490,7 +552,7 @@ internal static class CoarseSippPlanner
                             continue;
                     }
 
-                    var h = ComputeHeuristic(ws, nextCell, in heuristicGoal, in combatValue);
+                    var h = ComputeHeuristic(ws, nextCell, in heuristicGoal, in combatValue, activeLosTargets);
                     var nextNodeIdx = AllocateNode(ws, nextCell, iv, arrive, earliestDepart, gCost, gCost + h, curIdx);
                     if (nextNodeIdx >= 0)
                     {
@@ -603,20 +665,39 @@ internal static class CoarseSippPlanner
         return idx;
     }
 
-    private static float ComputeHeuristic(SolverWorkspace ws, int cellIndex, in GoalSpec goal, in CombatValueField combatValue)
+    private static float ComputeHeuristic(SolverWorkspace ws, int cellIndex, in GoalSpec goal, in CombatValueField combatValue, ReadOnlySpan<Vector2> losTargets)
     {
         if (goal.Kind is GoalKind.PointAnchor or GoalKind.SoakDisk)
             return Vector2.Distance(GetCellCenter(ws, cellIndex), goal.TargetPosition);
         if (goal.Kind == GoalKind.StayOutside)
             return MathF.Max(0f, goal.MinRangeYalms - Vector2.Distance(GetCellCenter(ws, cellIndex), goal.TargetPosition));
+        if (goal.Kind == GoalKind.None && !losTargets.IsEmpty)
+        {
+            var center = GetCellCenter(ws, cellIndex);
+            var minDist = float.PositiveInfinity;
+            for (var i = 0; i < losTargets.Length; i++)
+            {
+                var d = Vector2.Distance(center, losTargets[i]);
+                if (d < minDist)
+                    minDist = d;
+            }
+            return minDist;
+        }
         if (combatValue.IsActive && combatValue.HasCombatTarget)
             return MathF.Max(0f, Vector2.Distance(GetCellCenter(ws, cellIndex), combatValue.TargetPositionXZ) - combatValue.EffectiveMaxAttackRangeYalms);
         return 0f;
     }
 
-    private static float EvaluateCellHorizonSafety(SolverWorkspace ws, Vector2 pos, float fromSec, float horizonSec, in SolverConfig cfg)
+    private static bool TryEvaluateTerminal(
+        SolverWorkspace ws, in WalkableDomain domain, Vector2 center, float fromSec, float horizonSec,
+        in SolverConfig cfg, out Vector2 pos, out float minSdf)
     {
-        var minSdf = float.PositiveInfinity;
+        // 部分被遮挡的格子仍允许通行，但终端安全与约束校验须使用与走廊精化一致的投影落点。
+        pos = domain.ClampWalkable(center, fromSec);
+        minSdf = float.PositiveInfinity;
+        if (!domain.ContainsWalkable(pos, fromSec))
+            return false;
+
         var toSec = fromSec + MathF.Max(0.1f, horizonSec);
         for (var i = 0; i < ws.ActiveHazardCount; i++)
         {
@@ -643,7 +724,7 @@ internal static class CoarseSippPlanner
                 minSdf = MathF.Min(minSdf, landingSdf);
             }
         }
-        return minSdf;
+        return minSdf >= 0f;
     }
 
     internal static float EvaluateLandingHazardsMinSdf(SolverWorkspace ws, Vector2 startPos, Vector2 landing, float impactSec, in SolverConfig cfg)

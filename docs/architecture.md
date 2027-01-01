@@ -78,6 +78,8 @@ AEAssist4 是基于 Dalamud 的 FFXIV 插件，IoC 使用 `Microsoft.Extensions.
 
 槽位 2 与 4 为保留空槽，不复用。目标选择器经 `ICombatFrameTargetSelector` 消费同一战斗帧，在时间轴与调度器之前更新已确认硬目标（见 [target-selector.md](target-selector.md)）。
 
+`ManagedBackgroundWorkHost` 管理 Studio 工具、在线数据、配置落盘、战斗与求解器预热、脚本编译和时间轴加载。关闭时停止接收任务、发出取消并限时等待，超时任务结束后再释放取消源。需要变更主线程状态时经 `FrameworkDispatcher` 回送。后台异常和边界兜底由 `BoundaryDiagnostics` 聚合，提供 Debug RPC 计数和限频战斗日志。
+
 ## 游戏数据访问层
 
 - `Framework/MemApiInterface/`：`IMemApiXxx` 接口与纯值 DTO（无 `unsafe`），业务代码只注入接口。

@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using System.Net.Http;
 using System.Text;
 using AEAssist4.CombatRoutine.Contracts;
@@ -14,8 +13,6 @@ namespace AEAssist4.Framework.OnlineData;
 
 // 宿主的后台在线数据中心。集中声明资源，消费者只读取已验证的不可变快照。
 [Service]
-[SuppressMessage("AEAssist4", "AEAS0010",
-    Justification = "Downloads run on background tasks; only immutable snapshots reach the framework thread.")]
 public sealed class OnlineDataCenter : IDisposable
 {
     private const string AeAssistResourcesRoot = "https://raw.githubusercontent.com/AEAssistDev/Resources/main/";
@@ -83,9 +80,8 @@ public sealed class OnlineDataCenter : IDisposable
         Timeout = TimeSpan.FromSeconds(10),
         MaxResponseContentBufferSize = 256 * 1024
     };
-    private readonly CancellationTokenSource _shutdown = new();
-    private Task? _worker;
-    private Task? _manualWorker;
+    private readonly ManagedBackgroundWorkHost _work = new(nameof(OnlineDataCenter));
+    private int _started;
     private int _manualRefreshInFlight;
     private int _disposed;
 
@@ -278,20 +274,9 @@ public sealed class OnlineDataCenter : IDisposable
 
     internal void Start()
     {
-        if (Volatile.Read(ref _worker) is not null || Volatile.Read(ref _disposed) != 0)
+        if (Volatile.Read(ref _disposed) != 0 || Interlocked.Exchange(ref _started, 1) != 0)
             return;
-
-        CancellationToken cancellationToken;
-        try
-        {
-            cancellationToken = _shutdown.Token;
-        }
-        catch (ObjectDisposedException)
-        {
-            return;
-        }
-
-        Volatile.Write(ref _worker, Task.Run(() => Task.WhenAll(
+        _ = _work.RunAsync(cancellationToken => Task.WhenAll(
             _aoeActions.RunAsync(_client, cancellationToken).AsTask(),
             _tankDeathSentence.RunAsync(_client, cancellationToken).AsTask(),
             _invincibleStatus.RunAsync(_client, cancellationToken).AsTask(),
@@ -299,7 +284,7 @@ public sealed class OnlineDataCenter : IDisposable
             _multiHitSharedVfx.RunAsync(_client, cancellationToken).AsTask(),
             _sharedDamageVfx.RunAsync(_client, cancellationToken).AsTask(),
             _spreadDamageVfx.RunAsync(_client, cancellationToken).AsTask(),
-            _tankBusterVfx.RunAsync(_client, cancellationToken).AsTask())));
+            _tankBusterVfx.RunAsync(_client, cancellationToken).AsTask()));
     }
 
     internal void RefreshNow()
@@ -307,7 +292,7 @@ public sealed class OnlineDataCenter : IDisposable
         if (Volatile.Read(ref _disposed) != 0)
             return;
 
-        if (Volatile.Read(ref _worker) is not null)
+        if (Volatile.Read(ref _started) != 0)
         {
             _aoeActions.Wake();
             _tankDeathSentence.Wake();
@@ -329,58 +314,35 @@ public sealed class OnlineDataCenter : IDisposable
             return;
         }
 
-        CancellationToken cancellationToken;
+        _ = _work.RunAsync(token => RefreshAllAsync(token).AsTask());
+    }
+
+    private async ContextFreeTask RefreshAllAsync(CancellationToken cancellationToken)
+    {
         try
         {
-            cancellationToken = _shutdown.Token;
+            await Task.WhenAll(
+                RefreshSafeAsync(_aoeActions, cancellationToken).AsTask(),
+                RefreshSafeAsync(_tankDeathSentence, cancellationToken).AsTask(),
+                RefreshSafeAsync(_invincibleStatus, cancellationToken).AsTask(),
+                RefreshSafeAsync(_noCastingStatus, cancellationToken).AsTask(),
+                RefreshSafeAsync(_multiHitSharedVfx, cancellationToken).AsTask(),
+                RefreshSafeAsync(_sharedDamageVfx, cancellationToken).AsTask(),
+                RefreshSafeAsync(_spreadDamageVfx, cancellationToken).AsTask(),
+                RefreshSafeAsync(_tankBusterVfx, cancellationToken).AsTask()).ConfigureAwait(false);
         }
-        catch (ObjectDisposedException)
+        catch (Exception exception)
+        {
+            if (exception is not (OperationCanceledException or ObjectDisposedException))
+                CoreLogger.Warning($"Manual online data refresh failed: {exception.Message}");
+        }
+        finally
         {
             Volatile.Write(ref _manualRefreshInFlight, 0);
-            return;
-        }
-
-        var refreshTask = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.WhenAll(
-                    RefreshSafeAsync(_aoeActions, cancellationToken),
-                    RefreshSafeAsync(_tankDeathSentence, cancellationToken),
-                    RefreshSafeAsync(_invincibleStatus, cancellationToken),
-                    RefreshSafeAsync(_noCastingStatus, cancellationToken),
-                    RefreshSafeAsync(_multiHitSharedVfx, cancellationToken),
-                    RefreshSafeAsync(_sharedDamageVfx, cancellationToken),
-                    RefreshSafeAsync(_spreadDamageVfx, cancellationToken),
-                    RefreshSafeAsync(_tankBusterVfx, cancellationToken)).ConfigureAwait(false);
-            }
-            catch (Exception exception)
-            {
-                if (exception is not (OperationCanceledException or ObjectDisposedException))
-                    CoreLogger.Warning($"Manual online data refresh failed: {exception.Message}");
-            }
-            finally
-            {
-                Volatile.Write(ref _manualRefreshInFlight, 0);
-            }
-        });
-        TrackManualWorker(refreshTask);
-        if (Volatile.Read(ref _disposed) != 0)
-            Interlocked.Exchange(ref _manualWorker, null);
-    }
-
-    private void TrackManualWorker(Task task)
-    {
-        while (true)
-        {
-            var existing = Volatile.Read(ref _manualWorker);
-            var next = existing is null || existing.IsCompleted ? task : Task.WhenAll(existing, task);
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _manualWorker, next, existing), existing))
-                return;
         }
     }
 
-    private async Task RefreshSafeAsync<T>(OnlineJsonResource<T> resource, CancellationToken cancellationToken) where T : class
+    private async ContextFreeTask RefreshSafeAsync<T>(OnlineJsonResource<T> resource, CancellationToken cancellationToken) where T : class
     {
         try
         {
@@ -426,50 +388,10 @@ public sealed class OnlineDataCenter : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        try { _shutdown.Cancel(); }
-        catch (ObjectDisposedException) { }
-
-        var worker = Interlocked.Exchange(ref _worker, null);
-        var manualWorker = Interlocked.Exchange(ref _manualWorker, null);
-        var pending = (worker, manualWorker) switch
-        {
-            (not null, not null) => Task.WhenAll(worker, manualWorker),
-            (not null, null) => worker,
-            (null, not null) => manualWorker,
-            _ => null,
-        };
-
-        var workerStopped = true;
-        try
-        {
-            // 卸载路径：在线资源的 HTTP 请求最长可能挂几十秒，这里最多等 500ms 就放手，
-            // 让取消中的请求在后台自行收尾——不能在框架线程上长时间阻塞。
-            if (pending is not null && !pending.Wait(TimeSpan.FromMilliseconds(500)))
-            {
-                workerStopped = false;
-                CoreLogger.Warning("Online data worker did not stop within 500 ms; deferring transport and cache disposal until worker completion");
-                _ = pending.ContinueWith(
-                    completed =>
-                    {
-                        if (completed.IsFaulted)
-                            CoreLogger.Warning($"Online data worker failed: {completed.Exception?.GetBaseException().Message}");
-                        DisposeCachesAndTransport();
-                    },
-                    CancellationToken.None,
-                    TaskContinuationOptions.ExecuteSynchronously,
-                    TaskScheduler.Default);
-            }
-        }
-        catch (Exception exception)
-        {
-            CoreLogger.Warning($"Online data worker stopped with an error: {exception.Message}");
-        }
-
-        if (workerStopped)
-            DisposeCachesAndTransport();
+        _work.StopWithCleanup(DisposeCachesAndTransportAsync, TimeSpan.FromMilliseconds(500));
     }
 
-    private void DisposeCachesAndTransport()
+    private async ContextFreeTask DisposeCachesAndTransportAsync()
     {
         try
         {
@@ -482,7 +404,7 @@ public sealed class OnlineDataCenter : IDisposable
                 _sharedDamageVfx.DisposeAsync().AsTask(),
                 _spreadDamageVfx.DisposeAsync().AsTask(),
                 _tankBusterVfx.DisposeAsync().AsTask());
-            disposeCaches.Wait(TimeSpan.FromMilliseconds(500));
+            await disposeCaches.ConfigureAwait(false);
         }
         catch (Exception exception)
         {
@@ -490,8 +412,6 @@ public sealed class OnlineDataCenter : IDisposable
         }
         finally
         {
-            try { _shutdown.Dispose(); }
-            catch (ObjectDisposedException) { }
             try { _client.Dispose(); }
             catch (ObjectDisposedException) { }
         }

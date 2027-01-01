@@ -85,15 +85,7 @@ Core 的公共异步出口 SHALL 返回 `ContextFreeTask` / `ContextFreeTask<T>`
 
 ### Requirement: 定时器是严格单线程的
 
-`TimerManager.Wait` SHALL 只能在框架线程上调用；对返回值的 `await`（即续体的登记）SHALL 同样只在框架线程上发生。两者各自 SHALL 有一道框架线程检查，违反时 SHALL 当场抛异常，SHALL NOT 静默降级。
-
-因为整条路径单线程，`TimerManager` 与其条目 SHALL NOT 使用任何锁、`Interlocked` 或 `volatile`。这条 SHALL NOT 被改成"加锁以兼容跨线程调用"——该做的收紧契约，不是补锁：`PriorityQueue` 不是线程安全的，续体握手上的锁只挡得住握手那一小块，挡不住堆本身。
-
-到期时续体 SHALL 在框架线程上、就在到期那一帧的 `OnFrameworkUpdate` 调用内同步跑完。等待方在续体里 SHALL 只做该做的那点事——它会拖住本帧后续阶段。
-
-单个等待 SHALL NOT 支持提前结束条件；需要"最多等 N 毫秒，但条件满足就走"的调用方 SHALL 自行注册 `IFrameworkUpdate`。
-
-`Dispose` SHALL 是唯一不检查框架线程的入口，且这个豁免 SHALL 由调用顺序保证：宿主 SHALL 先摘掉 `IFramework.Update` 订阅、再释放容器。
+`TimerManager.Wait` 的调用与续体登记 SHALL 分别检查框架线程，违规当场抛异常。`TimerManager`、其优先队列和等待条目只由框架线程访问，不使用锁、`Interlocked` 或 `volatile`。到期续体 SHALL 在当帧 `OnFrameworkUpdate` 内同步执行，避免阻塞后续阶段。单个等待不支持提前结束条件，需要条件判断的调用方自行注册 `IFrameworkUpdate`。仅 `Dispose` 免除线程检查，宿主须先摘除 `IFramework.Update` 订阅再释放容器。
 
 #### Scenario: 跨线程调用 Wait
 
@@ -120,31 +112,43 @@ Core 的公共异步出口 SHALL 返回 `ContextFreeTask` / `ContextFreeTask<T>`
 - **WHEN** 容器释放时堆里还有未到期的等待
 - **THEN** 每个等待方都拿到取消（按 await 的常规语义抛出），不会有等待方既不完成也不失败
 
+### Requirement: 后台工作有界退出并保留失败证据
+宿主的后台工作 SHALL 在接收任务时登记归属。拥有者关闭时拒绝新任务，取消已有任务并限时等待，依赖资源须保留到工作和取消回调均已结束。
+
+#### Scenario: 退出期间后台任务未完成
+- **WHEN** 关闭服务时，后台操作或其取消回调超过等待上限
+- **THEN** 调用方可以继续卸载，相关资源等操作和回调实际结束后仅释放一次，不再向已失效的会话发布结果
+
+#### Scenario: 边界调用重复失败
+- **WHEN** 同一处原生调用、IPC 或后台工作短时反复失败
+- **THEN** 保留原有回退行为，按调用位置累计次数并限频记录异常类型，不将凭据、异常消息或完整路径写入采样事件，正常取消不计为失败
+
 ### Requirement: 每一处跨线程状态交接都有明确归属
 
-会碰到框架线程状态的非框架线程来源 SHALL 逐一定义归属。当前清单如下，新增一处时 SHALL 照此登记，SHALL NOT 留下"某个后台线程顺手改了一下"这种没有归属的交接。
+跨线程访问框架状态 SHALL 明确登记归属。覆盖层位置回写与本地化重建投递回框架线程，日志接收器在任意线程可见。调试 RPC 在框架线程上读取帧、计划和调度状态，请求线程负责回复并设超时，禁止让框架线程等待发送。
 
-- **覆盖层位置回写**：由覆盖层的 STA 线程触发，SHALL 投递回框架线程后再写 `Configuration` 并落盘。同一时刻 SHALL 只留一个待处理的请求，后来的只覆盖坐标——位置变更在拖动时会高频触发，照单投递就是每帧多次落盘。
-- **本地化重建**：语言切换回调在 Dalamud 的线程上触发，其重建 SHALL 投递到框架线程——它枚举的外部翻译源是一个被框架线程就地增删的 `Dictionary`。两个字典本体整体换新、从不就地改，所以跨线程读到的永远是某个完整版本。
-- **日志 sink**：静态 sink 字段由框架线程写一次、任意线程读，SHALL 有发布保证，使其他线程不见到陈旧的空引用。
-- **同步钩子（WndProc）**：窗口过程回调需要**同步**返回是否吞掉该消息，因此 SHALL NOT 投递；这类路径上的共享状态 SHALL 收紧到原子可见。
-- **命名管道 IPC**：服务端回调在对方的 RPC 线程上执行，订阅方 SHALL 各自封送回框架线程；这条现状已满足，作为"应当长什么样"的样板登记。
-- **调试 RPC 请求处理**：取值 SHALL 在框架线程上执行（它要读帧、plan、调度器状态）。回复 SHALL NOT 要求框架线程——它跑在请求线程上，且 SHALL NOT 让框架线程等在发送上；处理线程在框架线程不推进时 SHALL 在期限内超时返回，SHALL NOT 无限等待。回归用例：`DebugRpcThreadAffinityTests.ProjectionRunsOnTheFrameworkThread` 与 `DebugRpcThreadAffinityTests.AStalledFrameLoopMakesTheRequestTimeOutInsteadOfHanging`。
+#### Scenario: 同步窗口回调
+- **WHEN** `WndProc` 需要立即决定是否吞掉消息
+- **THEN** 保留同步返回，只使用原子可见的共享状态，不将决定投递到以后执行
+
+#### Scenario: 命名管道消息
+- **WHEN** 现有命名管道在对方的 RPC 线程回调
+- **THEN** 各订阅方在访问框架状态前分别投递回框架线程
 
 #### Scenario: 拖动覆盖层窗口
 
 - **WHEN** 用户连续拖动覆盖层窗口
-- **THEN** 配置的写入与落盘只发生在框架线程上，且同一时刻最多只有一个待处理的位置写请求
+- **THEN** 覆盖层 STA 线程合并最新坐标，只保留一个待处理请求。投递到框架线程后再写 `Configuration` 并落盘
 
 #### Scenario: 切换游戏语言
 
 - **WHEN** Dalamud 触发语言切换
-- **THEN** 外部翻译源的枚举与重建发生在框架线程上，不与框架线程上的注册/注销并发
+- **THEN** 在框架线程枚举外部翻译源并重建本地化字典，不与注册或注销并发。两个字典整体替换，读取方只看到完整版本
 
 #### Scenario: 后台线程记一条日志
 
 - **WHEN** 调试 RPC 的请求线程记一条日志
-- **THEN** 它看得见已经装配好的 sink，日志不会静默消失
+- **THEN** 它能读取框架线程一次性发布的日志接收器，日志不会因读到旧的空引用而消失
 
 #### Scenario: 后台线程要读框架线程上的状态
 
@@ -158,15 +162,7 @@ Core 的公共异步出口 SHALL 返回 `ContextFreeTask` / `ContextFreeTask<T>`
 
 ### Requirement: 新增一处跨线程状态交接的做法
 
-新增任何会让非框架线程碰到框架线程状态的代码时，SHALL 按以下顺序处理：
-
-1. **能消掉就消掉**：如果这条路径本来就只该在框架线程上，就地收紧契约（入口处检查并当场抛），SHALL NOT 用锁去"尽力兼容"跨线程调用。
-2. **要改框架状态就投递**：用 `Post` 或 `SwitchToFrameworkThread`，SHALL NOT 直接在非框架线程上改。
-3. **事件在非框架线程上触发时，由发出方投递**，而不是要求每个订阅方各自记得封送——订阅方多一个就多一处会漏。
-4. **同步钩子不能投递**：需要同步返回结果的回调（WndProc 一类）SHALL 只把共享状态收紧到原子可见，SHALL NOT 为了"统一走投递"而改变其同步语义。
-5. **新增的每一条交接 SHALL 带一条回归用例**，钉住"它不在调用线程上跑"或"它当场抛"——这两件事都不会自己显形。
-
-投递目标 SHALL NOT 是"装在框架线程上的 `SynchronizationContext`"。它只拦 `await` 续体，拦不住同步调用；而实际查出的跨线程危害绝大多数是同步调用。且这条路上装过的上下文与框架线程上的同步等待凑成过死锁：排空线程正卡在等待里，队列永不排空。
+新增跨线程访问 SHALL 先确认调用是否只应发生在框架线程。若是，在入口检查并当场抛错。确需切换时用 `Post` 或 `SwitchToFrameworkThread`，不得用锁代替线程检查。新增的异步事件由发出方统一投递。同步钩子保留即时返回语义，只要求共享状态原子可见。每条交接 SHALL 有回归用例验证调用不会在错误线程上执行，或在越界时立即抛错。投递目标不得依赖框架线程上的 `SynchronizationContext`。
 
 #### Scenario: 新增一处后台线程要改框架状态
 

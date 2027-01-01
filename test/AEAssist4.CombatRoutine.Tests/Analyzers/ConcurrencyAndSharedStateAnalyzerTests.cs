@@ -16,6 +16,40 @@ public sealed class ConcurrencyAndSharedStateAnalyzerTests
         MetadataReference.CreateFromFile(typeof(ContextFreeTask).Assembly.Location);
 
     [Fact]
+    public async Task OfflineWaitRequiresAnExplicitBoundaryOnlyOnTheManagedHost()
+    {
+        const string source = """
+            using System;
+            using System.Threading.Tasks;
+            using AEAssist4.Framework.Async;
+
+            namespace AEAssist4.Framework.Async
+            {
+                public static class ManagedBackgroundWorkHost
+                {
+                    public static bool WaitForOffline(Task task, TimeSpan timeout) => true;
+                }
+            }
+
+            public static class Caller
+            {
+                public static bool WaitForOffline(Task task, TimeSpan timeout) => false;
+                public static void Check(Task task)
+                {
+                    _ = ManagedBackgroundWorkHost.WaitForOffline(task, TimeSpan.Zero);
+                    Func<Task, TimeSpan, bool> wait = ManagedBackgroundWorkHost.WaitForOffline;
+                    _ = WaitForOffline(task, TimeSpan.Zero);
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoConcurrencyInProductionAnalyzer(), source, TestContext.Current.CancellationToken);
+        Assert.Equal(2, diagnostics.Length);
+        Assert.All(diagnostics, diagnostic => Assert.Equal(NoConcurrencyInProductionAnalyzer.DiagnosticId, diagnostic.Id));
+    }
+
+    [Fact]
     public async Task Aeas0010_ReportsAllAwaiterGetResultVariants()
     {
         const string source = """

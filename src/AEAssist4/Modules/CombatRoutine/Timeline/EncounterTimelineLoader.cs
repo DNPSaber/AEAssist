@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.ContentPacks;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Log;
@@ -511,6 +512,7 @@ public sealed class EncounterTimelineLoader
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
+            BoundaryDiagnostics.Record(ex);
             // 元数据读取失败不阻断候选发现；标题回退文件名。
         }
     }
@@ -1938,6 +1940,7 @@ public sealed class EncounterTimelineLoader
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            BoundaryDiagnostics.Record(ex);
             return true;
         }
     }

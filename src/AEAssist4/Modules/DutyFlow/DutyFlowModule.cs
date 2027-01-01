@@ -146,6 +146,7 @@ internal sealed partial class DutyFlowModule : IModule
     private bool _filterOnlyWithFlow = true;
     private bool _filterMatchEntryMode = true;
     private string? _studioLaunchError;
+    private bool _editorOpenFailed;
     private string? _controlFeedback;
     private bool _controlFeedbackIsError;
     private DutyFlowResumeMode _selectedResumeMode = DutyFlowResumeMode.ByOriginalNodeId;
@@ -861,6 +862,23 @@ internal sealed partial class DutyFlowModule : IModule
                 _controlFeedbackIsError = !res.Succeeded;
             }
         }
+
+        UiLayout.Spacer();
+        var editing = _service.WaypointEditor is not null;
+        var label = editing ? App.Loc("dutyflow.editor.close") : App.Loc("dutyflow.editor.open");
+        if (IslandButton.Draw("##df-edit-waypoints", label, IslandButtonKind.Bordered, accent, isOn: editing))
+        {
+            _editorOpenFailed = false;
+            if (editing)
+                _service.CloseWaypointEditor();
+            else
+                _editorOpenFailed = !_service.OpenWaypointEditor();
+        }
+        SettingSearch.MarkLastItem("dutyflow.editor.open");
+        if (_editorOpenFailed)
+            UiBanner.Warning(App.Loc("dutyflow.editor.open_failed"));
+        using (UiColors.Push(ImGuiCol.Text, UiColors.TextMuted()))
+            UiText.Wrapped(App.Loc("dutyflow.editor.local_hint"));
 
         if (!string.IsNullOrEmpty(_recorder.LastStatusMessage))
         {

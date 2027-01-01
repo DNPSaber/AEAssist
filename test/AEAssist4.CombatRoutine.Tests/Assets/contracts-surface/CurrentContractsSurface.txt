@@ -88,6 +88,8 @@ ctor|AEAssist4.CombatRoutine.Contracts.FrozenTarget|public .ctor(ulong ObjectId 
 ctor|AEAssist4.CombatRoutine.Contracts.GunbreakerGauge|public .ctor(byte Ammo, byte AmmoComboStep)
 ctor|AEAssist4.CombatRoutine.Contracts.HostCombatRunState|public .ctor(bool IsEnabled, bool IsPaused, bool IsStopped)
 ctor|AEAssist4.CombatRoutine.Contracts.HostDutyModeState|public .ctor(AEAssist4.CombatRoutine.Contracts.CombatDutyMode Mode, bool EffectiveIsHighEnd)
+ctor|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public .ctor(string Key, string LabelKey, bool Enabled, AEAssist4.CombatRoutine.Contracts.HotkeyChord Chord, bool DefaultEnabled, AEAssist4.CombatRoutine.Contracts.HotkeyChord DefaultChord, System.Collections.Generic.IReadOnlyList<string> ConflictKeys)
+ctor|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public .ctor(AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureState State, AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult Result)
 ctor|AEAssist4.CombatRoutine.Contracts.HostPreferenceRead|public .ctor(AEAssist4.CombatRoutine.Contracts.HostPreferenceReadKind Kind, AEAssist4.CombatRoutine.Contracts.SettingValue Value)
 ctor|AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult|public .ctor(AEAssist4.CombatRoutine.Contracts.HostSettingWriteOutcome Outcome)
 ctor|AEAssist4.CombatRoutine.Contracts.HostToggleState|public .ctor(bool Setting, bool Effective, AEAssist4.CombatRoutine.Contracts.HostToggleRestriction Restrictions)
@@ -443,6 +445,10 @@ enumval|AEAssist4.CombatRoutine.Contracts.HostCombatToggle|AutoPeloton = 6
 enumval|AEAssist4.CombatRoutine.Contracts.HostCombatToggle|AutoPotion = 4
 enumval|AEAssist4.CombatRoutine.Contracts.HostCombatToggle|Burst = 0
 enumval|AEAssist4.CombatRoutine.Contracts.HostCombatToggle|DungeonSaveBurst = 5
+enumval|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureState|Applied = 2
+enumval|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureState|Cancelled = 3
+enumval|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureState|Idle = 0
+enumval|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureState|Recording = 1
 enumval|AEAssist4.CombatRoutine.Contracts.HostPreferenceKey|AllowMovementActions = 2
 enumval|AEAssist4.CombatRoutine.Contracts.HostPreferenceKey|TargetSwitchDelayMs = 1
 enumval|AEAssist4.CombatRoutine.Contracts.HostPreferenceKey|WeaveSafetyMarginMs = 0
@@ -1211,6 +1217,8 @@ impl|AEAssist4.CombatRoutine.Contracts.FrozenTarget|System.IEquatable<AEAssist4.
 impl|AEAssist4.CombatRoutine.Contracts.GunbreakerGauge|System.IEquatable<AEAssist4.CombatRoutine.Contracts.GunbreakerGauge>
 impl|AEAssist4.CombatRoutine.Contracts.HostCombatRunState|System.IEquatable<AEAssist4.CombatRoutine.Contracts.HostCombatRunState>
 impl|AEAssist4.CombatRoutine.Contracts.HostDutyModeState|System.IEquatable<AEAssist4.CombatRoutine.Contracts.HostDutyModeState>
+impl|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|System.IEquatable<AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState>
+impl|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|System.IEquatable<AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult>
 impl|AEAssist4.CombatRoutine.Contracts.HostPreferenceRead|System.IEquatable<AEAssist4.CombatRoutine.Contracts.HostPreferenceRead>
 impl|AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult|System.IEquatable<AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult>
 impl|AEAssist4.CombatRoutine.Contracts.HostToggleState|System.IEquatable<AEAssist4.CombatRoutine.Contracts.HostToggleState>
@@ -2132,6 +2140,22 @@ method|AEAssist4.CombatRoutine.Contracts.HostDutyModeState|public virtual bool E
 method|AEAssist4.CombatRoutine.Contracts.HostDutyModeState|public virtual int GetHashCode()
 method|AEAssist4.CombatRoutine.Contracts.HostDutyModeState|public virtual string ToString()
 method|AEAssist4.CombatRoutine.Contracts.HostDutyModeState|public void Deconstruct(out AEAssist4.CombatRoutine.Contracts.CombatDutyMode Mode, out bool EffectiveIsHighEnd)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|private bool PrintMembers(System.Text.StringBuilder builder)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public bool Equals(AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState other)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public static bool op_Equality(AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState left, AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState right)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public static bool op_Inequality(AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState left, AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState right)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public virtual bool Equals(object obj)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public virtual int GetHashCode()
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public virtual string ToString()
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public void Deconstruct(out string Key, out string LabelKey, out bool Enabled, out AEAssist4.CombatRoutine.Contracts.HotkeyChord Chord, out bool DefaultEnabled, out AEAssist4.CombatRoutine.Contracts.HotkeyChord DefaultChord, out System.Collections.Generic.IReadOnlyList<string> ConflictKeys)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|private bool PrintMembers(System.Text.StringBuilder builder)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public bool Equals(AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult other)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public static bool op_Equality(AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult left, AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult right)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public static bool op_Inequality(AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult left, AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult right)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public virtual bool Equals(object obj)
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public virtual int GetHashCode()
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public virtual string ToString()
+method|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public void Deconstruct(out AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureState State, out AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult Result)
 method|AEAssist4.CombatRoutine.Contracts.HostPreferenceRead|private bool PrintMembers(System.Text.StringBuilder builder)
 method|AEAssist4.CombatRoutine.Contracts.HostPreferenceRead|public bool Equals(AEAssist4.CombatRoutine.Contracts.HostPreferenceRead other)
 method|AEAssist4.CombatRoutine.Contracts.HostPreferenceRead|public static bool op_Equality(AEAssist4.CombatRoutine.Contracts.HostPreferenceRead left, AEAssist4.CombatRoutine.Contracts.HostPreferenceRead right)
@@ -2199,6 +2223,19 @@ method|AEAssist4.CombatRoutine.Contracts.IHostCombatControls|public abstract AEA
 method|AEAssist4.CombatRoutine.Contracts.IHostCombatControls|public abstract AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult SetToggle(AEAssist4.CombatRoutine.Contracts.HostCombatToggle toggle, bool enabled)
 method|AEAssist4.CombatRoutine.Contracts.IHostCombatControls|public abstract bool TryReadDutyMode(out AEAssist4.CombatRoutine.Contracts.HostDutyModeState state)
 method|AEAssist4.CombatRoutine.Contracts.IHostCombatControls|public abstract bool TryReadToggle(AEAssist4.CombatRoutine.Contracts.HostCombatToggle toggle, out AEAssist4.CombatRoutine.Contracts.HostToggleState state)
+method|AEAssist4.CombatRoutine.Contracts.IHostCombatControls|public virtual AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult SetEnabled(bool enabled)
+method|AEAssist4.CombatRoutine.Contracts.IHostCombatControls|public virtual AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult SetPaused(bool paused)
+method|AEAssist4.CombatRoutine.Contracts.IHostCombatControls|public virtual AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult SetStopped(bool stopped)
+method|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings|public abstract AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult PollCapture()
+method|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings|public abstract AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult BeginCapture(string key)
+method|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings|public abstract AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult Clear(string key)
+method|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings|public abstract AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult Reset(string key)
+method|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings|public abstract AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult Set(string key, bool enabled, AEAssist4.CombatRoutine.Contracts.HotkeyChord chord)
+method|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings|public abstract System.Collections.Generic.IReadOnlyList<AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState> GetSnapshot()
+method|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings|public abstract void CancelCapture()
+method|AEAssist4.CombatRoutine.Contracts.IHostMechanicsControls|public abstract AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult SetConfig(string json)
+method|AEAssist4.CombatRoutine.Contracts.IHostMechanicsControls|public abstract string GetConfig()
+method|AEAssist4.CombatRoutine.Contracts.IHostMechanicsControls|public abstract string GetState()
 method|AEAssist4.CombatRoutine.Contracts.IInterPluginHost|public abstract AEAssist4.CombatRoutine.Contracts.IpcSubscription Subscribe(string channel, AEAssist4.CombatRoutine.Contracts.IpcMessageHandler handler)
 method|AEAssist4.CombatRoutine.Contracts.IInterPluginHost|public abstract void Send(string channel, string message)
 method|AEAssist4.CombatRoutine.Contracts.IInterPluginHost|public abstract void Unsubscribe(AEAssist4.CombatRoutine.Contracts.IpcSubscription subscription)
@@ -4087,6 +4124,15 @@ property|AEAssist4.CombatRoutine.Contracts.HostCombatRunState|public bool IsPaus
 property|AEAssist4.CombatRoutine.Contracts.HostCombatRunState|public bool IsStopped { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.HostDutyModeState|public AEAssist4.CombatRoutine.Contracts.CombatDutyMode Mode { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.HostDutyModeState|public bool EffectiveIsHighEnd { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public AEAssist4.CombatRoutine.Contracts.HotkeyChord Chord { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public AEAssist4.CombatRoutine.Contracts.HotkeyChord DefaultChord { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public System.Collections.Generic.IReadOnlyList<string> ConflictKeys { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public bool DefaultEnabled { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public bool Enabled { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public string Key { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState|public string LabelKey { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureState State { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult|public AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult Result { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.HostPreferenceRead|public AEAssist4.CombatRoutine.Contracts.HostPreferenceReadKind Kind { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.HostPreferenceRead|public AEAssist4.CombatRoutine.Contracts.SettingValue Value { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult|public AEAssist4.CombatRoutine.Contracts.HostSettingWriteOutcome Outcome { get; init; }
@@ -4152,10 +4198,15 @@ property|AEAssist4.CombatRoutine.Contracts.ICombatTimeline|public virtual AEAssi
 property|AEAssist4.CombatRoutine.Contracts.ICombatTimeline|public virtual AEAssist4.CombatRoutine.Contracts.TimelineDowntimeForecast DowntimeForecast { virtual get; }
 property|AEAssist4.CombatRoutine.Contracts.ICombatTimeline|public virtual AEAssist4.CombatRoutine.Contracts.TimelinePhaseState PhaseState { virtual get; }
 property|AEAssist4.CombatRoutine.Contracts.ICustomUiTabContext|public virtual AEAssist4.CombatRoutine.Contracts.IHostCombatControls HostControls { virtual get; }
+property|AEAssist4.CombatRoutine.Contracts.ICustomUiTabContext|public virtual AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings HotkeyBindings { virtual get; }
+property|AEAssist4.CombatRoutine.Contracts.ICustomUiTabContext|public virtual AEAssist4.CombatRoutine.Contracts.IHostMechanicsControls MechanicsControls { virtual get; }
 property|AEAssist4.CombatRoutine.Contracts.ICustomUiTab|public abstract string TabNameKey { abstract get; }
 property|AEAssist4.CombatRoutine.Contracts.IFaceAwayControl|public abstract bool IsFaceAwayActive { abstract get; }
 property|AEAssist4.CombatRoutine.Contracts.IHostCombatControls|public abstract AEAssist4.CombatRoutine.Contracts.HostCombatRunState RunState { abstract get; }
 property|AEAssist4.CombatRoutine.Contracts.IHostCombatControls|public abstract bool IsAvailable { abstract get; }
+property|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings|public abstract bool IsAvailable { abstract get; }
+property|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings|public abstract string RecordingFor { abstract get; }
+property|AEAssist4.CombatRoutine.Contracts.IHostMechanicsControls|public abstract bool IsAvailable { abstract get; }
 property|AEAssist4.CombatRoutine.Contracts.IMeleePositionalPlanChannel|public abstract AEAssist4.CombatRoutine.Contracts.MeleePositionalPlan Current { abstract get; }
 property|AEAssist4.CombatRoutine.Contracts.INamedCommandContext|public abstract System.Collections.Generic.IReadOnlyDictionary<string, AEAssist4.CombatRoutine.Contracts.TimelineValue> Arguments { abstract get; }
 property|AEAssist4.CombatRoutine.Contracts.IPlanContext|public abstract AEAssist4.CombatRoutine.Contracts.ActivationId ActivationId { abstract get; }
@@ -5069,6 +5120,7 @@ type|enum|AEAssist4.CombatRoutine.Contracts.ForecastPartition|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.ForecastSourceKind|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.ForecastWindowKind|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.HostCombatToggle|underlying=byte
+type|enum|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureState|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.HostPreferenceKey|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.HostPreferenceReadKind|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.HostSettingWriteOutcome|underlying=byte
@@ -5182,6 +5234,8 @@ type|interface|AEAssist4.CombatRoutine.Contracts.IFaceAwayControl
 type|interface|AEAssist4.CombatRoutine.Contracts.IGameChatHost
 type|interface|AEAssist4.CombatRoutine.Contracts.IGameLogHost
 type|interface|AEAssist4.CombatRoutine.Contracts.IHostCombatControls
+type|interface|AEAssist4.CombatRoutine.Contracts.IHostHotkeyBindings
+type|interface|AEAssist4.CombatRoutine.Contracts.IHostMechanicsControls
 type|interface|AEAssist4.CombatRoutine.Contracts.IInterPluginHost
 type|interface|AEAssist4.CombatRoutine.Contracts.ILifecycleContext
 type|interface|AEAssist4.CombatRoutine.Contracts.IMeleePositionalPlanChannel
@@ -5278,6 +5332,8 @@ type|readonly struct|AEAssist4.CombatRoutine.Contracts.FrozenTarget
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.GunbreakerGauge
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.HostCombatRunState
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.HostDutyModeState
+type|readonly struct|AEAssist4.CombatRoutine.Contracts.HostHotkeyBindingState
+type|readonly struct|AEAssist4.CombatRoutine.Contracts.HostHotkeyCaptureResult
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.HostPreferenceRead
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.HostSettingWriteResult
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.HostToggleState

@@ -570,14 +570,14 @@ public sealed class Issue332StrayboroughRegressionTests
             Assert.Contains(37148u, sink.EngineOwnedActionIds.ToArray());
             Assert.True(sink.HasGoal, "Living player must receive mandatory SoakDisk goal to step on a ghost panel during Fleshbuster.");
             Assert.Equal(GoalHintKind.SoakDisk, sink.LastGoalHintKind);
-            var expectedSePanel = new Vector2(157f, -424f);
+            var expectedSePanel = new Vector2(158f, -423f);
             Assert.Equal(expectedSePanel, sink.Goal.TargetPosition);
 
             var solveToPanel = SolveFromSink(sink, new Vector2(playerPos.X, playerPos.Z), worldCast.NowSec);
             Assert.True(solveToPanel.PlanNeedsMove);
             Assert.NotEqual(SolveTier.Unavoidable, solveToPanel.Tier);
             Assert.True(Vector2.Distance(solveToPanel.TargetPoint, expectedSePanel) <= 1.55f,
-                $"Expected solver target onto SE ghost panel (157, -424), got {solveToPanel.TargetPoint}.");
+                $"Expected solver target onto SE ghost panel (158, -423), got {solveToPanel.TargetPoint}.");
 
             // Player steps onto SE panel and gains Ghostly Guise (3949).
             var onPanelPos = new Vector3(156.9f, -28f, -423.8f);
@@ -674,17 +674,17 @@ public sealed class Issue332StrayboroughRegressionTests
 
             Assert.True(sink.HasGoal, "Ghostly player must receive mandatory SoakDisk goal to remove 3949 during Ghostduster.");
             Assert.Equal(GoalHintKind.SoakDisk, sink.LastGoalHintKind);
-            var expectedSePanel = new Vector2(157f, -424f);
+            var expectedSePanel = new Vector2(158f, -423f);
             Assert.Equal(expectedSePanel, sink.Goal.TargetPosition);
             Assert.Contains(196u, sink.EngineOwnedHeadmarkerIds.ToArray());
 
             var solveClear = SolveFromSink(sink, new Vector2(playerPos.X, playerPos.Z), world1.NowSec);
             Assert.NotEqual(SolveTier.Unavoidable, solveClear.Tier);
             Assert.True(Vector2.Distance(solveClear.TargetPoint, expectedSePanel) <= 1.55f,
-                $"Expected solver to move ghostly player onto SE panel (157, -424) to remove 3949, got {solveClear.TargetPoint}.");
+                $"Expected solver to move ghostly player onto SE panel (158, -423) to remove 3949, got {solveClear.TargetPoint}.");
 
             // Player removes 3949 at t=57.509s: must now avoid all 4 panels AND stay spread from the 3 allies.
-            var clearedPos = new Vector3(157.1f, -28f, -423.8f);
+            var clearedPos = new Vector3(158.1f, -28f, -422.8f);
             var frame2 = MakeFrame(57_509L, 2UL, clearedPos, entities,
                 [new CombatEvent(CombatEventKind.StatusRemoved, 0UL, 3949u, 57_509L, SourceOrdinal: 2, SourceSequence: 10, TargetObjectId: LocalPlayerId)],
                 party, statuses: Array.Empty<StatusSnapshot>());
@@ -760,10 +760,10 @@ public sealed class Issue332StrayboroughRegressionTests
             module.Update(in world1);
             module.Emit(in world1, sink);
 
-            // Must target NW quadrant panel (139, -442) first instead of emitting conflicting StayOutside across solid wall.
+            // Must target NW quadrant panel (138, -443) first instead of emitting conflicting StayOutside across solid wall.
             Assert.True(sink.HasGoal);
             Assert.Equal(GoalHintKind.SoakDisk, sink.LastGoalHintKind);
-            Assert.Equal(new Vector2(139f, -442f), sink.Goal.TargetPosition);
+            Assert.Equal(new Vector2(138f, -443f), sink.Goal.TargetPosition);
             Assert.Contains(57u, sink.EngineOwnedTetherIds.ToArray());
             Assert.Contains(1u, sink.EngineOwnedTetherIds.ToArray());
 
@@ -823,6 +823,190 @@ public sealed class Issue332StrayboroughRegressionTests
 
             Assert.False(sink.HasGoal);
             Assert.Equal(0, sink.Hazards.Length);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Boss1MarchingDolls36534_EmitsMovingChargeRectsAndAvoidsHeadOnCollision()
+    {
+        using var loaded = LoadStrayboroughScript(out var cacheDir);
+        try
+        {
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var multi = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+
+            const ulong boss1Id = 0x40000111UL;
+            const uint boss1DataId = 0x4183u;
+            const ulong dollId = 1073749460UL;
+            var boss = MakeNpc(boss1Id, boss1DataId, new Vector3(0f, 0f, 150f), isTargetable: true, isHostile: true);
+            var doll0 = MakeNpc(dollId, HelperDataId, new Vector3(-14.01f, 0f, 153.75f)) with { FacingRadians = 1.464f };
+            var doll1 = MakeNpc(dollId, HelperDataId, new Vector3(-13.37f, 0f, 153.82f)) with { FacingRadians = 1.464f };
+            var playerPos = new Vector3(-5.3f, 0f, 154.9f);
+
+            var f0 = MakeFrame(44_641L, 1UL, playerPos, [boss, doll0],
+                [new CombatEvent(CombatEventKind.ActionEffect, dollId, 36534u, 44_641L, 1, 1UL) { EffectPositionYalms = new Vector3(-14.01f, 0f, 153.75f) }]);
+            multi.SyncActiveBoss(in f0);
+            var module = multi.ActiveBossModule!;
+            var w0 = tracker.ProcessFrame(in f0, activeModule: module);
+            sink.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, sink);
+
+            Assert.Contains(36534u, sink.EngineOwnedActionIds.ToArray());
+            Assert.Single(sink.Hazards.ToArray());
+
+            // Second tick calibrates velocity heading and extends ahead of the doll.
+            var f1 = MakeFrame(44_817L, 2UL, playerPos, [boss, doll1],
+                [new CombatEvent(CombatEventKind.ActionEffect, dollId, 36534u, 44_817L, 1, 2UL) { EffectPositionYalms = new Vector3(-13.37f, 0f, 153.82f) }]);
+            var w1 = tracker.ProcessFrame(in f1, activeModule: module);
+            sink.BeginFrame(w1.NowSec);
+            module.Update(in w1);
+            module.Emit(in w1, sink);
+            Assert.Single(sink.Hazards.ToArray());
+            var charge = sink.Hazards[0];
+            Assert.Equal(HazardKind.Rect, charge.Kind);
+            Assert.Equal(36534u, sink.HazardMeta[0].ActionId);
+            Assert.True(charge.SignedDistance(new Vector2(-10.5f, 154.1f)) < 0f);
+
+            // Hit (TargetObjectId != 0) clears the stopped doll immediately.
+            var fHit = MakeFrame(45_000L, 3UL, playerPos, [boss, doll1],
+                [new CombatEvent(CombatEventKind.ActionEffect, dollId, 36534u, 45_000L, 1, 3UL, TargetObjectId: LocalPlayerId)]);
+            var wHit = tracker.ProcessFrame(in fHit, activeModule: module);
+            sink.BeginFrame(wHit.NowSec);
+            module.Update(in wHit);
+            module.Emit(in wHit, sink);
+            Assert.Empty(sink.Hazards.ToArray());
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Boss2TeaAwhirl_ForecastsPossessedTeacupDestinationsBefore36720CastAndIgnoresIdleTeacup()
+    {
+        using var loaded = LoadStrayboroughScript(out var cacheDir);
+        try
+        {
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var multi = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+
+            const ulong boss2Id = 0x40000222UL;
+            const uint boss2DataId = 0x41CAu;
+            const ulong cup1Id = 1073749534UL;
+            const ulong cup2Id = 1073749535UL;
+            const ulong idleCupId = 1073749533UL;
+            var boss = MakeNpc(boss2Id, boss2DataId, new Vector3(17f, -38f, -170f), isTargetable: true, isHostile: true);
+            var cup1Entry = MakeNpc(cup1Id, 16850u, new Vector3(0f, -38f, -170f));
+            var cup2Entry = MakeNpc(cup2Id, 16850u, new Vector3(34f, -38f, -170f));
+            var idleCup = MakeNpc(idleCupId, 16850u, new Vector3(17f, -38f, -170f));
+            var playerPos = new Vector3(14.05f, -38f, -164.62f);
+
+            var f0 = MakeFrame(47_061L, 1UL, playerPos, [boss, cup1Entry, cup2Entry, idleCup],
+            [
+                new(CombatEventKind.CastStarted, cup1Id, 36721u, 47_061L, 1, 1UL) { EffectPositionYalms = new Vector3(0f, -38f, -170f) },
+                new(CombatEventKind.CastStarted, cup2Id, 36721u, 47_061L, 1, 2UL) { EffectPositionYalms = new Vector3(34f, -38f, -170f) },
+                new(CombatEventKind.CastStarted, boss2Id, 36717u, 47_400L, 1, 3UL),
+            ]);
+            multi.SyncActiveBoss(in f0);
+            var module = multi.ActiveBossModule!;
+            var w0 = tracker.ProcessFrame(in f0, activeModule: module);
+            sink.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, sink);
+            Assert.Empty(sink.Hazards.ToArray());
+
+            // 36717 finishes and both possessed teacups teleport to their final 19y explosion spots 12s early.
+            var cup1Dest = MakeNpc(cup1Id, 16850u, new Vector3(8.5f, -38f, -156.5f));
+            var cup2Dest = MakeNpc(cup2Id, 16850u, new Vector3(25.5f, -38f, -183.5f));
+            var f1 = MakeFrame(53_336L, 2UL, playerPos, [boss, cup1Dest, cup2Dest, idleCup],
+                [new CombatEvent(CombatEventKind.CastFinished, boss2Id, 36717u, 53_169L, 1, 4UL)]);
+            var w1 = tracker.ProcessFrame(in f1, activeModule: module);
+            sink.BeginFrame(w1.NowSec);
+            module.Update(in w1);
+            module.Emit(in w1, sink);
+
+            Assert.Equal(2, sink.Hazards.Length);
+            Assert.All(sink.Hazards.ToArray(), h => Assert.Equal(19f, h.Param1));
+            Assert.Contains(sink.Hazards.ToArray(), h => Vector2.Distance(h.Origin, new Vector2(8.5f, -156.5f)) < 0.1f);
+            Assert.Contains(sink.Hazards.ToArray(), h => Vector2.Distance(h.Origin, new Vector2(25.5f, -183.5f)) < 0.1f);
+            Assert.DoesNotContain(sink.Hazards.ToArray(), h => Vector2.Distance(h.Origin, new Vector2(17f, -170f)) < 0.1f);
+
+            // Both 36720 casts finish -> clean.
+            var f2 = MakeFrame(68_336L, 3UL, playerPos, [boss, cup1Dest, cup2Dest, idleCup],
+            [
+                new(CombatEventKind.CastFinished, cup1Id, 36720u, 68_336L, 1, 5UL),
+                new(CombatEventKind.CastFinished, cup2Id, 36720u, 68_336L, 1, 6UL),
+            ]);
+            var w2 = tracker.ProcessFrame(in f2, activeModule: module);
+            sink.BeginFrame(w2.NowSec);
+            module.Update(in w2);
+            module.Emit(in w2, sink);
+            Assert.Empty(sink.Hazards.ToArray());
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Boss3GhostPanelsCenterPlusMinus10_GuidesDeepInsidePanelAndGuardsGoodTetherFromGapCloser()
+    {
+        using var loaded = LoadStrayboroughScript(out var cacheDir);
+        try
+        {
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var multi = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+
+            var bossPos = new Vector3(148f, -26f, -463.5f);
+            var ghostPos = new Vector3(163.5f, -28f, -445.5f);
+            const ulong ghostId = 1073749685UL;
+            var playerPos = new Vector3(156.18f, -28f, -440.9f); // 0018 exact stuck point outside true NE panel
+
+            var boss = MakeNpc(Boss3EntityId, Boss3DataId, bossPos, isTargetable: true, isHostile: true);
+            var ghost = MakeNpc(ghostId, GhostAddDataId, ghostPos,
+                isCasting: true, castActionId: 39607u, castRemainingMs: 9000L, castTotalMs: 9700L, castTargetId: LocalPlayerId);
+
+            var f0 = MakeFrame(38_059L, 1UL, playerPos, [boss, ghost],
+            [
+                new(CombatEventKind.MapEffect, 0UL, 0x00800040u, 34_243L, 2, 1, AuxiliaryValue: 11u),
+                new(CombatEventKind.MapEffect, 0UL, 0x00020001u, 38_059L, 2, 2, AuxiliaryValue: 12u),
+                new(CombatEventKind.Tether, ghostId, 57u, 36_909L, 2, 3, TargetObjectId: LocalPlayerId),
+            ]);
+            multi.SyncActiveBoss(in f0);
+            var module = multi.ActiveBossModule!;
+            var w0 = tracker.ProcessFrame(in f0, activeModule: module);
+            sink.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, sink);
+
+            Assert.True(sink.HasGoal);
+            Assert.Equal(new Vector2(158f, -443f), sink.Goal.TargetPosition);
+            Assert.True(sink.Goal.MaxRangeYalms <= 0.95f);
+
+            // Good tether (1) keeps a soft-barrier circle without forcing movement.
+            var stretchedPos = new Vector3(141f, -28f, -443f);
+            var fGood = MakeFrame(45_000L, 2UL, stretchedPos, [boss, ghost],
+            [
+                new(CombatEventKind.StatusApplied, 0UL, 3949u, 44_000L, 2, 4, TargetObjectId: LocalPlayerId),
+                new(CombatEventKind.Tether, ghostId, 1u, 44_800L, 2, 5, TargetObjectId: LocalPlayerId),
+            ], statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0)]);
+            var wGood = tracker.ProcessFrame(in fGood, activeModule: module);
+            sink.BeginFrame(wGood.NowSec);
+            module.Update(in wGood);
+            module.Emit(in wGood, sink);
+
+            Assert.False(sink.HasGoal);
+            Assert.Contains(sink.Hazards.ToArray(), h => h.Kind == HazardKind.Circle && h.Param1 >= 18f);
         }
         finally
         {

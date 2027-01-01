@@ -58,6 +58,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/debug-rpc-preflight.ps
 | `GET /snapshot` | `200` | 含 `failures` 与 `truncatedSections` |
 | `Host: evil.example` | `403` `forbidden-host` | DNS rebinding 防护生效 |
 
+`runtime.boundaryFailures.sites` 按最近发生时间倒序列出边界兜底次数 `count`、异常类型 `exception` 和最近发生距今毫秒数 `ageMs`。默认最多返回 32 个位置，同一毫秒优先列出累计次数较多的位置。`totalSites` 是已记录的位置总数，列表未完整返回时带 `sitesTruncated: true`。同一位置每分钟最多输出一个 `combat.boundary_fallback` 样本。`overflow` 统计超过 512 个不同位置后的额外异常。
+
 ## 4. 开测前自检清单
 
 1. 部署目录的 `AEAssist4.dll` 与 `AEAssist4 initialized ... buildUtc:` 对应最新一次构建。

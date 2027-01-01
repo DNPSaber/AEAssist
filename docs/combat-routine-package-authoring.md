@@ -167,6 +167,29 @@ if (host.IsAvailable && host.TryReadToggle(HostCombatToggle.Burst, out var burst
 }
 ```
 
+### 自绘面板控制宿主运行状态
+
+`context.HostControls.SetEnabled`、`SetPaused` 与 `SetStopped` 分别修改总启用、暂停和停止状态，返回 `HostSettingWriteResult`；调用后通过 `RunState` 回读。三项相互独立：启用不会隐式恢复暂停或停止，恢复也不会额外清除时间轴和外部停手限制。停止沿用原生停止的队列、生命周期和临时状态清理语义，不等于暂停。
+
+- 入口受当前 `Draw` 与 ACR 会话校验；同次绘制重复写同值幂等，反向改写被限流。面板应只在玩家操作时提交，而不是每帧重写偏好。
+- 对未接入新方法的 `IHostCombatControls` 实现，默认返回 `Unavailable`；调用方不能据此将按钮当成已生效。
+
+### 自绘面板编辑当前循环热键
+
+`context.HotkeyBindings`（`IHostHotkeyBindings`）提供当前循环的热键绑定和共享录制能力：
+
+- `GetSnapshot()` 返回热键键名、本地化标签键、当前启用状态与组合键、声明默认值和冲突热键键名。冲突信息用于提示，不改变宿主既有派发规则，也不检测操作系统或其他插件的全部绑定。
+- `Set(key, enabled, chord)`、`Clear(key)`、`Reset(key)` 分别设置、清除并停用、恢复声明默认值；复用原生作者界面的会话和保存路径。
+- `BeginCapture(key)` 使用宿主共享录制器；面板在录制期间每次 `Draw` 调用 `PollCapture()`，根据返回的 `State` 和 `Result` 显示等待、应用或取消结果。`RecordingFor` 只表示本门面拥有的录制，`CancelCapture()` 不取消其他录制器的工作。
+- 不同弹出面板分别拥有录制会话，隐藏、切换、关闭、异常或卸载会取消对应录制；停止轮询的租约超时作为兜底，不能借用另一面板的按键边沿。
+- 录制沿用宿主按键采集和派发抑制：修饰键不是主键，Esc 取消，退格清除。面板不得另建键盘轮询或技能派发通道。
+
+### 自绘面板编辑机制配置
+
+`context.MechanicsControls`（`IHostMechanicsControls`）复用[官方机制接口的 JSON schema](mechanics-and-dutyflow.md#7-外部-ipc-接口)。`GetConfig()` 读取支持的配置，`GetState()` 读取插件冲突、模式和移动接管等实际状态，`SetConfig(json)` 提交局部配置补丁。修改后应回读；若请求失败，不能只把本地按钮设为成功状态。机制许可与实际移动接管不是同一状态，视觉显示设置不会自行开启移动许可。
+
+这些能力同样挂载于内嵌与弹出的 `IAcrStandalonePanel`，仅在当次绘制中有效；不可用的机制入口返回空字符串，热键快照返回空列表，写入返回 `Unavailable`。`ICustomUiTabContext` 的新能力属性具有默认空实现，保留旧上下文实现在新版 Contracts 下的兼容性；这不保证直接引用新类型的 ACR 能在旧版 Contracts 宿主上加载，跨旧宿主支持需要单独的能力适配。
+
 ### 三档绑定
 
 | 档 | 决策方 | 行为 |

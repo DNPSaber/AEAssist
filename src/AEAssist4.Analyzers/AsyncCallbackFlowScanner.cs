@@ -117,6 +117,16 @@ internal static class AsyncCallbackFlowScanner
             return;
         }
 
+        if (context.SemanticModel.GetSymbolInfo(expr, context.CancellationToken).Symbol is IMethodSymbol callback
+            && symbols.TryDescribeForbiddenApi(callback, out var apiName))
+        {
+            context.ReportDiagnostic(Diagnostic.Create(
+                AsyncCallbackSafetyAnalyzer.Rule,
+                expr.GetLocation(),
+                $"Forbidden cross-thread call to {apiName} inside {sourceLabel}. Dispatch via FrameworkDispatcher.Post or IFramework.RunOnFrameworkThread (AEAS0013)."));
+            return;
+        }
+
         if (AsyncCallbackRules.TryResolveLocalMethodBody(expr, context.SemanticModel, context.CancellationToken, out _, out var targetBody, out var targetModel))
         {
             if (targetBody is BlockSyntax targetBlock)
@@ -553,7 +563,7 @@ internal static class AsyncCallbackFlowScanner
                 if (semanticModel.GetSymbolInfo(inv, ct).Symbol is IMethodSymbol invMethod)
                 {
                     var target = invMethod.ReducedFrom ?? invMethod;
-                    if (IsExemptFrameworkDispatch(target, symbols) || IsBackgroundEntryMethod(target, symbols))
+                    if (IsExemptFrameworkDispatch(target, symbols) || symbols.IsBackgroundEntryMethod(target))
                     {
                         if (ReferenceEquals(current, root))
                             return;
@@ -639,7 +649,7 @@ internal static class AsyncCallbackFlowScanner
                 if (semanticModel.GetSymbolInfo(inv, ct).Symbol is IMethodSymbol invMethod)
                 {
                     var target = invMethod.ReducedFrom ?? invMethod;
-                    if (IsExemptFrameworkDispatch(target, symbols) || IsBackgroundEntryMethod(target, symbols))
+                    if (IsExemptFrameworkDispatch(target, symbols) || symbols.IsBackgroundEntryMethod(target))
                     {
                         stack.Push(inv.Expression);
                         PushNonDelegateArguments(stack, invMethod, inv.ArgumentList, semanticModel, ct);
@@ -752,18 +762,6 @@ internal static class AsyncCallbackFlowScanner
             return true;
 
         return false;
-    }
-
-    private static bool IsBackgroundEntryMethod(IMethodSymbol method, AsyncCallbackSymbols symbols)
-    {
-        var owner = method.ContainingType;
-        if (owner is null)
-            return false;
-
-        return (method.Name == "Run" && symbols.IsTask(owner))
-            || (method.Name == "ContinueWith" && symbols.IsTaskOrTaskOfT(owner))
-            || (method.Name == "StartNew" && symbols.IsTaskFactory(owner))
-            || (method.Name is "QueueUserWorkItem" or "UnsafeQueueUserWorkItem" && symbols.IsThreadPool(owner));
     }
 
     private static bool IsUnconditionalSwitchToFrameworkThread(

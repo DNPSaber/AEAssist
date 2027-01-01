@@ -311,14 +311,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d05aitiascope/scripts",
-      "sha256": "0500225f7cba3e5932ebdba5ca5c729dfe7553b07cf043a6e81dcf383e638f29",
+      "sha256": "6ca340c884500acd3c6659ca85aea395ff825662b7796d3f860e4bc26caad292",
       "sourceId": "_official",
       "territoryId": 978,
       "scriptDirectory": "duties/d05aitiascope/scripts",
       "files": [
         {
           "path": "duties/d05aitiascope/scripts/D05aitiascopeEncounterScript.cs",
-          "sha256": "d62be89199e7b981d699dc83e82c34bb346a9da8717bc55326120f64d77b3101"
+          "sha256": "21e9fb33062eff35d32c09d265d9fa60da5f3d11af3396a42d94c71befdf3db4"
         }
       ]
     },
@@ -328,7 +328,7 @@
       "variant": "default",
       "root": "bundle",
       "path": "duties/d05aitiascope/flow.json",
-      "sha256": "d99e7e6cdc57403b7c6084265fbda85004346676e3ad52bb54098877bcbddf5b",
+      "sha256": "eef21aed488d01f576c0a16236710be2d741c6d1563e2d18985ce253af72c68b",
       "sourceId": "_official",
       "territoryId": 978,
       "cfcId": 786

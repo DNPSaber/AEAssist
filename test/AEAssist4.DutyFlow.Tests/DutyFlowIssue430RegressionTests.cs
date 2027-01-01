@@ -102,13 +102,27 @@ public sealed class DutyFlowIssue430RegressionTests
         NearbyActors = nearby ?? []
     };
 
-    [Fact]
-    public void Issue430_KtisisWp17_SetPosPullNpcSkipsHoverAtTransitionApproachAndAdvancesOnSlopeLandingInCombat()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [InlineData(true, true)]
+    public void Issue430_KtisisWp17_SetPosPullNpcSkipsHoverAtTransitionApproachAndAdvancesOnSlopeLandingInCombat(bool explicitLink, bool reorder = false)
     {
         var doc = LoadKtisisFlow();
         var wp17Idx = doc.Nodes.FindIndex(n => n.Id == "wp_17");
         Assert.Equal(18, wp17Idx);
         var wp17 = doc.Nodes[wp17Idx];
+        if (explicitLink)
+            wp17.NextNodeId = "trans_18";
+        if (reorder)
+        {
+            // Preserve traversal order while moving the actual transition out of the next array slot.
+            var transition = doc.Nodes[wp17Idx + 1];
+            var pull = doc.Nodes[wp17Idx + 2];
+            transition.NextNodeId = pull.Id;
+            pull.NextNodeId = doc.Nodes[wp17Idx + 3].Id;
+            (doc.Nodes[wp17Idx + 1], doc.Nodes[wp17Idx + 2]) = (pull, transition);
+        }
         var wp0 = wp17.Waypoints[0].ToVector3();
         var wp17Pos = wp17.Position.ToVector3();
 

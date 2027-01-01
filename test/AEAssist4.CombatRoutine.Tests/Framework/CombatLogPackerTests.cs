@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using AEAssist4.Config;
+using AEAssist4.Framework;
 using AEAssist4.Framework.Log;
 using Xunit;
 
@@ -326,6 +328,10 @@ public sealed class CombatLogPackerTests
             Assert.Equal(0, manifestDoc.RootElement.GetProperty("count").GetInt32());
             Assert.Equal(1, manifestDoc.RootElement.GetProperty("generalLogCount").GetInt32());
             Assert.NotNull(archive.GetEntry("logs/Log-only.log"));
+            Assert.False(string.IsNullOrWhiteSpace(manifestDoc.RootElement.GetProperty("coreVersion").GetString()));
+            Assert.False(string.IsNullOrWhiteSpace(manifestDoc.RootElement.GetProperty("versionNumber").GetString()));
+            Assert.True(manifestDoc.RootElement.TryGetProperty("isDebug", out var isDebugElem)
+                && isDebugElem.ValueKind is JsonValueKind.True or JsonValueKind.False);
         }
 
         // 5) 空目录应明确失败。
@@ -348,5 +354,97 @@ public sealed class CombatLogPackerTests
         }
 
         throw new FileNotFoundException("Could not locate tools/pack-combat-logs.bat from test output directory.");
+    }
+
+    [Fact]
+    public void LaunchPackRecentLogs_WritesVersionPackAndRedactedOverrideMetadata()
+    {
+        using var root = new TemporaryDirectory();
+        var runtimeRoot = Path.Combine(root.Path, "runtime");
+        var officialPackDir = Path.Combine(runtimeRoot, "Packs", "_official");
+        var logDir = Path.Combine(root.Path, "Log");
+        Directory.CreateDirectory(officialPackDir);
+        Directory.CreateDirectory(logDir);
+
+        File.WriteAllText(
+            Path.Combine(officialPackDir, "pack.json"),
+            "{\"schemaVersion\":2,\"packId\":\"_official\",\"version\":\"2.3.4\"}\n",
+            new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(logDir, "Log-2027010101.log"), "line1\n", new UTF8Encoding(false));
+
+        var config = new Configuration();
+        config.Mechanics.CustomDutiesDirectory = @"C:\Users\SecretUser\AppData\Roaming\XIVLauncher\pluginConfigs\AEAssist4\CustomDuties\EnuoHector-1.8.1.0\duties\";
+        config.DutyFlow.CustomFlowsDirectory = @"C:\Users\SecretUser\Flows\MyRoutes";
+        var versionInfo = new CoreVersionInfo(
+            DisplayText: "v1.8.5 · 2026-12-31",
+            VersionNumber: "1.8.5",
+            IsDebug: false,
+            BuildDate: "2026-12-31",
+            GitCommit: "6b42933a1");
+
+        ProcessStartInfo? captured = null;
+        var launcher = new CombatLogToolsLauncher(
+            psi =>
+            {
+                captured = psi;
+                return new Process();
+            },
+            versionInfo,
+            config);
+
+        var ok = launcher.LaunchPackRecentLogs(logDir, runtimeRoot, coreDir: null, count: 5);
+        Assert.True(ok.Ok, ok.Error);
+        Assert.NotNull(captured);
+
+        using var archive = ZipFile.OpenRead(captured.ArgumentList[1]);
+        using var manifestStream = archive.GetEntry("bundle-manifest.json")!.Open();
+        var rawManifest = new StreamReader(manifestStream, Encoding.UTF8).ReadToEnd();
+        Assert.DoesNotContain("SecretUser", rawManifest, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(@"C:\", rawManifest, StringComparison.OrdinalIgnoreCase);
+
+        using var manifestDoc = JsonDocument.Parse(rawManifest);
+        var elem = manifestDoc.RootElement;
+        Assert.Equal("v1.8.5 · 2026-12-31", elem.GetProperty("coreVersion").GetString());
+        Assert.Equal("1.8.5", elem.GetProperty("versionNumber").GetString());
+        Assert.False(elem.GetProperty("isDebug").GetBoolean());
+        Assert.Equal("2026-12-31", elem.GetProperty("buildDate").GetString());
+        Assert.Equal("6b42933a1", elem.GetProperty("gitCommit").GetString());
+        Assert.Equal("2.3.4", elem.GetProperty("officialPackVersion").GetString());
+        Assert.True(elem.GetProperty("hasCustomDutiesOverride").GetBoolean());
+        Assert.Equal("EnuoHector-1.8.1.0/duties", elem.GetProperty("customDutiesOverrideName").GetString());
+        Assert.True(elem.GetProperty("hasCustomFlowsOverride").GetBoolean());
+        Assert.Equal("Flows/MyRoutes", elem.GetProperty("customFlowsOverrideName").GetString());
+    }
+
+    [Fact]
+    public void CoreLogger_WritesVersionHeaderOnlyOnNewEmptyLogFile()
+    {
+        using var dir = new TemporaryDirectory();
+        var header = new CoreVersionInfo("v1.8.5 Debug · 2026-12-31", "1.8.5", true, "2026-12-31", "abcdef123")
+            .FormatLogHeader("2027-01-01T05:59:00Z");
+
+        try
+        {
+            CoreLogger.Initialize(dir.Path, enableFileSinks: true, fileHeader: header);
+            CoreLogger.Info("first-entry");
+            CoreLogger.Shutdown();
+
+            // 同小时再次初始化写入，应追加正文而不在文件中段重复插入版本头。
+            CoreLogger.Initialize(dir.Path, enableFileSinks: true, fileHeader: header);
+            CoreLogger.Info("second-entry");
+            CoreLogger.Shutdown();
+
+            var logFile = Assert.Single(Directory.GetFiles(dir.Path, "Log-*.log"));
+            var lines = File.ReadAllLines(logFile, Encoding.UTF8);
+            Assert.NotEmpty(lines);
+            Assert.Equal(header, lines[0]);
+            Assert.Single(lines, l => l == header);
+            Assert.Contains(lines, l => l.Contains("first-entry", StringComparison.Ordinal));
+            Assert.Contains(lines, l => l.Contains("second-entry", StringComparison.Ordinal));
+        }
+        finally
+        {
+            CoreLogger.Shutdown();
+        }
     }
 }

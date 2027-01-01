@@ -1,6 +1,7 @@
 using System;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Services;
 
 namespace AEAssist4.CombatRoutine;
 
@@ -11,6 +12,16 @@ namespace AEAssist4.CombatRoutine;
 [Service]
 public sealed class HotkeyCapture
 {
+    private const int Escape = 0x1B;
+    private const long PanelLeaseMs = 2000;
+    private readonly IClock _clock;
+    private object? _recordingOwner;
+    private Func<bool>? _recordingIsActive;
+    private long _lastPanelPollMs;
+    private bool _suppressNextInput;
+
+    public HotkeyCapture(IClock? clock = null) => _clock = clock ?? new Clock();
+
     // 共享 Win32 修饰键虚键码（通用码 0x10-0x12 与左右分体码 0xA0-0xA5）。
     internal const int VkShift = 0x10;
     internal const int VkControl = 0x11;
@@ -34,12 +45,17 @@ public sealed class HotkeyCapture
     /// <summary>是否正在录制。派生自 <see cref="RecordingFor"/>：两者不可能是两个答案。</summary>
     public bool IsRecording => RecordingFor is not null;
 
+    // 原生热键页面只维护自己的可见性；自绘录制的可见性由轮询租约管理。
+    internal bool IsPanelRecording => _recordingOwner is not null && IsRecording;
+
     /// <summary>开始录制任意热键时触发，供其它录制器互斥取消。</summary>
     public event Action? RecordingStarted;
 
     /// <summary>开始录制某个热键；已有边沿一并清掉。</summary>
     public void Begin(string key)
     {
+        _recordingOwner = null;
+        _recordingIsActive = null;
         RecordingFor = key;
         // 上一个录制会话留下的边沿不许漏进来：它发生在用户点按钮之前。
         _captured = null;
@@ -49,8 +65,58 @@ public sealed class HotkeyCapture
     /// <summary>结束录制（取消或已写入都一样）。</summary>
     public void Cancel()
     {
+        _suppressNextInput |= IsRecording;
         RecordingFor = null;
         _captured = null;
+        _recordingOwner = null;
+        _recordingIsActive = null;
+    }
+
+    // 自绘面板共享唯一录制器，不能取走原生页面或另一个面板的录制结果。
+    internal bool IsOwnedBy(object owner) => ReferenceEquals(_recordingOwner, owner) && IsRecording;
+
+    internal bool BeginPanel(string key, object owner, Func<bool> isActive)
+    {
+        ValidatePanelRecording();
+        if (IsRecording && !IsOwnedBy(owner))
+            return false;
+        if (!IsOwnedBy(owner) || !string.Equals(RecordingFor, key, StringComparison.Ordinal))
+            Begin(key);
+        _recordingOwner = owner;
+        _recordingIsActive = isActive;
+        _lastPanelPollMs = _clock.ElapsedMs;
+        return true;
+    }
+
+    internal bool PollPanel(object owner)
+    {
+        ValidatePanelRecording();
+        if (!IsOwnedBy(owner))
+            return false;
+        _lastPanelPollMs = _clock.ElapsedMs;
+        return true;
+    }
+
+    internal void CancelPanel(object owner)
+    {
+        if (IsOwnedBy(owner))
+            Cancel();
+    }
+
+    // Draw 中先结束录制时，下一次统一输入采样仍须吞掉完成/取消帧。
+    internal bool TakeDispatchSuppression()
+    {
+        var suppress = _suppressNextInput;
+        _suppressNextInput = false;
+        return suppress;
+    }
+
+    // 即使面板隐藏后不再 Draw/Poll，也由现有宿主输入循环释放录制态和会话引用。
+    internal void ValidatePanelRecording()
+    {
+        if (_recordingOwner is not null &&
+            (_clock.ElapsedMs - _lastPanelPollMs >= PanelLeaseMs || _recordingIsActive?.Invoke() != true))
+            Cancel();
     }
 
     /// <summary>取走最近一次按下边沿的完整键位（主键 + 那一刻的修饰键），并清空。</summary>
@@ -69,7 +135,7 @@ public sealed class HotkeyCapture
         // 即使 suppressCapture 为 true，仍无条件更新 _previous，避免离开输入框时把按住的键误判为新边沿。
         if (!suppressCapture && RecordingFor is not null && pressed.Count > 0)
         {
-            // 同一帧里有多个新键时取最后一个：面板下一帧只写一次，犹豫不如确定。
+            // 同一帧里有多个新键时 Esc 优先，其余取最后一个。
             int? edge = null;
             if (pressed is HashSet<int> pressedSet)
             {
@@ -77,7 +143,8 @@ public sealed class HotkeyCapture
                 {
                     if (_previous.Contains(key) || IsModifier(key))
                         continue;
-                    edge = key;
+                    if (edge != Escape)
+                        edge = key;
                 }
             }
             else
@@ -90,11 +157,12 @@ public sealed class HotkeyCapture
                     // 修饰键只是键位的一部分，不是主键。
                     if (IsModifier(key))
                         continue;
-                    edge = key;
+                    if (edge != Escape)
+                        edge = key;
                 }
             }
 
-            if (edge is { } keyCode)
+            if (edge is { } keyCode && _captured?.KeyCode != Escape)
                 // 修饰键取**这一帧**的集合：与主键同一个来源、同一帧，所以不可能对不上。
                 _captured = new HotkeyChord(keyCode, ControlHeld(pressed), ShiftHeld(pressed), AltHeld(pressed));
         }
@@ -117,7 +185,7 @@ public sealed class HotkeyCapture
     }
 
     // 修饰键整族：通用码 VK_SHIFT/VK_CONTROL/VK_MENU 与左右分体码。
-    private static bool IsModifier(int keyCode) => keyCode is (>= VkShift and <= VkMenu) or (>= VkLShift and <= VkRMenu);
+    internal static bool IsModifier(int keyCode) => keyCode is (>= VkShift and <= VkMenu) or (>= VkLShift and <= VkRMenu);
 
     // 与 DalamudKeyStateHotkeyInput 使用相同的 Win32 通用+左右分体修饰键码。
     private static bool ControlHeld(IReadOnlySet<int> pressed) => pressed.Contains(VkControl) || pressed.Contains(VkLControl) || pressed.Contains(VkRControl);

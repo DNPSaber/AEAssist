@@ -792,9 +792,12 @@ public sealed class CombatPositioningTests
         EntitySnapshot[]? entities = null,
         ActionStateSnapshot[]? actions = null,
         JobId? jobId = null,
-        ulong[]? enemyListIds = null) => new()
+        ulong[]? enemyListIds = null,
+        bool aoeDisabled = false,
+        byte? level = null) => new()
         {
             Header = new CombatFrameHeader(1_000L, 1208u, 1UL),
+            AoeDisabled = aoeDisabled,
             Encounter = new EncounterSnapshot
             {
                 TerritoryId = 1208u,
@@ -808,6 +811,7 @@ public sealed class CombatPositioningTests
             {
                 ObjectId = 1UL,
                 JobId = jobId,
+                Level = level,
                 Role = role,
                 PositionYalms = playerPos,
                 HitboxRadiusYalms = 0.5f,
@@ -952,6 +956,131 @@ public sealed class CombatPositioningTests
         Assert.True(engagedReq.IsActive);
         Assert.Equal(1, controller.LastDiagnostics.CapturedHostileCount);
         Assert.Equal(1073746485UL, controller.LastDiagnostics.SelectedTargetId);
+    }
+
+    [Fact]
+    public void DancerEngagesIntoFiveYalmAoePackEvenWithZeroRangeSelfActionsAndRespectsAoeDisabled()
+    {
+        var controller = new CombatPositioningController();
+        var zeroRangeAoe = new ActionStateSnapshot(
+            new ActionCatalogKey("dnc.windmill"),
+            Availability.Available,
+            15990u,
+            15990u,
+            IsUnlocked: true,
+            IsUsable: true,
+            CooldownDurationMs: 2500,
+            CooldownRemainingMs: 0,
+            CurrentCharges: 1,
+            MaximumCharges: 1,
+            NextChargeRemainingMs: 0,
+            CastTimeMs: 0,
+            AnimationLockMs: 600,
+            RecastGroup: 57,
+            RangeYalms: 0f,
+            TargetCompatibility: ActionTargetCompatibility.Self);
+
+        // 2 只小怪距玩家约 7..8y（hitbox 净距 6..7y），自身圆 5y AoE 打不到；
+        // 即使 RangeYalms==0，舞者也应向群怪质心贴近至 <= 2.8y 净距（稳在 5y 群攻圈内）。
+        var frameAoeOn = MakeFrame(
+            JobRole.RangedDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 201UL,
+            entities:
+            [
+                MakeHostile(201UL, new Vector3(8.0f, 0f, 0f)),
+                MakeHostile(202UL, new Vector3(9.0f, 0f, 2.0f))
+            ],
+            actions: [zeroRangeAoe],
+            jobId: JobId.Dancer,
+            level: 100);
+
+        var req = controller.Evaluate(in frameAoeOn, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(req.IsActive);
+        Assert.Equal("ranged_aoe_engage", req.Reason);
+        var distToTarget = Vector2.Distance(new Vector2(req.Destination3D.X, req.Destination3D.Z), new Vector2(8.0f, 0f));
+        Assert.True(distToTarget <= 3.81f, $"Expected dancer AoE destination within 2.8y hitbox distance (<=3.8y center), actual={distToTarget:F2}");
+
+        // 关闭 AoE 时不拉入 5y 群怪圈，7y 净距已在 11.5..14y 单体舞步安全圈内，应原地不动。
+        var controllerNoAoe = new CombatPositioningController();
+        var frameAoeOff = frameAoeOn with { AoeDisabled = true };
+        var reqNoAoe = controllerNoAoe.Evaluate(in frameAoeOff, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.False(reqNoAoe.IsActive);
+        Assert.Equal("WithinRange", controllerNoAoe.LastDiagnostics.SkipReason);
+    }
+
+    [Fact]
+    public void DancerApproachesBossWithinFifteenYalmFinishRangeWhileOtherRangedStayAtRange()
+    {
+        var dancerController = new CombatPositioningController();
+        var dancerFrame = MakeFrame(
+            JobRole.RangedDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 301UL,
+            entities: [MakeHostile(301UL, new Vector3(17.0f, 0f, 0f), isBoss: true)],
+            jobId: JobId.Dancer,
+            level: 100);
+
+        // 中心距 17y -> 净距 16y，超出 15y 舞步结束技射程，舞者应主动靠近至 <= 11.5y 净距（12.5y 中心距）。
+        var dancerReq = dancerController.Evaluate(in dancerFrame, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(dancerReq.IsActive);
+        Assert.Equal("ranged_engage", dancerReq.Reason);
+        var dancerDestDist = Vector2.Distance(new Vector2(dancerReq.Destination3D.X, dancerReq.Destination3D.Z), new Vector2(17.0f, 0f));
+        Assert.True(dancerDestDist <= 12.51f, $"Expected dancer boss destination within 11.5y hitbox distance (<=12.5y center), actual={dancerDestDist:F2}");
+
+        var bardController = new CombatPositioningController();
+        var bardFrame = MakeFrame(
+            JobRole.RangedDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 301UL,
+            entities: [MakeHostile(301UL, new Vector3(17.0f, 0f, 0f), isBoss: true)],
+            jobId: JobId.Bard,
+            level: 100);
+
+        var bardReq = bardController.Evaluate(in bardFrame, in DefaultTrashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.False(bardReq.IsActive);
+        Assert.Equal("WithinRange", bardController.LastDiagnostics.SkipReason);
+    }
+
+    [Fact]
+    public void CombatObjectiveBuilderTightensDancerBossRangeWithinFifteenYalms()
+    {
+        var zones = SpatialValueZoneSet.Empty;
+        var dancerFrame = MakeFrame(
+            JobRole.RangedDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 301UL,
+            entities: [MakeHostile(301UL, new Vector3(17.0f, 0f, 0f), isBoss: true)],
+            jobId: JobId.Dancer,
+            level: 100);
+
+        Assert.True(CombatObjectiveBuilder.TryBuildCombatValueAndGoal(
+            in dancerFrame, inCombat: true, directionalParryActive: false, hasExactParryArc: false,
+            Vector2.Zero, 0f, 0f, isCasting: false, remainingCastSec: 0f, moveSpeedYps: 6f,
+            in zones, softMarginYalms: 0.35f, positionalChannel: null, actions: null,
+            out var dancerValue, out var dancerGoal, out _));
+        Assert.False(dancerValue.IsWithinAttackRange(Vector2.Zero));
+        Assert.True(dancerGoal.MaxRangeYalms <= 14.01f, $"Expected dancer ranged goal <= 14.0y, actual={dancerGoal.MaxRangeYalms:F2}");
+
+        var bardFrame = MakeFrame(
+            JobRole.RangedDps,
+            Vector3.Zero,
+            inCombat: true,
+            currentTargetId: 301UL,
+            entities: [MakeHostile(301UL, new Vector3(17.0f, 0f, 0f), isBoss: true)],
+            jobId: JobId.Bard,
+            level: 100);
+
+        Assert.True(CombatObjectiveBuilder.TryBuildCombatValueAndGoal(
+            in bardFrame, inCombat: true, directionalParryActive: false, hasExactParryArc: false,
+            Vector2.Zero, 0f, 0f, isCasting: false, remainingCastSec: 0f, moveSpeedYps: 6f,
+            in zones, softMarginYalms: 0.35f, positionalChannel: null, actions: null,
+            out var bardValue, out _, out _));
+        Assert.True(bardValue.IsWithinAttackRange(Vector2.Zero));
     }
 
     private sealed class SnapTestNavigationStub : IMemApiNavigation

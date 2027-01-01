@@ -25,6 +25,10 @@ internal static class BardLevelSyncOgcdRules
             PrePullGuard,
             guard: static (in BardContext ctx) => ctx.IsPrePull),
         PriorityPhase<BardContext>.Rule(
+            "level.ogcd.auto-cleanse",
+            BardDefensiveRules.SelectAutoWardensPaean,
+            guard: static (in BardContext ctx) => ctx.AutoCleanseEnabled && ctx.Frame.Encounter.InCombat == true),
+        PriorityPhase<BardContext>.Rule(
             "level.ogcd.burst-potion",
             BardOgcdRules.BurstPotion,
             guard: static (in BardContext ctx) =>

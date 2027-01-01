@@ -219,6 +219,12 @@
 - **易踩陷阱**：为绕开 `alreadyMissedSnapshot` 在组件层伪造滚动 `StartSec = nowSec + lead`（如 2.5s）会造成三类全仓共享层回归：① `AnalyticRefiner`/`CoarseSippPlanner` 按 `StartSec - SnapshotCushionSec` 把激活前时间标为可通行，短路径（`< lead - cushion`）直接横穿实时顺劈，`SyncRealtimeGuard` 的 0.30s 迫近护栏也不触发；② 炮台法系 `slackSec` 为正且永不衰减，命中 `CanDelayMoveForKnownNextCast` 在常驻顺劈内无限 `TurretHold` 开读条（非炮台读条 `holdingNonEmergencyCast` 也推迟离场）；③ `TryBuildWave0RelaxedPass` 的 `wave0CutoffSec <= now + 1.5 < StartSec` 把实时顺劈降级进 `futureHazards` 丢弃出 Wave 0 硬障碍。同理普通 `Voidzone` 不应被连带改成此语义。
 - **核查不变量**：非读条常驻顺劈（`Cleave` `activeOnlyDuringCast: false` 的非读条分支）保持持续障碍约定 `StartSec = world.NowSec`、`EndSec = nowSec + 3600s`，并显式标记 `HazardSpec.IsContinuousAvoidance = true`（透传至 `HazardPrimitive.IsContinuousAvoidance` 与 `HazardGeometrySoa`；有读条顺劈和普通 `Voidzone` 默认 `false` 不受影响）。求解层中：`EvaluateHorizonMinSdf` 对 `IsContinuousAvoidance` 仍计 `minSdf` 但不贡献离散快照 `earliestThreatSec`（三处 `alreadyMissedSnapshot` 因此豁免，L0/L2 正常返回 `L0Analytic`/`L2AnalyticRefined`）；`BuildResult` 在玩家起点处于活跃常驻规避危险内且 L0/L2 已求得 `planNeedsMove` 脱出路径、且**无并发紧迫离散死线**（`!hasUrgentDiscreteDeadline`：`slackSec >= 0`、`wantSprint == false`、读条可等待且不越已学致死墙；`wantSprint` 本身始终按正常规则计算不额外压制）时统一输出 `PlannedInstant`（`NeedsMove = MovePermittedNow = true`、`TimeUntilMandatoryMoveSec = 0`、`MustInterruptCast = false`、非 `Unavoidable` urgency，纯常驻顺劈 `effectiveDeadlineSec` 为 `+Infinity` 时 `Comfortable`），既立即撤离并禁起新读条，又不触发 `NoSolution`/`EmergencyBreak`/`survival` 疾跑；若并发紧迫离散 AoE/紧迫硬目标/越致死墙，则保留原正常 `EmergencyBreak`/`MustInterruptCast` 与 `WantSprint`/`SprintRequired`。脚本通过 `CleaveComponent.Enabled` 在第三平台裂纹/塌落或 `AidPurge` 后关闭残留 P1 顺劈。见 `Issue432PersistentCleaveTests`。
 
+### 2.13 场边障碍物占住了寻路格中心
+- **现象特征**　角色向平台边缘移动，或停在箱子旁吃到射线，场内仍有时间绕到安全区。
+- **日志信号**　`trust.move.plan` 在读条结束前已给出贴边的 `Unavoidable` 目标。用 `frame.actors` 和同波读条坐标重现，比较格中心与 `ClampWalkable` 修正后的实际落点。
+- **易踩陷阱**　扩大外框会抵消玩家的安全距离。仅按格中心排除障碍会封死窄缝，仅按格子外接圆判定又会让整格都被箱子盖住的路线耗尽重试次数。等距采样可能漏掉两点之间擦过的箱角。
+- **核查不变量**　场地取实际边界并保留内缩。先将格子裁到场内，再排除整格被挡的路线。检查线段到矩形障碍的最短距离，并按实际落点检查危险和目标约束。复测窄缝、双向射线、60 帧和受限重算，见 `Issue469ProjectedLandingTests`、`Ex74MechanicsTests`。
+
 ---
 
 ## 层 4–5：轨迹封装、实时护栏、离散位移与执行提示层

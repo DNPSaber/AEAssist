@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Config;
 using AEAssist4.Mechanics;
 using Xunit;
 
@@ -75,6 +76,96 @@ public sealed class Ex74MechanicsTests
         new EncounterActor { EntityId = 107UL, PartySlot = 6, PartyPosition = PartyPosition.D3, Role = JobRole.RangedDps, IsLocalPlayer = localSlot == 6, PositionYalms = new Vector3(center.X - 5f, 0f, center.Y + 2f) },
         new EncounterActor { EntityId = 108UL, PartySlot = 7, PartyPosition = PartyPosition.D4, Role = JobRole.MagicDps, IsLocalPlayer = localSlot == 7, PositionYalms = new Vector3(center.X + 5f, 0f, center.Y + 2f) }
     ];
+
+    [Theory]
+    [InlineData(true, 10, false)]
+    [InlineData(false, 10, false)]
+    [InlineData(false, 60, false)]
+    [InlineData(false, 10, true)]
+    public void Ex74Car2_ElectrayReachesAnInteriorGapBeforeSnapshot(
+        bool eastbound, int framesPerSecond, bool guardBudget)
+    {
+        using var loaded = LoadEx74Script(out var cacheDir, out _);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x04, State = 0x00020001u, ObservedAtSec = 52.392f });
+
+            // Issue #469：保留两波 6 根雷转质射线的读条顺序与亚码偏移。
+            var (x, z, castAt, moveAt, endAt) = eastbound
+                ? (101.191f, 144.162f, 71.589f, 71.761f, 78.543f)
+                : (92.478f, 160.468f, 88.124f, 88.833f, 95.081f);
+            (uint Action, float Z)[] rays = eastbound
+                ? [(45681u, 137.499f), (45681u, 152.483f), (45681u, 162.493f),
+                   (45683u, 147.478f), (45681u, 142.474f), (45686u, 157.488f)]
+                : [(45681u, 142.474f), (45681u, 137.499f), (45681u, 152.483f),
+                   (45686u, 147.478f), (45681u, 162.493f), (45683u, 157.488f)];
+            for (var i = 0; i < rays.Length; i++)
+            {
+                var turret = new EncounterActor { EntityId = 900UL + (uint)i, DataId = 0x4A39u, IsHostile = true };
+                module.DispatchCastStarted(in turret, new ActorCastInfo
+                {
+                    ActionId = rays[i].Action, HasLocation = true,
+                    LocationXZ = new Vector2(eastbound ? 84.978f : 114.977f, rays[i].Z),
+                    RotationRad = eastbound ? 1.571f : -1.571f, StartSec = castAt, EndSec = endAt
+                }, castAt);
+            }
+
+            var position = new Vector2(x, z);
+            var healer = new EncounterActor
+            {
+                EntityId = 104UL, PartySlot = 3, PartyPosition = PartyPosition.H2, Role = JobRole.Healer,
+                IsLocalPlayer = true, PositionYalms = new Vector3(x, 0f, z)
+            };
+            var world = new EncounterWorldView
+            {
+                NowSec = moveAt, Player = healer, PlayerSlot = healer.PartySlot,
+                Arena = module.CurrentBounds, RunState = module.RunState
+            };
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(moveAt);
+            module.Update(in world);
+            module.Emit(in world, sink);
+            Assert.Equal(6, sink.Hazards.Length);
+            var arena = module.CurrentBounds.ToArenaBounds();
+            var domain = WalkableDomain.FromArena(arena);
+            var solver = new HybridAvoidanceSolver();
+            var workspace = new SolverWorkspace();
+            var config = new MechanicsCoopSettings().ToSolverConfig();
+            if (guardBudget)
+                config = config with { MaxNarrowGapRetries = 1, MaxSippExpandedNodes = 256 };
+            var caster = CombatValueField.CreateCaster(new Vector2(99.992f, 124.987f), 19.04f, false, 0f, 0f)
+                .WithSoftDriftZone(1u, sink.Goal.TargetPosition, sink.Goal.DeadbandYalms, sink.Goal.UptimeWeight);
+            var snapshot = sink.Hazards[0].StartSec;
+            var frameSec = 1f / framesPerSecond;
+            for (var now = moveAt; now < snapshot; now += frameSec)
+            {
+                var player = SolverPlayerState.Standing(position);
+                var result = guardBudget
+                    ? solver.Solve(workspace, in domain, sink.Hazards, GoalSpec.None(), in player, now, in config)
+                    : solver.Solve(workspace, in domain, sink.Hazards, HardConstraintBuffer.Empty, in caster, in player, now, in config);
+                if (!result.MovePermittedNow)
+                    continue;
+
+                Assert.True(result.NextWaypoint.X is > 90f and < 110f,
+                    $"Electray at {now:F3}s directed {position} toward the drop at {result.NextWaypoint}.");
+                var delta = result.NextWaypoint - position;
+                var step = player.MoveSpeedYalmsPerSec * MathF.Min(frameSec, snapshot - now);
+                position = delta.Length() <= step ? result.NextWaypoint : position + Vector2.Normalize(delta) * step;
+                Assert.True(arena.ContainsPlayer(position),
+                    $"Walk at {now:F3}s from {player.Position} to {result.NextWaypoint} crossed the boundary at {position}.");
+            }
+
+            foreach (var ray in sink.Hazards)
+                Assert.True(ray.SignedDistance(position) > 0f, $"Electray still covers {position} at snapshot.");
+            Assert.False(arena.ContainsPlayer(new Vector2(eastbound ? 110f : 90f, z)));
+            Assert.False(arena.ContainsPlayer(new Vector2(107.575f, 147.575f)));
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
 
     [Fact]
     public void Ex74Intermission_DualHM412AetherialRay_EmitsBothTankConesAndClearsPerTargetWithDelayedStart()
@@ -235,7 +326,7 @@ public sealed class Ex74MechanicsTests
             {
                 ("p3", 6_500L, new Vector2(100f, 200f), ArenaBounds.CreateRect(new Vector2(100f, 200f), 10f, 14.5f)),
                 ("p3", 81_000L, new Vector2(-400f, -400f), ArenaBounds.CreateCircle(new Vector2(-400f, -400f), 14.495f)),
-                ("p4", 62_000L, new Vector2(100f, 250f), ArenaBounds.CreateRect(new Vector2(100f, 250f), 10.5f, 15f)),
+                ("p4", 62_000L, new Vector2(100f, 250f), ArenaBounds.CreateRect(new Vector2(100f, 250f), 10f, 15f)),
                 ("p5", 144_000L, new Vector2(100f, 300f), ArenaBounds.CreateRect(new Vector2(100f, 300f), 10f, 14.5f))
             };
             foreach (var stratId in new[] { "default", "game8", "cn_moogle" })
@@ -377,7 +468,7 @@ public sealed class Ex74MechanicsTests
                 HasPrimaryBoss = true,
                 Party = party,
                 Actors = [boss, indicator, .. party],
-                Arena = ArenaBoundsSpec.Rect(center, 10.5f, 15f),
+                Arena = ArenaBoundsSpec.Rect(center, 10f, 15f),
                 RunState = module.RunState
             };
             module.Update(in viewInit);

@@ -474,6 +474,62 @@ public sealed class BardPriorityRuleTests
     }
 
     [Fact]
+    public void AutoWardensPaeanSkipsNativeUnreachableAlliesWithoutStarvingOgcdLane()
+    {
+        const ulong blockedAllyId = 201UL;
+        const ulong reachableAllyId = 202UL;
+        var (world, publisher) = CreateReadyWorld();
+        world.SetParty([
+            new PartyMemberSnapshot(2, blockedAllyId, JobId.Paladin, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = new Vector3(0, 0, 10),
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true,
+            },
+            new PartyMemberSnapshot(3, reachableAllyId, JobId.Warrior, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = new Vector3(2, 0, 10),
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true,
+            },
+        ]);
+        world.SetStatuses([
+            new StatusSnapshot(blockedAllyId, 999, TargetId, 15_000, 1) { CanDispel = true },
+            new StatusSnapshot(reachableAllyId, 999, TargetId, 15_000, 1) { CanDispel = true },
+        ]);
+        var wardensKey = BardActions.Of(BardAction.WardensPaean).Key;
+        Func<ActionCatalogKey, ulong, bool?> nativeReachability = (key, targetId) =>
+            key == wardensKey && targetId == blockedAllyId ? false : null;
+
+        // 首位队友几何距离合法但原生射程/视线不可达：跳过并驱散后续可达队友。
+        var entry = new BardAiRotationEntry();
+        var (_, ogcd) = EvaluateWithSpy(world, publisher, entry, new BardControl(), nativeReachability);
+        Assert.Equal(wardensKey, ogcd.Intent.ActionKey);
+        Assert.Equal(ActionTarget.ForObjectId(reachableAllyId), ogcd.Intent.Target);
+
+        // 没有其他可达目标时不得回退自身空放，也不得持续抢占战歌与输出 oGCD。
+        world.Advance(100);
+        world.SetParty([
+            new PartyMemberSnapshot(2, blockedAllyId, JobId.Paladin, 100, 100_000, 100_000, 10_000, 10_000, false)
+            {
+                Role = JobRole.Tank,
+                PositionYalms = new Vector3(0, 0, 10),
+                HitboxRadiusYalms = 0.5f,
+                IsTargetable = true,
+            },
+        ]);
+        world.SetStatuses([
+            new StatusSnapshot(blockedAllyId, 999, TargetId, 15_000, 1) { CanDispel = true },
+        ]);
+        var (_, fallback) = EvaluateWithSpy(
+            world, publisher, new BardAiRotationEntry(), new BardControl(), nativeReachability);
+        Assert.Equal(ResolverOutcome.Execute, fallback.Outcome);
+        Assert.NotEqual(wardensKey, fallback.Intent.ActionKey);
+    }
+
+    [Fact]
     public void SavesBurstAndDotsOnDyingDungeonTrashButCastsNormallyOnBossOrDummy()
     {
         // 1. 4 人本残血小怪（20% 血量）：保留 120s 猛者/战声/光明神与新补 DoT。

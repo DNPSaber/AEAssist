@@ -1,7 +1,9 @@
+using System.Text;
 using Dalamud.Plugin.Services;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
+using Serilog.Sinks.File;
 
 namespace AEAssist4.Framework.Log;
 
@@ -80,9 +82,11 @@ public static class CoreLogger
         return LogLevel.Error;
     }
 
-    public static void Initialize(string logDir) => Initialize(logDir, enableFileSinks: true);
+    public static void Initialize(string logDir) => Initialize(logDir, enableFileSinks: true, fileHeader: null);
 
-    public static void Initialize(string logDir, bool enableFileSinks)
+    public static void Initialize(string logDir, bool enableFileSinks) => Initialize(logDir, enableFileSinks, fileHeader: null);
+
+    public static void Initialize(string logDir, bool enableFileSinks, string? fileHeader)
     {
         var previousLogger = _logger;
         _levelSwitch = new LoggingLevelSwitch { MinimumLevel = DefaultMinimumLevel };
@@ -94,6 +98,12 @@ public static class CoreLogger
             return;
         }
 
+        var effectiveHeader = string.IsNullOrWhiteSpace(fileHeader)
+            ? CoreVersionInfo.Create().FormatLogHeader()
+            : fileHeader;
+        var sanitizedHeader = LogSanitizer.Sanitize(effectiveHeader);
+        var headerHooks = new VersionHeaderFileHooks(sanitizedHeader);
+
         _logger = new LoggerConfiguration()
             .MinimumLevel.ControlledBy(_levelSwitch)
             .WriteTo.Async(a => a.File(
@@ -101,7 +111,8 @@ public static class CoreLogger
                 rollingInterval: RollingInterval.Hour,
                 fileSizeLimitBytes: 10 * 1024 * 1024,
                 retainedFileCountLimit: 30,
-                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} | {Level:u3} | {Message:lj}{NewLine}{Exception}"
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} | {Level:u3} | {Message:lj}{NewLine}{Exception}",
+                hooks: headerHooks
             ))
             .WriteTo.Async(a => a.File(
                 Path.Combine(logDir, "Error-.log"),
@@ -109,11 +120,31 @@ public static class CoreLogger
                 rollingInterval: RollingInterval.Hour,
                 fileSizeLimitBytes: 10 * 1024 * 1024,
                 retainedFileCountLimit: 30,
-                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} | {Level:u3} | {Message:lj}{NewLine}{Exception}"
+                outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} | {Level:u3} | {Message:lj}{NewLine}{Exception}",
+                hooks: headerHooks
             ))
             .CreateLogger();
 
         (previousLogger as IDisposable)?.Dispose();
+    }
+
+    // 新建小时滚动日志文件时在空文件首行写入版本头，确保脱战或长挂机场景也有版本证据。
+    private sealed class VersionHeaderFileHooks(string headerLine) : FileLifecycleHooks
+    {
+        public override Stream OnFileOpened(string path, Stream underlyingStream, Encoding encoding)
+        {
+            if (!string.IsNullOrWhiteSpace(headerLine)
+                && underlyingStream.CanWrite
+                && underlyingStream.CanSeek
+                && underlyingStream.Length == 0)
+            {
+                var bytes = encoding.GetBytes(headerLine + Environment.NewLine);
+                underlyingStream.Write(bytes, 0, bytes.Length);
+                underlyingStream.Flush();
+            }
+
+            return base.OnFileOpened(path, underlyingStream, encoding);
+        }
     }
 
     public static void Debug(string message)

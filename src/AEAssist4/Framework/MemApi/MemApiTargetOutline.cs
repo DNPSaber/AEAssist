@@ -1,5 +1,6 @@
 using System.Numerics;
 using AEAssist4.Framework.Di;
+using AEAssist4.Framework.Diagnostics;
 using AEAssist4.Framework.Log;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
@@ -72,8 +73,9 @@ internal sealed unsafe class MemApiTargetOutline(IObjectTable objects, IFramewor
             return camera->SceneCamera.WorldToScreen(position, out var screen)
                 ? new Vector2(screen.X, screen.Y) : null;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             return null;
         }
     }

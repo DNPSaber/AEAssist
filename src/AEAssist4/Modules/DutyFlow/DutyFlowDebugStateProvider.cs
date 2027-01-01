@@ -148,6 +148,8 @@ public sealed class DutyFlowDebugStateProvider : IDebugStateProvider
             ["awaitingYesNoConfirm"] = flow.AwaitingYesNoConfirm,
             ["bossEngaged"] = flow.BossEngaged,
             ["recoveringFromDeath"] = flow.RecoveringFromDeath,
+            ["lastReachedCheckpointNodeIndex"] = flow.LastReachedCheckpointNodeIndex,
+            ["lastPreDeathNodeIndex"] = flow.LastPreDeathNodeIndex,
             ["failureReason"] = flow.FailureReason.ToString(),
             ["failureDetail"] = flow.FailureDetail
         };

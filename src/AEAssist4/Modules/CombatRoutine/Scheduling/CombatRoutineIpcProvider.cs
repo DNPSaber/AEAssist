@@ -1,3 +1,4 @@
+using AEAssist4.Framework.Diagnostics;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Ipc;
 
@@ -188,8 +189,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         {
             _desiredPositionalChanged?.SendMessage(positional);
         }
-        catch (Exception)
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 外部监听回调异常不应影响宿主每帧调度。
         }
     }
@@ -206,8 +208,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
             {
                 _desiredPositionalChanged?.SendMessage(MeleePositionalAdvisor.None);
             }
-            catch (Exception)
+            catch (Exception boundaryError)
             {
+                BoundaryDiagnostics.Record(boundaryError);
                 // 卸载阶段忽略外部回调异常。
             }
         }
@@ -230,8 +233,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         {
             provider?.UnregisterFunc();
         }
-        catch (Exception)
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 忽略宿主接口在卸载期的重复注销或不支持异常。
         }
     }
@@ -242,8 +246,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         {
             provider?.UnregisterAction();
         }
-        catch (Exception)
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 忽略宿主接口在卸载期的重复注销或不支持异常。
         }
     }
@@ -254,8 +259,9 @@ internal sealed class CombatRoutineIpcProvider : IDisposable
         {
             provider?.UnregisterAction();
         }
-        catch (Exception)
+        catch (Exception boundaryError)
         {
+            BoundaryDiagnostics.Record(boundaryError);
             // 忽略宿主接口在卸载期的重复注销或不支持异常。
         }
     }

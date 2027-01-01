@@ -347,6 +347,10 @@ public sealed class DutyFlowNode
     /// <summary>显式后继节点 ID（留空则按数组顺序推进至下一节点）。</summary>
     public string? NextNodeId { get; set; }
 
+    /// <summary>Resume after this node only once the step has completed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsCheckpoint { get; set; }
+
     /// <summary>拉怪锚点：沿途可选推进路点。</summary>
     public List<DutyFlowVector3> Waypoints { get; set => field = value ?? []; } = [];
 

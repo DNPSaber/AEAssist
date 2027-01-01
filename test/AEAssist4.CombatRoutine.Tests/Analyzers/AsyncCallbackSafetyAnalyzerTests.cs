@@ -420,6 +420,76 @@ public sealed class AsyncCallbackSafetyAnalyzerTests
     }
 
     [Fact]
+    public async Task ManagedWorkAndCleanupCallbacksAreScannedOnceFromEntry()
+    {
+        const string source = """
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+            using AEAssist4.Config;
+            using AEAssist4.Framework.Async;
+            using AEAssist4.Framework.MemApi;
+            using AEAssist4.Framework.Services;
+
+            namespace AEAssist4.Framework.Async
+            {
+                public sealed class ManagedBackgroundWorkHost
+                {
+                    public Task Run(Action<CancellationToken> work) => Task.CompletedTask;
+                    public Task RunAsync(Func<CancellationToken, Task> work) => Task.CompletedTask;
+                    public Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> work) => throw new NotImplementedException();
+                    public void Stop(Action release = null, TimeSpan? timeout = null) { }
+                    public void StopWithCleanup(Func<Task> release) { }
+                    public Task StopAsync(Func<Task> release) => Task.CompletedTask;
+                }
+            }
+
+            public sealed class Other
+            {
+                public void Run(Action work) => work();
+                public void Stop(Action release) => release();
+            }
+
+            public sealed class Sample
+            {
+                public void Check(ManagedBackgroundWorkHost host, Configuration config, IMemApiSample mem, FrameworkDispatcher ui)
+                {
+                    _ = host.Run(token => mem.Do());
+                    _ = host.RunAsync(async token =>
+                    {
+                        mem.Do();
+                        await Task.Delay(1, token);
+                        config.Save(null);
+                    });
+                    _ = host.RunAsync<int>(token => Task.FromResult(mem.GetInt()));
+                    host.Stop(timeout: TimeSpan.Zero, release: () => config.Save(null));
+                    host.StopWithCleanup(() => { mem.Do(); return Task.CompletedTask; });
+                    _ = host.StopAsync(Release);
+                    Task Release() { ImGuiNET.ImGui.Text("unsafe"); return Task.CompletedTask; }
+                    host.Stop(mem.Do);
+
+                    host.Stop();
+                    new Other().Run(mem.Do);
+                    new Other().Stop(() => mem.Do());
+                    _ = host.Run(token => ui.Post(() => mem.Do()));
+                    _ = host.RunAsync(async token => { await ui.SwitchToFrameworkThread(); mem.Do(); });
+                }
+            }
+            """;
+        var comp = CreateCompilationWithStubs(source);
+        Assert.DoesNotContain(comp.GetDiagnostics(TestContext.Current.CancellationToken), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new AsyncCallbackSafetyAnalyzer(), comp, TestContext.Current.CancellationToken);
+        Assert.Equal(8, diagnostics.Length);
+        Assert.Equal(8, diagnostics.Select(d => d.Location.SourceSpan).Distinct().Count());
+        Assert.All(diagnostics, d =>
+        {
+            Assert.Equal(AsyncCallbackSafetyAnalyzer.DiagnosticId, d.Id);
+            Assert.Contains("ManagedBackgroundWorkHost.", d.GetMessage());
+        });
+    }
+
+    [Fact]
     public async Task Aeas0013_Rule5_RequiresBroadTryCatchOnDiscardedCallbacks()
     {
         const string source = """

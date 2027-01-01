@@ -142,8 +142,8 @@ public sealed class FacingAndLandingTests
             Assert.Equal(FacingConstraintReasonMask.Gaze, effective.Reasons);
         }
 
-        // 窄弧有效但宽弧尚未生效（含提前锁向量后的 10.0s 前）时，60° 目标仍在安全区。
-        Assert.Equal(FacingGateVerdict.Safe, snapshot.Evaluate(Facing(MathF.PI / 3f, 9.95f)).Verdict);
+        // 窄弧有效但宽弧尚未生效（窄窗 [9.35, 9.75)）时，60° 目标仍在安全区。
+        Assert.Equal(FacingGateVerdict.Safe, snapshot.Evaluate(Facing(MathF.PI / 3f, 9.65f)).Verdict);
 
         // 宽弧生效期间 60° 落入 72° 半角禁弧，被阻断；重叠段同观测只保留一条原因。
         var blocked = snapshot.Evaluate(Facing(MathF.PI / 3f, 10.20f));
@@ -524,11 +524,11 @@ public sealed class FacingAndLandingTests
     [Fact]
     public void QueuedGcdWithStartDelayBlockedWhenExecutionEntersGazeWindow_BuiltInAndBmr()
     {
-        // 1. 内置机制快照：凝视判定在 10.45s，默认预锁 0.30s → 有效禁弧窗 [10.15s, 10.70s]。
+        // 1. 内置机制快照：凝视判定在 10.80s，默认预锁 0.65s → 有效禁弧窗 [10.15s, 11.05s]。
         //    当前时刻 10.00s 尚未进入禁弧窗，但排队 450ms 的瞬发 GCD 将在 10.45s 才真正自动面向目标并吃凝视。
         var gazeSnapshot = new FacingConstraintSnapshot();
         gazeSnapshot.Begin(10.0f, available: true);
-        Assert.True(gazeSnapshot.TryAddArc(Arc(0f, MathF.PI * 0.35f, activate: 10.45f, expire: 10.70f, FacingConstraintReason.Gaze, key: 901UL)));
+        Assert.True(gazeSnapshot.TryAddArc(Arc(0f, MathF.PI * 0.35f, activate: 10.80f, expire: 11.05f, FacingConstraintReason.Gaze, key: 901UL)));
         gazeSnapshot.Seal(LatencyBudgetModel.Default);
 
         var northFrame = MakeFrame(playerPos: Vector3.Zero, targetPos: new Vector3(0f, 0f, 5f), nowMs: 10_000L);
