@@ -279,7 +279,7 @@ internal static class WhiteMageDamage
 
         // 爆发药已就绪且手头有瞬发闪飒时，先打闪飒开出稳定织入窗喝药，再让 1400 威力苦难吃满强化药加成。
         var fightRemainingMs = timeline.FightRemainingMs(timelineNowMs);
-        var nextDowntimeInMs = timeline.NextDowntimeInMs(timelineNowMs);
+        var nextDowntimeInMs = timeline.EffectiveDowntimeInMs(default, timelineNowMs, target.ObjectId != 0);
         if (usePotion
             && hasInstantGlare
             && TargetQuery.IsBossOrHighEndTarget(frame, in target)

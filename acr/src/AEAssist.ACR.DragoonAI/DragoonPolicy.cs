@@ -228,9 +228,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
         var nowMs = _tracker.Snapshot.TimelineNowMs(frame);
         var fightRemainingMs = _timeline.FightRemainingMs(nowMs);
-        var downtimeInMs = _timeline.NextDowntimeInMs(nowMs);
-        if (frame.WorldHints.IsAvailable && frame.WorldHints.NextDowntimeInMs is >= 0 and var hintDowntime)
-            downtimeInMs = Math.Min(downtimeInMs, hintDowntime);
+        var downtimeInMs = EffectiveDowntimeInMs(frame, _timeline, nowMs, hasAttackableTarget: true);
         var saveBurst = !frame.DungeonSaveBurstDisabled;
         var simCombo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
 

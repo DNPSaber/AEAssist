@@ -458,4 +458,306 @@ public sealed class A30ShantotoEncounterScriptTests
             TryDelete(tempDir);
         }
     }
+
+    [Fact]
+    public void Promathia_WheelAndBastion_ExplosionCancelAndTimeout_DoNotDeadlock()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            const ulong bossId = 4001UL;
+            const ulong expA = 4201UL;
+            const ulong expB = 4202UL;
+            var boss = MakeBoss(bossId, 0x4DEEu, new Vector3(-820f, -900f, -820f));
+            var playerPos = new Vector3(-820f, -900f, -815f);
+            var hExpA = MakeHelper(expA, 0x4DF0u, playerPos, castActionId: 50320u, castRemainingMs: 2_000L);
+            var hExpB = MakeHelper(expB, 0x4DF0u, playerPos, castActionId: 50320u, castRemainingMs: 2_000L);
+
+            // Bastion (688) while two 50320 explosions are pending -> FutureHazard (AutoHazardSensor may emit 50320 AoEs).
+            var sinkPending = Step(script, tracker, 10_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss, hExpA, hExpB],
+                events:
+                [
+                    new CombatEvent(CombatEventKind.Headmarker, bossId, 688u, 10_000L, 1, 1UL, TargetObjectId: bossId),
+                    new CombatEvent(CombatEventKind.CastStarted, expA, 50320u, 10_000L, 1, 2UL),
+                    new CombatEvent(CombatEventKind.CastStarted, expB, 50320u, 10_000L, 1, 3UL)
+                ]);
+            Assert.DoesNotContain(sinkPending.Hazards.ToArray(), h => h.Id == 50324u);
+            Assert.Contains(sinkPending.FutureHazards.ToArray(), h => h.Id == 50324u);
+
+            // Cancel expA, still one pending (expB).
+            var sinkOneLeft = Step(script, tracker, 10_500L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss, hExpB],
+                events: [new CombatEvent(CombatEventKind.CastCancelled, expA, 50320u, 10_500L, 2, 4UL)]);
+            Assert.DoesNotContain(sinkOneLeft.Hazards.ToArray(), h => h.Id == 50324u);
+            Assert.Contains(sinkOneLeft.FutureHazards.ToArray(), h => h.Id == 50324u);
+
+            // Timeout expB (> EndSec + 1.5s) -> Bastion promotes to active Hazard without deadlock.
+            var sinkTimeout = Step(script, tracker, 14_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss]);
+            Assert.Contains(sinkTimeout.Hazards.ToArray(), h => h.Id == 50324u);
+            Assert.DoesNotContain(sinkTimeout.FutureHazards.ToArray(), h => h.Id == 50324u);
+        }
+        finally
+        {
+            TryDelete(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Promathia_EmptySeed_MultiPlatformSelectsNearestAndCancelsIndependently()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            const ulong bossId = 4001UL;
+            const ulong seedSouthId = 4101UL;
+            const ulong seedEastId = 4102UL;
+            var boss = MakeBoss(bossId, 0x4DEEu, new Vector3(-820f, -900f, -820f));
+            var southOrigin = new Vector3(-820f, -900f, -807f);
+            var eastOrigin = new Vector3(-808.724f, -900f, -826.5f);
+
+            // Switch to 3-platform arena.
+            Step(script, tracker, 10_000L, southOrigin,
+                [MakePlayerEntity(PlayerId, southOrigin), boss],
+                events: [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 10_000L, 1, 1UL, AuxiliaryValue: 0x0Cu)]);
+
+            var seedS = MakeHelper(seedSouthId, 0x4DF0u, southOrigin, castActionId: 50349u, castRemainingMs: 5_000L, castLocation: southOrigin);
+            var seedE = MakeHelper(seedEastId, 0x4DF0u, eastOrigin, castActionId: 50349u, castRemainingMs: 5_000L, castLocation: eastOrigin);
+            var sinkEast = Step(script, tracker, 11_000L, eastOrigin,
+                [MakePlayerEntity(PlayerId, eastOrigin), boss, seedS, seedE],
+                events:
+                [
+                    new CombatEvent(CombatEventKind.CastStarted, seedSouthId, 50349u, 11_000L, 2, 2UL),
+                    new CombatEvent(CombatEventKind.CastStarted, seedEastId, 50349u, 11_000L, 2, 3UL)
+                ]);
+            var kbEast = Assert.Single(sinkEast.Knockbacks.ToArray());
+            Assert.True(Vector2.Distance(kbEast.OriginXZ, new Vector2(eastOrigin.X, eastOrigin.Z)) < 0.2f);
+            Assert.True(sinkEast.HasGoal && sinkEast.GoalIsKnockbackDependent);
+
+            // Cancelling south seed does NOT clear east seed.
+            var sinkAfterCancel = Step(script, tracker, 11_500L, eastOrigin,
+                [MakePlayerEntity(PlayerId, eastOrigin), boss, seedE],
+                events: [new CombatEvent(CombatEventKind.CastCancelled, seedSouthId, 50349u, 11_500L, 3, 4UL)]);
+            var kbStill = Assert.Single(sinkAfterCancel.Knockbacks.ToArray());
+            Assert.True(Vector2.Distance(kbStill.OriginXZ, new Vector2(eastOrigin.X, eastOrigin.Z)) < 0.2f);
+        }
+        finally
+        {
+            TryDelete(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Promathia_DeadlyRebirth_CastCancelled_ResetsKnockback()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            const ulong bossId = 4001UL;
+            var boss = MakeBoss(bossId, 0x4DEEu, new Vector3(-820f, -900f, -820f), castActionId: 50694u, castRemainingMs: 8_000L);
+            var playerPos = new Vector3(-820f, -900f, -815f);
+
+            var sinkActive = Step(script, tracker, 10_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss],
+                events: [new CombatEvent(CombatEventKind.CastStarted, bossId, 50694u, 10_000L, 1, 1UL)]);
+            Assert.Single(sinkActive.Knockbacks.ToArray());
+
+            var sinkCancelled = Step(script, tracker, 11_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), MakeBoss(bossId, 0x4DEEu, new Vector3(-820f, -900f, -820f))],
+                events: [new CombatEvent(CombatEventKind.CastCancelled, bossId, 50694u, 11_000L, 2, 2UL)]);
+            Assert.Empty(sinkCancelled.Knockbacks.ToArray());
+        }
+        finally
+        {
+            TryDelete(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Shantoto_DiagrammaticDoorway_MatchesCasterAndPreservesStableIds()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            const ulong bossId = 2001UL;
+            const ulong n1 = 2101UL;
+            const ulong n2 = 2102UL;
+            var boss = MakeBoss(bossId, 0x4D9Fu, new Vector3(0f, 30f, -720f));
+            var h1 = MakeHelper(n1, 0x4DDDu, new Vector3(-12f, 30f, -720f));
+            var h2 = MakeHelper(n2, 0x4DDDu, new Vector3(12f, 30f, -720f));
+            var playerPos = new Vector3(0f, 30f, -720f);
+
+            var sinkTether = Step(script, tracker, 10_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss, h1, h2],
+                events: [new CombatEvent(CombatEventKind.Tether, n1, 384u, 10_000L, 1, 1UL, TargetObjectId: n2)]);
+            var firstId = sinkTether.Hazards[0].Id;
+            var secondId = sinkTether.FutureHazards[0].Id;
+            Assert.NotEqual(firstId, secondId);
+
+            // Second node starts casting 50202 at moved location (14, -718): must NOT overwrite queue[0].
+            var h2Cast = MakeHelper(n2, 0x4DDDu, new Vector3(14f, 30f, -718f),
+                castActionId: 50202u, castRemainingMs: 1_000L, castLocation: new Vector3(14f, 30f, -718f));
+            var sinkSecondUpdate = Step(script, tracker, 11_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss, h1, h2Cast],
+                events: [new CombatEvent(CombatEventKind.CastStarted, n2, 50202u, 11_000L, 2, 2UL)]);
+            Assert.Equal(firstId, sinkSecondUpdate.Hazards[0].Id);
+            Assert.InRange(sinkSecondUpdate.Hazards[0].Origin.X, -12.1f, -11.9f);
+            Assert.Equal(secondId, sinkSecondUpdate.FutureHazards[0].Id);
+            Assert.InRange(sinkSecondUpdate.FutureHazards[0].Origin.X, 13.9f, 14.1f);
+
+            // After queue[0] pops, queue[1] promotes keeping its own HazardId.
+            var sinkPromoted = Step(script, tracker, 11_500L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss, h2Cast],
+                events: [new CombatEvent(CombatEventKind.ActionEffect, n1, 50201u, 11_500L, 3, 3UL)]);
+            Assert.Equal(secondId, sinkPromoted.Hazards[0].Id);
+        }
+        finally
+        {
+            TryDelete(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Shantoto_SuperiorStoneII_DeduplicatesAndClearsOnCancel()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            const ulong bossId = 2001UL;
+            const ulong pillarId = 2201UL;
+            var boss = MakeBoss(bossId, 0x4D9Fu, new Vector3(0f, 30f, -720f));
+            var pillar = MakeHelper(pillarId, 9020u, new Vector3(0f, 30f, -740f),
+                castActionId: 50194u, castRemainingMs: 4_800L, castLocation: new Vector3(0f, 30f, -740f), castRotation: 0f);
+            var playerPos = new Vector3(0f, 30f, -720f);
+
+            Step(script, tracker, 10_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss, pillar],
+                events:
+                [
+                    new CombatEvent(CombatEventKind.CastStarted, pillarId, 50194u, 10_000L, 1, 1UL),
+                    new CombatEvent(CombatEventKind.CastStarted, pillarId, 50194u, 10_000L, 1, 2UL)
+                ]);
+            var sinkCut = Step(script, tracker, 12_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss],
+                events: [new CombatEvent(CombatEventKind.CastFinished, bossId, 50193u, 12_000L, 2, 3UL)]);
+            Assert.Equal(ArenaBoundsKind.ComplexPolygon, sinkCut.ArenaBounds.Kind);
+            Assert.False(sinkCut.ArenaBounds.ContainsRawPoint(new Vector2(0f, -730f)));
+
+            // Cancelling the sole pillar restores outer rect.
+            var sinkRestored = Step(script, tracker, 13_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss],
+                events: [new CombatEvent(CombatEventKind.CastCancelled, pillarId, 50194u, 13_000L, 3, 4UL)]);
+            Assert.Equal(ArenaBoundsKind.Rect, sinkRestored.ArenaBounds.Kind);
+        }
+        finally
+        {
+            TryDelete(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Shinryu_VortexGaze_UsesBladeActionIdAndBuffersFirstFrameIcons()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            const ulong bossId = 5001UL;
+            var boss = MakeBoss(bossId, 0x4D92u, new Vector3(820f, -879f, -845f), castActionId: 49161u, castRemainingMs: 7_000L);
+            var topPos = new Vector3(820f, -879f, -810f);
+
+            var initFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(10_000L, TerritoryT1368, 1UL),
+                Player = new PlayerSnapshot(PlayerId, JobId.Summoner, 100, topPos, 0f,
+                    170_000u, 170_000u, 10_000u, 10_000u, InCombat: true, IsDead: false)
+                {
+                    Role = JobRole.MagicDps
+                },
+                Entities = new EntitySnapshot[] { MakePlayerEntity(PlayerId, topPos), boss },
+                Party = new PartyMemberSnapshot[]
+                {
+                    new(0, PlayerId, JobId.Summoner, 100, 170_000u, 170_000u, 10_000u, 10_000u, false)
+                    {
+                        Role = JobRole.MagicDps,
+                        PositionYalms = topPos
+                    }
+                },
+                Statuses = Array.Empty<StatusSnapshot>(),
+                Events = new CombatEventBatch(9_980L, 10_000L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
+            };
+            var active = script.SyncActiveBoss(in initFrame);
+            Assert.NotNull(active);
+
+            // Dispatch before Update caches _selfEntityId, with IsLocalPlayer=false.
+            var bossActor = new EncounterActor { EntityId = bossId, DataId = 0x4D92u, IsHostile = true, PositionYalms = new Vector3(820f, -879f, -845f) };
+            var playerStub = new EncounterActor { EntityId = PlayerId, IsLocalPlayer = false, PositionYalms = topPos };
+            active!.DispatchCastStarted(in bossActor, new ActorCastInfo { ActionId = 49161u, StartSec = 10f, EndSec = 17f }, 10f);
+            active.DispatchEventIcon(in playerStub, 681u, PlayerId, 10f);
+            active.DispatchEventIcon(in playerStub, 682u, PlayerId, 10f);
+
+            var sink = Step(script, tracker, 10_100L, topPos, [MakePlayerEntity(PlayerId, topPos), boss]);
+            var gaze = Assert.Single(sink.Gazes.ToArray());
+            Assert.Equal(49161u, gaze.ActionId);
+            Assert.Equal(1, gaze.ExtraParam);
+            Assert.True(sink.StillnessWindow.IsActive);
+        }
+        finally
+        {
+            TryDelete(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Alexander_ElectrifyTether_RefreshSortsSoonestFirst()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            const ulong bossId = 3001UL;
+            const ulong s1 = 3301UL;
+            const ulong s2 = 3302UL;
+            const ulong s3 = 3303UL;
+            var boss = MakeBoss(bossId, 0x4D5Cu, new Vector3(0f, -450f, 360f));
+            var a1 = MakeHelper(s1, 9020u, new Vector3(-10f, -450f, 360f));
+            var a2 = MakeHelper(s2, 9020u, new Vector3(0f, -450f, 360f));
+            var a3 = MakeHelper(s3, 9020u, new Vector3(10f, -450f, 360f));
+            var playerPos = new Vector3(0f, -450f, 370f);
+
+            Step(script, tracker, 10_000L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss, a1, a2, a3],
+                events:
+                [
+                    new CombatEvent(CombatEventKind.Tether, s1, 428u, 10_000L, 1, 1UL, TargetObjectId: PlayerId),
+                    new CombatEvent(CombatEventKind.Tether, s2, 428u, 10_500L, 1, 2UL, TargetObjectId: PlayerId),
+                    new CombatEvent(CombatEventKind.Tether, s3, 428u, 11_000L, 1, 3UL, TargetObjectId: PlayerId)
+                ]);
+
+            // Refresh s3 with a 1s cast so its EndSec is much earlier than s1/s2; must be in top 2 emitted.
+            var a3Cast = MakeHelper(s3, 9020u, new Vector3(10f, -450f, 360f), castActionId: 50156u, castRemainingMs: 1_000L);
+            var sink = Step(script, tracker, 11_500L, playerPos,
+                [MakePlayerEntity(PlayerId, playerPos), boss, a1, a2, a3Cast],
+                events: [new CombatEvent(CombatEventKind.CastStarted, s3, 50156u, 11_500L, 2, 4UL)]);
+            Assert.Equal(2, sink.Hazards.Length);
+            Assert.Contains(sink.Hazards.ToArray(), h => MathF.Abs(h.Origin.X - 10f) < 0.2f);
+        }
+        finally
+        {
+            TryDelete(tempDir);
+        }
+    }
 }

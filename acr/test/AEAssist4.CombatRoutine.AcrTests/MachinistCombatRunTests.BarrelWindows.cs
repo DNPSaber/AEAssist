@@ -202,4 +202,35 @@ public sealed partial class MachinistCombatRunTests
             Assert.Equal(useNow, rotation.Resolve(frame, ogcdKey, 1).Intent.ActionKey == MachinistActions.Barrel.Key);
         }, new MachinistLiveTimeline(timeline, hpForecastMs: forecastMs));
     }
+
+    [Fact]
+    public void BarrelAndOverdriveIgnoreCurrentUntargetableWindowWhenLiveTargetExists()
+    {
+        const long now = 100_000;
+        var untargetableNow = new TimelineSchedule(
+            now + 120_000,
+            [new TimelineSegment(now - 5_000, now + 10_000, TimelineWindowFlags.Untargetable)],
+            [], [], []);
+        InMachinistRotation((rotation, _, ogcdKey) =>
+        {
+            var states = BuildAvailableStates(rotation.ActionCatalog.Entries,
+                id => id is BarrelStabilizer or Hypercharge or HeatBlast or SplitShot);
+            var frame = SingleTargetFrame(now, 2_170, states, 0);
+            rotation.OnUpdate(frame, 1);
+            Assert.Equal(MachinistActions.Barrel.Key, rotation.Resolve(frame, ogcdKey, 1).Intent.ActionKey);
+        }, untargetableNow);
+
+        var actionLockedNow = new TimelineSchedule(
+            now + 120_000,
+            [new TimelineSegment(now - 5_000, now + 10_000, TimelineWindowFlags.ActionLocked)],
+            [], [], []);
+        InMachinistRotation((rotation, _, ogcdKey) =>
+        {
+            var states = BuildAvailableStates(rotation.ActionCatalog.Entries,
+                id => id is BarrelStabilizer or Hypercharge or HeatBlast or SplitShot);
+            var frame = SingleTargetFrame(now, 2_170, states, 0);
+            rotation.OnUpdate(frame, 1);
+            Assert.NotEqual(MachinistActions.Barrel.Key, rotation.Resolve(frame, ogcdKey, 1).Intent.ActionKey);
+        }, actionLockedNow);
+    }
 }

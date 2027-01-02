@@ -74,6 +74,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
             {
                 public ulong EntityId;
                 public Vector2 EntryPosXZ;
+                public bool HasEntryPos;
                 public Vector2 OriginXZ;
                 public float EndSec;
                 public bool IsDestinationReady;
@@ -110,7 +111,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
             {
                 if (tether.TetherId != TidPossessTeacup || tether.TargetEntityId == 0UL)
                     return;
-                RegisterPossessed(tether.TargetEntityId, source.PosXZ);
+                RegisterPossessed(tether.TargetEntityId, Vector2.Zero, hasEntryPos: false);
             }
 
             public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -118,7 +119,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                 if (cast.ActionId == AidPossessTeacup)
                 {
                     var entryPos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
-                    RegisterPossessed(caster.EntityId, entryPos);
+                    RegisterPossessed(caster.EntityId, entryPos, hasEntryPos: true);
                 }
                 else if (cast.ActionId == AidTrickyTreat)
                 {
@@ -130,7 +131,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                         if (_count >= MaxTeacups)
                             return;
                         idx = _count++;
-                        _cups[idx] = new TeacupEntry { EntityId = caster.EntityId, EntryPosXZ = origin };
+                        _cups[idx] = new TeacupEntry { EntityId = caster.EntityId, EntryPosXZ = origin, HasEntryPos = true };
                     }
                     _cups[idx].OriginXZ = origin;
                     _cups[idx].EndSec = endSec;
@@ -175,11 +176,28 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                         continue;
                     }
 
-                    if (!_spinActive || e.HasRealCast)
+                    if (!_spinActive)
+                    {
+                        if (!e.HasEntryPos && world.TryFindActor(e.EntityId, out var entryCup))
+                        {
+                            e.EntryPosXZ = entryCup.PosXZ;
+                            e.OriginXZ = entryCup.PosXZ;
+                            e.HasEntryPos = true;
+                        }
+                        continue;
+                    }
+
+                    if (e.HasRealCast)
                         continue;
 
                     if (world.TryFindActor(e.EntityId, out var cup))
                     {
+                        if (!e.HasEntryPos)
+                        {
+                            e.EntryPosXZ = cup.PosXZ;
+                            e.OriginXZ = cup.PosXZ;
+                            e.HasEntryPos = true;
+                        }
                         var teleported = Vector2.DistanceSquared(cup.PosXZ, e.EntryPosXZ) > 1.0f;
                         if (teleported || world.NowSec >= _spinFinishedSec + ForecastDelayAfterSpinSec)
                         {
@@ -213,14 +231,18 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                 }
             }
 
-            private void RegisterPossessed(ulong entityId, Vector2 entryPosXZ)
+            private void RegisterPossessed(ulong entityId, Vector2 entryPosXZ, bool hasEntryPos)
             {
                 if (entityId == 0UL)
                     return;
                 var idx = FindByEntityId(entityId);
                 if (idx >= 0)
                 {
-                    _cups[idx].EntryPosXZ = entryPosXZ;
+                    if (hasEntryPos)
+                    {
+                        _cups[idx].EntryPosXZ = entryPosXZ;
+                        _cups[idx].HasEntryPos = true;
+                    }
                     return;
                 }
                 if (_count >= MaxTeacups)
@@ -229,6 +251,7 @@ public sealed class D08strayboroughdeadwalkEncounterScript : MultiBossEncounterS
                 {
                     EntityId = entityId,
                     EntryPosXZ = entryPosXZ,
+                    HasEntryPos = hasEntryPos,
                     OriginXZ = entryPosXZ
                 };
             }

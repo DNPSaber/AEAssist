@@ -1510,6 +1510,8 @@
   "mechanics.radar_visibility": "Radar Visibility",
   "mechanics.radar_transparent_background": "Transparent Background",
   "mechanics.radar_transparent_background_hint": "Hides the radar backdrop and frame, leaving only the transparent header, arena bounds, hazards, and markers (still draggable when unlocked).",
+  "mechanics.radar_danger_highlight": "Danger Highlight",
+  "mechanics.radar_danger_highlight_hint": "Turns the radar border red when you stand inside a hazard or are about to take heavy damage from a mishandled mechanic (outlines the canvas edge with a transparent background).",
   "mechanics.radar_pause_move": "Pause Auto-Move",
   "mechanics.radar_pause_move_hint": "Auto-movement is active; click to pause and switch to visual-assist mode.",
   "mechanics.radar_resume_move": "Enable Auto-Move",

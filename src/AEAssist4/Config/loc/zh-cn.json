@@ -1510,6 +1510,8 @@
   "mechanics.radar_visibility": "雷达显示条件",
   "mechanics.radar_transparent_background": "背景透明",
   "mechanics.radar_transparent_background_hint": "隐藏雷达窗口底色与外框，仅保留透明标题、场地轮廓、危险区与标记（未锁定时仍可拖动位置）。",
+  "mechanics.radar_danger_highlight": "危险高亮提示",
+  "mechanics.radar_danger_highlight_hint": "角色身处危险区、或即将因机制处理失误受到高伤害时，雷达外框变为红色高亮（透明背景模式下高亮雷达画布边缘）。",
   "mechanics.radar_pause_move": "暂停自动移动",
   "mechanics.radar_pause_move_hint": "自动移动运行中；点击暂停并切换为纯视觉辅助。",
   "mechanics.radar_resume_move": "开启自动移动",

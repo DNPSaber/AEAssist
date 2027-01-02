@@ -316,6 +316,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
 
         private sealed class WindEarthShotComponent : EncounterComponent
         {
+            private const uint AidWindShot = 36296u;
             private const uint AidEarthShotLine = 36299u;
             private const uint StateWind = 0x00800040u;
             private const uint StateEarth = 0x00200010u;
@@ -471,7 +472,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                 switch (_pattern)
                 {
                     case PatternKind.DonutAtPos:
-                        sink.SubmitHazard(HazardSpec.Donut(_pos, 8f, 50f, hazardStartSec, _endSec, id: 0x022001u, dangerWeight: 2f));
+                        sink.SubmitHazard(HazardSpec.Donut(_pos, 8f, 50f, hazardStartSec, _endSec, id: 0x022001u, dangerWeight: 2f, actionId: AidWindShot));
                         break;
                     case PatternKind.CircleAtPos:
                         sink.SubmitHazard(HazardSpec.Circle(_pos, 15f, hazardStartSec, _endSec, id: 0x022002u, dangerWeight: 2f, actionId: AidEarthShotLine));
@@ -505,7 +506,7 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                             var is20 = _index == 0x20;
                             var dirRad = is20 ? -40f * DegToRad : 0f;
                             var halfW = is20 ? 1f : 10f;
-                            sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ, dirRad, 20f, halfW, hazardStartSec, _endSec, backLengthYalms: 20f, id: 0x022023u, dangerWeight: 1.5f));
+                            sink.SubmitHazard(HazardSpec.Rect(ArenaCenterXZ, dirRad, 20f, halfW, hazardStartSec, _endSec, backLengthYalms: 20f, id: 0x022023u, dangerWeight: 1.5f, actionId: AidEarthShotLine));
                         }
                         else
                         {
@@ -873,6 +874,12 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
                                 : rawVel;
                             t.LastPosXZ = a.PosXZ;
                             t.LastSampleSec = nowSec;
+                        }
+                        else if (dt > 1.0f)
+                        {
+                            t.LastPosXZ = a.PosXZ;
+                            t.LastSampleSec = nowSec;
+                            t.VelXZ = Vector2.Zero;
                         }
                     }
                     else if (_trackCount < MaxTrackedOrbs)

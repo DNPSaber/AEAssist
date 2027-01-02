@@ -328,9 +328,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
     internal long FightRemainingMs(long nowMs) => _timeline.FightRemainingMs(nowMs);
 
     internal long NextDowntimeInMs(long nowMs, bool hasAttackableTarget = false) =>
-        hasAttackableTarget && _timeline.IsUntargetableAt(nowMs) && !_timeline.IsActionLockedAt(nowMs)
-            ? long.MaxValue
-            : _timeline.NextDowntimeInMs(nowMs);
+        _timeline.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget);
 
     internal bool IsDotBlacklisted(uint dataId) => _timeline.IsDotBlacklisted(dataId);
 

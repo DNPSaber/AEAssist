@@ -2172,6 +2172,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         private uint _crystalSeq = 1u;
         private readonly ulong[] _detonatedCrystalIds = new ulong[MaxDetonatedIds];
         private int _detonatedCrystalCount;
+        private int _detonatedCrystalWriteIdx;
         private bool _crystalsAdded;
         private bool _pendingCrystalScan;
         private float _pendingCrystalStartSec;
@@ -2189,6 +2190,7 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
             _crystalSeq = 1u;
             Array.Clear(_detonatedCrystalIds, 0, _detonatedCrystalCount);
             _detonatedCrystalCount = 0;
+            _detonatedCrystalWriteIdx = 0;
             _crystalsAdded = false;
             _pendingCrystalScan = false;
             _pendingCrystalStartSec = 0f;
@@ -2487,8 +2489,10 @@ public sealed class ExMhEncounterScript : EcsEncounterModule
         {
             if (entityId == 0UL || IsDetonatedCrystal(entityId))
                 return;
+            _detonatedCrystalIds[_detonatedCrystalWriteIdx] = entityId;
+            _detonatedCrystalWriteIdx = (_detonatedCrystalWriteIdx + 1) % MaxDetonatedIds;
             if (_detonatedCrystalCount < MaxDetonatedIds)
-                _detonatedCrystalIds[_detonatedCrystalCount++] = entityId;
+                _detonatedCrystalCount++;
         }
 
         private void RemoveCrystalAtPosition(Vector2 posXZ, bool recordDetonated)

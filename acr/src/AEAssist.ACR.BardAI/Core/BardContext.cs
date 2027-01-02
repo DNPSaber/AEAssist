@@ -113,22 +113,8 @@ public readonly ref struct BardContext
 
     public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
 
-    public long NextDowntimeInMs
-    {
-        get
-        {
-            var timelineDowntime = Timeline.NextUntargetableStartMs(TimelineNowMs) is { } nextDowntime
-                ? Math.Max(0L, nextDowntime - TimelineNowMs)
-                : long.MaxValue;
-            var ignoreCurrentUntargetable = Targets.HasPrimary
-                && Timeline.IsUntargetableAt(TimelineNowMs)
-                && !Timeline.IsActionLockedAt(TimelineNowMs);
-            var hintDowntime = Frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
-                ? (hintMs == 0 && ignoreCurrentUntargetable ? long.MaxValue : hintMs)
-                : long.MaxValue;
-            return Math.Min(timelineDowntime, hintDowntime);
-        }
-    }
+    public long NextDowntimeInMs =>
+        Timeline.EffectiveDowntimeInMs(Frame.WorldHints, TimelineNowMs, Targets.HasPrimary);
 
     public bool BattleVoiceSettled => IsBurstBuffSettled(BattleVoiceRemainingMs, BardAction.BattleVoice);
     public bool RadiantFinaleSettled => CodaCount == 0 || IsBurstBuffSettled(RadiantFinaleRemainingMs, BardAction.RadiantFinale);

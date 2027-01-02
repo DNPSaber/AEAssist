@@ -1390,4 +1390,75 @@ public sealed class DutyFlowSetPosPullNpcTests
         Assert.Equal(DutyFlowState.RunningNode, rLand.State);
         Assert.Equal(target, rLand.MoveRequest.TargetPosition);
     }
+
+    [Fact]
+    public void ActiveHoverWithoutBetweenAreasDoesNotSkipPullAnchorEvenOutsideHoverZone()
+    {
+        var anchorPos = new Vector3(0f, 631.666f, -10.891f);
+        var hoverPos = anchorPos + new Vector3(0f, DutyFlowEngine.SetPosPullNpcHeightOffsetYalms, 0f);
+        var destPos = new Vector3(0.918f, -700.022f, 45.484f);
+
+        var doc = new DutyFlowDocument
+        {
+            TerritoryId = 974u,
+            DutyKey = "hover_no_between_areas_guard",
+            DisplayName = "hover_no_between_areas_guard",
+            Nodes =
+            [
+                new DutyFlowNode
+                {
+                    Id = "pull_before_trans",
+                    Kind = DutyFlowNodeKind.PullAnchor,
+                    Position = DutyFlowVector3.FromVector3(anchorPos),
+                    ToleranceYalms = 2.5f,
+                    ClearRadiusYalms = 14f
+                },
+                new DutyFlowNode
+                {
+                    Id = "trans_drop",
+                    Kind = DutyFlowNodeKind.Transition,
+                    Position = DutyFlowVector3.FromVector3(anchorPos),
+                    ToleranceYalms = 2.5f,
+                    ExpectedDestination = DutyFlowVector3.FromVector3(destPos),
+                    TransitionMinDisplacementYalms = 12f,
+                    TransitionTimeoutSec = 20f
+                }
+            ]
+        };
+
+        var laggingNpcs = new[] { NpcMember(2UL, new Vector3(0f, 631.666f, 20f)) };
+        var guardMob = new DutyFlowActor[]
+        {
+            new()
+            {
+                GameObjectId = 10UL,
+                DataId = 13621u,
+                Kind = DutyFlowActorKind.Enemy,
+                Position = anchorPos + new Vector3(3f, 0f, 0f),
+                HpRatio = 1f,
+                MpRatio = 1f,
+                IsHostile = true
+            }
+        };
+
+        var engine = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Caster, anchorPos + new Vector3(0f, 0f, 10f), 0f).IsValid);
+
+        // 触发高空悬停拉取亲信。
+        var rHover = engine.Tick(CreateContext(0f, anchorPos + new Vector3(0f, 0f, 10f), party: laggingNpcs, nearby: guardMob));
+        Assert.Equal(DutyFlowState.WaitingTransition, rHover.State);
+        Assert.Equal(hoverPos, rHover.MoveRequest.TargetPosition);
+        Assert.Equal(DutyFlowWaitPhase.SetPosPullNpc, engine.GetDebugSnapshot(anchorPos + new Vector3(0f, 0f, 10f), 0f).WaitPhase);
+
+        // 未经历切图（SawBetweenAreas=false）但玩家坐标落在悬停容差带之外（甚至与下一节点目标楼层重合）时，不得误跳过 PullAnchor。
+        var rNoTransition = engine.Tick(CreateContext(0.5f, destPos, party: laggingNpcs, nearby: []));
+        Assert.Equal("pull_before_trans", engine.GetDebugSnapshot(destPos, 0.5f).NodeId);
+        Assert.Equal(DutyFlowState.WaitingTransition, rNoTransition.State);
+        Assert.Equal(DutyFlowWaitPhase.SetPosPullNpc, engine.GetDebugSnapshot(destPos, 0.5f).WaitPhase);
+
+        // 确认发生过切图黑屏后，允许推进到下游转场节点。
+        var ctxWithTransition = CreateContext(1.0f, destPos, party: laggingNpcs, nearby: []) with { SawBetweenAreas = true };
+        _ = engine.Tick(ctxWithTransition);
+        Assert.Equal("trans_drop", engine.GetDebugSnapshot(destPos, 1.0f).NodeId);
+    }
 }

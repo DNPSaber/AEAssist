@@ -282,6 +282,7 @@ public sealed class MaskedCarnivaleEncounterScript : MultiBossEncounterScript
     private sealed class Stage15Module : EcsEncounterModule
     {
         private const uint AidBallastVisual1 = 14893u;
+        // Registered as an owned visual cast in Stage15BallastComponent; waves are driven by 14893/14894/14895/14896.
         private const uint AidBallastVisual2 = 14955u;
         private const uint AidBallastWave1 = 14894u;
         private const uint AidBallastWave2 = 14895u;
@@ -342,6 +343,7 @@ public sealed class MaskedCarnivaleEncounterScript : MultiBossEncounterScript
             private float _facingRad;
             private int _nextWave;
             private readonly float[] _waveEndSec = new float[3];
+            private readonly bool[] _waveResynced = new bool[3];
 
             public Stage15BallastComponent(EncounterModule module) : base(module) { }
 
@@ -355,6 +357,7 @@ public sealed class MaskedCarnivaleEncounterScript : MultiBossEncounterScript
                 _facingRad = 0f;
                 _nextWave = 0;
                 Array.Clear(_waveEndSec);
+                Array.Clear(_waveResynced);
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink)
@@ -376,6 +379,7 @@ public sealed class MaskedCarnivaleEncounterScript : MultiBossEncounterScript
                     _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                     _facingRad = cast.RotationRad;
                     _nextWave = 0;
+                    Array.Clear(_waveResynced);
                     var visualEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.0f;
                     var firstEnd = visualEnd + FirstWaveDelayAfterVisualSec;
                     _waveEndSec[0] = firstEnd;
@@ -396,14 +400,17 @@ public sealed class MaskedCarnivaleEncounterScript : MultiBossEncounterScript
                     _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                     _facingRad = cast.RotationRad;
                     _nextWave = waveIdx;
+                    Array.Clear(_waveResynced);
                     for (var i = waveIdx; i < 3; i++)
                         _waveEndSec[i] = endSec + (i - waveIdx) * WaveIntervalSec;
+                    _waveResynced[waveIdx] = true;
                 }
                 else
                 {
                     _originXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                     _facingRad = cast.RotationRad;
                     _waveEndSec[waveIdx] = endSec;
+                    _waveResynced[waveIdx] = true;
                 }
             }
 
@@ -415,7 +422,7 @@ public sealed class MaskedCarnivaleEncounterScript : MultiBossEncounterScript
 
             public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
             {
-                if (cast.ActionId == AidBallastVisual1)
+                if (cast.ActionId == AidBallastVisual1 || WaveIndex(cast.ActionId) >= 0)
                     Reset();
             }
 
@@ -507,7 +514,7 @@ public sealed class MaskedCarnivaleEncounterScript : MultiBossEncounterScript
                 if (idx >= _nextWave)
                 {
                     _nextWave = idx + 1;
-                    if (_nextWave < 3)
+                    if (_nextWave < 3 && !_waveResynced[_nextWave])
                         _waveEndSec[_nextWave] = MathF.Min(_waveEndSec[_nextWave], nowSec + WaveIntervalSec);
                 }
                 if (_nextWave >= 3)

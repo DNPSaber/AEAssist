@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "e06garuda",
   "encounterId": "ecs-e06garuda",
-  "encounterHash": "ac2a5f4e2ab90f73",
-  "liveCasts": {"scriptHash":"ac2a5f4e2ab90f73e4635a57437332a20948ea00a9fed4e1ef491580330e6289","cast":[19413,19421,19422,19423,19426,19427,19428,19429,20025],"area":[19417,19418,19419,19420,19424,19430,19432,19433,19436,19438,19442,19444],"damage":[19415,19437,19441],"knockback":[19488]},
+  "encounterHash": "8177d64c5ef83961",
+  "liveCasts": {"scriptHash":"8177d64c5ef83961c2a9751e87ac7da38fb97cd4fecc85d624f0b7a95b8514ea","cast":[19413,19421,19422,19423,19426,19427,19428,19429,20025],"area":[19417,19418,19419,19420,19424,19430,19432,19433,19436,19438,19442,19444],"damage":[19415,19437,19441],"knockback":[19488]},
   "coverage": [],
   "windows": []
 }

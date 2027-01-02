@@ -1,3 +1,7 @@
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
 using AEAssist4.ContentPacks;
 using Xunit;
 
@@ -143,5 +147,86 @@ public sealed class RepositoryDisplayNameResolverTests
             RepositoryDisplayNameResolver.BuildTooltip("Very Long Custom Repository Name", "Very Long Custom Reposi\u2026", url: null));
 
         Assert.Null(RepositoryDisplayNameResolver.BuildTooltip("Built-in", "Built-in", url: null));
+    }
+
+    [Fact]
+    public async Task LegacyDefaultHostSegLabelIsIgnoredSoManifestDisplayNameWins()
+    {
+        const string slugUrl = "https://packs.example.test/repos/community-pack/pack-index.json";
+        const string rootUrl = "https://root.example.test/";
+        const string customUrl = "https://custom.example.test/repos/team-pack/pack-index.json";
+
+        using var temp = new ContentPackTestFixtures.TempDirectory("legacy-repo-label");
+        var packsRoot = Path.Combine(temp.Path, "packs");
+        Directory.CreateDirectory(packsRoot);
+        File.WriteAllText(
+            Path.Combine(packsRoot, ContentPackInstallService.RepositoriesFileName),
+            JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                repositories = new[]
+                {
+                    new { url = slugUrl, label = "packs.example.test/pack-index.json" },
+                    new { url = rootUrl, label = "root.example.test" },
+                    new { url = customUrl, label = "Team Custom Name" },
+                }
+            }),
+            Encoding.UTF8);
+
+        var allReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new StubHttpHandler(req =>
+        {
+            var url = req.RequestUri!.AbsoluteUri;
+            var (sourceId, displayName) = url switch
+            {
+                slugUrl => ("community-src", "Community Pack Official"),
+                rootUrl => ("root-src", "Root Pack Official"),
+                customUrl => ("team-src", "Team Pack Official"),
+                _ => throw new InvalidOperationException($"Unexpected URL: {url}"),
+            };
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new
+                {
+                    schema = ContentPackRemoteIndex.ExpectedSchema,
+                    schemaVersion = ContentPackRemoteIndex.ExpectedSchemaVersion,
+                    sourceId,
+                    displayName,
+                    packs = Array.Empty<object>(),
+                }), Encoding.UTF8, "application/json"),
+            };
+        });
+
+        using var lifecycle = new ContentPackLifecycleService(packsRoot);
+        using var runtime = new ContentPackRuntimeService(lifecycle);
+        using var installer = new ContentPackInstallService(runtime, dispatcher: null, handler);
+
+        // 探查前：旧默认 host/seg 标签被清空，分别回退为干净短名/主机名；真实自定义标签保持不变。
+        var before = installer.RepositorySources.ToDictionary(s => s.Url, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("community-pack", before[slugUrl].Label);
+        Assert.Equal("root.example.test", before[rootUrl].Label);
+        Assert.Equal("Team Custom Name", before[customUrl].Label);
+
+        installer.RepositorySourcesChanged += () =>
+        {
+            if (installer.RepositorySources.Count == 3 && installer.RepositorySources.All(s => s.State == ContentPackRepoProbeState.Ready))
+                allReady.TrySetResult();
+        };
+
+        installer.ProbeAllRepositorySources();
+        await allReady.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        // 探查后：清单 DisplayName 生效，不再被旧自动生成的 host/seg 默认标签压制；真实自定义标签仍优先。
+        var after = installer.RepositorySources.ToDictionary(s => s.Url, StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("Community Pack Official", after[slugUrl].Label);
+        Assert.Equal("Root Pack Official", after[rootUrl].Label);
+        Assert.Equal("Team Custom Name", after[customUrl].Label);
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
     }
 }

@@ -151,18 +151,44 @@ public sealed class T03QueenEternalMechanicsTests
             var sink = new EncounterMechanicSink();
             var frameIdx = 1UL;
 
+            // Event-only StatusApplied without a <=1.5s snapshot assumes default 15s remaining -> must NOT lock stillness early.
             Step(module, tracker, sink, 10_000L, ref frameIdx, new Vector2(100f, 100f),
             [
                 new CombatEvent(CombatEventKind.StatusApplied, BossEntityId, 4130u, 10_000L, 1, 1UL, TargetObjectId: SelfPlayerId, AuxiliaryValue: 1u)
             ]);
 
+            Assert.Equal(WorldSpecialMode.None, sink.ImminentSpecialMode);
+            Assert.False(sink.StillnessWindow.IsActive);
+
+            // Once snapshot reports RemainingMs <= 1500, enforce NoMovement without suppressing actions.
+            var finalFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(15_000L, TerritoryInterphos, frameIdx++),
+                Player = new PlayerSnapshot(
+                    SelfPlayerId, JobId.Paladin, 100, new Vector3(100f, 0f, 100f), 0f,
+                    150_000u, 150_000u, 10_000u, 10_000u, false, false, null, null, false, true, BossEntityId)
+                { Role = JobRole.Tank },
+                Entities = new EntitySnapshot[] { MakeBoss() },
+                Party = new PartyMemberSnapshot[]
+                {
+                    new(0, SelfPlayerId, JobId.Paladin, 100, 150_000u, 150_000u, 10_000u, 10_000u, false)
+                    { Role = JobRole.Tank, PositionYalms = new Vector3(100f, 0f, 100f) }
+                },
+                Statuses = new StatusSnapshot[] { new(SelfPlayerId, 4130u, BossEntityId, 1_500L, 1) },
+                Events = new CombatEventBatch(14_984L, 15_000L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
+            };
+            var finalWorld = tracker.ProcessFrame(in finalFrame, module);
+            sink.BeginFrame(finalWorld.NowSec);
+            module.Update(in finalWorld);
+            module.Emit(in finalWorld, sink);
+
             Assert.Equal(WorldSpecialMode.NoMovement, sink.ImminentSpecialMode);
             Assert.False(sink.SuppressActions);
             Assert.True(sink.StillnessWindow.IsActive);
 
-            Step(module, tracker, sink, 15_000L, ref frameIdx, new Vector2(100f, 100f),
+            Step(module, tracker, sink, 16_600L, ref frameIdx, new Vector2(100f, 100f),
             [
-                new CombatEvent(CombatEventKind.StatusRemoved, BossEntityId, 4130u, 15_000L, 1, 2UL, TargetObjectId: SelfPlayerId)
+                new CombatEvent(CombatEventKind.StatusRemoved, BossEntityId, 4130u, 16_600L, 1, 2UL, TargetObjectId: SelfPlayerId)
             ]);
             Assert.Equal(WorldSpecialMode.None, sink.ImminentSpecialMode);
             Assert.False(sink.StillnessWindow.IsActive);
@@ -507,6 +533,99 @@ public sealed class T03QueenEternalMechanicsTests
                 new CombatEvent(CombatEventKind.StatusRemoved, BossEntityId, 3815u, 34_000L, 1, 2UL, TargetObjectId: SelfPlayerId)
             ]);
             Assert.Null(sink.NextMitigationInSec);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void AbsoluteAuthority_ZeroTargetActionEffect_DoesNotClearAllFlares()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+            const ulong ally1 = 0x10000022UL;
+            const ulong ally2 = 0x10000023UL;
+
+            CombatFrame MakePartyFrame(long ms, CombatEvent[] evs) => new()
+            {
+                Header = new CombatFrameHeader(ms, TerritoryInterphos, frameIdx++),
+                Player = new PlayerSnapshot(SelfPlayerId, JobId.RedMage, 100, new Vector3(100f, 0f, 100f), 0f,
+                    150_000u, 150_000u, 10_000u, 10_000u, false, false, null, null, false, true, BossEntityId),
+                Entities = new EntitySnapshot[]
+                {
+                    MakeBoss(),
+                    new(ally1, 0u, CombatEntityCategory.PartyMember, new Vector3(92f, 0f, 92f), 0.5f, 0f, false, false, null, null, true, false, false, true, 150_000u, 150_000u, 10_000u, 10_000u, null),
+                    new(ally2, 0u, CombatEntityCategory.PartyMember, new Vector3(108f, 0f, 92f), 0.5f, 0f, false, false, null, null, true, false, false, true, 150_000u, 150_000u, 10_000u, 10_000u, null),
+                },
+                Party = new PartyMemberSnapshot[]
+                {
+                    new(0, SelfPlayerId, JobId.RedMage, 100, 150_000u, 150_000u, 10_000u, 10_000u, false) { PositionYalms = new Vector3(100f, 0f, 100f) },
+                    new(1, ally1, JobId.Paladin, 100, 150_000u, 150_000u, 10_000u, 10_000u, false) { PositionYalms = new Vector3(92f, 0f, 92f) },
+                    new(2, ally2, JobId.WhiteMage, 100, 150_000u, 150_000u, 10_000u, 10_000u, false) { PositionYalms = new Vector3(108f, 0f, 92f) },
+                },
+                Statuses = Array.Empty<StatusSnapshot>(),
+                Events = new CombatEventBatch(Math.Max(0L, ms - 16L), ms, new EventLoss(EventLossKind.Complete, null), evs)
+            };
+
+            var f0 = MakePartyFrame(10_000L,
+            [
+                new(CombatEventKind.Headmarker, BossEntityId, 327u, 10_000L, 1, 1UL, TargetObjectId: ally1),
+                new(CombatEventKind.Headmarker, BossEntityId, 327u, 10_000L, 1, 2UL, TargetObjectId: ally2),
+            ]);
+            var w0 = tracker.ProcessFrame(in f0, module);
+            sink.BeginFrame(w0.NowSec);
+            module.Update(in w0);
+            module.Emit(in w0, sink);
+            Assert.Equal(2, sink.Hazards.Length);
+
+            var f1 = MakePartyFrame(10_500L,
+            [
+                new(CombatEventKind.ActionEffect, BossEntityId, 39518u, 10_500L, 1, 3UL, TargetObjectId: 0UL),
+            ]);
+            var w1 = tracker.ProcessFrame(in f1, module);
+            sink.BeginFrame(w1.NowSec);
+            module.Update(in w1);
+            module.Emit(in w1, sink);
+            Assert.Equal(2, sink.Hazards.Length);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void LegitimateForce_OnCastCancelled_ClearsActiveHazards()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            Step(module, tracker, sink, 20_000L, ref frameIdx, new Vector2(100f, 100f),
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36638u, 20_000L, 1, 1UL)
+                {
+                    EffectPositionYalms = new Vector3(85f, 0f, 90f)
+                }
+            ]);
+            Assert.NotEmpty(sink.Hazards.ToArray());
+
+            Step(module, tracker, sink, 21_000L, ref frameIdx, new Vector2(100f, 100f),
+            [
+                new CombatEvent(CombatEventKind.CastCancelled, BossEntityId, 36638u, 21_000L, 1, 2UL)
+            ]);
+            Assert.Empty(sink.Hazards.ToArray());
         }
         finally
         {

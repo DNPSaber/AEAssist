@@ -3571,6 +3571,7 @@ property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatR
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatRoutine.Contracts.ConfirmPolicy ConfirmPolicy { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatRoutine.Contracts.WeaveTiming Weave { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public System.Nullable<long> DeadlineMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool AllowGcdTailOgcd { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool AllowIdleOgcd { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool AllowInvincibleTarget { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool DungeonTrash { get; init; }

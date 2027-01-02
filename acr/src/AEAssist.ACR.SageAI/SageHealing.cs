@@ -469,17 +469,26 @@ internal static class SageHealing
         long timelineNowMs,
         bool dungeonSaveBurst)
     {
-        if (timeline is not null
-            && (timeline.FightRemainingMs(timelineNowMs) <= 2_500
-                || timeline.NextDowntimeInMs(timelineNowMs) <= 2_500))
+        var resolvedTarget = false;
+        var hasAttackableTarget = false;
+        EntitySnapshot target = default;
+        if (timeline is not null)
         {
-            return true;
+            if (timeline.FightRemainingMs(timelineNowMs) <= 2_500)
+                return true;
+            if (timeline.IsUntargetableAt(timelineNowMs))
+            {
+                hasAttackableTarget = TargetQuery.TryHostileTarget(frame, out target, out _, AttackRange);
+                resolvedTarget = true;
+            }
+            if (timeline.EffectiveDowntimeInMs(default, timelineNowMs, hasAttackableTarget) <= 2_500)
+                return true;
         }
 
         return dungeonSaveBurst
             && frame.Encounter.IsDungeon == true
             && frame.Encounter.InBossBattle != true
-            && TargetQuery.TryHostileTarget(frame, out var target, out _, AttackRange)
+            && (resolvedTarget ? hasAttackableTarget : TargetQuery.TryHostileTarget(frame, out target, out _, AttackRange))
             && DungeonTrashQuery.Measure(frame, in target).IsDyingPack();
     }
 

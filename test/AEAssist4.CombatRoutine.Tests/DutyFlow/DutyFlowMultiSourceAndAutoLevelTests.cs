@@ -1,4 +1,7 @@
+using System.Net;
+using System.Net.Http;
 using System.Numerics;
+using System.Text;
 using System.Text.Json;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
@@ -375,6 +378,104 @@ public sealed class DutyFlowMultiSourceAndAutoLevelTests : IDisposable
         var groups = _duty.GetSourceGroups();
         var proGroup = Assert.Single(groups, g => string.Equals(g.SourceId, $"repo:{rawRepoUrl}", StringComparison.OrdinalIgnoreCase));
         Assert.Equal("dutyflow-pro", proGroup.DisplayName);
+    }
+
+    [Fact]
+    public async Task SourceGroupDoesNotLetFallbackSnapshotLabelOverrideManifestName()
+    {
+        const string repoUrl = "https://34-96-201-240.sslip.io:8443/repos/dutyflow-pro/trust-repo.json";
+        var ct = TestContext.Current.CancellationToken;
+
+        var tempRoot = Directory.CreateTempSubdirectory("ae4-df-fallback-label-").FullName;
+        try
+        {
+            var installDir = Path.Combine(tempRoot, "install");
+            var dataDir = Path.Combine(tempRoot, "data");
+            var builtInDir = Path.Combine(installDir, "Packs", "_official", "duties");
+            var reposDir = Path.Combine(dataDir, "DutyFlowRepos");
+            Directory.CreateDirectory(builtInDir);
+            Directory.CreateDirectory(reposDir);
+
+            WriteInstalledRepoPackage(
+                reposDir,
+                packageId: "dutyflow-pro-fallback-pack",
+                displayName: "DutyFlow Pro Fallback Pack",
+                sourceUrl: repoUrl,
+                dutyKey: "d06haukke",
+                territoryId: 1040u,
+                cfcId: 6u,
+                minLevel: 28,
+                flowDisplayName: "Pro-Haukke",
+                requiresTp: true);
+
+            var config = new Configuration { Probe = new ProbeSettings { Enabled = false } };
+            var entry = new DutyFlowRepositorySourceEntry
+            {
+                Url = repoUrl,
+                Label = "dutyflow-pro",
+                Enabled = true,
+            };
+            config.DutyFlow.RepositorySources.Add(entry);
+
+            var world = new SimulatedCombatWorld();
+            var host = new MockDalamudHost(world);
+            var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($$"""
+                    {
+                      "schemaVersion": 1,
+                      "name": "DutyFlow Pro Official",
+                      "packages": [{
+                        "packageId": "dutyflow-pro-fallback-pack",
+                        "version": "1.1.0",
+                        "downloadUrl": "pkg.zip",
+                        "sha256": "{{new string('a', 64)}}"
+                      }]
+                    }
+                    """, Encoding.UTF8, "application/json"),
+            });
+
+            using var repoService = new DutyFlowRepositoryService(config, host.PluginInterface, reposDir, handler);
+            await repoService.ProbeSourceAsync(repoUrl, ct);
+
+            // 快照中 src.Label 仍保留旧短名 "dutyflow-pro"，同时清单已探查到 "DutyFlow Pro Official"。
+            var probed = Assert.Single(repoService.Snapshot.Sources);
+            Assert.Equal("dutyflow-pro", probed.Label);
+            Assert.Equal("DutyFlow Pro Official", probed.Manifest?.Name);
+
+            var services = new ServiceCollection();
+            services.AddSingleton<IDalamudHost>(host);
+            ServiceRegistrar.Register(services);
+            SimulatorEnvironment.Apply(services, world);
+            services.AddSingleton(RuntimePathLayout.Resolve(installDir, dataDir));
+            services.AddSingleton(config);
+            services.AddSingleton(repoService);
+
+            using var provider = services.BuildServiceProvider();
+            var duty = provider.GetRequiredService<DutyFlowService>();
+
+            // 用户并未设置自定义备注（清空 entry.Label）：不得用快照中回退生成的 src.Label 压过 Manifest.Name。
+            entry.Label = string.Empty;
+            duty.GetAvailableFlows(forceReload: true);
+            var manifestGroup = Assert.Single(duty.GetSourceGroups(), g => string.Equals(g.SourceId, $"repo:{repoUrl}", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal("DutyFlow Pro Official", manifestGroup.DisplayName);
+
+            // 用户设置了真实自定义备注时，自定义备注仍应优先于 Manifest.Name。
+            entry.Label = "My Custom Flows";
+            duty.GetAvailableFlows(forceReload: true);
+            var customGroup = Assert.Single(duty.GetSourceGroups(), g => string.Equals(g.SourceId, $"repo:{repoUrl}", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal("My Custom Flows", customGroup.DisplayName);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
+
+    private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
     }
 
     public void Dispose()

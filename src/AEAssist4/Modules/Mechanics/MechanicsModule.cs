@@ -430,6 +430,18 @@ internal sealed class MechanicsModule : IModule
                 SettingSearch.MarkLastItem("mechanics.radar_transparent_background");
                 UiTooltip.ForLast(_localization.Translate("mechanics.radar_transparent_background_hint")); // 隐藏雷达窗口底色与外框，仅保留透明标题、场地轮廓、危险区与标记（未锁定时仍可拖动位置）。
 
+                var dangerHighlightLabel = _localization.Translate("mechanics.radar_danger_highlight"); // 危险高亮提示
+                if (CanPlaceNextCheckboxOnSameLine(dangerHighlightLabel))
+                    UiLayout.SameLine();
+                var showDangerHighlight = settings.Radar.ShowDangerHighlight;
+                if (ConfigCheckbox.Draw(dangerHighlightLabel, ref showDangerHighlight))
+                {
+                    settings.Radar.ShowDangerHighlight = showDangerHighlight;
+                    _changed = true;
+                }
+                SettingSearch.MarkLastItem("mechanics.radar_danger_highlight");
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_danger_highlight_hint")); // 角色身处危险区、或即将因机制处理失误受到高伤害时，雷达外框变为红色高亮（透明背景模式下高亮雷达画布边缘）。
+
                 var zoomPercent = RadarUiSettings.NormalizeZoomScale(settings.Radar.ZoomScale) * 100f;
                 var zoomLabel = SettingSearch.Label("mechanics.radar_zoom_scale"); // 雷达缩放
                 using (UiLayout.WithLabeledItemWidth(ClearanceSliderWidth, zoomLabel))

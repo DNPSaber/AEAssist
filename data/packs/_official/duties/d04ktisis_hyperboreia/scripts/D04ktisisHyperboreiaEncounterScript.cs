@@ -694,6 +694,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
             private const int MaxCastSlots = 16;
             private struct Entry
             {
+                public uint Sequence;
                 public ulong CasterId;
                 public Vector2 OriginXZ;
                 public float FacingRad;
@@ -702,11 +703,13 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
 
             private readonly Entry[] _entries = new Entry[MaxCastSlots];
             private int _count;
+            private uint _nextSeq = 1u;
 
             public override void Reset()
             {
                 Array.Clear(_entries, 0, _count);
                 _count = 0;
+                _nextSeq = 1u;
             }
 
             public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(25375u);
@@ -717,6 +720,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                 {
                     _entries[_count++] = new Entry
                     {
+                        Sequence = _nextSeq++,
                         CasterId = caster.EntityId,
                         OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
                         FacingRad = cast.RotationRad,
@@ -768,7 +772,7 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                     if (endSec <= world.NowSec)
                         continue;
                     var start = MathF.Max(world.NowSec, endSec - 0.35f);
-                    var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40f, 2f, start, endSec, ownerEntityId: e.CasterId, id: HazardSpec.InstanceId(25375u, e.CasterId), actionId: 25375u);
+                    var spec = HazardSpec.Rect(e.OriginXZ, e.FacingRad, 40f, 2f, start, endSec, ownerEntityId: e.CasterId, id: HazardSpec.InstanceId(25375u, e.Sequence), actionId: 25375u);
                     sink.SubmitHazard(in spec);
                 }
             }

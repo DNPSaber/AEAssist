@@ -180,7 +180,7 @@ internal static class AnalyticRefiner
                 ? ulong.MaxValue
                 : continueDelayedMask;
             var segEndRelT = hasObstacleDomain && !hasWaited ? anchorTime + (Vector2.Distance(anchor, candidate) / effSpeed) : relT;
-            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: isLast || !hasObstacleDomain, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask))
+            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: isLast || !hasObstacleDomain, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask, enforceCushionStartDeadline: anchorTime > 1e-4f))
             {
                 lastClearPt = candidate;
                 lastClearRelT = segEndRelT;
@@ -219,7 +219,7 @@ internal static class AnalyticRefiner
                     ? ulong.MaxValue
                     : continueDelayedMask;
                 segEndRelT = hasObstacleDomain && !hasWaited ? anchorTime + (Vector2.Distance(anchor, candidate) / effSpeed) : relT;
-                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: isLast || !hasObstacleDomain, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask))
+                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: isLast || !hasObstacleDomain, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask, enforceCushionStartDeadline: anchorTime > 1e-4f))
                 {
                     lastClearPt = candidate;
                     lastClearRelT = segEndRelT;
@@ -246,7 +246,7 @@ internal static class AnalyticRefiner
             if (isLast && candidate != pt)
             {
                 var ptEndRelT = hasObstacleDomain && !hasWaited ? anchorTime + (Vector2.Distance(anchor, pt) / effSpeed) : relT;
-                if (IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + ptEndRelT, cfg, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: true, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask))
+                if (IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + ptEndRelT, cfg, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: true, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask, enforceCushionStartDeadline: anchorTime > 1e-4f))
                 {
                     ws.Waypoints[wpCount] = pt;
                     ws.WaypointArriveTimes[wpCount] = ptEndRelT;
@@ -428,7 +428,8 @@ internal static class AnalyticRefiner
         bool allowPreActiveCrossing = false,
         bool requireExitDelayedByEnd = true,
         ulong allowedDelayedHazardMask = ulong.MaxValue,
-        ulong obstacleDetourDelayedMask = 0UL)
+        ulong obstacleDetourDelayedMask = 0UL,
+        bool enforceCushionStartDeadline = false)
     {
         var clearThreshold = slideDurationSec.HasValue ? 0f : -0.01f;
         var dist = Vector2.Distance(a, b);
@@ -456,6 +457,7 @@ internal static class AnalyticRefiner
         var startOccupiedMask = 0UL;
         var startRawOutsideMask = 0UL;
         var delayedOccupiedMask = 0UL;
+        var startCushionDeadlineMask = 0UL;
         var finiteExitAllowedMask = 0UL;
         var boundaryExitMask = 0UL;
         Span<float> startOccSdf = stackalloc float[64];
@@ -504,6 +506,14 @@ internal static class AnalyticRefiner
                         startRawOutsideMask |= bit;
                     if (activatesMidWalk)
                         delayedOccupiedMask |= bit;
+                    if (enforceCushionStartDeadline
+                        && activeAtStart
+                        && startTimeSec < h.StartSec
+                        && !h.IsInvertedSafeZone
+                        && !h.IsContinuousAvoidance)
+                    {
+                        startCushionDeadlineMask |= bit;
+                    }
                     if ((activatesMidWalk || slideDurationSec.HasValue) && h.StartSec > startTimeSec && h.StartSec <= endTimeSec)
                     {
                         var actFrac = activationDuration > 1e-4f
@@ -679,7 +689,14 @@ internal static class AnalyticRefiner
                         return false;
                     prevOccSdf[i] = sdf;
                     if (sdf >= clearThreshold)
+                    {
                         activeOccupiedMask &= ~bit;
+                        startCushionDeadlineMask &= ~bit;
+                    }
+                    else if ((startCushionDeadlineMask & bit) != 0UL && evalSec >= h.StartSec - 1e-4f && h.EndSec > evalSec)
+                    {
+                        return false;
+                    }
                 }
             }
         }

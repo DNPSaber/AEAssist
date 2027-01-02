@@ -773,6 +773,64 @@ public sealed class SageCombatRunTests
     }
 
     [Fact]
+    public void AddersgallOvercapIgnoresCurrentUntargetableWindowWhenLiveTargetExistsButRespectsActionLocked()
+    {
+        var tank = Ally(FirstAlly, 2, 100, 4);
+        var untargetable = new StaticCombatTimeline(new TimelineSchedule(
+            120_000,
+            [new TimelineSegment(0, 15_000, TimelineWindowFlags.Untargetable)],
+            [], [], []));
+        InRotation(World(100, tank), mitigate: true, heal: true, autoKardia: false, (_, combat, rotation) =>
+        {
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            rotation.SettingsValues = ui.ContractSettings;
+            var frame = BuildResolveFrame(
+                rotation.ActionCatalog,
+                playerMp: 8_000,
+                isMoving: false,
+                allies: [tank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new SageGauge(2, 0, false, 3_000),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                onCooldownActionKeys: ["psyche"]);
+            rotation.OnUpdate(frame, combat.Snapshot.Epoch);
+            var decision = rotation.Resolve(frame, ogcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
+            Assert.Equal("druochole", decision.Intent.ActionKey.Value);
+            return true;
+        }, timeline: untargetable);
+
+        var actionLocked = new StaticCombatTimeline(new TimelineSchedule(
+            120_000,
+            [new TimelineSegment(0, 15_000, TimelineWindowFlags.ActionLocked)],
+            [], [], []));
+        InRotation(World(100, tank), mitigate: true, heal: true, autoKardia: false, (_, combat, rotation) =>
+        {
+            var ogcdKey = rotation.ResolverRegistrations.Single(r => r.Lane == ResolverLane.Ogcd).Key;
+            var ui = Assert.IsAssignableFrom<IRotationUiSession>(App.Resolve<IRotationUiService>().Current);
+            rotation.SettingsValues = ui.ContractSettings;
+            var frame = BuildResolveFrame(
+                rotation.ActionCatalog,
+                playerMp: 8_000,
+                isMoving: false,
+                allies: [tank],
+                enemies: [Hostile(Enemy, 10, dummy: true).Snapshot],
+                statuses: [],
+                gauge: new SageGauge(2, 0, false, 3_000),
+                canSubmitGcd: false,
+                canSubmitOgcd: true,
+                onCooldownActionKeys: ["psyche"]);
+            rotation.OnUpdate(frame, combat.Snapshot.Epoch);
+            var decision = rotation.Resolve(frame, ogcdKey, combat.Snapshot.Epoch);
+            Assert.Equal(ResolverOutcome.NoDecision, decision.Outcome);
+            return true;
+        }, timeline: actionLocked);
+    }
+
+    [Fact]
     public void DungeonDyingTrashHoldsPsychePneumaAndDotsWhileBossProceeds()
     {
         var tank = Ally(FirstAlly, 2, 100, 4);

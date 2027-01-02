@@ -47,6 +47,7 @@ internal sealed class ScholarPolicy
         var mode = ScholarSettings.ReadAetherflowReserveMode(context);
         _debugReserveMode = mode;
         var now = _tracker.Snapshot(frame).TimelineNowMs(frame);
+        var hasAttackableTarget = TargetQuery.TryAttackTarget(frame, out _, out _, AttackRange);
         _debugReserve = ScholarAetherflowReserve.Evaluate(
             frame,
             _party,
@@ -56,7 +57,7 @@ internal sealed class ScholarPolicy
             now,
             ScholarAetherflowReserve.CooldownMs(frame),
             _timeline.FightRemainingMs(now),
-            _timeline.NextDowntimeInMs(now));
+            _timeline.EffectiveDowntimeInMs(default, now, hasAttackableTarget));
     }
 
     public ScholarDebugMetrics SampleDebugMetrics(ICombatFrame frame) =>

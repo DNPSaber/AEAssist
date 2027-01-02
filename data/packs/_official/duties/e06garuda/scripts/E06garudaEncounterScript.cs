@@ -607,7 +607,10 @@ public sealed class E06garudaEncounterScript : EcsEncounterModule
                 var wallSpec = HazardSpec.Rect(
                     _lineOriginXZ, _lineRotRad, LineLengthYalms, WallHalfWidthYalms,
                     startSec, endSec, backLengthYalms: LineLengthYalms,
-                    id: AidVacuumSlice, dangerWeight: 4.5f, actionId: AidVacuumSlice);
+                    id: AidVacuumSlice, dangerWeight: 4.5f, actionId: AidVacuumSlice) with
+                {
+                    BlinkBarrier = new BlinkBarrier(startSec, endSec)
+                };
                 sink.SubmitHazard(in wallSpec);
             }
 
@@ -655,13 +658,14 @@ public sealed class E06garudaEncounterScript : EcsEncounterModule
             for (var i = 0; i < _orbCount; i++)
             {
                 ref readonly var o = ref _orbs[i];
+                var orbHazardId = HazardSpec.InstanceId(AidExplosion, o.EntityId);
                 if (o.CastingExplosion)
                 {
                     var endSec = MathF.Max(world.NowSec + 0.1f, o.CastEndSec);
                     var startSec = MathF.Max(world.NowSec, endSec - 0.35f);
                     var expSpec = HazardSpec.Circle(
                         o.PosXZ, OrbRadiusYalms, startSec, endSec,
-                        id: AidExplosion + (uint)i, dangerWeight: 3.0f, actionId: AidExplosion);
+                        id: orbHazardId, dangerWeight: 3.0f, actionId: AidExplosion);
                     sink.SubmitHazard(in expSpec);
                 }
                 else if (hasPull)
@@ -671,7 +675,7 @@ public sealed class E06garudaEncounterScript : EcsEncounterModule
                     var startSec = MathF.Max(world.NowSec, endSec - 0.5f);
                     var predSpec = HazardSpec.Circle(
                         predictedPos, OrbRadiusYalms, startSec, endSec,
-                        id: AidExplosion + (uint)i, dangerWeight: 2.5f, actionId: AidExplosion);
+                        id: orbHazardId, dangerWeight: 2.5f, actionId: AidExplosion);
                     sink.SubmitHazard(in predSpec);
                 }
             }
@@ -784,6 +788,7 @@ public sealed class E06garudaEncounterScript : EcsEncounterModule
         {
             public ulong CasterId;
             public uint ResolveActionId;
+            public uint HazardId;
             public Vector2 OriginXZ;
             public float FacingRad;
             public float EndSec;
@@ -791,6 +796,7 @@ public sealed class E06garudaEncounterScript : EcsEncounterModule
 
         private readonly ConeEntry[] _cones = new ConeEntry[MaxCones];
         private int _count;
+        private ulong _nextSeq;
 
         public FerostormComponent(EncounterModule module) : base(module) { }
 
@@ -800,6 +806,7 @@ public sealed class E06garudaEncounterScript : EcsEncounterModule
         {
             Array.Clear(_cones, 0, _count);
             _count = 0;
+            _nextSeq = 0UL;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -862,10 +869,31 @@ public sealed class E06garudaEncounterScript : EcsEncounterModule
 
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
-            if (cast.ActionId is AidFerostormAoe or AidFerostormRaktapaksaAoe)
+            if (cast.ActionId is not (AidFerostormAoe or AidFerostormRaktapaksaAoe))
+                return;
+
+            var removed = false;
+            for (var i = _count - 1; i >= 0; i--)
             {
-                Array.Clear(_cones, 0, _count);
-                _count = 0;
+                ref readonly var c = ref _cones[i];
+                if (c.ResolveActionId != cast.ActionId)
+                    continue;
+                var sameCaster = c.CasterId == caster.EntityId;
+                var sameFacing = MathF.Abs(MechanicsMath.WrapAngleRad(c.FacingRad - cast.RotationRad)) < 0.1f;
+                if (sameCaster || sameFacing)
+                {
+                    RemoveAt(i);
+                    removed = true;
+                }
+            }
+
+            if (!removed)
+            {
+                for (var i = _count - 1; i >= 0; i--)
+                {
+                    if (_cones[i].ResolveActionId == cast.ActionId && nowSec >= _cones[i].EndSec - 0.6f)
+                        RemoveAt(i);
+                }
             }
         }
 
@@ -887,7 +915,7 @@ public sealed class E06garudaEncounterScript : EcsEncounterModule
                 var spec = HazardSpec.Cone(
                     c.OriginXZ, c.FacingRad, ConeLengthYalms, ConeHalfAngleRad,
                     startSec, c.EndSec,
-                    id: c.ResolveActionId + (uint)i, dangerWeight: 3.0f, actionId: c.ResolveActionId);
+                    id: c.HazardId, dangerWeight: 3.0f, actionId: c.ResolveActionId);
                 sink.SubmitHazard(in spec);
             }
         }
@@ -900,6 +928,7 @@ public sealed class E06garudaEncounterScript : EcsEncounterModule
             {
                 CasterId = casterId,
                 ResolveActionId = resolveActionId,
+                HazardId = HazardSpec.InstanceId(resolveActionId, ++_nextSeq),
                 OriginXZ = originXZ,
                 FacingRad = facingRad,
                 EndSec = endSec

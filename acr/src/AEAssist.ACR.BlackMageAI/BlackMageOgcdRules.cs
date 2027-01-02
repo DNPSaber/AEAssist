@@ -448,7 +448,9 @@ internal static class BlackMageOgcdRules
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs))
         {
             matchedRuleId = "blm.ogcd.transpose-aoe";
-            return SelfOgcd(Transpose, allowIdle: true);
+            return ResolverResult.Execute(
+                IntentBuild.Ogcd(Transpose.Key, target: ActionTarget.Self).Intent
+                with { AllowIdleOgcd = true, AllowGcdTailOgcd = true });
         }
 
         matchedRuleId = null;

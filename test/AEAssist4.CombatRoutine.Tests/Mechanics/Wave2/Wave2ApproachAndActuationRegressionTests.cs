@@ -793,8 +793,9 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
         WriteBoundedBossDutyWithBody(territoryId, dutyKey, emitBody);
     }
 
-    private void WriteBoundedBossDutyWithBody(uint territoryId, string dutyKey, string emitBody)
+    private void WriteBoundedBossDutyWithBody(uint territoryId, string dutyKey, string emitBody, string? arenaBoundsExpr = null)
     {
+        var arenaExpr = arenaBoundsExpr ?? "ArenaBoundsSpec.Rect(Vector2.Zero, 16f, 16f)";
         var scriptDir = Path.Combine(_rootDir, "scripts", dutyKey);
         Directory.CreateDirectory(scriptDir);
         var manifestDir = Path.Combine(_rootDir, "global", "duties");
@@ -828,7 +829,7 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
                 public string DutyKey => "{{dutyKey}}";
                 public uint TerritoryId => {{territoryId}}u;
 
-                public {{className}}() : base(ArenaBoundsSpec.Rect(Vector2.Zero, 16f, 16f)) => RegisterComponents();
+                public {{className}}() : base({{arenaExpr}}) => RegisterComponents();
                 protected override void OnInitializeComponents() => RegisterComponents();
                 private void RegisterComponents() => ActivatePersistentComponent(new Emitter(this));
 
@@ -1037,6 +1038,103 @@ public sealed class Wave2ApproachAndActuationRegressionTests : IDisposable
 
         Assert.False(mechanics.LatestMicroRequest.IsActive && mechanics.LatestMicroRequest.TargetPoint3D.Z < bossHitbox + playerHitbox + 2.65f,
             $"Expected tuck latch to release when hazard blocks inner ring, got microReq={mechanics.LatestMicroRequest.IsActive} target={mechanics.LatestMicroRequest.TargetPoint3D}");
+    }
+
+    [Fact]
+    public void MeleeReEngage_ReleasesTuckLatchWhenCenterHoleBlocksInnerRingWithoutHazards()
+    {
+        const uint territoryId = 9984u;
+        const string dutyKey = "w2_tuck_unwalkable_release";
+        // Boss hitbox 2.85 + player hitbox 0.50 = 3.35；中心洞半径 5.45f（加 0.50f 边缘内缩 => 阻断半径 5.95f）。
+        // 玩家在 2.80y（6.15f）可通行，而 2.40y 内收点（5.75f）落在洞内不可通行；且无任何活跃危险。
+        WriteBoundedBossDutyWithBody(
+            territoryId,
+            dutyKey,
+            string.Empty,
+            arenaBoundsExpr: "ArenaBoundsSpec.CustomDiff(Vector2.Zero, 16f, 0f, Vector2.Zero, 5.45f)");
+
+        const float bossHitbox = 2.85f;
+        const float playerHitbox = 0.5f;
+        var startZ = bossHitbox + playerHitbox + 2.80f;
+
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(world.Player with
+        {
+            Job = JobId.Ninja,
+            Role = JobRole.MeleeDps,
+            Level = 100,
+            PositionYalms = new Vector3(0f, 0f, startZ),
+            FacingRadians = MathF.PI,
+            IsDead = false
+        });
+        using var host = new MockDalamudHost(world);
+
+        var config = new Configuration();
+        config.DutyFlow.Enabled = false;
+        config.Mechanics.Enabled = true;
+        config.Mechanics.ControlMovement = true;
+        config.Mechanics.AutoApproachTargetInCombat = true;
+        config.Mechanics.AsyncSolverEnabled = false;
+        config.Mechanics.AutoSprintEnabled = false;
+        config.Mechanics.CustomDutiesDirectory = _rootDir;
+
+        var movement = new MockMemApiMovement(world);
+        var navigation = new MockMemApiNavigation(world);
+        var arbiter = new MovementArbiter(movement, navigation, new MacroNavexController(navigation), new MacroNavexController(navigation));
+        var sampler = new RollingPatchSampler(navigation, new RollingWalkablePatch());
+        var clock = new ZeroClock();
+        using var encounterHost = new EncounterHost(config, computeClock: clock, scriptCacheDirectoryOverride: _scriptCacheDir);
+        Assert.True(encounterHost.PrewarmTerritoryForReplay(territoryId, TimeSpan.FromSeconds(30)));
+        using var solveDispatcher = new MechanicsSolveDispatcher(config, clock);
+        using var mechanics = new MechanicsCoordinator(
+            config,
+            encounterHost,
+            new AutoHazardSensor(new EmptyGeometryData()),
+            solveDispatcher,
+            new MechanicsWorldHintsChannel(),
+            new MechanicsUnplannedHitTracker(),
+            movementArbiter: arbiter);
+        using var service = new MovementService(
+            config,
+            arbiter,
+            sampler,
+            mechanics,
+            new StubMacroSource(),
+            new MockMemApiDuty(world),
+            new MacroNavexController(navigation),
+            host.ObjectTable,
+            world.Clock,
+            combatPositioning: new CombatPositioningController(),
+            dutyContextSource: new StubDutyContextSource(),
+            mechanicsCoordinator: mechanics,
+            navigation: navigation);
+
+        // 先在攻击环外（3.20y）一帧触发内收锁存，再移至 2.80y 安全边缘验证无危险时因内收点不可通行立即解除锁存。
+        var outerFrame = MakeCombatFrame(
+            sampledAtMs: 40_000L,
+            territoryId: territoryId,
+            jobId: JobId.Ninja,
+            role: JobRole.MeleeDps,
+            playerPos: new Vector3(0f, 0f, bossHitbox + playerHitbox + 3.20f),
+            bossHitboxRadius: bossHitbox,
+            inBossBattle: true,
+            actionStates: []);
+        mechanics.OnCombatFrame(in outerFrame, isCombatPaused: false, isCombatStopped: false);
+
+        var edgeFrame = MakeCombatFrame(
+            sampledAtMs: 40_050L,
+            territoryId: territoryId,
+            jobId: JobId.Ninja,
+            role: JobRole.MeleeDps,
+            playerPos: world.Player.PositionYalms,
+            bossHitboxRadius: bossHitbox,
+            inBossBattle: true,
+            actionStates: []);
+        mechanics.OnCombatFrame(in edgeFrame, isCombatPaused: false, isCombatStopped: false);
+        service.OnFrameworkUpdate();
+
+        Assert.False(mechanics.LatestMicroRequest.IsActive && mechanics.LatestMicroRequest.TargetPoint3D.Z < bossHitbox + playerHitbox + 2.65f,
+            $"Expected tuck latch to release when center hole blocks inner ring, got microReq={mechanics.LatestMicroRequest.IsActive} target={mechanics.LatestMicroRequest.TargetPoint3D}");
     }
 
     private static void TryDeleteDir(string path)

@@ -287,13 +287,26 @@ public sealed partial class DutyFlowService
         //    无 SourceUrl 的手动落盘包按 pkg:<packageId> 独立分组。
         if (_repositoryService is not null)
         {
+            var configuredLabelsByUrl = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var configuredSources = _configuration.DutyFlow.RepositorySources;
+            if (configuredSources is not null)
+            {
+                for (var i = 0; i < configuredSources.Count; i++)
+                {
+                    var entry = configuredSources[i];
+                    if (entry is not null && !string.IsNullOrWhiteSpace(entry.Url) && !string.IsNullOrWhiteSpace(entry.Label))
+                        configuredLabelsByUrl[entry.Url.Trim()] = entry.Label.Trim();
+                }
+            }
+
             var snapshot = _repositoryService.Snapshot;
             var sourceLabelByUrl = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < snapshot.Sources.Count; i++)
             {
                 var src = snapshot.Sources[i];
+                configuredLabelsByUrl.TryGetValue(src.Url.Trim(), out var userLabel);
                 sourceLabelByUrl[src.Url] = RepositoryDisplayNameResolver.Resolve(
-                    customLabel: src.Label,
+                    customLabel: userLabel,
                     manifestName: src.Manifest?.Name,
                     url: src.Url);
             }

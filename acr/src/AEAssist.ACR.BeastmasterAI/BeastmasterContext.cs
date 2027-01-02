@@ -95,7 +95,7 @@ internal readonly ref struct BeastmasterOgcdContext(
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => BeastmasterPolicy.TimelineNowMs(Frame);
     public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => Timeline?.NextDowntimeInMs(TimelineNowMs) ?? long.MaxValue;
+    public long DowntimeInMs => Timeline?.EffectiveDowntimeInMs(default, TimelineNowMs, Target.HasValue) ?? long.MaxValue;
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public float RangeMargin => QueueLeadMs(Frame, ActionKind.Ogcd) > 0 && Frame.Player.IsMoving == true ? PreQueueRangeBufferYalms : 0f;
     public BeastmasterGauge? Gauge => Frame.JobGauge?.Beastmaster;

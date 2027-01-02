@@ -272,8 +272,8 @@ public sealed class DD2d21065EncounterScript : MultiBossEncounterScript
             {
                 if (_shrunk)
                     sink.SetArenaBounds(ArenaBoundsSpec.Circle(center, 19.9f));
-                if (_warningActive)
-                    sink.SubmitHazard(HazardSpec.Donut(center, 19.9f, 27f, MathF.Max(world.NowSec, _warningEndSec - 0.35f), MathF.Max(world.NowSec, _warningEndSec), id: FumesActionId, actionId: FumesActionId));
+                if (_warningActive && _warningEndSec > world.NowSec)
+                    sink.SubmitHazard(HazardSpec.Donut(center, 19.9f, 27f, MathF.Max(world.NowSec, _warningEndSec - 0.35f), _warningEndSec, id: FumesActionId, actionId: FumesActionId));
             }
         }
 

@@ -343,12 +343,54 @@ public sealed partial class MechanicsRadarOverlayRenderer : IUiOverlayRenderer, 
         var drawList = ImGui.GetWindowDrawList();
         DrawLayers(drawList, in transform, snapshot, _configuration.Mechanics.Debug, radarSettings, in _tags, effectiveTransparent, _clipWorkspace);
 
+        if (radarSettings.ShowDangerHighlight)
+        {
+            var alert = RadarDangerAlertEvaluator.Evaluate(snapshot);
+            if (alert.IsActive)
+                DrawDangerHighlight(drawList, transform, effectiveTransparent, scale);
+        }
+
         // 透明无标题栏模式且允许移动时，保留整个画布区域的拖拽移动能力。
         if (ShouldEnableTransparentCanvasDrag(
                 radarSettings.LockPosition,
                 radarSettings.TransparentBackground,
                 hudEditing))
             IslandPanel.DragSurfaceAt("##ae4_radar_drag", canvasMin, avail, out _);
+    }
+
+    // 危险态仅画恒定红色外框（不闪烁），普通模式描窗口外框、透明背景模式描雷达画布外沿，均避开画布裁剪区域。
+    private static void DrawDangerHighlight(ImDrawListPtr drawList, in RadarCanvasTransform transform, bool transparentBackground, float scale)
+    {
+        var (strokeThickness, glowThickness, inset) = RadarDangerAlertEvaluator.ComputeWindowBorderMetrics(scale);
+        var glowCol = ImGui.GetColorU32(RadarDangerAlertEvaluator.ResolveGlowColor());
+        var strokeCol = ImGui.GetColorU32(RadarDangerAlertEvaluator.ResolveStrokeColor());
+
+        Vector2 min;
+        Vector2 max;
+        float rounding;
+        if (transparentBackground)
+        {
+            min = transform.CanvasMin + new Vector2(inset, inset);
+            max = transform.CanvasMax - new Vector2(inset, inset);
+            rounding = 6f * scale;
+        }
+        else
+        {
+            var windowMin = ImGui.GetWindowPos();
+            min = windowMin + new Vector2(inset, inset);
+            max = windowMin + ImGui.GetWindowSize() - new Vector2(inset, inset);
+            rounding = IslandTheme.WindowRounding * scale;
+        }
+
+        if (max.X <= min.X || max.Y <= min.Y)
+            return;
+
+        // 放开窗口 InnerClipRect（左右默认内缩半个 WindowPadding），避免贴外缘的竖向描边与圆角被裁切。
+        using (ClipRectScope.FullScreen(drawList))
+        {
+            drawList.AddRect(min, max, glowCol, rounding, ImDrawFlags.None, glowThickness);
+            drawList.AddRect(min, max, strokeCol, rounding, ImDrawFlags.None, strokeThickness);
+        }
     }
 
     /// <summary>

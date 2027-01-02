@@ -99,7 +99,7 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/cll1brionac4thlegionhelldiver/scripts",
-      "sha256": "39b6b6030e3d9575d1e28b3ede4369b351495dc3a1979c45ddbb76a89061837d",
+      "sha256": "4b7d9032651c7832266cd58038d8a64a2f27a1c7b8bda0460dd283fa0137519c",
       "sourceId": "_official",
       "territoryId": 920,
       "scriptDirectory": "duties/cll1brionac4thlegionhelldiver/scripts",
@@ -110,7 +110,7 @@
         },
         {
           "path": "duties/cll1brionac4thlegionhelldiver/scripts/Cll1brionac4thlegionhelldiverEncounterScript.Cll.cs",
-          "sha256": "92f779fe31379f0bd4ac7495f53f4b7bc746d93cce0468714b623144a3df9b25"
+          "sha256": "2aca23cfbccf9bbdf3761a9fca25fe702b211b875faeb70fdb0c4906f53382f9"
         },
         {
           "path": "duties/cll1brionac4thlegionhelldiver/scripts/Cll1brionac4thlegionhelldiverEncounterScript.Duels.cs",
@@ -132,11 +132,11 @@
       "variant": "ecs-cll1brionac4thlegionhelldiver",
       "root": "bundle",
       "path": "duties/cll1brionac4thlegionhelldiver/timeline/forecast.json",
-      "sha256": "3936a738f54f27d0393f9db8a3cccbd0ad93bc4186edcbb61f36567071ca90b8",
+      "sha256": "c1e8046bf0e6bee3ec4b55ba7acfac75ea8ea9971dc9c4cb4fe22daa145fedd6",
       "sourceId": "_official",
       "territoryId": 920,
       "encounterId": "ecs-cll1brionac4thlegionhelldiver",
-      "encounterHash": "39b6b6030e3d9575"
+      "encounterHash": "4b7d9032651c7832"
     },
     {
       "dutyKey": "criticalengagement",
@@ -189,14 +189,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d01holminster/scripts",
-      "sha256": "5e4976c6f52fc3a2823655616163a1f16f88b763b0931b8b6937c92912223899",
+      "sha256": "3dccd199bd02d974d5a6c1530f94492146a1f03e614f58bb8bf9c6093fd7a0b3",
       "sourceId": "_official",
       "territoryId": 837,
       "scriptDirectory": "duties/d01holminster/scripts",
       "files": [
         {
           "path": "duties/d01holminster/scripts/D01holminsterEncounterScript.cs",
-          "sha256": "ba5a39e3101f3b6094c3c3787227462a1d1294b2bca0185adbfcdab1bef18e8d"
+          "sha256": "673f3b2a59db4c369aa7f91fd0188fc8ebebd8f72bc9249b76d9e40bf486f9df"
         }
       ]
     },
@@ -217,11 +217,11 @@
       "variant": "ecs-d01holminster",
       "root": "bundle",
       "path": "duties/d01holminster/timeline/forecast.json",
-      "sha256": "d1c71697bb072b1ac3ba31eda7195b66b43be4bac2832d861d35cb34268fe0f1",
+      "sha256": "f4d71079fee6d1d35d4a0523ae1bb264997c2b70490e28325c41e97917763de1",
       "sourceId": "_official",
       "territoryId": 837,
       "encounterId": "ecs-d01holminster",
-      "encounterHash": "5e4976c6f52fc3a2"
+      "encounterHash": "3dccd199bd02d974"
     },
     {
       "dutyKey": "d02dohn_mheg",
@@ -349,14 +349,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/d05mt_gulg/scripts",
-      "sha256": "dbfcf6e23c5dd2ac5dd32e731328458169718b548953aa9dadbcb9981c62af79",
+      "sha256": "edd0d47e43cb83336360b2f6a620447aeae123cf607c5516ffc86d4545a09139",
       "sourceId": "_official",
       "territoryId": 822,
       "scriptDirectory": "duties/d05mt_gulg/scripts",
       "files": [
         {
           "path": "duties/d05mt_gulg/scripts/D05mtGulgEncounterScript.cs",
-          "sha256": "a184526c46f1f294f92947b6458554c43b5aeb9b49baa91d7671ca35286643ea"
+          "sha256": "fc0f71f354ea618a90b9ef10d8221111af1f74fc1ff5461a0c99c2f407f13376"
         }
       ]
     },
@@ -377,11 +377,11 @@
       "variant": "ecs-d05mt_gulg",
       "root": "bundle",
       "path": "duties/d05mt_gulg/timeline/forecast.json",
-      "sha256": "f26a52ce31a87ea1c5e233862e879f2d5872e532907392f9d7d7dc0c754f11fa",
+      "sha256": "a0c508d7cc9af2ea26e5d95dbdec84451dfe6322b3e67495160e8ec4d82559b7",
       "sourceId": "_official",
       "territoryId": 822,
       "encounterId": "ecs-d05mt_gulg",
-      "encounterHash": "dbfcf6e23c5dd2ac"
+      "encounterHash": "edd0d47e43cb8333"
     },
     {
       "dutyKey": "d06amaurot",
@@ -890,14 +890,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/e06garuda/scripts",
-      "sha256": "ac2a5f4e2ab90f73e4635a57437332a20948ea00a9fed4e1ef491580330e6289",
+      "sha256": "8177d64c5ef83961c2a9751e87ac7da38fb97cd4fecc85d624f0b7a95b8514ea",
       "sourceId": "_official",
       "territoryId": 903,
       "scriptDirectory": "duties/e06garuda/scripts",
       "files": [
         {
           "path": "duties/e06garuda/scripts/E06garudaEncounterScript.cs",
-          "sha256": "aa7df2d697b6dc9a4a24fac47b96c6bb6f72980bce2be3064da885d0d74872f1"
+          "sha256": "2f3985856ba40651e1f343a7c67ba5243ab18e46ad438b4b8b8a414af15aac44"
         }
       ]
     },
@@ -907,11 +907,11 @@
       "variant": "ecs-e06garuda",
       "root": "bundle",
       "path": "duties/e06garuda/timeline/forecast.json",
-      "sha256": "edc07ed258f80600e662e97287d2ccd3e3a462fcfbbc1f25ad97411cb8ad2c0f",
+      "sha256": "17b49333fb7a237f9c25ca87830679b89b07145cfa166201300e30b3c825009e",
       "sourceId": "_official",
       "territoryId": 903,
       "encounterId": "ecs-e06garuda",
-      "encounterHash": "ac2a5f4e2ab90f73"
+      "encounterHash": "8177d64c5ef83961"
     },
     {
       "dutyKey": "e07theidolofdarkness",

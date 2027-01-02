@@ -694,4 +694,139 @@ public sealed class T04ZeleniaMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void ThunderSlash_InterleavedAB_EmitsOnlyTwoEarliestByEndSec()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            // Interleave 4 staggered waves: A(t=10s, dur 6.7s -> 16.7s), B(t=11s -> 17.7s), A(t=12s -> 18.7s), B(t=13s -> 19.7s).
+            Step(module, tracker, sink, 10_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.CastStarted, 0x40000201UL, 43082u, 10_000L, 1, 1UL) { EffectPositionYalms = new Vector3(100f, 0f, 100f) }
+            ]);
+            Step(module, tracker, sink, 11_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.CastStarted, 0x40000202UL, 43083u, 11_000L, 1, 2UL) { EffectPositionYalms = new Vector3(100f, 0f, 100f) }
+            ]);
+            Step(module, tracker, sink, 12_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.CastStarted, 0x40000203UL, 43082u, 12_000L, 1, 3UL) { EffectPositionYalms = new Vector3(100f, 0f, 100f) }
+            ]);
+            Step(module, tracker, sink, 13_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.CastStarted, 0x40000204UL, 43083u, 13_000L, 1, 4UL) { EffectPositionYalms = new Vector3(100f, 0f, 100f) }
+            ]);
+
+            Assert.Equal(2, sink.Hazards.Length);
+            var endSecs = sink.Hazards.ToArray().Select(h => h.EndSec).OrderBy(x => x).ToArray();
+            Assert.InRange(endSecs[0], 6.5f, 6.9f);
+            Assert.InRange(endSecs[1], 7.5f, 7.9f);
+
+            // Finishing first wave promotes the 3rd wave (8.7s relative to t=10s).
+            Step(module, tracker, sink, 16_700L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.CastFinished, 0x40000201UL, 43082u, 16_700L, 1, 5UL)
+            ]);
+            Assert.Equal(2, sink.Hazards.Length);
+            endSecs = sink.Hazards.ToArray().Select(h => h.EndSec).OrderBy(x => x).ToArray();
+            Assert.InRange(endSecs[0], 7.5f, 7.9f);
+            Assert.InRange(endSecs[1], 8.5f, 8.9f);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void ShockPuddle_ThreeOverlappingCasters_StaysAliveUntilAllFinish()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            var pos = new Vector3(96f, 0f, 105f);
+            const ulong c1 = 0x40000301UL;
+            const ulong c2 = 0x40000302UL;
+            const ulong c3 = 0x40000303UL;
+
+            Step(module, tracker, sink, 50_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.ActionEffect, c1, 43058u, 50_000L, 1, 1UL) { EffectPositionYalms = pos },
+                new(CombatEventKind.ActionEffect, c2, 43058u, 50_000L, 1, 2UL) { EffectPositionYalms = pos },
+                new(CombatEventKind.ActionEffect, c3, 43058u, 50_000L, 1, 3UL) { EffectPositionYalms = pos },
+            ]);
+            Assert.Single(sink.Hazards.ToArray());
+
+            Step(module, tracker, sink, 51_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.ActionEffect, c1, 43063u, 51_000L, 1, 4UL) { EffectPositionYalms = pos },
+            ]);
+            Assert.Single(sink.Hazards.ToArray());
+
+            Step(module, tracker, sink, 51_100L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.ActionEffect, c2, 43063u, 51_100L, 1, 5UL) { EffectPositionYalms = pos },
+            ]);
+            Assert.Single(sink.Hazards.ToArray());
+
+            Step(module, tracker, sink, 51_200L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.ActionEffect, c3, 43063u, 51_200L, 1, 6UL) { EffectPositionYalms = pos },
+            ]);
+            Assert.Empty(sink.Hazards.ToArray());
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void RoseFloorAndThunder_MonotonicSeqIds_DoNotCollideAfterRemoval()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+
+            Step(module, tracker, sink, 60_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.CastStarted, 0x40000401UL, 43101u, 60_000L, 1, 1UL) { EffectPositionYalms = new Vector3(95f, 0f, 100f) },
+                new(CombatEventKind.CastStarted, 0x40000402UL, 43101u, 60_000L, 1, 2UL) { EffectPositionYalms = new Vector3(105f, 0f, 100f) },
+            ]);
+            Assert.Equal(2, sink.Hazards.Length);
+            var id1 = sink.Hazards[0].Id;
+            var id2 = sink.Hazards[1].Id;
+            Assert.NotEqual(id1, id2);
+
+            Step(module, tracker, sink, 61_000L, ref frameIdx, new Vector2(100f, 108f),
+            [
+                new(CombatEventKind.CastFinished, 0x40000401UL, 43101u, 61_000L, 1, 3UL),
+                new(CombatEventKind.CastStarted, 0x40000403UL, 43101u, 61_000L, 1, 4UL) { EffectPositionYalms = new Vector3(100f, 0f, 95f) },
+            ]);
+            Assert.Equal(2, sink.Hazards.Length);
+            var newIds = sink.Hazards.ToArray().Select(h => h.Id).ToArray();
+            Assert.Equal(2, newIds.Distinct().Count());
+            Assert.DoesNotContain(id1, newIds);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

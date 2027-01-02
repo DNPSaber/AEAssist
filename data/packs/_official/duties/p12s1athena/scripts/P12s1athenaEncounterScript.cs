@@ -117,6 +117,14 @@ public sealed class P12s1athenaEncounterScript : MultiBossEncounterScript
                     ecs.ClearArenaModifierSynced(ModIdTiles);
             }
 
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidSample);
+                sink.RegisterOwnedActionId(AidPalladionDestroyPlatforms);
+                sink.RegisterOwnedActionId(AidTheosUltima);
+                sink.RegisterOwnedActionId(AidOnTheSoul);
+            }
+
             public override void OnMapEffect(in MapEffectEvent mapEffect)
             {
                 if (mapEffect.Index > 7)
@@ -440,6 +448,11 @@ public sealed class P12s1athenaEncounterScript : MultiBossEncounterScript
             {
                 if (Module is P12S2PallasAthenaModule ecs)
                     ecs.ClearArenaModifierSynced(ModIdGaiaochos);
+            }
+
+            public override void RegisterOwnedIds(IMechanicSink sink)
+            {
+                sink.RegisterOwnedActionId(AidGaiaochos);
             }
 
             public override void OnMapEffect(in MapEffectEvent mapEffect)

@@ -446,7 +446,9 @@ public sealed partial class ContentPackInstallService
                     continue;
 
                 var label = ReadString(item, "label");
-                var customLabel = string.IsNullOrWhiteSpace(label) || RepositoryDisplayNameResolver.IsRawUrl(label)
+                var customLabel = string.IsNullOrWhiteSpace(label)
+                    || RepositoryDisplayNameResolver.IsRawUrl(label)
+                    || IsLegacyDefaultRepoLabel(label, uri)
                     ? string.Empty
                     : label.Trim();
                 _repoCustomLabels[normalized] = customLabel;
@@ -557,5 +559,14 @@ public sealed partial class ContentPackInstallService
         }
 
         handlers.Invoke();
+    }
+
+    private static bool IsLegacyDefaultRepoLabel(string label, Uri uri) =>
+        string.Equals(label.Trim(), BuildDefaultRepoLabel(uri), StringComparison.OrdinalIgnoreCase);
+
+    private static string BuildDefaultRepoLabel(Uri uri)
+    {
+        var seg = Path.GetFileName(uri.AbsolutePath.TrimEnd('/'));
+        return string.IsNullOrWhiteSpace(seg) ? uri.Host : $"{uri.Host}/{seg}";
     }
 }

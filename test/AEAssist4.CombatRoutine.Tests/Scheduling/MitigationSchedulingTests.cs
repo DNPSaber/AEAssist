@@ -993,15 +993,15 @@ public sealed class MitigationSchedulingTests
             new HotkeyCapture());
         var timeline = new TimelineInterpreter();
 
-        // At remaining = 3500ms (inside KnockbackLeadMs + 1000, outside KnockbackLeadMs): HostState populated, action held.
-        timelineService.SetPhaseState(new TimelinePhaseState("p1", 9_500, 0));
+        // At remaining = 4500ms (inside KnockbackLeadMs + 1000, outside DefaultKnockbackLeadMs=4200ms): HostState populated, action held.
+        timelineService.SetPhaseState(new TimelinePhaseState("p1", 8_500, 0));
         world.Advance(100);
         service.ProcessFrame(hotkeys, timeline, dispatcher);
         Assert.NotNull(service.Snapshot.HostState.KnockbackAtMs);
         Assert.Equal(0, world.ActionRequests);
 
-        // At remaining = 2500ms (inside KnockbackLeadMs): Arm's Length is submitted once.
-        timelineService.SetPhaseState(new TimelinePhaseState("p1", 10_500, 0));
+        // At remaining = 3500ms (inside DefaultKnockbackLeadMs=4200ms): Arm's Length is submitted once.
+        timelineService.SetPhaseState(new TimelinePhaseState("p1", 9_500, 0));
         world.Advance(100);
         service.ProcessFrame(hotkeys, timeline, dispatcher);
         Assert.Equal(1, world.ActionRequests);

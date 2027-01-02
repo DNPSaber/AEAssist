@@ -1144,10 +1144,10 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                     {
                         _torrentFirstFacingRad = cast.RotationRad;
                     }
-                    else if (orderIndex == 1 && !_torrentHasDirection)
+                    else if (orderIndex >= 1 && !_torrentHasDirection)
                     {
                         var delta = MechanicsMath.WrapAngleRad(cast.RotationRad - _torrentFirstFacingRad);
-                        if (MathF.Abs(delta) > 0.25f)
+                        if (MathF.Abs(delta) > 0.25f && MathF.Abs(delta) < 2.2f)
                         {
                             _torrentStepRad = delta > 0f ? (MathF.PI * 0.25f) : -(MathF.PI * 0.25f);
                             _torrentHasDirection = true;
@@ -1615,7 +1615,7 @@ public sealed class Ex75EncounterScript : EcsEncounterModule
                             actionId: o.Big ? AidViolentBurst : AidBurst));
                     }
                 }
-                else if (isAssignedToMe && partnerExists && !playerIsTank && (!partnerAlive || partnerVuln))
+                else if (isAssignedToMe && partnerExists && !playerIsTank && (!partnerAlive || partnerVuln) && orbDistFromCenter > EmergencySoakOrbRadiusYalms)
                 {
                     CheckBackupSoakerForOrb(in world, o.LastPosXZ, world.Player.PosXZ, contactTouchDist, waitOffset, out var helperReady, out _);
                     if (!helperReady)

@@ -158,7 +158,7 @@ public sealed class D01holminsterEncounterScript : MultiBossEncounterScript
                         endSec,
                         certainty: t.EntityId == selfId ? HazardCertainty.SelfOwnedDynamic : HazardCertainty.AllyOwnedDynamic,
                         ownerEntityId: t.EntityId,
-                        id: 15830u + (uint)i,
+                        id: HazardSpec.InstanceId(15830u, t.EntityId),
                         actionId: 15830u);
                     sink.SubmitHazard(in spec);
                 }

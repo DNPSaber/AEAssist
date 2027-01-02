@@ -1380,7 +1380,10 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         {
             var now = world.NowSec;
             for (var i = 0; i < _puddleCount; i++)
-                sink.SubmitHazard(HazardSpec.Circle(_puddles[i].PosXZ, 3f, now, MathF.Max(now, _puddles[i].EndSec), id: _puddles[i].Id, actionId: AidSkyblind));
+            {
+                if (_puddles[i].EndSec > now)
+                    sink.SubmitHazard(HazardSpec.Circle(_puddles[i].PosXZ, 3f, now, _puddles[i].EndSec, id: _puddles[i].Id, actionId: AidSkyblind));
+            }
 
             for (var s = 0; s < 8; s++)
             {
@@ -3631,18 +3634,18 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
             var now = world.NowSec;
-            if (_swirlingActive)
+            if (_swirlingActive && _swirlingEnd > now)
                 sink.SubmitHazard(HazardSpec.Donut(_swirlingOrigin, 20f, 35f, now, _swirlingEnd, id: AidSwirlingBlizzard, actionId: AidSwirlingBlizzard));
-            if (_wingsActive)
+            if (_wingsActive && _wingsEnd > now)
                 sink.SubmitHazard(HazardSpec.Rect(_wingsOrigin, _wingsFacing, 50f, 11f, now, _wingsEnd, id: AidHallowedWingsAoeLeft, actionId: AidHallowedWingsAoeLeft));
             var avoidFire = world.HasStatus(world.Player.EntityId, SidBoiling) || world.HasStatus(world.Player.EntityId, SidPyretic);
             var avoidIce = world.HasStatus(world.Player.EntityId, SidFreezing) || world.HasStatus(world.Player.EntityId, SidIceResistanceDown);
-            if (_cauterizeNActive && !avoidIce)
+            if (_cauterizeNActive && !avoidIce && _cauterizeNEnd > now)
                 sink.SubmitHazard(HazardSpec.Rect(_cauterizeNOrigin, _cauterizeNFacing, 80f, 11f, now, _cauterizeNEnd, id: AidCauterizeN, actionId: AidCauterizeN));
-            if (_cauterizeHActive && !avoidFire)
+            if (_cauterizeHActive && !avoidFire && _cauterizeHEnd > now)
                 sink.SubmitHazard(HazardSpec.Rect(_cauterizeHOrigin, _cauterizeHFacing, 80f, 11f, now, _cauterizeHEnd, id: AidCauterizeH, actionId: AidCauterizeH));
 
-            if (_akhAfahActive)
+            if (_akhAfahActive && _akhAfahEnd > now)
             {
                 // 2 x 4-man Light Party stacks (G1 vs G2); avoid opposite Light Party cluster.
                 var myLpMask = PartyGroupHelper.ResolveLightPartyMask(world.Player.PartyPosition);
@@ -3667,7 +3670,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     {
                         var oppPos = oppCenter / oppCount;
                         avoidCenters[avoidCount++] = oppPos;
-                        sink.SubmitHazard(HazardSpec.Circle(oppPos, 5.5f, MathF.Max(now, _akhAfahEnd - 0.35f), MathF.Max(now, _akhAfahEnd), HazardCertainty.DeterministicStatic, 0UL, AidAkhAfahHAoe, dangerWeight: 2.5f, actionId: AidAkhAfahHAoe));
+                        sink.SubmitHazard(HazardSpec.Circle(oppPos, 5.5f, MathF.Max(now, _akhAfahEnd - 0.35f), _akhAfahEnd, HazardCertainty.DeterministicStatic, 0UL, AidAkhAfahHAoe, dangerWeight: 2.5f, actionId: AidAkhAfahHAoe));
                     }
 
                     Span<ulong> excluded = stackalloc ulong[1];
@@ -3928,14 +3931,17 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
         {
             var now = world.NowSec;
             for (var i = 0; i < _blastCount; i++)
-                sink.SubmitHazard(HazardSpec.Cross(_blasts[i].PosXZ, 0f, 44f, 3f, now, MathF.Max(now, _blasts[i].EndSec), id: _blasts[i].Id, actionId: AidFlameBlast));
+            {
+                if (_blasts[i].EndSec > now)
+                    sink.SubmitHazard(HazardSpec.Cross(_blasts[i].PosXZ, 0f, 44f, 3f, now, _blasts[i].EndSec, id: _blasts[i].Id, actionId: AidFlameBlast));
+            }
 
-            if (_hotWingActive)
+            if (_hotWingActive && _hotWingEnd > now)
             {
                 for (var i = 0; i < _hotWingCount; i++)
-                    sink.SubmitHazard(HazardSpec.Rect(_hotWingOrigin[i], _hotWingFacing[i], 50f, 10.5f, now, MathF.Max(now, _hotWingEnd), id: _hotWingIds[i], actionId: AidHotWingAoe));
+                    sink.SubmitHazard(HazardSpec.Rect(_hotWingOrigin[i], _hotWingFacing[i], 50f, 10.5f, now, _hotWingEnd, id: _hotWingIds[i], actionId: AidHotWingAoe));
             }
-            if (_hotTailActive)
+            if (_hotTailActive && _hotTailEnd > now)
                 sink.SubmitHazard(HazardSpec.Rect(_hotTailOrigin, _hotTailFacing, 50f, 8f, now, _hotTailEnd, id: AidHotTailAoe, actionId: AidHotTailAoe));
 
             if (_akhMornActive)
@@ -3970,9 +3976,9 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
             }
 
             // Wroth Flames: 4 SpreadingFlames (spread), 2 EntangledFlames (2x2-man stacks), 2 blank (pair 1-to-1 with Entangled).
-            if (_spreadMask.Bits != 0UL || _entangledMask.Bits != 0UL)
+            if ((_spreadMask.Bits != 0UL || _entangledMask.Bits != 0UL) && _flamesEndSec > now)
             {
-                var flamesEnd = MathF.Max(now, _flamesEndSec);
+                var flamesEnd = _flamesEndSec;
                 var flamesStart = MathF.Max(now, flamesEnd - 0.35f);
                 var selfSlot = world.PlayerSlot;
                 var selfIsSpread = (uint)selfSlot < 8u && _spreadMask.Has(selfSlot);
@@ -4116,13 +4122,13 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                 }
             }
 
-            if (_touchdownActive)
+            if (_touchdownActive && _touchdownEndSec > now)
             {
                 sink.SubmitHazard(HazardSpec.Circle(ArenaCenterXZ, 20f, now, _touchdownEndSec, id: AidTouchdownAoe, actionId: AidTouchdownAoe));
                 sink.SubmitHazard(HazardSpec.Circle(ArenaCenterXZ + new Vector2(0f, 25f), 20f, now, _touchdownEndSec, id: AidTouchdownAoe + 1u, actionId: AidTouchdownAoe));
             }
 
-            if (_boilingMask.Bits != 0UL)
+            if (_boilingMask.Bits != 0UL && _pyreticEndSec > now)
             {
                 sink.SubmitKinematicsOverride(new KinematicsSpec
                 {

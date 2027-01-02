@@ -78,6 +78,9 @@ public sealed class RadarUiSettings
     /// <summary>是否使用透明背景显示 2D 战术雷达（默认关闭；隐藏标题栏、底色与外框）。</summary>
     public bool TransparentBackground { get; set; }
 
+    /// <summary>是否在玩家身处危险区或即将因机制失误受到高伤害时高亮雷达外框（默认开启，透明背景模式下高亮画布边缘）。</summary>
+    public bool ShowDangerHighlight { get; set; } = true;
+
     /// <summary>是否在 3D 场景与 2D 雷达上显示弹跳垫、传送门、交互与特殊技能等非平面引导。</summary>
     public bool ShowTraversalGuides { get; set; } = true;
 

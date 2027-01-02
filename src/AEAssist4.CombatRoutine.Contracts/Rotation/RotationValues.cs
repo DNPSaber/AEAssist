@@ -291,6 +291,8 @@ public readonly record struct ActionIntent(
     public bool AllowInvincibleTarget { get; init; }
     /// <summary>允许姿态或挑衅等能力技在 GCD 空闲时立即提交。</summary>
     public bool AllowIdleOgcd { get; init; }
+    /// <summary>允许能力技在无织入槽的 GCD 尾段排队窗口内提前提交（仅限星灵移位等需抢在下一 GCD 前生效的能力技；普通空闲能力技不受影响）。</summary>
+    public bool AllowGcdTailOgcd { get; init; }
 }
 
 /// <summary>Resolver 返回的决策值。</summary>

@@ -511,10 +511,11 @@ public sealed class E06GarudaMechanicsTests
             Step(module, tracker, sink, 82_700L, ref frameIdx, selfSafeSouth, baseActors, party,
                 [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00800040u, 82_700L, 3, 3UL, AuxiliaryValue: 1u)]);
 
-            // At 90.0s (well past cast finish), wind wall Z in [96,104] MUST remain active.
+            // At 90.0s (well past cast finish), wind wall Z in [96,104] MUST remain active and carry BlinkBarrier.
             Step(module, tracker, sink, 90_000L, ref frameIdx, selfSafeSouth, baseActors, party, []);
             var wall90 = Assert.Single(sink.Hazards.ToArray());
             Assert.Equal(AidVacuumSliceAuto, wall90.Id);
+            Assert.True(wall90.BlinkBarrier.IsDefined);
             Assert.True(wall90.SignedDistance(new Vector2(89.2f, 100f)) < 0f);
             Assert.True(wall90.SignedDistance(selfSafeSouth) > 0f);
 
@@ -548,7 +549,8 @@ public sealed class E06GarudaMechanicsTests
             Assert.True(hazards[guardIdx].SignedDistance(selfSafeSouth) > 0f);
             Assert.True(hazards[guardIdx].SignedDistance(selfSafeEast) > 0f);
 
-            var predOrb = Assert.Single(hazards, h => h.Kind == HazardKind.Circle && h.Id >= AidExplosionAuto && h.Id < AidExplosionAuto + 8u);
+            var expectedOrbId = HazardSpec.InstanceId(AidExplosionAuto, orbId);
+            var predOrb = Assert.Single(hazards, h => h.Kind == HazardKind.Circle && h.Id == expectedOrbId);
             Assert.Equal(8f, predOrb.Param1, precision: 2);
             Assert.InRange(Vector2.Distance(predOrb.Origin, new Vector2(94f, 111f)), 0f, 0.1f);
 
@@ -621,6 +623,58 @@ public sealed class E06GarudaMechanicsTests
             Assert.Equal(2, cones2.Length);
             Assert.Contains(cones2, c => MathF.Abs(MechanicsMath.WrapAngleRad(c.FacingRadians - (MathF.PI * 0.25f))) < 0.02f);
             Assert.Contains(cones2, c => MathF.Abs(MechanicsMath.WrapAngleRad(c.FacingRadians - (-MathF.PI * 0.75f))) < 0.02f);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Ferostorm_StableInstanceIds_AndPreciseResolveClearing()
+    {
+        using var loaded = LoadE6NScript(out var tempDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            var frameIdx = 1UL;
+            var tankPos = new Vector2(100f, 96f);
+            var dpsPos = new Vector2(108f, 100f);
+            var selfPos = new Vector2(100f, 114f);
+            var helperConeA = 0x40000231UL;
+            var actors = MakeActors(tankPos, dpsPos);
+            EntitySnapshot[] actorsWithFacingHelper =
+            [
+                .. actors,
+                MakeEntity(helperConeA, OidHelper, new Vector3(100f, 0f, 100f), facingRad: -MathF.PI * 0.25f)
+            ];
+            var party = MakeParty(selfPos, tankPos, dpsPos);
+
+            // Start both Garuda (19422 -> 19421) and Raktapaksa (19427 -> 19429).
+            Step(module, tracker, sink, 10_000L, ref frameIdx, selfPos, actorsWithFacingHelper, party,
+                [
+                    new CombatEvent(CombatEventKind.CastStarted, GarudaEntityId, 19422u, 10_000L, 1, 1UL),
+                    new CombatEvent(CombatEventKind.CastStarted, IfritEntityId, 19427u, 10_000L, 1, 2UL)
+                ]);
+            var allCones = sink.Hazards.ToArray();
+            var allMeta = sink.HazardMeta.ToArray();
+            Assert.Equal(4, allCones.Length);
+            Assert.All(allCones, c => Assert.True(c.Id >= 0x80000000u));
+            var coneBIdx = Enumerable.Range(0, allCones.Length).Single(i =>
+                allMeta[i].ActionId == 19421u &&
+                MathF.Abs(MechanicsMath.WrapAngleRad(allCones[i].FacingRadians - (MathF.PI * 0.75f))) < 0.02f);
+            var coneBId = allCones[coneBIdx].Id;
+
+            // Resolving helper with facing -PI/4 and actionId 19421 clears ONLY that one cone, preserving coneB and both Raktapaksa (19429) cones.
+            Step(module, tracker, sink, 14_500L, ref frameIdx, selfPos, actorsWithFacingHelper, party,
+                [new CombatEvent(CombatEventKind.ActionEffect, helperConeA, 19421u, 14_500L, 2, 3UL)]);
+            var remaining = sink.Hazards.ToArray();
+            var remainingMeta = sink.HazardMeta.ToArray();
+            Assert.Equal(3, remaining.Length);
+            Assert.Contains(remaining, c => c.Id == coneBId);
+            Assert.Equal(2, remainingMeta.Count(m => m.ActionId == 19429u));
         }
         finally
         {

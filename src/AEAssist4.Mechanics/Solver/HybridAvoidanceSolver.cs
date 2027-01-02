@@ -1238,7 +1238,7 @@ public sealed partial class HybridAvoidanceSolver
             regime = CasterMovementRegime.EmergencyBreak;
             movePermittedNow = true;
             needsMove = true;
-            mustInterrupt = player.IsCasting && !player.SlidecastWindowActive;
+            mustInterrupt = player.IsCasting && !player.SlidecastWindowActive && (!float.IsFinite(slackSec) || slackSec < 0f || castWaitSec > slackSec);
             timeUntilMove = 0f;
         }
         else if (config.HoldPolicyMode == TimelineTurretHoldMode.ImmediateMove)

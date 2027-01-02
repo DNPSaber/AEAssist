@@ -448,10 +448,10 @@ internal static class BlackMageGcdRules
             ref readonly var entity = ref entities[i];
             if (entity.ObjectId == ctx.Target.ObjectId
                 || entity.ObjectKind is not (null or EntityObjectKind.BattleNpc)
-                || entity.Category == CombatEntityCategory.PartyMember
+                || entity.Category != CombatEntityCategory.Hostile
                 || entity.IsDead != false
                 || entity.IsTargetable != false
-                || entity.IsHostile == false
+                || entity.IsHostile != true
                 || entity.MaxHp is not > 0
                 || entity.PositionYalms is not { } pos)
             {

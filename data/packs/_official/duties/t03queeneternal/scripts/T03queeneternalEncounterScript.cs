@@ -257,6 +257,19 @@ public sealed class T03queeneternalEncounterScript : EcsEncounterModule
             }
         }
 
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidLegitimateForce1 or AidLegitimateForce2 or AidLegitimateForce3 or AidLegitimateForce4)
+            {
+                _firstActive = false;
+                _secondActive = false;
+            }
+            else if (cast.ActionId is AidLegitimateForceFollow1 or AidLegitimateForceFollow2)
+            {
+                _secondActive = false;
+            }
+        }
+
         public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId is AidLegitimateForce1 or AidLegitimateForce2 or AidLegitimateForce3 or AidLegitimateForce4)
@@ -764,7 +777,7 @@ public sealed class T03queeneternalEncounterScript : EcsEncounterModule
         private const float HeelDurationSec = 5.2f;
         private const float HeelStackRadiusYalms = 1.8f;
         private const float AccelStopLeadSec = 1.5f;
-        private const float DefaultAccelEventSec = 1.2f;
+        private const float DefaultAccelEventSec = 15.0f;
         private const float GazeStopLeadSec = 2.0f;
 
         private struct MarkEntry
@@ -975,7 +988,7 @@ public sealed class T03queeneternalEncounterScript : EcsEncounterModule
                 var rem = hasAccelSnap && accelSnap.RemainingSec > 0.01f
                     ? accelSnap.RemainingSec
                     : MathF.Max(0f, _accelEndSec - world.NowSec);
-                if (rem <= AccelStopLeadSec)
+                if (rem <= AccelStopLeadSec + 1e-3f)
                 {
                     sink.SubmitKinematicsOverride(new KinematicsSpec
                     {
@@ -1042,16 +1055,17 @@ public sealed class T03queeneternalEncounterScript : EcsEncounterModule
 
         private static void RemoveMark(MarkEntry[] arr, ref int count, ulong targetId)
         {
+            if (targetId == 0UL)
+                return;
             for (var i = count - 1; i >= 0; i--)
             {
-                if (targetId == 0UL || arr[i].TargetId == targetId)
+                if (arr[i].TargetId == targetId)
                 {
                     var rem = count - i - 1;
                     if (rem > 0)
                         Array.Copy(arr, i + 1, arr, i, rem);
                     arr[--count] = default;
-                    if (targetId != 0UL)
-                        return;
+                    return;
                 }
             }
         }

@@ -844,6 +844,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
             {
                 public ulong EntityId;
                 public Vector2 PosXZ;
+                public bool CastSeen;
             }
 
             private struct BurstAoe
@@ -920,6 +921,42 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 return false;
             }
 
+            private bool HasFromCastAoeForSource(ulong entityId)
+            {
+                for (var i = 0; i < _aoeCount; i++)
+                {
+                    if (_aoes[i].SourceEntityId == entityId && _aoes[i].FromCast)
+                        return true;
+                }
+                return false;
+            }
+
+            private bool AllActiveLargeBubblesFromCast()
+            {
+                var foundAny = false;
+                for (var i = 0; i < _bubbleCount; i++)
+                {
+                    if (Vector2.DistanceSquared(_bubbles[i].PosXZ, ArenaCenterXZ) < 0.25f)
+                        continue;
+                    foundAny = true;
+                    if (!_bubbles[i].CastSeen && !HasFromCastAoeForSource(_bubbles[i].EntityId))
+                        return false;
+                }
+                return foundAny;
+            }
+
+            private void MarkBubbleCastSeen(ulong entityId)
+            {
+                for (var i = 0; i < _bubbleCount; i++)
+                {
+                    if (_bubbles[i].EntityId == entityId)
+                    {
+                        _bubbles[i].CastSeen = true;
+                        return;
+                    }
+                }
+            }
+
             private void SyncLargeBubbles(in EncounterWorldView world)
             {
                 for (var i = _bubbleCount - 1; i >= 0; i--)
@@ -976,6 +1013,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
 
                     for (var i = 0; i < _bubbleCount && _aoeCount < _aoes.Length; i++)
                     {
+                        _bubbles[i].CastSeen = false;
                         if (Vector2.DistanceSquared(_bubbles[i].PosXZ, ArenaCenterXZ) < 0.25f)
                             continue;
                         _aoes[_aoeCount++] = new BurstAoe
@@ -993,9 +1031,10 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId != AidBurst)
                     return;
 
-                _wavePending = false;
+                MarkBubbleCastSeen(caster.EntityId);
                 var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 var burstEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 1.2f;
+                var updated = false;
                 for (var i = 0; i < _aoeCount; i++)
                 {
                     if (_aoes[i].SourceEntityId == caster.EntityId)
@@ -1003,10 +1042,11 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                         _aoes[i].PosXZ = pos;
                         _aoes[i].EndSec = burstEndSec;
                         _aoes[i].FromCast = true;
-                        return;
+                        updated = true;
+                        break;
                     }
                 }
-                if (_aoeCount < _aoes.Length)
+                if (!updated && _aoeCount < _aoes.Length)
                 {
                     _aoes[_aoeCount++] = new BurstAoe
                     {
@@ -1017,6 +1057,9 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                         FromCast = true
                     };
                 }
+
+                if (_wavePending && (nowSec >= _waveEndSec - 1.5f || AllActiveLargeBubblesFromCast()))
+                    _wavePending = false;
             }
 
             public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -1024,6 +1067,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                 if (cast.ActionId != AidBurst)
                     return;
 
+                MarkBubbleCastSeen(caster.EntityId);
                 for (var i = _aoeCount - 1; i >= 0; i--)
                 {
                     if (_aoes[i].SourceEntityId == caster.EntityId)
@@ -1045,7 +1089,7 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
                     {
                         for (var i = 0; i < _bubbleCount && _aoeCount < _aoes.Length; i++)
                         {
-                            if (Vector2.DistanceSquared(_bubbles[i].PosXZ, ArenaCenterXZ) < 0.25f)
+                            if (_bubbles[i].CastSeen || Vector2.DistanceSquared(_bubbles[i].PosXZ, ArenaCenterXZ) < 0.25f)
                                 continue;
                             if (HasAoeForSource(_bubbles[i].EntityId))
                                 continue;

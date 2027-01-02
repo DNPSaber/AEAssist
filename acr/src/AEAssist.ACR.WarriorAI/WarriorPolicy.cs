@@ -295,17 +295,16 @@ internal sealed class WarriorPolicy
         ICombatFrame frame,
         bool hasAttackableTarget = false)
     {
-        var ignoreCurrentUntargetable = hasAttackableTarget
-            && timeline is not null
-            && timeline.IsUntargetableAt(timelineNowMs)
-            && !timeline.IsActionLockedAt(timelineNowMs);
-        var timelineDowntime = ignoreCurrentUntargetable ? long.MaxValue : (timeline?.NextDowntimeInMs(timelineNowMs) ?? long.MaxValue);
-        if (timelineDowntime < long.MaxValue)
-            return timelineDowntime;
+        var worldHints = fightRemainingMs == long.MaxValue ? frame.WorldHints : default;
+        if (timeline is not null)
+        {
+            var timelineDowntime = timeline.EffectiveDowntimeInMs(default, timelineNowMs, hasAttackableTarget);
+            return timelineDowntime < long.MaxValue
+                ? timelineDowntime
+                : timeline.EffectiveDowntimeInMs(in worldHints, timelineNowMs, hasAttackableTarget);
+        }
 
-        return fightRemainingMs == long.MaxValue
-            && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var worldDowntime }
-            && !(worldDowntime == 0 && ignoreCurrentUntargetable)
+        return worldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var worldDowntime }
             ? worldDowntime
             : long.MaxValue;
     }

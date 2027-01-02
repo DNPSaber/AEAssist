@@ -272,4 +272,49 @@ public sealed class D08StrayboroughDeadwalkMechanicsTests
             TryDeleteTempDir(tempDir);
         }
     }
+
+    [Fact]
+    public void TeaAwhirlTeacups_TetherDoesNotUseGhostSourceAsCupEntryPos()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var sink = new EncounterMechanicSink();
+            var bossPos = new Vector2(-100f, -100f);
+            var cupInitialPos = new Vector2(10f, 10f);
+            const ulong cupId = 0x4000_9991UL;
+            const ulong ghostId = 0x4000_9992UL;
+
+            var boss = MakeEnemy(BossEntityId, OidJackInThePot, new Vector3(bossPos.X, 0f, bossPos.Y));
+            var cup = MakeEnemy(cupId, 16850u, new Vector3(cupInitialPos.X, 0f, cupInitialPos.Y), targetable: false);
+            var ghost = MakeEnemy(ghostId, 16851u, new Vector3(bossPos.X, 0f, bossPos.Y), targetable: false);
+            var player = MakePlayer(new Vector3(0f, 0f, 0f));
+
+            var actors = new[] { boss, cup, ghost };
+            var party = new[] { player };
+            var active = Step(script, sink, 10.0f, actors, party, out var t0);
+
+            // Tether originates from ghost at (-100,-100), far from cup at (10,10).
+            active.DispatchTethered(ghost, new ActorTetherEvent { TetherId = 276u, TargetEntityId = cupId }, t0);
+            Step(script, sink, t0 + 0.1f, actors, party, out _);
+
+            // Spin finishes while cup has NOT moved from (10,10).
+            active.DispatchCastFinished(boss, new ActorCastInfo { ActionId = 36717u, StartSec = t0, EndSec = t0 + 1.0f }, t0 + 1.0f);
+            Step(script, sink, t0 + 1.2f, actors, party, out _);
+
+            // Before ForecastDelayAfterSpinSec (1.0s), unmoved cup must NOT falsely trigger teleport detection against ghost position.
+            Assert.Empty(sink.Hazards.ToArray());
+
+            // Once cup actually teleports >1y away to (25, 25), destination is immediately ready.
+            var movedCup = MakeEnemy(cupId, 16850u, new Vector3(25f, 0f, 25f), targetable: false);
+            Step(script, sink, t0 + 1.3f, new[] { boss, movedCup, ghost }, party, out _);
+            var hazard = Assert.Single(sink.Hazards.ToArray());
+            Assert.Equal(new Vector2(25f, 25f), hazard.Origin);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
 }

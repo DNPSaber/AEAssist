@@ -356,6 +356,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
             private int _aoeCount;
             private readonly ulong[] _resolvedOrbs = new ulong[8];
             private int _resolvedOrbCount;
+            private bool _pendingOrbClear;
             private float _activationSec;
             private uint _nextId;
 
@@ -364,6 +365,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                 _ringCount = 0;
                 _aoeCount = 0;
                 _resolvedOrbCount = 0;
+                _pendingOrbClear = false;
                 Array.Clear(_resolvedOrbs);
                 _activationSec = 0f;
                 _nextId = 0u;
@@ -385,6 +387,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                     _ringCount = 0;
                     _aoeCount = 0;
                     _resolvedOrbCount = 0;
+                    _pendingOrbClear = false;
                     Array.Clear(_resolvedOrbs);
                     _activationSec = nowSec;
                 }
@@ -399,6 +402,7 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                     if (_aoeCount == 0)
                     {
                         _ringCount = 0;
+                        _pendingOrbClear = true;
                         _activationSec = 0f;
                     }
                 }
@@ -440,10 +444,32 @@ public sealed class D05mtGulgEncounterScript : MultiBossEncounterScript
                         RemoveAoeAt(i);
                 }
 
+                if (_aoeCount == 0 && _pendingOrbClear)
+                {
+                    var anyAlive = false;
+                    var actors = world.Actors;
+                    for (var i = 0; i < actors.Length; i++)
+                    {
+                        ref readonly var actor = ref actors[i];
+                        if (actor.DataId == OidChaserOrb && actor.EventState != DespawnEventState && IsOrbResolved(actor.EntityId))
+                        {
+                            anyAlive = true;
+                            break;
+                        }
+                    }
+                    if (!anyAlive)
+                    {
+                        _resolvedOrbCount = 0;
+                        Array.Clear(_resolvedOrbs);
+                        _pendingOrbClear = false;
+                    }
+                }
+
                 if (_aoeCount == 0 && _ringCount > 0 && _activationSec > 0f && world.NowSec > _activationSec + 18.0f)
                 {
                     _ringCount = 0;
                     _resolvedOrbCount = 0;
+                    _pendingOrbClear = false;
                     Array.Clear(_resolvedOrbs);
                     _activationSec = 0f;
                 }

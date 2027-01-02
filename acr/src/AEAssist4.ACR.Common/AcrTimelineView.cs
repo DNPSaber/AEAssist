@@ -208,18 +208,28 @@ public sealed class AcrTimelineView
 
     /// <summary>
     /// 计算考虑存活可攻击目标后的有效停手剩余毫秒数：
-    /// 非全局行动锁/死亡且仍有可攻击目标时，忽略当前时间轴 <c>Untargetable</c>/<c>Invulnerable</c> 窗口
-    /// 及其 <c>0ms</c> 世界提示镜像（明确大于 0 的未来停手预告仍按原样返回）。
+    /// 非全局行动锁/死亡且仍有可攻击目标时，跳过当前时间轴 <c>Untargetable</c>/<c>Invulnerable</c> 窗口继续向后扫描下一个停手窗
+    /// （如后续 <c>ActionLocked</c>/<c>PlayerDead</c> 或未来停手窗），并忽略 <c>0ms</c> 世界提示镜像（明确大于 0 的未来停手预告仍按原样返回）。
     /// </summary>
     public long EffectiveDowntimeInMs(in WorldHints worldHints, long timelineNowMs, bool hasAttackableTarget)
     {
         var actionLocked = IsActionLockedAt(timelineNowMs);
         var ignoreCurrentUntargetable = !actionLocked && hasAttackableTarget && IsUntargetableAt(timelineNowMs);
-        var timelineDowntime = ignoreCurrentUntargetable ? long.MaxValue : NextDowntimeInMs(timelineNowMs);
+        var timelineDowntime = ignoreCurrentUntargetable
+            ? NextDowntimeAfter(timelineNowMs)
+            : NextDowntimeInMs(timelineNowMs);
         var hintDowntime = worldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
             ? (hintMs == 0 && ignoreCurrentUntargetable ? long.MaxValue : hintMs)
             : long.MaxValue;
         return Math.Min(timelineDowntime, hintDowntime);
+    }
+
+    private long NextDowntimeAfter(long timelineNowMs)
+    {
+        var afterMs = timelineNowMs == long.MaxValue ? long.MaxValue : timelineNowMs + 1;
+        return NextDowntimeStartMs(timelineNowMs, afterMs) is { } startMs && startMs > timelineNowMs
+            ? startMs - timelineNowMs
+            : long.MaxValue;
     }
 
     private IReadOnlyList<TimelinePhaseScript> CurrentWindows()

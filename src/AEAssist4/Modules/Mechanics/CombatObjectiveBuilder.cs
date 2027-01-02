@@ -1516,7 +1516,7 @@ public sealed partial class CombatObjectiveBuilder
                 {
                     _meleeApproachTuckLatched = false;
                 }
-                else if (activeHazards.Length > 0)
+                else
                 {
                     var fromTarget = playerXZ - effectiveCombatValue.TargetPositionXZ;
                     var distFromTarget = fromTarget.Length();
@@ -1524,16 +1524,23 @@ public sealed partial class CombatObjectiveBuilder
                     {
                         var inwardR = MathF.Min(distFromTarget, tuckedMeleeCombatValue.EffectiveMaxAttackRangeYalms);
                         var inwardPt = effectiveCombatValue.TargetPositionXZ + ((fromTarget / distFromTarget) * inwardR);
-                        for (var hi = 0; hi < activeHazards.Length; hi++)
+                        if (!domain.ContainsWalkable(inwardPt, nowSec))
                         {
-                            ref readonly var h = ref activeHazards[hi];
-                            if (h.Kind == HazardKind.KnockbackPreImage || h.DangerWeight <= 0f || h.EndSec <= nowSec)
-                                continue;
-                            var evalSec = MathF.Max(nowSec, h.StartSec);
-                            if (h.SignedDistanceAt(inwardPt, evalSec) < settings.Coop.SafetyMarginYalms)
+                            _meleeApproachTuckLatched = false;
+                        }
+                        else
+                        {
+                            for (var hi = 0; hi < activeHazards.Length; hi++)
                             {
-                                _meleeApproachTuckLatched = false;
-                                break;
+                                ref readonly var h = ref activeHazards[hi];
+                                if (h.Kind == HazardKind.KnockbackPreImage || h.DangerWeight <= 0f || h.EndSec <= nowSec)
+                                    continue;
+                                var evalSec = MathF.Max(nowSec, h.StartSec);
+                                if (h.SignedDistanceAt(inwardPt, evalSec) < settings.Coop.SafetyMarginYalms)
+                                {
+                                    _meleeApproachTuckLatched = false;
+                                    break;
+                                }
                             }
                         }
                     }

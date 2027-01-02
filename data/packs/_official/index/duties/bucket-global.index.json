@@ -186,14 +186,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/masked_carnivale/scripts",
-      "sha256": "8d2a70b0f9ef067f04438ff22da1affb86e6f4ecfd222e0d827677798d722e3b",
+      "sha256": "8ec4cf564daeb54de6afb37ca898fc111bab20b7116143ef58c4bfaf080a192d",
       "sourceId": "_official",
       "territoryId": 796,
       "scriptDirectory": "duties/masked_carnivale/scripts",
       "files": [
         {
           "path": "duties/masked_carnivale/scripts/MaskedCarnivaleEncounterScript.cs",
-          "sha256": "27aad5b06148df5a895e393f639f54067f41bb99be8cce2e7c4bda9586592372"
+          "sha256": "632b0c014bfdb015f5e3b42b7ba90f5fe15994df38694ddfb783819ca301e772"
         }
       ]
     },
@@ -203,11 +203,11 @@
       "variant": "ecs-masked_carnivale",
       "root": "bundle",
       "path": "duties/masked_carnivale/timeline/forecast.json",
-      "sha256": "2bfd9b7a27a32ce278cc3c99d05005e48ede7bce3198523a2afe9b94f8a251c6",
+      "sha256": "aa512a16a1f1a55da57c84c2fd3fe324ce107f1e947f9d7e360f733664e2f682",
       "sourceId": "_official",
       "territoryId": 796,
       "encounterId": "ecs-masked_carnivale",
-      "encounterHash": "8d2a70b0f9ef067f"
+      "encounterHash": "8ec4cf564daeb54d"
     },
     {
       "dutyKey": "novicebasicfinal",

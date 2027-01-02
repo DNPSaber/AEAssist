@@ -261,7 +261,7 @@ internal static class BeastmasterPolicy
             : (schedule?.PhaseGraph is not null
                 ? long.MaxValue
                 : AcrTimelineView.TargetWindow(schedule?.Targets, target.DataId, nowMs, target.ObjectId).AvailableRemainingMs);
-        return Math.Min(timeline?.NextDowntimeInMs(nowMs) ?? long.MaxValue, targetAvail);
+        return Math.Min(timeline?.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget: true) ?? long.MaxValue, targetAvail);
     }
 
     internal static bool IsDyingDungeonPack(

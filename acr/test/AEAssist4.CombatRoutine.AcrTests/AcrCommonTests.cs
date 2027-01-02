@@ -1126,6 +1126,14 @@ public sealed class AcrCommonTests
     {
         var graph = new TimelinePhaseGraph("untargetable", [
             new("untargetable", null, null, [new(0, 10_000, TimelineWindowFlags.Untargetable)], [], [], []),
+            new("untargetable_then_lock", null, null, [
+                new(0, 10_000, TimelineWindowFlags.Untargetable),
+                new(6_000, 4_000, TimelineWindowFlags.ActionLocked),
+            ], [], [], []),
+            new("untargetable_then_dead", null, null, [
+                new(0, 5_000, TimelineWindowFlags.Untargetable),
+                new(8_000, 3_000, TimelineWindowFlags.PlayerDead),
+            ], [], [], []),
             new("locked", null, null, [new(0, 10_000, TimelineWindowFlags.ActionLocked)], [], [], []),
         ]);
         var schedule = new TimelineSchedule(60_000, [], [], [], [], [], graph);
@@ -1140,7 +1148,16 @@ public sealed class AcrCommonTests
         Assert.Equal(500L, view.EffectiveDowntimeInMs(futureHint, 2_000, hasAttackableTarget: true));
         Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: false));
 
-        view.Refresh(new PhaseTimeline(schedule, new("locked", 2_000, 1)));
+        // 当前处于不可选中窗但仍有可攻击目标时，后续 ActionLocked / PlayerDead 窗必须返回剩余时间而非 long.MaxValue。
+        view.Refresh(new PhaseTimeline(schedule, new("untargetable_then_lock", 2_000, 1)));
+        Assert.Equal(4_000L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: true));
+        Assert.Equal(500L, view.EffectiveDowntimeInMs(futureHint, 2_000, hasAttackableTarget: true));
+        Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: false));
+
+        view.Refresh(new PhaseTimeline(schedule, new("untargetable_then_dead", 2_000, 2)));
+        Assert.Equal(6_000L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: true));
+
+        view.Refresh(new PhaseTimeline(schedule, new("locked", 2_000, 3)));
         Assert.True(view.IsGlobalDowntimeAt(2_000, hasAttackableTarget: true));
         Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: true));
     }
@@ -2955,5 +2972,22 @@ public sealed class AcrCommonTests
         var stationaryBlocked = MakeFrame(3_000, 2.5f, moving: false);
         tracker.Observe(stationaryBlocked, stationaryBlocked.Entities.Span[0], 3.0f);
         Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(stationaryBlocked, stationaryBlocked.Entities.Span[0], 2.5f, long.MaxValue, true));
+
+        // ④ 无近战接触前史但曾处于圈外，首次慢速步入近战圈时同样享有 250ms 边界宽限。
+        tracker.Reset();
+        var pullOut = MakeFrame(4_000, 3.4f, moving: true);
+        tracker.Observe(pullOut, pullOut.Entities.Span[0], 3.0f);
+        var firstStepIn = MakeFrame(4_300, 2.95f, moving: true); // instantClosing = 1.5 => 0.9y/s < MinClosingSpeedYps
+        tracker.Observe(firstStepIn, firstStepIn.Entities.Span[0], 3.0f);
+        Assert.Equal(4_300L, tracker.Snapshot.EnteredMeleeAtMs);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(firstStepIn, firstStepIn.Entities.Span[0], 2.95f, long.MaxValue, true));
+
+        var firstGraceStillActive = MakeFrame(4_500, 2.95f, moving: true);
+        tracker.Observe(firstGraceStillActive, firstGraceStillActive.Entities.Span[0], 3.0f);
+        Assert.False(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(firstGraceStillActive, firstGraceStillActive.Entities.Span[0], 2.95f, long.MaxValue, true));
+
+        var firstGraceExpired = MakeFrame(4_560, 2.95f, moving: true);
+        tracker.Observe(firstGraceExpired, firstGraceExpired.Entities.Span[0], 3.0f);
+        Assert.True(tracker.Snapshot.ShouldAllowLowPotencyRangedFiller(firstGraceExpired, firstGraceExpired.Entities.Span[0], 2.95f, long.MaxValue, true));
     }
 }

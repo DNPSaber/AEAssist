@@ -228,8 +228,8 @@ internal readonly record struct AstrologianStar(bool Linked, long? GiantRemainin
             start = timeline.NextAllowedBurstStartMs(start) ?? long.MaxValue;
         if (start - nowMs > LeadMs - countdownMs
             || timeline.FightRemainingMs(nowMs) <= EarthlyStarTotalDurationMs - countdownMs
-            || timeline.NextDowntimeInMs(nowMs) <= EarthlyStarTotalDurationMs - countdownMs
-            || TargetPosition(frame, waitOnTrash: false) is not { } position)
+            || TargetPosition(frame, waitOnTrash: false) is not { } position
+            || timeline.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget: true) <= EarthlyStarTotalDurationMs - countdownMs)
             return null;
 
         return IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.ForLocation(position), prePull: countdownMs > 0);

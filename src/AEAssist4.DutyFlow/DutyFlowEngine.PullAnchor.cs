@@ -327,7 +327,7 @@ public sealed partial class DutyFlowEngine
         if ((uint)nextIndex >= (uint)_document.Nodes.Count)
             return false;
 
-        if (_node.SetPosPullNpcActive && !(_node.SawBetweenAreasOnNode || ctx.SawBetweenAreas) && IsPlayerWithinSetPosPullNpcHoverZone(ctx.PlayerPosition))
+        if (_node.SetPosPullNpcActive && !(_node.SawBetweenAreasOnNode || ctx.SawBetweenAreas))
             return false;
 
         var currPos = currentNode.Position.ToVector3();

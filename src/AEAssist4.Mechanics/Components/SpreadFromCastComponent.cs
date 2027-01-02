@@ -29,6 +29,7 @@ public sealed class SpreadFromCastComponent : EncounterComponent
         public ulong TargetId;
         public float StartSec;
         public float EndSec;
+        public float AnchorEndSec;
         public bool HasLastPos;
         public bool UsingLeadCapsule;
         public Vector2 LastPosXZ;
@@ -103,12 +104,14 @@ public sealed class SpreadFromCastComponent : EncounterComponent
         if (targetId == 0UL)
             return;
 
+        var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultDurationSec;
         _spreads[_count++] = new SpreadEntry
         {
             CasterId = caster.EntityId,
             TargetId = targetId,
             StartSec = nowSec,
-            EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultDurationSec
+            EndSec = endSec,
+            AnchorEndSec = endSec
         };
     }
 
@@ -169,9 +172,12 @@ public sealed class SpreadFromCastComponent : EncounterComponent
                 {
                     var liveEnd = world.NowSec + caster.CastRemainingSec;
                     if (liveEnd > s.EndSec)
+                    {
                         s.EndSec = liveEnd;
+                        s.AnchorEndSec = liveEnd;
+                    }
                 }
-                else if (world.NowSec >= s.EndSec)
+                else if (world.NowSec >= s.EndSec && world.NowSec <= s.AnchorEndSec + 1.50f)
                 {
                     s.EndSec = world.NowSec + 0.25f;
                 }
@@ -183,7 +189,7 @@ public sealed class SpreadFromCastComponent : EncounterComponent
                 continue;
             }
 
-            if (world.NowSec > s.EndSec + 0.15f && !stillCastingSame)
+            if (world.NowSec > s.EndSec + 0.15f && (!stillCastingSame || world.NowSec > s.AnchorEndSec + 1.50f))
             {
                 RemoveAt(i);
                 continue;

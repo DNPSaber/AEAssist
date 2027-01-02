@@ -592,7 +592,7 @@ public sealed class D02WorqorZormorMechanicsTests
             var lineCount = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 36299u)
+                if (sink.HazardMeta[i].ActionId == 36299u && sink.Hazards[i].Param2 == 7f)
                 {
                     lineCount++;
                     Assert.True(sink.Hazards[i].StartSec >= tMap + 5.5f, $"Expected delayed StartSec for earth line, got {sink.Hazards[i].StartSec - tMap:F2}s");
@@ -639,7 +639,7 @@ public sealed class D02WorqorZormorMechanicsTests
             Step(160_039L, me157, new Vector2(-44.02f, -40.02f), new Vector2(-53.02f, -39.02f), new Vector2(-53.02f, -58.03f), Array.Empty<CombatEvent>(), out _);
             var keptAlive = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
-                if (sink.HazardMeta[i].ActionId == 36299u)
+                if (sink.HazardMeta[i].ActionId == 36299u && sink.Hazards[i].Param2 == 7f)
                     keptAlive++;
             Assert.Equal(3, keptAlive);
 

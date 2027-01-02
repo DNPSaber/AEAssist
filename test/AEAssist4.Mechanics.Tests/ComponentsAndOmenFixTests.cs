@@ -403,4 +403,47 @@ public sealed class ComponentsAndOmenFixTests
         gaze.Update(in wExpired);
         Assert.Equal(0, gaze.ActiveCount);
     }
+
+    [Fact]
+    public void SpreadFromCastComponent_StuckLowRemainingCast_ExpiresAfterAnchorEndCap()
+    {
+        var module = new TestEncounterModule();
+        var comp = new SpreadFromCastComponent(module, actionId: 61001u, radiusYalms: 5f);
+        var self = new EncounterActor { EntityId = 100UL, PositionYalms = Vector3.Zero, Role = JobRole.MagicDps, PartySlot = 0 };
+        var ally = new EncounterActor { EntityId = 101UL, PositionYalms = new Vector3(10f, 0f, 0f), Role = JobRole.Healer, PartySlot = 1 };
+        var boss = new EncounterActor
+        {
+            EntityId = 900UL,
+            PositionYalms = new Vector3(0f, 0f, -5f),
+            IsHostile = true,
+            PartySlot = -1,
+            IsCasting = true,
+            CastActionId = 61001u,
+            CastRemainingSec = 5.0f
+        };
+
+        comp.OnCastStarted(in boss, new ActorCastInfo { ActionId = 61001u, TargetEntityId = ally.EntityId, EndSec = 15.0f }, nowSec: 10.0f);
+        Assert.Equal(1, comp.SpreadCount);
+
+        // CastRemainingSec > 0.05f 推进 EndSec 时同步更新 AnchorEndSec（12.0 + 3.5 = 15.5s）。
+        var bossExtended = boss with { CastRemainingSec = 3.5f };
+        var wExtend = BuildWorld(module, 12.0f, self, [self, ally], [self, ally, bossExtended], bossExtended);
+        comp.Update(in wExtend);
+        Assert.Equal(1, comp.SpreadCount);
+
+        // 客户端卡在 CastRemainingSec <= 0.05f 且未发 CastFinished：在 AnchorEndSec + 1.50s (17.0s) 前保持活跃。
+        var bossStuck = boss with { CastRemainingSec = 0.01f };
+        var wInCap1 = BuildWorld(module, 15.6f, self, [self, ally], [self, ally, bossStuck], bossStuck);
+        comp.Update(in wInCap1);
+        Assert.Equal(1, comp.SpreadCount);
+
+        var wInCap2 = BuildWorld(module, 16.9f, self, [self, ally], [self, ally, bossStuck], bossStuck);
+        comp.Update(in wInCap2);
+        Assert.Equal(1, comp.SpreadCount);
+
+        // 超过 AnchorEndSec + 1.50s (17.0s) 硬上限后不再无限续命，在宽限期过后正常过期移除。
+        var wPastCap = BuildWorld(module, 17.35f, self, [self, ally], [self, ally, bossStuck], bossStuck);
+        comp.Update(in wPastCap);
+        Assert.Equal(0, comp.SpreadCount);
+    }
 }

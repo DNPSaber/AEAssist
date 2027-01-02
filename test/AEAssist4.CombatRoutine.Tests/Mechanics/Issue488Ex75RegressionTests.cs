@@ -483,4 +483,120 @@ public sealed class Issue488Ex75RegressionTests
             TryDeleteTempDir(cacheDir);
         }
     }
+
+    [Fact]
+    public void I488_ChaoticTorrent_FiltersOppositePiConeAndResolvesDirectionOnLaterCone()
+    {
+        using var loaded = LoadEx75Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = new EncounterActor { EntityId = 1073768231UL, DataId = OidEnuo, IsHostile = true, PositionYalms = new Vector3(100f, 0f, 100f) };
+            var party = BuildParty(
+                d3Pos: new Vector2(100f, 104f),
+                mtPos: new Vector2(100f, 96f),
+                stPos: new Vector2(100f, 97f),
+                h1Pos: new Vector2(99f, 96f),
+                h2Pos: new Vector2(101f, 96f),
+                d1Pos: new Vector2(98f, 97f),
+                d2Pos: new Vector2(102f, 97f),
+                d4Pos: new Vector2(100f, 95f));
+
+            const float firstRot = 0f;
+            const float stepRad = -MathF.PI * 0.25f;
+            var c0 = new EncounterActor { EntityId = 2000UL, DataId = 0x4DC2u, IsHostile = true, PositionYalms = new Vector3(100f, 0f, 100f) };
+            var c1 = new EncounterActor { EntityId = 2001UL, DataId = 0x4DC2u, IsHostile = true, PositionYalms = new Vector3(100f, 0f, 100f) };
+            var c2 = new EncounterActor { EntityId = 2002UL, DataId = 0x4DC2u, IsHostile = true, PositionYalms = new Vector3(100f, 0f, 100f) };
+
+            // #0 at 0 rad, #1 at opposite +PI rad (must be ignored), #2 at -PI/4 rad (determines CCW direction).
+            module.DispatchCastStarted(in c0, new ActorCastInfo { ActionId = 50005u, StartSec = 10f, EndSec = 16.7f, HasLocation = true, LocationXZ = ArenaCenter, RotationRad = firstRot }, 10f);
+            module.DispatchCastStarted(in c1, new ActorCastInfo { ActionId = 50005u, StartSec = 10.3f, EndSec = 17.0f, HasLocation = true, LocationXZ = ArenaCenter, RotationRad = MathF.PI }, 10.3f);
+            module.DispatchCastStarted(in c2, new ActorCastInfo { ActionId = 50005u, StartSec = 10.6f, EndSec = 17.3f, HasLocation = true, LocationXZ = ArenaCenter, RotationRad = stepRad }, 10.6f);
+
+            var view = new EncounterWorldView
+            {
+                NowSec = 13.0f,
+                Player = party[6],
+                PlayerSlot = 6,
+                PrimaryBoss = boss,
+                HasPrimaryBoss = true,
+                Party = party,
+                Actors = [boss, .. party, c0, c1, c2],
+                Arena = module.CurrentBounds,
+                RunState = module.RunState
+            };
+            module.Update(in view);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(view.NowSec);
+            module.Emit(in view, sink);
+
+            // Expected #7 start uses stepRad = -PI/4 -> firstRot - stepRad = +PI/4.
+            var expectedStart = ArenaCenter + (MechanicsMath.DirectionFromFacing(firstRot - stepRad) * 4.2f);
+            Assert.True(sink.HasGoal && sink.GoalIsMandatory);
+            Assert.True(Vector2.Distance(expectedStart, sink.Goal.TargetPosition) < 0.1f,
+                $"Expected CCW #7 start ({expectedStart}) from orderIndex=2, got {sink.Goal.TargetPosition}.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void I488_Orbs_DeadPartnerWithApproachingBackup_CommitsDirectlyInsideEmergencyRadius()
+    {
+        using var loaded = LoadEx75Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = new EncounterActor { EntityId = 1073767776UL, DataId = OidEnuo, IsHostile = true, PositionYalms = new Vector3(100f, 0f, 100f) };
+            // D4 dead, H2 approaching within backup radius (~6.5m from orb), orb inside emergency radius (10m from center <= 11.5m).
+            var orbPos = new Vector2(107.1f, 107.1f); // distance from (100,100) ~ 10.04m <= 11.5m
+            var party = BuildParty(
+                d3Pos: new Vector2(105.0f, 105.0f),
+                mtPos: new Vector2(96.0f, 100.0f),
+                stPos: new Vector2(96.0f, 101.0f),
+                h1Pos: new Vector2(95.0f, 100.0f),
+                h2Pos: new Vector2(102.5f, 102.5f), // ~6.5m from orb (approaching, not ready yet)
+                d1Pos: new Vector2(95.0f, 102.0f),
+                d2Pos: new Vector2(95.0f, 98.0f),
+                d4Pos: new Vector2(115.0f, 115.0f),
+                d4Dead: true);
+
+            var orbBig = new EncounterActor { EntityId = 1073768206UL, DataId = OidVoidSoakLarge, PositionYalms = new Vector3(80.0f, 0f, 100.0f) };
+            var orbN = new EncounterActor { EntityId = 1073768204UL, DataId = OidVoidSoakSmall, PositionYalms = new Vector3(100.0f, 0f, 80.0f) };
+            var orbNe = new EncounterActor { EntityId = 1073768203UL, DataId = OidVoidSoakSmall, PositionYalms = new Vector3(114.1f, 0f, 85.9f) };
+            var orbSe = new EncounterActor { EntityId = 1073768201UL, DataId = OidVoidSoakSmall, PositionYalms = new Vector3(orbPos.X, 0f, orbPos.Y) };
+
+            EncounterActor[] orbs = [orbBig, orbN, orbNe, orbSe];
+            foreach (var o in orbs)
+                module.DispatchTethered(in o, new ActorTetherEvent { TetherId = 407u, TargetEntityId = boss.EntityId }, 421.02f);
+
+            var view = new EncounterWorldView
+            {
+                NowSec = 421.50f,
+                Player = party[6],
+                PlayerSlot = 6,
+                PrimaryBoss = boss,
+                HasPrimaryBoss = true,
+                Party = party,
+                Actors = [boss, .. party, .. orbs],
+                Arena = module.CurrentBounds,
+                RunState = module.RunState
+            };
+            module.Update(in view);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(view.NowSec);
+            module.Emit(in view, sink);
+
+            Assert.Equal(1, sink.SlotAssignments.Length);
+            Assert.True(Vector2.Distance(orbPos, sink.SlotAssignments[0].Slots[0].AnchorXZ) < 0.1f,
+                $"Inside emergency radius, player must commit directly to orb ({orbPos}), got {sink.SlotAssignments[0].Slots[0].AnchorXZ}.");
+            Assert.DoesNotContain(sink.Hazards.ToArray(), h => h.Id >= 50106u && h.Id < 50114u);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
 }

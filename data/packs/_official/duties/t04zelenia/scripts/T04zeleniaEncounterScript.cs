@@ -128,9 +128,8 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
         // Phase transition radial knockback (ignores knockback immunity).
         ActivatePersistentComponent(new KnockbackComponent(this, AidPhaseKnockback, 10f, isRadial: true, ignoreImmunity: true, isDrawIn: false));
 
-        // Thunder Slash 60-deg cone pair (staggered 6 waves; emit at most 2 earliest casts to prevent 360-deg lockout).
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidThunderSlashA, HazardShape.Cone, 24f, ThirtyDegRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.7f, maxCasts: 6, riskyWithSecondsLeft: 0f, maxRisky: 2));
-        ActivatePersistentComponent(new SimpleAoeComponent(this, AidThunderSlashB, HazardShape.Cone, 24f, ThirtyDegRad, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.7f, maxCasts: 6, riskyWithSecondsLeft: 0f, maxRisky: 2));
+        // Thunder Slash 60-deg cone pair (shared queue across 43082/43083; emit at most 2 earliest casts by EndSec to prevent 360-deg lockout).
+        ActivatePersistentComponent(new ThunderSlashComponent(this));
 
         // Alexandrian Thunder IV (CastType 6 blind spot in AutoHazardSensor): 8y circle and 8..24y donut.
         ActivatePersistentComponent(new SimpleAoeComponent(this, AidThunderIVCircle, HazardShape.Circle, 8f, 0f, 0f, AoeOriginSource.CastLocation, isChargeRect: false, defaultDurationSec: 6.7f));
@@ -192,9 +191,11 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
 
         private struct ThunderEntry
         {
+            public uint Seq;
             public ulong CasterId;
             public uint ActionId;
             public Vector2 OriginXZ;
+            public float FacingRad;
             public float Radius;
             public float EndSec;
         }
@@ -202,6 +203,7 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
         private readonly bool[] _tileActive = new bool[TileCount];
         private readonly ThunderEntry[] _thunders = new ThunderEntry[MaxThunders];
         private int _thunderCount;
+        private uint _nextSeq = 1u;
         private bool _orbPending;
         private int _predictedOrbTileIdx = -1;
 
@@ -212,6 +214,7 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
             Array.Clear(_tileActive, 0, _tileActive.Length);
             Array.Clear(_thunders, 0, _thunderCount);
             _thunderCount = 0;
+            _nextSeq = 1u;
             _orbPending = false;
             _predictedOrbTileIdx = -1;
             Module.ClearArenaModifier(ModIdCenterHole);
@@ -286,6 +289,7 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
             var endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + defaultDur;
             _thunders[_thunderCount++] = new ThunderEntry
             {
+                Seq = _nextSeq++,
                 CasterId = caster.EntityId,
                 ActionId = cast.ActionId,
                 OriginXZ = origin,
@@ -367,7 +371,7 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
 
                 sink.SubmitHazard(HazardSpec.Circle(
                     t.OriginXZ, t.Radius, startSec, endSec,
-                    id: t.ActionId ^ (uint)(i + 1) ^ 0x100u,
+                    id: HazardSpec.InstanceId(t.ActionId, (ulong)t.Seq << 8),
                     dangerWeight: 2.5f,
                     actionId: t.ActionId));
 
@@ -410,7 +414,7 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
 
                     sink.SubmitHazard(new HazardSpec
                     {
-                        Id = t.ActionId ^ ((uint)(i + 1) << 4) ^ (uint)(s + 1),
+                        Id = HazardSpec.InstanceId(t.ActionId, ((ulong)t.Seq << 8) | (uint)(s + 1)),
                         ActionId = t.ActionId,
                         Shape = HazardShape.DonutSector,
                         Certainty = HazardCertainty.DeterministicStatic,
@@ -517,6 +521,157 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
     }
 
     /// <summary>
+    /// Shared queue for staggered Thunder Slash cones (43082/43083): emits at most the 2 earliest casts by EndSec
+    /// across both action IDs combined so interleaved waves cannot emit 4 overlapping cones and cause 360-deg lockout.
+    /// </summary>
+    private sealed class ThunderSlashComponent : EncounterComponent
+    {
+        private const int MaxCasts = 12;
+        private const float ConeRangeYalms = 24f;
+        private const float DefaultDurationSec = 6.7f;
+
+        private struct SlashEntry
+        {
+            public uint Seq;
+            public ulong CasterId;
+            public uint ActionId;
+            public Vector2 OriginXZ;
+            public float FacingRad;
+            public float EndSec;
+        }
+
+        private readonly SlashEntry[] _casts = new SlashEntry[MaxCasts];
+        private int _count;
+        private uint _nextSeq = 1u;
+
+        public ThunderSlashComponent(EncounterModule module) : base(module) { }
+
+        public override void Reset()
+        {
+            Array.Clear(_casts, 0, _count);
+            _count = 0;
+            _nextSeq = 1u;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidThunderSlashA);
+            sink.RegisterOwnedActionId(AidThunderSlashB);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is not (AidThunderSlashA or AidThunderSlashB))
+                return;
+            if (_count >= MaxCasts)
+                return;
+
+            _casts[_count++] = new SlashEntry
+            {
+                Seq = _nextSeq++,
+                CasterId = caster.EntityId,
+                ActionId = cast.ActionId,
+                OriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ,
+                FacingRad = cast.RotationRad,
+                EndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultDurationSec
+            };
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidThunderSlashA or AidThunderSlashB)
+                RemoveEarliestMatching(caster.EntityId, cast.ActionId);
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId is AidThunderSlashA or AidThunderSlashB)
+                RemoveEarliestMatching(caster.EntityId, cast.ActionId);
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _casts[i].EndSec + 0.15f)
+                    RemoveAt(i);
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_count == 0)
+                return;
+
+            var first = -1;
+            var second = -1;
+            var firstEnd = float.PositiveInfinity;
+            var secondEnd = float.PositiveInfinity;
+            for (var i = 0; i < _count; i++)
+            {
+                var e = _casts[i].EndSec;
+                if (e < firstEnd)
+                {
+                    second = first;
+                    secondEnd = firstEnd;
+                    first = i;
+                    firstEnd = e;
+                }
+                else if (e < secondEnd)
+                {
+                    second = i;
+                    secondEnd = e;
+                }
+            }
+
+            if (first >= 0)
+                EmitOne(in world, sink, in _casts[first]);
+            if (second >= 0)
+                EmitOne(in world, sink, in _casts[second]);
+        }
+
+        private static void EmitOne(in EncounterWorldView world, IMechanicSink sink, in SlashEntry c)
+        {
+            var startSec = MathF.Max(world.NowSec, c.EndSec - 0.35f);
+            var endSec = MathF.Max(world.NowSec, c.EndSec);
+            sink.SubmitHazard(HazardSpec.Cone(
+                c.OriginXZ,
+                c.FacingRad,
+                ConeRangeYalms,
+                ThirtyDegRad,
+                startSec,
+                endSec,
+                ownerEntityId: c.CasterId,
+                id: HazardSpec.InstanceId(c.ActionId, c.Seq),
+                actionId: c.ActionId));
+        }
+
+        private void RemoveEarliestMatching(ulong casterId, uint actionId)
+        {
+            var bestIdx = -1;
+            var bestEnd = float.PositiveInfinity;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_casts[i].CasterId == casterId && _casts[i].ActionId == actionId && _casts[i].EndSec < bestEnd)
+                {
+                    bestEnd = _casts[i].EndSec;
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx >= 0)
+                RemoveAt(bestIdx);
+        }
+
+        private void RemoveAt(int index)
+        {
+            var rem = _count - index - 1;
+            if (rem > 0)
+                Array.Copy(_casts, index + 1, _casts, index, rem);
+            _casts[--_count] = default;
+        }
+    }
+
+    /// <summary>
     /// Tracks Stock Break (HM 590 -> 43087-43090) multi-hit party stack target.
     /// </summary>
     private sealed class StockBreakComponent : EncounterComponent
@@ -597,6 +752,7 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
     {
         private const int MaxMarks = 8;
         private const int MaxPuddles = 16;
+        private const int MaxCastersPerPuddle = 8;
         private const float PuddleRadiusYalms = 4f;
         private const float PuddleDurationSec = 5.5f;
         private const float IconLeadSec = 8.0f;
@@ -616,13 +772,13 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
             public float EndSec;
             public uint HazardId;
             public uint CurrentActionId;
-            public ulong PrimaryCasterId;
-            public ulong SecondaryCasterId;
+            public int CasterCount;
         }
 
         private readonly IconEntry[] _marks = new IconEntry[MaxMarks];
         private int _markCount;
         private readonly PuddleEntry[] _puddles = new PuddleEntry[MaxPuddles];
+        private readonly ulong[] _puddleCasters = new ulong[MaxPuddles * MaxCastersPerPuddle];
         private int _count;
         private uint _nextSeq = 1u;
 
@@ -632,6 +788,7 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
         {
             Array.Clear(_marks, 0, _markCount);
             _markCount = 0;
+            Array.Clear(_puddleCasters, 0, _count * MaxCastersPerPuddle);
             Array.Clear(_puddles, 0, _count);
             _count = 0;
             _nextSeq = 1u;
@@ -747,8 +904,8 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
                     if (nowSec + PuddleDurationSec > e.EndSec)
                         e.EndSec = nowSec + PuddleDurationSec;
                     e.CurrentActionId = actionId;
-                    if (casterId != 0UL && e.PrimaryCasterId != casterId && e.SecondaryCasterId == 0UL)
-                        e.SecondaryCasterId = casterId;
+                    if (casterId != 0UL)
+                        AddCasterToPuddle(i, casterId);
                     return;
                 }
             }
@@ -756,16 +913,19 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
             if (_count >= MaxPuddles)
                 return;
 
-            _puddles[_count++] = new PuddleEntry
+            var idx = _count++;
+            Array.Clear(_puddleCasters, idx * MaxCastersPerPuddle, MaxCastersPerPuddle);
+            _puddles[idx] = new PuddleEntry
             {
                 CenterXZ = centerXZ,
                 StartSec = nowSec,
                 EndSec = nowSec + PuddleDurationSec,
                 HazardId = AidShock1 ^ (_nextSeq++ * 2654435761u),
                 CurrentActionId = actionId,
-                PrimaryCasterId = casterId,
-                SecondaryCasterId = 0UL
+                CasterCount = 0
             };
+            if (casterId != 0UL)
+                AddCasterToPuddle(idx, casterId);
         }
 
         private void HandleFinalTick(Vector2 centerXZ, ulong casterId, float nowSec)
@@ -786,22 +946,52 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
                 return;
 
             ref var e = ref _puddles[bestIdx];
-            // Single-source puddles clear immediately; dual overlapping helpers keep the puddle alive until both end.
-            if (e.SecondaryCasterId == 0UL)
+            if (e.CasterCount == 0)
             {
                 RemoveAt(bestIdx);
                 return;
             }
 
-            if (casterId == e.PrimaryCasterId)
-                e.PrimaryCasterId = 0UL;
-            else if (casterId == e.SecondaryCasterId)
-                e.SecondaryCasterId = 0UL;
+            if (casterId != 0UL)
+                RemoveCasterFromPuddle(bestIdx, casterId);
 
-            if (e.PrimaryCasterId == 0UL && e.SecondaryCasterId == 0UL)
+            if (e.CasterCount == 0)
                 RemoveAt(bestIdx);
             else if (e.EndSec > nowSec + 0.6f)
                 e.EndSec = nowSec + 0.6f;
+        }
+
+        private void AddCasterToPuddle(int puddleIdx, ulong casterId)
+        {
+            var baseOffset = puddleIdx * MaxCastersPerPuddle;
+            var count = _puddles[puddleIdx].CasterCount;
+            for (var i = 0; i < count; i++)
+            {
+                if (_puddleCasters[baseOffset + i] == casterId)
+                    return;
+            }
+            if (count < MaxCastersPerPuddle)
+            {
+                _puddleCasters[baseOffset + count] = casterId;
+                _puddles[puddleIdx].CasterCount = count + 1;
+            }
+        }
+
+        private void RemoveCasterFromPuddle(int puddleIdx, ulong casterId)
+        {
+            var baseOffset = puddleIdx * MaxCastersPerPuddle;
+            var count = _puddles[puddleIdx].CasterCount;
+            for (var i = 0; i < count; i++)
+            {
+                if (_puddleCasters[baseOffset + i] == casterId)
+                {
+                    var last = count - 1;
+                    _puddleCasters[baseOffset + i] = _puddleCasters[baseOffset + last];
+                    _puddleCasters[baseOffset + last] = 0UL;
+                    _puddles[puddleIdx].CasterCount = last;
+                    return;
+                }
+            }
         }
 
         private void RemoveMarkAt(int index)
@@ -816,8 +1006,16 @@ public sealed class T04zeleniaEncounterScript : EcsEncounterModule
         {
             var remaining = _count - index - 1;
             if (remaining > 0)
+            {
                 Array.Copy(_puddles, index + 1, _puddles, index, remaining);
-            _puddles[--_count] = default;
+                Array.Copy(
+                    _puddleCasters, (index + 1) * MaxCastersPerPuddle,
+                    _puddleCasters, index * MaxCastersPerPuddle,
+                    remaining * MaxCastersPerPuddle);
+            }
+            _count--;
+            _puddles[_count] = default;
+            Array.Clear(_puddleCasters, _count * MaxCastersPerPuddle, MaxCastersPerPuddle);
         }
     }
 }

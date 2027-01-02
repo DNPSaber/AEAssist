@@ -1105,6 +1105,74 @@ public sealed class BlackMageCombatRunTests
     }
 
     [Fact]
+    public void SingleThunderNotDeferredByUntargetableCutsceneOrNonHostileNpc()
+    {
+        var frozen = LoadFrozenRotation();
+        var lifecycleCtx = new LifecycleContext(1, default);
+        var resolverCtx = new ResolverContext(1, default);
+        var gauge = new BlackMageGauge(0, 3, 0, 3, 0, 15_000, true, true, false, true);
+        var target = new EntitySnapshot(
+            10, 1001, CombatEntityCategory.Hostile, new Vector3(10, 0, 0), 1.0f, 0f,
+            IsMoving: false, IsCasting: false, CastActionId: null, CastRemainingMs: null,
+            IsTargetable: true, IsHostile: true, IsDead: false, InCombat: true,
+            CurrentHp: 100_000, MaxHp: 100_000, CurrentMp: 0, MaxMp: 0, CurrentTargetObjectId: 1, IsDummy: false)
+        {
+            IsBoss = false,
+            ObjectKind = EntityObjectKind.BattleNpc
+        };
+        var cutsceneNullHostile = new EntitySnapshot(
+            11, 1002, CombatEntityCategory.Hostile, new Vector3(12, 0, 0), 1.0f, 0f,
+            IsMoving: false, IsCasting: false, CastActionId: null, CastRemainingMs: null,
+            IsTargetable: false, IsHostile: null, IsDead: false, InCombat: false,
+            CurrentHp: 100_000, MaxHp: 100_000, CurrentMp: 0, MaxMp: 0, CurrentTargetObjectId: null, IsDummy: false)
+        {
+            IsBoss = false,
+            ObjectKind = EntityObjectKind.BattleNpc
+        };
+        var nonHostileCategory = new EntitySnapshot(
+            12, 1003, CombatEntityCategory.Friendly, new Vector3(12, 0, 0), 1.0f, 0f,
+            IsMoving: false, IsCasting: false, CastActionId: null, CastRemainingMs: null,
+            IsTargetable: false, IsHostile: true, IsDead: false, InCombat: false,
+            CurrentHp: 100_000, MaxHp: 100_000, CurrentMp: 0, MaxMp: 0, CurrentTargetObjectId: null, IsDummy: false)
+        {
+            IsBoss = false,
+            ObjectKind = EntityObjectKind.BattleNpc
+        };
+        var incomingHostile = new EntitySnapshot(
+            13, 1004, CombatEntityCategory.Hostile, new Vector3(12, 0, 0), 1.0f, 0f,
+            IsMoving: false, IsCasting: false, CastActionId: null, CastRemainingMs: null,
+            IsTargetable: false, IsHostile: true, IsDead: false, InCombat: false,
+            CurrentHp: 100_000, MaxHp: 100_000, CurrentMp: 0, MaxMp: 0, CurrentTargetObjectId: null, IsDummy: false)
+        {
+            IsBoss = false,
+            ObjectKind = EntityObjectKind.BattleNpc
+        };
+
+        // IsHostile == null 与非 Hostile 类别的不可选中演出 NPC 不得阻塞单体高闪雷。
+        var neutralFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 10_000, inCombat: true,
+            nowMs: 5_000,
+            statuses: [new(1, 3870, 1, 25_000, 1)],
+            targetInCombat: true,
+            isDungeon: true, inBossBattle: false,
+            entities: [target, cutsceneNullHostile, nonHostileCategory]);
+        frozen.Update?.Invoke(neutralFrame, lifecycleCtx);
+        var neutralDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](neutralFrame, resolverCtx);
+        Assert.Equal(ResolverOutcome.Execute, neutralDecision.Outcome);
+        Assert.Equal("high-thunder", neutralDecision.Intent.ActionKey.Value);
+
+        // 真正敌对（Category == Hostile && IsHostile == true）的即将进场小怪仍正常推迟单体高闪雷。
+        var incomingFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, mp: 10_000, inCombat: true,
+            nowMs: 5_000,
+            statuses: [new(1, 3870, 1, 25_000, 1)],
+            targetInCombat: true,
+            isDungeon: true, inBossBattle: false,
+            entities: [target, incomingHostile]);
+        frozen.Update?.Invoke(incomingFrame, lifecycleCtx);
+        var incomingDecision = frozen.ResolverHandlers["Gcd:blackmage-gcd"](incomingFrame, resolverCtx);
+        Assert.NotEqual("high-thunder", incomingDecision.Intent.ActionKey.Value);
+    }
+
+    [Fact]
     public void AoeUmbralIceTransposesDirectlyIntoFlareWithoutHighFireIIOrStationaryParadox()
     {
         var frozen = LoadFrozenRotation();
@@ -1191,6 +1259,7 @@ public sealed class BlackMageCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, tailTranspose.Outcome);
         Assert.Equal("transpose", tailTranspose.Intent.ActionKey.Value);
         Assert.True(tailTranspose.Intent.AllowIdleOgcd);
+        Assert.True(tailTranspose.Intent.AllowGcdTailOgcd);
 
         // 2. 进入 UI1、MP=0、UH=0 -> 直接打玄冰（freeze），不读高冰冻。
         var ui1EmptyGauge = new BlackMageGauge(0, 1, 0, 0, 0, 20_000, false, true, false, true);

@@ -121,12 +121,7 @@ internal readonly ref struct SamuraiContext
         {
             if (GlobalActionLocked || !HasAttackableTarget)
                 return DowntimeInMs;
-            var inUntargetableWindow = Timeline.IsUntargetableAt(TimelineNowMs);
-            var timelineDowntime = inUntargetableWindow ? long.MaxValue : Timeline.NextDowntimeInMs(TimelineNowMs);
-            var worldDowntime = Frame.WorldHints.IsAvailable && Frame.WorldHints.NextDowntimeInMs is >= 0 and var hint
-                ? (hint == 0 && inUntargetableWindow ? long.MaxValue : hint)
-                : long.MaxValue;
-            return Math.Min(timelineDowntime, worldDowntime);
+            return Timeline.EffectiveDowntimeInMs(Frame.WorldHints, TimelineNowMs, hasAttackableTarget: true);
         }
     }
     public bool DowntimeSoon => GlobalDowntimeInMs <= 2 * GcdMs;

@@ -687,6 +687,7 @@ public sealed partial class Cll1brionac4thlegionhelldiverEncounterScript
                     ActivationSec = activationSec
                 };
             }
+            _pendingCount = 0;
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)

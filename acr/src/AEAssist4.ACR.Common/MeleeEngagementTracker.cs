@@ -222,6 +222,7 @@ public struct MeleeEngagementTracker
     private long _trackedSinceMs;
     private long _enteredMeleeAtMs;
     private bool _hadMeleeContact;
+    private bool _hadOutOfMeleeSample;
 
     /// <summary>获取当前帧追踪器只读快照。</summary>
     public readonly MeleeEngagementSnapshot Snapshot =>
@@ -280,6 +281,7 @@ public struct MeleeEngagementTracker
             _prevDistanceAtMs = nowMs;
             _closingSpeedYps = 0f;
             _hadMeleeContact = dist <= meleeRangeYalms;
+            _hadOutOfMeleeSample = dist > meleeRangeYalms;
             _outOfMeleeSinceMs = long.MaxValue;
             _trackedSinceMs = nowMs;
             _enteredMeleeAtMs = long.MaxValue;
@@ -305,14 +307,16 @@ public struct MeleeEngagementTracker
 
         if (dist <= meleeRangeYalms)
         {
-            if (_outOfMeleeSinceMs != long.MaxValue)
+            if (_outOfMeleeSinceMs != long.MaxValue || _hadOutOfMeleeSample)
                 _enteredMeleeAtMs = nowMs;
             _hadMeleeContact = true;
+            _hadOutOfMeleeSample = false;
             _outOfMeleeSinceMs = long.MaxValue;
         }
         else
         {
             _enteredMeleeAtMs = long.MaxValue;
+            _hadOutOfMeleeSample = true;
             if (_hadMeleeContact && _outOfMeleeSinceMs == long.MaxValue)
                 _outOfMeleeSinceMs = nowMs;
         }
@@ -328,5 +332,6 @@ public struct MeleeEngagementTracker
         _trackedSinceMs = long.MaxValue;
         _enteredMeleeAtMs = long.MaxValue;
         _hadMeleeContact = false;
+        _hadOutOfMeleeSample = false;
     }
 }
