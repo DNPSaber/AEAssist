@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t09seiryu",
   "encounterId": "ecs-t09seiryu",
-  "encounterHash": "1bdd0dc64cd79978",
-  "liveCasts": {"scriptHash":"1bdd0dc64cd79978df3365b3f05943fac29d412783553ae733dcb900e5f406a6","cast":[],"area":[14333,14340,14342,14344,14345,14355,15388,15389,15390,15391,15392,15474],"damage":[14334,14336],"knockback":[14346,14349]},
+  "encounterHash": "22480736135f1220",
+  "liveCasts": {"contentHash":"22480736135f122006dd0efcfba330a4cabdcb5c808888c9c3b37035697c4e2c","cast":[],"area":[14333,14340,14342,14344,14345,14355,15388,15389,15390,15391,15392,15474],"damage":[14334,14336],"knockback":[14346,14349]},
   "coverage": [],
   "windows": []
 }

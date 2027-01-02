@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Mechanics;
 
@@ -127,4 +128,7 @@ public readonly struct KnockbackArbitrationPlan
     public float NetSavedGcds { get; init; }
     /// <summary>Plan A 相对 Plan B 的净收益分（&gt; 0 偏好 Plan A，&lt; 0 偏好 Plan B）。</summary>
     public float PlanANetBenefitScore { get; init; }
+
+    /// <summary>当模式为 <see cref="KnockbackArbitrationMode.PlanA_UseAntiKnockback"/> 时由仲裁器给出的防击退施放时间窗；其他模式为默认值（未激活）。</summary>
+    public AntiKnockbackWindow AntiKnockbackWindow { get; init; }
 }

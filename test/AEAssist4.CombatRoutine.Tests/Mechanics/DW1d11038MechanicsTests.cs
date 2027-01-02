@@ -299,9 +299,9 @@ public sealed class DW1d11038MechanicsTests
             var foundDonut = false;
             var found28761 = false;
             var found28760 = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var rem = sink.Hazards[i].EndSec - nowSec;
                 if (aid == 28762u)
                 {

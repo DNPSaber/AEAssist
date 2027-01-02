@@ -39,7 +39,7 @@
 | `GcdForecastMemo` / `GcdEvalMode` | `AEAssist4.ACR.Common` | 内联 4 槽位值类型单帧 GCD 前瞻缓存，按帧头、动作切片、目标键、`GcdEvalMode` 与附加标志隔离复用。 |
 | `MeleePositionalQuery` / `MeleePositionalPlanPublisher` | `AEAssist4.ACR.Common` | 基于前瞻 GCD 决策统一解析近战期望身位并零分配发布 4 步近战身位计划，内建真北状态豁免与全向目标排除。 |
 | `TankDungeonEnmity` / `HealerPartySnapshot` / `AoeTargetingHelper` | `AEAssist4.ACR.Common` | 迷宫拉怪补仇恨、小队治疗快照、AoE 几何命中计数、威力评分与 `TryResolveAdvice`。 |
-| `AcrResolverRouter` / `AcrCommonCommands` / `AcrStandardUiBuilder` | `AEAssist4.ACR.Common` | `FilterIdleOgcd` 过滤空闲窗口插入的 oGCD 决策（仅放行 `AllowIdleOgcd`）；标准化 `mit.*` / `util.*` 命令规格与流式 `RotationUi` 构建器。 |
+| `AcrResolverRouter` / `AcrCommonCommands` / `AcrStandardUiBuilder` | `AEAssist4.ACR.Common` | `FilterIdleOgcd` 过滤空闲窗口插入的 oGCD 决策（仅放行 `OgcdWeavePolicy.AllowIdle`）；标准化 `mit.*` / `util.*` 命令规格与流式 `RotationUi` 构建器。 |
 
 ---
 
@@ -74,22 +74,22 @@
 1. **离线双源预言机诊断与网格证伪（`audit-acr`）**：
    ```powershell
    dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll audit-acr `
-     --job <job> --acr-dir Output/Debug/ACR --scenario free-390 --grid `
+     --job <job> --acr-dir Output/Release/ACR --scenario free-390 --grid `
      --json artifacts/acr-eval/<job>-audit.json --markdown artifacts/acr-eval/<job>-audit.md
    ```
    - 核对第 1 层模型束搜索上界差距（`OptimalityGapPercent`）、Top-5 反事实分歧（`CounterfactualDeltaRpps`）、FFLogs 共识与结构不变量，以及第 3 层默认 20 格（`--grid-suite all` 为 24 格）的 `FailedActions == 0`、`GcdUptime` 与防停转（`ResourceOrRotationStallMaxGapMs`）。
 2. **采集改动前基线（支持全 23 职）**：
    ```powershell
-   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
+   dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
    dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr `
-     --job <job> --acr-dir Output/Debug/ACR --seeds 1,2,3 `
+     --job <job> --acr-dir Output/Release/ACR --seeds 1,2,3 `
      --tag baseline --json artifacts/acr-eval/<job>-baseline.json --markdown artifacts/acr-eval/<job>-baseline.md
    ```
 3. **单项消融实验（每次只改 1–2 个机制或阈值）**：
    ```powershell
-   dotnet build acr/src/AEAssist.ACR.<Job>AI -c Debug -p:Platform=x64
+   dotnet build acr/src/AEAssist.ACR.<Job>AI -c Release -p:Platform=x64
    dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll eval-acr `
-     --job <job> --acr-dir Output/Debug/ACR --seeds 1,2,3 `
+     --job <job> --acr-dir Output/Release/ACR --seeds 1,2,3 `
      --tag v1 --json artifacts/acr-eval/<job>-v1.json --markdown artifacts/acr-eval/<job>-v1.md `
      --compare artifacts/acr-eval/<job>-baseline.json --fail-below-baseline
    ```

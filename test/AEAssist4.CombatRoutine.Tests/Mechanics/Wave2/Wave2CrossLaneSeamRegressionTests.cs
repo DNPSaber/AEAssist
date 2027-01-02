@@ -831,18 +831,14 @@ public sealed class Wave2CrossLaneSeamRegressionTests : IDisposable
     public void EncounterPerceptionPipeline_DropsUnavoidableFullArenaAutoCastCircle_PreservesDeclarativeAndDodgeable()
     {
         var arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f);
-        var fullAuto = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 40f, 1f, 3f, id: 1u);
-        var smallAuto = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 12f, 1f, 3f, id: 2u);
-        var fullDecl = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 40f, 1f, 3f, id: 3u);
+        var fullAuto = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 40f, 1f, 3f, id: 1u) with { ActionId = 1001u, SourceKind = HazardSourceKind.AutoCast };
+        var smallAuto = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 12f, 1f, 3f, id: 2u) with { ActionId = 1002u, SourceKind = HazardSourceKind.AutoCast };
+        var fullDecl = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 40f, 1f, 3f, id: 3u) with { ActionId = 1003u, SourceKind = HazardSourceKind.Declarative };
 
-        Assert.True(EncounterPerceptionPipeline.IsUnavoidableFullArenaAutoCircle(
-            in fullAuto, new HazardMetadata(1001u, 0u, HazardSourceKind.AutoCast), in arena));
-        Assert.False(EncounterPerceptionPipeline.IsUnavoidableFullArenaAutoCircle(
-            in smallAuto, new HazardMetadata(1002u, 0u, HazardSourceKind.AutoCast), in arena));
-        Assert.False(EncounterPerceptionPipeline.IsUnavoidableFullArenaAutoCircle(
-            in fullDecl, new HazardMetadata(1003u, 0u, HazardSourceKind.Declarative), in arena));
-        Assert.False(EncounterPerceptionPipeline.IsUnavoidableFullArenaAutoCircle(
-            in fullAuto, new HazardMetadata(1001u, 0u, HazardSourceKind.AutoCast), ArenaBounds.CreateUnbounded()));
+        Assert.True(EncounterPerceptionPipeline.IsUnavoidableFullArenaAutoCircle(in fullAuto, in arena));
+        Assert.False(EncounterPerceptionPipeline.IsUnavoidableFullArenaAutoCircle(in smallAuto, in arena));
+        Assert.False(EncounterPerceptionPipeline.IsUnavoidableFullArenaAutoCircle(in fullDecl, in arena));
+        Assert.False(EncounterPerceptionPipeline.IsUnavoidableFullArenaAutoCircle(in fullAuto, ArenaBounds.CreateUnbounded()));
     }
 
     [Fact]

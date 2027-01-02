@@ -12,6 +12,14 @@ public sealed class Voidzone : EncounterComponent
     private const float SentinelMatchDistSq = 0.01f;
     private const float DefaultCastDurationSec = 4.0f;
     private const float CastSnapshotLeadSec = 0.35f;
+    private const float MinVelocitySampleIntervalSec = 0.08f;
+    private const float MaxVelocitySampleIntervalSec = 0.75f;
+    private const float MinMovingSpeedYps = 0.50f;
+    private const float MaxTrackedSpeedYps = 25.0f;
+    private const float StationaryClearDelaySec = 0.30f;
+    private const float MovingHazardHorizonSec = 8.0f;
+    private const float VelocityEmaAlpha = 0.50f;
+    private const byte MinMoveConfirmSamples = 2;
 
     private struct ZoneEntry
     {
@@ -20,10 +28,16 @@ public sealed class Voidzone : EncounterComponent
         public uint ActionId;
         public uint HazardId;
         public Vector2 OriginXZ;
+        public Vector2 LinearVelocityXZ;
+        public Vector2 VelSamplePosXZ;
         public float FacingRad;
         public float StartSec;
         public float EndSec;
+        public float VelSampleSec;
+        public float LastObservedSec;
+        public float LastMovedSec;
         public uint LastSeenGen;
+        public byte ConsecutiveMoveSamples;
         public bool IsSentinelEventObj;
     }
 
@@ -161,6 +175,25 @@ public sealed class Voidzone : EncounterComponent
     public override void OnActorDeath(in EncounterActor actor, float nowSec)
     {
         RemoveCastsByCaster(actor.EntityId);
+        if (!MatchesEntityDataId(actor.DataId) || IsSentinelEntity(actor.EntityId))
+            return;
+        for (var i = 0; i < _count; i++)
+        {
+            if (_zones[i].EntityId == actor.EntityId)
+            {
+                ClearZoneMotion(ref _zones[i]);
+                if (float.IsFinite(actor.PosXZ.X) && float.IsFinite(actor.PosXZ.Y))
+                {
+                    _zones[i].OriginXZ = actor.PosXZ;
+                    _zones[i].VelSamplePosXZ = actor.PosXZ;
+                }
+                if (float.IsFinite(nowSec))
+                {
+                    _zones[i].VelSampleSec = nowSec;
+                    _zones[i].LastObservedSec = nowSec;
+                }
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -353,14 +386,35 @@ public sealed class Voidzone : EncounterComponent
             ref var z = ref _zones[i];
             if (world.NowSec >= z.EndSec || (HasAnyEntityFilter && z.IsSentinelEventObj && z.LastSeenGen != gen))
                 RemoveAt(i);
-            else if (!z.IsSentinelEventObj && z.EntityId != 0UL && world.TryFindActor(z.EntityId, out var actor))
+            else if (!z.IsSentinelEventObj && z.EntityId != 0UL)
             {
-                if (RequireZeroRenderFlags && actor.RenderFlags != 0u)
-                    RemoveAt(i);
-                else
+                if (world.TryFindActor(z.EntityId, out var actor))
                 {
-                    z.OriginXZ = actor.PosXZ;
-                    z.FacingRad = actor.FacingRad;
+                    if (RequireZeroRenderFlags && actor.RenderFlags != 0u)
+                        RemoveAt(i);
+                    else if (actor.IsDead)
+                    {
+                        ClearZoneMotion(ref z);
+                        if (float.IsFinite(actor.PosXZ.X) && float.IsFinite(actor.PosXZ.Y))
+                        {
+                            z.OriginXZ = actor.PosXZ;
+                            z.VelSamplePosXZ = actor.PosXZ;
+                        }
+                        if (float.IsFinite(actor.FacingRad))
+                            z.FacingRad = actor.FacingRad;
+                        if (float.IsFinite(world.NowSec))
+                        {
+                            z.VelSampleSec = world.NowSec;
+                            z.LastObservedSec = world.NowSec;
+                        }
+                    }
+                    else
+                        UpdateTrackedMotion(ref z, actor.PosXZ, actor.FacingRad, world.NowSec);
+                }
+                else if (z.ConsecutiveMoveSamples > 0
+                    && (!float.IsFinite(z.LastMovedSec) || (world.NowSec - z.LastMovedSec) >= StationaryClearDelaySec))
+                {
+                    ClearZoneMotion(ref z);
                 }
             }
         }
@@ -414,9 +468,22 @@ public sealed class Voidzone : EncounterComponent
             }
             else
             {
-                spec = HazardSpec.Circle(z.OriginXZ, RadiusYalms, z.StartSec, z.EndSec,
+                var isMoving = !z.IsSentinelEventObj
+                    && z.EntityId != 0UL
+                    && z.ConsecutiveMoveSamples >= MinMoveConfirmSamples
+                    && z.LinearVelocityXZ.LengthSquared() >= MinMovingSpeedYps * MinMovingSpeedYps;
+                var startSec = isMoving ? world.NowSec : z.StartSec;
+                var endSec = isMoving ? MathF.Min(z.EndSec, world.NowSec + MovingHazardHorizonSec) : z.EndSec;
+                // 暂缺帧保持位置基准一致：MotionRefSec 对齐最后一次实测位置时刻 LastObservedSec，避免 OriginXZ 未刷新时外推滞后。
+                var motionRefSec = isMoving
+                    ? (float.IsFinite(z.LastObservedSec) ? z.LastObservedSec : world.NowSec)
+                    : 0f;
+                spec = HazardSpec.Circle(z.OriginXZ, RadiusYalms, startSec, endSec,
                     HazardCertainty.DeterministicStatic, z.EntityId, z.HazardId, DangerWeight, actionId: actionId) with
                 {
+                    IsMovingOrRotating = isMoving,
+                    MotionRefSec = motionRefSec,
+                    LinearVelocity = isMoving ? z.LinearVelocityXZ : Vector2.Zero,
                     IsInvertedSafeZone = Inverted,
                     BlocksKnockbackTransit = blocksTransit
                 };
@@ -565,8 +632,7 @@ public sealed class Voidzone : EncounterComponent
         {
             if (_zones[i].EntityId == entityId)
             {
-                _zones[i].OriginXZ = posXZ;
-                _zones[i].FacingRad = facingRad;
+                UpdateTrackedMotion(ref _zones[i], posXZ, facingRad, startSec);
                 return;
             }
         }
@@ -579,10 +645,82 @@ public sealed class Voidzone : EncounterComponent
                 DataId = dataId,
                 HazardId = stableId,
                 OriginXZ = posXZ,
+                LinearVelocityXZ = Vector2.Zero,
+                VelSamplePosXZ = posXZ,
                 FacingRad = facingRad,
                 StartSec = startSec,
-                EndSec = endSec
+                EndSec = endSec,
+                VelSampleSec = startSec,
+                LastObservedSec = startSec,
+                LastMovedSec = float.NegativeInfinity,
+                ConsecutiveMoveSamples = 0
             };
+        }
+    }
+
+    private static void ClearZoneMotion(ref ZoneEntry z)
+    {
+        z.LinearVelocityXZ = Vector2.Zero;
+        z.ConsecutiveMoveSamples = 0;
+        z.LastMovedSec = float.NegativeInfinity;
+    }
+
+    private static void UpdateTrackedMotion(ref ZoneEntry z, Vector2 posXZ, float facingRad, float nowSec)
+    {
+        if (!float.IsFinite(posXZ.X) || !float.IsFinite(posXZ.Y) || !float.IsFinite(nowSec))
+        {
+            ClearZoneMotion(ref z);
+            return;
+        }
+
+        z.OriginXZ = posXZ;
+        if (float.IsFinite(facingRad))
+            z.FacingRad = facingRad;
+        z.LastObservedSec = nowSec;
+
+        var dt = nowSec - z.VelSampleSec;
+        if (!float.IsFinite(dt) || !float.IsFinite(z.VelSamplePosXZ.X) || !float.IsFinite(z.VelSamplePosXZ.Y)
+            || dt < -1e-4f || dt > MaxVelocitySampleIntervalSec)
+        {
+            z.VelSamplePosXZ = posXZ;
+            z.VelSampleSec = nowSec;
+            ClearZoneMotion(ref z);
+            return;
+        }
+
+        if (dt < MinVelocitySampleIntervalSec)
+            return;
+
+        var disp = posXZ - z.VelSamplePosXZ;
+        var dispSq = disp.LengthSquared();
+        // 高帧率下若本窗未收到新位移包且实体仍在运动确认宽限内，保留采样锚点待下一位移包到达，消除网络分包导致的测速偏高或误清零。
+        if (dispSq < 1e-6f && z.ConsecutiveMoveSamples > 0 && dt < StationaryClearDelaySec)
+            return;
+
+        var speed = dispSq > 0f ? (MathF.Sqrt(dispSq) / dt) : 0f;
+        z.VelSamplePosXZ = posXZ;
+        z.VelSampleSec = nowSec;
+
+        if (speed is >= MinMovingSpeedYps and <= MaxTrackedSpeedYps)
+        {
+            var instantVel = disp / dt;
+            if (z.ConsecutiveMoveSamples == 0 || Vector2.Dot(z.LinearVelocityXZ, instantVel) < 0f)
+                z.LinearVelocityXZ = instantVel;
+            else
+                z.LinearVelocityXZ = Vector2.Lerp(z.LinearVelocityXZ, instantVel, VelocityEmaAlpha);
+
+            if (z.ConsecutiveMoveSamples < byte.MaxValue)
+                z.ConsecutiveMoveSamples++;
+            z.LastMovedSec = nowSec;
+        }
+        else if (speed > MaxTrackedSpeedYps)
+        {
+            // 单帧大跨度瞬移视为重定位而非匀速运动，清空速度防外推异常。
+            ClearZoneMotion(ref z);
+        }
+        else if (!float.IsFinite(z.LastMovedSec) || (nowSec - z.LastMovedSec) >= StationaryClearDelaySec)
+        {
+            ClearZoneMotion(ref z);
         }
     }
 

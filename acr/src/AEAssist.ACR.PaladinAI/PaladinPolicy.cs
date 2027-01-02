@@ -270,16 +270,15 @@ internal sealed class PaladinPolicy
         ICombatFrame frame,
         bool hasAttackableTarget = false)
     {
-        var worldHints = fightRemainingMs == long.MaxValue ? frame.WorldHints : default;
         if (timeline is not null)
         {
-            var timelineDowntime = timeline.EffectiveDowntimeInMs(default, timelineNowMs, hasAttackableTarget);
-            return timelineDowntime < long.MaxValue
-                ? timelineDowntime
-                : timeline.EffectiveDowntimeInMs(in worldHints, timelineNowMs, hasAttackableTarget);
+            if (fightRemainingMs == long.MaxValue)
+                return timeline.EffectiveDowntimeInMs(frame, timelineNowMs, hasAttackableTarget);
+
+            return timeline.TimelineOnlyDowntimeInMs(timelineNowMs, hasAttackableTarget);
         }
 
-        return worldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var worldDowntime }
+        return fightRemainingMs == long.MaxValue && frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var worldDowntime }
             ? worldDowntime
             : long.MaxValue;
     }

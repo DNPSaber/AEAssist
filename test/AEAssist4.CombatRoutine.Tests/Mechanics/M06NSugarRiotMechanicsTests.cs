@@ -310,7 +310,7 @@ public sealed class M06NSugarRiotMechanicsTests
             var sprayCount = 0;
             var foundFirstSprayAtSource = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 var aid = meta[i].ActionId;
@@ -406,7 +406,7 @@ public sealed class M06NSugarRiotMechanicsTests
             var hasWarm = false;
             var hasCool = false;
             var tbHazards = sink.Hazards;
-            var tbMeta = sink.HazardMeta;
+            var tbMeta = sink.Hazards;
             for (var i = 0; i < tbHazards.Length; i++)
             {
                 var aid = tbMeta[i].ActionId;
@@ -471,7 +471,7 @@ public sealed class M06NSugarRiotMechanicsTests
             var foundThunder = false;
             var foundTouchUp = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 var aid = meta[i].ActionId;

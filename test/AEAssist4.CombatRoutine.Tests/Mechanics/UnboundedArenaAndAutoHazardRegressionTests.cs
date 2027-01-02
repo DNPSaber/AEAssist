@@ -93,12 +93,11 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
 
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
         var playerPos = new Vector3(100f, 0f, 110f);
 
         // 1. CastType=12 带 Omen 60y/100y 窄直线均正常发射；宽度超限仍拦截。
         var line60Frame = MakeBossCastFrame(1_000L, playerPos, aidLine60Bi);
-        Assert.Equal(1, sensor.SenseHazards(in line60Frame, hazards, meta, nowSec: 1.0f));
+        Assert.Equal(1, sensor.SenseHazards(in line60Frame, hazards, nowSec: 1.0f));
         Assert.Equal(HazardKind.Rect, hazards[0].Kind);
         Assert.Equal(60f, hazards[0].Param1);
         Assert.Equal(5f, hazards[0].Param2);
@@ -106,7 +105,7 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
 
         sensor.ResetTransientEvents();
         var line100Frame = MakeBossCastFrame(2_000L, playerPos, aidLine100);
-        Assert.Equal(1, sensor.SenseHazards(in line100Frame, hazards, meta, nowSec: 2.0f));
+        Assert.Equal(1, sensor.SenseHazards(in line100Frame, hazards, nowSec: 2.0f));
         Assert.Equal(HazardKind.Rect, hazards[0].Kind);
         Assert.Equal(100f, hazards[0].Param1);
         Assert.Equal(2f, hazards[0].Param2);
@@ -114,33 +113,33 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
 
         sensor.ResetTransientEvents();
         var wideFrame = MakeBossCastFrame(3_000L, playerPos, aidLineTooWide);
-        Assert.Equal(0, sensor.SenseHazards(in wideFrame, hazards, meta, nowSec: 3.0f));
+        Assert.Equal(0, sensor.SenseHazards(in wideFrame, hazards, nowSec: 3.0f));
 
         // 2. CastType=13 60y 扇形正常发射。
         sensor.ResetTransientEvents();
         var cone60Frame = MakeBossCastFrame(4_000L, playerPos, aidCone60);
-        Assert.Equal(1, sensor.SenseHazards(in cone60Frame, hazards, meta, nowSec: 4.0f));
+        Assert.Equal(1, sensor.SenseHazards(in cone60Frame, hazards, nowSec: 4.0f));
         Assert.Equal(HazardKind.Cone, hazards[0].Kind);
         Assert.Equal(60f, hazards[0].Param1);
 
         // 3. CastType=10 月环：缺 DonutInnerRatio 且 XAxisModifier==0 采用保守 5y 内径兜底；显式 XAxisModifier 与 Omen DonutInnerRatio 优先保留。
         sensor.ResetTransientEvents();
         var donutZeroFrame = MakeBossCastFrame(5_000L, playerPos, aidDonutZeroInner);
-        Assert.Equal(1, sensor.SenseHazards(in donutZeroFrame, hazards, meta, nowSec: 5.0f));
+        Assert.Equal(1, sensor.SenseHazards(in donutZeroFrame, hazards, nowSec: 5.0f));
         Assert.Equal(HazardKind.Donut, hazards[0].Kind);
         Assert.Equal(60f, hazards[0].Param1);
         Assert.Equal(5.0f, hazards[0].Param2);
 
         sensor.ResetTransientEvents();
         var donutExplicitFrame = MakeBossCastFrame(6_000L, playerPos, aidDonutExplicitInner);
-        Assert.Equal(1, sensor.SenseHazards(in donutExplicitFrame, hazards, meta, nowSec: 6.0f));
+        Assert.Equal(1, sensor.SenseHazards(in donutExplicitFrame, hazards, nowSec: 6.0f));
         Assert.Equal(HazardKind.Donut, hazards[0].Kind);
         Assert.Equal(20f, hazards[0].Param1);
         Assert.Equal(8.0f, hazards[0].Param2);
 
         sensor.ResetTransientEvents();
         var donutOmenRatioFrame = MakeBossCastFrame(6_500L, playerPos, aidDonutOmenRatio);
-        Assert.Equal(1, sensor.SenseHazards(in donutOmenRatioFrame, hazards, meta, nowSec: 6.5f));
+        Assert.Equal(1, sensor.SenseHazards(in donutOmenRatioFrame, hazards, nowSec: 6.5f));
         Assert.Equal(HazardKind.Donut, hazards[0].Kind);
         Assert.Equal(30f, hazards[0].Param1);
         Assert.Equal(20.0f, hazards[0].Param2, precision: 3);
@@ -148,11 +147,11 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
         // 4. CastType=2 60y 全圆（无论是否有 Omen）仍受满圆上限拦截。
         sensor.ResetTransientEvents();
         var circleUnmarked = MakeBossCastFrame(7_000L, playerPos, aidCircle60Unmarked);
-        Assert.Equal(0, sensor.SenseHazards(in circleUnmarked, hazards, meta, nowSec: 7.0f));
+        Assert.Equal(0, sensor.SenseHazards(in circleUnmarked, hazards, nowSec: 7.0f));
 
         sensor.ResetTransientEvents();
         var circleMarked = MakeBossCastFrame(8_000L, playerPos, aidCircle60Marked);
-        Assert.Equal(0, sensor.SenseHazards(in circleMarked, hazards, meta, nowSec: 8.0f));
+        Assert.Equal(0, sensor.SenseHazards(in circleMarked, hazards, nowSec: 8.0f));
     }
 
     [Fact]
@@ -179,7 +178,6 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
 
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[16];
-        var meta = new HazardMetadata[16];
         var playerPos = new Vector3(100f, 0f, 108f);
         var allyPos = new Vector3(104f, 0f, 108f);
         var otherAllyPos = new Vector3(92f, 0f, 108f);
@@ -189,18 +187,18 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
         {
             sensor.ResetTransientEvents();
             var f = MakeBossCastFrame(10_000L, playerPos, suppressedAction);
-            Assert.Equal(0, sensor.SenseHazards(in f, hazards, meta, nowSec: 10.0f));
+            Assert.Equal(0, sensor.SenseHazards(in f, hazards, nowSec: 10.0f));
         }
 
         sensor.ResetTransientEvents();
         var normalFrame = MakeBossCastFrame(11_000L, playerPos, aidNormalCircle);
-        Assert.Equal(1, sensor.SenseHazards(in normalFrame, hazards, meta, nowSec: 11.0f));
-        Assert.Equal(aidNormalCircle, meta[0].ActionId);
+        Assert.Equal(1, sensor.SenseHazards(in normalFrame, hazards, nowSec: 11.0f));
+        Assert.Equal(aidNormalCircle, hazards[0].ActionId);
 
         sensor.ResetTransientEvents();
         var omen181SmallFrame = MakeBossCastFrame(11_500L, playerPos, aidStandardCircleOmen181);
-        Assert.Equal(1, sensor.SenseHazards(in omen181SmallFrame, hazards, meta, nowSec: 11.5f));
-        Assert.Equal(aidStandardCircleOmen181, meta[0].ActionId);
+        Assert.Equal(1, sensor.SenseHazards(in omen181SmallFrame, hazards, nowSec: 11.5f));
+        Assert.Equal(aidStandardCircleOmen181, hazards[0].ActionId);
         Assert.Equal(7f, hazards[0].Param1);
 
         // 2. 7.x 通用分摊头标 318 / 527 / 719 不发射躲避圆，且记录 AllyId 为活跃分摊宿主。
@@ -225,7 +223,7 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
                     new CombatEvent(CombatEventKind.Headmarker, AllyId, 719u, 12_000L, 1, 3, TargetObjectId: AllyId)
                 })
         };
-        Assert.Equal(0, sensor.SenseHazards(in hmFrame, hazards, meta, nowSec: 12.0f));
+        Assert.Equal(0, sensor.SenseHazards(in hmFrame, hazards, nowSec: 12.0f));
 
         // 3. Boss 对携带 HM 318 的 AllyId 读条点名圆（CastType=2, Range=30, EffectRange=6）时抑制，避免跑离分摊队友。
         var stackCastOnCarrier = new CombatFrame
@@ -241,7 +239,7 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
             },
             Events = new CombatEventBatch(12_984L, 13_000L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
         };
-        Assert.Equal(0, sensor.SenseHazards(in stackCastOnCarrier, hazards, meta, nowSec: 13.0f));
+        Assert.Equal(0, sensor.SenseHazards(in stackCastOnCarrier, hazards, nowSec: 13.0f));
 
         // 4. 同一技能瞄准未持分摊头标的 OtherAllyId 时，仍正常发射 AllyOwnedDynamic 躲避圆。
         var castOnUnmarkedAlly = new CombatFrame
@@ -257,7 +255,7 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
             },
             Events = new CombatEventBatch(13_984L, 14_000L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
         };
-        Assert.Equal(1, sensor.SenseHazards(in castOnUnmarkedAlly, hazards, meta, nowSec: 14.0f));
+        Assert.Equal(1, sensor.SenseHazards(in castOnUnmarkedAlly, hazards, nowSec: 14.0f));
         Assert.Equal(HazardKind.Circle, hazards[0].Kind);
         Assert.Equal(HazardCertainty.AllyOwnedDynamic, hazards[0].Certainty);
         Assert.Equal(OtherAllyId, hazards[0].OwnerEntityId);
@@ -268,24 +266,23 @@ public sealed class UnboundedArenaAndAutoHazardRegressionTests : IDisposable
     public void EncounterPerceptionPipeline_UnboundedRaidwideFilterBlocks30yCircle_AndFeedsLocalPlayerDeathToDeathwallLearner()
     {
         var unbounded = ArenaBounds.CreateUnbounded();
-        var circle30 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 30f, 1f, 5f, id: 1u);
-        var circle12 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 12f, 1f, 5f, id: 2u);
-        var autoMeta = new HazardMetadata(46053u, 0u, HazardSourceKind.AutoCast);
-        var scriptMeta = new HazardMetadata(46053u, 0u, HazardSourceKind.Script);
+        var circle30 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 30f, 1f, 5f, id: 1u) with { ActionId = 46053u, SourceKind = HazardSourceKind.AutoCast };
+        var circle12 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 12f, 1f, 5f, id: 2u) with { ActionId = 46053u, SourceKind = HazardSourceKind.AutoCast };
+        var circle30Script = circle30 with { SourceKind = HazardSourceKind.Script };
 
         // 1. 30y 无界自动圆在中心与 (112.3,113.0)（distToEdge=12.1y > 8y）均被过滤；真正在边缘 5y 内时保留。
         Assert.True(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in autoMeta, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
+            in circle30, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
         Assert.True(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in autoMeta, in unbounded, hasPlayerPos: true, new Vector2(112.3f, 113.0f)));
+            in circle30, in unbounded, hasPlayerPos: true, new Vector2(112.3f, 113.0f)));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in autoMeta, in unbounded, hasPlayerPos: true, new Vector2(125f, 100f)));
+            in circle30, in unbounded, hasPlayerPos: true, new Vector2(125f, 100f)));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle12, in autoMeta, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
+            in circle12, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in scriptMeta, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
+            in circle30Script, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in autoMeta, ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f), hasPlayerPos: true, new Vector2(100f, 100f)));
+            in circle30, ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f), hasPlayerPos: true, new Vector2(100f, 100f)));
 
         // 2. 端到端验证本地玩家在首领战中踩边死亡时，早退前仍向 RuntimeDeathwallLearner 上报死亡边沿。
         var config = new Configuration();

@@ -204,7 +204,7 @@ public sealed class D18CopperbellMinesHardMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -221,7 +221,7 @@ public sealed class D18CopperbellMinesHardMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(aid, postMeta[i].ActionId);
             nowMs += 1_000L;
@@ -232,7 +232,7 @@ public sealed class D18CopperbellMinesHardMechanicsTests
     {
         var count = 0;
         var hazards = sink.Hazards;
-        var meta = sink.HazardMeta;
+        var meta = sink.Hazards;
         for (var i = 0; i < hazards.Length; i++)
         {
             if (meta[i].ActionId == cleaveActionId && hazards[i].OwnerEntityId == ownerEntityId)
@@ -385,7 +385,7 @@ public sealed class D18CopperbellMinesHardMechanicsTests
             var projected = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 1689u)
+                if (sink.Hazards[i].ActionId == 1689u)
                 {
                     projected = true;
                     Assert.Equal(new Vector2(-82f, 12f), sink.Hazards[i].Origin);

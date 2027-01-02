@@ -1,4 +1,5 @@
 using AEAssist4.Config;
+using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
@@ -65,6 +66,11 @@ internal sealed partial class DutyFlowModule
                 if ((options.MateriaPhases & ~previous) == 0) return false;
                 options.Settings(phase).MateriaProvider = source;
                 return true;
+            case DutyMaintenanceStep.StoreToFreeSlots:
+                var storage = options.StoragePhases;
+                options.StoragePhases = InlinePhase("dutyflow.loop.on", storage, phase,
+                    _hasStorage && options.Settings(phase).ValidStorageRules());
+                return (options.StoragePhases & ~storage) != 0;
             case DutyMaintenanceStep.Desynthesize:
             case DutyMaintenanceStep.Restock:
                 var settings = options.Settings(phase);
@@ -134,6 +140,27 @@ internal sealed partial class DutyFlowModule
             case DutyMaintenanceStep.ExtractMateria:
                 DrawMateriaSettings(options, phase);
                 break;
+            case DutyMaintenanceStep.StoreToFreeSlots:
+                if (!_hasStorage) RuleNote(App.Loc("dutyflow.loop.bag_missing")); // 需要新版背包服务
+                settings.StoreBelowFreeSlots = RuleNumber("dutyflow.loop.storage_below", settings.StoreBelowFreeSlots, 1, 140, "##df-storage-below");
+                settings.StorageTargetFreeSlots = RuleNumber("dutyflow.loop.storage_target", settings.StorageTargetFreeSlots, 1, 140, "##df-storage-target");
+                if (!settings.ValidStorageRules())
+                {
+                    RuleNote(App.Loc("dutyflow.loop.storage_invalid_hint")); // 目标不能小于触发值
+                    if ((options.StoragePhases & phase) != 0)
+                    {
+                        options.StoragePhases &= ~phase;
+                        _changed = true;
+                    }
+                }
+                else
+                {
+                    RuleNote(App.Loc("dutyflow.loop.storage_hint")); // 合堆后只存不取
+                    if (phase != DutyLoopPhase.After && options.StopEnabled && options.StopFreeSlots >= 0)
+                        RuleNote(App.Loc("dutyflow.loop.storage_stop_hint")); // 停止条件优先
+                    if (_hasStorage) DrawStoragePreview(settings);
+                }
+                break;
             case DutyMaintenanceStep.Desynthesize:
             case DutyMaintenanceStep.Restock:
                 if (!(step == DutyMaintenanceStep.Desynthesize ? _hasDesynthRules : _hasInventoryRules))
@@ -162,6 +189,28 @@ internal sealed partial class DutyFlowModule
                 UiLayout.Divider();
                 break;
         }
+    }
+
+    private (DutyLoopPhaseSettings Settings, ulong Owner, int Target, long Until, string Message)? _storagePreview;
+
+    private void DrawStoragePreview(DutyLoopPhaseSettings settings)
+    {
+        var owner = _loopPlayer is { IsLoaded: true } player ? player.ContentId : 0UL;
+        var now = _clock.ElapsedMs;
+        if (IslandButton.Draw("##df-storage-check", App.Loc("dutyflow.loop.storage_preview"), // 预估空格
+                IslandButtonKind.Bordered, UiColors.Accent(), enabled: owner != 0))
+        {
+            var message = MemApiDutyLoop.PreviewStorage(_pluginInterface, owner, settings) switch
+            {
+                { Predicted: >= 0 } estimate => App.Loc("dutyflow.loop.storage_estimate_hint", estimate.Free, estimate.Predicted), // 当前和预计空格
+                { } bag => App.Loc("dutyflow.loop.storage_read_hint", bag.Free), // 需要实读仓库
+                _ => App.Loc("dutyflow.loop.storage_unavailable_hint") // 暂不可预览
+            };
+            _storagePreview = (settings, owner, settings.StorageTargetFreeSlots, now + 10000, message);
+        }
+        if (_storagePreview is { } result && result.Owner == owner && now < result.Until &&
+            ReferenceEquals(result.Settings, settings) && result.Target == settings.StorageTargetFreeSlots)
+            RuleNote(result.Message);
     }
 
     private static readonly string[] MateriaSources = ["Daily Routines", "CrossSort"];

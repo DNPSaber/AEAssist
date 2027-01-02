@@ -161,7 +161,7 @@ public static class BardTargetAnalyzer
         if (entity.IsDummy == true)
             return false;
 
-        if (timeline.FightRemainingMs(timelineNowMs) < MinDotLifeRemainingMs)
+        if (timeline.FightRemainingMs(frame, timelineNowMs) < MinDotLifeRemainingMs)
             return true;
 
         if (timeline.TargetDespawnMs(entity.DataId, timelineNowMs) is { } despawn && despawn - timelineNowMs < MinDotLifeRemainingMs)

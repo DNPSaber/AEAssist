@@ -365,7 +365,7 @@ public sealed class T07DoomtrainMechanicsTests
             Assert.Equal(HazardKind.Circle, h.Kind);
             Assert.Equal(5f, h.Param1);
             Assert.Equal(new Vector2(105f, 95f), h.Origin);
-            Assert.Equal(AidLightningBurst, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidLightningBurst, sink.Hazards[0].ActionId);
             Assert.True(h.StartSec >= h.EndSec - 0.5f, $"Expected delayed snapshot, got StartSec={h.StartSec}, EndSec={h.EndSec}");
             Assert.Contains(TankAllyId, sink.LiveTankBusterTargetIds.ToArray());
 

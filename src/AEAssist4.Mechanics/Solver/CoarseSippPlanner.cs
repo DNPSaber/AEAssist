@@ -22,15 +22,16 @@ internal static class CoarseSippPlanner
         float nowSec,
         in SolverConfig cfg)
     {
-        var res = MathF.Max(1.0f, cfg.CoarseResolutionYalms);
-        domain.GetSearchAabb(selfPos, 18f, out var rawMin, out var rawMax);
+        var sipp = cfg.EffectiveTuning.Sipp;
+        var res = MathF.Max(sipp.MinResolutionYalms, cfg.CoarseResolutionYalms);
+        domain.GetSearchAabb(selfPos, sipp.SearchPaddingYalms, out var rawMin, out var rawMax);
         if (!domain.Arena.IsUnbounded && !domain.Arena.ContainsPlayer(selfPos)
-            && domain.Arena.SignedDistanceInside(selfPos, applyPlayerInset: false) >= -30f)
+            && domain.Arena.SignedDistanceInside(selfPos, applyPlayerInset: false) >= -sipp.OutsideArenaInclusionMaxDistYalms)
         {
             rawMin = Vector2.Min(rawMin, selfPos);
             rawMax = Vector2.Max(rawMax, selfPos);
         }
-        var pad = res * 1.5f;
+        var pad = res * sipp.GridMinPaddingScale;
         var paddedMin = rawMin - new Vector2(pad, pad);
         var max = rawMax + new Vector2(pad, pad);
         var min = domain.Arena.IsUnbounded
@@ -41,7 +42,7 @@ internal static class CoarseSippPlanner
         var rows = Math.Max(4, (int)MathF.Ceiling((max.Y - min.Y) / res));
         while (cols * rows > SolverWorkspace.MaxCells)
         {
-            res += 0.25f;
+            res += sipp.ResolutionBumpStepYalms;
             if (domain.Arena.IsUnbounded)
                 min = new Vector2(MathF.Floor(paddedMin.X / res) * res, MathF.Floor(paddedMin.Y / res) * res);
             cols = Math.Max(4, (int)MathF.Ceiling((max.X - min.X) / res));
@@ -54,7 +55,7 @@ internal static class CoarseSippPlanner
         ws.GridRows = rows;
 
         var cellRadius = res * 0.70710678f;
-        var dt = MathF.Max(0.1f, cfg.TimeStepSec);
+        var dt = MathF.Max(sipp.MinTimeStepSec, cfg.TimeStepSec);
         var gen = ws.CellGeneration;
 
         for (var r = 0; r < rows; r++)
@@ -65,8 +66,7 @@ internal static class CoarseSippPlanner
                 var center = GetCellCenter(ws, idx);
                 ref var cell = ref ws.Cells[idx];
                 cell.Generation = gen;
-                cell.IsWalkable = domain.CellIntersectsWalkable(center, cellRadius, nowSec)
-                    && (domain.Arena.Kind != ArenaBoundsKind.Composite || CellMayBeWalkable(domain.Arena, center, res * 0.5f));
+                cell.IsWalkable = domain.EvaluateCellWalkability(center, res * 0.5f, nowSec);
                 cell.HazardMask = 0UL;
                 cell.SafeTimeMask = ulong.MaxValue;
                 cell.IsAmbiguous = false;
@@ -75,7 +75,7 @@ internal static class CoarseSippPlanner
             }
         }
 
-        var hasObstacleDomain = domain.Arena.Kind == ArenaBoundsKind.Composite || domain.FloorGrid is { HasData: true };
+        var hasObstacleDomain = domain.HasObstacleDomain;
         var hazardCount = Math.Min(ws.ActiveHazardCount, 64);
         for (var hIdx = 0; hIdx < hazardCount; hIdx++)
         {
@@ -187,38 +187,6 @@ internal static class CoarseSippPlanner
         }
     }
 
-    private static bool CellMayBeWalkable(in ArenaBounds arena, Vector2 center, float halfSize)
-    {
-        var parts = arena.Holes.AsSpan();
-        if (parts.Length < 2 || parts[0].Kind != ArenaBoundsKind.Rect || parts[0].RotationRadians != 0f)
-            return true;
-
-        // 先将方格裁剪到内缩后的轴对齐外框内，再检验圆角矩形空洞是否连最远角点都完全覆盖。
-        ref readonly var outer = ref parts[0];
-        var extent = Vector2.Max(Vector2.Zero, new Vector2(outer.Param1, outer.Param2) - new Vector2(outer.PlayerEdgeInsetYalms));
-        var min = Vector2.Max(center - new Vector2(halfSize), outer.Center - extent);
-        var max = Vector2.Min(center + new Vector2(halfSize), outer.Center + extent);
-        if (min.X > max.X || min.Y > max.Y)
-            return false;
-
-        var mid = (min + max) * 0.5f;
-        for (var i = 1; i < parts.Length; i++)
-        {
-            ref readonly var hole = ref parts[i];
-            if (hole.Kind != ArenaBoundsKind.Rect || hole.RotationRadians != 0f)
-                continue;
-
-            // 仅当单个空洞覆盖裁剪区域最远角点时排除整格；切线贴边保持可通行。
-            var farthest = new Vector2(mid.X < hole.Center.X ? min.X : max.X, mid.Y < hole.Center.Y ? min.Y : max.Y);
-            var offset = Vector2.Abs(farthest - hole.Center);
-            if (offset.X - hole.Param1 >= arena.PlayerEdgeInsetYalms || offset.Y - hole.Param2 >= arena.PlayerEdgeInsetYalms)
-                continue;
-            if (hole.SignedDistanceInside(farthest, applyPlayerInset: false) > -arena.PlayerEdgeInsetYalms)
-                return false;
-        }
-        return true;
-    }
-
     public static bool Search(
         SolverWorkspace ws,
         in WalkableDomain domain,
@@ -307,7 +275,7 @@ internal static class CoarseSippPlanner
         var bestGoalFullySatisfied = false;
         var stepDistBase = ws.GridResolution;
         var maxNodes = Math.Clamp(cfg.MaxSippExpandedNodes, 64, SolverWorkspace.MaxSippNodes);
-        var hasObstacleDomain = domain.Arena.Kind == ArenaBoundsKind.Composite || domain.FloorGrid is { HasData: true };
+        var hasObstacleDomain = domain.HasObstacleDomain;
         var stage0RefEndSec = float.IsFinite(earliestThreatSec) ? earliestThreatSec + 0.1f : nowSec + cfg.TerminalDwellSec;
 
         while (ws.OpenHeapCount > 0 && expandedNodes < maxNodes)
@@ -384,16 +352,17 @@ internal static class CoarseSippPlanner
                     var ctg = MultiWaveLookahead.ComputeTwoStepCostToGo(ws, in domain, terminal, arrivalAbsSec, stage0RefEndSec, in combatValue, in cfg);
                     if (ctg > 0f && float.IsFinite(ctg))
                     {
+                        var stage1Weight = cfg.EffectiveTuning.L0.DefaultStage1CostToGoWeight;
                         if (useLayeredObjective || combatValue.IsActive)
                         {
                             var cvCost = combatValue.IsActive
                                 ? combatValue.EvaluateCost(terminal, startPos, minSdf, ctg, pathLengthOverrideYalms: cur.GCost)
-                                : cur.GCost + (MultiWaveLookahead.DefaultStage1CostToGoWeight * ctg);
+                                : cur.GCost + (stage1Weight * ctg);
                             score = hardPen + cvCost - hysteresisBonus;
                         }
                         else
                         {
-                            var ctgPenalty = MultiWaveLookahead.DefaultStage1CostToGoWeight * ctg;
+                            var ctgPenalty = stage1Weight * ctg;
                             score = cur.GCost + goal.EvaluateCost(terminal, startPos, minSdf, ctgPenalty) + (goalSatisfied ? 0f : 2f) - hysteresisBonus;
                         }
                     }
@@ -488,7 +457,7 @@ internal static class CoarseSippPlanner
                         continue;
                     // 避免在斜穿实体箱角的对角边上消耗走廊重试预算。
                     if ((blockedX || blockedZ) && domain.Arena.Kind == ArenaBoundsKind.Composite
-                        && AnalyticRefiner.CrossesRectangularHole(domain.Arena,
+                        && domain.Arena.CrossesHole(
                             domain.Arena.ClampInside(curCenter), domain.Arena.ClampInside(nextCenter)))
                         continue;
                 }
@@ -736,58 +705,20 @@ internal static class CoarseSippPlanner
             return false;
 
         var toSec = fromSec + MathF.Max(0.1f, horizonSec);
-        for (var i = 0; i < ws.ActiveHazardCount; i++)
-        {
-            ref readonly var h = ref ws.Hazards[i];
-            if (h.EndSec <= fromSec || h.StartSec - cfg.SnapshotCushionSec > toSec)
-                continue;
-
-            var winStart = MathF.Max(fromSec, h.StartSec);
-            var winEnd = MathF.Min(toSec, h.EndSec);
-            if (h.IsMovingOrRotating && winEnd > winStart + 1e-4f)
-            {
-                minSdf = MathF.Min(minSdf, HazardSweep.EvaluateMinSdf(in h, pos, winStart, winEnd, cfg.SafetyMarginYalms) - cfg.SafetyMarginYalms);
-                continue;
-            }
-
-            var evalSec = MathF.Max(fromSec, MathF.Min(h.StartSec, toSec));
-            var instantSdf = h.SignedDistanceAt(pos, evalSec) - cfg.SafetyMarginYalms;
-            minSdf = float.IsNaN(instantSdf) ? float.NegativeInfinity : MathF.Min(minSdf, instantSdf);
-
-            if (h.Kind == HazardKind.KnockbackPreImage && h.StartSec >= fromSec - 0.1f && h.StartSec <= toSec)
-            {
-                var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in h, pos);
-                var landingSdf = EvaluateLandingHazardsMinSdf(ws, pos, landing, h.StartSec, cfg);
-                minSdf = MathF.Min(minSdf, landingSdf);
-            }
-        }
+        minSdf = HazardTemporalEvaluator.EvaluateWindowMinSdfWithKnockback(
+            ws.ActiveHazards,
+            ws.ActiveHazards,
+            pos,
+            fromSec,
+            toSec,
+            cfg.SnapshotCushionSec,
+            cfg.SafetyMarginYalms,
+            out _);
         return minSdf >= 0f;
     }
 
-    internal static float EvaluateLandingHazardsMinSdf(SolverWorkspace ws, Vector2 startPos, Vector2 landing, float impactSec, in SolverConfig cfg)
-    {
-        var minSdf = float.PositiveInfinity;
-        var winStart = MathF.Max(0f, impactSec - 0.10f);
-        var winEnd = impactSec + 0.60f;
-        var hasSlideSegment = Vector2.DistanceSquared(startPos, landing) > 1e-6f;
-        for (var i = 0; i < ws.ActiveHazardCount; i++)
-        {
-            ref readonly var h = ref ws.Hazards[i];
-            if (h.Kind == HazardKind.KnockbackPreImage || h.EndSec <= winStart || h.StartSec > winEnd)
-                continue;
-            var hWinStart = MathF.Max(winStart, h.StartSec);
-            var hWinEnd = MathF.Min(winEnd, h.EndSec);
-            var sdf = HazardSweep.EvaluateMinSdf(in h, landing, hWinStart, hWinEnd, cfg.SafetyMarginYalms) - cfg.SafetyMarginYalms;
-            minSdf = MathF.Min(minSdf, sdf);
-
-            if (hasSlideSegment && KnockbackPreImage.BlocksTransitDuringKnockback(in h, impactSec))
-            {
-                var transitSdf = KnockbackPreImage.EvaluateTransitMinSdf(in h, startPos, landing, impactSec) - cfg.SafetyMarginYalms;
-                minSdf = float.IsNaN(transitSdf) ? float.NegativeInfinity : MathF.Min(minSdf, transitSdf);
-            }
-        }
-        return minSdf;
-    }
+    internal static float EvaluateLandingHazardsMinSdf(SolverWorkspace ws, Vector2 startPos, Vector2 landing, float impactSec, in SolverConfig cfg) =>
+        HazardTemporalEvaluator.EvaluateKnockbackLandingMinSdf(ws.ActiveHazards, startPos, landing, impactSec, cfg.SafetyMarginYalms);
 
     private static void EvaluateInstantHazardState(
         SolverWorkspace ws,

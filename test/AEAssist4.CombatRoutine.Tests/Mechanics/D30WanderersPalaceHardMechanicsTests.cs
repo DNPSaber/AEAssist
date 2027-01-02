@@ -279,7 +279,7 @@ public sealed class D30WanderersPalaceHardMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var h = sink.Hazards[i];
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     if (aid == AidB1Cleave) matched++;
                     else if (aid == AidB1Fire)
                     {
@@ -317,13 +317,13 @@ public sealed class D30WanderersPalaceHardMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    if (sink.HazardMeta[i].ActionId == AidB3Cone)
+                    if (sink.Hazards[i].ActionId == AidB3Cone)
                     {
                         Assert.Equal(bossPos, h.Origin);
                         Assert.Equal(3.5f, dur, 2);
                         matched++;
                     }
-                    else if (sink.HazardMeta[i].ActionId == AidB3Circle)
+                    else if (sink.Hazards[i].ActionId == AidB3Circle)
                     {
                         Assert.Equal(bossPos, h.Origin);
                         Assert.Equal(2.5f, dur, 2);

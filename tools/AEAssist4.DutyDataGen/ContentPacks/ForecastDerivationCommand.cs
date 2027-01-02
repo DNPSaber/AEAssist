@@ -6,7 +6,7 @@ using AEAssist4.DutyDataGen.Bmr;
 
 namespace AEAssist4.DutyDataGen.ContentPacks;
 
-// 从现有内容包证据（副本时间轴与脚本）派生阶段注解与实时读条分类预报。
+/// <summary>从现有内容包证据（副本时间轴与脚本）派生阶段注解与实时读条分类预报。</summary>
 internal static class ForecastDerivationCommand
 {
     private sealed record Output(string Path, string Json, int Actions, int Windows, bool HasAxis, bool Changed);
@@ -67,7 +67,6 @@ internal static class ForecastDerivationCommand
 
         var sources = files.Select(f => (f.Path, File.ReadAllText(Resolve(root, f.Path))));
         var stages = Ae4FactExtractor.ExtractFromSources(sources, duty);
-        var digest = ContentPackPathPolicy.ComputeScriptGroupHash(files);
         var cast = new SortedSet<uint>();
         var area = new SortedSet<uint>();
         var damage = new SortedSet<uint>();
@@ -90,7 +89,7 @@ internal static class ForecastDerivationCommand
 
         var axisPath = Resolve(root, $"duties/{duty}/timeline/encounter.json");
         var encounterId = ContentPackForecastBinding.ScriptId(duty);
-        var revision = ContentPackForecastBinding.ScriptRevision(digest);
+        string? revision = null;
         TimelineSchedule? schedule = null;
         var windows = new List<object>();
         if (File.Exists(axisPath))
@@ -133,7 +132,9 @@ internal static class ForecastDerivationCommand
         cast.ExceptWith(damage);
         cast.ExceptWith(area);
 
-        var json = Render(duty, encounterId, revision, digest, cast, area, damage, knockback, windows);
+        var contentHash = ForecastCastProfile.ComputeContentHash(cast, area, damage, knockback);
+        revision ??= ContentPackForecastBinding.ScriptRevision(contentHash);
+        var json = Render(duty, encounterId, revision, contentHash, cast, area, damage, knockback, windows);
         if (!EncounterForecastDocument.TryParse(json, out var annotation, out var issues, output)
             || annotation is null)
             throw new InvalidDataException($"{duty}: {string.Join(", ", issues.Select(i => i.Message))}");
@@ -152,14 +153,14 @@ internal static class ForecastDerivationCommand
         return new Output(output, json, annotation.LiveCasts!.Count, windows.Count, schedule is not null, previous != json);
     }
 
-    private static string Render(string duty, string encounterId, string revision, string digest,
+    private static string Render(string duty, string encounterId, string revision, string contentHash,
         SortedSet<uint> cast, SortedSet<uint> area, SortedSet<uint> damage, SortedSet<uint> knockback, List<object> windows)
     {
         var json = new StringBuilder();
         json.Append("{\n  \"schemaVersion\": 1,\n  \"dutyKey\": ").Append(JsonSerializer.Serialize(duty));
         json.Append(",\n  \"encounterId\": ").Append(JsonSerializer.Serialize(encounterId));
         json.Append(",\n  \"encounterHash\": ").Append(JsonSerializer.Serialize(revision));
-        json.Append(",\n  \"liveCasts\": ").Append(JsonSerializer.Serialize(new { scriptHash = digest, cast, area, damage, knockback }));
+        json.Append(",\n  \"liveCasts\": ").Append(JsonSerializer.Serialize(new { contentHash, cast, area, damage, knockback }));
         json.Append(",\n  \"coverage\": [],\n  \"windows\": [");
         for (var i = 0; i < windows.Count; i++)
             json.Append(i == 0 ? "\n    " : ",\n    ").Append(JsonSerializer.Serialize(windows[i]));

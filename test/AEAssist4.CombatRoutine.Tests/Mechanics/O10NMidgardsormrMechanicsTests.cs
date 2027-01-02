@@ -307,7 +307,7 @@ public sealed class O10NMidgardsormrMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidCrimsonBreath)
                 {
                     Assert.Equal(HazardKind.Rect, h.Kind);
@@ -390,7 +390,7 @@ public sealed class O10NMidgardsormrMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var meta = sink.HazardMeta[i];
+                var meta = sink.Hazards[i];
                 if (meta.ActionId == AidFrostBreath)
                 {
                     sawCleave = true;
@@ -444,7 +444,7 @@ public sealed class O10NMidgardsormrMechanicsTests
             var sawDonut = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidStygianMawIn)
+                if (sink.Hazards[i].ActionId == AidStygianMawIn)
                 {
                     sawDonut = true;
                     Assert.Equal(HazardKind.Donut, sink.Hazards[i].Kind);
@@ -480,7 +480,7 @@ public sealed class O10NMidgardsormrMechanicsTests
             var sawPuddle = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidAkhRhaiPulse)
+                if (sink.Hazards[i].ActionId == AidAkhRhaiPulse)
                 {
                     sawPuddle = true;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);

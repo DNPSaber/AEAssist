@@ -73,9 +73,9 @@ public sealed class D02DohnMhegMechanicsTests
 
     private static int FindHazardByAction(EncounterMechanicSink sink, uint actionId)
     {
-        for (var i = 0; i < sink.HazardMeta.Length; i++)
+        for (var i = 0; i < sink.Hazards.Length; i++)
         {
-            if (sink.HazardMeta[i].ActionId == actionId)
+            if (sink.Hazards[i].ActionId == actionId)
                 return i;
         }
         return -1;
@@ -447,10 +447,12 @@ public sealed class D02DohnMhegMechanicsTests
             PlayerXZ = playerPos,
             IsFrameExecutable = true
         };
+        var hc = HardConstraintBuffer.Empty;
         var objective = new CombatObjectiveFrameOutput
         {
             SolverGoal = goal,
             GoalIsMandatory = true,
+            EffectiveArrivalToleranceYalms = CombatObjectiveBuilder.ComputeEffectiveArrivalToleranceYalms(true, in goal, in hc),
             PlayerState = state
         };
         var solveOut = new TacticalSolveFrameOutput { Result = result };

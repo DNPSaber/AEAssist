@@ -7,5 +7,6 @@ public enum PhantomActionOption
     MpAtMost,
     SelfOnly,
     OnlyInstant,
-    OnlyBoss
+    OnlyBoss,
+    OwnBuffOnly
 }

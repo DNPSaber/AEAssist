@@ -288,7 +288,7 @@ public sealed class E03LeviathanMechanicsTests
             Assert.Contains(TankAllyId, sink.LiveTankBusterTargetIds.ToArray());
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidRipCurrentResolve, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidRipCurrentResolve, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
 
             // 16326 CastFinished at ~23.2s must NOT drop the bait before 16327 fires at ~24.3s.
@@ -397,7 +397,7 @@ public sealed class E03LeviathanMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Donut, sink.Hazards[0].Kind);
-            Assert.Equal(AidSwirlingTsunami, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSwirlingTsunami, sink.Hazards[0].ActionId);
             Assert.Equal(30f, sink.Hazards[0].Param1);
             Assert.Equal(5f, sink.Hazards[0].Param2);
             Assert.Equal(dpsPos, sink.Hazards[0].Origin);
@@ -441,7 +441,7 @@ public sealed class E03LeviathanMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidSpinningDive, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSpinningDive, sink.Hazards[0].ActionId);
             Assert.Equal(46f, sink.Hazards[0].Param1);
             Assert.Equal(5f, sink.Hazards[0].EndSec - t0, 1);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
@@ -457,7 +457,7 @@ public sealed class E03LeviathanMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
-            Assert.Equal(AidMaelstromPuddle, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidMaelstromPuddle, sink.Hazards[0].ActionId);
             Assert.Equal(8f, sink.Hazards[0].Param1);
             Assert.Equal(0.3f, sink.Hazards[0].EndSec - t1, 1);
 
@@ -488,7 +488,7 @@ public sealed class E03LeviathanMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidTemporaryCurrentA, 31_600L, 1, 1UL) { EffectPositionYalms = origin }]);
 
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidTemporaryCurrentA, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidTemporaryCurrentA, sink.Hazards[0].ActionId);
             Assert.Equal(58f, sink.Hazards[0].Param1);
             Assert.Equal(6f, sink.Hazards[0].EndSec - t0, 1);
 

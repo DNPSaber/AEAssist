@@ -251,7 +251,7 @@ public sealed class TY6fa1195MechanicsTests
 
             Assert.Single(sink.Hazards.ToArray());
             var h = sink.Hazards[0];
-            Assert.Equal(actionId, sink.HazardMeta[0].ActionId);
+            Assert.Equal(actionId, sink.Hazards[0].ActionId);
             Assert.Equal(expectedKind, h.Kind);
             Assert.Equal(expectedParam1, h.Param1, precision: 2);
             if (expectedKind == HazardKind.Cone)
@@ -313,7 +313,7 @@ public sealed class TY6fa1195MechanicsTests
             var tStart = Step(module, tracker, sink, 20_100L, ref frameIdx, Center, castEntities, Array.Empty<CombatEvent>(), initialAlly);
 
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(36174u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(36174u, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(7f, sink.Hazards[0].Param1, precision: 2);
             Assert.InRange(sink.Hazards[0].EndSec - tStart, 7.7f, 7.9f);
@@ -365,9 +365,9 @@ public sealed class TY6fa1195MechanicsTests
             Assert.Null(sink.NextMitigationInSec);
 
             var foundTb = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 36185u)
+                if (sink.Hazards[i].ActionId == 36185u)
                 {
                     foundTb = true;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);

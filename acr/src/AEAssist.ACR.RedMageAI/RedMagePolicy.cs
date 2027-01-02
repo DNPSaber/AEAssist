@@ -98,7 +98,7 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
                 && (idleOgcd.Intent.ActionKey != Swiftcast.Key || idleRuleId == RedMageOgcdRules.RaiseSwiftcastRuleId)
                 || frame.Player.IsMoving == true))
         {
-            result = ResolverResult.Execute(idleOgcd.Intent with { AllowIdleOgcd = true });
+            result = ResolverResult.Execute(idleOgcd.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
             ruleId = idleRuleId;
         }
 
@@ -155,7 +155,7 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
             && ctx.ReadySelf(Swiftcast))
         {
             ruleId = "rdm.pull.raise-swiftcast";
-            return ResolverResult.Execute(IntentBuild.Ogcd(Swiftcast.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+            return ResolverResult.Execute(IntentBuild.Ogcd(Swiftcast.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         }
 
         if (window.CanSubmitGcd
@@ -467,13 +467,8 @@ internal sealed class RedMagePolicy(ICombatTimeline? timelineSource = null)
     internal long TimelineNowMs(ICombatFrame frame, in RedMageTrackerSnapshot tracker) =>
         tracker.TimelineNowMs(frame, _timeline.HasFacts);
 
-    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
-    {
-        if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))
-            return false;
-        var nextIn = _timeline.NextAllowedBurstInMs(nowMs);
-        return nextIn <= 35_000 && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
-    }
+    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs) =>
+        _timeline.IsTimelineBurstHeld(nowMs, fightRemainingMs, maxHoldMs: 35_000, postBurstTailMs: 10_000);
 
     internal static bool ShortCooldownSoon(ICombatFrame frame, long horizon) =>
         (FrameQuery.Action(frame, Fleche.Key) is { IsUnlocked: true, CooldownRemainingMs: > 0 and var f } && f <= horizon)

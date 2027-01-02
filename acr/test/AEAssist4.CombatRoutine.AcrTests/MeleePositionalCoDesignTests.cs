@@ -1407,7 +1407,7 @@ public sealed class MeleePositionalCoDesignTests
         {
             Samurai = new SamuraiGauge(20, 0, SamuraiSen.None, SamuraiKaeshi.None),
         };
-        var permanentStatus3808 = new StatusSnapshot(BossId, JobActionPositional.OmnidirectionalStatusId, null, 0L, 0);
+        var permanentStatus3808 = new StatusSnapshot(BossId, JobActionPositional.OmnidirectionalStatusId, null, 0L, 0) { IsPermanent = true };
         var rearPlan = MeleePositionalPlan.Create(
             BossId,
             2_500,

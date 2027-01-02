@@ -20,6 +20,8 @@ public sealed partial class DutyLoopOptions
     public bool StopNoRestedXp { get; set; }
     public bool StopCollectionComplete { get; set; }
     public DutyCollectionProvider CollectionProvider { get; set; }
+    /// <summary>未设置时沿用整本收齐的旧规则。</summary>
+    public DutyCollectionGoal? CollectionGoal { get; set; }
     public uint[] StopBlueSpells { get; set; } = [];
     public bool StopBlueSpellsAll { get; set; }
     public List<DutyStopItem> StopItems { get; set; } = [];
@@ -73,7 +75,13 @@ public sealed partial class DutyLoopOptions
         if (spells == true) return true;
         if (StopCollectionComplete && conditionId != 0)
         {
-            if (port == null || !port.TryCollectionComplete(conditionId, CollectionProvider, out var complete)) unknown = true;
+            if (CollectionGoal is { } goal)
+            {
+                if (!goal.IsValidFor(conditionId) || port == null || !port.TryCollectionItems(conditionId, out var entries)
+                    || !goal.TryProgress(conditionId, entries, out var collected, out var total)) unknown = true;
+                else if (collected == total) return true;
+            }
+            else if (port == null || !port.TryCollectionComplete(conditionId, CollectionProvider, out var complete)) unknown = true;
             else if (complete) return true;
         }
         return unknown || items == null || spells == null ? null : false;

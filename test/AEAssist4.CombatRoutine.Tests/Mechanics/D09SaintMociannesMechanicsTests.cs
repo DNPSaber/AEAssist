@@ -226,9 +226,9 @@ public sealed class D09SaintMociannesMechanicsTests
                 Assert.False(ContainsId(sink.EngineOwnedActionIds, HardBlacklistActions[i]));
 
             var found = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 5333u)
+                if (sink.Hazards[i].ActionId == 5333u)
                 {
                     found = true;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -290,9 +290,9 @@ public sealed class D09SaintMociannesMechanicsTests
                 Assert.False(ContainsId(sink.EngineOwnedActionIds, HardBlacklistActions[i]));
 
             var found = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 5240u)
+                if (sink.Hazards[i].ActionId == 5240u)
                 {
                     found = true;
                     Assert.InRange(sink.Hazards[i].Origin.X, -268.1f, -267.85f);
@@ -353,9 +353,9 @@ public sealed class D09SaintMociannesMechanicsTests
 
             var foundDonut = false;
             var foundSpread = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 5215u)
+                if (sink.Hazards[i].ActionId == 5215u)
                 {
                     foundDonut = true;
                     Assert.Equal(HazardKind.Donut, sink.Hazards[i].Kind);
@@ -365,7 +365,7 @@ public sealed class D09SaintMociannesMechanicsTests
                     Assert.InRange(sink.Hazards[i].Param2, 8.9f, 9.1f);
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 3.9f, 4.1f);
                 }
-                else if (sink.HazardMeta[i].ActionId == 5218u)
+                else if (sink.Hazards[i].ActionId == 5218u)
                 {
                     foundSpread = true;
                 }

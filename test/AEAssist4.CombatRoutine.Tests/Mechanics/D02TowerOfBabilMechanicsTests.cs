@@ -237,7 +237,7 @@ public sealed class D02TowerOfBabilMechanicsTests
 
             Assert.Single(sink.Hazards.ToArray());
             var h = sink.Hazards[0];
-            Assert.Equal(actionId, sink.HazardMeta[0].ActionId);
+            Assert.Equal(actionId, sink.Hazards[0].ActionId);
             Assert.Equal(expectedKind, h.Kind);
             var expectedOrigin = expectSourceActorOrigin ? helperPos : castLocXZ;
             Assert.True(Vector2.Distance(h.Origin, expectedOrigin) < 0.1f, $"Expected origin {expectedOrigin}, got {h.Origin}");
@@ -247,11 +247,11 @@ public sealed class D02TowerOfBabilMechanicsTests
             var finishEv = MakeEvent(CombatEventKind.CastFinished, 10_100L + (long)(expectedDurationSec * 1000f), HelperEntityId, HelperEntityId, actionId, 0);
             Step(multi, tracker, sink, 10_100L + (long)(expectedDurationSec * 1000f), ref frameIdx, bossPos, entities, [finishEv], out _);
             // ArenaChangeComponent emits a follow-up donut after 25159u/25322u finishes; verify the SimpleAoe itself cleared.
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 if (actionId is 25159u or 25322u && sink.Hazards[i].Kind == HazardKind.Donut)
                     continue;
-                Assert.NotEqual(actionId, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(actionId, sink.Hazards[i].ActionId);
             }
         }
         finally

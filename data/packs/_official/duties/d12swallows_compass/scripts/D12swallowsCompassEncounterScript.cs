@@ -819,8 +819,6 @@ public sealed class D12swallowsCompassEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_initialized)
-                    sink.SetArenaBounds(GetHalfBounds(_firstHallway, _northHalf));
             }
         }
 

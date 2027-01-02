@@ -17,5 +17,5 @@
 ## 验证
 
 ```powershell
-dotnet build tools/AEAssist4.DutyDataGen.Lumina -c Debug -p:Platform=x64
+dotnet build tools/AEAssist4.DutyDataGen.Lumina -c Release -p:Platform=x64
 ```

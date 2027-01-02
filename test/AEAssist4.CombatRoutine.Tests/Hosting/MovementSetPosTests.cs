@@ -136,8 +136,8 @@ public sealed class MovementSetPosTests
             IsActive: true,
             Destination3D: dest1,
             StopDistanceYalms: 0.5f,
-            UseSetPos: true,
-            SetPosCooldownSec: 0.30f);
+            SetPosCooldownSec: 0.30f,
+            TravelMode: MacroTravelMode.SetPosTeleport);
 
         // 1. 首次传送成功，零 Navex 规划调用，并标记 MacroSetPos 与 WasMacroTeleportedLastFrame。
         var d1 = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in macro1, nowSec: 1.00f);
@@ -193,7 +193,7 @@ public sealed class MovementSetPosTests
             IsActive: true,
             Destination3D: new Vector3(25f, 0f, 0f),
             StopDistanceYalms: 0.5f,
-            UseSetPos: true);
+            TravelMode: MacroTravelMode.SetPosTeleport);
 
         // 1. UserManualOverride
         var manualWorld = new SimulatedCombatWorld();
@@ -284,7 +284,7 @@ public sealed class MovementSetPosTests
             Destination3D: new Vector3(100f, 0f, 0f),
             StopDistanceYalms: 0.35f,
             DirectMoveDirection3D: heading,
-            UseSetPos: true);
+            TravelMode: MacroTravelMode.SetPosTeleport);
 
         var decision = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 1.0f);
         Assert.Equal(MovementOwner.MacroNavex, decision.Owner);
@@ -329,7 +329,7 @@ public sealed class MovementSetPosTests
 
         // Frame 1: SetPos 从 (0, 0, 0) 跳 25y 水平 + 8y 垂直（同时超过 12y 水平与 4y 垂直阈）。
         var target = new Vector3(25f, 8f, 0f);
-        macroSource.Current = new MacroMovementRequest(true, target, StopDistanceYalms: 0.5f, UseSetPos: true);
+        macroSource.Current = new MacroMovementRequest(true, target, StopDistanceYalms: 0.5f, TravelMode: MacroTravelMode.SetPosTeleport);
         service.OnFrameworkUpdate();
         Assert.Equal(target, world.Player.PositionYalms);
         Assert.False(service.IsInTransitLockout);
@@ -518,7 +518,7 @@ public sealed class MovementSetPosTests
                 ForceReplan: lastStep.MoveRequest.ShouldReplan,
                 ShouldJump: lastStep.MoveRequest.ShouldJump,
                 DeflectDirection3D: new Vector3(lastStep.MoveRequest.DeflectDirectionXZ.X, 0f, lastStep.MoveRequest.DeflectDirectionXZ.Y),
-                UseSetPos: true);
+                TravelMode: MacroTravelMode.SetPosTeleport);
             arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in req, nowSec: sec);
         }
 
@@ -617,7 +617,7 @@ public sealed class MovementSetPosTests
                 if (dutyService.LatestMacroRequest.IsActive)
                 {
                     sawCityRepairMove = true;
-                    Assert.False(dutyService.LatestMacroRequest.UseSetPos);
+                    Assert.False(dutyService.LatestMacroRequest.UsesSetPos);
                 }
             }
 
@@ -640,7 +640,7 @@ public sealed class MovementSetPosTests
                 ((IFrameworkUpdate)dutyService).OnFrameworkUpdate();
                 if (dutyService.LatestMacroRequest.IsActive)
                 {
-                    Assert.True(dutyService.LatestMacroRequest.UseSetPos);
+                    Assert.True(dutyService.LatestMacroRequest.UsesSetPos);
                     Assert.False(dutyService.LatestRequestSprint);
                     sawDutySetPos = true;
                 }
@@ -814,8 +814,8 @@ public sealed class MovementSetPosTests
                 ((IFrameworkUpdate)movementService).OnFrameworkUpdate();
                 if (dutyService.LatestMacroRequest.IsActive && dutyService.LatestMacroRequest.DirectMoveDirection3D.LengthSquared() > 1e-6f)
                 {
-                    Assert.False(dutyService.LatestMacroRequest.UseSetPos);
-                    Assert.True(dutyService.LatestMacroRequest.BypassNavmesh);
+                    Assert.False(dutyService.LatestMacroRequest.UsesSetPos);
+                    Assert.True(dutyService.LatestMacroRequest.BypassesNavmesh);
                     Assert.Equal(MovementLockReason.MacroDirect, movementService.LastLockReason);
                     sawDirectNudge = true;
                     break;
@@ -850,7 +850,7 @@ public sealed class MovementSetPosTests
         var arbiter = new MovementArbiter(delayedMovement, mockNav);
         var macroSource = new MutableMacroSource
         {
-            Current = new MacroMovementRequest(true, target, StopDistanceYalms: 0.5f, UseSetPos: true, SetPosCooldownSec: 0.30f)
+            Current = new MacroMovementRequest(true, target, StopDistanceYalms: 0.5f, SetPosCooldownSec: 0.30f, TravelMode: MacroTravelMode.SetPosTeleport)
         };
         var patchSampler = new RollingPatchSampler(mockNav, new RollingWalkablePatch());
         var aura = new StubAura();
@@ -1048,9 +1048,8 @@ public sealed class MovementSetPosTests
             IsActive: true,
             Destination3D: hoverPos,
             StopDistanceYalms: 1.5f,
-            UseSetPos: true,
             SetPosCooldownSec: 2.0f,
-            HoldPosition: true);
+            TravelMode: MacroTravelMode.SetPosHover);
 
         // 1. 升空到高空悬停点。
         var dLift = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in holdReq, nowSec: 1.00f);
@@ -1078,9 +1077,8 @@ public sealed class MovementSetPosTests
             IsActive: true,
             Destination3D: groundPos,
             StopDistanceYalms: 1.5f,
-            UseSetPos: true,
             SetPosCooldownSec: 2.0f,
-            HoldPosition: false);
+            TravelMode: MacroTravelMode.SetPosTeleport);
         var dLand = arbiter.Update(world.Player.PositionYalms, MicroMovementRequest.None, in landReq, nowSec: 1.08f);
         Assert.True(dLand.TeleportApplied);
         Assert.Equal(groundPos, world.Player.PositionYalms);
@@ -1133,9 +1131,8 @@ public sealed class MovementSetPosTests
             IsActive: true,
             Destination3D: hoverPos,
             StopDistanceYalms: 1.5f,
-            UseSetPos: true,
             SetPosCooldownSec: 2.0f,
-            HoldPosition: true);
+            TravelMode: MacroTravelMode.SetPosHover);
 
         // Frame 1: 升空至 Y=70。
         service.OnFrameworkUpdate();
@@ -1170,9 +1167,8 @@ public sealed class MovementSetPosTests
             IsActive: true,
             Destination3D: groundPos,
             StopDistanceYalms: 1.5f,
-            UseSetPos: true,
             SetPosCooldownSec: 2.0f,
-            HoldPosition: false);
+            TravelMode: MacroTravelMode.SetPosTeleport);
         world.Advance(100);
         service.OnFrameworkUpdate();
         Assert.False(service.IsInTransitLockout);
@@ -1225,45 +1221,41 @@ public sealed class MovementSetPosTests
             condition: host.Condition,
             auras: aura);
 
-        // 1. 高空拉取 NPC：升空至 Y = -18.9 并 HoldPosition = true。
+        // 1. 高空拉取 NPC：升空至 Y = -18.9 并 SetPosHover。
         macroSource.Current = new MacroMovementRequest(
             IsActive: true,
             Destination3D: hoverPos,
             StopDistanceYalms: 1.5f,
-            UseSetPos: true,
             SetPosCooldownSec: 2.0f,
-            HoldPosition: true);
+            TravelMode: MacroTravelMode.SetPosHover);
         service.OnFrameworkUpdate();
         Assert.Equal(hoverPos, world.Player.PositionYalms);
 
-        // 2. 0.5s 后高空进战：脚下无 Navex 网格导致微观层报 RequiresVerifiedPath + CombatOnlyVerifiedPath，
-        //    但宏观层输出纯 3D SetPos 落地请求（HoldPosition = false）：绝不能被转为 Micro HoldPosition 锁死在天上，必须立即落地！
+        // 2. 0.5s 后高空进战：脚下无 Navex 网格导致微观层报 CombatNavexOnly，
+        //    但宏观层输出纯 3D SetPos 落地请求（SetPosTeleport）：绝不能被转为 Micro HoldPosition 锁死在天上，必须立即落地！
         aura.InCombatFlag = true;
         microSource.Current = MicroMovementRequest.None with
         {
-            RequiresVerifiedPath = true,
-            CombatOnlyVerifiedPath = true,
+            FloorConstraint = MicroFloorConstraint.CombatNavexOnly,
             TargetPoint3D = hoverPos
         };
         macroSource.Current = new MacroMovementRequest(
             IsActive: true,
             Destination3D: groundPos,
             StopDistanceYalms: 1.5f,
-            UseSetPos: true,
             SetPosCooldownSec: 2.0f,
-            HoldPosition: false);
+            TravelMode: MacroTravelMode.SetPosTeleport);
         world.Advance(500);
         service.OnFrameworkUpdate();
         Assert.Equal(groundPos, world.Player.PositionYalms);
         Assert.Equal(MovementOwner.MacroNavex, service.CurrentOwner);
 
-        // 3. 对照：若处于战斗态且宏观仅是常规非 SetPos 步行（或显式方向直走），RequiresVerifiedPath 仍须拦截为 Micro HoldPosition。
+        // 3. 对照：若处于战斗态且宏观仅是常规非 SetPos 步行（或显式方向直走），CombatNavexOnly 仍须拦截为 Micro HoldPosition。
         macroSource.Current = new MacroMovementRequest(
             IsActive: true,
             Destination3D: groundPos + new Vector3(10f, 0f, 0f),
             StopDistanceYalms: 1.5f,
-            BypassNavmesh: true,
-            UseSetPos: false);
+            TravelMode: MacroTravelMode.DirectWalkExplicit);
         world.Advance(100);
         service.OnFrameworkUpdate();
         Assert.Equal(MovementOwner.MicroSolver, service.CurrentOwner);

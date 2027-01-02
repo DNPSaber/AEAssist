@@ -31,7 +31,7 @@
   - `util.anti_kb`（亲疏自行）
 - **面板控件、预设与调试视图（`NinjaSettings` + `NinjaDebugPanel`）**：
   - `countdown-pull`（默认开启，仅首领或训练假人）：倒计时最后 3.5 秒内开始结印，最后 1.3 秒内释放水遁。取消倒计时且双方均未进战时，即使已结印也不再续印或释放水遁。
-  - `auto-hide`（默认开启）：脱战非倒计时且结印充能 < 2 层时以 `AllowIdleOgcd` 施放隐遁刷满忍术；充能刷满后自动取消隐遁，手动隐遁不干预。
+  - `auto-hide`（默认开启）：脱战非倒计时且结印充能 < 2 层时以 `OgcdWeavePolicy.AllowIdle` 施放隐遁刷满忍术；充能刷满后自动取消隐遁，手动隐遁不干预。
   - `potion`（双数分钟爆发使用巧力药，默认关闭；已前置至 `介毒之术`/`百雷铳` 之前，并经 `BurstPotionGuard` 校验 800ms 织入窗、防重交与 >15s 余量）
   - 自动真北统一由宿主共通动作 `CombatRoutineSettings.AutoTrueNorth` 控制（本包通过 `ManagesAutoTrueNorth()` 保留 `SuppressedOgcdMask` 与规则优先级）
   - `dungeon-save-burst`（副本道中保留爆发，默认开启）
@@ -50,8 +50,8 @@
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.NinjaAI/AEAssist.ACR.NinjaAI.csproj -c Debug -p:Platform=x64
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.NinjaCombatRunTests -class AEAssist4.CombatRoutine.Tests.NinjaStrategyBenchmarkTests
+dotnet build acr/src/AEAssist.ACR.NinjaAI/AEAssist.ACR.NinjaAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.NinjaCombatRunTests -class AEAssist4.CombatRoutine.Tests.NinjaStrategyBenchmarkTests
 ```
 
 动作、威力与状态核对国服 7.58 客户端数据与官方 [忍者职业指南](https://na.finalfantasyxiv.com/jobguide/ninja/)；循环优先级参考 The Balance 7.x 忍者攻略。

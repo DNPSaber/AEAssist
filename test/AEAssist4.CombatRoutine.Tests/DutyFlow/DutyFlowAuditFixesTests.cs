@@ -1390,7 +1390,7 @@ public sealed class DutyFlowAuditFixesTests
         });
         Assert.Equal(DutyFlowState.WaitingTransition, nearNudge.State);
         Assert.True(nearNudge.MoveRequest.IsActive);
-        Assert.True(nearNudge.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, nearNudge.MoveRequest.TravelMode);
         Assert.True(nearNudge.MoveRequest.DirectMoveDirectionXZ.LengthSquared() > 0.5f);
         Assert.True(nearNudge.MoveRequest.DirectMoveDirectionXZ.Y < -0.9f);
 
@@ -1404,7 +1404,7 @@ public sealed class DutyFlowAuditFixesTests
         Assert.Equal(DutyFlowState.WaitingTransition, farRecover.State);
         Assert.True(farRecover.MoveRequest.IsActive);
         Assert.Equal(arrivedPos, farRecover.MoveRequest.TargetPosition);
-        Assert.False(farRecover.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.NavexPath, farRecover.MoveRequest.TravelMode);
         Assert.Equal(Vector2.Zero, farRecover.MoveRequest.DirectMoveDirectionXZ);
     }
 

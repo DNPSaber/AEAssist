@@ -47,6 +47,6 @@ internal static class BeastmasterCommands
             return NamedCommandResult.Rejected;
 
         var intent = IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent;
-        return NamedCommandResult.Execute(allowIdleOgcd ? intent with { AllowIdleOgcd = true } : intent);
+        return NamedCommandResult.Execute(allowIdleOgcd ? intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle } : intent);
     }
 }

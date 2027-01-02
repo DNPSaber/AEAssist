@@ -260,9 +260,9 @@ public sealed class D07SmiletonMechanicsTests
             Assert.Equal(2, sink.Hazards.Length);
             var hasSmileyHazard = false;
             var hasMixedHazard = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var meta = sink.HazardMeta[i];
+                var meta = sink.Hazards[i];
                 Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.5f);
                 if (meta.ActionId == AidSmileyFace)
                     hasSmileyHazard = true;
@@ -284,11 +284,11 @@ public sealed class D07SmiletonMechanicsTests
 
             var hasFrownyHazard = false;
             hasSmileyHazard = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidFrownyFace)
+                if (sink.Hazards[i].ActionId == AidFrownyFace)
                     hasFrownyHazard = true;
-                else if (sink.HazardMeta[i].ActionId == AidSmileyFace)
+                else if (sink.Hazards[i].ActionId == AidSmileyFace)
                     hasSmileyHazard = true;
             }
             Assert.True(hasFrownyHazard);
@@ -428,9 +428,9 @@ public sealed class D07SmiletonMechanicsTests
 
             var foundBombHazard = false;
             var foundSpreadHazard = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidIronKiss && MathF.Abs(sink.Hazards[i].Param1 - 16f) < 0.1f)
+                if (sink.Hazards[i].ActionId == AidIronKiss && MathF.Abs(sink.Hazards[i].Param1 - 16f) < 0.1f)
                     foundBombHazard = true;
                 if (sink.Hazards[i].Kind == HazardKind.Circle && MathF.Abs(sink.Hazards[i].Param1 - 6.5f) < 0.6f)
                     foundSpreadHazard = true;

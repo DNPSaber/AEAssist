@@ -83,9 +83,9 @@ public sealed class DD2d21065MechanicsTests
 
     private static bool TryFindHazardIndex(EncounterMechanicSink sink, uint actionId, out int index)
     {
-        for (var i = 0; i < sink.HazardMeta.Length; i++)
+        for (var i = 0; i < sink.Hazards.Length; i++)
         {
-            if (sink.HazardMeta[i].ActionId == actionId)
+            if (sink.Hazards[i].ActionId == actionId)
             {
                 index = i;
                 return true;
@@ -346,9 +346,9 @@ public sealed class DD2d21065MechanicsTests
             Assert.True(Vector2.Distance(sink.Hazards[cleaveIdx].Origin, Boss1Center) < 0.1f);
 
             var cleaveCount = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 3887u)
+                if (sink.Hazards[i].ActionId == 3887u)
                     cleaveCount++;
             }
             Assert.Equal(1, cleaveCount);

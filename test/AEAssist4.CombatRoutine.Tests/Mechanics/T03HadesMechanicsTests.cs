@@ -278,7 +278,7 @@ public sealed class T03HadesMechanicsTests
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(100f, sink.Hazards[0].Param1);
             Assert.Equal(0.785f, sink.Hazards[0].Param2, precision: 3);
-            Assert.Equal(AidEchoOfTheLostA, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidEchoOfTheLostA, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - echoNow >= 6.5f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 
@@ -304,7 +304,7 @@ public sealed class T03HadesMechanicsTests
             var seenStream = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.4f);
                 if (aid == AidShadowSpreadA)
                 {
@@ -382,7 +382,7 @@ public sealed class T03HadesMechanicsTests
                 party: party);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-            Assert.Equal(AidVoiceOfUnderworld, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidVoiceOfUnderworld, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - tbNow <= 4.1f);
             Assert.Contains(TankAllyId, sink.LiveTankBusterTargetIds.ToArray());
 
@@ -444,7 +444,7 @@ public sealed class T03HadesMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(6f, sink.Hazards[0].Param1);
-            Assert.Equal(AidNetherBlast, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidNetherBlast, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 92_000L, ref frameIdx, playerPos, entities,
                 [new CombatEvent(CombatEventKind.TetherBroken, BossEntityId, TetherNetherBlast, 92_000L, 4, 4UL, TargetObjectId: TankAllyId)],

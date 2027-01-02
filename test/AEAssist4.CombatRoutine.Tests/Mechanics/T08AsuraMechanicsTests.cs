@@ -198,7 +198,7 @@ public sealed class T08AsuraMechanicsTests
             Assert.Equal(20f, ring.Param1, 2);
             Assert.Equal(18f, ring.Param2, 2);
             Assert.Equal(nowSec + 6.0f, ring.EndSec, 1);
-            Assert.Equal(35999u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(35999u, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 8_100L, ref frameIdx, new Vector2(100f, 108f), new Vector2(108f, 108f),
             [
@@ -243,7 +243,7 @@ public sealed class T08AsuraMechanicsTests
                 new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36003u, 8_000L, 0, seq++, TargetObjectId: OtherPlayerId)
             ]);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(36003u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(36003u, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 13_100L, ref frameIdx, new Vector2(100f, 108f), new Vector2(110f, 108f),
             [

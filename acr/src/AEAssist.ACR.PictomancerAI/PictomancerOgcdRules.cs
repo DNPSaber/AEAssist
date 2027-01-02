@@ -51,11 +51,11 @@ internal static class PictomancerOgcdRules
     public static ResolverResult Evaluate(in PictomancerContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<PictomancerContext>(Phases, in ctx, out matchedRuleId);
 
-    /// <summary>在 GCD 空闲帧评估可空插的自身能力技（意图仍须 AllowIdleOgcd）。</summary>
+    /// <summary>在 GCD 空闲帧评估可空插的自身能力技（意图仍须 OgcdWeavePolicy = AllowIdle）。</summary>
     public static ResolverResult EvaluateIdle(in PictomancerContext ctx, out string? matchedRuleId) =>
         PriorityChain.EvaluatePhases<PictomancerContext>(IdlePhases, in ctx, out matchedRuleId);
 
-    // 空闲链只收确实带 AllowIdleOgcd 的分支：普通减色（量谱足够）与非移动重锤不在此命中，避免遮蔽后面的即刻咏唱。
+    // 空闲链只收确实带 OgcdWeavePolicy.AllowIdle 的分支：普通减色（量谱足够）与非移动重锤不在此命中，避免遮蔽后面的即刻咏唱。
     private static ResolverResult IdleSubtractivePalette(in PictomancerContext ctx) =>
         ctx.NeedsStarryPaletteWeave ? SubtractivePalette(in ctx) : ResolverResult.NoDecision;
 

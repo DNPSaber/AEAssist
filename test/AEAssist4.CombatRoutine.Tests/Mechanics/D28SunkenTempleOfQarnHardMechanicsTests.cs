@@ -280,7 +280,7 @@ public sealed class D28SunkenTempleOfQarnHardMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var h = sink.Hazards[i];
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     if (aid == AidB1Cleave) matched++;
                     else if (aid == AidB1Storm)
                     {
@@ -324,7 +324,7 @@ public sealed class D28SunkenTempleOfQarnHardMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var h = sink.Hazards[i];
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     if (aid == AidB2Needles3k)
                     {
                         Assert.Equal(targetPos, h.Origin);

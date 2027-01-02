@@ -45,7 +45,7 @@
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host -Class AEAssist4.CombatRoutine.Tests.SimulatedCombatWorldCoreTests
 # 或手动：
-dotnet build test/AEAssist4.Simulation -c Debug -p:Platform=x64
-dotnet build test/AEAssist4.CombatRoutine.Tests -c Debug -p:Platform=x64
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -noColor -class AEAssist4.CombatRoutine.Tests.SimulatedCombatWorldCoreTests
+dotnet build test/AEAssist4.Simulation -c Release -p:Platform=x64
+dotnet build test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -noColor -class AEAssist4.CombatRoutine.Tests.SimulatedCombatWorldCoreTests
 ```

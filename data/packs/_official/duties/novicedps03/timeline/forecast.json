@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "novicedps03",
   "encounterId": "ecs-novicedps03",
-  "encounterHash": "e10147d28d2b891c",
-  "liveCasts": {"scriptHash":"e10147d28d2b891cffb29cc10f6ed535f87484edd8726a24498f01aa7351843c","cast":[],"area":[],"damage":[],"knockback":[]},
+  "encounterHash": "509d3ba7df0acb49",
+  "liveCasts": {"contentHash":"509d3ba7df0acb4961755dff6e6490745356a3c4d3ee4714dc2693f44fd5a607","cast":[],"area":[],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

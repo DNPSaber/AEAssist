@@ -49,14 +49,14 @@
       "variant": "main",
       "root": "bundle",
       "path": "duties/dsw2/scripts",
-      "sha256": "fb7732332b11dc9407a2857f27aa00dc452b19266dc6cd7fab2d42b67ca80f21",
+      "sha256": "87b455eada7ce5b69d84f59149d0e309767c48e11ff4aba5cdfd6e9531d7f440",
       "sourceId": "_official",
       "territoryId": 968,
       "scriptDirectory": "duties/dsw2/scripts",
       "files": [
         {
           "path": "duties/dsw2/scripts/Dsw2EncounterScript.cs",
-          "sha256": "044974afc2f31e88203a26672640e0438cdf5a3f6d94a90fbbef4ca51c08a40e"
+          "sha256": "0a27b784c2e323be4ef7b6df06dcd28ef0bccc1724724e39568e52eca9453bcd"
         }
       ]
     },
@@ -66,7 +66,7 @@
       "variant": "dsw2",
       "root": "bundle",
       "path": "duties/dsw2/timeline/forecast.json",
-      "sha256": "78cea40fc11b3b7c86c15b0bda9b577c8a9a2a883eab70587ac50899be333eec",
+      "sha256": "c622bc45d8fd9047009023c52ecddb8a6ce20b54a903a83572880890d6474c06",
       "sourceId": "_official",
       "territoryId": 968,
       "encounterId": "dsw2",

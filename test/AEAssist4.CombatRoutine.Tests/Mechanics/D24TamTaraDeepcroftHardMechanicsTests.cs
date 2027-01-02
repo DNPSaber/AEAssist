@@ -219,7 +219,7 @@ public sealed class D24TamTaraDeepcroftHardMechanicsTests
             var addCleave = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != AidLiavinneCleave)
+                if (sink.Hazards[i].ActionId != AidLiavinneCleave)
                     continue;
                 if (Vector2.Distance(sink.Hazards[i].Origin, b1Pos) < 0.5f)
                     bossCleave++;
@@ -242,7 +242,7 @@ public sealed class D24TamTaraDeepcroftHardMechanicsTests
             var foundCloud = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidSpareCloud)
+                if (sink.Hazards[i].ActionId == AidSpareCloud)
                 {
                     foundCloud = true;
                     Assert.Equal(84f, sink.Hazards[i].Origin.X, 1);
@@ -273,7 +273,7 @@ public sealed class D24TamTaraDeepcroftHardMechanicsTests
             var b3AddCleave = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidAvereEye)
                 {
                     foundEye = true;
@@ -305,7 +305,7 @@ public sealed class D24TamTaraDeepcroftHardMechanicsTests
             Step(multi, tracker, sink, 6_000L, ref frameIdx, b3Pos, [b3], Array.Empty<CombatEvent>(), out _);
             // Persistent 2403u cleave re-emits for live boss targeting AllyPlayerId; cast AoEs (2407u/2406u) are cleared.
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(AidAvereCleave, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAvereCleave, sink.Hazards[0].ActionId);
         }
         finally
         {

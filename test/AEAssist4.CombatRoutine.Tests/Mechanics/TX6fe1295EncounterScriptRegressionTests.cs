@@ -148,7 +148,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
             Assert.Equal(HazardKind.Cone, cone.Kind);
             Assert.Equal(HazardCertainty.AllyOwnedDynamic, cone.Certainty);
             Assert.Equal(tankId, cone.OwnerEntityId);
-            Assert.Equal(AidBlueShockwave, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBlueShockwave, sink.Hazards[0].ActionId);
             Assert.InRange(cone.EndSec - cone.StartSec, 0.34f, 0.36f);
         }
         finally
@@ -197,7 +197,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
             Assert.Equal(HazardKind.Cone, cone.Kind);
             Assert.Equal(HazardCertainty.AllyOwnedDynamic, cone.Certainty);
             Assert.Equal(tankId, cone.OwnerEntityId);
-            Assert.Equal(AidEx73BlueShockwave, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidEx73BlueShockwave, sink.Hazards[0].ActionId);
             // 6 秒读条结束后 1.2 秒结算，瞬时扇形仅在结算前 0.5 秒生效。
             Assert.Equal(world.NowSec + 6.7f, cone.StartSec, precision: 3);
             Assert.Equal(world.NowSec + 7.2f, cone.EndSec, precision: 3);
@@ -250,14 +250,14 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
         coneTb.Emit(in world, sinkCone);
         Assert.Equal(HazardCertainty.AllyOwnedDynamic, sinkCone.Hazards[0].Certainty);
         Assert.Equal(1002UL, sinkCone.Hazards[0].OwnerEntityId);
-        Assert.Equal(31002u, sinkCone.HazardMeta[0].ActionId);
+        Assert.Equal(31002u, sinkCone.Hazards[0].ActionId);
 
         var sinkRect = new EncounterMechanicSink();
         sinkRect.BeginFrame(world.NowSec);
         rectTb.Emit(in world, sinkRect);
         Assert.Equal(HazardCertainty.AllyOwnedDynamic, sinkRect.Hazards[0].Certainty);
         Assert.Equal(1002UL, sinkRect.Hazards[0].OwnerEntityId);
-        Assert.Equal(31003u, sinkRect.HazardMeta[0].ActionId);
+        Assert.Equal(31003u, sinkRect.Hazards[0].ActionId);
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
 
             Assert.Equal(1, sink0.Hazards.Length);
             Assert.Equal(HazardKind.Donut, sink0.Hazards[0].Kind);
-            Assert.Equal(AidAetherblightDonut, sink0.HazardMeta[0].ActionId);
+            Assert.Equal(AidAetherblightDonut, sink0.Hazards[0].ActionId);
             Assert.InRange(sink0.Hazards[0].EndSec, 34.99f, 35.01f);
 
             // Wave +1 (Circle) and +2 (Donut) must be emitted as future hazards for MaxCastTimeMs lookahead.
@@ -363,7 +363,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
             Assert.True(SpanContains(sink.EngineOwnedActionIds, AidInvitation));
             Assert.True(SpanContains(sink.EngineOwnedTetherIds, TetherInvitation));
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidInvitation, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidInvitation, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].EndSec, 21.79f, 21.81f);
         }
         finally
@@ -491,7 +491,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
             Assert.True(SpanContains(sinkCold.EngineOwnedActionIds, AidExistentialDread));
             Assert.True(SpanContains(sinkCold.EngineOwnedActionIds, AidGrandCrossArenaChange));
             Assert.Equal(1, sinkCold.Hazards.Length);
-            Assert.Equal(AidExistentialDread, sinkCold.HazardMeta[0].ActionId);
+            Assert.Equal(AidExistentialDread, sinkCold.Hazards[0].ActionId);
             Assert.InRange(sinkCold.Hazards[0].EndSec, 8.19f, 8.21f);
 
             // GrandCrossArenaChange keeps Donut active +2.0s after cast end until DirectorUpdate flips to Circle(9).
@@ -506,7 +506,7 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
             var foundArenaDonut = false;
             for (var i = 0; i < sinkWarn.Hazards.Length; i++)
             {
-                if (sinkWarn.HazardMeta[i].ActionId == AidGrandCrossArenaChange && sinkWarn.Hazards[i].Kind == HazardKind.Donut)
+                if (sinkWarn.Hazards[i].ActionId == AidGrandCrossArenaChange && sinkWarn.Hazards[i].Kind == HazardKind.Donut)
                 {
                     foundArenaDonut = true;
                     Assert.InRange(sinkWarn.Hazards[i].EndSec, 21.99f, 22.01f);
@@ -568,9 +568,8 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
         Assert.Equal(0, tracker.TotalHitCount);
 
         // 2. Proximity Raidwide 44535 hit OUTSIDE its 5y cross core (player at x=106, z=106 -> sdf > 0) -> suppressed.
-        var crossCore = HazardPrimitive.CreateRect(new Vector2(100f, 38f), 0f, 100f, 5f, 0f, 11.75f, 12.5f);
+        var crossCore = HazardPrimitive.CreateRect(new Vector2(100f, 38f), 0f, 100f, 5f, 0f, 11.75f, 12.5f) with { ActionId = AidGrandCrossProximity, SourceKind = HazardSourceKind.Script };
         ReadOnlySpan<HazardPrimitive> activeHazards = [crossCore];
-        ReadOnlySpan<HazardMetadata> activeMeta = [new HazardMetadata(AidGrandCrossProximity, AidGrandCrossProximity, HazardSourceKind.Script)];
 
         var fOutsideCore = BuildFrame(
             12_200L, TerritoryT1295, playerId, new Vector3(106f, 0f, 106f),
@@ -582,7 +581,6 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
             ControlMovement = true,
             Arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 9f),
             ActiveHazards = activeHazards,
-            ActiveHazardMeta = activeMeta,
             EngineOwnedActionIds = [AidGrandCrossProximity],
             KnownRaidwideActionIds = sink.KnownRaidwideActionIds
         };
@@ -600,7 +598,6 @@ public sealed class TX6fe1295EncounterScriptRegressionTests
             ControlMovement = true,
             Arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 9f),
             ActiveHazards = activeHazards,
-            ActiveHazardMeta = activeMeta,
             EngineOwnedActionIds = [AidGrandCrossProximity],
             KnownRaidwideActionIds = sink.KnownRaidwideActionIds
         };

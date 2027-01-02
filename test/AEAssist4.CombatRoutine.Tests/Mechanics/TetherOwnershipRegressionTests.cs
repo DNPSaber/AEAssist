@@ -83,7 +83,7 @@ public sealed class TetherOwnershipRegressionTests
 
     private static HazardPrimitive Hazard(EncounterMechanicSink sink, uint action)
     {
-        var i = Array.FindIndex(sink.HazardMeta.ToArray(), m => m.ActionId == action);
+        var i = Array.FindIndex(sink.Hazards.ToArray(), m => m.ActionId == action);
         Assert.True(i >= 0, $"Missing action {action}");
         return sink.Hazards[i];
     }
@@ -156,12 +156,12 @@ public sealed class TetherOwnershipRegressionTests
         Assert.Equal(2.2f, Hazard(linger, action).StartSec, 3);
         Assert.False(linger.HasGoal);
         module.DispatchUntethered(source, link, 2.25f);
-        Assert.DoesNotContain(Emit(module, boss, 2.4f, [target]).HazardMeta.ToArray(), h => h.ActionId == action);
+        Assert.DoesNotContain(Emit(module, boss, 2.4f, [target]).Hazards.ToArray(), h => h.ActionId == action);
 
         module.DispatchTethered(source, link, 3f);
         module.DispatchUntethered(source, link, 3.1f);
         module.ResetRun();
-        Assert.DoesNotContain(Emit(module, boss, 3.2f, [target]).HazardMeta.ToArray(), h => h.ActionId == action);
+        Assert.DoesNotContain(Emit(module, boss, 3.2f, [target]).Hazards.ToArray(), h => h.ActionId == action);
     }
 
     [Fact]
@@ -177,16 +177,16 @@ public sealed class TetherOwnershipRegressionTests
         module.DispatchTethered(boss, Link(84, target.EntityId), 1f);
         module.DispatchTethered(other, Link(84, target.EntityId), 1f);
         module.DispatchEventCast(Actor(30, 1, 0), hit, 1.1f);
-        var both = Emit(module, boss, 1.2f, [target, other]).HazardMeta.ToArray()
-            .Where(m => m.ActionId == 19693).Select(m => m.RuleId).ToArray();
+        var both = Emit(module, boss, 1.2f, [target, other]).Hazards.ToArray()
+            .Where(m => m.ActionId == 19693).Select(m => m.Id).ToArray();
         Assert.Equal(2, both.Distinct().Count());
 
         module.DispatchEventCast(boss, hit, 1.3f);
         var remaining = Emit(module, boss, 1.4f, [target, other]);
-        var last = Assert.Single(remaining.HazardMeta.ToArray(), m => m.ActionId == 19693);
-        Assert.Equal(both[1], last.RuleId);
+        var last = Assert.Single(remaining.Hazards.ToArray(), m => m.ActionId == 19693);
+        Assert.Equal(both[1], last.Id);
         module.DispatchEventCast(Actor(30, 1, 0), hit, 1.5f);
-        Assert.DoesNotContain(Emit(module, boss, 1.6f, [target, other]).HazardMeta.ToArray(), m => m.ActionId == 19693);
+        Assert.DoesNotContain(Emit(module, boss, 1.6f, [target, other]).Hazards.ToArray(), m => m.ActionId == 19693);
     }
 
     [Fact]
@@ -202,12 +202,12 @@ public sealed class TetherOwnershipRegressionTests
         module.DispatchTethered(second, Link(89, boss.EntityId), 1f);
         var hit = new ActorCastInfo { ActionId = 26369, TargetEntityId = boss.EntityId };
         module.DispatchEventCast(boss, hit, 1.1f);
-        Assert.Equal(2, Emit(module, boss, 1.2f, [first, second]).HazardMeta.ToArray().Count(m => m.ActionId == 26369));
+        Assert.Equal(2, Emit(module, boss, 1.2f, [first, second]).Hazards.ToArray().Count(m => m.ActionId == 26369));
         module.DispatchEventCast(boss, hit with { TargetEntityId = first.EntityId }, 1.3f);
         var remaining = Emit(module, boss, 1.4f, [first, second]);
         Assert.Equal(second.PosXZ, Hazard(remaining, 26369).Origin);
         module.DispatchEventCast(boss, hit, 1.5f);
-        Assert.DoesNotContain(Emit(module, boss, 1.6f, [first, second]).HazardMeta.ToArray(), m => m.ActionId == 26369);
+        Assert.DoesNotContain(Emit(module, boss, 1.6f, [first, second]).Hazards.ToArray(), m => m.ActionId == 26369);
     }
 
     [Fact]
@@ -259,13 +259,13 @@ public sealed class TetherOwnershipRegressionTests
         var first = Hazard(Emit(module, boss, 1.1f, []), action);
         Assert.InRange(first.EndSec - first.StartSec, 0.34f, 0.36f);
         var late = first.EndSec + 0.1f;
-        Assert.DoesNotContain(Emit(module, boss, late, []).HazardMeta.ToArray(), h => h.ActionId == action);
-        Assert.DoesNotContain(Emit(module, boss, late + 2f, []).HazardMeta.ToArray(), h => h.ActionId == action);
+        Assert.DoesNotContain(Emit(module, boss, late, []).Hazards.ToArray(), h => h.ActionId == action);
+        Assert.DoesNotContain(Emit(module, boss, late + 2f, []).Hazards.ToArray(), h => h.ActionId == action);
         if (key != "d03qitana_ravel")
         {
             module.DispatchCastStarted(boss, cast, 30f);
             module.DispatchCastCancelled(boss, cast, 30.2f);
-            Assert.DoesNotContain(Emit(module, boss, 30.3f, []).HazardMeta.ToArray(), h => h.ActionId == action);
+            Assert.DoesNotContain(Emit(module, boss, 30.3f, []).Hazards.ToArray(), h => h.ActionId == action);
         }
     }
 
@@ -290,7 +290,7 @@ public sealed class TetherOwnershipRegressionTests
             module.DispatchCastFinished(source, effect, 22.9f);
         else
             module.DispatchEventCast(source, effect, 8f);
-        Assert.DoesNotContain(Emit(module, boss, 23f, [source]).HazardMeta.ToArray(), h => h.ActionId == action);
+        Assert.DoesNotContain(Emit(module, boss, 23f, [source]).Hazards.ToArray(), h => h.ActionId == action);
     }
 
     [Fact]

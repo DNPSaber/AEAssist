@@ -10,17 +10,18 @@ public sealed partial class HybridAvoidanceSolver
         Vector2 candidate,
         Vector2 selfPos,
         Vector2 lastSafeTarget,
-        bool useSafeHysteresis)
+        bool useSafeHysteresis,
+        in HysteresisTuning hyst)
     {
         if (!useSafeHysteresis)
             return 0f;
 
         var d = Vector2.Distance(candidate, lastSafeTarget);
         float bonus;
-        if (d <= SafeTargetHysteresisMatchRadiusYalms)
-            bonus = SafeTargetHysteresisBonusYalms;
-        else if (d < SafeTargetHysteresisFadeRadiusYalms)
-            bonus = SafeTargetHysteresisBonusYalms * (1f - ((d - SafeTargetHysteresisMatchRadiusYalms) / (SafeTargetHysteresisFadeRadiusYalms - SafeTargetHysteresisMatchRadiusYalms)));
+        if (d <= hyst.SafeTargetHysteresisMatchRadiusYalms)
+            bonus = hyst.SafeTargetHysteresisBonusYalms;
+        else if (d < hyst.SafeTargetHysteresisFadeRadiusYalms)
+            bonus = hyst.SafeTargetHysteresisBonusYalms * (1f - ((d - hyst.SafeTargetHysteresisMatchRadiusYalms) / (hyst.SafeTargetHysteresisFadeRadiusYalms - hyst.SafeTargetHysteresisMatchRadiusYalms)));
         else
             bonus = 0f;
 
@@ -33,9 +34,9 @@ public sealed partial class HybridAvoidanceSolver
             var invNorm = 1f / MathF.Sqrt(prevLenSq * candLenSq);
             var cos = Vector2.Dot(prevVec, candVec) * invNorm;
             if (cos >= 0.35f)
-                bonus += SafeTargetHysteresisDirBonusYalms * cos;
+                bonus += hyst.SafeTargetHysteresisDirBonusYalms * cos;
             else if (cos < -0.40f)
-                bonus -= SafeTargetHysteresisReversalPenaltyYalms;
+                bonus -= hyst.SafeTargetHysteresisReversalPenaltyYalms;
         }
 
         return bonus;
@@ -107,17 +108,18 @@ public sealed partial class HybridAvoidanceSolver
     private static float GetEffectiveMoveDistance(in SolverResult res)
         => res.PlanNeedsMove ? res.RequiredMoveDistanceYalms : 0f;
 
-    private static bool IsExcessiveDetour(in SolverResult res)
+    private static bool IsExcessiveDetour(in SolverResult res, in SolverConfig cfg)
         => res.Tier != SolveTier.Unavoidable
             && res.PlanNeedsMove
-            && res.RequiredMoveDistanceYalms >= DetourRelaxTriggerDistYalms;
+            && res.RequiredMoveDistanceYalms >= cfg.EffectiveTuning.L0.DetourRelaxTriggerDistYalms;
 
     private static bool QualifiesForDetourSavings(
         float currentDistYalms,
         float candidateDistYalms,
         float minSavingsYalms,
-        float maxDistRatio)
-        => currentDistYalms >= DetourRelaxTriggerDistYalms
+        float maxDistRatio,
+        float triggerDistYalms)
+        => currentDistYalms >= triggerDistYalms
             && candidateDistYalms <= currentDistYalms - minSavingsYalms
             && candidateDistYalms <= currentDistYalms * maxDistRatio;
 
@@ -133,15 +135,16 @@ public sealed partial class HybridAvoidanceSolver
             || (!curAbandonedAnchor && candAbandonedAnchor)
             || (!curTightDeadline && candTightDeadline);
 
-    private bool RegressesIntoOuterRimSliver(in WalkableDomain domain, Vector2 currentTarget, Vector2 candidateTarget)
+    private bool RegressesIntoOuterRimSliver(in WalkableDomain domain, Vector2 currentTarget, Vector2 candidateTarget, in SolverConfig cfg)
     {
-        if (domain.Arena.IsUnbounded || IsRelaxationOuterRimAllowed(in domain))
+        var l0 = cfg.EffectiveTuning.L0;
+        if (domain.Arena.IsUnbounded || IsRelaxationOuterRimAllowed(in domain, l0.OuterRimGoalSuppressMarginYalms))
             return false;
         var candEdgeDist = domain.Arena.SignedDistanceInside(candidateTarget, applyPlayerInset: true);
-        if (candEdgeDist >= DetourRelaxMinRimClearanceYalms)
+        if (candEdgeDist >= l0.DetourRelaxMinRimClearanceYalms)
             return false;
         var currentEdgeDist = domain.Arena.SignedDistanceInside(currentTarget, applyPlayerInset: true);
-        return candEdgeDist < currentEdgeDist - DetourRelaxRimRegressionToleranceYalms;
+        return candEdgeDist < currentEdgeDist - l0.DetourRelaxRimRegressionToleranceYalms;
     }
 
     /// <summary>供测试及调用方显式校验外圈窄带退化判定（活跃追踪波或外圈目标生效时允许贴边绕行）。</summary>
@@ -153,32 +156,34 @@ public sealed partial class HybridAvoidanceSolver
         in HardConstraintBuffer hardConstraints,
         in CombatValueField combatValue,
         bool useLayeredObjective,
-        bool hasTrailingWaveHazard = false)
+        bool hasTrailingWaveHazard = false,
+        in SolverConfig cfg = default)
     {
+        var l0 = cfg.EffectiveTuning.L0;
         if (domain.Arena.IsUnbounded
             || hasTrailingWaveHazard
-            || MultiWaveLookahead.ShouldSuppressOuterRimAvoidance(in domain, in legacyGoal, in hardConstraints, in combatValue, useLayeredObjective))
+            || MultiWaveLookahead.ShouldSuppressOuterRimAvoidance(in domain, in legacyGoal, in hardConstraints, in combatValue, useLayeredObjective, l0.OuterRimGoalSuppressMarginYalms))
         {
             return false;
         }
         var candEdgeDist = domain.Arena.SignedDistanceInside(candidateTarget, applyPlayerInset: true);
-        if (candEdgeDist >= DetourRelaxMinRimClearanceYalms)
+        if (candEdgeDist >= l0.DetourRelaxMinRimClearanceYalms)
             return false;
         var currentEdgeDist = domain.Arena.SignedDistanceInside(currentTarget, applyPlayerInset: true);
-        return candEdgeDist < currentEdgeDist - DetourRelaxRimRegressionToleranceYalms;
+        return candEdgeDist < currentEdgeDist - l0.DetourRelaxRimRegressionToleranceYalms;
     }
 
-    private bool IsRelaxationOuterRimAllowed(in WalkableDomain domain)
+    private bool IsRelaxationOuterRimAllowed(in WalkableDomain domain, float outerRimGoalSuppressMarginYalms)
     {
         if (_relaxSuppressOuterRim)
             return true;
         if (_relaxGoalKind is GoalKind.PointAnchor or GoalKind.SoakDisk or GoalKind.SoakCorridor
-            && domain.Arena.SignedDistanceInside(_relaxGoalTarget, applyPlayerInset: true) < MultiWaveLookahead.OuterRimGoalSuppressMarginYalms)
+            && domain.Arena.SignedDistanceInside(_relaxGoalTarget, applyPlayerInset: true) < outerRimGoalSuppressMarginYalms)
         {
             return true;
         }
         if (_relaxHasSoftDriftOuterTarget
-            && domain.Arena.SignedDistanceInside(_relaxSoftDriftCenter, applyPlayerInset: true) < MultiWaveLookahead.OuterRimGoalSuppressMarginYalms)
+            && domain.Arena.SignedDistanceInside(_relaxSoftDriftCenter, applyPlayerInset: true) < outerRimGoalSuppressMarginYalms)
         {
             return true;
         }
@@ -344,9 +349,6 @@ public sealed partial class HybridAvoidanceSolver
         return stayMinSdf >= 0f;
     }
 
-    private const float SafeTargetFutureCostImproveYalms = 0.50f;
-    private const float SafeTargetFutureOverrideMarginYalms = 0.05f;
-
     /// <summary>
     /// 安全优先的跨层（L0↔L2）与大跳（如月环近/远对侧）目标保持门控：
     /// 仅当上一帧已承诺目标仍完全安全、可达、满足硬约束与截止死线、且未损失攻击距离/核心锚点时，
@@ -396,10 +398,12 @@ public sealed partial class HybridAvoidanceSolver
             || (_lastSafeTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
                 && candTier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
                 && _lastSafeTier != candTier);
-        var isLargeJump = jumpDist > SafeTargetLargeJumpDistanceYalms;
+        var hyst = config.EffectiveTuning.Hysteresis;
+        var l0 = config.EffectiveTuning.L0;
+        var isLargeJump = jumpDist > hyst.SafeTargetLargeJumpDistanceYalms;
 
         // 仅在跨层切换、等待方案抢占非等待承诺或大跳时介入；同层小幅收敛（<= 1.0y 或 <= 3.5y）保持自由平滑。
-        if (!isLargeJump && !candHasWait && (!isCrossTier || jumpDist <= SafeTargetSwitchResetRadiusYalms))
+        if (!isLargeJump && !candHasWait && (!isCrossTier || jumpDist <= hyst.SafeTargetSwitchResetRadiusYalms))
             return false;
 
         var prevClamped = domain.ClampWalkable(_lastSafeTarget, nowSec);
@@ -407,7 +411,7 @@ public sealed partial class HybridAvoidanceSolver
             return false;
 
         heldDist = Vector2.Distance(player.Position, prevClamped);
-        if (heldDist <= MathF.Max(UnsafeMoveThresholdYalms, config.ArrivalDeadbandYalms))
+        if (heldDist <= MathF.Max(l0.UnsafeMoveThresholdYalms, config.ArrivalDeadbandYalms))
             return false;
 
         var arrivePrevSec = nowSec + (heldDist / speed);
@@ -432,7 +436,8 @@ public sealed partial class HybridAvoidanceSolver
             && (useLayeredObjective
                 ? !hardConstraints.IsAllSatisfiedAt(player.Position, player.HasActiveStationAnchor, nowSec)
                 : (goal.Kind != GoalKind.None && !goal.IsSatisfiedAt(player.Position, player.HasActiveStationAnchor)));
-        if (!AnalyticRefiner.IsSegmentClear(workspace, in domain, player.Position, prevClamped, nowSec, arrivePrevSec, config, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: hasUrgentHard))
+        var holdPolicy = SegmentTraversalPolicy.DelayedEscape(allowPreActiveCrossing: hasUrgentHard);
+        if (!AnalyticRefiner.IsSegmentClear(workspace, in domain, player.Position, prevClamped, nowSec, arrivePrevSec, in config, in holdPolicy))
             return false;
 
         // 截止死线安全检查：若旧目标已来不及跑达而新候选来得及，立即零延迟切换。
@@ -445,10 +450,10 @@ public sealed partial class HybridAvoidanceSolver
             return false;
 
         var inMinCommitWindow = (nowSec - _lastSafeSwitchSec) >= 0f
-            && (nowSec - _lastSafeSwitchSec) < SafeTargetMinCommitSec;
+            && (nowSec - _lastSafeSwitchSec) < hyst.SafeTargetMinCommitSec;
         var waitOverridesNonWait = candHasWait && !_lastSafeHadWait;
         var imminentDeadline = float.IsFinite(earliestThreatSec)
-            && (earliestThreatSec - nowSec) <= SafeTargetImminentWaitBlockSec;
+            && (earliestThreatSec - nowSec) <= hyst.SafeTargetImminentWaitBlockSec;
 
         // 绝不因稳定门控阻断对攻击距离或主锚点（如黑魔纹）的即时恢复；
         // 带等待（Aftermath/SIPP wait）候选在最小承诺窗内或临近快照死线（<=1.6s）时禁止借攻击距离恢复抢占已承诺的立即逃生，
@@ -471,7 +476,7 @@ public sealed partial class HybridAvoidanceSolver
         heldCtg = workspace.ActiveFutureHazardCount > 0
             ? MultiWaveLookahead.ComputeTwoStepCostToGo(workspace, in domain, prevClamped, arrivePrevSec, stage0RefEndSec, in combatValue, in config)
             : 0f;
-        var prevHystBonus = ComputeSafeTargetHysteresisBonus(prevClamped, player.Position, _lastSafeTarget, useSafeHysteresis: true);
+        var prevHystBonus = ComputeSafeTargetHysteresisBonus(prevClamped, player.Position, _lastSafeTarget, useSafeHysteresis: true, in hyst);
         var prevCost = MultiWaveLookahead.EvaluateUnifiedCost(
             prevClamped, player.Position, heldDist, waitDurationSec: 0f, heldSdf, heldCtg,
             in goal, in hardConstraints, in combatValue, useLayeredObjective,
@@ -482,16 +487,16 @@ public sealed partial class HybridAvoidanceSolver
         // 放开跨层/承诺窗高阈值（仍要求统一总代价严格更优，避免牺牲读条或攻击距离）。
         var improvesFutureWave = workspace.ActiveFutureHazardCount > 0
             && heldCtg > 0f
-            && candCtg + SafeTargetFutureCostImproveYalms < heldCtg;
+            && candCtg + hyst.SafeTargetFutureCostImproveYalms < heldCtg;
         var requiredMargin = improvesFutureWave
-            ? SafeTargetFutureOverrideMarginYalms
+            ? hyst.SafeTargetFutureOverrideMarginYalms
             : (inMinCommitWindow
-                ? SafeTargetCommitOverrideCostYalms
+                ? hyst.SafeTargetCommitOverrideCostYalms
                 : MathF.Max(
-                    waitOverridesNonWait ? SafeTargetWaitOverrideNonWaitMarginYalms : 0f,
+                    waitOverridesNonWait ? hyst.SafeTargetWaitOverrideNonWaitMarginYalms : 0f,
                     MathF.Max(
-                        isLargeJump ? SafeTargetLargeJumpMarginYalms : 0f,
-                        isCrossTier ? SafeTargetCrossTierMarginYalms : 0f)));
+                        isLargeJump ? hyst.SafeTargetLargeJumpMarginYalms : 0f,
+                        isCrossTier ? hyst.SafeTargetCrossTierMarginYalms : 0f)));
 
         if (candCost < prevCost - requiredMargin)
             return false;
@@ -521,7 +526,8 @@ public sealed partial class HybridAvoidanceSolver
         heldDist = 0f;
         heldSdf = float.NegativeInfinity;
 
-        if (!_hasLastEmergencyTarget || MathF.Abs(nowSec - _lastEmergencySec) > EmergencyHysteresisWindowSec)
+        var hyst = cfg.EffectiveTuning.Hysteresis;
+        if (!_hasLastEmergencyTarget || MathF.Abs(nowSec - _lastEmergencySec) > hyst.EmergencyHysteresisWindowSec)
             return false;
 
         var useActiveHorizon = !float.IsFinite(earliestThreatSec);
@@ -538,7 +544,7 @@ public sealed partial class HybridAvoidanceSolver
         var finiteSelfSdf = float.IsNaN(selfSdf) ? float.NegativeInfinity : selfSdf;
         if (float.IsNaN(prevSdf)
             || (finiteSelfSdf >= 0f && prevSdf < 0f)
-            || prevSdf < finiteSelfSdf - EmergencyKeepCommittedMaxLossSdf)
+            || prevSdf < finiteSelfSdf - hyst.EmergencyKeepCommittedMaxLossSdf)
             return false;
 
         var candEvalSdf = EvaluateEmergencyFallbackSdf(ws, candPt, nowSec, evalSec, useActiveHorizon, in cfg);
@@ -554,15 +560,15 @@ public sealed partial class HybridAvoidanceSolver
             return false;
 
         var inMinCommitWindow = (nowSec - _lastEmergencySwitchSec) >= 0f
-            && (nowSec - _lastEmergencySwitchSec) < EmergencyMinCommitSec;
-        var requiredMargin = jumpDist > EmergencyLargeJumpDistanceYalms
-            ? EmergencyLargeJumpMarginYalms
-            : EmergencyHysteresisMarginYalms;
+            && (nowSec - _lastEmergencySwitchSec) < hyst.EmergencyMinCommitSec;
+        var requiredMargin = jumpDist > hyst.EmergencyLargeJumpDistanceYalms
+            ? hyst.EmergencyLargeJumpMarginYalms
+            : hyst.EmergencyHysteresisMarginYalms;
         if (!inMinCommitWindow && candEvalSdf >= prevSdf + requiredMargin)
             return false;
 
         heldDist = Vector2.Distance(selfPos, committedClamped);
-        if (heldDist <= UnsafeMoveThresholdYalms)
+        if (heldDist <= cfg.EffectiveTuning.L0.UnsafeMoveThresholdYalms)
             return false;
 
         heldPt = committedClamped;

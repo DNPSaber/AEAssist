@@ -104,7 +104,7 @@ internal static class GunbreakerOgcdRules
             : WeaveTiming.SecondHalf;
         return ResolverResult.Execute(new(NoMercy.Key, ActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.Self, Weave: weave)
         {
-            AllowIdleOgcd = true
+            OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle
         });
     }
 

@@ -101,7 +101,7 @@ internal static class SageGcdRules
 
     private static ResolverResult IdleHealOgcd(in SageContext ctx) =>
         SageHealing.Ogcd(ctx.Frame, ctx.Level, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.AutoKardia, urgentOnly: false, ctx.Timeline, ctx.TimelineNowMs, ctx.DungeonSaveBurst) is { Outcome: ResolverOutcome.Execute } idleHeal
-            ? ResolverResult.Execute(idleHeal.Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(idleHeal.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     private static ResolverResult IdleDamageOgcd(in SageContext ctx, out string? subRuleId)
@@ -115,7 +115,7 @@ internal static class SageGcdRules
             ctx.Potion,
             out var rawRuleId);
         var idleCandidate = rawResult.Outcome == ResolverOutcome.Execute
-            ? ResolverResult.Execute(rawResult.Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(rawResult.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : rawResult;
         return AcrResolverRouter.FilterIdleOgcd(in idleCandidate, rawRuleId, out subRuleId);
     }

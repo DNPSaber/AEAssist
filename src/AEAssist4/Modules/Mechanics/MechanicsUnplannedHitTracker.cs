@@ -58,8 +58,6 @@ public readonly ref struct UnplannedHitContext
     public ArenaBounds Arena { get; init; }
     /// <summary>当前帧合并后的活跃危险原语。</summary>
     public ReadOnlySpan<HazardPrimitive> ActiveHazards { get; init; }
-    /// <summary>与活跃危险原语成对的元数据。</summary>
-    public ReadOnlySpan<HazardMetadata> ActiveHazardMeta { get; init; }
     /// <summary>已换算到战斗帧时钟的凝视读条。</summary>
     public ReadOnlySpan<KinematicsSpec> ActiveGazes { get; init; }
     /// <summary>脚本/引擎已声明归属的 ActionId 列表。</summary>
@@ -172,7 +170,6 @@ public sealed partial class MechanicsUnplannedHitTracker
     private readonly RecentParentHit[] _recentParentHits = new RecentParentHit[RecentParentHitCapacity];
     private readonly RecentKnockbackPreImage[] _recentKnockbacks = new RecentKnockbackPreImage[RecentKnockbackCapacity];
     private readonly HazardPrimitive[] _prevFrameHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
-    private readonly HazardMetadata[] _prevFrameHazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
     private int _prevFrameHazardCount;
     private float _prevFrameNowSec = float.NegativeInfinity;
     private int _recentSpreadHitWriteIndex;
@@ -205,7 +202,6 @@ public sealed partial class MechanicsUnplannedHitTracker
         Array.Clear(_recentParentHits);
         Array.Clear(_recentKnockbacks);
         Array.Clear(_prevFrameHazards);
-        Array.Clear(_prevFrameHazardMeta);
         _prevFrameHazardCount = 0;
         _prevFrameNowSec = float.NegativeInfinity;
         _recentSpreadHitWriteIndex = 0;
@@ -425,14 +421,9 @@ public sealed partial class MechanicsUnplannedHitTracker
 
     private void SnapshotPreviousFrameHazards(in UnplannedHitContext context)
     {
-        var count = Math.Min(context.ActiveHazards.Length, _prevFrameHazards.Length);
-        var metaCount = Math.Min(context.ActiveHazardMeta.Length, _prevFrameHazardMeta.Length);
-        var usable = Math.Min(count, metaCount);
+        var usable = Math.Min(context.ActiveHazards.Length, _prevFrameHazards.Length);
         if (usable > 0)
-        {
             context.ActiveHazards[..usable].CopyTo(_prevFrameHazards);
-            context.ActiveHazardMeta[..usable].CopyTo(_prevFrameHazardMeta);
-        }
         _prevFrameHazardCount = usable;
         _prevFrameNowSec = context.NowSec;
     }

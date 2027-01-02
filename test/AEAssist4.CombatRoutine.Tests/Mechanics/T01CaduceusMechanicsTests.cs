@@ -86,9 +86,9 @@ public sealed class T01CaduceusMechanicsTests
 
     private static int FindHazardByAction(EncounterMechanicSink sink, uint actionId)
     {
-        for (var i = 0; i < sink.HazardMeta.Length; i++)
+        for (var i = 0; i < sink.Hazards.Length; i++)
         {
-            if (sink.HazardMeta[i].ActionId == actionId)
+            if (sink.Hazards[i].ActionId == actionId)
                 return i;
         }
         return -1;
@@ -298,9 +298,9 @@ public sealed class T01CaduceusMechanicsTests
             // HoodSwing (1208) cleave must emit for Caduceus (0x7D7u) and ignore Slime (0x7D8u).
             var bossCleaveCount = 0;
             var slimeCleaveCount = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != AidHoodSwing)
+                if (sink.Hazards[i].ActionId != AidHoodSwing)
                     continue;
                 if (sink.Hazards[i].OwnerEntityId == BossEntityId)
                     bossCleaveCount++;

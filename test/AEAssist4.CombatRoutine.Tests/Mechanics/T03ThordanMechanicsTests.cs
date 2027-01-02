@@ -267,7 +267,7 @@ public sealed class T03ThordanMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidProximity)
                 {
                     Assert.Equal(bossPos, h.Origin);
@@ -340,7 +340,7 @@ public sealed class T03ThordanMechanicsTests
                 new EntitySnapshot[] { MakeNpc(BossEntityId, OidKingThordan, new Vector2(0f, 0f), targetObjectId: AllyPlayerId) },
                 Array.Empty<CombatEvent>());
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidCleave, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidCleave, sink.Hazards[0].ActionId);
             Assert.Equal(BossEntityId, sink.Hazards[0].OwnerEntityId);
         }
         finally

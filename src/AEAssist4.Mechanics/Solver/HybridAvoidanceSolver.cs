@@ -9,58 +9,11 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 public sealed partial class HybridAvoidanceSolver
 {
-    private const float OuterRimAvoidanceDistanceYalms = 5.0f;
-    private const float OuterRimAvoidanceWeight = 1.5f;
-    private const float DefaultStopFlushMarginSec = 0.060f;
-    private const float MinStopFlushMarginSec = 0.035f;
-    private const float MaxStopFlushMarginSec = 0.100f;
-    private const float DefaultStationRadiusYalms = 2.85f;
-    private const float DefaultStationStayToleranceYalms = 0.02f;
-    private const float DefaultStationCliffPenalty = 50.0f;
-    private const float SlidecastBudgetPenalty = 15.0f;
-    private const float BeyondRatchetPenalty = 6.0f;
-    private const float PreferStaySoftSlackBonusSec = 0.25f;
-    private const float UnsafeMoveThresholdYalms = 0.05f;
-    private const float MinimaxWorstCaseAlpha = 0.65f;
-    private const float MinimaxMovePenaltyWeight = 0.05f;
-    private const float MinimaxTieBreakRawDistWeight = 0.01f;
-    private const float StochasticCvarTailMass = 0.20f;
-    private const float StochasticDistanceP95Quantile = 0.95f;
-    private const int MaxL0Candidates = 128;
-    private const int MaxAftermathCandidates = 24;
-    private const int TopKLookaheadBudget = 20;
-    private const int MaxBranchCandidates = 32;
-    private const float EmergencyHysteresisMarginYalms = 1.25f;
-    private const float EmergencyLargeJumpDistanceYalms = 6.0f;
-    private const float EmergencyLargeJumpMarginYalms = 2.50f;
-    private const float EmergencyMinCommitSec = 0.45f;
-    private const float EmergencyHysteresisWindowSec = 1.25f;
-    private const float EmergencyKeepCommittedMaxLossSdf = 0.50f;
-    private const float SafeTargetHysteresisBonusYalms = 0.90f;
-    private const float SafeTargetHysteresisMatchRadiusYalms = 0.75f;
-    private const float SafeTargetHysteresisFadeRadiusYalms = 3.0f;
-    private const float SafeTargetHysteresisDirBonusYalms = 0.45f;
-    private const float SafeTargetHysteresisReversalPenaltyYalms = 1.25f;
-    private const float SafeTargetHysteresisWindowSec = 1.5f;
-    private const float SafeTargetMinCommitSec = 0.45f;
-    private const float SafeTargetLargeJumpDistanceYalms = 3.5f;
-    private const float SafeTargetLargeJumpMarginYalms = 2.0f;
-    private const float SafeTargetCrossTierMarginYalms = 1.6f;
-    private const float SafeTargetWaitOverrideNonWaitMarginYalms = 2.8f;
-    private const float SafeTargetImminentWaitBlockSec = 1.6f;
-    private const float SafeTargetCommitOverrideCostYalms = 4.0f;
-    private const float SafeTargetSwitchResetRadiusYalms = 1.0f;
-    private const float AftermathOverrideL0MarginYalms = 0.85f;
-    private const float DefaultMaxLongCastHorizonSec = 12.0f;
-    private const float MinBaseHorizonForLongCastExpansionSec = 5.5f;
-    private const float DetourRelaxTriggerDistYalms = 6.0f;
-    private const float DetourRelaxMinSavingsYalms = 3.5f;
-    private const float DetourRelaxMaxDistRatio = 0.65f;
-    private const float DetourRelaxHardMinSlackYalms = 0.10f;
-    private const float DetourRelaxHardMassiveSavingsYalms = 5.0f;
-    private const float DetourRelaxHardMassiveDistRatio = 0.55f;
-    private const float DetourRelaxMinRimClearanceYalms = 3.0f;
-    private const float DetourRelaxRimRegressionToleranceYalms = 0.5f;
+    private const int MaxL0CandidatesCapacity = 128;
+    private const int MaxAftermathCandidatesCapacity = 24;
+    private const int TopKLookaheadBudgetCapacity = 20;
+    private const int MaxBranchCandidatesCapacity = 32;
+    private const int CircleExitRayCountCapacity = 4;
 
     private bool _hasLastEmergencyTarget;
     private Vector2 _lastEmergencyTarget;
@@ -119,7 +72,7 @@ public sealed partial class HybridAvoidanceSolver
                 && _lastSafeTier != safeTargetTier;
             var waitChanged = _hasLastSafeTarget && _lastSafeHadWait != safeTargetHasWait;
             var changed = !_hasLastSafeTarget
-                || Vector2.Distance(_lastSafeTarget, safeTargetXZ) > SafeTargetSwitchResetRadiusYalms
+                || Vector2.Distance(_lastSafeTarget, safeTargetXZ) > SolverTuningProfile.Default.Hysteresis.SafeTargetSwitchResetRadiusYalms
                 || tierChanged
                 || waitChanged;
             _hasLastSafeTarget = true;
@@ -150,11 +103,12 @@ public sealed partial class HybridAvoidanceSolver
         in SolverConfig cfg,
         bool allowLongCastExpansion)
     {
+        var l0 = cfg.EffectiveTuning.L0;
         var baseHorizon = MathF.Max(0.1f, cfg.L0HorizonSafeSec);
-        if (!allowLongCastExpansion || baseHorizon < MinBaseHorizonForLongCastExpansionSec)
+        if (!allowLongCastExpansion || baseHorizon < l0.MinBaseHorizonForLongCastExpansionSec)
             return baseHorizon;
 
-        var configuredMax = cfg.MaxLongCastHorizonSec > 0f ? cfg.MaxLongCastHorizonSec : DefaultMaxLongCastHorizonSec;
+        var configuredMax = cfg.MaxLongCastHorizonSec > 0f ? cfg.MaxLongCastHorizonSec : l0.DefaultMaxLongCastHorizonSec;
         var sippTimeCap = MathF.Max(baseHorizon, (63f * MathF.Max(0.1f, cfg.TimeStepSec)) - 0.5f);
         var maxHorizon = MathF.Min(MathF.Max(baseHorizon, configuredMax), sippTimeCap);
         if (maxHorizon <= baseHorizon + 1e-3f)
@@ -198,11 +152,12 @@ public sealed partial class HybridAvoidanceSolver
         float snapshotCushionSec,
         in TraversalStateSnapshot traversalState)
     {
+        var l0Default = SolverTuningProfile.Default.L0;
         var baseHorizon = MathF.Max(0.1f, baseHorizonSec);
-        if (baseHorizon < MinBaseHorizonForLongCastExpansionSec)
+        if (baseHorizon < l0Default.MinBaseHorizonForLongCastExpansionSec)
             return baseHorizon;
 
-        var maxHorizon = MathF.Max(baseHorizon, maxLongCastHorizonSec > 0f ? maxLongCastHorizonSec : DefaultMaxLongCastHorizonSec);
+        var maxHorizon = MathF.Max(baseHorizon, maxLongCastHorizonSec > 0f ? maxLongCastHorizonSec : l0Default.DefaultMaxLongCastHorizonSec);
         if (maxHorizon <= baseHorizon + 1e-3f)
             return baseHorizon;
 
@@ -466,7 +421,7 @@ public sealed partial class HybridAvoidanceSolver
             // M-02 + 零 DPS 损失原则：当玩家在硬边距下已安全且满足硬约束与攻击环/读条要求，且无未完成逃生承诺时，直接走硬边距 L0Stay。
             var hasActiveEscapeCommitment = _hasLastSafeTarget
                 && nowSec >= _lastSafeTargetSec - 0.1f
-                && (nowSec - _lastSafeTargetSec) <= SafeTargetHysteresisWindowSec
+                && (nowSec - _lastSafeTargetSec) <= config.EffectiveTuning.Hysteresis.SafeTargetHysteresisWindowSec
                 && Vector2.Distance(player.Position, _lastSafeTarget) > config.ArrivalDeadbandYalms
                 && Vector2.Distance(player.Position, _lastSafeTarget) <= 30f;
 
@@ -494,15 +449,16 @@ public sealed partial class HybridAvoidanceSolver
                     computeClock, startUs, branchRegions, activeBranchMask, resolvedBranchId, hasResolvedBranch,
                     effectiveGoalDeadlineSec, in latencyBudget);
 
+                var l0Cfg = config.EffectiveTuning.L0;
                 var selfInStationAnchor = player.ValueZones.TryGetPrimarySelfAnchor(out var primaryAnchor)
-                    && primaryAnchor.Contains(player.Position, DefaultStationStayToleranceYalms);
+                    && primaryAnchor.Contains(player.Position, l0Cfg.DefaultStationStayToleranceYalms);
                 EvaluateRelaxationTriggers(
                     in res, in player, in goal, in hardConstraints, in combatValue, useLayeredObjective, nowSec, selfInStationAnchor,
                     out var abandonedHard, out var abandonedStation, out var abandonedAttackRange,
                     out var abandonedCast, out var abandonedAnchor, out var tightDeadline);
                 var hasPrimaryTrigger = res.Tier == SolveTier.Unavoidable
                     || abandonedHard || abandonedStation || abandonedAttackRange || abandonedCast || abandonedAnchor || tightDeadline;
-                var needsRelax = hasPrimaryTrigger || IsExcessiveDetour(in res);
+                var needsRelax = hasPrimaryTrigger || IsExcessiveDetour(in res, in config);
 
                 if (needsRelax)
                     SaveWorkspacePlanSnapshot(workspace);
@@ -530,15 +486,15 @@ public sealed partial class HybridAvoidanceSolver
                         && !midAbandonedCast && !midAbandonedAnchor && !midTight;
                     var midRescuesPrimary = hasPrimaryTrigger && midClean;
                     var midRescuesUnavoidable = res.Tier == SolveTier.Unavoidable && midRes.Tier != SolveTier.Unavoidable;
-                    var midRescuesDetour = IsExcessiveDetour(in res)
+                    var midRescuesDetour = IsExcessiveDetour(in res, in config)
                         && midRes.Tier != SolveTier.Unavoidable
-                        && !RegressesIntoOuterRimSliver(in domain, res.TargetPoint, midRes.TargetPoint)
+                        && !RegressesIntoOuterRimSliver(in domain, res.TargetPoint, midRes.TargetPoint, in config)
                         && !RegressesRelaxationTriggers(
                             abandonedHard, abandonedStation, abandonedAttackRange, abandonedCast, abandonedAnchor, tightDeadline,
                             midAbandonedHard, midAbandonedStation, midAbandonedRange, midAbandonedCast, midAbandonedAnchor, midTight)
                         && QualifiesForDetourSavings(
                             GetEffectiveMoveDistance(in res), GetEffectiveMoveDistance(in midRes),
-                            DetourRelaxMinSavingsYalms, DetourRelaxMaxDistRatio);
+                            l0Cfg.DetourRelaxMinSavingsYalms, l0Cfg.DetourRelaxMaxDistRatio, l0Cfg.DetourRelaxTriggerDistYalms);
 
                     if (midRescuesPrimary || midRescuesUnavoidable || midRescuesDetour)
                     {
@@ -551,7 +507,7 @@ public sealed partial class HybridAvoidanceSolver
                         tightDeadline = midTight;
                         hasPrimaryTrigger = res.Tier == SolveTier.Unavoidable
                             || abandonedHard || abandonedStation || abandonedAttackRange || abandonedCast || abandonedAnchor || tightDeadline;
-                        needsRelax = hasPrimaryTrigger || IsExcessiveDetour(in res);
+                        needsRelax = hasPrimaryTrigger || IsExcessiveDetour(in res, in config);
                         if (needsRelax)
                             SaveWorkspacePlanSnapshot(workspace);
                     }
@@ -581,14 +537,14 @@ public sealed partial class HybridAvoidanceSolver
                     var hardNoRegress = !RegressesRelaxationTriggers(
                         abandonedHard, abandonedStation, abandonedAttackRange, abandonedCast, abandonedAnchor, tightDeadline,
                         hardAbandonedHard, hardAbandonedStation, hardAbandonedRange, hardAbandonedCast, hardAbandonedAnchor, hardTight);
-                    var hardQualifiesNormalDetour = hardRes.TargetMinHazardSdf >= DetourRelaxHardMinSlackYalms
-                        && QualifiesForDetourSavings(currentDist, hardDist, DetourRelaxMinSavingsYalms, DetourRelaxMaxDistRatio);
+                    var hardQualifiesNormalDetour = hardRes.TargetMinHazardSdf >= l0Cfg.DetourRelaxHardMinSlackYalms
+                        && QualifiesForDetourSavings(currentDist, hardDist, l0Cfg.DetourRelaxMinSavingsYalms, l0Cfg.DetourRelaxMaxDistRatio, l0Cfg.DetourRelaxTriggerDistYalms);
                     var hardQualifiesMassiveDetour = hardRes.TargetMinHazardSdf >= 0f
-                        && QualifiesForDetourSavings(currentDist, hardDist, DetourRelaxHardMassiveSavingsYalms, DetourRelaxHardMassiveDistRatio);
-                    var hardRescuesDetour = IsExcessiveDetour(in res)
+                        && QualifiesForDetourSavings(currentDist, hardDist, l0Cfg.DetourRelaxHardMassiveSavingsYalms, l0Cfg.DetourRelaxHardMassiveDistRatio, l0Cfg.DetourRelaxTriggerDistYalms);
+                    var hardRescuesDetour = IsExcessiveDetour(in res, in config)
                         && hardRes.Tier != SolveTier.Unavoidable
                         && hardNoRegress
-                        && !RegressesIntoOuterRimSliver(in domain, res.TargetPoint, hardRes.TargetPoint)
+                        && !RegressesIntoOuterRimSliver(in domain, res.TargetPoint, hardRes.TargetPoint, in config)
                         && (hardQualifiesNormalDetour || hardQualifiesMassiveDetour);
 
                     if (res.Tier == SolveTier.Unavoidable
@@ -765,7 +721,7 @@ public sealed partial class HybridAvoidanceSolver
             {
                 var finalHasWait = finalResult.HasSippWait || finalResult.UsedAftermathCandidate;
                 var safeTargetChanged = !_hasLastSafeTarget
-                    || Vector2.Distance(_lastSafeTarget, finalResult.TargetPoint) > SafeTargetSwitchResetRadiusYalms
+                    || Vector2.Distance(_lastSafeTarget, finalResult.TargetPoint) > config.EffectiveTuning.Hysteresis.SafeTargetSwitchResetRadiusYalms
                     || (_lastSafeTier != SolveTier.None && _lastSafeTier != finalResult.Tier)
                     || _lastSafeHadWait != finalHasWait;
                 _hasLastSafeTarget = true;
@@ -1051,13 +1007,11 @@ public sealed partial class HybridAvoidanceSolver
         return count;
     }
 
-    private const float ImminentEvictionWindowSec = 2.0f;
-
-    private static bool IsHigherEvictionPriority(in HazardPrimitive candidate, in HazardPrimitive existing, float nowSec)
+    private static bool IsHigherEvictionPriority(in HazardPrimitive candidate, in HazardPrimitive existing, float nowSec, float imminentWindowSec = 2.0f)
     {
         // 活跃/即发危险优先于远期危险，防止远期或泛化头标在 >64 上限时挤掉脚下持续毒池。
-        var candImminent = candidate.StartSec <= nowSec + ImminentEvictionWindowSec;
-        var existImminent = existing.StartSec <= nowSec + ImminentEvictionWindowSec;
+        var candImminent = candidate.StartSec <= nowSec + imminentWindowSec;
+        var existImminent = existing.StartSec <= nowSec + imminentWindowSec;
         if (candImminent != existImminent)
             return candImminent;
 
@@ -1160,197 +1114,54 @@ public sealed partial class HybridAvoidanceSolver
 
         var slideWin = ResolveSlideWindow(in config);
         var castWaitSec = player.IsCasting ? MathF.Max(0f, player.RemainingCastSec - slideWin) : 0f;
-        // 并发紧迫离散死线（脚下限时 AoE / 紧迫硬目标 / 已学致死墙）不可被常驻顺劈的 PlannedInstant 覆写降级，
-        // 必须保留正常 EmergencyBreak/MustInterruptCast 与生存疾跑判定；纯常驻顺劈或无紧迫有限死线时仍立即 PlannedInstant 撤离。
-        var hasUrgentDiscreteDeadline = float.IsFinite(effectiveDeadlineSec)
-            && (slackSec < 0f
-                || wantSprint
-                || (player.IsCasting && !player.SlidecastWindowActive && castWaitSec > slackSec)
-                || outsideLearnedDeathwall);
-        var isContinuousEscapeMove = !hasUrgentDiscreteDeadline
-            && planNeedsMove
-            && tier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
-            && IsInsideActiveContinuousAvoidance(ws, player.Position, nowSec, in config);
-        var sCur = slackSec - castWaitSec;
         var stayedInStationAnchor = player.ValueZones.TryGetPrimarySelfAnchor(out var finalAnchor)
-            && finalAnchor.Contains(target, DefaultStationStayToleranceYalms);
+            && finalAnchor.Contains(target, config.EffectiveTuning.L0.DefaultStationStayToleranceYalms);
 
-        bool needsMove;
-        bool movePermittedNow;
-        bool mustInterrupt;
-        float timeUntilMove;
-        CasterMovementRegime regime;
-        byte slideSteps = 0;
+        var regimeInput = new TurretRegimeInput
+        {
+            TurretModeEnabled = config.TurretModeEnabled,
+            HoldPolicyMode = config.HoldPolicyMode,
+            PlanNeedsMove = planNeedsMove,
+            Tier = tier,
+            EffectiveDeadlineSec = effectiveDeadlineSec,
+            NowSec = nowSec,
+            BudgetSec = budgetSec,
+            SlackSec = slackSec,
+            SlackWithSprint = slackWithSprint,
+            WantSprint = wantSprint,
+            MinSdf = minSdf,
+            OutsideLearnedDeathwall = outsideLearnedDeathwall,
+            IsInsideContinuousAvoidance = planNeedsMove
+                && tier is SolveTier.L0Analytic or SolveTier.L2AnalyticRefined
+                && IsInsideActiveContinuousAvoidance(ws, player.Position, nowSec, in config),
+            IsCasting = player.IsCasting,
+            SlidecastWindowActive = player.SlidecastWindowActive,
+            CastWaitSec = castWaitSec,
+            SlideWindowSec = slideWin,
+            CombatValueActive = combatValue.IsActive,
+            CombatValueIsCasting = combatValue.IsCasting,
+            NextCastDurationSec = player.NextCastDurationSec,
+            NextCastSlidecastEligible = player.NextCastSlidecastEligible,
+            PreferStaySoftSlackBonusSec = config.EffectiveTuning.Turret.PreferStaySoftSlackBonusSec
+        };
 
-        if (isContinuousEscapeMove)
+        var ratchetPlanned = false;
+        byte ratchetSteps = 0;
+        if (TurretRegimeEvaluator.ShouldConsiderSlidecastRatchet(in regimeInput, out _))
         {
-            // 常驻无快照规避危险（如非读条常驻顺劈）无离散 PONR 死线：L0/L2 已给出单调脱出路径时立即按普通 PlannedInstant 撤离并禁起新读条，
-            // 不进 TurretHold / 滑步棘轮等待 / EmergencyBreak，也不触发 survival 疾跑。
-            regime = CasterMovementRegime.PlannedInstant;
-            movePermittedNow = true;
-            needsMove = true;
-            mustInterrupt = false;
-            timeUntilMove = 0f;
-        }
-        else if (!config.TurretModeEnabled)
-        {
-            // 仅当剩余读条超出宽裕时间时打断（修复 L2 无条件断条 RC-1），且不可因 tier == Unavoidable 豁免正在读条的近战（如武士居合）断条求生。
-            mustInterrupt = player.IsCasting
-                && !player.SlidecastWindowActive
-                && planNeedsMove
-                && float.IsFinite(slackSec)
-                && castWaitSec > slackSec;
-            var holdingNonEmergencyCast = combatValue.IsActive
-                && combatValue.IsCasting
-                && player.IsCasting
-                && !player.SlidecastWindowActive
-                && planNeedsMove
-                && tier != SolveTier.Unavoidable
-                && !mustInterrupt
-                && slackSec >= castWaitSec;
-            var emergencyDeadlineBreached = planNeedsMove
-                && float.IsFinite(slackSec)
-                && slackSec < 0f;
-            needsMove = planNeedsMove && !holdingNonEmergencyCast;
-            movePermittedNow = needsMove;
-            timeUntilMove = holdingNonEmergencyCast
-                ? (float.IsFinite(slackSec) ? MathF.Max(0f, slackSec + slideWin) : float.PositiveInfinity)
-                : (!planNeedsMove || !float.IsFinite(effectiveDeadlineSec)
-                    ? float.PositiveInfinity
-                    : (tier == SolveTier.Unavoidable ? 0f : MathF.Max(0f, effectiveDeadlineSec - nowSec - budgetSec)));
-            regime = holdingNonEmergencyCast || !planNeedsMove
-                ? CasterMovementRegime.TurretHold
-                : (tier == SolveTier.Unavoidable || mustInterrupt || emergencyDeadlineBreached)
-                    ? CasterMovementRegime.EmergencyBreak
-                    : CasterMovementRegime.PlannedInstant;
-        }
-        else if (!planNeedsMove)
-        {
-            regime = CasterMovementRegime.TurretHold;
-            movePermittedNow = false;
-            needsMove = false;
-            mustInterrupt = false;
-            timeUntilMove = float.PositiveInfinity;
-        }
-        else if (slackSec < 0f || tier == SolveTier.Unavoidable)
-        {
-            // R3 EmergencyBreak：死线已不足或已无完全安全解，任何 HoldPolicyMode 都绝不能覆盖逃生。
-            regime = CasterMovementRegime.EmergencyBreak;
-            movePermittedNow = true;
-            needsMove = true;
-            mustInterrupt = player.IsCasting && !player.SlidecastWindowActive && (!float.IsFinite(slackSec) || slackSec < 0f || castWaitSec > slackSec);
-            timeUntilMove = 0f;
-        }
-        else if (config.HoldPolicyMode == TimelineTurretHoldMode.ImmediateMove)
-        {
-            // ImmediateMove：跳过站桩与滑步棘轮滞后，立即切入 PlannedInstant（仍不打断非紧急读条）。
-            regime = CasterMovementRegime.PlannedInstant;
-            movePermittedNow = !player.IsCasting || player.SlidecastWindowActive;
-            needsMove = movePermittedNow;
-            mustInterrupt = false;
-            timeUntilMove = 0f;
-        }
-        else
-        {
-            var holdSlack = config.HoldPolicyMode == TimelineTurretHoldMode.PreferStay && slackSec > 0f
-                ? sCur + PreferStaySoftSlackBonusSec
-                : sCur;
-
-            if (holdSlack >= 0f && TryPlanSlidecastRatchet(ws, in domain, in player, in config, nowSec, speed, slideWin, castWaitSec, pathLen, preferredDir, effectiveDeadlineSec, out slideSteps))
-            {
-                // R1 SlidecastRatchet：1..MaxRatchetSteps 步滑步棘轮可达；读条未进滑步窗时先锁移动、仅预报计划。
-                regime = CasterMovementRegime.SlidecastRatchet;
-                movePermittedNow = !player.IsCasting || player.SlidecastWindowActive;
-                needsMove = movePermittedNow;
-                mustInterrupt = false;
-                timeUntilMove = float.IsFinite(slackSec) ? MathF.Max(0f, slackSec + slideWin) : float.PositiveInfinity;
-            }
-            else if (holdSlack >= 0f && player.IsCasting && !player.SlidecastWindowActive && slackSec > 0f)
-            {
-                // R0 TurretHold：正在读条且非滑步窗，剩余宽裕足够等待当前读条完成（且非 1-2 步滑步棘轮解）。
-                regime = CasterMovementRegime.TurretHold;
-                movePermittedNow = false;
-                needsMove = false;
-                mustInterrupt = false;
-                timeUntilMove = float.IsFinite(slackSec) ? MathF.Max(0f, slackSec + slideWin) : float.PositiveInfinity;
-            }
-            else if (player.IsCasting && !player.SlidecastWindowActive && castWaitSec > slackSec)
-            {
-                // R3 EmergencyBreak：当前读条无法在死线前完成，立刻打断逃生。
-                regime = CasterMovementRegime.EmergencyBreak;
-                movePermittedNow = true;
-                needsMove = true;
-                mustInterrupt = true;
-                timeUntilMove = 0f;
-            }
-            else if (CanDelayMoveForKnownNextCast(in player, planNeedsMove, slackSec, slideWin))
-            {
-                // 有限死线的 R2：已知下一发可信读条（可滑步动作才计信用）能放进纯驻留预算时改为延迟移动，
-                // 先完成读条再走；即时移动策略、强制脱离、越界与当前读条来不及仍走上面的逃生/即时分支。
-                // 旧字段 TimeUntilMandatoryMoveSec 只发布纯驻留（不含滑步信用），旧包不会因此获得额外位置锁许可。
-                regime = CasterMovementRegime.TurretHold;
-                movePermittedNow = false;
-                needsMove = false;
-                mustInterrupt = false;
-                timeUntilMove = float.IsFinite(effectiveDeadlineSec)
-                    ? MathF.Max(0f, slackSec)
-                    : float.PositiveInfinity;
-            }
-            else
-            {
-                // R2 PlannedInstant：宽裕非负但不适合滑步棘轮，规划瞬发 GCD/位移。
-                // 无截止死线的软走位（如安全回魔纹）保持 TimeUntilMandatoryMoveSec = +Infinity，禁止被误认作 0s 生存死线。
-                regime = CasterMovementRegime.PlannedInstant;
-                movePermittedNow = !player.IsCasting || player.SlidecastWindowActive;
-                needsMove = movePermittedNow;
-                mustInterrupt = false;
-                timeUntilMove = float.IsFinite(effectiveDeadlineSec) ? 0f : float.PositiveInfinity;
-            }
+            ratchetPlanned = TryPlanSlidecastRatchet(
+                ws, in domain, in player, in config, nowSec, speed, slideWin, castWaitSec, pathLen, preferredDir, effectiveDeadlineSec, out ratchetSteps);
         }
 
-        GuideUrgencyTier urgencyTier;
-        float urgency01;
-        var sprintRescues = float.IsFinite(slackWithSprint) && slackWithSprint >= 0f && minSdf >= 0f;
-        if (!planNeedsMove)
-        {
-            urgencyTier = GuideUrgencyTier.None;
-            urgency01 = 0f;
-        }
-        else if (isContinuousEscapeMove && (!float.IsFinite(effectiveDeadlineSec) || slackSec > 1.5f))
-        {
-            urgencyTier = GuideUrgencyTier.Comfortable;
-            urgency01 = 0.5f;
-        }
-        else if (!needsMove)
-        {
-            urgencyTier = GuideUrgencyTier.PreviewHold;
-            urgency01 = float.IsFinite(slackSec) ? Math.Clamp(1f - (slackSec / 2.0f), 0f, 1f) : 0f;
-        }
-        else if (slackSec < 0f && wantSprint && sprintRescues)
-        {
-            urgencyTier = GuideUrgencyTier.SprintRequired;
-            urgency01 = 1f;
-        }
-        else if (tier == SolveTier.Unavoidable || (float.IsFinite(slackWithSprint) && slackWithSprint < 0f))
-        {
-            urgencyTier = GuideUrgencyTier.Unavoidable;
-            urgency01 = 1f;
-        }
-        else if (slackSec <= 0.35f)
-        {
-            urgencyTier = GuideUrgencyTier.Critical;
-            urgency01 = Math.Clamp(1f - (slackSec / 2.0f), 0f, 1f);
-        }
-        else if (slackSec <= 1.5f)
-        {
-            urgencyTier = GuideUrgencyTier.Tightening;
-            urgency01 = Math.Clamp(1f - (slackSec / 2.0f), 0f, 1f);
-        }
-        else
-        {
-            urgencyTier = GuideUrgencyTier.Comfortable;
-            urgency01 = float.IsFinite(slackSec) ? Math.Clamp(1f - (slackSec / 2.0f), 0f, 1f) : 0f;
-        }
+        var decision = TurretRegimeEvaluator.Evaluate(in regimeInput, ratchetPlanned, ratchetSteps);
+        var needsMove = decision.NeedsMove;
+        var movePermittedNow = decision.MovePermittedNow;
+        var mustInterrupt = decision.MustInterruptCast;
+        var timeUntilMove = decision.TimeUntilMandatoryMoveSec;
+        var regime = decision.Regime;
+        var slideSteps = decision.SlidecastStepsPlanned;
+        var urgencyTier = decision.UrgencyTier;
+        var urgency01 = decision.Urgency01;
 
         return new SolverResult
         {
@@ -1458,24 +1269,6 @@ public sealed partial class HybridAvoidanceSolver
         return false;
     }
 
-    // 有限死线的 R2 延迟判据：只有可信下一发读条（并由承诺声明可滑步时才计滑步信用）能放进纯驻留预算才允许等待。
-    private static bool CanDelayMoveForKnownNextCast(
-        in SolverPlayerState player,
-        bool planNeedsMove,
-        float slackSec,
-        float slideWin)
-    {
-        if (!planNeedsMove || player.IsCasting)
-            return false;
-        if (!float.IsFinite(slackSec) || slackSec < 0f)
-            return false;
-        if (player.NextCastDurationSec is not { } nextCastSec || !(nextCastSec > 0f))
-            return false;
-        var credit = player.NextCastSlidecastEligible ? MathF.Max(0f, slideWin) : 0f;
-        var requiredStill = MathF.Max(0f, nextCastSec - credit);
-        return requiredStill <= slackSec;
-    }
-
     private static float ComputeStepReach(
         float castTotalSec,
         bool hasNextHardcast,
@@ -1503,9 +1296,10 @@ public sealed partial class HybridAvoidanceSolver
         out float subsequentStepCap)
     {
         var pureSlideCap = speed * slideWin;
+        var turretTuning = config.EffectiveTuning.Turret;
         var stopFlushSec = player.StopFlushMarginSec > 0f
-            ? Math.Clamp(player.StopFlushMarginSec, MinStopFlushMarginSec, MaxStopFlushMarginSec)
-            : DefaultStopFlushMarginSec;
+            ? Math.Clamp(player.StopFlushMarginSec, turretTuning.MinStopFlushMarginSec, turretTuning.MaxStopFlushMarginSec)
+            : turretTuning.DefaultStopFlushMarginSec;
         var hasNextHardcast = player.NextCastDurationSec is > 0f;
 
         step1Cap = player.CurrentCastTotalSec > 0f
@@ -1633,7 +1427,7 @@ public sealed partial class HybridAvoidanceSolver
         if (!float.IsFinite(dist))
             return false;
 
-        const float ClearThreshold = -0.01f;
+        var clearThreshold = cfg.EffectiveTuning.L0.ClearThreshold;
         var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
         var hazardCount = ws.ActiveHazardCount;
         for (var i = 0; i < hazardCount; i++)
@@ -1647,7 +1441,7 @@ public sealed partial class HybridAvoidanceSolver
             }
 
             // 若玩家起点本身已在即将生效的危险内，不阻止其向安全落点撤离。
-            if (h.SignedDistanceAt(startPos, h.StartSec) - cfg.SafetyMarginYalms < ClearThreshold)
+            if (h.SignedDistanceAt(startPos, h.StartSec) - cfg.SafetyMarginYalms < clearThreshold)
                 continue;
 
             for (var s = 0; s <= steps; s++)
@@ -1656,7 +1450,7 @@ public sealed partial class HybridAvoidanceSolver
                 var p = Vector2.Lerp(startPos, landingPos, t);
                 var evalSec = startTimeSec + ((endTimeSec - startTimeSec) * t);
                 var checkSec = MathF.Max(evalSec, h.StartSec);
-                if (h.SignedDistanceAt(p, checkSec) - cfg.SafetyMarginYalms < ClearThreshold)
+                if (h.SignedDistanceAt(p, checkSec) - cfg.SafetyMarginYalms < clearThreshold)
                     return false;
             }
         }

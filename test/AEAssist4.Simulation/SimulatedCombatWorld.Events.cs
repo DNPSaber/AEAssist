@@ -714,6 +714,7 @@ public sealed partial class SimulatedCombatWorld
         var instanceId = ++_nextStatusInstance;
         var index = IndexOfStatus(_statuses, _statusCount, targetObjectId, statusId);
         var expiresAtMs = durationMs is { } d ? _clock.ElapsedMs + Math.Max(0, d) : -1;
+        var isPermanent = durationMs is { } raw && SimulatedAppliedStatus.IsPermanentDuration(raw);
         var auxStacks = stacks is > 0 ? (uint)stacks.Value : 1u;
 
         if (index >= 0)
@@ -723,7 +724,8 @@ public sealed partial class SimulatedCombatWorld
                 SourceObjectId = sourceObjectId,
                 RemainingMs = durationMs,
                 Stacks = stacks,
-                ExtraParam = extraParam
+                ExtraParam = extraParam,
+                IsPermanent = isPermanent
             };
             _statusRuntimes[index] = StatusRuntime.None with { ExpiresAtMs = expiresAtMs, InstanceId = instanceId };
             RecordStatusChange(DiagnosticStatusChange.Refreshed, statusId, targetObjectId, durationMs);
@@ -737,7 +739,8 @@ public sealed partial class SimulatedCombatWorld
         _statusRuntimes[_statusCount] = StatusRuntime.None with { ExpiresAtMs = expiresAtMs, InstanceId = instanceId };
         _statuses[_statusCount++] = new StatusSnapshot(targetObjectId, statusId, sourceObjectId, durationMs, stacks)
         {
-            ExtraParam = extraParam
+            ExtraParam = extraParam,
+            IsPermanent = isPermanent
         };
         RecordStatusChange(DiagnosticStatusChange.Applied, statusId, targetObjectId, durationMs);
         EmitFrameEvent(CombatEventKind.StatusApplied, sourceObjectId ?? 0UL, statusId, targetObjectId, auxStacks);

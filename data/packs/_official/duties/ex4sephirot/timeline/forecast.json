@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex4sephirot",
   "encounterId": "ecs-ex4sephirot",
-  "encounterHash": "47eb320140504035",
-  "liveCasts": {"scriptHash":"47eb320140504035c7e3f5f2ffee8e53ca9f246f0e01f227d8aa3de9c62f0100","cast":[],"area":[5478,5481,5502],"damage":[],"knockback":[5505,5506]},
+  "encounterHash": "a1caef9bbe975528",
+  "liveCasts": {"contentHash":"a1caef9bbe975528a8faf4f0d640994e2fcac6d2f6d2ae36b6a836b60e79c2a8","cast":[],"area":[5478,5481,5502],"damage":[],"knockback":[5505,5506]},
   "coverage": [],
   "windows": []
 }

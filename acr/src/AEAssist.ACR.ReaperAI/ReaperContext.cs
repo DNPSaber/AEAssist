@@ -65,9 +65,9 @@ internal readonly ref struct ReaperGcdContext(
 
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long CombatElapsedMs => Frame.Encounter.CombatElapsedMs is { } ms ? Math.Max(0, ms) : NowMs;
-    public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
+    public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(Frame, NowMs);
     public long DowntimeInMs =>
-        Policy.RefreshTimeline().EffectiveDowntimeInMs(Frame.WorldHints, NowMs, Target.ObjectId != 0);
+        Policy.RefreshTimeline().EffectiveDowntimeInMs(Frame, NowMs, Target.ObjectId != 0);
 
     public long NextAllowedBurst
     {
@@ -102,8 +102,10 @@ internal readonly ref struct ReaperGcdContext(
         Policy.TrackerSnapshot.MeleeEngagement.IsApproachingMeleeSoon(in Target, Distance, MeleeRange);
 
     public bool AllowSingleTargetMidRangeWhorl =>
-        Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-            Frame, in Target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
+        Policy.TrackerSnapshot.MeleeEngagement.EvaluateRangedFiller(
+            Frame,
+            in Target,
+            new MeleeRangedFillerPolicy(Distance, DowntimeInMs, Enabled: true, MeleeRange)).Allowed;
 
     public bool AllowHardcastHarpe
     {
@@ -126,8 +128,10 @@ internal readonly ref struct ReaperGcdContext(
             if (!imminentFlush && IsMechanicsApproaching(Frame))
                 return false;
 
-            return Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-                Frame, in Target, Distance, DowntimeInMs, enabled, MeleeRange);
+            return Policy.TrackerSnapshot.MeleeEngagement.EvaluateRangedFiller(
+                Frame,
+                in Target,
+                new MeleeRangedFillerPolicy(Distance, DowntimeInMs, enabled, MeleeRange)).Allowed;
         }
     }
 
@@ -281,9 +285,9 @@ internal readonly ref struct ReaperOgcdContext(
 
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long CombatElapsedMs => Frame.Encounter.CombatElapsedMs is { } ms ? Math.Max(0, ms) : NowMs;
-    public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(NowMs);
+    public long FightRemainingMs => Policy.RefreshTimeline().FightRemainingMs(Frame, NowMs);
     public long DowntimeInMs =>
-        Policy.RefreshTimeline().EffectiveDowntimeInMs(Frame.WorldHints, NowMs, Target.ObjectId != 0);
+        Policy.RefreshTimeline().EffectiveDowntimeInMs(Frame, NowMs, Target.ObjectId != 0);
 
     public bool FightEnding => FightRemainingMs <= ReaperPolicy.FightEndDumpMs;
     public bool DowntimeSoon => DowntimeInMs is > 0 and <= ReaperPolicy.DowntimeDumpMs;

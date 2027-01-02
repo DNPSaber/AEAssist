@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d03vanaspati",
   "encounterId": "ecs-d03vanaspati",
-  "encounterHash": "1a2a96cbdc4e47f3",
-  "liveCasts": {"scriptHash":"1a2a96cbdc4e47f3bbb8c501cbfa998cda8949f12aefb817c8e2c318ccbea4b5","cast":[25162,25163,25164,25165,25374,27847],"area":[25138,25139,25140,25142,25167,25168,27851],"damage":[25141,25143,25144,25147,25153,25154,25170,25171],"knockback":[25148,25169]},
+  "encounterHash": "7148e0d850563b9a",
+  "liveCasts": {"contentHash":"7148e0d850563b9ad327b9754e0a38e9f05d9d6fedcd508e8836ec36a4128eb4","cast":[25162,25163,25164,25165,27847],"area":[25138,25139,25140,25142,25167,25168,25374,27851],"damage":[25141,25143,25144,25147,25153,25154,25170,25171],"knockback":[25148,25169]},
   "coverage": [],
   "windows": []
 }

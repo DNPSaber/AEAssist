@@ -271,7 +271,7 @@ public sealed class E04TitanMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(22f, sink.Hazards[0].Param1);
-            Assert.Equal(AidMegaBombExplosion, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidMegaBombExplosion, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].EndSec - nowMega, 5.8f, 6.2f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 
@@ -333,7 +333,7 @@ public sealed class E04TitanMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidStonecrusher, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidStonecrusher, sink.Hazards[0].ActionId);
             Assert.True(sink.LiveTankBusterTargetIds.Length >= 1);
             Assert.NotNull(sink.NextTankBusterInSec);
             Assert.True(float.IsFinite(sink.NextTankBusterInSec.Value));
@@ -372,7 +372,7 @@ public sealed class E04TitanMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.LineOfSight, sink.Hazards[0].Kind);
-            Assert.Equal(AidSeismicWave, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSeismicWave, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].EndSec - nowSeismic, 3.8f, 4.2f);
 
             // CastFinished clears LoS hazard.

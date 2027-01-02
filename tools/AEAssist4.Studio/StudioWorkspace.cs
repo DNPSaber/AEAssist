@@ -630,8 +630,8 @@ public sealed class StudioWorkspace
 
         string[] candidates =
         [
-            Path.Combine(repoRoot, "Output", "Debug", "Log", "combats"),
             Path.Combine(repoRoot, "Output", "Release", "Log", "combats"),
+            Path.Combine(repoRoot, "Output", "Debug", "Log", "combats"),
             Path.Combine(repoRoot, "Log", "combats"),
             Path.Combine(repoRoot, "Log"),
         ];

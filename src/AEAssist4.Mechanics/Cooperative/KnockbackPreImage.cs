@@ -467,8 +467,8 @@ public readonly struct KnockbackPreImage
         if (arena.IsUnbounded) return float.PositiveInfinity;
         if (Kind is KnockbackKind.Directional or KnockbackKind.SplitLeftRight)
             return arena.SignedDistanceInside(ComputeLandingPoint(launchPoint), applyPlayerInset: true, extraMargin: extraMargin);
-        var effArena = arena.WithInset(arena.PlayerEdgeInsetYalms + extraMargin).WithPlayerEdgeInset(0f);
-        return HazardPrimitive.EvaluateRadialKnockbackPreImageSdf(launchPoint, OriginOrPushDirection, DistanceYalms, in effArena);
+        return HazardPrimitive.EvaluateRadialKnockbackPreImageSdf(
+            launchPoint, OriginOrPushDirection, DistanceYalms, in arena, applyPlayerInset: true, extraMargin: extraMargin);
     }
 
     /// <summary>将任意起跳点闭式投影至合法起跳逆像安全域内。</summary>
@@ -499,9 +499,8 @@ public readonly struct KnockbackPreImage
         var dir = len > 1e-5f ? delta / len : new Vector2(0f, 1f);
         if (HazardPrimitive.IsDisjointMultiPartArena(in arena))
         {
-            var effArena = arena.WithInset(arena.PlayerEdgeInsetYalms).WithPlayerEdgeInset(0f);
             return HazardPrimitive.ProjectDisjointMultiPartRadialKnockback(
-                launchPoint, OriginOrPushDirection, dir, DistanceYalms, in effArena, safetyMarginYalms);
+                launchPoint, OriginOrPushDirection, dir, DistanceYalms, in arena, safetyMarginYalms, applyPlayerInset: true);
         }
         var maxRayDist = HazardPrimitive.ComputeRaycastMaxDistance(in arena, OriginOrPushDirection, DistanceYalms);
         if (!arena.TryRaycastExit(OriginOrPushDirection, dir, maxRayDist, out var exitDist, out _, applyPlayerInset: true, extraMargin: safetyMarginYalms))

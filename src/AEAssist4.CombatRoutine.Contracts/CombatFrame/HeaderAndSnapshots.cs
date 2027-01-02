@@ -188,7 +188,7 @@ public readonly record struct EntitySnapshot(
     bool? IsCasting,
     // 正在咏唱的动作 id。
     uint? CastActionId,
-    // 读条剩余毫秒。
+    // 读条本体剩余毫秒（不含 NPC 判定尾延迟，等于 TotalCastTime - CurrentCastTime；有效判定剩余见 EffectiveResolveRemainingMs）。
     long? CastRemainingMs,
     // 是否可被选为目标。
     bool? IsTargetable,
@@ -259,6 +259,10 @@ public readonly record struct EntitySnapshot(
     public int? RenderFlags { get; init; }
     /// <summary>当前读条总时长毫秒（源自原生 <c>CastInfo.TotalCastTime</c>）；未读条或不可用时为 null。</summary>
     public long? CastTotalMs { get; init; }
+    /// <summary>有效判定剩余毫秒（非本地 NPC 在本体读条剩余上含 +300ms 服务端尾延迟；与本体一致或来源未提供时为 null）。</summary>
+    public long? EffectiveResolveRemainingMs { get; init; }
+    /// <summary>返回有效判定剩余毫秒；未显式提供时回退至 <see cref="CastRemainingMs"/>。</summary>
+    public long? ResolveRemainingMsOrCast => EffectiveResolveRemainingMs ?? CastRemainingMs;
     /// <summary>True when a known damage immunity is active. Utility actions still use normal targetability.</summary>
     public bool IsInvincible { get; init; }
 }
@@ -280,4 +284,6 @@ public readonly record struct StatusSnapshot(
     public bool? CanDispel { get; init; }
     /// <summary>原生 16 位状态附加参数（<c>Status.Param</c>，用于定向招架、强制移动方向、Debuff 变体等）；未提供时为 null。</summary>
     public ushort? ExtraParam { get; init; }
+    /// <summary>是否为无倒计时/常驻状态（宿主从原生剩余时间判定；区分真实常驻与剩余 0ms 的临期/过期定时状态）。</summary>
+    public bool IsPermanent { get; init; }
 }

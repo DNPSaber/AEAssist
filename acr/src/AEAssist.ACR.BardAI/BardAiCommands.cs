@@ -606,7 +606,7 @@ public sealed class BardAiCommands
         }
 
         _host?.Log.Info($"buff command: {entry.Key.Value} (allowDowntime={allowDowntime})");
-        return NamedCommandResult.Execute(IntentBuild.Ogcd(entry.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+        return NamedCommandResult.Execute(IntentBuild.Ogcd(entry.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     /// <summary>时间轴命令：设置爆发对齐/压缩模式（<c>standard</c> / <c>compress_1g</c> / <c>strict_wm</c>）。</summary>
@@ -763,7 +763,7 @@ public sealed class BardAiCommands
         }
 
         _host?.Log.Info($"defensive command: {entry.Key.Value}");
-        return NamedCommandResult.Execute(IntentBuild.Ogcd(entry.Key, target: target).Intent with { AllowIdleOgcd = true });
+        return NamedCommandResult.Execute(IntentBuild.Ogcd(entry.Key, target: target).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     private static bool TryParseHoldableAction(string? key, out BardAction action)

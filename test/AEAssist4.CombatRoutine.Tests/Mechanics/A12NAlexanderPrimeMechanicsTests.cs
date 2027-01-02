@@ -283,7 +283,7 @@ public sealed class A12NAlexanderPrimeMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                if (sink.HazardMeta[i].ActionId == AidGravitationalAnomaly)
+                if (sink.Hazards[i].ActionId == AidGravitationalAnomaly)
                 {
                     hasGravity = true;
                     Assert.Equal(HazardKind.Circle, h.Kind);
@@ -292,7 +292,7 @@ public sealed class A12NAlexanderPrimeMechanicsTests
                     Assert.Equal(5.0f, h.EndSec - nowSec, 2);
                     Assert.True(h.StartSec >= h.EndSec - 0.5f);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidSacramentCast)
+                else if (sink.Hazards[i].ActionId == AidSacramentCast)
                 {
                     hasCross = true;
                     Assert.Equal(HazardKind.Cross, h.Kind);
@@ -352,14 +352,14 @@ public sealed class A12NAlexanderPrimeMechanicsTests
             var hasScourge = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidCommunion)
+                if (sink.Hazards[i].ActionId == AidCommunion)
                 {
                     hasCommunion = true;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
                     Assert.Equal(4f, sink.Hazards[i].Param1, 2);
                     Assert.Equal(7.0f, sink.Hazards[i].EndSec - startSec, 2);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidBlazingScourgeResolve)
+                else if (sink.Hazards[i].ActionId == AidBlazingScourgeResolve)
                 {
                     hasScourge = true;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -383,8 +383,8 @@ public sealed class A12NAlexanderPrimeMechanicsTests
             var scourgeAlive = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidCommunion) communionAlive = true;
-                if (sink.HazardMeta[i].ActionId == AidBlazingScourgeResolve) scourgeAlive = true;
+                if (sink.Hazards[i].ActionId == AidCommunion) communionAlive = true;
+                if (sink.Hazards[i].ActionId == AidBlazingScourgeResolve) scourgeAlive = true;
             }
             Assert.True(communionAlive, "Tether 54 Communion expired before +5.5s.");
             Assert.True(scourgeAlive, "HM 30 Blazing Scourge expired before +5.5s.");
@@ -416,7 +416,7 @@ public sealed class A12NAlexanderPrimeMechanicsTests
                 },
                 Array.Empty<CombatEvent>());
             for (var i = 0; i < sink.Hazards.Length; i++)
-                Assert.NotEqual(AidDivineSpear, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidDivineSpear, sink.Hazards[i].ActionId);
 
             // Boss targeting ally + HM 62u + HM 16u + Raidwide 6887u.
             var startSec = Step(module, tracker, sink, 31_000L, ref frameIdx,
@@ -435,13 +435,13 @@ public sealed class A12NAlexanderPrimeMechanicsTests
             var hasSeverity = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidDivineSpear)
+                if (sink.Hazards[i].ActionId == AidDivineSpear)
                 {
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
                     Assert.Equal(25f, sink.Hazards[i].Param1, 2);
                     hasSpear = true;
                 }
-                else if (sink.HazardMeta[i].ActionId == AidPlaintOfSeverity)
+                else if (sink.Hazards[i].ActionId == AidPlaintOfSeverity)
                 {
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
                     Assert.Equal(13.8f, sink.Hazards[i].EndSec - startSec, 2);

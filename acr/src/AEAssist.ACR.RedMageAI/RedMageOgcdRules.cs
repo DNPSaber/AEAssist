@@ -564,7 +564,7 @@ internal static class RedMageOgcdRules
         && (current >= maximum || (current == maximum - 1 && nextMs <= withinMs));
 
     private static ResolverResult SelfAbility(ActionCatalogEntry action, bool allowIdle = false) =>
-        ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = allowIdle });
+        ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = allowIdle ? OgcdWeavePolicy.AllowIdle : OgcdWeavePolicy.Standard });
 
     private static ResolverResult Strike(ActionCatalogEntry action) => IntentBuild.Ogcd(action.Key);
 }

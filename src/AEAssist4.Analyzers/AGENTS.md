@@ -51,6 +51,6 @@
 - 测试目录：`test/AEAssist4.CombatRoutine.Tests/Analyzers/`（含 `NoFirstSlotStatusQueryAnalyzerTests` 与 `IncrementalGeneratorsTests`）。
 
 ```powershell
-dotnet build src/AEAssist4.Analyzers -c Debug -p:Platform=x64
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -automated -noColor -class "*Analyzer*" -class "*IncrementalGeneratorsTests"
+dotnet build src/AEAssist4.Analyzers -c Release -p:Platform=x64
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -automated -noColor -class "*Analyzer*" -class "*IncrementalGeneratorsTests"
 ```

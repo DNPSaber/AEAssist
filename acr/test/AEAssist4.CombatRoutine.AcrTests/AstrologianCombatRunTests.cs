@@ -1189,7 +1189,7 @@ public sealed class AstrologianCombatRunTests
             var afterUse = baseFrame with
             {
                 ExecutionHistory = new(new[] { pending }),
-                Statuses = new[] { new StatusSnapshot(1, status, source, remainingMs, 1) }
+                Statuses = new[] { new StatusSnapshot(1, status, source, remainingMs, 1) { IsPermanent = remainingMs == 0L } }
             };
             Assert.Equal(wait ? ResolverOutcome.StopLane : normalGcd.Outcome, rotation.Resolve(afterUse, gcdKey, combat.Snapshot.Epoch).Outcome);
             var nextOgcd = rotation.Resolve(afterUse, ogcdKey, combat.Snapshot.Epoch);

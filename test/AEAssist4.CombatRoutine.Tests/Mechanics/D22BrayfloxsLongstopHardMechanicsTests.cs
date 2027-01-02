@@ -223,9 +223,9 @@ public sealed class D22BrayfloxsLongstopHardMechanicsTests
                 Assert.False(ContainsId(sink1.EngineOwnedActionIds, NormalBlacklistActions[i]));
             var found2182 = false;
             var found1923 = false;
-            for (var i = 0; i < sink1.HazardMeta.Length; i++)
+            for (var i = 0; i < sink1.Hazards.Length; i++)
             {
-                var aid = sink1.HazardMeta[i].ActionId;
+                var aid = sink1.Hazards[i].ActionId;
                 var rem = sink1.Hazards[i].EndSec - 10f;
                 if (aid == 2182u)
                 {
@@ -279,9 +279,9 @@ public sealed class D22BrayfloxsLongstopHardMechanicsTests
             var count1939 = 0;
             var found1940 = false;
             var found1921 = false;
-            for (var i = 0; i < sink2.HazardMeta.Length; i++)
+            for (var i = 0; i < sink2.Hazards.Length; i++)
             {
-                var aid = sink2.HazardMeta[i].ActionId;
+                var aid = sink2.Hazards[i].ActionId;
                 if (aid == 1939u) count1939++;
                 else if (aid == 1940u)
                 {
@@ -331,10 +331,10 @@ public sealed class D22BrayfloxsLongstopHardMechanicsTests
 
             var count1930 = 0;
             var count1931 = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 1930u) count1930++;
-                else if (sink.HazardMeta[i].ActionId == 1931u) count1931++;
+                if (sink.Hazards[i].ActionId == 1930u) count1930++;
+                else if (sink.Hazards[i].ActionId == 1931u) count1931++;
             }
             Assert.Equal(1, count1930);
             Assert.Equal(1, count1931);

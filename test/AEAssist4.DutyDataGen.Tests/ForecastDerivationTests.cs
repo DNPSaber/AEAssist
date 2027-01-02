@@ -52,13 +52,23 @@ public sealed class ForecastDerivationTests : IDisposable
         Assert.Empty(result.DutyIndexes);
         Assert.Equal(2, result.Entries.Count);
 
-        File.AppendAllText(Source, "\n// New revision.\n");
+        // 注释/空白等非语义变更不再触发预报重写或索引失效。
+        File.AppendAllText(Source, "\n// Non-semantic comment.\n");
+        Assert.Equal(0, AEAssist4.DutyDataGen.Program.Main(["derive-forecasts", "--pack", _root, "--check"]));
+        Assert.Equal(json, File.ReadAllText(Companion));
+        Assert.Equal(0, AEAssist4.DutyDataGen.Program.Main(["index", "--pack", _root, "--pack-id", "demo"]));
+
+        // 真正变更技能分类 ID 时必须检测到语义漂移并更新 contentHash。
+        File.WriteAllText(Source, File.ReadAllText(Source).Replace("125u", "126u", StringComparison.Ordinal));
         Assert.Equal(1, AEAssist4.DutyDataGen.Program.Main(["derive-forecasts", "--pack", _root, "--check"]));
         Assert.Equal(json, File.ReadAllText(Companion));
-        Assert.NotEqual(0, AEAssist4.DutyDataGen.Program.Main(["index", "--pack", _root, "--pack-id", "demo"]));
         Assert.Equal(0, AEAssist4.DutyDataGen.Program.Main(["derive-forecasts", "--pack", _root]));
-        Assert.NotEqual(json, File.ReadAllText(Companion));
+        var updatedJson = File.ReadAllText(Companion);
+        Assert.NotEqual(json, updatedJson);
         Assert.Equal(0, AEAssist4.DutyDataGen.Program.Main(["index", "--pack", _root, "--pack-id", "demo"]));
+        Assert.True(EncounterForecastDocument.TryParse(updatedJson, out var updatedDoc, out _));
+        Assert.Equal(ForecastWindowKind.Hazard, updatedDoc!.LiveCasts!.Classify(126));
+        Assert.Equal(ForecastWindowKind.ObservedCast, updatedDoc.LiveCasts.Classify(125));
     }
 
     [Theory]
@@ -74,12 +84,12 @@ public sealed class ForecastDerivationTests : IDisposable
         File.Delete(Source);
         if (removeDirectory)
             Directory.Delete(Path.GetDirectoryName(Source)!);
-        File.AppendAllText(other, "\n// New revision.\n");
+        File.WriteAllText(other, File.ReadAllText(other).Replace("125u", "126u", StringComparison.Ordinal));
         var otherOutput = Path.Combine(_root, "duties/other/timeline/forecast.json");
         var previous = File.ReadAllText(otherOutput);
         Assert.NotEqual(0, Derive(check: true));
         Assert.Equal(previous, File.ReadAllText(otherOutput));
-        File.WriteAllText(other, File.ReadAllText(other).Replace("\n// New revision.\n", string.Empty));
+        File.WriteAllText(other, File.ReadAllText(other).Replace("126u", "125u", StringComparison.Ordinal));
         Assert.NotEqual(0, Derive(check: true));
         Assert.Equal(original, File.ReadAllText(Companion));
         Assert.Equal(previous, File.ReadAllText(otherOutput));

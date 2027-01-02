@@ -740,7 +740,7 @@ internal static class SamuraiResidualOverride
                 if (ctx.Level >= MeditateLevel && !ctx.HasTargetOrUptime && !ctx.Moving
                     && !HasStatus(ctx.Frame, MeditateStatus) && Ready(ctx.Frame, Meditate))
                 {
-                    result = ResolverResult.Execute(IntentBuild.Ogcd(Meditate.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+                    result = ResolverResult.Execute(IntentBuild.Ogcd(Meditate.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
                     return true;
                 }
                 return false;

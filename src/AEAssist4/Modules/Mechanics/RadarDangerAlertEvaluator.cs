@@ -18,6 +18,17 @@ internal static class RadarDangerAlertEvaluator
     private const float WindowBorderStrokeLogical = 2.4f;
     private const float WindowBorderGlowLogical = 6.5f;
 
+    /// <summary>判断快照是否包含可高亮的场地范围边框（多岛屿、有界场地或已学习死亡墙）。</summary>
+    public static bool HasBoundedArenaBorder(RadarRenderSnapshot? snapshot)
+    {
+        if (snapshot is null)
+            return false;
+
+        return snapshot.IslandCount > 0
+            || !snapshot.Arena.IsUnbounded
+            || !snapshot.LearnedDeathwall.IsUnbounded;
+    }
+
     /// <summary>评估当前快照是否处于需要外框高亮的危险状态。</summary>
     public static RadarDangerAlert Evaluate(RadarRenderSnapshot? snapshot)
     {

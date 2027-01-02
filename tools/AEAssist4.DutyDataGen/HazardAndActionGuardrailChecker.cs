@@ -18,6 +18,25 @@ internal static class HazardAndActionGuardrailChecker
     private const double ConeHalfAnglePiTolerance = 1e-4d;
     private const int MaxConstEvalDepth = 8;
 
+    /// <summary>历史包存量豁免清单（按副本键/相对路径/规则码精确匹配，禁止扩写宽泛豁免）。</summary>
+    internal static readonly HashSet<LegacyAllowlistEntry> LegacyBaselineAllowlist = [];
+
+    internal readonly record struct LegacyAllowlistEntry(string GroupKey, string RelativePath, string RuleCode);
+
+    private static void EmitPromoted(
+        string groupKey,
+        string relPath,
+        string ruleCode,
+        string message,
+        Action<string> addError,
+        Action<string> addWarning)
+    {
+        if (LegacyBaselineAllowlist.Contains(new LegacyAllowlistEntry(groupKey, relPath, ruleCode)))
+            addWarning(message);
+        else
+            addError(message);
+    }
+
     /// <summary>对一组副本脚本源码执行全部危险原语几何与 ActionId 归属护栏检查。</summary>
     public static void CheckSyntaxTrees(
         string groupKey,
@@ -43,10 +62,10 @@ internal static class HazardAndActionGuardrailChecker
             CheckHazardFactoryAndBuilderInvocations(groupKey, src.RelativePath, root, constTable, addError);
             CheckObjectCreations(groupKey, src.RelativePath, root, constTable, addError, addWarning);
             CheckOnUntetheredZeroTolerance(groupKey, src.RelativePath, root, constTable, addError, addWarning);
-            CheckComponentActionIdCrossChecks(groupKey, src.RelativePath, root, constTable, addWarning);
-            CheckComponentIconAndTetherCrossChecks(groupKey, src.RelativePath, root, constTable, addWarning);
-            CheckLoopConstantHazardIds(groupKey, src.RelativePath, root, constTable, addWarning);
-            CheckUnclampedEndSecWithMaxNow(groupKey, src.RelativePath, root, addWarning);
+            CheckComponentActionIdCrossChecks(groupKey, src.RelativePath, root, constTable, addError, addWarning);
+            CheckComponentIconAndTetherCrossChecks(groupKey, src.RelativePath, root, constTable, addError, addWarning);
+            CheckLoopConstantHazardIds(groupKey, src.RelativePath, root, constTable, addError, addWarning);
+            CheckUnclampedEndSecWithMaxNow(groupKey, src.RelativePath, root, addError, addWarning);
         }
     }
 
@@ -79,8 +98,13 @@ internal static class HazardAndActionGuardrailChecker
                 else if (methodName == "RegisterOwnedTetherId" && idVal > 1000L)
                 {
                     var line = GetLine(inv);
-                    addWarning(
-                        $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_ID_RANGE] RegisterOwnedTetherId({idVal}u) exceeds typical FFXIV TetherId range (<=1000); verify this is not an ActionId.");
+                    EmitPromoted(
+                        groupKey,
+                        relPath,
+                        "DG_TETHER_ID_RANGE",
+                        $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_ID_RANGE] RegisterOwnedTetherId({idVal}u) exceeds typical FFXIV TetherId range (<=1000); verify this is not an ActionId.",
+                        addError,
+                        addWarning);
                 }
             }
         }
@@ -434,8 +458,13 @@ internal static class HazardAndActionGuardrailChecker
             && constTable.TryEvaluateLong(tetherIdArg.Expression, contextNode, out var tidVal)
             && tidVal > 1000L)
         {
-            addWarning(
-                $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_ID_RANGE] {target} tetherId {tidVal}u exceeds typical FFXIV TetherId range (<=1000); verify this is not an ActionId.");
+            EmitPromoted(
+                groupKey,
+                relPath,
+                "DG_TETHER_ID_RANGE",
+                $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_ID_RANGE] {target} tetherId {tidVal}u exceeds typical FFXIV TetherId range (<=1000); verify this is not an ActionId.",
+                addError,
+                addWarning);
         }
 
         var badTetherIdArg = FindArgument(args, 10, "badTetherId");
@@ -443,8 +472,13 @@ internal static class HazardAndActionGuardrailChecker
             && constTable.TryEvaluateLong(badTetherIdArg.Expression, contextNode, out var badTidVal)
             && badTidVal > 1000L)
         {
-            addWarning(
-                $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_ID_RANGE] {target} badTetherId {badTidVal}u exceeds typical FFXIV TetherId range (<=1000); verify this is not an ActionId.");
+            EmitPromoted(
+                groupKey,
+                relPath,
+                "DG_TETHER_ID_RANGE",
+                $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_ID_RANGE] {target} badTetherId {badTidVal}u exceeds typical FFXIV TetherId range (<=1000); verify this is not an ActionId.",
+                addError,
+                addWarning);
         }
 
         var aoeShapeArg = FindArgument(args, 12, "aoeShape");
@@ -457,8 +491,13 @@ internal static class HazardAndActionGuardrailChecker
                 || (constTable.TryEvaluateDouble(graceArg.Expression, contextNode, out var graceVal) && graceVal <= 0d);
             if (missingOrZeroGrace)
             {
-                addWarning(
-                    $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_AOE_ZERO_GRACE] {target} emits AoE ({aoeShapeArg.Expression}) without positive untetherGraceSec; TetherBroken may arrive 100-300ms before ActionEffect.");
+                EmitPromoted(
+                    groupKey,
+                    relPath,
+                    "DG_TETHER_AOE_ZERO_GRACE",
+                    $"[script:{groupKey}] {relPath}:{line} [DG_TETHER_AOE_ZERO_GRACE] {target} emits AoE ({aoeShapeArg.Expression}) without positive untetherGraceSec; TetherBroken may arrive 100-300ms before ActionEffect.",
+                    addError,
+                    addWarning);
             }
         }
     }
@@ -570,7 +609,7 @@ internal static class HazardAndActionGuardrailChecker
                     var line = GetLine(ifStmt);
                     var msg = $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered filters TetherId ('{ifStmt.Condition}') without allowing TetherId == 0u.";
                     if (methodHasZeroFilterGuard)
-                        addWarning(msg);
+                        EmitPromoted(groupKey, relPath, "DG_UNTETHERED_MISSING_ZERO", msg, addError, addWarning);
                     else
                         addError(msg);
                 }
@@ -583,8 +622,13 @@ internal static class HazardAndActionGuardrailChecker
                 if (!SwitchStatementAcceptsZero(sw, constTable))
                 {
                     var line = GetLine(sw);
-                    addWarning(
-                        $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered switch on '{sw.Expression}' lacks a 0u case or non-empty default section.");
+                    EmitPromoted(
+                        groupKey,
+                        relPath,
+                        "DG_UNTETHERED_MISSING_ZERO",
+                        $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered switch on '{sw.Expression}' lacks a 0u case or non-empty default section.",
+                        addError,
+                        addWarning);
                 }
             }
 
@@ -595,12 +639,17 @@ internal static class HazardAndActionGuardrailChecker
                 if (!SwitchExpressionAcceptsZero(swExpr, constTable))
                 {
                     var line = GetLine(swExpr);
-                    addWarning(
-                        $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered switch expression on '{swExpr.GoverningExpression}' lacks a 0u or discard arm.");
+                    EmitPromoted(
+                        groupKey,
+                        relPath,
+                        "DG_UNTETHERED_MISSING_ZERO",
+                        $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_MISSING_ZERO] OnUntethered switch expression on '{swExpr.GoverningExpression}' lacks a 0u or discard arm.",
+                        addError,
+                        addWarning);
                 }
             }
 
-            CheckOnUntetheredTargetZero(groupKey, relPath, method, body, sourceParamName, tetherParamName, constTable, addWarning);
+            CheckOnUntetheredTargetZero(groupKey, relPath, method, body, sourceParamName, tetherParamName, constTable, addError, addWarning);
         }
     }
 
@@ -706,6 +755,7 @@ internal static class HazardAndActionGuardrailChecker
         string sourceParamName,
         string tetherParamName,
         ConstSymbolTable constTable,
+        Action<string> addError,
         Action<string> addWarning)
     {
         var comparesTargetEntityId = false;
@@ -739,8 +789,13 @@ internal static class HazardAndActionGuardrailChecker
         if (comparesTargetEntityId && !checksTargetZero && !referencesSourceEntityId)
         {
             var line = GetLine(method);
-            addWarning(
-                $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_TARGET_ZERO] OnUntethered matches '{tetherParamName}.TargetEntityId' without handling TargetEntityId == 0UL or matching '{sourceParamName}.EntityId'.");
+            EmitPromoted(
+                groupKey,
+                relPath,
+                "DG_UNTETHERED_TARGET_ZERO",
+                $"[script:{groupKey}] {relPath}:{line} [DG_UNTETHERED_TARGET_ZERO] OnUntethered matches '{tetherParamName}.TargetEntityId' without handling TargetEntityId == 0UL or matching '{sourceParamName}.EntityId'.",
+                addError,
+                addWarning);
         }
     }
 
@@ -1200,6 +1255,7 @@ internal static class HazardAndActionGuardrailChecker
         string relPath,
         SyntaxNode root,
         ConstSymbolTable constTable,
+        Action<string> addError,
         Action<string> addWarning)
     {
             // Collect all ActionIds already owned/declared across the entire module/file (sibling components,
@@ -1280,8 +1336,13 @@ internal static class HazardAndActionGuardrailChecker
                         && !fileOwnedActionIds.Contains(hazardAid)
                         && reportedForComponent.Add(hazardAid))
                     {
-                        addWarning(
-                            $"[script:{groupKey}] {relPath}:{line} Component '{cls.Identifier.ValueText}' handles cast ActionId {hazardAid}u in OnCastStarted and emits HazardSpec(actionId: {hazardAid}u), but omits {hazardAid}u from its RegisterOwnedIds override.");
+                        EmitPromoted(
+                            groupKey,
+                            relPath,
+                            "DG_UNREGISTERED_ACTION_ID",
+                            $"[script:{groupKey}] {relPath}:{line} [DG_UNREGISTERED_ACTION_ID] Component '{cls.Identifier.ValueText}' handles cast ActionId {hazardAid}u in OnCastStarted and emits HazardSpec(actionId: {hazardAid}u), but omits {hazardAid}u from its RegisterOwnedIds override.",
+                            addError,
+                            addWarning);
                     }
                 }
             }
@@ -1430,6 +1491,7 @@ internal static class HazardAndActionGuardrailChecker
         string relPath,
         SyntaxNode root,
         ConstSymbolTable constTable,
+        Action<string> addError,
         Action<string> addWarning)
     {
         CollectFileWideOwnedIconAndTetherIds(root, constTable, out var fileOwnedIcons, out var fileOwnedTethers);
@@ -1466,8 +1528,13 @@ internal static class HazardAndActionGuardrailChecker
                 {
                     if (!fileOwnedIcons.Contains(iconId))
                     {
-                        addWarning(
-                            $"[script:{groupKey}] {relPath}:{line} [DG_UNREGISTERED_ICON_ID] Component '{cls.Identifier.ValueText}' handles headmarker {iconId}u in OnEventIcon, but {iconId}u is never registered via RegisterOwnedHeadmarkerId.");
+                        EmitPromoted(
+                            groupKey,
+                            relPath,
+                            "DG_UNREGISTERED_ICON_ID",
+                            $"[script:{groupKey}] {relPath}:{line} [DG_UNREGISTERED_ICON_ID] Component '{cls.Identifier.ValueText}' handles headmarker {iconId}u in OnEventIcon, but {iconId}u is never registered via RegisterOwnedHeadmarkerId.",
+                            addError,
+                            addWarning);
                     }
                 }
             }
@@ -1480,8 +1547,13 @@ internal static class HazardAndActionGuardrailChecker
                 {
                     if (!fileOwnedTethers.Contains(tetherId))
                     {
-                        addWarning(
-                            $"[script:{groupKey}] {relPath}:{line} [DG_UNREGISTERED_TETHER_ID] Component '{cls.Identifier.ValueText}' handles tether {tetherId}u in OnTethered, but {tetherId}u is never registered via RegisterOwnedTetherId.");
+                        EmitPromoted(
+                            groupKey,
+                            relPath,
+                            "DG_UNREGISTERED_TETHER_ID",
+                            $"[script:{groupKey}] {relPath}:{line} [DG_UNREGISTERED_TETHER_ID] Component '{cls.Identifier.ValueText}' handles tether {tetherId}u in OnTethered, but {tetherId}u is never registered via RegisterOwnedTetherId.",
+                            addError,
+                            addWarning);
                     }
                 }
             }
@@ -1680,6 +1752,7 @@ internal static class HazardAndActionGuardrailChecker
         string relPath,
         SyntaxNode root,
         ConstSymbolTable constTable,
+        Action<string> addError,
         Action<string> addWarning)
     {
         foreach (var node in root.DescendantNodes())
@@ -1714,8 +1787,13 @@ internal static class HazardAndActionGuardrailChecker
             if (constTable.TryEvaluateLong(idExpr, node, out var constId) && constId > 0L)
             {
                 var line = GetLine(node);
-                addWarning(
-                    $"[script:{groupKey}] {relPath}:{line} [DG_LOOP_CONST_HAZARD_ID] HazardSpec inside loop uses loop-invariant constant id ({idExpr} = {constId}u); MultiWaveLookahead may deduplicate distinct loop hazards.");
+                EmitPromoted(
+                    groupKey,
+                    relPath,
+                    "DG_LOOP_CONST_HAZARD_ID",
+                    $"[script:{groupKey}] {relPath}:{line} [DG_LOOP_CONST_HAZARD_ID] HazardSpec inside loop uses loop-invariant constant id ({idExpr} = {constId}u); MultiWaveLookahead may deduplicate distinct loop hazards.",
+                    addError,
+                    addWarning);
             }
         }
     }
@@ -1736,6 +1814,7 @@ internal static class HazardAndActionGuardrailChecker
         string groupKey,
         string relPath,
         SyntaxNode root,
+        Action<string> addError,
         Action<string> addWarning)
     {
         foreach (var node in root.DescendantNodes())
@@ -1786,8 +1865,13 @@ internal static class HazardAndActionGuardrailChecker
             if (IsMathMaxWithNow(startExpr) && IsUnclampedStoredEndSec(endExpr))
             {
                 var line = GetLine(node);
-                addWarning(
-                    $"[script:{groupKey}] {relPath}:{line} [DG_UNCLAMPED_ENDSEC_WITH_MAX_NOW] StartSec clamps against now ('{startExpr}') while EndSec ('{endExpr}') is unclamped; if now > EndSec, StartSec > EndSec.");
+                EmitPromoted(
+                    groupKey,
+                    relPath,
+                    "DG_UNCLAMPED_ENDSEC_WITH_MAX_NOW",
+                    $"[script:{groupKey}] {relPath}:{line} [DG_UNCLAMPED_ENDSEC_WITH_MAX_NOW] StartSec clamps against now ('{startExpr}') while EndSec ('{endExpr}') is unclamped; if now > EndSec, StartSec > EndSec.",
+                    addError,
+                    addWarning);
             }
         }
     }

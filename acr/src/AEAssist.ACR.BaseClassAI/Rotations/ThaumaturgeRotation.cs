@@ -62,7 +62,7 @@ internal static class ThaumaturgeRotation
         }
 
         return ResolverResult.Execute(
-            IntentBuild.Ogcd(Transpose.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+            IntentBuild.Ogcd(Transpose.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     private static ResolverResult ResolveGcd(ICombatFrame frame, ICallbackContext context)

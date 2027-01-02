@@ -509,8 +509,7 @@ public sealed class CrossDutyEngineRegressionTests
             })
         };
         var dest = new HazardPrimitive[16];
-        var meta = new HazardMetadata[16];
-        var count136 = sensor.SenseHazards(in frame136, dest, meta, nowSec: 10f);
+        var count136 = sensor.SenseHazards(in frame136, dest, nowSec: 10f);
         Assert.Equal(0, count136);
 
         // 5b. Headmarker 93u (0x005D) must produce 0 avoid hazards AND suppress non-Omen target-centered stack cast on that carrier.
@@ -533,7 +532,7 @@ public sealed class CrossDutyEngineRegressionTests
             Events = new CombatEventBatch(10_984L, 11_000L, new EventLoss(EventLossKind.Complete, null), new CombatEvent[]
                 { new(CombatEventKind.Headmarker, allyId, 93u, 11_000L, 1, 3, TargetObjectId: allyId) })
         };
-        var count93 = sensor.SenseHazards(in frame93, dest, meta, nowSec: 11f, onlineAoeActions: onlineAoe);
+        var count93 = sensor.SenseHazards(in frame93, dest, nowSec: 11f, onlineAoeActions: onlineAoe);
         Assert.Equal(0, count93);
 
         // Sanity check: the exact same cast on a non-stack-carrier ally still produces a hazard (proving 93u specifically suppressed allyId).
@@ -551,7 +550,7 @@ public sealed class CrossDutyEngineRegressionTests
             },
             Events = new CombatEventBatch(11_184L, 11_200L, new EventLoss(EventLossKind.Complete, null), ReadOnlyMemory<CombatEvent>.Empty)
         };
-        var countOther = sensor.SenseHazards(in frameOther, dest, meta, nowSec: 11.2f, onlineAoeActions: onlineAoe);
+        var countOther = sensor.SenseHazards(in frameOther, dest, nowSec: 11.2f, onlineAoeActions: onlineAoe);
         Assert.Equal(1, countOther);
     }
 
@@ -630,8 +629,11 @@ public sealed class CrossDutyEngineRegressionTests
             ImmuneCanNegate = true,
             TargetPartyMask = PartyBitMask.All8
         };
-        var kbPreImage = kbSpec.ToKnockbackPreImage().ToHazardPrimitive(in arena, id: 0x4B42_0000u);
-        var kbMeta = new HazardMetadata(0u, kbPreImage.Id, HazardSourceKind.Declarative);
+        var kbPreImage = kbSpec.ToKnockbackPreImage().ToHazardPrimitive(in arena, id: 0x4B42_0000u) with
+        {
+            ActionId = 0u,
+            SourceKind = HazardSourceKind.Declarative
+        };
 
         // 1) Player stands at 2y from center (pushed 8y -> lands at 10y < 15y -> safe sdf > 0) -> exempted.
         var safePos = new Vector3(center.X + 2f, 0f, center.Y);
@@ -650,7 +652,6 @@ public sealed class CrossDutyEngineRegressionTests
             ControlMovement = true,
             Arena = arena,
             ActiveHazards = [kbPreImage],
-            ActiveHazardMeta = [kbMeta],
             EngineOwnedActionIds = [48878u]
         };
         Assert.True(kbPreImage.SignedDistanceAt(new Vector2(safePos.X, safePos.Z), 29.3f) > 0f);
@@ -667,8 +668,7 @@ public sealed class CrossDutyEngineRegressionTests
         var ctxAfterClear = ctxSafe with
         {
             NowSec = 30.05f,
-            ActiveHazards = ReadOnlySpan<HazardPrimitive>.Empty,
-            ActiveHazardMeta = ReadOnlySpan<HazardMetadata>.Empty
+            ActiveHazards = ReadOnlySpan<HazardPrimitive>.Empty
         };
         tracker.ObserveFrame(in fDelayedHit, in ctxAfterClear);
         Assert.Equal(0, tracker.TotalHitCount);

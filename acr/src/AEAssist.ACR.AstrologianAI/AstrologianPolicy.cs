@@ -75,7 +75,7 @@ internal sealed class AstrologianPolicy
         {
             ruleId = "ast.pull.astral-draw";
             var intent = IntentBuild.Ogcd(AstralDraw.Key, target: ActionTarget.Self);
-            return ResolverResult.Execute(intent.Intent with { AllowIdleOgcd = true });
+            return ResolverResult.Execute(intent.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         }
 
         return ResolverResult.NoDecision;

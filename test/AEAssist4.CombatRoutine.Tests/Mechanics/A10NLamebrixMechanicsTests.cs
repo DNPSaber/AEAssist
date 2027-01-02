@@ -354,7 +354,7 @@ public sealed class A10NLamebrixMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, HelperEntityId, AidSteamRoller, 10_000L, 1, 1UL) { EffectPositionYalms = rollerLoc }]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidSteamRoller, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSteamRoller, sink.Hazards[0].ActionId);
             Assert.Equal(15.5f, sink.Hazards[0].Param1);
             Assert.Equal(10f, sink.Hazards[0].Param2);
             Assert.Equal(14.7f, sink.Hazards[0].EndSec - tRoller, 1);
@@ -371,7 +371,7 @@ public sealed class A10NLamebrixMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidIlluminatiCannon, 30_000L, 3, 3UL) { EffectPositionYalms = new Vector3(bossPos.X, 0f, bossPos.Y) }]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidIlluminatiCannon, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidIlluminatiCannon, sink.Hazards[0].ActionId);
             Assert.Equal(51.8f, sink.Hazards[0].Param1);
             Assert.Equal(3f, sink.Hazards[0].Param2);
             Assert.Equal(3.0f, sink.Hazards[0].EndSec - tCannon, 1);
@@ -414,7 +414,7 @@ public sealed class A10NLamebrixMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(51.8f, sink.Hazards[0].Param1);
             Assert.Equal(2f, sink.Hazards[0].Param2);
-            Assert.Equal(AidGobflowVacuumSlash, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidGobflowVacuumSlash, sink.Hazards[0].ActionId);
             Assert.Equal(6.8f, sink.Hazards[0].EndSec - tBait, 1);
 
             Step(module, tracker, sink, 35_700L, ref frameIdx, selfPos,

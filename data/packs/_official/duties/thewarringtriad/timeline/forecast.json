@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "thewarringtriad",
   "encounterId": "ecs-thewarringtriad",
-  "encounterHash": "a6ab9946c3967aa5",
-  "liveCasts": {"scriptHash":"a6ab9946c3967aa5b3781d526ac930e3e71d585e4774566d15b84544b27e5a63","cast":[],"area":[6026,6027,6031],"damage":[6032],"knockback":[]},
+  "encounterHash": "64148fa322da285a",
+  "liveCasts": {"contentHash":"64148fa322da285a5bbc22d13e30d5deedad02da3b2c17a44da5adcde25d24d0","cast":[],"area":[6026,6027,6031],"damage":[6032],"knockback":[]},
   "coverage": [],
   "windows": []
 }

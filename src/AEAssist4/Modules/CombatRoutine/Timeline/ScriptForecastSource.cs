@@ -90,7 +90,7 @@ internal sealed class ScriptForecastSource(IContentPackRuntime runtime, Framewor
                 schedule = ContentPackForecastBinding.ReadSchedule(axis.AbsolutePath, forecast.EncounterId, territoryId);
             }
             var annotation = ContentPackForecastBinding.Read(forecast.AbsolutePath, duty, forecast.EncounterId,
-                forecast.EncounterHash, script.Sha256, schedule);
+                forecast.EncounterHash, schedule);
             return annotation.LiveCasts is not null && annotation.AppliesToStrategy(null) ? annotation : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)

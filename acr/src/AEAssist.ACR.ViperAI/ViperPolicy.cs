@@ -601,15 +601,8 @@ internal sealed class ViperPolicy(ICombatTimeline? timelineSource = null)
     internal long ReadRaidBuffRemaining(ICombatFrame frame, ulong? targetObjectId) =>
         FrameMemo.GetRaidBuffRemainingMs(ref _raidMemo, frame, targetObjectId);
 
-    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
-    {
-        if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))
-            return false;
-
-        var nextIn = _timeline.NextAllowedBurstInMs(nowMs);
-        return nextIn <= TimelineBurstHoldMaxWaitMs
-            && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
-    }
+    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs) =>
+        _timeline.IsTimelineBurstHeld(nowMs, fightRemainingMs, TimelineBurstHoldMaxWaitMs, postBurstTailMs: 10_000);
 
     internal int CountAoeHits(ICombatFrame frame) =>
         frame.AoeDisabled ? 0 : CountNearbyHostiles(frame);

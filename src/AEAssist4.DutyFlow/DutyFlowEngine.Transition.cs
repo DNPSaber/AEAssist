@@ -35,7 +35,7 @@ public sealed partial class DutyFlowEngine
             return HoldForCombat(in ctx);
         }
 
-        if (_node.TransitionSubmitted)
+        if (_node.Transition.Submitted)
         {
             if (AnswerOpenDialog(in ctx, out var dialogFailure) && dialogFailure.HasValue)
                 return dialogFailure.Value;
@@ -43,7 +43,7 @@ public sealed partial class DutyFlowEngine
             return PollTransitionCompletion(in ctx, node);
         }
 
-        if (_node.AwaitingYesNoConfirm)
+        if (_node.Interact.AwaitingYesNoConfirm)
             return PollYesNoConfirmation(in ctx, node, beginTransitionOnConfirm: true);
 
         var pos = node.Position.ToVector3();
@@ -54,9 +54,9 @@ public sealed partial class DutyFlowEngine
 
         if (!IsWithin(ctx.PlayerPosition, targetPos, interactDist))
         {
-            _node.InteractApproached = true;
-            _node.InteractSettled = false;
-            _node.InteractSettleUntilSec = float.NegativeInfinity;
+            _node.Interact.Approached = true;
+            _node.Interact.Settled = false;
+            _node.Interact.SettleTimer.Reset();
             ApplyCombatState(active: false, suspendAutoTarget: true);
             SetState(DutyFlowState.RunningNode);
             var stopDist = Math.Clamp(interactDist * 0.75f, 0.45f, 3.8f);
@@ -71,21 +71,21 @@ public sealed partial class DutyFlowEngine
         _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
 
         // 走入交互距离或上一帧刚结束宏观移动后的首帧先停步静置 0.25s，避免残余移动惯性打断捷径交互。
-        if (!_node.InteractSettled && (_node.InteractApproached || ctx.WasMacroMovingLastFrame || _emittedMoveRequestLastTick))
+        if (!_node.Interact.Settled && (_node.Interact.Approached || ctx.WasMacroMovingLastFrame || _emittedMoveRequestLastTick))
         {
-            _node.InteractApproached = false;
-            _node.InteractSettled = true;
-            _node.InteractSettleUntilSec = ctx.NowSec + InteractStopSettleSec;
+            _node.Interact.Approached = false;
+            _node.Interact.Settled = true;
+            _node.Interact.SettleTimer.Start(ctx.NowSec);
             SetState(DutyFlowState.Interacting);
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
 
-        if (!float.IsNegativeInfinity(_node.InteractSettleUntilSec) && ctx.NowSec < _node.InteractSettleUntilSec)
+        if (_node.Interact.SettleTimer.IsRunning && !_node.Interact.SettleTimer.HasElapsed(ctx.NowSec, InteractStopSettleSec))
         {
             SetState(DutyFlowState.Interacting);
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
-        _node.InteractSettleUntilSec = float.NegativeInfinity;
+        _node.Interact.SettleTimer.Reset();
 
         // 捷径可能在首领倒下后才出现，未出现前不能当作已经触发。
         if (!hasActor && node.DataId != 0u)
@@ -93,15 +93,14 @@ public sealed partial class DutyFlowEngine
 
         if (hasActor && shortcutActor.GameObjectId != 0UL)
         {
-            _node.ActiveInteractGameObjectId = shortcutActor.GameObjectId;
-            _node.ActiveInteractDataId = shortcutActor.DataId;
-            if (float.IsNegativeInfinity(_node.InteractStartSec))
-                _node.InteractStartSec = ctx.NowSec;
+            _node.Interact.ActiveGameObjectId = shortcutActor.GameObjectId;
+            _node.Interact.ActiveDataId = shortcutActor.DataId;
+            _node.Interact.StartTimer.StartIfNotRunning(ctx.NowSec);
 
-            if ((ctx.NowSec - _node.LastInteractAttemptSec) < DefaultInteractRetryIntervalSec)
+            if (_node.Interact.LastAttemptTimer.IsRunning && !_node.Interact.LastAttemptTimer.HasElapsed(ctx.NowSec, DefaultInteractRetryIntervalSec))
                 return WaitForTransitionStart(in ctx, node, "shortcut interact throttle");
 
-            _node.LastInteractAttemptSec = ctx.NowSec;
+            _node.Interact.LastAttemptTimer.Start(ctx.NowSec);
             CapturePreInteractTransitionOrigin(in ctx);
             SetState(DutyFlowState.Interacting);
             var res = _port.TryInteract(shortcutActor.GameObjectId, shortcutActor.DataId, DutyInteractableKind.Shortcut);
@@ -112,7 +111,7 @@ public sealed partial class DutyFlowEngine
 
             if (node.RequiresYesNo || ctx.IsYesNoOpen)
             {
-                _node.AwaitingYesNoConfirm = true;
+                _node.Interact.AwaitingYesNoConfirm = true;
                 return PollYesNoConfirmation(in ctx, node, beginTransitionOnConfirm: true);
             }
         }
@@ -126,25 +125,25 @@ public sealed partial class DutyFlowEngine
     {
         if (ctx.IsPlayerBusy || ctx.IsBetweenAreas || ctx.IsCutscene)
         {
-            _node.LastInteractAttemptSec = ctx.NowSec;
+            _node.Interact.LastAttemptTimer.Start(ctx.NowSec);
             return;
         }
 
         if (node.RequiresYesNo
-            || (ctx.NowSec - _node.LastInteractAttemptSec) < SubmittedInteractRetryIntervalSec
-            || !TryFindActor(in ctx, _node.ActiveInteractGameObjectId, out var actor)
+            || (_node.Interact.LastAttemptTimer.IsRunning && !_node.Interact.LastAttemptTimer.HasElapsed(ctx.NowSec, SubmittedInteractRetryIntervalSec))
+            || !TryFindActor(in ctx, _node.Interact.ActiveGameObjectId, out var actor)
             || !actor.IsInteractable)
         {
             return;
         }
 
-        _node.LastInteractAttemptSec = ctx.NowSec;
+        _node.Interact.LastAttemptTimer.Start(ctx.NowSec);
         _port.TryInteract(actor.GameObjectId, actor.DataId, DutyInteractableKind.Shortcut);
     }
 
     private DutyFlowStepResult ExecuteTransition(in DutyFlowContext ctx, DutyFlowNode node)
     {
-        if (node.UseReturnSpell)
+        if (IsReturnTransition(node))
             return ExecuteReturn(in ctx, node);
 
         EnsureNodeEntryRecorded(in ctx);
@@ -157,38 +156,38 @@ public sealed partial class DutyFlowEngine
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
 
-        var allowCrossFloorWalkThrough = node.DataId == 0u && !node.UseReturnSpell && IsCrossFloorOnlyCombat(in ctx);
+        var allowCrossFloorWalkThrough = node.DataId == 0u && !IsReturnTransition(node) && IsCrossFloorOnlyCombat(in ctx);
         if (!ctx.IsBetweenAreas && !node.AllowInCombat && ctx.InCombat && !allowCrossFloorWalkThrough)
         {
             ResetInteractionAndTransitionAttemptTimers();
             return HoldForCombat(in ctx);
         }
 
-        if (_node.TransitionSubmitted)
+        if (_node.Transition.Submitted)
         {
             if (AnswerOpenDialog(in ctx, out var dialogFailure) && dialogFailure.HasValue)
                 return dialogFailure.Value;
             return PollTransitionCompletion(in ctx, node);
         }
 
-        if (_node.AwaitingYesNoConfirm)
+        if (_node.Interact.AwaitingYesNoConfirm)
             return PollYesNoConfirmation(in ctx, node, beginTransitionOnConfirm: true);
 
         // 支持转场节点自带前置路点（例如先绕过走廊拐角，再垂直步入传送区）；同帧推进避免拐角处插入空停帧。
         if (node.Waypoints.Count > 0)
         {
-            for (var wpStep = 0; wpStep < MaxSameTickAdvances && _node.WaypointIndex < node.Waypoints.Count; wpStep++)
+            for (var wpStep = 0; wpStep < MaxSameTickAdvances && _node.Pull.WaypointIndex < node.Waypoints.Count; wpStep++)
             {
                 SkipPassedWaypoints(ctx.PlayerPosition, node);
-                if (_node.WaypointIndex >= node.Waypoints.Count)
+                if (_node.Pull.WaypointIndex >= node.Waypoints.Count)
                     break;
 
-                var wp = node.Waypoints[_node.WaypointIndex].ToVector3();
+                var wp = node.Waypoints[_node.Pull.WaypointIndex].ToVector3();
                 if (IsWithin(ctx.PlayerPosition, wp, node.ToleranceYalms))
                 {
                     _lastReachedAnchorPos = wp;
                     _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
-                    _node.WaypointIndex++;
+                    _node.Pull.WaypointIndex++;
                     ResetAutoSlopeSegmentState();
                     continue;
                 }
@@ -196,7 +195,7 @@ public sealed partial class DutyFlowEngine
                 ApplyCombatState(active: false, suspendAutoTarget: true);
                 SetState(DutyFlowState.RunningNode);
                 var wpDistSq = HorizontalDistanceSquared(ctx.PlayerPosition, wp);
-                var wpOrigin = ResolveWaypointSegmentOrigin(node, _node.WaypointIndex);
+                var wpOrigin = ResolveWaypointSegmentOrigin(node, _node.Pull.WaypointIndex);
                 return IssueMoveWithWatchdog(in ctx, wp, Math.Clamp(node.ToleranceYalms * StopDistanceFactor, 0.35f, 3.8f), requestSprint: wpDistSq >= SprintRequestDistanceYalms * SprintRequestDistanceYalms, bypassNavmesh: ResolveBypassNavmesh(node, ctx.PlayerPosition, wp, wpOrigin), allowOffMeshTransition: IsOffMeshWalkThroughTransition(node));
             }
         }
@@ -212,14 +211,14 @@ public sealed partial class DutyFlowEngine
             : ResolveInteractApproachDistance(node.MaxInteractDistanceYalms, in actor, hasActor);
         if (!IsWithin(ctx.PlayerPosition, targetPos, arrivalTolerance))
         {
-            if (!_node.HasDirectMoveApproachOrigin)
+            if (!_node.Transition.HasDirectMoveApproachOrigin)
             {
-                _node.HasDirectMoveApproachOrigin = true;
-                _node.DirectMoveApproachOriginPos = ctx.PlayerPosition;
+                _node.Transition.HasDirectMoveApproachOrigin = true;
+                _node.Transition.DirectMoveApproachOriginPos = ctx.PlayerPosition;
             }
-            _node.InteractApproached = true;
-            _node.InteractSettled = false;
-            _node.InteractSettleUntilSec = float.NegativeInfinity;
+            _node.Interact.Approached = true;
+            _node.Interact.Settled = false;
+            _node.Interact.SettleTimer.Reset();
             ApplyCombatState(active: false, suspendAutoTarget: true);
             SetState(DutyFlowState.RunningNode);
             var distSq = HorizontalDistanceSquared(ctx.PlayerPosition, targetPos);
@@ -240,34 +239,33 @@ public sealed partial class DutyFlowEngine
 
         if (node.DataId != 0u)
         {
-            if (!_node.InteractSettled && (_node.InteractApproached || ctx.WasMacroMovingLastFrame || _emittedMoveRequestLastTick))
+            if (!_node.Interact.Settled && (_node.Interact.Approached || ctx.WasMacroMovingLastFrame || _emittedMoveRequestLastTick))
             {
-                _node.InteractApproached = false;
-                _node.InteractSettled = true;
-                _node.InteractSettleUntilSec = ctx.NowSec + InteractStopSettleSec;
+                _node.Interact.Approached = false;
+                _node.Interact.Settled = true;
+                _node.Interact.SettleTimer.Start(ctx.NowSec);
                 SetState(DutyFlowState.Interacting);
                 return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
             }
 
-            if (!float.IsNegativeInfinity(_node.InteractSettleUntilSec) && ctx.NowSec < _node.InteractSettleUntilSec)
+            if (_node.Interact.SettleTimer.IsRunning && !_node.Interact.SettleTimer.HasElapsed(ctx.NowSec, InteractStopSettleSec))
             {
                 SetState(DutyFlowState.Interacting);
                 return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
             }
-            _node.InteractSettleUntilSec = float.NegativeInfinity;
+            _node.Interact.SettleTimer.Reset();
 
             if (!hasActor || actor.GameObjectId == 0UL)
                 return WaitForTransitionStart(in ctx, node, $"transition DataId={node.DataId} is not available");
 
-            _node.ActiveInteractGameObjectId = actor.GameObjectId;
-            _node.ActiveInteractDataId = actor.DataId;
-            if (float.IsNegativeInfinity(_node.InteractStartSec))
-                _node.InteractStartSec = ctx.NowSec;
+            _node.Interact.ActiveGameObjectId = actor.GameObjectId;
+            _node.Interact.ActiveDataId = actor.DataId;
+            _node.Interact.StartTimer.StartIfNotRunning(ctx.NowSec);
 
-            if ((ctx.NowSec - _node.LastInteractAttemptSec) < DefaultInteractRetryIntervalSec)
+            if (_node.Interact.LastAttemptTimer.IsRunning && !_node.Interact.LastAttemptTimer.HasElapsed(ctx.NowSec, DefaultInteractRetryIntervalSec))
                 return WaitForTransitionStart(in ctx, node, "transition interact throttle");
 
-            _node.LastInteractAttemptSec = ctx.NowSec;
+            _node.Interact.LastAttemptTimer.Start(ctx.NowSec);
             CapturePreInteractTransitionOrigin(in ctx);
             SetState(DutyFlowState.Interacting);
             var res = _port.TryInteract(actor.GameObjectId, actor.DataId, node.InteractableKind);
@@ -278,7 +276,7 @@ public sealed partial class DutyFlowEngine
 
             if (node.RequiresYesNo || ctx.IsYesNoOpen)
             {
-                _node.AwaitingYesNoConfirm = true;
+                _node.Interact.AwaitingYesNoConfirm = true;
                 return PollYesNoConfirmation(in ctx, node, beginTransitionOnConfirm: true);
             }
         }
@@ -294,7 +292,7 @@ public sealed partial class DutyFlowEngine
 
         var destination = node.ExpectedDestination?.ToVector3();
         if (destination is { } walkTarget
-            && (_node.WalkInsteadOfReturn || !_port.Capabilities.HasFlag(DutyFlowCapabilities.UseReturn)))
+            && (_node.Transition.WalkInsteadOfReturn || !_port.Capabilities.HasFlag(DutyFlowCapabilities.UseReturn)))
         {
             ApplyCombatState(active: false, suspendAutoTarget: true);
             return WalkToTransitionDestination(in ctx, node, walkTarget);
@@ -308,24 +306,24 @@ public sealed partial class DutyFlowEngine
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
 
-        if (_node.TransitionSubmitted
+        if (_node.Transition.Submitted
             && (ctx.IsPlayerBusy
                 || ctx.IsBetweenAreas
-                || (ctx.NowSec - _node.LastInteractAttemptSec) < SubmittedInteractRetryIntervalSec
+                || (_node.Interact.LastAttemptTimer.IsRunning && !_node.Interact.LastAttemptTimer.HasElapsed(ctx.NowSec, SubmittedInteractRetryIntervalSec))
                 || HasTransitioned(in ctx, node)))
         {
             // 读条期间不计入重试间隔，读条结束后仍未移动才说明被打断。
             if (ctx.IsPlayerBusy)
-                _node.LastInteractAttemptSec = ctx.NowSec;
+                _node.Interact.LastAttemptTimer.Start(ctx.NowSec);
             return PollTransitionCompletion(in ctx, node);
         }
 
-        _node.TransitionSubmitted = false;
+        _node.Transition.Submitted = false;
         if (ctx.InCombat)
         {
-            _node.ApproachStartSec = float.NegativeInfinity;
-            _node.InteractSettled = false;
-            _node.InteractSettleUntilSec = float.NegativeInfinity;
+            _node.Transition.ApproachTimer.Reset();
+            _node.Interact.Settled = false;
+            _node.Interact.SettleTimer.Reset();
             return HoldForCombat(in ctx);
         }
 
@@ -338,35 +336,34 @@ public sealed partial class DutyFlowEngine
         }
 
         // 上一帧仍在宏观移动时先停步静置 0.25s 再施放返回，防止残余滑步惯性立即打断返回读条。
-        if (!_node.InteractSettled && (ctx.WasMacroMovingLastFrame || _emittedMoveRequestLastTick))
+        if (!_node.Interact.Settled && (ctx.WasMacroMovingLastFrame || _emittedMoveRequestLastTick))
         {
-            _node.InteractSettled = true;
-            _node.InteractSettleUntilSec = ctx.NowSec + InteractStopSettleSec;
+            _node.Interact.Settled = true;
+            _node.Interact.SettleTimer.Start(ctx.NowSec);
             _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
             SetState(DutyFlowState.WaitingTransition);
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
 
-        if (!float.IsNegativeInfinity(_node.InteractSettleUntilSec) && ctx.NowSec < _node.InteractSettleUntilSec)
+        if (_node.Interact.SettleTimer.IsRunning && !_node.Interact.SettleTimer.HasElapsed(ctx.NowSec, InteractStopSettleSec))
         {
             _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
             SetState(DutyFlowState.WaitingTransition);
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
-        _node.InteractSettleUntilSec = float.NegativeInfinity;
+        _node.Interact.SettleTimer.Reset();
 
-        if (float.IsNegativeInfinity(_node.ApproachStartSec))
-            _node.ApproachStartSec = ctx.NowSec;
-        if (destination is not null && (ctx.NowSec - _node.ApproachStartSec) >= node.TransitionTimeoutSec)
+        _node.Transition.ApproachTimer.StartIfNotRunning(ctx.NowSec);
+        if (destination is not null && _node.Transition.ApproachTimer.HasElapsed(ctx.NowSec, node.TransitionTimeoutSec))
         {
-            _node.WalkInsteadOfReturn = true;
+            _node.Transition.WalkInsteadOfReturn = true;
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
 
-        if ((ctx.NowSec - _node.LastInteractAttemptSec) < DefaultInteractRetryIntervalSec)
+        if (_node.Interact.LastAttemptTimer.IsRunning && !_node.Interact.LastAttemptTimer.HasElapsed(ctx.NowSec, DefaultInteractRetryIntervalSec))
             return WaitForTransitionStart(in ctx, node, "return is not ready");
 
-        _node.LastInteractAttemptSec = ctx.NowSec;
+        _node.Interact.LastAttemptTimer.Start(ctx.NowSec);
         CapturePreInteractTransitionOrigin(in ctx);
         var result = _port.TryUseReturn();
         if (result.IsWaiting)
@@ -399,24 +396,18 @@ public sealed partial class DutyFlowEngine
     {
         SetState(DutyFlowState.WaitingTransition);
         _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
-        if (float.IsNegativeInfinity(_node.ApproachStartSec))
+        if (!_node.Transition.ApproachTimer.IsRunning)
+            _node.Transition.ApproachTimer.Start(ctx.NowSec);
+
+        if (ctx.IsBetweenAreas || ctx.IsCutscene)
         {
-            _node.ApproachStartSec = ctx.NowSec;
-            _node.LastApproachTickSec = ctx.NowSec;
-        }
-        else if (ctx.IsBetweenAreas || ctx.IsCutscene)
-        {
-            if (!float.IsNegativeInfinity(_node.LastApproachTickSec) && float.IsFinite(ctx.NowSec))
-                _node.ApproachStartSec += MathF.Max(0f, ctx.NowSec - _node.LastApproachTickSec);
-            _node.LastApproachTickSec = ctx.NowSec;
+            _node.Transition.ApproachTimer.AccumulatePause(ctx.NowSec);
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
-        else
-        {
-            _node.LastApproachTickSec = ctx.NowSec;
-        }
 
-        return (ctx.NowSec - _node.ApproachStartSec) >= node.TransitionTimeoutSec
+        _node.Transition.ApproachTimer.Resume();
+
+        return _node.Transition.ApproachTimer.HasElapsed(ctx.NowSec, node.TransitionTimeoutSec)
             ? Fail(DutyFlowFailureReason.TransitionTimeout, $"Transition node '{node.Id}' could not start: {reason}", abortDuty: false)
             : BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
     }
@@ -439,7 +430,7 @@ public sealed partial class DutyFlowEngine
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
 
-        var elapsed = ctx.NowSec - _node.TransitionStartSec;
+        var elapsed = _node.Transition.TransitionTimer.Elapsed(ctx.NowSec);
         if (elapsed >= node.TransitionTimeoutSec)
         {
             _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
@@ -449,16 +440,16 @@ public sealed partial class DutyFlowEngine
         // 启用绕过导航网格与定时直走的步行踩点转场：沿接近方向持续直走穿过传送触发面。
         var directWalkTransition = IsExplicitDirectWalk(node);
         if (node.DataId == 0u
-            && !node.UseReturnSpell
+            && !IsReturnTransition(node)
             && directWalkTransition
             && node.DirectMoveDurationSec > 0f
             && elapsed < node.DirectMoveDurationSec)
         {
             var origin = node.Waypoints.Count > 0
                 ? node.Waypoints[^1].ToVector3()
-                : (_node.HasDirectMoveApproachOrigin
-                    ? _node.DirectMoveApproachOriginPos
-                    : (_node.HasNodeEntryPos ? _node.NodeEntryPos : _node.TransitionStartPos));
+                : (_node.Transition.HasDirectMoveApproachOrigin
+                    ? _node.Transition.DirectMoveApproachOriginPos
+                    : (_node.HasNodeEntryPos ? _node.NodeEntryPos : _node.Transition.StartPos));
             var targetPos = node.Position.ToVector3();
             var dirXZ = new Vector2(targetPos.X - origin.X, targetPos.Z - origin.Z);
             if (dirXZ.LengthSquared() > 1e-4f)
@@ -473,9 +464,8 @@ public sealed partial class DutyFlowEngine
                     ShouldJump: false,
                     DeflectDirectionXZ: Vector2.Zero,
                     ShouldReplan: false,
-                    BypassNavmesh: true,
-                    DirectMoveDirectionXZ: heading,
-                    AllowOffMeshTransition: true);
+                    TravelMode: DutyFlowTravelMode.OffMeshTransitionDirect,
+                    DirectMoveDirectionXZ: heading);
                 return BuildResult(directMove, default, shouldAbort: false);
             }
 
@@ -494,7 +484,7 @@ public sealed partial class DutyFlowEngine
         }
 
         // 无 DataId 步行踩点转场若到位后超过 3 秒仍未进入过图读条，不再静止干等超时，重新贴近节点坐标并交替微步轻推。
-        if (node.DataId == 0u && !node.UseReturnSpell && elapsed >= WalkThroughTransitionNudgeDelaySec)
+        if (node.DataId == 0u && !IsReturnTransition(node) && elapsed >= WalkThroughTransitionNudgeDelaySec)
         {
             var maxNudgeRadius = WalkThroughTransitionNudgeOffsetYalms + 0.5f;
             var isNearAnchor = HorizontalDistanceSquared(ctx.PlayerPosition, node.Position.ToVector3())
@@ -523,34 +513,51 @@ public sealed partial class DutyFlowEngine
     {
         if (ctx.IsBetweenAreas || ctx.IsCutscene)
         {
-            if (!float.IsNegativeInfinity(_node.LastTransitionTickSec) && float.IsFinite(ctx.NowSec))
-                _node.TransitionStartSec += MathF.Max(0f, ctx.NowSec - _node.LastTransitionTickSec);
-            _node.LastTransitionTickSec = ctx.NowSec;
+            _node.Transition.TransitionTimer.AccumulatePause(ctx.NowSec);
             return true;
         }
 
-        _node.LastTransitionTickSec = ctx.NowSec;
+        _node.Transition.TransitionTimer.Resume();
         return false;
     }
 
     private Vector3 ComputeWalkThroughNudgeTarget(DutyFlowNode node, Vector3 playerPos, float elapsed)
     {
         var anchor = node.Position.ToVector3();
-        var maxNudgeRadius = WalkThroughTransitionNudgeOffsetYalms + 0.5f;
-        if (HorizontalDistanceSquared(playerPos, anchor) > maxNudgeRadius * maxNudgeRadius)
-            return anchor;
-
-        var phase = (int)MathF.Floor((elapsed - WalkThroughTransitionNudgeDelaySec) / WalkThroughTransitionNudgeFlipIntervalSec);
         var approachOrigin = node.Waypoints.Count > 0
             ? node.Waypoints[^1].ToVector3()
-            : (_node.HasNodeEntryPos ? _node.NodeEntryPos : anchor);
+            : (_node.Transition.HasDirectMoveApproachOrigin
+                ? _node.Transition.DirectMoveApproachOriginPos
+                : (_node.HasNodeEntryPos ? _node.NodeEntryPos : (_node.Transition.StartPos != Vector3.Zero ? _node.Transition.StartPos : anchor)));
         var forward = new Vector2(anchor.X - approachOrigin.X, anchor.Z - approachOrigin.Z);
+        if (forward.LengthSquared() < 1e-4f && node.ExpectedDestination is { } dest)
+            forward = new Vector2(dest.X - anchor.X, dest.Z - anchor.Z);
         if (forward.LengthSquared() < 1e-4f)
             forward = new Vector2(0f, 1f);
         else
             forward = Vector2.Normalize(forward);
 
         var right = new Vector2(-forward.Y, forward.X);
+        var isExplicitDirectWalk = IsExplicitDirectWalk(node) && node.DirectMoveDurationSec > 0f;
+        if (isExplicitDirectWalk)
+        {
+            // 显式直走跳落转场在门打开后可能顺势迈过锚点超过 1.7y，但尚未落至 ExpectedDestination；
+            // 若继续位于前向通道内则保持远端前推目标，绝不拉回 anchor 造成卡门。
+            var relXZ = new Vector2(playerPos.X - anchor.X, playerPos.Z - anchor.Z);
+            var forwardProgress = Vector2.Dot(relXZ, forward);
+            var lateralOffset = MathF.Abs(Vector2.Dot(relXZ, right));
+            if (forwardProgress > 0.5f && lateralOffset <= 4.0f)
+                return new Vector3(anchor.X + (forward.X * 10f), anchor.Y, anchor.Z + (forward.Y * 10f));
+        }
+
+        var maxNudgeRadius = WalkThroughTransitionNudgeOffsetYalms + 0.5f;
+        if (HorizontalDistanceSquared(playerPos, anchor) > maxNudgeRadius * maxNudgeRadius)
+            return anchor;
+
+        var phase = (int)MathF.Floor((elapsed - WalkThroughTransitionNudgeDelaySec) / WalkThroughTransitionNudgeFlipIntervalSec);
+        if (isExplicitDirectWalk && (phase % 6) == 0)
+            return new Vector3(anchor.X + (forward.X * 10f), anchor.Y, anchor.Z + (forward.Y * 10f));
+
         // 经由中心零偏移中转，避免直接由 +right 跳到 -right（2.4y > 看门狗目标切换阈值 2.0y）引起无效重置。
         var offset = (phase % 6) switch
         {
@@ -566,29 +573,18 @@ public sealed partial class DutyFlowEngine
 
     private void ResetInteractionAndTransitionAttemptTimers()
     {
-        _node.AwaitingYesNoConfirm = false;
-        _node.InteractApproached = false;
-        _node.InteractSettled = false;
-        _node.InteractSettleUntilSec = float.NegativeInfinity;
-        _node.ApproachStartSec = float.NegativeInfinity;
-        _node.LastApproachTickSec = float.NegativeInfinity;
-        _node.InteractStartSec = float.NegativeInfinity;
-        _node.InteractBusyStartSec = float.NegativeInfinity;
-        _node.LastInteractAttemptSec = float.NegativeInfinity;
-        _node.InteractTightenedApproachDistYalms = float.NaN;
-        _node.InteractStepInStartSec = float.NegativeInfinity;
-        _node.InteractStepInBlocked = false;
-        _node.TransitionSubmitted = false;
-        _node.TransitionStartSec = float.NegativeInfinity;
-        _node.LastTransitionTickSec = float.NegativeInfinity;
-        _node.HasPreTransitionOrigin = false;
-        _node.PreTransitionOriginPos = Vector3.Zero;
-        _node.PreTransitionOriginTerritoryId = 0u;
+        _node.Interact.ResetAttemptState();
+        _node.Transition.ApproachTimer.Reset();
+        _node.Transition.Submitted = false;
+        _node.Transition.TransitionTimer.Reset();
+        _node.Transition.HasPreTransitionOrigin = false;
+        _node.Transition.PreTransitionOriginPos = Vector3.Zero;
+        _node.Transition.PreTransitionOriginTerritoryId = 0u;
     }
 
     private bool HasTransitioned(in DutyFlowContext ctx, DutyFlowNode node)
     {
-        var territoryChanged = ctx.TerritoryId != 0u && _node.TransitionStartTerritoryId != 0u && ctx.TerritoryId != _node.TransitionStartTerritoryId;
+        var territoryChanged = ctx.TerritoryId != 0u && _node.Transition.StartTerritoryId != 0u && ctx.TerritoryId != _node.Transition.StartTerritoryId;
         var isVerticalLift = IsVerticalLiftTransition(node);
         if (isVerticalLift && ctx.IsPlayerBusy)
             return false;
@@ -601,37 +597,36 @@ public sealed partial class DutyFlowEngine
         if (isVerticalLift && node.ExpectedDestination is not null)
             return territoryChanged || reachedDest;
 
-        var displaced = Vector3.DistanceSquared(ctx.PlayerPosition, _node.TransitionStartPos)
+        var displaced = Vector3.DistanceSquared(ctx.PlayerPosition, _node.Transition.StartPos)
             >= node.TransitionMinDisplacementYalms * node.TransitionMinDisplacementYalms;
         return territoryChanged || reachedDest || displaced;
     }
 
     private void CapturePreInteractTransitionOrigin(in DutyFlowContext ctx)
     {
-        if (_node.HasPreTransitionOrigin)
+        if (_node.Transition.HasPreTransitionOrigin)
             return;
 
-        _node.HasPreTransitionOrigin = true;
-        _node.PreTransitionOriginPos = ctx.PlayerPosition;
-        _node.PreTransitionOriginTerritoryId = ctx.TerritoryId;
+        _node.Transition.HasPreTransitionOrigin = true;
+        _node.Transition.PreTransitionOriginPos = ctx.PlayerPosition;
+        _node.Transition.PreTransitionOriginTerritoryId = ctx.TerritoryId;
     }
 
     private void BeginTransitionWait(in DutyFlowContext ctx)
     {
-        _node.TransitionSubmitted = true;
-        if (float.IsNegativeInfinity(_node.TransitionStartSec))
-            _node.TransitionStartSec = ctx.NowSec;
-        _node.LastTransitionTickSec = ctx.NowSec;
-        _node.LastInteractAttemptSec = ctx.NowSec;
-        if (_node.HasPreTransitionOrigin)
+        _node.Transition.Submitted = true;
+        _node.Transition.TransitionTimer.StartIfNotRunning(ctx.NowSec);
+        _node.Transition.TransitionTimer.Resume();
+        _node.Interact.LastAttemptTimer.Start(ctx.NowSec);
+        if (_node.Transition.HasPreTransitionOrigin)
         {
-            _node.TransitionStartTerritoryId = _node.PreTransitionOriginTerritoryId;
-            _node.TransitionStartPos = _node.PreTransitionOriginPos;
+            _node.Transition.StartTerritoryId = _node.Transition.PreTransitionOriginTerritoryId;
+            _node.Transition.StartPos = _node.Transition.PreTransitionOriginPos;
         }
         else
         {
-            _node.TransitionStartTerritoryId = ctx.TerritoryId;
-            _node.TransitionStartPos = ctx.PlayerPosition;
+            _node.Transition.StartTerritoryId = ctx.TerritoryId;
+            _node.Transition.StartPos = ctx.PlayerPosition;
         }
         SetState(DutyFlowState.WaitingTransition);
     }
@@ -694,10 +689,23 @@ public sealed partial class DutyFlowEngine
         return MathF.Abs(playerPos.Y - destPos.Y) <= destFloorTolY;
     }
 
-    private static bool IsVerticalLiftTransition(DutyFlowNode node) =>
-        node.InteractableKind == DutyInteractableKind.Lift
-        || ((node.Kind == DutyFlowNodeKind.Interactable || node.DataId != 0u)
-            && node.ExpectedDestination is { } dest
-            && MathF.Abs(dest.Y - node.Position.Y) >= CrossFloorDeltaYalms
-            && HorizontalDistanceSquared(node.Position.ToVector3(), dest.ToVector3()) <= 16f);
+    private static bool IsReturnTransition(DutyFlowNode node) =>
+        node.UseReturnSpell || node.TransitionKind == DutyTransitionKind.ReturnSpell;
+
+    private static bool IsVerticalLiftTransition(DutyFlowNode node)
+    {
+        if (node.TransitionKind == DutyTransitionKind.VerticalLift)
+            return true;
+        if (node.TransitionKind is DutyTransitionKind.CliffDrop
+            or DutyTransitionKind.WalkThroughPortal
+            or DutyTransitionKind.InteractWarp
+            or DutyTransitionKind.ReturnSpell)
+            return false;
+
+        return node.InteractableKind == DutyInteractableKind.Lift
+            || ((node.Kind == DutyFlowNodeKind.Interactable || node.DataId != 0u)
+                && node.ExpectedDestination is { } dest
+                && MathF.Abs(dest.Y - node.Position.Y) >= CrossFloorDeltaYalms
+                && HorizontalDistanceSquared(node.Position.ToVector3(), dest.ToVector3()) <= 16f);
+    }
 }

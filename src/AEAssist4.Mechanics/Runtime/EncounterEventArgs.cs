@@ -17,8 +17,12 @@ public readonly struct ActorCastInfo
     public float RotationRad { get; init; }
     /// <summary>开始时刻（秒）。</summary>
     public float StartSec { get; init; }
-    /// <summary>预计结束时刻（秒）。</summary>
+    /// <summary>预计有效判定结束时刻（秒，NPC 含服务端尾延迟）。</summary>
     public float EndSec { get; init; }
+    /// <summary>读条本体结束时刻（秒，不含 NPC 判定尾延迟；未显式提供时为 0）。</summary>
+    public float RawCastEndSec { get; init; }
+    /// <summary>返回读条本体结束时刻；未显式提供时回退至 <see cref="EndSec"/>。</summary>
+    public float EffectiveRawCastEndSec => RawCastEndSec > 0f ? RawCastEndSec : EndSec;
     /// <summary>是否可打断。</summary>
     public bool IsInterruptible { get; init; }
     /// <summary>总咏唱时长（秒）。</summary>

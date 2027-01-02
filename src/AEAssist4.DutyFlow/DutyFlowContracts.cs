@@ -117,6 +117,28 @@ public readonly record struct DutyFlowPortResult(DutyFlowPortStatus Status, stri
     public bool IsFailed => Status == DutyFlowPortStatus.Failed;
 }
 
+/// <summary>宏观寻路移动模式（替代旧的多布尔标志组合，消除非法状态）。</summary>
+public enum DutyFlowTravelMode : byte
+{
+    /// <summary>常规 Navex 导航网格寻路。</summary>
+    NavexPath = 0,
+
+    /// <summary>Auto 启发式斜坡直走（可被看门狗升阶回退至 Navex）。</summary>
+    AutoSlopeDirect = 1,
+
+    /// <summary>显式直走或 SetPos 传送落地。</summary>
+    DirectWalkExplicit = 2,
+
+    /// <summary>允许离网转场穿越的 Navex 导航模式。</summary>
+    OffMeshTransitionNavex = 3,
+
+    /// <summary>允许离网转场穿越的直走模式。</summary>
+    OffMeshTransitionDirect = 4,
+
+    /// <summary>原地悬停或等待期间的坐标持位模式。</summary>
+    HoldPosition = 5
+}
+
 /// <summary>宏观寻路移动请求。</summary>
 public readonly record struct DutyFlowMoveRequest(
     bool IsActive,
@@ -126,11 +148,8 @@ public readonly record struct DutyFlowMoveRequest(
     bool ShouldJump,
     Vector2 DeflectDirectionXZ,
     bool ShouldReplan,
-    bool BypassNavmesh = false,
-    Vector2 DirectMoveDirectionXZ = default,
-    bool HoldPosition = false,
-    bool AllowOffMeshTransition = false,
-    bool IsAutoSlopeBypass = false)
+    DutyFlowTravelMode TravelMode = DutyFlowTravelMode.NavexPath,
+    Vector2 DirectMoveDirectionXZ = default)
 {
     /// <summary>空请求（不请求宏观移动）。</summary>
     public static DutyFlowMoveRequest None { get; } = new(
@@ -141,11 +160,8 @@ public readonly record struct DutyFlowMoveRequest(
         ShouldJump: false,
         DeflectDirectionXZ: Vector2.Zero,
         ShouldReplan: false,
-        BypassNavmesh: false,
-        DirectMoveDirectionXZ: Vector2.Zero,
-        HoldPosition: false,
-        AllowOffMeshTransition: false,
-        IsAutoSlopeBypass: false);
+        TravelMode: DutyFlowTravelMode.NavexPath,
+        DirectMoveDirectionXZ: Vector2.Zero);
 }
 
 /// <summary>单局副本流程状态机唯一状态枚举。</summary>

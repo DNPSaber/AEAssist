@@ -384,7 +384,7 @@ public sealed class SummonerCombatRunTests
         var decision = frozen.ResolverHandlers["Always:summoner-idle-ogcd"](frame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, decision.Outcome);
         Assert.Equal("swiftcast", decision.Intent.ActionKey.Value);
-        Assert.True(decision.Intent.AllowIdleOgcd);
+        Assert.True(decision.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         var noSmart = new ResolverContext(1, default, new Dictionary<string, SettingValue>
         {
@@ -958,7 +958,7 @@ public sealed class SummonerCombatRunTests
         };
         var wind = gauge with { AttunementType = SummonerAttunement.Garuda, IsGarudaAttuned = true };
         var fire = gauge with { AttunementType = SummonerAttunement.Ifrit, IsIfritAttuned = true };
-        var favor = new StatusSnapshot(1, SummonerJobFacts.GarudasFavorStatus, 1, 0, 1);
+        var favor = new StatusSnapshot(1, SummonerJobFacts.GarudasFavorStatus, 1, 0, 1) { IsPermanent = true };
         var buffTail = new StatusSnapshot(1, SummonerJobFacts.SearingLightStatus, 1, 2_500, 1);
 
         Assert.Equal(garuda, UsesSwiftcast(wind, "slipstream", [favor]));
@@ -1006,7 +1006,7 @@ public sealed class SummonerCombatRunTests
         enemies[0] = enemies[0] with { PositionYalms = new Vector3(0, 0, 2.5f) };
         // 火神奥义和螺旋气流都随 GCD 转好，但只有风神的状态存在，常驻状态可以显示为 0 ms。
         var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true, entities: enemies,
-            statuses: [new(1, SummonerJobFacts.GarudasFavorStatus, 1, 0, 1)], canSubmitGcd: false, canSubmitOgcd: true,
+            statuses: [new(1, SummonerJobFacts.GarudasFavorStatus, 1, 0, 1) { IsPermanent = true }], canSubmitGcd: false, canSubmitOgcd: true,
             actionOverride: state => state.ActionKey.Value switch
             {
                 "swiftcast" => state,

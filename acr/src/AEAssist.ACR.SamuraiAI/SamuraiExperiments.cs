@@ -334,7 +334,7 @@ internal sealed class SamuraiExperimentState
             return false;
 
         result = ResolverResult.Execute(
-            IntentBuild.Ogcd(Meditate.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+            IntentBuild.Ogcd(Meditate.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         if (_meditateSelectedAtMs == long.MinValue)
             _meditateSelectedAtMs = now;
         LastMeditateUsefulTicks = usefulTicks;

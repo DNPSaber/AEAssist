@@ -264,17 +264,17 @@ public sealed class HazardExpirationRegressionTests
         }
 
         public List<HazardPrimitive> Hazards(float nowSec, uint actionId) =>
-            Filter(Emit(nowSec), meta => meta.ActionId == actionId);
+            Filter(Emit(nowSec), h => h.ActionId == actionId);
 
         public List<HazardPrimitive> HazardsForRule(uint ruleId, float nowSec) =>
-            Filter(Emit(nowSec), meta => meta.RuleId == ruleId);
+            Filter(Emit(nowSec), h => h.Id == ruleId);
 
-        private static List<HazardPrimitive> Filter(EncounterMechanicSink sink, Func<HazardMetadata, bool> matches)
+        private static List<HazardPrimitive> Filter(EncounterMechanicSink sink, Func<HazardPrimitive, bool> matches)
         {
             var hazards = new List<HazardPrimitive>();
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (matches(sink.HazardMeta[i]))
+                if (matches(sink.Hazards[i]))
                     hazards.Add(sink.Hazards[i]);
             }
             return hazards;

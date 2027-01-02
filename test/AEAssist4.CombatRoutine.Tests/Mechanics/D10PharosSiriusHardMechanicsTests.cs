@@ -298,7 +298,7 @@ public sealed class D10PharosSiriusHardMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var h = sink.Hazards[i];
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     if (aid == AidB1Cleave) matched++;
                     else if (aid is AidB1Rect or AidB1Cone)
                     {
@@ -341,7 +341,7 @@ public sealed class D10PharosSiriusHardMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var h = sink.Hazards[i];
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     if (aid == AidB2Proximity)
                     {
                         Assert.Equal(proxPos, h.Origin);
@@ -384,7 +384,7 @@ public sealed class D10PharosSiriusHardMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var h = sink.Hazards[i];
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     if (aid == AidB3BigBang)
                     {
                         Assert.Equal(bossPos, h.Origin);

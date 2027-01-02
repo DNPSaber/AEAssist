@@ -237,7 +237,7 @@ public sealed class TK5fa995MechanicsTests
 
             Assert.Single(sink.Hazards.ToArray());
             var h = sink.Hazards[0];
-            Assert.Equal(actionId, sink.HazardMeta[0].ActionId);
+            Assert.Equal(actionId, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Rect, h.Kind);
             var expectedOrigin = expectCastLocation ? castLocXZ : casterPos;
             Assert.True(Vector2.Distance(h.Origin, expectedOrigin) < 0.1f, $"Expected origin {expectedOrigin}, got {h.Origin}");
@@ -276,9 +276,9 @@ public sealed class TK5fa995MechanicsTests
 
             var hasTb = false;
             var hasSpread = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == 26069u)
                 {

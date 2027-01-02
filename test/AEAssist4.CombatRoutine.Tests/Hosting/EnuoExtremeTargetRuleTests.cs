@@ -34,7 +34,7 @@ public sealed class EnuoExtremeTargetRuleTests
 
         var boss = Hostile(BossId, BossDataId, BossNameId, new Vector3(100, 0, 100));
         var add = Hostile(1001, AtkAddDataId, AddNameId, new Vector3(105, 0, 100));
-        StatusSnapshot[] statuses = [new(PlayerId, 5357, null, 0, null), new(add.ObjectId, 5365, null, 0, null)];
+        StatusSnapshot[] statuses = [new(PlayerId, 5357, null, 0, null) { IsPermanent = true }, new(add.ObjectId, 5365, null, 0, null) { IsPermanent = true }];
 
         var wrongTerritory = BuildFrame(1000, 1000, 1361, 1115, new Vector3(100, 0, 105), BossId, [boss, add], statuses);
         Assert.Null(rule.GetExclusiveTarget(in wrongTerritory));
@@ -60,13 +60,13 @@ public sealed class EnuoExtremeTargetRuleTests
         {
             var dataId = (i % 3) switch { 0 => DefAddDataId, 1 => HealAddDataId, _ => AtkAddDataId };
             adds[i] = Hostile(2000UL + (ulong)i, dataId, AddNameId, new Vector3(100 + i, 0, 105));
-            addStatuses.Add(new StatusSnapshot(adds[i].ObjectId, 5365u + (uint)i, null, 0, null));
+            addStatuses.Add(new StatusSnapshot(adds[i].ObjectId, 5365u + (uint)i, null, 0, null) { IsPermanent = true });
         }
 
         EntitySnapshot[] entities = [boss, .. adds];
         for (var i = 0; i < 8; i++)
         {
-            StatusSnapshot[] frameStatuses = [new(PlayerId, 5357u + (uint)i, null, 0, null), .. addStatuses];
+            StatusSnapshot[] frameStatuses = [new(PlayerId, 5357u + (uint)i, null, 0, null) { IsPermanent = true }, .. addStatuses];
             var frame = BuildFrame(1000, 1000, TerritoryId, ContentId, new Vector3(100, 0, 102), BossId, entities, frameStatuses);
 
             Assert.Equal(adds[i].ObjectId, rule.GetExclusiveTarget(in frame));
@@ -119,9 +119,9 @@ public sealed class EnuoExtremeTargetRuleTests
         // 50ms 后（仍在 150ms 节流与 1200ms 手动保留内），玩家获得 5364，配对小怪 3001 尚不在敌对列表中且正在读条。
         StatusSnapshot[] duelStatuses =
         [
-            new(PlayerId, 5364, null, 0, null),
-            new(myAdd.ObjectId, 5372, null, 0, null),
-            new(otherAdd.ObjectId, 5371, null, 0, null),
+            new(PlayerId, 5364, null, 0, null) { IsPermanent = true },
+            new(myAdd.ObjectId, 5372, null, 0, null) { IsPermanent = true },
+            new(otherAdd.ObjectId, 5371, null, 0, null) { IsPermanent = true },
         ];
         var duelSpawnFrame = BuildFrame(
             200_050, 200_050, TerritoryId, ContentId, playerPos, BossId,
@@ -149,9 +149,9 @@ public sealed class EnuoExtremeTargetRuleTests
         var playerPos = new Vector3(112, 0, 100);
         StatusSnapshot[] duelStatuses =
         [
-            new(PlayerId, 5360, null, 0, null),
-            new(myAdd.ObjectId, 5368, null, 0, null),
-            new(otherAdd.ObjectId, 5366, null, 0, null),
+            new(PlayerId, 5360, null, 0, null) { IsPermanent = true },
+            new(myAdd.ObjectId, 5368, null, 0, null) { IsPermanent = true },
+            new(otherAdd.ObjectId, 5366, null, 0, null) { IsPermanent = true },
         ];
 
         // 1) 空目标先进行一次常规评估（将 _nextEvaluationAtMs 推至 100_150）。
@@ -197,8 +197,8 @@ public sealed class EnuoExtremeTargetRuleTests
         var playerPos = new Vector3(106, 0, 100);
         StatusSnapshot[] otherStatuses =
         [
-            new(teammateAdd1.ObjectId, 5365, null, 0, null),
-            new(teammateAdd2.ObjectId, 5367, null, 0, null),
+            new(teammateAdd1.ObjectId, 5365, null, 0, null) { IsPermanent = true },
+            new(teammateAdd2.ObjectId, 5367, null, 0, null) { IsPermanent = true },
         ];
 
         var aoeProbe = new RecordingAoeProvider();
@@ -229,9 +229,9 @@ public sealed class EnuoExtremeTargetRuleTests
         // 死斗中选中自己小怪。
         StatusSnapshot[] duelStatuses =
         [
-            new(PlayerId, 5364, null, 0, null),
-            new(myAdd.ObjectId, 5372, null, 0, null),
-            new(otherAdd.ObjectId, 5368, null, 0, null),
+            new(PlayerId, 5364, null, 0, null) { IsPermanent = true },
+            new(myAdd.ObjectId, 5372, null, 0, null) { IsPermanent = true },
+            new(otherAdd.ObjectId, 5368, null, 0, null) { IsPermanent = true },
         ];
         var activeDuel = BuildFrame(200_000, 200_000, TerritoryId, ContentId, playerPos, BossId, [boss, myAdd, otherAdd], duelStatuses);
         Assert.True(selector.TrySelectTarget(in activeDuel, out var pickAdd));
@@ -239,7 +239,7 @@ public sealed class EnuoExtremeTargetRuleTests
 
         // 自己小怪死亡、强制死斗解除；队友小怪仍在（更近）但必须继续排除，改选虚无巨影/光之征兆。
         var deadMyAdd = myAdd with { IsDead = true, CurrentHp = 0, IsTargetable = false };
-        StatusSnapshot[] remainingOther = [new(otherAdd.ObjectId, 5368, null, 0, null)];
+        StatusSnapshot[] remainingOther = [new(otherAdd.ObjectId, 5368, null, 0, null) { IsPermanent = true }];
         var afterDuel = BuildFrame(201_000, 201_000, TerritoryId, ContentId, playerPos, myAdd.ObjectId, [boss, beacon, deadMyAdd, otherAdd], remainingOther);
         Assert.True(selector.TrySelectTarget(in afterDuel, out var resumed));
         Assert.Equal(beacon.ObjectId, resumed);
@@ -260,8 +260,8 @@ public sealed class EnuoExtremeTargetRuleTests
         var playerPos = new Vector3(112, 0, 100);
         StatusSnapshot[] duelStatuses =
         [
-            new(PlayerId, 5364, null, 0, null),
-            new(untargetableAdd.ObjectId, 5372, null, 0, null),
+            new(PlayerId, 5364, null, 0, null) { IsPermanent = true },
+            new(untargetableAdd.ObjectId, 5372, null, 0, null) { IsPermanent = true },
         ];
 
         // 配对小怪存活但暂不可选：空目标下等待，不误选大怪。
@@ -300,9 +300,9 @@ public sealed class EnuoExtremeTargetRuleTests
         // 死斗中：锁定自己小怪 3001（忽略高优先级列表里的 3002 和 19911）。
         StatusSnapshot[] duelStatuses =
         [
-            new(PlayerId, 5364, null, 0, null),
-            new(myAdd.ObjectId, 5372, null, 0, null),
-            new(otherAdd.ObjectId, 5368, null, 0, null),
+            new(PlayerId, 5364, null, 0, null) { IsPermanent = true },
+            new(myAdd.ObjectId, 5372, null, 0, null) { IsPermanent = true },
+            new(otherAdd.ObjectId, 5368, null, 0, null) { IsPermanent = true },
         ];
         var inDuel = BuildFrame(200_000, 200_000, TerritoryId, ContentId, playerPos, BossId, [boss, myAdd, otherAdd], duelStatuses);
         Assert.True(selector.TrySelectTarget(in inDuel, out var duelPick));
@@ -311,8 +311,8 @@ public sealed class EnuoExtremeTargetRuleTests
         // 非死斗中：队友小怪带 5368/5372 被排除，跳过它们改选 19911。
         StatusSnapshot[] otherOnlyStatuses =
         [
-            new(myAdd.ObjectId, 5372, null, 0, null),
-            new(otherAdd.ObjectId, 5368, null, 0, null),
+            new(myAdd.ObjectId, 5372, null, 0, null) { IsPermanent = true },
+            new(otherAdd.ObjectId, 5368, null, 0, null) { IsPermanent = true },
         ];
         var outsideDuel = BuildFrame(201_000, 201_000, TerritoryId, ContentId, playerPos, null, [boss, myAdd, otherAdd], otherOnlyStatuses);
         Assert.True(selector.TrySelectTarget(in outsideDuel, out var normalPick));
@@ -352,7 +352,7 @@ public sealed class EnuoExtremeTargetRuleTests
     {
         var rule = BuiltInDutyTargetRuleCatalog.CreateEnuoExtreme();
         var oneHpAdd = Hostile(3001, AtkAddDataId, AddNameId, new Vector3(110, 0, 100)) with { CurrentHp = 1 };
-        StatusSnapshot[] statuses = [new(PlayerId, 5357, null, 0, null), new(oneHpAdd.ObjectId, 5365, null, 0, null)];
+        StatusSnapshot[] statuses = [new(PlayerId, 5357, null, 0, null) { IsPermanent = true }, new(oneHpAdd.ObjectId, 5365, null, 0, null) { IsPermanent = true }];
         var frame = BuildFrame(1000, 1000, TerritoryId, ContentId, new Vector3(100, 0, 100), null, [oneHpAdd], statuses);
 
         Assert.Null(rule.GetExclusiveTarget(in frame));
@@ -376,8 +376,8 @@ public sealed class EnuoExtremeTargetRuleTests
         // 场景 A：玩家未持有「强制死斗」→ 巨影可打，他人「死斗」小怪必须被排除。
         StatusSnapshot[] noDuelStatuses =
         [
-            new(otherAdd1.ObjectId, 5365u, null, 0, null),
-            new(otherAdd2.ObjectId, 5367u, null, 0, null),
+            new(otherAdd1.ObjectId, 5365u, null, 0, null) { IsPermanent = true },
+            new(otherAdd2.ObjectId, 5367u, null, 0, null) { IsPermanent = true },
         ];
         var frameNoDuel = BuildFrame(186_250, 186_250, TerritoryId, ContentId, new Vector3(90, 0, 100), BossId,
             [boss, otherAdd1, otherAdd2], noDuelStatuses);
@@ -403,9 +403,9 @@ public sealed class EnuoExtremeTargetRuleTests
         // 场景 B：玩家持有「强制死斗」5357（配对 5365 / otherAdd1）→ 仅配对小怪放行，巨影与另一小怪均被排除。
         StatusSnapshot[] duelStatuses =
         [
-            new(PlayerId, 5357u, null, 0, null),
-            new(otherAdd1.ObjectId, 5365u, null, 0, null),
-            new(otherAdd2.ObjectId, 5367u, null, 0, null),
+            new(PlayerId, 5357u, null, 0, null) { IsPermanent = true },
+            new(otherAdd1.ObjectId, 5365u, null, 0, null) { IsPermanent = true },
+            new(otherAdd2.ObjectId, 5367u, null, 0, null) { IsPermanent = true },
         ];
         var frameInDuel = BuildFrame(212_000, 212_000, TerritoryId, ContentId, new Vector3(109, 0, 120), otherAdd1.ObjectId,
             [boss, otherAdd1, otherAdd2], duelStatuses);
@@ -487,9 +487,9 @@ public sealed class EnuoExtremeTargetRuleTests
         // 即使开启「当前有目标时不切换」，也必须自动转火到自己小怪，并将他人小怪标为禁打以免 AoE 计入。
         StatusSnapshot[] duelStatuses =
         [
-            new(PlayerId, 5362u, null, 0, null),
-            new(myAdd.ObjectId, 5370u, null, 0, null),
-            new(otherAdd.ObjectId, 5371u, null, 0, null),
+            new(PlayerId, 5362u, null, 0, null) { IsPermanent = true },
+            new(myAdd.ObjectId, 5370u, null, 0, null) { IsPermanent = true },
+            new(otherAdd.ObjectId, 5371u, null, 0, null) { IsPermanent = true },
         ];
         var duelFrame = BuildFrame(185_353, 185_353, TerritoryId, ContentId, playerPos, BossId, [boss, myAdd, otherAdd], duelStatuses);
         Assert.True(selector.TrySelectTarget(in duelFrame, out var selected));

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p6shegemone",
   "encounterId": "ecs-p6shegemone",
-  "encounterHash": "260813d19a690c39",
-  "liveCasts": {"scriptHash":"260813d19a690c39dbcaa0d0ab720e9b78cef56311135e519050e27ab4028bda","cast":[],"area":[30847,30848,30860,30862,30864,30866],"damage":[],"knockback":[]},
+  "encounterHash": "89bc6e8855ee38fa",
+  "liveCasts": {"contentHash":"89bc6e8855ee38fa97876f48c27d2d5aaca382f42a1ad1cfc3ee3fa02b828cb7","cast":[],"area":[30847,30848,30860,30862,30864,30866],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

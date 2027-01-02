@@ -657,7 +657,6 @@ public sealed class D11lapisManalisEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                sink.SetArenaBounds(_shrunk ? SmallerArena : DefaultArena);
                 if (!_warningActive)
                     return;
 

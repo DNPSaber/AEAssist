@@ -283,7 +283,7 @@ public sealed class T14ChimeraMechanicsTests
                 var found = false;
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId == tc.Aid)
+                    if (sink.Hazards[i].ActionId == tc.Aid)
                     {
                         found = true;
                         Assert.Equal(tc.Kind, sink.Hazards[i].Kind);
@@ -304,7 +304,7 @@ public sealed class T14ChimeraMechanicsTests
                 var stillPresent = false;
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId == tc.Aid)
+                    if (sink.Hazards[i].ActionId == tc.Aid)
                         stillPresent = true;
                 }
                 Assert.False(stillPresent, $"Expected action {tc.Aid} to clear on CastFinished.");
@@ -337,7 +337,7 @@ public sealed class T14ChimeraMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(9.7f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidLionsBreath, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidLionsBreath, sink.Hazards[0].ActionId);
 
             // Raidwide 1285 cast -> KnownRaidwideActionIds contains 1285u.
             Step(module, tracker, sink, 20_000L, ref frameIdx, selfPos,

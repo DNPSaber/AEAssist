@@ -262,6 +262,17 @@ public enum ConfirmPolicy : byte
     LocalDispatch = 2
 }
 
+/// <summary>能力技在常规织入槽之外的提交策略。</summary>
+public enum OgcdWeavePolicy : byte
+{
+    /// <summary>仅在常规织入窗口内提交。</summary>
+    Standard = 0,
+    /// <summary>允许姿态、挑衅、减伤等能力技在 GCD 空闲或 forced 抢插时提交。</summary>
+    AllowIdle = 1,
+    /// <summary>同时允许 GCD 空闲、forced 抢插与无织入槽的 GCD 尾段排队窗口提前提交（如星灵移位）。</summary>
+    AllowGcdTail = 2
+}
+
 /// <summary>提交动作的意图值。</summary>
 public readonly record struct ActionIntent(
     // 动作声明键。
@@ -289,10 +300,10 @@ public readonly record struct ActionIntent(
     public bool DungeonTrash { get; init; }
     /// <summary>Allow a hostile target for an effect independent of damage, such as party healing.</summary>
     public bool AllowInvincibleTarget { get; init; }
-    /// <summary>允许姿态或挑衅等能力技在 GCD 空闲时立即提交。</summary>
-    public bool AllowIdleOgcd { get; init; }
-    /// <summary>允许能力技在无织入槽的 GCD 尾段排队窗口内提前提交（仅限星灵移位等需抢在下一 GCD 前生效的能力技；普通空闲能力技不受影响）。</summary>
-    public bool AllowGcdTailOgcd { get; init; }
+    /// <summary>能力技在常规织入槽之外的提交策略（<see cref="OgcdWeavePolicy.AllowGcdTail"/> 隐含允许空闲提交）。</summary>
+    public OgcdWeavePolicy OgcdWeavePolicy { get; init; }
+    /// <summary>意图的触发来源分类；默认 <see cref="ExecutionOrigin.Routine"/>。</summary>
+    public ExecutionOrigin Origin { get; init; }
 }
 
 /// <summary>Resolver 返回的决策值。</summary>
@@ -375,6 +386,8 @@ public readonly record struct ExecutionWindow(
     public bool PullWindowOpen { get; init; }
     /// <summary>是否有尚未收到服务器 ActionEffect 确认的在途动作栅栏阻塞新提交。</summary>
     public bool ServerAckPending { get; init; }
+    /// <summary>客户端原生观测到的原始动画锁剩余毫秒（不含宿主预估叠加的待决动画锁）；未提供时为 null。</summary>
+    public long? ObservedAnimationLockMs { get; init; }
 }
 
 // ─────────────────────────── 动作执行与结果 ───────────────────────────
@@ -445,6 +458,9 @@ public readonly record struct ActionAttempt(
 
     /// <summary>提交时冻结的预计咏唱时长（毫秒；0 表示瞬发动作）。</summary>
     public long ExpectedCastTimeMs { get; init; }
+
+    /// <summary>该次尝试的触发来源分类；默认 <see cref="ExecutionOrigin.Routine"/>。</summary>
+    public ExecutionOrigin Origin { get; init; }
 }
 
 /// <summary>动作执行错误码。</summary>

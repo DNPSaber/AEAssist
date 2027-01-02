@@ -245,22 +245,27 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
     public ICallGateSubscriber<TRet> GetIpcSubscriber<TRet>(string name) => throw new NotImplementedException();
     public string? CompanyOffers { get; set; }
     public bool InventoryRulesAvailable { get; set; }
+    public Func<string, string>? StoragePreview { get; set; }
     public bool DesynthRulesAvailable { get; set; }
     public bool GearsetterAvailable { get; set; }
     public bool GearUpgradesAvailable { get; set; }
     public bool GlamourCollectionAvailable { get; set; }
     public bool CrossSortCollectionAvailable { get; set; }
     public Func<string, string>? CrossSortCollectionQuery { get; set; }
+    public Func<string, string>? CrossSortCollectionDetails { get; set; }
     public Func<uint, bool>? GlamourCollectionQuery { get; set; }
 
     public ICallGateSubscriber<T1, TRet> GetIpcSubscriber<T1, TRet>(string name)
     {
         const string prefix = "CrossSort.Company.V1.";
         const string inventory = "CrossSort.Inventory.V1.";
+        const string storage = "CrossSort.Storage.V1.";
+        var space = name.StartsWith(storage, StringComparison.Ordinal) &&
+                    name[storage.Length..] is "Preview" or "Begin" or "Poll" or "Cancel";
         const string desynth = "CrossSort.Inventory.V2.";
         var upgrades = name == "CrossSort.Gear.V1.Recommend";
         var glamour = name == "GlamourLog.IsContentComplete" && typeof(T1) == typeof(uint) && typeof(TRet) == typeof(bool);
-        var collection = name == "CrossSort.Collection.V1.Duty";
+        var collection = name is "CrossSort.Collection.V1.Duty" or "CrossSort.Collection.V2.Duty";
         var gearsetter = name == "Gearsetter.GetRecommendationsForGearset" && typeof(T1) == typeof(byte);
         var rules = (name.StartsWith(inventory, StringComparison.Ordinal) ||
                      name.StartsWith(desynth, StringComparison.Ordinal)) &&
@@ -268,17 +273,20 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
         var company = name.StartsWith(prefix, StringComparison.Ordinal) &&
                       name[prefix.Length..] is "Offers" or "Check" or "Begin" or "Poll" or "Cancel";
         if (!gearsetter && !glamour && (typeof(T1) != typeof(string) || typeof(TRet) != typeof(string) ||
-                (!rules && !company && !upgrades && !collection)))
+                (!rules && !company && !upgrades && !collection && !space)))
             throw new NotImplementedException();
         var gate = DispatchProxy.Create<ICallGateSubscriber<T1, TRet>, CompanyGate>();
         var proxy = (CompanyGate)(object)gate;
         proxy.Plugin = this;
         proxy.IsInventory = rules;
+        proxy.IsStorage = space;
+        proxy.IsPreview = name == storage + "Preview";
         proxy.IsDesynth = name.StartsWith(desynth, StringComparison.Ordinal);
         proxy.IsGearsetter = gearsetter;
         proxy.IsGearUpgrade = upgrades;
         proxy.IsGlamourCollection = glamour;
         proxy.IsCrossSortCollection = collection;
+        proxy.IsCollectionDetails = name == "CrossSort.Collection.V2.Duty";
         proxy.IsCatalog = name == prefix + "Offers";
         return gate;
     }
@@ -289,20 +297,27 @@ public class MockPluginInterface : IDalamudPluginInterface, IDisposable
         internal MockPluginInterface Plugin = null!;
         internal bool IsCatalog;
         internal bool IsInventory;
+        internal bool IsStorage;
+        internal bool IsPreview;
         internal bool IsDesynth;
         internal bool IsGearsetter;
         internal bool IsGearUpgrade;
         internal bool IsGlamourCollection;
         internal bool IsCrossSortCollection;
+        internal bool IsCollectionDetails;
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
         {
             "get_HasFunction" when IsGlamourCollection => Plugin.GlamourCollectionAvailable,
+            "get_HasFunction" when IsCollectionDetails => Plugin.CrossSortCollectionDetails != null,
+            "InvokeFunc" when IsCollectionDetails && args is [string request] => Plugin.CrossSortCollectionDetails?.Invoke(request) ?? "unknown",
             "get_HasFunction" when IsCrossSortCollection => Plugin.CrossSortCollectionAvailable,
             "InvokeFunc" when IsGlamourCollection && args is [uint duty] => Plugin.GlamourCollectionQuery?.Invoke(duty) ?? false,
             "InvokeFunc" when IsCrossSortCollection && args is [string input] => Plugin.CrossSortCollectionQuery?.Invoke(input) ?? "1|2",
             "get_HasFunction" when IsGearUpgrade => Plugin.GearUpgradesAvailable,
             "get_HasFunction" when IsGearsetter => Plugin.GearsetterAvailable,
             "get_HasFunction" when IsDesynth => Plugin.DesynthRulesAvailable,
+            "get_HasFunction" when IsStorage => Plugin.StoragePreview != null,
+            "InvokeFunc" when IsPreview && args is [string query] => Plugin.StoragePreview?.Invoke(query) ?? "unknown",
             "get_HasFunction" => IsInventory ? Plugin.InventoryRulesAvailable : Plugin.CompanyOffers != null,
             "InvokeFunc" when IsCatalog && args is [""] => Plugin.CompanyOffers ?? "",
             "InvokeFunc" => "failed:Simulator",

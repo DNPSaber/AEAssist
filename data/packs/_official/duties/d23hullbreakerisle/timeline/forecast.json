@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d23hullbreakerisle",
   "encounterId": "ecs-d23hullbreakerisle",
-  "encounterHash": "21ddbac84e41085a",
-  "liveCasts": {"scriptHash":"21ddbac84e41085ae970a72f9fc944122cdd813bf8f1c4a250e11ed2dd2b8a36","cast":[],"area":[2206,2208,2209,2210,2212,2218,2228,2230],"damage":[],"knockback":[]},
+  "encounterHash": "5aa33a76bcf8d1f4",
+  "liveCasts": {"contentHash":"5aa33a76bcf8d1f4bdfe0396b41bddc92f19c150b42547c294a49920b64073df","cast":[],"area":[2206,2208,2209,2210,2212,2218,2228,2230],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

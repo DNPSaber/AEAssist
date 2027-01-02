@@ -20,6 +20,12 @@ public sealed class ContractsPublicSurfaceTests
     private const string CurrentSurfaceResource = "AEAssist4.CombatRoutine.Tests.Assets.contracts-surface.CurrentContractsSurface.txt";
     private const string RegenerateCommand = "powershell -NoProfile -ExecutionPolicy Bypass -File test/AEAssist4.CombatRoutine.Tests/Assets/contracts-surface/generate-surface.ps1 -AssemblyPath Output/Release/AEAssist4/AEAssist4.CombatRoutine.Contracts.dll -OutputPath test/AEAssist4.CombatRoutine.Tests/Assets/contracts-surface/CurrentContractsSurface.txt";
 
+    private static readonly HashSet<string> AuthorizedBreakingRemovals = new(StringComparer.Ordinal)
+    {
+        "property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool AllowIdleOgcd { get; init; }",
+        "property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public int Reserved { get; init; }",
+    };
+
     [Fact]
     public void CurrentPublicSurfaceMatchesBaselineLineByLine()
     {
@@ -77,7 +83,13 @@ public sealed class ContractsPublicSurfaceTests
         Assert.Equal(recordedOld, oldSurface);
 
         var current = ContractsPublicSurface.Format(typeof(IRoutinePackage).Assembly);
-        var missing = ContractsPublicSurface.FindMissing(oldSurface, current);
+        var oldSurfaceSet = new HashSet<string>(oldSurface, StringComparer.Ordinal);
+        foreach (var removal in AuthorizedBreakingRemovals)
+            Assert.Contains(removal, oldSurfaceSet);
+
+        var missing = ContractsPublicSurface.FindMissing(oldSurface, current)
+            .Where(line => !AuthorizedBreakingRemovals.Contains(line))
+            .ToArray();
         Assert.True(missing.Length == 0,
             "旧 v2 公开面在旧表面中出现、但当前 Contracts 中缺失或改了签名（仅允许版本常量值变化）："
             + Environment.NewLine + string.Join(Environment.NewLine, missing.Take(60)));

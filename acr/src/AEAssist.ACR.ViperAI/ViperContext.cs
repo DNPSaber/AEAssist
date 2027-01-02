@@ -107,9 +107,9 @@ internal readonly ref struct ViperContext
     public long GcdLeadMs => !IsOgcd && InCombat && Frame.ExecutionWindow.GcdRemainingMs is > 0 and { } rem ? rem : 0L;
     public long NowMs => Policy.TimelineNowMs(Frame);
     public long EffectiveNowMs => NowMs + GcdLeadMs;
-    public long FightRemainingMs => Timeline.FightRemainingMs(EffectiveNowMs);
+    public long FightRemainingMs => Timeline.FightRemainingMs(Frame, EffectiveNowMs);
     public long DowntimeInMs =>
-        Timeline.EffectiveDowntimeInMs(Frame.WorldHints, EffectiveNowMs, HasTarget);
+        Timeline.EffectiveDowntimeInMs(Frame, EffectiveNowMs, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 6L * BaseGcdMs;
     public bool DowntimeSoon => DowntimeInMs <= DowntimeDumpMs;
     public bool TimelineBurstHold => Policy.IsTimelineBurstHeld(EffectiveNowMs, FightRemainingMs);
@@ -198,8 +198,10 @@ internal readonly ref struct ViperContext
                 return false;
             var enabled = SettingQuery.ReadBoolOrDefault(CallbackContext, ViperSettings.AutoRangedFiller, true);
             var target = Target;
-            return Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-                Frame, in target, Distance, DowntimeInMs, enabled, MeleeRange);
+            return Policy.TrackerSnapshot.MeleeEngagement.EvaluateRangedFiller(
+                Frame,
+                in target,
+                new MeleeRangedFillerPolicy(Distance, DowntimeInMs, enabled, MeleeRange)).Allowed;
         }
     }
 

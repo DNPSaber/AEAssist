@@ -238,14 +238,14 @@ public sealed class D17PharosSiriusMechanicsTests
             var foundSpit = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidSymondShot)
+                if (sink.Hazards[i].ActionId == AidSymondShot)
                 {
                     foundShot = true;
                     Assert.Equal(b1Pos.X, sink.Hazards[i].Origin.X, 1);
                     Assert.Equal(b1Pos.Y, sink.Hazards[i].Origin.Y, 1);
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 1.8f, 2.5f);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidSymondSpit)
+                else if (sink.Hazards[i].ActionId == AidSymondSpit)
                 {
                     foundSpit = true;
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 0.7f, 1.4f);
@@ -272,12 +272,12 @@ public sealed class D17PharosSiriusMechanicsTests
             var eggCleaveFound = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidZuStorm)
+                if (sink.Hazards[i].ActionId == AidZuStorm)
                 {
                     foundStorm = true;
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 0.8f, 1.5f);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidZuCleave && Vector2.Distance(sink.Hazards[i].Origin, new Vector2(5f, 5f)) < 0.5f)
+                else if (sink.Hazards[i].ActionId == AidZuCleave && Vector2.Distance(sink.Hazards[i].Origin, new Vector2(5f, 5f)) < 0.5f)
                 {
                     eggCleaveFound = true;
                 }
@@ -297,7 +297,7 @@ public sealed class D17PharosSiriusMechanicsTests
             var foundStatic = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidTyrantStatic)
+                if (sink.Hazards[i].ActionId == AidTyrantStatic)
                 {
                     foundStatic = true;
                     Assert.Equal(0f, sink.Hazards[i].Origin.X, 1);
@@ -325,7 +325,7 @@ public sealed class D17PharosSiriusMechanicsTests
             var foundDonut = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidSirenDeathSong)
+                if (sink.Hazards[i].ActionId == AidSirenDeathSong)
                 {
                     foundDonut = true;
                     Assert.Equal(HazardKind.Donut, sink.Hazards[i].Kind);

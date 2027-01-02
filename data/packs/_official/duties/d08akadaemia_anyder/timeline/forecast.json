@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d08akadaemia_anyder",
   "encounterId": "ecs-d08akadaemia_anyder",
-  "encounterHash": "7b55d4c2ec2bcc27",
-  "liveCasts": {"scriptHash":"7b55d4c2ec2bcc278beed22de1d27cb2f891d06bb874958959857ae70de19a4e","cast":[15888,15889,15890,15894,15901,15904,17170],"area":[15877,15880,15881,15882,15883,15893,15899,15900,15903,15906],"damage":[15876,15878,15895,15907,15908],"knockback":[]},
+  "encounterHash": "d64a65ac06e95dbb",
+  "liveCasts": {"contentHash":"d64a65ac06e95dbb567cb4dda961bd695e88e7d68b17421bd3f732d32f08ccb3","cast":[15894,15901,17170],"area":[15877,15880,15881,15882,15883,15888,15889,15890,15893,15899,15900,15903,15904,15906],"damage":[15876,15878,15895,15907,15908],"knockback":[]},
   "coverage": [],
   "windows": []
 }

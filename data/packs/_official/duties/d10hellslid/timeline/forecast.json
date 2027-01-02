@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d10hellslid",
   "encounterId": "ecs-d10hellslid",
-  "encounterHash": "fe3aa747d46f411b",
-  "liveCasts": {"scriptHash":"fe3aa747d46f411bb94f4ffed10c1f15c3d9b9f0e2b546b36d34c8e9064756ab","cast":[10176,10177,10179,10180,10186,10188,10189,10190,10193,10196,10199],"area":[9342,10174,10175,10178,10181,10183,10184,10185,10192,10194,10599],"damage":[10187],"knockback":[10195,10878]},
+  "encounterHash": "613497172a8cd50c",
+  "liveCasts": {"contentHash":"613497172a8cd50c08cd4fd8b9a6cc13207d97bb76e5dc52c73fd9350303d917","cast":[10176,10177,10180,10186,10189,10190,10193,10196,10199],"area":[9342,10174,10175,10178,10179,10181,10183,10184,10185,10188,10192,10194,10599],"damage":[10187],"knockback":[10195,10878]},
   "coverage": [],
   "windows": []
 }

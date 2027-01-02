@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "quest",
   "encounterId": "ecs-quest",
-  "encounterHash": "2eb93b8bb98331b5",
-  "liveCasts": {"scriptHash":"2eb93b8bb98331b58599467fae3a69354496b9c139e43e41f74eead1770871a0","cast":[],"area":[44036],"damage":[],"knockback":[]},
+  "encounterHash": "a90e103a8a642d9d",
+  "liveCasts": {"contentHash":"a90e103a8a642d9d92041db785f8dd4e0d93b4873241af629caff44c531a4bad","cast":[],"area":[44036],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

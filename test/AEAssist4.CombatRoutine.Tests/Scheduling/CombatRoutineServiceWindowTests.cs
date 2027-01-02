@@ -130,12 +130,11 @@ public sealed class CombatRoutineServiceWindowTests
     }
 
     [Fact]
-    public void AllowsGcdTailOgcdOnlyWhenExplicitlyDeclaredAndBlocksPlainAllowIdleOgcdInGcdTail()
+    public void AllowsGcdTailOgcdOnlyWhenExplicitlyDeclaredAndBlocksPlainAllowIdleInGcdTail()
     {
         var baseIntent = CombatRoutineServiceFixture.OgcdAt(CombatRoutineServiceFixture.Slot);
-        var idleIntent = baseIntent with { AllowIdleOgcd = true };
-        var tailIntent = baseIntent with { AllowGcdTailOgcd = true };
-        var idleAndTailIntent = baseIntent with { AllowIdleOgcd = true, AllowGcdTailOgcd = true };
+        var idleIntent = baseIntent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle };
+        var tailIntent = baseIntent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowGcdTail };
 
         var tailWindow = new ExecutionWindow(
             GcdCycle: 1,
@@ -159,9 +158,9 @@ public sealed class CombatRoutineServiceWindowTests
             ClosedForCycle: false);
 
         Assert.True(ExecutionWindowGates.Allows(tailIntent, tailWindow));
-        Assert.True(ExecutionWindowGates.Allows(idleAndTailIntent, tailWindow));
         Assert.False(ExecutionWindowGates.Allows(idleIntent, tailWindow));
         Assert.True(ExecutionWindowGates.Allows(idleIntent, tailWindow, forced: true));
+        Assert.True(ExecutionWindowGates.Allows(tailIntent, tailWindow with { GcdRemainingMs = 0 }));
         Assert.False(ExecutionWindowGates.Allows(baseIntent, tailWindow));
         Assert.False(ExecutionWindowGates.Allows(tailIntent, tailWindow with { ServerAckPending = true }));
         Assert.False(ExecutionWindowGates.Allows(tailIntent, tailWindow with { SubmittedReservations = 1 }));

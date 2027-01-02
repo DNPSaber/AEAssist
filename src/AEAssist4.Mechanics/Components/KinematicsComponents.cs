@@ -2,8 +2,8 @@ using System.Numerics;
 
 namespace AEAssist4.Mechanics;
 
-/// <summary>击退/吸引（Knockback）组件（支持最多 4 并发来源、径向/定向/左右分裂/反向拉扯、安全墙线段、停墙与作用范围门控）。</summary>
-public sealed class Knockback : EncounterComponent
+/// <summary>击退/吸引组件共享基类（零堆分配，统一来源跟踪、安全墙与运动学规约提交逻辑）。</summary>
+public abstract class KnockbackComponentBase : EncounterComponent
 {
     /// <summary>最大并发击退来源槽位数。</summary>
     public const int MaxSources = 4;
@@ -22,8 +22,8 @@ public sealed class Knockback : EncounterComponent
     private SafeWallSegmentBuffer8 _safeWalls;
     private byte _safeWallCount;
 
-    /// <summary>构造击退/吸引组件。</summary>
-    public Knockback(
+    /// <summary>构造击退/吸引组件共享基类。</summary>
+    protected KnockbackComponentBase(
         EncounterModule module,
         uint actionId,
         float distanceYalms,
@@ -189,8 +189,8 @@ public sealed class Knockback : EncounterComponent
                     s.OriginXZ = actor.CastLocationXZ;
                 if (!FixedDirectionRad.HasValue && float.IsFinite(actor.CastRotationRad))
                     s.DirectionRad = actor.CastRotationRad;
-                if (actor.CastRemainingSec > 0.05f)
-                    s.EndSec = MathF.Max(s.EndSec, world.NowSec + actor.CastRemainingSec);
+                if (actor.ResolveRemainingSecOrCast > 0.05f)
+                    s.EndSec = MathF.Max(s.EndSec, world.NowSec + actor.ResolveRemainingSecOrCast);
             }
             if (world.NowSec > s.EndSec + 0.1f)
                 RemoveAt(i);
@@ -260,6 +260,50 @@ public sealed class Knockback : EncounterComponent
         var remaining = _count - index - 1;
         if (remaining > 0) Array.Copy(_sources, index + 1, _sources, index, remaining);
         _sources[--_count] = default;
+    }
+}
+
+/// <summary>击退/吸引（Knockback）组件（支持最多 4 并发来源、径向/定向/左右分裂/反向拉扯、安全墙线段、停墙与作用范围门控）。</summary>
+public sealed class Knockback : KnockbackComponentBase
+{
+    /// <summary>构造击退/吸引组件。</summary>
+    public Knockback(
+        EncounterModule module,
+        uint actionId,
+        float distanceYalms,
+        bool isRadial = true,
+        bool ignoreImmunity = false,
+        bool isDrawIn = false,
+        float? fixedDirectionRad = null,
+        bool isSplitLeftRight = false,
+        Vector2? fixedOriginXZ = null,
+        SafeWallSegment[]? safeWalls = null,
+        bool stopAtWall = false,
+        bool stopAfterWall = false,
+        float minDistanceYalms = 0f,
+        bool isPerpendicularPull = false,
+        HazardSpec? scopeShape = null,
+        float scopeRectLengthYalms = 0f,
+        float scopeRectHalfWidthYalms = 0f)
+        : base(
+            module,
+            actionId,
+            distanceYalms,
+            isRadial,
+            ignoreImmunity,
+            isDrawIn,
+            fixedDirectionRad,
+            isSplitLeftRight,
+            fixedOriginXZ,
+            safeWalls,
+            stopAtWall,
+            stopAfterWall,
+            minDistanceYalms,
+            isPerpendicularPull,
+            scopeShape,
+            scopeRectLengthYalms,
+            scopeRectHalfWidthYalms)
+    {
     }
 }
 
@@ -588,25 +632,16 @@ public sealed class ForcedMarch : EncounterComponent
         return sdf;
     }
 
-    private static float EvaluateMinHazardSdfInWindow(ReadOnlySpan<HazardPrimitive> hazards, Vector2 pointXZ, float startSec, float endSec)
-    {
-        var minSdf = float.PositiveInfinity;
-        var spanEnd = MathF.Max(startSec, endSec);
-        for (var i = 0; i < hazards.Length; i++)
-        {
-            ref readonly var h = ref hazards[i];
-            if (h.DangerWeight <= 0f || h.EndSec <= startSec || h.StartSec > spanEnd)
-                continue;
-            var winStart = MathF.Max(startSec, h.StartSec);
-            var winEnd = MathF.Min(spanEnd, h.EndSec);
-            var sdf = HazardSweep.EvaluateMinSdf(in h, pointXZ, winStart, winEnd);
-            if (float.IsNaN(sdf))
-                return float.NegativeInfinity;
-            if (sdf < minSdf)
-                minSdf = sdf;
-        }
-        return minSdf;
-    }
+    private static float EvaluateMinHazardSdfInWindow(ReadOnlySpan<HazardPrimitive> hazards, Vector2 pointXZ, float startSec, float endSec) =>
+        HazardTemporalEvaluator.EvaluateWindowMinSdf(
+            hazards,
+            pointXZ,
+            startSec,
+            MathF.Max(startSec, endSec),
+            snapshotCushionSec: 0f,
+            safetyMarginYalms: 0f,
+            out _,
+            skipNonPositiveWeight: true);
 
     private void Enqueue(uint statusId, float offsetRad, float nowSec, float remainingSec)
     {
@@ -647,24 +682,17 @@ public sealed class Gaze : EncounterComponent
     public const int MaxCasts = 8;
     /// <summary>客户端读条结束后的服务端凝视快照宽限期（秒），与禁弧失效余量对齐。</summary>
     public const float PostCastGraceSec = 0.25f;
-    // 与 MemApiCombatFrameSnapshotSource.NpcCastFinishDelaySeconds 对齐，用于扣除 NPC 读条尾延迟。
-    private const float NpcCastFinishDelaySec = 0.30f;
     private const float ActiveCastHardTimeoutSec = 1.50f;
 
-    private struct GazeEntry
+    private struct GazeCastPayload
     {
-        public ulong SourceEntityId;
         public Vector2 OriginXZ;
         public bool HasCastLocation;
         public bool HasExactEndSec;
-        public bool HasNpcCastDelay;
         public bool CastFinished;
-        public float StartSec;
-        public float EndSec;
     }
 
-    private readonly GazeEntry[] _casts = new GazeEntry[MaxCasts];
-    private int _count;
+    private readonly ActiveCastBuffer<GazeCastPayload> _casts = new(MaxCasts);
 
     /// <summary>构造凝视组件。</summary>
     public Gaze(
@@ -690,14 +718,10 @@ public sealed class Gaze : EncounterComponent
     /// <summary>参考朝向偏移弧度（用于开放弱点朝向对齐等机制）。</summary>
     public float ForwardOffsetRad { get; }
     /// <summary>当前活跃凝视数量。</summary>
-    public int ActiveCount => _count;
+    public int ActiveCount => _casts.Count;
 
     /// <inheritdoc />
-    public override void Reset()
-    {
-        Array.Clear(_casts, 0, _count);
-        _count = 0;
-    }
+    public override void Reset() => _casts.Clear();
 
     /// <inheritdoc />
     public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -708,11 +732,10 @@ public sealed class Gaze : EncounterComponent
         var origin = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
         float endSec;
         bool hasExact;
-        var hasNpcCastDelay = false;
-        if (cast.EndSec > nowSec)
+        var rawEnd = cast.EffectiveRawCastEndSec;
+        if (rawEnd > nowSec)
         {
-            hasNpcCastDelay = caster.CastTotalSec > 0.05f && cast.EndSec > nowSec + caster.CastTotalSec + 0.02f;
-            endSec = hasNpcCastDelay ? MathF.Max(nowSec, cast.EndSec - NpcCastFinishDelaySec) : cast.EndSec;
+            endSec = rawEnd;
             hasExact = true;
         }
         else if (caster.CastTotalSec > 0.05f)
@@ -725,33 +748,32 @@ public sealed class Gaze : EncounterComponent
             endSec = nowSec + 4f;
             hasExact = false;
         }
-        for (var i = 0; i < _count; i++)
+        if (_casts.TryFindByCaster(caster.EntityId, out var existingIdx))
         {
-            if (_casts[i].SourceEntityId == caster.EntityId)
-            {
-                _casts[i].OriginXZ = origin;
-                _casts[i].HasCastLocation = cast.HasLocation;
-                _casts[i].HasExactEndSec = hasExact;
-                _casts[i].HasNpcCastDelay = hasNpcCastDelay;
-                _casts[i].CastFinished = false;
-                _casts[i].StartSec = nowSec;
-                _casts[i].EndSec = endSec;
-                return;
-            }
-        }
-        if (_count >= MaxCasts)
+            ref var slot = ref _casts[existingIdx];
+            slot.ActionId = cast.ActionId;
+            slot.StartSec = nowSec;
+            slot.EndSec = endSec;
+            slot.Payload.OriginXZ = origin;
+            slot.Payload.HasCastLocation = cast.HasLocation;
+            slot.Payload.HasExactEndSec = hasExact;
+            slot.Payload.CastFinished = false;
             return;
-        _casts[_count++] = new GazeEntry
+        }
+        _casts.TryAdd(new ActiveCastSlot<GazeCastPayload>
         {
-            SourceEntityId = caster.EntityId,
-            OriginXZ = origin,
-            HasCastLocation = cast.HasLocation,
-            HasExactEndSec = hasExact,
-            HasNpcCastDelay = hasNpcCastDelay,
-            CastFinished = false,
+            CasterId = caster.EntityId,
+            ActionId = cast.ActionId,
             StartSec = nowSec,
-            EndSec = endSec
-        };
+            EndSec = endSec,
+            Payload = new GazeCastPayload
+            {
+                OriginXZ = origin,
+                HasCastLocation = cast.HasLocation,
+                HasExactEndSec = hasExact,
+                CastFinished = false
+            }
+        });
     }
 
     /// <inheritdoc />
@@ -760,12 +782,13 @@ public sealed class Gaze : EncounterComponent
         if (cast.ActionId != ActionId)
             return;
         // 客户端 CastFinished 可能早于服务端凝视判定，不立即删除；锚定完成时刻并保留 PostCastGraceSec 宽限期由 Update 清理。
-        for (var i = 0; i < _count; i++)
+        for (var i = 0; i < _casts.Count; i++)
         {
-            if (_casts[i].SourceEntityId == caster.EntityId || caster.EntityId == 0UL)
+            ref var slot = ref _casts[i];
+            if (slot.CasterId == caster.EntityId || caster.EntityId == 0UL)
             {
-                _casts[i].EndSec = nowSec;
-                _casts[i].CastFinished = true;
+                slot.EndSec = nowSec;
+                slot.Payload.CastFinished = true;
             }
         }
     }
@@ -787,39 +810,30 @@ public sealed class Gaze : EncounterComponent
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
-        for (var i = _count - 1; i >= 0; i--)
+        for (var i = _casts.Count - 1; i >= 0; i--)
         {
             ref var g = ref _casts[i];
             var activelyCasting = false;
-            if (g.SourceEntityId != 0UL && world.TryFindActor(g.SourceEntityId, out var actor))
+            if (g.CasterId != 0UL && world.TryFindActor(g.CasterId, out var actor))
             {
                 if (actor.IsCasting && actor.CastActionId == ActionId)
                 {
                     activelyCasting = true;
                     if (actor.HasCastLocation)
                     {
-                        g.OriginXZ = actor.CastLocationXZ;
-                        g.HasCastLocation = true;
+                        g.Payload.OriginXZ = actor.CastLocationXZ;
+                        g.Payload.HasCastLocation = true;
                     }
-                    else if (!g.HasCastLocation)
+                    else if (!g.Payload.HasCastLocation)
                     {
-                        g.OriginXZ = actor.PosXZ;
+                        g.Payload.OriginXZ = actor.PosXZ;
                     }
                     if (actor.CastRemainingSec > 0.05f)
                     {
-                        if (!g.HasExactEndSec)
+                        if (!g.Payload.HasExactEndSec)
                         {
-                            var hasNpcDelay = actor.CastTotalSec > 0.05f && actor.CastRemainingSec > actor.CastTotalSec + 0.02f;
-                            var rem = hasNpcDelay ? MathF.Max(0f, actor.CastRemainingSec - NpcCastFinishDelaySec) : actor.CastRemainingSec;
-                            g.EndSec = world.NowSec + rem;
-                            g.HasExactEndSec = true;
-                            g.HasNpcCastDelay = hasNpcDelay;
-                        }
-                        else if (g.HasNpcCastDelay)
-                        {
-                            var rem = actor.CastRemainingSec - NpcCastFinishDelaySec;
-                            if (rem > 0.05f)
-                                g.EndSec = MathF.Max(g.EndSec, world.NowSec + rem);
+                            g.EndSec = world.NowSec + actor.CastRemainingSec;
+                            g.Payload.HasExactEndSec = true;
                         }
                         else
                         {
@@ -827,16 +841,16 @@ public sealed class Gaze : EncounterComponent
                         }
                     }
                 }
-                else if (!g.HasCastLocation)
+                else if (!g.Payload.HasCastLocation)
                 {
-                    g.OriginXZ = actor.PosXZ;
+                    g.Payload.OriginXZ = actor.PosXZ;
                 }
             }
-            var expireAt = activelyCasting && !g.CastFinished
+            var expireAt = activelyCasting && !g.Payload.CastFinished
                 ? g.EndSec + ActiveCastHardTimeoutSec
                 : g.EndSec + PostCastGraceSec;
             if (world.NowSec > expireAt)
-                RemoveAt(i);
+                _casts.RemoveAtPreserveOrder(i);
         }
     }
 
@@ -850,23 +864,23 @@ public sealed class Gaze : EncounterComponent
     /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        for (var i = 0; i < _count; i++)
+        for (var i = 0; i < _casts.Count; i++)
         {
             ref readonly var g = ref _casts[i];
-            if (RangeYalms > 0f && Vector2.DistanceSquared(world.Player.PosXZ, g.OriginXZ) > RangeYalms * RangeYalms)
+            if (RangeYalms > 0f && Vector2.DistanceSquared(world.Player.PosXZ, g.Payload.OriginXZ) > RangeYalms * RangeYalms)
                 continue;
 
-            var emitEndSec = !g.CastFinished && world.NowSec > g.EndSec ? world.NowSec : g.EndSec;
+            var emitEndSec = !g.Payload.CastFinished && world.NowSec > g.EndSec ? world.NowSec : g.EndSec;
             sink.SubmitKinematicsOverride(new KinematicsSpec
             {
                 Kind = KinematicsKind.Gaze,
-                OriginXZ = g.OriginXZ,
+                OriginXZ = g.Payload.OriginXZ,
                 DirectionRad = ForwardOffsetRad,
                 DistanceYalms = RangeYalms,
                 StartSec = g.StartSec,
                 EndSec = emitEndSec,
                 ActionId = ActionId,
-                SourceEntityId = g.SourceEntityId,
+                SourceEntityId = g.CasterId,
                 ExtraParam = InvertLookAt ? 1 : 0,
                 TargetPartyMask = PartyBitMask.All8
             });
@@ -875,17 +889,10 @@ public sealed class Gaze : EncounterComponent
 
     private void RemoveByCaster(ulong casterId)
     {
-        for (var i = _count - 1; i >= 0; i--)
+        for (var i = _casts.Count - 1; i >= 0; i--)
         {
-            if (_casts[i].SourceEntityId == casterId || casterId == 0UL)
-                RemoveAt(i);
+            if (_casts[i].CasterId == casterId || casterId == 0UL)
+                _casts.RemoveAtPreserveOrder(i);
         }
-    }
-
-    private void RemoveAt(int index)
-    {
-        var remaining = _count - index - 1;
-        if (remaining > 0) Array.Copy(_casts, index + 1, _casts, index, remaining);
-        _casts[--_count] = default;
     }
 }

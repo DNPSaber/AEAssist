@@ -37,13 +37,13 @@ internal sealed unsafe class MemApiAura : IMemApiAura
         _condition[ConditionFlag.InCombat];
 
     public bool IsBetweenAreas() =>
-        _condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51];
+        NativeReadinessGuard.IsBetweenAreas(_condition);
 
     // 这些状态里游戏不接受动作请求，或者会接受请求之后再做一件我们不想要的事（骑乘时用动作**会下坐骑**）。
     // `IsTargetable` 不在这一组：它不是 condition flag，由 `MemApiCombat.IsTargetable` 单独回答。
     //
-    // 两个"读图"变体都认：`BetweenAreas` 是 `IsBetweenAreas()` 单独报的那一位，
-    // `BetweenAreas51` 是同一语义的另一个 flag id——只认一个就会漏掉一半读图状态。
+    // 两个"读图"变体都认：IsBetweenAreas() 委托 NativeReadinessGuard.IsBetweenAreas 统一覆盖
+    // BetweenAreas 与 BetweenAreas51——只认一个就会漏掉一半读图状态。
     public bool IsPlayerOccupied() =>
         _condition[ConditionFlag.OccupiedInQuestEvent]
         || _condition[ConditionFlag.OccupiedInCutSceneEvent]
@@ -94,7 +94,7 @@ internal sealed unsafe class MemApiAura : IMemApiAura
             if (normalJump)
                 flags |= PlayerLocomotionFlags.IsForcedAirborne;
         }
-        if (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51])
+        if (NativeReadinessGuard.IsBetweenAreas(_condition))
             flags |= PlayerLocomotionFlags.IsBetweenAreas;
         if (IsPlayerOccupied())
             flags |= PlayerLocomotionFlags.IsOccupied;

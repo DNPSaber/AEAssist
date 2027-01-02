@@ -1298,8 +1298,9 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
                     Resolve(world.Player.PosXZ);
             }
 
-            public override void Emit(in EncounterWorldView world, IMechanicSink sink) =>
-                sink.SetArenaBounds(ArenaBoundsSpec.Circle(CenterXZ, ArenaRadius));
+            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+            {
+            }
 
             private void Resolve(Vector2 posXZ)
             {
@@ -3818,9 +3819,6 @@ public sealed class V031quaquaEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                sink.SetArenaBounds(_shrunk
-                    ? ArenaBoundsSpec.Rect(ArenaCenterXZ, ShrunkHalfW, ShrunkHalfH)
-                    : ArenaBoundsSpec.Rect(ArenaCenterXZ, InitialHalfW, InitialHalfH));
             }
         }
 

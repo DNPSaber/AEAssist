@@ -46,14 +46,14 @@ public sealed class PosCommandTargetingTests
         var curRes = AcrCommonCommands.ExecuteProvoke(curFrame, WarriorActions.Provoke, WarriorJobFacts.ProvokeRange, JobId.Warrior);
         Assert.Equal(NamedCommandOutcome.Execute, curRes.Outcome);
         Assert.Equal(ActionTarget.ForObjectId(AddId), curRes.Intent.Target);
-        Assert.True(curRes.Intent.AllowIdleOgcd);
+        Assert.True(curRes.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         // 2. 当前目标为空 -> 在已准入敌对中优先 Boss 而非更近的小怪。
         var bossFrame = MakeFrame(JobId.Warrior, new[] { boss, closeAdd }, Array.Empty<PartyMemberSnapshot>(), new[] { provokeState }, currentTarget: null);
         var bossRes = AcrCommonCommands.ExecuteProvoke(bossFrame, WarriorActions.Provoke, WarriorJobFacts.ProvokeRange, JobId.Warrior);
         Assert.Equal(NamedCommandOutcome.Execute, bossRes.Outcome);
         Assert.Equal(ActionTarget.ForObjectId(BossId), bossRes.Intent.Target);
-        Assert.True(bossRes.Intent.AllowIdleOgcd);
+        Assert.True(bossRes.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         // 3. 非战斗拒绝。
         var oocFrame = curFrame with { Encounter = curFrame.Encounter with { InCombat = false } };
@@ -77,7 +77,7 @@ public sealed class PosCommandTargetingTests
         var res = AcrCommonCommands.ExecuteShirkCoTank(frame, WarriorActions.Shirk, WarriorJobFacts.ShirkRange, JobId.Warrior);
         Assert.Equal(NamedCommandOutcome.Execute, res.Outcome);
         Assert.Equal(ActionTarget.ForObjectId(CoTankId), res.Intent.Target);
-        Assert.True(res.Intent.AllowIdleOgcd);
+        Assert.True(res.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
     }
 
     [Fact]

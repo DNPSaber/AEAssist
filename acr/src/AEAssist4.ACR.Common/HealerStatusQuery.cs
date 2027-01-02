@@ -87,7 +87,7 @@ public static class HealerStatusQuery
             }
 
             found = true;
-            var remaining = status.RemainingMs ?? long.MaxValue;
+            var remaining = (status.IsPermanent || status.RemainingMs is null) ? long.MaxValue : status.RemainingMs.Value;
             if (remaining > maxRemainingMs)
                 maxRemainingMs = remaining;
         }
@@ -141,7 +141,7 @@ public static class HealerStatusQuery
                 continue;
             }
 
-            if (status.RemainingMs is null || status.RemainingMs.Value >= minRemainingMs)
+            if (status.IsPermanent || status.RemainingMs is null || status.RemainingMs.Value >= minRemainingMs)
             {
                 hasDispellable = true;
                 break;

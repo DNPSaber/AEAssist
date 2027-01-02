@@ -43,7 +43,7 @@ public sealed class DutyTargetRuleAndOutlineTests
             1292,
             1028,
             [headsmanAlpha, headsmanBeta, nearHellmaker, farHellmaker],
-            [new StatusSnapshot(1, 4542, 10, 0, 1)]);
+            [new StatusSnapshot(1, 4542, 10, 0, 1) { IsPermanent = true }]);
         Assert.Equal(1, rule.GetPriority(in assignedAlphaFrame, in nearHellmaker));
         Assert.Null(rule.GetPriority(in assignedAlphaFrame, in farHellmaker));
         Assert.Equal(0, rule.GetPriority(in assignedAlphaFrame, in headsmanAlpha));
@@ -54,7 +54,7 @@ public sealed class DutyTargetRuleAndOutlineTests
             1292,
             1028,
             [headsmanAlpha, headsmanBeta, nearHellmaker],
-            [new StatusSnapshot(1, 4542, 10, 0, 1), new StatusSnapshot(1, 4550, 1, 15_000, 1)]);
+            [new StatusSnapshot(1, 4542, 10, 0, 1) { IsPermanent = true }, new StatusSnapshot(1, 4550, 1, 15_000, 1)]);
         Assert.Null(rule.GetPriority(in fugitiveFrame, in nearHellmaker));
         Assert.Equal(0, rule.GetPriority(in fugitiveFrame, in headsmanAlpha));
         Assert.Equal(0, rule.GetPriority(in fugitiveFrame, in headsmanBeta));

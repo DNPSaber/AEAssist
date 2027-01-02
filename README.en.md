@@ -73,8 +73,8 @@ The repository uses a dual-solution structure: `AEAssist4.sln` is the host core,
 ```powershell
 git clone https://github.com/AEAssistDev/AEAssist.git
 cd AEAssist
-dotnet build AEAssist4.sln -c Debug -p:Platform=x64
-dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
+dotnet build AEAssist4.sln -c Release -p:Platform=x64
+dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
 ```
 
 ### Run Offline
@@ -82,7 +82,7 @@ dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
 The command below launches the GUI simulator directly. You can also expand the examples to verify package loading or test a single job from the command line.
 
 ```powershell
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll
 ```
 
 <details>
@@ -91,13 +91,13 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll
 **Check loading** — advances the simulator by 10 frames and prints the frame count and number of loaded job packages.
 
 ```powershell
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --headless-smoke
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --headless-smoke
 ```
 
 **Test a single job** — using Bard as an example; replace `BardAI` with the target job package folder name.
 
 ```powershell
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=BardAI
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=BardAI
 ```
 
 For more modes and options, see [Simulator Run Modes](docs/combat-routine-simulator-fixtures.md).
@@ -128,12 +128,12 @@ For more modes and options, see [Simulator Run Modes](docs/combat-routine-simula
 2. **Build host and ACR**: `DalamudDevPath` defaults to XIVLauncherCN. On macOS, pass `-p:DalamudDevPath=...` on the command line pointing to your XIV on Mac Dalamud directory (adjust the version number to match your installation) so you do not need to edit `Directory.Build.props` or risk committing local paths (`EnableWindowsTargeting` is enabled automatically on non-Windows systems and `GenerateTimelineApiDocs` defaults to `false`).
 
    ```bash
-   dotnet build AEAssist4.sln -c Debug -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
-   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+   dotnet build AEAssist4.sln -c Release -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+   dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
    ```
 
 3. **Load in-game**: In `/xlsettings` → **Experimental → Dev Plugin Locations**, add the Wine path `Z:\Users\<user>\<repo-path>\Output\Debug\AEAssist4\AEAssist4.dll`.
-4. **Prepare content pack data**: Dev builds do not bundle runtime content. Run `powershell -File tools/stage-dev-timelines.ps1 -Configuration Debug` (mirrors `data/packs/_official/` to `Output/Debug/Packs/_official/`).
+4. **Prepare content pack data**: Dev builds do not bundle runtime content. Run `powershell -File tools/stage-dev-timelines.ps1 -Configuration Release` (mirrors `data/packs/_official/` to `Output/Release/Packs/_official/`).
 
 **Known Limitations**
 
@@ -159,11 +159,11 @@ In headless cloud Linux containers or CI environments, you can build both the ho
 2. **Build and test** (on non-Windows systems, `EnableWindowsTargeting` is enabled automatically and `DALAMUD_HOME` / `artifacts/dalamud-dev/` are auto-detected, so no extra MSBuild flags are required):
 
    ```bash
-   dotnet build AEAssist4.Headless.slnf -c Debug -p:Platform=x64 -t:Rebuild
-   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
+   dotnet build AEAssist4.Headless.slnf -c Release -p:Platform=x64 -t:Rebuild
+   dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
    node .agents/scripts/verify.mjs --scope host
    # Sharded multi-process test runner (for full host or ACR test suites)
-   node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll --shards 4
+   node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll --shards 4
    ```
 
 3. **Dev Container and Linux CI**:

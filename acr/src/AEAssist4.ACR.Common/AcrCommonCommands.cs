@@ -72,7 +72,7 @@ public static class AcrCommonCommands
         var target = targetPlayerObjectId
             ? ActionTarget.ForObjectId(frame.Player.ObjectId)
             : ActionTarget.Self;
-        return NamedCommandResult.Execute(IntentBuild.Ogcd(action.Key, target: target).Intent with { AllowIdleOgcd = true });
+        return NamedCommandResult.Execute(IntentBuild.Ogcd(action.Key, target: target).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     /// <summary>执行打断可打断敌对读条的能力技命令。</summary>
@@ -110,7 +110,7 @@ public static class AcrCommonCommands
             && IsProvokeCandidate(frame, in currentEntity, maxRangeYalms, out _))
         {
             return NamedCommandResult.Execute(
-                IntentBuild.Ogcd(provokeAction.Key, target: ActionTarget.ForObjectId(currentId)).Intent with { AllowIdleOgcd = true });
+                IntentBuild.Ogcd(provokeAction.Key, target: ActionTarget.ForObjectId(currentId)).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         }
 
         ulong bestBossId = 0;
@@ -141,7 +141,7 @@ public static class AcrCommonCommands
         var chosenId = bestBossId != 0 ? bestBossId : bestAnyId;
         return chosenId != 0
             ? NamedCommandResult.Execute(
-                IntentBuild.Ogcd(provokeAction.Key, target: ActionTarget.ForObjectId(chosenId)).Intent with { AllowIdleOgcd = true })
+                IntentBuild.Ogcd(provokeAction.Key, target: ActionTarget.ForObjectId(chosenId)).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : NamedCommandResult.Rejected;
     }
 
@@ -192,7 +192,7 @@ public static class AcrCommonCommands
         }
 
         return target is { } tank
-            ? NamedCommandResult.Execute(IntentBuild.Ogcd(shirkAction.Key, target: ActionTarget.ForObjectId(tank.ObjectId)).Intent with { AllowIdleOgcd = true })
+            ? NamedCommandResult.Execute(IntentBuild.Ogcd(shirkAction.Key, target: ActionTarget.ForObjectId(tank.ObjectId)).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : NamedCommandResult.Rejected;
     }
 
@@ -291,7 +291,7 @@ public static class AcrCommonCommands
     }
 
     private static NamedCommandResult ExecuteAllyTarget(ActionCatalogKey key, ActionTarget target) =>
-        NamedCommandResult.Execute(IntentBuild.Ogcd(key, target: target).Intent with { AllowIdleOgcd = true });
+        NamedCommandResult.Execute(IntentBuild.Ogcd(key, target: target).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
 
     private static bool TryParseAllyTargetMode(string raw, out AllyMitigationTargetMode mode)
     {

@@ -88,7 +88,7 @@ public sealed class FrameworkActionTests
         Assert.Empty(Run(world, new() { IsEnabled = true, AutoTankStance = true }, beforeFrame: (_, _) =>
         {
             if (!buttonIsCancellation)
-                world.SetStatuses([new(world.Player.ObjectId, 91, world.Player.ObjectId, 0, 0)]);
+                world.SetStatuses([new(world.Player.ObjectId, 91, world.Player.ObjectId, 0, 0) { IsPermanent = true }]);
         }));
         Assert.Equal(0, world.ActionRequests);
     }
@@ -1129,7 +1129,7 @@ public sealed class FrameworkActionTests
         var mp = candidateActionId == LucidDreaming ? 2_000u : 10_000u;
         var statuses = new List<StatusSnapshot>();
         if (channelStatusId != 0u)
-            statuses.Add(new(playerId, channelStatusId, playerId, channelRemainingMs, 1));
+            statuses.Add(new(playerId, channelStatusId, playerId, channelRemainingMs, 1) { IsPermanent = channelRemainingMs == 0L });
         if (candidateActionId == Esuna)
             statuses.Add(new(playerId, 9990u, 99UL, 10_000L, 1) { CanDispel = true });
 
@@ -1327,7 +1327,7 @@ public sealed class FrameworkActionTests
 
         var activeMeditate = baseFrame with
         {
-            Statuses = new StatusSnapshot[] { new(playerId, SprintJobGuardrails.SamuraiMeditateStatusId, playerId, 0L, 1) }
+            Statuses = new StatusSnapshot[] { new(playerId, SprintJobGuardrails.SamuraiMeditateStatusId, playerId, 0L, 1) { IsPermanent = true } }
         };
         Assert.Null(decision.SelectTrueNorth(in activeMeditate, JobActionPositional.Rear, trustPlannerDirective: true));
 
@@ -1458,7 +1458,7 @@ public sealed class FrameworkActionTests
         var guardedFrame = baseFrame with
         {
             Statuses = statusId != 0u
-                ? new StatusSnapshot[] { new(playerId, statusId, playerId, statusRemainingMs, 1) }
+                ? new StatusSnapshot[] { new(playerId, statusId, playerId, statusRemainingMs, 1) { IsPermanent = statusRemainingMs == 0L } }
                 : [],
             JobGauge = isDancing
                 ? new JobGaugePayload(JobGaugeKind.Dancer, 1, null) { Dancer = new DancerGauge(0, 0, 0, true, 15999) }

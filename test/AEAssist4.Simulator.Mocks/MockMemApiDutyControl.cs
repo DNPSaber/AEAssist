@@ -1,6 +1,7 @@
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Simulation;
+using DutyLevelJobIssue = AEAssist4.DutyFlow.DutyLevelJobIssue;
 
 namespace AEAssist4.Simulator.Mocks;
 
@@ -13,22 +14,23 @@ public sealed class MockMemApiDutyControl(SimulatedCombatWorld world) : IMemApiD
     public int AutoCutsceneSkipUnloadFailures { get; set; }
     public int AutoCutsceneSkipReleaseAttempts { get; private set; }
 
-    public void SetAutoCutsceneSkipModuleLease(bool active)
+    public bool SetAutoCutsceneSkipModuleLease(bool active)
     {
         if (active)
         {
             AutoCutsceneSkipModuleLease = true;
-            return;
+            return true;
         }
 
         AutoCutsceneSkipReleaseAttempts++;
         if (AutoCutsceneSkipUnloadFailures > 0)
         {
             AutoCutsceneSkipUnloadFailures--;
-            return;
+            return false;
         }
 
         AutoCutsceneSkipModuleLease = false;
+        return true;
     }
 
     /// <summary>模拟游戏表中已确认的练级迷宫编号。</summary>
@@ -44,11 +46,22 @@ public sealed class MockMemApiDutyControl(SimulatedCombatWorld world) : IMemApiD
     public int MockAverageItemLevel { get; set; }
 
     public Dictionary<byte, int> JobLevels { get; } = [];
+    public Dictionary<byte, DutyLevelJobIssue> JobGearsetIssues { get; } = [];
+    public Dictionary<byte, uint[]> MissingLevelGear { get; } = [];
+    public List<byte> CheckedGearsetJobs { get; } = [];
     public List<byte> RequestedJobs { get; } = [];
     public bool CanChangeJob { get; set; } = true;
 
     public int? ReadJobLevel(byte jobId) => JobLevels.GetValueOrDefault(jobId,
         (byte)world.Player.Job == jobId ? world.Player.Level : 0);
+
+    public DutyLevelJobIssue CheckLevelJobGearset(byte jobId)
+    {
+        CheckedGearsetJobs.Add(jobId);
+        return JobGearsetIssues.GetValueOrDefault(jobId);
+    }
+
+    public uint[] ReadMissingLevelGear(byte jobId) => MissingLevelGear.GetValueOrDefault(jobId) ?? [];
 
     public bool? EquipLevelJob(byte jobId)
     {

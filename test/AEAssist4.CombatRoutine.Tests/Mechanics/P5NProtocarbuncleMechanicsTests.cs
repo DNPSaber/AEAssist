@@ -226,9 +226,9 @@ public sealed class P5NProtocarbuncleMechanicsTests
             ]);
 
             var foundCone = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidSearingRayCone && sink.Hazards[i].Kind == HazardKind.Cone)
+                if (sink.Hazards[i].ActionId == AidSearingRayCone && sink.Hazards[i].Kind == HazardKind.Cone)
                 {
                     foundCone = true;
                     Assert.Equal(88f, sink.Hazards[i].Origin.X, 1);
@@ -279,9 +279,9 @@ public sealed class P5NProtocarbuncleMechanicsTests
             Assert.Equal(4.8f, sink.Goal.MaxRangeYalms, 2);
 
             var foundSpread = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidVenomRain && sink.Hazards[i].Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidVenomRain && sink.Hazards[i].Kind == HazardKind.Circle)
                 {
                     foundSpread = true;
                     Assert.Equal(5.5f, sink.Hazards[i].Param1, 2);

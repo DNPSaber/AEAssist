@@ -265,7 +265,7 @@ public sealed class ScholarCombatRunTests
                     }
                 },
                 Statuses = dissipated
-                    ? new[] { new StatusSnapshot(1, ScholarJobFacts.DissipationStatus, 1, dissipationMs, 1) }
+                    ? new[] { new StatusSnapshot(1, ScholarJobFacts.DissipationStatus, 1, dissipationMs, 1) { IsPermanent = dissipationMs == 0 } }
                     : Array.Empty<StatusSnapshot>(),
                 ActionStates = actionStates,
                 ExecutionWindow = new ExecutionWindow(0, 2500, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, true, false, false, false, false)
@@ -2042,7 +2042,7 @@ public sealed class ScholarCombatRunTests
         StatusSnapshot[] LiveUnionStatuses(params StatusSnapshot[] extra) =>
         [
             // 真机引导状态剩余时间可能报 0ms；目标身上的“异想的融光”来源是小仙女 ObjectId，本用例不提供学者自身的施放侧状态。
-            new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, petSourceId, 0, 1),
+            new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, petSourceId, 0, 1) { IsPermanent = true },
             .. extra
         ];
 
@@ -2155,7 +2155,7 @@ public sealed class ScholarCombatRunTests
             var idleDissolve = rotation.Resolve(idleFrame, gcdKey, epoch);
             Assert.Equal(ResolverOutcome.Execute, idleDissolve.Outcome);
             Assert.Equal(ScholarActions.DissolveUnion.Key, idleDissolve.Intent.ActionKey);
-            Assert.True(idleDissolve.Intent.AllowIdleOgcd);
+            Assert.True(idleDissolve.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
             // 关闭自动治疗开关时不自动解除。
             Assert.True(ui.SetControl("heal", SettingValue.FromBool(false)));
@@ -2222,7 +2222,7 @@ public sealed class ScholarCombatRunTests
 
             // 学者自身没有 1222，目标身上的 1223 来源是自己的小仙女：满血应解除。
             var ownFull = rotation.Resolve(
-                Frame(ownTankFull, otherTankFull, [new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, ownPetId, 0, 1)]),
+                Frame(ownTankFull, otherTankFull, [new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, ownPetId, 0, 1) { IsPermanent = true }]),
                 ogcdKey,
                 epoch);
             Assert.Equal(ResolverOutcome.Execute, ownFull.Outcome);
@@ -2232,8 +2232,8 @@ public sealed class ScholarCombatRunTests
             var ownStillHurt = rotation.Resolve(
                 Frame(ownTankHurt, otherTankFull,
                 [
-                    new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, ownPetId, 0, 1),
-                    new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, otherScholarPetId, 0, 1)
+                    new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, ownPetId, 0, 1) { IsPermanent = true },
+                    new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, otherScholarPetId, 0, 1) { IsPermanent = true }
                 ]),
                 ogcdKey,
                 epoch);
@@ -2242,7 +2242,7 @@ public sealed class ScholarCombatRunTests
             // 只有另一名学者的满血连线：不需要也不应由自己解除。
             var foreignOnly = rotation.Resolve(
                 Frame(ownTankFull, otherTankFull,
-                    [new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, otherScholarPetId, 0, 1)]),
+                    [new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, otherScholarPetId, 0, 1) { IsPermanent = true }]),
                 ogcdKey,
                 epoch);
             Assert.NotEqual(ScholarActions.DissolveUnion.Key, foreignOnly.Intent.ActionKey);
@@ -2251,8 +2251,8 @@ public sealed class ScholarCombatRunTests
             var ownFullOtherHurt = rotation.Resolve(
                 Frame(ownTankFull, otherTankHurt,
                 [
-                    new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, ownPetId, 0, 1),
-                    new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, otherScholarPetId, 0, 1)
+                    new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, ownPetId, 0, 1) { IsPermanent = true },
+                    new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, otherScholarPetId, 0, 1) { IsPermanent = true }
                 ]),
                 ogcdKey,
                 epoch);
@@ -2262,7 +2262,7 @@ public sealed class ScholarCombatRunTests
             // 施放侧 1222 挂在小仙女身上时，也不能在已有连线期间重新起链。
             var alreadyTethered = rotation.Resolve(
                 Frame(ownTankLow, otherTankFull,
-                    [new StatusSnapshot(ownPetId, ScholarJobFacts.FeyUnionCasterStatus, ownPetId, 0, 1)]),
+                    [new StatusSnapshot(ownPetId, ScholarJobFacts.FeyUnionCasterStatus, ownPetId, 0, 1) { IsPermanent = true }]),
                 ogcdKey,
                 epoch);
             Assert.NotEqual(ScholarActions.Aetherpact.Key, alreadyTethered.Intent.ActionKey);
@@ -2467,7 +2467,7 @@ public sealed class ScholarCombatRunTests
 
             // 5. 搭档学者已连线最低血量队友时，跳过该目标并顺延连线下一名伤员；行尸走肉目标跳过。
             var otherSchPet = WithOwner(Entity(9002, CombatEntityCategory.Friendly, new Vector3(3, 0, 0), 100), 777);
-            var coSchTethered = new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, 9002, 0, 1);
+            var coSchTethered = new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, 9002, 0, 1) { IsPermanent = true };
             var coSchFrame = Frame([tankFull, dpsLow, dps2Hurt], fairyGauge: 40, statuses: [coSchTethered]);
             coSchFrame = coSchFrame with { Entities = (EntitySnapshot[])[.. coSchFrame.Entities.Span, otherSchPet.Snapshot] };
             var fallbackOther = rotation.Resolve(coSchFrame, ogcdKey, epoch);
@@ -2492,7 +2492,7 @@ public sealed class ScholarCombatRunTests
 
             var doomHoldDissolve = rotation.Resolve(
                 Frame([tankFull, dpsFull with { CurrentHp = 95 }], fairyGauge: 30,
-                    statuses: [doomStatus, new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1)]),
+                    statuses: [doomStatus, new StatusSnapshot(FirstAlly + 1, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1) { IsPermanent = true }]),
                 ogcdKey,
                 epoch);
             Assert.NotEqual(ScholarActions.DissolveUnion.Key, doomHoldDissolve.Intent.ActionKey);
@@ -2508,7 +2508,7 @@ public sealed class ScholarCombatRunTests
             var tbImminentBoss = castingTbBoss with { CastRemainingMs = 500 };
             var tbFinalHoldDissolve = rotation.Resolve(
                 Frame([tankFull, dpsFull], fairyGauge: 50, enemy: tbImminentBoss,
-                    statuses: [new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1)]),
+                    statuses: [new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1) { IsPermanent = true }]),
                 ogcdKey,
                 epoch);
             Assert.NotEqual(ScholarActions.DissolveUnion.Key, tbFinalHoldDissolve.Intent.ActionKey);
@@ -2566,7 +2566,7 @@ public sealed class ScholarCombatRunTests
             var idleCast = rotation.Resolve(idleFrame, gcdKey, epoch);
             Assert.Equal(ResolverOutcome.Execute, idleCast.Outcome);
             Assert.Equal(ScholarActions.Aetherpact.Key, idleCast.Intent.ActionKey);
-            Assert.True(idleCast.Intent.AllowIdleOgcd);
+            Assert.True(idleCast.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
             // 9. 安全护栏：无宠、脱战、刚融光解除 1.5s 防抖期均不施放；连线进行中且自动治疗开启时转化不吃掉小仙女。
             Assert.NotEqual(ScholarActions.Aetherpact.Key,
@@ -2585,7 +2585,7 @@ public sealed class ScholarCombatRunTests
                     statuses:
                     [
                         new StatusSnapshot(Enemy, ScholarJobFacts.ChainStratagemStatus, 1, 15_000, 1),
-                        new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1)
+                        new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1) { IsPermanent = true }
                     ],
                     cooldownOverride: new()
                     {
@@ -2622,7 +2622,7 @@ public sealed class ScholarCombatRunTests
             // 起手阶段（<15s、0 豆、满蓝）已有自身连线时，CanOpenerDissipation 同步退让，不再死锁以太超流。
             var openerWithActiveUnion = rotation.Resolve(
                 Frame([tankChip, dpsFull], fairyGauge: 40,
-                    statuses: [new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1)],
+                    statuses: [new StatusSnapshot(FirstAlly, ScholarJobFacts.FeyUnionTargetStatus, 1, 0, 1) { IsPermanent = true }],
                     cooldownOverride: new()
                     {
                         ["chain-stratagem"] = 60_000,

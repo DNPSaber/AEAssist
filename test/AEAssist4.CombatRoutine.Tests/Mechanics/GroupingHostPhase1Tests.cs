@@ -242,8 +242,7 @@ public sealed class GroupingHostPhase1Tests
             ]);
 
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
-        sensor.SenseHazards(in frame, hazards, meta, nowSec: 10f);
+        sensor.SenseHazards(in frame, hazards, nowSec: 10f);
 
         var roster = PartyPositionResolver.ResolveDeterministic(in frame);
         var sink = new EncounterMechanicSink();

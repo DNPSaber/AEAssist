@@ -541,6 +541,7 @@ public sealed class TX6fe1295EncounterScript : EncounterModule, IEncounterScript
             _warningActive = false;
             _circleActive = false;
             _warnEndSec = 0f;
+            Module.ClearArenaModifier(11);
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink) => sink.RegisterOwnedActionId(AidArenaChangeVisual);
@@ -556,6 +557,14 @@ public sealed class TX6fe1295EncounterScript : EncounterModule, IEncounterScript
 
         public override void OnDirectorUpdate(in DirectorUpdateEvent directorUpdate)
         {
+            if (directorUpdate.UpdateId == 0x80000029u)
+            {
+                _circleActive = false;
+                _warningActive = false;
+                Module.ClearArenaModifier(11);
+                return;
+            }
+
             if (directorUpdate.UpdateId != 0x8000000Du)
                 return;
 
@@ -576,13 +585,15 @@ public sealed class TX6fe1295EncounterScript : EncounterModule, IEncounterScript
         {
             if (_warningActive && world.NowSec > _warnEndSec + 1.0f)
                 _warningActive = false;
+
+            if (_circleActive && world.Player.PositionYalms.Y >= -100f)
+                Module.SetArenaModifier(11, 30, ArenaModifierOp.ReplaceOuter, GrandCrossCircleArena);
+            else if (_circleActive)
+                Module.ClearArenaModifier(11);
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            if (_circleActive && world.Player.PositionYalms.Y >= -100f)
-                sink.SetArenaBounds(GrandCrossCircleArena);
-
             if (_warningActive)
             {
                 var startSec = MathF.Max(world.NowSec, _warnEndSec - 0.35f);
@@ -1433,13 +1444,24 @@ public sealed class TX6fe1295EncounterScript : EncounterModule, IEncounterScript
             new(100f, 300f), new(-100f, 300f), new(-100f, 100f), new(-100f, -100f)
         ];
 
+        private const ushort PrisonArenaModifierId = 12;
+        private const short PrisonArenaModifierPriority = 40;
         private byte _activeTeleporterMask;
+        private bool _hasPrisonModifier;
 
         public PrisonsComponent(EncounterModule module) : base(module) { }
 
         public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
 
-        public override void Reset() => _activeTeleporterMask = 0;
+        public override void Reset()
+        {
+            _activeTeleporterMask = 0;
+            if (_hasPrisonModifier)
+            {
+                _hasPrisonModifier = false;
+                Module.ClearArenaModifier(PrisonArenaModifierId);
+            }
+        }
 
         public override void OnMapEffect(in MapEffectEvent mapEffect)
         {
@@ -1451,6 +1473,51 @@ public sealed class TX6fe1295EncounterScript : EncounterModule, IEncounterScript
                 _activeTeleporterMask |= bit;
             else if (mapEffect.State == 0x00080004u)
                 _activeTeleporterMask &= (byte)~bit;
+        }
+
+        public override void Update(in EncounterWorldView world)
+        {
+            if (world.Player.PositionYalms.Y >= -100f)
+            {
+                if (_hasPrisonModifier)
+                {
+                    _hasPrisonModifier = false;
+                    Module.ClearArenaModifier(PrisonArenaModifierId);
+                }
+                return;
+            }
+
+            var playerPos = world.Player.PosXZ;
+            for (var i = 0; i < 8; i++)
+            {
+                var pos = PrisonPositions[i];
+                if (MathF.Abs(playerPos.X - pos.X) > 50f || MathF.Abs(playerPos.Y - pos.Y) > 50f)
+                    continue;
+
+                var island0Bounds = ArenaBoundsSpec.Circle(pos, 9.5f);
+                var island1Bounds = ArenaBoundsSpec.Circle(pos + new Vector2(-5f, -21f), 4.5f);
+                var island2Bounds = ArenaBoundsSpec.Circle(pos + new Vector2(14f, -14f), 4.5f);
+                var island3Bounds = ArenaBoundsSpec.Circle(pos + new Vector2(20f, 0f), 3.25f);
+
+                var activeBounds = island0Bounds;
+                var bestDist = MathF.Max(0f, Vector2.Distance(playerPos, island0Bounds.CenterXZ) - island0Bounds.HalfWidthOrRadius);
+                var d1 = MathF.Max(0f, Vector2.Distance(playerPos, island1Bounds.CenterXZ) - island1Bounds.HalfWidthOrRadius);
+                if (d1 < bestDist) { bestDist = d1; activeBounds = island1Bounds; }
+                var d2 = MathF.Max(0f, Vector2.Distance(playerPos, island2Bounds.CenterXZ) - island2Bounds.HalfWidthOrRadius);
+                if (d2 < bestDist) { bestDist = d2; activeBounds = island2Bounds; }
+                var d3 = MathF.Max(0f, Vector2.Distance(playerPos, island3Bounds.CenterXZ) - island3Bounds.HalfWidthOrRadius);
+                if (d3 < bestDist) { activeBounds = island3Bounds; }
+
+                _hasPrisonModifier = true;
+                Module.SetArenaModifier(PrisonArenaModifierId, PrisonArenaModifierPriority, ArenaModifierOp.ReplaceOuter, in activeBounds);
+                return;
+            }
+
+            if (_hasPrisonModifier)
+            {
+                _hasPrisonModifier = false;
+                Module.ClearArenaModifier(PrisonArenaModifierId);
+            }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
@@ -1472,17 +1539,15 @@ public sealed class TX6fe1295EncounterScript : EncounterModule, IEncounterScript
                 var island2Bounds = ArenaBoundsSpec.Circle(pos + new Vector2(14f, -14f), 4.5f);
                 var island3Bounds = ArenaBoundsSpec.Circle(pos + new Vector2(20f, 0f), 3.25f);
 
-                var activeBounds = island0Bounds;
                 var activeIslandIdx = 0;
                 var bestDist = MathF.Max(0f, Vector2.Distance(playerPos, island0Bounds.CenterXZ) - island0Bounds.HalfWidthOrRadius);
                 var d1 = MathF.Max(0f, Vector2.Distance(playerPos, island1Bounds.CenterXZ) - island1Bounds.HalfWidthOrRadius);
-                if (d1 < bestDist) { bestDist = d1; activeBounds = island1Bounds; activeIslandIdx = 1; }
+                if (d1 < bestDist) { bestDist = d1; activeIslandIdx = 1; }
                 var d2 = MathF.Max(0f, Vector2.Distance(playerPos, island2Bounds.CenterXZ) - island2Bounds.HalfWidthOrRadius);
-                if (d2 < bestDist) { bestDist = d2; activeBounds = island2Bounds; activeIslandIdx = 2; }
+                if (d2 < bestDist) { bestDist = d2; activeIslandIdx = 2; }
                 var d3 = MathF.Max(0f, Vector2.Distance(playerPos, island3Bounds.CenterXZ) - island3Bounds.HalfWidthOrRadius);
-                if (d3 < bestDist) { activeBounds = island3Bounds; activeIslandIdx = 3; }
+                if (d3 < bestDist) { activeIslandIdx = 3; }
 
-                sink.SetArenaBounds(activeBounds);
                 sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 0, Bounds = island0Bounds, ElevationY = elevY, IsWalkableNow = true });
                 sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 1, Bounds = island1Bounds, ElevationY = elevY, IsWalkableNow = true });
                 sink.SubmitPlatformIsland(new PlatformIslandSpec { IslandId = 2, Bounds = island2Bounds, ElevationY = elevY, IsWalkableNow = true });

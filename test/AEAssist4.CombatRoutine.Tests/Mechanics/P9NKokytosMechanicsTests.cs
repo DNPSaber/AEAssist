@@ -303,7 +303,7 @@ public sealed class P9NKokytosMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(15f, sink.Hazards[0].Param1);
-            Assert.Equal(AidBeastlyLeapProximity, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBeastlyLeapProximity, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - proxNow >= 12.0f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 
@@ -328,7 +328,7 @@ public sealed class P9NKokytosMechanicsTests
             var hasDonut = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidFireOrbLarge)
+                if (sink.Hazards[i].ActionId == AidFireOrbLarge)
                 {
                     hasOrb = true;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -336,7 +336,7 @@ public sealed class P9NKokytosMechanicsTests
                     Assert.True(sink.Hazards[i].EndSec - orbNow >= 6.5f);
                     Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.4f);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidBlizzardLarge)
+                else if (sink.Hazards[i].ActionId == AidBlizzardLarge)
                 {
                     hasDonut = true;
                     Assert.Equal(HazardKind.Donut, sink.Hazards[i].Kind);
@@ -407,7 +407,7 @@ public sealed class P9NKokytosMechanicsTests
             ], party: party);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(12.5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidFireLarge, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidFireLarge, sink.Hazards[0].ActionId);
 
             // Clears on CastFinished (SpreadFromCastComponent contract).
             Step(module, tracker, sink, 52_500L, ref frameIdx, new Vector2(100f, 100f), entities,
@@ -425,7 +425,7 @@ public sealed class P9NKokytosMechanicsTests
             ], party: party);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(6.5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidBeastlyBile, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBeastlyBile, sink.Hazards[0].ActionId);
 
             // Archaic Demolish stack (33072 + HM 100) on ally: goal radius 6 * 0.8 = 4.8y, clears on ActionEffect.
             module.ResetRun();

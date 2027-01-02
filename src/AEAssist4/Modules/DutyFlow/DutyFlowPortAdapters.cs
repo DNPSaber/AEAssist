@@ -384,10 +384,13 @@ internal sealed class HostDutyCyclePort : IDutyCyclePort
     public int? ReadJobLevel(byte jobId) => _dutyControl.ReadJobLevel(jobId);
 
     /// <inheritdoc />
+    public DutyLevelJobIssue CheckLevelJobGearset(byte jobId) => _dutyControl.CheckLevelJobGearset(jobId);
+
+    /// <inheritdoc />
     public DutyFlowPortResult EquipLevelJob(byte jobId) => _dutyControl.EquipLevelJob(jobId) switch
     {
         true => DutyFlowPortResult.Succeeded,
-        false => DutyFlowPortResult.Failed("No usable gear set or game rejected the change."),
+        false => DutyFlowPortResult.Failed("Game rejected the gear set change."),
         null => DutyFlowPortResult.Waiting("Not ready to change jobs")
     };
 

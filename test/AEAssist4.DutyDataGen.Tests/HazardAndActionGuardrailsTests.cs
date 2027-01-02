@@ -304,10 +304,10 @@ public sealed class HazardAndActionGuardrailsTests : IDisposable
             """;
 
         var (errors, warnings) = RunChecker("warn_crosscheck", warnSource);
-        Assert.Empty(errors);
-        Assert.Equal(2, warnings.Count);
+        Assert.Single(errors);
+        Assert.Contains(errors, e => e.Contains("[DG_UNREGISTERED_ACTION_ID]", StringComparison.Ordinal) && e.Contains("handles cast ActionId 45002u in OnCastStarted") && e.Contains("omits 45002u from its RegisterOwnedIds", StringComparison.Ordinal));
+        Assert.Single(warnings);
         Assert.Contains(warnings, w => w.Contains("Duplicate redundant RegisterOwnedActionId(45001u)", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Contains("handles cast ActionId 45002u in OnCastStarted") && w.Contains("omits 45002u from its RegisterOwnedIds", StringComparison.Ordinal));
     }
 
     [Fact]

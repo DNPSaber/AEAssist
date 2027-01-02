@@ -292,7 +292,7 @@ public sealed class WhiteMageCombatRunTests
             var next = rotation.Resolve(frame, always, epoch);
             Assert.Equal(ResolverOutcome.Execute, next.Outcome);
             Assert.Equal("divine-caress", next.Intent.ActionKey.Value);
-            Assert.True(next.Intent.AllowIdleOgcd);
+            Assert.True(next.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
             Assert.Equal(ResolverOutcome.NoDecision, rotation.Resolve(frame with { Header = new(3_100, 1, 1) }, always, epoch).Outcome);
             var firstEntry = frame.ExecutionHistory.Entries.Span[0];
             var second = firstEntry with { Sequence = 2, ActionKey = next.Intent.ActionKey, ActualId = 37011, OccurredAtMs = 1_370 };
@@ -1283,7 +1283,7 @@ public sealed class WhiteMageCombatRunTests
             var result = rotation.Resolve(frame, gcd, combat.Snapshot.Epoch);
             Assert.Equal(ResolverOutcome.Execute, result.Outcome);
             Assert.Equal(expected, result.Intent.ActionKey.Value);
-            Assert.Equal(expected == "benediction", result.Intent.AllowIdleOgcd);
+            Assert.Equal(expected == "benediction", result.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
             return true;
         }, buildBloodLily: false);
     }

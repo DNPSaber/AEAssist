@@ -48,7 +48,7 @@ public sealed class TangataConcentricTests
         {
             Emit(now);
             var hazard = Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(action, Assert.Single(sink.HazardMeta.ToArray()).ActionId);
+            Assert.Equal(action, Assert.Single(sink.Hazards.ToArray()).ActionId);
             Assert.Equal(center, hazard.Origin);
             Assert.Equal(kind, hazard.Kind);
             Assert.Equal(outerRadius, hazard.Param1);

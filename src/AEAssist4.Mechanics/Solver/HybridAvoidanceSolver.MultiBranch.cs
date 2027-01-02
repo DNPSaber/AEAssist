@@ -135,17 +135,21 @@ public sealed partial class HybridAvoidanceSolver
         var escapeMargin = combatValue.IsActive
             ? cfg.SafetyMarginYalms + 0.12f
             : ComputeEscapeMargin(in cfg);
-        Span<Vector2> afterCands = stackalloc Vector2[MaxAftermathCandidates];
+        var l0 = cfg.EffectiveTuning.L0;
+        var hyst = cfg.EffectiveTuning.Hysteresis;
+        var maxAftermathCands = Math.Clamp(l0.MaxAftermathCandidates, 1, MaxAftermathCandidatesCapacity);
+        Span<Vector2> afterCands = stackalloc Vector2[MaxAftermathCandidatesCapacity];
+        afterCands = afterCands[..maxAftermathCands];
 
         for (var ei = 0; ei < ws.ActiveHazardCount; ei++)
         {
             ref readonly var expHz = ref ws.Hazards[ei];
             if (expHz.Kind == HazardKind.KnockbackPreImage || expHz.DangerWeight <= 0f)
                 continue;
-            if (expHz.EndSec <= nowSec + 0.05f || expHz.EndSec > nowSec + MultiWaveLookahead.AftermathMaxWaitSec)
+            if (expHz.EndSec <= nowSec + 0.05f || expHz.EndSec > nowSec + l0.AftermathMaxWaitSec)
                 continue;
 
-            var departSec = expHz.EndSec + MultiWaveLookahead.AftermathClearanceBufferSec;
+            var departSec = expHz.EndSec + l0.AftermathClearanceBufferSec;
             var waitDur = departSec - nowSec;
             if (waitDur <= 0.05f)
                 continue;
@@ -216,9 +220,9 @@ public sealed partial class HybridAvoidanceSolver
                 var ctg = ws.ActiveFutureHazardCount > 0
                     ? MultiWaveLookahead.ComputeTwoStepCostToGo(ws, in domain, c, arriveSec, stage0RefEndSec, in combatValue, in cfg)
                     : 0f;
-                var hystBonus = ComputeSafeTargetHysteresisBonus(c, waitPt, lastSafeTarget, useSafeHysteresis);
-                if (useSafeHysteresis && lastSafeHadWait && Vector2.Distance(c, lastSafeTarget) <= SafeTargetHysteresisFadeRadiusYalms)
-                    hystBonus += SafeTargetHysteresisBonusYalms;
+                var hystBonus = ComputeSafeTargetHysteresisBonus(c, waitPt, lastSafeTarget, useSafeHysteresis, in hyst);
+                if (useSafeHysteresis && lastSafeHadWait && Vector2.Distance(c, lastSafeTarget) <= hyst.SafeTargetHysteresisFadeRadiusYalms)
+                    hystBonus += hyst.SafeTargetHysteresisBonusYalms;
                 var cost = MultiWaveLookahead.EvaluateUnifiedCost(
                     c, waitPt, moveDist, waitDur, minSdf, ctg,
                     in legacyGoal, in hardConstraints, in combatValue, useLayeredObjective,
@@ -232,7 +236,7 @@ public sealed partial class HybridAvoidanceSolver
                     && useSafeHysteresis
                     && !lastSafeHadWait
                     && float.IsFinite(earliestThreatSec)
-                    && (earliestThreatSec - nowSec) <= SafeTargetImminentWaitBlockSec)
+                    && (earliestThreatSec - nowSec) <= hyst.SafeTargetImminentWaitBlockSec)
                 {
                     continue;
                 }
@@ -241,7 +245,7 @@ public sealed partial class HybridAvoidanceSolver
                 // 反之若此前已承诺余波等待方案（lastSafeHadWait），则赋予对称稳定优待，避免双核在 Wait 与即时 L0 间每 250ms 翻转。
                 var overrideMargin = bestValid && !bestFromAftermath
                     ? (useSafeHysteresis
-                        ? (lastSafeHadWait ? -AftermathOverrideL0MarginYalms : SafeTargetWaitOverrideNonWaitMarginYalms)
+                        ? (lastSafeHadWait ? -l0.AftermathOverrideL0MarginYalms : hyst.SafeTargetWaitOverrideNonWaitMarginYalms)
                         : 0.35f)
                     : 0f;
                 if (cost < bestCost - overrideMargin)
@@ -261,57 +265,16 @@ public sealed partial class HybridAvoidanceSolver
         }
     }
 
-    private static float EvaluateHorizonMinSdf(SolverWorkspace ws, Vector2 p, float fromSec, float horizonSec, in SolverConfig cfg, out float earliestThreatSec)
-    {
-        var minSdf = float.PositiveInfinity;
-        var toSec = fromSec + MathF.Max(0.1f, horizonSec);
-        earliestThreatSec = float.PositiveInfinity;
-
-        for (var i = 0; i < ws.ActiveHazardCount; i++)
-        {
-            ref readonly var h = ref ws.Hazards[i];
-            if (h.EndSec <= fromSec || h.StartSec - cfg.SnapshotCushionSec > toSec)
-                continue;
-
-            var winStart = MathF.Max(fromSec, h.StartSec);
-            var winEnd = MathF.Min(toSec, h.EndSec);
-            if (h.IsMovingOrRotating && winEnd > winStart + 1e-4f)
-            {
-                var sdf = HazardSweep.EvaluateMinSdf(in h, p, winStart, winEnd, cfg.SafetyMarginYalms, out var firstHitSec) - cfg.SafetyMarginYalms;
-                if (float.IsNaN(sdf))
-                    sdf = float.NegativeInfinity;
-                // IsContinuousAvoidance 持续规避危险提供 minSdf 但不贡献离散快照 earliestThreatSec，避免 alreadyMissedSnapshot 误判。
-                if (sdf < 0f && !h.IsContinuousAvoidance && firstHitSec < earliestThreatSec)
-                    earliestThreatSec = firstHitSec;
-                if (sdf < minSdf)
-                    minSdf = sdf;
-            }
-            else
-            {
-                var evalSec = MathF.Max(fromSec, MathF.Min(h.StartSec, toSec));
-                var sdf = h.SignedDistanceAt(p, evalSec) - cfg.SafetyMarginYalms;
-                if (float.IsNaN(sdf))
-                    sdf = float.NegativeInfinity;
-                var threatSec = MathF.Max(fromSec, h.StartSec);
-                if (sdf < 0f && !h.IsContinuousAvoidance && threatSec < earliestThreatSec)
-                    earliestThreatSec = threatSec;
-                if (sdf < minSdf)
-                    minSdf = sdf;
-
-                // 击退解析逆像除校验场地边界外，同步校验击退落点是否踩入并发非击退 AoE/毒池（含动态扫描）。
-                if (h.Kind == HazardKind.KnockbackPreImage && h.StartSec >= fromSec - 0.1f && h.StartSec - cfg.SnapshotCushionSec <= toSec)
-                {
-                    var landing = KnockbackPreImage.ComputeLandingPointFromPrimitive(in h, p);
-                    var landingSdf = CoarseSippPlanner.EvaluateLandingHazardsMinSdf(ws, p, landing, h.StartSec, cfg);
-                    if (landingSdf < 0f && !h.IsContinuousAvoidance && threatSec < earliestThreatSec)
-                        earliestThreatSec = threatSec;
-                    if (landingSdf < minSdf)
-                        minSdf = landingSdf;
-                }
-            }
-        }
-        return minSdf;
-    }
+    private static float EvaluateHorizonMinSdf(SolverWorkspace ws, Vector2 p, float fromSec, float horizonSec, in SolverConfig cfg, out float earliestThreatSec) =>
+        HazardTemporalEvaluator.EvaluateWindowMinSdfWithKnockback(
+            ws.ActiveHazards,
+            ws.ActiveHazards,
+            p,
+            fromSec,
+            fromSec + MathF.Max(0.1f, horizonSec),
+            cfg.SnapshotCushionSec,
+            cfg.SafetyMarginYalms,
+            out earliestThreatSec);
 
     private static bool TrySelectMinimaxPrePosition(
         SolverWorkspace ws,
@@ -367,7 +330,10 @@ public sealed partial class HybridAvoidanceSolver
             earliestBranchDeadlineSec = nowSec + minResolveInSec;
 
         centroid /= activeCount;
-        Span<Vector2> candidates = stackalloc Vector2[MaxBranchCandidates];
+        var l0 = cfg.EffectiveTuning.L0;
+        var maxBranchCands = Math.Clamp(l0.MaxBranchCandidates, 1, MaxBranchCandidatesCapacity);
+        Span<Vector2> candidates = stackalloc Vector2[MaxBranchCandidatesCapacity];
+        candidates = candidates[..maxBranchCands];
         var candCount = 0;
         candidates[candCount++] = player.Position;
         if (candCount < candidates.Length)
@@ -399,7 +365,7 @@ public sealed partial class HybridAvoidanceSolver
         var slideWin = ResolveSlideWindow(in cfg);
         var singleSlideAllowance = speed * slideWin;
         var hasMmAnchor = player.ValueZones.TryGetPrimarySelfAnchor(out var mmAnchor);
-        var selfInStation = hasMmAnchor && mmAnchor.Contains(player.Position, DefaultStationStayToleranceYalms);
+        var selfInStation = hasMmAnchor && mmAnchor.Contains(player.Position, l0.DefaultStationStayToleranceYalms);
         var bestScore = float.PositiveInfinity;
         var found = false;
 
@@ -446,14 +412,14 @@ public sealed partial class HybridAvoidanceSolver
             weightedExcess /= probSum;
             weightedRawDist /= probSum;
 
-            var score = (MinimaxWorstCaseAlpha * maxExcess)
-                + ((1f - MinimaxWorstCaseAlpha) * weightedExcess)
-                + (MinimaxMovePenaltyWeight * Vector2.Distance(c, player.Position))
-                + (MinimaxTieBreakRawDistWeight * ((MinimaxWorstCaseAlpha * maxRawDist) + ((1f - MinimaxWorstCaseAlpha) * weightedRawDist)));
+            var score = (l0.MinimaxWorstCaseAlpha * maxExcess)
+                + ((1f - l0.MinimaxWorstCaseAlpha) * weightedExcess)
+                + (l0.MinimaxMovePenaltyWeight * Vector2.Distance(c, player.Position))
+                + (l0.MinimaxTieBreakRawDistWeight * ((l0.MinimaxWorstCaseAlpha * maxRawDist) + ((1f - l0.MinimaxWorstCaseAlpha) * weightedRawDist)));
 
-            if (cfg.TurretModeEnabled && selfInStation && !mmAnchor.Contains(c, DefaultStationStayToleranceYalms))
+            if (cfg.TurretModeEnabled && selfInStation && !mmAnchor.Contains(c, l0.DefaultStationStayToleranceYalms))
             {
-                score += mmAnchor.LeaveCliffPenalty > 0f ? mmAnchor.LeaveCliffPenalty : DefaultStationCliffPenalty;
+                score += mmAnchor.LeaveCliffPenalty > 0f ? mmAnchor.LeaveCliffPenalty : l0.DefaultStationCliffPenalty;
             }
 
             if (score < bestScore)
@@ -497,6 +463,7 @@ public sealed partial class HybridAvoidanceSolver
         var distPerGcd = MathF.Max(1f, speed * effectiveGcdSec);
         var limit = Math.Min(branchRegions.Length, 8);
 
+        var l0 = cfg.EffectiveTuning.L0;
         for (var b = 0; b < limit; b++)
         {
             if ((activeBranchMask & (1 << b)) == 0)
@@ -532,10 +499,10 @@ public sealed partial class HybridAvoidanceSolver
             if (player.ValueZones.TryGetPrimarySelfAnchor(out var stochAnchor))
             {
                 var proj = r.ProjectToSafeRegion(stochAnchor.CenterXZ);
-                if (stochAnchor.Contains(proj, DefaultStationStayToleranceYalms))
+                if (stochAnchor.Contains(proj, l0.DefaultStationStayToleranceYalms))
                     dwellProbMass += p;
             }
-            else if (d <= DefaultStationRadiusYalms)
+            else if (d <= l0.DefaultStationRadiusYalms)
             {
                 dwellProbMass += p;
             }
@@ -581,7 +548,7 @@ public sealed partial class HybridAvoidanceSolver
         for (var i = 0; i < count; i++)
         {
             cum += sortDistProbs[i];
-            if (cum >= StochasticDistanceP95Quantile)
+            if (cum >= l0.StochasticDistanceP95Quantile)
             {
                 p95Dist = sortDists[i];
                 break;
@@ -603,7 +570,7 @@ public sealed partial class HybridAvoidanceSolver
             gcds[j + 1] = kg;
             probs[j + 1] = kp;
         }
-        var tailRem = StochasticCvarTailMass;
+        var tailRem = l0.StochasticCvarTailMass;
         var tailWeighted = 0f;
         for (var i = 0; i < count && tailRem > 1e-6f; i++)
         {
@@ -611,7 +578,7 @@ public sealed partial class HybridAvoidanceSolver
             tailWeighted += take * gcds[i];
             tailRem -= take;
         }
-        var cvarGcds = tailWeighted / StochasticCvarTailMass;
+        var cvarGcds = tailWeighted / l0.StochasticCvarTailMass;
 
         return new StochasticSummary
         {

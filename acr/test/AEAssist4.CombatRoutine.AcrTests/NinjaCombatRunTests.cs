@@ -917,7 +917,7 @@ public sealed class NinjaCombatRunTests
         var hideDecision = frozen.ResolverHandlers["Pull:ninja-pull"](readyFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, hideDecision.Outcome);
         Assert.Equal("hide", hideDecision.Intent.ActionKey.Value);
-        Assert.True(hideDecision.Intent.AllowIdleOgcd);
+        Assert.True(hideDecision.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         var fullChargesFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: false,
             canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, entities: [],
@@ -954,7 +954,7 @@ public sealed class NinjaCombatRunTests
             var frame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: inCombat, nowMs: nowMs,
                 canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, entities: [],
                 prePullOpenMs: prePullOpenMs,
-                statuses: hidden ? [new StatusSnapshot(1, hideStatusId, 1, 0, 1)] : [],
+                statuses: hidden ? [new StatusSnapshot(1, hideStatusId, 1, 0, 1) { IsPermanent = true }] : [],
                 actionOverride: state => state.ActionKey.Value == "ten"
                     ? state with { CurrentCharges = charges, MaximumCharges = 2 }
                     : state);
@@ -1025,7 +1025,7 @@ public sealed class NinjaCombatRunTests
         CombatFrame Frame(long nowMs, byte charges, bool hidden) =>
             BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: false, nowMs: nowMs,
                 canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, entities: [],
-                statuses: hidden ? [new StatusSnapshot(1, hideStatusId, 1, 0, 1)] : [],
+                statuses: hidden ? [new StatusSnapshot(1, hideStatusId, 1, 0, 1) { IsPermanent = true }] : [],
                 actionOverride: state => state.ActionKey.Value == "ten"
                     ? state with { CurrentCharges = charges, MaximumCharges = 2 }
                     : state);
@@ -1068,7 +1068,7 @@ public sealed class NinjaCombatRunTests
         // 脱战且隐遁 RemainingMs == 0 时，Pull 阶段必须识别已隐遁，不再重复释放隐遁。
         var hiddenPullFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: false,
             canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true, entities: [],
-            statuses: [new StatusSnapshot(1, hideStatusId, 1, 0, 1)],
+            statuses: [new StatusSnapshot(1, hideStatusId, 1, 0, 1) { IsPermanent = true }],
             actionOverride: TenSingleCharge);
         frozen.Update?.Invoke(hiddenPullFrame, lifecycleCtx);
         Assert.Equal(ResolverOutcome.NoDecision, frozen.ResolverHandlers["Pull:ninja-pull"](hiddenPullFrame, resolverCtx).Outcome);
@@ -1081,7 +1081,7 @@ public sealed class NinjaCombatRunTests
 
         var trickFrame = BuildResolverFrame(frozen.ActionCatalog, gauge, inCombat: true,
             nowMs: 1_000, combatElapsedMs: 1_000, canSubmitGcd: false, canSubmitOgcd: true,
-            statuses: [new StatusSnapshot(1, hideStatusId, 1, 0, 1)],
+            statuses: [new StatusSnapshot(1, hideStatusId, 1, 0, 1) { IsPermanent = true }],
             actionOverride: TrickReadyOnly);
         frozen.Update?.Invoke(trickFrame, lifecycleCtx);
         var trickDecision = frozen.ResolverHandlers["Ogcd:ninja-ogcd"](trickFrame, resolverCtx);

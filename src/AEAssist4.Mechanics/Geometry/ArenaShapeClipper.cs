@@ -15,23 +15,28 @@ public static class ArenaShapeClipper
     public const int HoleCircleSegments = 32;
 
     /// <summary>圆形/月环危险原语离散化边数。</summary>
-    public const int HazardCircleSegments = 36;
+    public const int HazardCircleSegments = 48;
 
     private const float PlaneEps = 1e-5f;
     private const float DedupDistSq = 1e-8f;
     private const float MinArea2 = 1e-4f;
     private const float MinIntervalLen = 1e-4f;
-    private const int ConeArcSegments = 20;
-    private const int CapsuleCapSegments = 10;
+    private const int ConeArcSegments = 28;
+    private const int CapsuleCapSegments = 14;
     private const int LoSShadowArcSegments = 8;
     private const int MaxSegmentIntervals = 64;
+    private const float UnionTouchEps = 1e-3f;
+    private const int MaxUnionSteps = 512;
+    private const float OuterEdgeProbeEps = 5e-3f;
+    private const float MinOuterEdgeLenSq = 1e-6f;
 
-    /// <summary>按给定场地轮廓裁切单个危险原语的填充片与轮廓线段。</summary>
+    /// <summary>按给定场地轮廓裁切单个危险原语的填充片与可选轮廓线段。</summary>
     public static void ClipHazard<TConsumer>(
         in ArenaBounds arena,
         in HazardPrimitive prim,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
         if (arena.IsUnbounded || !float.IsFinite(prim.Origin.X) || !float.IsFinite(prim.Origin.Y))
@@ -40,15 +45,15 @@ public static class ArenaShapeClipper
         switch (prim.Kind)
         {
             case HazardKind.Circle:
-                ClipCircleHazard(in arena, prim.Origin, MathF.Max(0.1f, prim.Param1), workspace, ref consumer);
+                ClipCircleHazard(in arena, prim.Origin, MathF.Max(0.1f, prim.Param1), workspace, ref consumer, emitStroke);
                 break;
 
             case HazardKind.Donut:
-                ClipDonutHazard(in arena, prim.Origin, MathF.Max(0f, prim.Param2), MathF.Max(0.1f, prim.Param1), workspace, ref consumer);
+                ClipDonutHazard(in arena, prim.Origin, MathF.Max(0f, prim.Param2), MathF.Max(0.1f, prim.Param1), workspace, ref consumer, emitStroke);
                 break;
 
             case HazardKind.Cone:
-                ClipConeHazard(in arena, prim.Origin, prim.FacingRadians, MathF.Max(0.1f, prim.Param1), Math.Clamp(prim.Param2, 0f, MathF.PI), workspace, ref consumer);
+                ClipConeHazard(in arena, prim.Origin, prim.FacingRadians, MathF.Max(0.1f, prim.Param1), Math.Clamp(prim.Param2, 0f, MathF.PI), workspace, ref consumer, emitStroke);
                 break;
 
             case HazardKind.DonutSector:
@@ -60,23 +65,24 @@ public static class ArenaShapeClipper
                     MathF.Max(0.1f, prim.Param1),
                     Math.Clamp(prim.Param3, 0f, MathF.PI),
                     workspace,
-                    ref consumer);
+                    ref consumer,
+                    emitStroke);
                 break;
 
             case HazardKind.Rect:
-                ClipRectHazard(in arena, prim.Origin, prim.FacingRadians, MathF.Max(0f, prim.Param1), MathF.Max(0f, prim.Param3), MathF.Max(0f, prim.Param2), workspace, ref consumer);
+                ClipRectHazard(in arena, prim.Origin, prim.FacingRadians, MathF.Max(0f, prim.Param1), MathF.Max(0f, prim.Param3), MathF.Max(0f, prim.Param2), workspace, ref consumer, emitStroke);
                 break;
 
             case HazardKind.Cross:
-                ClipCrossHazard(in arena, prim.Origin, prim.FacingRadians, MathF.Max(0f, prim.Param1), MathF.Max(0f, prim.Param2), workspace, ref consumer);
+                ClipCrossHazard(in arena, prim.Origin, prim.FacingRadians, MathF.Max(0f, prim.Param1), MathF.Max(0f, prim.Param2), workspace, ref consumer, emitStroke);
                 break;
 
             case HazardKind.Capsule:
-                ClipCapsuleHazard(in arena, prim.Origin, prim.SecondaryPoint, MathF.Max(0.1f, prim.Param1), workspace, ref consumer);
+                ClipCapsuleHazard(in arena, prim.Origin, prim.SecondaryPoint, MathF.Max(0.1f, prim.Param1), workspace, ref consumer, emitStroke);
                 break;
 
             case HazardKind.Polygon when prim.VertexCount >= 3:
-                ClipArbitraryHazardPolygon(in arena, in prim, workspace, ref consumer);
+                ClipArbitraryHazardPolygon(in arena, in prim, workspace, ref consumer, emitStroke);
                 break;
 
             case HazardKind.LineOfSight:
@@ -85,11 +91,11 @@ public static class ArenaShapeClipper
                 if (prim.LoSMode == LineOfSightMode.Rect)
                 {
                     var hw = prim.Param2 > 0f ? prim.Param2 : maxRange;
-                    ClipRectHazard(in arena, prim.Origin, prim.FacingRadians, maxRange, 0f, hw, workspace, ref consumer);
+                    ClipRectHazard(in arena, prim.Origin, prim.FacingRadians, maxRange, 0f, hw, workspace, ref consumer, emitStroke);
                 }
                 else
                 {
-                    ClipCircleHazard(in arena, prim.Origin, maxRange, workspace, ref consumer);
+                    ClipCircleHazard(in arena, prim.Origin, maxRange, workspace, ref consumer, emitStroke);
                 }
                 break;
             }
@@ -100,8 +106,141 @@ public static class ArenaShapeClipper
                 var innerR = MathF.Max(0f, prim.Param1 - halfW);
                 var outerR = MathF.Max(0.1f, prim.Param1 + halfW);
                 var halfAngle = Math.Clamp(prim.Param2, 0f, MathF.PI);
-                ClipDonutSectorHazard(in arena, prim.Origin, prim.FacingRadians, innerR, outerR, halfAngle, workspace, ref consumer);
+                ClipDonutSectorHazard(in arena, prim.Origin, prim.FacingRadians, innerR, outerR, halfAngle, workspace, ref consumer, emitStroke);
                 break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 将单个已裁切的 CCW 凸多边形与本帧已绘制的危险区凸片池做增量差集并输出互不重叠的残片，
+    /// 使相邻或重叠的危险区自然无缝拼合且不产生半透明重叠加深分界。
+    /// </summary>
+    public static void EmitUnionConvexFill<TConsumer>(
+        ReadOnlySpan<Vector2> polyCcw,
+        int groupId,
+        ArenaClipWorkspace workspace,
+        ref TConsumer consumer,
+        uint color = 0u)
+        where TConsumer : struct, IClippedGeometryConsumer
+    {
+        if (polyCcw.Length < 3 || ComputeSignedArea2(polyCcw) <= MinArea2)
+            return;
+
+        var snapshotCovCount = workspace.CoveredCount;
+        if (snapshotCovCount == 0)
+        {
+            ComputeAabb(polyCcw, out var min, out var max);
+            consumer.AcceptConvexFill(polyCcw);
+            workspace.TryAddCovered(polyCcw, min, max, groupId, color);
+            return;
+        }
+
+        workspace.ResetUnionStack();
+        EmitOrPushUnionTask(polyCcw, 0, snapshotCovCount, groupId, color, workspace, ref consumer);
+
+        var steps = 0;
+        Span<Vector2> aabbRect = stackalloc Vector2[4];
+        while (workspace.TryPopUnionStack(workspace.UnionActivePoly, out var activeCount, out var covIndex))
+        {
+            if (++steps > MaxUnionSteps)
+            {
+                // 极端弹幕超过步数护栏时直接输出剩余片，绝不静默丢片。
+                consumer.AcceptConvexFill(workspace.UnionActivePoly.AsSpan(0, activeCount));
+                while (workspace.TryPopUnionStack(workspace.UnionActivePoly, out var remPopCount, out _))
+                    consumer.AcceptConvexFill(workspace.UnionActivePoly.AsSpan(0, remPopCount));
+                return;
+            }
+
+            workspace.UnionActivePoly.AsSpan(0, activeCount).CopyTo(workspace.UnionRemA);
+            var remSrc = workspace.UnionRemA;
+            var remDst = workspace.UnionRemB;
+            var remCount = activeCount;
+            var nextCov = covIndex + 1;
+
+            var covPoly = workspace.GetCoveredPolygon(covIndex);
+            if (covPoly.Length > 6)
+            {
+                var cMin = workspace.CoveredMin[covIndex];
+                var cMax = workspace.CoveredMax[covIndex];
+                aabbRect[0] = new Vector2(cMin.X, cMin.Y);
+                aabbRect[1] = new Vector2(cMax.X, cMin.Y);
+                aabbRect[2] = new Vector2(cMax.X, cMax.Y);
+                aabbRect[3] = new Vector2(cMin.X, cMax.Y);
+                SubtractUnionEdges(aabbRect, nextCov, snapshotCovCount, groupId, color, workspace, ref remSrc, ref remDst, ref remCount, ref consumer);
+                if (remCount < 3 || ComputeSignedArea2(remSrc.AsSpan(0, remCount)) <= MinArea2)
+                    continue;
+            }
+
+            SubtractUnionEdges(covPoly, nextCov, snapshotCovCount, groupId, color, workspace, ref remSrc, ref remDst, ref remCount, ref consumer);
+        }
+    }
+
+    /// <summary>
+    /// 从当前已覆盖危险区凸片池提取所有真正裸露在最外层的边界线段（剔除与任意相邻/重叠凸片共享的内部拼接边），
+    /// 供渲染器仅在外轮廓外侧绘制 1px 抗锯齿羽化裙边。
+    /// </summary>
+    public static void EmitCoveredOuterEdgeSegments<TConsumer>(
+        ArenaClipWorkspace workspace,
+        ref TConsumer consumer)
+        where TConsumer : struct, IOuterEdgeConsumer
+    {
+        var covCount = workspace.CoveredCount;
+        if (covCount <= 0)
+            return;
+
+        Span<(float T0, float T1)> intervals = stackalloc (float, float)[MaxSegmentIntervals];
+        for (var p = 0; p < covCount; p++)
+        {
+            var poly = workspace.GetCoveredPolygon(p);
+            var n = poly.Length;
+            var color = workspace.GetCoveredColor(p);
+            for (var e = 0; e < n; e++)
+            {
+                var a = poly[e];
+                var b = poly[(e + 1) % n];
+                var edge = b - a;
+                var lenSq = edge.LengthSquared();
+                if (lenSq < MinOuterEdgeLenSq)
+                    continue;
+
+                var invLen = 1f / MathF.Sqrt(lenSq);
+                var outNormal = new Vector2(edge.Y * invLen, -edge.X * invLen);
+                var pa = a + (outNormal * OuterEdgeProbeEps);
+                var pb = b + (outNormal * OuterEdgeProbeEps);
+                var eMin = Vector2.Min(pa, pb);
+                var eMax = Vector2.Max(pa, pb);
+
+                intervals[0] = (0f, 1f);
+                var intCount = 1;
+                for (var q = 0; q < covCount && intCount > 0; q++)
+                {
+                    if (q == p)
+                        continue;
+
+                    var cMin = workspace.CoveredMin[q];
+                    var cMax = workspace.CoveredMax[q];
+                    if (eMax.X < cMin.X || eMin.X > cMax.X || eMax.Y < cMin.Y || eMin.Y > cMax.Y)
+                        continue;
+
+                    if (TryClipSegmentConvex(pa, pb, workspace.GetCoveredPolygon(q), out var cut0, out var cut1)
+                        && cut1 > cut0 + 1e-5f)
+                    {
+                        intCount = SubtractInterval(intervals, intCount, cut0, cut1);
+                    }
+                }
+
+                for (var k = 0; k < intCount; k++)
+                {
+                    var iv = intervals[k];
+                    if (iv.T1 - iv.T0 <= MinIntervalLen)
+                        continue;
+
+                    var s0 = Vector2.Lerp(a, b, iv.T0);
+                    var s1 = Vector2.Lerp(a, b, iv.T1);
+                    if (Vector2.DistanceSquared(s0, s1) > MinOuterEdgeLenSq)
+                        consumer.AcceptOuterEdge(s0, s1, color);
+                }
             }
         }
     }
@@ -347,7 +486,7 @@ public static class ArenaShapeClipper
             || !float.IsFinite(radius) || radius <= 1e-4f)
             return;
 
-        var unit = radius >= 8f ? workspace.UnitCircle64 : workspace.UnitCircle36;
+        var unit = radius >= 8f ? workspace.UnitCircle64 : workspace.UnitCircleHazard;
         var count = unit.Length;
         var first = center + (unit[0] * radius);
         var prev = first;
@@ -476,16 +615,18 @@ public static class ArenaShapeClipper
         Vector2 center,
         float radius,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
-        var count = BuildCirclePolygonCcw(center, radius, workspace.UnitCircle36, workspace.Subject);
+        var count = BuildCirclePolygonCcw(center, radius, workspace.UnitCircleHazard, workspace.Subject);
         if (count < 3)
             return;
 
         var poly = workspace.Subject.AsSpan(0, count);
         ClipConvexPolygon(in arena, poly, workspace, ref consumer);
-        EmitClosedPolylineStroke(in arena, poly, workspace, ref consumer);
+        if (emitStroke)
+            EmitClosedPolylineStroke(in arena, poly, workspace, ref consumer);
     }
 
     private static void ClipDonutHazard<TConsumer>(
@@ -494,18 +635,19 @@ public static class ArenaShapeClipper
         float innerRadius,
         float outerRadius,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
         var inner = Math.Clamp(innerRadius, 0f, outerRadius);
         if (inner <= 0.05f)
         {
-            ClipCircleHazard(in arena, center, outerRadius, workspace, ref consumer);
+            ClipCircleHazard(in arena, center, outerRadius, workspace, ref consumer, emitStroke);
             return;
         }
 
         const int segs = HazardCircleSegments;
-        var unit = workspace.UnitCircle36;
+        var unit = workspace.UnitCircleHazard;
         Span<Vector2> quad = stackalloc Vector2[4];
         for (var s = 0; s < segs; s++)
         {
@@ -517,14 +659,17 @@ public static class ArenaShapeClipper
             var i0 = center + (u0 * inner);
             var i1 = center + (u1 * inner);
 
-            // UnitCircle36 按角度递增为 CCW，故 (inner[s], outer[s], outer[s+1], inner[s+1]) 严格 CCW。
+            // UnitCircleHazard 按角度递增为 CCW，故 (inner[s], outer[s], outer[s+1], inner[s+1]) 严格 CCW。
             quad[0] = i0;
             quad[1] = o0;
             quad[2] = o1;
             quad[3] = i1;
             ClipConvexPolygon(in arena, quad, workspace, ref consumer);
-            ClipStrokeSegment(in arena, o0, o1, workspace, ref consumer);
-            ClipStrokeSegment(in arena, i0, i1, workspace, ref consumer);
+            if (emitStroke)
+            {
+                ClipStrokeSegment(in arena, o0, o1, workspace, ref consumer);
+                ClipStrokeSegment(in arena, i0, i1, workspace, ref consumer);
+            }
         }
     }
 
@@ -535,7 +680,8 @@ public static class ArenaShapeClipper
         float radius,
         float halfAngle,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
         if (halfAngle <= 1e-4f)
@@ -543,7 +689,7 @@ public static class ArenaShapeClipper
 
         if (halfAngle >= MathF.PI - 1e-4f)
         {
-            ClipCircleHazard(in arena, origin, radius, workspace, ref consumer);
+            ClipCircleHazard(in arena, origin, radius, workspace, ref consumer, emitStroke);
             return;
         }
 
@@ -561,7 +707,8 @@ public static class ArenaShapeClipper
             }
             var total = segs + 2;
             ClipConvexPolygon(in arena, fan.AsSpan(0, total), workspace, ref consumer);
-            EmitClosedPolylineStroke(in arena, fan.AsSpan(0, total), workspace, ref consumer);
+            if (emitStroke)
+                EmitClosedPolylineStroke(in arena, fan.AsSpan(0, total), workspace, ref consumer);
             return;
         }
 
@@ -577,10 +724,13 @@ public static class ArenaShapeClipper
         var count1 = halfSegs + 2;
         ClipConvexPolygon(in arena, fan1.AsSpan(0, count1), workspace, ref consumer);
 
-        // 第一半侧边与弧。
-        ClipStrokeSegment(in arena, fan1[0], fan1[1], workspace, ref consumer);
-        for (var s = 1; s < count1 - 1; s++)
-            ClipStrokeSegment(in arena, fan1[s], fan1[s + 1], workspace, ref consumer);
+        if (emitStroke)
+        {
+            // 第一半侧边与弧。
+            ClipStrokeSegment(in arena, fan1[0], fan1[1], workspace, ref consumer);
+            for (var s = 1; s < count1 - 1; s++)
+                ClipStrokeSegment(in arena, fan1[s], fan1[s + 1], workspace, ref consumer);
+        }
 
         var fan2 = workspace.Subject;
         fan2[0] = origin;
@@ -592,10 +742,13 @@ public static class ArenaShapeClipper
         var count2 = halfSegs + 2;
         ClipConvexPolygon(in arena, fan2.AsSpan(0, count2), workspace, ref consumer);
 
-        // 第二半弧与另一侧边。
-        for (var s = 1; s < count2 - 1; s++)
-            ClipStrokeSegment(in arena, fan2[s], fan2[s + 1], workspace, ref consumer);
-        ClipStrokeSegment(in arena, fan2[count2 - 1], fan2[0], workspace, ref consumer);
+        if (emitStroke)
+        {
+            // 第二半弧与另一侧边。
+            for (var s = 1; s < count2 - 1; s++)
+                ClipStrokeSegment(in arena, fan2[s], fan2[s + 1], workspace, ref consumer);
+            ClipStrokeSegment(in arena, fan2[count2 - 1], fan2[0], workspace, ref consumer);
+        }
     }
 
     private static void ClipDonutSectorHazard<TConsumer>(
@@ -606,7 +759,8 @@ public static class ArenaShapeClipper
         float outerRadius,
         float halfAngle,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
         if (halfAngle <= 1e-4f)
@@ -614,17 +768,17 @@ public static class ArenaShapeClipper
 
         if (innerRadius <= 0.05f)
         {
-            ClipConeHazard(in arena, origin, facingRadians, outerRadius, halfAngle, workspace, ref consumer);
+            ClipConeHazard(in arena, origin, facingRadians, outerRadius, halfAngle, workspace, ref consumer, emitStroke);
             return;
         }
 
         if (halfAngle >= MathF.PI - 1e-4f)
         {
-            ClipDonutHazard(in arena, origin, innerRadius, outerRadius, workspace, ref consumer);
+            ClipDonutHazard(in arena, origin, innerRadius, outerRadius, workspace, ref consumer, emitStroke);
             return;
         }
 
-        ClipDonutSectorCore(in arena, origin, facingRadians, innerRadius, outerRadius, halfAngle, ConeArcSegments, workspace, ref consumer);
+        ClipDonutSectorCore(in arena, origin, facingRadians, innerRadius, outerRadius, halfAngle, ConeArcSegments, workspace, ref consumer, emitStroke);
     }
 
     private static void ClipDonutSectorCore<TConsumer>(
@@ -636,7 +790,8 @@ public static class ArenaShapeClipper
         float halfAngle,
         int segs,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
         var inner = Math.Clamp(innerRadius, 0f, outerRadius);
@@ -661,11 +816,17 @@ public static class ArenaShapeClipper
             quad[2] = outerPts[s + 1];
             quad[3] = innerPts[s + 1];
             ClipConvexPolygon(in arena, quad, workspace, ref consumer);
-            ClipStrokeSegment(in arena, outerPts[s], outerPts[s + 1], workspace, ref consumer);
-            ClipStrokeSegment(in arena, innerPts[s], innerPts[s + 1], workspace, ref consumer);
+            if (emitStroke)
+            {
+                ClipStrokeSegment(in arena, outerPts[s], outerPts[s + 1], workspace, ref consumer);
+                ClipStrokeSegment(in arena, innerPts[s], innerPts[s + 1], workspace, ref consumer);
+            }
         }
-        ClipStrokeSegment(in arena, innerPts[0], outerPts[0], workspace, ref consumer);
-        ClipStrokeSegment(in arena, innerPts[safeSegs], outerPts[safeSegs], workspace, ref consumer);
+        if (emitStroke)
+        {
+            ClipStrokeSegment(in arena, innerPts[0], outerPts[0], workspace, ref consumer);
+            ClipStrokeSegment(in arena, innerPts[safeSegs], outerPts[safeSegs], workspace, ref consumer);
+        }
     }
 
     private static void ClipRectHazard<TConsumer>(
@@ -676,7 +837,8 @@ public static class ArenaShapeClipper
         float backLen,
         float halfWidth,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
         if (halfWidth <= 1e-4f || (frontLen + backLen) <= 1e-4f)
@@ -696,7 +858,8 @@ public static class ArenaShapeClipper
             front - (right * halfWidth),
         };
         ClipConvexPolygon(in arena, rect, workspace, ref consumer);
-        EmitClosedPolylineStroke(in arena, rect, workspace, ref consumer);
+        if (emitStroke)
+            EmitClosedPolylineStroke(in arena, rect, workspace, ref consumer);
     }
 
     private static void ClipCrossHazard<TConsumer>(
@@ -706,7 +869,8 @@ public static class ArenaShapeClipper
         float armLength,
         float halfWidth,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
         if (armLength <= 1e-4f || halfWidth <= 1e-4f)
@@ -714,7 +878,7 @@ public static class ArenaShapeClipper
 
         if (armLength <= halfWidth + 1e-4f)
         {
-            ClipRectHazard(in arena, origin, facingRadians, armLength, armLength, armLength, workspace, ref consumer);
+            ClipRectHazard(in arena, origin, facingRadians, armLength, armLength, armLength, workspace, ref consumer, emitStroke);
             return;
         }
 
@@ -753,23 +917,26 @@ public static class ArenaShapeClipper
         };
         ClipConvexPolygon(in arena, leftArm, workspace, ref consumer);
 
-        // 描边使用真实 12 顶点十字外轮廓，不画内部衔接线。
-        Span<Vector2> contour = stackalloc Vector2[12]
+        if (emitStroke)
         {
-            origin + fLen - rHw,
-            origin + fHw - rHw,
-            origin + fHw - rLen,
-            origin - fHw - rLen,
-            origin - fHw - rHw,
-            origin - fLen - rHw,
-            origin - fLen + rHw,
-            origin - fHw + rHw,
-            origin - fHw + rLen,
-            origin + fHw + rLen,
-            origin + fHw + rHw,
-            origin + fLen + rHw,
-        };
-        EmitClosedPolylineStroke(in arena, contour, workspace, ref consumer);
+            // 描边使用真实 12 顶点十字外轮廓，不画内部衔接线。
+            Span<Vector2> contour = stackalloc Vector2[12]
+            {
+                origin + fLen - rHw,
+                origin + fHw - rHw,
+                origin + fHw - rLen,
+                origin - fHw - rLen,
+                origin - fHw - rHw,
+                origin - fLen - rHw,
+                origin - fLen + rHw,
+                origin - fHw + rHw,
+                origin - fHw + rLen,
+                origin + fHw + rLen,
+                origin + fHw + rHw,
+                origin + fLen + rHw,
+            };
+            EmitClosedPolylineStroke(in arena, contour, workspace, ref consumer);
+        }
     }
 
     private static void ClipCapsuleHazard<TConsumer>(
@@ -778,7 +945,8 @@ public static class ArenaShapeClipper
         Vector2 end,
         float radius,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
         if (!float.IsFinite(end.X) || !float.IsFinite(end.Y) || !float.IsFinite(radius))
@@ -788,7 +956,7 @@ public static class ArenaShapeClipper
         var len = delta.Length();
         if (len < 1e-3f)
         {
-            ClipCircleHazard(in arena, start, radius, workspace, ref consumer);
+            ClipCircleHazard(in arena, start, radius, workspace, ref consumer, emitStroke);
             return;
         }
 
@@ -812,14 +980,16 @@ public static class ArenaShapeClipper
 
         var span = contour.AsSpan(0, idx);
         ClipConvexPolygon(in arena, span, workspace, ref consumer);
-        EmitClosedPolylineStroke(in arena, span, workspace, ref consumer);
+        if (emitStroke)
+            EmitClosedPolylineStroke(in arena, span, workspace, ref consumer);
     }
 
     private static void ClipArbitraryHazardPolygon<TConsumer>(
         in ArenaBounds arena,
         in HazardPrimitive prim,
         ArenaClipWorkspace workspace,
-        ref TConsumer consumer)
+        ref TConsumer consumer,
+        bool emitStroke = true)
         where TConsumer : struct, IClippedGeometryConsumer
     {
         var n = Math.Min((int)prim.VertexCount, 8);
@@ -845,7 +1015,8 @@ public static class ArenaShapeClipper
             TriangulateAndClipSmallPolygonCcw(in arena, poly, workspace, ref consumer);
         }
 
-        EmitClosedPolylineStroke(in arena, poly, workspace, ref consumer);
+        if (emitStroke)
+            EmitClosedPolylineStroke(in arena, poly, workspace, ref consumer);
     }
 
     private static void TriangulateAndClipSmallPolygonCcw<TConsumer>(
@@ -1549,6 +1720,88 @@ public static class ArenaShapeClipper
         var c2 = Cross(c - b, p - b);
         var c3 = Cross(a - c, p - c);
         return c1 >= -1e-6f && c2 >= -1e-6f && c3 >= -1e-6f;
+    }
+
+    private static int FindNextOverlappingCovered(
+        ReadOnlySpan<Vector2> poly,
+        int startIndex,
+        int covCount,
+        int groupId,
+        ArenaClipWorkspace workspace,
+        out Vector2 pMin,
+        out Vector2 pMax)
+    {
+        ComputeAabb(poly, out pMin, out pMax);
+        for (var i = startIndex; i < covCount; i++)
+        {
+            if (groupId >= 0 && workspace.GetCoveredGroupId(i) == groupId)
+                continue;
+
+            var cMin = workspace.CoveredMin[i];
+            var cMax = workspace.CoveredMax[i];
+            if (pMax.X <= cMin.X + UnionTouchEps || pMin.X >= cMax.X - UnionTouchEps
+                || pMax.Y <= cMin.Y + UnionTouchEps || pMin.Y >= cMax.Y - UnionTouchEps)
+                continue;
+
+            return i;
+        }
+        return -1;
+    }
+
+    private static void EmitOrPushUnionTask<TConsumer>(
+        ReadOnlySpan<Vector2> poly,
+        int startCovIndex,
+        int covCount,
+        int groupId,
+        uint color,
+        ArenaClipWorkspace workspace,
+        ref TConsumer consumer)
+        where TConsumer : struct, IClippedGeometryConsumer
+    {
+        var nextCov = FindNextOverlappingCovered(poly, startCovIndex, covCount, groupId, workspace, out var pMin, out var pMax);
+        if (nextCov < 0)
+        {
+            consumer.AcceptConvexFill(poly);
+            workspace.TryAddCovered(poly, pMin, pMax, groupId, color);
+        }
+        else
+        {
+            workspace.PushUnionStack(poly, nextCov);
+        }
+    }
+
+    private static void SubtractUnionEdges<TConsumer>(
+        ReadOnlySpan<Vector2> clipCcw,
+        int nextCovIndex,
+        int covCount,
+        int groupId,
+        uint color,
+        ArenaClipWorkspace workspace,
+        ref Vector2[] remSrc,
+        ref Vector2[] remDst,
+        ref int remCount,
+        ref TConsumer consumer)
+        where TConsumer : struct, IClippedGeometryConsumer
+    {
+        var edgeCount = clipCcw.Length;
+        for (var e = 0; e < edgeCount && remCount >= 3; e++)
+        {
+            var a = clipCcw[e];
+            var b = clipCcw[(e + 1) % edgeCount];
+            var remSpan = remSrc.AsSpan(0, remCount);
+
+            var outsideCount = ClipHalfPlane(remSpan, a, b, keepLeft: false, workspace.UnionCutOut);
+            if (outsideCount >= 3)
+            {
+                var outsideSpan = workspace.UnionCutOut.AsSpan(0, outsideCount);
+                if (ComputeSignedArea2(outsideSpan) > MinArea2)
+                    EmitOrPushUnionTask(outsideSpan, nextCovIndex, covCount, groupId, color, workspace, ref consumer);
+            }
+
+            var insideCount = ClipHalfPlane(remSpan, a, b, keepLeft: true, remDst);
+            (remSrc, remDst) = (remDst, remSrc);
+            remCount = insideCount;
+        }
     }
 
     private static float ComputeSignedArea2(ReadOnlySpan<Vector2> poly)

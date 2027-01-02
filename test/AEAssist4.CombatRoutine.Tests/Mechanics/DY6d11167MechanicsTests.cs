@@ -190,7 +190,7 @@ public sealed class DY6d11167MechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -205,7 +205,7 @@ public sealed class DY6d11167MechanicsTests
             Step(script, tracker, sink, nowMs, ref frameIdx, arenaCenter, arenaCenter,
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             var stillPresent = false;
             for (var i = 0; i < postMeta.Length; i++)
             {
@@ -247,7 +247,7 @@ public sealed class DY6d11167MechanicsTests
                     new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36508u, 20_000L, 2, 2UL, TargetObjectId: AllyPlayerId)
                 ]);
 
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             var hazards = sink.Hazards;
             var found36513 = false;
             var found36508 = false;

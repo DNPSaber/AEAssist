@@ -414,7 +414,7 @@ public sealed class T04WarriorOfLightMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(6f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidBrimstoneEarth, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBrimstoneEarth, sink.Hazards[0].ActionId);
 
             // Suiton knockback 20252 and ResetRun cleanup.
             Step(activeP2, tracker, sink, 40_000L, ref frameIdx, new Vector2(100f, 106f), new Vector2(108f, 100f),

@@ -197,6 +197,28 @@ public sealed class RadarDangerAlertEvaluatorTests
         Assert.True(legacy.ShowDangerHighlight);
     }
 
+    [Fact]
+    public void HasBoundedArenaBorderDetectsIslandsArenaAndLearnedDeathwall()
+    {
+        Assert.False(RadarDangerAlertEvaluator.HasBoundedArenaBorder(null));
+        Assert.False(RadarDangerAlertEvaluator.HasBoundedArenaBorder(new RadarRenderSnapshot()));
+
+        var withArena = new RadarRenderSnapshot
+        {
+            Arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f),
+        };
+        Assert.True(RadarDangerAlertEvaluator.HasBoundedArenaBorder(withArena));
+
+        var withIslands = new RadarRenderSnapshot { IslandCount = 1 };
+        Assert.True(RadarDangerAlertEvaluator.HasBoundedArenaBorder(withIslands));
+
+        var withDeathwall = new RadarRenderSnapshot
+        {
+            LearnedDeathwall = ArenaBounds.CreateRect(new Vector2(100f, 100f), 15f, 15f),
+        };
+        Assert.True(RadarDangerAlertEvaluator.HasBoundedArenaBorder(withDeathwall));
+    }
+
     private static HazardPrimitive CreateCircle(Vector2 origin, float radius) => new()
     {
         Kind = HazardKind.Circle,

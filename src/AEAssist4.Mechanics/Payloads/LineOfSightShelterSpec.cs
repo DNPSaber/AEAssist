@@ -132,5 +132,5 @@ public readonly struct LineOfSightShelterSpec
 
     /// <summary>无损转换为单槽位 <see cref="HazardPrimitive"/>（仅占用 <c>HazardMask</c> 的 1 个槽位）。</summary>
     public HazardPrimitive ToHazardPrimitive() =>
-        HazardPrimitive.CreateLineOfSight(in this);
+        HazardPrimitive.CreateLineOfSight(in this) with { ActionId = ActionId };
 }

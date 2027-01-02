@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p1serichthonios",
   "encounterId": "ecs-p1serichthonios",
-  "encounterHash": "017e55d4fd7c3d85",
-  "liveCasts": {"scriptHash":"017e55d4fd7c3d859e6bbf47998a2fb03c3c01658d9afc09db6c3bf0da09bd27","cast":[],"area":[],"damage":[],"knockback":[]},
+  "encounterHash": "509d3ba7df0acb49",
+  "liveCasts": {"contentHash":"509d3ba7df0acb4961755dff6e6490745356a3c4d3ee4714dc2693f44fd5a607","cast":[],"area":[],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

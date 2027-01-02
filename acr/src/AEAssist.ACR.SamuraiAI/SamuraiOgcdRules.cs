@@ -106,7 +106,7 @@ internal static class SamuraiOgcdRules
             IntentBuild.Ogcd(MeikyoShisui.Key, target: ActionTarget.Self).Intent with
             {
                 PrePull = true,
-                AllowIdleOgcd = true,
+                OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle,
             });
     }
 

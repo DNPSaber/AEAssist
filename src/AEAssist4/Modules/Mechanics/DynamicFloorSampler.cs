@@ -14,6 +14,104 @@ public readonly record struct DynamicFloorFrameStats(
     int RestoredCells);
 
 /// <summary>
+/// 零分配脏地板探测合并器：在物理射线入队前去重并合并相邻脏格，避免重复探测同一单元格或碎片化抖动。
+/// </summary>
+public sealed class FloorDirtyCoalescer
+{
+    private readonly byte[] _dirtyMask = new byte[DynamicFloorGrid.CellCount];
+    private readonly ushort[] _dirtyIndices = new ushort[DynamicFloorGrid.CellCount];
+    private int _dirtyCount;
+
+    /// <summary>当前待刷新的唯一脏格数量。</summary>
+    public int PendingCount => _dirtyCount;
+
+    /// <summary>累计去重丢弃的重复脏格提交次数。</summary>
+    public int CoalescedDuplicateCount { get; private set; }
+
+    /// <summary>最近一次刷新时合并出的 4-邻接连通簇数量。</summary>
+    public int LastClusterCount { get; private set; }
+
+    /// <summary>清空待刷新脏格与统计计数器。</summary>
+    public void Reset()
+    {
+        for (var i = 0; i < _dirtyCount; i++)
+            _dirtyMask[_dirtyIndices[i]] = 0;
+        _dirtyCount = 0;
+        CoalescedDuplicateCount = 0;
+        LastClusterCount = 0;
+    }
+
+    /// <summary>登记一个待探测脏格（重复提交自动合并计数，零堆分配）。</summary>
+    public bool MarkDirtyCell(int gx, int gz)
+    {
+        if ((uint)gx >= DynamicFloorGrid.GridSide || (uint)gz >= DynamicFloorGrid.GridSide)
+            return false;
+
+        var idx = (gz * DynamicFloorGrid.GridSide) + gx;
+        if (_dirtyMask[idx] != 0)
+        {
+            CoalescedDuplicateCount++;
+            return false;
+        }
+
+        _dirtyMask[idx] = 1;
+        _dirtyIndices[_dirtyCount++] = (ushort)idx;
+        return true;
+    }
+
+    /// <summary>批量登记矩形区域内的脏格（重复自动去重）。</summary>
+    public int MarkDirtyRect(int minX, int minZ, int maxX, int maxZ)
+    {
+        var x0 = Math.Max(0, minX);
+        var z0 = Math.Max(0, minZ);
+        var x1 = Math.Min(DynamicFloorGrid.GridSide - 1, maxX);
+        var z1 = Math.Min(DynamicFloorGrid.GridSide - 1, maxZ);
+        var added = 0;
+        for (var gz = z0; gz <= z1; gz++)
+        {
+            for (var gx = x0; gx <= x1; gx++)
+            {
+                if (MarkDirtyCell(gx, gz))
+                    added++;
+            }
+        }
+        return added;
+    }
+
+    /// <summary>将合并后的唯一脏格按簇统计并刷新输出至目标缓冲（返回写入数量，零堆分配）。</summary>
+    public int FlushTo(Span<ushort> destination)
+    {
+        var clusterCount = 0;
+        var toFlush = Math.Min(_dirtyCount, destination.Length);
+        for (var i = 0; i < toFlush; i++)
+        {
+            var idx = _dirtyIndices[i];
+            var gx = idx % DynamicFloorGrid.GridSide;
+            var gz = idx / DynamicFloorGrid.GridSide;
+            var hasPriorNeighbor =
+                (gx > 0 && _dirtyMask[idx - 1] == 2)
+                || (gz > 0 && _dirtyMask[idx - DynamicFloorGrid.GridSide] == 2)
+                || (gx + 1 < DynamicFloorGrid.GridSide && _dirtyMask[idx + 1] == 2)
+                || (gz + 1 < DynamicFloorGrid.GridSide && _dirtyMask[idx + DynamicFloorGrid.GridSide] == 2);
+            if (!hasPriorNeighbor)
+                clusterCount++;
+
+            _dirtyMask[idx] = 2;
+            destination[i] = idx;
+        }
+
+        for (var i = 0; i < toFlush; i++)
+            _dirtyMask[_dirtyIndices[i]] = 0;
+        var remaining = _dirtyCount - toFlush;
+        if (remaining > 0)
+            Array.Copy(_dirtyIndices, toFlush, _dirtyIndices, 0, remaining);
+        _dirtyCount = remaining;
+        LastClusterCount = clusterCount;
+        return toFlush;
+    }
+}
+
+/// <summary>
 /// 动态地面物理拓扑采样器（单线程、热路径零堆分配）：
 /// 驱动 <see cref="IMemApiCollision"/> 按每帧射线与耗时预算填充 <see cref="DynamicFloorGrid"/>，
 /// 支持有限场地全量/事件重采样、无界场地 BFS 洪水填充防跳崖、<c>MapEffect</c> 延迟二次校验与 <c>trust.terrain.diff</c> 日志输出。
@@ -56,6 +154,8 @@ public sealed class DynamicFloorSampler
 
     private readonly ushort[] _probeQueue = new ushort[DynamicFloorGrid.CellCount];
     private readonly byte[] _probeQueued = new byte[DynamicFloorGrid.CellCount];
+    private readonly FloorDirtyCoalescer _dirtyCoalescer = new();
+    private readonly ushort[] _dirtyFlushScratch = new ushort[DynamicFloorGrid.CellCount];
     private readonly byte[] _resampleDilationScratch = new byte[DynamicFloorGrid.CellCount];
     private readonly ushort[] _barrierQueue = new ushort[DynamicFloorGrid.CellCount * 2];
     private readonly ushort[] _barrierQueueScratch = new ushort[DynamicFloorGrid.CellCount * 2];
@@ -111,10 +211,14 @@ public sealed class DynamicFloorSampler
     /// <summary>最近一帧的采样统计读数。</summary>
     public DynamicFloorFrameStats LastFrameStats => _lastFrameStats;
 
+    /// <summary>关联的零分配脏格合并器（用于合并重复/相邻地板重采样请求）。</summary>
+    public FloorDirtyCoalescer DirtyCoalescer => _dirtyCoalescer;
+
     /// <summary>清空采样队列、缓存事件、差异基线与底层网格状态。</summary>
     public void Reset()
     {
         ClearProbeQueue();
+        _dirtyCoalescer.Reset();
         ClearBarrierQueueAndState();
         Array.Clear(_diffBeforeCells);
         Array.Clear(_recentMapEffects);
@@ -775,56 +879,20 @@ public sealed class DynamicFloorSampler
     private static bool IsTerrainRelevantDirectorUpdate(uint actionId) =>
         actionId is DirectorUpdateArenaChange or DirectorUpdateBarrierOpen or DirectorUpdateBarrierClose;
 
+    /// <summary>将合并后的脏地板格刷入待探测队列（零堆分配）。</summary>
+    public int FlushDirtyCoalescer()
+    {
+        var count = _dirtyCoalescer.FlushTo(_dirtyFlushScratch);
+        for (var i = 0; i < count; i++)
+        {
+            var idx = _dirtyFlushScratch[i];
+            EnqueueCell(idx % DynamicFloorGrid.GridSide, idx / DynamicFloorGrid.GridSide);
+        }
+        return count;
+    }
+
     private static ulong ComputeBoundedArenaFingerprint(in ArenaBounds arena) =>
-        MixArenaFingerprint(14695981039346656037UL, in arena, depth: 0);
-
-    private static ulong MixArenaFingerprint(ulong hash, in ArenaBounds arena, int depth)
-    {
-        hash = MixFnv64(hash, (ulong)arena.Kind);
-        hash = MixQuantizedFloat(hash, arena.Center.X);
-        hash = MixQuantizedFloat(hash, arena.Center.Y);
-        hash = MixQuantizedFloat(hash, arena.Param1);
-        hash = MixQuantizedFloat(hash, arena.Param2);
-        hash = MixQuantizedFloat(hash, arena.RotationRadians);
-
-        if (arena.Kind == ArenaBoundsKind.ConvexPolygon)
-        {
-            var verts = arena.Vertices;
-            hash = MixFnv64(hash, (ulong)verts.Length);
-            for (var i = 0; i < verts.Length; i++)
-            {
-                hash = MixQuantizedFloat(hash, verts[i].X);
-                hash = MixQuantizedFloat(hash, verts[i].Y);
-            }
-        }
-        else if (arena.Kind == ArenaBoundsKind.Composite && depth < 4)
-        {
-            var holes = arena.Holes;
-            hash = MixFnv64(hash, (ulong)holes.Length);
-            for (var i = 0; i < holes.Length; i++)
-            {
-                var child = holes[i];
-                hash = MixArenaFingerprint(hash, in child, depth + 1);
-            }
-        }
-
-        return hash;
-    }
-
-    private static ulong MixQuantizedFloat(ulong hash, float value)
-    {
-        var quantized = float.IsFinite(value)
-            ? (long)MathF.Round(value * 100f)
-            : long.MinValue;
-        return MixFnv64(hash, unchecked((ulong)quantized));
-    }
-
-    private static ulong MixFnv64(ulong hash, ulong value)
-    {
-        hash ^= value;
-        hash *= 1099511628211UL;
-        return hash;
-    }
+        ArenaTopologyResolver.ComputeArenaFingerprint(in arena);
 
     private bool CollectMapEffects(ReadOnlySpan<CombatEvent> events, out bool hasTerrainDirectorUpdate)
     {

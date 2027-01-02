@@ -26,23 +26,23 @@ public sealed class EnemyTargetRankerTests
         var provider = new AoeProvider(13);
         var ranker = new EnemyTargetRanker([new Rule(70, 12, 10), new Rule(70, 13, 10), new Rule(70, 14, null), new Rule(70, 16, 20)],
             (id, _) => id == mechanic.ObjectId);
-        Assert.Equal(12UL, ranker.Pick(frame, new(), false, out var advice, provider, 42)?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in frame, new(), false) { AoeProvider = provider, Epoch = 42 }, out var advice, out _)?.ObjectId);
         Assert.Equal(13UL, advice.ObjectId);
         Assert.Equal(new ulong[] { 12, 13 }, provider.CandidateIds);
         Assert.Equal(new ulong[] { 11, 12, 13, 15, 16, 17 }, provider.EnemyIds); // 超出主目标距离或未进敌对列表的实体仍可被溅射命中。
         Assert.Equal(new ulong[] { 14 }, provider.ExcludedIds);
         Assert.Equal(42, provider.Epoch);
         provider.Target = 14;
-        Assert.Equal(12UL, ranker.Pick(frame, new(), false, out advice, provider)?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in frame, new(), false) { AoeProvider = provider }, out advice, out _)?.ObjectId);
         Assert.False(advice.IsValid);
         provider.Target = 11;
-        Assert.Equal(12UL, ranker.Pick(frame, new(), false, out advice, provider)?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in frame, new(), false) { AoeProvider = provider }, out advice, out _)?.ObjectId);
         Assert.False(advice.IsValid);
         provider.Target = 16;
-        Assert.Equal(12UL, ranker.Pick(frame, new(), false, out advice, provider)?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in frame, new(), false) { AoeProvider = provider }, out advice, out _)?.ObjectId);
         Assert.False(advice.IsValid);
         provider.Target = 999;
-        Assert.Equal(12UL, ranker.Pick(frame, new(), false, out advice, provider)?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in frame, new(), false) { AoeProvider = provider }, out advice, out _)?.ObjectId);
         Assert.False(advice.IsValid);
     }
 
@@ -88,8 +88,11 @@ public sealed class EnemyTargetRankerTests
         var provider = new AoeProvider(11);
         var ranker = new EnemyTargetRanker([]);
 
-        Assert.Equal(12UL, ranker.Pick(frame, new(), false, out var advice, provider,
-            excludedTargets: invincible ? null : new HashSet<ulong> { 11 })?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in frame, new(), false)
+        {
+            AoeProvider = provider,
+            ExcludedTargets = invincible ? null : new HashSet<ulong> { 11 }
+        }, out var advice, out _)?.ObjectId);
         Assert.False(advice.IsValid);
         Assert.Equal(new ulong[] { 12, 13 }, provider.CandidateIds);
         Assert.Equal(new ulong[] { 12, 13 }, provider.EnemyIds);
@@ -105,7 +108,7 @@ public sealed class EnemyTargetRankerTests
         world.SetEnemyList([11, 12, 13]);
         world.SetEncounter(world.Encounter with { InCombat = true, DutyState = DutyState.InProgress, IsPvp = false });
         world.SetCurrentTarget(13);
-        var status = new StatusSnapshot(11, 325, null, 0, null);
+        var status = new StatusSnapshot(11, 325, null, 0, null) { IsPermanent = true };
         world.SetStatuses([status]);
         IReadOnlySet<uint>? statusIds = null;
         var publisher = new CombatFramePublisher(world, new TargetMemory()) { InvincibleStatus = () => statusIds };
@@ -216,7 +219,7 @@ public sealed class EnemyTargetRankerTests
         var frame = Frame([Enemy(11, 1), Enemy(12, 5)], 11, 12);
         frame = frame with { Encounter = frame.Encounter with { InCombat = combat, DutyState = duty } };
         var provider = new AoeProvider(12);
-        Assert.Equal(11UL, new EnemyTargetRanker([]).Pick(frame, new(), false, out var advice, provider)?.ObjectId);
+        Assert.Equal(11UL, new EnemyTargetRanker([]).Pick(new TargetRankRequest(in frame, new(), false) { AoeProvider = provider }, out var advice, out _)?.ObjectId);
         Assert.False(advice.IsValid);
         Assert.Equal(0, provider.Calls);
     }
@@ -233,11 +236,11 @@ public sealed class EnemyTargetRankerTests
         var provider = new AoeProvider(12);
         var ranker = new EnemyTargetRanker([]);
         var settings = new TargetSelectorSettings { KeepCurrentTarget = keepCurrent };
-        Assert.Equal(expectedHardTarget, ranker.Pick(frame, settings, preserveCurrent, out var advice, provider)?.ObjectId);
+        Assert.Equal(expectedHardTarget, ranker.Pick(new TargetRankRequest(in frame, settings, preserveCurrent) { AoeProvider = provider }, out var advice, out _)?.ObjectId);
         Assert.Equal(12UL, advice.ObjectId);
         Assert.Equal(1, provider.Calls);
         provider.Target = 0;
-        Assert.Equal(expectedHardTarget, ranker.Pick(frame, settings, preserveCurrent, out advice, provider)?.ObjectId);
+        Assert.Equal(expectedHardTarget, ranker.Pick(new TargetRankRequest(in frame, settings, preserveCurrent) { AoeProvider = provider }, out advice, out _)?.ObjectId);
         Assert.False(advice.IsValid);
     }
 
@@ -248,7 +251,7 @@ public sealed class EnemyTargetRankerTests
         var frame = Frame(enemies, enemies.Select(e => e.ObjectId).ToArray());
         frame = frame with { Encounter = frame.Encounter with { DutyState = DutyState.InProgress } };
         var provider = new AoeProvider(12);
-        Assert.Equal(11UL, new EnemyTargetRanker([]).Pick(frame, new(), false, out var advice, provider)?.ObjectId);
+        Assert.Equal(11UL, new EnemyTargetRanker([]).Pick(new TargetRankRequest(in frame, new(), false) { AoeProvider = provider }, out var advice, out _)?.ObjectId);
         Assert.False(advice.IsValid);
         Assert.Equal(0, provider.Calls);
     }
@@ -523,8 +526,11 @@ public sealed class EnemyTargetRankerTests
         frame = frame with { Encounter = frame.Encounter with { InDeepDungeon = true } };
         var ranker = new EnemyTargetRanker([new Rule(70, 14, null)]);
         var settings = new TargetSelectorSettings { AllowUnengagedInDeepDungeon = true };
-        Assert.Equal(19UL, ranker.Pick(frame, settings, false, out _, excludedTargets: new HashSet<ulong> { 15 },
-            blockedTargets: new HashSet<ulong> { 16 })?.ObjectId);
+        Assert.Equal(19UL, ranker.Pick(new TargetRankRequest(in frame, settings, false)
+        {
+            ExcludedTargets = new HashSet<ulong> { 15 },
+            BlockedTargets = new HashSet<ulong> { 16 }
+        }, out _, out _)?.ObjectId);
     }
 
     [Theory]
@@ -538,7 +544,7 @@ public sealed class EnemyTargetRankerTests
         var provider = new AoeProvider(13);
 
         var settings = new TargetSelectorSettings { AllowUnengagedInDeepDungeon = allowUnengaged };
-        Assert.Equal(12UL, ranker.Pick(frame, settings, false, out var advice, provider)?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in frame, settings, false) { AoeProvider = provider }, out var advice, out _)?.ObjectId);
         Assert.Equal(13UL, advice.ObjectId);
         Assert.Equal(new ulong[] { 13, 14 }, provider.CandidateIds);
         Assert.Equal(new ulong[] { 12, 13, 14 }, provider.EnemyIds);
@@ -653,25 +659,32 @@ public sealed class EnemyTargetRankerTests
         };
 
         // 1) 未到出现时刻（超出 2s 漂移容差）：不提权，选更近的 11。
-        Assert.Equal(11UL, ranker.Pick(AtCombatMs(10_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+        var f1 = AtCombatMs(10_000);
+        Assert.Equal(11UL, ranker.Pick(new TargetRankRequest(in f1, settings, false) { TimelineTargets = timedTargets }, out _, out _)?.ObjectId);
 
         // 2) 落入第一个可选中区间 [20s, 40s]（含 ±2s 漂移容差）：提权，选 12。
-        Assert.Equal(12UL, ranker.Pick(AtCombatMs(18_500), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
-        Assert.Equal(12UL, ranker.Pick(AtCombatMs(30_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+        var f2 = AtCombatMs(18_500);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in f2, settings, false) { TimelineTargets = timedTargets }, out _, out _)?.ObjectId);
+        var f3 = AtCombatMs(30_000);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in f3, settings, false) { TimelineTargets = timedTargets }, out _, out _)?.ObjectId);
 
         // 3) 两个可选中区间之间的空档（40s+2s < 50s < 60s-2s）：不提权，选更近的 11。
-        Assert.Equal(11UL, ranker.Pick(AtCombatMs(50_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+        var f4 = AtCombatMs(50_000);
+        Assert.Equal(11UL, ranker.Pick(new TargetRankRequest(in f4, settings, false) { TimelineTargets = timedTargets }, out _, out _)?.ObjectId);
 
         // 4) 第二个可选中区间 [60s, 80s]：再次提权，选 12。
-        Assert.Equal(12UL, ranker.Pick(AtCombatMs(70_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+        var f5 = AtCombatMs(70_000);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in f5, settings, false) { TimelineTargets = timedTargets }, out _, out _)?.ObjectId);
 
         // 5) 超过退场时刻 + 容差（> 82s）：不提权，选 11。
-        Assert.Equal(11UL, ranker.Pick(AtCombatMs(90_000), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+        var f6 = AtCombatMs(90_000);
+        Assert.Equal(11UL, ranker.Pick(new TargetRankRequest(in f6, settings, false) { TimelineTargets = timedTargets }, out _, out _)?.ObjectId);
 
         // 6) 缺失 CombatElapsedMs 时，带时间边界的条目不提权；无边界条目保持原有常驻提权。
-        Assert.Equal(11UL, ranker.Pick(AtCombatMs(null), settings, false, out _, timelineTargets: timedTargets)?.ObjectId);
+        var f7 = AtCombatMs(null);
+        Assert.Equal(11UL, ranker.Pick(new TargetRankRequest(in f7, settings, false) { TimelineTargets = timedTargets }, out _, out _)?.ObjectId);
         TimelineTarget[] unboundedTargets = [new("boss", 17829, TimelineTargetRole.Focus, 0, null, [])];
-        Assert.Equal(12UL, ranker.Pick(AtCombatMs(null), settings, false, out _, timelineTargets: unboundedTargets)?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in f7, settings, false) { TimelineTargets = unboundedTargets }, out _, out _)?.ObjectId);
     }
 
     [Fact]
@@ -687,15 +700,15 @@ public sealed class EnemyTargetRankerTests
         var ranker = new EnemyTargetRanker([]);
 
         for (var i = 0; i < 256; i++)
-            _ = ranker.Pick(frame, settings, false, out _, timelineTargets: targets);
+            _ = ranker.Pick(new TargetRankRequest(in frame, settings, false) { TimelineTargets = targets }, out _, out _);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 1_024; i++)
-            _ = ranker.Pick(frame, settings, false, out _, timelineTargets: targets);
+            _ = ranker.Pick(new TargetRankRequest(in frame, settings, false) { TimelineTargets = targets }, out _, out _);
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.Equal(0, allocated);
-        Assert.Equal(12UL, ranker.Pick(frame, settings, false, out _, timelineTargets: targets)?.ObjectId);
+        Assert.Equal(12UL, ranker.Pick(new TargetRankRequest(in frame, settings, false) { TimelineTargets = targets }, out _, out _)?.ObjectId);
     }
 
     [Fact]
@@ -768,7 +781,7 @@ public sealed class EnemyTargetRankerTests
             Encounter = oocFrame.Encounter with { InCombat = true }
         };
         var provider = new AoeProvider(13);
-        _ = ranker.Pick(combatFrame, settings, preserveCurrent: false, out var advice, provider, epoch: 7);
+        _ = ranker.Pick(new TargetRankRequest(in combatFrame, settings, false) { AoeProvider = provider, Epoch = 7 }, out var advice, out _);
         Assert.Equal(1, provider.Calls);
         Assert.Equal(new ulong[] { 12, 13, 14 }, provider.CandidateIds);
         Assert.True(advice.IsValid);
@@ -934,12 +947,17 @@ public sealed class EnemyTargetRankerTests
         // 仍选更近的 targetB (12) 且 AoE 候选仅含 [12, 13]。
         var dutyRanker = new EnemyTargetRanker([new Rule(70, 1102, 1)]);
         var aoe = new AoeProvider(13);
-        var picked = dutyRanker.Pick(frame, settings, preserveCurrent: false, out _, aoe, epoch: 1,
-            timelineTargets: focusA, preferredTargets: preferred);
+        var picked = dutyRanker.Pick(new TargetRankRequest(in frame, settings, false)
+        {
+            AoeProvider = aoe,
+            Epoch = 1,
+            TimelineTargets = focusA,
+            PreferredTargets = preferred
+        }, out _, out _);
         Assert.Equal(12UL, picked?.ObjectId);
         Assert.Equal(new ulong[] { 12, 13 }, aoe.CandidateIds);
 
-        // 无显式副本规则优先差异（均返回 0）：StatusMatched(+200) 仍高于 TimelineFocus(+100)。
+        // 无显式副本规则优先差异（均返回 0）：StatusMatched 仍严格高于 TimelineFocus。
         var neutralRanker = new EnemyTargetRanker([new Rule(70, 1102, 0)]);
         TimelineTarget[] focusB = [new("focus_b", 1102, TimelineTargetRole.Focus, 0, null, [])];
         var preferredPair = new HashSet<ulong> { 11, 14 };
@@ -949,8 +967,13 @@ public sealed class EnemyTargetRankerTests
             Encounter = default(EncounterSnapshot) with { InCombat = true, DutyState = DutyState.InProgress, CombatElapsedMs = 30_000 },
             CurrentTarget = new(11)
         };
-        var pickedNeutral = neutralRanker.Pick(neutralFrame, settings, preserveCurrent: false, out _, aoe, epoch: 2,
-            timelineTargets: focusB, preferredTargets: preferredPair);
+        var pickedNeutral = neutralRanker.Pick(new TargetRankRequest(in neutralFrame, settings, false)
+        {
+            AoeProvider = aoe,
+            Epoch = 2,
+            TimelineTargets = focusB,
+            PreferredTargets = preferredPair
+        }, out _, out _);
         Assert.Null(pickedNeutral); // 当前已选中 targetA (11)，因 +200 > +100 保留 11
         Assert.Equal(new ulong[] { 11, 14 }, aoe.CandidateIds);
     }

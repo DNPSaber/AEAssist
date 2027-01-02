@@ -779,10 +779,7 @@ public static class MeleePositionalFeasibilityEvaluator
             return chord;
 
         var travelSec = chord / speed;
-        var blockedMid = false;
-        var fg = domain.FloorGrid is { HasData: true } activeFg ? activeFg : null;
-        if (fg is not null && !fg.IsSegmentClearOfTerrain(startXZ, endXZ, domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded))
-            blockedMid = true;
+        var blockedMid = !domain.IsSegmentWalkable(startXZ, endXZ, nowSec, nowSec + travelSec, allowExitStartBlocked: false);
 
         if (!blockedMid)
         {
@@ -791,8 +788,7 @@ public static class MeleePositionalFeasibilityEvaluator
                 var t = s * 0.25f;
                 var p = Vector2.Lerp(startXZ, endXZ, t);
                 var evalSec = nowSec + (travelSec * t);
-                if (!domain.ContainsWalkable(p, evalSec)
-                    || TryHitHazardSpan(activeHazards, p, evalSec, evalSec + 0.05f, safetyMargin, snapshotCushionSec, in traversalState, isFutureSpan: false, out _))
+                if (TryHitHazardSpan(activeHazards, p, evalSec, evalSec + 0.05f, safetyMargin, snapshotCushionSec, in traversalState, isFutureSpan: false, out _))
                 {
                     blockedMid = true;
                     break;

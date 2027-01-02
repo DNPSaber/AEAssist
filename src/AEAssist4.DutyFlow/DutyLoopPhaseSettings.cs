@@ -33,6 +33,8 @@ public sealed record DutyLoopPhaseSettings
     public bool DesynthProtectRecommended { get; set; }
     public int RestockFreeSlots { get; set; }
     public List<DutyRestockItem> RestockItems { get; set; } = [];
+    public int StoreBelowFreeSlots { get; set; } = 8;
+    public int StorageTargetFreeSlots { get; set; } = 20;
     public DutyTurnInProvider TurnInProvider { get; set; } = DutyTurnInProvider.CrossSort;
     public bool TurnInUseSlotLimit { get; set; } = true;
     public int TurnInAtMostSlots { get; set; } = 9;
@@ -64,6 +66,10 @@ public sealed record DutyLoopPhaseSettings
         DesynthLimit is >= 1 and <= 99 && DesynthSkillUpLimit is >= 0 and <= 50 &&
         DesynthMinLevel >= 1 && DesynthMinLevel <= DesynthMaxLevel && DesynthMaxLevel <= 9999 &&
         (!DesynthProtectGearsetter || DesynthProtectGearsets);
+
+    /// <summary>触发时至少要有一个可腾出的格子，且目标不低于触发线。</summary>
+    public bool ValidStorageRules() =>
+        StoreBelowFreeSlots >= 1 && StoreBelowFreeSlots <= StorageTargetFreeSlots && StorageTargetFreeSlots <= 140;
 
     /// <summary>背包目标按物品去重，任何一条无效都不执行部分清单。</summary>
     public bool ValidRestockRules()

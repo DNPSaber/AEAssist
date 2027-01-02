@@ -408,26 +408,18 @@ public static class PhaseChoreographyPlanner
         float safetyMarginYalms,
         float cushionSec)
     {
-        for (var h = 0; h < hazards.Length; h++)
-        {
-            ref readonly var hz = ref hazards[h];
-            if (hz.Kind == HazardKind.KnockbackPreImage || hz.DangerWeight <= 0f)
-                continue;
-            if (hz.EndSec < nowSec || (hz.StartSec - cushionSec) > probeEndSec)
-                continue;
-            var tStart = MathF.Max(nowSec, hz.StartSec);
-            var tEnd = MathF.Min(probeEndSec, hz.EndSec);
-            if (hz.IsMovingOrRotating && tEnd > tStart + 1e-4f)
-            {
-                if (HazardSweep.EvaluateMinSdf(in hz, anchorXZ, tStart, tEnd, safetyMarginYalms) < safetyMarginYalms)
-                    return true;
-            }
-            else if (hz.SignedDistanceAt(anchorXZ, tStart) < safetyMarginYalms)
-            {
-                return true;
-            }
-        }
-        return false;
+        var minSdf = HazardTemporalEvaluator.EvaluateWindowMinSdf(
+            hazards,
+            anchorXZ,
+            nowSec,
+            probeEndSec,
+            cushionSec,
+            safetyMarginYalms,
+            out _,
+            skipNonPositiveWeight: true,
+            skipKnockbackPreImage: true,
+            includeEndBoundary: true);
+        return minSdf < 0f;
     }
 
     private static PhaseChoreographyEvaluation Yielded(string cueId, float ttr) => new()

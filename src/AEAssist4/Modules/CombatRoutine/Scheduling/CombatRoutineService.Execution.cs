@@ -17,7 +17,7 @@ namespace AEAssist4.CombatRoutine;
 // IActionExecutionHost / IManualActionExecutionHost 的冻结、实时校验与动作提交。
 public sealed partial class CombatRoutineService : IExactActionExecutionHost
 {
-    private const string CustomHotkeyKeyPrefix = "host.custom-hotkey.";
+    private const string CustomHotkeyKeyPrefix = NativeActionExecutionHost.CustomHotkeyKeyPrefix;
     private const string HostUtilityKeyPrefix = "host.utility.";
     private const string MechanicActionKeyPrefix = "host.mechanic-action.";
     // 代码路径的动作意图统一包装成 forced 请求再进调度：策略由宿主封闭，作者不在回调返回值里覆盖。
@@ -26,7 +26,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
     private LogKeyPeriodicGate _nativeActionDiagnosticGate;
 
     internal static bool IsCustomHotkeyKey(ActionCatalogKey key) =>
-        key.Value is not null && key.Value.StartsWith(CustomHotkeyKeyPrefix, StringComparison.Ordinal);
+        NativeActionExecutionHost.IsCustomHotkeyKey(key);
 
     internal static bool TryParseHostUtilityActionId(ActionCatalogKey key, out uint actionId)
     {
@@ -61,7 +61,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             DeadlineMs: request.DeadlineMs,
             Source: string.IsNullOrWhiteSpace(request.Source) ? "mechanic-duty-action" : request.Source)
         {
-            AllowIdleOgcd = !request.IsGcd,
+            OgcdWeavePolicy = !request.IsGcd ? OgcdWeavePolicy.AllowIdle : OgcdWeavePolicy.Standard,
             PrePull = !inCombat
         };
 
@@ -74,15 +74,20 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             DeadlineMs: deadlineMs,
             Source: string.IsNullOrWhiteSpace(source) ? "sprint-scheduled" : source)
         {
-            AllowIdleOgcd = true,
+            OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle,
             PrePull = !inCombat
         };
 
-    private PendingQueuedGcd? _pendingQueuedGcd;
-    private TrackedQueuedGcd? _trackedQueuedGcd;
+    private NativeActionExecutionHost? _nativeActionHost;
+    private NativeActionExecutionHost NativeActionHost =>
+        _nativeActionHost ??= new NativeActionExecutionHost(_api, _inputs, _configuration, _execution, () => ProbeRotationSettings);
 
     /// <summary>最近一次动作校验观测到的超距或视线阻挡反馈；敌对动作成功提交或目标变更后清零。</summary>
-    public CombatRangeFeedback LatestRangeFeedback { get; private set; }
+    public CombatRangeFeedback LatestRangeFeedback
+    {
+        get => _nativeActionHost?.LatestRangeFeedback ?? CombatRangeFeedback.None;
+        private set => NativeActionHost.LatestRangeFeedback = value;
+    }
 
     /// <inheritdoc />
     AEAssist4.Movement.CombatPositioningRangeFeedback AEAssist4.Movement.ICombatPositioningRangeFeedbackSource.LatestRangeFeedback
@@ -97,23 +102,6 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                 feedback.AtMs);
         }
     }
-
-    private readonly record struct PendingQueuedGcd(
-        ActionQueueRead Queue,
-        long GcdCycle,
-        float LastGcdRemainingMs,
-        ulong SessionId,
-        uint TerritoryId,
-        JobId? JobId);
-
-    private readonly record struct TrackedQueuedGcd(
-        AttemptId AttemptId,
-        ActionQueueRead Queue,
-        long GcdCycle,
-        float LastGcdRemainingMs,
-        ulong SessionId,
-        uint TerritoryId,
-        JobId? JobId);
 
     public ContractExecutionResult RequestSprint(string source = "ui-sprint") => RequestUtility(new(UtilityKind.Sprint, "sprint", source));
 
@@ -369,7 +357,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                 CodePathRequest(sourceKey, result.Intent),
                 sourceKind,
                 sourceKey,
-                result.Intent.AllowIdleOgcd,
+                result.Intent.OgcdWeavePolicy != OgcdWeavePolicy.Standard,
                 result.Intent.PrePull).Outcome == PriorityRequestSubmitOutcome.Accepted;
         }
         catch (Exception exception)
@@ -453,8 +441,9 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
             ActionTarget.Self,
             Source: source)
         {
-            AllowIdleOgcd = true,
+            OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle,
             PrePull = !inCombat,
+            Origin = _inTimelineDispatch ? ExecutionOrigin.Timeline : ExecutionOrigin.HostFramework,
         };
         var frozen = new FrozenSubmission(
             ContractErrorCode.None,
@@ -520,111 +509,8 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
     public PriorityRequestResult SubmitPriorityRequest(PriorityRequestTemplate template, InvocationKind sourceKind, string sourceKey)
         => SubmitPriorityRequest(template, sourceKind, sourceKey, allowIdleOgcd: false);
 
-    public PriorityRequestResult SubmitCustomHotkeyAction(CustomHotkeyDefinition hotkey)
-    {
-        if (_rotation is null || hotkey is null || hotkey.ActionId == 0)
-            return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Closing);
-
-        var frame = _activeTimelineFrame ?? _execution.LastFrame;
-        if (frame.Header.RuntimeSessionId == 0 || frame.Player.ObjectId == 0)
-            return new(PriorityRequestSubmitOutcome.Unavailable, null, PriorityRequestReason.Closing);
-
-        // 自定义热键以游戏真实硬目标为准，避免友方硬目标模式下误把后台虚拟敌对目标当作当前目标。
-        var hotkeyFrame = _realCurrentTargetId is { } realTargetId
-            ? frame with
-            {
-                CurrentTarget = new CurrentTargetSnapshot(realTargetId),
-                Player = frame.Player with { CurrentTargetObjectId = realTargetId }
-            }
-            : frame;
-
-        var actualId = _api.Actions.CheckActionChange(hotkey.ActionId);
-        if (actualId == 0)
-            actualId = hotkey.ActionId;
-
-        var actionInfo = ResolveCustomActionTargetInfo(in hotkeyFrame, actualId);
-        var resolution = CustomHotkeyTargetResolver.Resolve(
-            in hotkeyFrame,
-            hotkey,
-            actionInfo,
-            _api.Targets?.FocusTargetObjectId,
-            _api.Targets?.MouseOverTargetObjectId);
-        if (!resolution.Succeeded || resolution.Target is not { } frozenTarget)
-            return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.InvalidTarget);
-
-        var isGcd = actionInfo?.IsGcd
-            ?? (_api.Actions.RecastGroup(actualId) == MemApiAction.GcdCooldownGroup - 1 || FrameworkRaiseDecision.RaiseActionIds.Contains(actualId));
-        var actionKey = new ActionCatalogKey($"{CustomHotkeyKeyPrefix}{actualId}");
-        var actionKind = isGcd ? Contracts.ActionKind.Gcd : Contracts.ActionKind.Ogcd;
-        var lane = isGcd ? ActionLane.Gcd : ActionLane.Ogcd;
-        var intentTarget = frozenTarget.Kind == ResolvedActionTargetKind.Location
-            ? ActionTarget.ForLocation(frozenTarget.Location)
-            : ActionTarget.ForObjectId(frozenTarget.ObjectId);
-        var intent = new ActionIntent(actionKey, actionKind, lane, intentTarget, Source: hotkey.Key)
-        {
-            AllowIdleOgcd = !isGcd,
-        };
-        var frozen = new FrozenSubmission(ContractErrorCode.None, actualId, frozenTarget)
-        {
-            ExpectedCastTimeMs = _api.Actions.GetCastTimeMs(actualId),
-        };
-        var requiresDeadTarget = actionInfo?.CanTargetDead == true || FrameworkRaiseDecision.RaiseActionIds.Contains(actualId);
-        var isFriendlyTarget = actionInfo is { CanTargetHostile: false } info && (info.CanTargetParty || info.CanTargetAlly);
-        var template = CodePathRequest(hotkey.Key, intent);
-        return _execution.SubmitCustomHotkeyAction(
-            template,
-            _rotation.SessionKey,
-            _execution.Epoch,
-            new(_rotation.Identity, InvocationKind.Hotkey, hotkey.Key),
-            frame,
-            _rotation.Rotation,
-            intent,
-            frozen,
-            requiresDeadTarget,
-            isFriendlyTarget);
-    }
-
-    private ActionTargetInfo? ResolveCustomActionTargetInfo(in CombatFrame frame, uint actualId)
-        => _api.Data?.GetActionTargetInfo(actualId) ?? FallbackActionTargetInfo(in frame, actualId);
-
-    private ActionTargetInfo? FallbackActionTargetInfo(in CombatFrame frame, uint actualId)
-    {
-        if (frame.Player.JobId is { } job && JobCatalog.For(job) is { } definition)
-        {
-            var actions = definition.World.Actions;
-            for (var i = 0; i < actions.Count; i++)
-            {
-                var spec = actions[i];
-                if (spec.ActionId != actualId && spec.CanonicalId != actualId)
-                    continue;
-
-                var requiresDead = spec.RequiresDeadPartyMember || spec.RequiresDeadPlayer || FrameworkRaiseDecision.RaiseActionIds.Contains(actualId);
-                var friendlyOnly = requiresDead || spec.DispelsTargetStatus;
-                return new ActionTargetInfo(
-                    IsGcd: spec.Kind == SimulatedActionKind.Gcd,
-                    TargetArea: false,
-                    CanTargetSelf: spec.RangeYalms == 0 || spec.DispelsTargetStatus,
-                    CanTargetHostile: spec.RangeYalms > 0 && !friendlyOnly,
-                    CanTargetParty: friendlyOnly,
-                    CanTargetAlly: friendlyOnly,
-                    CanTargetDead: requiresDead);
-            }
-        }
-
-        if (FrameworkRaiseDecision.RaiseActionIds.Contains(actualId))
-        {
-            return new ActionTargetInfo(
-                IsGcd: true,
-                TargetArea: false,
-                CanTargetSelf: false,
-                CanTargetHostile: false,
-                CanTargetParty: true,
-                CanTargetAlly: true,
-                CanTargetDead: true);
-        }
-
-        return null;
-    }
+    public PriorityRequestResult SubmitCustomHotkeyAction(CustomHotkeyDefinition hotkey) =>
+        NativeActionHost.SubmitCustomHotkeyAction(_rotation, _activeTimelineFrame, _realCurrentTargetId, hotkey);
 
     // 命令转成强制请求时保留显式的空闲许可与预拉标记；普通模板仍须等待插槽，不改变公开契约。
     private PriorityRequestResult SubmitPriorityRequest(PriorityRequestTemplate template, InvocationKind sourceKind, string sourceKey, bool allowIdleOgcd, bool prePull = false)
@@ -671,7 +557,7 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
                 ActionTarget.Self,
                 Source: request.Source)
             {
-                AllowIdleOgcd = true,
+                OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle,
                 PrePull = !inCombat
             };
         return _execution.RequestUtility(intent);
@@ -1353,251 +1239,27 @@ public sealed partial class CombatRoutineService : IExactActionExecutionHost
         return ContractErrorCode.ActionUnavailable;
     }
 
+    private ActionTargetInfo? ResolveCustomActionTargetInfo(in CombatFrame frame, uint actualId)
+        => NativeActionHost.ResolveCustomActionTargetInfo(in frame, actualId);
+
     bool IActionExecutionHost.Request(ActionIntent intent, uint actualId, ResolvedActionTarget target)
-        => RequestAction(intent, actualId, target, exact: false);
+        => NativeActionHost.RequestAction(intent, actualId, target, exact: false, ref _hotbarPresses, ref _nativeActionDiagnosticGate);
 
     bool IExactActionExecutionHost.RequestExactAction(ActionIntent intent, uint actualId, ResolvedActionTarget target)
-        => RequestAction(intent, actualId, target, exact: true);
+        => NativeActionHost.RequestAction(intent, actualId, target, exact: true, ref _hotbarPresses, ref _nativeActionDiagnosticGate);
 
     void IExactActionExecutionHost.ReportExactActionIdChanged(ActionIntent intent, uint expectedId, uint observedId, ResolvedActionTarget target)
-    {
-        if (ActionUseResult.CheckExactActionId(NativeActionKind.ExactAction, expectedId, observedId) is { } result)
-            LogNativeActionResult(intent.ActionKey, expectedId, null, in target, result, _execution.LastHostState.NowMs);
-    }
-
-    private bool RequestAction(ActionIntent intent, uint actualId, ResolvedActionTarget target, bool exact)
-    {
-        var isAction = intent.Kind is Contracts.ActionKind.Gcd or Contracts.ActionKind.Ogcd;
-        var state = _execution.LastHostState;
-        var trackQueue = isAction && intent.Lane == ActionLane.Gcd && target.Kind == ResolvedActionTargetKind.ObjectId
-            && HotbarPressSequence.InQueueWindow(state.GcdRemainingMs);
-        var before = trackQueue ? _api.Actions.ReadActionQueue() : null;
-        var adjusted = exact ? actualId : isAction ? _api.Actions.CheckActionChange(actualId) : 0u;
-        var simulateHotbarPress = _configuration.CombatRoutine.SimulateHotbarPress;
-        if (!exact && isAction && simulateHotbarPress)
-            _hotbarPresses.Pulse(_api.Actions, adjusted, state.NowMs);
-
-        var nativeKind = exact ? NativeActionKind.ExactAction
-            : intent.Kind is Contracts.ActionKind.Item or Contracts.ActionKind.Potion ? NativeActionKind.Item : NativeActionKind.Action;
-        var result = _api.Actions.TryUseAction(actualId, nativeKind, target);
-        if (exact && result.Succeeded && simulateHotbarPress)
-            _hotbarPresses.Pulse(_api.Actions, adjusted, state.NowMs);
-        var expectedBaseDispatch = isAction && !exact && adjusted == actualId
-            && result.NativeSubmittedActionId is { } submittedId
-            && MemApiAction.IsExpectedBaseDispatchForAdjusted(submittedId, adjusted);
-        if (!result.Succeeded || (isAction && (adjusted != actualId
-            || (result.NativeSubmittedActionId is { } nativeId && nativeId != actualId && !expectedBaseDispatch))))
-            LogNativeActionResult(intent.ActionKey, actualId, isAction && (!exact || result.Succeeded) ? adjusted : null,
-                in target, result, state.NowMs);
-        if (result.Succeeded && intent.PrePull && actualId == AEAssist4.Jobs.RedMage.RedMageActions.Acceleration.CanonicalId)
-            _api.Actions.ScheduleOwnedStatusRemoval(
-                AEAssist4.Jobs.RedMage.RedMageJobFacts.AccelerationStatus,
-                Math.Max(0L, (_execution.LastFrame.Encounter.CountdownRemainingMs ?? 15_000) - 10_000));
-        if (result.Succeeded && before is not null)
-        {
-            var after = _api.Actions.ReadActionQueue();
-            var queuedActionId = result.NativeSubmittedActionId is { } submitted
-                && after is { ActionId: var afterId } && afterId == submitted
-                ? submitted
-                : adjusted;
-            if (simulateHotbarPress)
-                _hotbarPresses.Track(before, after, queuedActionId, target.ObjectId, _execution.LastFrame, state);
-            TrackPendingQueuedGcd(before, after, queuedActionId, target.ObjectId, _execution.LastFrame, state);
-        }
-        if (result.Succeeded)
-        {
-            if (target.Kind == ResolvedActionTargetKind.ObjectId
-                && target.ObjectId != 0
-                && target.ObjectId != _execution.LastFrame.Player.ObjectId)
-            {
-                LatestRangeFeedback = CombatRangeFeedback.None;
-            }
-            _inputs.TargetOutlineController?.ObserveSubmitted(_execution.LastFrame, intent, target, state.NowMs);
-            if (CombatLog.IsActive && intent.ActionKey.Value is "host.action.arms-length" or "host.action.surecast")
-            {
-                CombatLog.Info(
-                    CombatLogCategory.Req,
-                    "req.kb.trigger",
-                    nameof(CombatRoutineService),
-                    null,
-                    CombatLog.Field("action", intent.ActionKey.Value),
-                    CombatLog.Field("actionId", actualId),
-                    state.KnockbackAtMs.HasValue
-                        ? CombatLog.Field("knockbackAtMs", state.KnockbackAtMs.Value)
-                        : CombatLog.FieldNull("knockbackAtMs"));
-            }
-        }
-        // 探针在 `TryUseAction` 之后读：提交瞬间的"可用性/复唱/射程"读数与动作结果必须在同一行里，
-        // 否则事后对不上"这一发是为什么出去的"。`LastFrame` 就是本帧 ACR 看过的那份帧。
-        _inputs.Probe.ObserveUse(intent, actualId, target, result, _execution.LastFrame, ProbeRotationSettings);
-        return result.Succeeded;
-    }
-
-    private void LogNativeActionResult(ActionCatalogKey key, uint frozenId, uint? hotbarId,
-        in ResolvedActionTarget target, ActionUseResult result, long nowMs)
-    {
-        var nativeId = result.NativeSubmittedActionId;
-        var observedId = result.ObservedAdjustedActionId;
-        ulong? targetId = target.Kind == ResolvedActionTargetKind.ObjectId ? target.ObjectId : null;
-        var gateKey = HashCode.Combine(key, frozenId, hotbarId, nativeId, observedId, targetId, result.FailureKind, result.Succeeded);
-        if (!_nativeActionDiagnosticGate.ShouldLog(gateKey, nowMs, 2_000))
-            return;
-
-        var failure = result.FailureKind.ToString();
-        var observedText = observedId is { } observed ? $" observedId={observed}" : string.Empty;
-        CoreLogger.Warning($"ACR native action: key={key.Value} frozenId={frozenId} nativeId={nativeId?.ToString() ?? "unknown"} hotbarId={hotbarId?.ToString() ?? "unknown"} target={targetId?.ToString() ?? "none"} accepted={result.Succeeded} failure={failure}{observedText}");
-        if (!CombatLog.IsActive)
-            return;
-
-        CombatLog.Warning(
-            CombatLogCategory.Sched,
-            "sched.exec.native_action",
-            nameof(CombatRoutineService),
-            null,
-            CombatLog.Field("action", key.Value),
-            CombatLog.Field("frozenId", frozenId),
-            nativeId is { } submitted ? CombatLog.Field("nativeId", submitted) : CombatLog.FieldNull("nativeId"),
-            observedId is { } observedAdjusted ? CombatLog.Field("observedId", observedAdjusted) : CombatLog.FieldNull("observedId"),
-            hotbarId is { } hotbar ? CombatLog.Field("hotbarId", hotbar) : CombatLog.FieldNull("hotbarId"),
-            targetId is { } actor ? CombatLog.Field("targetId", actor) : CombatLog.FieldNull("targetId"),
-            CombatLog.Field("accepted", result.Succeeded),
-            CombatLog.Field("failure", failure));
-    }
-
-    private void TrackPendingQueuedGcd(ActionQueueRead? before, ActionQueueRead? after, uint actionId, ulong targetId,
-        in CombatFrame frame, in ExecutionHostState state)
-    {
-        if (before is not { } previous || after is not { } current || current == previous
-            || current.Sequence != previous.Sequence || current.ActionId == 0
-            || current.ActionId != actionId || current.TargetObjectId != targetId
-            || !HotbarPressSequence.InQueueWindow(state.GcdRemainingMs))
-            return;
-
-        _pendingQueuedGcd = new PendingQueuedGcd(
-            current,
-            state.GcdCycle,
-            state.GcdRemainingMs,
-            frame.Header.RuntimeSessionId,
-            frame.Header.TerritoryId,
-            frame.Player.JobId);
-    }
+        => NativeActionHost.ReportExactActionIdChanged(intent, expectedId, observedId, target, ref _nativeActionDiagnosticGate);
 
     private void FinalizePendingQueuedGcd(in ContractExecutionResult result)
-    {
-        if (_pendingQueuedGcd is not { } pending)
-            return;
-
-        _pendingQueuedGcd = null;
-        if (result is { Succeeded: true, AttemptId: { } attemptId })
-        {
-            _trackedQueuedGcd = new TrackedQueuedGcd(
-                attemptId,
-                pending.Queue,
-                pending.GcdCycle,
-                pending.LastGcdRemainingMs,
-                pending.SessionId,
-                pending.TerritoryId,
-                pending.JobId);
-        }
-    }
+        => NativeActionHost.FinalizePendingQueuedGcd(in result);
 
     private void ObserveQueuedGcdQueueState(in CombatFrame frame, in ExecutionHostState state, bool deliver)
-    {
-        if (_trackedQueuedGcd is not { } tracked)
-            return;
-
-        if (frame.Header.RuntimeSessionId != tracked.SessionId
-            || frame.Header.TerritoryId != tracked.TerritoryId
-            || frame.Player.JobId != tracked.JobId
-            || !_execution.IsAttemptSubmitted(tracked.AttemptId))
-        {
-            _trackedQueuedGcd = null;
-            return;
-        }
-
-        var nowQueue = _api.Actions.ReadActionQueue();
-        if (nowQueue == tracked.Queue)
-        {
-            var lowestRemaining = Math.Min(tracked.LastGcdRemainingMs, state.GcdRemainingMs);
-            if (lowestRemaining != tracked.LastGcdRemainingMs)
-                _trackedQueuedGcd = tracked with { LastGcdRemainingMs = lowestRemaining };
-            return;
-        }
-
-        _trackedQueuedGcd = null;
-        // 仅当队列清零且序号未推进（未真正出手/起读/进入动画锁，且仍处同一 GCD 周期）时取消本地丢失的预排队。
-        if (nowQueue is { ActionId: 0 } current
-            && current.Sequence == tracked.Queue.Sequence
-            && !state.IsCasting
-            && !_execution.IsEffectivelyAnimationLocked(in state)
-            && state.GcdCycle == tracked.GcdCycle
-            && state.GcdRemainingMs <= tracked.LastGcdRemainingMs)
-        {
-            _execution.CancelSubmittedAttempt(tracked.AttemptId, in frame, _rotation?.Rotation, deliver, state.NowMs);
-        }
-    }
+        => NativeActionHost.ObserveQueuedGcdQueueState(in frame, in state, _rotation?.Rotation, deliver);
 
     private static bool HasAlternativeUnblockedHostile(in CombatFrame frame, ulong blockedTargetId)
-    {
-        var entities = frame.Entities.Span;
-        // 离线夹具未发布完整实体帧时沿用原有视线拒绝记忆语义。
-        if (entities.IsEmpty)
-            return true;
-
-        var nowMs = frame.Header.SampledAtMs;
-        var playerId = frame.Player.ObjectId;
-        var blocked = frame.BlockedTargets.Span;
-        var enemyList = frame.EnemyList;
-        var hasEnemyListEntries = enemyList.IsAvailable && !enemyList.Entries.IsEmpty;
-        var inCombat = (frame.Encounter.InCombat ?? frame.Player.InCombat) == true;
-
-        for (var i = 0; i < entities.Length; i++)
-        {
-            ref readonly var entity = ref entities[i];
-            var id = entity.ObjectId;
-            if (id == 0 || id == playerId || id == blockedTargetId)
-                continue;
-            if (entity.Category != CombatEntityCategory.Hostile
-                || entity.IsHostile != true
-                || entity.IsDead != false
-                || entity.CurrentHp is 0 or 1
-                || entity.IsTargetable != true
-                || entity.HasIgnoreMarker)
-            {
-                continue;
-            }
-
-            if (hasEnemyListEntries)
-            {
-                if (!enemyList.Contains(id) && entity.InCombat != true)
-                    continue;
-            }
-            else if (inCombat && entity.InCombat != true)
-            {
-                continue;
-            }
-
-            var alreadyBlocked = false;
-            for (var j = 0; j < blocked.Length; j++)
-            {
-                if (blocked[j].ObjectId == id && blocked[j].ExpiresAtMs > nowMs)
-                {
-                    alreadyBlocked = true;
-                    break;
-                }
-            }
-
-            if (!alreadyBlocked)
-                return true;
-        }
-
-        return false;
-    }
+        => NativeActionExecutionHost.HasAlternativeUnblockedHostile(in frame, blockedTargetId);
 
     private void ResetQueuedGcdTracking()
-    {
-        _pendingQueuedGcd = null;
-        _trackedQueuedGcd = null;
-        LatestRangeFeedback = CombatRangeFeedback.None;
-    }
+        => NativeActionHost.ResetQueuedGcdTracking();
 }

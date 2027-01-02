@@ -214,7 +214,7 @@ public sealed class T04ZeleniaMechanicsTests
             var circle = sink.Hazards[0];
             Assert.Equal(HazardKind.Circle, circle.Kind);
             Assert.Equal(8f, circle.Param1);
-            Assert.Equal(43084u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(43084u, sink.Hazards[0].ActionId);
             Assert.True(circle.StartSec >= circle.EndSec - 0.5f);
             Assert.True(circle.StartSec > nowSec + 5.0f);
 
@@ -234,7 +234,7 @@ public sealed class T04ZeleniaMechanicsTests
             Assert.Equal(HazardKind.Donut, donut.Kind);
             Assert.Equal(24f, donut.Param1);
             Assert.Equal(8f, donut.Param2);
-            Assert.Equal(43085u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(43085u, sink.Hazards[0].ActionId);
             // Center (100,104) is inside the 8y safe hole; (100,112) is dangerous.
             Assert.True(donut.SignedDistance(new Vector2(100f, 104f)) > 0f);
             Assert.True(donut.SignedDistance(new Vector2(100f, 112f)) < 0f);
@@ -263,10 +263,10 @@ public sealed class T04ZeleniaMechanicsTests
             ]);
 
             Assert.Equal(2, sink.Hazards.Length);
-            Assert.Contains(sink.HazardMeta.ToArray(), m => m.ActionId == 43101u);
-            Assert.Contains(sink.HazardMeta.ToArray(), m => m.ActionId == 43102u);
-            var big = sink.Hazards[sink.HazardMeta.ToArray().ToList().FindIndex(m => m.ActionId == 43101u)];
-            var small = sink.Hazards[sink.HazardMeta.ToArray().ToList().FindIndex(m => m.ActionId == 43102u)];
+            Assert.Contains(sink.Hazards.ToArray(), m => m.ActionId == 43101u);
+            Assert.Contains(sink.Hazards.ToArray(), m => m.ActionId == 43102u);
+            var big = sink.Hazards[sink.Hazards.ToArray().ToList().FindIndex(m => m.ActionId == 43101u)];
+            var small = sink.Hazards[sink.Hazards.ToArray().ToList().FindIndex(m => m.ActionId == 43102u)];
             Assert.Equal(6f, big.Param1);
             Assert.Equal(4f, small.Param1);
         }
@@ -350,7 +350,7 @@ public sealed class T04ZeleniaMechanicsTests
             Assert.Equal(HazardKind.Circle, puddle.Kind);
             Assert.Equal(4f, puddle.Param1);
             Assert.Equal(puddlePos, puddle.Origin);
-            Assert.Equal(43058u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(43058u, sink.Hazards[0].ActionId);
             // Persistent puddle is active immediately (world.NowSec is relative to first observed frame).
             Assert.Equal(nowSec, puddle.StartSec, 2);
 
@@ -391,7 +391,7 @@ public sealed class T04ZeleniaMechanicsTests
             ]);
             Assert.Single(sink.Hazards.ToArray());
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-            Assert.Equal(43082u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(43082u, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 52_000L, ref frameIdx, new Vector2(100f, 108f),
             [
@@ -533,7 +533,7 @@ public sealed class T04ZeleniaMechanicsTests
 
             Step(module, tracker, sink, 29_000L, ref frameIdx, new Vector2(100f, 108f), []);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(43058u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(43058u, sink.Hazards[0].ActionId);
 
             // 2. Dual overlapping helpers: first 43063 keeps puddle alive, second clears it; 43059 updates ActionId.
             const ulong h1 = 0x5001UL;
@@ -545,7 +545,7 @@ public sealed class T04ZeleniaMechanicsTests
                 new(CombatEventKind.ActionEffect, h2, 43059u, 31_680L, 1, 3UL) { EffectPositionYalms = pos },
             ]);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(43059u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(43059u, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 34_000L, ref frameIdx, new Vector2(100f, 108f),
             [

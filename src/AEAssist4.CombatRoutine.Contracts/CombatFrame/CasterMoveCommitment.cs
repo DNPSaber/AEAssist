@@ -20,6 +20,8 @@ public enum CasterMoveCommitmentFlags : ushort
     SelfAnchorReturnReady = 1 << 4,
     /// <summary>向队友突进位移（如以太步）已就绪。</summary>
     DashToAllyReady = 1 << 5,
+    /// <summary>本帧承诺由滞回驻留窗口维持（未发生实质状态迁移）。</summary>
+    HysteresisHeld = 1 << 6,
 }
 
 /// <summary>
@@ -53,8 +55,8 @@ public readonly record struct CasterMoveCommitment
     public CasterMoveCommitmentFlags Flags { get; init; }
 
     // Offset 16..19 (4 B)
-    /// <summary>显式对齐保留字段，确保结构体无隐式填充且不超过 24 字节。</summary>
-    public int Reserved { get; init; }
+    /// <summary>移动承诺计划代次号；仅在实质提交切换时递增，同代次更新代表稳定延续。</summary>
+    public int PlanEpoch { get; init; }
 
     /// <summary>本承诺是否有效。</summary>
     public bool IsValid => (Flags & CasterMoveCommitmentFlags.IsValid) != 0;
@@ -73,6 +75,9 @@ public readonly record struct CasterMoveCommitment
 
     /// <summary>向队友突进位移是否就绪。</summary>
     public bool DashToAllyReady => (Flags & CasterMoveCommitmentFlags.DashToAllyReady) != 0;
+
+    /// <summary>本帧承诺是否由滞回驻留窗口维持。</summary>
+    public bool HysteresisHeld => (Flags & CasterMoveCommitmentFlags.HysteresisHeld) != 0;
 }
 
 /// <summary>

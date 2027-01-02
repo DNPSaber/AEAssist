@@ -334,7 +334,6 @@ public sealed class D12aetherfontEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                sink.SetArenaBounds(_shrunk ? SmallerArena : DefaultArena);
                 if (_warningActive)
                 {
                     sink.SubmitHazard(HazardSpec.Donut(ArenaCenter, 10f, 15f, world.NowSec, _warningEndSec, id: AidBattleCry2 + 1u, actionId: AidBattleCry2));

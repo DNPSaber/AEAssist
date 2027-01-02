@@ -795,7 +795,7 @@ public sealed class BardControlAndDefensiveTests
             var wardensRes = commands.WardensPaean(frame, CommandContext(0f));
             Assert.Equal(NamedCommandOutcome.Execute, wardensRes.Outcome);
             Assert.Equal(BardActions.Of(BardAction.WardensPaean).Key, wardensRes.Intent.ActionKey);
-            Assert.True(wardensRes.Intent.AllowIdleOgcd);
+            Assert.True(wardensRes.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
         }));
 
         // 4. 不可打断或超出 25m 射程时 util.interrupt 拒绝执行。

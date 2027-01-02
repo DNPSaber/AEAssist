@@ -251,7 +251,7 @@ return rotation
 - `PriorityPhase<TContext>` / `PriorityChain.EvaluatePhases`：通过 `PriorityPhase.Table`、`PriorityPhase.SubChain` 与 `PriorityPhase.Rule` 配合守卫零分配组合分层模态决策链。
 - `GcdForecastMemo`（配 `GcdEvalMode`）：内联 4 槽位单帧 GCD 前瞻缓存，配合 `Execute` 与 `Forecast*` 模态统一驱动 AoE 复核、身位预测与技能前瞻。
 - `MeleePositionalQuery`：`CanEvaluate` 与 `FromPredictedGcd` 基于前瞻 GCD 决策推导近战下一发期望身位（处理真北豁免与全向目标排除）。
-- `AcrResolverRouter`：`FilterIdleOgcd` 过滤空闲窗口插入的 oGCD 决策（仅透传声明 `ActionIntent.AllowIdleOgcd` 的执行意图）。
+- `AcrResolverRouter`：`FilterIdleOgcd` 过滤空闲窗口插入的 oGCD 决策（仅透传声明 `OgcdWeavePolicy.AllowIdle` 的执行意图）。
 - `BurstWindowSnapshot`（配 `BurstWindowOptions` 与 `SelfBurstCadence`）：读取实时时间轴爆发窗与无轴自主节拍/当前帧瞬时团辅，输出 `Source`、`Policy`、`RemainingMs`、`ExpectedInMs`、`UntilNextBurstMs` 与 `InActiveBurst` 判定。
 - `TankDungeonEnmity`（配 `TankEnmitySpec`）：迷宫道中全坦克共用的开怪、拉怪与一仇补仇恨查询（覆盖 `Pull`、`Always` 空闲挑衅、`Gcd` 与 `Ogcd`）。
 - `HealerPartySnapshot`（含 `HealerAlly`）：治疗职业共用的 13 字段帧身份缓存小队快照，零分配统计存活可达队友、最低血量与范围伤员数。

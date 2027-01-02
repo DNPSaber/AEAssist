@@ -33,5 +33,5 @@
 测试放在被测对象对应的测试工程中，按被测面分文件，不为单条断言单开工程；ACR 场景与保真测试位于 `acr/test/`。
 
 ```powershell
-dotnet test test/AEAssist4.CombatRoutine.Tests -c Debug -p:Platform=x64
+dotnet test test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64
 ```

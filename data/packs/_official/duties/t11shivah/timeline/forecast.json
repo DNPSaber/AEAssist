@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t11shivah",
   "encounterId": "ecs-t11shivah",
-  "encounterHash": "08d8f960035449e1",
-  "liveCasts": {"scriptHash":"08d8f960035449e13d3ff61f817a44509388970da178bd733d6052d7fcd43455","cast":[],"area":[2454,2456,2462,2465],"damage":[2466],"knockback":[]},
+  "encounterHash": "f735ca6b312c182a",
+  "liveCasts": {"contentHash":"f735ca6b312c182a91fedeb15633b6deca461087d3a37f8110c236301d672641","cast":[],"area":[2454,2456,2462,2465],"damage":[2466],"knockback":[]},
   "coverage": [],
   "windows": []
 }

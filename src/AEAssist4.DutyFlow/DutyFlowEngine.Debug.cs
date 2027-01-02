@@ -30,8 +30,8 @@ public sealed partial class DutyFlowEngine
                 totalWaypoints = node.Waypoints.Count;
                 tolerance = node.ToleranceYalms;
                 waitCond = node.WaitCondition;
-                targetPos = kind is DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Transition && _node.WaypointIndex < totalWaypoints
-                    ? node.Waypoints[_node.WaypointIndex].ToVector3()
+                targetPos = kind is DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Transition or DutyFlowNodeKind.BossArena && _node.Pull.WaypointIndex < totalWaypoints
+                    ? node.Waypoints[_node.Pull.WaypointIndex].ToVector3()
                     : node.Position.ToVector3();
             }
         }
@@ -54,7 +54,7 @@ public sealed partial class DutyFlowEngine
             nodeLabel,
             kind,
             nextNodeId,
-            _node.WaypointIndex,
+            _node.Pull.WaypointIndex,
             totalWaypoints,
             targetPos,
             dist3D,
@@ -66,11 +66,11 @@ public sealed partial class DutyFlowEngine
             waitElapsed,
             waitTimeout,
             waitRemaining,
-            _node.ActiveInteractGameObjectId,
-            _node.ActiveInteractDataId,
-            _node.InteractSubmitted,
-            _node.AwaitingYesNoConfirm,
-            _node.BossEngaged,
+            _node.Interact.ActiveGameObjectId,
+            _node.Interact.ActiveDataId,
+            _node.Interact.Submitted,
+            _node.Interact.AwaitingYesNoConfirm,
+            _node.Boss.Engaged,
             _recoveringFromDeath,
             _lastCombatActive,
             _lastSuspendAutoTarget,
@@ -91,42 +91,34 @@ public sealed partial class DutyFlowEngine
         var node = _document.Nodes[_nodeIndex];
         if (_recoveringFromDeath)
             return (DutyFlowWaitPhase.DeathRecovery, 0f, 0f);
-        if (_node.SetPosPullNpcActive)
-            return (DutyFlowWaitPhase.SetPosPullNpc, Elapsed(_node.SetPosPullNpcStartSec, nowSec), SetPosPullNpcTimeoutSec);
-        if (node.Kind == DutyFlowNodeKind.Script && !float.IsNegativeInfinity(_node.ScriptStartSec))
-        {
-            var evalScriptNow = !float.IsNegativeInfinity(_node.ScriptCombatHoldSinceSec) ? _node.ScriptCombatHoldSinceSec : nowSec;
-            return (DutyFlowWaitPhase.ScriptExecution, Elapsed(_node.ScriptStartSec, evalScriptNow), node.ScriptTimeoutSec);
-        }
-        if (_node.AwaitingYesNoConfirm)
-            return (DutyFlowWaitPhase.YesNoConfirm, Elapsed(_node.InteractStartSec, nowSec), node.InteractTimeoutSec);
-        if (_node.InteractSubmitted && node.Kind == DutyFlowNodeKind.Interactable)
-            return (DutyFlowWaitPhase.InteractCompletion, Elapsed(_node.InteractStartSec, nowSec), node.InteractTimeoutSec);
-        if (!float.IsNegativeInfinity(_node.InteractStartSec) && node.Kind == DutyFlowNodeKind.Interactable)
-            return (DutyFlowWaitPhase.InteractTarget, Elapsed(_node.InteractStartSec, nowSec), node.InteractTimeoutSec);
-        if (_node.TransitionSubmitted)
-            return (DutyFlowWaitPhase.TransitionPoll, Elapsed(_node.TransitionStartSec, nowSec), node.TransitionTimeoutSec);
-        if (!float.IsNegativeInfinity(_node.ApproachStartSec) && node.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition)
-            return (DutyFlowWaitPhase.TransitionStart, Elapsed(_node.ApproachStartSec, nowSec), node.TransitionTimeoutSec);
-        if (!float.IsNegativeInfinity(_node.BossGoneSinceSec))
-            return (DutyFlowWaitPhase.BossGoneConfirm, Elapsed(_node.BossGoneSinceSec, nowSec), BossGoneConfirmSec);
-        if (!float.IsNegativeInfinity(_node.WaitStartSec) && node.Kind == DutyFlowNodeKind.BossArena)
-            return (DutyFlowWaitPhase.BossGather, Elapsed(_node.WaitStartSec, nowSec), node.WaitTimeoutSec);
-        if (!float.IsNegativeInfinity(_node.EngageWaitStartSec) && node.Kind == DutyFlowNodeKind.BossArena)
-            return (DutyFlowWaitPhase.BossEngage, Elapsed(_node.EngageWaitStartSec, nowSec), BossEngageTimeoutSec);
-        if (!float.IsNegativeInfinity(_node.NpcTankWaitStartSec) && node.Kind == DutyFlowNodeKind.BossArena)
-            return (DutyFlowWaitPhase.BossEngage, Elapsed(_node.NpcTankWaitStartSec, nowSec), NpcTankEngageWaitTimeoutSec);
-        if (!float.IsNegativeInfinity(_node.HealerWaitStartSec))
-            return (DutyFlowWaitPhase.HealerWait, Elapsed(_node.HealerWaitStartSec, nowSec), HealerWaitTimeoutSec);
-        if (!float.IsNegativeInfinity(_node.EngageWaitStartSec))
-            return (DutyFlowWaitPhase.PullEngage, Elapsed(_node.EngageWaitStartSec, nowSec), PullEngageTimeoutSec);
-        if (!float.IsNegativeInfinity(_node.WaitStartSec) && node.Kind == DutyFlowNodeKind.Wait)
-            return (DutyFlowWaitPhase.WaitNode, Elapsed(_node.WaitStartSec, nowSec), node.WaitTimeoutSec);
+        if (_node.SetPosPull.IsHoverActive)
+            return (DutyFlowWaitPhase.SetPosPullNpc, _node.SetPosPull.HoverTimer.Elapsed(nowSec), SetPosPullNpcTimeoutSec);
+        if (node.Kind == DutyFlowNodeKind.Script && _node.Script.ExecutionTimer.IsRunning)
+            return (DutyFlowWaitPhase.ScriptExecution, _node.Script.ExecutionTimer.Elapsed(nowSec), node.ScriptTimeoutSec);
+        if (_node.Interact.AwaitingYesNoConfirm)
+            return (DutyFlowWaitPhase.YesNoConfirm, _node.Interact.StartTimer.Elapsed(nowSec), node.InteractTimeoutSec);
+        if (_node.Interact.Submitted && node.Kind == DutyFlowNodeKind.Interactable)
+            return (DutyFlowWaitPhase.InteractCompletion, _node.Interact.StartTimer.Elapsed(nowSec), node.InteractTimeoutSec);
+        if (_node.Interact.StartTimer.IsRunning && node.Kind == DutyFlowNodeKind.Interactable)
+            return (DutyFlowWaitPhase.InteractTarget, _node.Interact.StartTimer.Elapsed(nowSec), node.InteractTimeoutSec);
+        if (_node.Transition.Submitted)
+            return (DutyFlowWaitPhase.TransitionPoll, _node.Transition.TransitionTimer.Elapsed(nowSec), node.TransitionTimeoutSec);
+        if (_node.Transition.ApproachTimer.IsRunning && node.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition)
+            return (DutyFlowWaitPhase.TransitionStart, _node.Transition.ApproachTimer.Elapsed(nowSec), node.TransitionTimeoutSec);
+        if (_node.Boss.GoneTimer.IsRunning)
+            return (DutyFlowWaitPhase.BossGoneConfirm, _node.Boss.GoneTimer.Elapsed(nowSec), BossGoneConfirmSec);
+        if (_node.Boss.GatherWaitTimer.IsRunning && node.Kind == DutyFlowNodeKind.BossArena)
+            return (DutyFlowWaitPhase.BossGather, _node.Boss.GatherWaitTimer.Elapsed(nowSec), node.WaitTimeoutSec);
+        if (_node.Boss.EngageWaitTimer.IsRunning && node.Kind == DutyFlowNodeKind.BossArena)
+            return (DutyFlowWaitPhase.BossEngage, _node.Boss.EngageWaitTimer.Elapsed(nowSec), BossEngageTimeoutSec);
+        if (_node.Boss.NpcTankWaitTimer.IsRunning && node.Kind == DutyFlowNodeKind.BossArena)
+            return (DutyFlowWaitPhase.BossEngage, _node.Boss.NpcTankWaitTimer.Elapsed(nowSec), NpcTankEngageWaitTimeoutSec);
+        if (_node.Pull.HealerWaitTimer.IsRunning)
+            return (DutyFlowWaitPhase.HealerWait, _node.Pull.HealerWaitTimer.Elapsed(nowSec), HealerWaitTimeoutSec);
+        if (_node.Pull.EngageWaitTimer.IsRunning)
+            return (DutyFlowWaitPhase.PullEngage, _node.Pull.EngageWaitTimer.Elapsed(nowSec), PullEngageTimeoutSec);
+        if (_node.WaitTimer.IsRunning && node.Kind == DutyFlowNodeKind.Wait)
+            return (DutyFlowWaitPhase.WaitNode, _node.WaitTimer.Elapsed(nowSec), node.WaitTimeoutSec);
         return (DutyFlowWaitPhase.None, 0f, 0f);
     }
-
-    private static float Elapsed(float startSec, float nowSec) =>
-        float.IsNegativeInfinity(startSec) || !float.IsFinite(startSec) || !float.IsFinite(nowSec)
-            ? 0f
-            : MathF.Max(0f, nowSec - startSec);
 }

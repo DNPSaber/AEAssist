@@ -262,7 +262,7 @@ public sealed class O3NHalicarnassusMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(34f, sink.Hazards[0].Param1);
-            Assert.Equal(AidSwordDance, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSwordDance, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].EndSec - nowDance, 2.8f, 3.2f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 

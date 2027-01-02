@@ -195,7 +195,7 @@ public sealed class D09CuttersCryMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -216,7 +216,7 @@ public sealed class D09CuttersCryMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(aid, postMeta[i].ActionId);
             nowMs += 1_000L;
@@ -324,7 +324,7 @@ public sealed class D09CuttersCryMechanicsTests
             var cleaveCount = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 44241u)
+                if (sink.Hazards[i].ActionId != 44241u)
                     continue;
                 cleaveCount++;
                 Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -341,8 +341,8 @@ public sealed class D09CuttersCryMechanicsTests
             Step(script, trackerAdd, sinkAdd, 25_000L, ref addFrameIdx, ChimeraCenter + new Vector2(-4f, 0f), ChimeraCenter + new Vector2(0f, 5f),
                 [bossNoTarget, add, ally],
                 []);
-            for (var i = 0; i < sinkAdd.HazardMeta.Length; i++)
-                Assert.NotEqual(44241u, sinkAdd.HazardMeta[i].ActionId);
+            for (var i = 0; i < sinkAdd.Hazards.Length; i++)
+                Assert.NotEqual(44241u, sinkAdd.Hazards[i].ActionId);
 
             foreach (var aid in new[] { 44237u, 44238u, 44240u, 44241u, 44242u, 44243u, 44245u })
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, aid), $"Missing B3 owned actionId {aid}");

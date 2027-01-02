@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p7nagdistis",
   "encounterId": "ecs-p7nagdistis",
-  "encounterHash": "7f4050d85a969864",
-  "liveCasts": {"scriptHash":"7f4050d85a9698646aa1d9fb461af76eca43ea6a4aeb49f4fc033c3c0f9ae189","cast":[30709,30711,30713,30715,30716,30718,30720,30721,30724,30727,30729],"area":[30710,30712,30714,30717,30719,30722,30723,30728,31226],"damage":[30730,30731],"knockback":[]},
+  "encounterHash": "d3b55cb71ab59ff6",
+  "liveCasts": {"contentHash":"d3b55cb71ab59ff6b3d05eb5cabe107825496055e3e2da6061b435d5e3a431d7","cast":[30709,30711,30713,30715,30716,30718,30720,30721,30724,30727,30729],"area":[30710,30712,30714,30717,30719,30722,30723,30728,31226],"damage":[30730,30731],"knockback":[]},
   "coverage": [],
   "windows": []
 }

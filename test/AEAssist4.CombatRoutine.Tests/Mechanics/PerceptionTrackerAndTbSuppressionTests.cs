@@ -172,8 +172,7 @@ public sealed class PerceptionTrackerAndTbSuppressionTests : IDisposable
         var baseEntities = new[] { MakeAllyEntity(TankId, tankPos) };
         var player = new PlayerSnapshot(LocalPlayerId, JobId.BlackMage, 100, playerPos, 0f, 100_000u, 100_000u, 10_000u, 10_000u, InCombat: true);
 
-        Span<HazardPrimitive> dest = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = new HazardMetadata[8];
+        var dest = new HazardPrimitive[8];
 
         // 1. Unscripted mode (no TankBuster target registered): unowned HM 198 still emits generic 5y circle.
         var unscriptedFrame = new CombatFrame
@@ -185,8 +184,8 @@ public sealed class PerceptionTrackerAndTbSuppressionTests : IDisposable
             Events = new CombatEventBatch(9_984L, 10_000L, new EventLoss(EventLossKind.Complete, null),
                 new[] { new CombatEvent(CombatEventKind.Headmarker, TankId, aidTankBusterHm, 10_000L, SourceOrdinal: 1, SourceSequence: 1, TargetObjectId: TankId) })
         };
-        Assert.Equal(1, sensor.SenseHazards(in unscriptedFrame, dest, meta, nowSec: 10.0f));
-        Assert.Equal(aidTankBusterHm, meta[0].ActionId);
+        Assert.Equal(1, sensor.SenseHazards(in unscriptedFrame, dest, nowSec: 10.0f));
+        Assert.Equal(aidTankBusterHm, dest[0].ActionId);
 
         // 2. Script emits TankBuster hint on TankId -> HM 198 is pruned and suppressed (no ghost resurrection).
         sink.BeginFrame(10.1f);
@@ -207,14 +206,14 @@ public sealed class PerceptionTrackerAndTbSuppressionTests : IDisposable
             Header = new CombatFrameHeader(10_100L, 952u, 1UL),
             Events = new CombatEventBatch(10_084L, 10_100L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
         };
-        Assert.Equal(0, sensor.SenseHazards(in scriptedFrame, dest, meta, nowSec: 10.1f, activeTankBusterTargetIds: sink.ActiveTankBusterTargetIds));
+        Assert.Equal(0, sensor.SenseHazards(in scriptedFrame, dest, nowSec: 10.1f, activeTankBusterTargetIds: sink.ActiveTankBusterTargetIds));
         Assert.Equal(0, sensor.TrackedEventHazardCount);
 
         // Next frame after TB expiry: pruned HM must NOT resurrect.
         sink.BeginFrame(16.0f);
         Assert.Empty(sink.ActiveTankBusterTargetIds.ToArray());
         var afterExpiry = scriptedFrame with { Header = new CombatFrameHeader(16_000L, 952u, 1UL) };
-        Assert.Equal(0, sensor.SenseHazards(in afterExpiry, dest, meta, nowSec: 16.0f, activeTankBusterTargetIds: sink.ActiveTankBusterTargetIds));
+        Assert.Equal(0, sensor.SenseHazards(in afterExpiry, dest, nowSec: 16.0f, activeTankBusterTargetIds: sink.ActiveTankBusterTargetIds));
 
         // 3. Real CastStarted AoE targeting TankId during active TB hint MUST NOT be suppressed.
         sink.BeginFrame(20.0f);
@@ -243,9 +242,9 @@ public sealed class PerceptionTrackerAndTbSuppressionTests : IDisposable
             Entities = new[] { MakeAllyEntity(TankId, tankPos), bossCastingAoe },
             Events = new CombatEventBatch(19_984L, 20_000L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
         };
-        Assert.Equal(1, sensor.SenseHazards(in aoeOnTankFrame, dest, meta, nowSec: 20.0f, activeTankBusterTargetIds: sink.ActiveTankBusterTargetIds));
-        Assert.Equal(aidRealCleaveCast, meta[0].ActionId);
-        Assert.Equal(HazardSourceKind.AutoCast, meta[0].Source);
+        Assert.Equal(1, sensor.SenseHazards(in aoeOnTankFrame, dest, nowSec: 20.0f, activeTankBusterTargetIds: sink.ActiveTankBusterTargetIds));
+        Assert.Equal(aidRealCleaveCast, dest[0].ActionId);
+        Assert.Equal(HazardSourceKind.AutoCast, dest[0].SourceKind);
     }
 
     [Fact]

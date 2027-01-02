@@ -299,7 +299,7 @@ public sealed class D10FellCourtOfTroiaMechanicsTests
             var foundUm3 = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidUniteMare2)
+                if (sink.Hazards[i].ActionId == AidUniteMare2)
                 {
                     found29622 = true;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -307,7 +307,7 @@ public sealed class D10FellCourtOfTroiaMechanicsTests
                     Assert.Equal(pos.X, sink.Hazards[i].Origin.X, 1);
                     Assert.Equal(pos.Y, sink.Hazards[i].Origin.Y, 1);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidUniteMare3)
+                else if (sink.Hazards[i].ActionId == AidUniteMare3)
                 {
                     foundUm3 = true;
                 }
@@ -320,7 +320,7 @@ public sealed class D10FellCourtOfTroiaMechanicsTests
             var um3Idx = -1;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidUniteMare3)
+                if (sink.Hazards[i].ActionId == AidUniteMare3)
                 {
                     um3Idx = i;
                     break;
@@ -369,7 +369,7 @@ public sealed class D10FellCourtOfTroiaMechanicsTests
             var coneFound = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidVoidShake)
+                if (sink.Hazards[i].ActionId == AidVoidShake)
                 {
                     coneFound = true;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -409,13 +409,13 @@ public sealed class D10FellCourtOfTroiaMechanicsTests
             var foundWallProtect = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidBlightedSweep)
+                if (sink.Hazards[i].ActionId == AidBlightedSweep)
                 {
                     foundSweep = true;
                     Assert.Equal(-20f, sink.Hazards[i].Origin.X, 1);
                     Assert.Equal(-280f, sink.Hazards[i].Origin.Y, 1);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidRottenRampageSpread && MathF.Abs(sink.Hazards[i].Param1 - 7f) < 0.05f)
+                else if (sink.Hazards[i].ActionId == AidRottenRampageSpread && MathF.Abs(sink.Hazards[i].Param1 - 7f) < 0.05f)
                 {
                     foundWallProtect = true;
                 }

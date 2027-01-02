@@ -290,7 +290,7 @@ public sealed class T09WhorleaterhMechanicsTests
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(8f, sink.Hazards[0].Param1);
             Assert.Equal(3.0f, sink.Hazards[0].EndSec - tGf, 1);
-            Assert.Equal(AidGrandFall, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidGrandFall, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 13_000L, ref frameIdx, selfPos, MakeActors(), party,
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, AidGrandFall, 13_000L, 2, 2UL)]);
@@ -305,7 +305,7 @@ public sealed class T09WhorleaterhMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(5f, sink.Hazards[0].Param1);
             Assert.Equal(2.5f, sink.Hazards[0].EndSec - tOrb, 1);
-            Assert.Equal(AidAquaOrb, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAquaOrb, sink.Hazards[0].ActionId);
 
             var tOrbDrop = Step(module, tracker, sink, 22_500L, ref frameIdx, selfPos,
                 MakeActors(puddleDataId: EobjAquaOrbPuddle, puddlePos: new Vector2(6f, -4f)),
@@ -331,7 +331,7 @@ public sealed class T09WhorleaterhMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(6f, sink.Hazards[0].Param1);
             Assert.Equal(3.0f, sink.Hazards[0].EndSec - tDs, 1);
-            Assert.Equal(AidDreadstorm, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidDreadstorm, sink.Hazards[0].ActionId);
 
             var tDsDrop = Step(module, tracker, sink, 33_000L, ref frameIdx, selfPos,
                 MakeActors(puddleDataId: EobjDreadstormPuddle, puddlePos: new Vector2(-4f, -2f)),

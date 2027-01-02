@@ -77,7 +77,7 @@ public sealed partial class DutyFlowEngine
     {
         _recoveringFromDeath = true;
         LastPreDeathNodeIndex = _nodeIndex;
-        _preDeathWaypointIndex = _node.WaypointIndex;
+        _preDeathWaypointIndex = _node.Pull.WaypointIndex;
     }
 
     private readonly record struct RecoveryAnchor(int RouteIndex, int WaypointIndex);
@@ -116,7 +116,7 @@ public sealed partial class DutyFlowEngine
         for (var i = 0; i <= last; i++)
         {
             var node = _document.Nodes[_recoveryRoute[i]];
-            var count = node.Kind is DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Transition
+            var count = node.Kind is DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Transition or DutyFlowNodeKind.BossArena
                 ? node.Waypoints.Count : 0;
             var maxWaypoint = i == last ? Math.Min(count, _preDeathWaypointIndex) : count;
             for (var wp = 0; wp <= maxWaypoint; wp++)
@@ -139,7 +139,58 @@ public sealed partial class DutyFlowEngine
             }
         }
 
-        return shortcut >= 0 ? new(shortcut, 0) : nearest;
+        if (shortcut >= 0)
+            return new(shortcut, 0);
+        if (nearest.RouteIndex >= 0)
+            return nearest;
+
+        // 直接传送或手动高空等待流程（如外置覆盖包）在复活回起点后若无同层已走节点：
+        // 若已通过检查点则从检查点后首节点恢复，否则回到入口首节点重新拉取队友推进。
+        if (IsSetPosPullNpcBypassedByDocument)
+            return checkpoint >= 0 && checkpoint < last ? new(checkpoint + 1, 0) : new(0, 0);
+
+        // 无跨楼层门控（Transition/Shortcut/传送交互物）的连续斜坡步行副本，放宽高度差上限至 CrossFloorDeltaYalms 就近重锚。
+        if (!HasCrossFloorBarrierOnRoute(_document, last))
+        {
+            nearestSq = float.PositiveInfinity;
+            for (var i = 0; i <= last; i++)
+            {
+                var node = _document.Nodes[_recoveryRoute[i]];
+                var count = node.Kind is DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.Transition or DutyFlowNodeKind.BossArena
+                    ? node.Waypoints.Count : 0;
+                var maxWaypoint = i == last ? Math.Min(count, _preDeathWaypointIndex) : count;
+                for (var wp = 0; wp <= maxWaypoint; wp++)
+                {
+                    var pos = wp == count ? node.Position.ToVector3() : node.Waypoints[wp].ToVector3();
+                    if (MathF.Abs(playerPos.Y - pos.Y) > CrossFloorDeltaYalms)
+                        continue;
+
+                    var dSq = Vector3.DistanceSquared(playerPos, pos);
+                    if (dSq <= nearestSq)
+                    {
+                        nearestSq = dSq;
+                        nearest = new(i, wp);
+                    }
+                }
+            }
+        }
+
+        return nearest;
+    }
+
+    private bool HasCrossFloorBarrierOnRoute(DutyFlowDocument document, int endRouteIndex)
+    {
+        for (var i = 0; i <= endRouteIndex; i++)
+        {
+            var node = document.Nodes[_recoveryRoute[i]];
+            if (node.Kind is DutyFlowNodeKind.Transition or DutyFlowNodeKind.Shortcut
+                || (node.Kind == DutyFlowNodeKind.Interactable && IsTransportInteractable(node)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private RecoveryAnchor ResumeFromCheckpoint(DutyFlowDocument document, in DutyFlowContext ctx, int start, int last)

@@ -242,7 +242,7 @@ public sealed class A1NFaustMechanicsTests
 
             var hasFaustCone = false;
             var hasDollCone = false;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
@@ -364,7 +364,7 @@ public sealed class A1NFaustMechanicsTests
             var hasPhotonRect = false;
             var hasResinCircle = false;
             var hasParticleCircle = false;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
@@ -413,7 +413,7 @@ public sealed class A1NFaustMechanicsTests
 
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.NotEqual(AidPhotonSpaser, aid);
                 Assert.NotEqual(AidResinBomb, aid);
                 Assert.NotEqual(AidParticleCollision, aid);

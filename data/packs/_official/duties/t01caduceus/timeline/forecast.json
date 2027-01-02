@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t01caduceus",
   "encounterId": "ecs-t01caduceus",
-  "encounterHash": "1e332c479eb4c31d",
-  "liveCasts": {"scriptHash":"1e332c479eb4c31dfa0c51d053b0e502eb206399250c0ad83837add5f1dd8af2","cast":[1447],"area":[1209,1210,1214,1220,1378,1448,1450],"damage":[],"knockback":[]},
+  "encounterHash": "78ae17f99c6e773f",
+  "liveCasts": {"contentHash":"78ae17f99c6e773fae6a0342842cd6880fa6d4000e362800cc47d7fc56277da3","cast":[1447],"area":[1209,1210,1214,1220,1378,1448,1450],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

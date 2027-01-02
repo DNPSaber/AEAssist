@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p10npandaemonium",
   "encounterId": "ecs-p10npandaemonium",
-  "encounterHash": "3405d80617366763",
-  "liveCasts": {"scriptHash":"3405d80617366763b653d810760ecbe2ad6ea9b13dbf1ec33464824d46b985b8","cast":[33369,33373,33374,33377,33379,33381,33383,33384,33387,33388,33389,33390,33392,33394,34485,34486,34487,34488,34593],"area":[33370,33375,33380,33385,33399,33401],"damage":[33386,33398,33400,33403],"knockback":[33391]},
+  "encounterHash": "faaa0ffe53bf3ecd",
+  "liveCasts": {"contentHash":"faaa0ffe53bf3ecd034e2cfca2bad3ac4ab6d3c5d05bff7c0a7e4ee0fde5cf2a","cast":[33369,33373,33374,33377,33379,33381,33383,33384,33387,33388,33389,33390,33392,33394,34485,34486,34487,34488,34593],"area":[33370,33375,33380,33385,33399,33401],"damage":[33386,33398,33400,33403],"knockback":[33391]},
   "coverage": [],
   "windows": []
 }

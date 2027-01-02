@@ -238,7 +238,7 @@ public sealed class D02WorqorZormorMechanicsTests
                     [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36278u, 10_000L, seq++, 1UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) }],
                     out var mod);
                 Assert.Equal(1, sink.Hazards.Length);
-                Assert.Equal(36278u, sink.HazardMeta[0].ActionId);
+                Assert.Equal(36278u, sink.Hazards[0].ActionId);
                 Assert.Equal(decoyCastLoc, sink.Hazards[0].Origin);
                 Assert.Equal(4.0f, sink.Hazards[0].EndSec - t0, 2);
                 mod.ResetRun();
@@ -260,7 +260,7 @@ public sealed class D02WorqorZormorMechanicsTests
                 Assert.Equal(4, sink.Hazards.Length);
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     if (aid == 36294u) { Assert.Equal(decoyCastLoc, sink.Hazards[i].Origin); Assert.Equal(5.0f, sink.Hazards[i].EndSec - t0, 2); }
                     else if (aid == 36293u) { Assert.Equal(pos, sink.Hazards[i].Origin); Assert.Equal(5.0f, sink.Hazards[i].EndSec - t0, 2); }
                     else if (aid == 36290u) { Assert.Equal(decoyCastLoc, sink.Hazards[i].Origin); Assert.Equal(4.0f, sink.Hazards[i].EndSec - t0, 2); }
@@ -279,7 +279,7 @@ public sealed class D02WorqorZormorMechanicsTests
                     [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 36302u, 30_000L, seq++, 6UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) }],
                     out var mod);
                 Assert.Equal(1, sink.Hazards.Length);
-                Assert.Equal(36302u, sink.HazardMeta[0].ActionId);
+                Assert.Equal(36302u, sink.Hazards[0].ActionId);
                 Assert.Equal(decoyCastLoc, sink.Hazards[0].Origin);
                 Assert.Equal(6.8f, sink.Hazards[0].EndSec - t0, 2);
 
@@ -418,7 +418,7 @@ public sealed class D02WorqorZormorMechanicsTests
             for (var i = 0; i < 4; i++)
             {
                 Assert.Equal(HazardKind.Capsule, sink.Hazards[i].Kind);
-                Assert.Equal(36311u, sink.HazardMeta[i].ActionId);
+                Assert.Equal(36311u, sink.Hazards[i].ActionId);
             }
 
             // Finish cast at 158.29s; anchor must remain active at 158.89s (+0.60s) during server KB delay.
@@ -472,7 +472,8 @@ public sealed class D02WorqorZormorMechanicsTests
                 IsCasting = true,
                 CastActionId = 36297u,
                 CastTotalMs = 4700L,
-                CastRemainingMs = 4933L
+                CastRemainingMs = 4633L,
+                EffectiveResolveRemainingMs = 4933L
             };
 
             StepBoss(script, tracker, sink, 116_191L, ref frameIdx, playerPos, [boss, gazeCaster],
@@ -482,7 +483,7 @@ public sealed class D02WorqorZormorMechanicsTests
                 }], out var mod);
 
             // At 120.391s (where enkindle-bahamut 7429 previously slipped through), gaze must already be pre-locked.
-            var casterPre = gazeCaster with { CastRemainingMs = 733L };
+            var casterPre = gazeCaster with { CastRemainingMs = 433L, EffectiveResolveRemainingMs = 733L };
             var tCheck = StepBoss(script, tracker, sink, 120_391L, ref frameIdx, playerPos, [boss, casterPre], Array.Empty<CombatEvent>(), out _);
             Assert.Equal(1, sink.Gazes.Length);
             Span<ForbiddenFacingArc> arcs = stackalloc ForbiddenFacingArc[2];
@@ -592,7 +593,7 @@ public sealed class D02WorqorZormorMechanicsTests
             var lineCount = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 36299u && sink.Hazards[i].Param2 == 7f)
+                if (sink.Hazards[i].ActionId == 36299u && sink.Hazards[i].Param2 == 7f)
                 {
                     lineCount++;
                     Assert.True(sink.Hazards[i].StartSec >= tMap + 5.5f, $"Expected delayed StartSec for earth line, got {sink.Hazards[i].StartSec - tMap:F2}s");
@@ -639,7 +640,7 @@ public sealed class D02WorqorZormorMechanicsTests
             Step(160_039L, me157, new Vector2(-44.02f, -40.02f), new Vector2(-53.02f, -39.02f), new Vector2(-53.02f, -58.03f), Array.Empty<CombatEvent>(), out _);
             var keptAlive = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
-                if (sink.HazardMeta[i].ActionId == 36299u && sink.Hazards[i].Param2 == 7f)
+                if (sink.Hazards[i].ActionId == 36299u && sink.Hazards[i].Param2 == 7f)
                     keptAlive++;
             Assert.Equal(3, keptAlive);
 
@@ -648,7 +649,7 @@ public sealed class D02WorqorZormorMechanicsTests
                 [new CombatEvent(CombatEventKind.ActionEffect, 0x4000_0399UL, 36299u, 160_050L, 0, seq++, TargetObjectId: SelfPlayerId)], out _);
             var afterClear = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
-                if (sink.HazardMeta[i].ActionId == 36299u)
+                if (sink.Hazards[i].ActionId == 36299u)
                     afterClear++;
             Assert.Equal(0, afterClear);
 

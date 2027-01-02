@@ -265,7 +265,7 @@ public sealed class T02InnocenceMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidBeatificVision, 10_000L, 1, 1UL) { EffectPositionYalms = center }]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidBeatificVision, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBeatificVision, sink.Hazards[0].ActionId);
             Assert.Equal(5f, sink.Hazards[0].EndSec - t0, 1);
 
             module.ResetRun();
@@ -275,7 +275,7 @@ public sealed class T02InnocenceMechanicsTests
             var t1 = Step(module, tracker, sink, 20_000L, ref frameIdx, selfPos, actors, party,
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidGodRayInner, 20_000L, 2, 2UL) { EffectPositionYalms = center }]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidGodRayInner, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidGodRayInner, sink.Hazards[0].ActionId);
             Assert.Equal(4.5f, sink.Hazards[0].EndSec - t1, 1);
 
             module.ResetRun();
@@ -285,7 +285,7 @@ public sealed class T02InnocenceMechanicsTests
             var t2 = Step(module, tracker, sink, 30_000L, ref frameIdx, selfPos, actors, party,
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidGodRayMid, 30_000L, 3, 3UL) { EffectPositionYalms = center }]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidGodRayMid, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidGodRayMid, sink.Hazards[0].ActionId);
             Assert.Equal(3.5f, sink.Hazards[0].EndSec - t2, 1);
 
             module.ResetRun();
@@ -296,7 +296,7 @@ public sealed class T02InnocenceMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidSoulAndBody, 40_000L, 4, 4UL) { EffectPositionYalms = center }]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.DonutSector, sink.Hazards[0].Kind);
-            Assert.Equal(AidSoulAndBody, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSoulAndBody, sink.Hazards[0].ActionId);
             Assert.Equal(3f, sink.Hazards[0].EndSec - t3, 1);
         }
         finally

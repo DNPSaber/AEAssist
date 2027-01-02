@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p12s1athena",
   "encounterId": "ecs-p12s1athena",
-  "encounterHash": "2645aba7761e1969",
-  "liveCasts": {"scriptHash":"2645aba7761e1969bf2fdb6214a453f4b07cd26cc36766776bb4136b90c4d585","cast":[33504,33529,33530,33540,33554,33574],"area":[33518,33526,33539,33546,33547,33569,33576,33584,33587,33596,33613,34435],"damage":[],"knockback":[]},
+  "encounterHash": "cf8f7b6abfa0caf9",
+  "liveCasts": {"contentHash":"cf8f7b6abfa0caf9e1ba8ed6904eb59fe2fa1d1ccfe27326044c720d9ee10427","cast":[33504,33529,33530,33540,33574],"area":[33518,33526,33539,33546,33547,33554,33569,33576,33584,33587,33596,33613,34435],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

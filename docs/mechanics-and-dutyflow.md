@@ -100,9 +100,9 @@
 
 ```powershell
 # 纯库构建（零 Dalamud）
-dotnet build src/AEAssist4.Mechanics -c Debug -p:Platform=x64
-dotnet build src/AEAssist4.DutyFlow -c Debug -p:Platform=x64
-dotnet build src/AEAssist4.Scripting -c Debug -p:Platform=x64
+dotnet build src/AEAssist4.Mechanics -c Release -p:Platform=x64
+dotnet build src/AEAssist4.DutyFlow -c Release -p:Platform=x64
+dotnet build src/AEAssist4.Scripting -c Release -p:Platform=x64
 
 # 离线纯数据严格校验（规范参数为包根 data/packs/_official）
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/packs/_official

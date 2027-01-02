@@ -33,8 +33,9 @@ internal readonly record struct PhantomOptionDefinition(PhantomActionOption Key,
         PhantomTrigger.AreaHealTarget or PhantomTrigger.WhiteWind => [new(HpAtMost, 65)],
         PhantomTrigger.PartyHeal => [new(HpAtMost, 70)],
         PhantomTrigger.PartyElixir => [new(HpAtMost, 35), new(MpAtMost, 35)],
-        PhantomTrigger.Attack when id == 41606 => [new(OnlyBoss, 1, 0, 1)], // 扔钱
-        PhantomTrigger.Attack when id == 41623 => [new(OnlyInstant, 1, 0, 1)], // 魔彗星
+        PhantomTrigger.Attack when id == 41606 => [new(OnlyBoss, 1, 0, 1), new(OwnBuffOnly, 0, 0, 1)], // 扔钱
+        PhantomTrigger.Attack when id == 41623 => [new(OnlyInstant, 1, 0, 1), new(OwnBuffOnly, 0, 0, 1)], // 魔彗星
+        PhantomTrigger.Attack or PhantomTrigger.HpCostAttack => [new(OwnBuffOnly, 0, 0, 1)],
         _ => []
     };
 }

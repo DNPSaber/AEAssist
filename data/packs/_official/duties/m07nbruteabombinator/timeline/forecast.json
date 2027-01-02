@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "m07nbruteabombinator",
   "encounterId": "ecs-m07nbruteabombinator",
-  "encounterHash": "21ce71c172dcb4e7",
-  "liveCasts": {"scriptHash":"21ce71c172dcb4e7bb047d7e9ac4c2122ed69d6c473c44f80eee4980d1e22f46","cast":[42272,42273,42287,43154],"area":[42271,42278,42286,42293,42295,42302,42303,42311,42317,42319,42322,42324,42328,43275,43276,43339],"damage":[42264,42307,42312],"knockback":[]},
+  "encounterHash": "f1bb97dbc855fbdb",
+  "liveCasts": {"contentHash":"f1bb97dbc855fbdb1d1359b8984bd59e990dd5da4aa65b0383f39cddfdedb5e5","cast":[42272,42287],"area":[42271,42273,42278,42286,42293,42295,42302,42303,42311,42317,42319,42322,42324,42328,43154,43275,43276,43339],"damage":[42264,42265,42307,42312,42552],"knockback":[]},
   "coverage": [],
   "windows": []
 }

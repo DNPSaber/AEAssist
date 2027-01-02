@@ -4,136 +4,231 @@ namespace AEAssist4.DutyFlow;
 
 public sealed partial class DutyFlowEngine
 {
-    // new() also restores the nonzero sentinels used by timers and waypoint indices.
-    private struct NodeRuntimeState
+    /// <summary>拉怪锚点与行进移动子状态。</summary>
+    internal struct PullNodeState
     {
-        public NodeRuntimeState() { }
+        public PullNodeState() { }
 
         public int WaypointIndex;
-        public bool ArrivedAtNode;
-        public bool ArrivedAtStaging;
-        public bool BossEngaged;
-        public uint ObservedBossDataId;
-        public float BossGoneSinceSec = float.NegativeInfinity;
-        public float EngageWaitStartSec = float.NegativeInfinity;
-        public float NpcTankWaitStartSec = float.NegativeInfinity;
-        public bool NpcTankWaitTimedOut;
-        public float HealerWaitStartSec = float.NegativeInfinity;
-
         public bool IsWaitingForHealer;
         public bool WasPullCombatActive;
-        public float CombatClearSinceSec = float.NegativeInfinity;
-        public float MoveBusyStartSec = float.NegativeInfinity;
-        public float ApproachStartSec = float.NegativeInfinity;
-        public float LastApproachTickSec = float.NegativeInfinity;
-
-        public ulong ActiveInteractGameObjectId;
-        public uint ActiveInteractDataId;
-        public bool InteractSubmitted;
-        public bool InteractApproached;
-        public bool InteractSettled;
-        public float InteractSettleUntilSec = float.NegativeInfinity;
-        public bool AwaitingYesNoConfirm;
-        public float NextDialogStepSec = float.NegativeInfinity;
-        public float InteractStartSec = float.NegativeInfinity;
-        public float InteractBusyStartSec = float.NegativeInfinity;
-        public float LastInteractAttemptSec = float.NegativeInfinity;
-        public float InteractTightenedApproachDistYalms = float.NaN;
-        public float InteractStepInStartSec = float.NegativeInfinity;
-        public bool InteractStepInBlocked;
-
-        public bool TransitionSubmitted;
-        public bool WalkInsteadOfReturn;
-        public float TransitionStartSec = float.NegativeInfinity;
-        public float LastTransitionTickSec = float.NegativeInfinity;
-        public uint TransitionStartTerritoryId;
-        public Vector3 TransitionStartPos;
-        public bool HasPreTransitionOrigin;
-        public Vector3 PreTransitionOriginPos;
-        public uint PreTransitionOriginTerritoryId;
-
-        public bool HasNodeEntryPos;
-        public Vector3 NodeEntryPos;
-        public uint NodeEntryTerritoryId;
-        public bool HasDirectMoveApproachOrigin;
-        public Vector3 DirectMoveApproachOriginPos;
-        public bool HasLastNodePlayerPos;
-        public Vector3 LastNodePlayerPos;
-        public bool SawBetweenAreasOnNode;
+        public bool HadCombatOnCurrentNode;
+        public PausableTimer EngageWaitTimer = PausableTimer.Inactive;
+        public PausableTimer HealerWaitTimer = PausableTimer.Inactive;
+        public PausableTimer CombatClearTimer = PausableTimer.Inactive;
+        public PausableTimer MoveBusyTimer = PausableTimer.Inactive;
         public bool HasLatchedSlopeBypass;
         public Vector3 LatchedSlopeBypassTarget;
         public bool HasSuppressedAutoSlopeBypass;
         public Vector3 SuppressedAutoSlopeTarget;
         public bool WasAutoSlopeBypassLastTick;
 
-        public float WaitStartSec = float.NegativeInfinity;
-        public uint WaitStartTerritoryId;
+        public void ResetAutoSlopeSegment()
+        {
+            HasLatchedSlopeBypass = false;
+            LatchedSlopeBypassTarget = Vector3.Zero;
+            HasSuppressedAutoSlopeBypass = false;
+            SuppressedAutoSlopeTarget = Vector3.Zero;
+            WasAutoSlopeBypassLastTick = false;
+        }
 
-        public float ScriptStartSec = float.NegativeInfinity;
-        public float ScriptCombatHoldSinceSec = float.NegativeInfinity;
-        public uint ScriptLastCompletedInteractDataId;
-        public int ScriptCompletedInteractCount;
-        public uint ScriptActiveTargetDataId;
-        public ulong ScriptActiveTargetGameObjectId;
+        public void ShiftTimers(float delta)
+        {
+            EngageWaitTimer.Shift(delta);
+            HealerWaitTimer.Shift(delta);
+            CombatClearTimer.Shift(delta);
+            MoveBusyTimer.Shift(delta);
+        }
 
-        public float LastPauseTickSec = float.NegativeInfinity;
-
-        public bool SetPosPullNpcActive;
-        public int SetPosPullNpcWaypointIndex = -1;
-        public Vector3 SetPosPullNpcGroundTarget;
-        public Vector3 SetPosPullNpcHoverPos;
-        public float SetPosPullNpcStartSec = float.NegativeInfinity;
-        public float SetPosPullNpcLastPauseTickSec = float.NegativeInfinity;
-        public int SetPosPullNpcCompletedWaypointIndex = -1;
-        public bool SetPosPullNpcPendingLanding;
-        public Vector3 SetPosPullNpcLandingTarget;
-        public float SetPosPullNpcLandingStartSec = float.NegativeInfinity;
-        public float SetPosPullNpcLandingLastPauseTickSec = float.NegativeInfinity;
-        public float SetPosPullNpcPostLandingStartSec = float.NegativeInfinity;
-        public float SetPosPullNpcPostLandingLastPauseTickSec = float.NegativeInfinity;
-        public float SetPosPullNpcWaypointSettleStartSec = float.NegativeInfinity;
-        public float SetPosPullNpcWaypointSettleLastPauseTickSec = float.NegativeInfinity;
-        public bool SetPosPullNpcSawBetweenAreas;
-        public bool SetPosPullNpcRelowered;
-        public bool SawMacroTeleportOnNode;
-        public bool HadCombatOnCurrentNode;
+        public void Reset() => this = new();
     }
 
-    private void ResetPerNodeState() => _node = new();
+    /// <summary>物件交互与确认弹窗子状态。</summary>
+    internal struct InteractNodeState
+    {
+        public InteractNodeState() { }
+
+        public ulong ActiveGameObjectId;
+        public uint ActiveDataId;
+        public bool Submitted;
+        public bool Approached;
+        public bool Settled;
+        public bool AwaitingYesNoConfirm;
+        public float TightenedApproachDistYalms = float.NaN;
+        public bool StepInBlocked;
+        public PausableTimer SettleTimer = PausableTimer.Inactive;
+        public PausableTimer DialogStepTimer = PausableTimer.Inactive;
+        public PausableTimer StartTimer = PausableTimer.Inactive;
+        public PausableTimer BusyTimer = PausableTimer.Inactive;
+        public PausableTimer LastAttemptTimer = PausableTimer.Inactive;
+        public PausableTimer StepInTimer = PausableTimer.Inactive;
+
+        public void ResetAttemptState()
+        {
+            AwaitingYesNoConfirm = false;
+            Approached = false;
+            Settled = false;
+            SettleTimer.Reset();
+            StartTimer.Reset();
+            BusyTimer.Reset();
+            LastAttemptTimer.Reset();
+            TightenedApproachDistYalms = float.NaN;
+            StepInTimer.Reset();
+            StepInBlocked = false;
+        }
+
+        public void ShiftTimers(float delta)
+        {
+            SettleTimer.Shift(delta);
+            DialogStepTimer.Shift(delta);
+            StartTimer.Shift(delta);
+            BusyTimer.Shift(delta);
+            LastAttemptTimer.Shift(delta);
+            StepInTimer.Shift(delta);
+        }
+
+        public void Reset() => this = new();
+    }
+
+    /// <summary>捷径、转场与返回子状态。</summary>
+    internal struct TransitionNodeState
+    {
+        public TransitionNodeState() { }
+
+        public bool Submitted;
+        public bool WalkInsteadOfReturn;
+        public uint StartTerritoryId;
+        public Vector3 StartPos;
+        public bool HasPreTransitionOrigin;
+        public Vector3 PreTransitionOriginPos;
+        public uint PreTransitionOriginTerritoryId;
+        public bool HasDirectMoveApproachOrigin;
+        public Vector3 DirectMoveApproachOriginPos;
+        public PausableTimer TransitionTimer = PausableTimer.Inactive;
+        public PausableTimer ApproachTimer = PausableTimer.Inactive;
+
+        public void ShiftTimers(float delta)
+        {
+            TransitionTimer.Shift(delta);
+            ApproachTimer.Shift(delta);
+        }
+
+        public void Reset() => this = new();
+    }
+
+    /// <summary>首领场地子状态。</summary>
+    internal struct BossNodeState
+    {
+        public BossNodeState() { }
+
+        public bool ArrivedAtStaging;
+        public bool Engaged;
+        public uint ObservedDataId;
+        public bool NpcTankWaitTimedOut;
+        public PausableTimer GoneTimer = PausableTimer.Inactive;
+        public PausableTimer EngageWaitTimer = PausableTimer.Inactive;
+        public PausableTimer NpcTankWaitTimer = PausableTimer.Inactive;
+        public PausableTimer GatherWaitTimer = PausableTimer.Inactive;
+
+        public void ShiftTimers(float delta)
+        {
+            GoneTimer.Shift(delta);
+            EngageWaitTimer.Shift(delta);
+            NpcTankWaitTimer.Shift(delta);
+            GatherWaitTimer.Shift(delta);
+        }
+
+        public void Reset() => this = new();
+    }
+
+    /// <summary>自定义流程脚本子状态。</summary>
+    internal struct ScriptNodeState
+    {
+        public ScriptNodeState() { }
+
+        public uint LastCompletedInteractDataId;
+        public int CompletedInteractCount;
+        public uint ActiveTargetDataId;
+        public ulong ActiveTargetGameObjectId;
+        public PausableTimer ExecutionTimer = PausableTimer.Inactive;
+
+        public void ShiftTimers(float delta)
+        {
+            ExecutionTimer.Shift(delta);
+        }
+
+        public void Reset() => this = new();
+    }
+
+    // new() 触发全部子状态与 PausableTimer 的非零哨兵初始化。
+    private struct NodeRuntimeState
+    {
+        public NodeRuntimeState() { }
+
+        public bool ArrivedAtNode;
+        public bool HasNodeEntryPos;
+        public Vector3 NodeEntryPos;
+        public uint NodeEntryTerritoryId;
+        public bool HasLastNodePlayerPos;
+        public Vector3 LastNodePlayerPos;
+        public bool SawBetweenAreasOnNode;
+        public bool SawMacroTeleportOnNode;
+        public PausableTimer WaitTimer = PausableTimer.Inactive;
+        public uint WaitStartTerritoryId;
+
+        public SetPosPullState SetPosPull = new();
+        public PullNodeState Pull = new();
+        public InteractNodeState Interact = new();
+        public TransitionNodeState Transition = new();
+        public BossNodeState Boss = new();
+        public ScriptNodeState Script = new();
+
+        public void Reset()
+        {
+            ArrivedAtNode = false;
+            HasNodeEntryPos = false;
+            NodeEntryPos = Vector3.Zero;
+            NodeEntryTerritoryId = 0u;
+            HasLastNodePlayerPos = false;
+            LastNodePlayerPos = Vector3.Zero;
+            SawBetweenAreasOnNode = false;
+            SawMacroTeleportOnNode = false;
+            WaitTimer.Reset();
+            WaitStartTerritoryId = 0u;
+            SetPosPull.Reset();
+            Pull.Reset();
+            Interact.Reset();
+            Transition.Reset();
+            Boss.Reset();
+            Script.Reset();
+        }
+
+        public void ShiftTimers(float delta)
+        {
+            WaitTimer.Shift(delta);
+            SetPosPull.ShiftTimers(delta);
+            Pull.ShiftTimers(delta);
+            Interact.ShiftTimers(delta);
+            Transition.ShiftTimers(delta);
+            Boss.ShiftTimers(delta);
+            Script.ShiftTimers(delta);
+        }
+    }
+
+    private void ResetPerNodeState()
+    {
+        _node.Reset();
+        _lastCutscenePauseTickSec = float.NegativeInfinity;
+    }
 
     private void ShiftTimers(float delta)
     {
         if (delta <= 0f || !float.IsFinite(delta))
             return;
 
-        Shift(ref _node.BossGoneSinceSec, delta);
-        Shift(ref _node.EngageWaitStartSec, delta);
-        Shift(ref _node.NpcTankWaitStartSec, delta);
-        Shift(ref _node.HealerWaitStartSec, delta);
+        _node.ShiftTimers(delta);
+        Shift(ref _lastCutscenePauseTickSec, delta);
         Shift(ref _healerWaitCooldownUntilSec, delta);
-        Shift(ref _node.CombatClearSinceSec, delta);
-        Shift(ref _node.MoveBusyStartSec, delta);
-        Shift(ref _node.ApproachStartSec, delta);
-        Shift(ref _node.LastApproachTickSec, delta);
-        Shift(ref _node.NextDialogStepSec, delta);
-        Shift(ref _node.InteractSettleUntilSec, delta);
-        Shift(ref _node.InteractStartSec, delta);
-        Shift(ref _node.InteractBusyStartSec, delta);
-        Shift(ref _node.LastInteractAttemptSec, delta);
-        Shift(ref _node.InteractStepInStartSec, delta);
-        Shift(ref _node.TransitionStartSec, delta);
-        Shift(ref _node.LastTransitionTickSec, delta);
-        Shift(ref _node.WaitStartSec, delta);
-        Shift(ref _node.SetPosPullNpcStartSec, delta);
-        Shift(ref _node.SetPosPullNpcLastPauseTickSec, delta);
-        Shift(ref _node.SetPosPullNpcLandingStartSec, delta);
-        Shift(ref _node.SetPosPullNpcLandingLastPauseTickSec, delta);
-        Shift(ref _node.SetPosPullNpcPostLandingStartSec, delta);
-        Shift(ref _node.SetPosPullNpcPostLandingLastPauseTickSec, delta);
-        Shift(ref _node.SetPosPullNpcWaypointSettleStartSec, delta);
-        Shift(ref _node.SetPosPullNpcWaypointSettleLastPauseTickSec, delta);
-        Shift(ref _node.ScriptStartSec, delta);
-        Shift(ref _node.ScriptCombatHoldSinceSec, delta);
         Shift(ref _recoveryShortcutStartSec, delta);
         Shift(ref _recoveryShortcutBusyStartSec, delta);
         Shift(ref _recoveryShortcutLastTickSec, delta);

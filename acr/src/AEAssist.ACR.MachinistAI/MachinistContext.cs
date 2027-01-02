@@ -174,11 +174,11 @@ internal readonly ref struct MachinistContext
         : Timeline.IsBurstAllowed(TimelineNowMs);
     public long TimeToAllowedBurstMs => TimelineBurstAllowed ? 0L : Timeline.NextAllowedBurstInMs(EffectiveNowMs);
     public bool IsDotBlacklisted => HasAttack && Timeline.IsDotBlacklisted(Attack.Target.DataId);
-    public long FightRemainingMs => Timeline.FightRemainingMs(EffectiveNowMs);
+    public long FightRemainingMs => Timeline.FightRemainingMs(Frame, EffectiveNowMs);
     public long NextDowntimeInMs =>
         !Timeline.HasFacts && Frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
             ? Math.Max(0L, hintMs - Math.Max(0L, StrategyLeadMs))
-            : Timeline.EffectiveDowntimeInMs(default, EffectiveNowMs, HasAttack);
+            : Timeline.EffectiveDowntimeInMs(Frame, EffectiveNowMs, HasAttack);
 
     /// <summary>与停手预告使用同一时钟和来源。没有有效结束时刻时，不推断回场。</summary>
     public long? DowntimeEndInMs(long stopMs, bool targetOnly = false)

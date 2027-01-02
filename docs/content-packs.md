@@ -89,8 +89,8 @@ data/packs/
 # 先从同一版本的副本轴与 ECS 脚本生成预报
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll derive-forecasts --pack data/packs/_official
 
-# 1. 重建 Pack v2 三层索引（枚举 global/ + duties/；全部 root=bundle）
-dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official
+# 1. 重建 Pack v2 三层索引（枚举 global/ + duties/；全部 root=bundle；--if-stale 仅在内容/索引漂移或缺失时重写）
+dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official --if-stale
 
 # 2. 宿主侧整包 Merkle 索引与交叉引用校验（L0 -> L1 -> L2 -> 全部叶文件）
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack data/packs/_official
@@ -99,13 +99,13 @@ dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack d
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate --data data/packs/_official
 ```
 
-- `index --pack`：`flow-script.cs` 的 `scriptKey` 从源码 `ScriptKey` 属性解析并与同目录 `flow.json` 的 `Script` 节点交叉核验；官方包 `_official` 将 `global/overworld/` 以 `static:overworld/registry` + 专用分桶 `bucket-overworld` 纳入索引，第三方包禁止索引 `global/overworld/`，离线作者资产不入索引；可选 `--pack-id`、`--origin`、`--source-id`、`--version`、`--priority`。
+- `index --pack`：`flow-script.cs` 的 `scriptKey` 从源码 `ScriptKey` 属性解析并与同目录 `flow.json` 的 `Script` 节点交叉核验；官方包 `_official` 将 `global/overworld/` 以 `static:overworld/registry` + 专用分桶 `bucket-overworld` 纳入索引，第三方包禁止索引 `global/overworld/`，离线作者资产不入索引；可选 `--if-stale`（仅在缺失 `pack.json`/`index/` 或与磁盘内容生成的确定性索引不一致时原子重写，否则零写入保留 mtime）、`--pack-id`、`--origin`、`--source-id`、`--version`、`--priority`。
 - `validate-pack --pack`：退出码 `0`（通过）/`1`（校验失败）/`2`（参数或输入错误）；校验 schema v2、唯一根别名 `bundle`、路径前缀与符号链接/重解析点/Windows 设备名/ADS 逃逸、L0→L1→L2 Merkle 哈希与描述符一致性、三分支内容哈希、重复键/同源冲突、flow ↔ flowScript 闭合、jobAxis ↔ encounterAxis `encounterHash` 与 `files[].phaseIds` ⊆ `encounterAxis.phaseIds`、forecast 绑定及非官方包 overworld 拒绝（`OVERWORLD_NOT_INDEXABLE`）。
-- 零 `.NET` 独立哈希检查：`node tools/check-pack-hashes.mjs` 独立遍历 L0 → L1 → L2 并按三分支哈希规则核验全部叶文件。
+- 零 `.NET` 独立哈希检查：`node tools/check-pack-hashes.mjs` 独立遍历 L0 → L1 → L2 并按三分支哈希规则核验全部叶文件；对构建前尚未生成索引的源目录可传 `--allow-unindexed-source`（仅在 `pack.json` 缺失且 `duties/`/`global/` 存在时跳过，`pack.json` 存在时仍严格校验）。
 
 `derive-forecasts` 读取 `scripts/*.cs` 与同目录树的 `timeline/encounter.json`。`--check` 只读检查缺失、陈旧及失去脚本来源的派生文件。删除最后一份脚本时需要同时处理原派生文件。工具保留没有 `liveCasts` 的手写注解。生成后运行 `index` 更新叶文件与上层索引，再运行 `validate-pack`。
 
-有副本轴的 13 份预报绑定 `TimelineScheduleHash.Of`。其余 415 份绑定 `ecs-<dutyKey>` 和脚本组摘要前 16 位，`coverage`、`windows` 为空。两类派生文件都用 `liveCasts.scriptHash` 记录完整脚本组 SHA-256。读条分类与降级规则见 [预报契约](contracts/fight-schedule.md)。
+有副本轴的 13 份预报绑定 `TimelineScheduleHash.Of`。其余 415 份绑定 `ecs-<dutyKey>` 和 `liveCasts.contentHash` 前 16 位，`coverage`、`windows` 为空。两类派生文件都用 `liveCasts.contentHash` 记录四个分类集合（`cast`/`area`/`damage`/`knockback`）的规范 SHA-256。读条分类与降级规则见 [预报契约](contracts/fight-schedule.md)。
 
 ### 2.2 `Timeline.Validator validate --pack`
 
@@ -210,10 +210,11 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate
 
 ### 6.1 开发 staging 与发布打包
 
-- **`tools/stage-dev-timelines.ps1`**（`build-release.bat` 统一调用）：将 `data/packs/_official/{pack.json,index/,global/,duties/}` 镜像到 `Output/<Config>/Packs/_official/`，遍历校验 L0→L1→L2 索引。
+- **`tools/stage-dev-timelines.ps1`**（`build-release.bat` 统一调用，确保先构建 `AEAssist4.DutyDataGen` 并传 `-GenerateIndex`）：将 `data/packs/_official/`（仅强要求源目录存在 `duties/` 与 `global/`）镜像到 `Output/<Config>/Packs/_official/`；当传入 `-GenerateIndex` 或源目录缺少 `pack.json` 时，自动对 staging 目录运行 `DutyDataGen index --pack <PackDestination> --if-stale`（优先使用 `Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll`，缺失时回退 `dotnet run`），最后遍历校验 L0→L1→L2 索引。
+  - 当源目录缺少 `pack.json` 时，镜像会保留目标端已生成的 `pack.json` 与 `index/`，以便内容未变时 `--if-stale` 直接命中零写入并保留 mtime。
   - 优先使用 `robocopy`。在缺少该命令的环境中，脚本使用 .NET 复制整个官方包，跳过 `.cache/` 和 `*.tmp-*` 文件，复制完成后替换旧包，其他内容包保持不变。
   - 工作区和临时目录可经过符号链接或目录联接；脚本解析实际路径后校验源目录与目标目录不重叠。
-- **`tools/package-dalamud-release.ps1`**：要求 `Packs/_official/{pack.json,index,global,duties}` 存在，打包扁平 `AEAssist4.zip` 仅含 `Packs/_official/`（拒绝草稿、缓存与非法前缀），并对 ZIP 执行完整 L0→L1→L2 readback（核验全部逻辑条目、三分支哈希与全部折叠职业脚本）。
+- **`tools/package-dalamud-release.ps1`**：要求 `Packs/_official/{pack.json,index,global,duties}` 存在，打包前先调用 `node tools/check-pack-hashes.mjs --pack <PacksOfficialSrcDir>` 校验已 staging 的 Merkle 索引，打包扁平 `AEAssist4.zip` 仅含 `Packs/_official/`（拒绝草稿、缓存与非法前缀），并对 ZIP 执行完整 L0→L1→L2 readback（核验全部逻辑条目、三分支哈希与全部折叠职业脚本）。
 - **`tools/package-timeline-skills.ps1` / `tools/package-studio-tools.ps1`**：smoke 基准路径为 `data/packs/_official/duties/{uwu,m10s}/timeline/{encounter.json,jobs/<acrId>/<dutyKey>.job.json}`，执行 `parse-job` + 逐轴 L1–L5 + `validate --level=all --pack data/packs/_official` + `verify-acr` + 两个 Studio 的 HTTP 200 自检（`--packs-dir` + `--bundled-packs-dir`）。
 - **`tools/sync-timeline-i18n-dict.mjs`**：输出 `data/packs/_official/global/i18n/game-dict.json`，扫描 `data/packs/_official/duties/*/timeline/encounter.json`，核对 `pack.json` `static[]` 中 `timeline/game-dict` 条目；Validator `.csproj` 同步内嵌该路径。
 
@@ -230,15 +231,15 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate
   - `global/duties/**` 或 `duties/<dutyKey>/**`（排除 `duties/<dutyKey>/timeline/**`）触发 `DutyDataGen validate --data data/packs/_official`（按受影响 `--duty` 或全量过滤）；
   - `duties/<dutyKey>/timeline/encounter.json`、`jobs/<acrId>/<dutyKey>.job.json` 与 `forecast.json` 触发逐文件 L1/L2 与伴随校验；
   - `acr/config/timelines/{tools,plans}/**` 触发工具单测、sync-overrides 与 `audit_pos_matrix --slug m10s`；`test-verify-routes.mjs` 校验双脚本路由同构。
-- **`tools/gate/gate-run.ps1` 与 CI**：`content-pack-only` / `timeline-only` / `acr|all` 均执行 `DutyDataGen validate-pack --pack data/packs/_official`、`DutyDataGen validate --data data/packs/_official --strict-warnings` 与 `Timeline.Validator validate --level=all --pack data/packs/_official`；`.github/workflows/linux-headless.yml` 另在 .NET 构建前先跑零 `.NET` 依赖的 `node tools/check-pack-hashes.mjs`。
+- **`tools/gate/gate-run.ps1` 与 CI**：`content-pack-only` / `timeline-only` / `acr|all` 均执行 `DutyDataGen validate-pack --pack data/packs/_official`、`DutyDataGen validate --data data/packs/_official --strict-warnings` 与 `Timeline.Validator validate --level=all --pack data/packs/_official`（构建/staging 期索引由 `stage-dev-timelines.ps1 -GenerateIndex` / `DutyDataGen index --pack <dir> --if-stale` 增量维护，源码未提交 `pack.json` 时可用 `check-pack-hashes.mjs --allow-unindexed-source`）；`.github/workflows/linux-headless.yml` 另在 .NET 构建前先跑零 `.NET` 依赖的 `node tools/check-pack-hashes.mjs`。
 
 ## 7. 常用命令
 
 ```powershell
-# 重建 Pack v2 三层 Merkle 索引（读取 global/ + duties/；全部 root=bundle）
-dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official
+# 重建 Pack v2 三层 Merkle 索引（读取 global/ + duties/；全部 root=bundle；--if-stale 仅在漂移或缺失时重写）
+dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll index --pack data/packs/_official --if-stale
 
-# 宿主侧整包 Merkle 索引校验 & 零 .NET 哈希校验
+# 宿主侧整包 Merkle 索引校验 & 零 .NET 哈希校验（未索引源目录可加 --allow-unindexed-source）
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack data/packs/_official
 node tools/check-pack-hashes.mjs
 
@@ -251,8 +252,8 @@ dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate
 # 逐轴完整 L1–L5（Pack v2 路径）
 dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll validate --level=all --encounter data/packs/_official/duties/m10s/timeline/encounter.json --job data/packs/_official/duties/m10s/timeline/jobs/ai.sam/m10s.job.json --acr-dir Output/Release/ACR
 
-# 开发 staging（仅输出 Packs/_official）
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/stage-dev-timelines.ps1 -Configuration Release
+# 开发 staging（仅输出 Packs/_official；-GenerateIndex 触发 --if-stale 构建期索引生成）
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/stage-dev-timelines.ps1 -Configuration Release -GenerateIndex
 
 # Linux (PowerShell 7)
 pwsh -NoProfile -File tools/stage-dev-timelines.ps1 -Configuration Release

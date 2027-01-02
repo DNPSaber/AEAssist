@@ -261,7 +261,7 @@ public sealed class T09SeiryuMechanicsTests
             var seenStrength = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.4f);
                 if (aid == AidYangBladeSeal)
                 {

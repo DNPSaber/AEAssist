@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d07kuganecastle",
   "encounterId": "ecs-d07kuganecastle",
-  "encounterHash": "df1308d05fbd9019",
-  "liveCasts": {"scriptHash":"df1308d05fbd9019125b6032b3da611bcc8f359d8db918eef593fdba028bae1e","cast":[],"area":[7826,7828,7830,7832,7836,7838,7840,7842,7847,7849,7851,9465],"damage":[7827,7839,7843,7844],"knockback":[]},
+  "encounterHash": "3e37ef1242af55d6",
+  "liveCasts": {"contentHash":"3e37ef1242af55d6b267536ae095a8e5af0acdd84addd5d5b8375d117f4f72bf","cast":[],"area":[7826,7828,7830,7832,7836,7838,7840,7842,7847,7849,7851,9465],"damage":[7827,7839,7843,7844],"knockback":[]},
   "coverage": [],
   "windows": []
 }

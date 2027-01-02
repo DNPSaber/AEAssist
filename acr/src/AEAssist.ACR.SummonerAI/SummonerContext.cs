@@ -236,8 +236,8 @@ internal readonly ref struct SummonerContext
             frame, context, policy, level, gauge, evalMode, aimedAt, circleHits5, circleHits8,
             isPrecombat: false, isCountdown: false, hasTarget: true, target, native,
             nowMs,
-            policy.Timeline.FightRemainingMs(nowMs),
-            policy.Timeline.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget: true));
+            policy.Timeline.FightRemainingMs(frame, nowMs),
+            policy.Timeline.EffectiveDowntimeInMs(frame, nowMs, hasAttackableTarget: true));
     }
 
     /// <summary>构建用于 oGCD 优先级评估的单帧上下文。</summary>
@@ -258,7 +258,7 @@ internal readonly ref struct SummonerContext
             frame, context, policy, level, gauge, GcdEvalMode.Execute, aimedAt: target, circleHits5, circleHits8,
             isPrecombat: false, isCountdown: false, hasTarget: true, target, native,
             nowMs,
-            policy.Timeline.FightRemainingMs(nowMs),
-            policy.Timeline.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget: true));
+            policy.Timeline.FightRemainingMs(frame, nowMs),
+            policy.Timeline.EffectiveDowntimeInMs(frame, nowMs, hasAttackableTarget: true));
     }
 }

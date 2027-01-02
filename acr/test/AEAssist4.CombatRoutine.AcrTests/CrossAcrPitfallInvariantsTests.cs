@@ -699,7 +699,7 @@ public sealed class CrossAcrPitfallInvariantsTests
         var mnkFrame = BuildFrame(
             mnk.ActionCatalog, JobId.Monk, JobRole.MeleeDps, 100, mnkGauge,
             inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
-            statuses: [new StatusSnapshot(PlayerId, MonkJobFacts.CoeurlFormStatus, 0xE0000000UL, 0L, 1)]);
+            statuses: [new StatusSnapshot(PlayerId, MonkJobFacts.CoeurlFormStatus, 0xE0000000UL, 0L, 1) { IsPermanent = true }]);
         var mnkGcd = InvokeLane(mnk, ResolverLane.Gcd, mnkFrame, ResolverCtx(mnkFacts));
         Assert.Equal(ResolverOutcome.Execute, mnkGcd.Outcome);
         Assert.True(mnkGcd.Intent.ActionKey == MonkActions.Demolish.Key || mnkGcd.Intent.ActionKey == MonkActions.SnapPunch.Key,
@@ -711,7 +711,7 @@ public sealed class CrossAcrPitfallInvariantsTests
         var dncImprovZero = BuildFrame(
             dnc.ActionCatalog, JobId.Dancer, JobRole.RangedDps, 100, dncGauge,
             inCombat: true, nowMs: 5_000, canSubmitGcd: false, canSubmitOgcd: true,
-            statuses: [new StatusSnapshot(PlayerId, DancerJobFacts.ImprovisationStatus, PlayerId, 0L, 1)]);
+            statuses: [new StatusSnapshot(PlayerId, DancerJobFacts.ImprovisationStatus, PlayerId, 0L, 1) { IsPermanent = true }]);
         var improvCmd = dnc.CommandHandlers["mit.party.improvisation"](dncImprovZero, new NamedCommandContext(1, default));
         Assert.Equal(NamedCommandOutcome.Execute, improvCmd.Outcome);
         Assert.Equal(DancerActions.ImprovisedFinish.Key, improvCmd.Intent.ActionKey);
@@ -724,9 +724,9 @@ public sealed class CrossAcrPitfallInvariantsTests
             inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
             statuses:
             [
-                new StatusSnapshot(PlayerId, SageJobFacts.EukrasiaStatus, PlayerId, 0L, 1),
-                new StatusSnapshot(PlayerId, SageJobFacts.KardiaStatus, PlayerId, 0L, 1),
-                new StatusSnapshot(PlayerId, SageJobFacts.KardionStatus, PlayerId, 0L, 1),
+                new StatusSnapshot(PlayerId, SageJobFacts.EukrasiaStatus, PlayerId, 0L, 1) { IsPermanent = true },
+                new StatusSnapshot(PlayerId, SageJobFacts.KardiaStatus, PlayerId, 0L, 1) { IsPermanent = true },
+                new StatusSnapshot(PlayerId, SageJobFacts.KardionStatus, PlayerId, 0L, 1) { IsPermanent = true },
             ]);
         var sgeGcd = InvokeLane(sge, ResolverLane.Gcd, sgeFrame, ResolverCtx(sgeFacts));
         Assert.Equal(ResolverOutcome.Execute, sgeGcd.Outcome);
@@ -741,7 +741,7 @@ public sealed class CrossAcrPitfallInvariantsTests
         var thmFrame = BuildFrame(
             thm.ActionCatalog, JobId.Thaumaturge, JobRole.MagicDps, 30, thmGauge,
             inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
-            statuses: [new StatusSnapshot(PlayerId, BlackMageJobFacts.ThunderheadStatus, PlayerId, 0L, 1)]);
+            statuses: [new StatusSnapshot(PlayerId, BlackMageJobFacts.ThunderheadStatus, PlayerId, 0L, 1) { IsPermanent = true }]);
         var thmGcd = InvokeLane(thm, ResolverLane.Gcd, thmFrame, ResolverCtx(thmFacts));
         Assert.Equal(ResolverOutcome.Execute, thmGcd.Outcome);
         Assert.Equal(BlackMageActions.Thunder.Key, thmGcd.Intent.ActionKey);
@@ -759,7 +759,7 @@ public sealed class CrossAcrPitfallInvariantsTests
         var smnFrame = BuildFrame(
             smn.ActionCatalog, JobId.Summoner, JobRole.MagicDps, 100, smnGauge,
             inCombat: true, nowMs: 5_000, canSubmitGcd: true, canSubmitOgcd: false,
-            statuses: [new StatusSnapshot(PlayerId, SummonerJobFacts.GarudasFavorStatus, PlayerId, 0L, 1)],
+            statuses: [new StatusSnapshot(PlayerId, SummonerJobFacts.GarudasFavorStatus, PlayerId, 0L, 1) { IsPermanent = true }],
             actionOverride: state => state.ActionKey.Value switch
             {
                 "slipstream" => state with { CastTimeMs = 3_000 },

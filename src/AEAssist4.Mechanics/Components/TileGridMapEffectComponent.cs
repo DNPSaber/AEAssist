@@ -196,8 +196,6 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
     private readonly bool[] _isBroken = new bool[TileGridMapEffectConfig.MaxCells];
     private int _brokenCount;
     private bool _boundsDirty;
-    private bool _ownsActiveBounds;
-    private bool _emitRestoreBoundsOnce;
 
     /// <summary>构造地砖 MapEffect 管理组件。</summary>
     public TileGridMapEffectComponent(EncounterModule module, in TileGridMapEffectConfig config)
@@ -230,8 +228,6 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
         Array.Clear(_isBroken);
         _brokenCount = 0;
         _boundsDirty = false;
-        _ownsActiveBounds = false;
-        _emitRestoreBoundsOnce = false;
         ResetOrClearArenaModifier();
     }
 
@@ -319,12 +315,6 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
         if (_boundsDirty)
             ApplyCurrentBounds();
 
-        if (_config.ApplyBrokenAsCutouts && (_ownsActiveBounds || _emitRestoreBoundsOnce))
-        {
-            sink.SetArenaBounds(Module.CurrentBounds);
-            _emitRestoreBoundsOnce = false;
-        }
-
         var count = CellCount;
         var cells = _config.Cells;
         var overflowToVoidzone = _brokenCount > ArenaBoundsSpec.MaxCutouts;
@@ -372,11 +362,6 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
         _boundsDirty = false;
         if (!_config.ApplyBrokenAsCutouts || _brokenCount <= 0 || _brokenCount > ArenaBoundsSpec.MaxCutouts)
         {
-            if (_ownsActiveBounds)
-            {
-                _ownsActiveBounds = false;
-                _emitRestoreBoundsOnce = true;
-            }
             ResetOrClearArenaModifier();
             return;
         }
@@ -422,8 +407,6 @@ public sealed class TileGridMapEffectComponent : EncounterComponent
                 _config.BaseBounds.RotationRad,
                 _config.BaseBounds.PlayerEdgeInsetYalms);
 
-        _ownsActiveBounds = true;
-        _emitRestoreBoundsOnce = false;
         Module.SetArenaModifier(TileGridArenaModifierId, TileGridArenaModifierPriority, ArenaModifierOp.ReplaceOuter, in nextBounds);
     }
 

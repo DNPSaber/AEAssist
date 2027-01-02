@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "hiddengorge",
   "encounterId": "ecs-hiddengorge",
-  "encounterHash": "22c7819a4406b38c",
-  "liveCasts": {"scriptHash":"22c7819a4406b38c2721a5e000a7414f178749c81cc354919684bf95e900114b","cast":[],"area":[14562],"damage":[],"knockback":[]},
+  "encounterHash": "6b0b1defbec6f98c",
+  "liveCasts": {"contentHash":"6b0b1defbec6f98cd0ff82a25f3ca5b7b0c43e76039a1b14f8e48276f97f0ab8","cast":[],"area":[14562],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

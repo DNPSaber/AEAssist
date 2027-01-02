@@ -37,7 +37,7 @@ internal readonly ref struct BeastmasterGcdContext(
     public float EffectiveCaptureRange => ApplyPreQueueMargin ? MathF.Max(0.5f, CaptureRange - PreQueueRangeBufferYalms) : CaptureRange;
     public bool WithinMeleeRange => Distance is { } meleeDistance && meleeDistance <= EffectiveMeleeRange;
     public ActionTarget Hostile => Target is { } selected ? ActionTarget.ForObjectId(selected.ObjectId) : default;
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public bool PackDying => IsDyingDungeonPack(Frame, ResolverContext, Target, Defense, FightRemainingMs);
     public BeastmasterGauge? Gauge => Frame.JobGauge?.Beastmaster;
     public uint ComboLastActionId => Frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0;
@@ -62,7 +62,7 @@ internal readonly ref struct BeastmasterGcdContext(
             if (Target is not { } liveTarget)
                 return false;
 
-            var targetAvailableMs = TargetAvailableRemainingMs(Timeline, Schedule, liveTarget, nowMs);
+            var targetAvailableMs = TargetAvailableRemainingMs(frame, Timeline, Schedule, liveTarget, nowMs);
             return targetAvailableMs == 0L || targetAvailableMs > queueLeadMs + TargetExitSafetyMs;
         }
     }
@@ -94,8 +94,8 @@ internal readonly ref struct BeastmasterOgcdContext(
     public bool PackDying => IsDyingDungeonPack(Frame, ResolverContext, Target, Defense, FightRemainingMs);
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => BeastmasterPolicy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
-    public long DowntimeInMs => Timeline?.EffectiveDowntimeInMs(default, TimelineNowMs, Target.HasValue) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
+    public long DowntimeInMs => Timeline?.EffectiveDowntimeInMs(Frame, TimelineNowMs, Target.HasValue) ?? long.MaxValue;
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public float RangeMargin => QueueLeadMs(Frame, ActionKind.Ogcd) > 0 && Frame.Player.IsMoving == true ? PreQueueRangeBufferYalms : 0f;
     public BeastmasterGauge? Gauge => Frame.JobGauge?.Beastmaster;
@@ -129,7 +129,7 @@ internal readonly ref struct BeastmasterOgcdContext(
             if (Target is not { } liveTarget)
                 return false;
 
-            var targetAvailableMs = TargetAvailableRemainingMs(Timeline, Schedule, liveTarget, nowMs);
+            var targetAvailableMs = TargetAvailableRemainingMs(frame, Timeline, Schedule, liveTarget, nowMs);
             return targetAvailableMs == 0L || targetAvailableMs > queueLeadMs + TargetExitSafetyMs;
         }
     }

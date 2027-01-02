@@ -4,26 +4,6 @@ using AEAssist4.TargetSelector;
 
 namespace AEAssist4.Mechanics;
 
-/// <summary>Origin source classification for an active hazard primitive.</summary>
-public enum HazardSourceKind : byte
-{
-    /// <summary>Emitted by a pure C# ECS encounter blueprint.</summary>
-    Declarative = 0,
-    /// <summary>Emitted by a custom C# encounter script.</summary>
-    Script = 1,
-    /// <summary>Sensed automatically from an entity cast.</summary>
-    AutoCast = 2,
-    /// <summary>Sensed automatically from a generic combat event.</summary>
-    AutoEvent = 3
-}
-
-/// <summary>Lightweight diagnostic metadata paired with a <see cref="HazardPrimitive"/>.</summary>
-public readonly record struct HazardMetadata(uint ActionId, uint RuleId, HazardSourceKind Source)
-{
-    /// <summary>该危险原语是否仅在击退实际生效时成立（Plan A 防击退或已免疫时自动抑制，确认窗超时自动回退恢复）。</summary>
-    public bool KnockbackDependent { get; init; }
-}
-
 /// <summary>遍历状态位与游戏内 StatusId 的绑定条目（零堆分配）。</summary>
 public readonly record struct TraversalStateBinding(TraversalStateMask State, uint StatusId);
 
@@ -73,7 +53,6 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private const float TrailingWavePostHitSec = 0.15f;
 
     private readonly HazardPrimitive[] _hazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
-    private readonly HazardMetadata[] _hazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
     private readonly HazardPrimitive[] _futureHazards = new HazardPrimitive[MaxFutureHazards];
     private readonly RadarMarkerSpec[] _radarMarkers = new RadarMarkerSpec[32];
     private readonly SlotAssignmentSpec[] _slotAssignments = new SlotAssignmentSpec[8];
@@ -122,6 +101,7 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     private readonly ForbiddenFacingArc[] _forbiddenFacingArcs = new ForbiddenFacingArc[MaxForbiddenFacingArcs];
     private BranchSafeRegionBuffer8 _branchRegions;
     private int _hazardCount;
+    private int _duplicateHazardIdCount;
     private int _futureHazardCount;
     private int _radarMarkerCount;
     private int _slotAssignmentCount;
@@ -164,8 +144,8 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     /// <summary>Current frame hazards emitted by the encounter engine/script.</summary>
     public ReadOnlySpan<HazardPrimitive> Hazards => _hazards.AsSpan(0, _hazardCount);
 
-    /// <summary>Parallel diagnostic metadata for <see cref="Hazards"/>.</summary>
-    public ReadOnlySpan<HazardMetadata> HazardMeta => _hazardMeta.AsSpan(0, _hazardCount);
+    /// <summary>当前帧提交时检测到非零 <see cref="HazardSpec.Id"/> 重复并自动消歧的次数（诊断计数器，每帧清零）。</summary>
+    public int DuplicateHazardIdCount => _duplicateHazardIdCount;
 
     /// <summary>当前帧提交的后续波次（Stage +1/+2）未来前瞻威胁切片（零堆分配）。</summary>
     public ReadOnlySpan<HazardPrimitive> FutureHazards => _futureHazards.AsSpan(0, _futureHazardCount);
@@ -491,6 +471,9 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
     /// <inheritdoc />
     public void SubmitLineOfSightShelter(in LineOfSightShelterSpec spec)
     {
+        if (spec.ActionId != 0u)
+            RegisterEngineOwnedActionId(spec.ActionId);
+
         if (_hazardCount >= _hazards.Length || ExcludesLocalPlayer(spec.TargetPartyMask))
             return;
 
@@ -505,9 +488,14 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
             };
         }
 
-        _hazards[_hazardCount] = prim;
         var actionId = spec.ActionId != 0u ? spec.ActionId : MatchRegisteredActionId(spec.Id);
-        _hazardMeta[_hazardCount] = new HazardMetadata(actionId, spec.Id, _activeSource);
+        var resolvedId = DisambiguateHazardId(spec.Id);
+        _hazards[_hazardCount] = prim with
+        {
+            Id = resolvedId,
+            ActionId = actionId,
+            SourceKind = _activeSource
+        };
         _hazardCount++;
     }
 
@@ -738,6 +726,7 @@ public sealed partial class EncounterMechanicSink : IMechanicSink, IMechanicPrio
         _nowSec = nowSec;
         _timeOffsetSec = 0f;
         _hazardCount = 0;
+        _duplicateHazardIdCount = 0;
         _futureHazardCount = 0;
         _radarMarkerCount = 0;
         _slotAssignmentCount = 0;

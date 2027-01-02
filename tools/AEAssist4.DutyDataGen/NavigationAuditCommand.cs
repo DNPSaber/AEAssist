@@ -536,13 +536,26 @@ internal static class NavigationAuditCommand
                 continue;
 
             var effectiveDirect = node.BypassNavmesh || node.NavigationMode == DutyFlowNavigationMode.DirectWalk;
+            var isCliffDrop = node.TransitionKind == DutyTransitionKind.CliffDrop;
+            var isVerticalLift = node.TransitionKind == DutyTransitionKind.VerticalLift;
             var isInteractWarp = node.Kind == DutyFlowNodeKind.Interactable
                 && node.InteractableKind is DutyInteractableKind.Portal or DutyInteractableKind.Lift or DutyInteractableKind.Shortcut;
             var isNonInteractiveTransition = node.Kind == DutyFlowNodeKind.Transition
                 && node.DataId == 0u
                 && node.InteractableKind is not (DutyInteractableKind.Portal or DutyInteractableKind.Lift or DutyInteractableKind.Shortcut);
 
-            if (node.Kind == DutyFlowNodeKind.Transition && node.ExpectedDestination is null)
+            if (isCliffDrop && node.ExpectedDestination is null)
+            {
+                findings.Add(new NavigationFlowFinding(
+                    Severity: "High",
+                    Code: "FLOW_CLIFF_DROP_MISSING_DEST",
+                    DutyKey: dutyKey,
+                    TerritoryId: territoryId,
+                    NodeId: node.Id,
+                    NodeKind: node.Kind.ToString(),
+                    Message: "CliffDrop node has no expectedDestination drop target."));
+            }
+            else if (node.Kind == DutyFlowNodeKind.Transition && node.ExpectedDestination is null && !isCliffDrop)
             {
                 if (!(node.BypassNavmesh && node.DirectMoveDurationSec > 0f))
                 {
@@ -578,7 +591,8 @@ internal static class NavigationAuditCommand
                 if (prevPos.HasValue)
                 {
                     var approachDrop = prevPos.Value.Y - entryPos.Y;
-                    if (approachDrop > SlopeMaxDeltaYalms && !effectiveDirect)
+                    var allowExplicitDrop = (isCliffDrop && approachDrop > 0f) || isVerticalLift;
+                    if (approachDrop > SlopeMaxDeltaYalms && !effectiveDirect && !allowExplicitDrop)
                     {
                         findings.Add(new NavigationFlowFinding(
                             Severity: "High",
@@ -587,7 +601,7 @@ internal static class NavigationAuditCommand
                             TerritoryId: territoryId,
                             NodeId: node.Id,
                             NodeKind: node.Kind.ToString(),
-                            Message: $"Transition approach drops {approachDrop:F2}y (> {SlopeMaxDeltaYalms:F0}y auto-slope limit) without bypassNavmesh/DirectWalk."));
+                            Message: $"Transition approach drops {approachDrop:F2}y (> {SlopeMaxDeltaYalms:F0}y auto-slope limit) without bypassNavmesh/DirectWalk or CliffDrop/VerticalLift."));
                     }
                 }
 
@@ -595,8 +609,10 @@ internal static class NavigationAuditCommand
                 {
                     var dropY = nodePos.Y - dest.Y;
                     var horiz = HorizDist(nodePos, dest);
+                    var allowExplicitDrop = (isCliffDrop && dropY > 0f) || isVerticalLift;
                     if (horiz <= TransitionDropMaxHorizYalms
                         && dropY >= TransitionDropMinDeltaYalms
+                        && !allowExplicitDrop
                         && (!effectiveDirect || node.DirectMoveDurationSec <= 0f))
                     {
                         findings.Add(new NavigationFlowFinding(
@@ -614,12 +630,15 @@ internal static class NavigationAuditCommand
             {
                 var prevNode = i > 0 ? nodes[i - 1] : null;
                 var prevIsWarp = prevNode is not null && (prevNode.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition
+                    || prevNode.TransitionKind is DutyTransitionKind.CliffDrop or DutyTransitionKind.VerticalLift or DutyTransitionKind.InteractWarp or DutyTransitionKind.WalkThroughPortal or DutyTransitionKind.ReturnSpell
                     || (prevNode.Kind == DutyFlowNodeKind.Interactable && prevNode.InteractableKind is DutyInteractableKind.Portal or DutyInteractableKind.Lift or DutyInteractableKind.Shortcut));
 
                 if (!prevIsWarp)
                 {
-                    var dy = MathF.Abs(prevPos.Value.Y - entryPos.Y);
-                    if (dy > SlopeMaxDeltaYalms && !effectiveDirect)
+                    var approachDrop = prevPos.Value.Y - entryPos.Y;
+                    var allowExplicitDrop = (isCliffDrop && approachDrop > 0f) || isVerticalLift;
+                    var dy = MathF.Abs(approachDrop);
+                    if (dy > SlopeMaxDeltaYalms && !effectiveDirect && !allowExplicitDrop)
                     {
                         findings.Add(new NavigationFlowFinding(
                             Severity: "Medium",
@@ -628,7 +647,7 @@ internal static class NavigationAuditCommand
                             TerritoryId: territoryId,
                             NodeId: node.Id,
                             NodeKind: node.Kind.ToString(),
-                            Message: $"Edge from previous point to node has |dY|={dy:F2}y (> {SlopeMaxDeltaYalms:F0}y auto-slope limit) without bypassNavmesh/DirectWalk."));
+                            Message: $"Edge from previous point to node has |dY|={dy:F2}y (> {SlopeMaxDeltaYalms:F0}y auto-slope limit) without bypassNavmesh/DirectWalk or CliffDrop/VerticalLift."));
                     }
                 }
             }
@@ -1801,6 +1820,7 @@ internal static class NavigationAuditCommand
         if (prev is null)
             return null;
         var prevIsWarp = prev.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition
+            || prev.TransitionKind is DutyTransitionKind.CliffDrop or DutyTransitionKind.VerticalLift or DutyTransitionKind.InteractWarp or DutyTransitionKind.WalkThroughPortal or DutyTransitionKind.ReturnSpell
             || (prev.Kind == DutyFlowNodeKind.Interactable && prev.InteractableKind is DutyInteractableKind.Portal or DutyInteractableKind.Lift or DutyInteractableKind.Shortcut);
         if (prevIsWarp && prev.ExpectedDestination is { } dest)
             return dest;

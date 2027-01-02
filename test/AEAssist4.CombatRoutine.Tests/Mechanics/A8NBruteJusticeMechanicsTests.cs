@@ -283,9 +283,9 @@ public sealed class A8NBruteJusticeMechanicsTests
             var foundEarth = false;
             var foundJump = false;
             var foundFlare = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidSuperCharge)
                 {
@@ -394,9 +394,9 @@ public sealed class A8NBruteJusticeMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BruteJusticeId, AidApocalypticRayCast, 10000L, 0, 1UL, null, ErrorCode.None, 0u)]);
 
             var foundRay = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidApocalypticRayHit)
+                if (sink.Hazards[i].ActionId == AidApocalypticRayHit)
                 {
                     foundRay = true;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -411,9 +411,9 @@ public sealed class A8NBruteJusticeMechanicsTests
                 Step(module, tracker, sink, 13000L + (p * 1000L), ref frameIdx, selfPos, allyPos, entities,
                     [new CombatEvent(CombatEventKind.ActionEffect, HelperId, AidApocalypticRayHit, 13000L + (p * 1000L), 0, (ulong)(10 + p), null, ErrorCode.None, 0u)]);
                 var stillThere = false;
-                for (var i = 0; i < sink.HazardMeta.Length; i++)
+                for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId == AidApocalypticRayHit)
+                    if (sink.Hazards[i].ActionId == AidApocalypticRayHit)
                         stillThere = true;
                 }
                 Assert.True(stillThere);
@@ -422,8 +422,8 @@ public sealed class A8NBruteJusticeMechanicsTests
             // Pulse 5 clears cone
             Step(module, tracker, sink, 18000L, ref frameIdx, selfPos, allyPos, entities,
                 [new CombatEvent(CombatEventKind.ActionEffect, HelperId, AidApocalypticRayHit, 18000L, 0, 15UL, null, ErrorCode.None, 0u)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(AidApocalypticRayHit, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(AidApocalypticRayHit, sink.Hazards[i].ActionId);
         }
         finally
         {

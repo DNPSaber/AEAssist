@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex2hydaelyn",
   "encounterId": "ecs-ex2hydaelyn",
-  "encounterHash": "35a30799ab0bd26f",
-  "liveCasts": {"scriptHash":"35a30799ab0bd26f8a1d07473bfbb8aaeed938111b10755dba44ec70225ef0fb","cast":[],"area":[26047,26048,26256,27794,28434,28436],"damage":[],"knockback":[]},
+  "encounterHash": "1b810ac9f4c02e60",
+  "liveCasts": {"contentHash":"1b810ac9f4c02e60139a98463ae2e6fb7daa36e11e4cc135907c30891edef8cf","cast":[],"area":[26047,26048,26256,27794,28434,28436],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

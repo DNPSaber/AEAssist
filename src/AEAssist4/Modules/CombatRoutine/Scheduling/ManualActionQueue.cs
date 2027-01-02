@@ -370,7 +370,10 @@ internal sealed class ManualActionQueue
 
     private static ActionIntent BuildIntent(ManualActionPress press, long? deadlineMs = null) => new(new($"host.manual.{press.ActualId}"),
         press.IsGcd ? ActionKind.Gcd : ActionKind.Ogcd, press.IsGcd ? ActionLane.Gcd : ActionLane.Ogcd,
-        ActionTarget.ForObjectId(press.Target.ObjectId), DeadlineMs: deadlineMs ?? (press.PressedAtMs + ManualActionPress.LifetimeMs), Source: Source);
+        ActionTarget.ForObjectId(press.Target.ObjectId), DeadlineMs: deadlineMs ?? (press.PressedAtMs + ManualActionPress.LifetimeMs), Source: Source)
+    {
+        Origin = ExecutionOrigin.HostManual
+    };
 
     public static bool Allows(in ActionIntent intent, in ExecutionWindow window, in ExecutionHostState state,
         bool clipGcd = false, bool overwriteQueuedGcd = false)

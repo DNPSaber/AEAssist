@@ -242,7 +242,7 @@ public sealed class D03SkydeepCenoteMechanicsTests
             Step(script, sink, t0 + 0.1f, actors, party, out _);
 
             var hazard = Assert.Single(sink.Hazards.ToArray());
-            var meta = Assert.Single(sink.HazardMeta.ToArray());
+            var meta = Assert.Single(sink.Hazards.ToArray());
             Assert.Equal(actionId, meta.ActionId);
             Assert.Equal(expectedKind, hazard.Kind);
             Assert.InRange(hazard.Param1, expectedParam1 - 0.01f, expectedParam1 + 0.01f);
@@ -341,7 +341,7 @@ public sealed class D03SkydeepCenoteMechanicsTests
 
             var predicted = sink.Hazards.ToArray();
             Assert.Equal(2, predicted.Length);
-            Assert.All(sink.HazardMeta.ToArray(), m => Assert.Equal(36738u, m.ActionId));
+            Assert.All(sink.Hazards.ToArray(), m => Assert.Equal(36738u, m.ActionId));
             Assert.Contains(predicted, h => Vector2.Distance(h.Origin, new Vector2(-109f, -156f)) <= 0.05f && MathF.Abs(h.EndSec - 21.4f) <= 0.05f);
             Assert.Contains(predicted, h => Vector2.Distance(h.Origin, new Vector2(-120f, -164f)) <= 0.05f && MathF.Abs(h.EndSec - 21.4f) <= 0.05f);
 
@@ -434,7 +434,7 @@ public sealed class D03SkydeepCenoteMechanicsTests
 
             // Must still stay active 5.9s after cast finish (original code expired at t=29.98s).
             Step(script, sink, 33.50f, actors, party, out _);
-            var activeMeta = sink.HazardMeta.ToArray();
+            var activeMeta = sink.Hazards.ToArray();
             Assert.Equal(2, activeMeta.Length);
             Assert.All(activeMeta, m => Assert.Equal(36729u, m.ActionId));
             Assert.All(sink.Hazards.ToArray(), h => Assert.InRange(h.EndSec, 33.85f, 33.95f));

@@ -67,6 +67,11 @@ public sealed class ManualActionTests
         var attempt = Assert.Single(scheduler.Attempts);
         Assert.Equal(ActionLane.Gcd, attempt.Lane);
         Assert.Equal("manual-hotbar", attempt.Source);
+        Assert.Equal(ExecutionOrigin.HostManual, attempt.Origin);
+        var historyEntry = Assert.Single(scheduler.TimelineHistory.Entries.ToArray());
+        Assert.Equal(ExecutionOrigin.HostManual, historyEntry.Origin);
+        Assert.True(historyEntry.IsManualOrHotkey);
+        Assert.Equal(0L, scheduler.LastWindow.ObservedAnimationLockMs);
 
         void Run(long now, float gcd, float animationLock = 0)
             => Execute(harness, scheduler, host, rotation, now, gcd, animationLock);

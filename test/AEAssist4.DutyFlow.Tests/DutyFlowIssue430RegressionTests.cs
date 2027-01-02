@@ -142,7 +142,7 @@ public sealed class DutyFlowIssue430RegressionTests
         Assert.Equal(DutyFlowState.RunningNode, rToFinal.State);
         Assert.True(rToFinal.MoveRequest.IsActive);
         Assert.Equal(wp17Pos, rToFinal.MoveRequest.TargetPosition);
-        Assert.False(rToFinal.MoveRequest.HoldPosition);
+        Assert.NotEqual(DutyFlowTravelMode.HoldPosition, rToFinal.MoveRequest.TravelMode);
 
         // 2. 模拟落地 wp_17 瞬间触发切图黑屏，黑屏结束落在实测上层斜坡底端 (0.786, -708.576, 62.594) 并立刻引到 3 只铁爪怪鸟。
         _ = engine.Tick(MakeContext(1.1f, wp17Pos, laggingNpcs, isBetweenAreas: true, sawBetweenAreas: true));
@@ -331,7 +331,7 @@ public sealed class DutyFlowIssue430RegressionTests
         var rNormal = normalEngine.Tick(MakeContext(0f, new Vector3(0f, 10f, 0f), farNpc));
         Assert.Equal(DutyFlowState.WaitingTransition, rNormal.State);
         Assert.Equal(expectedHover, rNormal.MoveRequest.TargetPosition);
-        Assert.True(rNormal.MoveRequest.HoldPosition);
+        Assert.Equal(DutyFlowTravelMode.HoldPosition, rNormal.MoveRequest.TravelMode);
 
         // 2. 紧邻步行 Transition 但周围存在存活敌怪的 PullAnchor 仍触发 SetPosPullNpc，且高空进战仍正常落回地面目标点。
         var guardedDoc = new DutyFlowDocument
@@ -372,6 +372,6 @@ public sealed class DutyFlowIssue430RegressionTests
         Assert.Equal(DutyFlowState.RunningNode, rLand.State);
         Assert.True(rLand.MoveRequest.IsActive);
         Assert.Equal(anchorPos, rLand.MoveRequest.TargetPosition);
-        Assert.False(rLand.MoveRequest.HoldPosition);
+        Assert.Equal(DutyFlowTravelMode.DirectWalkExplicit, rLand.MoveRequest.TravelMode);
     }
 }

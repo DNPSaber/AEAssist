@@ -13,9 +13,13 @@ public sealed class ArenaClipWorkspace
     private const int InitialStackFrames = 512;
     private const int InitialStackVertices = 8192;
     private const int InitialHoleAabbCapacity = 64;
+    internal const int MaxCoveredPolygons = 256;
+    private const int InitialCoveredVertices = 6144;
+    private const int InitialUnionStackFrames = 256;
+    private const int InitialUnionStackVertices = 4096;
 
     internal readonly Vector2[] UnitCircle64;
-    internal readonly Vector2[] UnitCircle36;
+    internal readonly Vector2[] UnitCircleHazard;
     internal readonly Vector2[] UnitCircle32;
 
     internal readonly Vector2[] TempA = new Vector2[MaxPolygonVertices];
@@ -27,6 +31,12 @@ public sealed class ArenaClipWorkspace
     internal readonly Vector2[] RemA = new Vector2[MaxPolygonVertices];
     internal readonly Vector2[] RemB = new Vector2[MaxPolygonVertices];
     internal readonly Vector2[] CutOut = new Vector2[MaxPolygonVertices];
+
+    // 危险区增量并集专用缓冲与栈，与场地孔洞栈隔离以支持在 ClipHazard 回调内安全重入。
+    internal readonly Vector2[] UnionActivePoly = new Vector2[MaxPolygonVertices];
+    internal readonly Vector2[] UnionRemA = new Vector2[MaxPolygonVertices];
+    internal readonly Vector2[] UnionRemB = new Vector2[MaxPolygonVertices];
+    internal readonly Vector2[] UnionCutOut = new Vector2[MaxPolygonVertices];
 
     internal readonly Vector2[] RingOuter = new Vector2[ArenaShapeClipper.HazardCircleSegments + 1];
     internal readonly Vector2[] RingInner = new Vector2[ArenaShapeClipper.HazardCircleSegments + 1];
@@ -41,12 +51,122 @@ public sealed class ArenaClipWorkspace
     private int _stackCount;
     private int _stackVertCount;
 
+    private Vector2[] _covVerts = new Vector2[InitialCoveredVertices];
+    private readonly int[] _covOffsets = new int[MaxCoveredPolygons];
+    private readonly int[] _covCounts = new int[MaxCoveredPolygons];
+    private readonly int[] _covGroupIds = new int[MaxCoveredPolygons];
+    private readonly uint[] _covColors = new uint[MaxCoveredPolygons];
+    internal readonly Vector2[] CoveredMin = new Vector2[MaxCoveredPolygons];
+    internal readonly Vector2[] CoveredMax = new Vector2[MaxCoveredPolygons];
+    internal int CoveredCount;
+    private int _covVertCount;
+
+    private Vector2[] _unionStackVerts = new Vector2[InitialUnionStackVertices];
+    private int[] _unionStackOffsets = new int[InitialUnionStackFrames];
+    private int[] _unionStackCounts = new int[InitialUnionStackFrames];
+    private int[] _unionStackNextCov = new int[InitialUnionStackFrames];
+    private int _unionStackCount;
+    private int _unionStackVertCount;
+
     /// <summary>初始化固定容量裁切工作区并预计算 CCW 单位圆顶点表。</summary>
     public ArenaClipWorkspace()
     {
         UnitCircle64 = BuildUnitCircle(ArenaShapeClipper.ArenaCircleSegments);
-        UnitCircle36 = BuildUnitCircle(ArenaShapeClipper.HazardCircleSegments);
+        UnitCircleHazard = BuildUnitCircle(ArenaShapeClipper.HazardCircleSegments);
         UnitCircle32 = BuildUnitCircle(ArenaShapeClipper.HoleCircleSegments);
+    }
+
+    /// <summary>清空本帧已覆盖危险区凸片池。</summary>
+    public void ResetCovered()
+    {
+        CoveredCount = 0;
+        _covVertCount = 0;
+    }
+
+    internal void ResetUnionStack()
+    {
+        _unionStackCount = 0;
+        _unionStackVertCount = 0;
+    }
+
+    internal int GetCoveredGroupId(int index) => _covGroupIds[index];
+
+    internal uint GetCoveredColor(int index) => _covColors[index];
+
+    internal ReadOnlySpan<Vector2> GetCoveredPolygon(int index)
+        => _covVerts.AsSpan(_covOffsets[index], _covCounts[index]);
+
+    internal void TryAddCovered(ReadOnlySpan<Vector2> poly, Vector2 min, Vector2 max, int groupId, uint color = 0u)
+    {
+        if (CoveredCount >= MaxCoveredPolygons || poly.Length < 3)
+            return;
+
+        var len = Math.Min(poly.Length, MaxPolygonVertices);
+        if (_covVertCount + len > _covVerts.Length)
+        {
+            var newCap = _covVerts.Length;
+            while (newCap < _covVertCount + len)
+                newCap *= 2;
+            Array.Resize(ref _covVerts, newCap);
+        }
+
+        poly[..len].CopyTo(_covVerts.AsSpan(_covVertCount, len));
+        _covOffsets[CoveredCount] = _covVertCount;
+        _covCounts[CoveredCount] = len;
+        _covGroupIds[CoveredCount] = groupId;
+        _covColors[CoveredCount] = color;
+        CoveredMin[CoveredCount] = min;
+        CoveredMax[CoveredCount] = max;
+        CoveredCount++;
+        _covVertCount += len;
+    }
+
+    internal void PushUnionStack(ReadOnlySpan<Vector2> poly, int nextCovIndex)
+    {
+        if (poly.Length < 3)
+            return;
+
+        var len = Math.Min(poly.Length, MaxPolygonVertices);
+        if (_unionStackCount >= _unionStackOffsets.Length)
+        {
+            var newFrames = _unionStackOffsets.Length * 2;
+            Array.Resize(ref _unionStackOffsets, newFrames);
+            Array.Resize(ref _unionStackCounts, newFrames);
+            Array.Resize(ref _unionStackNextCov, newFrames);
+        }
+
+        if (_unionStackVertCount + len > _unionStackVerts.Length)
+        {
+            var newCap = _unionStackVerts.Length;
+            while (newCap < _unionStackVertCount + len)
+                newCap *= 2;
+            Array.Resize(ref _unionStackVerts, newCap);
+        }
+
+        poly[..len].CopyTo(_unionStackVerts.AsSpan(_unionStackVertCount, len));
+        _unionStackOffsets[_unionStackCount] = _unionStackVertCount;
+        _unionStackCounts[_unionStackCount] = len;
+        _unionStackNextCov[_unionStackCount] = nextCovIndex;
+        _unionStackCount++;
+        _unionStackVertCount += len;
+    }
+
+    internal bool TryPopUnionStack(Vector2[] dst, out int count, out int nextCovIndex)
+    {
+        if (_unionStackCount == 0)
+        {
+            count = 0;
+            nextCovIndex = 0;
+            return false;
+        }
+
+        _unionStackCount--;
+        var offset = _unionStackOffsets[_unionStackCount];
+        count = _unionStackCounts[_unionStackCount];
+        nextCovIndex = _unionStackNextCov[_unionStackCount];
+        _unionStackVerts.AsSpan(offset, count).CopyTo(dst);
+        _unionStackVertCount = offset;
+        return true;
     }
 
     internal void ResetStack()

@@ -54,11 +54,11 @@ internal static class TargetedMitigationHelper
         }
 
         return NamedCommandResult.Execute(
-            IntentBuild.Ogcd(action.Key, target: ActionTarget.ForObjectId(target.ObjectId)).Intent with { AllowIdleOgcd = true });
+            IntentBuild.Ogcd(action.Key, target: ActionTarget.ForObjectId(target.ObjectId)).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     public static NamedCommandResult TryExecuteSelfOgcd(ICombatFrame frame, in ActionCatalogEntry action) =>
         ActionReadyQuery.IsOffCooldownForCommand(frame, action)
-            ? NamedCommandResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true })
+            ? NamedCommandResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : NamedCommandResult.Rejected;
 }

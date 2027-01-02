@@ -46,7 +46,7 @@ internal readonly ref struct GunbreakerGcdContext(
 
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => GunbreakerPolicy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, Target.HasValue);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
@@ -117,14 +117,15 @@ internal readonly ref struct GunbreakerGcdContext(
 
     public bool AllowLightningShot =>
         Target is { } target
-        && Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+        && Policy.MeleeEngagement.EvaluateRangedFiller(
             Frame,
             in target,
-            Distance,
-            DowntimeInMs,
-            SettingQuery.ReadBoolOrDefault(Context, GunbreakerSettings.AutoRangedFiller, true),
-            MeleeRange,
-            rangedQueueCommitMs: MeleeEngagementSnapshot.ReadConfiguredQueueCommitMs(Context));
+            new MeleeRangedFillerPolicy(
+                Distance,
+                DowntimeInMs,
+                SettingQuery.ReadBoolOrDefault(Context, GunbreakerSettings.AutoRangedFiller, true),
+                MeleeRange,
+                RangedQueueCommitMs: MeleeEngagementSnapshot.ReadConfiguredQueueCommitMs(Context))).Allowed;
 }
 
 /// <summary>单帧只读绝枪战士 oGCD 决策上下文（轻量帧核 + 按需只读属性，零堆分配栈结构体）。</summary>
@@ -180,7 +181,7 @@ internal readonly ref struct GunbreakerOgcdContext(
 
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => GunbreakerPolicy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, Target.HasValue);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;

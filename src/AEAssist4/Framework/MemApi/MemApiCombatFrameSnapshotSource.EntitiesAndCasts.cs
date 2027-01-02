@@ -208,7 +208,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource
         return new EntitySnapshot(gameObject.EntityId, gameObject.BaseId, category,
             gameObject.Position, gameObject.HitboxRadius, gameObject.Rotation,
             IsMoving: null, IsCasting: cast?.IsCasting, CastActionId: CastingActionId(cast),
-            CastRemainingMs: CastRemainingMs(cast, gameObject.EntityId == localPlayerId),
+            CastRemainingMs: CastRemainingMs(cast),
             IsTargetable: gameObject.IsTargetable, IsHostile: category == CombatEntityCategory.Hostile,
             IsDead: battleChara is { CurrentHp: 0 },
             InCombat: battleChara is null ? null : (flags & StatusFlags.InCombat) != 0,
@@ -239,6 +239,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource
             AnimState2 = animState2,
             RenderFlags = renderFlags,
             CastTotalMs = CastTotalMs(cast),
+            EffectiveResolveRemainingMs = EffectiveResolveRemainingMs(cast, gameObject.EntityId == localPlayerId),
             FateId = sampleTargetActivity ? ReadFateId(gameObject.Address) : null,
             IsHuntMark = sampleTargetActivity && battleChara is not null && isDummy != true
                 ? data.IsHuntMark(gameObject.BaseId, battleChara.NameId) : null,
@@ -500,7 +501,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource
         return null;
     }
 
-    // 非本地角色额外加 0.3s（游戏上报的 NPC 读条剩余固定短约 0.3s），玩家自身不加以免偏移滑步窗口。
+    // CastRemainingMs 仅返回读条本体剩余（TotalCastTime - CurrentCastTime）；非本地 NPC 的 +0.3s 判定尾延迟由 EffectiveResolveRemainingMs 单独承载。
     private static uint? CastingActionId(in CastInfo? cast) => cast is { IsCasting: true } value ? value.ActionId : null;
 
     private System.Numerics.Vector3? ReadCastLocation(ulong entityId, in CastInfo? cast)
@@ -550,14 +551,20 @@ internal sealed partial class MemApiCombatFrameSnapshotSource
         return null;
     }
 
-    private static long? CastRemainingMs(in CastInfo? cast, bool local)
+    private static long? CastRemainingMs(in CastInfo? cast)
     {
         if (cast is not { IsCasting: true } value) return null;
         var remaining = value.TotalCastTime - value.CurrentCastTime;
         if (!float.IsFinite(remaining)) return null;
-        if (!local)
-            remaining += NpcCastFinishDelaySeconds;
         return (long)Math.Max(0f, remaining * 1000f);
+    }
+
+    private static long? EffectiveResolveRemainingMs(in CastInfo? cast, bool local)
+    {
+        if (local || cast is not { IsCasting: true } value) return null;
+        var remaining = value.TotalCastTime - value.CurrentCastTime;
+        if (!float.IsFinite(remaining)) return null;
+        return (long)Math.Max(0f, (remaining + NpcCastFinishDelaySeconds) * 1000f);
     }
 
     private static long? CastTotalMs(in CastInfo? cast)

@@ -262,9 +262,9 @@ public sealed class E05RamuhMechanicsTests
             void AssertHazard(uint aid, HazardKind kind, float expectedDuration, float expectedParam1, float expectedParam2 = 0f)
             {
                 var found = -1;
-                for (var i = 0; i < sink.HazardMeta.Length; i++)
+                for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId == aid)
+                    if (sink.Hazards[i].ActionId == aid)
                     {
                         found = i;
                         break;
@@ -315,7 +315,7 @@ public sealed class E05RamuhMechanicsTests
 
             // Verify center charge lane hazard (40x4, 4.5s duration).
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidDeadlyDischarge, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidDeadlyDischarge, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(40f, sink.Hazards[0].Param1, 2);
             Assert.Equal(4f, sink.Hazards[0].Param2, 2);

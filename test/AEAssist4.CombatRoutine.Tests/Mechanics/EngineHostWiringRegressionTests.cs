@@ -140,11 +140,13 @@ public sealed class EngineHostWiringRegressionTests : IDisposable
             IsFrameExecutable = true
         };
         // 仅通过 HardConstraints 下发紧公差 PointAnchor，旧 SolverGoal 为 None。
+        var noneGoal = GoalSpec.None();
         var objective = new CombatObjectiveFrameOutput
         {
-            SolverGoal = GoalSpec.None(),
+            SolverGoal = noneGoal,
             GoalIsMandatory = false,
             HardConstraints = hardConstraints,
+            EffectiveArrivalToleranceYalms = CombatObjectiveBuilder.ComputeEffectiveArrivalToleranceYalms(false, in noneGoal, in hardConstraints),
             PlayerState = state
         };
         var solveOut = new TacticalSolveFrameOutput { Result = result };

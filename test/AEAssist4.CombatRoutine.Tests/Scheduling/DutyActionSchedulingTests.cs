@@ -1224,6 +1224,242 @@ public sealed class DutyActionSchedulingTests
         Assert.Equal(expected, raiseCode);
     }
 
+    [Theory]
+    [InlineData(9u, false)]      // 先锋剑：连击仍可续，插入会打断
+    [InlineData(15u, false)]     // 暴乱剑：连击仍可续，插入会打断
+    [InlineData(3539u, true)]    // 王权剑：连击收尾，可安全插入
+    [InlineData(16457u, true)]   // 日珥斩：AoE 连击收尾，可安全插入
+    [InlineData(41605u, false)]  // 幻影技本身不是主职连击收尾，不能连续抢占 GCD
+    public void PhantomGcdAttackInsertsOnlyAtComboBoundaryOrWithoutCombo(uint comboActionId, bool expected)
+    {
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(Enabled(iainuki), [iainuki]);
+        var frame = Frame(South);
+        frame = frame with
+        {
+            Player = frame.Player with { JobId = JobId.Paladin, Combo = new ComboSnapshot(comboActionId, 20_000) }
+        };
+
+        Assert.Equal(expected, scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    private const uint FightOrFlightStatusId = 76;   // 骑士战逃反应（真机 Status 表）
+    private const uint NoMercyStatusId = 1831;       // 枪刃血怒（真机 Status 表）
+    private const long FirstFrameSampledAtMs = 1000; // Frame() 的默认 SampledAtMs
+    private const long BurstReadyGraceMs = 6_000;    // 与 OccultCrescentActionRules.BurstReadyGraceMs 一致
+
+    private static CombatFrame BurstAlignFrame(JobId job, StatusSnapshot? status, long? elapsedMs = null, long sampledAtMs = FirstFrameSampledAtMs, ComboSnapshot? combo = null)
+    {
+        var frame = Frame(South);
+        frame = frame with
+        {
+            // combo 默认 null：跨职业用例只测对齐判定；骑士用例传连击收尾技验证放行前提。
+            Player = frame.Player with { JobId = job, Combo = combo },
+            Statuses = status is null ? System.Array.Empty<StatusSnapshot>() : new StatusSnapshot[] { status.Value }
+        };
+        if (elapsedMs is { } elapsed)
+            frame = frame with { Encounter = frame.Encounter with { CombatElapsedMs = elapsed } };
+        if (sampledAtMs != FirstFrameSampledAtMs)
+            frame = frame with { Header = frame.Header with { SampledAtMs = sampledAtMs } };
+        return frame;
+    }
+
+    private static Configuration BurstAligned(params uint[] actions)
+    {
+        var config = Enabled(actions);
+        foreach (var action in actions)
+            config.DutyActions.OccultCrescentConditions[action] = new() { [PhantomActionOption.OwnBuffOnly] = 1 };
+        return config;
+    }
+
+    [Fact]
+    public void BurstAlignUsesPhantomGcdAttackInsideJobBurstStatus()
+    {
+        // 战逃反应生效：直接放行（窗口内优先于主职 GCD）。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(BurstAligned(iainuki), [iainuki]);
+        var frame = BurstAlignFrame(JobId.Paladin, new StatusSnapshot(Player, FightOrFlightStatusId, Player, 10_000, null), combo: new ComboSnapshot(3539, 20_000));
+
+        Assert.True(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(15000f, false)]  // 增伤 15s 后回来：留到增伤里
+    [InlineData(45000f, true)]   // 增伤还很远：冷却好了就用
+    public void BurstAlignHoldsPhantomGcdAttackWhileJobBurstApproaches(float cooldownMs, bool expected)
+    {
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(BurstAligned(iainuki), [iainuki], burstCooldownMs: cooldownMs);
+        var frame = BurstAlignFrame(JobId.Paladin, null, elapsedMs: 45_000);
+
+        Assert.Equal(expected, scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void BurstAlignGrantsShortGraceAfterJobBurstReadiesThenFallsBack()
+    {
+        // 后续循环：战逃反应已转好但尚未生效——宽限期内不放行，宽限一过兜底放行，不再出现"憋 20s 后在增伤前一帧抢跑"。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(BurstAligned(iainuki), [iainuki], burstCooldownMs: 0f);
+        var first = BurstAlignFrame(JobId.Paladin, null, elapsedMs: 60_000);
+        Assert.False(scheduler.ExecuteFrame(first, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+        var second = BurstAlignFrame(JobId.Paladin, null, elapsedMs: 60_000, sampledAtMs: FirstFrameSampledAtMs + BurstReadyGraceMs);
+        Assert.True(scheduler.ExecuteFrame(second, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void BurstAlignOpenerWaitsOpenerWindowThenFallsBack()
+    {
+        // 起手：战逃反应还没开，等 OpenerAlignMs；超时（没按增伤）兜底放行。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(BurstAligned(iainuki), [iainuki], burstCooldownMs: 0f);
+        var first = BurstAlignFrame(JobId.Paladin, null, elapsedMs: 5_000);
+        Assert.False(scheduler.ExecuteFrame(first, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+        var second = BurstAlignFrame(JobId.Paladin, null, elapsedMs: 5_000, sampledAtMs: FirstFrameSampledAtMs + 5_000);
+        Assert.False(scheduler.ExecuteFrame(second, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+        var third = BurstAlignFrame(JobId.Paladin, null, elapsedMs: 5_000, sampledAtMs: FirstFrameSampledAtMs + 30_000);
+        Assert.True(scheduler.ExecuteFrame(third, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void BurstAlignFallsBackWhenBurstCooldownIsUnreadable()
+    {
+        // 爆发技冷却读不到（未知哨兵）：不做对齐假设，直接放行。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(BurstAligned(iainuki), [iainuki], burstCooldownMs: float.PositiveInfinity);
+        var frame = BurstAlignFrame(JobId.Paladin, null, elapsedMs: 60_000);
+
+        Assert.True(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void BurstAlignTracksAnyJobBurstWindowNotJustPaladin()
+    {
+        // 枪刃：血怒生效直接放行；未生效且爆发技已转好时先等宽限——事实表按职业生效，不是骑士专属。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(BurstAligned(iainuki), [iainuki], burstCooldownMs: 0f);
+        var buffed = BurstAlignFrame(JobId.Gunbreaker, new StatusSnapshot(Player, NoMercyStatusId, Player, 10_000, null), elapsedMs: 60_000);
+        Assert.True(scheduler.ExecuteFrame(buffed, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+        var waiting = BurstAlignFrame(JobId.Gunbreaker, null, elapsedMs: 60_000);
+        Assert.False(scheduler.ExecuteFrame(waiting, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void BurstAlignResetsReadyTimerAtCombatBoundaryForBackToBackFates()
+    {
+        // 同图连续 FATE：第一战就绪态留下计时后脱战，下一战起手仍须完整等待增伤先开。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(BurstAligned(iainuki), [iainuki], burstCooldownMs: 0f);
+        var combo = new ComboSnapshot(3539, 20_000);
+        var first = BurstAlignFrame(JobId.Paladin, null, elapsedMs: 60_000, combo: combo);
+        Assert.False(scheduler.ExecuteFrame(first, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+        // 同图脱战（战斗结束）：调度器清空自动化层战斗内状态（含辅助技就绪计时）。
+        var outOfCombat = first with
+        {
+            Encounter = first.Encounter with { InCombat = false },
+            Player = first.Player with { InCombat = false }
+        };
+        scheduler.ExecuteFrame(outOfCombat, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false);
+        // 30 秒后第二战开打（战斗时长重置）：若残留计时未清，起手等待会被立即截短跳过。
+        var second = BurstAlignFrame(JobId.Paladin, null, elapsedMs: 5_000, sampledAtMs: FirstFrameSampledAtMs + 30_000, combo: combo);
+        Assert.False(scheduler.ExecuteFrame(second, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    private static EnemyListSnapshot ThreatList(params ulong[] ids) => new(
+        Availability.Available,
+        ids.Select(id => new EnemyListEntry(id, 10)).ToArray());
+
+    private static CombatFrame UntargetedFrame() => Frame(South) with
+    {
+        CurrentTarget = default,
+        // 测试帧不模拟来源支持时必须显式声明"表不可用"：default 是 Available 空表，会误过滤回退。
+        EnemyList = new EnemyListSnapshot(Availability.Unavailable, ReadOnlyMemory<EnemyListEntry>.Empty)
+    };
+
+    [Fact]
+    public void PhantomGcdAttackWithoutTargetFallsBackToNearestEngagedEnemyWhileInCombat()
+    {
+        // 战斗中未锁定目标（FATE 群怪）：回退最近的交战敌人。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(Enabled(iainuki), [iainuki]);
+        var frame = UntargetedFrame();
+
+        Assert.True(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void PhantomGcdAttackWithoutTargetDoesNotFallBackWhileOutOfCombat()
+    {
+        // 脱战路过他人交战的野怪：无目标回退不生效，PreEngage 类技能仍只认当前目标。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(Enabled(iainuki), [iainuki]);
+        var frame = UntargetedFrame();
+        frame = frame with
+        {
+            Player = frame.Player with { InCombat = false },
+            Encounter = frame.Encounter with { InCombat = false }
+        };
+
+        Assert.False(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void PhantomGcdAttackFallbackSkipsEnemiesOutsideActiveFate()
+    {
+        // 处于 FATE 时只回退本 FATE 的怪，避免打到别人拉的野怪。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(Enabled(iainuki), [iainuki]);
+        var frame = UntargetedFrame();
+        frame = frame with { Encounter = frame.Encounter with { ActiveFateId = 9 } };
+        var entities = frame.Entities.ToArray();
+        entities[1] = entities[1] with { FateId = 8 };
+        frame = frame with { Entities = entities };
+        Assert.False(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+
+        entities[1] = entities[1] with { FateId = 9 };
+        frame = frame with { Entities = entities };
+        Assert.True(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void PhantomGcdAttackFallbackRestrictsToThreatListWhenAvailable()
+    {
+        // 仇恨列表可用时只在已进列表的敌人里选。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(Enabled(iainuki), [iainuki]);
+        var frame = UntargetedFrame();
+        frame = frame with { EnemyList = ThreatList(101) };
+        Assert.False(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+
+        frame = frame with { EnemyList = ThreatList(Enemy) };
+        Assert.True(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void PhantomGcdAttackFallbackSkipsInvincibleEnemies()
+    {
+        // 回退扫描跳过无敌目标，无敌整体拦截不再白白浪费出手窗口。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(Enabled(iainuki), [iainuki]);
+        var frame = UntargetedFrame();
+        var entities = frame.Entities.ToArray();
+        entities[1] = entities[1] with { IsInvincible = true };
+        frame = frame with { Entities = entities };
+
+        Assert.False(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
+    [Fact]
+    public void BurstAlignIgnoresJobsWithoutBurstWindowFacts()
+    {
+        // 黑骑等没有定时爆发增伤窗的职业：条件不适用，不拦截（UI 也不展示该选项）。
+        const uint iainuki = 41605;
+        var scheduler = CreateScheduler(BurstAligned(iainuki), [iainuki], burstCooldownMs: 0f);
+        var frame = BurstAlignFrame(JobId.DarkKnight, null, elapsedMs: 60_000);
+
+        Assert.True(scheduler.ExecuteFrame(frame, State(gcdRemaining: 0), new HarnessExecutionHost(), null, true, false).Succeeded);
+    }
+
     private static (PartyMemberSnapshot Member, EntitySnapshot Entity) DeadPartyMember(ulong id, byte slot, JobRole role)
     {
         var position = new Vector3(slot, 0, 0);
@@ -1321,7 +1557,7 @@ public sealed class DutyActionSchedulingTests
     private static CombatScheduler CreateScheduler(Configuration config, uint[] equipped, bool queueable = false,
         long castTimeMs = 0, uint unavailable = 0, uint? knownAoe = null, uint? knownBuster = null,
         ActionDamageType? damageType = null, DamageMarkerTracker? damageMarkers = null, IMemApiDuty? duty = null,
-        IActionEffectTargetSource? effectTargets = null)
+        IActionEffectTargetSource? effectTargets = null, float? burstCooldownMs = null)
     {
         PhantomActionSlots slots = default;
         for (var index = 0; index < equipped.Length; index++)
@@ -1334,6 +1570,7 @@ public sealed class DutyActionSchedulingTests
             nameof(IMemApiAction.IsReadyOnTarget) => (uint)args![0]! != unavailable,
             nameof(IMemApiAction.CanQueueGcd) => queueable,
             nameof(IMemApiAction.GetCastTimeMs) => castTimeMs,
+            nameof(IMemApiAction.GetCooldownMs) => burstCooldownMs ?? DispatchProxyStub.Default(method.ReturnType),
             _ => DispatchProxyStub.Default(method.ReturnType)
         });
         var data = DispatchProxyStub.Create<IMemApiData>((method, _) => method.Name == nameof(IMemApiData.GetActionDamageType)

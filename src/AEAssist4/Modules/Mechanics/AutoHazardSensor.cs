@@ -4,6 +4,17 @@ using AEAssist4.Framework.MemApi;
 
 namespace AEAssist4.Mechanics;
 
+/// <summary>自动危险传感在有/无副本脚本时的通用事件抑制策略。</summary>
+public enum ScriptSensorPolicy : byte
+{
+    /// <summary>未脚本化副本：完整启用通用敌对读条、头标/连线盲圈与已知通用分摊头标。</summary>
+    FullGeneric = 0,
+    /// <summary>活跃脚本副本：禁用盲目 5y 通用头标与连线胶囊圈，保留未认领敌对读条与已知通用分摊头标。</summary>
+    ScriptedCastsOnly = 1,
+    /// <summary>抑制全部通用事件危险（含盲圈与通用事件摄取），仅保留未认领敌对读条传感。</summary>
+    SuppressAllGenericEvents = 2
+}
+
 /// <summary>
 /// Zero-allocation automatic hazard sensor converting hostile (and untargetable non-party BattleNpc) casts
 /// and combat events into <see cref="HazardPrimitive"/> values.
@@ -142,39 +153,14 @@ public sealed partial class AutoHazardSensor
     }
 
     /// <summary>
-    /// Collects active hazard primitives into <paramref name="destination"/>.
-    /// When <paramref name="engineOwnedActionIds"/> is non-empty, suppression operates per-ID (only
-    /// engine-owned casts/events are skipped so non-engine-owned generic hazards remain active).
-    /// When <paramref name="suppressGenericEventHazards"/> is true and <paramref name="engineOwnedActionIds"/> is empty,
-    /// all generic headmarker/tether/MapEffect forbidden zones are disabled (legacy behavior).
+    /// 采集当前活跃危险原语（元数据已内联至 <see cref="HazardPrimitive"/>，零堆分配），支持按技能 ID、头标 ID、连线 ID、
+    /// 脚本策略以及脚本已认领分摊目标/危险归属实体进行精确去重抑制。
     /// </summary>
     public int SenseHazards(
         in CombatFrame frame,
         Span<HazardPrimitive> destination,
         float nowSec,
-        bool suppressGenericEventHazards = false,
-        IReadOnlySet<uint>? onlineAoeActions = null,
-        ReadOnlySpan<uint> engineOwnedActionIds = default) =>
-        SenseHazards(
-            in frame,
-            destination,
-            Span<HazardMetadata>.Empty,
-            nowSec,
-            suppressGenericEventHazards,
-            onlineAoeActions,
-            engineOwnedActionIds,
-            ReadOnlySpan<uint>.Empty);
-
-    /// <summary>
-    /// 采集当前活跃危险原语及其成对元数据（零堆分配），支持按技能 ID、头标 ID、连线 ID
-    /// 以及脚本已认领分摊目标/危险归属实体进行精确去重抑制。
-    /// </summary>
-    public int SenseHazards(
-        in CombatFrame frame,
-        Span<HazardPrimitive> destination,
-        Span<HazardMetadata> metadataDestination,
-        float nowSec,
-        bool suppressGenericEventHazards = false,
+        ScriptSensorPolicy sensorPolicy = ScriptSensorPolicy.FullGeneric,
         IReadOnlySet<uint>? onlineAoeActions = null,
         ReadOnlySpan<uint> engineOwnedActionIds = default,
         ReadOnlySpan<uint> engineOwnedHeadmarkerIds = default,
@@ -192,20 +178,18 @@ public sealed partial class AutoHazardSensor
         var entities = frame.Entities.Span;
         var party = frame.Party.Span;
 
-        var suppressAllGeneric = suppressGenericEventHazards
-            && engineOwnedActionIds.IsEmpty
-            && engineOwnedHeadmarkerIds.IsEmpty
-            && engineOwnedTetherIds.IsEmpty;
+        var suppressAllGeneric = sensorPolicy == ScriptSensorPolicy.SuppressAllGenericEvents;
+        var suppressBlindGenericCircles = sensorPolicy == ScriptSensorPolicy.ScriptedCastsOnly;
         var allowGenericEventHazards = frame.Player.InCombat != false;
         _resolvedCastCountThisFrame = 0;
         if (!suppressAllGeneric)
         {
-            IngestEvents(frame.Events.Events.Span, nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds, allowGenericEventHazards);
+            IngestEvents(frame.Events.Events.Span, nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds, allowGenericEventHazards, suppressBlindGenericCircles);
             if (_eventCapture is not null)
             {
                 var peeked = _eventCapture.CopyPendingEvents(_captureScratch, out _);
                 if (peeked > 0)
-                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds, allowGenericEventHazards);
+                    IngestEvents(_captureScratch.AsSpan(0, peeked), nowSec, playerId, party, engineOwnedActionIds, engineOwnedHeadmarkerIds, engineOwnedTetherIds, allowGenericEventHazards, suppressBlindGenericCircles);
             }
 
             PruneExpiredEvents(nowSec, playerId, in playerSnapshot, entities, party);
@@ -244,9 +228,14 @@ public sealed partial class AutoHazardSensor
             if (!_data.TryGetActionGeometry(actionId, out var geom))
                 continue;
 
-            // CastRemainingMs == 0 表示读条已走到服务端延迟末帧，按 0.25s 临近结算保活而非跳回 3.0s 误判宽裕。
-            var castRemainingSec = entity.CastRemainingMs is { } remMs
-                ? (remMs > 0 ? remMs / 1000f : CastRemainingZeroFallbackSec)
+            // AutoGaze 使用裸读条剩余时间（不含 NPC +0.30s 结算尾窗），避免面向提前锁死过久。
+            var rawCastRemainingSec = entity.CastRemainingMs is { } rawRemMs
+                ? (rawRemMs > 0 ? rawRemMs / 1000f : CastRemainingZeroFallbackSec)
+                : 3.0f;
+            // 几何危险原语与穿尾判定使用含 NPC 结算延迟的 ResolveRemainingMsOrCast；归零时按 0.25s 末帧保活。
+            var resolveRemainingMs = entity.ResolveRemainingMsOrCast;
+            var resolveRemainingSec = resolveRemainingMs is { } resRemMs
+                ? (resRemMs > 0 ? resRemMs / 1000f : CastRemainingZeroFallbackSec)
                 : 3.0f;
 
             // 无界野外/深宫场景裁掉远离玩家的超远施法者凝视，避免百米外 FATE 小怪污染本帧禁向弧。
@@ -262,7 +251,7 @@ public sealed partial class AutoHazardSensor
             if (geom.IsAutoGaze
                 && !isFarUnboundedGaze
                 && _autoGazeCount < _autoGazeArcs.Length
-                && TryEmitAutoGazeHazard(in entity, actionId, geom.IsAutoGaze, castRemainingSec, nowSec, playerXZ, out var gazeArc, out var gazeSpec))
+                && TryEmitAutoGazeHazard(in entity, actionId, geom.IsAutoGaze, rawCastRemainingSec, nowSec, playerXZ, out var gazeArc, out var gazeSpec))
             {
                 _autoGazeArcs[_autoGazeCount] = gazeArc;
                 _autoGazeSpecs[_autoGazeCount] = gazeSpec;
@@ -274,18 +263,16 @@ public sealed partial class AutoHazardSensor
             if (!ShouldEmitAutoGeometry(in geom, isOnlineAoe, hitboxRadius))
                 continue;
 
-            if (TryBuildGeometryHazard(in entity, in geom, actionId, castRemainingSec, nowSec, playerId, in playerSnapshot, entities, party, out var hazard))
+            if (TryBuildGeometryHazard(in entity, in geom, actionId, resolveRemainingSec, nowSec, playerId, in playerSnapshot, entities, party, out var hazard))
             {
                 if (cullFarCasters && hasPlayerPos && IsFarUnboundedHazard(in hazard, playerXZ))
                     continue;
 
                 // 同帧已收到 ActionEffect/CastCancelled 时不再重新写入 _liveCasts，防止下帧误抬入穿尾缓冲。
                 if (!WasCastResolvedThisFrame(entity.ObjectId, actionId))
-                    UpsertLiveCast(entity.ObjectId, actionId, in hazard, castRemainingSec, hadPositiveRemainingMs: entity.CastRemainingMs is > 0L);
+                    UpsertLiveCast(entity.ObjectId, actionId, in hazard, resolveRemainingSec, hadPositiveRemainingMs: resolveRemainingMs is > 0L);
                 RemoveTrailingCast(entity.ObjectId, actionId);
-                if (written < metadataDestination.Length)
-                    metadataDestination[written] = new HazardMetadata(actionId, hazard.Id, HazardSourceKind.AutoCast);
-                destination[written++] = hazard;
+                destination[written++] = hazard with { ActionId = actionId, SourceKind = HazardSourceKind.AutoCast };
             }
         }
 
@@ -305,9 +292,13 @@ public sealed partial class AutoHazardSensor
         for (var i = 0; i < _trailingCastCount && written < destination.Length; i++)
         {
             ref readonly var tc = ref _trailingCasts[i];
-            if (written < metadataDestination.Length)
-                metadataDestination[written] = new HazardMetadata(tc.ActionId, tc.Hazard.Id, HazardSourceKind.AutoCast);
-            destination[written++] = tc.Hazard with { StartSec = nowSec, EndSec = tc.ExpireAtSec };
+            destination[written++] = tc.Hazard with
+            {
+                StartSec = nowSec,
+                EndSec = tc.ExpireAtSec,
+                ActionId = tc.ActionId,
+                SourceKind = HazardSourceKind.AutoCast
+            };
         }
 
         // 2. Append generic event hazards (skipping engine-owned IDs, universal stack markers,
@@ -322,6 +313,8 @@ public sealed partial class AutoHazardSensor
                 ref readonly var ev = ref _eventHazards[i];
                 if (ev.EventKind == CombatEventKind.Headmarker)
                 {
+                    if (suppressBlindGenericCircles)
+                        continue;
                     if (ev.ActionId != 0u
                         && (IsKnownNonHazardHeadmarker(ev.ActionId)
                             || IsKnownPartyStackHeadmarker(ev.ActionId)
@@ -332,6 +325,8 @@ public sealed partial class AutoHazardSensor
                 }
                 else if (ev.EventKind == CombatEventKind.Tether)
                 {
+                    if (suppressBlindGenericCircles)
+                        continue;
                     if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedTetherIds))
                         continue;
                 }
@@ -342,9 +337,7 @@ public sealed partial class AutoHazardSensor
 
                 if (TryMaterializeEventHazard(in ev, playerId, entities, party, in playerSnapshot, out var evHazard))
                 {
-                    if (written < metadataDestination.Length)
-                        metadataDestination[written] = new HazardMetadata(ev.ActionId, evHazard.Id, HazardSourceKind.AutoEvent);
-                    destination[written++] = evHazard;
+                    destination[written++] = evHazard with { ActionId = ev.ActionId, SourceKind = HazardSourceKind.AutoEvent };
                 }
             }
         }
@@ -391,7 +384,8 @@ public sealed partial class AutoHazardSensor
         ReadOnlySpan<uint> engineOwnedActionIds,
         ReadOnlySpan<uint> engineOwnedHeadmarkerIds,
         ReadOnlySpan<uint> engineOwnedTetherIds,
-        bool allowGenericEventHazards)
+        bool allowGenericEventHazards,
+        bool suppressBlindGenericCircles)
     {
         for (var i = 0; i < events.Length; i++)
         {
@@ -449,10 +443,13 @@ public sealed partial class AutoHazardSensor
                     }
                     continue;
                 }
+
+                if (suppressBlindGenericCircles)
+                    continue;
             }
             else if (ev.Kind == CombatEventKind.Tether)
             {
-                if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedTetherIds))
+                if (suppressBlindGenericCircles || (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedTetherIds)))
                     continue;
             }
             else if (ev.ActionId != 0u && IsEngineOwnedActionId(ev.ActionId, engineOwnedActionIds))
@@ -631,7 +628,7 @@ public sealed partial class AutoHazardSensor
                 continue;
             }
 
-            // 若读条结束前仍持有正向 CastRemainingMs（含服务端 ~0.30s 读条结算延迟），
+            // 若读条结束前仍持有正向 ResolveRemainingMsOrCast（含服务端 ~0.30s 读条结算延迟），
             // 在未收到 ActionEffect/CastCancelled 前保留至原 EndSec（封顶 +0.35s），避免在服务端判定前提前撤圈。
             var expireAt = finished.HadPositiveRemainingMs && float.IsFinite(finished.Hazard.EndSec)
                 ? MathF.Max(nowSec + trailingMarginSec, MathF.Min(finished.Hazard.EndSec, nowSec + TrailingMaxNpcFinishDelaySec))

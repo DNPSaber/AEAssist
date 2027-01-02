@@ -35,8 +35,8 @@ internal sealed class BlackMageTargeting(BlackMagePolicy policy)
         if (targets.CurrentTargetObjectId == 0 || !gauge.InAstralFire)
             return false;
 
-        var inFireFinish = (level >= FlareStarLevel && gauge.AstralSoulStacks >= 4)
-            || gauge.UmbralHearts == 0;
+        var inFireFinish = (level >= FlareStarLevel && gauge.AstralSoulStacks >= AstralSoulCap)
+            || (gauge.UmbralHearts == 0 && (frame.Player.CurrentMp ?? 0) >= FlareMinMp);
         if (!inFireFinish)
             return false;
 

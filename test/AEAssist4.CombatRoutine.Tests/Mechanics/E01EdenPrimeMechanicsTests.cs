@@ -264,7 +264,7 @@ public sealed class E01EdenPrimeMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(60f, sink.Hazards[0].Param1);
             Assert.Equal(30f, sink.Hazards[0].Param2);
-            Assert.Equal(AidPureLight, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidPureLight, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - nowLight >= 10.0f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 
@@ -295,7 +295,7 @@ public sealed class E01EdenPrimeMechanicsTests
             var seenThunder = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.4f);
                 if (aid == AidPureBeam)
                 {
@@ -365,7 +365,7 @@ public sealed class E01EdenPrimeMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(100f, sink.Hazards[0].Param1);
             Assert.Equal(3f, sink.Hazards[0].Param2);
-            Assert.Equal(AidViceOfVanity, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidViceOfVanity, sink.Hazards[0].ActionId);
             Assert.Contains(TankAllyId, sink.LiveTankBusterTargetIds.ToArray());
 
             // Still alive at +6.89s (matching RaidArenaTests contract).
@@ -379,7 +379,7 @@ public sealed class E01EdenPrimeMechanicsTests
                 [new CombatEvent(CombatEventKind.Headmarker, TankAllyId, IconViceOfApathy, 27_580L, 4, 3UL, TargetObjectId: TankAllyId)],
                 party: party);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidViceOfApathy, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidViceOfApathy, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 33_700L, ref frameIdx, playerPos, entities, [], party: party);
             Assert.Equal(1, sink.Hazards.Length);
@@ -396,7 +396,7 @@ public sealed class E01EdenPrimeMechanicsTests
                 [new CombatEvent(CombatEventKind.Headmarker, TankAllyId, IconEdensFireIII, 96_230L, 4, 5UL, TargetObjectId: TankAllyId)],
                 party: party);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidEdensFireIII, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidEdensFireIII, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 101_190L, ref frameIdx, playerPos, entities,
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, AidEdensFireIII, 101_190L, 3, 6UL, TargetObjectId: TankAllyId)],
@@ -441,7 +441,7 @@ public sealed class E01EdenPrimeMechanicsTests
             var hasCleave = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidManaSlice)
+                if (sink.Hazards[i].ActionId == AidManaSlice)
                 {
                     hasCleave = true;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);

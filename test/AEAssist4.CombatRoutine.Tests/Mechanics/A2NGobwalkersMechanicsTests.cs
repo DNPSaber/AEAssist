@@ -263,7 +263,7 @@ public sealed class A2NGobwalkersMechanicsTests
             var found = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != AidBlitzstrahl)
+                if (sink.Hazards[i].ActionId != AidBlitzstrahl)
                     continue;
                 found = true;
                 var h = sink.Hazards[i];
@@ -283,7 +283,7 @@ public sealed class A2NGobwalkersMechanicsTests
                 ]);
 
             for (var i = 0; i < sink.Hazards.Length; i++)
-                Assert.NotEqual(AidBlitzstrahl, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidBlitzstrahl, sink.Hazards[i].ActionId);
         }
         finally
         {
@@ -311,7 +311,7 @@ public sealed class A2NGobwalkersMechanicsTests
             var hasCone = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != AidKaltstrahl)
+                if (sink.Hazards[i].ActionId != AidKaltstrahl)
                     continue;
                 Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
                 Assert.Equal(8f, sink.Hazards[i].Param1, 2);
@@ -327,7 +327,7 @@ public sealed class A2NGobwalkersMechanicsTests
                 Array.Empty<CombatEvent>());
 
             for (var i = 0; i < sink.Hazards.Length; i++)
-                Assert.NotEqual(AidKaltstrahl, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidKaltstrahl, sink.Hazards[i].ActionId);
         }
         finally
         {
@@ -356,7 +356,7 @@ public sealed class A2NGobwalkersMechanicsTests
             var hasBomb = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != AidBombExplosion)
+                if (sink.Hazards[i].ActionId != AidBombExplosion)
                     continue;
                 hasBomb = true;
                 var h = sink.Hazards[i];
@@ -376,7 +376,7 @@ public sealed class A2NGobwalkersMechanicsTests
                 ]);
 
             for (var i = 0; i < sink.Hazards.Length; i++)
-                Assert.NotEqual(AidBombExplosion, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidBombExplosion, sink.Hazards[i].ActionId);
 
             // Second bomb emits and clears on actor death.
             var bomb2Pos = new Vector2(-26f, -62f);
@@ -391,7 +391,7 @@ public sealed class A2NGobwalkersMechanicsTests
                 new EntitySnapshot[] { MakeNpc(Bomb2EntityId, OidBomb, bomb2Pos, isDead: true) },
                 Array.Empty<CombatEvent>());
             for (var i = 0; i < sink.Hazards.Length; i++)
-                Assert.NotEqual(AidBombExplosion, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidBombExplosion, sink.Hazards[i].ActionId);
 
             // ResetRun clears detonated cache so reused Bomb1EntityId emits again.
             module.ResetRun();
@@ -402,7 +402,7 @@ public sealed class A2NGobwalkersMechanicsTests
             var reEmitted = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidBombExplosion)
+                if (sink.Hazards[i].ActionId == AidBombExplosion)
                     reEmitted = true;
             }
             Assert.True(reEmitted, "ResetRun should clear detonated Bomb ID cache.");

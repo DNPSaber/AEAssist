@@ -239,7 +239,7 @@ public sealed class T06ArkveldMechanicsReplayTests
             module.DispatchEventCast(in helper, new ActorCastInfo { ActionId = 43875u, RotationRad = 0.435f }, 225.012f);
 
             var sinkMid = StepAndEmit(module, in boss, party, selfSlot: 1, nowSec: 225.05f);
-            Assert.Contains(sinkMid.HazardMeta.ToArray(), m => m.ActionId == 43875u);
+            Assert.Contains(sinkMid.Hazards.ToArray(), m => m.ActionId == 43875u);
             Assert.All(sinkMid.Hazards.ToArray(), h => Assert.True(
                 h.SignedDistance(resEarly.TargetPoint) > 0f,
                 $"Early escape spot {resEarly.TargetPoint} must stay clear during active 43875 sweep."));
@@ -410,7 +410,7 @@ public sealed class T06ArkveldMechanicsReplayTests
 
             // Incident #6 验证（t=328.6s）：Leg 3 冲锋必须是活跃 Rect，且同心环分波（不把 11 个未来环全塞进 SubmitHazard）。
             var sink6 = StepAndEmit(module, in boss, party, selfSlot: 1, nowSec: 328.6f);
-            Assert.Contains(sink6.HazardMeta.ToArray(), m => m.ActionId == 43843u);
+            Assert.Contains(sink6.Hazards.ToArray(), m => m.ActionId == 43843u);
             Assert.Contains(sink6.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && h.SignedDistance(new Vector2(98.48f, 93.81f)) < 0f);
             Assert.True(sink6.Hazards.Length <= 5, $"Staged rings + Charge 3 should stay compact, got {sink6.Hazards.Length} active hazards.");
             Assert.True(sink6.FutureHazards.Length >= 2, "Subsequent concentric ring waves should be emitted to FutureHazards.");
@@ -443,7 +443,7 @@ public sealed class T06ArkveldMechanicsReplayTests
             party[1] = party[1] with { PositionYalms = new Vector3(hitPos7.X, 0f, hitPos7.Y) };
             var sink7 = StepAndEmit(module, in boss, party, selfSlot: 1, nowSec: 333.25f);
             var activeAt7 = sink7.Hazards.ToArray();
-            var metaAt7 = sink7.HazardMeta.ToArray();
+            var metaAt7 = sink7.Hazards.ToArray();
             Assert.Contains(metaAt7, m => m.ActionId == 43847u);
             Assert.Contains(metaAt7, m => m.ActionId == 43845u);
             Assert.Contains(activeAt7, h => h.Kind == HazardKind.Donut && h.SignedDistance(hitPos7) < 0f);
@@ -499,7 +499,7 @@ public sealed class T06ArkveldMechanicsReplayTests
             var sinkPreBait = StepAndEmit(module, in boss, party, selfSlot: 1, nowSec: 385.0f);
             Assert.Empty(sinkPreBait.SlotAssignments.ToArray());
             Assert.DoesNotContain(43854u, sinkPreBait.RecentAvoidableHazardActionIds.ToArray());
-            Assert.Contains(sinkPreBait.HazardMeta.ToArray(), m => m.ActionId == 43856u);
+            Assert.Contains(sinkPreBait.Hazards.ToArray(), m => m.ActionId == 43856u);
 
             var solver = new HybridAvoidanceSolver();
             var ws = new SolverWorkspace();
@@ -519,7 +519,7 @@ public sealed class T06ArkveldMechanicsReplayTests
             }, 387.040f);
             var sinkBaiting = StepAndEmit(module, in boss, party, selfSlot: 1, nowSec: 387.5f);
             Assert.Empty(sinkBaiting.SlotAssignments.ToArray());
-            Assert.Contains(sinkBaiting.HazardMeta.ToArray(), m => m.ActionId == 43856u);
+            Assert.Contains(sinkBaiting.Hazards.ToArray(), m => m.ActionId == 43856u);
 
             // 2. Wave 2 水圈（390.142s）落定后恢复统一槽位分配，且绝不出现双塔组件 Goal/Slot 冲突。
             var puddle2 = MakeActor(1073760000UL, 9020u, new Vector2(102.556f, 88.518f));

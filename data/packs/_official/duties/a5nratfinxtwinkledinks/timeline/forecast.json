@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "a5nratfinxtwinkledinks",
   "encounterId": "ecs-a5nratfinxtwinkledinks",
-  "encounterHash": "39be68a4bae02c49",
-  "liveCasts": {"scriptHash":"39be68a4bae02c497a2600339453f333c63265a915fef2ba12af249adb5aa375","cast":[],"area":[5526,5534],"damage":[5522,5532],"knockback":[]},
+  "encounterHash": "9ee35f70c6637132",
+  "liveCasts": {"contentHash":"9ee35f70c66371320ef919d36ef05f77825aeedaa73e08cb565d58cdf0c541bf","cast":[],"area":[5526,5534],"damage":[5522,5532],"knockback":[]},
   "coverage": [],
   "windows": []
 }

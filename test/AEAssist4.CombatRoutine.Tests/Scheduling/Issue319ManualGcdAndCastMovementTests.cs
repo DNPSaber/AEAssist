@@ -564,7 +564,7 @@ public sealed class Issue319ManualGcdAndCastMovementTests
             Destination3D: new Vector3(10f, 0f, 0f),
             StopDistanceYalms: 0.5f,
             ForceReplan: false,
-            BypassNavmesh: true));
+            TravelMode: MacroTravelMode.DirectWalkExplicit));
         using var host = new MockDalamudHost(world);
         using var service = new MovementService(
             config,

@@ -2,6 +2,7 @@ using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.Modules;
+using AEAssist4.Jobs;
 using AEAssist4.Mechanics;
 
 namespace AEAssist4.Movement;
@@ -60,13 +61,13 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     internal const float DefaultRangedStopRangeYalms = 17.0f;
     private const float RangedCloseAoeEnterRangeYalms = 11.0f;
     private const float RangedCloseAoeStopRangeYalms = 8.0f;
-    private const float DancerEnterRangeYalms = 14.0f;
-    private const float DancerStopRangeYalms = 11.5f;
-    private const float DancerAoeEnterRangeYalms = 4.2f;
-    private const float DancerAoeStopRangeYalms = 2.8f;
-    private const byte DancerWindmillLevel = 15;
     private const float HealerTankEnterRangeYalms = 20.0f;
     private const float HealerTankStopRangeYalms = 15.0f;
+    private const float NpcTankFallbackMaxHpRatio = 1.15f;
+    private const float DragAggroHostileProximityYalms = 8.0f;
+    private const float DragAggroEnterTankRangeYalms = 5.0f;
+    private const float DragAggroStopTankRangeYalms = 3.0f;
+    private const float DragAggroStandOffsetYalms = 2.2f;
     private const float HazardSafetyMarginYalms = 0.35f;
     private const float PackClusterRadiusYalms = 10.0f;
     private const float MinEffectiveMoveDeltaYalms = 0.45f;
@@ -129,6 +130,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         CombatPositioningDutyContext DutyContext);
 
     private bool _isMoving;
+    private bool _isDraggingAggroToTank;
     private float _stopHoldUntilSec = float.NegativeInfinity;
     private ulong _lastTrackedTargetId;
     private HealerMoveIntent _healerIntent;
@@ -199,6 +201,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     public void Reset()
     {
         _isMoving = false;
+        _isDraggingAggroToTank = false;
         _healerIntent = HealerMoveIntent.None;
         _stopHoldUntilSec = float.NegativeInfinity;
         _lastTrackedTargetId = 0UL;
@@ -630,6 +633,35 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         bool hasCloseAoeAction,
         in CombatPositioningDutyContext dutyContext)
     {
+        if (dutyContext.IsNonBossCombatHold
+            && role != JobRole.Tank
+            && HasCloseHostileTargetingPlayer(liveHostiles, playerId, playerPos)
+            && TryFindNpcTank(party, playerId, role, allowHumanTank: true, out _, out var dragTankPos))
+        {
+            var tankDist = CorridorNavexRouter.HorizontalDistance(playerPos, dragTankPos);
+            var needDrag = _isDraggingAggroToTank
+                ? tankDist > DragAggroStopTankRangeYalms
+                : tankDist > DragAggroEnterTankRangeYalms;
+            if (needDrag)
+            {
+                _isDraggingAggroToTank = true;
+                if (role == JobRole.Healer)
+                    _healerIntent = HealerMoveIntent.FollowTank;
+                return new RoleEngagementPlan(
+                    true,
+                    false,
+                    CorridorNavexRouter.ComputeStandPoint(playerPos, dragTankPos, DragAggroStandOffsetYalms),
+                    dragTankPos,
+                    0f,
+                    DragAggroStopTankRangeYalms,
+                    DragAggroStopTankRangeYalms,
+                    false,
+                    "drag_aggro_to_tank");
+            }
+        }
+
+        _isDraggingAggroToTank = false;
+
         switch (role)
         {
             case JobRole.Tank:
@@ -670,45 +702,48 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
 
             case JobRole.RangedDps:
             {
-                if (jobId == JobId.Dancer)
+                var guardrails = jobId is { } rangedJob ? JobCatalog.For(rangedJob)?.Guardrails : null;
+                if (guardrails?.EffectiveRangedEngageMaxYalms is { } rangedEngageMax)
                 {
-                    var dancerAoe = !aoeDisabled
-                        && playerLevel is null or >= DancerWindmillLevel
-                        && CountClusterHostiles(liveHostiles, targetPos, PackClusterRadiusYalms) >= 2;
-                    if (dancerAoe)
+                    var rangedEngageStop = guardrails.EffectiveRangedEngageStopYalms ?? MathF.Max(1.0f, rangedEngageMax - 2.5f);
+                    if (guardrails.RangedAoeCloseEnterYalms is { } aoeEnter
+                        && guardrails.RangedAoeCloseStopYalms is { } aoeStop
+                        && !aoeDisabled
+                        && (playerLevel is null || playerLevel >= guardrails.RangedAoeMinLevel)
+                        && CountClusterHostiles(liveHostiles, targetPos, PackClusterRadiusYalms) >= 2)
                     {
                         var anchorPoint = targetPos;
                         var metricDist = targetHitboxDist;
                         if (TryComputeEngagedPackCentroid(liveHostiles, playerId, party, enemyListIds, targetPos, PackClusterRadiusYalms, minPackCount: 2, out var centroid))
                         {
-                            anchorPoint = CorridorNavexRouter.ClampToRadius(centroid, targetPos, combinedHitbox + DancerAoeStopRangeYalms);
+                            anchorPoint = CorridorNavexRouter.ClampToRadius(centroid, targetPos, combinedHitbox + aoeStop);
                             metricDist = MathF.Max(targetHitboxDist, MathF.Max(0f, CorridorNavexRouter.HorizontalDistance(playerPos, anchorPoint) - combinedHitbox));
                         }
 
                         var dest = CorridorNavexRouter.ClampToRadius(
-                            CorridorNavexRouter.ComputeStandPoint(playerPos, anchorPoint, combinedHitbox + MathF.Max(1.0f, DancerAoeStopRangeYalms - 0.8f)),
+                            CorridorNavexRouter.ComputeStandPoint(playerPos, anchorPoint, combinedHitbox + MathF.Max(1.0f, aoeStop - 0.8f)),
                             targetPos,
-                            combinedHitbox + DancerAoeStopRangeYalms);
+                            combinedHitbox + aoeStop);
                         return new RoleEngagementPlan(
-                            metricDist > DancerAoeEnterRangeYalms,
-                            metricDist <= DancerAoeStopRangeYalms,
+                            metricDist > aoeEnter,
+                            metricDist <= aoeStop,
                             dest,
                             anchorPoint,
                             0f,
-                            combinedHitbox + DancerAoeStopRangeYalms,
-                            DancerAoeStopRangeYalms,
+                            combinedHitbox + aoeStop,
+                            aoeStop,
                             false,
                             "ranged_aoe_engage");
                     }
 
                     return new RoleEngagementPlan(
-                        targetHitboxDist > DancerEnterRangeYalms,
-                        targetHitboxDist <= DancerStopRangeYalms,
-                        CorridorNavexRouter.ComputeStandPoint(playerPos, targetPos, combinedHitbox + MathF.Max(2.0f, DancerStopRangeYalms - 1.0f)),
+                        targetHitboxDist > rangedEngageMax,
+                        targetHitboxDist <= rangedEngageStop,
+                        CorridorNavexRouter.ComputeStandPoint(playerPos, targetPos, combinedHitbox + MathF.Max(2.0f, rangedEngageStop - 1.0f)),
                         targetPos,
                         0f,
-                        combinedHitbox + DancerStopRangeYalms,
-                        DancerStopRangeYalms,
+                        combinedHitbox + rangedEngageStop,
+                        rangedEngageStop,
                         false,
                         "ranged_engage");
                 }
@@ -725,7 +760,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
             case JobRole.Healer:
             {
                 // 治疗拆分“跟坦”与“接敌”两个独立迟滞态，消除 15y < allyDist <= 20y 时的反向乒乓拉扯。
-                var hasAlly = TryGetHealerAllyAnchor(party, playerId, out var allyPos);
+                var hasAlly = TryGetHealerAllyAnchor(party, playerId, role, out var allyPos);
                 var allyDist = hasAlly ? CorridorNavexRouter.HorizontalDistance(playerPos, allyPos) : 0f;
                 var followTank = hasAlly && (_healerIntent == HealerMoveIntent.FollowTank ? allyDist > HealerTankStopRangeYalms : allyDist > HealerTankEnterRangeYalms);
                 var engageTarget = _healerIntent == HealerMoveIntent.EngageTarget ? targetHitboxDist > DefaultRangedStopRangeYalms : targetHitboxDist > DefaultRangedEnterRangeYalms;
@@ -780,7 +815,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
             return RecordInactive(in diag, false, !dutyContext.IsNonBossCombatHold ? "NotCombatHold" : "NoTargetNoNpcTank");
         }
 
-        if (!TryFindNpcTank(party, playerId, allowHumanTank: diag.PartyOrPlayerInCombat, out var npcTankId, out var npcTankPos))
+        if (!TryFindNpcTank(party, playerId, diag.EffectiveRole, allowHumanTank: diag.PartyOrPlayerInCombat, out var npcTankId, out var npcTankPos))
         {
             Reset();
             return RecordInactive(in diag, false, "NoTargetNoNpcTank");
@@ -868,6 +903,7 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
     private void ClearMovementLatches(bool armStopHold, float nowSec)
     {
         _isMoving = false;
+        _isDraggingAggroToTank = false;
         _healerIntent = HealerMoveIntent.None;
         _router.ClearMovementLatches();
         if (armStopHold)
@@ -928,9 +964,95 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         return count;
     }
 
+    /// <summary>
+    /// 当队伍中无任何正规坦克职业（含玩家与亲信）时，按存活亲信队友的最大生命值兜底识别剧情辅助坦克
+    /// （如多玛王城的豪雪职业标为 Samurai 但 MaxHp 明显高于同队输出亲信）。
+    /// </summary>
+    internal static ulong ResolveInferredNpcTankObjectId(
+        ReadOnlySpan<PartyMemberSnapshot> party,
+        ulong localPlayerId,
+        JobRole localPlayerRole)
+    {
+        if (localPlayerRole == JobRole.Tank)
+            return 0UL;
+
+        var aliveBuddyCount = 0;
+        var bestId = 0UL;
+        var bestMaxHp = 0u;
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var m = ref party[i];
+            if (m.ObjectId == 0UL)
+                continue;
+
+            var effectiveRole = ResolveEffectiveRole(m.JobId, m.Role);
+            if (effectiveRole == JobRole.Tank)
+                return 0UL;
+
+            if (m.ObjectId == localPlayerId || !m.IsNpcBuddy || m.IsDead == true
+                || m.MaxHp is not > 0u || m.PositionYalms is not { } pos || !CorridorNavexRouter.IsFinite(pos))
+            {
+                continue;
+            }
+
+            aliveBuddyCount++;
+            if (effectiveRole != JobRole.Healer && m.MaxHp.Value > bestMaxHp)
+            {
+                bestMaxHp = m.MaxHp.Value;
+                bestId = m.ObjectId;
+            }
+        }
+
+        if (aliveBuddyCount < 2 || bestId == 0UL)
+            return 0UL;
+
+        var secondMaxHp = 0u;
+        for (var i = 0; i < party.Length; i++)
+        {
+            ref readonly var m = ref party[i];
+            if (m.ObjectId == 0UL || m.ObjectId == localPlayerId || m.ObjectId == bestId
+                || !m.IsNpcBuddy || m.IsDead == true
+                || m.MaxHp is not > 0u || m.PositionYalms is not { } pos || !CorridorNavexRouter.IsFinite(pos))
+            {
+                continue;
+            }
+
+            if (m.MaxHp.Value > secondMaxHp)
+                secondMaxHp = m.MaxHp.Value;
+        }
+
+        return secondMaxHp > 0u && bestMaxHp >= secondMaxHp * NpcTankFallbackMaxHpRatio ? bestId : 0UL;
+    }
+
+    private static bool HasCloseHostileTargetingPlayer(
+        ReadOnlySpan<EntitySnapshot> liveHostiles,
+        ulong playerId,
+        Vector3 playerPos)
+    {
+        var maxHorizSq = DragAggroHostileProximityYalms * DragAggroHostileProximityYalms;
+        for (var i = 0; i < liveHostiles.Length; i++)
+        {
+            ref readonly var e = ref liveHostiles[i];
+            if (e.IsBoss == true || e.CurrentTargetObjectId != playerId
+                || e.PositionYalms is not { } pos || !CorridorNavexRouter.IsFinite(pos))
+            {
+                continue;
+            }
+
+            if (MathF.Abs(pos.Y - playerPos.Y) <= MaxTargetVerticalDeltaYalms
+                && CorridorNavexRouter.HorizontalDistanceSquared(playerPos, pos) <= maxHorizSq)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool TryFindNpcTank(
         ReadOnlySpan<PartyMemberSnapshot> party,
         ulong playerId,
+        JobRole playerRole,
         bool allowHumanTank,
         out ulong npcTankId,
         out Vector3 npcTankPos)
@@ -967,6 +1089,21 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
             npcTankId = humanTankId;
             npcTankPos = humanTankPos;
             return true;
+        }
+
+        var inferredId = ResolveInferredNpcTankObjectId(party, playerId, playerRole);
+        if (inferredId != 0UL)
+        {
+            for (var i = 0; i < party.Length; i++)
+            {
+                ref readonly var m = ref party[i];
+                if (m.ObjectId == inferredId && m.PositionYalms is { } pos && CorridorNavexRouter.IsFinite(pos))
+                {
+                    npcTankId = inferredId;
+                    npcTankPos = pos;
+                    return true;
+                }
+            }
         }
 
         npcTankId = 0UL;
@@ -1080,8 +1217,11 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
         return false;
     }
 
-    private static bool TryGetHealerAllyAnchor(ReadOnlySpan<PartyMemberSnapshot> party, ulong playerId, out Vector3 anchor)
+    private static bool TryGetHealerAllyAnchor(ReadOnlySpan<PartyMemberSnapshot> party, ulong playerId, JobRole playerRole, out Vector3 anchor)
     {
+        var inferredNpcTankId = ResolveInferredNpcTankObjectId(party, playerId, playerRole);
+        var inferredTankPos = default(Vector3);
+        var hasInferredTank = false;
         var sum = Vector3.Zero;
         var count = 0;
         for (var i = 0; i < party.Length; i++)
@@ -1096,8 +1236,20 @@ public sealed class CombatPositioningController : ICombatFrameConsumer, ICombatP
                 return true;
             }
 
+            if (inferredNpcTankId != 0UL && m.ObjectId == inferredNpcTankId)
+            {
+                inferredTankPos = pos;
+                hasInferredTank = true;
+            }
+
             sum += pos;
             count++;
+        }
+
+        if (hasInferredTank)
+        {
+            anchor = inferredTankPos;
+            return true;
         }
 
         if (count > 0)

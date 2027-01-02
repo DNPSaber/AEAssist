@@ -323,7 +323,7 @@ public sealed class P10NPandaemoniumMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(20f, sink.Hazards[0].Param1);
-            Assert.Equal(AidTouchdownAoe, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidTouchdownAoe, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
 
             var tdEnd = new CombatEvent[]
@@ -349,7 +349,7 @@ public sealed class P10NPandaemoniumMechanicsTests
             Assert.Equal(HazardKind.Donut, sink.Hazards[0].Kind);
             Assert.Equal(7f, sink.Hazards[0].Param1);
             Assert.Equal(3f, sink.Hazards[0].Param2);
-            Assert.Equal(AidCannonDonut, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidCannonDonut, sink.Hazards[0].ActionId);
 
             module.ResetRun();
             Step(module, tracker, sink, 43_000L, ref frameIdx, new Vector2(100f, 100f), baseEntities, []);

@@ -246,7 +246,7 @@ public sealed class T08AvatarMechanicsTests
                 var found = false;
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId != aid)
+                    if (sink.Hazards[i].ActionId != aid)
                         continue;
                     found = true;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -259,8 +259,8 @@ public sealed class T08AvatarMechanicsTests
                 nowMs += 4_500L;
                 Step(module, tracker, sink, nowMs, ref frameIdx, ArenaCenter, ArenaCenter, [boss],
                     [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
-                for (var i = 0; i < sink.HazardMeta.Length; i++)
-                    Assert.NotEqual(aid, sink.HazardMeta[i].ActionId);
+                for (var i = 0; i < sink.Hazards.Length; i++)
+                    Assert.NotEqual(aid, sink.Hazards[i].ActionId);
                 nowMs += 1_000L;
             }
         }

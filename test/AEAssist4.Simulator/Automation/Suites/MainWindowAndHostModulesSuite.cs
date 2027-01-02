@@ -199,12 +199,24 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             slots.Fill(oldSlots.ToString(System.Globalization.CultureInfo.InvariantCulture));
             Require(settings.RestockItems.Count == 0 && loop.RestockPhases == oldRestock, "Restock clear failed");
             restock.Click();
+            var player = (MockPlayerState)App.Resolve<Dalamud.Plugin.Services.IPlayerState>();
+            var oldOwner = player.ContentId;
+            try
+            {
+                player.ContentId = 123;
+                CheckStorageRules(session, plugins, loop);
+            }
+            finally
+            {
+                player.ContentId = oldOwner;
+            }
             CheckGearSource(session, plugins, loop);
         }
         finally
         {
             plugins.GearUpgradesAvailable = false;
             plugins.InventoryRulesAvailable = false;
+            plugins.StoragePreview = null;
             plugins.DesynthRulesAvailable = false;
             plugins.GearsetterAvailable = false;
             plugins.SetInstalledPlugins(installed);
@@ -212,8 +224,42 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
         }
     }
 
-    private static void CheckCollectionSources(UiTestSession session, DutyLoopOptions loop)
+    private static void CheckStorageRules(UiTestSession session, MockPluginInterface plugins, DutyLoopOptions loop)
     {
+        var settings = loop.Settings(DutyLoopPhase.Between);
+        var originalTrigger = settings.StoreBelowFreeSlots;
+        var originalTarget = settings.StorageTargetFreeSlots;
+        var header = session.Locate(MainWin, UiWidgetRole.Button, label: App.Loc("dutyflow.loop.storage"));
+        var flag = session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.on")).At(5);
+        header.Click();
+        Require(!flag.ExpectVisible().Enabled, "Inventory V1 must not enable storage");
+        string? request = null;
+        plugins.StoragePreview = input => { request = input; return "preview|5|18|"; };
+        session.AdvanceWorld(2, 600);
+        var below = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-storage-below");
+        var target = session.Locate(MainWin, UiWidgetRole.TextInput, idContains: "##df-storage-target");
+        below.Fill("9");
+        target.Fill("23");
+        flag.Click();
+        Require(loop.StoragePhases == DutyLoopPhase.Between && settings.StoreBelowFreeSlots == 9 &&
+            settings.StorageTargetFreeSlots == 23, "Storage did not enable for the selected phase");
+        var preview = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-storage-check");
+        preview.Click();
+        Require(request?.EndsWith("|123|23", StringComparison.Ordinal) == true, "Preview did not use the character and target");
+        preview.ScrollIntoView();
+        session.Input.MoveMouse(new Vector2(1400f, 880f));
+        session.StepFrame(6);
+        session.CaptureWindow(MainWin, "05d_dutyflow_storage.png");
+        target.Fill("7");
+        Require(loop.StoragePhases == DutyLoopPhase.None && !flag.ExpectVisible().Enabled, "Invalid slot targets must disable storage");
+        below.Fill(originalTrigger.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        target.Fill(originalTarget.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        header.Click();
+    }
+
+    private static void CheckCollectionSources(UiTestSession session, DutyRunPlan plan)
+    {
+        var loop = plan.LoopOptions;
         var plugins = (MockPluginInterface)App.Resolve<IDalamudPluginInterface>();
         var installed = plugins.InstalledPlugins.ToArray();
         var old = (loop.StopEnabled, loop.StopCollectionComplete, loop.CollectionProvider);
@@ -256,6 +302,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             source.At(1).Click();
             Require(loop.CollectionProvider == DutyCollectionProvider.CrossSort, "CrossSort selection was not saved");
             Capture("05d_dutyflow_collection_both.png");
+            CheckCollectionTargets(session, plan, plugins);
             Refresh(true, false);
             source.ExpectCount(0);
             Require(stop.ExpectVisible().Enabled && loop.CollectionProvider == DutyCollectionProvider.CrossSort,
@@ -272,6 +319,54 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
             (loop.StopEnabled, loop.StopCollectionComplete, loop.CollectionProvider) = old;
             plugins.SetInstalledPlugins(installed);
             Refresh(false, false);
+        }
+    }
+
+    private static void CheckCollectionTargets(UiTestSession session, DutyRunPlan plan, MockPluginInterface plugins)
+    {
+        var player = (MockPlayerState)App.Resolve<Dalamud.Plugin.Services.IPlayerState>();
+        var options = plan.LoopOptions;
+        var old = (player.ContentId, plan.TargetConditionId, options.CollectionGoal, plugins.CrossSortCollectionDetails);
+        var scope = session.Locate(MainWin, UiWidgetRole.Combo, idContains: "##df-collection-goal");
+        try
+        {
+            scope.ExpectCount(0);
+            player.ContentId = 123;
+            plan.TargetConditionId = 786;
+            plugins.CrossSortCollectionDetails = request => request == "123|786" ? """
+                {"owner":"123","duty":786,"items":[
+                  {"id":8,"name":"Healer's Ring","group":3,"groupName":"Healing","collected":true},
+                  {"id":9,"name":"Healer's Helm","group":3,"groupName":"Healing","collected":false},
+                  {"id":10,"name":"Tank Coat","group":4,"groupName":"Fending","collected":false}]}
+                """ : "unknown";
+            session.AdvanceWorld(2, 600);
+            scope.ScrollIntoView();
+            scope.SelectCombo("Healing");
+            session.StepFrame(5);
+            Require(options.CollectionGoal is { ConditionId: 786, GroupId: 3 }, "Wrong job group or duty");
+            session.Locate(MainWin, UiWidgetRole.Text, label: "Healer's Helm").ExpectCount(1);
+            session.Locate(MainWin, UiWidgetRole.Text, label: "Tank Coat").ExpectCount(0);
+            scope.SelectCombo(App.Loc("dutyflow.loop.collection_custom")); // 自选装备
+            var pick = session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-collection-pick");
+            pick.At(0).Click();
+            pick.At(1).Click();
+            Require(options.CollectionGoal is { ConditionId: 786, GroupId: 0, ItemIds: [8, 9] }, "Missing chosen items");
+            pick.At(2).ScrollIntoView();
+            session.Input.MoveMouse(new Vector2(1400f, 880f));
+            session.StepFrame(8);
+            session.CaptureWindow(MainWin, "05d_dutyflow_collection_items.png");
+            plugins.CrossSortCollectionDetails = null;
+            session.AdvanceWorld(2, 600);
+            scope.ExpectCount(0);
+            Require(options.CollectionGoal is { ItemIds: [8, 9] }, "Losing the detail service must preserve selection");
+            session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-collection-clear").Click();
+            Require(options.CollectionGoal == null, "Unable to clear an unavailable selection");
+        }
+        finally
+        {
+            (player.ContentId, plan.TargetConditionId, options.CollectionGoal, plugins.CrossSortCollectionDetails) = old;
+            session.AdvanceWorld(2, 600);
+            session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.stop_collection")).ScrollIntoView();
         }
     }
 
@@ -1663,7 +1758,7 @@ internal sealed class MainWindowAndHostModulesSuite : IUiTestSuite
                 session.StepFrame(6);
                 runPhase.ExpectCount(0);
                 session.Locate(MainWin, UiWidgetRole.Checkbox, label: App.Loc("dutyflow.loop.stop_enabled")).ExpectVisible();
-                CheckCollectionSources(session, loop);
+                CheckCollectionSources(session, runPlan);
                 session.Locate(MainWin, UiWidgetRole.Button, idContains: "##df-add-blue").ScrollIntoView();
                 session.Input.MoveMouse(new Vector2(1400f, 880f));
                 session.StepFrame(8);

@@ -17,7 +17,7 @@
     只把「隔离重试仍失败」算作失败。
 
 .EXAMPLE
-  powershell -NoProfile -File .agents/scripts/run-tests.ps1 -Dll acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll
+  powershell -NoProfile -File .agents/scripts/run-tests.ps1 -Dll acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll
   powershell -NoProfile -File .agents/scripts/run-tests.ps1 -Dll <dll> -TraitNot 'suite=slow'   # 跳慢档（benchmark / Timeline L4）
   powershell -NoProfile -File .agents/scripts/run-tests.ps1 -Dll <dll> -Class '*Machinist*'    # 定向，不分片
 #>
@@ -35,7 +35,7 @@ param(
     [switch]$NoShard,
     # 单进程估时低于该秒数就不分片。
     [int]$MinShardSeconds = 20,
-    # 只跑不写回分片耗时缓存（门禁里跑 Release 产物时用，避免污染 Debug 的缓存口径）。
+    # 只跑不写回分片耗时缓存。
     [switch]$NoTimingUpdate,
     [int]$MaxFailures = 20,
     # 每分片 xunit 的最大并行线程数，0 = 用 runner 默认（不传 -maxThreads）。

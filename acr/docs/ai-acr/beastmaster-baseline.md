@@ -51,8 +51,8 @@
 ## 验证
 
 ```powershell
-dotnet build acr/src/AEAssist.ACR.BeastmasterAI/AEAssist.ACR.BeastmasterAI.csproj -c Debug -p:Platform=x64
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.BeastmasterCombatRunTests -class AEAssist4.CombatRoutine.Tests.BeastmasterStrategyBenchmarkTests
+dotnet build acr/src/AEAssist.ACR.BeastmasterAI/AEAssist.ACR.BeastmasterAI.csproj -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor -class AEAssist4.CombatRoutine.Tests.BeastmasterCombatRunTests -class AEAssist4.CombatRoutine.Tests.BeastmasterStrategyBenchmarkTests
 ```
 
 动作与状态数据核对国服 7.56/7.58 `BST.json`、`role-actions.json` 与 `statuses.json`。

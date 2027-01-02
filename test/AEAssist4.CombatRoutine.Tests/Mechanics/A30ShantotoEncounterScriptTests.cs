@@ -225,9 +225,9 @@ public sealed class A30ShantotoEncounterScriptTests
             var sinkGrid = Step(script, tracker, 80_000L, playerPos, [MakePlayerEntity(PlayerId, playerPos), boss],
                 events: [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 80_000L, 3, 3UL, AuxiliaryValue: 0x14u)]);
             var foundGrid = false;
-            for (var i = 0; i < sinkGrid.HazardMeta.Length; i++)
+            for (var i = 0; i < sinkGrid.Hazards.Length; i++)
             {
-                if (sinkGrid.HazardMeta[i].ActionId == 50141u)
+                if (sinkGrid.Hazards[i].ActionId == 50141u)
                 {
                     foundGrid = true;
                     Assert.Equal(HazardKind.Rect, sinkGrid.Hazards[i].Kind);
@@ -239,7 +239,7 @@ public sealed class A30ShantotoEncounterScriptTests
 
             var sinkGridClear = Step(script, tracker, 85_000L, playerPos, [MakePlayerEntity(PlayerId, playerPos), boss],
                 events: [new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00080004u, 85_000L, 4, 4UL, AuxiliaryValue: 0x14u)]);
-            Assert.DoesNotContain(sinkGridClear.HazardMeta.ToArray(), m => m.ActionId == 50141u);
+            Assert.DoesNotContain(sinkGridClear.Hazards.ToArray(), m => m.ActionId == 50141u);
 
             // 4. 50134/50135/50136 三环按 EndSec 分波（当前 1 环活跃，次环 FutureHazard）。
             var cFar = MakeHelper(h1, 9020u, new Vector3(0f, -450f, 360f), castActionId: 50136u, castRemainingMs: 9_500L);
@@ -254,9 +254,9 @@ public sealed class A30ShantotoEncounterScriptTests
                     new CombatEvent(CombatEventKind.CastStarted, h3, 50134u, 90_000L, 5, 7UL)
                 ]);
             var activeRings = 0;
-            for (var i = 0; i < sinkRings.HazardMeta.Length; i++)
+            for (var i = 0; i < sinkRings.Hazards.Length; i++)
             {
-                if (sinkRings.HazardMeta[i].ActionId is 50134u or 50135u or 50136u)
+                if (sinkRings.Hazards[i].ActionId is 50134u or 50135u or 50136u)
                     activeRings++;
             }
             Assert.Equal(1, activeRings);

@@ -197,7 +197,7 @@ public sealed class D29KeeperOfTheLakeMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -214,8 +214,8 @@ public sealed class D29KeeperOfTheLakeMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(aid, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(aid, sink.Hazards[i].ActionId);
 
             nowMs += 1_000L;
         }
@@ -337,15 +337,15 @@ public sealed class D29KeeperOfTheLakeMechanicsTests
             Step(script, tracker2, sink2, 10_000L, ref frameIdx2, GunshipCenter, GunshipCenter,
                 [boss2, ally2],
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 3389u, 10_000L, seq2++, 1UL)]);
-            Assert.Contains(sink2.HazardMeta.ToArray(), m => m.ActionId == 3389u);
+            Assert.Contains(sink2.Hazards.ToArray(), m => m.ActionId == 3389u);
 
             var hits = new CombatEvent[6];
             hits[0] = new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 3389u, 13_500L, seq2++, 2UL);
             for (var i = 1; i < 6; i++)
                 hits[i] = new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 3390u, 13_500L + i * 100L, seq2++, 2UL + (ulong)i);
             Step(script, tracker2, sink2, 14_000L, ref frameIdx2, GunshipCenter, GunshipCenter, [boss2, ally2], hits);
-            for (var i = 0; i < sink2.HazardMeta.Length; i++)
-                Assert.NotEqual(3389u, sink2.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink2.Hazards.Length; i++)
+                Assert.NotEqual(3389u, sink2.Hazards[i].ActionId);
 
             // Boss 3: Disgust visual 29891u emits delayed raidwide 29892u and clears on ActionEffect 29892u.
             var tracker3 = new EncounterWorldTracker();

@@ -200,7 +200,7 @@ public sealed class D14SaintMociannesArboretumHardMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -217,7 +217,7 @@ public sealed class D14SaintMociannesArboretumHardMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(aid, postMeta[i].ActionId);
             nowMs += 1_000L;
@@ -358,7 +358,7 @@ public sealed class D14SaintMociannesArboretumHardMechanicsTests
             AssertNoNormalModeLeakage(sink);
 
             var hasAllyQuagmire = false;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < meta.Length; i++)
             {
                 if (meta[i].ActionId == 12601u)
@@ -369,7 +369,7 @@ public sealed class D14SaintMociannesArboretumHardMechanicsTests
             Step(script, tracker, sink, 65_100L, ref frameIdx, TokkapchiCenter, TokkapchiCenter + new Vector2(5f, 0f),
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 12601u, 65_100L, 2, 2UL, TargetObjectId: AllyPlayerId)]);
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(12601u, postMeta[i].ActionId);
         }

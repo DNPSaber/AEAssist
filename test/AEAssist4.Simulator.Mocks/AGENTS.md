@@ -32,5 +32,5 @@
 ## 验证
 
 ```powershell
-dotnet build test/AEAssist4.Simulator.Mocks -c Debug -p:Platform=x64
+dotnet build test/AEAssist4.Simulator.Mocks -c Release -p:Platform=x64
 ```

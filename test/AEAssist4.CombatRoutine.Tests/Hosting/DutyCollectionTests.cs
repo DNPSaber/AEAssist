@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AEAssist4.DutyFlow;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Framework.Services;
 using AEAssist4.Simulation;
 using AEAssist4.Simulator.Mocks;
 using Xunit;
@@ -9,6 +10,102 @@ namespace AEAssist4.CombatRoutine.Tests.Hosting;
 
 public sealed class DutyCollectionTests
 {
+    private sealed class CollectionClock : IClock
+    {
+        public long ElapsedMs { get; set; }
+        public long ElapsedMicroseconds => ElapsedMs * 1000;
+    }
+
+    private const string Report = """
+        {"owner":"123","duty":786,"items":[
+          {"id":8,"name":"Helm","group":3,"groupName":"Fending","collected":true},
+          {"id":9,"name":"Ring","group":1,"groupName":"Healing","collected":false}]}
+        """;
+
+    [Fact]
+    public void DetailsRequireTheCurrentOwnerAndDutyAndNeverUseAggregateProgress()
+    {
+        var world = new SimulatedCombatWorld();
+        world.SetEncounter(world.Encounter with { InCombat = false });
+        var player = new MockPlayerState(world) { ContentId = 123 };
+        var clock = new CollectionClock();
+        var conditions = new MockCondition(world);
+        using var plugins = new MockPluginInterface(null!)
+        {
+            GlamourCollectionAvailable = true,
+            GlamourCollectionQuery = _ => true,
+            CrossSortCollectionAvailable = true,
+            CrossSortCollectionQuery = _ => "9|9"
+        };
+        var port = new MemApiDutyLoop(plugins, player, null!, conditions, clock, null!, null!);
+        Assert.False(port.TryCollectionItems(786, out _));
+        var reads = 0;
+        plugins.CrossSortCollectionDetails = request =>
+        {
+            reads++;
+            return request == "123|786" ? Report : "unknown";
+        };
+        Assert.False(port.TryCollectionItems(786, out _));
+        Assert.Equal(0, reads);
+        clock.ElapsedMs += 500;
+        Assert.True(port.TryCollectionItems(786, out var items));
+        Assert.Equal(1, reads);
+        Assert.Equal(2, items.Length);
+        Assert.True(items[0].Collected);
+        Assert.False(items[1].Collected);
+        Assert.Equal("Healing", items[1].GroupName);
+        plugins.CrossSortCollectionDetails = _ => { player.ContentId = 456; return Report; };
+        Assert.False(port.TryCollectionItems(786, out var stale));
+        Assert.Empty(stale);
+        plugins.CrossSortCollectionDetails = _ => Report;
+        Assert.False(port.TryCollectionItems(786, out _));
+        player.ContentId = 123;
+        Assert.False(port.TryCollectionItems(785, out _));
+        conditions.IsBetweenAreas51 = true;
+        Assert.False(port.TryCollectionItems(786, out _));
+    }
+
+    [Fact]
+    public void InvalidDetailsAreUnknownNotAnEmptyOrCompletedSet()
+    {
+        var player = new MockPlayerState(new SimulatedCombatWorld()) { ContentId = 123 };
+        using var plugins = new MockPluginInterface(null!);
+        foreach (var value in new[]
+        {
+            "unknown", "1|1", "{}", """{"owner":"123","duty":786,"items":[]}""",
+            Report.Replace("\"id\":8", "\"id\":9"),
+            Report.Replace(",\"collected\":false", ""),
+            Report.Replace("\"group\":3", "\"group\":0"),
+            Report.Replace("\"duty\":786", "\"duty\":0,\"duty\":786")
+        })
+        {
+            plugins.CrossSortCollectionDetails = _ => value;
+            Assert.False(MemApiDutyLoop.ReadCollectionItems(plugins, player, 786, out var items));
+            Assert.Empty(items);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SelectedGearSurvivesSavingAndIsCopiedIndependently(bool useNewtonsoft)
+    {
+        var loop = new DutyLoopOptions
+        {
+            StopCollectionComplete = true,
+            CollectionProvider = DutyCollectionProvider.CrossSort,
+            CollectionGoal = new() { ConditionId = 786, ItemIds = [8, 9] }
+        };
+        var snapshot = loop.Clone();
+        loop.CollectionGoal.ItemIds[0] = 7;
+        var saved = useNewtonsoft
+            ? Newtonsoft.Json.JsonConvert.DeserializeObject<DutyLoopOptions>(Newtonsoft.Json.JsonConvert.SerializeObject(snapshot))!
+            : JsonSerializer.Deserialize<DutyLoopOptions>(JsonSerializer.Serialize(snapshot))!;
+        saved.Normalize();
+        Assert.Equal(786u, saved.CollectionGoal!.ConditionId);
+        Assert.Equal([8u, 9u], saved.CollectionGoal.ItemIds);
+    }
+
     [Fact]
     public void SavedPreferenceOnlyBreaksTiesAndSurvivesPluginReload()
     {

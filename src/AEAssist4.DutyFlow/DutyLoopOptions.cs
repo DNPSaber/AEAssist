@@ -52,6 +52,8 @@ public sealed partial class DutyLoopOptions
         copy.AfterSettings = AfterSettings?.Copy();
         copy.StopItems = StopItems?.Where(item => item != null).Select(item => item with { }).ToList() ?? [];
         copy.StopBlueSpells = StopBlueSpells is null ? [] : [..StopBlueSpells];
+        if (CollectionGoal is { } goal)
+            copy.CollectionGoal = goal with { ItemIds = goal.ItemIds is null ? [] : [..goal.ItemIds] };
         return copy;
     }
 

@@ -44,8 +44,8 @@ function Find-Discovery {
     }
     $candidates += (Join-Path $env:APPDATA 'XIVLauncherCN\installedPlugins\AEAssist4\Log')
     $candidates += (Join-Path $env:APPDATA 'XIVLauncherCN\plugin\AEAssist4\Log')
-    $candidates += (Join-Path $PSScriptRoot '..\Output\Debug\Log\Simulator')
     $candidates += (Join-Path $PSScriptRoot '..\Output\Release\Log\Simulator')
+    $candidates += (Join-Path $PSScriptRoot '..\Output\Debug\Log\Simulator')
     foreach ($dir in $candidates) {
         if (-not $dir) { continue }
         $file = Join-Path $dir 'debug-rpc.json'
@@ -93,10 +93,10 @@ $proceed = $true
 try {
     if (-not $discovery -and $SelfTest) {
         # 自己起一个靶子：模拟器的配置在 %TEMP%\AEAssist4Sim\config.json，要把 DebugRpc.Enabled 打开。
-        $simDir = Join-Path $PSScriptRoot '..\Output\Debug\Simulator'
+        $simDir = Join-Path $PSScriptRoot '..\Output\Release\Simulator'
         $simDll = Join-Path $simDir 'AEAssist4.Simulator.dll'
         if (-not (Test-Path $simDll)) {
-            Write-Output "SELFTEST: 找不到 $simDll，先 dotnet build AEAssist4.sln"
+            Write-Output "SELFTEST: 找不到 $simDll，先 dotnet build AEAssist4.sln -c Release -p:Platform=x64"
             $exitCode = 3
             $proceed = $false
         } else {

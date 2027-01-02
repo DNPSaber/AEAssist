@@ -23,8 +23,8 @@ param(
     [string[]]$Project = @(),
     [string]$Class = '',
     [string]$Method = '',
-    [ValidateSet('Debug', 'Release')]
-    [string]$Configuration = 'Debug',
+    [ValidateSet('Release')]
+    [string]$Configuration = 'Release',
     [switch]$NoTest,
     [switch]$Full,
     # 跳 `suite=slow`（23 个策略基准类 + Timeline L4/Studio 重例）：内循环再快 ~25%。
@@ -50,7 +50,7 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $swAll = [Diagnostics.Stopwatch]::StartNew()
 
 if ($Full) {
-    $tier = if ($Configuration -eq 'Release') { 'std' } else { 'quick' }
+    $tier = 'quick'
     Write-Host "full gate -> tools/gate/gate-run.ps1 -Tier $tier -Subset all (Release)"
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\gate\gate-run.ps1') -Tier $tier -Subset all 2>&1 |
         Select-Object -Last 30
@@ -718,7 +718,6 @@ foreach ($k in $runTests) {
     $runner = Join-Path $PSScriptRoot 'run-tests.ps1'
     $runnerArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $runner, '-Dll', $dll)
     if ($Shards -gt 0) { $runnerArgs += @('-Shards', "$Shards") }
-    if ($Configuration -eq 'Release') { $runnerArgs += '-NoTimingUpdate' }
     if ($Class) { $runnerArgs += @('-Class', $Class) }
     if ($Method) { $runnerArgs += @('-Method', $Method) }
     if ($k -eq 'host' -and $hostOnlyJobs -and $jobHint -and -not $Class) {

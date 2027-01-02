@@ -99,13 +99,19 @@ public sealed partial class EncounterMechanicSink
 
     private void AddHazardCore(in HazardSpec hazard)
     {
+        if (hazard.ActionId != 0u)
+            RegisterEngineOwnedActionId(hazard.ActionId);
+
         if (_hazardCount >= _hazards.Length || ExcludesLocalPlayer(hazard.TargetPartyMask))
             return;
 
-        _hazards[_hazardCount] = hazard.ToPrimitive();
         var actionId = hazard.ActionId != 0u ? hazard.ActionId : MatchRegisteredActionId(hazard.Id);
-        _hazardMeta[_hazardCount] = new HazardMetadata(actionId, hazard.Id, _activeSource)
+        var resolvedId = DisambiguateHazardId(hazard.Id);
+        _hazards[_hazardCount] = hazard.ToPrimitive() with
         {
+            Id = resolvedId,
+            ActionId = actionId,
+            SourceKind = _activeSource,
             KnockbackDependent = hazard.KnockbackDependent
         };
         _hazardCount++;
@@ -119,6 +125,29 @@ public sealed partial class EncounterMechanicSink
             && hazard.Shape is HazardShape.Circle or HazardShape.Capsule
             && hazard.OwnerEntityId != 0UL)
             RecordKnownSpread(actionId, hazard.OwnerEntityId, MathF.Max(hazard.EndSec, _nowSec) + 1.5f);
+    }
+
+    private uint DisambiguateHazardId(uint requestedId)
+    {
+        if (requestedId == 0u || !ContainsHazardId(requestedId))
+            return requestedId;
+
+        _duplicateHazardIdCount++;
+        var salt = unchecked((uint)_duplicateHazardIdCount);
+        var candidate = unchecked(requestedId ^ (0x9E37_79B9u * salt));
+        while (candidate == 0u || ContainsHazardId(candidate))
+            candidate = unchecked(candidate + 0x9E37_79B9u);
+        return candidate;
+    }
+
+    private bool ContainsHazardId(uint id)
+    {
+        for (var i = 0; i < _hazardCount; i++)
+        {
+            if (_hazards[i].Id == id)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>提交后续波次（Stage +1/+2）的未来威胁，供多波 Cost-to-Go 前瞻与延迟位移校验使用（零堆分配）。</summary>

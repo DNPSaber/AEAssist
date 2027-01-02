@@ -281,13 +281,13 @@ public sealed class D06AetherochemicalMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    if (sink.HazardMeta[i].ActionId == AidRegulaCone)
+                    if (sink.Hazards[i].ActionId == AidRegulaCone)
                     {
                         Assert.Equal(bossPos, h.Origin);
                         Assert.Equal(4.5f, dur, 2);
                         matched++;
                     }
-                    else if (sink.HazardMeta[i].ActionId == AidRegulaSlug)
+                    else if (sink.Hazards[i].ActionId == AidRegulaSlug)
                     {
                         Assert.Equal(bossPos, h.Origin);
                         Assert.Equal(2.5f, dur, 2);
@@ -314,7 +314,7 @@ public sealed class D06AetherochemicalMechanicsTests
                     ],
                     out var b3Module);
                 Assert.Equal(1, sink.Hazards.Length);
-                Assert.Equal(AidLahabreaCone, sink.HazardMeta[0].ActionId);
+                Assert.Equal(AidLahabreaCone, sink.Hazards[0].ActionId);
                 Assert.Equal(new Vector2(245f, -165f), sink.Hazards[0].Origin);
                 Assert.Equal(6.0f, sink.Hazards[0].EndSec - nowSec, 2);
                 b3Module.ResetRun();
@@ -350,7 +350,7 @@ public sealed class D06AetherochemicalMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    switch (sink.HazardMeta[i].ActionId)
+                    switch (sink.Hazards[i].ActionId)
                     {
                         case AidAscianCross:
                             Assert.Equal(new Vector2(245f, 95f), h.Origin);

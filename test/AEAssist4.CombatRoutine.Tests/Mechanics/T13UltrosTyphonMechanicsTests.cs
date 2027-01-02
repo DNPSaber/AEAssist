@@ -245,9 +245,9 @@ public sealed class T13UltrosTyphonMechanicsTests
                 });
 
             var found = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidSweep && h.Kind == HazardKind.Cone)
                 {
@@ -348,9 +348,9 @@ public sealed class T13UltrosTyphonMechanicsTests
 
             var foundAqua = false;
             var foundTyphon = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidAquaBreath && h.Kind == HazardKind.Cone)
                 {

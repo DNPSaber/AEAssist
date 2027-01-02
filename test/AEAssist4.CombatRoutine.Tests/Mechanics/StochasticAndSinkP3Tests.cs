@@ -337,7 +337,7 @@ public sealed class StochasticAndSinkP3Tests
             in frame,
             destination,
             nowSec: 0f,
-            suppressGenericEventHazards: true,
+            sensorPolicy: ScriptSensorPolicy.FullGeneric,
             onlineAoeActions: null,
             engineOwnedActionIds: ownedIds);
 

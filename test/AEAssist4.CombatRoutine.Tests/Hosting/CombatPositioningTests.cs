@@ -1083,6 +1083,113 @@ public sealed class CombatPositioningTests
         Assert.True(bardValue.IsWithinAttackRange(Vector2.Zero));
     }
 
+    [Fact]
+    public void DomaCastleInferredNpcTank_DragsCloseAggroToTankAndReleasesOnArrivalOrAggroTransfer()
+    {
+        var controller = new CombatPositioningController();
+        var trashContext = DefaultTrashContext with
+        {
+            AnchorPosition = new Vector3(280f, 25f, -9f),
+            LeashRadiusYalms = 30f
+        };
+
+        var gosetsuPos = new Vector3(287.6f, 24.75f, -8.7f);
+        PartyMemberSnapshot[] party =
+        [
+            MakePartyMember(269439331UL, JobRole.Healer, new Vector3(278.5f, 27.0f, -9.3f), isNpc: false) with { JobId = JobId.Astrologian, MaxHp = 10640, CurrentHp = 6000 },
+            MakePartyMember(1073792091UL, JobRole.MeleeDps, gosetsuPos, isNpc: true) with { JobId = JobId.Samurai, MaxHp = 16812, CurrentHp = 15000 },
+            MakePartyMember(1073792090UL, JobRole.MeleeDps, new Vector3(297.4f, 24.75f, -7.7f), isNpc: true) with { JobId = JobId.Ninja, MaxHp = 12285, CurrentHp = 12285 },
+            MakePartyMember(1073792089UL, JobRole.MeleeDps, new Vector3(297.2f, 24.75f, -7.8f), isNpc: true) with { JobId = JobId.Samurai, MaxHp = 12285, CurrentHp = 12285 }
+        ];
+
+        // 1. 3 只小怪在玩家 2y 内锁定玩家，玩家距豪雪 9.1y -> 识别豪雪为剧情辅助坦克并拖怪靠近至 <= 3.0y。
+        var playerPos = new Vector3(278.5f, 27.0f, -9.3f);
+        var frameAggroOnPlayer = MakeFrame(
+            JobRole.Healer,
+            playerPos,
+            inCombat: true,
+            currentTargetId: 1073792094UL,
+            party: party,
+            entities:
+            [
+                MakeHostile(1073792094UL, new Vector3(276.8f, 27.0f, -9.1f), inCombat: true, targetId: 1UL),
+                MakeHostile(1073792092UL, new Vector3(277.0f, 27.0f, -10.5f), inCombat: true, targetId: 1UL),
+                MakeHostile(1073792093UL, new Vector3(279.0f, 27.0f, -8.5f), inCombat: true, targetId: 1UL)
+            ],
+            jobId: JobId.Astrologian);
+        frameAggroOnPlayer = frameAggroOnPlayer with { Player = frameAggroOnPlayer.Player with { ObjectId = 269439331UL } };
+        frameAggroOnPlayer = frameAggroOnPlayer with
+        {
+            Entities = new[]
+            {
+                MakeHostile(1073792094UL, new Vector3(276.8f, 27.0f, -9.1f), inCombat: true, targetId: 269439331UL),
+                MakeHostile(1073792092UL, new Vector3(277.0f, 27.0f, -10.5f), inCombat: true, targetId: 269439331UL),
+                MakeHostile(1073792093UL, new Vector3(279.0f, 27.0f, -8.5f), inCombat: true, targetId: 269439331UL)
+            }
+        };
+
+        var reqDrag = controller.Evaluate(in frameAggroOnPlayer, in trashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 1.0f);
+        Assert.True(reqDrag.IsActive);
+        Assert.Equal("drag_aggro_to_tank", reqDrag.Reason);
+        Assert.True(CorridorNavexRouter.HorizontalDistance(reqDrag.Destination3D, gosetsuPos) <= 3.05f);
+
+        // 2. 玩家已贴近豪雪 2.2y 内 -> 停止拖动，不再触发 drag_aggro_to_tank。
+        var nearTankPos = new Vector3(285.4f, 24.75f, -8.7f);
+        var frameNearTank = frameAggroOnPlayer with
+        {
+            Player = frameAggroOnPlayer.Player with { PositionYalms = nearTankPos },
+            Entities = new[]
+            {
+                MakeHostile(1073792094UL, new Vector3(284.2f, 24.75f, -8.7f), inCombat: true, targetId: 269439331UL)
+            }
+        };
+        var reqNear = controller.Evaluate(in frameNearTank, in trashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 2.0f);
+        Assert.NotEqual("drag_aggro_to_tank", reqNear.Reason);
+
+        // 3. 怪物仇恨已转移至豪雪 -> 即使距离豪雪 9.1y 也不再触发 drag_aggro_to_tank。
+        var frameAggroOnTank = frameAggroOnPlayer with
+        {
+            Entities = new[]
+            {
+                MakeHostile(1073792094UL, new Vector3(276.8f, 27.0f, -9.1f), inCombat: true, targetId: 1073792091UL)
+            }
+        };
+        var reqTransferred = controller.Evaluate(in frameAggroOnTank, in trashContext, CombatPositioningRangeFeedback.None, default, null, nowSec: 3.0f);
+        Assert.NotEqual("drag_aggro_to_tank", reqTransferred.Reason);
+    }
+
+    [Fact]
+    public void ResolveInferredNpcTankObjectId_RejectsWhenRealTankExistsOrPartyIsHumanOnly()
+    {
+        // 队伍中有正规坦克（即使已死亡）时不得误认 DPS 亲信为坦克。
+        PartyMemberSnapshot[] partyWithDeadTank =
+        [
+            MakePartyMember(1UL, JobRole.Healer, Vector3.Zero, isNpc: false),
+            MakePartyMember(2UL, JobRole.Tank, new Vector3(2f, 0f, 0f), isNpc: true) with { IsDead = true, MaxHp = 18000, CurrentHp = 0 },
+            MakePartyMember(3UL, JobRole.MeleeDps, new Vector3(3f, 0f, 0f), isNpc: true) with { JobId = JobId.Samurai, MaxHp = 16812 },
+            MakePartyMember(4UL, JobRole.MeleeDps, new Vector3(4f, 0f, 0f), isNpc: true) with { JobId = JobId.Ninja, MaxHp = 12285 }
+        ];
+        Assert.Equal(0UL, CombatPositioningController.ResolveInferredNpcTankObjectId(partyWithDeadTank, 1UL, JobRole.Healer));
+
+        // 全真人小队（无 IsNpcBuddy）不得按血量推断 NPC 坦克。
+        PartyMemberSnapshot[] humanOnlyParty =
+        [
+            MakePartyMember(1UL, JobRole.Healer, Vector3.Zero, isNpc: false),
+            MakePartyMember(2UL, JobRole.MeleeDps, new Vector3(3f, 0f, 0f), isNpc: false) with { JobId = JobId.Samurai, MaxHp = 16812 },
+            MakePartyMember(3UL, JobRole.MeleeDps, new Vector3(4f, 0f, 0f), isNpc: false) with { JobId = JobId.Ninja, MaxHp = 12285 }
+        ];
+        Assert.Equal(0UL, CombatPositioningController.ResolveInferredNpcTankObjectId(humanOnlyParty, 1UL, JobRole.Healer));
+
+        // 玩家自身为坦克时不得推断。
+        PartyMemberSnapshot[] playerTankParty =
+        [
+            MakePartyMember(1UL, JobRole.Tank, Vector3.Zero, isNpc: false),
+            MakePartyMember(2UL, JobRole.MeleeDps, new Vector3(3f, 0f, 0f), isNpc: true) with { JobId = JobId.Samurai, MaxHp = 16812 },
+            MakePartyMember(3UL, JobRole.MeleeDps, new Vector3(4f, 0f, 0f), isNpc: true) with { JobId = JobId.Ninja, MaxHp = 12285 }
+        ];
+        Assert.Equal(0UL, CombatPositioningController.ResolveInferredNpcTankObjectId(playerTankParty, 1UL, JobRole.Tank));
+    }
+
     private sealed class SnapTestNavigationStub : IMemApiNavigation
     {
         private ulong _nextId = 1UL;

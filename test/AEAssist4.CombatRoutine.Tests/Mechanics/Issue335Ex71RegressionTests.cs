@@ -251,7 +251,7 @@ public sealed class Issue335Ex71RegressionTests
             uint nwIdFirst = 0u;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 40999u)
+                if (sink.Hazards[i].ActionId == 40999u)
                 {
                     twisterCount++;
                     Assert.True(sink.Hazards[i].DangerWeight >= 4.5f, $"Twister dangerWeight must be >= 4.5f, got {sink.Hazards[i].DangerWeight}.");
@@ -432,7 +432,7 @@ public sealed class Issue335Ex71RegressionTests
             var lingerSink = RunEmit(module, in rayDuringLinger);
             var rayCountDuring = 0;
             for (var i = 0; i < lingerSink.Hazards.Length; i++)
-                if (lingerSink.HazardMeta[i].ActionId == 41005u) rayCountDuring++;
+                if (lingerSink.Hazards[i].ActionId == 41005u) rayCountDuring++;
             Assert.Equal(2, rayCountDuring);
 
             // Non-matching 41005 cast must NOT delete D2's ray; D1's untethered ray expires after +0.5s linger (200.59s).
@@ -441,7 +441,7 @@ public sealed class Issue335Ex71RegressionTests
             var expiredSink = RunEmit(module, in afterMismatch);
             var rayCountAfter = 0;
             for (var i = 0; i < expiredSink.Hazards.Length; i++)
-                if (expiredSink.HazardMeta[i].ActionId == 41005u) rayCountAfter++;
+                if (expiredSink.Hazards[i].ActionId == 41005u) rayCountAfter++;
             Assert.Equal(1, rayCountAfter);
 
             // 2) DivideAndConquer matches bait target and locks target-directed facing.
@@ -454,7 +454,7 @@ public sealed class Issue335Ex71RegressionTests
             var matchedDac = false;
             for (var i = 0; i < dacSink.Hazards.Length; i++)
             {
-                if (dacSink.HazardMeta[i].ActionId == 30505u)
+                if (dacSink.Hazards[i].ActionId == 30505u)
                 {
                     matchedDac = true;
                     Assert.True(MathF.Abs(dacSink.Hazards[i].FacingRadians - expectedFacing) < 0.05f);
@@ -537,7 +537,7 @@ public sealed class Issue335Ex71RegressionTests
             var hasRtLineHazard = false;
             for (var i = 0; i < dartSink.Hazards.Length; i++)
             {
-                if (dartSink.HazardMeta[i].ActionId == 41024u && dartSink.Hazards[i].Kind == HazardKind.Rect)
+                if (dartSink.Hazards[i].ActionId == 41024u && dartSink.Hazards[i].Kind == HazardKind.Rect)
                     hasRtLineHazard = true;
             }
             Assert.True(hasRtLineHazard, "IceDart carrier must get an 80x4 Rect hazard for RaisedTribute (41024).");
@@ -573,7 +573,7 @@ public sealed class Issue335Ex71RegressionTests
             var dartHazards = 0;
             for (var i = 0; i < bothSink.Hazards.Length; i++)
             {
-                if (bothSink.HazardMeta[i].ActionId == 41023u)
+                if (bothSink.Hazards[i].ActionId == 41023u)
                     dartHazards++;
             }
             Assert.Equal(2, dartHazards);
@@ -586,7 +586,7 @@ public sealed class Issue335Ex71RegressionTests
             ulong remainingOwner = 0UL;
             for (var i = 0; i < oneSink.Hazards.Length; i++)
             {
-                if (oneSink.HazardMeta[i].ActionId == 41023u)
+                if (oneSink.Hazards[i].ActionId == 41023u)
                 {
                     remaining++;
                     remainingOwner = oneSink.Hazards[i].OwnerEntityId;
@@ -658,7 +658,7 @@ public sealed class Issue335Ex71RegressionTests
             var afterMtFlareSink = RunEmit(module, in afterMtFlareView);
             var flareHazardCount = 0;
             for (var i = 0; i < afterMtFlareSink.Hazards.Length; i++)
-                if (afterMtFlareSink.HazardMeta[i].ActionId == 41030u) flareHazardCount++;
+                if (afterMtFlareSink.Hazards[i].ActionId == 41030u) flareHazardCount++;
             Assert.Equal(1, flareHazardCount);
             Assert.True(afterMtFlareSink.SlotAssignments.Length >= 1);
             Assert.Equal(41031u, afterMtFlareSink.SlotAssignments[0].RuleId);
@@ -670,7 +670,7 @@ public sealed class Issue335Ex71RegressionTests
             var afterH1BootSink = RunEmit(module, in afterH1BootView);
             var flareStillThere = false;
             for (var i = 0; i < afterH1BootSink.Hazards.Length; i++)
-                if (afterH1BootSink.HazardMeta[i].ActionId == 41030u) flareStillThere = true;
+                if (afterH1BootSink.Hazards[i].ActionId == 41030u) flareStillThere = true;
             Assert.True(flareStillThere, "Clearing one Boot must not wipe remaining Flare.");
             Assert.True(afterH1BootSink.HasGoal && afterH1BootSink.Goal.TargetEntityId == StId);
 
@@ -715,7 +715,7 @@ public sealed class Issue335Ex71RegressionTests
             var foundBait = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 40984u)
+                if (sink.Hazards[i].ActionId == 40984u)
                 {
                     foundBait = true;
                     Assert.True(Vector2.Distance(sink.Hazards[i].Origin, boss.PosXZ) < 0.05f, "Bait origin must fall back to primary boss when icon actor is a party member.");
@@ -766,7 +766,7 @@ public sealed class Issue335Ex71RegressionTests
             Assert.Equal(1, towerSpec.Slots[0].MaxSoakers);
             var foundRay = false;
             for (var i = 0; i < earthSink.Hazards.Length; i++)
-                if (earthSink.HazardMeta[i].ActionId == 41005u && earthSink.Hazards[i].OwnerEntityId == D1Id) foundRay = true;
+                if (earthSink.Hazards[i].ActionId == 41005u && earthSink.Hazards[i].OwnerEntityId == D1Id) foundRay = true;
             Assert.True(foundRay, "Bidirectional TetherGravityRay (boss->D1) must emit GravityRay cone targeting D1.");
 
             // 3. All newly registered owned IDs present

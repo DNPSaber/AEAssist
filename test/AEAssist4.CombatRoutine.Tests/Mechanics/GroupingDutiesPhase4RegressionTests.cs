@@ -294,7 +294,7 @@ public sealed class GroupingDutiesPhase4RegressionTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 Assert.NotEqual(H1Id, sink.Hazards[i].OwnerEntityId);
-                if (sink.Hazards[i].OwnerEntityId == H2Id && sink.HazardMeta[i].ActionId == aidCrushingComet)
+                if (sink.Hazards[i].OwnerEntityId == H2Id && sink.Hazards[i].ActionId == aidCrushingComet)
                 {
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
                     Assert.True(Vector2.Distance(sink.Hazards[i].Origin, otherCarrierPos) < 0.1f);
@@ -369,7 +369,7 @@ public sealed class GroupingDutiesPhase4RegressionTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 Assert.NotEqual(MtId, sink.Hazards[i].OwnerEntityId);
-                if (sink.Hazards[i].OwnerEntityId == StId && sink.HazardMeta[i].ActionId == aidNetherwrathNear)
+                if (sink.Hazards[i].OwnerEntityId == StId && sink.Hazards[i].ActionId == aidNetherwrathNear)
                 {
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
                     Assert.True(Vector2.Distance(sink.Hazards[i].Origin, otherCarrierPos) < 0.1f);
@@ -543,7 +543,7 @@ public sealed class GroupingDutiesPhase4RegressionTests
             var hasOtherBaiterHazard = false;
             for (var i = 0; i < sinkBait.Hazards.Length; i++)
             {
-                if (sinkBait.Hazards[i].OwnerEntityId == H2Id && sinkBait.HazardMeta[i].ActionId == aidBmrLuminousHammer)
+                if (sinkBait.Hazards[i].OwnerEntityId == H2Id && sinkBait.Hazards[i].ActionId == aidBmrLuminousHammer)
                     hasOtherBaiterHazard = true;
             }
             Assert.True(hasOtherBaiterHazard, "Puddle baiter must receive an avoidance hazard around the other puddle baiter.");
@@ -633,7 +633,7 @@ public sealed class GroupingDutiesPhase4RegressionTests
             var hasOppositeBeam = false;
             for (var i = 0; i < sinkP1.Hazards.Length; i++)
             {
-                if (sinkP1.HazardMeta[i].ActionId != aidCondensedWaveCannonKyrios)
+                if (sinkP1.Hazards[i].ActionId != aidCondensedWaveCannonKyrios)
                     continue;
                 Assert.NotEqual(H1Id, sinkP1.Hazards[i].OwnerEntityId);
                 if (sinkP1.Hazards[i].OwnerEntityId == H2Id)

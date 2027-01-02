@@ -336,7 +336,7 @@ public sealed class D05MtGulgMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    switch (sink.HazardMeta[i].ActionId)
+                    switch (sink.Hazards[i].ActionId)
                     {
                         case AidTyphoonWingShort:
                             Assert.Equal(5.0f, dur, 2);
@@ -408,12 +408,12 @@ public sealed class D05MtGulgMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var dur = sink.Hazards[i].EndSec - nowSec;
-                    if (sink.HazardMeta[i].ActionId == AidGloriousRight)
+                    if (sink.Hazards[i].ActionId == AidGloriousRight)
                     {
                         Assert.Equal(4.5f, dur, 2);
                         matched++;
                     }
-                    else if (sink.HazardMeta[i].ActionId == AidRayShot)
+                    else if (sink.Hazards[i].ActionId == AidRayShot)
                     {
                         Assert.Equal(new Vector2(-225f, 190f), sink.Hazards[i].Origin);
                         Assert.Equal(4.0f, dur, 2);
@@ -449,7 +449,7 @@ public sealed class D05MtGulgMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cross, sink.Hazards[0].Kind);
-            Assert.Equal(AidExegesisHit, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidExegesisHit, sink.Hazards[0].ActionId);
 
             b2Module.ResetRun();
             StepBoss(script, tracker, sink, 41_000L, ref frameIdx,
@@ -537,7 +537,7 @@ public sealed class D05MtGulgMechanicsTests
                 var h = sink.Hazards[i];
                 hazards[i] = h;
                 Assert.Equal(HazardKind.Rect, h.Kind);
-                Assert.Equal(15655u, sink.HazardMeta[i].ActionId);
+                Assert.Equal(15655u, sink.Hazards[i].ActionId);
                 Assert.True(MathF.Abs(MathF.Abs(h.FacingRadians) - MathF.PI) < 0.05f,
                     $"Expected north-facing rect (~+/-PI), got {h.FacingRadians}.");
                 if (h.SignedDistance(livePlayerPos) < 0f)
@@ -580,7 +580,7 @@ public sealed class D05MtGulgMechanicsTests
             var remainingRects = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 15655u)
+                if (sink.Hazards[i].ActionId == 15655u)
                 {
                     remainingRects++;
                     Assert.True(sink.Hazards[i].SignedDistance(livePlayerPos) > 0f,
@@ -748,7 +748,7 @@ public sealed class D05MtGulgMechanicsTests
                 ref readonly var h = ref hazards137[i];
                 Assert.False(MathF.Abs(h.Origin.X - (-247.517f)) < 0.2f && h.Kind == HazardKind.Circle,
                     "Resolved orb 5 must not linger as a blocking voidzone.");
-                if (h.Kind == HazardKind.Capsule && sink.HazardMeta[i].ActionId == 15654u)
+                if (h.Kind == HazardKind.Capsule && sink.Hazards[i].ActionId == 15654u)
                 {
                     Assert.True(h.SignedDistance(liveHitPoint) < 0f,
                         "Moving orb 6 capsule must predictively cover live hit point (-251.257, 246.408).");

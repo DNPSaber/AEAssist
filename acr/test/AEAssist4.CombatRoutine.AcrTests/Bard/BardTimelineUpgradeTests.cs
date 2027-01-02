@@ -159,7 +159,7 @@ public sealed class BardTimelineUpgradeTests
         }));
         Assert.Equal(ResolverOutcome.Execute, ogcdExplicit.Outcome);
         Assert.Equal(BardActions.Of(BardAction.ArmysPaeon).Key, ogcdExplicit.Intent.ActionKey);
-        Assert.True(ogcdExplicit.Intent.AllowIdleOgcd);
+        Assert.True(ogcdExplicit.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public sealed class BardTimelineUpgradeTests
         }));
         Assert.Equal(ResolverOutcome.Execute, downtimePot.Outcome);
         Assert.Equal(BardActions.PotionKey, downtimePot.Intent.ActionKey);
-        Assert.True(downtimePot.Intent.AllowIdleOgcd);
+        Assert.True(downtimePot.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
     }
 
     // ─────────────────────────── BRD-A4 & BRD-C5 (set_opener) ───────────────────────────
@@ -706,14 +706,14 @@ public sealed class BardTimelineUpgradeTests
                 ("allow_downtime", TimelineValue.FromBool(true)))));
             Assert.Equal(NamedCommandOutcome.Execute, barragePrePop.Outcome);
             Assert.Equal(BardActions.Of(BardAction.Barrage).Key, barragePrePop.Intent.ActionKey);
-            Assert.True(barragePrePop.Intent.AllowIdleOgcd);
+            Assert.True(barragePrePop.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
             var rfPrePop = commands.UseBuff(frame, CommandContext(60f, Args(
                 ("action", TimelineValue.FromUtf8String("radiant-finale")),
                 ("allow_downtime", TimelineValue.FromBool(true)))));
             Assert.Equal(NamedCommandOutcome.Execute, rfPrePop.Outcome);
             Assert.Equal(BardActions.Of(BardAction.RadiantFinale).Key, rfPrePop.Intent.ActionKey);
-            Assert.True(rfPrePop.Intent.AllowIdleOgcd);
+            Assert.True(rfPrePop.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
         }));
 
         // RF rejected when CodaCount == 0.

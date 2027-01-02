@@ -438,8 +438,8 @@ internal static class ScholarDamage
 
         public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
         public long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
-        public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
-        public long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget);
+        public long FightRemainingMs => Timeline.FightRemainingMs(Frame, TimelineNowMs);
+        public long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, HasTarget);
         public bool CannotHardcast => FrameQuery.CannotHardcast(Frame);
 
         private DungeonPackMetrics Pack
@@ -704,8 +704,8 @@ internal static class ScholarDamage
         public byte Aetherflow => EffectiveAetherflow(Frame, Gauge);
         public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
         public long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
-        public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
-        public long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget);
+        public long FightRemainingMs => Timeline.FightRemainingMs(Frame, TimelineNowMs);
+        public long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, HasTarget);
 
         private BurstWindowSnapshot BurstWindow => HasTarget
             ? ReadBurstWindow(Frame, Target, Timeline, in Tracker, TimelineNowMs)

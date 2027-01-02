@@ -61,7 +61,7 @@ public sealed class DutyRectangleSnapshotTests
         var offsetFromCenter = new Vector2(side * 8f, 0f);
         Assert.True(rectangle.SignedDistance(OrigenicsCenter + offsetFromCenter) < 0f);
         Assert.True(rectangle.SignedDistance(OrigenicsCenter - offsetFromCenter) > 0f);
-        Assert.All(sink.HazardMeta.ToArray(), metadata => Assert.Equal(actionId, metadata.ActionId));
+        Assert.All(sink.Hazards.ToArray(), metadata => Assert.Equal(actionId, metadata.ActionId));
 
         Emit(module, sink, runState, in boss, endSec + 0.6f);
         Assert.Empty(sink.Hazards.ToArray());
@@ -139,7 +139,7 @@ public sealed class DutyRectangleSnapshotTests
         Assert.Equal(0f, rectangle.Param3);
         Assert.True(rectangle.SignedDistance(helperPosition + new Vector2(0f, 8f)) < 0f);
         Assert.True(rectangle.SignedDistance(helperPosition - new Vector2(0f, 8f)) > 0f);
-        Assert.Equal(45299u, Assert.Single(sink.HazardMeta.ToArray()).ActionId);
+        Assert.Equal(45299u, Assert.Single(sink.Hazards.ToArray()).ActionId);
 
         Emit(module, sink, runState, in boss, 66.6f);
         Assert.Empty(sink.Hazards.ToArray());

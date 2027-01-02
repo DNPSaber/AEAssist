@@ -2376,7 +2376,7 @@ public sealed class MonkCombatRunTests
         frozen.Update?.Invoke(meleeIdleFrame, lifecycleCtx);
         Assert.Equal(ResolverOutcome.NoDecision, idleOgcd(meleeIdleFrame, resolverCtx).Outcome);
 
-        // 离开近战且无 5 码命中时先防抖 3s，随后通过 IdleOgcd 放行万象斗气圈（AllowIdleOgcd = true）。
+        // 离开近战且无 5 码命中时先防抖 3s，随后通过 IdleOgcd 放行万象斗气圈（OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle）。
         EntitySnapshot[] rangedTarget =
         [
             new(7, 7, CombatEntityCategory.Hostile, new Vector3(7f, 0f, 0f), 0.5f, 0f,
@@ -2395,7 +2395,7 @@ public sealed class MonkCombatRunTests
         var idleDecision = idleOgcd(rangedReadyIdle, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, idleDecision.Outcome);
         Assert.Equal("howling-fist", idleDecision.Intent.ActionKey.Value);
-        Assert.True(idleDecision.Intent.AllowIdleOgcd);
+        Assert.True(idleDecision.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
     }
 
     [Fact]

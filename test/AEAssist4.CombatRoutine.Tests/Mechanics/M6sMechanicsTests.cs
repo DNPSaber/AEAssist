@@ -441,8 +441,8 @@ public sealed class M6sMechanicsTests
             var hasBurst15 = false;
             for (var i = 0; i < s1.Hazards.Length; i++)
             {
-                if (s1.HazardMeta[i].ActionId == AidDarkMist) hasDarkMist = true;
-                if (s1.HazardMeta[i].ActionId == AidBurst1 && MathF.Abs(s1.Hazards[i].Param1 - 15f) < 0.1f) hasBurst15 = true;
+                if (s1.Hazards[i].ActionId == AidDarkMist) hasDarkMist = true;
+                if (s1.Hazards[i].ActionId == AidBurst1 && MathF.Abs(s1.Hazards[i].Param1 - 15f) < 0.1f) hasBurst15 = true;
             }
             Assert.True(hasDarkMist);
             Assert.True(hasBurst15);

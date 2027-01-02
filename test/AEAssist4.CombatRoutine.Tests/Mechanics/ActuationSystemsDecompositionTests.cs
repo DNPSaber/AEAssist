@@ -129,13 +129,16 @@ public sealed class ActuationSystemsDecompositionTests
     public void PerceptionPipeline_UnboundedAutoRaidwideFilter_KeepsEdgeEscapeCircle()
     {
         var unbounded = ArenaBounds.CreateUnbounded();
-        var bigAuto = HazardPrimitive.CreateCircle(Vector2.Zero, 40f, 0f, 5f, id: 1u);
-        var meta = new HazardMetadata(100u, 1u, HazardSourceKind.AutoCast);
+        var bigAuto = HazardPrimitive.CreateCircle(Vector2.Zero, 40f, 0f, 5f, id: 1u) with
+        {
+            ActionId = 100u,
+            SourceKind = HazardSourceKind.AutoCast
+        };
 
         // 圆心附近（距边缘 40y > 15y）仍过滤；边缘内侧 5y（距边缘 5y <= 15y）保留用于躲避。
         Assert.True(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in bigAuto, in meta, in unbounded, hasPlayerPos: true, Vector2.Zero));
+            in bigAuto, in unbounded, hasPlayerPos: true, Vector2.Zero));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in bigAuto, in meta, in unbounded, hasPlayerPos: true, new Vector2(35f, 0f)));
+            in bigAuto, in unbounded, hasPlayerPos: true, new Vector2(35f, 0f)));
     }
 }

@@ -78,7 +78,6 @@ public sealed class AutoHazardSensorNonHazardHeadmarkerTests
         };
 
         Span<HazardPrimitive> dest = new HazardPrimitive[16];
-        Span<HazardMetadata> meta = new HazardMetadata[16];
 
         // 即使脚本未注册 225u 归属，通用传感也必须直接忽略 225 (0xE1) 持续移动提示头标，零 AutoEvent 禁区。
         var fMark = new CombatFrame
@@ -97,7 +96,7 @@ public sealed class AutoHazardSensorNonHazardHeadmarkerTests
                 })
         };
 
-        var countOnEventFrame = sensor.SenseHazards(in fMark, dest, meta, nowSec: 72.024f);
+        var countOnEventFrame = sensor.SenseHazards(in fMark, dest, nowSec: 72.024f);
         Assert.Equal(0, countOnEventFrame);
 
         // 后续帧中也不应出现任何残留的 225u 幽灵圆。
@@ -108,7 +107,7 @@ public sealed class AutoHazardSensorNonHazardHeadmarkerTests
             Entities = entities,
             Party = party
         };
-        var countOnFollowUp = sensor.SenseHazards(in fFollowUp, dest, meta, nowSec: 72.5f);
+        var countOnFollowUp = sensor.SenseHazards(in fFollowUp, dest, nowSec: 72.5f);
         Assert.Equal(0, countOnFollowUp);
     }
 }

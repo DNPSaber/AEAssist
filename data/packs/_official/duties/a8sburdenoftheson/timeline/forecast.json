@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "a8sburdenoftheson",
   "encounterId": "ecs-a8sburdenoftheson",
-  "encounterHash": "4bda2c9e1662a0d8",
-  "liveCasts": {"scriptHash":"4bda2c9e1662a0d8f7d4039d43d94890db04dbaa89007e756a99ed222ac89c9e","cast":[],"area":[5677,5678,5713,5716,5717,5720,5721,5724,5726,5730,5731,5732,5733,5738,5739,5740],"damage":[5675,5689,5706,5714,5715,5718,5744,5758,5900],"knockback":[5719]},
+  "encounterHash": "babc2c36f6afe467",
+  "liveCasts": {"contentHash":"babc2c36f6afe4675a9252ad07340cc89131833244f7dfad84965cdd72c83418","cast":[],"area":[5677,5678,5713,5716,5717,5720,5721,5724,5726,5730,5731,5732,5733,5738,5739,5740],"damage":[5675,5689,5706,5714,5715,5718,5744,5758,5900],"knockback":[5719]},
   "coverage": [],
   "windows": []
 }

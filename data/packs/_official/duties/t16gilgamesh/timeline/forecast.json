@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t16gilgamesh",
   "encounterId": "ecs-t16gilgamesh",
-  "encounterHash": "309a2be6e0bb2ba6",
-  "liveCasts": {"scriptHash":"309a2be6e0bb2ba6bb50a6f5c1027c52676b60d5c60b2d47f7e42ef418745a31","cast":[],"area":[2109,2110,2111,2117,2119,2159],"damage":[],"knockback":[]},
+  "encounterHash": "77d3b5fccef89e82",
+  "liveCasts": {"contentHash":"77d3b5fccef89e82ea2efa46f8478e1ac3d69a1cb2b3d090f0784bb23558eb2a","cast":[],"area":[2109,2110,2111,2117,2119,2159],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

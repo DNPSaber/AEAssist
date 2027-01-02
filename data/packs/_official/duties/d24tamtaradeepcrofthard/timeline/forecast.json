@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d24tamtaradeepcrofthard",
   "encounterId": "ecs-d24tamtaradeepcrofthard",
-  "encounterHash": "a2d3836ad979cd16",
-  "liveCasts": {"scriptHash":"a2d3836ad979cd16985a97bb5031ae86f21cae8c08a7cb6ed96d4d118f408e31","cast":[],"area":[2389,2396,2397,2403,2406,2407],"damage":[2393,2398,2402],"knockback":[]},
+  "encounterHash": "67269bf4631bd38d",
+  "liveCasts": {"contentHash":"67269bf4631bd38dcfa12498f2c277ae1055ba7d01d7c809fd67b1cc342f7a1f","cast":[],"area":[2389,2396,2397,2403,2406,2407],"damage":[2393,2398,2402],"knockback":[]},
   "coverage": [],
   "windows": []
 }

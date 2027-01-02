@@ -1,4 +1,5 @@
 using System.Numerics;
+using AEAssist4.CombatRoutine.Contracts;
 
 namespace AEAssist4.Mechanics;
 
@@ -158,6 +159,15 @@ public static class KnockbackArbitrator
             ? MathF.Max(0f, planBLostGcds - planALostGcds)
             : MathF.Max(0f, planALostGcds - planBLostGcds);
 
+        AntiKnockbackWindow antiKbWindow = default;
+        if (mode == KnockbackArbitrationMode.PlanA_UseAntiKnockback)
+        {
+            const long minLeadMs = 400L;
+            var maxLeadMs = Math.Clamp((long)MathF.Round((6.0f - MathF.Max(latencySec, 0.30f) - 0.50f) * 1000f), 3_000L, 5_200L);
+            var targetLeadMs = Math.Clamp((long)MathF.Round((fallbackSec + gcdSec) * 1000f), minLeadMs + 500L, maxLeadMs);
+            antiKbWindow = new AntiKnockbackWindow(minLeadMs, maxLeadMs, targetLeadMs);
+        }
+
         return new KnockbackArbitrationPlan
         {
             Mode = mode,
@@ -183,7 +193,8 @@ public static class KnockbackArbitrator
             PlanBLandsInTargetOrNextSafeZone = planBLandsInTarget,
             NetSavedMoveDistanceYalms = netSavedMove,
             NetSavedGcds = netSavedGcds,
-            PlanANetBenefitScore = planANetBenefit
+            PlanANetBenefitScore = planANetBenefit,
+            AntiKnockbackWindow = antiKbWindow
         };
     }
 

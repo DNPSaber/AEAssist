@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d11dzemael_darkhold",
   "encounterId": "ecs-d11dzemael_darkhold",
-  "encounterHash": "88543de8daf6e17c",
-  "liveCasts": {"scriptHash":"88543de8daf6e17cc29d3bd7cb15332f8733f7e1f4c20a84e870e59756fe290b","cast":[],"area":[45568,45570,45571,45572,45575,45579,45582,45583],"damage":[45569],"knockback":[]},
+  "encounterHash": "c0b17800c795c8e6",
+  "liveCasts": {"contentHash":"c0b17800c795c8e631be42e5c7bc6a89b034e7b1eadd8d2f1620890515cb27e6","cast":[],"area":[45568,45570,45571,45572,45575,45579,45582,45583],"damage":[45569],"knockback":[]},
   "coverage": [],
   "windows": []
 }

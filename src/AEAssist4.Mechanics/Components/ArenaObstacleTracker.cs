@@ -162,8 +162,6 @@ public sealed class ArenaObstacleTracker : EncounterComponent
     {
         if (_boundsDirty)
             ApplyBoundsToModule();
-        var current = Module.CurrentBounds;
-        sink.SetArenaBounds(in current);
     }
 
     private void ApplyBoundsToModule()

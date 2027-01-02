@@ -121,6 +121,7 @@ internal sealed class MachinistNoSplashFrame : ICombatFrame, IDisposable
     public float? DamageDashMaxRangeYalms => _source!.DamageDashMaxRangeYalms;
     public bool IsProactiveAttack => _source!.IsProactiveAttack;
     public WorldHints WorldHints => _source!.WorldHints;
+    public EncounterTimingProjection TimingProjection => _source!.TimingProjection;
     public bool HoldCasts => _source!.HoldCasts;
     public bool? HasAnyDispellableStatus => _source!.HasAnyDispellableStatus;
     public FieldWaymarkSnapshot FieldWaymarks => _source!.FieldWaymarks;

@@ -342,12 +342,12 @@ public sealed class DutyFlowPrimitivesTests
         var approach = engine.Tick(CreateContext(nowSec: 0f, new Vector3(0f, 1f, 0f)));
         Assert.Equal(DutyFlowState.RunningNode, approach.State);
         Assert.True(approach.MoveRequest.IsActive);
-        Assert.True(approach.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, approach.MoveRequest.TravelMode);
 
         var directStart = engine.Tick(CreateContext(nowSec: 1f, new Vector3(10f, 1f, 0f)));
         Assert.Equal(DutyFlowState.WaitingTransition, directStart.State);
         Assert.True(directStart.MoveRequest.IsActive);
-        Assert.True(directStart.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, directStart.MoveRequest.TravelMode);
         Assert.InRange(directStart.MoveRequest.DirectMoveDirectionXZ.LengthSquared(), 0.99f, 1.01f);
         Assert.InRange(Vector2.Dot(directStart.MoveRequest.DirectMoveDirectionXZ, Vector2.UnitX), 0.99f, 1.01f);
 
@@ -369,7 +369,7 @@ public sealed class DutyFlowPrimitivesTests
 
         timeoutEngine.Tick(CreateContext(nowSec: 0f, new Vector3(0f, 1f, 0f)));
         var direct = timeoutEngine.Tick(CreateContext(nowSec: 1f, new Vector3(10f, 1f, 0f)));
-        Assert.True(direct.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, direct.MoveRequest.TravelMode);
         Assert.InRange(direct.MoveRequest.DirectMoveDirectionXZ.LengthSquared(), 0.99f, 1.01f);
 
         for (var t = 2f; t <= 10f; t += 1f)
@@ -379,7 +379,7 @@ public sealed class DutyFlowPrimitivesTests
             if (t >= 4f && t < 5f)
             {
                 // DF-003: BypassNavmesh walk-through nudge after DirectMoveDurationSec (3s) emits +X heading.
-                Assert.True(pending.MoveRequest.BypassNavmesh);
+                Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, pending.MoveRequest.TravelMode);
                 Assert.InRange(pending.MoveRequest.DirectMoveDirectionXZ.LengthSquared(), 0.99f, 1.01f);
                 Assert.InRange(Vector2.Dot(pending.MoveRequest.DirectMoveDirectionXZ, Vector2.UnitX), 0.99f, 1.01f);
             }

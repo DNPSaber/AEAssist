@@ -59,7 +59,7 @@ internal readonly ref struct WarriorGcdContext
     public long GcdLeadMs => Frame.Encounter.InCombat == true && Frame.ExecutionWindow.GcdRemainingMs is > 0 and { } rem ? rem : 0L;
     public long TimelineNowMs => WarriorPolicy.TimelineNowMs(Frame);
     public long EffectiveNowMs => TimelineNowMs + GcdLeadMs;
-    public long FightRemainingMs => Timeline?.FightRemainingMs(EffectiveNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, EffectiveNowMs) ?? long.MaxValue;
     public long DowntimeInMs => ResolveDowntimeInMs(Timeline, EffectiveNowMs, FightRemainingMs, Frame, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
@@ -155,14 +155,28 @@ internal readonly ref struct WarriorGcdContext
                 if (Distance is <= MeleeRange + MeleeEngagementSnapshot.MicroDisengageMaxGapYalms)
                     return false;
 
-                return Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-                    Frame, in target, Distance, DowntimeInMs, enabled, MeleeRange,
-                    baseHoldMs: 1_500, extendedHoldMs: 2_000, rangedQueueCommitMs: queueCommitMs);
+                return Policy.MeleeEngagement.EvaluateRangedFiller(
+                    Frame,
+                    in target,
+                    new MeleeRangedFillerPolicy(
+                        Distance,
+                        DowntimeInMs,
+                        enabled,
+                        MeleeRange,
+                        BaseHoldMs: 1_500,
+                        ExtendedHoldMs: 2_000,
+                        RangedQueueCommitMs: queueCommitMs)).Allowed;
             }
 
-            return Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-                Frame, in target, Distance, DowntimeInMs, enabled, MeleeRange,
-                rangedQueueCommitMs: queueCommitMs);
+            return Policy.MeleeEngagement.EvaluateRangedFiller(
+                Frame,
+                in target,
+                new MeleeRangedFillerPolicy(
+                    Distance,
+                    DowntimeInMs,
+                    enabled,
+                    MeleeRange,
+                    RangedQueueCommitMs: queueCommitMs)).Allowed;
         }
     }
 
@@ -293,7 +307,7 @@ internal readonly ref struct WarriorOgcdContext
 
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => WarriorPolicy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;

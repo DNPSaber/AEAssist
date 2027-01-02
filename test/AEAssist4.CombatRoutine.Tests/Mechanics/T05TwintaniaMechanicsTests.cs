@@ -222,7 +222,7 @@ public sealed class T05TwintaniaMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                if (h.OwnerEntityId == BossEntityId && sink.HazardMeta[i].ActionId == 1240u)
+                if (h.OwnerEntityId == BossEntityId && sink.Hazards[i].ActionId == 1240u)
                 {
                     found = true;
                     Assert.Equal(HazardKind.Rect, h.Kind);
@@ -275,9 +275,9 @@ public sealed class T05TwintaniaMechanicsTests
             var dbMark = MakeEvent(CombatEventKind.ActionEffect, 30_000L, BossEntityId, AllyPlayerId, 1456u, 0, new Vector3(Center.X + 6f, 0f, Center.Y));
             Step(module, tracker, sink, 30_000L, ref frameIdx, Center + new Vector2(0f, 8f), entities, [dbMark]);
             var hasDb = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 1247u)
+                if (sink.Hazards[i].ActionId == 1247u)
                 {
                     hasDb = true;
                     Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
@@ -291,8 +291,8 @@ public sealed class T05TwintaniaMechanicsTests
             tracker.Reset();
             Step(module, tracker, sink, 31_000L, ref frameIdx, Center + new Vector2(0f, 8f), entities, Array.Empty<CombatEvent>());
             // Only the 2 neurolink keep-away circles remain outside Hatch; Divebomb & DeathSentence are cleared.
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(1247u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(1247u, sink.Hazards[i].ActionId);
             Assert.Null(sink.NextTankSwapInSec);
         }
         finally

@@ -216,7 +216,7 @@ public sealed class TW1fa1045MechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var dur = h.EndSec - nowSec;
                 switch (aid)
                 {

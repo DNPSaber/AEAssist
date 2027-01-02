@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex5rathalos",
   "encounterId": "ecs-ex5rathalos",
-  "encounterHash": "4f3542bfc291e4d4",
-  "liveCasts": {"scriptHash":"4f3542bfc291e4d4b98993865a9f09b0c6e3029affd825e32e210bf4d7ef4035","cast":[],"area":[10323,10327,10335,10336,10340,10341,10342,10343,10344,11530],"damage":[],"knockback":[]},
+  "encounterHash": "4fba95ff95ceae29",
+  "liveCasts": {"contentHash":"4fba95ff95ceae299d8e3f6734335f84ddda468795925f4ce30d254583be8d7f","cast":[],"area":[10323,10327,10335,10336,10340,10341,10342,10343,10344,11530],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

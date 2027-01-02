@@ -195,7 +195,7 @@ public sealed class D04DomaCastleMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -214,7 +214,7 @@ public sealed class D04DomaCastleMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(aid, postMeta[i].ActionId);
             nowMs += 1_000L;
@@ -258,7 +258,7 @@ public sealed class D04DomaCastleMechanicsTests
             var cleaveCount = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 8349u)
+                if (sink.Hazards[i].ActionId != 8349u)
                     continue;
                 cleaveCount++;
                 Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
@@ -277,8 +277,8 @@ public sealed class D04DomaCastleMechanicsTests
                 [bossNoTarget, unrelatedAdd, ally],
                 [new CombatEvent(CombatEventKind.CastStarted, AddEntityId, 8349u, 25_000L, 1, 1UL)]);
 
-            for (var i = 0; i < sinkAdd.HazardMeta.Length; i++)
-                Assert.NotEqual(8349u, sinkAdd.HazardMeta[i].ActionId);
+            for (var i = 0; i < sinkAdd.Hazards.Length; i++)
+                Assert.NotEqual(8349u, sinkAdd.Hazards[i].ActionId);
 
             foreach (var aid in new[] { 8349u, 8351u, 8352u, 8353u })
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, aid), $"Missing B1 owned actionId {aid}");

@@ -19,7 +19,7 @@ public sealed partial class ContentPackInstallService
         new(StringComparer.OrdinalIgnoreCase);
     private bool _reposLoaded;
     private List<ContentPackRepositorySourceSnapshot> _repoSources = [];
-    private readonly Dictionary<string, string> _repoCustomLabels = new(StringComparer.OrdinalIgnoreCase);
+    private readonly RepositorySourceStore _repoSourceStore = new();
     private IReadOnlyList<ContentPackRepositorySourceSnapshot> _repoSourcesSnapshot = [];
     private string? _lastCorruptReposPathBackedUp;
 
@@ -53,24 +53,21 @@ public sealed partial class ContentPackInstallService
         if (!_transport.TryParseAllowedInitialUri(indexUrl, out var parsedUri, out error))
             return false;
 
-        var normalizedUrl = parsedUri.AbsoluteUri;
+        var normalizedUrl = RepositorySourceStore.NormalizeUrl(parsedUri.AbsoluteUri);
 
         lock (_reposLock)
         {
-            if (Trust?.Owns(normalizedUrl) == true ||
-                _repoSources.Any(s => string.Equals(s.Url, normalizedUrl, StringComparison.OrdinalIgnoreCase)))
+            if (Trust?.Owns(normalizedUrl) == true || _repoSourceStore.Contains(normalizedUrl))
             {
                 error = "Repository URL is already configured.";
                 return false;
             }
 
-            var customLabel = string.IsNullOrWhiteSpace(label) ? string.Empty : label.Trim();
-            _repoCustomLabels[normalizedUrl] = customLabel;
-            var displayLabel = RepositoryDisplayNameResolver.Resolve(customLabel, manifestName: null, normalizedUrl);
+            _repoSourceStore.TryAdd(normalizedUrl, label, enabled: true, out var stored);
 
             _repoSources.Add(new ContentPackRepositorySourceSnapshot(
-                normalizedUrl,
-                displayLabel,
+                stored.Url,
+                stored.DisplayName,
                 ContentPackRepoProbeState.Idle,
                 Index: null,
                 Error: null,
@@ -103,7 +100,7 @@ public sealed partial class ContentPackInstallService
             removed = _repoSources.RemoveAll(s => string.Equals(s.Url, trimmed, StringComparison.OrdinalIgnoreCase)) > 0;
             if (removed)
             {
-                _repoCustomLabels.Remove(trimmed);
+                _repoSourceStore.Remove(trimmed);
                 _repoProbes.Remove(trimmed);
                 SaveRepositoriesStoreLocked();
                 PublishRepositorySnapshotsLocked();
@@ -271,8 +268,10 @@ public sealed partial class ContentPackInstallService
                 else if (fetch.Index is not null)
                 {
                     readyIndex = fetch.Index;
-                    _repoCustomLabels.TryGetValue(current.Url, out var customLabel);
-                    var resolvedLabel = RepositoryDisplayNameResolver.Resolve(customLabel, fetch.Index.DisplayName, current.Url);
+                    // UpdateManifestName 严格保留用户自撰 UserNote，仅依据清单名重算 DisplayName。
+                    var resolvedLabel = _repoSourceStore.UpdateManifestName(current.Url, fetch.Index.DisplayName, out var updated)
+                        ? updated.DisplayName
+                        : RepositorySourceStore.ComputeDisplayName(userNote: null, fetch.Index.DisplayName, current.Url);
                     _repoSources[idx] = current with
                     {
                         Label = resolvedLabel,
@@ -441,20 +440,16 @@ public sealed partial class ContentPackInstallService
                 if (string.IsNullOrWhiteSpace(url) || !_transport.TryParseAllowedInitialUri(url, out var uri, out _))
                     continue;
 
-                var normalized = uri.AbsoluteUri;
+                var normalized = RepositorySourceStore.NormalizeUrl(uri.AbsoluteUri);
                 if (!seen.Add(normalized))
                     continue;
 
                 var label = ReadString(item, "label");
-                var customLabel = string.IsNullOrWhiteSpace(label)
-                    || RepositoryDisplayNameResolver.IsRawUrl(label)
-                    || IsLegacyDefaultRepoLabel(label, uri)
-                    ? string.Empty
-                    : label.Trim();
-                _repoCustomLabels[normalized] = customLabel;
+                var userNote = RepositorySourceStore.NormalizeUserNote(label, uri, IsLegacyDefaultRepoLabel);
+                _repoSourceStore.TryAdd(normalized, userNote, enabled: true, out var stored);
                 list.Add(new ContentPackRepositorySourceSnapshot(
-                    normalized,
-                    RepositoryDisplayNameResolver.Resolve(customLabel, manifestName: null, normalized),
+                    stored.Url,
+                    stored.DisplayName,
                     ContentPackRepoProbeState.Idle,
                     Index: null,
                     Error: null));
@@ -479,11 +474,11 @@ public sealed partial class ContentPackInstallService
         Directory.CreateDirectory(packsRoot);
         var array = new JsonArray(_repoSources.Select(s =>
         {
-            _repoCustomLabels.TryGetValue(s.Url, out var customLabel);
+            var userNote = _repoSourceStore.TryGet(s.Url, out var stored) ? stored.UserNote : string.Empty;
             return (JsonNode)new JsonObject
             {
                 ["url"] = s.Url,
-                ["label"] = customLabel ?? string.Empty,
+                ["label"] = userNote,
             };
         }).ToArray());
 

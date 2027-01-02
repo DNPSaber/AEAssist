@@ -376,6 +376,51 @@ public sealed class UiRadarCanvasTests
         Assert.NotEqual(0xFFFFFFFFu, opaque.ArenaBorderCol);
     }
 
+    [Theory]
+    [InlineData(true, false, 1f)]
+    [InlineData(true, true, 1.5f)]
+    [InlineData(false, false, 1f)]
+    [InlineData(false, true, 2f)]
+    public void ComputeArenaDeckStyleHighlightsArenaBorderRedWithGlowWhenDangerActive(
+        bool transparentBackground, bool hasIslands, float dpiScale)
+    {
+        var normal = MechanicsRadarOverlayRenderer.ComputeArenaDeckStyle(transparentBackground, hasIslands, dpiScale, dangerHighlight: false);
+        Assert.Equal(0u, normal.ArenaBorderGlowCol);
+        Assert.Equal(0f, normal.BorderGlowThickness);
+
+        var danger = MechanicsRadarOverlayRenderer.ComputeArenaDeckStyle(transparentBackground, hasIslands, dpiScale, dangerHighlight: true);
+        Assert.Equal(MechanicsRadarOverlayRenderer.ArenaDangerBorderCol, danger.ArenaBorderCol);
+        Assert.Equal(MechanicsRadarOverlayRenderer.ArenaDangerBorderGlowCol, danger.ArenaBorderGlowCol);
+        Assert.True(danger.BorderThickness >= normal.BorderThickness);
+        Assert.True(danger.BorderGlowThickness > danger.BorderThickness);
+        Assert.Equal(normal.ArenaFillCol, danger.ArenaFillCol);
+        Assert.Equal(normal.CollapsedFillCol, danger.CollapsedFillCol);
+        Assert.Equal(normal.CollapsedBorderCol, danger.CollapsedBorderCol);
+    }
+
+    [Fact]
+    public void HazardUrgencyBucketAndAlphaDecreaseMonotonicallyWithRemainingTime()
+    {
+        Assert.Equal(0, MechanicsRadarOverlayRenderer.ComputeHazardUrgencyBucket(0.0f));
+        Assert.Equal(0, MechanicsRadarOverlayRenderer.ComputeHazardUrgencyBucket(1.49f));
+        Assert.Equal(1, MechanicsRadarOverlayRenderer.ComputeHazardUrgencyBucket(1.5f));
+        Assert.Equal(1, MechanicsRadarOverlayRenderer.ComputeHazardUrgencyBucket(3.99f));
+        Assert.Equal(2, MechanicsRadarOverlayRenderer.ComputeHazardUrgencyBucket(4.0f));
+        Assert.Equal(2, MechanicsRadarOverlayRenderer.ComputeHazardUrgencyBucket(12.0f));
+
+        var a0 = MechanicsRadarOverlayRenderer.ComputeHazardFillAlpha(0.5f);
+        var a1 = MechanicsRadarOverlayRenderer.ComputeHazardFillAlpha(2.5f);
+        var a2 = MechanicsRadarOverlayRenderer.ComputeHazardFillAlpha(6.0f);
+        Assert.Equal(0x9E / 255f, a0, Eps);
+        Assert.Equal(0x80 / 255f, a1, Eps);
+        Assert.Equal(0x40 / 255f, a2, Eps);
+        Assert.True(a0 > a1 && a1 > a2 && a2 > 0f);
+
+        Assert.Equal(0x9E008080u, MechanicsRadarOverlayRenderer.ComputeHazardFillColor(0.5f));
+        Assert.Equal(0x80008080u, MechanicsRadarOverlayRenderer.ComputeHazardFillColor(2.5f));
+        Assert.Equal(0x40008080u, MechanicsRadarOverlayRenderer.ComputeHazardFillColor(6.0f));
+    }
+
     [Fact]
     public void CardinalLabelPositionsAlignToBorderMidpointsAndFollowRotation()
     {

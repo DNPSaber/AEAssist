@@ -36,8 +36,7 @@ internal sealed unsafe class MemApiWorldInteraction(
         if (dataId == 0
             || !float.IsFinite(maxMatchRadius)
             || maxMatchRadius < 0f
-            || condition[ConditionFlag.BetweenAreas]
-            || condition[ConditionFlag.BetweenAreas51])
+            || NativeReadinessGuard.IsBetweenAreas(condition))
         {
             return false;
         }
@@ -80,7 +79,7 @@ internal sealed unsafe class MemApiWorldInteraction(
         float maxDistanceYalms,
         bool includeBattleNpcs)
     {
-        if (destination.IsEmpty || condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51])
+        if (destination.IsEmpty || NativeReadinessGuard.IsBetweenAreas(condition))
             return 0;
 
         var player = objectTable.LocalPlayer;
@@ -181,7 +180,7 @@ internal sealed unsafe class MemApiWorldInteraction(
 
     public bool TryInteract(ulong entityId, bool checkLineOfSight = true)
     {
-        if (condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51])
+        if (NativeReadinessGuard.IsBetweenAreas(condition))
             return false;
 
         var obj = FindObject(entityId);

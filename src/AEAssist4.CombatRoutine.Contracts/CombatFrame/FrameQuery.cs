@@ -55,8 +55,8 @@ public static class FrameQuery
         return null;
     }
 
-    /// <summary>状态快照是否仍有效（剩余时间未知或 &gt;= 0ms；实机常驻与临期状态会报告 0ms）。</summary>
-    public static bool IsStatusActive(in StatusSnapshot status) => status.RemainingMs is null or >= 0;
+    /// <summary>状态快照是否仍有效（常驻状态、剩余时间未知或 &gt; 0ms）。</summary>
+    public static bool IsStatusActive(in StatusSnapshot status) => status.IsPermanent || status.RemainingMs is null or > 0;
 
     /// <summary>目标身上是否存在指定的有效状态；同键多条时沿索引链扫描以避免过期条目遮蔽。零分配。</summary>
     public static bool HasStatus<TFrame>(in TFrame frame, ulong targetObjectId, uint statusId) where TFrame : ICombatFrame
@@ -173,7 +173,7 @@ public static class FrameQuery
                     break;
                 ref readonly var candidate = ref statuses[current];
                 if (candidate.SourceObjectId == player && IsStatusActive(in candidate))
-                    return candidate.RemainingMs;
+                    return candidate.IsPermanent ? long.MaxValue : candidate.RemainingMs;
             }
             return null;
         }
@@ -185,7 +185,7 @@ public static class FrameQuery
                 && status.StatusId == statusId
                 && status.SourceObjectId == player
                 && IsStatusActive(in status))
-                return status.RemainingMs;
+                return status.IsPermanent ? long.MaxValue : status.RemainingMs;
         }
         return null;
     }
@@ -242,14 +242,9 @@ public static class FrameQuery
     private static bool IsActiveHistoryState(ExecutionHistoryState state)
         => state is ExecutionHistoryState.Submitted or ExecutionHistoryState.Confirmed;
 
-    /// <summary>Recognizes host hotbar and custom hotkey submissions.</summary>
-    internal static bool IsManualActionKey(ActionCatalogKey actionKey)
-        => actionKey.Value is { } value && (value.StartsWith("host.manual.", StringComparison.Ordinal)
-            || value.StartsWith("host.custom-hotkey.", StringComparison.Ordinal));
-
     /// <summary>
     /// 判断执行历史条目是否匹配指定目录动作键：
-    /// 除精确键匹配外，也允许 <c>host.manual.&lt;actualId&gt;</c> 手动提交按当前帧 <see cref="ActionStateSnapshot"/> 的
+    /// 除精确键匹配外，也允许手动/自定义热键提交（<see cref="ExecutionHistoryEntry.IsManualOrHotkey"/>）按当前帧 <see cref="ActionStateSnapshot"/> 的
     /// <see cref="ActionStateSnapshot.CanonicalId"/> 或 <see cref="ActionStateSnapshot.ResolvedId"/> 命中对应目录键。
     /// </summary>
     public static bool MatchesHistoryActionKey<TFrame>(in TFrame frame, ActionCatalogKey key, in ExecutionHistoryEntry entry) where TFrame : ICombatFrame
@@ -257,7 +252,7 @@ public static class FrameQuery
         if (entry.ActionKey == key)
             return true;
 
-        if (entry.ActualId == 0 || !IsManualActionKey(entry.ActionKey))
+        if (entry.ActualId == 0 || !entry.IsManualOrHotkey)
             return false;
 
         if (Action(frame, key) is not { } state)
@@ -292,7 +287,7 @@ public static class FrameQuery
             var matchesKey = candidate.ActionKey == key
                 || (candidate.ActualId != 0
                     && (candidate.ActualId == canonicalId || candidate.ActualId == resolvedId)
-                    && IsManualActionKey(candidate.ActionKey));
+                    && candidate.IsManualOrHotkey);
             if (!matchesKey)
                 continue;
             if (targetObjectId is { } expectedTarget && candidate.TargetObjectId != expectedTarget)

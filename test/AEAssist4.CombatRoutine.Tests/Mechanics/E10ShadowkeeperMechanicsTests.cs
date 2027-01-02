@@ -261,7 +261,7 @@ public sealed class E10ShadowkeeperMechanicsTests
             Assert.Equal(bossPos, sink.Hazards[0].Origin);
             Assert.Equal(50f, sink.Hazards[0].Param1, 2);
             Assert.Equal(4f, sink.Hazards[0].Param2, 2);
-            Assert.Equal(AidShadowsEdgeHit, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidShadowsEdgeHit, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - now <= 0.5f);
             Assert.Contains(TankAllyId, sink.LiveTankBusterTargetIds.ToArray());
 
@@ -359,7 +359,7 @@ public sealed class E10ShadowkeeperMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(70f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidBarbsOfAgonyNoOmen, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBarbsOfAgonyNoOmen, sink.Hazards[0].ActionId);
 
             module.ResetRun();
             Step(module, tracker, sink, 95_400L, ref frameIdx, new Vector2(100f, 106f), new Vector2(100f, 92f), MakeBoss(bossPos), Array.Empty<CombatEvent>());

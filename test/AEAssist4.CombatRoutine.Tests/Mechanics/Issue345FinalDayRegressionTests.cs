@@ -220,7 +220,7 @@ public sealed class Issue345FinalDayRegressionTests
                 Assert.Equal(HazardKind.Circle, h.Kind);
                 Assert.Equal(13.0f, h.Param1);
             });
-            Assert.All(sink.HazardMeta.ToArray(), m => Assert.Equal(AidEkstasisExpand, m.ActionId));
+            Assert.All(sink.Hazards.ToArray(), m => Assert.Equal(AidEkstasisExpand, m.ActionId));
             Assert.Contains(AidEkstasis, sink.EngineOwnedActionIds.ToArray());
             Assert.Contains(AidEkstasisSpawn, sink.EngineOwnedActionIds.ToArray());
             Assert.Contains(AidEkstasisExpand, sink.EngineOwnedActionIds.ToArray());
@@ -369,7 +369,7 @@ public sealed class Issue345FinalDayRegressionTests
             module.Emit(in world, sink);
 
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(AidPoison, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidPoison, sink.Hazards[0].ActionId);
             Assert.Equal(6.0f, sink.Hazards[0].Param1);
 
             var owned = sink.EngineOwnedActionIds.ToArray();

@@ -253,7 +253,7 @@ public sealed class T02LakshmiMechanicsTests
             var foundCircle = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidInnerDemons && sink.Hazards[i].Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidInnerDemons && sink.Hazards[i].Kind == HazardKind.Circle)
                 {
                     Assert.Equal(7f, sink.Hazards[i].Param1);
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 3.8f, 4.2f);

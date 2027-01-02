@@ -23,6 +23,7 @@ ctor|AEAssist4.CombatRoutine.Contracts.ActionStateIndex|public .ctor(System.Read
 ctor|AEAssist4.CombatRoutine.Contracts.ActionStateSnapshot|public .ctor(AEAssist4.CombatRoutine.Contracts.ActionCatalogKey ActionKey, AEAssist4.CombatRoutine.Contracts.Availability Availability, uint CanonicalId, System.Nullable<uint> ResolvedId, System.Nullable<bool> IsUnlocked, System.Nullable<bool> IsUsable, System.Nullable<long> CooldownDurationMs, System.Nullable<long> CooldownRemainingMs, System.Nullable<byte> CurrentCharges, System.Nullable<byte> MaximumCharges, System.Nullable<long> NextChargeRemainingMs, System.Nullable<long> CastTimeMs, System.Nullable<long> AnimationLockMs, System.Nullable<ushort> RecastGroup, System.Nullable<float> RangeYalms, System.Nullable<AEAssist4.CombatRoutine.Contracts.ActionTargetCompatibility> TargetCompatibility, System.Nullable<bool> IsOffCooldown = null, System.Nullable<bool> IsResourceSufficient = null)
 ctor|AEAssist4.CombatRoutine.Contracts.ActionTarget|public .ctor(AEAssist4.CombatRoutine.Contracts.ActionTargetKind Kind, ulong Value = 0, System.Numerics.Vector3 Location = null)
 ctor|AEAssist4.CombatRoutine.Contracts.ActivationId|public .ctor(long Value)
+ctor|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public .ctor(long MinLeadMs, long MaxLeadMs, long TargetLeadMs)
 ctor|AEAssist4.CombatRoutine.Contracts.AoeCapsule|public .ctor(System.Numerics.Vector3 Start, System.Numerics.Vector3 End, float HalfWidthYalms)
 ctor|AEAssist4.CombatRoutine.Contracts.AoeCircle|public .ctor(System.Numerics.Vector3 Origin, float RadiusYalms)
 ctor|AEAssist4.CombatRoutine.Contracts.AoeCone|public .ctor(System.Numerics.Vector3 Origin, float FacingRadians, float RadiusYalms, float HalfAngleRadians)
@@ -67,6 +68,7 @@ ctor|AEAssist4.CombatRoutine.Contracts.DecisionSettingsRead|public .ctor(System.
 ctor|AEAssist4.CombatRoutine.Contracts.DragoonGauge|public .ctor(byte EyeCount, byte FirstmindsFocus, bool IsLifeOfTheDragonActive, long LifeOfTheDragonRemainingMs)
 ctor|AEAssist4.CombatRoutine.Contracts.EncounterCombatHints|public .ctor(ulong CleansePartyMask, ulong TankBusterPlayersMask, System.Nullable<long> NextInterruptInMs, System.Nullable<long> NextDispelInMs, System.Nullable<long> NextTankSwapInMs)
 ctor|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|public .ctor(System.Nullable<bool> InCombat, System.Nullable<long> CombatElapsedMs, System.Nullable<long> CountdownRemainingMs, System.Nullable<uint> TerritoryId, System.Nullable<uint> ContentId, System.Nullable<AEAssist4.CombatRoutine.Contracts.DutyState> DutyState, System.Nullable<byte> WeatherId, System.Nullable<bool> IsPvp, System.Nullable<bool> IsHighEndDuty, System.Nullable<bool> IsLevelSynced, System.Nullable<byte> SyncedLevel)
+ctor|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public .ctor(bool IsProjected, long EffectiveDowntimeInMs, long GlobalActionLockInMs, long PrimaryTargetUntargetableInMs, long FightRemainingMs, bool IsPhaseGraphActive, bool HasAttackableTarget, bool IsGlobalDowntime)
 ctor|AEAssist4.CombatRoutine.Contracts.EnemyListEntry|public .ctor(ulong ObjectId, int Enmity)
 ctor|AEAssist4.CombatRoutine.Contracts.EnemyListSnapshot|public .ctor(AEAssist4.CombatRoutine.Contracts.Availability Availability, System.ReadOnlyMemory<AEAssist4.CombatRoutine.Contracts.EnemyListEntry> Entries)
 ctor|AEAssist4.CombatRoutine.Contracts.EntityIndex|public .ctor(System.ReadOnlyMemory<int> Buckets, int Mask)
@@ -291,6 +293,7 @@ enumval|AEAssist4.CombatRoutine.Contracts.CasterMobilityFlags|IsTeleportLandingS
 enumval|AEAssist4.CombatRoutine.Contracts.CasterMobilityFlags|None = 0
 enumval|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitmentFlags|CanWeaveTeleport = 8
 enumval|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitmentFlags|DashToAllyReady = 32
+enumval|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitmentFlags|HysteresisHeld = 64
 enumval|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitmentFlags|IsValid = 1
 enumval|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitmentFlags|NeedStopBeforeNextCast = 4
 enumval|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitmentFlags|None = 0
@@ -399,6 +402,13 @@ enumval|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryState|Confirmed = 1
 enumval|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryState|Rejected = 2
 enumval|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryState|Submitted = 0
 enumval|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryState|TimedOut = 3
+enumval|AEAssist4.CombatRoutine.Contracts.ExecutionOrigin|HostCustomHotkey = 2
+enumval|AEAssist4.CombatRoutine.Contracts.ExecutionOrigin|HostFramework = 3
+enumval|AEAssist4.CombatRoutine.Contracts.ExecutionOrigin|HostManual = 1
+enumval|AEAssist4.CombatRoutine.Contracts.ExecutionOrigin|HostMitigation = 4
+enumval|AEAssist4.CombatRoutine.Contracts.ExecutionOrigin|HostMobility = 5
+enumval|AEAssist4.CombatRoutine.Contracts.ExecutionOrigin|Routine = 0
+enumval|AEAssist4.CombatRoutine.Contracts.ExecutionOrigin|Timeline = 6
 enumval|AEAssist4.CombatRoutine.Contracts.FieldWaymarkSlot|A = 0
 enumval|AEAssist4.CombatRoutine.Contracts.FieldWaymarkSlot|B = 1
 enumval|AEAssist4.CombatRoutine.Contracts.FieldWaymarkSlot|C = 2
@@ -640,6 +650,9 @@ enumval|AEAssist4.CombatRoutine.Contracts.NamedCommandOutcome|Execute = 3
 enumval|AEAssist4.CombatRoutine.Contracts.NamedCommandOutcome|Rejected = 1
 enumval|AEAssist4.CombatRoutine.Contracts.NamedCommandOutcome|RequestPlan = 2
 enumval|AEAssist4.CombatRoutine.Contracts.NamedCommandOutcome|SuppressBurst = 4
+enumval|AEAssist4.CombatRoutine.Contracts.OgcdWeavePolicy|AllowGcdTail = 2
+enumval|AEAssist4.CombatRoutine.Contracts.OgcdWeavePolicy|AllowIdle = 1
+enumval|AEAssist4.CombatRoutine.Contracts.OgcdWeavePolicy|Standard = 0
 enumval|AEAssist4.CombatRoutine.Contracts.OverlayPaneKind|Controls = 0
 enumval|AEAssist4.CombatRoutine.Contracts.OverlayPaneKind|Hotkeys = 1
 enumval|AEAssist4.CombatRoutine.Contracts.PartyPositionMask|All = 255
@@ -1147,6 +1160,7 @@ impl|AEAssist4.CombatRoutine.Contracts.ActionStateIndex|System.IEquatable<AEAssi
 impl|AEAssist4.CombatRoutine.Contracts.ActionStateSnapshot|System.IEquatable<AEAssist4.CombatRoutine.Contracts.ActionStateSnapshot>
 impl|AEAssist4.CombatRoutine.Contracts.ActionTarget|System.IEquatable<AEAssist4.CombatRoutine.Contracts.ActionTarget>
 impl|AEAssist4.CombatRoutine.Contracts.ActivationId|System.IEquatable<AEAssist4.CombatRoutine.Contracts.ActivationId>
+impl|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|System.IEquatable<AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow>
 impl|AEAssist4.CombatRoutine.Contracts.AoeCapsule|AEAssist4.CombatRoutine.Contracts.IAoeShape
 impl|AEAssist4.CombatRoutine.Contracts.AoeCapsule|System.IEquatable<AEAssist4.CombatRoutine.Contracts.AoeCapsule>
 impl|AEAssist4.CombatRoutine.Contracts.AoeCircle|AEAssist4.CombatRoutine.Contracts.IAoeShape
@@ -1197,6 +1211,7 @@ impl|AEAssist4.CombatRoutine.Contracts.DragoonGauge|System.IEquatable<AEAssist4.
 impl|AEAssist4.CombatRoutine.Contracts.EncounterCombatHints|System.IEquatable<AEAssist4.CombatRoutine.Contracts.EncounterCombatHints>
 impl|AEAssist4.CombatRoutine.Contracts.EncounterForecastView|System.IEquatable<AEAssist4.CombatRoutine.Contracts.EncounterForecastView>
 impl|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|System.IEquatable<AEAssist4.CombatRoutine.Contracts.EncounterSnapshot>
+impl|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|System.IEquatable<AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection>
 impl|AEAssist4.CombatRoutine.Contracts.EnemyListEntry|System.IEquatable<AEAssist4.CombatRoutine.Contracts.EnemyListEntry>
 impl|AEAssist4.CombatRoutine.Contracts.EnemyListSnapshot|System.IEquatable<AEAssist4.CombatRoutine.Contracts.EnemyListSnapshot>
 impl|AEAssist4.CombatRoutine.Contracts.EntityIndex|System.IEquatable<AEAssist4.CombatRoutine.Contracts.EntityIndex>
@@ -1508,6 +1523,15 @@ method|AEAssist4.CombatRoutine.Contracts.ActivationId|public virtual bool Equals
 method|AEAssist4.CombatRoutine.Contracts.ActivationId|public virtual int GetHashCode()
 method|AEAssist4.CombatRoutine.Contracts.ActivationId|public virtual string ToString()
 method|AEAssist4.CombatRoutine.Contracts.ActivationId|public void Deconstruct(out long Value)
+method|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|private bool PrintMembers(System.Text.StringBuilder builder)
+method|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public bool Contains(long remainingMs)
+method|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public bool Equals(AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow other)
+method|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public static bool op_Equality(AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow left, AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow right)
+method|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public static bool op_Inequality(AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow left, AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow right)
+method|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public virtual bool Equals(object obj)
+method|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public virtual int GetHashCode()
+method|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public virtual string ToString()
+method|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public void Deconstruct(out long MinLeadMs, out long MaxLeadMs, out long TargetLeadMs)
 method|AEAssist4.CombatRoutine.Contracts.AoeCapsule|private bool PrintMembers(System.Text.StringBuilder builder)
 method|AEAssist4.CombatRoutine.Contracts.AoeCapsule|public bool Equals(AEAssist4.CombatRoutine.Contracts.AoeCapsule other)
 method|AEAssist4.CombatRoutine.Contracts.AoeCapsule|public float Distance(System.Numerics.Vector3 point)
@@ -1903,6 +1927,14 @@ method|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|public virtual bool E
 method|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|public virtual int GetHashCode()
 method|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|public virtual string ToString()
 method|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|public void Deconstruct(out System.Nullable<bool> InCombat, out System.Nullable<long> CombatElapsedMs, out System.Nullable<long> CountdownRemainingMs, out System.Nullable<uint> TerritoryId, out System.Nullable<uint> ContentId, out System.Nullable<AEAssist4.CombatRoutine.Contracts.DutyState> DutyState, out System.Nullable<byte> WeatherId, out System.Nullable<bool> IsPvp, out System.Nullable<bool> IsHighEndDuty, out System.Nullable<bool> IsLevelSynced, out System.Nullable<byte> SyncedLevel)
+method|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|private bool PrintMembers(System.Text.StringBuilder builder)
+method|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public bool Equals(AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection other)
+method|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public static bool op_Equality(AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection left, AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection right)
+method|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public static bool op_Inequality(AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection left, AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection right)
+method|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public virtual bool Equals(object obj)
+method|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public virtual int GetHashCode()
+method|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public virtual string ToString()
+method|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public void Deconstruct(out bool IsProjected, out long EffectiveDowntimeInMs, out long GlobalActionLockInMs, out long PrimaryTargetUntargetableInMs, out long FightRemainingMs, out bool IsPhaseGraphActive, out bool HasAttackableTarget, out bool IsGlobalDowntime)
 method|AEAssist4.CombatRoutine.Contracts.EnemyListEntry|private bool PrintMembers(System.Text.StringBuilder builder)
 method|AEAssist4.CombatRoutine.Contracts.EnemyListEntry|public bool Equals(AEAssist4.CombatRoutine.Contracts.EnemyListEntry other)
 method|AEAssist4.CombatRoutine.Contracts.EnemyListEntry|public static bool op_Equality(AEAssist4.CombatRoutine.Contracts.EnemyListEntry left, AEAssist4.CombatRoutine.Contracts.EnemyListEntry right)
@@ -2013,6 +2045,7 @@ method|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public virtual
 method|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public virtual string ToString()
 method|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public void Deconstruct(out AEAssist4.CombatRoutine.Contracts.ForecastWindowKind Kind, out string Id, out string PhaseId, out AEAssist4.CombatRoutine.Contracts.PartyPositionMask Slots, out long StartMs, out long EndMs, out long DeadlineMs, out float DistanceYalms, out bool Continuous, out float MinRangeYalms, out float MaxRangeYalms, out string TargetKey, out string AnchorKey)
 method|AEAssist4.CombatRoutine.Contracts.ForecastCastProfile|public AEAssist4.CombatRoutine.Contracts.ForecastWindowKind Classify(uint actionId)
+method|AEAssist4.CombatRoutine.Contracts.ForecastCastProfile|public static string ComputeContentHash(System.Collections.Generic.IEnumerable<uint> cast, System.Collections.Generic.IEnumerable<uint> area, System.Collections.Generic.IEnumerable<uint> damage, System.Collections.Generic.IEnumerable<uint> knockback)
 method|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|private bool PrintMembers(System.Text.StringBuilder builder)
 method|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public bool Equals(AEAssist4.CombatRoutine.Contracts.ForecastEventKey other)
 method|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public static bool op_Equality(AEAssist4.CombatRoutine.Contracts.ForecastEventKey left, AEAssist4.CombatRoutine.Contracts.ForecastEventKey right)
@@ -3529,6 +3562,7 @@ property|AEAssist4.CombatRoutine.Contracts.ActionAttempt|public AEAssist4.Combat
 property|AEAssist4.CombatRoutine.Contracts.ActionAttempt|public AEAssist4.CombatRoutine.Contracts.ActionLane Lane { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionAttempt|public AEAssist4.CombatRoutine.Contracts.AttemptId Id { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionAttempt|public AEAssist4.CombatRoutine.Contracts.ConfirmPolicy ConfirmPolicy { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.ActionAttempt|public AEAssist4.CombatRoutine.Contracts.ExecutionOrigin Origin { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionAttempt|public System.Nullable<System.Numerics.Vector3> TargetLocationYalms { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionAttempt|public System.Nullable<ulong> TargetObjectId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionAttempt|public bool IsLocallyDispatched { get; init; }
@@ -3569,10 +3603,10 @@ property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatR
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatRoutine.Contracts.ActionLane Lane { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatRoutine.Contracts.ActionTarget Target { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatRoutine.Contracts.ConfirmPolicy ConfirmPolicy { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatRoutine.Contracts.ExecutionOrigin Origin { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatRoutine.Contracts.OgcdWeavePolicy OgcdWeavePolicy { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public AEAssist4.CombatRoutine.Contracts.WeaveTiming Weave { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public System.Nullable<long> DeadlineMs { get; init; }
-property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool AllowGcdTailOgcd { get; init; }
-property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool AllowIdleOgcd { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool AllowInvincibleTarget { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool DungeonTrash { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActionIntent|public bool HoldGcdCycle { get; init; }
@@ -3609,6 +3643,10 @@ property|AEAssist4.CombatRoutine.Contracts.ActionTarget|public static AEAssist4.
 property|AEAssist4.CombatRoutine.Contracts.ActionTarget|public static AEAssist4.CombatRoutine.Contracts.ActionTarget Self { get; }
 property|AEAssist4.CombatRoutine.Contracts.ActionTarget|public ulong Value { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ActivationId|public long Value { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public bool IsActive { get; }
+property|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public long MaxLeadMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public long MinLeadMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow|public long TargetLeadMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.AoeCapsule|public System.Numerics.Vector3 End { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.AoeCapsule|public System.Numerics.Vector3 Start { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.AoeCapsule|public float HalfWidthYalms { get; init; }
@@ -3748,14 +3786,15 @@ property|AEAssist4.CombatRoutine.Contracts.CasterMobilityHints|public ulong Reco
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public AEAssist4.CombatRoutine.Contracts.CasterMoveCommitmentFlags Flags { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public bool CanWeaveTeleport { get; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public bool DashToAllyReady { get; }
+property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public bool HysteresisHeld { get; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public bool IsValid { get; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public bool NeedStopBeforeNextCast { get; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public bool RequestSlidecastAdvance { get; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public bool SelfAnchorReturnReady { get; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public byte AvailableInstantGcds { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public byte InstantGcdBreakdown { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public int PlanEpoch { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public int PlannedNextCastMs { get; init; }
-property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public int Reserved { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public int SelfAnchorRemainingMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CasterMoveCommitment|public int StopFlushMarginMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ChatCommandRegistration|public abstract string Command { abstract get; }
@@ -3787,6 +3826,7 @@ property|AEAssist4.CombatRoutine.Contracts.CombatFrame|public AEAssist4.CombatRo
 property|AEAssist4.CombatRoutine.Contracts.CombatFrame|public AEAssist4.CombatRoutine.Contracts.CombatFrameHeader Header { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CombatFrame|public AEAssist4.CombatRoutine.Contracts.CurrentTargetSnapshot CurrentTarget { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CombatFrame|public AEAssist4.CombatRoutine.Contracts.EncounterSnapshot Encounter { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.CombatFrame|public AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection TimingProjection { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CombatFrame|public AEAssist4.CombatRoutine.Contracts.EnemyListSnapshot EnemyList { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CombatFrame|public AEAssist4.CombatRoutine.Contracts.EntityIndex EntityIndex { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.CombatFrame|public AEAssist4.CombatRoutine.Contracts.ExecutionHistory ExecutionHistory { get; init; }
@@ -3921,6 +3961,15 @@ property|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|public System.Nulla
 property|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|public System.Nullable<uint> ContentId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|public System.Nullable<uint> TerritoryId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot|public System.Nullable<ushort> ActiveFateId { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public bool HasAttackableTarget { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public bool IsGlobalDowntime { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public bool IsPhaseGraphActive { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public bool IsProjected { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public long EffectiveDowntimeInMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public long FightRemainingMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public long GlobalActionLockInMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public long PrimaryTargetUntargetableInMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection|public static AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection None { get; }
 property|AEAssist4.CombatRoutine.Contracts.EnemyListEntry|public System.Nullable<bool> HasTopEnmity { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.EnemyListEntry|public int Enmity { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.EnemyListEntry|public ulong ObjectId { get; init; }
@@ -3959,6 +4008,8 @@ property|AEAssist4.CombatRoutine.Contracts.EntitySnapshot|public System.Nullable
 property|AEAssist4.CombatRoutine.Contracts.EntitySnapshot|public System.Nullable<int> RenderFlags { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.EntitySnapshot|public System.Nullable<long> CastRemainingMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.EntitySnapshot|public System.Nullable<long> CastTotalMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EntitySnapshot|public System.Nullable<long> EffectiveResolveRemainingMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.EntitySnapshot|public System.Nullable<long> ResolveRemainingMsOrCast { get; }
 property|AEAssist4.CombatRoutine.Contracts.EntitySnapshot|public System.Nullable<uint> BattleNpcNameId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.EntitySnapshot|public System.Nullable<uint> CastActionId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.EntitySnapshot|public System.Nullable<uint> CurrentHp { get; init; }
@@ -3986,9 +4037,11 @@ property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public AEAssist
 property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public AEAssist4.CombatRoutine.Contracts.AttemptId AttemptId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public AEAssist4.CombatRoutine.Contracts.ExecutionEvidenceKind Evidence { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public AEAssist4.CombatRoutine.Contracts.ExecutionHistoryState State { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public AEAssist4.CombatRoutine.Contracts.ExecutionOrigin Origin { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public System.Nullable<AEAssist4.CombatRoutine.Contracts.RequestId> RequestId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public System.Nullable<System.Numerics.Vector3> TargetLocationYalms { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public System.Nullable<ulong> TargetObjectId { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public bool IsManualOrHotkey { get; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public long EffectiveAtMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public long OccurredAtMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryEntry|public long Sequence { get; init; }
@@ -4001,6 +4054,7 @@ property|AEAssist4.CombatRoutine.Contracts.ExecutionWindow|public System.Nullabl
 property|AEAssist4.CombatRoutine.Contracts.ExecutionWindow|public System.Nullable<long> GcdDurationMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionWindow|public System.Nullable<long> GcdQueueOpenMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionWindow|public System.Nullable<long> GcdRemainingMs { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.ExecutionWindow|public System.Nullable<long> ObservedAnimationLockMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionWindow|public System.Nullable<long> PrePullOpenMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionWindow|public System.Nullable<long> SafetyMarginMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ExecutionWindow|public System.Nullable<long> WeaveLockBudgetMs { get; init; }
@@ -4044,7 +4098,7 @@ property|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public strin
 property|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public string PhaseId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastAnnotationWindow|public string TargetKey { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastCastProfile|public int Count { get; }
-property|AEAssist4.CombatRoutine.Contracts.ForecastCastProfile|public string ScriptHash { get; }
+property|AEAssist4.CombatRoutine.Contracts.ForecastCastProfile|public string ContentHash { get; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public AEAssist4.CombatRoutine.Contracts.ForecastWindowKind Kind { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public int EventId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.ForecastEventKey|public int Occurrence { get; init; }
@@ -4177,6 +4231,7 @@ property|AEAssist4.CombatRoutine.Contracts.ICombatFrame|public abstract System.R
 property|AEAssist4.CombatRoutine.Contracts.ICombatFrame|public abstract System.ReadOnlyMemory<AEAssist4.CombatRoutine.Contracts.PartyMemberSnapshot> Party { abstract get; }
 property|AEAssist4.CombatRoutine.Contracts.ICombatFrame|public abstract System.ReadOnlyMemory<AEAssist4.CombatRoutine.Contracts.StatusSnapshot> Statuses { abstract get; }
 property|AEAssist4.CombatRoutine.Contracts.ICombatFrame|public virtual AEAssist4.CombatRoutine.Contracts.AoeTargetingDecision AoeTargeting { virtual get; }
+property|AEAssist4.CombatRoutine.Contracts.ICombatFrame|public virtual AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection TimingProjection { virtual get; }
 property|AEAssist4.CombatRoutine.Contracts.ICombatFrame|public virtual AEAssist4.CombatRoutine.Contracts.EntityIndex EntityIndex { virtual get; }
 property|AEAssist4.CombatRoutine.Contracts.ICombatFrame|public virtual AEAssist4.CombatRoutine.Contracts.FieldWaymarkSnapshot FieldWaymarks { virtual get; }
 property|AEAssist4.CombatRoutine.Contracts.ICombatFrame|public virtual AEAssist4.CombatRoutine.Contracts.TargetSignSnapshot TargetSigns { virtual get; }
@@ -4702,6 +4757,7 @@ property|AEAssist4.CombatRoutine.Contracts.StatusSnapshot|public System.Nullable
 property|AEAssist4.CombatRoutine.Contracts.StatusSnapshot|public System.Nullable<long> RemainingMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.StatusSnapshot|public System.Nullable<ulong> SourceObjectId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.StatusSnapshot|public System.Nullable<ushort> ExtraParam { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.StatusSnapshot|public bool IsPermanent { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.StatusSnapshot|public uint StatusId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.StatusSnapshot|public ulong TargetObjectId { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.SummonerGauge|public AEAssist4.CombatRoutine.Contracts.SummonerAttunement AttunementType { get; init; }
@@ -5034,6 +5090,7 @@ property|AEAssist4.CombatRoutine.Contracts.WhiteMageGauge|public byte BloodLily 
 property|AEAssist4.CombatRoutine.Contracts.WhiteMageGauge|public byte Lily { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.WhiteMageGauge|public long LilyRemainingMs { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.WorldHints|public AEAssist4.CombatRoutine.Contracts.AntiKnockbackPlanMode AntiKnockbackPlan { get; init; }
+property|AEAssist4.CombatRoutine.Contracts.WorldHints|public AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow AntiKnockbackWindow { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.WorldHints|public AEAssist4.CombatRoutine.Contracts.CasterMobilityHints CasterMobility { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.WorldHints|public AEAssist4.CombatRoutine.Contracts.MeleePositionalFeedback MeleePositional { get; init; }
 property|AEAssist4.CombatRoutine.Contracts.WorldHints|public AEAssist4.CombatRoutine.Contracts.MovementPlanIntent MovementPlan { get; init; }
@@ -5119,6 +5176,7 @@ type|enum|AEAssist4.CombatRoutine.Contracts.EventLossKind|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.ExecutionEventKind|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.ExecutionEvidenceKind|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.ExecutionHistoryState|underlying=byte
+type|enum|AEAssist4.CombatRoutine.Contracts.ExecutionOrigin|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.FieldWaymarkSlot|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.ForecastAnswer|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.ForecastCoverage|underlying=byte
@@ -5152,6 +5210,7 @@ type|enum|AEAssist4.CombatRoutine.Contracts.MonkNadi|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.MovementIntentFlags|underlying=ushort
 type|enum|AEAssist4.CombatRoutine.Contracts.MovementSegmentFlags|underlying=ushort
 type|enum|AEAssist4.CombatRoutine.Contracts.NamedCommandOutcome|underlying=byte
+type|enum|AEAssist4.CombatRoutine.Contracts.OgcdWeavePolicy|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.OverlayPaneKind|underlying=int
 type|enum|AEAssist4.CombatRoutine.Contracts.PartyPositionMask|underlying=byte
 type|enum|AEAssist4.CombatRoutine.Contracts.PartyPosition|underlying=byte
@@ -5278,6 +5337,7 @@ type|readonly struct|AEAssist4.CombatRoutine.Contracts.ActionStateIndex
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.ActionStateSnapshot
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.ActionTarget
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.ActivationId
+type|readonly struct|AEAssist4.CombatRoutine.Contracts.AntiKnockbackWindow
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.AoeCapsule
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.AoeCircle
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.AoeCone
@@ -5317,6 +5377,7 @@ type|readonly struct|AEAssist4.CombatRoutine.Contracts.DragoonGauge
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.EncounterCombatHints
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.EncounterForecastView
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.EncounterSnapshot
+type|readonly struct|AEAssist4.CombatRoutine.Contracts.EncounterTimingProjection
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.EnemyListEntry
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.EnemyListSnapshot
 type|readonly struct|AEAssist4.CombatRoutine.Contracts.EntityIndex

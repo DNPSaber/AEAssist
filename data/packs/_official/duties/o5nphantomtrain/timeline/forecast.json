@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "o5nphantomtrain",
   "encounterId": "ecs-o5nphantomtrain",
-  "encounterHash": "9253dbded31621e6",
-  "liveCasts": {"scriptHash":"9253dbded31621e6365d55917e29ace61acf397eb26c5b32bc49184d699eb6c9","cast":[],"area":[10410],"damage":[10403,10415,10426,10427],"knockback":[]},
+  "encounterHash": "58cf8774a5579a76",
+  "liveCasts": {"contentHash":"58cf8774a5579a76db3b8d9790a60d4f93cc6b3a6ccd86ba1e0bbcc9f1062980","cast":[],"area":[10410],"damage":[10403,10415,10426,10427],"knockback":[]},
   "coverage": [],
   "windows": []
 }

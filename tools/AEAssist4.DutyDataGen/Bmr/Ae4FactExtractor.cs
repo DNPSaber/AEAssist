@@ -15,16 +15,94 @@ internal static class Ae4FactExtractor
     private static readonly CSharpParseOptions ParseOptions =
         CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
 
+    private static readonly CSharpCompilationOptions CompilationOptions =
+        new(OutputKind.DynamicallyLinkedLibrary);
+
+    private static readonly Lazy<MetadataReference[]> SharedMetadataReferences = new(CreateMetadataReferences);
+
+    private static readonly HashSet<string> KnownBuiltInComponentTypes = new(StringComparer.Ordinal)
+    {
+        "SimpleAoeComponent",
+        "CleaveComponent",
+        "SpreadFromCastComponent",
+        "SpreadFromIconComponent",
+        "StackWithCastComponent",
+        "StackWithIconComponent",
+        "LineStackComponent",
+        "BaitAwayComponent",
+        "SharedTankbusterComponent",
+        "KnockbackComponent",
+        "Gaze",
+        "TowerComponent",
+        "ForcedMarchComponent",
+        "StayMoveComponent",
+        "MisdirectionComponent",
+        "VoidzoneComponent"
+    };
+
+    private static readonly HashSet<string> HazardFactoryNames = new(StringComparer.Ordinal)
+    {
+        "Circle", "Donut", "Cone", "Rect", "Cross", "Polygon"
+    };
+
     private const int MaxEvalDepth = 16;
+
+    private static MetadataReference[] CreateMetadataReferences()
+    {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void TryAdd(string? path)
+        {
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                paths.Add(path);
+        }
+
+        TryAdd(typeof(object).Assembly.Location);
+        TryAdd(typeof(Enumerable).Assembly.Location);
+        TryAdd(typeof(Vector2).Assembly.Location);
+        TryAdd(typeof(List<>).Assembly.Location);
+        TryAdd(typeof(AEAssist4.Mechanics.EncounterModule).Assembly.Location);
+        TryAdd(typeof(AEAssist4.CombatRoutine.Contracts.ActionKind).Assembly.Location);
+
+        var coreDir = Path.GetDirectoryName(typeof(object).Assembly.Location);
+        if (!string.IsNullOrEmpty(coreDir))
+        {
+            TryAdd(Path.Combine(coreDir, "System.Runtime.dll"));
+            TryAdd(Path.Combine(coreDir, "System.Collections.dll"));
+            TryAdd(Path.Combine(coreDir, "System.Numerics.Vectors.dll"));
+            TryAdd(Path.Combine(coreDir, "netstandard.dll"));
+        }
+
+        var refs = new MetadataReference[paths.Count];
+        var idx = 0;
+        foreach (var p in paths)
+            refs[idx++] = MetadataReference.CreateFromFile(p);
+        return refs;
+    }
 
     private sealed class ScriptSymbolTable
     {
+        private readonly Dictionary<SyntaxTree, SemanticModel> _models = [];
+
+        public CSharpCompilation? Compilation { get; set; }
         public Dictionary<string, Dictionary<string, uint>> Enums { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, List<ClassDeclarationSyntax>> ClassesByName { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, ExpressionSyntax> StaticMembers { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, List<MethodDeclarationSyntax>> MethodsByName { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, List<uint>> RegisteredOidsByStage { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, string> ClassFileByName { get; } = new(StringComparer.Ordinal);
+
+        public SemanticModel? GetSemanticModel(SyntaxNode node)
+        {
+            if (Compilation is null)
+                return null;
+            var tree = node.SyntaxTree;
+            if (!_models.TryGetValue(tree, out var model))
+            {
+                model = Compilation.GetSemanticModel(tree, ignoreAccessibility: true);
+                _models[tree] = model;
+            }
+            return model;
+        }
 
         public void AddMember(string owner, string name, ExpressionSyntax expr)
         {
@@ -69,13 +147,13 @@ internal static class Ae4FactExtractor
         uint territoryId = 0u)
     {
         var table = new ScriptSymbolTable();
-        var allTrees = new List<(string FileName, CompilationUnitSyntax Root)>();
+        var syntaxTrees = new List<SyntaxTree>();
 
         foreach (var (fileName, source) in sources)
         {
             var tree = CSharpSyntaxTree.ParseText(source, ParseOptions, fileName);
+            syntaxTrees.Add(tree);
             var root = tree.GetCompilationUnitRoot();
-            allTrees.Add((fileName, root));
 
             foreach (var en in root.DescendantNodes().OfType<EnumDeclarationSyntax>())
             {
@@ -114,6 +192,20 @@ internal static class Ae4FactExtractor
             }
         }
 
+        if (syntaxTrees.Count > 0)
+        {
+            var implicitUsingsTree = CSharpSyntaxTree.ParseText(
+                "global using System;\nglobal using System.Numerics;\n",
+                ParseOptions,
+                "__ImplicitGlobalUsings.g.cs");
+            syntaxTrees.Insert(0, implicitUsingsTree);
+            table.Compilation = CSharpCompilation.Create(
+                $"Ae4Fact_{dutyKey}",
+                syntaxTrees,
+                SharedMetadataReferences.Value,
+                CompilationOptions);
+        }
+
         // Discover outer script classes and RegisterBoss calls.
         var outerScriptNames = new List<string>();
         var registerOrder = new List<string>();
@@ -121,13 +213,7 @@ internal static class Ae4FactExtractor
 
         foreach (var (name, partials) in table.ClassesByName)
         {
-            var isScript = partials.Any(p =>
-            {
-                var bt = p.BaseList?.ToString() ?? string.Empty;
-                return bt.Contains("MultiBossEncounterScript", StringComparison.Ordinal)
-                       || bt.Contains("IEncounterScript", StringComparison.Ordinal)
-                       || bt.Contains("EcsEncounterModule", StringComparison.Ordinal);
-            });
+            var isScript = partials.Any(p => IsEncounterScriptType(p, table));
             if (!isScript)
                 continue;
             outerScriptNames.Add(name);
@@ -193,12 +279,7 @@ internal static class Ae4FactExtractor
             {
                 if (!table.ClassesByName.TryGetValue(scriptName, out var partials))
                     continue;
-                var isEncounterModule = partials.Any(p =>
-                {
-                    var bt = p.BaseList?.ToString() ?? string.Empty;
-                    return bt.Contains("EncounterModule", StringComparison.Ordinal)
-                           || bt.Contains("EcsEncounterModule", StringComparison.Ordinal);
-                });
+                var isEncounterModule = partials.Any(p => IsEncounterModuleType(p, table));
                 if (!isEncounterModule)
                     continue;
                 results.Add(BuildStageFact(dutyKey, territoryId, scriptName, scriptName, partials, table, isSingleBoss: true));
@@ -248,11 +329,12 @@ internal static class Ae4FactExtractor
                 {
                     if (!isStage)
                     {
-                        var bt = p.BaseList?.ToString() ?? string.Empty;
-                        var isCustomComp = bt.Contains("EncounterComponent", StringComparison.Ordinal)
-                                           || bt.Contains("Component", StringComparison.Ordinal);
+                        var isCustomComp = IsEncounterComponentType(p, table);
                         if (isCustomComp)
+                        {
                             CollectUIntIds(p, clsName, outerName, table, fact.CustomHandledActionIds);
+                            ExtractSemanticComponentFacts(p, clsName, outerName, table, fact);
+                        }
                     }
 
                     CollectUIntIds(p, clsName, outerName, table, fact.AllReferencedUIntIds);
@@ -270,6 +352,7 @@ internal static class Ae4FactExtractor
                 var (owner, method) = methodQueue.Dequeue();
                 CollectUIntIds(method, owner, outerName, table, fact.AllReferencedUIntIds);
                 ExtractComponentsFromNode(method, owner, outerName, table, fact);
+                ExtractSemanticEmissionsFromNode(method, owner, outerName, table, fact);
                 ExtractBlueprintCallsFromNode(method, owner, outerName, table, fact);
                 ExtractDirectDonutSectors(method, owner, outerName, table, fact);
                 EnqueueReferencedHelpers(method, owner, outerName, table, visitedClasses, classQueue, visitedMethods, methodQueue);
@@ -818,7 +901,8 @@ internal static class Ae4FactExtractor
     {
         foreach (var oc in node.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
         {
-            var typeName = BmrAstParser.StripGenericArgs(BmrAstParser.LastSegment(oc.Type.ToString()));
+            var syntacticTypeName = BmrAstParser.StripGenericArgs(BmrAstParser.LastSegment(oc.Type.ToString()));
+            var typeName = ResolveBuiltInComponentTypeName(oc, syntacticTypeName, table);
             if (oc.ArgumentList is null && oc.Initializer is null)
                 continue;
             var args = oc.ArgumentList?.Arguments ?? default;
@@ -1453,5 +1537,380 @@ internal static class Ae4FactExtractor
             default:
                 return false;
         }
+    }
+
+    private static bool InheritsFrom(INamedTypeSymbol? symbol, string targetName)
+    {
+        if (symbol is null)
+            return false;
+
+        for (var cur = symbol; cur is not null && cur.TypeKind != TypeKind.Error; cur = cur.BaseType)
+        {
+            if (string.Equals(cur.Name, targetName, StringComparison.Ordinal))
+                return true;
+        }
+
+        foreach (var iface in symbol.AllInterfaces)
+        {
+            if (iface.TypeKind != TypeKind.Error && string.Equals(iface.Name, targetName, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsEncounterScriptType(ClassDeclarationSyntax cls, ScriptSymbolTable table)
+    {
+        var model = table.GetSemanticModel(cls);
+        if (model?.GetDeclaredSymbol(cls) is INamedTypeSymbol sym
+            && sym.BaseType is { TypeKind: not TypeKind.Error })
+        {
+            if (InheritsFrom(sym, "MultiBossEncounterScript")
+                || InheritsFrom(sym, "IEncounterScript")
+                || InheritsFrom(sym, "EcsEncounterModule"))
+                return true;
+        }
+
+        var bt = cls.BaseList?.ToString() ?? string.Empty;
+        return bt.Contains("MultiBossEncounterScript", StringComparison.Ordinal)
+               || bt.Contains("IEncounterScript", StringComparison.Ordinal)
+               || bt.Contains("EcsEncounterModule", StringComparison.Ordinal);
+    }
+
+    private static bool IsEncounterModuleType(ClassDeclarationSyntax cls, ScriptSymbolTable table)
+    {
+        var model = table.GetSemanticModel(cls);
+        if (model?.GetDeclaredSymbol(cls) is INamedTypeSymbol sym
+            && sym.BaseType is { TypeKind: not TypeKind.Error })
+        {
+            if (InheritsFrom(sym, "EncounterModule") || InheritsFrom(sym, "EcsEncounterModule"))
+                return true;
+        }
+
+        var bt = cls.BaseList?.ToString() ?? string.Empty;
+        return bt.Contains("EncounterModule", StringComparison.Ordinal)
+               || bt.Contains("EcsEncounterModule", StringComparison.Ordinal);
+    }
+
+    private static bool IsEncounterComponentType(ClassDeclarationSyntax cls, ScriptSymbolTable table)
+    {
+        var model = table.GetSemanticModel(cls);
+        if (model?.GetDeclaredSymbol(cls) is INamedTypeSymbol sym
+            && sym.BaseType is { TypeKind: not TypeKind.Error })
+        {
+            if (InheritsFrom(sym, "EncounterComponent"))
+                return true;
+        }
+
+        var bt = cls.BaseList?.ToString() ?? string.Empty;
+        return bt.Contains("EncounterComponent", StringComparison.Ordinal)
+               || bt.Contains("Component", StringComparison.Ordinal);
+    }
+
+    private static string ResolveBuiltInComponentTypeName(
+        ObjectCreationExpressionSyntax oc,
+        string syntacticTypeName,
+        ScriptSymbolTable table)
+    {
+        if (KnownBuiltInComponentTypes.Contains(syntacticTypeName))
+            return syntacticTypeName;
+
+        var model = table.GetSemanticModel(oc);
+        if (model is null)
+            return syntacticTypeName;
+
+        var typeSym = model.GetTypeInfo(oc).Type as INamedTypeSymbol;
+        if (typeSym is not null && typeSym.TypeKind != TypeKind.Error && KnownBuiltInComponentTypes.Contains(typeSym.Name))
+            return typeSym.Name;
+
+        return syntacticTypeName;
+    }
+
+    private static void ExtractSemanticComponentFacts(
+        ClassDeclarationSyntax cls,
+        string clsName,
+        string outerName,
+        ScriptSymbolTable table,
+        Ae4StageFact fact)
+    {
+        // Check renamed/wrapped subclasses inheriting from KnockbackComponent or SimpleAoeComponent.
+        var model = table.GetSemanticModel(cls);
+        if (model?.GetDeclaredSymbol(cls) is INamedTypeSymbol clsSym)
+        {
+            var isKbSub = !string.Equals(clsName, "KnockbackComponent", StringComparison.Ordinal)
+                          && !string.Equals(clsName, "Knockback", StringComparison.Ordinal)
+                          && InheritsFrom(clsSym, "KnockbackComponentBase");
+            var isAoeSub = !string.Equals(clsName, "SimpleAoeComponent", StringComparison.Ordinal)
+                           && InheritsFrom(clsSym, "SimpleAoeComponent");
+            if (isKbSub || isAoeSub)
+            {
+                var baseArgsList = new List<SeparatedSyntaxList<ArgumentSyntax>>();
+                if (cls.BaseList?.Types.FirstOrDefault() is PrimaryConstructorBaseTypeSyntax pbt)
+                    baseArgsList.Add(pbt.ArgumentList.Arguments);
+                foreach (var ctor in cls.Members.OfType<ConstructorDeclarationSyntax>())
+                {
+                    if (ctor.Initializer is { } init && init.IsKind(SyntaxKind.BaseConstructorInitializer))
+                        baseArgsList.Add(init.ArgumentList.Arguments);
+                }
+
+                foreach (var args in baseArgsList)
+                {
+                    if (isKbSub)
+                    {
+                        var aidExpr = FindArgExpr(args, 1, "actionId");
+                        var distExpr = FindArgExpr(args, 2, "distanceYalms");
+                        if (aidExpr is not null
+                            && distExpr is not null
+                            && TryEvalUInt(aidExpr, table, clsName, outerName, out var aid) && aid != 0u
+                            && TryEvalFloat(distExpr, table, clsName, outerName, out var dist) && float.IsFinite(dist))
+                        {
+                            var isRadial = EvalBoolArg(FindArgExpr(args, 3, "isRadial"), model, true);
+                            var ignoreImm = EvalBoolArg(FindArgExpr(args, 4, "ignoreImmunity"), model, false);
+                            var isDrawIn = EvalBoolArg(FindArgExpr(args, 5, "isDrawIn"), model, false);
+                            AddKnockbackFactUnique(fact, new FactKnockback(aid, dist, isRadial, isDrawIn, ignoreImm, clsName));
+                        }
+                    }
+                    else if (isAoeSub)
+                    {
+                        var aidExpr = FindArgExpr(args, 1, "actionId");
+                        var p1Expr = FindArgExpr(args, 3, "param1");
+                        if (aidExpr is not null
+                            && p1Expr is not null
+                            && TryEvalUInt(aidExpr, table, clsName, outerName, out var aid) && aid != 0u
+                            && TryEvalFloat(p1Expr, table, clsName, outerName, out var p1) && float.IsFinite(p1))
+                        {
+                            var shapeExpr = FindArgExpr(args, 2, "shape");
+                            var shape = shapeExpr is null ? "Circle" : BmrAstParser.LastSegment(shapeExpr.ToString());
+                            var p2 = TryEvalFloat(FindArgExpr(args, 4, "param2"), table, clsName, outerName, out var v2) ? v2 : 0f;
+                            var p3 = TryEvalFloat(FindArgExpr(args, 5, "param3"), table, clsName, outerName, out var v3) ? v3 : 0f;
+                            var originExpr = FindArgExpr(args, 6, "originSource");
+                            var origin = originExpr is null ? "SourceActor" : BmrAstParser.LastSegment(originExpr.ToString());
+                            var isCharge = EvalBoolArg(FindArgExpr(args, 7, "isChargeRect"), model, false);
+                            AddAoeFactUnique(fact, new FactAoe(aid, clsName, ExpectCastLocation: false, origin, shape, p1, p2, p3, isCharge, clsName));
+                        }
+                    }
+                }
+            }
+        }
+
+        ExtractSemanticEmissionsFromNode(cls, clsName, outerName, table, fact);
+    }
+
+    private static void ExtractSemanticEmissionsFromNode(
+        SyntaxNode node,
+        string owner,
+        string outer,
+        ScriptSymbolTable table,
+        Ae4StageFact fact)
+    {
+        var model = table.GetSemanticModel(node);
+        if (model is null)
+            return;
+
+        // Detect HazardSpec.* factory calls (even via type alias or using static).
+        foreach (var inv in node.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (model.GetSymbolInfo(inv).Symbol is not IMethodSymbol methodSym)
+                continue;
+
+            var containing = methodSym.ContainingType;
+            if (containing is null || containing.TypeKind == TypeKind.Error)
+                continue;
+
+            if (string.Equals(containing.Name, "HazardSpec", StringComparison.Ordinal)
+                && HazardFactoryNames.Contains(methodSym.Name))
+            {
+                var args = inv.ArgumentList.Arguments;
+                var aidExpr = FindArgExpr(args, FindParamIndex(methodSym, "actionId"), "actionId");
+                if (aidExpr is null || !TryEvalUInt(aidExpr, table, owner, outer, out var aid) || aid == 0u)
+                    continue;
+
+                var p1 = 0f;
+                var p2 = 0f;
+                var p3 = 0f;
+                var shape = methodSym.Name;
+                switch (shape)
+                {
+                    case "Circle":
+                        TryEvalFloat(FindArgExpr(args, 1, "radiusYalms"), table, owner, outer, out p1);
+                        break;
+                    case "Donut":
+                        TryEvalFloat(FindArgExpr(args, 2, "outerRadiusYalms"), table, owner, outer, out p1);
+                        TryEvalFloat(FindArgExpr(args, 1, "innerRadiusYalms"), table, owner, outer, out p2);
+                        break;
+                    case "Cone":
+                        TryEvalFloat(FindArgExpr(args, 2, "radiusYalms"), table, owner, outer, out p1);
+                        TryEvalFloat(FindArgExpr(args, 3, "halfAngleRad"), table, owner, outer, out p2);
+                        break;
+                    case "Rect":
+                        TryEvalFloat(FindArgExpr(args, 2, "lengthYalms"), table, owner, outer, out p1);
+                        TryEvalFloat(FindArgExpr(args, 3, "halfWidthYalms"), table, owner, outer, out p2);
+                        break;
+                    case "Cross":
+                        TryEvalFloat(FindArgExpr(args, 2, "lengthYalms"), table, owner, outer, out p1);
+                        TryEvalFloat(FindArgExpr(args, 3, "halfWidthYalms"), table, owner, outer, out p2);
+                        break;
+                }
+
+                AddAoeFactUnique(fact, new FactAoe(aid, owner, ExpectCastLocation: false, "SemanticEmit", shape, p1, p2, p3, IsCharge: false, owner));
+            }
+        }
+
+        // Detect KinematicsSpec { Kind = Knockback, ... } and HazardSpec { ... } including target-typed `new() { ... }`.
+        foreach (var creation in node.DescendantNodes().OfType<BaseObjectCreationExpressionSyntax>())
+        {
+            if (creation.Initializer is null)
+                continue;
+
+            var createdType = model.GetTypeInfo(creation).Type as INamedTypeSymbol;
+            if (createdType is null || createdType.TypeKind == TypeKind.Error)
+                continue;
+
+            if (string.Equals(createdType.Name, "KinematicsSpec", StringComparison.Ordinal))
+            {
+                var isKnockback = false;
+                var aid = 0u;
+                var dist = 0f;
+                var isRadial = false;
+                var immuneCanNegate = false;
+
+                foreach (var assign in creation.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
+                {
+                    var prop = BmrAstParser.LastSegment(assign.Left.ToString());
+                    switch (prop)
+                    {
+                        case "Kind":
+                            isKnockback = BmrAstParser.LastSegment(assign.Right.ToString()) == "Knockback";
+                            break;
+                        case "ActionId":
+                            TryEvalUInt(assign.Right, table, owner, outer, out aid);
+                            break;
+                        case "DistanceYalms":
+                            TryEvalFloat(assign.Right, table, owner, outer, out dist);
+                            break;
+                        case "IsRadial":
+                            isRadial = EvalBoolArg(assign.Right, model, false);
+                            break;
+                        case "ImmuneCanNegate":
+                            immuneCanNegate = EvalBoolArg(assign.Right, model, false);
+                            break;
+                    }
+                }
+
+                if (isKnockback && aid != 0u)
+                {
+                    var isDrawIn = dist < 0f;
+                    AddKnockbackFactUnique(fact, new FactKnockback(aid, MathF.Abs(dist), isRadial, isDrawIn, IgnoreImmunes: !immuneCanNegate, owner));
+                }
+            }
+            else if (string.Equals(createdType.Name, "HazardSpec", StringComparison.Ordinal))
+            {
+                var aid = 0u;
+                var shape = "Circle";
+                var p1 = 0f;
+                var p2 = 0f;
+                var p3 = 0f;
+
+                foreach (var assign in creation.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
+                {
+                    var prop = BmrAstParser.LastSegment(assign.Left.ToString());
+                    switch (prop)
+                    {
+                        case "ActionId":
+                            TryEvalUInt(assign.Right, table, owner, outer, out aid);
+                            break;
+                        case "Shape":
+                            shape = BmrAstParser.LastSegment(assign.Right.ToString());
+                            break;
+                        case "Param1":
+                            TryEvalFloat(assign.Right, table, owner, outer, out p1);
+                            break;
+                        case "Param2":
+                            TryEvalFloat(assign.Right, table, owner, outer, out p2);
+                            break;
+                        case "Param3":
+                            TryEvalFloat(assign.Right, table, owner, outer, out p3);
+                            break;
+                    }
+                }
+
+                if (aid != 0u)
+                    AddAoeFactUnique(fact, new FactAoe(aid, owner, ExpectCastLocation: false, "SemanticEmit", shape, p1, p2, p3, IsCharge: false, owner));
+            }
+        }
+    }
+
+    private static int FindParamIndex(IMethodSymbol method, string paramName)
+    {
+        for (var i = 0; i < method.Parameters.Length; i++)
+        {
+            if (string.Equals(method.Parameters[i].Name, paramName, StringComparison.OrdinalIgnoreCase))
+                return i;
+        }
+        return -1;
+    }
+
+    private static ExpressionSyntax? FindArgExpr(SeparatedSyntaxList<ArgumentSyntax> args, int idx, params string[] names)
+    {
+        foreach (var item in args)
+        {
+            if (item.NameColon is null)
+                continue;
+            var n = item.NameColon.Name.Identifier.ValueText;
+            foreach (var target in names)
+            {
+                if (string.Equals(n, target, StringComparison.OrdinalIgnoreCase))
+                    return item.Expression;
+            }
+        }
+        return idx >= 0 && idx < args.Count && args[idx].NameColon is null ? args[idx].Expression : null;
+    }
+
+    private static bool EvalBoolArg(ExpressionSyntax? expr, SemanticModel? model, bool fallback)
+    {
+        if (expr is null)
+            return fallback;
+        if (model is not null)
+        {
+            var constant = model.GetConstantValue(expr);
+            if (constant.HasValue && constant.Value is bool b)
+                return b;
+        }
+        var s = expr.ToString().Trim();
+        if (string.Equals(s, "true", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(s, "false", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return fallback;
+    }
+
+    private static bool TryEvalFloat(ExpressionSyntax? expr, ScriptSymbolTable table, string owner, string outer, out float value)
+    {
+        value = 0f;
+        return expr is not null && TryEvalFloat(expr, table, owner, outer, out value, 0);
+    }
+
+    private static void AddKnockbackFactUnique(Ae4StageFact fact, FactKnockback kb)
+    {
+        foreach (var existing in fact.KnockbackFacts)
+        {
+            if (existing.ActionId == kb.ActionId
+                && string.Equals(existing.SourceComponent, kb.SourceComponent, StringComparison.Ordinal)
+                && MathF.Abs(existing.Distance - kb.Distance) < 0.01f)
+                return;
+        }
+        fact.KnockbackFacts.Add(kb);
+    }
+
+    private static void AddAoeFactUnique(Ae4StageFact fact, FactAoe aoe)
+    {
+        foreach (var existing in fact.AoeFacts)
+        {
+            if (existing.ActionId == aoe.ActionId
+                && string.Equals(existing.SourceComponent, aoe.SourceComponent, StringComparison.Ordinal)
+                && string.Equals(existing.Shape, aoe.Shape, StringComparison.Ordinal))
+                return;
+        }
+        fact.AoeFacts.Add(aoe);
     }
 }

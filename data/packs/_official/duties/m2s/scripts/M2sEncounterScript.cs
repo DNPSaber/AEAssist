@@ -752,6 +752,8 @@ public sealed class M2sEncounterScript : EcsEncounterModule
         private float _beatStartSec;
         private readonly SweetheartTrack[] _tracks = new SweetheartTrack[MaxTrackedHearts];
         private int _trackCount;
+        private readonly ulong[] _consumedIds = new ulong[MaxTrackedHearts];
+        private int _consumedCount;
 
         public M2sHoneyBLiveHeartsComponent(EncounterModule module) : base(module) { }
 
@@ -762,6 +764,7 @@ public sealed class M2sEncounterScript : EcsEncounterModule
             _beatStartSec = 0f;
             _trackCount = 0;
             Array.Clear(_tracks);
+            ClearConsumed();
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -782,14 +785,17 @@ public sealed class M2sEncounterScript : EcsEncounterModule
                 case AidHoneyBLiveBeat1:
                     CurrentBeat = 1;
                     _beatStartSec = nowSec;
+                    ClearConsumed();
                     break;
                 case AidHoneyBLiveBeat2:
                     CurrentBeat = 2;
                     _beatStartSec = nowSec;
+                    ClearConsumed();
                     break;
                 case AidHoneyBLiveBeat3:
                     CurrentBeat = 3;
                     _beatStartSec = nowSec;
+                    ClearConsumed();
                     break;
             }
         }
@@ -800,6 +806,7 @@ public sealed class M2sEncounterScript : EcsEncounterModule
             {
                 CurrentBeat = 0;
                 _beatStartSec = 0f;
+                ClearConsumed();
             }
         }
 
@@ -809,6 +816,11 @@ public sealed class M2sEncounterScript : EcsEncounterModule
             {
                 CurrentBeat = 0;
                 _beatStartSec = 0f;
+                ClearConsumed();
+            }
+            else if (cast.ActionId == AidSweetheartTouch && caster.EntityId != 0UL)
+            {
+                MarkConsumed(caster.EntityId);
             }
         }
 
@@ -851,7 +863,7 @@ public sealed class M2sEncounterScript : EcsEncounterModule
             for (var i = 0; i < actors.Length; i++)
             {
                 ref readonly var a = ref actors[i];
-                if (a.DataId != OidSweetheart || a.IsDead)
+                if (a.DataId != OidSweetheart || a.IsDead || IsConsumed(a.EntityId))
                     continue;
                 var idx = -1;
                 for (var t = 0; t < _trackCount; t++)
@@ -909,7 +921,7 @@ public sealed class M2sEncounterScript : EcsEncounterModule
             for (var i = 0; i < actors.Length; i++)
             {
                 var a = actors[i];
-                if (a.DataId != OidSweetheart || a.IsDead || Vector2.DistanceSquared(a.PosXZ, ArenaCenterXZ) > maxDistSq)
+                if (a.DataId != OidSweetheart || a.IsDead || IsConsumed(a.EntityId) || Vector2.DistanceSquared(a.PosXZ, ArenaCenterXZ) > maxDistSq)
                     continue;
 
                 var vel = new Vector2(MathF.Sin(a.FacingRad), MathF.Cos(a.FacingRad)) * FallbackSweetheartSpeed;
@@ -938,6 +950,31 @@ public sealed class M2sEncounterScript : EcsEncounterModule
                     id: AidSweetheartTouch ^ unchecked((uint)a.EntityId),
                     dangerWeight: 0.85f, actionId: AidSweetheartTouch));
             }
+        }
+
+        private bool IsConsumed(ulong entityId)
+        {
+            if (entityId == 0UL)
+                return false;
+            for (var i = 0; i < _consumedCount; i++)
+            {
+                if (_consumedIds[i] == entityId)
+                    return true;
+            }
+            return false;
+        }
+
+        private void MarkConsumed(ulong entityId)
+        {
+            if (IsConsumed(entityId) || _consumedCount >= _consumedIds.Length)
+                return;
+            _consumedIds[_consumedCount++] = entityId;
+        }
+
+        private void ClearConsumed()
+        {
+            Array.Clear(_consumedIds, 0, _consumedCount);
+            _consumedCount = 0;
         }
 
         private static int NumHearts(uint sid) => sid switch

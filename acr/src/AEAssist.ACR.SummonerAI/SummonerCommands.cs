@@ -47,7 +47,7 @@ internal static class SummonerCommands
                 return NamedCommandResult.Rejected;
         }
 
-        return NamedCommandResult.Execute(IntentBuild.Ogcd(RadiantAegis.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+        return NamedCommandResult.Execute(IntentBuild.Ogcd(RadiantAegis.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     private static bool IsPrimalRecentlySummoned(ICombatFrame frame) =>

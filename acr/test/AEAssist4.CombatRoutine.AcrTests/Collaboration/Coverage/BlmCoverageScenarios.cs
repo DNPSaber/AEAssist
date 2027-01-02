@@ -66,11 +66,11 @@ internal static class BlmCoverageScenarios
         var observedResult = ogcd.Outcome != ResolverOutcome.Execute
             ? BlmCoverageExpectations.ResultNoDecision
             : ogcd.Intent.ActionKey.Value;
-        var resultMatched = triggered && ogcd.Intent.AllowIdleOgcd;
+        var resultMatched = triggered && ogcd.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle;
 
         var detail = $"{sourceDetail}; regime={mob.Regime}; moveDurationMs={mob.RequiredMoveDurationMs}; "
             + $"moveDistanceYalms={mob.RequiredMoveDistanceYalms:F2}; planSegments={hints.MovementPlan.SegmentCount}; "
-            + $"moving={playerMoving}; targetDummy={IsTargetDummy(frame)}; allowIdleOgcd={ogcd.Intent.AllowIdleOgcd}";
+            + $"moving={playerMoving}; targetDummy={IsTargetDummy(frame)}; allowIdleOgcd={ogcd.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle}";
 
         return new CoverageObservation(
             caseId,

@@ -253,7 +253,7 @@ public sealed class TS1fa1046MechanicsTests
             {
                 var h = sink.Hazards[i];
                 var dur = h.EndSec - nowSec;
-                switch (sink.HazardMeta[i].ActionId)
+                switch (sink.Hazards[i].ActionId)
                 {
                     case AidWeightOfTheLand:
                         Assert.Equal(HazardKind.Circle, h.Kind);
@@ -324,7 +324,7 @@ public sealed class TS1fa1046MechanicsTests
                 new EntitySnapshot[] { MakeNpc(BossEntityId, OidTitan, new Vector2(0f, 0f), currentTargetObjectId: Ally1Id) },
                 Array.Empty<CombatEvent>());
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidRockBuster, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidRockBuster, sink.Hazards[0].ActionId);
 
             module.ResetRun();
             Step(module, tracker, sink, 22_000L, ref frameIdx,

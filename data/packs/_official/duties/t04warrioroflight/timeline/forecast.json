@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t04warrioroflight",
   "encounterId": "ecs-t04warrioroflight",
-  "encounterHash": "b240604216c1b071",
-  "liveCasts": {"scriptHash":"b240604216c1b071486219964e1b06d6281e6fdbec7035e35e7df3b03ac18b61","cast":[],"area":[20237,20240,20241,20248,20251,20253,20254,20256,20258,20259,20260,20261,20266,20299,20300,21076],"damage":[20263,20264,20265,21297,21628],"knockback":[20252]},
+  "encounterHash": "29cf8508778a60ca",
+  "liveCasts": {"contentHash":"29cf8508778a60caa3c04c8fd43ac2771b81faa41bc6c2da4fbb2ec408312fdd","cast":[],"area":[20237,20240,20241,20248,20251,20253,20254,20256,20258,20259,20260,20261,20266,20299,20300,21076],"damage":[20263,20264,20265,21297,21628],"knockback":[20252]},
   "coverage": [],
   "windows": []
 }

@@ -76,7 +76,7 @@ internal static class AstrologianCommands
             || AstrologianStar.TargetPosition(frame, waitOnTrash, forHealing: true) is not { } pos)
             return NamedCommandResult.Rejected;
 
-        return NamedCommandResult.Execute(IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.ForLocation(pos)).Intent with { AllowIdleOgcd = true });
+        return NamedCommandResult.Execute(IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.ForLocation(pos)).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     public static NamedCommandResult DetonateStar(ICombatFrame frame, INamedCommandContext context)
@@ -85,10 +85,10 @@ internal static class AstrologianCommands
             return NamedCommandResult.Rejected;
 
         if (ActionReadyQuery.IsOffCooldownForCommand(frame, StellarDetonation))
-            return NamedCommandResult.Execute(IntentBuild.Ogcd(StellarDetonation.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+            return NamedCommandResult.Execute(IntentBuild.Ogcd(StellarDetonation.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         if (FrameQuery.Action(frame, EarthlyStar.Key)?.ResolvedId == StellarDetonationId
             && ActionReadyQuery.IsOffCooldownForCommand(frame, EarthlyStar))
-            return NamedCommandResult.Execute(IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+            return NamedCommandResult.Execute(IntentBuild.Ogcd(EarthlyStar.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         return NamedCommandResult.Rejected;
     }
 

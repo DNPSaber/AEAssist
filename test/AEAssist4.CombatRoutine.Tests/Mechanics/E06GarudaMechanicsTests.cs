@@ -305,7 +305,7 @@ public sealed class E06GarudaMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-            Assert.Equal(AidStormOfFuryResolveA, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidStormOfFuryResolveA, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
 
             Step(module, tracker, sink, 74_200L, ref frameIdx, selfPos, actors, party,
@@ -318,7 +318,7 @@ public sealed class E06GarudaMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidHandsOfHellResolveBoss, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidHandsOfHellResolveBoss, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 144_800L, ref frameIdx, selfPos, actors, party,
                 [new CombatEvent(CombatEventKind.ActionEffect, AddEntityId, AidHandsOfHellResolveAdd, 144_800L, 4, 4UL, TargetObjectId: DpsAllyId)]);
@@ -438,7 +438,7 @@ public sealed class E06GarudaMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, GarudaEntityId, AidConflagStrike, 330_500L, 1, 1UL) { EffectPositionYalms = center }]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-            Assert.Equal(AidConflagStrike, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidConflagStrike, sink.Hazards[0].ActionId);
             Assert.Equal(31f, sink.Hazards[0].EndSec - t0, 1);
 
             module.ResetRun();
@@ -448,7 +448,7 @@ public sealed class E06GarudaMechanicsTests
             var t1 = Step(module, tracker, sink, 110_000L, ref frameIdx, selfPos, actors, party,
                 [new CombatEvent(CombatEventKind.CastStarted, IfritEntityId, AidTouchdown, 110_000L, 2, 2UL) { EffectPositionYalms = center }]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidTouchdown, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidTouchdown, sink.Hazards[0].ActionId);
             Assert.Equal(5f, sink.Hazards[0].EndSec - t1, 1);
 
             module.ResetRun();
@@ -458,7 +458,7 @@ public sealed class E06GarudaMechanicsTests
             var t2 = Step(module, tracker, sink, 154_300L, ref frameIdx, selfPos, actors, party,
                 [new CombatEvent(CombatEventKind.CastStarted, HelperEntityId, AidEruption, 154_300L, 3, 3UL) { EffectPositionYalms = center }]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidEruption, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidEruption, sink.Hazards[0].ActionId);
             Assert.Equal(3.5f, sink.Hazards[0].EndSec - t2, 1);
         }
         finally
@@ -541,7 +541,7 @@ public sealed class E06GarudaMechanicsTests
             Assert.InRange(kb.OriginXZ.Y, 99.9f, 100.1f);
 
             var hazards = sink.Hazards.ToArray();
-            var metas = sink.HazardMeta.ToArray();
+            var metas = sink.Hazards.ToArray();
             var guardIdx = Array.FindIndex(hazards, h => h.Id == AidIrresistiblePullAuto);
             Assert.True(guardIdx >= 0);
             Assert.Equal(9.2f, hazards[guardIdx].Param2, precision: 2);
@@ -659,7 +659,7 @@ public sealed class E06GarudaMechanicsTests
                     new CombatEvent(CombatEventKind.CastStarted, IfritEntityId, 19427u, 10_000L, 1, 2UL)
                 ]);
             var allCones = sink.Hazards.ToArray();
-            var allMeta = sink.HazardMeta.ToArray();
+            var allMeta = sink.Hazards.ToArray();
             Assert.Equal(4, allCones.Length);
             Assert.All(allCones, c => Assert.True(c.Id >= 0x80000000u));
             var coneBIdx = Enumerable.Range(0, allCones.Length).Single(i =>
@@ -671,7 +671,7 @@ public sealed class E06GarudaMechanicsTests
             Step(module, tracker, sink, 14_500L, ref frameIdx, selfPos, actorsWithFacingHelper, party,
                 [new CombatEvent(CombatEventKind.ActionEffect, helperConeA, 19421u, 14_500L, 2, 3UL)]);
             var remaining = sink.Hazards.ToArray();
-            var remainingMeta = sink.HazardMeta.ToArray();
+            var remainingMeta = sink.Hazards.ToArray();
             Assert.Equal(3, remaining.Length);
             Assert.Contains(remaining, c => c.Id == coneBId);
             Assert.Equal(2, remainingMeta.Count(m => m.ActionId == 19429u));

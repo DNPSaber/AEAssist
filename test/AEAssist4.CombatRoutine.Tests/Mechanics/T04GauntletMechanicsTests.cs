@@ -247,7 +247,7 @@ public sealed class T04GauntletMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(11f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidRotoswipe, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidRotoswipe, sink.Hazards[0].ActionId);
 
             // Spinning swipe 1231 and 1233 both use explicit 0.5s Lumina duration.
             uint[] swipes = [AidSpinSwipeA, AidSpinSwipeB];
@@ -266,7 +266,7 @@ public sealed class T04GauntletMechanicsTests
                 var found = false;
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId == aid)
+                    if (sink.Hazards[i].ActionId == aid)
                     {
                         found = true;
                         Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -314,7 +314,7 @@ public sealed class T04GauntletMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(50f, sink.Hazards[0].Param1);
             Assert.Equal(50f, sink.Hazards[0].Param2);
-            Assert.Equal(AidPox, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidPox, sink.Hazards[0].ActionId);
 
             // Emergency Override (1258) -> soft-enrage raidwide hint recorded in KnownRaidwideActionIds.
             Step(module, tracker, sink, 20_000L, ref frameIdx, selfPos,

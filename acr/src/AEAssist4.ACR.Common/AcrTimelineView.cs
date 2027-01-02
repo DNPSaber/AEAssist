@@ -79,6 +79,33 @@ public sealed class AcrTimelineView
     }
 
     /// <summary>
+    /// 计算距离预计战斗结束的剩余毫秒数（优先消费宿主每帧计算的 <see cref="ICombatFrame.TimingProjection"/>）。
+    /// </summary>
+    public long FightRemainingMs(ICombatFrame frame, long timelineNowMs) =>
+        frame.TimingProjection.IsProjected
+            ? frame.TimingProjection.FightRemainingMs
+            : FightRemainingMs(timelineNowMs);
+
+    /// <summary>
+    /// 统一判定当前是否应为即将到来的时间轴允许爆发窗口保留爆发资源。
+    /// </summary>
+    public bool IsTimelineBurstHeld(long timelineNowMs, long fightRemainingMs, long maxHoldMs, long postBurstTailMs = 0)
+    {
+        if (!HasBurstWindows || IsBurstAllowed(timelineNowMs))
+            return false;
+
+        var nextIn = NextAllowedBurstInMs(timelineNowMs);
+        return nextIn <= maxHoldMs
+            && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + postBurstTailMs);
+    }
+
+    /// <summary>计算考虑时间轴爆发保留后的有效爆发冷却等待毫秒数。</summary>
+    public long EffectiveBurstWaitMs(long timelineNowMs, long actionCdMs, long fightRemainingMs, long maxHoldMs, long postBurstTailMs = 0) =>
+        IsTimelineBurstHeld(timelineNowMs, fightRemainingMs, maxHoldMs, postBurstTailMs)
+            ? Math.Max(actionCdMs, NextAllowedBurstInMs(timelineNowMs))
+            : actionCdMs;
+
+    /// <summary>
     /// 计算距离预计战斗结束的剩余毫秒数：
     /// 多阶段相位图（<see cref="HasPhaseGraph"/>）下静态 <c>lengthMs</c> 是历史采样击杀时长且与实时相位时钟不对齐，
     /// 仅以当前阶段内尚未结算的 <see cref="TimelineEncounterEventKind.Enrage"/> 事件为准；
@@ -208,11 +235,15 @@ public sealed class AcrTimelineView
 
     /// <summary>
     /// 计算考虑存活可攻击目标后的有效停手剩余毫秒数：
-    /// 非全局行动锁/死亡且仍有可攻击目标时，跳过当前时间轴 <c>Untargetable</c>/<c>Invulnerable</c> 窗口继续向后扫描下一个停手窗
-    /// （如后续 <c>ActionLocked</c>/<c>PlayerDead</c> 或未来停手窗），并忽略 <c>0ms</c> 世界提示镜像（明确大于 0 的未来停手预告仍按原样返回）。
+    /// 宿主已发布 <see cref="ICombatFrame.TimingProjection"/> 时直接消费单点投影；
+    /// 无宿主投影的离线测试路径回退本地等价计算。
     /// </summary>
-    public long EffectiveDowntimeInMs(in WorldHints worldHints, long timelineNowMs, bool hasAttackableTarget)
+    public long EffectiveDowntimeInMs(ICombatFrame frame, long timelineNowMs, bool hasAttackableTarget)
     {
+        if (frame.TimingProjection.IsProjected)
+            return frame.TimingProjection.EffectiveDowntimeInMs;
+
+        var worldHints = frame.WorldHints;
         var actionLocked = IsActionLockedAt(timelineNowMs);
         var ignoreCurrentUntargetable = !actionLocked && hasAttackableTarget && IsUntargetableAt(timelineNowMs);
         var timelineDowntime = ignoreCurrentUntargetable
@@ -222,6 +253,16 @@ public sealed class AcrTimelineView
             ? (hintMs == 0 && ignoreCurrentUntargetable ? long.MaxValue : hintMs)
             : long.MaxValue;
         return Math.Min(timelineDowntime, hintDowntime);
+    }
+
+    /// <summary>仅依据时间轴窗口（不含 WorldHints）计算有效停手剩余毫秒数。</summary>
+    public long TimelineOnlyDowntimeInMs(long timelineNowMs, bool hasAttackableTarget)
+    {
+        var actionLocked = IsActionLockedAt(timelineNowMs);
+        var ignoreCurrentUntargetable = !actionLocked && hasAttackableTarget && IsUntargetableAt(timelineNowMs);
+        return ignoreCurrentUntargetable
+            ? NextDowntimeAfter(timelineNowMs)
+            : NextDowntimeInMs(timelineNowMs);
     }
 
     private long NextDowntimeAfter(long timelineNowMs)

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d09saintmociannesarboretum",
   "encounterId": "ecs-d09saintmociannesarboretum",
-  "encounterHash": "73c84ea5d3c368e4",
-  "liveCasts": {"scriptHash":"73c84ea5d3c368e4908f059a5e07104c5db587a706a371745dc2af03686a6fed","cast":[5216],"area":[417,4526,4532,4701,5215,5218,5228,5236,5237,5240,5243,5333,5350,5352,5353,5355,5370],"damage":[2482,5219,5221],"knockback":[]},
+  "encounterHash": "d24e21515cf52148",
+  "liveCasts": {"contentHash":"d24e21515cf521482acc38f00ac3a99d0c469a24857b2d5261b01b7220d15ab5","cast":[5216],"area":[417,4526,4532,4701,5215,5218,5228,5236,5237,5240,5243,5333,5350,5352,5353,5355,5370],"damage":[2482,5219,5221],"knockback":[]},
   "coverage": [],
   "windows": []
 }

@@ -188,7 +188,7 @@ public sealed class D11FractalContinuumHardMechanicsTests
             Assert.Equal(3, sink.Hazards.Length);
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == 10152u)
                 {
                     Assert.Equal(2.5f, sink.Hazards[i].EndSec - now, precision: 2);
@@ -260,7 +260,7 @@ public sealed class D11FractalContinuumHardMechanicsTests
             Assert.Equal(3, s3.Hazards.Length);
             for (var i = 0; i < s3.Hazards.Length; i++)
             {
-                var aid = s3.HazardMeta[i].ActionId;
+                var aid = s3.Hazards[i].ActionId;
                 if (aid == 10173u)
                     Assert.Equal(7.0f, s3.Hazards[i].EndSec - now3, precision: 2);
                 else if (aid == 10159u)

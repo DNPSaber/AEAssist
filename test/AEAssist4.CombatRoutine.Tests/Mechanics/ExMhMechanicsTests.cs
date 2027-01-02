@@ -327,7 +327,7 @@ public sealed class ExMhMechanicsTests
                 Assert.Equal(HazardKind.Donut, sRing2.Hazards[i].Kind);
                 Assert.Equal(14f, sRing2.Hazards[i].Param1); // Outer radius
                 Assert.Equal(8f, sRing2.Hazards[i].Param2);  // Inner radius
-                Assert.Equal(AidConcentric2, sRing2.HazardMeta[i].ActionId);
+                Assert.Equal(AidConcentric2, sRing2.Hazards[i].ActionId);
             }
             Assert.True(sRing2.FutureHazards.Length >= 6, $"Expected Rings 3 & 4 (6 donuts) in future hazards, got {sRing2.FutureHazards.Length}.");
 
@@ -345,7 +345,7 @@ public sealed class ExMhMechanicsTests
                 Assert.Equal(HazardKind.Donut, sRing4.Hazards[i].Kind);
                 Assert.Equal(26f, sRing4.Hazards[i].Param1); // Outer radius
                 Assert.Equal(20f, sRing4.Hazards[i].Param2); // Inner radius
-                Assert.Equal(AidConcentric4, sRing4.HazardMeta[i].ActionId);
+                Assert.Equal(AidConcentric4, sRing4.Hazards[i].ActionId);
             }
         }
         finally
@@ -679,7 +679,7 @@ public sealed class ExMhMechanicsTests
             module.Update(in wOverlap);
             module.Emit(in wOverlap, sOverlap);
             Assert.Empty(sOverlap.SlotAssignments.ToArray());
-            var puddleHazCount = sOverlap.HazardMeta.ToArray().Count(m => m.ActionId == AidGuardianResonanceAoe);
+            var puddleHazCount = sOverlap.Hazards.ToArray().Count(m => m.ActionId == AidGuardianResonanceAoe);
             Assert.True(puddleHazCount >= 16, $"All 16 overlapping Wave 1 + Wave 2 puddles plus bait fences must be emitted, got {puddleHazCount}.");
 
             // Wave 1 resolves at +6.0s.
@@ -746,7 +746,7 @@ public sealed class ExMhMechanicsTests
             Assert.Equal((byte)6, spec.SlotCount);
             Assert.True(spec.IsSingleSoakerTowerSet);
             Assert.DoesNotContain(AidGuardianResonanceTower2, sSoak.RecentAvoidableHazardActionIds.ToArray());
-            var activePuddlesAtSoak = sSoak.HazardMeta.ToArray().Count(m => m.ActionId == AidGuardianResonanceAoe);
+            var activePuddlesAtSoak = sSoak.Hazards.ToArray().Count(m => m.ActionId == AidGuardianResonanceAoe);
             Assert.Equal(16, activePuddlesAtSoak);
 
             // SAM at (81.732, 101.827) must be assigned the nearest open party tower (88.00, 103.99), not (89.98, 92.00).
@@ -1097,7 +1097,7 @@ public sealed class ExMhMechanicsTests
 
             // Initial scan registers both crystals (excluding the 3 trailing exaflare wave circles).
             var s0 = EmitAt(0.5f);
-            Assert.Equal(2, s0.HazardMeta.ToArray().Count(m => m.ActionId is aidCrystalSmall or aidCrystalBig));
+            Assert.Equal(2, s0.Hazards.ToArray().Count(m => m.ActionId is aidCrystalSmall or aidCrystalBig));
 
             // Wave 1 detonates at 6.603s (+1.63s after 43926).
             module.DispatchEventCast(in helper, new ActorCastInfo { ActionId = aidCrystalBig, HasLocation = true, LocationXZ = wave1Crystal.PosXZ }, 6.603f);
@@ -1106,7 +1106,7 @@ public sealed class ExMhMechanicsTests
             var sGap = EmitAt(6.72f);
             var crystalIdx = -1;
             var crystalCount = 0;
-            var gapMeta = sGap.HazardMeta;
+            var gapMeta = sGap.Hazards;
             for (var i = 0; i < gapMeta.Length; i++)
             {
                 if (gapMeta[i].ActionId is aidCrystalSmall or aidCrystalBig)
@@ -1124,7 +1124,7 @@ public sealed class ExMhMechanicsTests
             module.DispatchCastStarted(in helper, new ActorCastInfo { ActionId = aidCrystalSmall, HasLocation = true, LocationXZ = wave2Crystal.PosXZ, EndSec = 7.794f }, 6.821f);
             module.DispatchEventCast(in helper, new ActorCastInfo { ActionId = aidCrystalSmall, HasLocation = true, LocationXZ = wave2Crystal.PosXZ }, 7.758f);
             var sDone = EmitAt(7.80f);
-            Assert.DoesNotContain(sDone.HazardMeta.ToArray(), m => m.ActionId is aidCrystalSmall or aidCrystalBig);
+            Assert.DoesNotContain(sDone.Hazards.ToArray(), m => m.ActionId is aidCrystalSmall or aidCrystalBig);
         }
         finally
         {

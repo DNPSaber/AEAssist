@@ -18,5 +18,5 @@
 ## 验证
 
 ```powershell
-dotnet build test/AEAssist4.HostTestKit -c Debug -p:Platform=x64
+dotnet build test/AEAssist4.HostTestKit -c Release -p:Platform=x64
 ```

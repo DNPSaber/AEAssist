@@ -87,9 +87,9 @@ public sealed class T06ArkveldMechanicsTests
 
     private static int FindHazardByAction(EncounterMechanicSink sink, uint actionId)
     {
-        for (var i = 0; i < sink.HazardMeta.Length; i++)
+        for (var i = 0; i < sink.Hazards.Length; i++)
         {
-            if (sink.HazardMeta[i].ActionId == actionId)
+            if (sink.Hazards[i].ActionId == actionId)
                 return i;
         }
         return -1;

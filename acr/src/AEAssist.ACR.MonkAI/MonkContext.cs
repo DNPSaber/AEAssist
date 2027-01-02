@@ -68,7 +68,7 @@ internal readonly ref struct MonkGcdContext
 
         TimelineNowMs = tracker.TimelineNowMs(frame);
         var queueLeadMs = MonkPolicy.QueueLeadMs(frame, ActionKind.Gcd);
-        FightRemainingMs = timeline.FightRemainingMs(TimelineNowMs);
+        FightRemainingMs = timeline.FightRemainingMs(frame, TimelineNowMs);
         var actionLocked = timeline.IsActionLockedAt(TimelineNowMs);
         var inUntargetableWindow = timeline.IsUntargetableAt(TimelineNowMs);
         var hasAttackableTarget = target.HasValue
@@ -162,8 +162,10 @@ internal readonly ref struct MonkGcdContext
         && _tracker.MeleeEngagement.IsApproachingMeleeSoon(in _target, Distance, MeleeRange);
     public bool AllowDowntimeFallback =>
         !HasTarget
-        || _tracker.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-            Frame, in _target, Distance, DowntimeInMs, autoRangedFillerEnabled: true, MeleeRange);
+        || _tracker.MeleeEngagement.EvaluateRangedFiller(
+            Frame,
+            in _target,
+            new MeleeRangedFillerPolicy(Distance, DowntimeInMs, Enabled: true, MeleeRange)).Allowed;
     public bool AreaOnly => !Frame.AoeDisabled && Hits >= 2 && !MeleeReachable && !NativeMeleeBlocked && !ApproachingMeleeSoon;
     public bool UseAoeCombo => !Frame.AoeDisabled && (Hits >= 3 || AreaOnly);
     // 92 级起三目标仅魔猿用群攻，盗龙与猛豹仍按功力循环；近战够不到时保留群攻兜底。
@@ -272,7 +274,7 @@ internal readonly ref struct MonkOgcdContext
         TimelineNowMs = tracker.TimelineNowMs(frame);
         var ogcdLeadMs = MonkPolicy.QueueLeadMs(frame, ActionKind.Ogcd);
         GcdMs = MonkPolicy.GcdDuration(frame);
-        FightRemainingMs = timeline.FightRemainingMs(TimelineNowMs);
+        FightRemainingMs = timeline.FightRemainingMs(frame, TimelineNowMs);
 
         var target = aimedAt ?? MonkPolicy.AttackTarget(frame);
         var actionLocked = timeline.IsActionLockedAt(TimelineNowMs);

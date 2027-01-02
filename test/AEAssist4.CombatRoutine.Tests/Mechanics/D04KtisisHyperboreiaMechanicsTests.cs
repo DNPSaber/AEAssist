@@ -241,7 +241,7 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
                     [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 25179u, 10_000L, seq++, 1UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) }],
                     out var mod);
                 Assert.Equal(1, sink.Hazards.Length);
-                Assert.Equal(25179u, sink.HazardMeta[0].ActionId);
+                Assert.Equal(25179u, sink.Hazards[0].ActionId);
                 Assert.Equal(pos, sink.Hazards[0].Origin);
                 Assert.Equal(3.0f, sink.Hazards[0].EndSec - t0, 2);
                 mod.ResetRun();
@@ -257,7 +257,7 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
                     [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 25745u, 20_000L, seq++, 2UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) }],
                     out var mod);
                 Assert.Equal(1, sink.Hazards.Length);
-                Assert.Equal(25745u, sink.HazardMeta[0].ActionId);
+                Assert.Equal(25745u, sink.Hazards[0].ActionId);
                 Assert.Equal(HazardKind.Cross, sink.Hazards[0].Kind);
                 Assert.Equal(decoyCastLoc, sink.Hazards[0].Origin);
                 Assert.Equal(10.0f, sink.Hazards[0].EndSec - t0, 2);
@@ -283,7 +283,7 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
                 Assert.Equal(6, sink.Hazards.Length);
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     var expectedOrigin = aid is 25906u or 25898u or 25901u
                         ? castLoc
                         : (aid is 27837u or 25889u ? decoyCastLoc : pos);
@@ -498,7 +498,7 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
-                Assert.Equal(25900u, sink.HazardMeta[i].ActionId);
+                Assert.Equal(25900u, sink.Hazards[i].ActionId);
             }
 
             // Clearing one caster leaves the other three lines intact.
@@ -660,7 +660,7 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
-                Assert.Equal(25900u, sink.HazardMeta[i].ActionId);
+                Assert.Equal(25900u, sink.Hazards[i].ActionId);
                 Assert.Equal(0.35f, sink.Hazards[i].EndSec - sink.Hazards[i].StartSec, 2);
                 Assert.True(sink.Hazards[i].StartSec > world0.NowSec + 5.0f,
                     $"Expected delayed snapshot StartSec for 25900u, got StartSec={sink.Hazards[i].StartSec}, NowSec={world0.NowSec}.");
@@ -910,6 +910,229 @@ public sealed class D04KtisisHyperboreiaMechanicsTests
             Assert.True(selfBeam.SignedDistance(emetPos) > 0f, $"Self beam swept Emet-Selch: sdf={selfBeam.SignedDistance(emetPos)}");
 
             b3Module.ResetRun();
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void Issue511_Boss1Lyssa_HeavySmash_SelfTargeted_GathersWithNpcClusterOutsideHardcodedCenterAndAvoidsPillarPierce()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var script = Assert.IsAssignableFrom<MultiBossEncounterScript>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+            ulong seq = 1UL;
+
+            var arenaCenter = new Vector2(-144f, 49f);
+            var bossPos = new Vector2(-144f, 49f);
+            var playerPos = new Vector2(-142.7f, 35.2f);
+            var npc1Pos = new Vector2(-127.0f, 45.0f);
+            var npc2Pos = new Vector2(-129.0f, 43.0f);
+            var npc3Pos = new Vector2(-131.0f, 37.0f);
+            var expectedClusterCenter = (npc1Pos + npc2Pos) * 0.5f;
+            var oldHardcodedCenter = new Vector2(-139f, 47f);
+
+            const ulong npc1Id = 0x4000_1001UL;
+            const ulong npc2Id = 0x4000_1002UL;
+            const ulong npc3Id = 0x4000_1003UL;
+            const ulong pillar1Id = 0x4000_2001UL;
+            const ulong pillar2Id = 0x4000_2002UL;
+            const ulong pillar3Id = 0x4000_2003UL;
+
+            static EntitySnapshot MakeBuddyEntity(ulong id, Vector2 posXZ, JobRole role) => new(
+                ObjectId: id,
+                DataId: 13270u,
+                Category: CombatEntityCategory.Friendly,
+                PositionYalms: new Vector3(posXZ.X, 496f, posXZ.Y),
+                HitboxRadiusYalms: 0.5f,
+                FacingRadians: 0f,
+                IsMoving: false,
+                IsCasting: false,
+                CastActionId: null,
+                CastRemainingMs: null,
+                IsTargetable: true,
+                IsHostile: false,
+                IsDead: false,
+                InCombat: true,
+                CurrentHp: 40_000u,
+                MaxHp: 40_000u,
+                CurrentMp: 10_000u,
+                MaxMp: 10_000u,
+                CurrentTargetObjectId: BossEntityId)
+            {
+                ObjectKind = EntityObjectKind.BattleNpc,
+                Role = role
+            };
+
+            CombatFrame BuildFrame(long nowMs, Vector2 curPlayerPos, CombatEvent[] events)
+            {
+                var entities = new EntitySnapshot[]
+                {
+                    MakeNpc(BossEntityId, OidLyssa, bossPos),
+                    MakeBuddyEntity(npc1Id, npc1Pos, JobRole.Tank),
+                    MakeBuddyEntity(npc2Id, npc2Pos, JobRole.RangedDps),
+                    MakeBuddyEntity(npc3Id, npc3Pos, JobRole.Healer),
+                    MakeNpc(pillar1Id, 13092u, new Vector2(-135f, 33.422f)),
+                    MakeNpc(pillar2Id, 13092u, new Vector2(-135f, 64.588f)),
+                    MakeNpc(pillar3Id, 13092u, new Vector2(-162f, 48.994f))
+                };
+                return new CombatFrame
+                {
+                    Header = new CombatFrameHeader(nowMs, TerritoryKtisis, frameIdx++),
+                    Player = new PlayerSnapshot(
+                        ObjectId: SelfPlayerId,
+                        JobId: JobId.Bard,
+                        Level: 87,
+                        PositionYalms: new Vector3(curPlayerPos.X, 496f, curPlayerPos.Y),
+                        FacingRadians: 0f,
+                        CurrentHp: 40_000u,
+                        MaxHp: 40_000u,
+                        CurrentMp: 10_000u,
+                        MaxMp: 10_000u,
+                        IsMoving: false,
+                        IsCasting: false,
+                        CastActionId: null,
+                        CastRemainingMs: null,
+                        IsDead: false,
+                        InCombat: true,
+                        CurrentTargetObjectId: BossEntityId)
+                    {
+                        Role = JobRole.RangedDps
+                    },
+                    Entities = entities,
+                    Party = new PartyMemberSnapshot[]
+                    {
+                        new(0, SelfPlayerId, JobId.Bard, 87, 40_000u, 40_000u, 10_000u, 10_000u, false)
+                        {
+                            Role = JobRole.RangedDps,
+                            PositionYalms = new Vector3(curPlayerPos.X, 496f, curPlayerPos.Y)
+                        },
+                        new(1, npc1Id, JobId.DarkKnight, 87, 60_000u, 60_000u, 10_000u, 10_000u, false)
+                        {
+                            Role = JobRole.Tank,
+                            IsNpcBuddy = true,
+                            PositionYalms = new Vector3(npc1Pos.X, 496f, npc1Pos.Y)
+                        },
+                        new(2, npc2Id, JobId.Bard, 87, 37_000u, 37_000u, 10_000u, 10_000u, false)
+                        {
+                            Role = JobRole.RangedDps,
+                            IsNpcBuddy = true,
+                            PositionYalms = new Vector3(npc2Pos.X, 496f, npc2Pos.Y)
+                        },
+                        new(3, npc3Id, JobId.WhiteMage, 87, 41_000u, 41_000u, 10_000u, 10_000u, false)
+                        {
+                            Role = JobRole.Healer,
+                            IsNpcBuddy = true,
+                            PositionYalms = new Vector3(npc3Pos.X, 496f, npc3Pos.Y)
+                        }
+                    },
+                    Statuses = Array.Empty<StatusSnapshot>(),
+                    Events = new CombatEventBatch(Math.Max(0L, nowMs - 16L), nowMs, new EventLoss(EventLossKind.Complete, null), events)
+                };
+            }
+
+            // 1) Self-targeted 25180u alongside 3 concurrent Pillar Pierce (25375u) lines.
+            var frame0 = BuildFrame(55_000L, playerPos, Array.Empty<CombatEvent>());
+            var b1Module = script.SyncActiveBoss(in frame0);
+            Assert.NotNull(b1Module);
+            var world0 = tracker.ProcessFrame(in frame0, activeModule: b1Module);
+            var t0 = world0.NowSec;
+            b1Module!.DispatchCastStarted(
+                new EncounterActor { EntityId = pillar1Id, DataId = 13092u, PositionYalms = new Vector3(-135f, 496f, 33.422f), FacingRad = -0.524f, IsHostile = true },
+                new ActorCastInfo { ActionId = 25375u, LocationXZ = new Vector2(-135f, 33.422f), HasLocation = true, RotationRad = -0.524f, EndSec = t0 + 4.7f },
+                t0);
+            b1Module.DispatchCastStarted(
+                new EncounterActor { EntityId = pillar2Id, DataId = 13092u, PositionYalms = new Vector3(-135f, 496f, 64.588f), FacingRad = -2.618f, IsHostile = true },
+                new ActorCastInfo { ActionId = 25375u, LocationXZ = new Vector2(-135f, 64.588f), HasLocation = true, RotationRad = -2.618f, EndSec = t0 + 4.7f },
+                t0);
+            b1Module.DispatchCastStarted(
+                new EncounterActor { EntityId = pillar3Id, DataId = 13092u, PositionYalms = new Vector3(-162f, 496f, 48.994f), FacingRad = 1.571f, IsHostile = true },
+                new ActorCastInfo { ActionId = 25375u, LocationXZ = new Vector2(-162f, 48.994f), HasLocation = true, RotationRad = 1.571f, EndSec = t0 + 4.7f },
+                t0);
+            b1Module.DispatchCastStarted(
+                new EncounterActor { EntityId = BossEntityId, DataId = OidLyssa, PositionYalms = new Vector3(bossPos.X, 496f, bossPos.Y), IsHostile = true },
+                new ActorCastInfo { ActionId = 25180u, TargetEntityId = SelfPlayerId, EndSec = t0 + 4.7f },
+                t0);
+
+            sink.BeginFrame(world0.NowSec);
+            b1Module.Update(in world0);
+            b1Module.Emit(in world0, sink);
+
+            Assert.True(sink.HasGoal);
+            Assert.Equal(GoalHintKind.StackOnAlly, sink.LastGoalHintKind);
+            Assert.True(sink.GoalIsMandatory);
+            Assert.True(Vector2.Distance(sink.Goal.TargetPosition, expectedClusterCenter) < 1.5f,
+                $"Expected stack goal near NPC cluster {expectedClusterCenter}, got {sink.Goal.TargetPosition}.");
+            Assert.True(Vector2.Distance(sink.Goal.TargetPosition, oldHardcodedCenter) > 8.0f,
+                $"Stack goal must not stay at legacy hardcoded center {oldHardcodedCenter}, got {sink.Goal.TargetPosition}.");
+
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(sink.ArenaBounds);
+            var goalSpec = sink.Goal;
+            var cfg = SolverConfig.Default with { SafetyMarginYalms = 0.25f };
+            var plan = solver.Solve(ws, in domain, sink.Hazards, in goalSpec, SolverPlayerState.Standing(playerPos, 6.0f), world0.NowSec, in cfg);
+
+            Assert.NotEqual(SolveTier.Unavoidable, plan.Tier);
+            Assert.True(plan.NeedsMove);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+            {
+                var sdf = sink.Hazards[i].SignedDistance(plan.TargetPoint);
+                Assert.True(sdf >= 0.25f - 1e-2f,
+                    $"Expected TargetPoint {plan.TargetPoint} outside hazard {i} (action {sink.Hazards[i].ActionId}), got sdf={sdf}.");
+            }
+
+            var alliesWithinStack = 0;
+            if (Vector2.Distance(plan.TargetPoint, npc1Pos) <= 6.0f) alliesWithinStack++;
+            if (Vector2.Distance(plan.TargetPoint, npc2Pos) <= 6.0f) alliesWithinStack++;
+            if (Vector2.Distance(plan.TargetPoint, npc3Pos) <= 6.0f) alliesWithinStack++;
+            Assert.True(alliesWithinStack >= 2,
+                $"Expected TargetPoint {plan.TargetPoint} within 6.0y of at least 2 NPC buddies, got {alliesWithinStack}.");
+
+            // ActionEffect(25180u) clears stack goal cleanly.
+            var frameResolved = BuildFrame(59_800L, plan.TargetPoint,
+            [
+                new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 25180u, 59_800L, 0, seq++, TargetObjectId: SelfPlayerId)
+            ]);
+            var worldResolved = tracker.ProcessFrame(in frameResolved, activeModule: b1Module);
+            sink.BeginFrame(worldResolved.NowSec);
+            b1Module.Update(in worldResolved);
+            b1Module.Emit(in worldResolved, sink);
+            Assert.False(sink.HasGoal);
+
+            // 2) NPC-targeted 25180u emits StackOnAlly on the exact carrier immediately, and confirms IsPartyStack after 0.2s.
+            var frameNpcStack = BuildFrame(80_000L, playerPos,
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 25180u, 80_000L, 0, seq++, TargetObjectId: npc2Id)
+            ]);
+            var worldNpcStack = tracker.ProcessFrame(in frameNpcStack, activeModule: b1Module);
+            sink.BeginFrame(worldNpcStack.NowSec);
+            b1Module.Update(in worldNpcStack);
+            b1Module.Emit(in worldNpcStack, sink);
+
+            Assert.True(sink.HasGoal);
+            Assert.Equal(GoalHintKind.StackOnAlly, sink.LastGoalHintKind);
+            Assert.Equal(npc2Id, sink.Goal.TargetEntityId);
+            Assert.Equal(npc2Pos, sink.Goal.TargetPosition);
+            Assert.False(sink.Goal.IsPartyStack);
+
+            var frameNpcStackConfirmed = BuildFrame(80_300L, playerPos, Array.Empty<CombatEvent>());
+            var worldNpcStackConfirmed = tracker.ProcessFrame(in frameNpcStackConfirmed, activeModule: b1Module);
+            sink.BeginFrame(worldNpcStackConfirmed.NowSec);
+            b1Module.Update(in worldNpcStackConfirmed);
+            b1Module.Emit(in worldNpcStackConfirmed, sink);
+
+            Assert.True(sink.Goal.IsPartyStack);
+            Assert.Equal(npc2Id, sink.Goal.TargetEntityId);
+            Assert.Equal(npc2Pos, sink.Goal.TargetPosition);
+
+            b1Module.ResetRun();
         }
         finally
         {

@@ -341,7 +341,7 @@ public sealed class A5NRatfinxTwinkledinksMechanicsTests
             var hmFound = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidGlupgloop && sink.Hazards[i].Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidGlupgloop && sink.Hazards[i].Kind == HazardKind.Circle)
                 {
                     hmFound = true;
                     Assert.Equal(8f, sink.Hazards[i].Param1);
@@ -361,7 +361,7 @@ public sealed class A5NRatfinxTwinkledinksMechanicsTests
             var castFound = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidGlupgloop
+                if (sink.Hazards[i].ActionId == AidGlupgloop
                     && sink.Hazards[i].Kind == HazardKind.Circle
                     && Vector2.Distance(sink.Hazards[i].Origin, new Vector2(5f, -192f)) < 0.01f
                     && MathF.Abs((sink.Hazards[i].EndSec - tCast) - 3.0f) < 0.2f)
@@ -433,7 +433,7 @@ public sealed class A5NRatfinxTwinkledinksMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(40f, sink.Hazards[0].Param1);
             Assert.Equal(2f, sink.Hazards[0].Param2);
-            Assert.Equal(AidGobstraight, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidGobstraight, sink.Hazards[0].ActionId);
 
             // Boss casts Boost (5522, 6.0s) -> suppresses Gobstraight, emits raidwide hints for 5522 and resolve 5523.
             Step(module, tracker, sink, 20_000L, ref frameIdx, selfPos,

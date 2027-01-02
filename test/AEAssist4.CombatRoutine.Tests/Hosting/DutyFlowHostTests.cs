@@ -428,6 +428,97 @@ public sealed class DutyFlowHostTests : IDisposable
     }
 
     [Fact]
+    public void LevelQueuePreflightsOutstandingJobsAndSkipsMissingBowBeforeConfirmingBlackMage()
+    {
+        const byte bard = (byte)JobId.Bard;
+        const byte blackMage = (byte)JobId.BlackMage;
+        const byte dancer = (byte)JobId.Dancer;
+        var plan = LevelQueue(new((byte)JobId.Ninja), new(bard), new(blackMage), new(dancer));
+        plan.AutoLevelTargetLevel = 100;
+        _world.SetPlayer(_world.Player with { Job = JobId.Ninja, Level = 100 });
+        _control.JobLevels[bard] = 80;
+        _control.JobLevels[blackMage] = 64;
+        _control.JobLevels[dancer] = 80;
+        _control.JobGearsetIssues[bard] = DutyLevelJobIssue.MissingMainHand;
+        _control.MissingLevelGear[bard] = [1234u];
+        _duty.StartCycle();
+        RunUntil(() => _control.RequestedJobs.Count != 0, "submit black mage");
+        Assert.Contains(dancer, _control.CheckedGearsetJobs);
+        Assert.DoesNotContain((byte)JobId.Ninja, _control.CheckedGearsetJobs);
+        Assert.Equal(DutyLevelJobIssue.MissingMainHand, _duty.LevelJobIssues[bard]);
+        Assert.Equal([1234u], _duty.MissingLevelGear(bard));
+        Assert.Equal(2, _duty.LevelJobIndex);
+        RunSeconds(1);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+        _world.SetPlayer(_world.Player with { Job = JobId.BlackMage, Level = 64 });
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(blackMage, Assert.Single(_control.RequestedJobs));
+        Assert.Equal(6u, _control.LastQueuedDutySupportConditionId);
+        Assert.Equal(4, plan.LevelJobs.Count);
+        _duty.StopCycle();
+        Assert.Empty(_duty.LevelJobIssues);
+        Assert.Empty(_duty.MissingLevelGear(bard));
+    }
+
+    [Fact]
+    public void LevelQueueStopPolicySurvivesReloadAndBlocksBeforeFirstEquip()
+    {
+        var plan = LevelQueue(new((byte)JobId.Paladin), new((byte)JobId.BlackMage));
+        Assert.True(Newtonsoft.Json.JsonConvert.DeserializeObject<DutyRunPlan>("{}")!.SkipUnavailableLevelJobs);
+        plan.SkipUnavailableLevelJobs = false;
+        var restored = Newtonsoft.Json.JsonConvert.DeserializeObject<DutyRunPlan>(
+            Newtonsoft.Json.JsonConvert.SerializeObject(plan))!;
+        Assert.False(DutyFlowService.BuildCyclePlan(restored).SkipUnavailableLevelJobs);
+        _control.JobLevels[(byte)JobId.Paladin] = 64;
+        _control.JobLevels[(byte)JobId.BlackMage] = 80;
+        _control.JobGearsetIssues[(byte)JobId.BlackMage] = DutyLevelJobIssue.NoGearset;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.Error);
+        Assert.Equal((byte)JobId.BlackMage, _duty.FailedLevelJob?.JobId);
+        Assert.Empty(_control.RequestedJobs);
+        Assert.Null(_control.LastQueuedDutySupportConditionId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LevelQueueStartedByInDutyResumeReportsNewMissingGearAfterExit(bool stopFirst)
+    {
+        const byte paladin = (byte)JobId.Paladin;
+        var plan = LevelQueue(new DutyLevelJob(paladin));
+        plan.SkipUnavailableLevelJobs = false;
+        _control.JobLevels[paladin] = 64;
+        _control.JobGearsetIssues[paladin] = DutyLevelJobIssue.MissingMainHand;
+        _control.MissingLevelGear[paladin] = [1234u];
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.Error);
+        Assert.Equal([1234u], _duty.MissingLevelGear(paladin));
+
+        if (stopFirst) _duty.StopCycle();
+        _control.MissingLevelGear[paladin] = [5678u];
+        Inside(started: true);
+        Frame();
+        Assert.True(_duty.ReloadAndResume(DutyFlowResumeMode.NearestValidNode, -1, out var feedback), feedback);
+        Encounter(DutyState.Complete, started: false);
+        RunUntilLeft();
+        Outside();
+        RunUntil(DutyCycleState.Error);
+        Assert.Equal([5678u], _duty.MissingLevelGear(paladin));
+    }
+
+    [Fact]
+    public void LevelQueueSkipsLockedJobAndRegistersForNextCurrentJobByDefault()
+    {
+        LevelQueue(new((byte)JobId.Paladin), new((byte)JobId.Bard));
+        _control.JobLevels[(byte)JobId.Paladin] = 0;
+        _duty.StartCycle();
+        RunUntil(DutyCycleState.EnteringDuty);
+        Assert.Equal(1, _duty.LevelJobIndex);
+        Assert.Empty(_control.RequestedJobs);
+        Assert.Equal(6u, _control.LastQueuedDutySupportConditionId);
+    }
+
+    [Fact]
     public void LevelQueueAlreadyCompleteDoesNotChangeJobsOrQueue()
     {
         LevelQueue(new((byte)JobId.Paladin), new((byte)JobId.Bard, 90));

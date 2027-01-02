@@ -278,18 +278,17 @@ public sealed class HostMechanicsWiringTests
         };
 
         Span<HazardPrimitive> sensed = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = stackalloc HazardMetadata[8];
         var count = sensor.SenseHazards(
-            in frame, sensed, meta, nowSec: 10f,
-            suppressGenericEventHazards: false,
+            in frame, sensed, nowSec: 10f,
+            sensorPolicy: ScriptSensorPolicy.FullGeneric,
             engineOwnedActionIds: sink.EngineOwnedActionIds,
             engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds);
 
         Assert.Equal(2, count);
-        Assert.Equal(49999u, meta[0].ActionId);
-        Assert.Equal(HazardSourceKind.AutoCast, meta[0].Source);
-        Assert.Equal(777u, meta[1].ActionId);
-        Assert.Equal(HazardSourceKind.AutoEvent, meta[1].Source);
+        Assert.Equal(49999u, sensed[0].ActionId);
+        Assert.Equal(HazardSourceKind.AutoCast, sensed[0].SourceKind);
+        Assert.Equal(777u, sensed[1].ActionId);
+        Assert.Equal(HazardSourceKind.AutoEvent, sensed[1].SourceKind);
         // Generic Headmarker 必须有正的提前量（StartSec > nowSec），不再 0s 慌乱触发急停。
         Assert.True(sensed[1].StartSec > 10f, $"Expected Headmarker StartSec > nowSec, got {sensed[1].StartSec}.");
         Assert.True(sensed[1].EndSec > sensed[1].StartSec);
@@ -401,8 +400,8 @@ public sealed class HostMechanicsWiringTests
         var sensor = new AutoHazardSensor(new MockMemApiData());
         Span<HazardPrimitive> sensed = new HazardPrimitive[8];
         Assert.Equal(0, sensor.SenseHazards(
-            in fSpread, sensed, Span<HazardMetadata>.Empty, wSpread.NowSec,
-            suppressGenericEventHazards: false,
+            in fSpread, sensed, wSpread.NowSec,
+            sensorPolicy: ScriptSensorPolicy.FullGeneric,
             engineOwnedActionIds: sink.EngineOwnedActionIds,
             engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds));
 
@@ -793,11 +792,10 @@ public sealed class HostMechanicsWiringTests
         };
 
         var hazards = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = stackalloc HazardMetadata[8];
-        var count = sensor.SenseHazards(in frame, hazards, meta, nowSec: 10.0f);
+        var count = sensor.SenseHazards(in frame, hazards, nowSec: 10.0f);
 
         Assert.Equal(1, count);
-        Assert.Equal(558u, meta[0].ActionId);
+        Assert.Equal(558u, hazards[0].ActionId);
     }
 
     [Fact]

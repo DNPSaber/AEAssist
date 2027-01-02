@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "o1nalteroite",
   "encounterId": "ecs-o1nalteroite",
-  "encounterHash": "40fb100fb640fcd2",
-  "liveCasts": {"scriptHash":"40fb100fb640fcd25f427290210fd5e7375efc7400e4614a476661f52c48c34d","cast":[7896,7898],"area":[9178,9185],"damage":[9175,9179,9180],"knockback":[9186]},
+  "encounterHash": "1a2ac6d3b89752cb",
+  "liveCasts": {"contentHash":"1a2ac6d3b89752cbc00be42a7b9711c3200ef67529f6b1c30acff34efb9e87b6","cast":[7896],"area":[9178,9185],"damage":[9175,9179,9180],"knockback":[7898,9186]},
   "coverage": [],
   "windows": []
 }

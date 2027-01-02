@@ -260,7 +260,7 @@ public sealed class M01NBlackCatMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidMouserWave1, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidMouserWave1, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
             Assert.True(sink.Hazards[0].StartSec > t0 + 0.5f);
 
@@ -282,7 +282,7 @@ public sealed class M01NBlackCatMechanicsTests
             Step(module, tracker, sink, 91_000L, ref frameIdx, new Vector2(105f, 105f), helperIdle,
                 [new CombatEvent(CombatEventKind.ActionEffect, HelperId, AidMouserResolve, 91_000L, 3, 5UL)]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidMouserResolve, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidMouserResolve, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.True(sink.Hazards[0].SignedDistance(new Vector2(95f, 95f)) < 0f);
             Assert.True(sink.Hazards[0].SignedDistance(new Vector2(105f, 105f)) > 0f);
@@ -329,7 +329,7 @@ public sealed class M01NBlackCatMechanicsTests
             ], party: party2);
 
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidImpactResolve, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidImpactResolve, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.True(sink.Hazards[0].SignedDistance(allyPos) < 0f);
             Assert.True(sink.Hazards[0].SignedDistance(new Vector2(95f, 95f)) > 0f);
@@ -430,7 +430,7 @@ public sealed class M01NBlackCatMechanicsTests
             ], party: party2);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
-            Assert.Equal(AidGrimalkinGaleSpread, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidGrimalkinGaleSpread, sink.Hazards[0].ActionId);
         }
         finally
         {

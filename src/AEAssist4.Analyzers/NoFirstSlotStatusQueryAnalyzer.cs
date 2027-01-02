@@ -9,10 +9,11 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace AEAssist4.Analyzers;
 
 /// <summary>
-/// AEAS0015：禁止 ACR 生产代码直接使用仅返回首条记录的 <c>FrameQuery.Status</c> 判断存在性、来源或剩余时间；
+/// AEAS0015：禁止 ACR 生产代码直接使用仅返回首条记录的 <c>FrameQuery.Status</c>（含 <c>.Stacks</c>），
+/// 并禁止直接用 <c>StatusSnapshot.RemainingMs == 0</c> / <c>&gt;= 0</c> 判定有效性；
 /// 请改用 <c>StatusQuery.HasActiveStatus</c> / <c>StatusQuery.RemainingMs</c> / <c>StatusQuery.TryGetActive</c> / <c>StatusQuery.OwnedStacks</c>
-/// 或 <c>FrameQuery.HasOwnedPlayerStatus</c> / <c>FrameQuery.OwnedStatusRemaining</c>。
-/// （豁免 <c>StatusQuery</c>、ACR 命名空间内的 <c>*DebugPanel</c> 与仅读取 <c>.Stacks</c> 的表达式。）
+/// 或 <c>FrameQuery.IsStatusActive</c> / <c>FrameQuery.HasOwnedPlayerStatus</c> / <c>FrameQuery.OwnedStatusRemaining</c>。
+/// （豁免 <c>StatusQuery</c> 与 ACR 命名空间内的 <c>*DebugPanel</c>。）
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class NoFirstSlotStatusQueryAnalyzer : DiagnosticAnalyzer
@@ -20,6 +21,7 @@ public sealed class NoFirstSlotStatusQueryAnalyzer : DiagnosticAnalyzer
     public const string DiagnosticId = "AEAS0015";
 
     private const string FrameQueryTypeFqn = "AEAssist4.CombatRoutine.Contracts.FrameQuery";
+    private const string StatusSnapshotTypeFqn = "AEAssist4.CombatRoutine.Contracts.StatusSnapshot";
     private const string StatusQueryTypeFqn = "AEAssist4.ACR.Common.StatusQuery";
     private const string PriorityDebugPanelBaseFqn = "AEAssist4.ACR.Common.Ui.PriorityDebugPanelBase";
     private const string CombatRoutinePackageFqn = "AEAssist4.CombatRoutine.Contracts.ICombatRoutinePackageHost";
@@ -27,12 +29,12 @@ public sealed class NoFirstSlotStatusQueryAnalyzer : DiagnosticAnalyzer
 
     private static readonly DiagnosticDescriptor Rule = new(
         DiagnosticId,
-        title: "禁止在 ACR 决策代码中使用首条匹配的 FrameQuery.Status",
-        messageFormat: "不得直接调用 FrameQuery.Status 判断状态存在性、来源或剩余时间（同键多来源或过期条目会遮蔽有效状态）；请改用 StatusQuery 或 FrameQuery.HasOwnedPlayerStatus/OwnedStatusRemaining",
+        title: "禁止在 ACR 决策代码中使用首条匹配的 FrameQuery.Status 或直接比较 StatusSnapshot.RemainingMs 与 0",
+        messageFormat: "不得直接调用 FrameQuery.Status（含 .Stacks）或直接将 StatusSnapshot.RemainingMs 与 0 比较（同键多来源/过期条目会遮蔽或误判常驻状态）；请改用 StatusQuery 或 FrameQuery.IsStatusActive/HasOwnedPlayerStatus/OwnedStatusRemaining",
         category: "Correctness",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "FrameQuery.Status 仅返回首个匹配槽位，同键多条并存（如双同职 HoT/减伤或过期旧条目）时会导致状态遮蔽。");
+        description: "FrameQuery.Status 仅返回首个匹配槽位，同键多条并存（如双同职 HoT/减伤或过期旧条目）时会导致状态遮蔽；直接用 StatusSnapshot.RemainingMs == 0 或 >= 0 会混淆常驻状态与过期 0ms 状态。");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
         => ImmutableArray.Create(Rule);
@@ -54,6 +56,7 @@ public sealed class NoFirstSlotStatusQueryAnalyzer : DiagnosticAnalyzer
         if (frameQueryType is null)
             return;
 
+        var statusSnapshotType = compilation.GetTypeByMetadataName(StatusSnapshotTypeFqn);
         var statusQueryType = compilation.GetTypeByMetadataName(StatusQueryTypeFqn);
         var debugPanelBaseType = compilation.GetTypeByMetadataName(PriorityDebugPanelBaseFqn);
 
@@ -64,6 +67,20 @@ public sealed class NoFirstSlotStatusQueryAnalyzer : DiagnosticAnalyzer
             ctx => AnalyzeMethodGroup(ctx, frameQueryType, statusQueryType, debugPanelBaseType),
             SyntaxKind.SimpleMemberAccessExpression,
             SyntaxKind.IdentifierName);
+        if (statusSnapshotType is not null)
+        {
+            context.RegisterSyntaxNodeAction(
+                ctx => AnalyzeBinaryComparison(ctx, statusSnapshotType, statusQueryType, debugPanelBaseType),
+                SyntaxKind.EqualsExpression,
+                SyntaxKind.GreaterThanOrEqualExpression,
+                SyntaxKind.LessThanOrEqualExpression);
+            context.RegisterSyntaxNodeAction(
+                ctx => AnalyzeSubpatternComparison(ctx, statusSnapshotType, statusQueryType, debugPanelBaseType),
+                SyntaxKind.Subpattern);
+            context.RegisterSyntaxNodeAction(
+                ctx => AnalyzeIsPatternComparison(ctx, statusSnapshotType, statusQueryType, debugPanelBaseType),
+                SyntaxKind.IsPatternExpression);
+        }
     }
 
     private static bool IsAcrCompilation(Compilation compilation)
@@ -138,9 +155,6 @@ public sealed class NoFirstSlotStatusQueryAnalyzer : DiagnosticAnalyzer
         {
             return;
         }
-
-        if (IsStacksOnlyRead(node))
-            return;
 
         context.ReportDiagnostic(Diagnostic.Create(Rule, node.GetLocation()));
     }
@@ -227,96 +241,118 @@ public sealed class NoFirstSlotStatusQueryAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    /// <summary>豁免仅提取 <c>.Stacks</c> 属性的调用（如 <c>?.Stacks</c>、<c>.Value.Stacks</c>、<c>.GetValueOrDefault().Stacks</c> 或 <c>is [StatusSnapshot] { Stacks: ... }</c>）。</summary>
-    private static bool IsStacksOnlyRead(InvocationExpressionSyntax invocation)
+    private static void AnalyzeBinaryComparison(
+        SyntaxNodeAnalysisContext context,
+        INamedTypeSymbol statusSnapshotType,
+        INamedTypeSymbol? statusQueryType,
+        INamedTypeSymbol? debugPanelBaseType)
     {
-        SyntaxNode current = invocation;
-        while (current.Parent is ParenthesizedExpressionSyntax
-               || (current.Parent is PostfixUnaryExpressionSyntax post
-                   && post.IsKind(SyntaxKind.SuppressNullableWarningExpression)
-                   && post.Operand == current))
+        var binary = (BinaryExpressionSyntax)context.Node;
+        var kind = binary.Kind();
+        var matchLeft = kind is SyntaxKind.EqualsExpression or SyntaxKind.GreaterThanOrEqualExpression;
+        var matchRight = kind is SyntaxKind.EqualsExpression or SyntaxKind.LessThanOrEqualExpression;
+        var hit = (matchLeft && IsZeroLiteral(binary.Right) && IsStatusSnapshotRemainingMs(binary.Left, statusSnapshotType, context.SemanticModel, context.CancellationToken))
+            || (matchRight && IsZeroLiteral(binary.Left) && IsStatusSnapshotRemainingMs(binary.Right, statusSnapshotType, context.SemanticModel, context.CancellationToken));
+        if (!hit)
+            return;
+
+        if (IsExemptType(context.ContainingSymbol?.ContainingType, statusQueryType, debugPanelBaseType))
+            return;
+
+        context.ReportDiagnostic(Diagnostic.Create(Rule, binary.GetLocation()));
+    }
+
+    private static void AnalyzeSubpatternComparison(
+        SyntaxNodeAnalysisContext context,
+        INamedTypeSymbol statusSnapshotType,
+        INamedTypeSymbol? statusQueryType,
+        INamedTypeSymbol? debugPanelBaseType)
+    {
+        var subpattern = (SubpatternSyntax)context.Node;
+        var nameNode = subpattern.ExpressionColon?.Expression as IdentifierNameSyntax
+            ?? subpattern.NameColon?.Name;
+        if (nameNode is null || !string.Equals(nameNode.Identifier.ValueText, "RemainingMs", StringComparison.Ordinal))
+            return;
+
+        if (!PatternComparesWithZeroOrNonNegative(subpattern.Pattern))
+            return;
+
+        var info = context.SemanticModel.GetSymbolInfo(nameNode, context.CancellationToken);
+        if ((info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is not IPropertySymbol prop
+            || !SymbolEqualityComparer.Default.Equals(prop.ContainingType, statusSnapshotType)
+            || !string.Equals(prop.Name, "RemainingMs", StringComparison.Ordinal))
         {
-            current = current.Parent;
+            return;
         }
 
-        if (current.Parent is MemberAccessExpressionSyntax ma
-            && ma.Expression == current
-            && string.Equals(ma.Name.Identifier.ValueText, "Stacks", StringComparison.Ordinal))
-        {
-            return true;
-        }
+        if (IsExemptType(context.ContainingSymbol?.ContainingType, statusQueryType, debugPanelBaseType))
+            return;
 
-        if (current.Parent is MemberAccessExpressionSyntax valueMa
-            && valueMa.Expression == current
-            && string.Equals(valueMa.Name.Identifier.ValueText, "Value", StringComparison.Ordinal)
-            && valueMa.Parent is MemberAccessExpressionSyntax valueStacksMa
-            && valueStacksMa.Expression == valueMa
-            && string.Equals(valueStacksMa.Name.Identifier.ValueText, "Stacks", StringComparison.Ordinal))
-        {
-            return true;
-        }
+        context.ReportDiagnostic(Diagnostic.Create(Rule, subpattern.GetLocation()));
+    }
 
-        if (current.Parent is MemberAccessExpressionSyntax getValMa
-            && getValMa.Expression == current
-            && string.Equals(getValMa.Name.Identifier.ValueText, "GetValueOrDefault", StringComparison.Ordinal)
-            && getValMa.Parent is InvocationExpressionSyntax getValInv
-            && getValInv.Expression == getValMa
-            && getValInv.Parent is MemberAccessExpressionSyntax stacksMa
-            && stacksMa.Expression == getValInv
-            && string.Equals(stacksMa.Name.Identifier.ValueText, "Stacks", StringComparison.Ordinal))
-        {
-            return true;
-        }
+    private static void AnalyzeIsPatternComparison(
+        SyntaxNodeAnalysisContext context,
+        INamedTypeSymbol statusSnapshotType,
+        INamedTypeSymbol? statusQueryType,
+        INamedTypeSymbol? debugPanelBaseType)
+    {
+        var isPattern = (IsPatternExpressionSyntax)context.Node;
+        if (!PatternComparesWithZeroOrNonNegative(isPattern.Pattern))
+            return;
 
-        return current.Parent switch
+        if (!IsStatusSnapshotRemainingMs(isPattern.Expression, statusSnapshotType, context.SemanticModel, context.CancellationToken))
+            return;
+
+        if (IsExemptType(context.ContainingSymbol?.ContainingType, statusQueryType, debugPanelBaseType))
+            return;
+
+        context.ReportDiagnostic(Diagnostic.Create(Rule, isPattern.GetLocation()));
+    }
+
+    private static bool IsStatusSnapshotRemainingMs(
+        ExpressionSyntax expr,
+        INamedTypeSymbol statusSnapshotType,
+        SemanticModel semanticModel,
+        System.Threading.CancellationToken cancellationToken)
+    {
+        while (expr is ParenthesizedExpressionSyntax paren)
+            expr = paren.Expression;
+
+        var target = expr switch
         {
-            ConditionalAccessExpressionSyntax conditional
-                when ReferenceEquals(conditional.Expression, current)
-                     && conditional.WhenNotNull is MemberBindingExpressionSyntax binding
-                     && string.Equals(binding.Name.Identifier.ValueText, "Stacks", StringComparison.Ordinal)
-                => true,
-            IsPatternExpressionSyntax isPattern
-                when ReferenceEquals(isPattern.Expression, current)
-                     && PatternReadsOnlyStacks(isPattern.Pattern)
-                => true,
-            _ => false,
+            MemberAccessExpressionSyntax ma when string.Equals(ma.Name.Identifier.ValueText, "RemainingMs", StringComparison.Ordinal) => (SyntaxNode)ma,
+            ConditionalAccessExpressionSyntax ca when ca.WhenNotNull is MemberBindingExpressionSyntax mb && string.Equals(mb.Name.Identifier.ValueText, "RemainingMs", StringComparison.Ordinal) => mb,
+            _ => null,
         };
-    }
-
-    private static bool PatternReadsOnlyStacks(PatternSyntax pattern) => pattern switch
-    {
-        RecursivePatternSyntax { PositionalPatternClause: null, PropertyPatternClause: { } prop } rec
-            when rec.Type is null || IsStatusSnapshotTypeSyntax(rec.Type)
-            => prop.Subpatterns.Count > 0 && AllSubpatternsAreStacks(prop.Subpatterns),
-        _ => false,
-    };
-
-    private static bool IsStatusSnapshotTypeSyntax(TypeSyntax typeSyntax) => typeSyntax switch
-    {
-        IdentifierNameSyntax id => string.Equals(id.Identifier.ValueText, "StatusSnapshot", StringComparison.Ordinal),
-        QualifiedNameSyntax q => string.Equals(q.Right.Identifier.ValueText, "StatusSnapshot", StringComparison.Ordinal),
-        _ => false,
-    };
-
-    private static bool AllSubpatternsAreStacks(SeparatedSyntaxList<SubpatternSyntax> subpatterns)
-    {
-        foreach (var sub in subpatterns)
-        {
-            if (sub.NameColon is not null
-                && string.Equals(sub.NameColon.Name.Identifier.ValueText, "Stacks", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            if (sub.ExpressionColon?.Expression is IdentifierNameSyntax ident
-                && string.Equals(ident.Identifier.ValueText, "Stacks", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
+        if (target is null)
             return false;
-        }
 
-        return true;
+        var info = semanticModel.GetSymbolInfo(target, cancellationToken);
+        return (info.Symbol ?? info.CandidateSymbols.FirstOrDefault()) is IPropertySymbol prop
+            && SymbolEqualityComparer.Default.Equals(prop.ContainingType, statusSnapshotType)
+            && string.Equals(prop.Name, "RemainingMs", StringComparison.Ordinal);
     }
+
+    private static bool IsZeroLiteral(ExpressionSyntax expr)
+    {
+        while (expr is ParenthesizedExpressionSyntax paren)
+            expr = paren.Expression;
+        return expr is LiteralExpressionSyntax lit
+            && lit.IsKind(SyntaxKind.NumericLiteralExpression)
+            && lit.Token.Value switch
+            {
+                0 or 0L or 0u or 0UL or 0f or 0d => true,
+                _ => false,
+            };
+    }
+
+    private static bool PatternComparesWithZeroOrNonNegative(PatternSyntax pattern) => pattern switch
+    {
+        ConstantPatternSyntax cp => IsZeroLiteral(cp.Expression),
+        RelationalPatternSyntax rp when rp.OperatorToken.IsKind(SyntaxKind.GreaterThanEqualsToken) => IsZeroLiteral(rp.Expression),
+        BinaryPatternSyntax bp => PatternComparesWithZeroOrNonNegative(bp.Left) || PatternComparesWithZeroOrNonNegative(bp.Right),
+        ParenthesizedPatternSyntax pp => PatternComparesWithZeroOrNonNegative(pp.Pattern),
+        _ => false,
+    };
 }

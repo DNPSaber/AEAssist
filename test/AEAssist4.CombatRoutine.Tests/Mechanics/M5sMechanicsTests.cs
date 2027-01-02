@@ -322,7 +322,7 @@ public sealed class M5sMechanicsTests
             var avoidSpotlights = 0;
             for (var i = 0; i < w1Sink.Hazards.Length; i++)
             {
-                if (w1Sink.Hazards[i].Kind == HazardKind.Circle && w1Sink.HazardMeta[i].ActionId == AidDiscoInfernal)
+                if (w1Sink.Hazards[i].Kind == HazardKind.Circle && w1Sink.Hazards[i].ActionId == AidDiscoInfernal)
                     avoidSpotlights++;
             }
             Assert.Equal(4, avoidSpotlights);

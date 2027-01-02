@@ -297,6 +297,6 @@ public static class TankDungeonEnmity
         {
             DungeonTrash = true,
             AllowInvincibleTarget = allowInvincibleTarget,
-            AllowIdleOgcd = action.Kind == ActionKind.Ogcd
+            OgcdWeavePolicy = action.Kind == ActionKind.Ogcd ? OgcdWeavePolicy.AllowIdle : OgcdWeavePolicy.Standard
         });
 }

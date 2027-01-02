@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t08asura",
   "encounterId": "ecs-t08asura",
-  "encounterHash": "af3210391e681d74",
-  "liveCasts": {"scriptHash":"af3210391e681d7432fd153059f344a1b66ca57a60f63e2867394dfc58d16436","cast":[],"area":[35969,35970,35971,35972,35973,35974,35993,35994,35995,35996,35997,35998,35999,36000,36003,36020,36021],"damage":[35990,36001],"knockback":[]},
+  "encounterHash": "161f38d8a3d8e90f",
+  "liveCasts": {"contentHash":"161f38d8a3d8e90fafb340025b67beb9c028f2c566a780a19761adbe76cd2fa0","cast":[],"area":[35969,35970,35971,35972,35973,35974,35993,35994,35995,35996,35997,35998,35999,36000,36003,36020,36021],"damage":[35990,36001],"knockback":[]},
   "coverage": [],
   "windows": []
 }

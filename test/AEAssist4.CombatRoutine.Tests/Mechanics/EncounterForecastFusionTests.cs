@@ -136,11 +136,12 @@ public sealed class EncounterForecastFusionTests
 
     private static EncounterForecastAnnotation ReadScriptOnlyProfile(out string json)
     {
-        json = """
+        var contentHash = ForecastCastProfile.ComputeContentHash([], [200], [100], [300]);
+        json = $$$"""
             {
-              "schemaVersion":1, "dutyKey":"fixture","encounterId":"ecs-fixture","encounterHash":"0123456789abcdef",
+              "schemaVersion":1, "dutyKey":"fixture","encounterId":"ecs-fixture","encounterHash":"{{{contentHash[..16]}}}",
               "coverage":[], "windows":[],
-              "liveCasts":{"scriptHash":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "liveCasts":{"contentHash":"{{{contentHash}}}",
                   "damage":[100],"area":[200],"knockback":[300]}
             }
             """;
@@ -248,8 +249,16 @@ public sealed class EncounterForecastFusionTests
     [Fact]
     public void KnockbackCastAndRaidwideFromTheSameEventRetainBothEffects()
     {
-        ReadScriptOnlyProfile(out var json);
-        Assert.True(EncounterForecastDocument.TryParse(json.Replace("[300]", "[47760]"), out var profile, out _));
+        var contentHash = ForecastCastProfile.ComputeContentHash([], [200], [100], [47760]);
+        var json = $$$"""
+            {
+              "schemaVersion":1, "dutyKey":"fixture","encounterId":"ecs-fixture","encounterHash":"{{{contentHash[..16]}}}",
+              "coverage":[], "windows":[],
+              "liveCasts":{"contentHash":"{{{contentHash}}}",
+                  "damage":[100],"area":[200],"knockback":[47760]}
+            }
+            """;
+        Assert.True(EncounterForecastDocument.TryParse(json, out var profile, out _));
         Assert.NotNull(profile);
         var phase = new TimelinePhase(PhaseOne, "P1", entryTrigger: null, windows: [],
             events: [new TimelineEncounterEvent("p3_47760_1", 137_954, 47760, "Raidwide", 0, 0,
@@ -874,10 +883,11 @@ public sealed class EncounterForecastFusionTests
                 e["scriptDirectory"] = "duties/demo/scripts";
                 e["files"] = new JsonArray(new JsonObject { ["path"] = script, ["sha256"] = scriptSha });
             });
-        var binding = staleProfile ? new string('a', 64) : groupSha;
+        var contentHash = ForecastCastProfile.ComputeContentHash([], [], [], [40650]);
+        var binding = staleProfile ? new string('a', 64) : contentHash;
         var annotation = $$$"""
             {"schemaVersion":1,"dutyKey":"demo","encounterId":"demo","encounterHash":"{{{scheduleHash}}}",
-             "coverage":[],"windows":[],"liveCasts":{"scriptHash":"{{{binding}}}","knockback":[40650]}}
+             "coverage":[],"windows":[],"liveCasts":{"contentHash":"{{{binding}}}","knockback":[40650]}}
             """;
         var forecastSha = ContentPackTestFixtures.WriteFile(root, forecast, annotation);
         var forecastEntry = ContentPackTestFixtures.Entry("demo", ContentPackRoles.Forecast, "demo", "bundle",
@@ -906,7 +916,7 @@ public sealed class EncounterForecastFusionTests
         Assert.Equal(EncounterTimelineLoadOutcome.Loaded, rejected.Outcome);
         Assert.Equal(scheduleHash, TimelineScheduleHash.Of(rejected.Publication!.Schedule!));
         Assert.Null(rejected.Publication.ForecastAnnotation);
-        Assert.Contains(staleProfile ? "script group" : "HASH_MISMATCH", rejected.Publication.ForecastIsolationReason);
+        Assert.Contains(staleProfile ? "FORECAST-HASH" : "HASH_MISMATCH", rejected.Publication.ForecastIsolationReason);
     }
 
     [Fact]

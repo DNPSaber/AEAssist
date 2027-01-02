@@ -383,8 +383,8 @@ public sealed class ThordanAvoidanceTests : IDisposable
             _module.DispatchEventCast(knight, new ActorCastInfo { ActionId = 4120 }, start + 1f);
             _module.DispatchActorCreated(new EncounterActor { EntityId = 203, DataId = 4225 }, start + 1f);
             Emit(start + 2f);
-            Assert.Contains(_sink.HazardMeta.ToArray(), m => m.ActionId == 4210);
-            Assert.Contains(_sink.HazardMeta.ToArray(), m => m.ActionId == 4211);
+            Assert.Contains(_sink.Hazards.ToArray(), m => m.ActionId == 4210);
+            Assert.Contains(_sink.Hazards.ToArray(), m => m.ActionId == 4211);
             if (start > 0f) _module.ResetTransientCombatState();
             Emit(start > 0f ? 12.1f : 7f);
             Assert.Empty(_sink.Hazards.ToArray());

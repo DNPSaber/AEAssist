@@ -85,20 +85,19 @@ public sealed class Issue321DeepDungeonAndAutoHazardRegressionTests : IDisposabl
 
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
         var playerPos = new Vector3(-66.64f, 0f, -711.98f);
         var casterPos = new Vector3(-69.50f, 0f, -714.80f);
 
         // 1. T1192 实战 40339（7y, OmenId=181）与 20y 常规圆均正常发射。
         var frame7y = MakeFrame(1_000L, 1192u, playerPos, [MakeMob(MobAId, casterPos, aidBigBang7y, 2_500L)]);
-        Assert.Equal(1, sensor.SenseHazards(in frame7y, hazards, meta, nowSec: 1.0f, cullFarCasters: true));
+        Assert.Equal(1, sensor.SenseHazards(in frame7y, hazards, nowSec: 1.0f, cullFarCasters: true));
         Assert.Equal(HazardKind.Circle, hazards[0].Kind);
         Assert.Equal(7f, hazards[0].Param1);
-        Assert.Equal(aidBigBang7y, meta[0].ActionId);
+        Assert.Equal(aidBigBang7y, hazards[0].ActionId);
 
         sensor.ResetTransientEvents();
         var frame20y = MakeFrame(2_000L, 1192u, playerPos, [MakeMob(MobAId, casterPos, aidMediumCircle20y, 2_500L)]);
-        Assert.Equal(1, sensor.SenseHazards(in frame20y, hazards, meta, nowSec: 2.0f, cullFarCasters: true));
+        Assert.Equal(1, sensor.SenseHazards(in frame20y, hazards, nowSec: 2.0f, cullFarCasters: true));
         Assert.Equal(20f, hazards[0].Param1);
 
         // 2. 30y 超大 OmenId=181 以及 OmenId=27/487 仍保持抑制。
@@ -106,7 +105,7 @@ public sealed class Issue321DeepDungeonAndAutoHazardRegressionTests : IDisposabl
         {
             sensor.ResetTransientEvents();
             var frameSuppressed = MakeFrame(3_000L, 1192u, playerPos, [MakeMob(MobAId, casterPos, suppressedAid, 2_500L)]);
-            Assert.Equal(0, sensor.SenseHazards(in frameSuppressed, hazards, meta, nowSec: 3.0f, cullFarCasters: true));
+            Assert.Equal(0, sensor.SenseHazards(in frameSuppressed, hazards, nowSec: 3.0f, cullFarCasters: true));
         }
     }
 
@@ -124,7 +123,6 @@ public sealed class Issue321DeepDungeonAndAutoHazardRegressionTests : IDisposabl
 
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
         var playerPos = new Vector3(-66.64f, 0f, -711.98f);
         var farFateMobPos = new Vector3(-145.64f, 0f, -588.36f); // 距玩家约 146.7y
         var farGazeMobPos = new Vector3(-200.00f, 0f, -550.00f); // 距玩家约 209.8y
@@ -141,14 +139,14 @@ public sealed class Issue321DeepDungeonAndAutoHazardRegressionTests : IDisposabl
             ]);
 
         // 无界模式裁剪 146.7y 远距矩形与 209.8y 远距凝视，仅保留近身 4.1y 圆形读条。
-        var countUnbounded = sensor.SenseHazards(in frame, hazards, meta, nowSec: 5.0f, cullFarCasters: true);
+        var countUnbounded = sensor.SenseHazards(in frame, hazards, nowSec: 5.0f, cullFarCasters: true);
         Assert.Equal(1, countUnbounded);
-        Assert.Equal(aidNearCircle, meta[0].ActionId);
+        Assert.Equal(aidNearCircle, hazards[0].ActionId);
         Assert.Equal(0, sensor.AutoGazeArcs.Length);
 
         // 非无界模式（默认 cullFarCasters=false）保留全部几何与凝视输出。
         sensor.ResetTransientEvents();
-        var countBounded = sensor.SenseHazards(in frame, hazards, meta, nowSec: 5.0f, cullFarCasters: false);
+        var countBounded = sensor.SenseHazards(in frame, hazards, nowSec: 5.0f, cullFarCasters: false);
         Assert.Equal(2, countBounded);
         Assert.Equal(1, sensor.AutoGazeArcs.Length);
     }
@@ -246,7 +244,7 @@ public sealed class Issue321DeepDungeonAndAutoHazardRegressionTests : IDisposabl
 
         // 2. 32444 月环发射 Donut 危险并注册 ownedActionId 去重。
         var hazards = sink.Hazards.ToArray();
-        var metas = sink.HazardMeta.ToArray();
+        var metas = sink.Hazards.ToArray();
         Assert.Contains(32444u, sink.EngineOwnedActionIds.ToArray());
         Assert.Contains(hazards, h => h.Kind == HazardKind.Donut && MathF.Abs(h.Param1 - 24f) < 0.01f && MathF.Abs(h.Param2 - 6f) < 0.01f);
         Assert.Contains(metas, m => m.ActionId == 32444u);

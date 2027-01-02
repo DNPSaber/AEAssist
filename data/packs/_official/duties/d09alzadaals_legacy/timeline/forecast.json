@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d09alzadaals_legacy",
   "encounterId": "ecs-d09alzadaals_legacy",
-  "encounterHash": "b0a1b91583a4bf63",
-  "liveCasts": {"scriptHash":"b0a1b91583a4bf6352fa116a9377902f818e82afc7528d7e230a6749295bee8f","cast":[28441,28442,28443,28444,28445,28454,28455,28508,28515,28516,28519,28523,29158],"area":[28520,28525,28527,28529,29467,29555,29556],"damage":[28446,28447,28512,28528,28530],"knockback":[]},
+  "encounterHash": "d53740b587cc36e2",
+  "liveCasts": {"contentHash":"d53740b587cc36e2a3302fceb46a2dfe106d69a00a2bbb5c89f88911ed05496f","cast":[28442,28443,28444,28454,28508,28515,28516,29158],"area":[28441,28445,28455,28519,28520,28523,28525,28527,28529,29467,29555,29556],"damage":[28446,28447,28512,28528,28530],"knockback":[]},
   "coverage": [],
   "windows": []
 }

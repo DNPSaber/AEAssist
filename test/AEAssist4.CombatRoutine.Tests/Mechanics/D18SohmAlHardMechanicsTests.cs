@@ -243,7 +243,7 @@ public sealed class D18SohmAlHardMechanicsTests
                     new EntitySnapshot[] { MakeNpc(BossEntityId, OidLeightonward, new Vector2(158f, 256f), targetObjectId: Ally1Id) },
                     Array.Empty<CombatEvent>(), out var b1Module);
                 Assert.Equal(1, sink.Hazards.Length);
-                Assert.Equal(AidWildHorn, sink.HazardMeta[0].ActionId);
+                Assert.Equal(AidWildHorn, sink.Hazards[0].ActionId);
                 b1Module.ResetRun();
             }
 
@@ -277,7 +277,7 @@ public sealed class D18SohmAlHardMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    switch (sink.HazardMeta[i].ActionId)
+                    switch (sink.Hazards[i].ActionId)
                     {
                         case AidRipperClaw:
                             Assert.Equal(bossPos, h.Origin);
@@ -331,7 +331,7 @@ public sealed class D18SohmAlHardMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    switch (sink.HazardMeta[i].ActionId)
+                    switch (sink.Hazards[i].ActionId)
                     {
                         case AidTailSweep:
                             Assert.Equal(bossPos, h.Origin);

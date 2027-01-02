@@ -285,7 +285,7 @@ public sealed class E09CloudOfDarknessMechanicsTests
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(45f, sink.Hazards[0].Param1);
             Assert.Equal(1.134f, sink.Hazards[0].Param2, precision: 3);
-            Assert.Equal(AidWideAnglePhaser, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidWideAnglePhaser, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - phaserNow >= 7.0f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 
@@ -319,7 +319,7 @@ public sealed class E09CloudOfDarknessMechanicsTests
             var seenClone = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.4f);
                 if (aid == AidBadVibrations)
                 {
@@ -387,7 +387,7 @@ public sealed class E09CloudOfDarknessMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(60f, sink.Hazards[0].Param1);
             Assert.Equal(4f, sink.Hazards[0].Param2);
-            Assert.Equal(AidZeroFormTankbuster, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidZeroFormTankbuster, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - nowSec >= 4.0f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
             Assert.Contains(AllyTankId, sink.LiveTankBusterTargetIds.ToArray());

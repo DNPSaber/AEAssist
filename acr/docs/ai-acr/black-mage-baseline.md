@@ -14,8 +14,8 @@
   - `三连咏唱` 与 `即刻咏唱` 优先分配给 `UI1 冰封`、移动、防充能溢出、高优能力技插槽、团辅尾窗快照、`3.0s` 群体读条与停手/终战短窗抢救。
 - **DoT 与群体循环**：
   - `云砧` 触发的 `高闪雷` / `高震雷` 遵守时间轴 `DotBlacklist` 与 `min(TargetAliveMs, NextDowntimeInMs)` 门禁（`HighThunder >= 17.4s`、2+ 目标 `>= 14s`、低等级 `>= 9s`）；2 目标顺劈下若副目标持高残余单体 `高闪雷`（`> 9s`），改对主目标打单体 `高闪雷`。
-  - 2 目标顺劈启用 `核爆` + `耀星` + `秽浊` + `高震雷`/`高闪雷`；100 级 3+ 目标使用 `耀星` → `星灵移位` → `玄冰` → 填充/`星灵移位` → 双 `核爆` → `耀星`（并在 GCD 尾段排队窗内强插 `星灵移位`，低等级回退 `高冰冻`）。启用宿主目标选择器（`BlackMageTargeting`）时按 5m 圆预期总威力选点并遵守排除标记。
-- **异常与恢复保护**：常规 GCD 连续被本地拒绝时遵循 `IsGcdRetryDeferred` 短暂让位；无属性状态下可站定且魔力 `>= 4000` 用 `爆炎` 进火（低蓝转 `冰封`），移动/读条受限先开瞬发增益，否则落入 `崩溃`；战斗内失目标经 `MotionStateTracker` 防抖 `>= 1500ms` 后由 `TransposeTargetLost` 转冰；星极火低蓝（`< 800 MP`）且 `魔泉` 就绪时经 `ResolverLane.Always`（`AllowIdleOgcd`）接管，无 `魔泉` 时回转 `冰封`；星灵移位与星灵进冰宽限（`1200ms` / `4000ms`）按受理后的冷却启动或量谱证据建立，一次性请求（`LeyLines`/`Retrace`/`BetweenTheLines`）仅在观测到实际使用或窗口过期后释放。
+  - 2 目标顺劈与 100 级 3+ 目标统一走 `耀星` → `星灵移位` → `玄冰` → 填充（`秽浊`/`高震雷`/`悖论`/`玄冰`）→ `星灵移位` → 双 `核爆` → `耀星`（并在 GCD 尾段排队窗内强插 `星灵移位`；火末若当前目标位于怪群边缘但范围内仍有可达多目标中心怪，同样触发 `星灵移位` 进冰，不再跌入单体硬读 `冰封`；低等级回退 `高冰冻`）。启用宿主目标选择器（`BlackMageTargeting`）时按 5m 圆预期总威力选点并遵守排除标记。
+- **异常与恢复保护**：常规 GCD 连续被本地拒绝时遵循 `IsGcdRetryDeferred` 短暂让位；无属性状态下可站定且魔力 `>= 4000` 用 `爆炎` 进火（低蓝转 `冰封`），移动/读条受限先开瞬发增益，否则落入 `崩溃`；战斗内失目标经 `MotionStateTracker` 防抖 `>= 1500ms` 后由 `TransposeTargetLost` 转冰；星极火低蓝（`< 800 MP`）且 `魔泉` 就绪时经 `ResolverLane.Always`（`OgcdWeavePolicy.AllowIdle`）接管，无 `魔泉` 时回转 `冰封`；星灵移位与星灵进冰宽限（`1200ms` / `4000ms`）按受理后的冷却启动或量谱证据建立，一次性请求（`LeyLines`/`Retrace`/`BetweenTheLines`）仅在观测到实际使用或窗口过期后释放。
 
 ## 架构、微前瞻与停手/需求预算
 
@@ -34,7 +34,7 @@
 
 - **自动减伤与命令**：`BlackMageMitigation` 经 `CasterMitigationQuery.TrySelectAddle` 优先对可达施法源施放 `昏乱`（98 级起 15s），不可用时回退自身 `魔罩`。`BlackMageCommands` 注册 `mit.party.addle`、`mit.self.manaward` 与 `util.anti_kb`（沉稳咏唱）及热键 `Ctrl+Alt+1..3`。
 - **面板设置、预设与调试面板（`BlackMageSettings` / `BlackMageDebugPanel`）**：
-  - 提供 `countdown-pull`（默认开）、`auto-umbral-soul`（默认开）、`potion`（默认关）与双预设 `preset.high_end` / `preset.dungeon`；道中留爆发遵循宿主 `DungeonSaveBurstDisabled`。
+  - 提供 `countdown-pull`（默认开）、`auto-umbral-soul`（默认开）、`swiftcast-ice-entry`（即刻火转冰，默认关，开启后实战单体火转冰允许直接用 `即刻咏唱` + `星灵移位` → 瞬发 `冰封`）、`potion`（默认关）与双预设 `preset.high_end` / `preset.dungeon`；道中留爆发遵循宿主 `DungeonSaveBurstDisabled`。
   - 独立调试面板 `blm.debug`（`BlackMageDebugPanel`）展示通晓、星极魂、灵极心、火/冰层数、天语计时、黑魔纹冷却与最近 24 条决策轨迹。
 - **离线首步续演模块（`BlackMageContinuationEngine`）**：位于 `BlackMageContinuationTypes.cs` / `BlackMageContinuationPolicy.cs` / `BlackMageContinuationEngine.cs`，提供 128 节点硬上限、T/T2 双终点稳定检验与缺对照回退的离线续演评估，**不接入线上 resolver**，由 `BlackMageContinuationTests` 覆盖。
 - **默认关闭私有实验（`BlackMageExperiments`）**：私有设置 `experiment-double-ley-lines` 默认 `false`（不进入公开 `ui.Controls` 浮层），开启且满足 30s 双点窗口、两锚点驻留、实际位移/停稳与 ≥ 4 加速 GCD 完整证据时允许第二锚点提前开第二层黑魔纹，证据缺失即回退原规则；发布 `blm.experiment.double_ley_lines_{strategy,triggers,hasted_gcds,saved_ms}` 事实。

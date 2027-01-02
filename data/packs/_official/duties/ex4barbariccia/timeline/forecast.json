@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex4barbariccia",
   "encounterId": "ecs-ex4barbariccia",
-  "encounterHash": "59d181f125d2b7f2",
-  "liveCasts": {"scriptHash":"59d181f125d2b7f20a4731e79131a135c7151a29019a70292af0ebae0375f62f","cast":[],"area":[29571,29715,29717,30065,30081,30085,30087,30089,30092,30093,30096,30100,30102,30109,30110,30112,30118,30119,30120,30123],"damage":[],"knockback":[30113]},
+  "encounterHash": "4f47068a9be599c6",
+  "liveCasts": {"contentHash":"4f47068a9be599c6d7889c92cb9750c53d1080126effea5e0a4f2626d2e2a702","cast":[],"area":[29571,29715,29717,30065,30081,30085,30087,30089,30092,30093,30096,30100,30102,30109,30110,30112,30118,30119,30120,30123],"damage":[],"knockback":[30113]},
   "coverage": [],
   "windows": []
 }

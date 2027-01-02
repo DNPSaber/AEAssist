@@ -52,7 +52,7 @@ public sealed class CollaborationCoverageTests
 
             Assert.Equal(ResolverOutcome.Execute, ogcd.Outcome);
             Assert.Equal(BlackMageActions.Triplecast.Key, ogcd.Intent.ActionKey);
-            Assert.True(ogcd.Intent.AllowIdleOgcd);
+            Assert.True(ogcd.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
             observer.AssertPassed(
                 BlmCoverageExpectations.CaseMobilityProduction,
                 BlmCoverageExpectations.VariantProductionSolver,

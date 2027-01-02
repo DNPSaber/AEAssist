@@ -267,7 +267,7 @@ public sealed class D07TwinningMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidAugurium)
                 {
                     Assert.Equal(HazardKind.Cone, h.Kind);
@@ -359,7 +359,7 @@ public sealed class D07TwinningMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidLaserblade)
                 {
                     Assert.Equal(HazardKind.Rect, h.Kind);
@@ -438,7 +438,7 @@ public sealed class D07TwinningMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidHighGravity)
                 {
                     Assert.Equal(HazardKind.Circle, h.Kind);

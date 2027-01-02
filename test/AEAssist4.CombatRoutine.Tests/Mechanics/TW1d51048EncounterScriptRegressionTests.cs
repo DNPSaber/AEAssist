@@ -350,7 +350,6 @@ public sealed class TW1d51048EncounterScriptRegressionTests
                 PlayerThoughtSafe = true,
                 ControlMovement = true,
                 ActiveHazards = sink.Hazards,
-                ActiveHazardMeta = sink.HazardMeta,
                 EngineOwnedActionIds = sink.EngineOwnedActionIds,
                 KnownRaidwideActionIds = sink.KnownRaidwideActionIds,
                 RecentAvoidableHazardActionIds = sink.RecentAvoidableHazardActionIds,
@@ -431,9 +430,8 @@ public sealed class TW1d51048EncounterScriptRegressionTests
             Assert.Contains(62u, sink.EngineOwnedHeadmarkerIds.ToArray());
 
             Span<HazardPrimitive> dest = new HazardPrimitive[16];
-            Span<HazardMetadata> meta = new HazardMetadata[16];
             var sensed = sensor.SenseHazards(
-                in frame, dest, meta, nowSec: w.NowSec,
+                in frame, dest, nowSec: w.NowSec,
                 engineOwnedActionIds: sink.EngineOwnedActionIds,
                 engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds,
                 engineOwnedTetherIds: sink.EngineOwnedTetherIds);
@@ -514,7 +512,6 @@ public sealed class TW1d51048EncounterScriptRegressionTests
                 PlayerThoughtSafe = true,
                 ControlMovement = true,
                 ActiveHazards = sink.Hazards,
-                ActiveHazardMeta = sink.HazardMeta,
                 EngineOwnedActionIds = sink.EngineOwnedActionIds,
                 KnownRaidwideActionIds = sink.KnownRaidwideActionIds,
                 RecentAvoidableHazardActionIds = sink.RecentAvoidableHazardActionIds,
@@ -611,8 +608,7 @@ public sealed class TW1d51048EncounterScriptRegressionTests
         };
 
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
-        Assert.Equal(0, sensor.SenseHazards(in frame, hazards, meta, nowSec: 10.0f));
+        Assert.Equal(0, sensor.SenseHazards(in frame, hazards, nowSec: 10.0f));
         Assert.True(sensor.TryBuildAutoStackGoal(in frame, nowSec: 10.0f, out var goal));
 
         var expectedCentroid = (new Vector2(npc1Pos.X, npc1Pos.Z) + new Vector2(npc2Pos.X, npc2Pos.Z) + new Vector2(npc3Pos.X, npc3Pos.Z)) / 3f;
@@ -634,7 +630,7 @@ public sealed class TW1d51048EncounterScriptRegressionTests
                 new CombatEvent(CombatEventKind.Headmarker, Npc1Id, 62u, 10_200L, 1, 2, TargetObjectId: Npc1Id)
             })
         };
-        Assert.Equal(0, sensor.SenseHazards(in fDual, hazards, meta, nowSec: 10.2f));
+        Assert.Equal(0, sensor.SenseHazards(in fDual, hazards, nowSec: 10.2f));
         Assert.False(sensor.TryBuildAutoStackGoal(in fDual, nowSec: 10.2f, out _));
     }
 

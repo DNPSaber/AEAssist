@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d06amaurot",
   "encounterId": "ecs-d06amaurot",
-  "encounterHash": "8acfc3f71713d4f4",
-  "liveCasts": {"scriptHash":"8acfc3f71713d4f472d765335af7be5310ed0654acdc530c4863f3c67e0979b7","cast":[15575,15577,15580,15581,15585,17107],"area":[13642,15558,15560,15562,15564,15565,15566,15571,15572,15578,15586,16765,17108],"damage":[15567,15568,15587],"knockback":[]},
+  "encounterHash": "47fb7ba696b77bac",
+  "liveCasts": {"contentHash":"47fb7ba696b77bac3914ce6fe7bcd7f560207672cde39cad063ddb985c019a5d","cast":[15577,15581,15585],"area":[13642,15558,15560,15562,15564,15565,15566,15571,15572,15575,15578,15580,15586,16765,17107,17108],"damage":[15567,15568,15587],"knockback":[]},
   "coverage": [],
   "windows": []
 }

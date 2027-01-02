@@ -23,6 +23,8 @@
     <DalamudDevPath Condition="'$(DalamudDevPath)' == '' And Exists('$(ArtifactsDir)dalamud-dev/Dalamud.dll')">$(ArtifactsDir)dalamud-dev</DalamudDevPath>
     <DalamudDevPath Condition="'$(DalamudDevPath)' == ''">$(AppData)\XIVLauncherCN\addon\Hooks\dev</DalamudDevPath>
     <Configurations>Debug;Release</Configurations>
+    <!-- 默认固定构建 Release，避免省略 -c 时回退到 Debug 产生双份产物。 -->
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
     <!-- 单仓开发形态默认 true（走 ProjectReference）；独立仓可传 -p:UseHostProjectReferences=false 并指定 HostSdkDir/HostFixturesDir。 -->
     <UseHostProjectReferences Condition="'$(UseHostProjectReferences)' == ''">true</UseHostProjectReferences>
     <HostSdkDir Condition="'$(HostSdkDir)' == ''">$(OutputRoot)$(Configuration)\HostSdk\</HostSdkDir>

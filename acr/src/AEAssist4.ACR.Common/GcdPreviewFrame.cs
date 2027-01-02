@@ -61,6 +61,7 @@ public sealed class GcdPreviewFrame : ICombatFrame, ICallbackContext
     public float? DamageDashMaxRangeYalms => Inner.DamageDashMaxRangeYalms;
     public bool IsProactiveAttack => Inner.IsProactiveAttack;
     public WorldHints WorldHints => RequireInstant ? Inner.WorldHints with { MaxCastTimeMs = 0 } : Inner.WorldHints;
+    public EncounterTimingProjection TimingProjection => Inner.TimingProjection;
     public bool HoldCasts => RequireInstant || Inner.HoldCasts;
     public bool? HasAnyDispellableStatus => Inner.HasAnyDispellableStatus;
     public FieldWaymarkSnapshot FieldWaymarks => Inner.FieldWaymarks;

@@ -190,7 +190,7 @@ public sealed class M1sMechanicsTests
     {
         var list = new List<HazardPrimitive>();
         var hazards = sink.Hazards;
-        var meta = sink.HazardMeta;
+        var meta = sink.Hazards;
         for (var i = 0; i < hazards.Length; i++)
         {
             if (meta[i].ActionId == actionId)

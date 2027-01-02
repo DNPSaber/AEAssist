@@ -189,7 +189,7 @@ public sealed class D20LostCityOfAmdaporMechanicsTests
             Assert.Equal(2, s1.Hazards.Length);
             for (var i = 0; i < s1.Hazards.Length; i++)
             {
-                var aid = s1.HazardMeta[i].ActionId;
+                var aid = s1.Hazards[i].ActionId;
                 if (aid == 1848u)
                 {
                     Assert.Equal(2.0f, s1.Hazards[i].EndSec - now1, precision: 2);
@@ -226,7 +226,7 @@ public sealed class D20LostCityOfAmdaporMechanicsTests
             var add1900 = 0;
             for (var i = 0; i < s2.Hazards.Length; i++)
             {
-                var aid = s2.HazardMeta[i].ActionId;
+                var aid = s2.Hazards[i].ActionId;
                 if (aid == 1900u)
                 {
                     if (s2.Hazards[i].OwnerEntityId == BossEntityId) boss1900++;
@@ -280,7 +280,7 @@ public sealed class D20LostCityOfAmdaporMechanicsTests
             var count1890 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == 1882u)
                 {
                     if (sink.Hazards[i].OwnerEntityId == BossEntityId) boss1882++;
@@ -314,7 +314,7 @@ public sealed class D20LostCityOfAmdaporMechanicsTests
                 new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 1890u, 14_000L, 0, seq++, TargetObjectId: AllyPlayerId)
             ], out _);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(1882u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(1882u, sink.Hazards[0].ActionId);
         }
         finally
         {

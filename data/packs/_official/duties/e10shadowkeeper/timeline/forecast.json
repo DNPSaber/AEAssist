@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "e10shadowkeeper",
   "encounterId": "ecs-e10shadowkeeper",
-  "encounterHash": "d721213726aa6e3b",
-  "liveCasts": {"scriptHash":"d721213726aa6e3b37b0c523f9963915b2e1a1b2554cb62476e5e69ff3bd77b1","cast":[],"area":[22190,22191,22193,22194,22196,22197,22199,22200,22215,22229,22233,22241,23313,23334],"damage":[22238,22247,23307,23467],"knockback":[22214]},
+  "encounterHash": "4b9ff0080518be4a",
+  "liveCasts": {"contentHash":"4b9ff0080518be4aee462b7430cca5dc46994976576bea907431ebfb4c555e61","cast":[],"area":[22190,22191,22193,22194,22196,22197,22199,22200,22215,22229,22233,22241,23313,23334],"damage":[22238,22247,23307,23467],"knockback":[22214]},
   "coverage": [],
   "windows": []
 }

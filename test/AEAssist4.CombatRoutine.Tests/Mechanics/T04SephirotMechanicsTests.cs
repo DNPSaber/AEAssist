@@ -246,9 +246,9 @@ public sealed class T04SephirotMechanicsTests
             var foundYesod = false;
             var foundPillar = false;
             var foundOrb = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidAin && h.Kind == HazardKind.Rect)
                 {
@@ -329,7 +329,7 @@ public sealed class T04SephirotMechanicsTests
                 new Vector2(10f, 0f), new Vector2(0f, -8f), entities, Array.Empty<CombatEvent>());
 
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidTripleTrial, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidTripleTrial, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(18.5f, sink.Hazards[0].Param1, 2);
             Assert.Equal(0.785f, sink.Hazards[0].Param2, 3);
@@ -380,15 +380,15 @@ public sealed class T04SephirotMechanicsTests
 
             var foundDaat = false;
             var foundRatzon = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                if (sink.HazardMeta[i].ActionId == AidDaat && h.Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidDaat && h.Kind == HazardKind.Circle)
                 {
                     foundDaat = true;
                     Assert.InRange(h.EndSec - startSec, 5.9f, 6.1f);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidRatzon && h.Kind == HazardKind.Circle)
+                else if (sink.Hazards[i].ActionId == AidRatzon && h.Kind == HazardKind.Circle)
                 {
                     foundRatzon = true;
                     Assert.InRange(h.EndSec - startSec, 5.1f, 5.3f);

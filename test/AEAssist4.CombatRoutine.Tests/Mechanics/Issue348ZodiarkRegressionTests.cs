@@ -304,7 +304,7 @@ public sealed class Issue348ZodiarkRegressionTests
 
             Assert.Equal(2, sink.Hazards.Length);
             var spawnHazards = sink.Hazards.ToArray().OrderBy(h => h.Origin.X).ToArray();
-            var spawnMeta = sink.HazardMeta.ToArray();
+            var spawnMeta = sink.Hazards.ToArray();
             Assert.All(spawnMeta, m => Assert.Equal(AidBehemothResolve, m.ActionId));
             Assert.All(spawnHazards, h =>
             {
@@ -377,7 +377,7 @@ public sealed class Issue348ZodiarkRegressionTests
                 [new CombatEvent(CombatEventKind.MapEffect, 0UL, StateSpawn, 76_390L, 4, 2UL, AuxiliaryValue: 20u)]);
 
             Assert.Equal(2, sink.Hazards.Length);
-            Assert.All(sink.HazardMeta.ToArray(), m => Assert.Equal(AidSnakeResolve, m.ActionId));
+            Assert.All(sink.Hazards.ToArray(), m => Assert.Equal(AidSnakeResolve, m.ActionId));
             var ordered = sink.Hazards.ToArray().OrderBy(h => h.Origin.Y).ToArray();
             Assert.All(ordered, h =>
             {
@@ -456,7 +456,7 @@ public sealed class Issue348ZodiarkRegressionTests
                 new CombatEvent(CombatEventKind.CastStarted, BossEntityId, astralFlowAid, startMs + 8_160L, 3, 21UL)
             ]);
             Assert.Equal(2, sink.Hazards.Length);
-            Assert.All(sink.HazardMeta.ToArray(), m => Assert.Equal(isSnake ? AidSnakeResolve : AidBehemothResolve, m.ActionId));
+            Assert.All(sink.Hazards.ToArray(), m => Assert.Equal(isSnake ? AidSnakeResolve : AidBehemothResolve, m.ActionId));
             Assert.All(sink.Hazards.ToArray(), h => Assert.True(h.StartSec >= h.EndSec - 0.5f));
 
             // 3) 后续旋转动画与结算 MapEffect 必须保持幂等（严禁二次旋转）。
@@ -530,7 +530,7 @@ public sealed class Issue348ZodiarkRegressionTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(3f, sink.Hazards[0].Param1);
-            Assert.Equal(AidAniaTankbuster, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAniaTankbuster, sink.Hazards[0].ActionId);
 
             // 单刷坦克被点名 316（仇恨 26588 五连分摊）：不生成自我躲避圈。
             module.ResetRun();

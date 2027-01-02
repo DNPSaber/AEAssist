@@ -191,7 +191,7 @@ public sealed class BlackMageLiveAuditRegressionTests
             var holdIdleOgcd = blm.InvokeIdleOgcd(blm.CreatePolicy(), holdFrame);
             Assert.Equal(ResolverOutcome.Execute, holdIdleOgcd.Outcome);
             Assert.Equal(BlackMageActions.Transpose.Key, holdIdleOgcd.Intent.ActionKey);
-            Assert.True(holdIdleOgcd.Intent.AllowIdleOgcd);
+            Assert.True(holdIdleOgcd.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
             // 2. With 1 Polyglot available and CanSubmitOgcd == false: IdleOgcd MUST yield (NoDecision) so SingleIce spends Xenoglossy zero-clip before Transpose.
             var fillerFrame = BuildFrame(
@@ -397,7 +397,7 @@ public sealed class BlackMageLiveAuditRegressionTests
             Assert.Equal(ResolverOutcome.Execute, pivotOgcd.Outcome);
             Assert.True(pivotOgcd.Intent.ActionKey == BlackMageActions.Swiftcast.Key
                 || pivotOgcd.Intent.ActionKey == BlackMageActions.Triplecast.Key);
-            Assert.True(pivotOgcd.Intent.AllowIdleOgcd);
+            Assert.True(pivotOgcd.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
             // 3. Single cancel emitted in BOTH Events (CastCancelled) and ExecutionHistory (Cancelled) must NOT double-count into reflex.
             var singlePolicy = blm.CreatePolicy();
@@ -678,6 +678,87 @@ public sealed class BlackMageLiveAuditRegressionTests
     }
 
     [Fact]
+    public void SwiftcastIceEntryToggle_AllowsLiveSwiftcastTransposeBlizzardIII_WhileRespectingExplicitReserve()
+    {
+        var blm = LoadBlackMageReflective();
+        try
+        {
+            blm.ResetTuning();
+            var liveHints = new WorldHints
+            {
+                IsAvailable = true,
+                IsPositionSafe = true,
+                CasterMobility = new CasterMobilityHints
+                {
+                    Flags = CasterMobilityFlags.IsAvailable,
+                    Regime = CasterMovementRegime.TurretHold,
+                },
+            };
+            var afFireTailGauge = new BlackMageGauge(
+                PolyglotStacks: 0,
+                UmbralIceStacks: 0,
+                AstralFireStacks: 3,
+                UmbralHearts: 0,
+                AstralSoulStacks: 0,
+                EnochianRemainingMs: 15_000,
+                IsParadoxActive: false,
+                InUmbralIce: false,
+                InAstralFire: true,
+                IsEnochianActive: true);
+            var tailFrame = BuildFrame(
+                afFireTailGauge, mp: 0, moving: false, statuses: [],
+                worldHints: liveHints, canSubmitOgcd: true,
+                actionOverride: state => state.ActionKey switch
+                {
+                    var k when k == BlackMageActions.Manafont.Key
+                        || k == BlackMageActions.LeyLines.Key
+                        || k == BlackMageActions.Amplifier.Key =>
+                        state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 120_000, CooldownRemainingMs = 60_000 },
+                    _ => MarkInstantsZeroCast(state),
+                });
+            var enabledSettings = new Dictionary<string, SettingValue> { ["swiftcast-ice-entry"] = SettingValue.FromBool(true) };
+            var enabledCtx = new ResolverContext(1, default, enabledSettings);
+            var policy = blm.CreatePolicy();
+            blm.InvokeObserve(policy, tailFrame);
+
+            // Default (off): holds Swiftcast in live combat.
+            Assert.NotEqual(BlackMageActions.Swiftcast.Key, blm.InvokeOgcd(policy, tailFrame).Intent.ActionKey);
+
+            // Toggle enabled: fires Swiftcast in AF3 0-MP weave window, then Transpose after Swiftcast lands.
+            var swiftRes = blm.InvokeOgcdWithContext(policy, tailFrame, enabledCtx);
+            Assert.Equal(ResolverOutcome.Execute, swiftRes.Outcome);
+            Assert.Equal(BlackMageActions.Swiftcast.Key, swiftRes.Intent.ActionKey);
+
+            var swiftActiveFrame = BuildFrame(
+                afFireTailGauge, mp: 0, moving: false,
+                statuses: [new StatusSnapshot(1, 167, 1, 10_000, 1)],
+                worldHints: liveHints, canSubmitOgcd: true,
+                actionOverride: state => state.ActionKey switch
+                {
+                    var k when k == BlackMageActions.Manafont.Key
+                        || k == BlackMageActions.LeyLines.Key
+                        || k == BlackMageActions.Amplifier.Key
+                        || k == BlackMageActions.Swiftcast.Key =>
+                        state with { IsUsable = false, IsOffCooldown = false, CooldownDurationMs = 60_000, CooldownRemainingMs = 40_000 },
+                    _ => MarkInstantsZeroCast(state),
+                });
+            blm.InvokeObserve(policy, swiftActiveFrame);
+            var transposeRes = blm.InvokeOgcdWithContext(policy, swiftActiveFrame, enabledCtx);
+            Assert.Equal(ResolverOutcome.Execute, transposeRes.Outcome);
+            Assert.Equal(BlackMageActions.Transpose.Key, transposeRes.Intent.ActionKey);
+
+            // Explicit script reserve (ReserveMinInstants > 0): still respected even when toggle is on.
+            blm.SetReserveInstants(policy, tailFrame.Header.SampledAtMs, 1, 20_000L, "Swift");
+            blm.InvokeObserve(policy, tailFrame);
+            Assert.NotEqual(BlackMageActions.Swiftcast.Key, blm.InvokeOgcdWithContext(policy, tailFrame, enabledCtx).Intent.ActionKey);
+        }
+        finally
+        {
+            blm.ResetTuning();
+        }
+    }
+
+    [Fact]
     public void IdleOgcd_DoesNotDeadlockOnTransposeInstantFireIII_OrGetShadowedByWeaveOnlyRules()
     {
         var blm = LoadBlackMageReflective();
@@ -705,7 +786,7 @@ public sealed class BlackMageLiveAuditRegressionTests
             var idleTranspose = blm.InvokeIdleOgcd(blm.CreatePolicy(), uiDeadlockFrame);
             Assert.Equal(ResolverOutcome.Execute, idleTranspose.Outcome);
             Assert.Equal(BlackMageActions.Transpose.Key, idleTranspose.Intent.ActionKey);
-            Assert.True(idleTranspose.Intent.AllowIdleOgcd);
+            Assert.True(idleTranspose.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
             // B. Weave-only Amplifier/LeyLines ready above Swiftcast must NOT shadow moving Swiftcast during IdleOgcd.
             var afMovingGauge = new BlackMageGauge(
@@ -725,7 +806,7 @@ public sealed class BlackMageLiveAuditRegressionTests
             var idleSwift = blm.InvokeIdleOgcd(blm.CreatePolicy(), shadowedMoveFrame);
             Assert.Equal(ResolverOutcome.Execute, idleSwift.Outcome);
             Assert.Equal(BlackMageActions.Swiftcast.Key, idleSwift.Intent.ActionKey);
-            Assert.True(idleSwift.Intent.AllowIdleOgcd);
+            Assert.True(idleSwift.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
         }
         finally
         {
@@ -916,7 +997,7 @@ public sealed class BlackMageLiveAuditRegressionTests
             var transposeIdle = blm.InvokeIdleOgcd(blm.CreatePolicy(), confirmedFrame);
             Assert.Equal(ResolverOutcome.Execute, transposeIdle.Outcome);
             Assert.Equal(BlackMageActions.Transpose.Key, transposeIdle.Intent.ActionKey);
-            Assert.True(transposeIdle.Intent.AllowIdleOgcd);
+            Assert.True(transposeIdle.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
             var completeLoss = new EventLoss(EventLossKind.Complete, null);
             var b4Effect = new CombatEvent(
@@ -1268,6 +1349,18 @@ public sealed class BlackMageLiveAuditRegressionTests
 
         public ResolverResult InvokeOgcd(object policy, ICombatFrame frame) =>
             (ResolverResult)_ogcdMethod.Invoke(policy, [frame, null])!;
+
+        public ResolverResult InvokeOgcdWithContext(object policy, ICombatFrame frame, ICallbackContext context) =>
+            (ResolverResult)_ogcdMethod.Invoke(policy, [frame, context])!;
+
+        public void SetReserveInstants(object policy, long nowMs, int count, long durationMs, string preferName)
+        {
+            var tracker = _trackerProp.GetValue(policy)!;
+            var preferType = tracker.GetType().Assembly.GetType("AEAssist.ACR.BlackMageAI.BlmReservePrefer", throwOnError: true)!;
+            var prefer = Enum.Parse(preferType, preferName);
+            var method = tracker.GetType().GetMethod("SetReserveInstants", [typeof(long), typeof(int), typeof(long), preferType, typeof(bool)])!;
+            method.Invoke(tracker, [nowMs, count, durationMs, prefer, false]);
+        }
 
         public ResolverResult InvokeIdleOgcd(object policy, ICombatFrame frame) =>
             (ResolverResult)_idleOgcdMethod.Invoke(policy, [frame, null])!;

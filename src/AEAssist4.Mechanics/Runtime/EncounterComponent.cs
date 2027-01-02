@@ -28,6 +28,12 @@ public abstract class EncounterComponent
     /// <summary>当前战斗私有跨阶段运行态记忆。</summary>
     protected EncounterRunState RunState => Module.RunState;
 
+    /// <summary>当前帧本地玩家实体 ID。</summary>
+    protected ulong LocalPlayerEntityId => Module.LocalPlayerEntityId;
+
+    /// <summary>判断指定实体 ID 是否为本地玩家。</summary>
+    protected bool IsLocalPlayer(ulong entityId) => Module.IsLocalPlayer(entityId);
+
     /// <summary>
     /// 组件生命周期分类（默认为 <see cref="ComponentLifetime.StageScoped"/>；
     /// 跨阶段追踪/常驻提示组件覆写为 <see cref="ComponentLifetime.ModulePersistent"/>）。

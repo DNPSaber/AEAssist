@@ -257,7 +257,7 @@ public sealed class M03NBruteBomberMechanicsTests
             Step(module, sink, t0 + 0.1f, actors, party);
 
             var hazard = Assert.Single(sink.Hazards.ToArray());
-            var meta = Assert.Single(sink.HazardMeta.ToArray());
+            var meta = Assert.Single(sink.Hazards.ToArray());
             Assert.Equal(actionId, meta.ActionId);
             Assert.Equal(expectedKind, hazard.Kind);
             Assert.InRange(hazard.Param1, expectedParam1 - 0.01f, expectedParam1 + 0.01f);
@@ -306,7 +306,7 @@ public sealed class M03NBruteBomberMechanicsTests
             var hazard = Assert.Single(sink.Hazards.ToArray());
             Assert.Equal(HazardKind.Circle, hazard.Kind);
             Assert.Equal(6f, hazard.Param1);
-            Assert.Equal(AidKnuckleSandwich, Assert.Single(sink.HazardMeta.ToArray()).ActionId);
+            Assert.Equal(AidKnuckleSandwich, Assert.Single(sink.Hazards.ToArray()).ActionId);
 
             // Verify ResetRun clears active tankbuster state.
             module.ResetRun();

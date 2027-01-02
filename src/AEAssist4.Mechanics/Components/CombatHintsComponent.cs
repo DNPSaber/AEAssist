@@ -132,9 +132,9 @@ public sealed class CombatHintsComponent : EncounterComponent
                 && world.TryFindActor(h.SourceEntityId, out var src)
                 && src.IsCasting
                 && src.CastActionId == h.Id
-                && src.CastRemainingSec > 0.05f)
+                && src.ResolveRemainingSecOrCast > 0.05f)
             {
-                h.TriggerAtSec = world.NowSec + src.CastRemainingSec;
+                h.TriggerAtSec = world.NowSec + src.ResolveRemainingSecOrCast;
                 continue;
             }
 

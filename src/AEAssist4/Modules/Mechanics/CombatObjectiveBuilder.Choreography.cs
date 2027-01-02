@@ -118,10 +118,10 @@ public sealed partial class CombatObjectiveBuilder
 
         Span<uint> activeActionIds = stackalloc uint[64];
         var activeActionCount = 0;
-        var hazardMeta = sink.HazardMeta;
-        for (var i = 0; i < hazardMeta.Length && activeActionCount < activeActionIds.Length; i++)
+        var hazards = sink.Hazards;
+        for (var i = 0; i < hazards.Length && activeActionCount < activeActionIds.Length; i++)
         {
-            var actionId = hazardMeta[i].ActionId;
+            var actionId = hazards[i].ActionId;
             if (actionId != 0u)
                 activeActionIds[activeActionCount++] = actionId;
         }

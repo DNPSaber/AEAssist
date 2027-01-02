@@ -116,23 +116,28 @@ public sealed class PermanentStatusParityTests
             LucidDreamingMpThresholdPercent = 80
         }, actions);
 
-        // 1. 浴血（84）、醒梦（1204）、速行（1199）、真北（1250）在 RemainingMs == 0 时均视为活跃（避免重复补交），RemainingMs == -1 视为过期。
+        // 1. 浴血（84）、醒梦（1204）、速行（1199）、真北（1250）在 IsPermanent = true 且 RemainingMs == 0 时视为活跃，
+        //    RemainingMs == 0 且 IsPermanent == false（过期/临期）以及 RemainingMs == -1 均视为失效。
         var meleeFrame = BaseActionFrame(JobId.Monk, JobRole.MeleeDps, inCombat: true, hp: 200u, mp: 10_000u);
-        Assert.Null(decision.Select(meleeFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 84u, PlayerId, 0L, 1) } }, true, out _));
+        Assert.Null(decision.Select(meleeFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 84u, PlayerId, 0L, 1) { IsPermanent = true } } }, true, out _));
+        Assert.Equal(7542u, decision.Select(meleeFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 84u, PlayerId, 0L, 1) } }, true, out _)!.Value.ActionId);
         Assert.Equal(7542u, decision.Select(meleeFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 84u, PlayerId, -1L, 1) } }, true, out _)!.Value.ActionId);
 
-        Assert.Null(decision.SelectTrueNorth(meleeFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, JobActionPositional.TrueNorthStatusId, PlayerId, 0L, 1) } }, JobActionPositional.Rear, trustPlannerDirective: true));
+        Assert.Null(decision.SelectTrueNorth(meleeFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, JobActionPositional.TrueNorthStatusId, PlayerId, 0L, 1) { IsPermanent = true } } }, JobActionPositional.Rear, trustPlannerDirective: true));
+        Assert.Equal(JobActionPositional.TrueNorthActionId, decision.SelectTrueNorth(meleeFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, JobActionPositional.TrueNorthStatusId, PlayerId, 0L, 1) } }, JobActionPositional.Rear, trustPlannerDirective: true)!.Value.ActionId);
         Assert.Equal(JobActionPositional.TrueNorthActionId, decision.SelectTrueNorth(meleeFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, JobActionPositional.TrueNorthStatusId, PlayerId, -1L, 1) } }, JobActionPositional.Rear, trustPlannerDirective: true)!.Value.ActionId);
 
         var healerFrame = BaseActionFrame(JobId.WhiteMage, JobRole.Healer, inCombat: true, hp: 1_000u, mp: 2_000u);
-        Assert.Null(decision.Select(healerFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 1204u, PlayerId, 0L, 1) } }, true, out _));
+        Assert.Null(decision.Select(healerFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 1204u, PlayerId, 0L, 1) { IsPermanent = true } } }, true, out _));
+        Assert.Equal(7562u, decision.Select(healerFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 1204u, PlayerId, 0L, 1) } }, true, out _)!.Value.ActionId);
         Assert.Equal(7562u, decision.Select(healerFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 1204u, PlayerId, -1L, 1) } }, true, out _)!.Value.ActionId);
 
         var rangedOocFrame = BaseActionFrame(JobId.Bard, JobRole.RangedDps, inCombat: false, hp: 1_000u, mp: 10_000u, moving: true);
-        Assert.Null(decision.Select(rangedOocFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 1199u, PlayerId, 0L, 1) } }, true, out _));
+        Assert.Null(decision.Select(rangedOocFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 1199u, PlayerId, 0L, 1) { IsPermanent = true } } }, true, out _));
+        Assert.Equal(7557u, decision.Select(rangedOocFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 1199u, PlayerId, 0L, 1) } }, true, out _)!.Value.ActionId);
         Assert.Equal(7557u, decision.Select(rangedOocFrame with { Statuses = new StatusSnapshot[] { new(PlayerId, 1199u, PlayerId, -1L, 1) } }, true, out _)!.Value.ActionId);
 
-        // 2. 移动中康复在即刻咏唱（167）RemainingMs == 0 时仍识别为瞬发；RemainingMs == -1 时不再误判为瞬发。
+        // 2. 移动中康复在即刻咏唱（167）IsPermanent = true 时识别为瞬发；RemainingMs == 0 且 IsPermanent == false 或 -1 时视为过期。
         var movingHealer = BaseActionFrame(JobId.WhiteMage, JobRole.Healer, inCombat: true, hp: 1_000u, mp: 10_000u, moving: true) with
         {
             HasAnyDispellableStatus = true
@@ -141,13 +146,22 @@ public sealed class PermanentStatusParityTests
         {
             Statuses = new StatusSnapshot[]
             {
-                new(PlayerId, 167u, PlayerId, 0L, 1),
+                new(PlayerId, 167u, PlayerId, 0L, 1) { IsPermanent = true },
                 new(PlayerId, 9990u, 99UL, 10_000L, 1) { CanDispel = true }
             }
         }, true, out _);
         Assert.NotNull(cleanseInstant);
         Assert.Equal(7568u, cleanseInstant!.Value.ActionId);
         Assert.Equal(0L, cleanseInstant.Value.CastTimeMs);
+
+        Assert.Null(decision.Select(movingHealer with
+        {
+            Statuses = new StatusSnapshot[]
+            {
+                new(PlayerId, 167u, PlayerId, 0L, 1),
+                new(PlayerId, 9990u, 99UL, 10_000L, 1) { CanDispel = true }
+            }
+        }, true, out _));
 
         Assert.Null(decision.Select(movingHealer with
         {

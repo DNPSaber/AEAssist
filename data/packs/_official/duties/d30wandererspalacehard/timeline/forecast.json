@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d30wandererspalacehard",
   "encounterId": "ecs-d30wandererspalacehard",
-  "encounterHash": "0fb733cb1f19fb1b",
-  "liveCasts": {"scriptHash":"0fb733cb1f19fb1b834c8596ac00d626dfe09b201179b506b074973245911ded","cast":[3230],"area":[3211,3214,3228,3229],"damage":[3217,3219],"knockback":[]},
+  "encounterHash": "a2857b7a7cf8b5e6",
+  "liveCasts": {"contentHash":"a2857b7a7cf8b5e648eb18406b60ee5760e0d3fc7cc7d1680e7b1c4119d8e41d","cast":[3230],"area":[3211,3214,3228,3229],"damage":[3217,3219],"knockback":[]},
   "coverage": [],
   "windows": []
 }

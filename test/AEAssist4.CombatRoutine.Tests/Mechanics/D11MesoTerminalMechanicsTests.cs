@@ -221,7 +221,7 @@ public sealed class D11MesoTerminalMechanicsTests
             Assert.Equal(290f, s1.Hazards[0].Origin.X, precision: 2);
             Assert.Equal(30f, s1.Hazards[0].Origin.Y, precision: 2);
             Assert.Equal(5.0f, s1.Hazards[0].EndSec - now1, precision: 2);
-            Assert.Equal(43802u, s1.HazardMeta[0].ActionId);
+            Assert.Equal(43802u, s1.Hazards[0].ActionId);
 
             // Boss 3: 43818u 5.0s CastLocation circle + 43810u 5.0s SourceActor rect.
             var t3 = new EncounterWorldTracker();
@@ -246,14 +246,14 @@ public sealed class D11MesoTerminalMechanicsTests
             Assert.Equal(2, s3.Hazards.Length);
             for (var i = 0; i < s3.Hazards.Length; i++)
             {
-                if (s3.HazardMeta[i].ActionId == 43818u)
+                if (s3.Hazards[i].ActionId == 43818u)
                 {
                     Assert.Equal(HazardKind.Circle, s3.Hazards[i].Kind);
                     Assert.Equal(castLoc.X, s3.Hazards[i].Origin.X, precision: 2);
                     Assert.Equal(castLoc.Y, s3.Hazards[i].Origin.Y, precision: 2);
                     Assert.Equal(5.0f, s3.Hazards[i].EndSec - now3, precision: 2);
                 }
-                else if (s3.HazardMeta[i].ActionId == 43810u)
+                else if (s3.Hazards[i].ActionId == 43810u)
                 {
                     Assert.Equal(HazardKind.Rect, s3.Hazards[i].Kind);
                     Assert.Equal(18f, s3.Hazards[i].Origin.X, precision: 2);

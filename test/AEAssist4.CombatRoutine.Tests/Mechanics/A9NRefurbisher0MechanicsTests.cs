@@ -238,9 +238,9 @@ public sealed class A9NRefurbisher0MechanicsTests
 
             var foundScrapline = false;
             var foundPanzerVor = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidScrapline && h.Kind == HazardKind.Cone)
                 {
@@ -302,9 +302,9 @@ public sealed class A9NRefurbisher0MechanicsTests
 
             var foundScrap = false;
             var foundKaltstrahl = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidScrapCleave && h.Kind == HazardKind.Rect)
                 {

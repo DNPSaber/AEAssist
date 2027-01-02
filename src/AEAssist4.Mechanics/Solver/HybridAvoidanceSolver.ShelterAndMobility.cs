@@ -146,7 +146,7 @@ public sealed partial class HybridAvoidanceSolver
                         {
                             var tp = tightProjBuf[k];
                             var preservesCombatValue = (combatValue.IsMelee && combatValue.HasCombatTarget && combatValue.IsWithinAttackRange(tp))
-                                || (hasPrimaryAnchor && primaryAnchor.Contains(tp, DefaultStationStayToleranceYalms))
+                                || (hasPrimaryAnchor && primaryAnchor.Contains(tp, cfg.EffectiveTuning.L0.DefaultStationStayToleranceYalms))
                                 || (combatValue.IsCasting && combatValue.SlidecastReachYalms > 0.05f && Vector2.Distance(selfPos, tp) <= combatValue.SlidecastReachYalms + 0.05f);
                             if (preservesCombatValue)
                                 dest[count++] = tp;
@@ -154,12 +154,20 @@ public sealed partial class HybridAvoidanceSolver
                     }
                 }
             }
+            if (hz.IsMovingOrRotating
+                && hz.Kind == HazardKind.Circle
+                && !hz.IsInvertedSafeZone
+                && hz.LinearVelocity.LengthSquared() > 1e-4f
+                && count < dest.Length)
+            {
+                count += EmitMovingCircleCorridorSidesteps(ws, i, in hz, selfPos, nowSec, cfg.L0HorizonSafeSec, cfg.SafetyMarginYalms, escapeMargin, dest[count..]);
+            }
             if (count < dest.Length)
                 count += hz.EmitAnalyticalFeaturePoints(selfPos, escapeMargin, dest[count..]);
 
             // 若存在活跃击退逆像，额外发射绕开落点并发毒池/AoE 的径向/定向逆像起跳候选点。
             if (hz.Kind == HazardKind.KnockbackPreImage && count < dest.Length)
-                count += EmitKnockbackLandingAvoidanceCandidates(ws, in domain, in hz, selfPos, escapeMargin, dest[count..]);
+                count += EmitKnockbackLandingAvoidanceCandidates(ws, in domain, in hz, selfPos, escapeMargin, dest[count..], cfg.EffectiveTuning.L0.KnockbackRingCount);
         }
 
         // 若存在多硬约束且部分逃生投影点偏离约束交集，做一次交集投影以捕捉“避险 + 多约束交集”重叠区。
@@ -178,7 +186,7 @@ public sealed partial class HybridAvoidanceSolver
         if (ws.ActiveFutureHazardCount > 0 && count < dest.Length)
         {
             count = MultiWaveLookahead.EmitStage0FutureIntersectionCandidates(
-                ws, in domain, selfPos, in combatValue, nowSec, escapeMargin, dest, count);
+                ws, in domain, selfPos, in combatValue, nowSec, escapeMargin, dest, count, in cfg);
         }
 
         return count;
@@ -190,7 +198,8 @@ public sealed partial class HybridAvoidanceSolver
         in HazardPrimitive kbHazard,
         Vector2 selfPos,
         float escapeMargin,
-        Span<Vector2> dest)
+        Span<Vector2> dest,
+        int knockbackRingCount)
     {
         if (dest.IsEmpty)
             return 0;
@@ -321,10 +330,10 @@ public sealed partial class HybridAvoidanceSolver
         var baseDist = Math.Clamp(toSelf.Length(), 1.0f, MathF.Max(1.5f, kbHazard.Param2 - MathF.Abs(kbHazard.Param1) - escapeMargin));
         var innerDist = MathF.Min(baseDist, 2.5f);
         var baseAngle = toSelf.LengthSquared() > 1e-5f ? MathF.Atan2(toSelf.X, toSelf.Y) : 0f;
-        const int RingCount = 8;
-        for (var k = 1; k < RingCount && count < dest.Length; k++)
+        var ringCount = Math.Max(2, knockbackRingCount);
+        for (var k = 1; k < ringCount && count < dest.Length; k++)
         {
-            var ang = baseAngle + (k * (2f * MathF.PI / RingCount));
+            var ang = baseAngle + (k * (2f * MathF.PI / ringCount));
             var dir = HazardPrimitive.DirectionFromFacing(ang);
             dest[count++] = domain.ClampWalkable(origin + (dir * baseDist), kbHazard.StartSec);
             if (innerDist + 0.75f < baseDist && count < dest.Length)
@@ -487,8 +496,9 @@ public sealed partial class HybridAvoidanceSolver
         // 1. 保持上一帧有效应急目标；
         // 2. 最小承诺窗（0.45s）内除找到真正安全点（sdf >= 0）外拒绝切换；
         // 3. 切换距离 > 6y 的远端候选需至少 +2.50y 显著 SDF 优势，近端需 +1.25y。
+        var hyst = cfg.EffectiveTuning.Hysteresis;
         var hasCommitted = _hasLastEmergencyTarget
-            && MathF.Abs(nowSec - _lastEmergencySec) <= EmergencyHysteresisWindowSec;
+            && MathF.Abs(nowSec - _lastEmergencySec) <= hyst.EmergencyHysteresisWindowSec;
         var committedClamped = selfPos;
         var committedSdf = float.NegativeInfinity;
         var inMinCommitWindow = false;
@@ -504,14 +514,14 @@ public sealed partial class HybridAvoidanceSolver
             if (committedValid
                 && !float.IsNaN(prevSdf)
                 && (bestSdf < 0f || prevSdf >= 0f)
-                && prevSdf >= bestSdf - EmergencyKeepCommittedMaxLossSdf)
+                && prevSdf >= bestSdf - hyst.EmergencyKeepCommittedMaxLossSdf)
             {
                 best = committedClamped;
                 bestSdf = prevSdf;
                 committedSdf = prevSdf;
                 inMinCommitWindow = (nowSec - _lastEmergencySwitchSec) >= 0f
-                    && (nowSec - _lastEmergencySwitchSec) < EmergencyMinCommitSec;
-                switchThresholdSdf = prevSdf + EmergencyHysteresisMarginYalms;
+                    && (nowSec - _lastEmergencySwitchSec) < hyst.EmergencyMinCommitSec;
+                switchThresholdSdf = prevSdf + hyst.EmergencyHysteresisMarginYalms;
             }
             else
             {
@@ -565,9 +575,9 @@ public sealed partial class HybridAvoidanceSolver
                         continue;
 
                     var jumpDist = Vector2.Distance(c, committedClamped);
-                    var requiredMargin = jumpDist > EmergencyLargeJumpDistanceYalms
-                        ? EmergencyLargeJumpMarginYalms
-                        : EmergencyHysteresisMarginYalms;
+                    var requiredMargin = jumpDist > hyst.EmergencyLargeJumpDistanceYalms
+                        ? hyst.EmergencyLargeJumpMarginYalms
+                        : hyst.EmergencyHysteresisMarginYalms;
                     if (sdf < committedSdf + requiredMargin)
                         continue;
                 }
@@ -582,10 +592,10 @@ public sealed partial class HybridAvoidanceSolver
                 }
             }
         }
-        // 仅当常规投影均未能找到安全点（bestSdf < 0）时，补充贴墙宽扇形外弧与圆/月环交点兜底（仍受同口径迟滞约束）。
+        // 仅当常规投影均未能找到安全点（bestSdf < 0）时，补充贴墙宽扇形外弧与圆/圆、圆/月环交点兜底（仍受同口径迟滞约束）。
         if (bestSdf < 0f)
         {
-            Span<Vector2> trapped = stackalloc Vector2[32];
+            Span<Vector2> trapped = stackalloc Vector2[64];
             var trappedCount = EmitTrappedFallbackCandidates(ws, evalSec, escapeMargin, cfg.SnapshotCushionSec, trapped);
             for (var k = 0; k < trappedCount; k++)
             {
@@ -601,9 +611,9 @@ public sealed partial class HybridAvoidanceSolver
                     if (inMinCommitWindow)
                         continue;
                     var jumpDist = Vector2.Distance(c, committedClamped);
-                    var requiredMargin = jumpDist > EmergencyLargeJumpDistanceYalms
-                        ? EmergencyLargeJumpMarginYalms
-                        : EmergencyHysteresisMarginYalms;
+                    var requiredMargin = jumpDist > hyst.EmergencyLargeJumpDistanceYalms
+                        ? hyst.EmergencyLargeJumpMarginYalms
+                        : hyst.EmergencyHysteresisMarginYalms;
                     if (sdf < committedSdf + requiredMargin)
                         continue;
                 }
@@ -768,13 +778,13 @@ public sealed partial class HybridAvoidanceSolver
         return false;
     }
 
-    private const int CircleExitRayCount = 4;
-
     private static Vector2 FindBlockedCircleExit(
         SolverWorkspace ws, in WalkableDomain domain, Vector2 selfPos, float nowSec, float evalSec,
         float speed, ulong blockedCircles, float escapeMargin, in SolverConfig cfg, Vector2 fallback)
     {
-        Span<Vector2> exits = stackalloc Vector2[CircleExitRayCount + 8];
+        var l0 = cfg.EffectiveTuning.L0;
+        var rayCount = Math.Clamp(l0.CircleExitRayCount, 1, CircleExitRayCountCapacity);
+        Span<Vector2> exits = stackalloc Vector2[CircleExitRayCountCapacity + 8];
         var remainingCandidates = 32;
         var best = fallback;
         var bestDistSq = float.PositiveInfinity;
@@ -784,7 +794,7 @@ public sealed partial class HybridAvoidanceSolver
             var i = BitOperations.TrailingZeroCount(blockedCircles);
             blockedCircles &= blockedCircles - 1;
             var count = EmitAlternateCircleExits(in ws.Hazards[i], domain.Arena, selfPos, escapeMargin,
-                exits[..Math.Min(remainingCandidates, exits.Length)]);
+                exits[..Math.Min(remainingCandidates, exits.Length)], rayCount, l0.CircleExitBoundarySlackYalms);
             remainingCandidates -= count;
             for (var k = 0; k < count; k++)
             {
@@ -799,8 +809,10 @@ public sealed partial class HybridAvoidanceSolver
                 if (bestAvoidsFuture && distSq >= bestDistSq)
                     continue;
                 var arriveSec = nowSec + MathF.Sqrt(distSq) / speed;
-                if (!AnalyticRefiner.IsSegmentClear(ws, in domain, selfPos, c, nowSec, arriveSec, cfg,
-                        boundaryExitCircle: k >= CircleExitRayCount ? i : -1))
+                var exitPolicy = k >= rayCount
+                    ? SegmentTraversalPolicy.BoundaryCircleExit(i)
+                    : SegmentTraversalPolicy.Strict;
+                if (!AnalyticRefiner.IsSegmentClear(ws, in domain, selfPos, c, nowSec, arriveSec, in cfg, in exitPolicy))
                     continue;
 
                 // 预告波只影响出口优先级。两侧都受威胁时，仍优先退出当前危险。
@@ -817,7 +829,8 @@ public sealed partial class HybridAvoidanceSolver
 
     // 径向出口被场地边界挡住时，求左右切向和向外 45° 射线与安全圆的交点。
     private static int EmitAlternateCircleExits(
-        in HazardPrimitive circle, in ArenaBounds arena, Vector2 player, float margin, Span<Vector2> dest)
+        in HazardPrimitive circle, in ArenaBounds arena, Vector2 player, float margin, Span<Vector2> dest,
+        int rayCount, float boundarySlackYalms)
     {
         var offset = player - circle.Origin;
         var length = offset.Length();
@@ -825,7 +838,7 @@ public sealed partial class HybridAvoidanceSolver
         var tangent = new Vector2(-radial.Y, radial.X);
         var radius = circle.GetEscapeRadius(margin);
         var remaining = MathF.Max(0f, radius * radius - offset.LengthSquared());
-        var count = Math.Min(CircleExitRayCount, dest.Length);
+        var count = Math.Min(rayCount, dest.Length);
         for (var i = 0; i < count; i++)
         {
             var side = (i & 1) == 0 ? tangent : -tangent;
@@ -841,7 +854,6 @@ public sealed partial class HybridAvoidanceSolver
         }
         // 组合场地只用外轮廓求交，落点和路径仍按完整可走域校验。向内留少量余量，
         // 避免交点换回世界坐标时因浮点舍入越界，限位后仍停在同一个不可走点。
-        const float boundarySlackYalms = 0.02f;
         var outer = arena.Kind == ArenaBoundsKind.Composite && !arena.Holes.IsDefaultOrEmpty
             ? arena.Holes[0]
             : arena;
@@ -1111,7 +1123,7 @@ public sealed partial class HybridAvoidanceSolver
 
         if (ws.ActiveHazardCount >= 2 && count < dest.Length)
         {
-            var pairLimit = Math.Min(ws.ActiveHazardCount, 6);
+            var pairLimit = Math.Min(ws.ActiveHazardCount, 8);
             for (var i = 0; i < pairLimit && count < dest.Length; i++)
             {
                 ref readonly var rawI = ref ws.Hazards[i];
@@ -1129,12 +1141,119 @@ public sealed partial class HybridAvoidanceSolver
                     if (rawJ.EndSec <= evalSec || rawJ.StartSec - snapshotCushionSec > evalSec)
                         continue;
                     var hj = rawJ.AtTime(evalSec);
-                    if (hj.Kind != HazardKind.Donut || hj.IsInvertedSafeZone || hj.Param2 <= escapeMargin + 0.2f)
-                        continue;
-                    count += EmitCircleCircleIntersections(hi.Origin, hi.GetEscapeRadius(escapeMargin), hj.Origin, hj.Param2 - escapeMargin, dest[count..]);
+                    if (hj.Kind == HazardKind.Donut && !hj.IsInvertedSafeZone && hj.Param2 > escapeMargin + 0.2f)
+                    {
+                        count += EmitCircleCircleIntersections(hi.Origin, hi.GetEscapeRadius(escapeMargin), hj.Origin, hj.Param2 - escapeMargin, dest[count..]);
+                    }
+                    else if (j > i && hj.Kind == HazardKind.Circle && !hi.IsInvertedSafeZone && !hj.IsInvertedSafeZone && hj.Param1 > 0.1f)
+                    {
+                        // 多圆重叠包围中心（如四方向小怪收敛）时，发射外侧圆交点以便沿对角缺口脱困。
+                        count += EmitCircleCircleIntersections(hi.Origin, hi.GetEscapeRadius(escapeMargin), hj.Origin, hj.GetEscapeRadius(escapeMargin), dest[count..]);
+                    }
                 }
             }
         }
+        return count;
+    }
+
+    /// <summary>
+    /// 为正面逼近玩家的线性移动圆发射垂直于速度方向的侧步候选点，并对其做交叉移动廊道二次外推，
+    /// 使 L0 直接落入安全象限而非沿速度方向被迎面直推。
+    /// </summary>
+    private static int EmitMovingCircleCorridorSidesteps(
+        SolverWorkspace ws,
+        int hazardIndex,
+        in HazardPrimitive hzAtNow,
+        Vector2 selfPos,
+        float nowSec,
+        float horizonSec,
+        float safetyMargin,
+        float escapeMargin,
+        Span<Vector2> dest)
+    {
+        if (dest.IsEmpty)
+            return 0;
+
+        var winStart = MathF.Max(nowSec, hzAtNow.StartSec);
+        var winEnd = MathF.Min(hzAtNow.EndSec, nowSec + MathF.Max(0.5f, horizonSec));
+        var sweepDt = winEnd - winStart;
+        if (sweepDt <= 1e-3f)
+            return 0;
+
+        var startHz = winStart > nowSec + 1e-4f ? hzAtNow.AtTime(winStart) : hzAtNow;
+        var ab = startHz.LinearVelocity * sweepDt;
+        var abLenSq = ab.LengthSquared();
+        if (abLenSq <= 1e-6f)
+            return 0;
+
+        var t = Math.Clamp(Vector2.Dot(selfPos - startHz.Origin, ab) / abLenSq, 0f, 1f);
+        var closest = startHz.Origin + (ab * t);
+        if (Vector2.Distance(selfPos, closest) - startHz.Param1 >= safetyMargin + 0.5f)
+            return 0;
+
+        var velLen = startHz.LinearVelocity.Length();
+        var perp = new Vector2(-startHz.LinearVelocity.Y / velLen, startHz.LinearVelocity.X / velLen);
+        var escapeR = startHz.GetEscapeRadius(escapeMargin);
+        var count = 0;
+        Span<Vector2> primaries = stackalloc Vector2[2];
+        primaries[0] = closest + (perp * escapeR);
+        primaries[1] = closest - (perp * escapeR);
+
+        for (var pIdx = 0; pIdx < 2 && count < dest.Length; pIdx++)
+            dest[count++] = primaries[pIdx];
+
+        // 若存在正交/交叉移动圆廊道覆盖侧步落点（如四正方向同时向中心收敛），再沿交叉廊道法向推出一步以直达对角安全角点。
+        var otherLimit = Math.Min(ws.ActiveHazardCount, 8);
+        for (var pIdx = 0; pIdx < 2 && count < dest.Length; pIdx++)
+        {
+            var seed = primaries[pIdx];
+            for (var j = 0; j < otherLimit && count < dest.Length; j++)
+            {
+                if (j == hazardIndex)
+                    continue;
+                ref readonly var otherRaw = ref ws.Hazards[j];
+                if (!otherRaw.IsMovingOrRotating
+                    || otherRaw.Kind != HazardKind.Circle
+                    || otherRaw.IsInvertedSafeZone
+                    || otherRaw.LinearVelocity.LengthSquared() <= 1e-4f
+                    || otherRaw.EndSec <= nowSec)
+                {
+                    continue;
+                }
+
+                var otherWinStart = MathF.Max(nowSec, otherRaw.StartSec);
+                var otherWinEnd = MathF.Min(otherRaw.EndSec, nowSec + MathF.Max(0.5f, horizonSec));
+                var otherSweepDt = otherWinEnd - otherWinStart;
+                if (otherSweepDt <= 1e-3f)
+                    continue;
+
+                var other = otherRaw.AtTime(otherWinStart);
+                var otherVelLen = other.LinearVelocity.Length();
+                // 跳过同向/对向近平行移动圆（如南北对向错位），避免提前截断真正的正交交叉廊道外推。
+                if (MathF.Abs(Vector2.Dot(startHz.LinearVelocity, other.LinearVelocity)) > 0.9f * velLen * otherVelLen)
+                    continue;
+
+                var otherAb = other.LinearVelocity * otherSweepDt;
+                var otherAbLenSq = otherAb.LengthSquared();
+                if (otherAbLenSq <= 1e-6f)
+                    continue;
+
+                var ot = Math.Clamp(Vector2.Dot(seed - other.Origin, otherAb) / otherAbLenSq, 0f, 1f);
+                var otherClosest = other.Origin + (otherAb * ot);
+                if (Vector2.Distance(seed, otherClosest) - other.Param1 >= safetyMargin + 0.1f)
+                    continue;
+
+                var otherPerp = new Vector2(-other.LinearVelocity.Y / otherVelLen, other.LinearVelocity.X / otherVelLen);
+                var otherEscapeR = other.GetEscapeRadius(escapeMargin);
+                // 按玩家相对交叉廊道的偏置优先推出同侧，同时补齐反侧以防同侧贴墙。
+                var sideSign = Vector2.Dot(seed - otherClosest, otherPerp) >= 0f ? 1f : -1f;
+                dest[count++] = otherClosest + (otherPerp * (sideSign * otherEscapeR));
+                if (count < dest.Length)
+                    dest[count++] = otherClosest - (otherPerp * (sideSign * otherEscapeR));
+                break;
+            }
+        }
+
         return count;
     }
 

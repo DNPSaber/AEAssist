@@ -553,8 +553,8 @@ internal static class SageDamage
         public ActionTarget PrimaryTarget => ActionTarget.ForObjectId(Target.ObjectId);
         public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } duration ? duration : 2_500L;
         public long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
-        public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
-        public long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget);
+        public long FightRemainingMs => Timeline.FightRemainingMs(Frame, TimelineNowMs);
+        public long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, HasTarget);
         public bool CannotHardcast => FrameQuery.CannotHardcast(Frame);
 
         private DungeonPackMetrics Pack
@@ -931,7 +931,7 @@ internal static class SageDamage
 
                 var target = Target;
                 if (DungeonSaveBurst
-                    && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, Timeline.FightRemainingMs(TimelineNowMs)))
+                    && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, Timeline.FightRemainingMs(Frame, TimelineNowMs)))
                     return false;
 
                 var activeRaidRem = RaidBuffQuery.ActiveRemainingMs(Frame, target.ObjectId);
@@ -963,8 +963,8 @@ internal static class SageDamage
                     Frame,
                     Potion.Key,
                     in target,
-                    Timeline.FightRemainingMs(TimelineNowMs),
-                    Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, target.ObjectId != 0));
+                    Timeline.FightRemainingMs(Frame, TimelineNowMs),
+                    Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, target.ObjectId != 0));
             }
         }
 
@@ -976,14 +976,14 @@ internal static class SageDamage
                     return false;
 
                 var target = Target;
-                var fightRemainingMs = Timeline.FightRemainingMs(TimelineNowMs);
+                var fightRemainingMs = Timeline.FightRemainingMs(Frame, TimelineNowMs);
                 if (DungeonSaveBurst
                     && DungeonTrashQuery.IsDyingDungeonPackOrBoss(Frame, in target, fightRemainingMs))
                     return false;
                 if (!ActionReadyQuery.AcceptsNativeTarget(FrameQuery.Action(Frame, Psyche.Key), NativeTarget))
                     return false;
 
-                var nextDowntimeInMs = Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, target.ObjectId != 0);
+                var nextDowntimeInMs = Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, target.ObjectId != 0);
                 if (fightRemainingMs <= 1500 || nextDowntimeInMs <= 1500)
                     return false;
 

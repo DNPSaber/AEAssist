@@ -172,7 +172,13 @@ if errorlevel 1 (
 
 echo.
 echo === [2/2] Stage official content pack ===
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG%
+dotnet build tools\AEAssist4.DutyDataGen\AEAssist4.DutyDataGen.csproj -c %CONFIG% -p:Platform=%PLATFORM% -nologo -v:q
+if errorlevel 1 (
+  echo [ERR] DutyDataGen build failed.
+  set "EXITCODE=1"
+  goto done
+)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG% -GenerateIndex
 if errorlevel 1 (
   echo [ERR] content pack staging failed.
   set "EXITCODE=1"
@@ -278,7 +284,14 @@ if errorlevel 1 (
 
 echo.
 echo === [3/4] Stage official content pack ===
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG%
+dotnet build tools\AEAssist4.DutyDataGen\AEAssist4.DutyDataGen.csproj -c %CONFIG% -p:Platform=%PLATFORM% -nologo -v:q
+if errorlevel 1 (
+  echo.
+  echo [ERR] DutyDataGen build failed.
+  set "EXITCODE=1"
+  goto done
+)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG% -GenerateIndex
 if errorlevel 1 (
   echo.
   echo [ERR] content pack staging failed.
@@ -423,7 +436,14 @@ if errorlevel 1 (
 
 echo.
 echo === [4/5] Stage official content pack ===
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG%
+dotnet build tools\AEAssist4.DutyDataGen\AEAssist4.DutyDataGen.csproj -c %CONFIG% -p:Platform=%PLATFORM% -nologo -v:q
+if errorlevel 1 (
+  echo.
+  echo [ERR] DutyDataGen build failed.
+  set "EXITCODE=1"
+  goto done
+)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\stage-dev-timelines.ps1 -Configuration %CONFIG% -GenerateIndex
 if errorlevel 1 (
   echo.
   echo [ERR] content pack staging failed.

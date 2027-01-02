@@ -56,8 +56,8 @@ internal sealed class ScholarPolicy
             _timeline,
             now,
             ScholarAetherflowReserve.CooldownMs(frame),
-            _timeline.FightRemainingMs(now),
-            _timeline.EffectiveDowntimeInMs(default, now, hasAttackableTarget));
+            _timeline.FightRemainingMs(frame, now),
+            _timeline.EffectiveDowntimeInMs(frame, now, hasAttackableTarget));
     }
 
     public ScholarDebugMetrics SampleDebugMetrics(ICombatFrame frame) =>

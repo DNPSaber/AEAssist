@@ -62,7 +62,7 @@
       "variant": "dmad",
       "root": "bundle",
       "path": "duties/dmad/timeline/forecast.json",
-      "sha256": "6f19e69fedb9f5fcd0d6626e472676837d7136b05e3f740951c0bda0b9a2f7c0",
+      "sha256": "511ac0c61c99192c0dfb5bcaf89b74f0c0fb2606f879869e604aa3f2daaed9c6",
       "sourceId": "_official",
       "territoryId": 1363,
       "encounterId": "dmad",

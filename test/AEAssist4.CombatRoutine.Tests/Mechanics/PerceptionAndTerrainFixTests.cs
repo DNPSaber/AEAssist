@@ -83,7 +83,6 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
 
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[4];
-        var meta = new HazardMetadata[4];
         var casterPos = new Vector3(100f, 0f, 100f);
         var staleCastLoc = new Vector3(135f, 0f, 135f);
         var targetPos = new Vector3(110f, 0f, 100f); // +X 方向，Atan2(10, 0) = +PI/2
@@ -107,7 +106,7 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
                 Events = new CombatEventBatch(984L, 1_000L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
             };
 
-            Assert.Equal(1, sensor.SenseHazards(in frame, hazards, meta, nowSec: 1.0f));
+            Assert.Equal(1, sensor.SenseHazards(in frame, hazards, nowSec: 1.0f));
             Assert.Equal(new Vector2(casterPos.X, casterPos.Z), hazards[0].Origin);
             if (aid == aidCone)
                 Assert.Equal(MathF.PI * 0.5f, hazards[0].FacingRadians, precision: 3);
@@ -140,7 +139,6 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
 
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
         var playerPos = new Vector3(100f, 0f, 110f);
         var allyPos = new Vector3(104f, 0f, 110f);
         var party = new[]
@@ -154,22 +152,22 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
         {
             sensor.ResetTransientEvents();
             var f = MakeBossCastFrame(1_000L, playerPos, suppressed, hitboxRadius: 3f);
-            Assert.Equal(0, sensor.SenseHazards(in f, hazards, meta, nowSec: 1.0f));
+            Assert.Equal(0, sensor.SenseHazards(in f, hazards, nowSec: 1.0f));
         }
 
         sensor.ResetTransientEvents();
         var fanSmall = MakeBossCastFrame(1_500L, playerPos, aidFan360Small, hitboxRadius: 3f);
-        Assert.Equal(1, sensor.SenseHazards(in fanSmall, hazards, meta, nowSec: 1.5f));
+        Assert.Equal(1, sensor.SenseHazards(in fanSmall, hazards, nowSec: 1.5f));
         Assert.Equal(HazardKind.Circle, hazards[0].Kind);
 
         // CastType 5 无 Omen 30y 阈值计入 hitboxRadius：27 + 4 = 31 >= 30 抑制；27 + 1 = 28 < 30 发射。
         sensor.ResetTransientEvents();
         var type5Over = MakeBossCastFrame(2_000L, playerPos, aidUnmarkedType5HitboxOver, hitboxRadius: 4f);
-        Assert.Equal(0, sensor.SenseHazards(in type5Over, hazards, meta, nowSec: 2.0f));
+        Assert.Equal(0, sensor.SenseHazards(in type5Over, hazards, nowSec: 2.0f));
 
         sensor.ResetTransientEvents();
         var type5Under = MakeBossCastFrame(2_500L, playerPos, aidUnmarkedType5HitboxUnder, hitboxRadius: 1f);
-        Assert.Equal(1, sensor.SenseHazards(in type5Under, hazards, meta, nowSec: 2.5f));
+        Assert.Equal(1, sensor.SenseHazards(in type5Under, hazards, nowSec: 2.5f));
         Assert.Equal(28f, hazards[0].Param1, precision: 3);
 
         // 直线分摊头标（527/719）不得抑制同队友点名分散圈（即使无 Omen）。
@@ -183,7 +181,7 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
             Events = new CombatEventBatch(2_984L, 3_000L, new EventLoss(EventLossKind.Complete, null),
                 new[] { new CombatEvent(CombatEventKind.Headmarker, Ally1Id, 527u, 3_000L, 1, 1, TargetObjectId: Ally1Id) })
         };
-        Assert.Equal(0, sensor.SenseHazards(in lineStackHmFrame, hazards, meta, nowSec: 3.0f));
+        Assert.Equal(0, sensor.SenseHazards(in lineStackHmFrame, hazards, nowSec: 3.0f));
 
         var spreadNoOmenOnLineStackAlly = new CombatFrame
         {
@@ -193,7 +191,7 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
             Entities = new[] { MakeBoss(new Vector3(100f, 0f, 100f), aidSpreadNoOmen, castTargetId: Ally1Id), MakeAllyEntity(Ally1Id, allyPos) },
             Events = new CombatEventBatch(3_084L, 3_100L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
         };
-        Assert.Equal(1, sensor.SenseHazards(in spreadNoOmenOnLineStackAlly, hazards, meta, nowSec: 3.1f));
+        Assert.Equal(1, sensor.SenseHazards(in spreadNoOmenOnLineStackAlly, hazards, nowSec: 3.1f));
 
         // 圆形分摊头标（318）抑制同队友上的 CastType 2 分摊圆（含显式 OmenId!=0）；且敌方非普攻 ActionEffect 会清除 _stackCarriers。
         sensor.ResetTransientEvents();
@@ -203,14 +201,14 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
             Events = new CombatEventBatch(3_984L, 4_000L, new EventLoss(EventLossKind.Complete, null),
                 new[] { new CombatEvent(CombatEventKind.Headmarker, Ally1Id, 318u, 4_000L, 1, 2, TargetObjectId: Ally1Id) })
         };
-        Assert.Equal(0, sensor.SenseHazards(in circleStackHmFrame, hazards, meta, nowSec: 4.0f));
+        Assert.Equal(0, sensor.SenseHazards(in circleStackHmFrame, hazards, nowSec: 4.0f));
 
         var spreadOmenOnCircleCarrier = spreadNoOmenOnLineStackAlly with
         {
             Header = new CombatFrameHeader(4_100L, 1324u, 1UL),
             Entities = new[] { MakeBoss(new Vector3(100f, 0f, 100f), aidSpreadWithOmen, castTargetId: Ally1Id), MakeAllyEntity(Ally1Id, allyPos) }
         };
-        Assert.Equal(0, sensor.SenseHazards(in spreadOmenOnCircleCarrier, hazards, meta, nowSec: 4.1f));
+        Assert.Equal(0, sensor.SenseHazards(in spreadOmenOnCircleCarrier, hazards, nowSec: 4.1f));
 
         // 普攻 ActionEffect(7) 不得提前清除 _stackCarriers。
         var autoAttackOnCarrier = new CombatFrame
@@ -222,7 +220,7 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
             Events = new CombatEventBatch(4_184L, 4_200L, new EventLoss(EventLossKind.Complete, null),
                 new[] { new CombatEvent(CombatEventKind.ActionEffect, BossId, 7u, 4_200L, 1, 3, TargetObjectId: Ally1Id, AuxiliaryValue: 1000u) })
         };
-        Assert.Equal(0, sensor.SenseHazards(in autoAttackOnCarrier, hazards, meta, nowSec: 4.2f));
+        Assert.Equal(0, sensor.SenseHazards(in autoAttackOnCarrier, hazards, nowSec: 4.2f));
 
         // 敌方非普攻 ActionEffect 清除 _stackCarriers 后，无 Omen 目标跟随圆恢复发射。
         var stackResolvedFrame = autoAttackOnCarrier with
@@ -231,23 +229,21 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
             Events = new CombatEventBatch(4_284L, 4_300L, new EventLoss(EventLossKind.Complete, null),
                 new[] { new CombatEvent(CombatEventKind.ActionEffect, BossId, 99999u, 4_300L, 1, 4, TargetObjectId: Ally1Id, AuxiliaryValue: 50_000u) })
         };
-        Assert.Equal(1, sensor.SenseHazards(in stackResolvedFrame, hazards, meta, nowSec: 4.3f));
+        Assert.Equal(1, sensor.SenseHazards(in stackResolvedFrame, hazards, nowSec: 4.3f));
     }
 
     [Fact]
     public void EncounterPerceptionPipeline_UnboundedAutoRaidwide_PrefersClosedFloorAndLearnedDeathwall()
     {
         var unbounded = ArenaBounds.CreateUnbounded();
-        var autoMeta = new HazardMetadata(46053u, 0u, HazardSourceKind.AutoCast);
-
         // 1. LearnedDeathwall 半径 18y：20y 圆覆盖全场地（即使 < 30y）仍过滤；偏移 35y 圆留出安全区（即使 >= 30y）保留。
         var learned = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 18f);
-        var circle20Center = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 20f, 1f, 5f, id: 1u);
-        var circle35Shifted = HazardPrimitive.CreateCircle(new Vector2(130f, 100f), 35f, 1f, 5f, id: 2u);
+        var circle20Center = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 20f, 1f, 5f, id: 1u) with { ActionId = 46053u, SourceKind = HazardSourceKind.AutoCast };
+        var circle35Shifted = HazardPrimitive.CreateCircle(new Vector2(130f, 100f), 35f, 1f, 5f, id: 2u) with { ActionId = 46053u, SourceKind = HazardSourceKind.AutoCast };
         Assert.True(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle20Center, in autoMeta, in unbounded, true, new Vector2(100f, 100f), floorGrid: null, hasLearnedDeathwall: true, in learned));
+            in circle20Center, in unbounded, true, new Vector2(100f, 100f), floorGrid: null, hasLearnedDeathwall: true, in learned));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle35Shifted, in autoMeta, in unbounded, true, new Vector2(100f, 100f), floorGrid: null, hasLearnedDeathwall: true, in learned));
+            in circle35Shifted, in unbounded, true, new Vector2(100f, 100f), floorGrid: null, hasLearnedDeathwall: true, in learned));
 
         // 2. 闭合 DynamicFloorGrid（20x20 方形平台 centered at 100,100）：22y 圆覆盖全平台过滤；32y 偏移圆留安全格保留。
         var grid = new DynamicFloorGrid();
@@ -265,9 +261,9 @@ public sealed class PerceptionAndTerrainFixTests : IDisposable
         grid.RecomputeConnectivity(new Vector2(100f, 100f), isArenaUnbounded: true);
 
         Assert.True(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle20Center, in autoMeta, in unbounded, true, new Vector2(100f, 100f), floorGrid: grid, hasLearnedDeathwall: false, in unbounded));
+            in circle20Center, in unbounded, true, new Vector2(100f, 100f), floorGrid: grid, hasLearnedDeathwall: false, in unbounded));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle35Shifted, in autoMeta, in unbounded, true, new Vector2(100f, 100f), floorGrid: grid, hasLearnedDeathwall: false, in unbounded));
+            in circle35Shifted, in unbounded, true, new Vector2(100f, 100f), floorGrid: grid, hasLearnedDeathwall: false, in unbounded));
     }
 
     [Fact]

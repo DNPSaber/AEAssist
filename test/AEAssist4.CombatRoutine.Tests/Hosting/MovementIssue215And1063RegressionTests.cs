@@ -107,8 +107,8 @@ public sealed class MovementIssue215And1063RegressionTests
         Assert.True(second.LocalMovementActive);
         Assert.True(movement.IsOverrideActive);
 
-        // 若微观层声明 RequiresVerifiedPath=true，必须严守核验路点边界、立即停步。
-        var verifiedOnlyMicro = MicroMovementRequest.None with { RequiresVerifiedPath = true };
+        // 若微观层声明 RequireVerifiedPath，必须严守核验路点边界、立即停步。
+        var verifiedOnlyMicro = MicroMovementRequest.None with { FloorConstraint = MicroFloorConstraint.RequireVerifiedPath };
         var blocked = arbiter.Update(world.Player.PositionYalms, verifiedOnlyMicro, in macro, nowSec: 1.2f);
         Assert.False(blocked.LocalMovementActive);
         Assert.False(movement.IsOverrideActive);

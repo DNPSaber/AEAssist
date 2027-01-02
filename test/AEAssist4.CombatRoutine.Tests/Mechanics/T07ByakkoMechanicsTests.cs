@@ -274,7 +274,7 @@ public sealed class T07ByakkoMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidDistantClap, 10_000L, 3, 1UL)]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Donut, sink.Hazards[0].Kind);
-            Assert.Equal(AidDistantClap, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidDistantClap, sink.Hazards[0].ActionId);
             Assert.Equal(25f, sink.Hazards[0].Param1);
             Assert.Equal(4f, sink.Hazards[0].Param2);
             Assert.InRange(sink.Hazards[0].EndSec - now, 4.8f, 5.2f);
@@ -289,7 +289,7 @@ public sealed class T07ByakkoMechanicsTests
                     new CombatEvent(CombatEventKind.CastStarted, AddEntityId, AidImperialGuard, 20_000L, 3, 3UL)
                 ]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidImperialGuard, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidImperialGuard, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].EndSec - now, 2.8f, 3.2f);
 
             // 10822u Sweep the Leg donut: Donut 25/5, 5.1s (was truncated to 4.0s).
@@ -303,7 +303,7 @@ public sealed class T07ByakkoMechanicsTests
                 ]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Donut, sink.Hazards[0].Kind);
-            Assert.Equal(AidSweepTheLegDonut, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSweepTheLegDonut, sink.Hazards[0].ActionId);
             Assert.Equal(5f, sink.Hazards[0].Param2);
             Assert.InRange(sink.Hazards[0].EndSec - now, 4.9f, 5.3f);
         }
@@ -372,7 +372,7 @@ public sealed class T07ByakkoMechanicsTests
             Assert.True(float.IsFinite(sink.NextTankBusterInSec.Value));
             Assert.InRange(sink.NextTankBusterInSec.Value, 3.8f, 4.2f);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidHeavenlyStrike, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidHeavenlyStrike, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].Param1, 3.4f, 3.6f);
             Assert.InRange(sink.Hazards[0].EndSec - now, 3.8f, 4.2f);
 
@@ -436,7 +436,7 @@ public sealed class T07ByakkoMechanicsTests
 
             Step(module, tracker, sink, 108_000L, ref frameIdx, new Vector2(0f, 5f), [boss, arenaObj], []);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(10818u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(10818u, sink.Hazards[0].ActionId);
             Assert.Equal(2f, sink.Hazards[0].Param1);
             Assert.True(sink.Hazards[0].BlinkBarrier.IsDefined);
 

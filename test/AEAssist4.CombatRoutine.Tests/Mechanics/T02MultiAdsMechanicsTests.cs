@@ -215,7 +215,7 @@ public sealed class T02MultiAdsMechanicsTests
             Step(script, sink, t0 + 0.1f, actors, party, out _);
 
             var hazard = Assert.Single(sink.Hazards.ToArray());
-            var meta = Assert.Single(sink.HazardMeta.ToArray());
+            var meta = Assert.Single(sink.Hazards.ToArray());
             Assert.Equal(actionId, meta.ActionId);
             Assert.Equal(expectedKind, hazard.Kind);
             Assert.InRange(hazard.Param1, expectedParam1 - 0.01f, expectedParam1 + 0.01f);
@@ -271,7 +271,7 @@ public sealed class T02MultiAdsMechanicsTests
             var cleave = Assert.Single(hazards, h => h.Kind == HazardKind.Cone);
             Assert.Equal(BossEntityId, cleave.OwnerEntityId);
             Assert.InRange(cleave.Param1, expectedRange - 0.01f, expectedRange + 0.01f);
-            Assert.Contains(sink.HazardMeta.ToArray(), m => m.ActionId == expectedCleaveActionId);
+            Assert.Contains(sink.Hazards.ToArray(), m => m.ActionId == expectedCleaveActionId);
         }
         finally
         {

@@ -7,6 +7,7 @@
 直属 `.cs` 顶层类型：
 - `IJobDefinition`（`IJobDefinition.cs`）— 单个职业的身份（`Id`/`Job`/`GaugeKind`）、事实指纹 `FactsHash`、`IJobWorld` 与 `IJobClient` 入口。
 - `JobCatalog`（`JobCatalog.cs`）— 只读全职业索引：`All`（23 职业）、`For`、`Has`、`ForGauge`、`TryGetAnimationLockMs`、`TryReadCustomGaugeField`（零分配量谱槽位读取）；`For`/`ForGauge` 共享同一单例，未知键返回 `null`。
+- `BurstWindowFacts`（`BurstWindowFacts.cs`）— 定时爆发增伤窗口事实表：`TryGet(JobId?, out BurstWindow)` 返回职业的定时爆发技 ID 与对应玩家侧增伤状态（`ReadOnlyMemory<uint>`，覆盖 11 个有玩家侧定时爆发增伤的职业；不含常驻维护增益、减伤姿态与目标侧易伤），供自动化层对齐本职爆发窗口。
 - `ActionApplicationDelayCatalog`（`ActionApplicationDelayCatalog.cs`）— 源自 BMR 的技能生效延迟静态目录（**622** 条唯一技能，零堆分配查询，供减伤生效时机与模拟复用）。
 - `ActionPositionLockCatalog`（`ActionPositionLockCatalog.cs`）— 技能位置锁定静态目录（**24** 条：21 个三段极限技、龙骑跳跃/高跳、`OccultJump`）。
 - `JobStationCatalog`（`JobStationCatalog.cs`）— 全职业空间驻留锚点与位移前提状态事实表（`JobZoneTags`、`StationAnchorSpec`；对外仅暴露 `ReadOnlySpan<StationAnchorSpec>`）。

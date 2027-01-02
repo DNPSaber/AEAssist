@@ -258,7 +258,7 @@ public sealed class CollaborationExperimentTests
         var ok = Resolve(MeditateIdleFrame(frozen, nowMs: 5_000));
         Assert.Equal(ResolverOutcome.Execute, ok.Outcome);
         Assert.Equal("meditate", ok.Intent.ActionKey.Value);
-        Assert.True(ok.Intent.AllowIdleOgcd);
+        Assert.True(ok.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         // 2. 窗口未知（无时间轴、无世界提示）→ 不启动。
         Assert.Equal(ResolverOutcome.NoDecision,

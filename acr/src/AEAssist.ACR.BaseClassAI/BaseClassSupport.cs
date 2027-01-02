@@ -298,6 +298,6 @@ internal static class BaseClassSupport
         }
 
         return NamedCommandResult.Execute(
-            IntentBuild.Ogcd(action.Key, target: ActionTarget.ForObjectId(target.ObjectId)).Intent with { AllowIdleOgcd = true });
+            IntentBuild.Ogcd(action.Key, target: ActionTarget.ForObjectId(target.ObjectId)).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 }

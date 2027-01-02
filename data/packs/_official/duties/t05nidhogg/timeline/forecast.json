@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t05nidhogg",
   "encounterId": "ecs-t05nidhogg",
-  "encounterHash": "963400c86d360120",
-  "liveCasts": {"scriptHash":"963400c86d360120d9f21e00e3bd395214b68914f71538cc53736982b9959844","cast":[],"area":[6298,6300,6302,6303,6304,6305,6306,6307,6310,6311,6312,6314,6315,6317,6318],"damage":[6313],"knockback":[]},
+  "encounterHash": "40fa07df8a1c889a",
+  "liveCasts": {"contentHash":"40fa07df8a1c889affa9475fb8aa55b364db3ab72604e2abd78cba254c7825d5","cast":[],"area":[6298,6300,6302,6303,6304,6305,6306,6307,6310,6311,6312,6314,6315,6317,6318],"damage":[6313],"knockback":[]},
   "coverage": [],
   "windows": []
 }

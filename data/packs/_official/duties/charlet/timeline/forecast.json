@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "charlet",
   "encounterId": "ecs-charlet",
-  "encounterHash": "7db188c044cfa967",
-  "liveCasts": {"scriptHash":"7db188c044cfa967da52dfb98b9466928f66997090bc9cb05692e83499ac0e87","cast":[],"area":[26682,26683,26690,26692,26698,28320],"damage":[26684,26685,26697,28318,28368],"knockback":[]},
+  "encounterHash": "450b099a6a3c7a5e",
+  "liveCasts": {"contentHash":"450b099a6a3c7a5ebdf6169d487994a49c45e83758a208f4beb1ebb20144c1c1","cast":[],"area":[26682,26683,26690,26692,26698,28320],"damage":[26684,26685,26697,28318,28368],"knockback":[]},
   "coverage": [],
   "windows": []
 }

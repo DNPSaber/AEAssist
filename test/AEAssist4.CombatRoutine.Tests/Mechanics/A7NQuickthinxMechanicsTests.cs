@@ -270,7 +270,7 @@ public sealed class A7NQuickthinxMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                if (sink.HazardMeta[i].ActionId == AidZoomdoom)
+                if (sink.Hazards[i].ActionId == AidZoomdoom)
                 {
                     foundZoom = true;
                     Assert.Equal(HazardKind.Circle, h.Kind);
@@ -279,7 +279,7 @@ public sealed class A7NQuickthinxMechanicsTests
                     Assert.Equal(3.0f, h.EndSec - nowSec, 2);
                     Assert.True(h.StartSec >= h.EndSec - 0.5f);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidPunishment)
+                else if (sink.Hazards[i].ActionId == AidPunishment)
                 {
                     foundPunish = true;
                     Assert.Equal(HazardKind.Circle, h.Kind);
@@ -330,7 +330,7 @@ public sealed class A7NQuickthinxMechanicsTests
             var hasRect = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != AidSizzlebeam)
+                if (sink.Hazards[i].ActionId != AidSizzlebeam)
                     continue;
                 hasRect = true;
                 Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
@@ -349,7 +349,7 @@ public sealed class A7NQuickthinxMechanicsTests
             var stillActive = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidSizzlebeam)
+                if (sink.Hazards[i].ActionId == AidSizzlebeam)
                     stillActive = true;
             }
             Assert.True(stillActive, "Sizzlebeam bait rect expired before 5.5s.");
@@ -362,7 +362,7 @@ public sealed class A7NQuickthinxMechanicsTests
                 ]);
 
             for (var i = 0; i < sink.Hazards.Length; i++)
-                Assert.NotEqual(AidSizzlebeam, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidSizzlebeam, sink.Hazards[i].ActionId);
         }
         finally
         {
@@ -403,14 +403,14 @@ public sealed class A7NQuickthinxMechanicsTests
             var hasFlash = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidCermetDrill)
+                if (sink.Hazards[i].ActionId == AidCermetDrill)
                 {
                     Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
                     Assert.Equal(8.1f, sink.Hazards[i].Param1, 2);
                     Assert.Equal(2.5f, sink.Hazards[i].Param2, 2);
                     hasDrill = true;
                 }
-                else if (sink.HazardMeta[i].ActionId == AidFlashthoom)
+                else if (sink.Hazards[i].ActionId == AidFlashthoom)
                 {
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
                     Assert.Equal(6f, sink.Hazards[i].Param1, 2);

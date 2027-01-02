@@ -228,7 +228,7 @@ public sealed class P8NHephaistosMechanicsTests
             Assert.Equal(HazardKind.Circle, spread.Kind);
             Assert.Equal(110f, spread.Origin.X, 2);
             Assert.Equal(108f, spread.Origin.Y, 2);
-            Assert.Equal(30983u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(30983u, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 14_100L, ref frameIdx, new Vector2(100f, 108f), new Vector2(110f, 108f),
             [

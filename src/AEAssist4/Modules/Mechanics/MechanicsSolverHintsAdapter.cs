@@ -70,6 +70,9 @@ public readonly struct MechanicsSolverHintsContext
     /// <summary>机制避险求解器与宿主防击退之间的协同规划模式。</summary>
     public AntiKnockbackPlanMode AntiKnockbackPlan { get; init; }
 
+    /// <summary>机制规划器产出的防击退施放时间窗（默认值表示未激活，回退至宿主默认窗）。</summary>
+    public AntiKnockbackWindow AntiKnockbackWindow { get; init; }
+
     /// <summary>求解器轨迹段所处的逻辑时刻（秒）；未设置时由 <see cref="SampledAtMs"/> 折算。</summary>
     public float? SolvedNowSec { get; init; }
 
@@ -223,6 +226,8 @@ public static class MechanicsSolverHintsAdapter
         ReadOnlySpan<TrajectorySegment> trajectorySegments)
     {
         var knockbackLeadMs = context.KnockbackLeadMs > 0 ? context.KnockbackLeadMs : 3_000L;
+        if (context.AntiKnockbackWindow.IsActive && context.AntiKnockbackWindow.MaxLeadMs > knockbackLeadMs)
+            knockbackLeadMs = context.AntiKnockbackWindow.MaxLeadMs;
         var raidwideLeadMs = context.RaidwideLeadMs > 0 ? context.RaidwideLeadMs : 5_000L;
         var tankBusterLeadMs = context.TankBusterLeadMs > 0 ? context.TankBusterLeadMs : 5_000L;
 
@@ -480,7 +485,8 @@ public static class MechanicsSolverHintsAdapter
             MeleePositional = context.MeleePositional,
             MovementPlan = movementPlan,
             MovementDirections = movementDirections,
-            AntiKnockbackPlan = context.AntiKnockbackPlan
+            AntiKnockbackPlan = context.AntiKnockbackPlan,
+            AntiKnockbackWindow = context.AntiKnockbackWindow
         };
 
         return new WorldHintsFrameOutput(

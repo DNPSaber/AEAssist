@@ -192,8 +192,9 @@ internal static class MachinistQueenPlanner
                 ? FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, MachinistJobFacts.ExcavatorReady) ?? 0
                 : 0;
             _fullMetalUntil = state.FullMetalLeftMs;
-            var stacks = FrameQuery.Status(frame, frame.Player.ObjectId, MachinistJobFacts.OverheatedStatus)?.Stacks
-                ?? MachinistJobFacts.OverheatStacks;
+            var stacks = StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, MachinistJobFacts.OverheatedStatus) is > 0 and var ownedStacks
+                ? ownedStacks
+                : MachinistJobFacts.OverheatStacks;
             _heatUntil = state.IsOverheated && !ctx.IsLastOverheatStackSpent
                 ? Math.Min(ctx.Gauge.OverheatRemainingMs, state.GcdRemainingMs + stacks * MachinistJobFacts.BlazingGcdMs)
                 : 0;

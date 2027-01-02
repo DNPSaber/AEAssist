@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "astheheavensburn",
   "encounterId": "ecs-astheheavensburn",
-  "encounterHash": "d3c92a367b200523",
-  "liveCasts": {"scriptHash":"d3c92a367b2005238995d04dfc3bb4d54b0d1c4d7dc90f7784a93e694e696fa1","cast":[26999],"area":[26239,26995,27001,27003,27004,27006,27010,27014,27021,27024,27025,27026,27029,27031,27035,27036,27038,27040,27041],"damage":[26996,26997,27007,27012],"knockback":[27030]},
+  "encounterHash": "1301ed8171b4b010",
+  "liveCasts": {"contentHash":"1301ed8171b4b01098714ac868503bb4e63a8e0ca0be1beedd3015f65ac9de75","cast":[26999],"area":[26239,26995,27001,27003,27004,27006,27010,27014,27021,27024,27025,27026,27029,27031,27035,27036,27038,27040,27041],"damage":[26996,26997,27007,27012],"knockback":[27030]},
   "coverage": [],
   "windows": []
 }

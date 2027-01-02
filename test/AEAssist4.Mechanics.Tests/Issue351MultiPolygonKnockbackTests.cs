@@ -118,4 +118,97 @@ public sealed class Issue351MultiPolygonKnockbackTests
         var sdf = prim.SignedDistance(Center + new Vector2(0f, 3f));
         Assert.True(sdf >= 0f, $"StopAtWall must clamp at wall with non-negative SDF, got {sdf:F2}.");
     }
+
+    [Fact]
+    public void CompositeChasmArena_NeoBombarianKnockback_PreservesInsetAndSolvesNorthLaunchToP2()
+    {
+        Span<ArenaCutout> cutouts = stackalloc ArenaCutout[3];
+        cutouts[0] = ArenaCutout.Rect(new Vector2(83.75f, 5f), 3.75f, 25f);
+        cutouts[1] = ArenaCutout.Rect(new Vector2(116.25f, 5f), 3.75f, 25f);
+        cutouts[2] = ArenaCutout.Rect(new Vector2(100f, 55f), 20f, 25f);
+        var neoSpec = ArenaBoundsSpec.CustomMultiDiff(new Vector2(100f, 50f), 20f, 70f, cutouts);
+        var arena = neoSpec.ToArenaBounds();
+        var origin = new Vector2(100f, 100f);
+        var preImage = KnockbackPreImage.CreateRadial(origin, distanceYalms: 58f, impactSec: 124.7f, canBePreventedByAntiKnockback: false);
+        var prim = preImage.ToHazardPrimitive(in arena, id: 42287u);
+
+        // 验证内缩生效未被抹零：launch (100, 84) -> landing (100, 26) 在 P2 内；
+        // launch (100, 87.8) -> landing (100, 29.8) > P2 北/南缘内缩边界 29.5，必须判负。
+        Assert.True(prim.SignedDistance(new Vector2(100f, 84f)) > 0f);
+        Assert.True(prim.SignedDistance(new Vector2(100f, 87.8f)) < 0f);
+        Assert.True(preImage.SignedDistanceToSafePreImage(new Vector2(100f, 84f), in arena) > 0f);
+        Assert.True(preImage.SignedDistanceToSafePreImage(new Vector2(100f, 87.8f), in arena) < 0f);
+
+        // 验证投影与仲裁器均返回合法 P1 北侧起跳位。
+        var playerPos = new Vector2(104.063f, 99.208f);
+        var projected = preImage.ProjectToSafeLaunchPoint(playerPos, in arena, safetyMarginYalms: 0.25f);
+        var projLanding = preImage.ComputeLandingPoint(projected);
+        Assert.True(arena.ContainsPlayer(projected));
+        Assert.True(arena.ContainsPlayer(projLanding));
+        Assert.InRange(projLanding.X, 88f, 112f);
+        Assert.InRange(projLanding.Y, -19.5f, 29.5f);
+
+        var arbPlan = KnockbackArbitrator.Evaluate(new KnockbackArbitrationInput
+        {
+            Knockback = preImage,
+            PlayerPositionXZ = playerPos,
+            PlayerMoveSpeedYps = 6.0f,
+            EffectiveGcdSec = 2.5f,
+            NowSec = 118.28f,
+            SafetyMarginYalms = 0.25f
+        }, in arena, ReadOnlySpan<HazardPrimitive>.Empty);
+        Assert.True(arbPlan.PlanBFeasible);
+        Assert.Equal(KnockbackLandingSafety.Safe, arbPlan.PlanBLandingSafety);
+
+        // 验证 HybridAvoidanceSolver 求解到安全起跳位。
+        var domain = WalkableDomain.FromArena(arena);
+        var hazards = new[] { prim };
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var cfg = SolverConfig.Default with { SafetyMarginYalms = 0.25f, ArrivalDeadbandYalms = 0.25f };
+        var player = SolverPlayerState.Standing(playerPos, 6.0f);
+        var res = solver.Solve(ws, in domain, hazards, GoalSpec.None(), in player, nowSec: 118.28f, in cfg);
+        Assert.NotEqual(SolveTier.Unavoidable, res.Tier);
+        var resLanding = preImage.ComputeLandingPoint(res.TargetPoint);
+        Assert.True(res.TargetPoint.Y < 88f, $"Expected north launch inside P1, got {res.TargetPoint}");
+        Assert.InRange(resLanding.X, 88f, 112f);
+        Assert.InRange(resLanding.Y, -19.5f, 29.5f);
+
+        // 验证端到端 TacticalPipelineKernel.Solve（带 2 个平台岛）。
+        var kernel = new TacticalPipelineKernel(new StopwatchComputeClock());
+        var input = new TacticalInputSlot();
+        input.ArenaSummary = new TacticalArenaSummary { Arena = arena };
+        input.PlatformIslands[0] = new PlatformIslandSpec
+        {
+            IslandId = 0,
+            Bounds = ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f),
+            ElevationY = 0f,
+            IsWalkableNow = true
+        };
+        input.PlatformIslands[1] = new PlatformIslandSpec
+        {
+            IslandId = 1,
+            Bounds = ArenaBoundsSpec.Rect(new Vector2(100f, 5f), 12.5f, 25f),
+            ElevationY = 0f,
+            IsWalkableNow = true
+        };
+        input.PlatformIslandCount = 2;
+        input.NowSec = 118.28f;
+        input.SelfPositionXZ = playerPos;
+        input.ExtrapolatedSelfXZ = playerPos;
+        input.MoveSpeedYalmsPerSec = 6.0f;
+        input.Hazards[0] = prim;
+        input.HazardCount = 1;
+        input.Goal = GoalSpec.None();
+        input.SolverConfig = cfg;
+        input.TraversalState = new TraversalStateSnapshot { CurrentIslandId = 0, ElevationY = 0f };
+        var output = new CommittedTrajectoryPlan();
+        var cancel = new SolveCancellationToken();
+        kernel.Solve(input, output, ref cancel);
+        Assert.True(output.IsValid);
+        Assert.NotEqual(SolveTier.Unavoidable, output.Tier);
+        var kLanding = preImage.ComputeLandingPoint(output.TargetPointXZ);
+        Assert.InRange(kLanding.X, 88f, 112f);
+        Assert.InRange(kLanding.Y, -19.5f, 29.5f);
+    }
 }

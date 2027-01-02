@@ -678,6 +678,18 @@ public readonly struct WalkableDomain : IWalkableDomain
         || CorridorPatch is not null
         || FloorGrid is { HasData: true };
 
+    /// <summary>是否存在有效外边界约束（有限脚本场地、已学致死边界或已闭合的动态地面外周）。</summary>
+    public bool HasEffectiveBoundary =>
+        !Arena.IsUnbounded
+        || !LearnedDeathwall.IsUnbounded
+        || FloorGrid is { HasData: true, IsUnboundedPerimeterClosed: true };
+
+    /// <summary>是否存在带内部洞的组合场地或已有数据的动态地面网格等障碍域。</summary>
+    public bool HasObstacleDomain =>
+        Arena.Kind == ArenaBoundsKind.Composite
+        || (Arena.Kind == ArenaBoundsKind.ComplexPolygon && Arena.ComplexPolygon is { HoleCount: > 0 })
+        || FloorGrid is { HasData: true };
+
     /// <summary>从固定场地快速构造。</summary>
     public static WalkableDomain FromArena(ArenaBounds arena) => new(arena, null, null);
     /// <summary>从走廊滚动补丁快速构造。</summary>
@@ -722,6 +734,125 @@ public readonly struct WalkableDomain : IWalkableDomain
                (CorridorPatch is null || CorridorPatch.ContainsWalkable(point, nowSec, extraMargin)) &&
                (FloorGrid is not { HasData: true }
                    || FloorGrid.ContainsConfirmedReachableWalkable(point, effectiveUnbounded, extraMargin));
+    }
+
+    /// <summary>
+    /// 乐观判断粗格（中心 <paramref name="cellCenter"/>、半边长 <paramref name="halfSize"/>）是否可能包含可行走区域，
+    /// 统一处理全部 Composite 空洞形状（轴对齐/旋转矩形、圆形、凸多边形、复杂多边形）、走廊补丁与动态地面网格。
+    /// </summary>
+    public bool EvaluateCellWalkability(Vector2 cellCenter, float halfSize, float nowSec)
+    {
+        var cellRadius = halfSize * 1.41421356f;
+        if (!CellIntersectsWalkable(cellCenter, cellRadius, nowSec))
+            return false;
+        if (Arena.Kind == ArenaBoundsKind.Composite)
+        {
+            var half = new Vector2(MathF.Max(0f, halfSize));
+            if (Arena.IsCellCompletelyBlockedByHole(cellCenter - half, cellCenter + half))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// 统一校验线段 <c>[startXZ, endXZ]</c> 在场地边界（含全部 Composite/ComplexPolygon 空洞形状）、
+    /// 已学致死墙、走廊位图与动态地面拓扑上是否直线畅通（零堆分配，不检验危险区 SDF）。
+    /// </summary>
+    public bool IsSegmentWalkable(
+        Vector2 startXZ,
+        Vector2 endXZ,
+        float startTimeSec,
+        float endTimeSec,
+        bool allowExitStartBlocked = false)
+    {
+        var dist = Vector2.Distance(startXZ, endXZ);
+        if (!float.IsFinite(dist))
+            return false;
+
+        var startWalkable = ContainsWalkable(startXZ, startTimeSec);
+        if (!startWalkable && !allowExitStartBlocked)
+            return false;
+
+        if (startWalkable && (Arena.CrossesHole(startXZ, endXZ) || LearnedDeathwall.CrossesHole(startXZ, endXZ)))
+            return false;
+
+        var floorGrid = FloorGrid is { HasData: true } activeFg ? activeFg : null;
+        var isEffectiveUnbounded = Arena.IsUnbounded && LearnedDeathwall.IsUnbounded;
+        if (floorGrid is not null && !floorGrid.IsSegmentClearOfTerrain(startXZ, endXZ, isEffectiveUnbounded, allowExitStartBlocked: !startWalkable && allowExitStartBlocked))
+            return false;
+
+        var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
+        var enteredWalkable = startWalkable;
+        var checkedHolesAfterEntry = startWalkable;
+        var hasBoundedArena = !Arena.IsUnbounded;
+        var prevOutsideSigned = hasBoundedArena
+            ? Arena.SignedDistanceInside(startXZ, applyPlayerInset: false)
+            : 0f;
+        var hasBoundedLearned = !LearnedDeathwall.IsUnbounded;
+        var prevLearnedOutsideSigned = hasBoundedLearned
+            ? LearnedDeathwall.SignedDistanceInside(startXZ, applyPlayerInset: false)
+            : 0f;
+        var leftBlockedFloor = floorGrid is null || floorGrid.GetCellState(startXZ) != DynamicFloorCellState.Blocked;
+
+        for (var s = 0; s <= steps; s++)
+        {
+            var t = s / (float)steps;
+            var p = s == 0 ? startXZ : (s == steps ? endXZ : Vector2.Lerp(startXZ, endXZ, t));
+            var evalSec = s == 0 ? startTimeSec : (s == steps ? endTimeSec : startTimeSec + ((endTimeSec - startTimeSec) * t));
+            if (enteredWalkable)
+            {
+                if (!ContainsWalkable(p, evalSec))
+                    return false;
+            }
+            else if (ContainsWalkable(p, evalSec))
+            {
+                enteredWalkable = true;
+                leftBlockedFloor = true;
+                if (!checkedHolesAfterEntry)
+                {
+                    checkedHolesAfterEntry = true;
+                    if (Arena.CrossesHole(p, endXZ) || LearnedDeathwall.CrossesHole(p, endXZ))
+                        return false;
+                }
+            }
+            else
+            {
+                if (s == steps)
+                    return false;
+                if (s > 0)
+                {
+                    if (hasBoundedArena)
+                    {
+                        var curOutsideSigned = Arena.SignedDistanceInside(p, applyPlayerInset: false);
+                        if (curOutsideSigned < prevOutsideSigned - 0.05f)
+                            return false;
+                        prevOutsideSigned = curOutsideSigned;
+                    }
+                    if (hasBoundedLearned)
+                    {
+                        var curLearnedSigned = LearnedDeathwall.SignedDistanceInside(p, applyPlayerInset: false);
+                        if (curLearnedSigned < prevLearnedOutsideSigned - 0.05f)
+                            return false;
+                        prevLearnedOutsideSigned = curLearnedSigned;
+                    }
+                    if (floorGrid is not null)
+                    {
+                        var cellState = floorGrid.GetCellState(p);
+                        if (cellState == DynamicFloorCellState.Blocked)
+                        {
+                            if (leftBlockedFloor)
+                                return false;
+                        }
+                        else
+                        {
+                            leftBlockedFloor = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return true;
     }
 
     /// <summary>乐观判断粗格是否与可行走域相交。</summary>

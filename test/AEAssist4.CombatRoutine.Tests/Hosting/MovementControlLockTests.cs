@@ -86,7 +86,7 @@ public sealed class MovementControlLockTests
         var nav = new MockMemApiNavigation(world);
         var arbiter = new MovementArbiter(movement, nav);
         var target = new Vector3(20f, 0f, 0f);
-        var macro = new MacroMovementRequest(true, target, BypassNavmesh: true, DirectMoveDirection3D: Vector3.UnitX);
+        var macro = new MacroMovementRequest(true, target, DirectMoveDirection3D: Vector3.UnitX, TravelMode: MacroTravelMode.DirectWalkExplicit);
         Assert.True(arbiter.Update(Vector3.Zero, default, macro, 1f).LocalMovementActive);
         movement.Step(100);
         var start = world.Player.PositionYalms;

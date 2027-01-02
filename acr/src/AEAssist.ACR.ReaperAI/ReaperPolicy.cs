@@ -644,15 +644,8 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
 
     internal long TimelineNowMs(ICombatFrame frame) => _tracker.TimelineNowMs(frame);
 
-    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
-    {
-        var timeline = RefreshTimeline();
-        if (!timeline.HasBurstWindows || timeline.IsBurstAllowed(nowMs))
-            return false;
-
-        var nextIn = timeline.NextAllowedBurstInMs(nowMs);
-        return nextIn <= 35_000 && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
-    }
+    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs) =>
+        RefreshTimeline().IsTimelineBurstHeld(nowMs, fightRemainingMs, maxHoldMs: 35_000, postBurstTailMs: 10_000);
 
     internal DungeonPackMetrics MeasureTrashCached(ICombatFrame frame, in EntitySnapshot target) =>
         FrameMemo.GetDungeonPack(ref _trashMemo, frame, in target);
@@ -780,7 +773,7 @@ internal sealed class ReaperPolicy(ICombatTimeline? timelineSource = null)
         }
 
         var nowMs = TimelineNowMs(frame);
-        var fightRemainingMs = RefreshTimeline().FightRemainingMs(nowMs);
+        var fightRemainingMs = RefreshTimeline().FightRemainingMs(frame, nowMs);
         if (fightRemainingMs <= 6_000)
         {
             result = ResolverResult.NoDecision;

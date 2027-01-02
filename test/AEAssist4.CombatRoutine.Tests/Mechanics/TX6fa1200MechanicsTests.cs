@@ -290,7 +290,7 @@ public sealed class TX6fa1200MechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidBladeWarpLong)
                 {
                     Assert.Equal(HazardKind.Rect, h.Kind);
@@ -326,7 +326,7 @@ public sealed class TX6fa1200MechanicsTests
             var sawShort = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidBladeWarpShort)
+                if (sink.Hazards[i].ActionId == AidBladeWarpShort)
                 {
                     sawShort = true;
                     Assert.Equal(2.3f, sink.Hazards[i].EndSec - t1, 2);
@@ -391,7 +391,7 @@ public sealed class TX6fa1200MechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidHalfCircuit)
                 {
                     Assert.Equal(HazardKind.Rect, h.Kind);

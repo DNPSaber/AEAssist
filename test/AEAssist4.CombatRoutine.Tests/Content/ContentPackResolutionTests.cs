@@ -99,10 +99,12 @@ public sealed class ContentPackResolutionTests
             var forecast = source.Current(territory);
             Assert.True(forecast is not null, script.DutyKey);
             Assert.Equal(script.DutyKey, forecast.DutyKey);
-            Assert.Equal(script.Sha256, forecast.LiveCasts?.ScriptHash);
+            Assert.NotNull(forecast.LiveCasts?.ContentHash);
+            Assert.True(ContentPackPathPolicy.IsSha256Hex(forecast.LiveCasts!.ContentHash));
             Assert.Null(source.Current(0u));
             if (forecast.EncounterId == ContentPackForecastBinding.ScriptId(script.DutyKey))
             {
+                Assert.Equal(ContentPackForecastBinding.ScriptRevision(forecast.LiveCasts.ContentHash), forecast.EncounterHash);
                 Assert.Empty(forecast.Windows);
                 Assert.Empty(forecast.Coverage);
             }

@@ -32,8 +32,8 @@
 先构建宿主（提供宿主编译产物与 `Output/` 落点），再构建 ACR（仅支持 `Debug` / `Release`，平台 `x64`）：
 
 ```powershell
-dotnet build AEAssist4.sln -c Debug -p:Platform=x64
-dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
+dotnet build AEAssist4.sln -c Release -p:Platform=x64
+dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
 ```
 
 生产包输出落点为 `Output/<配置>/ACR/<文件夹名>/<文件夹名>.dll`。宿主按「文件夹名 + 同名 dll」发现入口。工具输出在 `Output/Tools/`。
@@ -41,8 +41,8 @@ dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
 ## 测试与门禁
 
 ```powershell
-dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor
+dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor
 ```
 
 ACR 包通过 `InternalsVisibleTo` 向 `AEAssist4.CombatRoutine.AcrTests` 开放内部成员；测试对宿主侧统一经 `HostTestKit` 公开面访问。

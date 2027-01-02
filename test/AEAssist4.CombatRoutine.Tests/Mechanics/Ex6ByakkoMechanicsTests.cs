@@ -212,7 +212,7 @@ public sealed class Ex6ByakkoMechanicsTests
             var now = Step(module, tracker, sink, 161_500L, ref frameIdx, new Vector2(0f, 5f), [boss, arenaObj], []);
             Assert.Equal(2, sink.Hazards.Length);
             Assert.Equal(2, sink.FutureHazardCount);
-            Assert.Equal(AidIntermissionOrbAratama, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidIntermissionOrbAratama, sink.Hazards[0].ActionId);
             Assert.True(Vector2.Distance(sink.Hazards[0].Origin, orbPos2D) < 0.05f);
             Assert.Equal(2f, sink.Hazards[0].Param1);
             Assert.True(sink.Hazards[0].BlinkBarrier.IsDefined);
@@ -264,7 +264,7 @@ public sealed class Ex6ByakkoMechanicsTests
             Step(module, tracker, sink, 56_543L, ref frameIdx, new Vector2(0f, 8f), [boss, allyEntity],
                 [new CombatEvent(CombatEventKind.Headmarker, AllyId, IconAratamaPuddle, 56_543L, 0, 1UL, TargetObjectId: AllyId)]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidAratamaPuddle, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAratamaPuddle, sink.Hazards[0].ActionId);
             Assert.Equal(4f, sink.Hazards[0].Param1);
 
             // Wave 1 & 2 keep bait active for remaining drops.

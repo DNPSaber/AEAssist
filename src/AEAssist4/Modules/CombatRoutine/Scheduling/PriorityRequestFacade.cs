@@ -104,9 +104,11 @@ internal sealed class PriorityRequestFacade
             return new(PriorityRequestSubmitOutcome.Rejected, null, PriorityRequestReason.AoeDisabled);
         var intent = new ActionIntent(template.ActionKey, catalog.Kind, template.Lane, template.Target, template.Weave, template.DeadlineMs, Source: template.SourceKey, ConfirmPolicy: template.ConfirmPolicy)
         {
-            AllowIdleOgcd = allowIdleOgcd
+            OgcdWeavePolicy = allowIdleOgcd
                 && source.Kind is InvocationKind.NamedCommand or InvocationKind.Timeline
-                && template.Lane == ActionLane.Ogcd,
+                && template.Lane == ActionLane.Ogcd
+                ? OgcdWeavePolicy.AllowIdle
+                : OgcdWeavePolicy.Standard,
             PrePull = prePull,
         };
         var frozen = host.Freeze(intent, frame);

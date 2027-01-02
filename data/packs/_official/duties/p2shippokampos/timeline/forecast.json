@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p2shippokampos",
   "encounterId": "ecs-p2shippokampos",
-  "encounterHash": "d801a35e38423257",
-  "liveCasts": {"scriptHash":"d801a35e384232575a74a9335fd7a277ccfc043e35aa805490918764a34e8420","cast":[],"area":[26673,26674],"damage":[],"knockback":[]},
+  "encounterHash": "8d51cdcb4702ff1a",
+  "liveCasts": {"contentHash":"8d51cdcb4702ff1aac93fa24c5e10c92b8c10c40f198470d6eb53a22397195b4","cast":[],"area":[26673,26674],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

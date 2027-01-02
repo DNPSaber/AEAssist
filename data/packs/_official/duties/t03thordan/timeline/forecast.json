@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t03thordan",
   "encounterId": "ecs-t03thordan",
-  "encounterHash": "67842e450ebdbd4a",
-  "liveCasts": {"scriptHash":"67842e450ebdbd4a0127a29843843f893bb5119ef2fe96b2e5741b83be8134e9","cast":[4120,4121,4199,4201,4210,4211,4223],"area":[4190,4192,4193,4195,4197,4213,4218,4219,4220,4221,4222,4225,4228,4229,4230,4231,4234],"damage":[4198,4205],"knockback":[]},
+  "encounterHash": "4f60928a2585fd46",
+  "liveCasts": {"contentHash":"4f60928a2585fd4664a4220c50f8f28038138c3a9aaed5f90c4bfddd76ccffde","cast":[4120,4121,4199,4201],"area":[4190,4192,4193,4195,4197,4210,4211,4213,4218,4219,4220,4221,4222,4223,4225,4228,4229,4230,4231,4234],"damage":[4198,4205],"knockback":[]},
   "coverage": [],
   "windows": []
 }

@@ -283,7 +283,7 @@ public sealed class O4NExdeathMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
-            Assert.Equal(AidFire3Spread, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidFire3Spread, sink.Hazards[0].ActionId);
             Assert.Equal(4.5f, sink.Hazards[0].Param1, 2); // 4f spread + 0.5f player hitbox compensation
             Assert.Equal(4f, sink.Hazards[0].EndSec - t0, 1);
 
@@ -360,7 +360,7 @@ public sealed class O4NExdeathMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, VineEntityId, AidVineSweep, 10_000L, 1, 1UL) { EffectPositionYalms = origin }]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-            Assert.Equal(AidVineSweep, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidVineSweep, sink.Hazards[0].ActionId);
             Assert.Equal(7.5f, sink.Hazards[0].EndSec - t0, 1);
 
             module.ResetRun();
@@ -382,7 +382,7 @@ public sealed class O4NExdeathMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, CloneEntityId, AidZombieBreath, 30_000L, 3, 3UL)]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-            Assert.Equal(AidZombieBreath, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidZombieBreath, sink.Hazards[0].ActionId);
             Assert.Equal(20f, sink.Hazards[0].Param1);
             Assert.Equal(3f, sink.Hazards[0].EndSec - t2, 1);
 

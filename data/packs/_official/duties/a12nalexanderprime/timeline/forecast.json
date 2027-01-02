@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "a12nalexanderprime",
   "encounterId": "ecs-a12nalexanderprime",
-  "encounterHash": "0890840f15b285ec",
-  "liveCasts": {"scriptHash":"0890840f15b285ecd740167fd44796258d93d181efbbf9ca99e6b783fd709d14","cast":[],"area":[6883,6884,6885,6889,6891,6897,6898,6908],"damage":[6887,6893],"knockback":[]},
+  "encounterHash": "0d27d08e9ce561c4",
+  "liveCasts": {"contentHash":"0d27d08e9ce561c42f3aa5930ae714e7efcedbbd81fd2edcb8ad3a25df2363bb","cast":[],"area":[6883,6884,6885,6889,6891,6897,6898,6908],"damage":[6887,6893],"knockback":[]},
   "coverage": [],
   "windows": []
 }

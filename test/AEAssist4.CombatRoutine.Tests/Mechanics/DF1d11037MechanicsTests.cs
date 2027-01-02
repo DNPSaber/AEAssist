@@ -208,7 +208,7 @@ public sealed class DF1d11037MechanicsTests
             Assert.Equal(bossPos.Y, h.Origin.Y, precision: 2);
             Assert.Equal(5.0f, h.EndSec - t1, precision: 2);
             Assert.True(h.StartSec >= h.EndSec - 0.5f);
-            Assert.Equal(AidMindBlast, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidMindBlast, sink.Hazards[0].ActionId);
             Assert.True(t1 > t0);
 
             // CastFinished clears hazard cleanly.
@@ -288,7 +288,7 @@ public sealed class DF1d11037MechanicsTests
             Assert.Equal(scPos.Y, cone.Origin.Y, precision: 2);
             Assert.Equal(2.5f, cone.EndSec - tCast, precision: 2);
             Assert.True(cone.StartSec >= cone.EndSec - 0.5f);
-            Assert.Equal(AidCondemnation, sink2.HazardMeta[0].ActionId);
+            Assert.Equal(AidCondemnation, sink2.Hazards[0].ActionId);
 
             // CastCancelled clears cone cleanly.
             var cancelEv = new CombatEvent(CombatEventKind.CastCancelled, SoulcounterEntityId, AidCondemnation, 32_000L, 0, seq2++, TargetObjectId: SoulcounterEntityId);

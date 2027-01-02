@@ -254,7 +254,7 @@ public sealed class T07ZeromusMechanicsTests
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(60f, sink.Hazards[0].Param1);
             Assert.True(MathF.Abs(sink.Hazards[0].Param2 - 0.349f) < 0.01f);
-            Assert.Equal(AidChasmicNailsHit1, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidChasmicNailsHit1, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
 
             var nailEnd = new CombatEvent[]
@@ -281,7 +281,7 @@ public sealed class T07ZeromusMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(60f, sink.Hazards[0].Param1);
             Assert.Equal(5f, sink.Hazards[0].Param2);
-            Assert.Equal(AidProminenceSpine, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidProminenceSpine, sink.Hazards[0].ActionId);
 
             module.ResetRun();
             Step(module, tracker, sink, 21_000L, ref frameIdx, new Vector2(100f, 100f), baseEntities, []);

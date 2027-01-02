@@ -143,8 +143,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
         };
 
         Span<HazardPrimitive> dest = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = stackalloc HazardMetadata[8];
-        var count = sensor.SenseHazards(in frame, dest, meta, nowSec: 20.0f);
+        var count = sensor.SenseHazards(in frame, dest, nowSec: 20.0f);
 
         Assert.Equal(2, count);
         var tetherHz = Assert.Single(dest[..count].ToArray(), h => h.Kind == HazardKind.Capsule);
@@ -392,7 +391,7 @@ public sealed class CrossDutySensorAndScriptRegressionTests
             var mark = new CombatEvent(CombatEventKind.Headmarker, Ally1Id, 16u, 1000, 2, 1, TargetObjectId: Ally1Id);
             Advance(1000, yol, mark);
             var cone = Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(7951u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(7951u, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Cone, cone.Kind);
             Assert.Equal(HazardCertainty.AllyOwnedDynamic, cone.Certainty);
             Assert.Equal(Ally1Id, cone.OwnerEntityId);

@@ -1333,10 +1333,10 @@ public sealed class PaladinCombatRunTests
             };
             Assert.Equal(ResolverOutcome.StopLane, rotation.Resolve(idleStartingFrame, alwaysKey, 1).Outcome);
 
-            // RemainingMs == 0 的临期状态仍应被 HasStatus 识别（例如神圣魔法效果提高触发圣灵）。
+            // IsPermanent = true 的 0ms 状态仍应被 HasStatus 识别（例如神圣魔法效果提高触发圣灵）。
             var zeroRemainingDivineMight = baseFrame with
             {
-                Statuses = new[] { new StatusSnapshot(1, PaladinJobFacts.DivineMightStatus, 1, 0, 1) }
+                Statuses = new[] { new StatusSnapshot(1, PaladinJobFacts.DivineMightStatus, 1, 0, 1) { IsPermanent = true } }
             };
             var dmResult = rotation.Resolve(zeroRemainingDivineMight, gcdKey, 1);
             Assert.Equal(ResolverOutcome.Execute, dmResult.Outcome);

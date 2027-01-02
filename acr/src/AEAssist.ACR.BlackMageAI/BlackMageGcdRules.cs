@@ -525,6 +525,12 @@ internal static class BlackMageGcdRules
             return Hit(Flare);
         if (ctx.PrecombatEngaging && ctx.Gauge.PolyglotStacks > 0 && ctx.PolyglotAction is { } prePoly && ctx.CanCast(prePoly))
             return Hit(prePoly);
+        if (ctx.ShouldAoETransposeToIce || ctx.TransposePending)
+        {
+            return ctx.IsForecastWithTransposeLookahead && ctx.CanCast(Freeze)
+                ? Hit(Freeze)
+                : ResolverResult.NoDecision;
+        }
 
         return ResolverResult.NoDecision;
     }
@@ -541,6 +547,12 @@ internal static class BlackMageGcdRules
 
         if (ctx.TransposePending)
             return ResolverResult.NoDecision;
+        if (ctx.ShouldAoETransposeToIce)
+        {
+            return ctx.IsForecastWithTransposeLookahead && ctx.CanCast(Freeze)
+                ? Hit(Freeze)
+                : ResolverResult.NoDecision;
+        }
 
         if (level >= FlareStarLevel && gauge.AstralSoulStacks >= AstralSoulCap && ctx.CanCast(FlareStar))
             return Hit(FlareStar);
@@ -714,10 +726,10 @@ internal static class BlackMageGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 6. 3+ 目标群体灵极冰阶段（100 级：星灵移位 -> 玄冰 -> 填充/星灵移位 -> 核爆；低等级保留高冰冻）。
+    // 6. 2+/3+ 目标群体灵极冰阶段（100 级：星灵移位 -> 玄冰 -> 填充/星灵移位 -> 核爆；低等级保留高冰冻）。
     private static ResolverResult AoeUmbralIce(in BlackMageContext ctx)
     {
-        if (!ctx.Aoe)
+        if (!ctx.AoeOrCleave)
             return ResolverResult.NoDecision;
 
         var level = ctx.Level;
@@ -745,6 +757,16 @@ internal static class BlackMageGcdRules
 
         if (iceReady || (!ctx.PrecombatEngaging && (ctx.FightEnding || ctx.GcdDowntimeImminent)) || ctx.TransposePending)
         {
+            // 2 目标顺劈在冰相补齐后若无织入槽（如刚硬读完冰四）：先打秽浊或冰悖论开 2 插槽零卡顿织入星灵移位，消除 600ms IdleOgcd 卡 GCD。
+            if (!ctx.Aoe && ctx.Cleave2 && level >= FlareStarLevel && iceReady && ctx.ShouldAoETranspose
+                && !ctx.Frame.ExecutionWindow.CanSubmitOgcd)
+            {
+                if (gauge.PolyglotStacks > 0 && ctx.PolyglotAction is { } cleavePoly && ctx.CanCast(cleavePoly))
+                    return Hit(cleavePoly);
+                if (level >= ParadoxLevel && gauge.IsParadoxActive && ctx.CanUse(Paradox))
+                    return Hit(Paradox);
+            }
+
             if (ctx.ShouldAoETranspose || ctx.TransposePending)
             {
                 if (ctx.IsForecastWithTransposeLookahead)
@@ -783,10 +805,10 @@ internal static class BlackMageGcdRules
         return ResolverResult.NoDecision;
     }
 
-    // 7. 单体/2目标灵极冰阶段。
+    // 7. 单体/低等级2目标灵极冰阶段。
     private static ResolverResult SingleIce(in BlackMageContext ctx)
     {
-        if (ctx.Aoe && ctx.Level >= FireIILevel)
+        if ((ctx.Aoe && ctx.Level >= FireIILevel) || (ctx.Cleave2 && ctx.Level >= FlareStarLevel))
             return ResolverResult.NoDecision;
 
         var level = ctx.Level;
@@ -835,7 +857,7 @@ internal static class BlackMageGcdRules
             var window = ctx.Frame.ExecutionWindow;
             if (transpose.Outcome == ResolverOutcome.Execute
                 && (window.CanSubmitOgcd
-                    || (transpose.Intent.AllowIdleOgcd && (window.CanSubmitIdleOgcd || window.GcdRemainingMs is > 0))))
+                    || (transpose.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle && (window.CanSubmitIdleOgcd || window.GcdRemainingMs is > 0))))
                 return ResolverResult.NoDecision;
 
             if (ctx.Thunderhead && !ctx.DotBlacklisted && !ctx.SkipDotForDyingTrash

@@ -500,7 +500,10 @@ internal sealed class AttemptLedger
 
     // 提交起点入执行历史（Submitted；优先级请求路径上此时尚无绑定记录）。
     public void RecordSubmitted(ActionAttempt attempt, long occurredAtMs) =>
-        Record(new(++_historySequence, attempt.Id, null, attempt.ActionKey, attempt.ActualId, attempt.ActorId, attempt.TargetObjectId, attempt.TargetLocationYalms, occurredAtMs, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted));
+        Record(new(++_historySequence, attempt.Id, null, attempt.ActionKey, attempt.ActualId, attempt.ActorId, attempt.TargetObjectId, attempt.TargetLocationYalms, occurredAtMs, ExecutionHistoryState.Submitted, ExecutionEvidenceKind.RequestAccepted)
+        {
+            Origin = attempt.Origin
+        });
 
     // 补充记录绑定请求 ID 的终态历史，并沿用既有终态记录的 EffectiveAtMs；无请求绑定且已有同态终态记录时不重复写入。
     public void RecordTerminal(ActionAttempt attempt, RequestId? requestId, long occurredAtMs, ActionAttemptState state)
@@ -522,7 +525,8 @@ internal sealed class AttemptLedger
             historyState,
             EvidenceOf(state))
         {
-            EffectiveAtMs = effectiveAtMs
+            EffectiveAtMs = effectiveAtMs,
+            Origin = attempt.Origin
         });
     }
 
@@ -597,7 +601,8 @@ internal sealed class AttemptLedger
             HistoryStateOf(state),
             evidenceKind)
         {
-            EffectiveAtMs = effectiveAtMs
+            EffectiveAtMs = effectiveAtMs,
+            Origin = attempt.Origin
         });
     }
     private void Record(ExecutionHistoryEntry entry)

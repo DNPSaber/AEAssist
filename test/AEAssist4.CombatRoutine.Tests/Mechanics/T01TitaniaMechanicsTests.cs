@@ -273,7 +273,7 @@ public sealed class T01TitaniaMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(60f, sink.Hazards[0].Param1);
             Assert.Equal(2f, sink.Hazards[0].Param2);
-            Assert.Equal(AidGentleBreeze, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidGentleBreeze, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].EndSec - nowBreeze, 2.3f, 2.7f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 
@@ -355,7 +355,7 @@ public sealed class T01TitaniaMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(6.5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidUplift, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidUplift, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 25_000L, ref frameIdx, new Vector2(100f, 106f), entities,
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, AidUplift, 25_000L, 3, 4UL, TargetObjectId: TankAllyId)]);
@@ -393,7 +393,7 @@ public sealed class T01TitaniaMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(60f, sink.Hazards[0].Param1);
-            Assert.Equal(AidDivinationRune, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidDivinationRune, sink.Hazards[0].ActionId);
             Assert.NotNull(sink.NextTankBusterInSec);
             Assert.True(float.IsFinite(sink.NextTankBusterInSec.Value));
 

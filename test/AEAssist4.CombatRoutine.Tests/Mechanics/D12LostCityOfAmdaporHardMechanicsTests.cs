@@ -294,9 +294,9 @@ public sealed class D12LostCityOfAmdaporHardMechanicsTests
             var found5600 = false;
             var found5604 = false;
             var found5595 = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var rem = sink.Hazards[i].EndSec - nowSec;
                 if (aid == 5600u)
                 {

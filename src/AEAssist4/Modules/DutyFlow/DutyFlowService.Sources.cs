@@ -8,15 +8,11 @@ namespace AEAssist4.DutyFlow;
 
 public sealed partial class DutyFlowService
 {
-    private IReadOnlyList<DutyFlowSourceGroup> _sourceGroups = [];
     private readonly List<DutyFlowCandidateEvaluation> _candidateEvalScratch = [];
     private readonly List<DutyFlowCandidateSpec> _candidateSpecScratch = [];
-    private string? _lastBoundScriptRoot;
-    private uint _lastBoundSelectedTerritoryId;
-    private string _lastBoundSelectedSourceId = string.Empty;
 
     /// <summary>多来源分组目录版本号（每次分组快照更新时单调递增，供 UI 零分配缓存失效判定）。</summary>
-    public int SourceCatalogVersion { get; private set; }
+    public int SourceCatalogVersion => _catalogCoordinator.SourceCatalogVersion;
 
     /// <summary>当前活跃或已选流程文档是否显式声明 <c>requiresDirectTeleport</c>。</summary>
     public bool ActiveDocumentRequiresDirectTeleport =>
@@ -31,7 +27,7 @@ public sealed partial class DutyFlowService
     public IReadOnlyList<DutyFlowSourceGroup> GetSourceGroups()
     {
         PumpPendingPreviewFlows();
-        return _sourceGroups;
+        return _catalogCoordinator.SourceGroups;
     }
 
     /// <summary>按来源标识与地图 ID 查找指定来源下的流程文档（<paramref name="sourceId"/> 为空时回退到默认合并预览目录）。</summary>
@@ -49,9 +45,10 @@ public sealed partial class DutyFlowService
         if (!string.IsNullOrWhiteSpace(sourceId))
         {
             var trimmedSource = sourceId.Trim();
-            for (var i = 0; i < _sourceGroups.Count; i++)
+            var groups = _catalogCoordinator.SourceGroups;
+            for (var i = 0; i < groups.Count; i++)
             {
-                var group = _sourceGroups[i];
+                var group = groups[i];
                 if (!string.Equals(group.SourceId, trimmedSource, StringComparison.OrdinalIgnoreCase))
                     continue;
 
@@ -245,11 +242,8 @@ public sealed partial class DutyFlowService
         return null;
     }
 
-    private void UpdateSourceGroups(IReadOnlyList<DutyFlowSourceGroup> groups)
-    {
-        _sourceGroups = groups;
-        SourceCatalogVersion++;
-    }
+    private void UpdateSourceGroups(IReadOnlyList<DutyFlowSourceGroup> groups) =>
+        _catalogCoordinator.UpdateSourceGroups(groups);
 
     private List<DutyFlowSourceBuildSpec> BuildExtraSourceSpecs(
         string customFlowsDir,
@@ -268,7 +262,7 @@ public sealed partial class DutyFlowService
                 {
                     foreach (var file in Directory.EnumerateFiles(customRoot, "*.json", SearchOption.AllDirectories))
                     {
-                        if (DutyFlowCatalog.IsFlowFilePath(file) && !IsInCacheDirectory(customRoot, file))
+                        if (DutyFlowCatalog.IsFlowFilePath(file) && !DutyFlowCatalogCoordinator.IsInCacheDirectory(customRoot, file))
                             customFiles.Add((Path.GetFullPath(file), Path.GetFullPath(customRoot)));
                     }
                     customFiles.Sort(static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.FilePath, b.FilePath));
@@ -453,7 +447,7 @@ public sealed partial class DutyFlowService
             {
                 foreach (var file in Directory.EnumerateFiles(bundledFlowsDir, "*.json", SearchOption.AllDirectories))
                 {
-                    if (DutyFlowCatalog.IsFlowFilePath(file) && !IsInCacheDirectory(bundledFlowsDir, file))
+                    if (DutyFlowCatalog.IsFlowFilePath(file) && !DutyFlowCatalogCoordinator.IsInCacheDirectory(bundledFlowsDir, file))
                         builtInFiles.Add((Path.GetFullPath(file), officialRootForScripts));
                 }
                 builtInFiles.Sort(static (a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.FilePath, b.FilePath));
@@ -551,276 +545,24 @@ public sealed partial class DutyFlowService
         string? dutyKey,
         uint conditionId,
         out string filePath,
-        out string? scriptRoot)
-    {
-        filePath = string.Empty;
-        scriptRoot = null;
-        if (string.IsNullOrWhiteSpace(sourceId))
-            return false;
+        out string? scriptRoot) =>
+        _catalogCoordinator.TryResolveFlowFileForPinnedSource(sourceId, territoryId, dutyKey, conditionId, out filePath, out scriptRoot);
 
-        var trimmed = sourceId.Trim();
-        // 1. 优先从已缓存的分组快照 O(1) 定位。
-        for (var i = 0; i < _sourceGroups.Count; i++)
-        {
-            var group = _sourceGroups[i];
-            if (!string.Equals(group.SourceId, trimmed, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            uint resolvedTerr = territoryId;
-            if (resolvedTerr == 0u && !string.IsNullOrWhiteSpace(dutyKey) && group.TryGetFlowByDutyKey(dutyKey, out var byKey))
-                resolvedTerr = byKey.TerritoryId;
-            else if (resolvedTerr == 0u && conditionId != 0u && group.TryGetFlowByConditionId(conditionId, out var byCfc))
-                resolvedTerr = byCfc.TerritoryId;
-
-            if (resolvedTerr != 0u && group.TryGetFileAndScriptRoot(resolvedTerr, out filePath, out scriptRoot) && File.Exists(filePath))
-                return true;
-        }
-
-        // 2. 冷启动未加载预览分组时的直接单文件探测（避免因未打开过 UI 导致首轮找不到文件）。
-        var (bundledFlowsDir, _) = ResolveFlowsDirectories();
-        var officialPackDir = ResolveOfficialPackDirectory(bundledFlowsDir);
-        var validDutyKey = IsValidDutyKeySegment(dutyKey) ? dutyKey!.Trim() : null;
-
-        if (string.Equals(trimmed, DutyFlowSourceGroup.BuiltInSourceId, StringComparison.OrdinalIgnoreCase))
-        {
-            if (ContentPackLocator.TryCreate(officialPackDir, bundledFlowsDir, out var resolver) && !resolver.IsEmpty)
-            {
-                ContentPackResolution? res = null;
-                if (territoryId != 0u && resolver.TryResolveFlowByTerritory(territoryId, out var byT) && byT.Kind == ContentPackResolutionKind.Pack)
-                    res = byT;
-                else if (validDutyKey is not null && resolver.TryResolve(validDutyKey, ContentPackRoles.Flow, "default", out var byK) && byK.Kind == ContentPackResolutionKind.Pack)
-                    res = byK;
-                else if (conditionId != 0u && resolver.TryResolveFlowByConditionId(conditionId, out var byC) && byC.Kind == ContentPackResolutionKind.Pack)
-                    res = byC;
-
-                if (res is not null && !string.IsNullOrWhiteSpace(res.AbsolutePath) && File.Exists(res.AbsolutePath))
-                {
-                    filePath = Path.GetFullPath(res.AbsolutePath);
-                    scriptRoot = !string.IsNullOrWhiteSpace(officialPackDir) && Directory.Exists(officialPackDir)
-                        ? Path.GetFullPath(officialPackDir)
-                        : bundledFlowsDir;
-                    return true;
-                }
-            }
-
-            if (!string.IsNullOrWhiteSpace(bundledFlowsDir) && Directory.Exists(bundledFlowsDir))
-            {
-                if (TryProbeDirectFlowFile(bundledFlowsDir, territoryId, validDutyKey, includeDutiesSubdir: true, out var direct)
-                    || TryFindMatchingFlowInDirectory(bundledFlowsDir, territoryId, validDutyKey, conditionId, out direct))
-                {
-                    filePath = Path.GetFullPath(direct);
-                    scriptRoot = Path.GetFullPath(bundledFlowsDir);
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        if (string.Equals(trimmed, DutyFlowSourceGroup.CustomSourceId, StringComparison.OrdinalIgnoreCase))
-        {
-            var customRoot = !string.IsNullOrWhiteSpace(_configuration.DutyFlow.CustomFlowsDirectory)
-                ? _configuration.DutyFlow.CustomFlowsDirectory.Trim()
-                : _configuration.Mechanics.CustomDutiesDirectory?.Trim() ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(customRoot) && Directory.Exists(customRoot))
-            {
-                if (TryProbeDirectFlowFile(customRoot, territoryId, validDutyKey, includeDutiesSubdir: true, out var direct)
-                    || TryFindMatchingFlowInDirectory(customRoot, territoryId, validDutyKey, conditionId, out direct))
-                {
-                    filePath = Path.GetFullPath(direct);
-                    scriptRoot = Path.GetFullPath(customRoot);
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        if (_repositoryService is not null
-            && (trimmed.StartsWith("repo:", StringComparison.OrdinalIgnoreCase)
-                || trimmed.StartsWith("pkg:", StringComparison.OrdinalIgnoreCase)))
-        {
-            var packages = _repositoryService.GetEnabledInstalledPackages();
-            for (var i = 0; i < packages.Count; i++)
-            {
-                var pkg = packages[i];
-                var matchesGroup = trimmed.StartsWith("repo:", StringComparison.OrdinalIgnoreCase)
-                    ? pkg.ManagedByRepository
-                        && !string.IsNullOrWhiteSpace(pkg.SourceUrl)
-                        && string.Equals(pkg.SourceUrl.Trim(), trimmed[5..], StringComparison.OrdinalIgnoreCase)
-                    : string.Equals(pkg.PackageId, trimmed[4..], StringComparison.OrdinalIgnoreCase);
-                if (!matchesGroup)
-                    continue;
-
-                for (var j = 0; j < pkg.Flows.Count; j++)
-                {
-                    var flow = pkg.Flows[j];
-                    var matchesDuty = (territoryId != 0u && flow.TerritoryId == territoryId)
-                        || (validDutyKey is not null && string.Equals(flow.DutyKey, validDutyKey, StringComparison.OrdinalIgnoreCase))
-                        || (conditionId != 0u && flow.ConditionId == conditionId);
-                    if (!matchesDuty)
-                        continue;
-
-                    if (DutyFlowPackageInstaller.TryResolvePackageRelativeFile(pkg.PackageDirectory, flow.RelativePath, out var resolved)
-                        && File.Exists(resolved))
-                    {
-                        filePath = Path.GetFullPath(resolved);
-                        scriptRoot = Path.GetFullPath(pkg.PackageDirectory);
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-
-        if (_contentPackRuntime is not null && trimmed.StartsWith("pack:", StringComparison.OrdinalIgnoreCase))
-        {
-            var targetPackId = trimmed[5..];
-            var overlayFlows = _contentPackRuntime.Current.FlowEntries;
-            for (var i = 0; i < overlayFlows.Count; i++)
-            {
-                var entry = overlayFlows[i];
-                if (entry.IsOfficial || string.IsNullOrWhiteSpace(entry.AbsolutePath) || !File.Exists(entry.AbsolutePath))
-                    continue;
-                var packId = string.IsNullOrWhiteSpace(entry.PackId) ? "overlay" : entry.PackId.Trim();
-                if (!string.Equals(packId, targetPackId, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                var matchesDuty = (territoryId != 0u && entry.TerritoryId == territoryId)
-                    || (validDutyKey is not null && string.Equals(entry.DutyKey, validDutyKey, StringComparison.OrdinalIgnoreCase))
-                    || (conditionId != 0u && entry.CfcId == conditionId);
-                if (matchesDuty)
-                {
-                    filePath = Path.GetFullPath(entry.AbsolutePath);
-                    scriptRoot = ResolveDutyRootFromFlowFile(filePath);
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private string? ResolvePinnedSourceIdForTerritory(DutyRunPlan runPlan, uint territoryId, bool preferActiveCycle = true)
-    {
-        if (preferActiveCycle && _running)
-        {
-            if (!string.IsNullOrWhiteSpace(_cycle.SelectedSourceId)
-                && (territoryId == 0u || _cycle.SelectedDocument is null || _cycle.SelectedDocument.TerritoryId == territoryId))
-            {
-                return _cycle.SelectedSourceId.Trim();
-            }
-
-            if (!string.IsNullOrWhiteSpace(_lastBoundSelectedSourceId)
-                && (territoryId == 0u || _lastBoundSelectedTerritoryId == 0u || _lastBoundSelectedTerritoryId == territoryId))
-            {
-                return _lastBoundSelectedSourceId.Trim();
-            }
-        }
-
-        if (runPlan.SelectionMode == DutySelectionMode.SpecificDuty
-            && !string.IsNullOrWhiteSpace(runPlan.TargetSourceId)
-            && (territoryId == 0u || runPlan.TargetTerritoryId == 0u || runPlan.TargetTerritoryId == territoryId))
-        {
-            return runPlan.TargetSourceId.Trim();
-        }
-
-        if (runPlan.SelectionMode is DutySelectionMode.AutoByLevel or DutySelectionMode.AutoLevelCandidates
-            && runPlan.AutoLevelCandidates.Count > 0
-            && territoryId != 0u)
-        {
-            for (var i = 0; i < runPlan.AutoLevelCandidates.Count; i++)
-            {
-                var cand = runPlan.AutoLevelCandidates[i];
-                if (cand.TerritoryId == territoryId && !string.IsNullOrWhiteSpace(cand.SourceId))
-                    return cand.SourceId.Trim();
-            }
-        }
-
-        return null;
-    }
+    private string? ResolvePinnedSourceIdForTerritory(DutyRunPlan runPlan, uint territoryId, bool preferActiveCycle = true) =>
+        _catalogCoordinator.ResolvePinnedSourceIdForTerritory(runPlan, territoryId, _cycle, _running, preferActiveCycle);
 
     private bool TryResolvePreferredSingleFlowSource(
         string? pinnedSourceId,
         uint territoryId,
         string? dutyKey,
         uint conditionId,
-        out ResolvedFlowSource source,
-        out string? scriptRoot)
-    {
-        if (!string.IsNullOrWhiteSpace(pinnedSourceId)
-            && TryResolveFlowFileForPinnedSource(
-                pinnedSourceId,
-                territoryId,
-                dutyKey,
-                conditionId,
-                out var pinnedPath,
-                out scriptRoot))
-        {
-            source = new ResolvedFlowSource(pinnedPath, DutyFlowCatalog.UserPriority);
-            return true;
-        }
+        out DutyFlowCatalogCoordinator.ResolvedFlowSource source,
+        out string? scriptRoot) =>
+        _catalogCoordinator.TryResolvePreferredSingleFlowSource(pinnedSourceId, territoryId, dutyKey, conditionId, out source, out scriptRoot);
 
-        scriptRoot = null;
-        return TryResolveCurrentSingleFlowSource(territoryId, dutyKey, conditionId, out source);
-    }
+    private void SyncSelectedSourceExecutionBinding() =>
+        _catalogCoordinator.SyncSelectedSourceExecutionBinding(_cycle);
 
-    private void SyncSelectedSourceExecutionBinding()
-    {
-        var selectedDoc = _cycle.SelectedDocument;
-        var selectedSourceId = _cycle.SelectedSourceId;
-        var selectedTerr = selectedDoc?.TerritoryId ?? 0u;
-        if (selectedTerr == _lastBoundSelectedTerritoryId
-            && string.Equals(selectedSourceId, _lastBoundSelectedSourceId, StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        _lastBoundSelectedTerritoryId = selectedTerr;
-        _lastBoundSelectedSourceId = selectedSourceId;
-
-        if (selectedDoc is null)
-        {
-            ApplyScriptRootOverride(null);
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(selectedSourceId))
-        {
-            ApplyScriptRootOverride(null);
-            return;
-        }
-
-        if (TryResolveFlowFileForPinnedSource(
-                selectedSourceId,
-                selectedDoc.TerritoryId,
-                selectedDoc.DutyKey,
-                selectedDoc.ContentFinderConditionId,
-                out var pinnedFilePath,
-                out var pinnedScriptRoot))
-        {
-            _catalog.TryUpsertFile(
-                pinnedFilePath,
-                DutyFlowCatalog.UserPriority,
-                out _,
-                out _,
-                keepLastValidOnError: true,
-                replaceDifferentPath: true);
-            ApplyScriptRootOverride(pinnedScriptRoot);
-        }
-        else
-        {
-            ApplyScriptRootOverride(null);
-        }
-    }
-
-    private void ApplyScriptRootOverride(string? scriptRoot)
-    {
-        if (string.Equals(_lastBoundScriptRoot, scriptRoot, StringComparison.OrdinalIgnoreCase))
-            return;
-
-        _lastBoundScriptRoot = scriptRoot;
-        _scriptHost?.SetActiveScriptRootOverride(scriptRoot);
-    }
+    private void ApplyScriptRootOverride(string? scriptRoot) =>
+        _catalogCoordinator.ApplyScriptRootOverride(scriptRoot);
 }

@@ -441,7 +441,11 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
 
         var now = frame.Header.SampledAtMs;
         var remainingMs = impactAtMs - now;
-        if (now < _antiKnockbackRetryAtMs || remainingMs <= AntiKnockbackApplicationMarginMs || remainingMs > DefaultKnockbackLeadMs)
+        var antiKbWindow = frame.WorldHints.AntiKnockbackWindow;
+        var inWindow = antiKbWindow.IsActive
+            ? antiKbWindow.Contains(remainingMs)
+            : remainingMs > AntiKnockbackApplicationMarginMs && remainingMs <= DefaultKnockbackLeadMs;
+        if (now < _antiKnockbackRetryAtMs || !inWindow)
             return null;
 
         if (frame.Encounter is not { DutyState: DutyState.InProgress, InCombat: true, IsPvp: false }
@@ -611,6 +615,6 @@ internal sealed class FrameworkActionDecision(CombatRoutineSettings settings, IM
     private static FrameworkActionChoice SelfAbility(ActionCatalogKey key, uint actionId, bool allowIdleOgcd = false) =>
         new(new(key, ContractActionKind.Ogcd, ActionLane.Ogcd, ActionTarget.Self, Source: "host.action")
         {
-            AllowIdleOgcd = allowIdleOgcd
+            OgcdWeavePolicy = allowIdleOgcd ? OgcdWeavePolicy.AllowIdle : OgcdWeavePolicy.Standard
         }, actionId);
 }

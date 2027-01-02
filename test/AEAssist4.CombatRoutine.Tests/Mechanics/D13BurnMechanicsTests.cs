@@ -194,7 +194,7 @@ public sealed class D13BurnMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -213,7 +213,7 @@ public sealed class D13BurnMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(aid, postMeta[i].ActionId);
             nowMs += 1_000L;
@@ -257,7 +257,7 @@ public sealed class D13BurnMechanicsTests
             var foundHailfire = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 12692u)
+                if (sink.Hazards[i].ActionId != 12692u)
                     continue;
                 foundHailfire = true;
                 Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
@@ -308,7 +308,7 @@ public sealed class D13BurnMechanicsTests
             var foundBait = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 11636u)
+                if (sink.Hazards[i].ActionId == 11636u)
                     foundBait = true;
             }
             Assert.True(foundBait, "Expected BaitAway hazard (11636u) after headmarker 2.");
@@ -357,7 +357,7 @@ public sealed class D13BurnMechanicsTests
             var foundCone = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 12620u)
+                if (sink.Hazards[i].ActionId != 12620u)
                     continue;
                 foundCone = true;
                 Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -368,8 +368,8 @@ public sealed class D13BurnMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 12620u, 21_000L, 2, 2UL, TargetObjectId: AllyPlayerId)]);
 
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(12620u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(12620u, sink.Hazards[i].ActionId);
 
             foreach (var aid in new[] { 12609u, 12610u, 12613u, 12614u, 12617u, 12618u, 12619u, 12620u, 12621u })
                 Assert.True(ContainsId(sink.EngineOwnedActionIds, aid), $"Missing B3 owned actionId {aid}");

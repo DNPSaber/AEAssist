@@ -56,7 +56,7 @@ public sealed partial class DutyFlowEngine
 
         var isOutsideTrashCombat = isBossArena
             && !isInsideBoss
-            && !_node.BossEngaged
+            && !_node.Boss.Engaged
             && hasCtx
             && !ctx.EncounterInBossBattle
             && IsOutsideTrashCombatForAnchor(in ctx, node);
@@ -67,8 +67,8 @@ public sealed partial class DutyFlowEngine
                 : node.Position.ToVector3())
             : (isBossArena && hasCtx
                 ? ctx.PlayerPosition
-                : (_node.WaypointIndex < node.Waypoints.Count
-                    ? node.Waypoints[_node.WaypointIndex].ToVector3()
+                : (_node.Pull.WaypointIndex < node.Waypoints.Count
+                    ? node.Waypoints[_node.Pull.WaypointIndex].ToVector3()
                     : node.Position.ToVector3()));
         var leashRadius = isBossCombat
             ? ResolveArenaLeashRadius(node)
@@ -299,11 +299,14 @@ public sealed partial class DutyFlowEngine
     }
 
     /// <summary>当前战斗状态是否仅由其他楼层（垂直高度差超过 <see cref="CrossFloorDeltaYalms"/>）的敌对单位维持，且非首领战。</summary>
-    private static bool IsCrossFloorOnlyCombat(in DutyFlowContext ctx)
+    private bool IsCrossFloorOnlyCombat(in DutyFlowContext ctx)
     {
         if (!ctx.InCombat || ctx.EncounterInBossBattle)
             return false;
 
+        var refY = _node.SetPosPull.IsControllingMovement
+            ? _node.SetPosPull.GroundTarget.Y
+            : ctx.PlayerPosition.Y;
         var hasCrossFloorHostile = false;
         foreach (ref readonly var actor in ctx.NearbyActors.Span)
         {
@@ -312,7 +315,7 @@ public sealed partial class DutyFlowEngine
             if (!actor.IsHostile && !actor.IsBoss && !actor.InCombat)
                 continue;
 
-            if (MathF.Abs(actor.Position.Y - ctx.PlayerPosition.Y) <= CrossFloorDeltaYalms)
+            if (MathF.Abs(actor.Position.Y - refY) <= CrossFloorDeltaYalms)
                 return false;
 
             if (actor.IsHostile)

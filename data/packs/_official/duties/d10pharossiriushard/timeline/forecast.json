@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d10pharossiriushard",
   "encounterId": "ecs-d10pharossiriushard",
-  "encounterHash": "5d5455ff2392f104",
-  "liveCasts": {"scriptHash":"5d5455ff2392f10459ff9c8707ca83b205982521b3f1c7bfead3e150c62a298b","cast":[5305],"area":[5307,5309,5310,5312,5314,5317,5319,5320,5322,5323,5327],"damage":[5318,5326,5329,5331],"knockback":[]},
+  "encounterHash": "2ae3ea5b57a6ad15",
+  "liveCasts": {"contentHash":"2ae3ea5b57a6ad15f9f76efdc443478ca614868d0e60184044e7912ea4581b1a","cast":[5305],"area":[5307,5309,5310,5312,5314,5317,5319,5320,5322,5323,5327],"damage":[5318,5326,5329,5331],"knockback":[]},
   "coverage": [],
   "windows": []
 }

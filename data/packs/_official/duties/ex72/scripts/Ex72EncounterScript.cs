@@ -235,7 +235,6 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
     {
         ActivatePersistentComponent(new FloorTilesAndArenaComponent(this));
         ActivatePersistentComponent(new BlessedBarricadeComponent(this));
-        ActivatePersistentComponent(new AddsPriorityComponent(this, [OidRosebloodDrop2], priority: 10));
         ActivatePersistentComponent(new TetherComponent(this, TetherSpecterOfTheLost, TetherMechanicKind.InterceptTether, distanceYalms: 20f));
         ActivatePersistentComponent(new BaitAwayComponent(this, HazardShape.Cone, 48f, 22.5f * DegToRad, actionId: AidSpecterOfTheLost, iconId: 0u, tetherId: TetherSpecterOfTheLost, isTankBuster: true));
         ActivatePersistentComponent(new ShockAndTowers1Component(this));
@@ -809,8 +808,58 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
             }
         }
 
+        private static int ResolvePlayerAssignedSide(in EncounterWorldView world, string addsOpt)
+        {
+            // Returns -1 for West (X < ArenaCenterXZ.X), +1 for East (X >= ArenaCenterXZ.X), 0 when unknown.
+            if (string.Equals(addsOpt, "g1_west", StringComparison.OrdinalIgnoreCase))
+            {
+                var lp = PartyGroupHelper.ResolveLightPartyMask(world.Player.PartyPosition);
+                if (lp == ChoreographyParsing.Group1Mask)
+                    return -1;
+                if (lp == ChoreographyParsing.Group2Mask)
+                    return 1;
+                return 0;
+            }
+
+            bool isSupport;
+            var roleMask = PartyGroupHelper.ResolveRoleSplitMask(world.Player.PartyPosition);
+            if (roleMask == PartyGroupHelper.SupportsMask)
+                isSupport = true;
+            else if (roleMask == PartyGroupHelper.DpsMask)
+                isSupport = false;
+            else if (world.Player.Role is JobRole.Tank or JobRole.Healer)
+                isSupport = true;
+            else if (world.Player.Role is JobRole.MeleeDps or JobRole.RangedDps or JobRole.MagicDps)
+                isSupport = false;
+            else
+                return 0;
+
+            var supportEast = string.Equals(addsOpt, "support_east", StringComparison.OrdinalIgnoreCase);
+            return supportEast ? (isSupport ? 1 : -1) : (isSupport ? -1 : 1);
+        }
+
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            var addsOpt = Module.ActiveStrategy.GetOption("adds.towers", "support_west");
+            var playerSide = ResolvePlayerAssignedSide(in world, addsOpt);
+            for (var i = 0; i < world.Actors.Length; i++)
+            {
+                ref readonly var actor = ref world.Actors[i];
+                if (actor.DataId != OidRosebloodDrop2 || actor.IsDead || !actor.IsTargetable || !actor.IsHostile)
+                    continue;
+
+                var orbSide = actor.PosXZ.X < ArenaCenterXZ.X ? -1 : 1;
+                var isAssignedSide = playerSide != 0 && orbSide == playerSide;
+                sink.SubmitPriorityTarget(new PriorityTargetSpec
+                {
+                    EntityId = actor.EntityId,
+                    DataId = actor.DataId,
+                    Kind = PriorityTargetKind.FocusAdd,
+                    Priority = isAssignedSide ? 20 : 10,
+                    ReasonCode = isAssignedSide ? "focus_side_add" : "focus_add"
+                });
+            }
+
             var selfId = world.Player.EntityId;
             for (var i = 0; i < _baitCount; i++)
             {
@@ -865,7 +914,6 @@ public sealed class Ex72EncounterScript : EcsEncounterModule
                 }
                 else
                 {
-                    var addsOpt = Module.ActiveStrategy.GetOption("adds.towers", "support_west");
                     var useLpSplit = string.Equals(addsOpt, "g1_west", StringComparison.OrdinalIgnoreCase);
                     var supportEast = string.Equals(addsOpt, "support_east", StringComparison.OrdinalIgnoreCase);
                     var slots = default(SlotCandidateBuffer8);

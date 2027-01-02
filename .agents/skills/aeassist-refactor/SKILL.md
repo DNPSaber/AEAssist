@@ -22,7 +22,7 @@ description: 对 AEAssist4 的 C# 代码做「删减 + 工程规范重构」时�
 
 ```powershell
 git status --short
-dotnet build AEAssist4.sln -c Debug -p:Platform=x64 --nologo -v:q
+dotnet build AEAssist4.sln -c Release -p:Platform=x64 --nologo -v:q
 dotnet build AEAssist4.sln -c Release -p:Platform=x64
 dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
 ```

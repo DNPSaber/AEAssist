@@ -691,10 +691,6 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                sink.SetArenaBounds(_circleMode
-                    ? ArenaBoundsSpec.Circle(ArenaCenterXZ, 12f)
-                    : ArenaBoundsSpec.Rect(ArenaCenterXZ, 15.5f, 15.5f));
-
                 if (_warningActive)
                 {
                     sink.SubmitHazard(HazardSpec.Donut(
@@ -1273,8 +1269,6 @@ public sealed class D03skydeepCenoteEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_shrunk)
-                    sink.SetArenaBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f));
                 if (_warningActive)
                 {
                     // Outer ring between 20 and 25 square.

@@ -465,7 +465,6 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                sink.SetArenaBounds(ArenaBoundsSpec.Rect(_center, _halfSize, _halfSize));
                 if (_dangerActive && _halfSize > 20f)
                     EmitSquareShrinkDanger(sink, _center, _halfSize, 20f, world.NowSec, _dangerEndSec, 337050u);
             }
@@ -1161,7 +1160,6 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            sink.SetArenaBounds(ArenaBoundsSpec.Rect(Center, _halfSize, _halfSize));
             if (_dangerActive && _halfSize > 21f)
                 EmitSquareShrinkDanger(sink, Center, _halfSize, 20f, world.NowSec, _dangerEndSec, 342210u);
         }
@@ -1832,7 +1830,6 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                sink.SetArenaBounds(Module.CurrentBounds);
                 if (_dangerActive && _halfSize > 21f)
                     EmitSquareShrinkDanger(sink, GoraiCenter, _halfSize, 20f, world.NowSec, _dangerEndSec, 340480u);
             }
@@ -2322,10 +2319,6 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                sink.SetArenaBounds(_isCircle
-                    ? ArenaBoundsSpec.Circle(ShishioCenter, 20f)
-                    : ArenaBoundsSpec.Rect(ShishioCenter, 20f, 20f));
-
                 if (_dangerActive)
                 {
                     var donut = HazardSpec.Donut(ShishioCenter, 20f, 28f, world.NowSec, _dangerEndSec, id: 337510u, actionId: 33751u);
@@ -2844,7 +2837,6 @@ public sealed class V20shishuchochinEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                sink.SetArenaBounds(ArenaBoundsSpec.Circle(EnenraCenter, _radius));
                 if (_dangerActive && _radius > 20f)
                 {
                     var donut = HazardSpec.Donut(EnenraCenter, 20f, 21f, world.NowSec, _dangerEndSec, id: 328340u, actionId: 32834u);

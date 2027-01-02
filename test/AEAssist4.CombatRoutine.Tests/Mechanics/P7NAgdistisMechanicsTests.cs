@@ -373,7 +373,7 @@ public sealed class P7NAgdistisMechanicsTests
             Assert.True(sink.Hazards.Length >= 1);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(7f, sink.Hazards[0].Param1);
-            Assert.Equal(AidBladesFirst, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBladesFirst, sink.Hazards[0].ActionId);
 
             module.ResetRun();
             tracker.Reset();
@@ -429,7 +429,7 @@ public sealed class P7NAgdistisMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(6.5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidHolySpread, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidHolySpread, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 37_700L, ref frameIdx, new Vector2(100f, 100f), entities,
                 [new CombatEvent(CombatEventKind.CastFinished, HelperId, AidHolySpread, 37_700L, 3, 5UL, TargetObjectId: AllyId)],

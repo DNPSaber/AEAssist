@@ -257,9 +257,9 @@ public sealed class T01RavanaMechanicsTests
             var foundDonut = false;
             var foundRose = false;
             var foundCleave = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidPreludeCircle)
                 {
@@ -306,12 +306,12 @@ public sealed class T01RavanaMechanicsTests
                 new(CombatEventKind.CastFinished, BossEntityId, AidRoseOfHate, 17000L, 3, 13UL, null, ErrorCode.None, 0u)
             };
             Step(module, tracker, sink, 17000L, ref frameIdx, new Vector2(0f, 10f), new Vector2(8f, 0f), entities, finishEvents);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                Assert.NotEqual(AidPreludeCircle, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(AidSlaughterCone, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(AidPreludeDonut, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(AidRoseOfHate, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidPreludeCircle, sink.Hazards[i].ActionId);
+                Assert.NotEqual(AidSlaughterCone, sink.Hazards[i].ActionId);
+                Assert.NotEqual(AidPreludeDonut, sink.Hazards[i].ActionId);
+                Assert.NotEqual(AidRoseOfHate, sink.Hazards[i].ActionId);
             }
         }
         finally

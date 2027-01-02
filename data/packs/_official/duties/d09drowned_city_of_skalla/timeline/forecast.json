@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d09drowned_city_of_skalla",
   "encounterId": "ecs-d09drowned_city_of_skalla",
-  "encounterHash": "30ce13fdc284f2e9",
-  "liveCasts": {"scriptHash":"30ce13fdc284f2e9471ed5b3d5a5330debd66f7d9775ae023e23a8f697c4fdfc","cast":[9810,9813,9823,9824,9829,9831,9832,9833],"area":[9755,9815,9817,9825,9826,9827,9828],"damage":[9808,9818,9819],"knockback":[9809]},
+  "encounterHash": "b72a1d2c7240e961",
+  "liveCasts": {"contentHash":"b72a1d2c7240e96191e4a25d1623b98dc4f57b6502d204b08ee7d9934b940ed6","cast":[9823,9824,9829],"area":[9755,9810,9813,9815,9817,9825,9826,9827,9828,9831,9832,9833],"damage":[9808,9818,9819],"knockback":[9809]},
   "coverage": [],
   "windows": []
 }

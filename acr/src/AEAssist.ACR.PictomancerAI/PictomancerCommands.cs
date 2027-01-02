@@ -41,15 +41,15 @@ internal static class PictomancerCommands
         if (FrameQuery.OwnedStatusRemaining(frame, frame.Player.ObjectId, TemperaCoatStatus) > 0)
         {
             if (ActionReadyQuery.IsOffCooldownForCommand(frame, TemperaGrassa))
-                return NamedCommandResult.Execute(IntentBuild.Ogcd(TemperaGrassa.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+                return NamedCommandResult.Execute(IntentBuild.Ogcd(TemperaGrassa.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
             if (FrameQuery.Action(frame, TemperaCoat.Key) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: 34686u } coatState
                 && (coatState.IsUsable == true || (coatState.IsOffCooldown == true && coatState.IsResourceSufficient != false)))
-                return NamedCommandResult.Execute(IntentBuild.Ogcd(TemperaCoat.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+                return NamedCommandResult.Execute(IntentBuild.Ogcd(TemperaCoat.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
             return NamedCommandResult.Rejected;
         }
 
         if (ActionReadyQuery.IsOffCooldownForCommand(frame, TemperaCoat))
-            return NamedCommandResult.Execute(IntentBuild.Ogcd(TemperaCoat.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+            return NamedCommandResult.Execute(IntentBuild.Ogcd(TemperaCoat.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
 
         return NamedCommandResult.Rejected;
     }

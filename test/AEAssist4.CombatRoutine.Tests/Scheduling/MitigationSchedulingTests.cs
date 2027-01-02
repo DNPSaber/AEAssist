@@ -1,9 +1,11 @@
+using AEAssist4.Actions;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.CombatRoutine.Ui;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
 using AEAssist4.Framework.OnlineData;
 using AEAssist4.Jobs;
+using AEAssist4.Mechanics;
 using AEAssist4.Simulation;
 using Xunit;
 using ActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;
@@ -1006,6 +1008,63 @@ public sealed class MitigationSchedulingTests
         service.ProcessFrame(hotkeys, timeline, dispatcher);
         Assert.Equal(1, world.ActionRequests);
         Assert.Equal(armsLengthId, Assert.Single(service.Snapshot.Attempts).ActualId);
+    }
+
+    [Fact]
+    public void PlannerAntiKnockbackWindowWidensLeadWithoutAlteringInactiveDefaultGate()
+    {
+        const uint armsLengthId = 7548;
+        var world = new SimulatedCombatWorld();
+        world.SetPlayer(SimulatedPlayer.Default with { Job = JobId.Bard, Role = JobRole.RangedDps, Level = 100 });
+        world.DeclareRange([SimulatedActionSpec.Ogcd(armsLengthId, recastMs: 120_000, rangeYalms: 0) with { Level = 32 }]);
+
+        var decision = new FrameworkActionDecision(
+            new CombatRoutineSettings { IsEnabled = true, AutoAntiKnockback = true },
+            world);
+
+        var solverResult = new SolverResult
+        {
+            Tier = SolveTier.L0Stay,
+            TimeUntilMandatoryMoveSec = float.PositiveInfinity
+        };
+
+        // 未激活规划窗口（默认）：4500ms 超过 4200ms 默认阈值，不触发亲疏自行且适配器不放宽 KnockbackAtMs。
+        var inactiveCtx = new MechanicsSolverHintsContext
+        {
+            SampledAtMs = 1_000L,
+            NextKnockbackInSec = 4.5f,
+            KnockbackLeadMs = FrameworkActionDecision.DefaultKnockbackLeadMs,
+            HasActiveModule = true,
+            AntiKnockbackPlan = AntiKnockbackPlanMode.None
+        };
+        var inactiveOutput = MechanicsSolverHintsAdapter.Convert(in solverResult, in inactiveCtx);
+        Assert.Null(inactiveOutput.KnockbackAtMs);
+        Assert.False(inactiveOutput.WorldHints.AntiKnockbackWindow.IsActive);
+
+        var inactiveFrame = Frame(1_000L, []) with
+        {
+            Encounter = default(EncounterSnapshot) with { DutyState = DutyState.InProgress, InCombat = true, IsPvp = false },
+            Player = default(PlayerSnapshot) with { ObjectId = 7, JobId = JobId.Bard, Role = JobRole.RangedDps, InCombat = true, IsDead = false },
+            WorldHints = inactiveOutput.WorldHints
+        };
+        Assert.Null(decision.Select(in inactiveFrame, canUseOgcd: true, out _, knockbackAtMs: 5_500L));
+
+        // 激活规划窗口 [400, 5000]：4600ms 落入窗口，适配器发布 KnockbackAtMs 且 Select 提交亲疏自行。
+        var activeWindow = new AntiKnockbackWindow(400L, 5_000L, 3_700L);
+        var activeCtx = inactiveCtx with
+        {
+            NextKnockbackInSec = 4.6f,
+            AntiKnockbackPlan = AntiKnockbackPlanMode.PlanAUseAntiKnockback,
+            AntiKnockbackWindow = activeWindow
+        };
+        var activeOutput = MechanicsSolverHintsAdapter.Convert(in solverResult, in activeCtx);
+        Assert.Equal(5_600L, activeOutput.KnockbackAtMs);
+        Assert.Equal(activeWindow, activeOutput.WorldHints.AntiKnockbackWindow);
+
+        var activeFrame = inactiveFrame with { WorldHints = activeOutput.WorldHints };
+        var choice = decision.Select(in activeFrame, canUseOgcd: true, out _, knockbackAtMs: activeOutput.KnockbackAtMs);
+        Assert.NotNull(choice);
+        Assert.Equal(armsLengthId, choice!.Value.ActionId);
     }
 
     [Fact]

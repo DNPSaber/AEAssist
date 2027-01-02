@@ -277,7 +277,7 @@ public sealed class P11NThemisMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(13f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidUpheldDark, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidUpheldDark, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
 
             // Helper casts 33210 -> clears immediately.
@@ -374,7 +374,7 @@ public sealed class P11NThemisMechanicsTests
             ]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(6.5f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidBlindingLight, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBlindingLight, sink.Hazards[0].ActionId);
             Step(module, tracker, sink, 35_300L, ref frameIdx, MainTankId, JobId.Paladin, JobRole.Tank, new Vector2(100f, 92f), new EntitySnapshot[] { boss }, party,
             [
                 new CombatEvent(CombatEventKind.CastFinished, HelperEntityId, AidBlindingLight, 35_200L, 3, 11UL, TargetObjectId: DpsId)
@@ -441,7 +441,7 @@ public sealed class P11NThemisMechanicsTests
             Assert.Equal(8.0f, sink.Hazards[0].Param1, 2);
             Assert.True(sink.Hazards[0].IsInvertedSafeZone);
             Assert.True(sink.Hazards[0].IsContinuousAvoidance);
-            Assert.Equal(AidUnfavorableRulingA, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidUnfavorableRulingA, sink.Hazards[0].ActionId);
 
             // Real log coordinate scenario A: player at (119.58, 102.55) walks into west dark puddle without Unavoidable.
             var arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f);
@@ -506,7 +506,7 @@ public sealed class P11NThemisMechanicsTests
             Assert.Equal(EastLightPuddleXZ, sink.Hazards[0].Origin);
             Assert.Equal(8.0f, sink.Hazards[0].Param1, 2);
             Assert.True(sink.Hazards[0].IsInvertedSafeZone);
-            Assert.Equal(AidUnfavorableRulingB, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidUnfavorableRulingB, sink.Hazards[0].ActionId);
 
             // Dark Balanced (3554) persists, MapEffect close state (0x00080004) clears.
             Step(module, tracker, sink, 250_800L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(105.53f, 98.81f), [boss], party,

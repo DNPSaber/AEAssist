@@ -471,7 +471,7 @@ public static class HazardSegmentGeometry
         return new Vector2((dx * sin) + (dz * cos), (dx * cos) - (dz * sin));
     }
 
-    private static float PointToSegmentDistance(Vector2 p, Vector2 a, Vector2 b)
+    internal static float PointToSegmentDistance(Vector2 p, Vector2 a, Vector2 b)
     {
         var ab = b - a;
         var lenSq = ab.LengthSquared();
@@ -479,7 +479,7 @@ public static class HazardSegmentGeometry
         return Vector2.Distance(p, a + (ab * t));
     }
 
-    private static float SegmentToSegmentDistance(Vector2 a0, Vector2 a1, Vector2 b0, Vector2 b1)
+    internal static float SegmentToSegmentDistance(Vector2 a0, Vector2 a1, Vector2 b0, Vector2 b1)
     {
         if (TrySegmentIntersectionT(a0, a1, b0, b1, out _))
             return 0f;
@@ -491,7 +491,7 @@ public static class HazardSegmentGeometry
         return MathF.Min(MathF.Min(d0, d1), MathF.Min(d2, d3));
     }
 
-    private static bool TrySegmentIntersectionT(Vector2 a0, Vector2 a1, Vector2 b0, Vector2 b1, out float t)
+    internal static bool TrySegmentIntersectionT(Vector2 a0, Vector2 a1, Vector2 b0, Vector2 b1, out float t)
     {
         t = 0f;
         var r = a1 - a0;

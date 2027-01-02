@@ -187,6 +187,9 @@ public sealed class RadarRenderSnapshot
     /// <summary>Runtime-learned logical deathwall boundary (Unbounded when none learned).</summary>
     public ArenaBounds LearnedDeathwall { get; set; } = ArenaBounds.CreateUnbounded();
 
+    /// <summary>涵盖场地边界与已学致死墙的确定性 64 位指纹（驱动雷达几何裁切缓存）。</summary>
+    public ulong ArenaFingerprint { get; set; }
+
     /// <summary>Whether the solver wants to move this frame.</summary>
     public bool NeedsMove { get; set; }
 
@@ -340,6 +343,7 @@ public sealed class RadarRenderSnapshot
         ActiveDutyKey = string.Empty;
         Arena = ArenaBounds.CreateUnbounded();
         LearnedDeathwall = ArenaBounds.CreateUnbounded();
+        ArenaFingerprint = 0UL;
     }
 }
 

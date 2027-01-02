@@ -251,7 +251,8 @@ public sealed class MemApiEntityClassificationTests
         Assert.Null(entities[0].CastRemainingMs);
         Assert.True(entities[1].IsCasting);
         Assert.Equal(42u, entities[1].CastActionId);
-        Assert.Equal(1300L, entities[1].CastRemainingMs);
+        Assert.Equal(1000L, entities[1].CastRemainingMs);
+        Assert.Equal(1300L, entities[1].EffectiveResolveRemainingMs);
         Assert.Equal(8ul, entities[1].CurrentTargetObjectId);
         Assert.Equal(expected, entities[1].CastTargetObjectId);
     }
@@ -301,6 +302,7 @@ public sealed class MemApiEntityClassificationTests
         Assert.Equal(2594u, statuses[0].StatusId);
         Assert.Null(statuses[0].SourceObjectId);
         Assert.Equal(0, statuses[0].RemainingMs);
+        Assert.True(statuses[0].IsPermanent);
         Assert.Equal((byte)1, statuses[0].Stacks);
     }
 

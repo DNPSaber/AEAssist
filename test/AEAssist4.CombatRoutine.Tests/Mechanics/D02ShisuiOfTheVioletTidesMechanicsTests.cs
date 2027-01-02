@@ -256,14 +256,14 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
             var foundBind = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 8057u)
+                if (sink.Hazards[i].ActionId == 8057u)
                 {
                     foundDigest = true;
                     Assert.Equal(AmikiriCenter, sink.Hazards[i].Origin);
                     Assert.Equal(17.5f, sink.Hazards[i].Param1);
                     Assert.Equal(t0 + 7.2f, sink.Hazards[i].EndSec, precision: 2);
                 }
-                else if (sink.HazardMeta[i].ActionId == 8052u)
+                else if (sink.Hazards[i].ActionId == 8052u)
                 {
                     foundBind = true;
                     Assert.Equal(allyPos, sink.Hazards[i].Origin);
@@ -282,10 +282,10 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
                 ]);
 
             var foundDroppedVoidzone = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                Assert.NotEqual(8052u, sink.HazardMeta[i].ActionId);
-                if (sink.HazardMeta[i].ActionId == 8057u)
+                Assert.NotEqual(8052u, sink.Hazards[i].ActionId);
+                if (sink.Hazards[i].ActionId == 8057u)
                 {
                     // DigestiveFluidBait (17.5y) must clear; only the dropped Voidzone (5y) remains.
                     Assert.Equal(5f, sink.Hazards[i].Param1);
@@ -327,7 +327,7 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
             var found = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 8060u)
+                if (sink.Hazards[i].ActionId != 8060u)
                     continue;
                 found = true;
                 Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -341,8 +341,8 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 8060u, 16_500L, seq++, 2UL)]);
 
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(8060u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(8060u, sink.Hazards[i].ActionId);
         }
         finally
         {
@@ -380,7 +380,7 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
             var foundCleave = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 8063u)
+                if (sink.Hazards[i].ActionId != 8063u)
                     continue;
                 foundCleave = true;
                 Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -394,15 +394,15 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
             Step(script, tracker, sink, 12_000L, ref frameIdx, RubyCenter, allyPos,
                 [boss, add, ally],
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 8058u, 12_000L, seq++, 3UL)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(8063u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(8063u, sink.Hazards[i].ActionId);
 
             // CastFinished clears the cleave cleanly.
             Step(script, tracker, sink, 25_000L, ref frameIdx, RubyCenter, allyPos,
                 [boss, add, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 8063u, 25_000L, seq++, 4UL)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(8063u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(8063u, sink.Hazards[i].ActionId);
         }
         finally
         {
@@ -440,7 +440,7 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
             var found8069 = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 8070u)
+                if (sink.Hazards[i].ActionId == 8070u)
                 {
                     found8070 = true;
                     Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
@@ -448,7 +448,7 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
                     Assert.Equal(2.5f, sink.Hazards[i].Param2);
                     Assert.Equal(t0 + 15f, sink.Hazards[i].EndSec, precision: 2);
                 }
-                else if (sink.HazardMeta[i].ActionId == 8069u)
+                else if (sink.Hazards[i].ActionId == 8069u)
                 {
                     found8069 = true;
                     Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
@@ -471,10 +471,10 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
                 ]);
             // Gaze retains a 0.25s PostCastGraceSec window on CastFinished and clears once past grace.
             Assert.Equal(1, sink.Gazes.Length);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                Assert.NotEqual(8070u, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(8069u, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(8070u, sink.Hazards[i].ActionId);
+                Assert.NotEqual(8069u, sink.Hazards[i].ActionId);
             }
 
             // BlackTide triggers after 10x 8067u ActionEffect and clears on 8065u.
@@ -487,7 +487,7 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
             var foundBlackTide = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 8065u)
+                if (sink.Hazards[i].ActionId == 8065u)
                 {
                     foundBlackTide = true;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -499,8 +499,8 @@ public sealed class D02ShisuiOfTheVioletTidesMechanicsTests
             Step(script, tracker, sink, 13_000L, ref frameIdx, YohiCenter, allyPos,
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 8065u, 13_000L, seq++, evId++)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(8065u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(8065u, sink.Hazards[i].ActionId);
         }
         finally
         {

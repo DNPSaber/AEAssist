@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex7suzaku",
   "encounterId": "ecs-ex7suzaku",
-  "encounterHash": "06d7019aa2d0b224",
-  "liveCasts": {"scriptHash":"06d7019aa2d0b224c355ddc149ecd1acea9060323e231219674c2dbbf4d273b0","cast":[13020],"area":[13022,13024,13040],"damage":[],"knockback":[13018,13019]},
+  "encounterHash": "1aa101f59371a5eb",
+  "liveCasts": {"contentHash":"1aa101f59371a5ebe0489b8b2bc4e6e97d90bc95a71f5a078abaa1c8b90cebf1","cast":[13020],"area":[13022,13024,13040],"damage":[],"knockback":[13018,13019]},
   "coverage": [],
   "windows": []
 }

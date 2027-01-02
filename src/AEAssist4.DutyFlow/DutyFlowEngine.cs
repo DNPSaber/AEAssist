@@ -203,6 +203,7 @@ public sealed partial class DutyFlowEngine
 
     private int _nodeIndex;
     private NodeRuntimeState _node = new();
+    private float _lastCutscenePauseTickSec = float.NegativeInfinity;
     private float _healerWaitCooldownUntilSec = float.NegativeInfinity;
     private bool _emittedMoveRequestLastTick;
     private int _scriptSkipCount;
@@ -585,7 +586,7 @@ public sealed partial class DutyFlowEngine
         }
         else if (ctx.IsYesNoOpen)
         {
-            _node.AwaitingYesNoConfirm = node.RequiresYesNo;
+            _node.Interact.AwaitingYesNoConfirm = node.RequiresYesNo;
             CapturePreInteractTransitionOrigin(in ctx);
             ApplyCombatState(active: false, suspendAutoTarget: true);
             SetState(DutyFlowState.WaitingTransition);
@@ -600,9 +601,9 @@ public sealed partial class DutyFlowEngine
                     || (bossAlive && (bossInCombat || ctx.EncounterInBossBattle))
                     || (_node.ArrivedAtNode && ctx.EncounterInBossBattle))
                 {
-                    _node.BossEngaged = true;
+                    _node.Boss.Engaged = true;
                     if (node.PrimaryBossDataId == 0u && aliveBossDataId != 0u)
-                        _node.ObservedBossDataId = aliveBossDataId;
+                        _node.Boss.ObservedDataId = aliveBossDataId;
                 }
             }
 
@@ -689,16 +690,16 @@ public sealed partial class DutyFlowEngine
                 _emittedMoveRequestLastTick = false;
                 if (ctx.IsBetweenAreas || ctx.SawBetweenAreas)
                     _node.SawBetweenAreasOnNode = true;
-                if (!float.IsNegativeInfinity(_node.LastPauseTickSec))
-                    ShiftTimers(MathF.Max(0f, ctx.NowSec - _node.LastPauseTickSec));
-                _node.LastPauseTickSec = ctx.NowSec;
+                if (!float.IsNegativeInfinity(_lastCutscenePauseTickSec))
+                    ShiftTimers(MathF.Max(0f, ctx.NowSec - _lastCutscenePauseTickSec));
+                _lastCutscenePauseTickSec = ctx.NowSec;
                 _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
                 return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
             }
         }
         else
         {
-            _node.LastPauseTickSec = float.NegativeInfinity;
+            _lastCutscenePauseTickSec = float.NegativeInfinity;
         }
 
         if (ctx.IsBetweenAreas || ctx.SawBetweenAreas)
@@ -932,8 +933,8 @@ public sealed partial class DutyFlowEngine
             ActiveArenaBounds,
             stuck,
             shouldAbort,
-            _node.AwaitingYesNoConfirm,
-            _node.ActiveInteractGameObjectId,
+            _node.Interact.AwaitingYesNoConfirm,
+            _node.Interact.ActiveGameObjectId,
             combatAnchor);
     }
 

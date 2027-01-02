@@ -256,7 +256,7 @@ public sealed class T07DiamondWeaponMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidClawSwipeA, 10_000L, 1, 1UL)]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidClawSwipeA, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidClawSwipeA, sink.Hazards[0].ActionId);
             Assert.Equal(22f, sink.Hazards[0].Param1);
             Assert.Equal(0.8f, sink.Hazards[0].EndSec - t0, 1);
 
@@ -268,7 +268,7 @@ public sealed class T07DiamondWeaponMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidAuriArtsSlam, 20_000L, 3, 3UL) { EffectPositionYalms = new Vector3(80f, 0f, 100f) }]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
-            Assert.Equal(AidAuriArtsSlam, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAuriArtsSlam, sink.Hazards[0].ActionId);
             Assert.Equal(6.9f, sink.Hazards[0].EndSec - t1, 1);
 
             module.ResetRun();
@@ -278,7 +278,7 @@ public sealed class T07DiamondWeaponMechanicsTests
             var t2 = Step(module, tracker, sink, 30_000L, ref frameIdx, selfPos, actors, party,
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidAuriCycloneB, 30_000L, 4, 4UL) { EffectPositionYalms = new Vector3(120f, 0f, 100f) }]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidAuriCycloneB, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAuriCycloneB, sink.Hazards[0].ActionId);
             Assert.Equal(7.4f, sink.Hazards[0].EndSec - t2, 1);
         }
         finally

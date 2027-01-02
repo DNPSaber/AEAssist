@@ -53,7 +53,7 @@ public sealed class OpenerAndManualRecoveryTests
         });
         var receipt = Manual(entry, frame.Header.SampledAtMs - 100);
         if (customHotkey)
-            receipt = receipt with { ActionKey = new("host.custom-hotkey." + entry.CanonicalId) };
+            receipt = receipt with { ActionKey = new("host.custom-hotkey." + entry.CanonicalId), Origin = ExecutionOrigin.HostCustomHotkey };
         frame = frame with { ExecutionHistory = new(new[] { receipt }) };
         frozen.Update?.Invoke(frame, new LifecycleContext(1, default));
 
@@ -119,5 +119,8 @@ public sealed class OpenerAndManualRecoveryTests
 
     private static ExecutionHistoryEntry Manual(ActionCatalogEntry entry, long when) =>
         new(1, new(1, 1), null, new("host.manual." + entry.CanonicalId), entry.CanonicalId,
-            1, 10, null, when, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect);
+            1, 10, null, when, ExecutionHistoryState.Confirmed, ExecutionEvidenceKind.ActionEffect)
+        {
+            Origin = ExecutionOrigin.HostManual
+        };
 }

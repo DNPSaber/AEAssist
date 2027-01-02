@@ -217,7 +217,7 @@ public static class BardOgcdRules
     private static ResolverResult BuildPotionResult(bool prePull, bool allowIdleOgcd)
     {
         var baseResult = IntentBuild.Potion(BardActions.PotionKey);
-        return ResolverResult.Execute(baseResult.Intent with { PrePull = prePull, AllowIdleOgcd = allowIdleOgcd });
+        return ResolverResult.Execute(baseResult.Intent with { PrePull = prePull, OgcdWeavePolicy = allowIdleOgcd ? OgcdWeavePolicy.AllowIdle : OgcdWeavePolicy.Standard });
     }
 
     // 3. 切歌前完美音调泄栈：放浪神即将切走、收到强切命令或 Boss 即将离场时至少 1 层诗心先打 PP 再切歌。
@@ -367,7 +367,7 @@ public static class BardOgcdRules
             return ResolverResult.NoDecision;
 
         var baseResult = ctx.Ogcd(requestedAction, ActionTarget.Self);
-        return ResolverResult.Execute(baseResult.Intent with { AllowIdleOgcd = true });
+        return ResolverResult.Execute(baseResult.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     // 5. 爆发窗头四件对齐：常规顺序 猛者 -> 战声 -> 光明神 -> 纷乱；1G 压缩模式先发 战声 + 光明神 再紧接 猛者 + 纷乱；strict_wm 模式等待放浪神。

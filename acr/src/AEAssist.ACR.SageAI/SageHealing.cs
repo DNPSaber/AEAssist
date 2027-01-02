@@ -474,14 +474,14 @@ internal static class SageHealing
         EntitySnapshot target = default;
         if (timeline is not null)
         {
-            if (timeline.FightRemainingMs(timelineNowMs) <= 2_500)
+            if (timeline.FightRemainingMs(frame, timelineNowMs) <= 2_500)
                 return true;
             if (timeline.IsUntargetableAt(timelineNowMs))
             {
                 hasAttackableTarget = TargetQuery.TryHostileTarget(frame, out target, out _, AttackRange);
                 resolvedTarget = true;
             }
-            if (timeline.EffectiveDowntimeInMs(default, timelineNowMs, hasAttackableTarget) <= 2_500)
+            if (timeline.EffectiveDowntimeInMs(frame, timelineNowMs, hasAttackableTarget) <= 2_500)
                 return true;
         }
 

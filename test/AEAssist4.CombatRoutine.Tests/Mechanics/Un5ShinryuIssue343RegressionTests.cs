@@ -111,11 +111,9 @@ public sealed class Un5ShinryuIssue343RegressionTests
                 })
         };
         Span<HazardPrimitive> dest = new HazardPrimitive[16];
-        Span<HazardMetadata> meta = new HazardMetadata[16];
         var count = sensor.SenseHazards(
             in frame,
             dest,
-            meta,
             nowSec: 31.23f,
             engineOwnedActionIds: sink.EngineOwnedActionIds,
             engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds,
@@ -205,7 +203,7 @@ public sealed class Un5ShinryuIssue343RegressionTests
         // Marker 1 (t=48.42s, non-self DPS): predicts SW corner (-20, +20).
         module.DispatchEventIcon(in boss, IconTailMarker, Dps1Id, 48.42f);
         Emit(module, sink, runState, in boss, in self, actors, nowSec: 49.0f);
-        var h1 = Assert.Single(sink.HazardMeta.ToArray(), m => m.ActionId == AidTailSlap1);
+        var h1 = Assert.Single(sink.Hazards.ToArray(), m => m.ActionId == AidTailSlap1);
         Assert.Equal(50_238u, h1.ActionId);
         Assert.True(Vector2.Distance(sink.Hazards[0].Origin, new Vector2(-20f, 20f)) < 0.01f);
 
@@ -228,7 +226,7 @@ public sealed class Un5ShinryuIssue343RegressionTests
         // Marker 3 (t=232.39s, tank WAR): predicts NE corner (+20, -20).
         module.DispatchEventIcon(in boss, IconTailMarker, Tank1Id, 232.39f);
         Emit(module, sink, runState, in boss, in self, actors, nowSec: 233.0f);
-        Assert.Contains(sink.HazardMeta.ToArray(), m => m.ActionId == AidTailSlap1);
+        Assert.Contains(sink.Hazards.ToArray(), m => m.ActionId == AidTailSlap1);
         Assert.True(Vector2.Distance(sink.Hazards[0].Origin, new Vector2(20f, -20f)) < 0.01f);
     }
 
@@ -281,17 +279,17 @@ public sealed class Un5ShinryuIssue343RegressionTests
         module.DispatchCastStarted(in boss, in cast, 140.33f);
         module.DispatchCastFinished(in boss, in cast, 148.34f);
         Emit(module, sink, runState, in boss, in self, actors, nowSec: 148.39f);
-        Assert.Contains(sink.HazardMeta.ToArray(), m => m.ActionId == AidLevinboltVisual);
+        Assert.Contains(sink.Hazards.ToArray(), m => m.ActionId == AidLevinboltVisual);
 
         var hit = new ActorCastInfo { ActionId = AidLevinbolt, StartSec = 148.39f, EndSec = 148.39f };
         module.DispatchEventCast(in boss, in hit, 148.39f);
         Emit(module, sink, runState, in boss, in self, actors, nowSec: 148.45f);
-        Assert.DoesNotContain(sink.HazardMeta.ToArray(), m => m.ActionId == AidLevinboltVisual);
+        Assert.DoesNotContain(sink.Hazards.ToArray(), m => m.ActionId == AidLevinboltVisual);
 
         // P2 Cocoon Spread (Icon 57) resolves authoritative targetEntityId and reports AidMeteorImpact.
         module.DispatchEventIcon(in boss, IconCocoonSpread, SelfId, 363.74f);
         Emit(module, sink, runState, in boss, in self, actors, nowSec: 364.0f);
-        var meta = Assert.Single(sink.HazardMeta.ToArray());
+        var meta = Assert.Single(sink.Hazards.ToArray());
         Assert.Equal(AidMeteorImpact, meta.ActionId);
     }
 

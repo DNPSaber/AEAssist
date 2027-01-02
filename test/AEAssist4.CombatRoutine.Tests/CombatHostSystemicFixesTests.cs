@@ -52,7 +52,7 @@ public sealed class CombatHostSystemicFixesTests
         // 实机常驻禁止复活状态（3380）上报 RemainingMs = 0，必须拦截常规复活与即刻。
         var restrictedFrame = BuildRaiseFrame(
             JobId.WhiteMage,
-            statuses: [new StatusSnapshot(PlayerId, ResurrectionRestrictedStatusId, null, 0, 0)]);
+            statuses: [new StatusSnapshot(PlayerId, ResurrectionRestrictedStatusId, null, 0, 0) { IsPermanent = true }]);
         Assert.Null(decision.Select(restrictedFrame, canUseOgcd: true, out _));
 
         // 若多变副本配备多变复活 II，命中常驻 3380（RemainingMs = 0）时常规复活与多变复活 I 均受限，仅放行多变复活 II。
@@ -155,7 +155,7 @@ public sealed class CombatHostSystemicFixesTests
             Player = MakePlayer(JobId.Ninja, 100),
             Statuses = new StatusSnapshot[]
             {
-                new(PlayerId, SprintJobGuardrails.NinjaTenChiJinStatusId, PlayerId, 0, 1)
+                new(PlayerId, SprintJobGuardrails.NinjaTenChiJinStatusId, PlayerId, 0, 1) { IsPermanent = true }
             }
         };
         Assert.True(SprintJobGuardrails.HasMovementCancellingChannelStatus(in activeAtZero));
@@ -340,8 +340,8 @@ public sealed class CombatHostSystemicFixesTests
         world.SetCurrentTarget(10);
         // 亚历山大获得常驻绝对防御 5376（RemainingMs = 0），11 号戈耳狄获得 5377（RemainingMs = 0）。
         world.SetStatuses([
-            new StatusSnapshot(10, 5376u, null, 0, 0),
-            new StatusSnapshot(11, 5377u, null, 0, 0)
+            new StatusSnapshot(10, 5376u, null, 0, 0) { IsPermanent = true },
+            new StatusSnapshot(11, 5377u, null, 0, 0) { IsPermanent = true }
         ]);
 
         var config = new Configuration
@@ -434,7 +434,7 @@ public sealed class CombatHostSystemicFixesTests
 
         var frameWithPermanentStatus = frameWithExpiredStatus with
         {
-            Statuses = new StatusSnapshot[] { new(10, 5376u, null, 0, 0) }
+            Statuses = new StatusSnapshot[] { new(10, 5376u, null, 0, 0) { IsPermanent = true } }
         };
         Assert.Null(rule.GetPriority(in frameWithPermanentStatus, in alex));
     }

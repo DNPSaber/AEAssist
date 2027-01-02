@@ -334,6 +334,9 @@ public sealed class DutyLoopHostTests
         rules.DesynthCommonOnly = true;
         Assert.Equal(id + "|22|4|34815|4|500|600|1|0|0|50|0|1|0|0", Request(DutyLoopAction.Desynthesize));
         Assert.Equal(id + "|22|5|8|49240:12:3:4,21800:50:0:0", Request(DutyLoopAction.Restock));
+        Assert.Equal(id + "|22|20", Request(DutyLoopAction.StoreToFreeSlots));
+        rules.StorageTargetFreeSlots = 7;
+        Assert.Empty(Request(DutyLoopAction.StoreToFreeSlots));
         Assert.Empty(Request(DutyLoopAction.ExtractMateria));
         Assert.Empty(Request(DutyLoopAction.Exchange));
         rules.RestockItems.Add(new(21800, 1));
@@ -348,8 +351,26 @@ public sealed class DutyLoopHostTests
     [InlineData(DutyLoopAction.ExtractMateria, "CrossSort.Duty.V2.")]
     [InlineData(DutyLoopAction.Desynthesize, "CrossSort.Inventory.V2.")]
     [InlineData(DutyLoopAction.Restock, "CrossSort.Inventory.V1.")]
+    [InlineData(DutyLoopAction.StoreToFreeSlots, "CrossSort.Storage.V1.")]
     public void EachInventoryOperationKeepsItsOwnIpcProtocol(DutyLoopAction action, string expected) =>
         Assert.Equal(expected, MemApiDutyLoop.InventoryChannel(action));
+
+    [Theory]
+    [InlineData("running|-1|-1|", DutyFlowPortStatus.Waiting)]
+    [InlineData("succeeded|20|20|", DutyFlowPortStatus.Succeeded)]
+    [InlineData("partial|13|13|limited", DutyFlowPortStatus.Succeeded)]
+    [InlineData("cancelled|-1|20|cancelled", DutyFlowPortStatus.Failed)]
+    [InlineData("failed|-1|-1|invalid owner", DutyFlowPortStatus.Failed)]
+    [InlineData("preview|20|20|", DutyFlowPortStatus.Failed)]
+    [InlineData("succeeded|10|20|", DutyFlowPortStatus.Failed)]
+    [InlineData("succeeded|10|10|", DutyFlowPortStatus.Failed)]
+    [InlineData("partial|-1|-1|", DutyFlowPortStatus.Failed)]
+    [InlineData("partial|20|20|", DutyFlowPortStatus.Failed)]
+    [InlineData("succeeded|141|141|", DutyFlowPortStatus.Failed)]
+    [InlineData("succeeded", DutyFlowPortStatus.Failed)]
+    [InlineData(null, DutyFlowPortStatus.Failed)]
+    public void StorageRequiresConfirmedFreeSlots(string? response, DutyFlowPortStatus expected) =>
+        Assert.Equal(expected, MemApiDutyLoop.StorageResult(response, 20).Status);
 
     [Fact]
     public void DesynthesisIpcSendsExactlyOneScopeAndNeverDropsProtection()

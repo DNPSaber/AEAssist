@@ -33,7 +33,7 @@ internal readonly ref struct DarkKnightGcdContext(
 
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => DarkKnightPolicy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, Target.HasValue);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
@@ -119,14 +119,15 @@ internal readonly ref struct DarkKnightGcdContext(
 
     public bool AllowUnmend =>
         Target is { } target
-        && Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+        && Policy.MeleeEngagement.EvaluateRangedFiller(
             Frame,
             in target,
-            Distance,
-            DowntimeInMs,
-            SettingQuery.ReadBoolOrDefault(Context, DarkKnightSettings.AutoRangedFiller, true),
-            MeleeRange,
-            rangedQueueCommitMs: MeleeEngagementSnapshot.ReadConfiguredQueueCommitMs(Context));
+            new MeleeRangedFillerPolicy(
+                Distance,
+                DowntimeInMs,
+                SettingQuery.ReadBoolOrDefault(Context, DarkKnightSettings.AutoRangedFiller, true),
+                MeleeRange,
+                RangedQueueCommitMs: MeleeEngagementSnapshot.ReadConfiguredQueueCommitMs(Context))).Allowed;
 
     public DarkKnightMiniState BuildMiniState() => DarkKnightMicroRollout.FromGcdContext(in this);
 }
@@ -167,7 +168,7 @@ internal readonly ref struct DarkKnightOgcdContext(
 
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => DarkKnightPolicy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, Target.HasValue);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;

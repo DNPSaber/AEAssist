@@ -234,9 +234,9 @@ public sealed class T05RubicanteMechanicsTests
 
             var foundPurgation = false;
             var foundFlamerake = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidPurgationRect && sink.Hazards[i].Kind == HazardKind.Rect)
+                if (sink.Hazards[i].ActionId == AidPurgationRect && sink.Hazards[i].Kind == HazardKind.Rect)
                 {
                     foundPurgation = true;
                     Assert.Equal(100f, sink.Hazards[i].Origin.X, 1);
@@ -244,7 +244,7 @@ public sealed class T05RubicanteMechanicsTests
                     Assert.Equal(2.0f, sink.Hazards[i].EndSec - nowSec, 1);
                     Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.4f);
                 }
-                if (sink.HazardMeta[i].ActionId == AidFlamerakeRect1 && sink.Hazards[i].Kind == HazardKind.Rect)
+                if (sink.Hazards[i].ActionId == AidFlamerakeRect1 && sink.Hazards[i].Kind == HazardKind.Rect)
                 {
                     foundFlamerake = true;
                     Assert.Equal(100f, sink.Hazards[i].Origin.X, 1);

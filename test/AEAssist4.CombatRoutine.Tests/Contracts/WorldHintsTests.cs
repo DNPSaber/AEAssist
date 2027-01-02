@@ -82,13 +82,24 @@ public sealed class WorldHintsTests
             default);
         Assert.Equal(default(WorldHints), constructed.WorldHints);
 
-        var withHints = constructed with { WorldHints = expected };
+        var expectedTiming = new EncounterTimingProjection(
+            IsProjected: true,
+            EffectiveDowntimeInMs: 8_200,
+            GlobalActionLockInMs: 9_000,
+            PrimaryTargetUntargetableInMs: 8_200,
+            FightRemainingMs: 42_000,
+            IsPhaseGraphActive: true,
+            HasAttackableTarget: true,
+            IsGlobalDowntime: false);
+        var withHints = constructed with { WorldHints = expected, TimingProjection = expectedTiming };
         Assert.Equal(expected, withHints.WorldHints);
+        Assert.Equal(expectedTiming, withHints.TimingProjection);
 
         // 验证 FrameView.Update 零改变透传（包括 holdCasts=true 与回退为 default 帧）。
         var view = new FrameView();
         view.Update(in withHints, holdCasts: true);
         Assert.Equal(expected, view.WorldHints);
+        Assert.Equal(expectedTiming, view.TimingProjection);
 
         // 预热并在受控循环中验证经 ICombatFrame 读取 WorldHints 零堆分配。
         ICombatFrame viewFace = view;
@@ -102,8 +113,12 @@ public sealed class WorldHintsTests
         }
         Assert.Equal(0, minAllocated);
 
+        view.ClearFrameReferences();
+        Assert.Equal(default(EncounterTimingProjection), view.TimingProjection);
+
         view.Update(in constructed);
         Assert.Equal(default(WorldHints), view.WorldHints);
+        Assert.Equal(default(EncounterTimingProjection), view.TimingProjection);
     }
 
     [Theory]

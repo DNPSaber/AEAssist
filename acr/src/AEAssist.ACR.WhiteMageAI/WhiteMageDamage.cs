@@ -278,8 +278,8 @@ internal static class WhiteMageDamage
             presenceCdOverride: presenceCd is >= 0 and < long.MaxValue ? presenceCd : null);
 
         // 爆发药已就绪且手头有瞬发闪飒时，先打闪飒开出稳定织入窗喝药，再让 1400 威力苦难吃满强化药加成。
-        var fightRemainingMs = timeline.FightRemainingMs(timelineNowMs);
-        var nextDowntimeInMs = timeline.EffectiveDowntimeInMs(default, timelineNowMs, target.ObjectId != 0);
+        var fightRemainingMs = timeline.FightRemainingMs(frame, timelineNowMs);
+        var nextDowntimeInMs = timeline.EffectiveDowntimeInMs(frame, timelineNowMs, target.ObjectId != 0);
         if (usePotion
             && hasInstantGlare
             && TargetQuery.IsBossOrHighEndTarget(frame, in target)
@@ -646,8 +646,8 @@ internal static class WhiteMageDamage
         private ulong SelfId => Frame.Player.ObjectId;
         private long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } duration ? duration : 2500;
         private long GcdLeadMs => Math.Max(0L, Frame.ExecutionWindow.GcdRemainingMs ?? 0);
-        private long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
-        private long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget);
+        private long FightRemainingMs => Timeline.FightRemainingMs(Frame, TimelineNowMs);
+        private long NextDowntimeInMs => Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, HasTarget);
         private bool BloodFull => Gauge is { BloodLily: >= LilyCap };
         private bool HasSacredSight(out int stacks, out long remainingMs) =>
             StatusQuery.TryGetActive(Frame, SelfId, SacredSightStatus, out stacks, out remainingMs);
@@ -927,7 +927,7 @@ internal static class WhiteMageDamage
                 if (!DungeonSaveBurst)
                     return false;
 
-                var fightRemainingMs = Timeline.FightRemainingMs(TimelineNowMs);
+                var fightRemainingMs = Timeline.FightRemainingMs(Frame, TimelineNowMs);
                 if (HasTarget)
                 {
                     var target = Target;
@@ -973,8 +973,8 @@ internal static class WhiteMageDamage
                     Frame,
                     Potion.Key,
                     in target,
-                    Timeline.FightRemainingMs(TimelineNowMs),
-                    Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget));
+                    Timeline.FightRemainingMs(Frame, TimelineNowMs),
+                    Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, HasTarget));
             }
         }
 
@@ -1002,8 +1002,8 @@ internal static class WhiteMageDamage
             && !HasStatus(Frame, Frame.Player.ObjectId, SacredSightStatus)
             && !PendingEffectQuery.IsActionOnDebounce(Frame, Presence.Key, 1_500)
             && Timeline.IsBurstAllowed(TimelineNowMs)
-            && Timeline.FightRemainingMs(TimelineNowMs) > 2000
-            && Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget) > 2500
+            && Timeline.FightRemainingMs(Frame, TimelineNowMs) > 2000
+            && Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, HasTarget) > 2500
             && IsBurstWindowReadyForPresence
             && !SaveBurstOnDyingTrash;
 
@@ -1034,8 +1034,8 @@ internal static class WhiteMageDamage
                         hasPresenceOverride: false);
                     if (burstWindow.RemainingMs <= 0 && burstWindow.ExpectedInMs is > 0 and <= AssizeBurstHoldMs)
                     {
-                        var fightRem = Timeline.FightRemainingMs(TimelineNowMs);
-                        var downRem = Timeline.EffectiveDowntimeInMs(default, TimelineNowMs, HasTarget);
+                        var fightRem = Timeline.FightRemainingMs(Frame, TimelineNowMs);
+                        var downRem = Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, HasTarget);
                         var safeFight = fightRem == long.MaxValue || (fightRem > AssizeBurstHoldMs + 1_000 && fightRem % AssizeCooldownMs > AssizeBurstHoldMs + 1_000);
                         var safeDown = downRem == long.MaxValue || (downRem > AssizeBurstHoldMs + 1_000 && downRem % AssizeCooldownMs > AssizeBurstHoldMs + 1_000);
                         if (safeFight && safeDown)

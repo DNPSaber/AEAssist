@@ -212,7 +212,7 @@ public sealed class RaiseInvulnGuardTests
 
             var zeroRemainingFrame = frameWithShortInvuln with
             {
-                Statuses = new[] { new StatusSnapshot(playerId, RaiseInvulnGuard.TranscendentStatusId, playerId, 0, 1) },
+                Statuses = new[] { new StatusSnapshot(playerId, RaiseInvulnGuard.TranscendentStatusId, playerId, 0, 1) { IsPermanent = true } },
                 StatusIndex = default
             };
             var aoeAt200Ms = new WorldHintsFrameOutput(

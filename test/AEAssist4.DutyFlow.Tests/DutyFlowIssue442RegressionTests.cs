@@ -101,6 +101,7 @@ public sealed class DutyFlowIssue442RegressionTests
             "pull_boat_wave2",
             "wait_boat_wave3",
             "pull_boat_wave3",
+            "wait_boat_dock",
             "trans_boat_disembark",
             "lgb_wp_5",
             "wp_6",
@@ -134,10 +135,16 @@ public sealed class DutyFlowIssue442RegressionTests
         var pull3 = Assert.Single(doc.Nodes, n => n.Id == "pull_boat_wave3");
         Assert.Equal(DutyFlowNodeKind.PullAnchor, pull3.Kind);
 
+        var dockWait = Assert.Single(doc.Nodes, n => n.Id == "wait_boat_dock");
+        Assert.Equal(DutyFlowNodeKind.Wait, dockWait.Kind);
+        Assert.Equal(DutyFlowWaitCondition.None, dockWait.WaitCondition);
+        Assert.True(dockWait.WaitTimeoutSec >= 10f);
+
         var disembark = Assert.Single(doc.Nodes, n => n.Id == "trans_boat_disembark");
         Assert.Equal(DutyFlowNodeKind.Transition, disembark.Kind);
         Assert.True(disembark.BypassNavmesh);
-        Assert.True(disembark.DirectMoveDurationSec >= 15f);
+        Assert.True(disembark.DirectMoveDurationSec >= 40f);
+        Assert.True(disembark.TransitionTimeoutSec >= 80f);
         Assert.NotNull(disembark.ExpectedDestination);
         Assert.True(disembark.ExpectedDestination!.Value.Y < -200f);
 
@@ -216,32 +223,37 @@ public sealed class DutyFlowIssue442RegressionTests
         Assert.Equal("pull_boat_wave3", wave3Hold.NodeId);
         Assert.Equal(DutyFlowState.CombatHold, wave3Hold.State);
 
-        // 第 3 波脱战 4s 后推进到 trans_boat_disembark。
+        // 第 3 波脱战 4s 后先推进到 wait_boat_dock 在船中央原地等待靠岸 12s，再推进到 trans_boat_disembark。
         engine.Tick(MakeContext(150f, boatCenter, inCombat: false, party: party));
-        var toDisembark = engine.Tick(MakeContext(154.5f, boatCenter, inCombat: false, party: party));
+        var toDockWait = engine.Tick(MakeContext(154.5f, boatCenter, inCombat: false, party: party));
+        Assert.Equal("wait_boat_dock", toDockWait.NodeId);
+        var dockWaiting = engine.Tick(MakeContext(160f, boatCenter, inCombat: false, party: party));
+        Assert.Equal("wait_boat_dock", dockWaiting.NodeId);
+        Assert.Equal(DutyFlowState.WaitingTransition, dockWaiting.State);
+        Assert.False(dockWaiting.MoveRequest.IsActive);
+        var toDisembark = engine.Tick(MakeContext(172.5f, boatCenter, inCombat: false, party: party));
         Assert.Equal("trans_boat_disembark", toDisembark.NodeId);
 
         // 先走前置路点 (-65.5, -194, -30.8)，再到达东侧门 (-61, -194, -30.8) 开始正东直走跳落。
         var wpDoorApproach = new Vector3(-65.5f, -194f, -30.8f);
         var doorEdge = new Vector3(-61f, -194f, -30.8f);
-        var approachStep = engine.Tick(MakeContext(155f, wpDoorApproach, party: party));
+        var approachStep = engine.Tick(MakeContext(173.5f, wpDoorApproach, party: party));
         Assert.Equal("trans_boat_disembark", approachStep.NodeId);
         Assert.Equal(DutyFlowState.RunningNode, approachStep.State);
 
-        var jumpStart = engine.Tick(MakeContext(156f, doorEdge, party: party));
+        var jumpStart = engine.Tick(MakeContext(174.5f, doorEdge, party: party));
         Assert.Equal("trans_boat_disembark", jumpStart.NodeId);
         Assert.Equal(DutyFlowState.WaitingTransition, jumpStart.State);
         Assert.True(jumpStart.MoveRequest.IsActive);
-        Assert.True(jumpStart.MoveRequest.BypassNavmesh);
-        Assert.True(jumpStart.MoveRequest.AllowOffMeshTransition);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, jumpStart.MoveRequest.TravelMode);
         Assert.True(jumpStart.MoveRequest.DirectMoveDirectionXZ.X > 0.99f);
 
         // 落到河滩 (-52, -202.846, -31) 后立即推进到岸上 lgb_wp_5 并朝 (-35, -202.849, -33.5) 行进。
         var shoreLanding = new Vector3(-52f, -202.846f, -31f);
-        var landed = engine.Tick(MakeContext(158f, shoreLanding, party: party));
+        var landed = engine.Tick(MakeContext(176.5f, shoreLanding, party: party));
         Assert.Equal("lgb_wp_5", landed.NodeId);
 
-        var toShoreMid = engine.Tick(MakeContext(158.2f, shoreLanding, party: party));
+        var toShoreMid = engine.Tick(MakeContext(176.7f, shoreLanding, party: party));
         Assert.Equal("lgb_wp_5", toShoreMid.NodeId);
         Assert.True(toShoreMid.MoveRequest.IsActive);
         Assert.Equal(-35f, toShoreMid.MoveRequest.TargetPosition.X, 1);
@@ -319,5 +331,61 @@ public sealed class DutyFlowIssue442RegressionTests
         };
         var toWp20 = engine.Tick(MakeContext(17f, wp19Pos, inCombat: false, party: partyAtWp19));
         Assert.Equal("lgb_wp_20", toWp20.NodeId);
+    }
+
+    [Fact]
+    public void Issue515_ExplicitDirectWalkNudgeAfterDuration_PushesFullForwardAndNeverPullsBackMidCrossing()
+    {
+        var doc = LoadIhuykatumuFlow();
+        var disembarkIdx = doc.Nodes.FindIndex(n => n.Id == "trans_boat_disembark");
+        Assert.True(disembarkIdx >= 0);
+        var disembark = doc.Nodes[disembarkIdx];
+        var anchor = disembark.Position.ToVector3();
+        var wpApproach = disembark.Waypoints[0].ToVector3();
+        var party = new[]
+        {
+            MakeNpc(1UL, anchor, DutyFlowRoleCategory.Tank),
+            MakeNpc(2UL, anchor, DutyFlowRoleCategory.Healer),
+            MakeNpc(3UL, anchor, DutyFlowRoleCategory.Ranged)
+        };
+
+        var engine = new DutyFlowEngine(new StubFlowPort());
+        Assert.True(engine.ResumeWithDocument(doc, DutyFlowRoleCategory.Tank, disembarkIdx, MakeContext(0f, wpApproach, party: party)).IsValid);
+
+        // 先通过前置路点 (-65.5, -194, -30.8)，再抵达东侧门进入 WaitingTransition。
+        var approachStep = engine.Tick(MakeContext(0.5f, wpApproach, party: party));
+        Assert.Equal(DutyFlowState.RunningNode, approachStep.State);
+
+        var startWait = engine.Tick(MakeContext(1f, anchor, party: party));
+        Assert.Equal(DutyFlowState.WaitingTransition, startWait.State);
+        Assert.True(startWait.MoveRequest.DirectMoveDirectionXZ.X > 0.99f);
+
+        // 超过 DirectMoveDurationSec (45s) 后进入 Nudge 阶段（phase % 6 == 0）：
+        // 必须全速前推远端目标（> anchor.X + 5f），而不是仅探 1.2y。
+        var pastDuration = 1f + disembark.DirectMoveDurationSec + 0.5f;
+        var nudgeElapsed = pastDuration - 1f - 3f;
+        var cycleSec = 6f * 3.5f;
+        var phase0Offset = MathF.Ceiling(nudgeElapsed / cycleSec) * cycleSec;
+        var phase0Time = 1f + 3f + phase0Offset + 0.2f;
+        var fullPush = engine.Tick(MakeContext(phase0Time, anchor, party: party));
+        Assert.Equal(DutyFlowState.WaitingTransition, fullPush.State);
+        Assert.True(fullPush.MoveRequest.IsActive);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, fullPush.MoveRequest.TravelMode);
+        Assert.True(fullPush.MoveRequest.TargetPosition.X > anchor.X + 5f);
+        Assert.True(fullPush.MoveRequest.DirectMoveDirectionXZ.X > 0.99f);
+
+        // 东门打开后玩家顺着正东迈出 2.5y（x=-58.5，> 1.7y 旧回拉阈值，尚未落至 -52）：
+        // 即使落在非 phase 0 时间片上，也必须继续正东前冲，绝不拉回 anchor。
+        var midCrossingPos = new Vector3(-58.5f, -194f, -30.8f);
+        var midCrossing = engine.Tick(MakeContext(phase0Time + 4.5f, midCrossingPos, party: party));
+        Assert.Equal(DutyFlowState.WaitingTransition, midCrossing.State);
+        Assert.True(midCrossing.MoveRequest.IsActive);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, midCrossing.MoveRequest.TravelMode);
+        Assert.True(midCrossing.MoveRequest.TargetPosition.X > anchor.X + 5f);
+        Assert.True(midCrossing.MoveRequest.DirectMoveDirectionXZ.X > 0.99f);
+
+        // 落至河滩 (-52, -202.846, -31) 后立即推进至岸上 lgb_wp_5。
+        var landed = engine.Tick(MakeContext(phase0Time + 6.5f, new Vector3(-52f, -202.846f, -31f), party: party));
+        Assert.Equal("lgb_wp_5", landed.NodeId);
     }
 }

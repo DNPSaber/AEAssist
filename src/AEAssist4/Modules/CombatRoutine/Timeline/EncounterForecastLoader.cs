@@ -89,19 +89,16 @@ internal sealed class EncounterForecastLoader
                     manifestCandidates: candidate is null ? null : [candidate]);
             }
 
-            if (result.Annotation?.LiveCasts is not { } profile)
+            if (result.Annotation?.LiveCasts is null)
                 return result;
 
-            string? scriptHash = null;
-            if (snapshot is not null && snapshot.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", null, out var active, out _))
-                scriptHash = active?.Sha256;
-            else if (axis is not { IsOfficial: false } && resolver is not null
-                && resolver.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", out var script))
-                scriptHash = script.Entry?.Sha256;
-
-            return string.Equals(profile.ScriptHash, scriptHash, StringComparison.OrdinalIgnoreCase)
+            var hasScript = (snapshot is not null && snapshot.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", null, out var active, out _) && active is not null)
+                || (axis is not { IsOfficial: false } && resolver is not null
+                    && resolver.TryResolve(dutyKey, ContentPackRoles.EncounterScript, "main", out var script)
+                    && script.Entry is not null);
+            return hasScript
                 ? result
-                : EncounterForecastAttachResult.Isolate(result.SourcePath, "Forecast does not match the selected encounter script group.");
+                : EncounterForecastAttachResult.Isolate(result.SourcePath, "Forecast requires a matching encounter script.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {

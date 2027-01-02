@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex7zurvan",
   "encounterId": "ecs-ex7zurvan",
-  "encounterHash": "fa067abf62b1777f",
-  "liveCasts": {"scriptHash":"fa067abf62b1777ffec2b453404025a77ddf61dd77c6544143bfb7a7d4a70477","cast":[7734],"area":[7247,7257,7258,7259,7261,7268,7279,7280,7283,7743],"damage":[],"knockback":[]},
+  "encounterHash": "02ecff3c5db9269c",
+  "liveCasts": {"contentHash":"02ecff3c5db9269c38ade15dbd04cff6b709a34bf277e3c2a5137c94e87b3e54","cast":[7734],"area":[7247,7257,7258,7259,7261,7268,7279,7280,7283,7743],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

@@ -232,7 +232,7 @@ public sealed class D04VanguardMechanicsTests
 
             Assert.Single(sink.Hazards.ToArray());
             var h = sink.Hazards[0];
-            Assert.Equal(actionId, sink.HazardMeta[0].ActionId);
+            Assert.Equal(actionId, sink.Hazards[0].ActionId);
             Assert.Equal(expectedKind, h.Kind);
             var expectedOrigin = expectSourceActorOrigin ? helperPos : castLocXZ;
             Assert.True(Vector2.Distance(h.Origin, expectedOrigin) < 0.1f, $"Expected origin {expectedOrigin}, got {h.Origin}");
@@ -267,7 +267,7 @@ public sealed class D04VanguardMechanicsTests
             var tStart = Step(multi, tracker, sink, 20_100L, ref frameIdx, ProtectorCenter, entities, [spreadEv], out _);
 
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(37349u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(37349u, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.InRange(sink.Hazards[0].Param1, 8f, 9f);
             Assert.InRange(sink.Hazards[0].EndSec - tStart, 7.9f, 8.1f);

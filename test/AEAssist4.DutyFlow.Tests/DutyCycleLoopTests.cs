@@ -331,15 +331,74 @@ public sealed partial class DutyCycleLoopTests
         Assert.DoesNotContain("queue", _ports.Events);
     }
 
-    [Fact]
-    public void FullSealsWithoutExchangeCannotStartTurnIn()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FullSealsSkipTurnInWithoutRetryingAnIneffectiveExchange(bool exchange)
     {
         _plan.LoopOptions.TurnInPhases = DutyLoopPhase.Before;
+        if (exchange)
+        {
+            _plan.LoopOptions.ExchangePhases = DutyLoopPhase.Before;
+            _plan.LoopOptions.ExchangeItemId = 21072;
+        }
+        _ports.Snapshot = new(1, 90000, 90000);
+        _ports.Result = DutyFlowPortResult.Succeeded;
+        _cycle.Start(_plan, 0);
+        AdvanceTo(DutyCycleState.WaitingForMatch);
+        if (exchange) Assert.Equal([DutyLoopAction.Exchange], _ports.Actions);
+        else Assert.Empty(_ports.Actions);
+        Assert.Single(_ports.Events, e => e == "queue");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BetweenRunsWaitsForCapacitySkipToCloseThenQueuesWithoutAnotherPurchase(bool exchange)
+    {
+        _plan.TargetRunCount = 2;
+        _plan.LoopOptions.TurnInPhases = DutyLoopPhase.Between;
+        _plan.LoopOptions.TurnInBelowSlots = 51;
+        if (exchange)
+        {
+            _plan.LoopOptions.ExchangePhases = DutyLoopPhase.Between;
+            _plan.LoopOptions.ExchangeItemId = 21072;
+        }
+        _ports.Snapshot = new(38, 89869, 90000);
+        _cycle.Start(_plan, 0);
+        AdvanceTo(DutyCycleState.WaitingForMatch);
+        CompleteRun();
+        AdvanceTo(DutyCycleState.LoopMaintenance);
+        Tick();
+        if (exchange)
+        {
+            Assert.Equal([DutyLoopAction.Exchange], _ports.Actions);
+            _ports.Snapshot = new(38, 89669, 90000);
+            _ports.Result = DutyFlowPortResult.Succeeded;
+            Tick();
+            Tick();
+        }
+        _ports.Result = DutyFlowPortResult.Waiting();
+        Tick();
+        Assert.Equal(DutyCycleState.LoopMaintenance, _cycle.State);
+        Assert.Single(_ports.Events, e => e == "queue");
+        _ports.Result = DutyFlowPortResult.Succeeded;
+        AdvanceTo(DutyCycleState.WaitingForMatch);
+        if (exchange) Assert.Equal([DutyLoopAction.Exchange, DutyLoopAction.TurnIn], _ports.Actions);
+        else Assert.Equal([DutyLoopAction.TurnIn], _ports.Actions);
+        Assert.Equal(2, _ports.Events.Count(e => e == "queue"));
+    }
+
+    [Fact]
+    public void SkippingTurnInAtSealCapStillEnforcesIndependentSpaceCheck()
+    {
+        _plan.LoopOptions.TurnInPhases = _plan.LoopOptions.InventoryPhases = DutyLoopPhase.Before;
         _ports.Snapshot = new(1, 90000, 90000);
         _cycle.Start(_plan, 0);
         AdvanceTo(DutyCycleState.Error);
-        Assert.Contains("full", _cycle.ErrorDetail);
+        Assert.Contains("1/10", _cycle.ErrorDetail);
         Assert.Empty(_ports.Actions);
+        Assert.DoesNotContain("queue", _ports.Events);
     }
 
     [Fact]
@@ -903,8 +962,13 @@ public sealed partial class DutyCycleLoopTests
         public bool IsLevelingDungeon(uint contentFinderConditionId) => true;
         public int DutyCalls { get; private set; }
         public DutyFlowPortResult OpenDutyPanel(DutyEntryMode entryMode) { DutyCalls++; return DutyFlowPortResult.Succeeded; }
+        public bool QueuePending { get; set; }
         public DutyFlowPortResult QueueDuty(DutyEntryMode mode, uint id, ReadOnlySpan<byte> members, in DutyQueueOptions options)
-        { DutyCalls++; return Record("queue"); }
+        {
+            DutyCalls++;
+            Events.Add("queue");
+            return QueuePending ? DutyFlowPortResult.Waiting() : DutyFlowPortResult.Succeeded;
+        }
         public DutyQueueState GetQueueState() { DutyCalls++; return DutyQueueState.Idle; }
         public void CancelQueue() => DutyCalls++;
         public DutyFlowPortResult ConfirmDutyEntry() { DutyCalls++; return DutyFlowPortResult.Succeeded; }

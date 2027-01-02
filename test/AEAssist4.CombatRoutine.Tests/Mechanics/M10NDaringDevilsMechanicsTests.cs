@@ -258,7 +258,7 @@ public sealed class M10NDaringDevilsMechanicsTests
             var foundBeam = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidXtremeSpectacularBeam && sink.Hazards[i].Kind == HazardKind.Rect)
+                if (sink.Hazards[i].ActionId == AidXtremeSpectacularBeam && sink.Hazards[i].Kind == HazardKind.Rect)
                 {
                     foundBeam = true;
                     Assert.Equal(50f, sink.Hazards[i].Param1, 2);
@@ -266,7 +266,7 @@ public sealed class M10NDaringDevilsMechanicsTests
                     Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.5f);
                 }
             }
-            Assert.True(foundBeam, $"Expected 46499 Rect hazard; count={sink.Hazards.Length}, firstAid={(sink.HazardMeta.Length > 0 ? sink.HazardMeta[0].ActionId : 0u)}, firstKind={(sink.Hazards.Length > 0 ? sink.Hazards[0].Kind.ToString() : "none")}");
+            Assert.True(foundBeam, $"Expected 46499 Rect hazard; count={sink.Hazards.Length}, firstAid={(sink.Hazards.Length > 0 ? sink.Hazards[0].ActionId : 0u)}, firstKind={(sink.Hazards.Length > 0 ? sink.Hazards[0].Kind.ToString() : "none")}");
             Assert.True(sink.NextRaidwideInSec.HasValue);
             // KnownRaidwideActionIds records active/recently-fired Raidwide hints (46499 here);
             // 46555 and 47049 enter this span when their own cast events fire.
@@ -318,9 +318,9 @@ public sealed class M10NDaringDevilsMechanicsTests
             Assert.Equal(100f, sink.Goal.TargetPosition.Y, 1);
 
             var foundSpread = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidAlleyOopInfernoAoe && sink.Hazards[i].Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidAlleyOopInfernoAoe && sink.Hazards[i].Kind == HazardKind.Circle)
                     foundSpread = true;
             }
             Assert.True(foundSpread);

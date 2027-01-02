@@ -40,17 +40,17 @@ node tools/check-ui-copy.mjs
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host -Fast
 
 # 2) 模拟器界面自动化（截图输出至 artifacts/ui-tests/zh-cn/screenshots/）
-dotnet build test/AEAssist4.Simulator -c Debug -p:Platform=x64
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -Configuration Debug -NoBuild
+dotnet build test/AEAssist4.Simulator -c Release -p:Platform=x64
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -Configuration Release -NoBuild
 
 # 3) 真机构建验证（Debug 与 Release 同时编译）
-dotnet build AEAssist4.sln -c Debug -p:Platform=x64
+dotnet build AEAssist4.sln -c Release -p:Platform=x64
 dotnet build AEAssist4.sln -c Release -p:Platform=x64
 ```
 
 - 新交互在 `test/AEAssist4.Simulator/Automation/Suites/` 对应套件补充正反双向步骤（现含 4 个 `IUiTestSuite`：`MainWindowAndHostModulesSuite` 含 `GlobalSearchSuite`、`CombatRoutineMainPanelSuite`、`BardThreePopupsSuite`、`TankSupportBarSuite`）；纯布局/迁移逻辑在 `test/AEAssist4.CombatRoutine.Tests/Ui/` 单元测试。
 - 自动化验收要求全部套件通过且 `LayoutErrors=0`；须亲自查看生成截图确认视觉细节。
-- 真机必查（模拟器不可覆盖）：毛玻璃与鼠标光、字体清晰度、点游戏画面收起面板、动画手感（编译后在 Dalamud 重载 `Output/Debug/AEAssist4/AEAssist4.dll` 或 `Output/Release/AEAssist4/AEAssist4.dll`）。
+- 真机必查（模拟器不可覆盖）：毛玻璃与鼠标光、字体清晰度、点游戏画面收起面板、动画手感（编译后在 Dalamud 重载 `Output/Release/AEAssist4/AEAssist4.dll`）。
 
 ### 4. 收尾
 - 新增通用规则写入 `src/AEAssist4.ImGuiEx/AGENTS.md`，架构决策或已知问题同步 `docs/ui-islands.md`。

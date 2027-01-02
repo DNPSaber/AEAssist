@@ -43,8 +43,8 @@ internal readonly ref struct BlueMageGcdContext
         CircleHits = circleHits;
         NowMs = nowMs;
         WaxingLeft = Math.Max(0, Remaining(frame, WaxingNocturneStatus));
-        FightRemainingMs = hasTarget ? policy.FightRemainingMs(nowMs) : 0L;
-        NextDowntimeInMs = hasTarget ? policy.NextDowntimeInMs(nowMs, hasAttackableTarget: true) : 0L;
+        FightRemainingMs = hasTarget ? policy.FightRemainingMs(frame, nowMs) : 0L;
+        NextDowntimeInMs = hasTarget ? policy.NextDowntimeInMs(frame, nowMs, hasAttackableTarget: true) : 0L;
     }
 
     public bool Forecast => EvalMode != GcdEvalMode.Execute;
@@ -251,8 +251,8 @@ internal readonly ref struct BlueMageOgcdContext
         NowMs = nowMs;
         WaxingLeft = Math.Max(0, Remaining(frame, WaxingNocturneStatus));
         CanRunSurpanakhaChain = hasTarget && !(WaxingLeft == 0 && FrameQuery.RecentlyUsedAction(frame, MoonFlute.Key, 3_000));
-        FightRemainingMs = hasTarget ? policy.FightRemainingMs(nowMs) : 0L;
-        NextDowntimeInMs = hasTarget ? policy.NextDowntimeInMs(nowMs, hasAttackableTarget: true) : 0L;
+        FightRemainingMs = hasTarget ? policy.FightRemainingMs(frame, nowMs) : 0L;
+        NextDowntimeInMs = hasTarget ? policy.NextDowntimeInMs(frame, nowMs, hasAttackableTarget: true) : 0L;
         CanRunCombatOgcd = CanRunSurpanakhaChain
             && policy.TargetAvailableRemainingMs(in target, nowMs, NextDowntimeInMs) > QueueLeadMs(frame, ActionKind.Ogcd) + TargetExitSafetyMs;
     }

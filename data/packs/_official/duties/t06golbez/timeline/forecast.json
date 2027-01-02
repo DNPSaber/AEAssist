@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t06golbez",
   "encounterId": "ecs-t06golbez",
-  "encounterHash": "ca46511bf77a73ce",
-  "liveCasts": {"scriptHash":"ca46511bf77a73cee09da30a62172687435f0d369db5a268509f63ae67a466dd","cast":[33964,33967],"area":[33888,33935,33936,33939,33941,33945,33946,33947,33953,33974,34699],"damage":[33907,33970],"knockback":[]},
+  "encounterHash": "f50b24ee98e1dbb5",
+  "liveCasts": {"contentHash":"f50b24ee98e1dbb5285d3953cb141417ad9e69848657eb370168773945066b98","cast":[33964],"area":[33888,33935,33936,33939,33941,33945,33946,33947,33953,33967,33974,34699],"damage":[33907,33970],"knockback":[]},
   "coverage": [],
   "windows": []
 }

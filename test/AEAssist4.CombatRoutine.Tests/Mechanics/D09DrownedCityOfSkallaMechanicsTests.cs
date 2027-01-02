@@ -196,7 +196,7 @@ public sealed class D09DrownedCityOfSkallaMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -213,8 +213,8 @@ public sealed class D09DrownedCityOfSkallaMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(aid, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(aid, sink.Hazards[i].ActionId);
 
             nowMs += 1_000L;
         }
@@ -335,7 +335,7 @@ public sealed class D09DrownedCityOfSkallaMechanicsTests
             var found = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 9813u)
+                if (sink.Hazards[i].ActionId != 9813u)
                     continue;
                 found = true;
                 Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -348,8 +348,8 @@ public sealed class D09DrownedCityOfSkallaMechanicsTests
             Step(script, tracker, sink, 11_000L, ref frameIdx, KelpieCenter, allyPos,
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 9813u, 11_000L, seq++, 2UL, TargetObjectId: AllyPlayerId)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(9813u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(9813u, sink.Hazards[i].ActionId);
         }
         finally
         {
@@ -382,7 +382,7 @@ public sealed class D09DrownedCityOfSkallaMechanicsTests
             var foundDonut = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 9831u)
+                if (sink.Hazards[i].ActionId != 9831u)
                     continue;
                 foundDonut = true;
                 Assert.Equal(HazardKind.Donut, sink.Hazards[i].Kind);
@@ -399,8 +399,8 @@ public sealed class D09DrownedCityOfSkallaMechanicsTests
                 ]);
             // Gaze retains a 0.25s PostCastGraceSec window on CastFinished and clears once past grace.
             Assert.Equal(1, sink.Gazes.Length);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(9831u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(9831u, sink.Hazards[i].ActionId);
 
             Step(script, tracker, sink, 12_000L, ref frameIdx, HrodricCenter, allyPos, [boss, ally], []);
             Assert.Equal(0, sink.Gazes.Length);

@@ -245,7 +245,7 @@ public sealed class D13SohrKhaiMechanicsTests
             var cautIdx = -1;
             for (var i = 0; i < s2b.Hazards.Length; i++)
             {
-                if (s2b.HazardMeta[i].ActionId == 6241u)
+                if (s2b.Hazards[i].ActionId == 6241u)
                     cautIdx = i;
             }
             Assert.True(cautIdx >= 0);
@@ -269,9 +269,9 @@ public sealed class D13SohrKhaiMechanicsTests
             Assert.Equal(2, s3.Hazards.Length);
             for (var i = 0; i < s3.Hazards.Length; i++)
             {
-                if (s3.HazardMeta[i].ActionId == 32131u)
+                if (s3.Hazards[i].ActionId == 32131u)
                     Assert.Equal(6.0f, s3.Hazards[i].EndSec - now3, precision: 2);
-                else if (s3.HazardMeta[i].ActionId == 32135u)
+                else if (s3.Hazards[i].ActionId == 32135u)
                 {
                     Assert.Equal(5.0f, s3.Hazards[i].EndSec - now3, precision: 2);
                     Assert.Equal(b3Pos.X, s3.Hazards[i].Origin.X, precision: 2);

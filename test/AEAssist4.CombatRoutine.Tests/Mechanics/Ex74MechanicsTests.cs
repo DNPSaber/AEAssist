@@ -520,4 +520,351 @@ public sealed class Ex74MechanicsTests
             TryDeleteTempDir(cacheDir);
         }
     }
+
+    [Fact]
+    public void Issue496_Car1AndCar2_HighElevationPlasmaBeamsAreExcludedForGroundPlayers()
+    {
+        using var loaded = LoadEx74Script(out var cacheDir, out _);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var cfg = SolverConfig.Default with { SafetyMarginYalms = 0.25f };
+
+            // Car 1 (21.21s): 2 ground beams (45671, Y=0) + 2 high beams (45672, Y=5).
+            {
+                var c1 = new Vector2(100f, 100f);
+                var groundPlayer = new EncounterActor { EntityId = 101UL, PartySlot = 0, Role = JobRole.Tank, IsLocalPlayer = true, PositionYalms = new Vector3(97.5f, 0f, 100f) };
+                var highPlayer = groundPlayer with { PositionYalms = new Vector3(97.5f, 5f, 100f) };
+                var g1 = new EncounterActor { EntityId = 801UL, DataId = 19000u, IsHostile = true, PositionYalms = new Vector3(97.5f, 0f, 85f) };
+                var g2 = new EncounterActor { EntityId = 802UL, DataId = 19000u, IsHostile = true, PositionYalms = new Vector3(107.5f, 0f, 85f) };
+                var h1 = new EncounterActor { EntityId = 803UL, DataId = 19000u, IsHostile = true, PositionYalms = new Vector3(92.5f, 5f, 85f) };
+                var h2 = new EncounterActor { EntityId = 804UL, DataId = 19000u, IsHostile = true, PositionYalms = new Vector3(102.5f, 5f, 85f) };
+
+                module.DispatchCastStarted(in g1, new ActorCastInfo { ActionId = 45671u, RotationRad = 0f, EndSec = 22.15f }, 21.21f);
+                module.DispatchCastStarted(in g2, new ActorCastInfo { ActionId = 45671u, RotationRad = 0f, EndSec = 22.15f }, 21.21f);
+                module.DispatchCastStarted(in h1, new ActorCastInfo { ActionId = 45672u, RotationRad = 0f, EndSec = 22.15f }, 21.21f);
+                module.DispatchCastStarted(in h2, new ActorCastInfo { ActionId = 45672u, RotationRad = 0f, EndSec = 22.15f }, 21.21f);
+
+                var sinkGround = new EncounterMechanicSink();
+                var worldGround = new EncounterWorldView { NowSec = 21.30f, Player = groundPlayer, PlayerSlot = 0, Arena = module.CurrentBounds, RunState = module.RunState };
+                sinkGround.BeginFrame(worldGround.NowSec);
+                module.Update(in worldGround);
+                module.Emit(in worldGround, sinkGround);
+                Assert.Equal(2, sinkGround.Hazards.Length);
+                Assert.All(sinkGround.Hazards.ToArray(), h => Assert.True(MathF.Abs(h.Origin.X - 97.5f) < 0.2f || MathF.Abs(h.Origin.X - 107.5f) < 0.2f));
+
+                var domain = WalkableDomain.FromArena(module.CurrentBounds.ToArenaBounds());
+                var plan = solver.Solve(ws, in domain, sinkGround.Hazards, GoalSpec.None(), SolverPlayerState.Standing(new Vector2(97.5f, 100f)), worldGround.NowSec, in cfg);
+                Assert.NotEqual(SolveTier.Unavoidable, plan.Tier);
+                Assert.All(sinkGround.Hazards.ToArray(), h => Assert.True(h.SignedDistance(plan.TargetPoint) > 0f));
+
+                var sinkHigh = new EncounterMechanicSink();
+                var worldHigh = worldGround with { Player = highPlayer };
+                sinkHigh.BeginFrame(worldHigh.NowSec);
+                module.Emit(in worldHigh, sinkHigh);
+                Assert.Equal(2, sinkHigh.Hazards.Length);
+                Assert.All(sinkHigh.Hazards.ToArray(), h => Assert.True(MathF.Abs(h.Origin.X - 92.5f) < 0.2f || MathF.Abs(h.Origin.X - 102.5f) < 0.2f));
+
+                module.ResetRun();
+            }
+
+            // Car 2 (108.59s): 45671 (X=97.5, Y=0) + 45673 (X=92.5, Y=0, len=20) + 2x 45672 (Y=5).
+            {
+                module.DispatchMapEffect(new MapEffectEvent { Index = 0x04, State = 0x00020001u, ObservedAtSec = 52.0f });
+                var groundPlayer = new EncounterActor { EntityId = 101UL, PartySlot = 0, Role = JobRole.Tank, IsLocalPlayer = true, PositionYalms = new Vector3(97.5f, 0f, 150f) };
+                var g1 = new EncounterActor { EntityId = 811UL, DataId = 19000u, IsHostile = true, PositionYalms = new Vector3(97.5f, 0f, 135f) };
+                var g2 = new EncounterActor { EntityId = 812UL, DataId = 19000u, IsHostile = true, PositionYalms = new Vector3(92.5f, 0f, 135f) };
+                var h1 = new EncounterActor { EntityId = 813UL, DataId = 19000u, IsHostile = true, PositionYalms = new Vector3(107.5f, 5f, 135f) };
+                var h2 = new EncounterActor { EntityId = 814UL, DataId = 19000u, IsHostile = true, PositionYalms = new Vector3(102.5f, 5f, 135f) };
+
+                module.DispatchCastStarted(in g1, new ActorCastInfo { ActionId = 45671u, RotationRad = 0f, EndSec = 109.55f }, 108.59f);
+                module.DispatchCastStarted(in g2, new ActorCastInfo { ActionId = 45673u, RotationRad = 0f, EndSec = 109.55f }, 108.59f);
+                module.DispatchCastStarted(in h1, new ActorCastInfo { ActionId = 45672u, RotationRad = 0f, EndSec = 109.55f }, 108.59f);
+                module.DispatchCastStarted(in h2, new ActorCastInfo { ActionId = 45672u, RotationRad = 0f, EndSec = 109.55f }, 108.59f);
+
+                var sink = new EncounterMechanicSink();
+                var world = new EncounterWorldView { NowSec = 108.70f, Player = groundPlayer, PlayerSlot = 0, Arena = module.CurrentBounds, RunState = module.RunState };
+                sink.BeginFrame(world.NowSec);
+                module.Update(in world);
+                module.Emit(in world, sink);
+                Assert.Equal(2, sink.Hazards.Length);
+
+                var domain = WalkableDomain.FromArena(module.CurrentBounds.ToArenaBounds());
+                var plan = solver.Solve(ws, in domain, sink.Hazards, GoalSpec.None(), SolverPlayerState.Standing(new Vector2(97.5f, 150f)), world.NowSec, in cfg);
+                Assert.NotEqual(SolveTier.Unavoidable, plan.Tier);
+                Assert.True(plan.TargetPoint.X > 100f);
+
+                module.DispatchCastFinished(in g1, new ActorCastInfo { ActionId = 45671u }, 109.58f);
+                module.DispatchCastFinished(in g2, new ActorCastInfo { ActionId = 45673u }, 109.58f);
+                module.DispatchCastFinished(in h1, new ActorCastInfo { ActionId = 45672u }, 109.58f);
+                module.DispatchCastFinished(in h2, new ActorCastInfo { ActionId = 45672u }, 109.58f);
+
+                var sinkAfter = new EncounterMechanicSink();
+                var worldAfter = world with { NowSec = 109.60f };
+                sinkAfter.BeginFrame(worldAfter.NowSec);
+                module.Emit(in worldAfter, sinkAfter);
+                Assert.Empty(sinkAfter.Hazards.ToArray());
+            }
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Issue496_AllStrategyChoreographyAnchorsStayClearOfCarObstacles()
+    {
+        using var loaded = LoadEx74Script(out var cacheDir, out var bundle);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = new EncounterActor { EntityId = 900UL, DataId = OidDoomtrain, IsHostile = true };
+
+            var carBounds = new Dictionary<int, ArenaBounds>();
+            carBounds[1] = module.CurrentBounds.ToArenaBounds();
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x04, State = 0x00020001u, ObservedAtSec = 1f });
+            carBounds[2] = module.CurrentBounds.ToArenaBounds();
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x05, State = 0x00020001u, ObservedAtSec = 2f });
+            carBounds[3] = module.CurrentBounds.ToArenaBounds();
+            module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 3f);
+            carBounds[4] = module.CurrentBounds.ToArenaBounds();
+            module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 4f);
+            module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 5f);
+            carBounds[6] = module.CurrentBounds.ToArenaBounds();
+
+            var phaseCars = new Dictionary<string, int[]>
+            {
+                ["p1"] = [1],
+                ["p3"] = [2, 3],
+                ["p4"] = [3, 4],
+                ["p5"] = [4, 6]
+            };
+
+            foreach (var stratId in new[] { "default", "game8", "cn_moogle" })
+            {
+                Assert.True(bundle.Strategies.TryGetProfile(stratId, out var profile));
+                foreach (var cue in profile!.Choreography)
+                {
+                    if (cue.PhaseId is null || !phaseCars.TryGetValue(cue.PhaseId, out var cars))
+                        continue;
+                    foreach (var carId in cars)
+                    {
+                        var bounds = carBounds[carId];
+                        foreach (var assignment in cue.Assignments)
+                        {
+                            var worldPos = bounds.Center + new Vector2(assignment.Anchor.X, assignment.Anchor.Z);
+                            Assert.True(bounds.ContainsPlayer(worldPos),
+                                $"[{stratId}] {cue.Id} car{carId} ({string.Join('/', assignment.Roles ?? [])}) anchor rel=({assignment.Anchor.X},{assignment.Anchor.Z}) world={worldPos} overlaps obstacle or boundary!");
+                        }
+                    }
+                }
+            }
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Issue496_Car2AndCar6_WindpipeWithFollowupBlastpipeUsesCrateShelter()
+    {
+        using var loaded = LoadEx74Script(out var cacheDir, out _);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = new EncounterActor { EntityId = 900UL, DataId = OidDoomtrain, IsHostile = true };
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var cfg = SolverConfig.Default with { SafetyMarginYalms = 0.25f };
+
+            // Car 2 (79.33s~80.35s): Windpipe 45696 + Blastpipe 45679.
+            {
+                module.DispatchMapEffect(new MapEffectEvent { Index = 0x04, State = 0x00020001u, ObservedAtSec = 52f });
+                module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 45696u, HasLocation = true, LocationXZ = new Vector2(99.992f, 134.997f), EndSec = 80.35f }, 73.39f);
+                module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 45679u, HasLocation = true, LocationXZ = new Vector2(99.992f, 134.997f), EndSec = 82.13f }, 79.44f);
+
+                var playerPos = new Vector2(102.50f, 147.51f);
+                var player = new EncounterActor { EntityId = 101UL, PartySlot = 0, Role = JobRole.Tank, IsLocalPlayer = true, PositionYalms = new Vector3(playerPos.X, 0f, playerPos.Y) };
+                var world = new EncounterWorldView { NowSec = 79.55f, Player = player, PlayerSlot = 0, Arena = module.CurrentBounds, RunState = module.RunState };
+                var sink = new EncounterMechanicSink();
+                sink.BeginFrame(world.NowSec);
+                module.Update(in world);
+                module.Emit(in world, sink);
+
+                Assert.Equal(1, sink.Knockbacks.Length);
+                var blast = Assert.Single(sink.Hazards.ToArray());
+                Assert.True(blast.StartSec <= 80.35f + 1e-3f, $"Blastpipe must start by Windpipe impact (80.35s) while Windpipe active, got {blast.StartSec:F2}s.");
+                Assert.True(blast.EndSec >= 82.34f, $"Blastpipe EndSec must include server-effect buffer, got {blast.EndSec:F2}s.");
+
+                var arena = module.CurrentBounds.ToArenaBounds();
+                var kbPrim = sink.Knockbacks[0].ToKnockbackPreImage().ToHazardPrimitive(in arena, id: 0x4B42_0001u);
+                HazardPrimitive[] combined = [blast, kbPrim];
+                var domain = WalkableDomain.FromArena(arena);
+                var plan = solver.Solve(ws, in domain, combined, GoalSpec.None(), SolverPlayerState.Standing(playerPos), world.NowSec, in cfg);
+
+                Assert.NotEqual(SolveTier.Unavoidable, plan.Tier);
+                var safety = KnockbackPreImage.EvaluateLandingSafety(sink.Knockbacks[0], plan.TargetPoint, in arena, [blast], world.NowSec, out var landing, out _, 0.25f);
+                Assert.Equal(KnockbackLandingSafety.Safe, safety);
+                Assert.True(landing.Y >= 145.5f, $"Player must stop behind a Car 2 crate shelter outside Blastpipe [135,145], got landing={landing}.");
+            }
+
+            // Car 6 (535s): Windpipe uses center crate south face (102.5, 355.01).
+            {
+                module.ResetRun();
+                module.DispatchMapEffect(new MapEffectEvent { Index = 0x05, State = 0x00020001u, ObservedAtSec = 100f });
+                module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 200f);
+                module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 300f);
+                module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 400f);
+                module.DispatchMapEffect(new MapEffectEvent { Index = 0x20, State = 0x00100001u, ObservedAtSec = 519f });
+
+                module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 45696u, HasLocation = true, LocationXZ = new Vector2(99.992f, 334.981f), EndSec = 542.20f }, 535.20f);
+                module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 45679u, HasLocation = true, LocationXZ = new Vector2(99.992f, 334.981f), EndSec = 544.01f }, 541.31f);
+
+                var playerPos = new Vector2(92.39f, 345.82f);
+                var player = new EncounterActor { EntityId = 101UL, PartySlot = 0, Role = JobRole.Tank, IsLocalPlayer = true, PositionYalms = new Vector3(playerPos.X, 0f, playerPos.Y) };
+                var world = new EncounterWorldView { NowSec = 541.40f, Player = player, PlayerSlot = 0, Arena = module.CurrentBounds, RunState = module.RunState };
+                var sink = new EncounterMechanicSink();
+                sink.BeginFrame(world.NowSec);
+                module.Update(in world);
+                module.Emit(in world, sink);
+
+                Assert.Equal(1, sink.Knockbacks.Length);
+                var blast = Assert.Single(sink.Hazards.ToArray());
+                var arena = module.CurrentBounds.ToArenaBounds();
+                var kbPrim = sink.Knockbacks[0].ToKnockbackPreImage().ToHazardPrimitive(in arena, id: 0x4B42_0002u);
+                HazardPrimitive[] combined = [blast, kbPrim];
+                var domain = WalkableDomain.FromArena(arena);
+                var plan = solver.Solve(ws, in domain, combined, GoalSpec.None(), SolverPlayerState.Standing(playerPos), world.NowSec, in cfg);
+
+                Assert.NotEqual(SolveTier.Unavoidable, plan.Tier);
+                var safety = KnockbackPreImage.EvaluateLandingSafety(sink.Knockbacks[0], plan.TargetPoint, in arena, [blast], world.NowSec, out var landing, out _, 0.25f);
+                Assert.Equal(KnockbackLandingSafety.Safe, safety);
+                Assert.True(landing.Y >= 354.5f, $"Player must stop behind Car 6 crate shelter outside Blastpipe [335,345], got landing={landing}.");
+            }
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Theory]
+    [InlineData(0x0A, 212.5f)]
+    [InlineData(0x0B, 262.5f)]
+    [InlineData(0x0C, 312.5f)]
+    public void Issue496_Cars3To6_DerailCastDoesNotConflictWithActiveLaunchpadGoal(byte mapEffectIdx, float expectedLaunchpadZ)
+    {
+        using var loaded = LoadEx74Script(out var cacheDir, out _);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = new EncounterActor { EntityId = 900UL, DataId = OidDoomtrain, IsHostile = true };
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x05, State = 0x00020001u, ObservedAtSec = 100f }); // Car 3
+            var targetCarSteps = mapEffectIdx - 0x0A;
+            for (var s = 0; s < targetCarSteps; s++)
+                module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 150f + s * 50f);
+            if (mapEffectIdx == 0x0C)
+            {
+                // Replay the live Car 5 crate clears from 0003.jsonl so the central corridor to launchpad (100,312.5) is walkable.
+                byte[] clearedCrates = [0x11, 0x12, 0x13, 0x14, 0x15, 0x17, 0x18, 0x1A, 0x1B, 0x1E];
+                foreach (var crateIdx in clearedCrates)
+                    module.DispatchMapEffect(new MapEffectEvent { Index = crateIdx, State = 0x00100001u, ObservedAtSec = 260f });
+            }
+
+            var carCenter = new Vector2(100f, 200f + 50f * targetCarSteps);
+            var derailOrigin = new Vector2(100f, carCenter.Y - 15f);
+            module.DispatchMapEffect(new MapEffectEvent { Index = mapEffectIdx, State = 0x00020001u, ObservedAtSec = 271.26f });
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 45711u, HasLocation = true, LocationXZ = derailOrigin, RotationRad = 0f, EndSec = 276.33f }, 271.35f);
+
+            var playerPos = new Vector2(99.36f, carCenter.Y - 7.89f);
+            var player = new EncounterActor { EntityId = 101UL, PartySlot = 0, Role = JobRole.Tank, IsLocalPlayer = true, PositionYalms = new Vector3(playerPos.X, 0f, playerPos.Y) };
+            var world = new EncounterWorldView { NowSec = 271.40f, Player = player, PlayerSlot = 0, Arena = module.CurrentBounds, RunState = module.RunState };
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(world.NowSec);
+            module.Update(in world);
+            module.Emit(in world, sink);
+
+            Assert.True(sink.HasGoal && sink.GoalIsMandatory);
+            Assert.Equal(new Vector2(100f, expectedLaunchpadZ), sink.Goal.TargetPosition);
+            Assert.Empty(sink.Hazards.ToArray());
+
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(module.CurrentBounds.ToArenaBounds());
+            var goalSpec = sink.Goal;
+            var plan = solver.Solve(ws, in domain, sink.Hazards, in goalSpec, SolverPlayerState.Standing(playerPos), world.NowSec, SolverConfig.Default);
+
+            Assert.NotEqual(SolveTier.Unavoidable, plan.Tier);
+            Assert.True(Vector2.Distance(plan.TargetPoint, new Vector2(100f, expectedLaunchpadZ)) <= 1.0f,
+                $"Expected solver to drive toward launchpad (100,{expectedLaunchpadZ}), got {plan.TargetPoint}.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Theory]
+    [InlineData(4u, 103.504f, 246.216f, 103.5f, 247.5f, 107.33f, 247.51f, 245.0f)]
+    [InlineData(6u, 97.644f, 349.115f, 96.5f, 350.0f, 92.48f, 350.0f, 345.0f)]
+    public void Issue496_Car4AndCar6_BreathlightGuidesIntoPortalCenterUntilHighAndKeepsPlayerOnPlatform(
+        uint car, float edgeX, float edgeZ, float portalX, float portalZ, float platX, float platZ, float northEdgeZ)
+    {
+        using var loaded = LoadEx74Script(out var cacheDir, out _);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var boss = new EncounterActor { EntityId = 900UL, DataId = OidDoomtrain, IsHostile = true };
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x05, State = 0x00020001u, ObservedAtSec = 100f }); // Car 3
+            module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 150f); // Car 4
+            if (car == 6u)
+            {
+                module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 200f); // Car 5
+                module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = 45711u }, 250f); // Car 6
+            }
+
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = 45687u, EndSec = 300.63f }, 294.65f);
+
+            // 1) Still on ground at old edge stop distance (1.28y~1.45y away from portal center): must NOT be satisfied yet.
+            var groundPlayer = new EncounterActor { EntityId = 101UL, PartySlot = 0, Role = JobRole.Tank, IsLocalPlayer = true, PositionYalms = new Vector3(edgeX, 0f, edgeZ) };
+            var sinkGround = new EncounterMechanicSink();
+            var worldGround = new EncounterWorldView { NowSec = 295.2f, Player = groundPlayer, PlayerSlot = 0, Arena = module.CurrentBounds, RunState = module.RunState };
+            sinkGround.BeginFrame(worldGround.NowSec);
+            module.Update(in worldGround);
+            module.Emit(in worldGround, sinkGround);
+
+            Assert.True(sinkGround.HasGoal && sinkGround.GoalIsMandatory);
+            Assert.Equal(new Vector2(portalX, portalZ), sinkGround.Goal.TargetPosition);
+            Assert.False(sinkGround.Goal.IsSatisfiedAt(new Vector2(edgeX, edgeZ)),
+                $"Portal goal must not be satisfied at edge ({edgeX},{edgeZ}) before ascending.");
+            Assert.All(sinkGround.Affordances.ToArray(), a => Assert.True(a.TriggerRadiusYalms <= 0.8f));
+
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(module.CurrentBounds.ToArenaBounds());
+            var goalGround = sinkGround.Goal;
+            var planGround = solver.Solve(ws, in domain, sinkGround.Hazards, in goalGround, SolverPlayerState.Standing(new Vector2(edgeX, edgeZ)), worldGround.NowSec, SolverConfig.Default);
+            Assert.True(Vector2.Distance(planGround.TargetPoint, new Vector2(portalX, portalZ)) < 0.35f,
+                $"Solver must continue into portal center ({portalX},{portalZ}), got {planGround.TargetPoint}.");
+
+            // 2) Confirmed high (Y=5): switches to safe interior hold anchor south of the platform north cliff.
+            var highPlayer = groundPlayer with { PositionYalms = new Vector3(platX, 5f, platZ) };
+            var sinkHigh = new EncounterMechanicSink();
+            var worldHigh = worldGround with { NowSec = 299.5f, Player = highPlayer };
+            sinkHigh.BeginFrame(worldHigh.NowSec);
+            module.Emit(in worldHigh, sinkHigh);
+
+            Assert.True(sinkHigh.HasGoal && sinkHigh.GoalIsMandatory);
+            Assert.True(sinkHigh.Goal.TargetPosition.Y > northEdgeZ + 1.5f,
+                $"Platform hold anchor {sinkHigh.Goal.TargetPosition} must stay safely south of north edge Z={northEdgeZ}.");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
 }

@@ -1,4 +1,5 @@
 using AEAssist4.Framework.Diagnostics;
+using AEAssist4.Framework.Log;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using Dalamud.Game.ClientState.Objects.Enums;
@@ -38,8 +39,9 @@ internal sealed unsafe partial class MemApiDutyLoop(
     private bool _busyObserved;
     public bool CancelOnPause => _stage != Stage.Idle;
     private DutyLoopSnapshot _initial;
-    private bool UnsafeState => conditions.Any(ConditionFlag.InCombat, ConditionFlag.BoundByDuty,
-        ConditionFlag.BoundByDuty56, ConditionFlag.BoundByDuty95, ConditionFlag.LoggingOut, ConditionFlag.BetweenAreas, ConditionFlag.BetweenAreas51);
+    private bool UnsafeState => NativeReadinessGuard.IsBetweenAreas(conditions)
+        || conditions.Any(ConditionFlag.InCombat, ConditionFlag.BoundByDuty,
+            ConditionFlag.BoundByDuty56, ConditionFlag.BoundByDuty95, ConditionFlag.LoggingOut);
 
     public bool TryRead(out DutyLoopSnapshot snapshot) => TryReadInventory(0, out snapshot, out _, out _);
 
@@ -153,7 +155,8 @@ internal sealed unsafe partial class MemApiDutyLoop(
     private const string CrossSortCollection = "CrossSort.Collection.V1.Duty";
 
     internal static bool HasCollectionService(IDalamudPluginInterface plugins) => HasGate(plugins, CollectionCheck);
-    internal static bool HasCrossSortCollection(IDalamudPluginInterface plugins) => HasGate(plugins, CrossSortCollection);
+    internal static bool HasCrossSortCollection(IDalamudPluginInterface plugins) =>
+        HasGate(plugins, CrossSortCollection) || HasCollectionDetails(plugins);
 
     internal static DutyCollectionProvider? ResolveCollectionProvider(DutyCollectionProvider preference,
         bool glamourLog, bool crossSort) => (glamourLog, crossSort) switch
@@ -199,6 +202,12 @@ internal sealed unsafe partial class MemApiDutyLoop(
                     collected = plugins.GetIpcSubscriber<uint, bool>(CollectionCheck).InvokeFunc(conditionId);
                     break;
                 case DutyCollectionProvider.CrossSort:
+                    if (!HasGate(plugins, CrossSortCollection))
+                    {
+                        if (!TryCollectionItems(conditionId, out var details)) return false;
+                        collected = details.All(item => item.Collected);
+                        break;
+                    }
                     var request = string.Create(CultureInfo.InvariantCulture, $"{owner}|{conditionId}");
                     var progress = plugins.GetIpcSubscriber<string, string>(CrossSortCollection).InvokeFunc(request);
                     if (!TryReadCollectionProgress(progress, out collected)) return false;
@@ -321,10 +330,14 @@ internal sealed unsafe partial class MemApiDutyLoop(
                 Begin(Stage.Inventory);
                 return CrossResult(InventoryCall("Begin", FormattableString.Invariant($"{_id}|{_owner}|{(int)action}")));
             }
-            if (action is DutyLoopAction.Desynthesize or DutyLoopAction.Restock)
+            if (action is DutyLoopAction.Desynthesize or DutyLoopAction.Restock or DutyLoopAction.StoreToFreeSlots)
             {
                 var rules = _options.ResolvedPhaseSettings();
-                if (action == DutyLoopAction.Desynthesize)
+                if (action == DutyLoopAction.StoreToFreeSlots)
+                {
+                    if (!HasStorageService(plugins)) return Failed("CrossSort.Storage.V1 IPC is unavailable.");
+                }
+                else if (action == DutyLoopAction.Desynthesize)
                 {
                     if (!HasDesynthRules(plugins)) return Failed("CrossSort.Inventory.V2 IPC is unavailable.");
                     if (rules?.DesynthProtectGearsetter == true && !HasGearsetter(plugins))
@@ -361,6 +374,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
         }
         catch (Exception e)
         {
+            if (_stage == Stage.Inventory && _action == DutyLoopAction.StoreToFreeSlots) Cancel();
             _stage = Stage.Idle;
             return Failed($"Duty IPC · {e.Message}");
         }
@@ -431,6 +445,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
     }
 
     private const string RestockChannel = "CrossSort.Inventory.V1.";
+    private const string StorageChannel = "CrossSort.Storage.V1.";
     private const string DesynthChannel = "CrossSort.Inventory.V2.";
     private const string MateriaChannel = "CrossSort.Duty.V2.";
     internal const string GearRecommendation = "CrossSort.Gear.V1.Recommend";
@@ -446,6 +461,10 @@ internal sealed unsafe partial class MemApiDutyLoop(
     internal static bool HasInventoryRules(IDalamudPluginInterface plugins) =>
         HasGate(plugins, RestockChannel + "Begin") && HasGate(plugins, RestockChannel + "Poll") &&
         HasGate(plugins, RestockChannel + "Cancel");
+
+    internal static bool HasStorageService(IDalamudPluginInterface plugins) =>
+        HasGate(plugins, StorageChannel + "Begin") && HasGate(plugins, StorageChannel + "Poll") &&
+        HasGate(plugins, StorageChannel + "Cancel");
 
     internal static (bool Company, bool Inventory, bool AutoRetainer, bool Lifestream) AvailableServices(IDalamudPluginInterface plugins)
     {
@@ -465,6 +484,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
     {
         DutyLoopAction.ExtractMateria => MateriaChannel,
         DutyLoopAction.Restock => RestockChannel,
+        DutyLoopAction.StoreToFreeSlots => StorageChannel,
         DutyLoopAction.Desynthesize => DesynthChannel,
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
@@ -476,6 +496,8 @@ internal sealed unsafe partial class MemApiDutyLoop(
     internal static string InventoryRequest(string id, ulong owner, DutyLoopAction action, DutyLoopPhaseSettings? rules)
     {
         if (owner == 0 || !Guid.TryParseExact(id, "N", out var task) || task == Guid.Empty || rules == null) return "";
+        if (action == DutyLoopAction.StoreToFreeSlots && rules.ValidStorageRules())
+            return FormattableString.Invariant($"{id}|{owner}|{rules.StorageTargetFreeSlots}");
         if (action == DutyLoopAction.Desynthesize && rules.ValidDesynthRules())
         {
             var item = rules.DesynthByCategory ? 0u : rules.DesynthItemId;
@@ -546,6 +568,18 @@ internal sealed unsafe partial class MemApiDutyLoop(
 
     private DutyFlowPortResult CrossResult(string result)
     {
+        if (_stage == Stage.Inventory && _action == DutyLoopAction.StoreToFreeSlots)
+        {
+            var storage = StorageResult(result, _options.ResolvedPhaseSettings()?.StorageTargetFreeSlots ?? 0);
+            if (storage.IsFailed) Cancel();
+            else if (storage.IsSucceeded)
+            {
+                _stage = Stage.Idle;
+                if (storage.Reason.Length != 0)
+                    CoreLogger.Info($"[DutyFlow] Storage below target · {storage.Reason}");
+            }
+            return storage;
+        }
         if (result == "running") return Waiting("CrossSort · " + _action);
         _stage = Stage.Idle;
         return result == "succeeded" ? Succeeded : Failed("CrossSort · " + result);
@@ -582,6 +616,7 @@ internal sealed unsafe partial class MemApiDutyLoop(
         }
         catch (Exception e)
         {
+            if (_stage == Stage.Inventory && _action == DutyLoopAction.StoreToFreeSlots) Cancel();
             _stage = Stage.Idle;
             return Failed($"Duty IPC · {e.Message}");
         }

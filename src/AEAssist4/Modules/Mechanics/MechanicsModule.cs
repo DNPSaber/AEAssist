@@ -440,7 +440,7 @@ internal sealed class MechanicsModule : IModule
                     _changed = true;
                 }
                 SettingSearch.MarkLastItem("mechanics.radar_danger_highlight");
-                UiTooltip.ForLast(_localization.Translate("mechanics.radar_danger_highlight_hint")); // 角色身处危险区、或即将因机制处理失误受到高伤害时，雷达外框变为红色高亮（透明背景模式下高亮雷达画布边缘）。
+                UiTooltip.ForLast(_localization.Translate("mechanics.radar_danger_highlight_hint")); // 角色身处危险区、或即将因机制失误受到高伤害时，场地范围边框变为红色高亮；无场地边界时高亮雷达外框。
 
                 var zoomPercent = RadarUiSettings.NormalizeZoomScale(settings.Radar.ZoomScale) * 100f;
                 var zoomLabel = SettingSearch.Label("mechanics.radar_zoom_scale"); // 雷达缩放

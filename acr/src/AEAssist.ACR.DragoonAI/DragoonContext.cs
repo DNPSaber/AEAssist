@@ -52,7 +52,7 @@ internal readonly ref struct DragoonGcdContext(
     }
 
     public long NowMs => Policy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
+    public long FightRemainingMs => Timeline.FightRemainingMs(Frame, NowMs);
     public long DowntimeInMs => DragoonPolicy.EffectiveDowntimeInMs(Frame, Timeline, NowMs, hasAttackableTarget: true);
 
     public bool AllowLowPotencyRangedFiller
@@ -60,8 +60,10 @@ internal readonly ref struct DragoonGcdContext(
         get
         {
             var enabled = SettingQuery.ReadBoolOrDefault(Context, DragoonSettings.AutoRangedFiller, true);
-            return Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-                Frame, in Target, Distance, DowntimeInMs, enabled, MeleeRange);
+            return Policy.TrackerSnapshot.MeleeEngagement.EvaluateRangedFiller(
+                Frame,
+                in Target,
+                new MeleeRangedFillerPolicy(Distance, DowntimeInMs, enabled, MeleeRange)).Allowed;
         }
     }
 }
@@ -98,7 +100,7 @@ internal readonly ref struct DragoonOgcdContext(
         Frame.Player.Combo is { RemainingMs: > 0 } activeCombo ? activeCombo.LastActionId : 0u;
 
     public long NowMs => Policy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
+    public long FightRemainingMs => Timeline.FightRemainingMs(Frame, NowMs);
     public long DowntimeInMs => DragoonPolicy.EffectiveDowntimeInMs(Frame, Timeline, NowMs, hasAttackableTarget: true);
     public bool FightEnding => FightRemainingMs <= DragoonPolicy.FightEndDumpMs;
     public bool DowntimeImminent => DowntimeInMs is > 0 and <= DragoonPolicy.DowntimeDumpMs;

@@ -1,3 +1,5 @@
+using DutyLevelJobIssue = AEAssist4.DutyFlow.DutyLevelJobIssue;
+
 namespace AEAssist4.Framework.MemApi;
 
 /// <summary>任务搜索器排本选项。</summary>
@@ -53,8 +55,8 @@ public readonly record struct EquipmentDurabilitySummary(
 /// <summary>副本进退本（亲信战友/剧情辅助器/任务搜索器）、复活确认、战利品、剧情跳过与装备修理 MemApi 接口。</summary>
 public interface IMemApiDutyControl
 {
-    /// <summary>进入或离开主随副本时，管理 Daily Routines 过场跳过模块的临时启用状态。</summary>
-    void SetAutoCutsceneSkipModuleLease(bool active) { }
+    /// <summary>进入或离开主随副本时，管理 Daily Routines 过场跳过模块的临时启用状态；释放已完成或无需恢复时返回 true。</summary>
+    bool SetAutoCutsceneSkipModuleLease(bool active) => true;
 
     // ── 亲信战友与剧情辅助器 ───────────────────────────────────────
 
@@ -171,6 +173,12 @@ public interface IMemApiDutyControl
 
     /// <summary>实际职业等级，0 未解锁，null 表示暂时无法读取。</summary>
     int? ReadJobLevel(byte jobId) => null;
+
+    /// <summary>只读检查指定职业的已保存套装。暂时无法读取返回 Unavailable。</summary>
+    DutyLevelJobIssue CheckLevelJobGearset(byte jobId) => DutyLevelJobIssue.Unavailable;
+
+    /// <summary>需要提示时读取问题套装的缺失装备基础物品 ID，不可读或无缺失时返回空数组。</summary>
+    uint[] ReadMissingLevelGear(byte jobId) => [];
 
     /// <summary>尝试使用已保存的套装切职。false 表示被拒，null 表示暂时忙碌。</summary>
     bool? EquipLevelJob(byte jobId) => false;

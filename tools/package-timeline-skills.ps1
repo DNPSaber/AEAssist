@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet("Debug", "Release")]
+    [ValidateSet("Release")]
     [string]$Configuration = "Release",
     [string]$OutDir = "",
     [string]$AcrDir = "",

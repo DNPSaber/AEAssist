@@ -250,14 +250,14 @@ public sealed class T11ShivahMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                if (sink.HazardMeta[i].ActionId == AidIcicleImpact)
+                if (sink.Hazards[i].ActionId == AidIcicleImpact)
                 {
                     hasIcicle = true;
                     Assert.Equal(HazardKind.Circle, h.Kind);
                     Assert.Equal(10f, h.Param1, 2);
                     Assert.Equal(5.0f, h.EndSec - nowSec, 2);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidGlacierBash)
+                else if (sink.Hazards[i].ActionId == AidGlacierBash)
                 {
                     hasBash = true;
                     Assert.Equal(HazardKind.Cone, h.Kind);
@@ -321,9 +321,9 @@ public sealed class T11ShivahMechanicsTests
             var hasHailstorm = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidIcebrand)
+                if (sink.Hazards[i].ActionId == AidIcebrand)
                     hasIcebrand = true;
-                else if (sink.HazardMeta[i].ActionId == AidHailstorm)
+                else if (sink.Hazards[i].ActionId == AidHailstorm)
                     hasHailstorm = true;
             }
             Assert.True(hasIcebrand);

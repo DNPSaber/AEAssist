@@ -125,8 +125,8 @@ public sealed class SageCombatRunTests
             var frame = BuildResolveFrame(
                 rotation.ActionCatalog, 10_000, false, [tank], [Hostile(Enemy, 3, dummy: true).Snapshot],
                 [
-                    new StatusSnapshot(tank.ObjectId, SageJobFacts.KardionStatus, FirstAlly + 1, 0, 1),
-                    new StatusSnapshot(tank.ObjectId, SageJobFacts.KardionStatus, 1, remainingMs, 1)
+                    new StatusSnapshot(tank.ObjectId, SageJobFacts.KardionStatus, FirstAlly + 1, 0, 1) { IsPermanent = true },
+                    new StatusSnapshot(tank.ObjectId, SageJobFacts.KardionStatus, 1, remainingMs, 1) { IsPermanent = remainingMs == 0 }
                 ],
                 new SageGauge(1, 0, false, 15_000), canSubmitGcd: false, canSubmitOgcd: true,
                 onCooldownActionKeys: ["psyche", "rhizomata"]) with
@@ -1280,7 +1280,7 @@ public sealed class SageCombatRunTests
                 isMoving: false,
                 allies: [chippedTank],
                 enemies: [Hostile(Enemy, 3, dummy: true).Snapshot],
-                statuses: [new StatusSnapshot(chippedTank.ObjectId, SageJobFacts.KardionStatus, 1, 0, 1)],
+                statuses: [new StatusSnapshot(chippedTank.ObjectId, SageJobFacts.KardionStatus, 1, 0, 1) { IsPermanent = true }],
                 gauge: new SageGauge(1, 0, false, 15_000),
                 canSubmitGcd: false,
                 canSubmitOgcd: true,
@@ -1303,7 +1303,7 @@ public sealed class SageCombatRunTests
                 isMoving: false,
                 allies: [chippedTank],
                 enemies: [Hostile(Enemy, 3, dummy: true).Snapshot],
-                statuses: [new StatusSnapshot(chippedTank.ObjectId, SageJobFacts.KardionStatus, 1, 0, 1)],
+                statuses: [new StatusSnapshot(chippedTank.ObjectId, SageJobFacts.KardionStatus, 1, 0, 1) { IsPermanent = true }],
                 gauge: new SageGauge(1, 0, false, 15_000),
                 canSubmitGcd: false,
                 canSubmitOgcd: true,

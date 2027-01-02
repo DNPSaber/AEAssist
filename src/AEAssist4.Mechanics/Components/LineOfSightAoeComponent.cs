@@ -2,6 +2,17 @@ using System.Numerics;
 
 namespace AEAssist4.Mechanics;
 
+/// <summary>视线遮挡体存活状态过滤策略。</summary>
+public enum LineOfSightBlockerFilter : byte
+{
+    /// <summary>仅存活实体（默认，兼容既有石柱/岩石/冰柱机制）。</summary>
+    AliveOnly = 0,
+    /// <summary>优先已阵亡或不可选中实体（如石化后的小怪尸体），若场上无符合者再回退至全部匹配实体。</summary>
+    PreferDeadOrUntargetable = 1,
+    /// <summary>同时纳入存活与已阵亡的匹配实体。</summary>
+    Any = 2
+}
+
 /// <summary>
 /// 视线遮挡（LoS）掩体 AoE 组件（零堆分配）：支持径向与矩形阴影、动态存活遮挡体 DataId 列表、
 /// 可选 AnimState1/AnimState2/EventState 排除过滤与 MapEffect 门控。
@@ -34,6 +45,7 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
     private readonly bool _blockersImpassable;
     private readonly float _blockerShadowRadiusScale;
     private readonly LineOfSightMode _mode;
+    private readonly LineOfSightBlockerFilter _blockerFilter;
 
     private readonly ActiveCast[] _casts = new ActiveCast[MaxActiveCasts];
     private int _count;
@@ -57,7 +69,8 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
         float defaultDurationSec = 7f,
         float dangerWeight = 6f,
         LineOfSightSegmentBlocker[]? segmentBlockers = null,
-        float blockerShadowRadiusScale = 1f)
+        float blockerShadowRadiusScale = 1f,
+        LineOfSightBlockerFilter blockerFilter = LineOfSightBlockerFilter.AliveOnly)
         : base(module)
     {
         ActionId = actionId;
@@ -76,6 +89,7 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
         _defaultDurationSec = MathF.Max(0.5f, defaultDurationSec);
         _dangerWeight = dangerWeight > 0f ? dangerWeight : 6f;
         _blockerShadowRadiusScale = blockerShadowRadiusScale is > 0f and <= 1f ? blockerShadowRadiusScale : 1f;
+        _blockerFilter = blockerFilter;
         _mapEffectGateOpen = !gateMapEffectIndex.HasValue;
     }
 
@@ -200,9 +214,10 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
 
             if (stillCastingSame)
             {
-                if (actor.CastRemainingSec > 0.05f)
+                var resolveRemainingSec = actor.ResolveRemainingSecOrCast;
+                if (resolveRemainingSec > 0.05f)
                 {
-                    var liveEnd = world.NowSec + actor.CastRemainingSec;
+                    var liveEnd = world.NowSec + resolveRemainingSec;
                     if (liveEnd > c.EndSec)
                     {
                         c.EndSec = liveEnd;
@@ -243,16 +258,56 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
 
         if (_mapEffectGateOpen)
         {
-            for (var i = 0; i < world.Actors.Length && blockerCount < LineOfSightShelterSpec.MaxBlockers; i++)
+            if (_blockerFilter == LineOfSightBlockerFilter.AliveOnly)
             {
-                ref readonly var actor = ref world.Actors[i];
-                if (!ObstacleProtectionHelper.MatchesProtectedActor(
-                    in actor, _blockerDataIds, _excludeAnimState1, _excludeAnimState2, _excludeEventState))
+                for (var i = 0; i < world.Actors.Length && blockerCount < LineOfSightShelterSpec.MaxBlockers; i++)
                 {
-                    continue;
+                    ref readonly var actor = ref world.Actors[i];
+                    if (!ObstacleProtectionHelper.MatchesProtectedActor(
+                        in actor, _blockerDataIds, _excludeAnimState1, _excludeAnimState2, _excludeEventState))
+                    {
+                        continue;
+                    }
+
+                    blockers[blockerCount++] = new LineOfSightBlocker(actor.PosXZ, actor.HitboxRadius > 0.1f ? actor.HitboxRadius : 1.0f);
+                }
+            }
+            else if (_blockerFilter == LineOfSightBlockerFilter.PreferDeadOrUntargetable)
+            {
+                for (var i = 0; i < world.Actors.Length && blockerCount < LineOfSightShelterSpec.MaxBlockers; i++)
+                {
+                    ref readonly var actor = ref world.Actors[i];
+                    if ((!actor.IsDead && actor.IsTargetable)
+                        || !MatchesBlockerActorIgnoreDead(in actor, _blockerDataIds, _excludeAnimState1, _excludeAnimState2, _excludeEventState))
+                    {
+                        continue;
+                    }
+
+                    blockers[blockerCount++] = new LineOfSightBlocker(actor.PosXZ, actor.HitboxRadius > 0.1f ? actor.HitboxRadius : 1.0f);
                 }
 
-                blockers[blockerCount++] = new LineOfSightBlocker(actor.PosXZ, actor.HitboxRadius > 0.1f ? actor.HitboxRadius : 1.0f);
+                if (blockerCount == 0)
+                {
+                    for (var i = 0; i < world.Actors.Length && blockerCount < LineOfSightShelterSpec.MaxBlockers; i++)
+                    {
+                        ref readonly var actor = ref world.Actors[i];
+                        if (!MatchesBlockerActorIgnoreDead(in actor, _blockerDataIds, _excludeAnimState1, _excludeAnimState2, _excludeEventState))
+                            continue;
+
+                        blockers[blockerCount++] = new LineOfSightBlocker(actor.PosXZ, actor.HitboxRadius > 0.1f ? actor.HitboxRadius : 1.0f);
+                    }
+                }
+            }
+            else
+            {
+                for (var i = 0; i < world.Actors.Length && blockerCount < LineOfSightShelterSpec.MaxBlockers; i++)
+                {
+                    ref readonly var actor = ref world.Actors[i];
+                    if (!MatchesBlockerActorIgnoreDead(in actor, _blockerDataIds, _excludeAnimState1, _excludeAnimState2, _excludeEventState))
+                        continue;
+
+                    blockers[blockerCount++] = new LineOfSightBlocker(actor.PosXZ, actor.HitboxRadius > 0.1f ? actor.HitboxRadius : 1.0f);
+                }
             }
 
             var segLimit = Math.Min(_segmentBlockers.Length, LineOfSightShelterSpec.MaxSegmentBlockers);
@@ -404,6 +459,30 @@ public sealed class LineOfSightAoeComponent : EncounterComponent
             }
         }
         return earliestIdx;
+    }
+
+    private static bool MatchesBlockerActorIgnoreDead(
+        in EncounterActor actor,
+        uint[] dataIds,
+        byte? excludeAnimState1,
+        byte? excludeAnimState2,
+        byte? excludeEventState)
+    {
+        if (actor.DataId == 0u)
+            return false;
+        if (excludeAnimState1 is { } a1 && actor.AnimState1 == a1)
+            return false;
+        if (excludeAnimState2 is { } a2 && actor.AnimState2 == a2)
+            return false;
+        if (excludeEventState is { } es && actor.EventState == es)
+            return false;
+
+        for (var i = 0; i < dataIds.Length; i++)
+        {
+            if (dataIds[i] == actor.DataId)
+                return true;
+        }
+        return false;
     }
 
     private void RemoveAt(int index)

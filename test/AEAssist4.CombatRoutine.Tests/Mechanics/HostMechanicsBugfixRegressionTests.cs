@@ -188,10 +188,10 @@ public sealed class HostMechanicsBugfixRegressionTests
         Assert.Equal(2, sink.Hazards.Length);
         Assert.Equal(nowSec, sink.Hazards[0].StartSec, precision: 3);
         Assert.Equal(nowSec + 15.0f, sink.Hazards[0].EndSec, precision: 3);
-        Assert.Equal(4148u, sink.HazardMeta[0].ActionId);
+        Assert.Equal(4148u, sink.Hazards[0].ActionId);
 
         Assert.Equal(nowSec + 9.65f, sink.Hazards[1].StartSec, precision: 3);
-        Assert.Equal(0u, sink.HazardMeta[1].ActionId);
+        Assert.Equal(0u, sink.Hazards[1].ActionId);
     }
 
     [Fact]
@@ -223,7 +223,7 @@ public sealed class HostMechanicsBugfixRegressionTests
 
         Assert.Single(sink.Hazards.ToArray());
         Assert.Equal(world.NowSec, sink.Hazards[0].StartSec, precision: 3);
-        Assert.Equal(4148u, sink.HazardMeta[0].ActionId);
+        Assert.Equal(4148u, sink.Hazards[0].ActionId);
     }
 
     // ─── Task 3: Telemetry frame.actors untargetable mechanic BattleNpc ───
@@ -360,7 +360,6 @@ public sealed class HostMechanicsBugfixRegressionTests
 
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
         var playerPos = new Vector3(100f, 0f, 110f);
 
         var f4162 = new CombatFrame
@@ -369,7 +368,7 @@ public sealed class HostMechanicsBugfixRegressionTests
             Player = MakePlayer(JobId.BlackMage, JobRole.MagicDps, playerPos),
             Entities = new[] { MakeCastingBoss(new Vector3(100f, 0f, 100f), aidDarkNebula4162, hitboxRadius: 2f) }
         };
-        Assert.Equal(0, sensor.SenseHazards(in f4162, hazards, meta, nowSec: 10.0f));
+        Assert.Equal(0, sensor.SenseHazards(in f4162, hazards, nowSec: 10.0f));
 
         sensor.ResetTransientEvents();
         var fSmall = f4162 with
@@ -377,7 +376,7 @@ public sealed class HostMechanicsBugfixRegressionTests
             Header = new CombatFrameHeader(11_000L, 1066u, 1UL),
             Entities = new[] { MakeCastingBoss(new Vector3(100f, 0f, 100f), aidSmallUnmarked, hitboxRadius: 2f) }
         };
-        Assert.Equal(1, sensor.SenseHazards(in fSmall, hazards, meta, nowSec: 11.0f));
+        Assert.Equal(1, sensor.SenseHazards(in fSmall, hazards, nowSec: 11.0f));
         Assert.Equal(22f, hazards[0].Param1, precision: 3);
     }
 
@@ -697,8 +696,7 @@ public sealed class HostMechanicsBugfixRegressionTests
         };
 
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
-        Assert.Equal(0, sensor.SenseHazards(in frame, hazards, meta, nowSec: 10.0f));
+        Assert.Equal(0, sensor.SenseHazards(in frame, hazards, nowSec: 10.0f));
 
         Assert.True(sensor.TryBuildAutoStackGoal(in frame, nowSec: 10.0f, out var goal));
         Assert.Equal(GoalHintKind.StackOnAlly, goal.Kind);
@@ -727,7 +725,6 @@ public sealed class HostMechanicsBugfixRegressionTests
             MakePartyMember(2, OtherAllyId, otherPos, JobId.WhiteMage, JobRole.Healer)
         };
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
 
         // 1. 直线分摊头标 527 挂在 AllyId 上 -> Boss 对 AllyId 读条 CastType=8 直线分摊必须被抑制。
         var fLineHm = new CombatFrame
@@ -739,7 +736,7 @@ public sealed class HostMechanicsBugfixRegressionTests
             Events = new CombatEventBatch(9_984L, 10_000L, new EventLoss(EventLossKind.Complete, null),
                 new[] { new CombatEvent(CombatEventKind.Headmarker, BossId, 527u, 10_000L, 1, 1, TargetObjectId: AllyId) })
         };
-        Assert.Equal(0, sensor.SenseHazards(in fLineHm, hazards, meta, nowSec: 10.0f));
+        Assert.Equal(0, sensor.SenseHazards(in fLineHm, hazards, nowSec: 10.0f));
 
         var fLineCastOnCarrier = fLineHm with
         {
@@ -752,7 +749,7 @@ public sealed class HostMechanicsBugfixRegressionTests
             },
             Events = new CombatEventBatch(10_484L, 10_500L, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
         };
-        Assert.Equal(0, sensor.SenseHazards(in fLineCastOnCarrier, hazards, meta, nowSec: 10.5f));
+        Assert.Equal(0, sensor.SenseHazards(in fLineCastOnCarrier, hazards, nowSec: 10.5f));
 
         // 2. 同一 CastType=8 直线冲锋瞄准未携带直线分摊头标的 OtherAllyId 时仍正常发射。
         var fLineCastOnUnmarked = fLineCastOnCarrier with
@@ -765,7 +762,7 @@ public sealed class HostMechanicsBugfixRegressionTests
                 MakeAllyEntity(OtherAllyId, otherPos)
             }
         };
-        Assert.Equal(1, sensor.SenseHazards(in fLineCastOnUnmarked, hazards, meta, nowSec: 10.8f));
+        Assert.Equal(1, sensor.SenseHazards(in fLineCastOnUnmarked, hazards, nowSec: 10.8f));
         Assert.Equal(HazardKind.Rect, hazards[0].Kind);
 
         // 3. 圆形分摊头标 100 挂在 OtherAllyId 上 -> 即使分摊读条带 OmenId!=0，CastType=2 也被抑制。
@@ -775,7 +772,7 @@ public sealed class HostMechanicsBugfixRegressionTests
             Events = new CombatEventBatch(10_984L, 11_000L, new EventLoss(EventLossKind.Complete, null),
                 new[] { new CombatEvent(CombatEventKind.Headmarker, BossId, 100u, 11_000L, 1, 2, TargetObjectId: OtherAllyId) })
         };
-        Assert.Equal(0, sensor.SenseHazards(in fCircleHm, hazards, meta, nowSec: 11.0f));
+        Assert.Equal(0, sensor.SenseHazards(in fCircleHm, hazards, nowSec: 11.0f));
 
         var fCircleCastOnCarrier = fLineCastOnUnmarked with
         {
@@ -787,7 +784,7 @@ public sealed class HostMechanicsBugfixRegressionTests
                 MakeAllyEntity(OtherAllyId, otherPos)
             }
         };
-        Assert.Equal(0, sensor.SenseHazards(in fCircleCastOnCarrier, hazards, meta, nowSec: 11.5f));
+        Assert.Equal(0, sensor.SenseHazards(in fCircleCastOnCarrier, hazards, nowSec: 11.5f));
     }
 
     // ─── Task 7: NIN Mudra (496) / TCJ (1186) host oGCD hijack guard ───

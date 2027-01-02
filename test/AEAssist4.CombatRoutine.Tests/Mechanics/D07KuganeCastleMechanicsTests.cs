@@ -232,7 +232,7 @@ public sealed class D07KuganeCastleMechanicsTests
             var foundHara = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidZuikoHarakiri1)
+                if (sink.Hazards[i].ActionId == AidZuikoHarakiri1)
                 {
                     foundHara = true;
                     Assert.Equal(20f, sink.Hazards[i].Param1, 2);
@@ -262,7 +262,7 @@ public sealed class D07KuganeCastleMechanicsTests
             var foundFlip = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidDojunFloorFlip)
+                if (sink.Hazards[i].ActionId == AidDojunFloorFlip)
                 {
                     foundFlip = true;
                     Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
@@ -295,7 +295,7 @@ public sealed class D07KuganeCastleMechanicsTests
             var foundCharge = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidYojimboCharge2)
+                if (sink.Hazards[i].ActionId == AidYojimboCharge2)
                 {
                     foundCharge = true;
                     Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);

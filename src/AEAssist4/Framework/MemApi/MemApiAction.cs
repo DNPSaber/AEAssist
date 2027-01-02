@@ -637,10 +637,14 @@ public sealed class MemApiAction : IMemApiAction, IFrameworkUpdate
 
     // ── 复唱组的判空入口 ─────────────────────────────────────────────
 
+    // 复唱组读取上限：只拦荒谬组号防越界，真实组号必须放行——新月岛辅助技能用 83/87 号组，
+    // 超出 RecastAdvanceDetector 的 80 组快照范围，但原生 GetRecastGroupDetail 由游戏自行处理边界。
+    private const int RecastGroupReadCapacity = 256;
+
     /// <summary>某个复唱组的读数；读不到（<paramref name="am"/> 为空、组号越界、游戏返回 null）报 null。</summary>
     private static unsafe RecastDetail* Detail(ActionManager* am, int group)
     {
-        if (am == null || group < 0 || group >= RecastGroupCapacity) return null;
+        if (am == null || group < 0 || group >= RecastGroupReadCapacity) return null;
         return am->GetRecastGroupDetail(group);
     }
 

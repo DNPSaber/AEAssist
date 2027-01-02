@@ -303,7 +303,7 @@ public sealed class M11NMechanicsTests
 
                 var found = false;
                 var hazards = sink.Hazards;
-                var meta = sink.HazardMeta;
+                var meta = sink.Hazards;
                 for (var i = 0; i < hazards.Length; i++)
                 {
                     if (meta[i].ActionId != aid)
@@ -358,7 +358,7 @@ public sealed class M11NMechanicsTests
                 ]);
             var foundImpact = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId == AidImpact)
@@ -379,7 +379,7 @@ public sealed class M11NMechanicsTests
                 ]);
             var foundWall = false;
             hazards = sink.Hazards;
-            meta = sink.HazardMeta;
+            meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId == AidGreatWallOfFire)

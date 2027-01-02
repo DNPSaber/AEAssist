@@ -350,7 +350,7 @@ public sealed class OverworldActivationTests
 
                 var foundCircle = false;
                 var hazards = sink.Hazards;
-                var meta = sink.HazardMeta;
+                var meta = sink.Hazards;
                 for (var i = 0; i < hazards.Length; i++)
                 {
                     if (hazards[i].Kind == HazardKind.Circle && meta[i].ActionId == 38231u)

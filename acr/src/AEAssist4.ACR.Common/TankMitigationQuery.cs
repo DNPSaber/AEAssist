@@ -37,7 +37,9 @@ public static class TankMitigationQuery
 
     /// <summary>判断状态是否持续覆盖到预计命中时刻之后。</summary>
     public static bool CoversImpact(StatusSnapshot? status, long untilImpactMs) =>
-        status is { } active && (active.RemainingMs is null || active.RemainingMs > untilImpactMs);
+        status is { } active
+        && FrameQuery.IsStatusActive(in active)
+        && (active.IsPermanent || active.RemainingMs is null || active.RemainingMs > untilImpactMs);
 
     /// <summary>检查目标身上是否存在指定状态并覆盖到预计命中时刻之后。</summary>
     public static bool HasStatusCoveringImpact(ICombatFrame frame, ulong targetObjectId, uint statusId, long untilImpactMs) =>

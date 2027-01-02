@@ -121,10 +121,11 @@ public sealed class ContentPackRuntimeE2ETests
             e["files"] = new JsonArray(new JsonObject { ["path"] = file, ["sha256"] = sha });
         });
         var id = ContentPackForecastBinding.ScriptId(key);
-        var revision = ContentPackForecastBinding.ScriptRevision(digest);
+        var contentHash = ForecastCastProfile.ComputeContentHash([], [], [], [44444]);
+        var revision = ContentPackForecastBinding.ScriptRevision(contentHash);
         var forecastSha = ContentPackTestFixtures.WriteFile(dir, companion, $$$"""
             {"schemaVersion":1,"dutyKey":"{{{key}}}","encounterId":"{{{id}}}","encounterHash":"{{{revision}}}",
-             "coverage":[],"windows":[],"liveCasts":{"scriptHash":"{{{digest}}}","knockback":[44444]}}
+             "coverage":[],"windows":[],"liveCasts":{"contentHash":"{{{contentHash}}}","knockback":[44444]}}
             """);
         var forecast = ContentPackTestFixtures.Entry(key, ContentPackRoles.Forecast, id, "bundle", companion, forecastSha, e =>
         {

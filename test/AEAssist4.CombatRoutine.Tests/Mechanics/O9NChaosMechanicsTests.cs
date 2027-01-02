@@ -280,7 +280,7 @@ public sealed class O9NChaosMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Donut, sink.Hazards[0].Kind);
-            Assert.Equal(AidChaoticWaterDonut, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidChaoticWaterDonut, sink.Hazards[0].ActionId);
             Assert.Equal(10f, sink.Hazards[0].Param1); // outer
             Assert.Equal(5f, sink.Hazards[0].Param2);  // inner
             Assert.Equal(dpsPos, sink.Hazards[0].Origin);

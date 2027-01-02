@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d06dead_ends",
   "encounterId": "ecs-d06dead_ends",
-  "encounterHash": "b060e28764d36ae1",
-  "liveCasts": {"scriptHash":"b060e28764d36ae1d449726ac1c363f8d9f4a008645a862f28b170168ef8f081","cast":[25919,28347,28348],"area":[25918,25922,25924,25927,25928,25934,25935,25939,25940,25943,25944,25946,25948,25951,28352,28359,28360],"damage":[25916,25920,25931,25936,25949,25950],"knockback":[]},
+  "encounterHash": "d8a1e63d7cfbf7fe",
+  "liveCasts": {"contentHash":"d8a1e63d7cfbf7feb9757fa7655cbb1a5b4b3de34d2976d614e8145c67c323ef","cast":[25919,28348],"area":[25918,25922,25924,25927,25928,25934,25935,25939,25940,25943,25944,25946,25948,25951,28347,28352,28359,28360],"damage":[25916,25920,25931,25936,25949,25950],"knockback":[]},
   "coverage": [],
   "windows": []
 }

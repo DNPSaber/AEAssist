@@ -252,7 +252,7 @@ public sealed class D27SastashaHardMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidBloodstain)
                 {
                     Assert.Equal(decoyLoc.X, h.Origin.X, 2);
@@ -299,7 +299,7 @@ public sealed class D27SastashaHardMechanicsTests
                 });
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.NotEqual(AidBloodstain, aid);
                 Assert.NotEqual(AidRive, aid);
             }
@@ -353,7 +353,7 @@ public sealed class D27SastashaHardMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidInkBlot)
                 {
                     Assert.Equal(inkBlotLoc.X, h.Origin.X, 2);
@@ -391,7 +391,7 @@ public sealed class D27SastashaHardMechanicsTests
                 Array.Empty<CombatEvent>());
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.NotEqual(AidInkBlot, aid);
                 Assert.NotEqual(AidInkJet, aid);
             }

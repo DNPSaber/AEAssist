@@ -482,6 +482,237 @@ public sealed class ArenaShapeClipperTests
         Assert.Equal(0, minAlloc);
     }
 
+    private struct UnionConsumer(ArenaClipWorkspace workspace, int groupId, ArenaBounds bounds) : IClippedGeometryConsumer
+    {
+        public RecordingConsumer Inner = new() { Bounds = bounds };
+
+        public void AcceptConvexFill(ReadOnlySpan<Vector2> worldPolygon)
+            => ArenaShapeClipper.EmitUnionConvexFill(worldPolygon, groupId, workspace, ref Inner);
+
+        public void AcceptStrokeSegment(Vector2 worldStart, Vector2 worldEnd)
+            => Inner.AcceptStrokeSegment(worldStart, worldEnd);
+    }
+
+    private struct NoopUnionConsumer(ArenaClipWorkspace workspace, int groupId) : IClippedGeometryConsumer
+    {
+        public NoopConsumer Inner;
+
+        public void AcceptConvexFill(ReadOnlySpan<Vector2> worldPolygon)
+            => ArenaShapeClipper.EmitUnionConvexFill(worldPolygon, groupId, workspace, ref Inner);
+
+        public void AcceptStrokeSegment(Vector2 worldStart, Vector2 worldEnd)
+            => Inner.AcceptStrokeSegment(worldStart, worldEnd);
+    }
+
+    [Fact]
+    public void EmitUnionConvexFill_MergesAdjacentAndOverlappingHazardsWithoutDoubleFillAndZeroAlloc()
+    {
+        var ws = new ArenaClipWorkspace();
+        var arena = ArenaBounds.CreateRect(new Vector2(100f, 100f), 40f, 40f);
+
+        // 1. 两个贴边相邻矩形：不发生多余切分，输出精确 2 块，总面积 800。
+        ws.ResetCovered();
+        var adjRec = new RecordingConsumer { Bounds = arena };
+        Span<Vector2> leftRect = [new(80f, 90f), new(100f, 90f), new(100f, 110f), new(80f, 110f)];
+        Span<Vector2> rightRect = [new(100f, 90f), new(120f, 90f), new(120f, 110f), new(100f, 110f)];
+        ArenaShapeClipper.EmitUnionConvexFill(leftRect, 0, ws, ref adjRec);
+        ArenaShapeClipper.EmitUnionConvexFill(rightRect, 1, ws, ref adjRec);
+        Assert.Equal(2, adjRec.FillCount);
+        Assert.InRange(adjRec.TotalFillArea, 799f, 801f);
+
+        // 2. 两个重叠矩形（各 500，重叠 200）：并集总面积 800。
+        ws.ResetCovered();
+        var ovRec = new RecordingConsumer { Bounds = arena };
+        Span<Vector2> rA = [new(80f, 90f), new(105f, 90f), new(105f, 110f), new(80f, 110f)];
+        Span<Vector2> rB = [new(95f, 90f), new(120f, 90f), new(120f, 110f), new(95f, 110f)];
+        ArenaShapeClipper.EmitUnionConvexFill(rA, 0, ws, ref ovRec);
+        ArenaShapeClipper.EmitUnionConvexFill(rB, 1, ws, ref ovRec);
+        Assert.InRange(ovRec.TotalFillArea, 799f, 801f);
+
+        // 3. 两个重叠圆形 AoE（半径 10，圆心距 10），emitStroke: false 无描边。
+        ws.ResetCovered();
+        var c1 = HazardPrimitive.CreateCircle(new Vector2(95f, 100f), 10f, 0f, 5f);
+        var c2 = HazardPrimitive.CreateCircle(new Vector2(105f, 100f), 10f, 0f, 5f);
+        var uc0 = new UnionConsumer(ws, 0, arena);
+        ArenaShapeClipper.ClipHazard(in arena, in c1, ws, ref uc0, emitStroke: false);
+        var uc1 = new UnionConsumer(ws, 1, arena);
+        ArenaShapeClipper.ClipHazard(in arena, in c2, ws, ref uc1, emitStroke: false);
+        const float r = 10f;
+        var overlapArea = (2f * r * r * MathF.Acos(0.5f)) - (r * r * MathF.Sqrt(3f) * 0.5f);
+        var expectedCircleUnion = (2f * MathF.PI * r * r) - overlapArea;
+        Assert.Equal(0, uc0.Inner.StrokeCount + uc1.Inner.StrokeCount);
+        Assert.InRange(uc0.Inner.TotalFillArea + uc1.Inner.TotalFillArea, expectedCircleUnion * 0.98f, expectedCircleUnion * 1.02f);
+
+        // 4. 单个十字 AoE（groupId = -1）：交叉中心重叠面积被消除，总面积 = 2*(30*8) - 8*8 = 416。
+        ws.ResetCovered();
+        var cross = HazardPrimitive.CreateCross(new Vector2(100f, 100f), 0f, 15f, 4f, 0f, 5f);
+        var crossConsumer = new UnionConsumer(ws, -1, arena);
+        ArenaShapeClipper.ClipHazard(in arena, in cross, ws, ref crossConsumer, emitStroke: false);
+        Assert.Equal(0, crossConsumer.Inner.StrokeCount);
+        Assert.InRange(crossConsumer.Inner.TotalFillArea, 416f * 0.99f, 416f * 1.01f);
+
+        // 5. 紧迫度优先级：紧急小圆先绘完整面积，远期大圆仅绘未覆盖环形残余。
+        ws.ResetCovered();
+        var urgentSmall = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 6f, 0f, 1f);
+        var lateLarge = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 12f, 0f, 5f);
+        var smallConsumer = new UnionConsumer(ws, 0, arena);
+        ArenaShapeClipper.ClipHazard(in arena, in urgentSmall, ws, ref smallConsumer, emitStroke: false);
+        var largeConsumer = new UnionConsumer(ws, 1, arena);
+        ArenaShapeClipper.ClipHazard(in arena, in lateLarge, ws, ref largeConsumer, emitStroke: false);
+        var expectedSmall = MathF.PI * 36f;
+        var expectedRing = (MathF.PI * 144f) - expectedSmall;
+        Assert.InRange(smallConsumer.Inner.TotalFillArea, expectedSmall * 0.97f, expectedSmall * 1.02f);
+        Assert.InRange(largeConsumer.Inner.TotalFillArea, expectedRing * 0.96f, expectedRing * 1.04f);
+
+        // 6. 稳态零堆分配校验。
+        var mixed = new[]
+        {
+            HazardPrimitive.CreateCircle(new Vector2(94f, 100f), 9f, 0f, 1f),
+            HazardPrimitive.CreateCircle(new Vector2(106f, 100f), 9f, 0f, 2f),
+            HazardPrimitive.CreateRect(new Vector2(100f, 100f), 0.3f, 18f, 18f, 4f, 0f, 3f),
+            HazardPrimitive.CreateCross(new Vector2(100f, 100f), 0.1f, 16f, 3f, 0f, 4f),
+            HazardPrimitive.CreateDonut(new Vector2(100f, 100f), 8f, 15f, 0f, 5f),
+            HazardPrimitive.CreateCircle(new Vector2(100f, 92f), 8f, 0f, 6f),
+        };
+        for (var w = 0; w < 4; w++)
+        {
+            ws.ResetCovered();
+            for (var i = 0; i < mixed.Length; i++)
+            {
+                var noop = new NoopUnionConsumer(ws, mixed[i].Kind == HazardKind.Cross ? -1 : i);
+                ArenaShapeClipper.ClipHazard(in arena, in mixed[i], ws, ref noop, emitStroke: false);
+            }
+        }
+
+        var minAlloc = long.MaxValue;
+        for (var iter = 0; iter < 8; iter++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            ws.ResetCovered();
+            for (var i = 0; i < mixed.Length; i++)
+            {
+                var noop = new NoopUnionConsumer(ws, mixed[i].Kind == HazardKind.Cross ? -1 : i);
+                ArenaShapeClipper.ClipHazard(in arena, in mixed[i], ws, ref noop, emitStroke: false);
+            }
+            minAlloc = Math.Min(minAlloc, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.Equal(0, minAlloc);
+    }
+
+    private struct OuterEdgeRecorder : IOuterEdgeConsumer
+    {
+        public int SegmentCount;
+        public float TotalLength;
+        public bool AnyInternalAtX100;
+        public bool HasUrgentColor;
+        public bool HasFutureColor;
+        public uint UrgentColor;
+        public uint FutureColor;
+
+        public void AcceptOuterEdge(Vector2 worldStart, Vector2 worldEnd, uint color)
+        {
+            SegmentCount++;
+            TotalLength += Vector2.Distance(worldStart, worldEnd);
+            var mid = Vector2.Lerp(worldStart, worldEnd, 0.5f);
+            if (MathF.Abs(worldStart.X - 100f) < 0.05f && MathF.Abs(worldEnd.X - 100f) < 0.05f
+                && mid.Y > 90.1f && mid.Y < 109.9f)
+            {
+                AnyInternalAtX100 = true;
+            }
+            if (color == UrgentColor)
+                HasUrgentColor = true;
+            if (color == FutureColor)
+                HasFutureColor = true;
+        }
+    }
+
+    private struct ColoredNoopUnionConsumer(ArenaClipWorkspace workspace, int groupId, uint color) : IClippedGeometryConsumer
+    {
+        public NoopConsumer Inner;
+
+        public void AcceptConvexFill(ReadOnlySpan<Vector2> worldPolygon)
+            => ArenaShapeClipper.EmitUnionConvexFill(worldPolygon, groupId, workspace, ref Inner, color);
+
+        public void AcceptStrokeSegment(Vector2 worldStart, Vector2 worldEnd)
+            => Inner.AcceptStrokeSegment(worldStart, worldEnd);
+    }
+
+    private struct NoopOuterEdgeConsumer : IOuterEdgeConsumer
+    {
+        public int Count;
+
+        public void AcceptOuterEdge(Vector2 worldStart, Vector2 worldEnd, uint color) => Count++;
+    }
+
+    [Fact]
+    public void EmitCoveredOuterEdgeSegments_RemovesSharedInternalSeamsAndPreservesOuterPerimeterZeroAlloc()
+    {
+        var ws = new ArenaClipWorkspace();
+        var arena = ArenaBounds.CreateRect(new Vector2(100f, 100f), 40f, 40f);
+        var sink = default(NoopConsumer);
+
+        // 1. 两个贴边相邻矩形：外周长严格等于 120，且 x = 100 内部共享边完全剔除。
+        ws.ResetCovered();
+        Span<Vector2> leftRect = [new(80f, 90f), new(100f, 90f), new(100f, 110f), new(80f, 110f)];
+        Span<Vector2> rightRect = [new(100f, 90f), new(120f, 90f), new(120f, 110f), new(100f, 110f)];
+        ArenaShapeClipper.EmitUnionConvexFill(leftRect, 0, ws, ref sink, 0x80008080u);
+        ArenaShapeClipper.EmitUnionConvexFill(rightRect, 1, ws, ref sink, 0x80008080u);
+        var adjEdges = new OuterEdgeRecorder();
+        ArenaShapeClipper.EmitCoveredOuterEdgeSegments(ws, ref adjEdges);
+        Assert.InRange(adjEdges.TotalLength, 119.9f, 120.1f);
+        Assert.False(adjEdges.AnyInternalAtX100);
+
+        // 2. 两个重叠矩形：外周长严格等于 120，内部切割边全部剔除。
+        ws.ResetCovered();
+        Span<Vector2> rA = [new(80f, 90f), new(105f, 90f), new(105f, 110f), new(80f, 110f)];
+        Span<Vector2> rB = [new(95f, 90f), new(120f, 90f), new(120f, 110f), new(95f, 110f)];
+        ArenaShapeClipper.EmitUnionConvexFill(rA, 0, ws, ref sink, 0x80008080u);
+        ArenaShapeClipper.EmitUnionConvexFill(rB, 1, ws, ref sink, 0x80008080u);
+        var ovEdges = new OuterEdgeRecorder();
+        ArenaShapeClipper.EmitCoveredOuterEdgeSegments(ws, ref ovEdges);
+        Assert.InRange(ovEdges.TotalLength, 119.9f, 120.1f);
+
+        // 3. 单个十字 AoE（armLength=15, halfWidth=4）：外周长严格等于 8 * 15 = 120。
+        ws.ResetCovered();
+        var cross = HazardPrimitive.CreateCross(new Vector2(100f, 100f), 0f, 15f, 4f, 0f, 5f);
+        var crossUnion = new ColoredNoopUnionConsumer(ws, -1, 0x9E008080u);
+        ArenaShapeClipper.ClipHazard(in arena, in cross, ws, ref crossUnion, emitStroke: false);
+        var crossEdges = new OuterEdgeRecorder();
+        ArenaShapeClipper.EmitCoveredOuterEdgeSegments(ws, ref crossEdges);
+        Assert.InRange(crossEdges.TotalLength, 119.8f, 120.2f);
+
+        // 4. 双紧迫度同心圆（紧急小圆完全在远期大圆内）：仅保留大圆外轮廓颜色，内部小圆交界被剔除。
+        const uint urgentCol = 0x9E008080u;
+        const uint futureCol = 0x40008080u;
+        ws.ResetCovered();
+        var innerCircle = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 6f, 0f, 1f);
+        var outerCircle = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 12f, 0f, 5f);
+        var innerUnion = new ColoredNoopUnionConsumer(ws, 0, urgentCol);
+        var outerUnion = new ColoredNoopUnionConsumer(ws, 1, futureCol);
+        ArenaShapeClipper.ClipHazard(in arena, in innerCircle, ws, ref innerUnion, emitStroke: false);
+        ArenaShapeClipper.ClipHazard(in arena, in outerCircle, ws, ref outerUnion, emitStroke: false);
+        var ringEdges = new OuterEdgeRecorder { UrgentColor = urgentCol, FutureColor = futureCol };
+        ArenaShapeClipper.EmitCoveredOuterEdgeSegments(ws, ref ringEdges);
+        var expectedOuterPerimeter = MathF.Tau * 12f;
+        Assert.InRange(ringEdges.TotalLength, expectedOuterPerimeter * 0.98f, expectedOuterPerimeter * 1.02f);
+        Assert.False(ringEdges.HasUrgentColor);
+        Assert.True(ringEdges.HasFutureColor);
+
+        // 5. 稳态零堆分配校验。
+        var noopEdges = default(NoopOuterEdgeConsumer);
+        for (var i = 0; i < 4; i++)
+            ArenaShapeClipper.EmitCoveredOuterEdgeSegments(ws, ref noopEdges);
+
+        var minAlloc = long.MaxValue;
+        for (var i = 0; i < 8; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            ArenaShapeClipper.EmitCoveredOuterEdgeSegments(ws, ref noopEdges);
+            minAlloc = Math.Min(minAlloc, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.Equal(0, minAlloc);
+    }
+
     private struct NoopConsumer : IClippedGeometryConsumer
     {
         public int Count;

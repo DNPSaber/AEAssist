@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d14saint_mociannes_arboretum_hard",
   "encounterId": "ecs-d14saint_mociannes_arboretum_hard",
-  "encounterHash": "a83bc53ed420649f",
-  "liveCasts": {"scriptHash":"a83bc53ed420649f23184a2373b79586bfdb71b046596afecf92c8247ad67f55","cast":[11855,11856,11857,12587,12595,12596,12598,12601,12607,12828],"area":[11849,11850,11852,11853,11854,12576,12590,12591,12593,12602,12603,12604,13196],"damage":[11848,12586,12588,12597,13197,13216],"knockback":[]},
+  "encounterHash": "d5bcdf4191499f15",
+  "liveCasts": {"contentHash":"d5bcdf4191499f151ec127be03d06c3b7eb56a349bc3d6d078b3562a62068ebf","cast":[11855,11856,12587,12595,12598,12607,12828],"area":[11849,11850,11852,11853,11854,11857,12576,12590,12591,12593,12596,12601,12602,12603,12604,13196],"damage":[11848,12586,12588,12597,13197,13216],"knockback":[]},
   "coverage": [],
   "windows": []
 }

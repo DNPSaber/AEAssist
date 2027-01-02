@@ -246,7 +246,7 @@ public sealed class D11HeroesGauntletMechanicsTests
                     [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 20439u, 10_000L, seq++, 1UL) { EffectPositionYalms = new Vector3(decoyCastLoc.X, 0f, decoyCastLoc.Y) }],
                     out var mod);
                 Assert.Equal(1, sink.Hazards.Length);
-                Assert.Equal(20439u, sink.HazardMeta[0].ActionId);
+                Assert.Equal(20439u, sink.Hazards[0].ActionId);
                 Assert.Equal(decoyCastLoc, sink.Hazards[0].Origin);
                 Assert.Equal(3.0f, sink.Hazards[0].EndSec - t0, 2);
                 mod.ResetRun();
@@ -267,7 +267,7 @@ public sealed class D11HeroesGauntletMechanicsTests
                 Assert.Equal(2, sink.Hazards.Length);
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     Assert.Equal(aid == 20317u ? castLoc : decoyCastLoc, sink.Hazards[i].Origin);
                     Assert.Equal(5.0f, sink.Hazards[i].EndSec - t0, 2);
                 }
@@ -290,7 +290,7 @@ public sealed class D11HeroesGauntletMechanicsTests
                 Assert.Equal(3, sink.Hazards.Length);
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     var expectedDur = aid switch { 21002u => 3.7f, 21003u => 2.5f, _ => 5.7f };
                     Assert.Equal(castLoc, sink.Hazards[i].Origin);
                     Assert.Equal(expectedDur, sink.Hazards[i].EndSec - t0, 2);

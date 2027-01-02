@@ -467,6 +467,117 @@ public sealed class LineOfSightMultiWaveRegressionTests
         Assert.True(candidates[0].Y > icePos.Y + 6.5f);
     }
 
+    [Fact]
+    public void BlockerFilter_AliveOnlyIgnoresDead_PreferDeadOrUntargetableUsesCorpsesAndFallsBack()
+    {
+        const uint aidQuarrySwamp = 42285u;
+        const uint oidBlooming = 0x4782u;
+        var p1Arena = ArenaBoundsSpec.Rect(new Vector2(100f, 100f), 20f, 20f);
+
+        // 复现 M7N 76.27s 日志坐标与实体属性：4 只已击杀不可选中花芽尸体（Hitbox=3.4）。
+        var boss = new EncounterActor { EntityId = 1UL, DataId = 0x4781u, PositionYalms = new Vector3(93.492f, 0f, 105.18f), HitboxRadius = 7f };
+        var cast = new ActorCastInfo { ActionId = aidQuarrySwamp, LocationXZ = boss.PosXZ, HasLocation = true, EndSec = 4.0f };
+        var deadAdds = new EncounterActor[]
+        {
+            boss,
+            new() { EntityId = 11UL, DataId = oidBlooming, PositionYalms = new Vector3(101.091f, 0f, 104.936f), HitboxRadius = 3.4f, IsDead = true, IsTargetable = false },
+            new() { EntityId = 12UL, DataId = oidBlooming, PositionYalms = new Vector3(92.973f, 0f, 98.527f), HitboxRadius = 3.4f, IsDead = true, IsTargetable = false },
+            new() { EntityId = 13UL, DataId = oidBlooming, PositionYalms = new Vector3(99.504f, 0f, 98.497f), HitboxRadius = 3.4f, IsDead = true, IsTargetable = false },
+            new() { EntityId = 14UL, DataId = oidBlooming, PositionYalms = new Vector3(93.614f, 0f, 92.607f), HitboxRadius = 3.4f, IsDead = true, IsTargetable = false }
+        };
+
+        // 1) 默认 AliveOnly 必须忽略全部死亡实体。
+        var modAlive = new TestEncounterModule(p1Arena);
+        var losAlive = new LineOfSightAoeComponent(modAlive, aidQuarrySwamp, 60f, [oidBlooming], mode: LineOfSightMode.Radial);
+        modAlive.ActivateStageComponent(losAlive);
+        losAlive.OnCastStarted(in boss, in cast, nowSec: 0f);
+        var sinkAlive = new RecordingMechanicSink();
+        var worldDead = new EncounterWorldView { NowSec = 0.1f, Actors = deadAdds, Arena = p1Arena, RunState = modAlive.RunState };
+        modAlive.Emit(in worldDead, sinkAlive);
+        Assert.Equal(0, Assert.Single(sinkAlive.LineOfSightShelters).BlockerCount);
+
+        // 2) PreferDeadOrUntargetable + blockersImpassable: false 识别全部 4 只花芽尸体并求解至掩体后方。
+        var modDead = new TestEncounterModule(p1Arena);
+        var losDead = new LineOfSightAoeComponent(
+            modDead, aidQuarrySwamp, 60f, [oidBlooming],
+            mode: LineOfSightMode.Radial,
+            blockersImpassable: false,
+            blockerFilter: LineOfSightBlockerFilter.PreferDeadOrUntargetable);
+        modDead.ActivateStageComponent(losDead);
+        losDead.OnCastStarted(in boss, in cast, nowSec: 0f);
+        var sinkDead = new RecordingMechanicSink();
+        var worldDead2 = new EncounterWorldView { NowSec = 0.1f, Actors = deadAdds, Arena = p1Arena, RunState = modDead.RunState };
+        modDead.Emit(in worldDead2, sinkDead);
+        var shelter = Assert.Single(sinkDead.LineOfSightShelters);
+        Assert.Equal(4, shelter.BlockerCount);
+        Assert.False(shelter.BlockersImpassable);
+
+        var solver = new HybridAvoidanceSolver();
+        var ws = new SolverWorkspace();
+        var domain = WalkableDomain.FromArena(p1Arena.ToArenaBounds());
+        var hazards = new[] { shelter.ToHazardPrimitive() };
+        var cfg = SolverConfig.Default with { SafetyMarginYalms = 0.25f, ArrivalDeadbandYalms = 0.25f };
+        var player = SolverPlayerState.Standing(new Vector2(103.256f, 93.797f), 6.0f);
+        var res = solver.Solve(ws, in domain, hazards, GoalSpec.None(), in player, nowSec: 0.1f, in cfg);
+        Assert.NotEqual(SolveTier.Unavoidable, res.Tier);
+        Assert.True(hazards[0].SignedDistance(res.TargetPoint) >= 0f, $"Expected safe shelter behind add, got {res.TargetPoint}");
+        Assert.True(res.TargetPoint.X < 118f, $"Must shelter behind add instead of fleeing to arena corner {res.TargetPoint}");
+
+        // 3) 场上同时存在存活与死亡实体时优先死亡/不可选中实体；若全为存活实体则回退至存活实体。
+        var mixedAdds = new EncounterActor[]
+        {
+            boss,
+            new() { EntityId = 21UL, DataId = oidBlooming, PositionYalms = new Vector3(105f, 0f, 100f), HitboxRadius = 3.4f, IsDead = false, IsTargetable = true },
+            new() { EntityId = 22UL, DataId = oidBlooming, PositionYalms = new Vector3(95f, 0f, 95f), HitboxRadius = 3.4f, IsDead = true, IsTargetable = false }
+        };
+        sinkDead.Clear();
+        modDead.Emit(new EncounterWorldView { NowSec = 0.1f, Actors = mixedAdds, Arena = p1Arena, RunState = modDead.RunState }, sinkDead);
+        var mixedShelter = Assert.Single(sinkDead.LineOfSightShelters);
+        Assert.Equal(1, mixedShelter.BlockerCount);
+        Assert.Equal(new Vector2(95f, 95f), mixedShelter.Blockers[0].CenterXZ);
+
+        var onlyAlive = new EncounterActor[]
+        {
+            boss,
+            new() { EntityId = 31UL, DataId = oidBlooming, PositionYalms = new Vector3(105f, 0f, 100f), HitboxRadius = 3.4f, IsDead = false, IsTargetable = true }
+        };
+        sinkDead.Clear();
+        modDead.Emit(new EncounterWorldView { NowSec = 0.1f, Actors = onlyAlive, Arena = p1Arena, RunState = modDead.RunState }, sinkDead);
+        var fallbackShelter = Assert.Single(sinkDead.LineOfSightShelters);
+        Assert.Equal(1, fallbackShelter.BlockerCount);
+        Assert.Equal(new Vector2(105f, 100f), fallbackShelter.Blockers[0].CenterXZ);
+
+        // 4) 复现 M7N 319.75s P3 场景：Boss (99.99, 4.99)，玩家 (107.12, 6.95)。
+        var p3Arena = ArenaBoundsSpec.Rect(new Vector2(100f, 5f), 20f, 20f);
+        var p3Boss = new EncounterActor { EntityId = 1UL, DataId = 0x4781u, PositionYalms = new Vector3(99.992f, -200f, 4.99f), HitboxRadius = 7f };
+        var p3Cast = new ActorCastInfo { ActionId = aidQuarrySwamp, LocationXZ = p3Boss.PosXZ, HasLocation = true, EndSec = 4.0f };
+        var p3Adds = new EncounterActor[]
+        {
+            p3Boss,
+            new() { EntityId = 41UL, DataId = oidBlooming, PositionYalms = new Vector3(105.18f, -200f, 12.253f), HitboxRadius = 3.4f, IsDead = true, IsTargetable = false },
+            new() { EntityId = 42UL, DataId = oidBlooming, PositionYalms = new Vector3(116.472f, -200f, -0.504f), HitboxRadius = 3.4f, IsDead = true, IsTargetable = false },
+            new() { EntityId = 43UL, DataId = oidBlooming, PositionYalms = new Vector3(108.781f, -200f, 8.652f), HitboxRadius = 3.4f, IsDead = true, IsTargetable = false },
+            new() { EntityId = 44UL, DataId = oidBlooming, PositionYalms = new Vector3(109.026f, -200f, 3.555f), HitboxRadius = 3.4f, IsDead = true, IsTargetable = false }
+        };
+        var modP3 = new TestEncounterModule(p3Arena);
+        var losP3 = new LineOfSightAoeComponent(
+            modP3, aidQuarrySwamp, 60f, [oidBlooming],
+            mode: LineOfSightMode.Radial,
+            blockersImpassable: false,
+            blockerFilter: LineOfSightBlockerFilter.PreferDeadOrUntargetable);
+        modP3.ActivateStageComponent(losP3);
+        losP3.OnCastStarted(in p3Boss, in p3Cast, nowSec: 0f);
+        var sinkP3 = new RecordingMechanicSink();
+        modP3.Emit(new EncounterWorldView { NowSec = 0.1f, Actors = p3Adds, Arena = p3Arena, RunState = modP3.RunState }, sinkP3);
+        var p3Shelter = Assert.Single(sinkP3.LineOfSightShelters);
+        Assert.Equal(4, p3Shelter.BlockerCount);
+        var p3Hazards = new[] { p3Shelter.ToHazardPrimitive() };
+        var p3Domain = WalkableDomain.FromArena(p3Arena.ToArenaBounds());
+        var p3Res = solver.Solve(ws, in p3Domain, p3Hazards, GoalSpec.None(), SolverPlayerState.Standing(new Vector2(107.118f, 6.949f), 6.0f), nowSec: 0.1f, in cfg);
+        Assert.NotEqual(SolveTier.Unavoidable, p3Res.Tier);
+        Assert.True(p3Hazards[0].SignedDistance(p3Res.TargetPoint) >= 0f);
+    }
+
     private static EncounterActor MakeKarukeion(ulong entityId, float x, float z) =>
         new()
         {

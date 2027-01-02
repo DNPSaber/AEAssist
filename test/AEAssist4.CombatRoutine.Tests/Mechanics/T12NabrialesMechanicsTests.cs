@@ -184,9 +184,9 @@ public sealed class T12NabrialesMechanicsTests
 
             var foundCone = false;
             var foundLine = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidEndOfDaysCone)
                 {

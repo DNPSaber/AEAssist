@@ -199,7 +199,7 @@ public sealed class GhimlytMagitekSlashTests : IDisposable
     }
 
     private HazardPrimitive Slash(uint actionId) => _sink.Hazards.ToArray()
-        .Where((_, i) => _sink.HazardMeta[i].ActionId == actionId).MinBy(h => h.EndSec);
+        .Where((_, i) => _sink.Hazards[i].ActionId == actionId).MinBy(h => h.EndSec);
 
     private IEnumerable<HazardPrimitive> Covering(Vector2 point, float time) => _sink.Hazards.ToArray()
         .Where(h => h.StartSec <= time && time <= h.EndSec && h.SignedDistanceAt(point, time) < 0f);

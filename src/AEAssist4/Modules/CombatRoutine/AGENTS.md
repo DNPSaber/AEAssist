@@ -46,7 +46,7 @@
 ## 验证
 
 ```powershell
-dotnet build src/AEAssist4 -c Debug -p:Platform=x64
-dotnet build test/AEAssist4.CombatRoutine.Tests -c Debug -p:Platform=x64
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -automated -noColor
+dotnet build src/AEAssist4 -c Release -p:Platform=x64
+dotnet build test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -automated -noColor
 ```

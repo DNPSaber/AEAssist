@@ -150,7 +150,7 @@ public sealed class Ex70bMechanicsTests : IDisposable
     {
         for (var i = 0; i < _sink.Hazards.Length; i++)
         {
-            if (_sink.HazardMeta[i].ActionId == actionId)
+            if (_sink.Hazards[i].ActionId == actionId)
                 return i;
         }
         return -1;
@@ -387,7 +387,7 @@ public sealed class Ex70bMechanicsTests : IDisposable
         var chasmCountBefore = 0;
         for (var i = 0; i < _sink.Hazards.Length; i++)
         {
-            if (_sink.HazardMeta[i].ActionId == 37769u)
+            if (_sink.Hazards[i].ActionId == 37769u)
             {
                 chasmCountBefore++;
                 Assert.True(_sink.Hazards[i].StartSec >= _sink.Hazards[i].EndSec - 0.36f);
@@ -401,7 +401,7 @@ public sealed class Ex70bMechanicsTests : IDisposable
         var chasmCountAfter = 0;
         for (var i = 0; i < _sink.Hazards.Length; i++)
         {
-            if (_sink.HazardMeta[i].ActionId == 37769u)
+            if (_sink.Hazards[i].ActionId == 37769u)
                 chasmCountAfter++;
         }
         Assert.Equal(1, chasmCountAfter);

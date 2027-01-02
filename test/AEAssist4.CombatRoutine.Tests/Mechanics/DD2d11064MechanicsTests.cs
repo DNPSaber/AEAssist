@@ -198,7 +198,7 @@ public sealed class DD2d11064MechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -215,7 +215,7 @@ public sealed class DD2d11064MechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(aid, postMeta[i].ActionId);
             nowMs += 1_000L;
@@ -226,7 +226,7 @@ public sealed class DD2d11064MechanicsTests
     {
         var count = 0;
         var hazards = sink.Hazards;
-        var meta = sink.HazardMeta;
+        var meta = sink.Hazards;
         for (var i = 0; i < hazards.Length; i++)
         {
             if (meta[i].ActionId == cleaveActionId && hazards[i].OwnerEntityId == ownerEntityId)
@@ -381,9 +381,9 @@ public sealed class DD2d11064MechanicsTests
                 [boss, wing, ally],
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 4999u, 51_000L, 1, 1UL) { EffectPositionYalms = new Vector3(-90f, 0f, -380f) }]);
             var hasMeteor = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 4997u)
+                if (sink.Hazards[i].ActionId == 4997u)
                     hasMeteor = true;
             }
             Assert.True(hasMeteor);
@@ -391,8 +391,8 @@ public sealed class DD2d11064MechanicsTests
             Step(script, tracker, sink, 54_500L, ref frameIdx, TiomanCenter, TiomanCenter + new Vector2(4f, 0f),
                 [boss, wing, ally],
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 4997u, 54_500L, 2, 2UL)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(4997u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(4997u, sink.Hazards[i].ActionId);
         }
         finally
         {

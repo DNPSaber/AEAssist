@@ -290,7 +290,7 @@ public sealed class TEnuo1361MechanicsTests
             var foundImpact = false;
             var foundWave = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId == AidVoidImpactCircle)
@@ -350,7 +350,7 @@ public sealed class TEnuo1361MechanicsTests
             var foundStatic = false;
             var foundSpread = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId == AidMeltdownStatic)

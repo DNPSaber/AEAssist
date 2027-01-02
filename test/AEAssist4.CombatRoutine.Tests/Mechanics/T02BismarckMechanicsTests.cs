@@ -253,7 +253,7 @@ public sealed class T02BismarckMechanicsTests
 
                 var found = false;
                 var hazards = sink.Hazards;
-                var meta = sink.HazardMeta;
+                var meta = sink.Hazards;
                 for (var i = 0; i < hazards.Length; i++)
                 {
                     if (meta[i].ActionId != aid)
@@ -271,7 +271,7 @@ public sealed class T02BismarckMechanicsTests
                     [new CombatEvent(CombatEventKind.CastFinished, DryEntityId, aid, nowMs, seq++, evId++)]);
                 // SanuwaCleaveComponent continuously emits 4031u while SoSanuwa is alive and targeting AllyPlayerId,
                 // so assert specifically that the finished SimpleAoeComponent hazard (aid) cleared cleanly.
-                var postMeta = sink.HazardMeta;
+                var postMeta = sink.Hazards;
                 var stillPresent = false;
                 for (var i = 0; i < postMeta.Length; i++)
                 {

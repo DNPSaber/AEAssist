@@ -245,9 +245,9 @@ public sealed class T07TitanhMechanicsTests
             var foundLandslide = false;
             var foundWeight = false;
             var foundBomb = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidLandslide)
                 {
@@ -281,11 +281,11 @@ public sealed class T07TitanhMechanicsTests
                 new(CombatEventKind.CastFinished, BombEntityId, AidBombBurst, 7000L, 2, 12UL, null, ErrorCode.None, 0u)
             };
             Step(module, tracker, sink, 7000L, ref frameIdx, new Vector2(0f, 10f), weightPos, entities, finishEvents);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                Assert.NotEqual(AidLandslide, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(AidWeightOfTheLand, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(AidBombBurst, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidLandslide, sink.Hazards[i].ActionId);
+                Assert.NotEqual(AidWeightOfTheLand, sink.Hazards[i].ActionId);
+                Assert.NotEqual(AidBombBurst, sink.Hazards[i].ActionId);
             }
         }
         finally
@@ -316,15 +316,15 @@ public sealed class T07TitanhMechanicsTests
 
             var mbCount = 0;
             var rbCount = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidMountainBuster)
+                if (sink.Hazards[i].ActionId == AidMountainBuster)
                 {
                     mbCount++;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
                     Assert.Equal(21.25f, sink.Hazards[i].Param1, 1);
                 }
-                else if (sink.HazardMeta[i].ActionId == AidRockBuster)
+                else if (sink.Hazards[i].ActionId == AidRockBuster)
                 {
                     rbCount++;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);

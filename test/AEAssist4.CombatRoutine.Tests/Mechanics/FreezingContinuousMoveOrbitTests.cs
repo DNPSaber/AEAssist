@@ -1,6 +1,7 @@
 using System.Numerics;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Mechanics;
+using AEAssist4.Movement;
 using Xunit;
 
 namespace AEAssist4.CombatRoutine.Tests.Mechanics;
@@ -160,7 +161,8 @@ public sealed class FreezingContinuousMoveOrbitTests
         var objective = new CombatObjectiveFrameOutput
         {
             EffectiveCombatValue = combatValue,
-            IsCombatRangeApproach = true
+            IsCombatRangeApproach = true,
+            IntentKind = MicroIntentKind.CombatRangeApproach
         };
         var gate = new GuardGateOutput { EffectiveSpecialMode = WorldSpecialMode.Freezing };
         var budget = LatencyBudgetModel.Default;

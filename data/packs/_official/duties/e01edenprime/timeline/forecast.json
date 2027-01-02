@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "e01edenprime",
   "encounterId": "ecs-e01edenprime",
-  "encounterHash": "708b9e6af57c7ce2",
-  "liveCasts": {"scriptHash":"708b9e6af57c7ce2e2f4f3613da9a8da3672fdfc0d16329b1fbbbd3fb08e89c4","cast":[],"area":[15767,15774,15776,15779,15782,17639,17640,17643,17644,17645],"damage":[15764,15772,15777,15778,15780,15781,15783,15785],"knockback":[]},
+  "encounterHash": "9a68130a8880f2f8",
+  "liveCasts": {"contentHash":"9a68130a8880f2f8268a8aac8057faa7f31be2dded9c87346cc80d43e270334b","cast":[],"area":[15767,15774,15776,15779,15782,17639,17640,17643,17644,17645],"damage":[15764,15772,15777,15778,15780,15781,15783,15785],"knockback":[]},
   "coverage": [],
   "windows": []
 }

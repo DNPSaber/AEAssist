@@ -176,7 +176,7 @@ jobs:
           if [ "${{ github.event.inputs.rebuild || 'false' }}" = "true" ]; then
             extra+=("-t:Rebuild")
           fi
-          dotnet build AEAssist4.Headless.slnf -c Debug -p:Platform=x64 "${extra[@]}"
+          dotnet build AEAssist4.Headless.slnf -c Release -p:Platform=x64 "${extra[@]}"
 
       - name: Build ACR
         if: steps.scope.outputs.run_acr == 'true'
@@ -185,19 +185,19 @@ jobs:
           if [ "${{ steps.scope.outputs.run_host }}" != "true" ] && [ "${{ github.event.inputs.rebuild || 'false' }}" = "true" ]; then
             extra+=("-t:Rebuild")
           fi
-          dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:GenerateTimelineApiDocs=false "${extra[@]}"
+          dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:GenerateTimelineApiDocs=false "${extra[@]}"
 
       - name: Export timeline API docs
         if: steps.scope.outputs.run_acr == 'true'
-        run: dotnet exec Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll export-api --acr-dir Output/Debug/ACR
+        run: dotnet exec Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll export-api --acr-dir Output/Release/ACR
 
       - name: Test host (sharded)
         if: steps.scope.outputs.run_host == 'true'
         run: |
-          dotnet test/AEAssist4.Mechanics.Tests/bin/x64/Debug/AEAssist4.Mechanics.Tests.dll -automated -noColor
-          dotnet test/AEAssist4.DutyFlow.Tests/bin/x64/Debug/AEAssist4.DutyFlow.Tests.dll -automated -noColor
-          dotnet test/AEAssist4.NativeLayout.Tests/bin/x64/Debug/AEAssist4.NativeLayout.Tests.dll -automated -noColor
-          node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll --shards 2
+          dotnet test/AEAssist4.Mechanics.Tests/bin/x64/Release/AEAssist4.Mechanics.Tests.dll -automated -noColor
+          dotnet test/AEAssist4.DutyFlow.Tests/bin/x64/Release/AEAssist4.DutyFlow.Tests.dll -automated -noColor
+          dotnet test/AEAssist4.NativeLayout.Tests/bin/x64/Release/AEAssist4.NativeLayout.Tests.dll -automated -noColor
+          node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll --shards 2
 
       - name: Content pack validate (host)
         if: steps.scope.outputs.run_host == 'true'
@@ -221,7 +221,7 @@ jobs:
           dotnet "$tool" derive-forecasts --pack data/packs/_official --check | tee "$reports/forecast.log"
           dotnet "$tool" audit-navigation --data data/packs/_official --out "$reports/navigation.json" --catalog-out "$reports/arenas.json"
           dotnet "$lumina" check-mapeffects --catalog "$reports/arenas.json" --fixture "$tests/Fixtures/map-effect-coverage.json" --out "$reports/map-effects.json"
-          dotnet "$tests/bin/x64/Debug/AEAssist4.DutyDataGen.Tests.dll" -noColor \
+          dotnet "$tests/bin/x64/Release/AEAssist4.DutyDataGen.Tests.dll" -noColor \
             -class '*NavigationAndTopologyAuditTests' -class '*MapEffectParserTests' | tee "$reports/audit-tests.log"
 
       - name: Timeline schema verify and ACR smoke
@@ -243,7 +243,7 @@ jobs:
 
       - name: Test ACR (Scholar and Timeline)
         if: steps.scope.outputs.run_acr == 'true'
-        run: node .agents/scripts/run-tests.mjs --dll acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll --class "*Scholar*,*Timeline*" --trait-not suite=slow
+        run: node .agents/scripts/run-tests.mjs --dll acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll --class "*Scholar*,*Timeline*" --trait-not suite=slow
 
       - name: Agent scripts smoke check
         run: node .agents/scripts/rules.mjs --list > /dev/null

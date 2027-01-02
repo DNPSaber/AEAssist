@@ -86,7 +86,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         var autoDamageDash = SettingQuery.ReadBoolOrDefault(context, DragoonSettings.AutoDamageDash, true);
         var level = RoutineGuard.EffectiveLevel(frame);
         var nowMs = TimelineNowMs(frame);
-        var fightRemainingMs = _timeline.FightRemainingMs(nowMs);
+        var fightRemainingMs = _timeline.FightRemainingMs(frame, nowMs);
         var hasTarget = TargetQuery.TryAttackTarget(frame, out var target, out _, RangedReach);
         var isDungeonTrash = hasTarget
             ? DungeonTrashQuery.IsDungeonTrash(frame, in target)
@@ -227,7 +227,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         var gcdMs = MeleePositionalQuery.EffectiveGcdDurationMs(frame, 2_500);
         var etaMs = MeleePositionalQuery.NextGcdEtaMs(frame);
         var nowMs = _tracker.Snapshot.TimelineNowMs(frame);
-        var fightRemainingMs = _timeline.FightRemainingMs(nowMs);
+        var fightRemainingMs = _timeline.FightRemainingMs(frame, nowMs);
         var downtimeInMs = EffectiveDowntimeInMs(frame, _timeline, nowMs, hasAttackableTarget: true);
         var saveBurst = !frame.DungeonSaveBurstDisabled;
         var simCombo = frame.Player.Combo is { RemainingMs: > 0 } active ? active.LastActionId : 0u;
@@ -475,8 +475,10 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
             var autoRangedFiller = SettingQuery.ReadBoolOrDefault(context, DragoonSettings.AutoRangedFiller, true);
             var preDowntime = EffectiveDowntimeInMs(frame, _timeline, TimelineNowMs(frame), hasAttackableTarget: true);
             if (level >= PiercingTalonLevel
-                && _tracker.Snapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-                    frame, in preTarget, preDist, preDowntime, autoRangedFiller, MeleeRange)
+                && _tracker.Snapshot.MeleeEngagement.EvaluateRangedFiller(
+                    frame,
+                    in preTarget,
+                    new MeleeRangedFillerPolicy(preDist, preDowntime, autoRangedFiller, MeleeRange)).Allowed
                 && ReadyOnTarget(frame, PiercingTalon, in preTarget, preDist, RangedReach, preNative, forecast))
                 return HostileGcd(PiercingTalon, in preTarget);
         }
@@ -640,14 +642,8 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
         return true;
     }
 
-    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs, long maxHoldMs)
-    {
-        var timeline = RefreshTimeline();
-        if (!timeline.HasBurstWindows || timeline.IsBurstAllowed(nowMs))
-            return false;
-        var nextIn = timeline.NextAllowedBurstInMs(nowMs);
-        return nextIn <= maxHoldMs && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
-    }
+    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs, long maxHoldMs) =>
+        RefreshTimeline().IsTimelineBurstHeld(nowMs, fightRemainingMs, maxHoldMs, postBurstTailMs: 10_000);
 
     internal static bool TryState(ICombatFrame frame, out byte level, out DragoonGauge gauge)
     {
@@ -716,7 +712,7 @@ internal sealed class DragoonPolicy(ICombatTimeline? timelineSource = null)
     }
 
     internal static long EffectiveDowntimeInMs(ICombatFrame frame, AcrTimelineView timeline, long nowMs, bool hasAttackableTarget = false) =>
-        timeline.EffectiveDowntimeInMs(frame.WorldHints, nowMs, hasAttackableTarget);
+        timeline.EffectiveDowntimeInMs(frame, nowMs, hasAttackableTarget);
 
     internal static long GcdDuration(ICombatFrame frame) =>
         frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : BaseGcdMs;

@@ -454,7 +454,7 @@ internal sealed partial class BlackMagePolicy
                     || (level >= TransposeLevel && level < UmbralSoulLevel && frame.Player.CurrentMp < 9_000))
                 && (frame.ExecutionWindow.CanSubmitOgcd || frame.ExecutionWindow.CanSubmitIdleOgcd)
                 && Ready(frame, Transpose))
-                return ResolverResult.Execute(IntentBuild.Ogcd(Transpose.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+                return ResolverResult.Execute(IntentBuild.Ogcd(Transpose.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         }
 
         if (gauge.InUmbralIce && level >= UmbralSoulLevel)
@@ -492,7 +492,7 @@ internal sealed partial class BlackMagePolicy
         for (var i = 0; i < statuses.Length; i++)
         {
             ref readonly var status = ref statuses[i];
-            if (status.TargetObjectId != playerId || status.SourceObjectId != playerId || status.RemainingMs is < 0)
+            if (status.TargetObjectId != playerId || status.SourceObjectId != playerId || !FrameQuery.IsStatusActive(in status))
                 continue;
 
             switch (status.StatusId)

@@ -160,7 +160,7 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
             module.Emit(in w1, sink);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Donut, sink.Hazards[0].Kind);
-            Assert.Equal(26056u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(26056u, sink.Hazards[0].ActionId);
 
             // Clear Donut via ActionEffect(26056).
             var fClear1 = new CombatFrame
@@ -192,7 +192,7 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
             module.Emit(in w2, sink);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
-            Assert.Equal(26055u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(26055u, sink.Hazards[0].ActionId);
 
             // 4. Explicit mantle status 2876 on Hydaelyn (0x34EA) triggers Cross 26255.
             var f3 = new CombatFrame
@@ -209,7 +209,7 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
             module.Emit(in w3, sink);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cross, sink.Hazards[0].Kind);
-            Assert.Equal(26255u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(26255u, sink.Hazards[0].ActionId);
         }
         finally
         {
@@ -263,7 +263,7 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(45f, sink.Hazards[0].Param1, precision: 2);
             Assert.Equal(15f, sink.Hazards[0].Param2, precision: 2);
-            Assert.Equal(26060u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(26060u, sink.Hazards[0].ActionId);
             Assert.NotNull(sink.NextRaidwideInSec);
             Assert.Contains(26060u, sink.KnownRaidwideActionIds.ToArray());
         }
@@ -302,7 +302,7 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
             Assert.Equal(HazardKind.Rect, h.Kind);
             Assert.True(h.IsMovingOrRotating);
             Assert.InRange(h.LinearVelocity.X, 3.0f, 3.2f);
-            Assert.Equal(26058u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(26058u, sink.Hazards[0].ActionId);
             Assert.NotEqual(26060u, h.Id);
             Assert.NotEqual(26061u, h.Id);
             Assert.Equal(1, sink.FutureHazards.Length);
@@ -438,7 +438,6 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
         };
 
         Span<HazardPrimitive> dest = new HazardPrimitive[16];
-        Span<HazardMetadata> meta = new HazardMetadata[16];
 
         // 1. Universal party stack markers (62/161/305) NEVER emit avoidance circles even with empty owned lists.
         var fStack = new CombatFrame
@@ -455,7 +454,7 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
                     new CombatEvent(CombatEventKind.Headmarker, OtherAllyId, 305u, 10_000L, 1, 3, TargetObjectId: OtherAllyId)
                 })
         };
-        Assert.Equal(0, sensor.SenseHazards(in fStack, dest, meta, nowSec: 10.0f));
+        Assert.Equal(0, sensor.SenseHazards(in fStack, dest, nowSec: 10.0f));
 
         // 2. Unregistered headmarker 999 on AllyId is suppressed & pruned when AllyId is claimed by script hazard owner,
         //    while unregistered headmarker 998 on OtherAllyId still emits.
@@ -473,9 +472,9 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
                 })
         };
         ReadOnlySpan<ulong> claimedOwners = [AllyId];
-        var n1 = sensor.SenseHazards(in fClaimed, dest, meta, nowSec: 11.0f, activeScriptHazardOwnerIds: claimedOwners);
+        var n1 = sensor.SenseHazards(in fClaimed, dest, nowSec: 11.0f, activeScriptHazardOwnerIds: claimedOwners);
         Assert.Equal(1, n1);
-        Assert.Equal(998u, meta[0].ActionId);
+        Assert.Equal(998u, dest[0].ActionId);
         Assert.Equal(OtherAllyId, dest[0].OwnerEntityId);
 
         // 3. On the next frame after script finishes (claimedOwners empty), headmarker 999 MUST NOT resurrect as a ghost!
@@ -486,9 +485,9 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
             Entities = entities,
             Party = party
         };
-        var n2 = sensor.SenseHazards(in fAfter, dest, meta, nowSec: 11.5f);
+        var n2 = sensor.SenseHazards(in fAfter, dest, nowSec: 11.5f);
         Assert.Equal(1, n2);
-        Assert.Equal(998u, meta[0].ActionId);
+        Assert.Equal(998u, dest[0].ActionId);
 
         // 4. ActiveStackGoalTargetId also suppresses & prunes an unregistered headmarker on the stack target.
         var fStackTarget = new CombatFrame
@@ -500,7 +499,7 @@ public sealed class TK5fa995AndSystemicHeadmarkerRegressionTests
             Events = new CombatEventBatch(19_984L, 20_000L, new EventLoss(EventLossKind.Complete, null),
                 new[] { new CombatEvent(CombatEventKind.Headmarker, AllyId, 777u, 20_000L, 1, 6, TargetObjectId: AllyId) })
         };
-        var n3 = sensor.SenseHazards(in fStackTarget, dest, meta, nowSec: 20.0f, activeStackGoalTargetId: AllyId);
+        var n3 = sensor.SenseHazards(in fStackTarget, dest, nowSec: 20.0f, activeStackGoalTargetId: AllyId);
         Assert.Equal(0, n3);
     }
 }

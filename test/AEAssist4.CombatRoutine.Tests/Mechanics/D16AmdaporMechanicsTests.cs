@@ -196,7 +196,7 @@ public sealed class D16AmdaporMechanicsTests
             var add1083 = 0;
             for (var i = 0; i < s1.Hazards.Length; i++)
             {
-                var aid = s1.HazardMeta[i].ActionId;
+                var aid = s1.Hazards[i].ActionId;
                 if (aid == 1083u)
                 {
                     if (s1.Hazards[i].OwnerEntityId == BossEntityId) boss1083++;
@@ -236,7 +236,7 @@ public sealed class D16AmdaporMechanicsTests
             Assert.Equal(2, s2.Hazards.Length);
             for (var i = 0; i < s2.Hazards.Length; i++)
             {
-                var aid = s2.HazardMeta[i].ActionId;
+                var aid = s2.Hazards[i].ActionId;
                 if (aid == 1046u)
                 {
                     Assert.Equal(2.0f, s2.Hazards[i].EndSec - now2, precision: 2);
@@ -286,7 +286,7 @@ public sealed class D16AmdaporMechanicsTests
             var add1072 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == 1072u)
                 {
                     if (sink.Hazards[i].OwnerEntityId == BossEntityId) boss1072++;
@@ -306,7 +306,7 @@ public sealed class D16AmdaporMechanicsTests
                 new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 584u, 13_500L, 0, seq++, TargetObjectId: BossEntityId)
             ], out _);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(1072u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(1072u, sink.Hazards[0].ActionId);
         }
         finally
         {

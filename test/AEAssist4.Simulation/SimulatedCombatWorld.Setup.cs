@@ -539,7 +539,7 @@ public sealed partial class SimulatedCombatWorld
             var remaining = _statuses[index].RemainingMs;
             var isPermanent = remaining is { } raw && SimulatedAppliedStatus.IsPermanentDuration(raw);
             if (isPermanent)
-                _statuses[index] = _statuses[index] with { RemainingMs = 0L };
+                _statuses[index] = _statuses[index] with { RemainingMs = 0L, IsPermanent = true };
             var expiresAtMs = isPermanent ? -1L : (remaining is { } value ? now + value : -1L);
             _statusRuntimes[index] = StatusRuntime.None with
             {

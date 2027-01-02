@@ -245,7 +245,7 @@ public sealed class M08NHowlingBladeMechanicsTests
 
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidTowerfall, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidTowerfall, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
             Assert.True(sink.Hazards[0].StartSec > t0 + 3.0f);
             Assert.True(sink.Hazards[0].SignedDistance(new Vector2(100f, 100f)) < 0f);
@@ -345,7 +345,7 @@ public sealed class M08NHowlingBladeMechanicsTests
             ], party: party2, playerRole: JobRole.MeleeDps);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidGreatDivide, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidGreatDivide, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].SignedDistance(allyPos) < 0f);
             Assert.True(sink.Hazards[0].SignedDistance(new Vector2(100f, 108f)) > 0f);
 
@@ -360,7 +360,7 @@ public sealed class M08NHowlingBladeMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(5.5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidAeroSpread, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAeroSpread, sink.Hazards[0].ActionId);
         }
         finally
         {

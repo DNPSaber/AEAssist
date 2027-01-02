@@ -22,4 +22,7 @@ public interface IJobDefinition
 
     /// <summary>真机侧的量谱读数与调试面。</summary>
     IJobClient Client { get; }
+
+    /// <summary>宿主护栏与接敌距离等职业级静态规则。</summary>
+    JobCombatGuardrails Guardrails => JobCombatGuardrails.Default;
 }

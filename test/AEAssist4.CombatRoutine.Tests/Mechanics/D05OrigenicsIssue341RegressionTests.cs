@@ -251,14 +251,14 @@ public sealed class D05OrigenicsIssue341RegressionTests
 
         // 旧硬编码 delay=7.3f 在 59.514s 已过期；修复后在 59.900s 仍须活跃。
         Emit(module, sink, runState, in boss, 59.900f);
-        Assert.Contains(sink.HazardMeta.ToArray(), m => m.ActionId == 36469u);
+        Assert.Contains(sink.Hazards.ToArray(), m => m.ActionId == 36469u);
 
         // 同波次重复 ActionEffect 36469 不应连弹两项。
         var sweep1 = new ActorCastInfo { ActionId = 36469u, StartSec = 59.933f, EndSec = 59.933f };
         module.DispatchEventCast(in boss, in sweep1, 59.933f);
         module.DispatchEventCast(in boss, in sweep1, 59.960f);
         Emit(module, sink, runState, in boss, 60.0f);
-        var metaAfterPop = sink.HazardMeta.ToArray();
+        var metaAfterPop = sink.Hazards.ToArray();
         Assert.Contains(metaAfterPop, m => m.ActionId == 36470u);
         Assert.Contains(metaAfterPop, m => m.ActionId == 36471u);
 

@@ -94,7 +94,7 @@ internal static class ScholarGcdRules
 
     private static ResolverResult UrgentIdleHeal(in ScholarContext ctx) =>
         ScholarHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.IsSoilSettled) is { Outcome: ResolverOutcome.Execute } urgentIdleHeal
-            ? ResolverResult.Execute(urgentIdleHeal.Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(urgentIdleHeal.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     private static ResolverResult HealEmergency(in ScholarContext ctx) =>
@@ -123,17 +123,17 @@ internal static class ScholarGcdRules
 
     private static ResolverResult IdleHealOgcd(in ScholarContext ctx) =>
         ScholarHealing.Ogcd(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs, ctx.IsSoilSettled) is { Outcome: ResolverOutcome.Execute } idleHeal
-            ? ResolverResult.Execute(idleHeal.Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(idleHeal.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     private static ResolverResult IdleDissolveUnionOgcd(in ScholarContext ctx) =>
         ScholarHealing.TryDissolveFeyUnion(ctx.Frame, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs) is { Outcome: ResolverOutcome.Execute } dissolve
-            ? ResolverResult.Execute(dissolve.Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(dissolve.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     private static ResolverResult IdleAetherpactOgcd(in ScholarContext ctx) =>
         ScholarHealing.TryAetherpact(ctx.Frame, ctx.Allies, ctx.Gauge, ctx.Heal, ctx.Timeline, ctx.TimelineNowMs) is { Outcome: ResolverOutcome.Execute } aetherpact
-            ? ResolverResult.Execute(aetherpact.Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(aetherpact.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     private static ResolverResult IdleDamageOgcd(in ScholarContext ctx, out string? subRuleId)
@@ -153,7 +153,7 @@ internal static class ScholarGcdRules
             out var rawRuleId,
             ctx.AimedAt);
         var idleCandidate = rawResult.Outcome == ResolverOutcome.Execute
-            ? ResolverResult.Execute(rawResult.Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(rawResult.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : rawResult;
         return AcrResolverRouter.FilterIdleOgcd(in idleCandidate, rawRuleId, out subRuleId);
     }

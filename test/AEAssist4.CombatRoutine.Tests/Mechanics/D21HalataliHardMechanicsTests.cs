@@ -205,7 +205,7 @@ public sealed class D21HalataliHardMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidIronBall)
                 {
                     Assert.Equal(Boss1Center.X, h.Origin.X, 2);
@@ -300,7 +300,7 @@ public sealed class D21HalataliHardMechanicsTests
             var seenB2 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidColdStare)
                 {
                     Assert.Equal(Boss2Center.X, sink.Hazards[i].Origin.X, 2);
@@ -334,7 +334,7 @@ public sealed class D21HalataliHardMechanicsTests
             var seenB3 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidThalsFury)
                 {
                     Assert.Equal(12.0f, sink.Hazards[i].EndSec - t2, 2);

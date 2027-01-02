@@ -41,7 +41,6 @@ internal static partial class WorldHintsAndEdgeLogSystem
         in ArenaBounds arena,
         in SolverResult result,
         ReadOnlySpan<HazardPrimitive> activeHazards,
-        ReadOnlySpan<HazardMetadata> mergedMeta,
         string modeTag,
         MechanicsTakeoverReason takeoverReason,
         string? movementOwner,
@@ -58,7 +57,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
             {
                 logState.PrevNeedsMove = result.NeedsMove;
                 logState.PrevTargetXZ = result.TargetPoint;
-                var topHazardActionId = FindTopHazardActionId(activeHazards, mergedMeta, playerXZ, perception.NowSec);
+                var topHazardActionId = FindTopHazardActionId(activeHazards, playerXZ, perception.NowSec);
                 CombatLog.TrustMovePlan(
                     result.Tier.ToString(),
                     result.TargetPoint.X,
@@ -545,6 +544,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
             HealCheckPlayersMask = sink.HealCheckPlayersMask,
             IsPlayerInDirectionalParryArc = objective.IsPlayerInDirectionalParryArc,
             AntiKnockbackPlan = objective.AntiKnockbackPlan,
+            AntiKnockbackWindow = objective.AntiKnockbackWindow,
             SuppressActions = sink.SuppressActions
                 || (gate.StillnessEnforced && gate.EffectiveSpecialMode == WorldSpecialMode.Pyretic),
             SuppressTargetFacingActions = objective.FacingPreLockActive,
@@ -1085,7 +1085,6 @@ internal static partial class WorldHintsAndEdgeLogSystem
 
     private static uint? FindTopHazardActionId(
         ReadOnlySpan<HazardPrimitive> hazards,
-        ReadOnlySpan<HazardMetadata> metas,
         Vector2 playerXZ,
         float nowSec)
     {
@@ -1093,7 +1092,7 @@ internal static partial class WorldHintsAndEdgeLogSystem
         var bestSdf = float.PositiveInfinity;
         for (var i = 0; i < hazards.Length; i++)
         {
-            var aid = FindHazardActionId(metas, hazards[i].Id, i);
+            var aid = hazards[i].ActionId;
             if (aid == 0u)
                 continue;
 
@@ -1109,28 +1108,5 @@ internal static partial class WorldHintsAndEdgeLogSystem
         }
 
         return bestActionId > 0u ? bestActionId : null;
-    }
-
-    private static uint FindHazardActionId(
-        ReadOnlySpan<HazardMetadata> metas,
-        uint hazardId,
-        int hintIndex)
-    {
-        // ResolvedHazards 与 MergedHazardMeta 可能因协同过滤丢弃过期危险而错位，非零 HazardId 须按 RuleId 对齐。
-        if (hazardId != 0u)
-        {
-            if ((uint)hintIndex < (uint)metas.Length && metas[hintIndex].RuleId == hazardId)
-                return metas[hintIndex].ActionId;
-
-            for (var i = 0; i < metas.Length; i++)
-            {
-                if (metas[i].RuleId == hazardId)
-                    return metas[i].ActionId;
-            }
-
-            return 0u;
-        }
-
-        return (uint)hintIndex < (uint)metas.Length ? metas[hintIndex].ActionId : 0u;
     }
 }

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "paladin",
   "encounterId": "ecs-paladin",
-  "encounterHash": "5b50c40ea4f0ace6",
-  "liveCasts": {"scriptHash":"5b50c40ea4f0ace6ff62cf06626967fdf5e38f507cb608bdccc9a7aa1572106a","cast":[],"area":[8134,8137,8141],"damage":[],"knockback":[]},
+  "encounterHash": "a3b6e7cbf34188c7",
+  "liveCasts": {"contentHash":"a3b6e7cbf34188c7943483811f6423e39327b28b88641124b1f4b32d1f55ea87","cast":[],"area":[8134,8137,8141],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

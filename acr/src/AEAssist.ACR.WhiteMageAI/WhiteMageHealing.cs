@@ -406,7 +406,7 @@ internal sealed class WhiteMageHealing
             return ResolverResult.StopForFrame;
 
         var next = IntentBuild.Ogcd(Caress.Key, target: ActionTarget.Self);
-        return ResolverResult.Execute(next.Intent with { AllowIdleOgcd = true });
+        return ResolverResult.Execute(next.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     private static bool AwaitingCaress(ICombatFrame frame) =>

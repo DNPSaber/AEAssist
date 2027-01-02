@@ -82,7 +82,7 @@ public static class StatusQuery
                 if (status.TargetObjectId == targetObjectId
                     && status.StatusId == statusId
                     && FrameQuery.IsStatusActive(in status)
-                    && (status.RemainingMs is null || status.RemainingMs.Value > afterMs))
+                    && (status.IsPermanent || status.RemainingMs is null || status.RemainingMs.Value > afterMs))
                 {
                     return true;
                 }
@@ -99,7 +99,7 @@ public static class StatusQuery
             if (status.TargetObjectId == targetObjectId
                 && status.StatusId == statusId
                 && FrameQuery.IsStatusActive(in status)
-                && (status.RemainingMs is null || status.RemainingMs.Value > afterMs))
+                && (status.IsPermanent || status.RemainingMs is null || status.RemainingMs.Value > afterMs))
             {
                 return true;
             }
@@ -131,7 +131,7 @@ public static class StatusQuery
                     && FrameQuery.IsStatusActive(in status))
                 {
                     found = true;
-                    var rem = status.RemainingMs ?? long.MaxValue;
+                    var rem = status.IsPermanent || status.RemainingMs is null ? long.MaxValue : status.RemainingMs.Value;
                     if (rem > maxRemainingMs)
                         maxRemainingMs = rem;
                 }
@@ -150,7 +150,7 @@ public static class StatusQuery
                 && FrameQuery.IsStatusActive(in status))
             {
                 found = true;
-                var rem = status.RemainingMs ?? long.MaxValue;
+                var rem = status.IsPermanent || status.RemainingMs is null ? long.MaxValue : status.RemainingMs.Value;
                 if (rem > maxRemainingMs)
                     maxRemainingMs = rem;
             }
@@ -182,7 +182,7 @@ public static class StatusQuery
                     && status.StatusId == statusId
                     && FrameQuery.IsStatusActive(in status))
                 {
-                    var rem = status.RemainingMs ?? long.MaxValue;
+                    var rem = status.IsPermanent || status.RemainingMs is null ? long.MaxValue : status.RemainingMs.Value;
                     var s = status.Stacks ?? defaultStacks;
                     if (!found || rem > remainingMs || (rem == remainingMs && s > stacks))
                     {
@@ -205,7 +205,7 @@ public static class StatusQuery
                 && status.StatusId == statusId
                 && FrameQuery.IsStatusActive(in status))
             {
-                var rem = status.RemainingMs ?? long.MaxValue;
+                var rem = status.IsPermanent || status.RemainingMs is null ? long.MaxValue : status.RemainingMs.Value;
                 var s = status.Stacks ?? defaultStacks;
                 if (!found || rem > remainingMs || (rem == remainingMs && s > stacks))
                 {

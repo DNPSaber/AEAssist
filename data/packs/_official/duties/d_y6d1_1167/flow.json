@@ -164,6 +164,19 @@
       "postCombatWaveGraceSec": 4
     },
     {
+      "id": "wait_boat_dock",
+      "kind": "Wait",
+      "position": {
+        "x": -69,
+        "y": -194,
+        "z": -31.5
+      },
+      "toleranceYalms": 5,
+      "waitCondition": "None",
+      "waitThreshold": 0,
+      "waitTimeoutSec": 12
+    },
+    {
       "id": "trans_boat_disembark",
       "kind": "Transition",
       "label": "boat_disembark",
@@ -181,14 +194,14 @@
         }
       ],
       "bypassNavmesh": true,
-      "directMoveDurationSec": 18,
+      "directMoveDurationSec": 45,
       "expectedDestination": {
         "x": -52,
         "y": -202.846,
         "z": -31
       },
       "transitionMinDisplacementYalms": 8,
-      "transitionTimeoutSec": 45
+      "transitionTimeoutSec": 90
     },
     {
       "id": "lgb_wp_5",

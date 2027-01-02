@@ -12,6 +12,7 @@ internal static class BlackMageSettings
     public const string AutoManafont = "auto-manafont";
     public const string AutoTriplecast = "auto-triplecast";
     public const string AutoSwiftcast = "auto-swiftcast";
+    public const string SwiftcastIceEntry = "swiftcast-ice-entry";
     public const string AutoMobility = "auto-mobility";
     public const string SavePolyglot = "save-polyglot";
 
@@ -28,6 +29,8 @@ internal static class BlackMageSettings
     public const string MutAutoTriplecastOff = "mut.auto_triplecast.off";
     public const string MutAutoSwiftcastOn = "mut.auto_swiftcast.on";
     public const string MutAutoSwiftcastOff = "mut.auto_swiftcast.off";
+    public const string MutSwiftcastIceEntryOn = "mut.swiftcast_ice_entry.on";
+    public const string MutSwiftcastIceEntryOff = "mut.swiftcast_ice_entry.off";
     public const string MutAutoMobilityOn = "mut.auto_mobility.on";
     public const string MutAutoMobilityOff = "mut.auto_mobility.off";
     public const string MutSavePolyglotOn = "mut.save_polyglot.on";
@@ -82,6 +85,13 @@ internal static class BlackMageSettings
                 sectionKey: "ai.blm.section.mobility", // 瞬发与位移
                 descriptionKey: "ai.blm.auto_swiftcast_hint")
             .AddToggle(
+                SwiftcastIceEntry,
+                "ai.blm.swiftcast_ice_entry",       // 即刻火转冰
+                "ai.blm.short.swiftcast_ice_entry", // 即刻进冰
+                defaultValue: false,
+                sectionKey: "ai.blm.section.mobility", // 瞬发与位移
+                descriptionKey: "ai.blm.swiftcast_ice_entry_hint")
+            .AddToggle(
                 AutoMobility,
                 "ai.blm.auto_mobility",       // 自动魔纹步与以太步
                 "ai.blm.short.auto_mobility", // 自动位移
@@ -131,6 +141,12 @@ internal static class BlackMageSettings
                 AutoSwiftcast,
                 "Enable automatic Swiftcast usage",
                 "Disable automatic Swiftcast usage")
+            .AddBoolMutations(
+                MutSwiftcastIceEntryOn,
+                MutSwiftcastIceEntryOff,
+                SwiftcastIceEntry,
+                "Enable Swiftcast Transpose Blizzard III ice entry in live single-target combat",
+                "Disable Swiftcast Transpose Blizzard III ice entry in live single-target combat")
             .AddBoolMutations(
                 MutAutoMobilityOn,
                 MutAutoMobilityOff,

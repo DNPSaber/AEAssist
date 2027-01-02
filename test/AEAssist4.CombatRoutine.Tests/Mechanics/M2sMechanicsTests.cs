@@ -176,7 +176,7 @@ public sealed class M2sMechanicsTests
     {
         var list = new List<HazardPrimitive>();
         var hazards = sink.Hazards;
-        var meta = sink.HazardMeta;
+        var meta = sink.Hazards;
         for (var i = 0; i < hazards.Length; i++)
         {
             if (meta[i].ActionId == actionId)
@@ -405,6 +405,11 @@ public sealed class M2sMechanicsTests
             var shHaz = Assert.Single(FindHazardsByAction(sinkSh, AidSweetheartTouch));
             Assert.Equal(HazardKind.Rect, shHaz.Kind);
             Assert.True(shHaz.Param1 > 4.0f, $"Expected velocity-led length > 4y at 6y/s, got {shHaz.Param1:F2}.");
+
+            // Consumed Sweetheart clears immediately on EventCast 37285 even while still alive.
+            module.DispatchEventCast(in shT1, new ActorCastInfo { ActionId = AidSweetheartTouch, TargetEntityId = MtId }, 18.6f);
+            var sinkShConsumed = RunEmit(module, BuildWorld(18.7f, boss, partyMt, 0, module.CurrentBounds, [shT1], heartStatuses));
+            Assert.Empty(FindHazardsByAction(sinkShConsumed, AidSweetheartTouch));
         }
         finally
         {

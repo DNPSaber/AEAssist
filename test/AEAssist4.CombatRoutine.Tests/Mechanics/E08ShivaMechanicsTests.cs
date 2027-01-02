@@ -301,7 +301,7 @@ public sealed class E08ShivaMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(40f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidPathOfLightHit, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidPathOfLightHit, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - now <= 0.5f);
 
             // Anonymous helper (2000015 / non-boss entity) casting 19979 clears the bait cleanly.
@@ -345,7 +345,7 @@ public sealed class E08ShivaMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(15f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidFrigidWater, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidFrigidWater, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 101_020L, ref frameIdx, new Vector2(100f, 106f), new Vector2(110f, 100f),
                 new EntitySnapshot[] { MakeBoss(bossPos) },
@@ -422,7 +422,7 @@ public sealed class E08ShivaMechanicsTests
                 ]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-            Assert.Equal(AidBitingFrost, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBitingFrost, sink.Hazards[0].ActionId);
 
             module.ResetRun();
             Step(module, tracker, sink, 61_300L, ref frameIdx, new Vector2(100f, 106f), new Vector2(110f, 100f),

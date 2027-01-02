@@ -929,6 +929,199 @@ public readonly struct ArenaBounds : IWalkableDomain
         }
     }
 
+    /// <summary>
+    /// 连续校验线段 <c>[a, b]</c> 是否穿过组合场地（Composite）或复杂多边形场地（ComplexPolygon）中的任意内部空洞
+    /// （统一支持轴对齐/旋转矩形、圆形、凸多边形与复杂多边形空洞；允许切线贴边，零堆分配）。
+    /// </summary>
+    internal bool CrossesHole(Vector2 a, Vector2 b)
+    {
+        var inset = PlayerEdgeInsetYalms;
+        var threshold = inset - 1e-5f;
+
+        if (Kind == ArenaBoundsKind.ComplexPolygon && _complexPolygon is not null)
+            return CrossesComplexPolygonHole(_complexPolygon, a, b, inset, threshold);
+
+        if (Kind != ArenaBoundsKind.Composite || _holes.IsDefaultOrEmpty)
+            return false;
+
+        var holes = _holes.AsSpan();
+        var segMin = Vector2.Min(a, b);
+        var segMax = Vector2.Max(a, b);
+        for (var i = 1; i < holes.Length; i++)
+        {
+            ref readonly var hole = ref holes[i];
+            switch (hole.Kind)
+            {
+                case ArenaBoundsKind.Rect:
+                {
+                    if (hole.RotationRadians == 0f)
+                    {
+                        var gap = Vector2.Max(segMin - hole.Center, hole.Center - segMax);
+                        if (gap.X - hole.Param1 >= inset || gap.Y - hole.Param2 >= inset)
+                            continue;
+                    }
+                    var clearance = HazardSegmentGeometry.ComputeRectMinSdf(
+                        a, b, hole.Center, hole.RotationRadians, hole.Param2, hole.Param1, hole.Param2);
+                    if (clearance < threshold)
+                        return true;
+                    break;
+                }
+                case ArenaBoundsKind.Circle:
+                {
+                    var minDist = HazardSegmentGeometry.PointToSegmentDistance(hole.Center, a, b);
+                    if (minDist - hole.Param1 < threshold)
+                        return true;
+                    break;
+                }
+                case ArenaBoundsKind.ConvexPolygon:
+                {
+                    if (CrossesPolygonContour(hole._vertices.AsSpan(), a, b, threshold))
+                        return true;
+                    break;
+                }
+                case ArenaBoundsKind.ComplexPolygon when hole._complexPolygon is not null:
+                {
+                    var cp = hole._complexPolygon;
+                    if (cp.SignedDistance(a, 0f) > -threshold || cp.SignedDistance(b, 0f) > -threshold)
+                        return true;
+                    for (var p = 0; p < cp.PartCount; p++)
+                    {
+                        var verts = cp.GetPartVertices(p, out _);
+                        if (CrossesPolygonEdges(verts, a, b, threshold))
+                            return true;
+                    }
+                    break;
+                }
+                default:
+                {
+                    var dist = Vector2.Distance(a, b);
+                    if (!float.IsFinite(dist))
+                        return true;
+                    var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
+                    for (var s = 0; s <= steps; s++)
+                    {
+                        var pt = s == 0 ? a : (s == steps ? b : Vector2.Lerp(a, b, s / (float)steps));
+                        if (hole.SignedDistanceInside(pt, applyPlayerInset: false, extraMargin: 0f) > -threshold)
+                            return true;
+                    }
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static bool CrossesComplexPolygonHole(ComplexPolygonArena cp, Vector2 a, Vector2 b, float inset, float threshold)
+    {
+        if (cp.HoleCount <= 0)
+            return false;
+
+        for (var p = 0; p < cp.PartCount; p++)
+        {
+            var verts = cp.GetPartVertices(p, out var isHole);
+            if (!isHole)
+                continue;
+            if (CrossesPolygonContour(verts, a, b, threshold))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool CrossesPolygonContour(ReadOnlySpan<Vector2> verts, Vector2 a, Vector2 b, float threshold)
+    {
+        if (verts.Length < 3)
+            return false;
+        if (PolygonGeometry.SignedDistanceOutside(a, verts) < threshold
+            || PolygonGeometry.SignedDistanceOutside(b, verts) < threshold)
+            return true;
+        return CrossesPolygonEdges(verts, a, b, threshold);
+    }
+
+    private static bool CrossesPolygonEdges(ReadOnlySpan<Vector2> verts, Vector2 a, Vector2 b, float threshold)
+    {
+        var n = verts.Length;
+        if (n < 3)
+            return false;
+        for (int i = 0, j = n - 1; i < n; j = i++)
+        {
+            if (HazardSegmentGeometry.SegmentToSegmentDistance(a, b, verts[j], verts[i]) < threshold)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// 判断轴对齐粗格 <c>[cellMin, cellMax]</c> 是否完全被外边界外侧或组合场地内任意单个空洞完全覆盖（零堆分配）。
+    /// 对于轴对齐/旋转矩形、圆形与凸多边形空洞，基于 Minkowski 凸性定理校验裁剪矩形四角即可得到充要结论。
+    /// </summary>
+    internal bool IsCellCompletelyBlockedByHole(Vector2 cellMin, Vector2 cellMax)
+    {
+        if (Kind != ArenaBoundsKind.Composite)
+            return false;
+
+        var parts = _holes.AsSpan();
+        if (parts.Length < 2)
+            return false;
+
+        var min = cellMin;
+        var max = cellMax;
+        ref readonly var outer = ref parts[0];
+        if (outer.Kind == ArenaBoundsKind.Rect && outer.RotationRadians == 0f)
+        {
+            var extent = Vector2.Max(Vector2.Zero, new Vector2(outer.Param1, outer.Param2) - new Vector2(outer.PlayerEdgeInsetYalms));
+            min = Vector2.Max(cellMin, outer.Center - extent);
+            max = Vector2.Min(cellMax, outer.Center + extent);
+            if (min.X > max.X || min.Y > max.Y)
+                return true;
+        }
+
+        var inset = PlayerEdgeInsetYalms;
+        var c00 = min;
+        var c10 = new Vector2(max.X, min.Y);
+        var c01 = new Vector2(min.X, max.Y);
+        var c11 = max;
+        var mid = (min + max) * 0.5f;
+        var halfDiag = Vector2.Distance(mid, max);
+
+        for (var i = 1; i < parts.Length; i++)
+        {
+            ref readonly var hole = ref parts[i];
+            switch (hole.Kind)
+            {
+                case ArenaBoundsKind.Rect when hole.RotationRadians == 0f:
+                {
+                    var farthest = new Vector2(mid.X < hole.Center.X ? min.X : max.X, mid.Y < hole.Center.Y ? min.Y : max.Y);
+                    var offset = Vector2.Abs(farthest - hole.Center);
+                    if (offset.X - hole.Param1 >= inset || offset.Y - hole.Param2 >= inset)
+                        continue;
+                    if (hole.SignedDistanceInside(farthest, applyPlayerInset: false) > -inset)
+                        return true;
+                    break;
+                }
+                case ArenaBoundsKind.Rect:
+                case ArenaBoundsKind.Circle:
+                case ArenaBoundsKind.ConvexPolygon:
+                {
+                    // 凸空洞与圆盘（半径 inset）的 Minkowski 和仍为凸集，四角全部落入禁区 ⟺ 整格不可通行。
+                    if (hole.SignedDistanceInside(c00, applyPlayerInset: false) > -inset
+                        && hole.SignedDistanceInside(c10, applyPlayerInset: false) > -inset
+                        && hole.SignedDistanceInside(c01, applyPlayerInset: false) > -inset
+                        && hole.SignedDistanceInside(c11, applyPlayerInset: false) > -inset)
+                        return true;
+                    break;
+                }
+                default:
+                {
+                    // 非凸复杂空洞采用保守内切盘判据，避免误杀仍含可行走边的格子。
+                    if (hole.SignedDistanceInside(mid, applyPlayerInset: false) > halfDiag - inset)
+                        return true;
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+
     private Vector2 FromRectLocal(float forward, float side)
     {
         var (sin, cos) = MathF.SinCos(RotationRadians);

@@ -71,7 +71,7 @@ public sealed class M3nBruteBomberTests : IDisposable
         _module.DispatchCastCancelled(Boss, opener, 203.120f);
         Emit(203.279f);
         CheckLariat(Assert.Single(Sink.Hazards.ToArray()), first, 204.338f);
-        Assert.Equal(first, Assert.Single(Sink.HazardMeta.ToArray()).ActionId);
+        Assert.Equal(first, Assert.Single(Sink.Hazards.ToArray()).ActionId);
         _module.DispatchEventCast(Helper, down, 204.338f);
         _module.DispatchCastFinished(Helper, down, 204.357f);
         Emit(204.8f);
@@ -89,7 +89,7 @@ public sealed class M3nBruteBomberTests : IDisposable
         Emit(205.814f);
         var hazard = Assert.Single(Sink.Hazards.ToArray());
         CheckLariat(hazard, second, up.EndSec);
-        Assert.Equal(second, Assert.Single(Sink.HazardMeta.ToArray()).ActionId);
+        Assert.Equal(second, Assert.Single(Sink.Hazards.ToArray()).ActionId);
         Assert.True(Sink.FutureHazards.IsEmpty);
         var position = new Vector2(first == 39653u ? 93.364f : 106.155f, 98.25f);
         var player = new SolverPlayerState { Position = position, MoveSpeedYalmsPerSec = 6f, EffectiveGcdSec = 2.44f };
@@ -279,7 +279,7 @@ public sealed class M3nBruteBomberTests : IDisposable
             }
             WalkTo(hit - 0.2f);
             CheckSpin(SpinCone(), Facing(step), hit);
-            Assert.Contains(Sink.HazardMeta.ToArray(), m => m.ActionId == cast.ActionId);
+            Assert.Contains(Sink.Hazards.ToArray(), m => m.ActionId == cast.ActionId);
             if (infernal && step == 2)
             {
                 WalkTo(264.15f);
@@ -422,7 +422,7 @@ public sealed class M3nBruteBomberTests : IDisposable
     private HazardPrimitive Rain(uint action, float end)
     {
         var index = Assert.Single(Enumerable.Range(0, Sink.Hazards.Length),
-            i => Sink.HazardMeta[i].ActionId == action && MathF.Abs(Sink.Hazards[i].EndSec - end) < 0.1f);
+            i => Sink.Hazards[i].ActionId == action && MathF.Abs(Sink.Hazards[i].EndSec - end) < 0.1f);
         return Sink.Hazards[index];
     }
 
@@ -432,7 +432,7 @@ public sealed class M3nBruteBomberTests : IDisposable
     {
         var index = Assert.Single(Enumerable.Range(0, Sink.Hazards.Length), i => Sink.Hazards[i].Kind == HazardKind.Circle);
         var circle = Sink.Hazards[index];
-        Assert.Equal(37837u, Sink.HazardMeta[index].ActionId);
+        Assert.Equal(37837u, Sink.Hazards[index].ActionId);
         Assert.Equal(8f, circle.Param1);
         Assert.True(circle.StartSec <= now && circle.EndSec > now);
         return circle;

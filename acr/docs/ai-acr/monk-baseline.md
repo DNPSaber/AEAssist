@@ -19,7 +19,7 @@
 - **团辅、回应战技与斗气（`BurstWindowSnapshot` + `AcrTimelineView`）**：
   - 起手在进战 3 GCD 铺垫后开启 `义结金兰`（120s）与 `红莲极意`（60s），临近团辅或时间轴 `BurstWindows` 前短等（`<= 2.5s`）；偶数分钟爆发药经 `BurstWindowSnapshot.IsWithinBurstWindow` 与 `BurstPotionGuard` 对齐 `红莲极意`/`义结金兰` 窗。
   - `疾风极意`（90s）在距下轮 `红莲极意` `<= 6s` 且余量充足时短等对齐，否则卡 CD；100 级 `乾坤斗气弹` 与 96 级 `绝空拳` 在爆发期优先或临期抢救，不覆盖未消费的 `无相身形` 与震脚必杀链。
-  - 斗气防溢出规则 `mnk.ogcd.chakra-overcap`（义结金兰期间 ≥ 8、常态 ≥ 9）置于爆发药/震脚/真北之上，常规 5 档斗气在震脚之后；`monk-idle-ogcd`（`ResolverLane.Always` + `AcrResolverRouter.FilterIdleOgcd`）仅放行带 `AllowIdleOgcd = true` 的远程 `空鸣拳`/`万象斗气圈`，离开近战且目标在 10 码直线内时按净收益、防溢出、终战停手或远距满斗气 `3_000ms` 防抖倾泻并衔接 `冥想`。
+  - 斗气防溢出规则 `mnk.ogcd.chakra-overcap`（义结金兰期间 ≥ 8、常态 ≥ 9）置于爆发药/震脚/真北之上，常规 5 档斗气在震脚之后；`monk-idle-ogcd`（`ResolverLane.Always` + `AcrResolverRouter.FilterIdleOgcd`）仅放行带 `OgcdWeavePolicy.AllowIdle` 的远程 `空鸣拳`/`万象斗气圈`，离开近战且目标在 10 码直线内时按净收益、防溢出、终战停手或远距满斗气 `3_000ms` 防抖倾泻并衔接 `冥想`。
 - **战前准备、副本留爆发与停手/终战（`AcrTimelineView` + `DungeonTrashQuery`）**：
   - 脱战按 `auto-meditation` 补满 5 斗气；战前 `演武` 限倒计时 `(0.5s, 15s]` 或选中训练假人/迷宫副本且无 `无相身形`/震脚/必杀待发；倒计时自动突进受私有开关 `hold-thunderclap-moving`（默认 `true`）及 `WorldHints` 位移安全门控保护。
   - 开启 `dungeon-save-burst`（默认 `true`）时，四人本残血小怪与无轴四人本 Boss 极残血（`<= 5%`）保留 `义结金兰`、`红莲极意`、`疾风极意` 与双充能 `震脚`。

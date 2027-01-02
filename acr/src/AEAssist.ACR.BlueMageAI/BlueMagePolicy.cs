@@ -123,7 +123,7 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         }
 
         var nowMs = TimelineNowMs(frame);
-        var fightRemainingMs = FightRemainingMs(nowMs);
+        var fightRemainingMs = FightRemainingMs(frame, nowMs);
         var holdForTarget = TargetQuery.TryAttackTarget(frame, out var target, out _)
             && ShouldHoldBurst(frame, in target, context, fightRemainingMs);
         var reserveNow = frame.BurstDisabled || holdForTarget || IsTimelineBurstHeld(nowMs, fightRemainingMs);
@@ -325,10 +325,10 @@ internal sealed class BlueMagePolicy(ICombatTimeline? timelineSource = null)
         return party;
     }
 
-    internal long FightRemainingMs(long nowMs) => _timeline.FightRemainingMs(nowMs);
+    internal long FightRemainingMs(ICombatFrame frame, long nowMs) => _timeline.FightRemainingMs(frame, nowMs);
 
-    internal long NextDowntimeInMs(long nowMs, bool hasAttackableTarget = false) =>
-        _timeline.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget);
+    internal long NextDowntimeInMs(ICombatFrame frame, long nowMs, bool hasAttackableTarget = false) =>
+        _timeline.EffectiveDowntimeInMs(frame, nowMs, hasAttackableTarget);
 
     internal bool IsDotBlacklisted(uint dataId) => _timeline.IsDotBlacklisted(dataId);
 

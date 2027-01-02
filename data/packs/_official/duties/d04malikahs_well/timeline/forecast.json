@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d04malikahs_well",
   "encounterId": "ecs-d04malikahs_well",
-  "encounterHash": "ab7011b647eaa0af",
-  "liveCasts": {"scriptHash":"ab7011b647eaa0af6e9d626b4d274c0af1e41987879522d511fc338df8cc138e","cast":[15591,15592,15599,15600,15609,15610,15886,15887,16776],"area":[15590,15593,15594,15597,15598,15602,15605,15607,15929],"damage":[15589,15595,15601],"knockback":[15596]},
+  "encounterHash": "2b0e49fdc28642f5",
+  "liveCasts": {"contentHash":"2b0e49fdc28642f57fe32f5edc3fba50c099a066b90ec5b357b7f41b90766201","cast":[15591,15600,15886,15887,16776],"area":[15590,15592,15593,15594,15597,15598,15599,15602,15605,15607,15609,15610,15929],"damage":[15589,15595,15601],"knockback":[15596]},
   "coverage": [],
   "windows": []
 }

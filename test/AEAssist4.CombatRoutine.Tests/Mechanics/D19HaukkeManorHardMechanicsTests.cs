@@ -226,9 +226,9 @@ public sealed class D19HaukkeManorHardMechanicsTests
 
             var found1706 = false;
             var found1704 = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == 1706u)
                 {
                     found1706 = true;
@@ -321,9 +321,9 @@ public sealed class D19HaukkeManorHardMechanicsTests
             var found1714 = false;
             var found1717 = false;
             var found1716 = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var rem = sink.Hazards[i].EndSec - nowSec;
                 if (aid == 1714u)
                 {

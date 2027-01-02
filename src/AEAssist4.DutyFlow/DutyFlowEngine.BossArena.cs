@@ -6,7 +6,7 @@ public sealed partial class DutyFlowEngine
 {
     private bool IsBossAlreadyDefeated(in DutyFlowContext ctx, DutyFlowNode node)
     {
-        var effectiveBossDataId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : _node.ObservedBossDataId;
+        var effectiveBossDataId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : _node.Boss.ObservedDataId;
         var alreadyDefeated = _completedNodeIds.Contains(node.Id)
             || (effectiveBossDataId != 0u && _defeatedBossDataIds.Contains(effectiveBossDataId));
         if (!alreadyDefeated)
@@ -19,7 +19,7 @@ public sealed partial class DutyFlowEngine
     private DutyFlowStepResult ExecuteBossArena(in DutyFlowContext ctx, DutyFlowNode node)
     {
         var engagePos = node.Position.ToVector3();
-        var effectiveBossDataId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : _node.ObservedBossDataId;
+        var effectiveBossDataId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : _node.Boss.ObservedDataId;
         InspectBossArenaActors(
             in ctx,
             node,
@@ -45,16 +45,16 @@ public sealed partial class DutyFlowEngine
         // 避免同 DataId 分身/小怪死亡或短暂转阶段在下一帧绕过 3s 确认窗直接跳过。
         if (!bossAlive && hasBossCorpse)
         {
-            _node.BossEngaged = true;
+            _node.Boss.Engaged = true;
             var defeatedId = effectiveBossDataId != 0u ? effectiveBossDataId : corpseBossDataId;
             if (defeatedId != 0u)
-                _node.ObservedBossDataId = defeatedId;
+                _node.Boss.ObservedDataId = defeatedId;
         }
 
         // 队友可能先开打：无论是否配置 PrimaryBossDataId，仍在场外（或仅踩在紫线边缘）时必须继续走入安全场地内，避免被封锁线关在门外。
         var inArena = _node.ArrivedAtNode || IsPlayerSafelyInsideBossArena(node, ctx.PlayerPosition);
         var crossFloorOnlyCombat = IsCrossFloorOnlyCombat(in ctx);
-        var allowCrossFloorBossDefeatConfirm = crossFloorOnlyCombat && _node.BossEngaged && !bossAlive && inArena;
+        var allowCrossFloorBossDefeatConfirm = crossFloorOnlyCombat && _node.Boss.Engaged && !bossAlive && inArena;
         if (ctx.InCombat && !allowCrossFloorBossDefeatConfirm)
         {
             if (effectiveBossDataId != 0u)
@@ -62,29 +62,30 @@ public sealed partial class DutyFlowEngine
                 if ((bossAlive && (bossInCombat || ctx.EncounterInBossBattle))
                     || (inArena && (!bossAlive || ctx.EncounterInBossBattle)))
                 {
-                    _node.BossEngaged = true;
+                    _node.Boss.Engaged = true;
                 }
             }
             else if (bossAlive && (bossInCombat || ctx.EncounterInBossBattle))
             {
-                _node.BossEngaged = true;
+                _node.Boss.Engaged = true;
                 if (aliveBossDataId != 0u)
-                    _node.ObservedBossDataId = aliveBossDataId;
+                    _node.Boss.ObservedDataId = aliveBossDataId;
             }
             else if (inArena && (ctx.EncounterInBossBattle || (!bossAlive && !HasNonBossEnemyInCombat(in ctx))))
             {
-                _node.BossEngaged = true;
+                _node.Boss.Engaged = true;
             }
 
             if (TryRunSetPosPullNpcCombatLanding(in ctx, out var bossCombatLandingResult))
                 return bossCombatLandingResult;
 
             AbortActiveSetPosPullNpcIfNeeded();
+            ClearSetPosPullNpcWaypointSettleTimer();
             _node.ArrivedAtNode = inArena;
-            _node.BossGoneSinceSec = float.NegativeInfinity;
-            _node.EngageWaitStartSec = float.NegativeInfinity;
+            _node.Boss.GoneTimer.Reset();
+            _node.Boss.EngageWaitTimer.Reset();
 
-            var bossBattleStarted = _node.BossEngaged || bossInCombat || ctx.EncounterInBossBattle;
+            var bossBattleStarted = _node.Boss.Engaged || bossInCombat || ctx.EncounterInBossBattle;
             if (inArena || IsOutsideTrashCombat(in ctx, bossBattleStarted, bossAlive, bossInCombat))
                 return HoldForCombat(in ctx);
 
@@ -98,12 +99,57 @@ public sealed partial class DutyFlowEngine
 
         if (!_node.ArrivedAtNode)
         {
+            if (!_node.Boss.ArrivedAtStaging && !inArena && _node.Pull.WaypointIndex < node.Waypoints.Count)
+            {
+                for (var wpStep = 0; wpStep < MaxSameTickAdvances; wpStep++)
+                {
+                    SkipPassedWaypoints(ctx.PlayerPosition, node);
+                    if (_node.Pull.WaypointIndex >= node.Waypoints.Count)
+                        break;
+
+                    var wp = node.Waypoints[_node.Pull.WaypointIndex].ToVector3();
+                    if (IsWithin(ctx.PlayerPosition, wp, node.ToleranceYalms))
+                    {
+                        ClearSetPosPullNpcLandingState();
+                        _lastReachedAnchorPos = wp;
+                        _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
+                        if (!ctx.InCombat && ShouldWaitAfterSetPosWaypointArrival(in ctx, node, wp))
+                        {
+                            ApplyCombatState(active: true, suspendAutoTarget: false);
+                            _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
+                            SetState(DutyFlowState.RunningNode);
+                            return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
+                        }
+
+                        ClearSetPosPullNpcWaypointSettleTimer();
+                        _node.Pull.WaypointIndex++;
+                        ResetAutoSlopeSegmentState();
+                        continue;
+                    }
+
+                    if (TryRunSetPosPullNpc(in ctx, node, _node.Pull.WaypointIndex, wp, isCombatTarget: false, out var wpPullNpcResult))
+                        return wpPullNpcResult;
+
+                    ApplyCombatState(active: true, suspendAutoTarget: false);
+                    SetState(DutyFlowState.RunningNode);
+                    var wpDistSq = HorizontalDistanceSquared(ctx.PlayerPosition, wp);
+                    var wpStopDist = Math.Clamp(node.ToleranceYalms * StopDistanceFactor, 0.35f, 3.8f);
+                    var segOrigin = ResolveWaypointSegmentOrigin(node, _node.Pull.WaypointIndex);
+                    return IssueMoveWithWatchdog(
+                        in ctx,
+                        wp,
+                        wpStopDist,
+                        requestSprint: wpDistSq >= SprintRequestDistanceYalms * SprintRequestDistanceYalms,
+                        bypassNavmesh: ResolveBypassNavmesh(node, ctx.PlayerPosition, wp, segOrigin));
+                }
+            }
+
             var profile = _roleProfile ?? DutyFlowRoleProfile.CreateDefault(ctx.PlayerRole);
             var effectivePolicy = node.PullPolicy ?? profile.PullPolicy;
             var resolvedRole = profile.Role != DutyFlowRoleCategory.None ? profile.Role : ctx.PlayerRole;
             var isNonTankRole = resolvedRole != DutyFlowRoleCategory.Tank;
             var hasNpcTank = TryGetNpcTank(in ctx, out var npcTank);
-            var npcTankLeads = !_node.BossEngaged && hasNpcTank && (effectivePolicy == DutyPullPolicy.NpcTankLead || isNonTankRole);
+            var npcTankLeads = !_node.Boss.Engaged && hasNpcTank && (effectivePolicy == DutyPullPolicy.NpcTankLead || isNonTankRole);
             var npcTankEngaged = hasNpcTank && (npcTank.InCombat || bossInCombat || ctx.EncounterInBossBattle);
             var isUnboundedArena = node.ArenaBounds is null || node.ArenaBounds.Shape == DutyArenaShape.Unbounded;
 
@@ -114,9 +160,10 @@ public sealed partial class DutyFlowEngine
                     return npcTankCombatLandingResult;
 
                 AbortActiveSetPosPullNpcIfNeeded();
-                _node.NpcTankWaitStartSec = float.NegativeInfinity;
-                var bossBattleStarted = _node.BossEngaged || bossInCombat || ctx.EncounterInBossBattle;
-                var arrivedForBoss = inArena || (isUnboundedArena && _node.ArrivedAtStaging);
+                ClearSetPosPullNpcWaypointSettleTimer();
+                _node.Boss.NpcTankWaitTimer.Reset();
+                var bossBattleStarted = _node.Boss.Engaged || bossInCombat || ctx.EncounterInBossBattle;
+                var arrivedForBoss = inArena || (isUnboundedArena && _node.Boss.ArrivedAtStaging);
                 if (arrivedForBoss || IsOutsideTrashCombat(in ctx, bossBattleStarted, bossAlive, bossInCombat))
                 {
                     if (arrivedForBoss)
@@ -139,7 +186,7 @@ public sealed partial class DutyFlowEngine
             }
 
             // 由 NPC 坦克领跑且尚未接战：先以挂起自动选敌/关战斗态停在场地入口内安全候战点，避免远程/治疗/近战直冲 Boss 中心脸开怪。
-            if (npcTankLeads && !_node.NpcTankWaitTimedOut)
+            if (npcTankLeads && !_node.Boss.NpcTankWaitTimedOut)
             {
                 EnsureNodeEntryRecorded(in ctx);
                 var stagingPos = ComputeBossStagingPosition(in ctx, node, profile);
@@ -148,13 +195,13 @@ public sealed partial class DutyFlowEngine
                     : Math.Clamp(node.ToleranceYalms, 0.5f, 1.5f);
                 var alreadyCloserInside = inArena
                     && HorizontalDistanceSquared(ctx.PlayerPosition, engagePos) <= HorizontalDistanceSquared(stagingPos, engagePos);
-                var atStaging = _node.ArrivedAtStaging
+                var atStaging = _node.Boss.ArrivedAtStaging
                     || IsWithin(ctx.PlayerPosition, stagingPos, stagingTolerance)
                     || alreadyCloserInside;
 
                 if (!atStaging)
                 {
-                    if (TryRunSetPosPullNpc(in ctx, node, waypointIndex: 0, stagingPos, isCombatTarget: true, out var stagingPullNpcResult))
+                    if (TryRunSetPosPullNpc(in ctx, node, waypointIndex: node.Waypoints.Count, stagingPos, isCombatTarget: true, out var stagingPullNpcResult))
                         return stagingPullNpcResult;
 
                     ApplyCombatState(active: false, suspendAutoTarget: true);
@@ -169,42 +216,40 @@ public sealed partial class DutyFlowEngine
                         bypassNavmesh: ResolveBypassNavmesh(node, ctx.PlayerPosition, stagingPos));
                 }
 
-                _node.ArrivedAtStaging = true;
+                _node.Boss.ArrivedAtStaging = true;
                 _lastReachedAnchorPos = ctx.PlayerPosition;
                 _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
 
                 if (node.WaitForParty && !ArePartyMembersWithin(in ctx, node.PartyGatherDistanceYalms))
                 {
-                    if (float.IsNegativeInfinity(_node.WaitStartSec))
-                        _node.WaitStartSec = ctx.NowSec;
+                    _node.Boss.GatherWaitTimer.StartIfNotRunning(ctx.NowSec);
 
                     ApplyCombatState(active: false, suspendAutoTarget: true);
                     SetState(DutyFlowState.WaitingTransition);
                     if (PauseWaitTimerIfLoadingOrCutscene(in ctx))
                         return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
 
-                    if ((ctx.NowSec - _node.WaitStartSec) < node.WaitTimeoutSec)
+                    if (!_node.Boss.GatherWaitTimer.HasElapsed(ctx.NowSec, node.WaitTimeoutSec))
                         return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
                 }
 
-                if (float.IsNegativeInfinity(_node.NpcTankWaitStartSec))
-                    _node.NpcTankWaitStartSec = ctx.NowSec;
+                _node.Boss.NpcTankWaitTimer.StartIfNotRunning(ctx.NowSec);
 
                 ApplyCombatState(active: false, suspendAutoTarget: true);
                 SetState(DutyFlowState.WaitingTransition);
                 if (PauseWaitTimerIfLoadingOrCutscene(in ctx))
                     return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
 
-                if ((ctx.NowSec - _node.NpcTankWaitStartSec) < NpcTankEngageWaitTimeoutSec)
+                if (!_node.Boss.NpcTankWaitTimer.HasElapsed(ctx.NowSec, NpcTankEngageWaitTimeoutSec))
                     return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
 
-                _node.NpcTankWaitTimedOut = true;
-                _node.NpcTankWaitStartSec = float.NegativeInfinity;
+                _node.Boss.NpcTankWaitTimedOut = true;
+                _node.Boss.NpcTankWaitTimer.Reset();
             }
 
             if (!IsWithin(ctx.PlayerPosition, engagePos, node.ToleranceYalms))
             {
-                if (TryRunSetPosPullNpc(in ctx, node, waypointIndex: 0, engagePos, isCombatTarget: true, out var engagePullNpcResult))
+                if (TryRunSetPosPullNpc(in ctx, node, waypointIndex: node.Waypoints.Count, engagePos, isCombatTarget: true, out var engagePullNpcResult))
                     return engagePullNpcResult;
 
                 ApplyCombatState(active: true, suspendAutoTarget: false);
@@ -220,14 +265,13 @@ public sealed partial class DutyFlowEngine
         _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
 
         // 击杀判定：曾经开打、人在场内且脱战，首领持续不在存活列表里。脱战而首领仍存活说明它已重置，回到等待开怪。
-        if (_node.BossEngaged && !bossAlive)
+        if (_node.Boss.Engaged && !bossAlive)
         {
-            if (float.IsNegativeInfinity(_node.BossGoneSinceSec))
-                _node.BossGoneSinceSec = ctx.NowSec;
+            _node.Boss.GoneTimer.StartIfNotRunning(ctx.NowSec);
 
-            if ((ctx.NowSec - _node.BossGoneSinceSec) >= BossGoneConfirmSec)
+            if (_node.Boss.GoneTimer.HasElapsed(ctx.NowSec, BossGoneConfirmSec))
             {
-                var defeatedId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : _node.ObservedBossDataId;
+                var defeatedId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : _node.Boss.ObservedDataId;
                 if (defeatedId != 0u)
                     _defeatedBossDataIds.Add(defeatedId);
                 _completedNodeIds.Add(node.Id);
@@ -242,26 +286,24 @@ public sealed partial class DutyFlowEngine
             return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false, in ctx);
         }
 
-        _node.BossGoneSinceSec = float.NegativeInfinity;
+        _node.Boss.GoneTimer.Reset();
 
         // 限时等待队友集合并挂起自动选敌；超时仍继续开怪，队友会在战斗中跟上。
         if (node.WaitForParty && !ArePartyMembersWithin(in ctx, node.PartyGatherDistanceYalms))
         {
-            if (float.IsNegativeInfinity(_node.WaitStartSec))
-                _node.WaitStartSec = ctx.NowSec;
+            _node.Boss.GatherWaitTimer.StartIfNotRunning(ctx.NowSec);
 
             ApplyCombatState(active: false, suspendAutoTarget: true);
             SetState(DutyFlowState.WaitingTransition);
             if (PauseWaitTimerIfLoadingOrCutscene(in ctx))
                 return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
 
-            if ((ctx.NowSec - _node.WaitStartSec) < node.WaitTimeoutSec)
+            if (!_node.Boss.GatherWaitTimer.HasElapsed(ctx.NowSec, node.WaitTimeoutSec))
                 return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
         }
 
-        if (float.IsNegativeInfinity(_node.EngageWaitStartSec))
-            _node.EngageWaitStartSec = ctx.NowSec;
-        if ((ctx.NowSec - _node.EngageWaitStartSec) >= BossEngageTimeoutSec)
+        _node.Boss.EngageWaitTimer.StartIfNotRunning(ctx.NowSec);
+        if (_node.Boss.EngageWaitTimer.HasElapsed(ctx.NowSec, BossEngageTimeoutSec))
         {
             return Fail(
                 DutyFlowFailureReason.WaitTimeout,
@@ -386,9 +428,9 @@ public sealed partial class DutyFlowEngine
 
     private bool IsOutsideTrashCombatForAnchor(in DutyFlowContext ctx, DutyFlowNode node)
     {
-        var effectiveBossDataId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : _node.ObservedBossDataId;
+        var effectiveBossDataId = node.PrimaryBossDataId != 0u ? node.PrimaryBossDataId : _node.Boss.ObservedDataId;
         InspectBossArenaActors(in ctx, node, effectiveBossDataId, out var bossAlive, out var bossInCombat, out _, out _, out _);
-        var bossBattleStarted = _node.BossEngaged || bossInCombat || ctx.EncounterInBossBattle;
+        var bossBattleStarted = _node.Boss.Engaged || bossInCombat || ctx.EncounterInBossBattle;
         return IsOutsideTrashCombat(in ctx, bossBattleStarted, bossAlive, bossInCombat);
     }
 

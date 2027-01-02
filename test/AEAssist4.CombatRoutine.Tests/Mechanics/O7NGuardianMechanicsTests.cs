@@ -255,9 +255,9 @@ public sealed class O7NGuardianMechanicsTests
             void AssertHazard(uint aid, HazardKind kind, float expectedDuration, float expectedParam1, float expectedParam2 = 0f)
             {
                 var idx = -1;
-                for (var i = 0; i < sink.HazardMeta.Length; i++)
+                for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId == aid)
+                    if (sink.Hazards[i].ActionId == aid)
                     {
                         idx = i;
                         break;

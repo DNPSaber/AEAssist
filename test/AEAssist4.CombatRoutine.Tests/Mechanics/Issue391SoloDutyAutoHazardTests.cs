@@ -144,7 +144,6 @@ public sealed class Issue391SoloDutyAutoHazardTests
             (AidThrallWaterStack, new ActionGeometryInfo(CastType: 2, EffectRange: 5, XAxisModifier: 0, Range: 100, TargetArea: false, OmenId: 0)));
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
 
         var npcPos = new Vector3(106f, 0f, 96f);
         var frame = MakeSoloDutyFrame(
@@ -166,7 +165,7 @@ public sealed class Issue391SoloDutyAutoHazardTests
                     TargetObjectId: FriendlyNpcAllyId)
             ]);
 
-        var count = sensor.SenseHazards(in frame, hazards, meta, nowSec: 10.0f);
+        var count = sensor.SenseHazards(in frame, hazards, nowSec: 10.0f);
         Assert.Equal(0, count);
 
         Assert.True(sensor.TryBuildAutoStackGoal(in frame, nowSec: 10.0f, out var stackGoal));
@@ -182,7 +181,6 @@ public sealed class Issue391SoloDutyAutoHazardTests
             (AidLineStack, new ActionGeometryInfo(CastType: 8, EffectRange: 0, XAxisModifier: 8, Range: 100, TargetArea: false, OmenId: 2)));
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
 
         var frame = MakeSoloDutyFrame(
             sampledAtMs: 12_000L,
@@ -203,7 +201,7 @@ public sealed class Issue391SoloDutyAutoHazardTests
                     TargetObjectId: FriendlyNpcAllyId)
             ]);
 
-        var count = sensor.SenseHazards(in frame, hazards, meta, nowSec: 12.0f);
+        var count = sensor.SenseHazards(in frame, hazards, nowSec: 12.0f);
         Assert.Equal(0, count);
     }
 }

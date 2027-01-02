@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d13the_clyteum",
   "encounterId": "ecs-d13the_clyteum",
-  "encounterHash": "dfe00bf2f9213880",
-  "liveCasts": {"scriptHash":"dfe00bf2f921388029b71a8a9de762944bc32673a04d39ac5c9a2ca5d25c1400","cast":[48882,48931],"area":[48871,48876,48885,48887,48898,48899,48901,48928,48930,48933,48935,48937,48940,48943,50177,50178,50313,50314,50361,50400],"damage":[48896,48920,50408],"knockback":[48878]},
+  "encounterHash": "5850625f8aa2e48d",
+  "liveCasts": {"contentHash":"5850625f8aa2e48ddb6814cce66465e192eacdb7a601c702022ba504878aa0d3","cast":[48882,48931],"area":[48871,48876,48885,48887,48898,48899,48901,48928,48930,48933,48935,48937,48940,48943,50177,50178,50313,50314,50361,50400],"damage":[48896,48920,50408],"knockback":[48878]},
   "coverage": [],
   "windows": []
 }

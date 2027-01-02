@@ -70,11 +70,11 @@ src/AEAssist4.Jobs/<Job>/
 ### 8. 验证命令
 
 ```powershell
-dotnet build AEAssist4.sln -c Debug -p:Platform=x64
-dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
-dotnet build test/AEAssist4.CombatRoutine.Tests -c Debug -p:Platform=x64
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -automated -noColor
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --headless-smoke
+dotnet build AEAssist4.sln -c Release -p:Platform=x64
+dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
+dotnet build test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -automated -noColor
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --headless-smoke
 dotnet Output/Tools/Timeline.Validator/AEAssist4.Timeline.Validator.dll verify-acr --acr=BardAI --duration-sec=10
 ```

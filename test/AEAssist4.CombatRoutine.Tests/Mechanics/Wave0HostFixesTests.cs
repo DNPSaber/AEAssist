@@ -354,7 +354,6 @@ public sealed class Wave0HostFixesTests
         const ulong allyId = 0x5002UL;
         var sensor = new AutoHazardSensor(new MockMemApiData());
         var hazards = new HazardPrimitive[16];
-        var meta = new HazardMetadata[16];
 
         var frame = new CombatFrame
         {
@@ -379,14 +378,14 @@ public sealed class Wave0HostFixesTests
         // 1. When script owns headmarker 161u, AutoHazardSensor MUST skip it before UpsertUniversalStackCarrier.
         ReadOnlySpan<uint> ownedHeadmarkers = [ownedStackIcon];
         sensor.SenseHazards(
-            in frame, hazards, meta, nowSec: 10.0f,
+            in frame, hazards, nowSec: 10.0f,
             engineOwnedHeadmarkerIds: ownedHeadmarkers);
         Assert.False(sensor.TryBuildAutoStackGoal(in frame, nowSec: 10.0f, out _));
 
         // 2. When headmarker 161u is NOT owned by any script, AutoHazardSensor still emits UniversalStackCarrier AutoStackGoal.
         sensor.ResetTransientEvents(preserveSequenceCursors: false);
         sensor.SenseHazards(
-            in frame, hazards, meta, nowSec: 10.0f,
+            in frame, hazards, nowSec: 10.0f,
             engineOwnedHeadmarkerIds: ReadOnlySpan<uint>.Empty);
         Assert.True(sensor.TryBuildAutoStackGoal(in frame, nowSec: 10.0f, out var autoGoal));
         Assert.Equal(allyId, autoGoal.TargetEntityId);

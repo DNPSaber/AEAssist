@@ -100,11 +100,11 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host -Fast
 
 # 模拟器界面自动化：默认 --suite=all（4 个 IUiTestSuite，37 步），截图输出至 artifacts/ui-tests/zh-cn/screenshots/
-dotnet build test/AEAssist4.Simulator -c Debug -p:Platform=x64
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -Configuration Debug -NoBuild
+dotnet build test/AEAssist4.Simulator -c Release -p:Platform=x64
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -Configuration Release -NoBuild
 
 # 游戏内验证：同时构建 Debug 与 Release 后在 Dalamud 中重载
-dotnet build AEAssist4.sln -c Debug -p:Platform=x64
+dotnet build AEAssist4.sln -c Release -p:Platform=x64
 dotnet build AEAssist4.sln -c Release -p:Platform=x64
 ```
 

@@ -68,10 +68,10 @@ public sealed class EngineAuditGuardrailsTests
             """;
 
         var (errors, warnings) = RunHazardChecker("bad_untether", badSource);
-        Assert.Empty(errors);
-        Assert.Contains(warnings, w => w.Contains("[DG_UNTETHERED_MISSING_ZERO]", StringComparison.Ordinal) && w.Contains("TetherA", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Contains("[DG_UNTETHERED_MISSING_ZERO]", StringComparison.Ordinal) && w.Contains("switch", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Contains("[DG_UNTETHERED_TARGET_ZERO]", StringComparison.Ordinal));
+        Assert.Empty(warnings);
+        Assert.Contains(errors, w => w.Contains("[DG_UNTETHERED_MISSING_ZERO]", StringComparison.Ordinal) && w.Contains("TetherA", StringComparison.Ordinal));
+        Assert.Contains(errors, w => w.Contains("[DG_UNTETHERED_MISSING_ZERO]", StringComparison.Ordinal) && w.Contains("switch", StringComparison.Ordinal));
+        Assert.Contains(errors, w => w.Contains("[DG_UNTETHERED_TARGET_ZERO]", StringComparison.Ordinal));
 
         const string cleanSource = """
             using AEAssist4.Mechanics;
@@ -134,12 +134,12 @@ public sealed class EngineAuditGuardrailsTests
             """;
 
         var (errors, warnings) = RunHazardChecker("bad_tether_icon", badSource);
-        Assert.Empty(errors);
-        Assert.Contains(warnings, w => w.Contains("[DG_TETHER_ID_RANGE]", StringComparison.Ordinal) && w.Contains("14318u", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Contains("[DG_TETHER_ID_RANGE]", StringComparison.Ordinal) && w.Contains("19693u", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Contains("[DG_TETHER_AOE_ZERO_GRACE]", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Contains("[DG_UNREGISTERED_ICON_ID]", StringComparison.Ordinal) && w.Contains("330u", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Contains("[DG_UNREGISTERED_TETHER_ID]", StringComparison.Ordinal) && w.Contains("84u", StringComparison.Ordinal));
+        Assert.Empty(warnings);
+        Assert.Contains(errors, w => w.Contains("[DG_TETHER_ID_RANGE]", StringComparison.Ordinal) && w.Contains("14318u", StringComparison.Ordinal));
+        Assert.Contains(errors, w => w.Contains("[DG_TETHER_ID_RANGE]", StringComparison.Ordinal) && w.Contains("19693u", StringComparison.Ordinal));
+        Assert.Contains(errors, w => w.Contains("[DG_TETHER_AOE_ZERO_GRACE]", StringComparison.Ordinal));
+        Assert.Contains(errors, w => w.Contains("[DG_UNREGISTERED_ICON_ID]", StringComparison.Ordinal) && w.Contains("330u", StringComparison.Ordinal));
+        Assert.Contains(errors, w => w.Contains("[DG_UNREGISTERED_TETHER_ID]", StringComparison.Ordinal) && w.Contains("84u", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -172,9 +172,9 @@ public sealed class EngineAuditGuardrailsTests
             """;
 
         var (errors, warnings) = RunHazardChecker("bad_loop_endsec", badSource);
-        Assert.Empty(errors);
-        Assert.Contains(warnings, w => w.Contains("[DG_LOOP_CONST_HAZARD_ID]", StringComparison.Ordinal));
-        Assert.Contains(warnings, w => w.Contains("[DG_UNCLAMPED_ENDSEC_WITH_MAX_NOW]", StringComparison.Ordinal));
+        Assert.Empty(warnings);
+        Assert.Contains(errors, w => w.Contains("[DG_LOOP_CONST_HAZARD_ID]", StringComparison.Ordinal));
+        Assert.Contains(errors, w => w.Contains("[DG_UNCLAMPED_ENDSEC_WITH_MAX_NOW]", StringComparison.Ordinal));
 
         const string cleanSource = """
             using System;

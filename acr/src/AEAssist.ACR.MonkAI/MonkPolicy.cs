@@ -292,7 +292,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
             var solarOpen = tracker.IsSolarNadiOpen(in gauge);
             var lunarOpen = tracker.IsLunarNadiOpen(in gauge);
             var timelineNowMs = tracker.TimelineNowMs(frame);
-            var fightRemainingMs = _timeline.FightRemainingMs(timelineNowMs);
+            var fightRemainingMs = _timeline.FightRemainingMs(frame, timelineNowMs);
             var preferDoubleLunarOpener = lunarOpen
                 && !solarOpen
                 && frame.Encounter.IsDungeon != true
@@ -738,7 +738,7 @@ internal sealed class MonkPolicy(ICombatTimeline? timelineSource = null)
     {
         _ = actionLocked;
         _ = inUntargetableWindow;
-        return timeline.EffectiveDowntimeInMs(frame.WorldHints, timelineNowMs, hasAttackableTarget);
+        return timeline.EffectiveDowntimeInMs(frame, timelineNowMs, hasAttackableTarget);
     }
 
     internal static long QueueLeadMs(ICombatFrame frame, ActionKind kind)

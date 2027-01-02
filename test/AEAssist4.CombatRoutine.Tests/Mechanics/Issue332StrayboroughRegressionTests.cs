@@ -516,8 +516,8 @@ public sealed class Issue332StrayboroughRegressionTests
             var sensor = new AutoHazardSensor(fakeData);
             var autoHazards = new HazardPrimitive[16];
             var autoCount = sensor.SenseHazards(
-                in frame, autoHazards, Span<HazardMetadata>.Empty, world.NowSec,
-                suppressGenericEventHazards: false,
+                in frame, autoHazards, world.NowSec,
+                sensorPolicy: ScriptSensorPolicy.FullGeneric,
                 engineOwnedActionIds: sink.EngineOwnedActionIds,
                 engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds,
                 engineOwnedTetherIds: sink.EngineOwnedTetherIds);
@@ -583,7 +583,7 @@ public sealed class Issue332StrayboroughRegressionTests
             var onPanelPos = new Vector3(156.9f, -28f, -423.8f);
             var ghostFrame = MakeFrame(99_586L, 3UL, onPanelPos, [bossCast],
                 [new CombatEvent(CombatEventKind.StatusApplied, 0UL, 3949u, 99_586L, SourceOrdinal: 2, SourceSequence: 20, TargetObjectId: LocalPlayerId)],
-                statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0)]);
+                statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0) { IsPermanent = true }]);
 
             var worldGhost = tracker.ProcessFrame(in ghostFrame, activeModule: module);
             sink.BeginFrame(worldGhost.NowSec);
@@ -664,7 +664,7 @@ public sealed class Issue332StrayboroughRegressionTests
             ];
 
             var frame1 = MakeFrame(54_230L, 1UL, playerPos, entities, castEvents, party,
-                statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0)]);
+                statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0) { IsPermanent = true }]);
             multi.SyncActiveBoss(in frame1);
             var module = multi.ActiveBossModule!;
             var world1 = tracker.ProcessFrame(in frame1, activeModule: module);
@@ -771,8 +771,8 @@ public sealed class Issue332StrayboroughRegressionTests
             var sensor = new AutoHazardSensor(CreateFakeActionGeometryData(new Dictionary<uint, ActionGeometryInfo>()));
             var autoHazards = new HazardPrimitive[16];
             var autoCount = sensor.SenseHazards(
-                in frame1, autoHazards, Span<HazardMetadata>.Empty, world1.NowSec,
-                suppressGenericEventHazards: false,
+                in frame1, autoHazards, world1.NowSec,
+                sensorPolicy: ScriptSensorPolicy.FullGeneric,
                 engineOwnedActionIds: sink.EngineOwnedActionIds,
                 engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds,
                 engineOwnedTetherIds: sink.EngineOwnedTetherIds);
@@ -782,7 +782,7 @@ public sealed class Issue332StrayboroughRegressionTests
             var afterPanelPos = new Vector3(138.3f, -28f, -441.4f);
             var frame2 = MakeFrame(40_660L, 3UL, afterPanelPos, [boss, ghostBad],
                 [new CombatEvent(CombatEventKind.StatusApplied, 0UL, 3949u, 40_660L, SourceOrdinal: 2, SourceSequence: 10, TargetObjectId: LocalPlayerId)],
-                statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0)]);
+                statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0) { IsPermanent = true }]);
             var world2 = tracker.ProcessFrame(in frame2, activeModule: module);
             sink.BeginFrame(world2.NowSec);
             module.Update(in world2);
@@ -802,7 +802,7 @@ public sealed class Issue332StrayboroughRegressionTests
                 castTargetId: LocalPlayerId);
             var frame3 = MakeFrame(44_068L, 4UL, new Vector3(150.933f, -28f, -428.199f), [boss, ghostGood],
                 [new CombatEvent(CombatEventKind.Tether, ghostId, 1u, 44_068L, SourceOrdinal: 2, SourceSequence: 20, TargetObjectId: LocalPlayerId)],
-                statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0)]);
+                statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0) { IsPermanent = true }]);
             var world3 = tracker.ProcessFrame(in frame3, activeModule: module);
             sink.BeginFrame(world3.NowSec);
             module.Update(in world3);
@@ -815,7 +815,7 @@ public sealed class Issue332StrayboroughRegressionTests
             [
                 new(CombatEventKind.TetherBroken, ghostId, 0u, 46_880L, SourceOrdinal: 2, SourceSequence: 30),
                 new(CombatEventKind.MapEffect, 0UL, 0x00080004u, 47_552L, SourceOrdinal: 2, SourceSequence: 31, AuxiliaryValue: 11u),
-            ], statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0)]);
+            ], statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0) { IsPermanent = true }]);
             var world4 = tracker.ProcessFrame(in frame4, activeModule: module);
             sink.BeginFrame(world4.NowSec);
             module.Update(in world4);
@@ -870,7 +870,7 @@ public sealed class Issue332StrayboroughRegressionTests
             Assert.Single(sink.Hazards.ToArray());
             var charge = sink.Hazards[0];
             Assert.Equal(HazardKind.Rect, charge.Kind);
-            Assert.Equal(36534u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(36534u, sink.Hazards[0].ActionId);
             Assert.True(charge.SignedDistance(new Vector2(-10.5f, 154.1f)) < 0f);
 
             // Hit (TargetObjectId != 0) clears the stopped doll immediately.
@@ -999,7 +999,7 @@ public sealed class Issue332StrayboroughRegressionTests
             [
                 new(CombatEventKind.StatusApplied, 0UL, 3949u, 44_000L, 2, 4, TargetObjectId: LocalPlayerId),
                 new(CombatEventKind.Tether, ghostId, 1u, 44_800L, 2, 5, TargetObjectId: LocalPlayerId),
-            ], statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0)]);
+            ], statuses: [new StatusSnapshot(LocalPlayerId, 3949u, 0UL, 0L, 0) { IsPermanent = true }]);
             var wGood = tracker.ProcessFrame(in fGood, activeModule: module);
             sink.BeginFrame(wGood.NowSec);
             module.Update(in wGood);

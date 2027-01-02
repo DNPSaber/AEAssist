@@ -7,27 +7,6 @@ namespace AEAssist4.Mechanics;
 /// </summary>
 internal static class MultiWaveLookahead
 {
-    /// <summary>火中取栗（Aftermath）允许的最大等待结算窗口（秒）。</summary>
-    public const float AftermathMaxWaitSec = 2.2f;
-    /// <summary>等待旧威胁结算后的最小安全净空缓冲（秒）。</summary>
-    public const float AftermathClearanceBufferSec = 0.08f;
-    /// <summary>等待时间在统一代价中的微小平局权重（确保无收益时不白等，有收益时果断等待）。</summary>
-    public const float WaitTimeCostWeight = 0.15f;
-    /// <summary>Stage +1 二次起跑切换的基础惩罚（消除无意义的来回折返）。</summary>
-    private const float StageTransitionOverheadYalms = 0.75f;
-    /// <summary>Stage +2 在 2-step Cost-to-Go 中的折扣因子。</summary>
-    private const float Stage2Discount = 0.55f;
-    /// <summary>Stage +1/+2 前瞻最大时间窗（秒）。</summary>
-    private const float LookaheadWindowSec = 8.5f;
-    /// <summary>同波次聚类宽容时间窗（秒）。</summary>
-    private const float WaveClusterSpanSec = 1.35f;
-    /// <summary>默认 Stage +1 Cost-to-Go 权重（未启用 CombatValueField 时使用）。</summary>
-    public const float DefaultStage1CostToGoWeight = 0.85f;
-    /// <summary>非炮台职业温和场边回避起始距离（yalms）。</summary>
-    private const float GeneralOuterRimAvoidanceDistanceYalms = 3.0f;
-    /// <summary>非炮台职业温和场边回避权重（每贴边 1y 等效代价，最高 1.8y）。</summary>
-    private const float GeneralOuterRimAvoidanceWeight = 0.6f;
-
     /// <summary>
     /// 装载 Stage +1/+2 未来前瞻危险至 <see cref="SolverWorkspace.FutureHazards"/>（零堆分配），
     /// 同时兼容显式传入的 <paramref name="explicitFutureHazards"/> 与主危险数组中晚于 Stage 0 窗口的后续波次。
@@ -37,10 +16,11 @@ internal static class MultiWaveLookahead
         ReadOnlySpan<HazardPrimitive> explicitFutureHazards,
         float nowSec,
         float stage0WindowEndSec,
-        in TraversalStateSnapshot traversalState)
+        in TraversalStateSnapshot traversalState,
+        in SolverConfig cfg = default)
     {
         var count = 0;
-        var maxLookaheadSec = nowSec + LookaheadWindowSec;
+        var maxLookaheadSec = nowSec + cfg.EffectiveTuning.L0.LookaheadWindowSec;
 
         for (var i = 0; i < explicitFutureHazards.Length && count < SolverWorkspace.MaxFutureHazards; i++)
         {
@@ -85,12 +65,14 @@ internal static class MultiWaveLookahead
     public static bool AnalyzeStaggeredWaves(
         SolverWorkspace ws,
         float nowSec,
-        out bool hasExpiringAftermathCandidate)
+        out bool hasExpiringAftermathCandidate,
+        in SolverConfig cfg = default)
     {
         hasExpiringAftermathCandidate = false;
         if (ws.ActiveHazardCount < 2)
             return ws.ActiveFutureHazardCount > 0;
 
+        var aftermathMaxWait = cfg.EffectiveTuning.L0.AftermathMaxWaitSec;
         var minStart = float.PositiveInfinity;
         var maxStart = float.NegativeInfinity;
         var minEnd = float.PositiveInfinity;
@@ -108,9 +90,9 @@ internal static class MultiWaveLookahead
             if (h.EndSec < minEnd) minEnd = h.EndSec;
             if (h.EndSec > maxEnd) maxEnd = h.EndSec;
 
-            if (h.EndSec > nowSec + 0.05f && h.EndSec <= nowSec + AftermathMaxWaitSec)
+            if (h.EndSec > nowSec + 0.05f && h.EndSec <= nowSec + aftermathMaxWait)
                 expiringCount++;
-            if (h.EndSec > nowSec + AftermathMaxWaitSec * 0.5f || h.StartSec > nowSec + 0.5f)
+            if (h.EndSec > nowSec + aftermathMaxWait * 0.5f || h.StartSec > nowSec + 0.5f)
                 laterCount++;
         }
 
@@ -156,7 +138,8 @@ internal static class MultiWaveLookahead
         if (!float.IsFinite(t1))
             return 0f;
 
-        var wave1WinEnd = t1 + WaveClusterSpanSec;
+        var l0 = cfg.EffectiveTuning.L0;
+        var wave1WinEnd = t1 + l0.WaveClusterSpanSec;
         var step1Cost = EvaluateSingleFutureWaveEscape(
             ws, in domain, stage0Pos, t1, wave1WinEnd, in combatValue, in cfg, out var step1Pos);
 
@@ -175,9 +158,9 @@ internal static class MultiWaveLookahead
             return step1Cost;
 
         var step2Cost = EvaluateSingleFutureWaveEscape(
-            ws, in domain, step1Pos, t2, t2 + WaveClusterSpanSec, in combatValue, in cfg, out _);
+            ws, in domain, step1Pos, t2, t2 + l0.WaveClusterSpanSec, in combatValue, in cfg, out _);
 
-        return step1Cost + (Stage2Discount * step2Cost);
+        return step1Cost + (l0.Stage2Discount * step2Cost);
     }
 
     /// <summary>向 Stage 0 候选缓冲补充 Stage 0 ∩ Stage +1 联合交集候选点（零堆分配）。</summary>
@@ -189,7 +172,8 @@ internal static class MultiWaveLookahead
         float nowSec,
         float escapeMargin,
         Span<Vector2> dest,
-        int existingCount)
+        int existingCount,
+        in SolverConfig cfg = default)
     {
         var futureCount = ws.ActiveFutureHazardCount;
         if (futureCount <= 0 || existingCount >= dest.Length)
@@ -206,7 +190,7 @@ internal static class MultiWaveLookahead
         if (!float.IsFinite(t1))
             return existingCount;
 
-        var wave1End = t1 + WaveClusterSpanSec;
+        var wave1End = t1 + cfg.EffectiveTuning.L0.WaveClusterSpanSec;
         var count = existingCount;
         Span<Vector2> proj = stackalloc Vector2[8];
         Span<Vector2> stage0Proj = stackalloc Vector2[8];
@@ -293,33 +277,34 @@ internal static class MultiWaveLookahead
         var effPathLen = pathLengthYalms >= 0f ? pathLengthYalms : chordDist;
         var hasPrimaryAnchor = player.ValueZones.TryGetPrimarySelfAnchor(out var primaryAnchor);
         var inAnchor = hasPrimaryAnchor && primaryAnchor.Contains(candidate);
+        var l0 = cfg.EffectiveTuning.L0;
         var allowOuterRim = suppressOuterRimAvoidance
-            || ShouldSuppressOuterRimAvoidance(in domain, in legacyGoal, in hardConstraints, in combatValue, useLayeredObjective);
+            || ShouldSuppressOuterRimAvoidance(in domain, in legacyGoal, in hardConstraints, in combatValue, useLayeredObjective, l0.OuterRimGoalSuppressMarginYalms);
 
         var turretExtra = 0f;
         if (cfg.TurretModeEnabled)
         {
             if (hasPrimaryAnchor && anyInStationAnchor && !inAnchor)
-                turretExtra += primaryAnchor.LeaveCliffPenalty > 0f ? primaryAnchor.LeaveCliffPenalty : 50.0f;
+                turretExtra += primaryAnchor.LeaveCliffPenalty > 0f ? primaryAnchor.LeaveCliffPenalty : l0.DefaultStationCliffPenalty;
             if (!inAnchor && !allowOuterRim && !domain.Arena.IsUnbounded)
             {
                 var distToEdge = domain.Arena.SignedDistanceInside(candidate, applyPlayerInset: true);
-                if (distToEdge < 5.0f)
-                    turretExtra += 1.5f * (5.0f - distToEdge);
+                if (distToEdge < l0.OuterRimAvoidanceDistanceYalms)
+                    turretExtra += l0.OuterRimAvoidanceWeight * (l0.OuterRimAvoidanceDistanceYalms - distToEdge);
             }
             if (anyWithinSlidecast && effPathLen > singleStepCap)
-                turretExtra += 15.0f;
+                turretExtra += l0.SlidecastBudgetPenalty;
             if (effPathLen > maxRatchetCap)
-                turretExtra += 6.0f;
+                turretExtra += l0.BeyondRatchetPenalty;
         }
         else if (!inAnchor && !allowOuterRim && !domain.Arena.IsUnbounded)
         {
             var distToEdge = domain.Arena.SignedDistanceInside(candidate, applyPlayerInset: true);
-            if (distToEdge < GeneralOuterRimAvoidanceDistanceYalms)
-                turretExtra += GeneralOuterRimAvoidanceWeight * (GeneralOuterRimAvoidanceDistanceYalms - distToEdge);
+            if (distToEdge < l0.GeneralOuterRimAvoidanceDistanceYalms)
+                turretExtra += l0.GeneralOuterRimAvoidanceWeight * (l0.GeneralOuterRimAvoidanceDistanceYalms - distToEdge);
         }
 
-        var waitCost = MathF.Max(0f, waitDurationSec) * WaitTimeCostWeight;
+        var waitCost = MathF.Max(0f, waitDurationSec) * l0.WaitTimeCostWeight;
 
         if (!useLayeredObjective && !combatValue.IsActive)
         {
@@ -331,7 +316,7 @@ internal static class MultiWaveLookahead
                 : legacyGoal;
             var pathDetourExtra = MathF.Max(0f, effPathLen - chordDist) * MathF.Max(0.5f, evalGoal.DistanceWeight);
             var ctgCost = stage1CostToGo > 0f && float.IsFinite(stage1CostToGo)
-                ? DefaultStage1CostToGoWeight * stage1CostToGo
+                ? l0.DefaultStage1CostToGoWeight * stage1CostToGo
                 : 0f;
             var total = evalGoal.EvaluateCost(candidate, selfPos, minHazardSdf, turretExtra + pathDetourExtra + ctgCost + waitCost) - hysteresisBonus;
             combatValueCostOut = total;
@@ -355,7 +340,7 @@ internal static class MultiWaveLookahead
         {
             // 多硬约束启用但未配置战斗价值场时：最小路径长度 + Stage +1 Cost-to-Go + 有界软边距。
             var ctgCost = stage1CostToGo > 0f && float.IsFinite(stage1CostToGo)
-                ? DefaultStage1CostToGoWeight * stage1CostToGo
+                ? l0.DefaultStage1CostToGoWeight * stage1CostToGo
                 : 0f;
             var softCost = 0f;
             var softMargin = cfg.SoftMarginYalms > 0f ? cfg.SoftMarginYalms : 0.75f;
@@ -524,7 +509,7 @@ internal static class MultiWaveLookahead
             return 16.0f + MathF.Min(10.0f, MathF.Max(0f, -worstSdf));
 
         var moveDist = Vector2.Distance(startPos, bestEscapePos);
-        return moveDist + (moveDist > 0.35f ? StageTransitionOverheadYalms : 0f);
+        return moveDist + (moveDist > 0.35f ? cfg.EffectiveTuning.L0.StageTransitionOverheadYalms : 0f);
     }
 
     private static float EvaluateFutureWaveMinSdf(
@@ -533,30 +518,9 @@ internal static class MultiWaveLookahead
         float waveStartSec,
         float waveEndSec,
         float margin,
-        out int worstIndex)
-    {
-        var minSdf = float.PositiveInfinity;
-        worstIndex = -1;
-        for (var i = 0; i < ws.ActiveFutureHazardCount; i++)
-        {
-            ref readonly var h = ref ws.FutureHazards[i];
-            if (h.EndSec <= waveStartSec || h.StartSec > waveEndSec)
-                continue;
-
-            var evalSec = MathF.Max(waveStartSec, h.StartSec);
-            var sdf = h.IsMovingOrRotating && MathF.Min(waveEndSec, h.EndSec) > evalSec + 1e-4f
-                ? HazardSweep.EvaluateMinSdf(in h, p, evalSec, MathF.Min(waveEndSec, h.EndSec), margin) - margin
-                : h.SignedDistanceAt(p, evalSec) - margin;
-            if (float.IsNaN(sdf))
-                sdf = float.NegativeInfinity;
-            if (sdf < minSdf)
-            {
-                minSdf = sdf;
-                worstIndex = i;
-            }
-        }
-        return minSdf;
-    }
+        out int worstIndex) =>
+        HazardTemporalEvaluator.EvaluateWindowMinSdfWithWorst(
+            ws.ActiveFutureHazards, p, waveStartSec, waveEndSec, snapshotCushionSec: 0f, margin, out worstIndex);
 
     private static Vector2 ProjectOutOfActiveStage0Hazards(
         SolverWorkspace ws,
@@ -621,9 +585,6 @@ internal static class MultiWaveLookahead
         dest[count++] = pt;
     }
 
-    /// <summary>外圈目标抑制边缘惩罚的场地边界距阈值（yalms）。</summary>
-    internal const float OuterRimGoalSuppressMarginYalms = 5.5f;
-
     /// <summary>
     /// 判断是否应抑制外圈贴边惩罚（当外圈目标、远离目标或外圈软风筝漂移区生效时，允许玩家贴边绕行风筝）。
     /// </summary>
@@ -632,12 +593,13 @@ internal static class MultiWaveLookahead
         in GoalSpec legacyGoal,
         in HardConstraintBuffer hardConstraints,
         in CombatValueField combatValue,
-        bool useLayeredObjective)
+        bool useLayeredObjective,
+        float outerRimGoalSuppressMarginYalms = 5.5f)
     {
         if (domain.Arena.IsUnbounded)
             return false;
 
-        if (IsOuterRimGoal(in domain, in legacyGoal))
+        if (IsOuterRimGoal(in domain, in legacyGoal, outerRimGoalSuppressMarginYalms))
             return true;
 
         if (useLayeredObjective && !hardConstraints.IsEmpty)
@@ -645,14 +607,14 @@ internal static class MultiWaveLookahead
             for (var i = 0; i < hardConstraints.Count; i++)
             {
                 var g = hardConstraints[i].Goal;
-                if (IsOuterRimGoal(in domain, in g))
+                if (IsOuterRimGoal(in domain, in g, outerRimGoalSuppressMarginYalms))
                     return true;
             }
         }
 
         if (combatValue.IsActive
             && combatValue.ValueZones.TryGetSoftDriftZone(out var sd)
-            && domain.Arena.SignedDistanceInside(sd.CenterXZ, applyPlayerInset: true) < OuterRimGoalSuppressMarginYalms)
+            && domain.Arena.SignedDistanceInside(sd.CenterXZ, applyPlayerInset: true) < outerRimGoalSuppressMarginYalms)
         {
             return true;
         }
@@ -660,12 +622,12 @@ internal static class MultiWaveLookahead
         return false;
     }
 
-    private static bool IsOuterRimGoal(in WalkableDomain domain, in GoalSpec goal)
+    private static bool IsOuterRimGoal(in WalkableDomain domain, in GoalSpec goal, float outerRimGoalSuppressMarginYalms)
     {
         if (goal.Kind == GoalKind.StayOutside)
             return true;
         if (goal.Kind is GoalKind.PointAnchor or GoalKind.SoakDisk or GoalKind.SoakCorridor)
-            return domain.Arena.SignedDistanceInside(goal.TargetPosition, applyPlayerInset: true) < OuterRimGoalSuppressMarginYalms;
+            return domain.Arena.SignedDistanceInside(goal.TargetPosition, applyPlayerInset: true) < outerRimGoalSuppressMarginYalms;
         return false;
     }
 }

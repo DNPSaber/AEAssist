@@ -226,7 +226,7 @@ public sealed class D11DzemaelDarkholdMechanicsTests
             var foundGaze = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidVoidMatter)
                 {
                     foundMatter = true;
@@ -261,7 +261,7 @@ public sealed class D11DzemaelDarkholdMechanicsTests
             var foundSmash = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidDoubleSmash)
+                if (sink.Hazards[i].ActionId == AidDoubleSmash)
                 {
                     foundSmash = true;
                     Assert.Equal(-80f, sink.Hazards[i].Origin.X, 1);
@@ -289,7 +289,7 @@ public sealed class D11DzemaelDarkholdMechanicsTests
             var foundHalo = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidGrimHalo)
+                if (sink.Hazards[i].ActionId == AidGrimHalo)
                 {
                     foundHalo = true;
                     Assert.Equal(12f, sink.Hazards[i].Param1, 2);

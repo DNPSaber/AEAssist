@@ -389,8 +389,8 @@ internal readonly ref struct PictomancerContext
             isPrecombat: false, isCountdown: false, precombatHasTarget: false,
             hasTarget, target, native,
             nowMs,
-            policy.Timeline.FightRemainingMs(nowMs),
-            policy.Timeline.EffectiveDowntimeInMs(default, nowMs, hasTarget),
+            policy.Timeline.FightRemainingMs(frame, nowMs),
+            policy.Timeline.EffectiveDowntimeInMs(frame, nowMs, hasTarget),
             isOgcd: false);
     }
 
@@ -413,8 +413,8 @@ internal readonly ref struct PictomancerContext
             isPrecombat: false, isCountdown: false, precombatHasTarget: false,
             hasTarget: true, target, native,
             nowMs,
-            policy.Timeline.FightRemainingMs(nowMs),
-            policy.Timeline.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget: true),
+            policy.Timeline.FightRemainingMs(frame, nowMs),
+            policy.Timeline.EffectiveDowntimeInMs(frame, nowMs, hasAttackableTarget: true),
             isOgcd: true);
     }
 

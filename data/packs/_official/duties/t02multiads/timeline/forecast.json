@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t02multiads",
   "encounterId": "ecs-t02multiads",
-  "encounterHash": "aa2b7028c3df2c28",
-  "liveCasts": {"scriptHash":"aa2b7028c3df2c28aabea24764571715a24ebe485cb8349bda18f57be7d844c0","cast":[1216,1218],"area":[675,1217,1220,1222,1223,1227,1343,1412,1415],"damage":[],"knockback":[]},
+  "encounterHash": "b7580b9f9098e3c3",
+  "liveCasts": {"contentHash":"b7580b9f9098e3c389875bcd521a9a61b887c5d80f4975260340360b33c3f10a","cast":[1216],"area":[675,1217,1218,1220,1222,1223,1227,1343,1412,1415],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

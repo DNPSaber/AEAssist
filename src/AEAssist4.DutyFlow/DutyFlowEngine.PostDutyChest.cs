@@ -602,7 +602,7 @@ public sealed partial class DutyFlowEngine
             ShouldJump: stuck.ShouldJump,
             DeflectDirectionXZ: stuck.DeflectDirectionXZ,
             ShouldReplan: stuck.ShouldReplan,
-            BypassNavmesh: false);
+            TravelMode: DutyFlowTravelMode.NavexPath);
         moveResult = BuildResult(move, stuck, shouldAbort: false);
         return true;
     }

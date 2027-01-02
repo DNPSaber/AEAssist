@@ -128,7 +128,7 @@ internal static class AstrologianGcdRules
         if (raw is not { Outcome: ResolverOutcome.Execute } idleHeal)
             return ResolverResult.NoDecision;
 
-        var idle = ResolverResult.Execute(idleHeal.Intent with { AllowIdleOgcd = true });
+        var idle = ResolverResult.Execute(idleHeal.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         return AcrResolverRouter.FilterIdleOgcd(in idle, IdleHealRuleId, out _);
     }
 
@@ -144,7 +144,7 @@ internal static class AstrologianGcdRules
             ctx.Potion,
             out var ogcdRuleId);
         var idle = raw.Outcome == ResolverOutcome.Execute
-            ? ResolverResult.Execute(raw.Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(raw.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : raw;
         return AcrResolverRouter.FilterIdleOgcd(in idle, ogcdRuleId, out subRuleId);
     }

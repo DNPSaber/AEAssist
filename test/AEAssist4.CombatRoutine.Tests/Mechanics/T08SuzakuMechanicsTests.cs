@@ -322,7 +322,7 @@ public sealed class T08SuzakuMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidIncandescentDiveA, 30_000L, 3, 3UL)]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(AidIncandescentDiveA, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidIncandescentDiveA, sink.Hazards[0].ActionId);
             Assert.Equal(40f, sink.Hazards[0].Param1);
             Assert.Equal(4.5f, sink.Hazards[0].EndSec - t2, 1);
 

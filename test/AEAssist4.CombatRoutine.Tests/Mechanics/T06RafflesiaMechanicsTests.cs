@@ -222,7 +222,7 @@ public sealed class T06RafflesiaMechanicsTests
             var foundAcid = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 1953u)
+                if (sink.Hazards[i].ActionId != 1953u)
                     continue;
                 foundAcid = true;
                 Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -235,8 +235,8 @@ public sealed class T06RafflesiaMechanicsTests
             Step(script, tracker, sink, 13_000L, ref frameIdx, ArenaCenter, ArenaCenter + new Vector2(6f, 0f),
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 1953u, 13_000L, 2, 2UL)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(1953u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(1953u, sink.Hazards[i].ActionId);
 
             // Blighted Bouquet (1949u): emits Pyretic stillness window and clears on CastFinished.
             var tBlight = Step(script, tracker, sink, 20_000L, ref frameIdx, ArenaCenter, ArenaCenter + new Vector2(6f, 0f),
@@ -290,7 +290,7 @@ public sealed class T06RafflesiaMechanicsTests
             var foundCone = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 1945u && sink.Hazards[i].Kind == HazardKind.Cone)
+                if (sink.Hazards[i].ActionId == 1945u && sink.Hazards[i].Kind == HazardKind.Cone)
                     foundCone = true;
             }
             Assert.True(foundCone, "Expected Floral Trap Devour cone (1945u) targeting ally.");
@@ -298,8 +298,8 @@ public sealed class T06RafflesiaMechanicsTests
             Step(script, tracker, sink, 22_000L, ref frameIdx, ArenaCenter + new Vector2(-5f, 0f), ArenaCenter + new Vector2(0f, 8f),
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 1946u, 22_000L, 4, 4UL, TargetObjectId: AllyPlayerId)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(1945u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(1945u, sink.Hazards[i].ActionId);
 
             // Rotten Stench (HM 14u targeting ally): activates LineStackComponent (1954u).
             Step(script, tracker, sink, 30_000L, ref frameIdx, ArenaCenter + new Vector2(-5f, 0f), ArenaCenter + new Vector2(0f, 8f),

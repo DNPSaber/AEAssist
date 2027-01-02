@@ -112,6 +112,23 @@ public readonly struct SolverConfig
     public bool TurretModeEnabled { get; init; }
     /// <summary>时间轴对读条职业站桩与移动的软引导策略（默认 Default，绝不覆盖 EmergencyBreak）。</summary>
     public TimelineTurretHoldMode HoldPolicyMode { get; init; }
+
+    private readonly SolverTuningProfile _tuning;
+    private readonly bool _hasTuning;
+
+    /// <summary>求解器全链路可调参数档案（未显式设置时回退 <see cref="SolverTuningProfile.Default"/>）。</summary>
+    public SolverTuningProfile Tuning
+    {
+        get => _hasTuning ? _tuning : SolverTuningProfile.Default;
+        init
+        {
+            _tuning = value;
+            _hasTuning = true;
+        }
+    }
+
+    /// <summary>安全读取有效调优档案（零堆分配，兼容 default(SolverConfig) 与局部初始化）。</summary>
+    internal SolverTuningProfile EffectiveTuning => _hasTuning ? _tuning : SolverTuningProfile.Default;
 }
 
 /// <summary>求解器输入的玩家瞬时状态。</summary>

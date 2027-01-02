@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t02lakshmi",
   "encounterId": "ecs-t02lakshmi",
-  "encounterHash": "45d9b9a9c0d551f4",
-  "liveCasts": {"scriptHash":"45d9b9a9c0d551f4d55f145abed4f0b55781455a311e017e37f2f603fdbdd6a8","cast":[9345,9346,9348,9350,9351,9352,9353,9354,9357],"area":[9361,9612,9613],"damage":[9026,9347,9362,9363,9373,9374],"knockback":[9349]},
+  "encounterHash": "6385d6676dac1903",
+  "liveCasts": {"contentHash":"6385d6676dac1903ff38df84aca967b14d0fa0daca16a8c0a3b033d84047abb3","cast":[9345,9346,9348,9350,9351,9352,9353,9354,9357],"area":[9361,9612,9613],"damage":[9026,9347,9362,9363,9373,9374],"knockback":[9349]},
   "coverage": [],
   "windows": []
 }

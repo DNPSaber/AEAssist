@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p4s1",
   "encounterId": "ecs-p4s1",
-  "encounterHash": "3efb01a647c1f73b",
-  "liveCasts": {"scriptHash":"3efb01a647c1f73b7561fa0e6a430e38bcdb5c33eb8c5f1bf2726c2943af8511","cast":[],"area":[28280],"damage":[],"knockback":[]},
+  "encounterHash": "060bd26116185b59",
+  "liveCasts": {"contentHash":"060bd26116185b59283c8f4c7dc571d6b30b6465ab455141b2ef8fc40ac8b98c","cast":[],"area":[28280],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

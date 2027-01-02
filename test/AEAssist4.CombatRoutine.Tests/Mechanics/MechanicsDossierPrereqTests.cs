@@ -275,11 +275,10 @@ public sealed class MechanicsDossierPrereqTests
         };
 
         Span<HazardPrimitive> dest = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = new HazardMetadata[8];
-        var count = sensor.SenseHazards(in frame, dest, meta, nowSec: 10.0f);
+        var count = sensor.SenseHazards(in frame, dest, nowSec: 10.0f);
 
         Assert.Equal(1, count);
-        Assert.Equal(43092u, meta[0].ActionId);
+        Assert.Equal(43092u, dest[0].ActionId);
         Assert.Equal(HazardKind.Circle, dest[0].Kind);
         Assert.Equal(4f, dest[0].Param1);
     }

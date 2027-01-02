@@ -862,28 +862,21 @@ public sealed class TacticalPipelineKernel : ITacticalSolveKernel
         if (!HybridAvoidanceSolver.TryFilterHazardForState(in h, fromSec, in traversalState, out var filtered))
             return false;
 
-        var winStart = MathF.Max(fromSec, filtered.StartSec);
-        var winEnd = MathF.Min(toSec, filtered.EndSec);
-        if (winEnd < winStart)
+        var sdf = HazardTemporalEvaluator.EvaluateSingleInWindow(
+            in filtered,
+            point,
+            fromSec,
+            toSec,
+            snapshotCushionSec: 0f,
+            safetyMargin,
+            out var firstHitSec,
+            out var inWindow,
+            includeEndBoundary: true);
+        if (!inWindow || sdf >= 0f)
             return false;
 
-        if (filtered.IsMovingOrRotating && winEnd > winStart + 1e-4f)
-        {
-            var sweepSdf = HazardSweep.EvaluateMinSdf(in filtered, point, winStart, winEnd, safetyMargin, out var firstHitSec) - safetyMargin;
-            if (!float.IsNaN(sweepSdf) && sweepSdf >= 0f)
-                return false;
-            hitSec = float.IsFinite(firstHitSec) ? firstHitSec : winStart;
-            return true;
-        }
-
-        var sdf = filtered.SignedDistanceAt(point, winStart) - safetyMargin;
-        if (float.IsNaN(sdf) || sdf < 0f)
-        {
-            hitSec = winStart;
-            return true;
-        }
-
-        return false;
+        hitSec = float.IsFinite(firstHitSec) ? firstHitSec : MathF.Max(fromSec, filtered.StartSec);
+        return true;
     }
 
     private static bool IsPointSafeAgainst(

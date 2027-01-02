@@ -90,7 +90,7 @@ internal static class DancerOgcdRules
         && (ctx.HasTarget || ctx.ImprovisationLeft <= ImprovisedFinishBeforeExpireMs)
         && PickImprovisedFinish(ctx.Frame) is { } improvisedFinish
             ? ResolverResult.Execute(
-                IntentBuild.Ogcd(improvisedFinish.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true })
+                IntentBuild.Ogcd(improvisedFinish.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     // 仍处于即兴表演引导中（或刚起手尚未落地）且尚不能/尚未决定收尾时，阻断其他能力技防止打断引导。
@@ -106,7 +106,7 @@ internal static class DancerOgcdRules
         && !(ctx.AllowIdle && ctx.HasTarget && ctx.Frame.ExecutionWindow.CanSubmitGcd)
         && BestPartner(ctx.Frame) is { } partnerId
             ? ResolverResult.Execute(
-                IntentBuild.Ogcd(ClosedPosition.Key, target: ActionTarget.ForObjectId(partnerId)).Intent with { AllowIdleOgcd = true })
+                IntentBuild.Ogcd(ClosedPosition.Key, target: ActionTarget.ForObjectId(partnerId)).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     // 预留与实际出手共用爆发、时间轴、停手和在途判断。
@@ -312,7 +312,7 @@ internal static class DancerOgcdRules
         && ctx.FightRemainingMs > 3_000
         && CanStartImprovisation(ctx.Frame)
             ? ResolverResult.Execute(
-                IntentBuild.Ogcd(Improvisation.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true })
+                IntentBuild.Ogcd(Improvisation.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     // 10. 即兴表演（120s）：在非爆发且静止的干净双插填充窗自动开启，随后由第 2 插槽立刻转为即兴表演结束套团盾

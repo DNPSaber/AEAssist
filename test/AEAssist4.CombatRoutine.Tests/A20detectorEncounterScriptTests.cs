@@ -184,7 +184,7 @@ public sealed class A20detectorEncounterScriptTests
             var matched = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 44443u)
+                if (sink.Hazards[i].ActionId != 44443u)
                     continue;
                 matched = true;
                 var h = sink.Hazards[i];
@@ -216,7 +216,7 @@ public sealed class A20detectorEncounterScriptTests
                 ]);
             var sinkStrike2 = StepMultiBoss(script, tracker, in fStrike2);
             Assert.Single(sinkStrike2.Hazards.ToArray());
-            Assert.Equal(44454u, sinkStrike2.HazardMeta[0].ActionId);
+            Assert.Equal(44454u, sinkStrike2.Hazards[0].ActionId);
             Assert.Equal(2, sinkStrike2.FutureHazards.Length);
             Assert.Equal(16f, sinkStrike2.FutureHazards[0].Param2);
         }
@@ -284,7 +284,7 @@ public sealed class A20detectorEncounterScriptTests
                 ]);
             var sink4 = StepMultiBoss(script, tracker, in fTicks234);
             Assert.Single(sink4.Hazards.ToArray());
-            Assert.Equal(44419u, sink4.HazardMeta[0].ActionId);
+            Assert.Equal(44419u, sink4.Hazards[0].ActionId);
 
             // 44419 结算后全部清空。
             var fCone = BuildFrame(20_800L, playerId, new Vector3(-855.5f, 0f, 774.3f),
@@ -338,7 +338,7 @@ public sealed class A20detectorEncounterScriptTests
             var foundDonut = false;
             for (var i = 0; i < sink1.Hazards.Length; i++)
             {
-                if (sink1.HazardMeta[i].ActionId == 44439u)
+                if (sink1.Hazards[i].ActionId == 44439u)
                 {
                     foundDonut = true;
                     Assert.Equal(HazardKind.Donut, sink1.Hazards[i].Kind);
@@ -444,7 +444,7 @@ public sealed class A20detectorEncounterScriptTests
             var sinkOrder = StepMultiBoss(script, tracker, in fWringerOrder);
             Assert.Single(sinkOrder.Hazards.ToArray());
             Assert.Equal(HazardKind.Donut, sinkOrder.Hazards[0].Kind);
-            Assert.Equal(44439u, sinkOrder.HazardMeta[0].ActionId);
+            Assert.Equal(44439u, sinkOrder.Hazards[0].ActionId);
             Assert.Single(sinkOrder.FutureHazards.ToArray());
             Assert.Equal(HazardKind.Circle, sinkOrder.FutureHazards[0].Kind);
         }
@@ -493,7 +493,7 @@ public sealed class A20detectorEncounterScriptTests
             var foundSiege = false;
             for (var i = 0; i < sink1.Hazards.Length; i++)
             {
-                if (sink1.HazardMeta[i].ActionId == 44312u)
+                if (sink1.Hazards[i].ActionId == 44312u)
                 {
                     foundSiege = true;
                     Assert.InRange(sink1.Hazards[i].Origin.X, 804.9f, 805.1f);
@@ -850,7 +850,7 @@ public sealed class A20detectorEncounterScriptTests
                 events: [new CombatEvent(CombatEventKind.PlayActionTimeline, swordId, 0x2488u, 40_000L, 7, 1)]);
             var sinkEstoc = StepMultiBoss(script, tracker, in fEstoc);
             Assert.Single(sinkEstoc.Hazards.ToArray());
-            Assert.Equal(44204u, sinkEstoc.HazardMeta[0].ActionId);
+            Assert.Equal(44204u, sinkEstoc.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Rect, sinkEstoc.Hazards[0].Kind);
             Assert.Equal(40f, sinkEstoc.Hazards[0].Param1);
             Assert.Equal(2.5f, sinkEstoc.Hazards[0].Param2);
@@ -1120,7 +1120,7 @@ public sealed class A20detectorEncounterScriptTests
             var sinkGs2 = StepMultiBoss(script, tracker, in fGs2);
             Assert.Single(sinkGs2.Hazards.ToArray());
             Assert.InRange(sinkGs2.Hazards[0].Origin.X, 779.9f, 780.1f);
-            Assert.Equal(44373u, sinkGs2.HazardMeta[0].ActionId);
+            Assert.Equal(44373u, sinkGs2.Hazards[0].ActionId);
 
             // 5. Sleepga: 44375 在 Boss 原位不发射假 R=6 圆，在落点 (pos!=bossPos && rot!=bossRot) 发射 Rect(70, 35)，44376 结束清空。
             script.ResetRun();
@@ -1141,7 +1141,7 @@ public sealed class A20detectorEncounterScriptTests
             Assert.Equal(HazardKind.Rect, sinkSlp.Hazards[0].Kind);
             Assert.Equal(70f, sinkSlp.Hazards[0].Param1);
             Assert.Equal(35f, sinkSlp.Hazards[0].Param2);
-            Assert.Equal(44376u, sinkSlp.HazardMeta[0].ActionId);
+            Assert.Equal(44376u, sinkSlp.Hazards[0].ActionId);
 
             var fSlpEnd = BuildFrame(50_500L, playerId, new Vector3(780f, 0f, -800f),
                 entities: [boss],

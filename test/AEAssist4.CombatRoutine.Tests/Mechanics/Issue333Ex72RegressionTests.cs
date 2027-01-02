@@ -426,7 +426,7 @@ public sealed class Issue333Ex72RegressionTests
             var roseTileHazards = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 43194u)
+                if (sink.Hazards[i].ActionId == 43194u)
                 {
                     roseTileHazards++;
                     Assert.True(sink.Hazards[i].StartSec <= view.NowSec + 0.01f, "Active rose tiles during rotation must be immediately dangerous.");
@@ -482,7 +482,7 @@ public sealed class Issue333Ex72RegressionTests
             var outerTileHit = false;
             for (var i = 0; i < sink1.Hazards.Length; i++)
             {
-                if (sink1.HazardMeta[i].ActionId == 43194u && sink1.Hazards[i].Kind == HazardKind.DonutSector)
+                if (sink1.Hazards[i].ActionId == 43194u && sink1.Hazards[i].Kind == HazardKind.DonutSector)
                 {
                     Assert.True(sink1.Hazards[i].StartSec <= 215.60f + 0.01f);
                     Assert.True(sink1.Hazards[i].SignedDistance(new Vector2(108.3f, 99.7f)) < 0f);
@@ -499,7 +499,7 @@ public sealed class Issue333Ex72RegressionTests
             var stillActive = false;
             for (var i = 0; i < sink2.Hazards.Length; i++)
             {
-                if (sink2.HazardMeta[i].ActionId == 43194u)
+                if (sink2.Hazards[i].ActionId == 43194u)
                     stillActive = true;
             }
             Assert.True(stillActive, "Rose tiles must stay active until the final Thunder Slash (43216) finishes.");
@@ -510,7 +510,7 @@ public sealed class Issue333Ex72RegressionTests
             var viewAfter = BuildView(module, boss, party, actors, 229.8f);
             var sinkAfter = RunEmit(module, in viewAfter);
             for (var i = 0; i < sinkAfter.Hazards.Length; i++)
-                Assert.NotEqual(43194u, sinkAfter.HazardMeta[i].ActionId);
+                Assert.NotEqual(43194u, sinkAfter.Hazards[i].ActionId);
         }
         finally
         {
@@ -781,7 +781,7 @@ public sealed class Issue333Ex72RegressionTests
             }
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 43194u)
+                if (sink.Hazards[i].ActionId == 43194u)
                     Assert.True(sink.Hazards[i].SignedDistance(startPos) >= -0.05f, "Dynamic Thunder II start must not stand on an active rose tile.");
             }
         }
@@ -840,7 +840,7 @@ public sealed class Issue333Ex72RegressionTests
             Assert.True(t3Sink.HasGoal && t3Sink.GoalIsMandatory);
             for (var i = 0; i < t3Sink.Hazards.Length; i++)
             {
-                if (t3Sink.HazardMeta[i].ActionId == 43194u)
+                if (t3Sink.Hazards[i].ActionId == 43194u)
                     Assert.True(t3Sink.Hazards[i].SignedDistance(t3Sink.Goal.TargetPosition) >= -0.05f, "Thunder III spread anchor must stay off active rose tiles.");
             }
 

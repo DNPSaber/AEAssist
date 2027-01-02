@@ -99,9 +99,9 @@ dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack d
 node tools/check-pack-hashes.mjs
 
 # 3. 构建并运行本批测试类（本机禁 dotnet test 直接跑 .exe）
-dotnet build test/AEAssist4.CombatRoutine.Tests/AEAssist4.CombatRoutine.Tests.csproj -c Debug -p:Platform=x64
+dotnet build test/AEAssist4.CombatRoutine.Tests/AEAssist4.CombatRoutine.Tests.csproj -c Release -p:Platform=x64
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/run-tests.ps1 `
-  -Dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll `
+  -Dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll `
   -Class AEAssist4.CombatRoutine.Tests.Mechanics.<Duty>MechanicsTests
 ```
 

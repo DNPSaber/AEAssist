@@ -1,3 +1,4 @@
+using AEAssist4.Config;
 using AEAssist4.Framework.Windows;
 using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
@@ -13,7 +14,7 @@ internal sealed partial class DutyFlowModule
     private int _blueSpellNumber = 1;
     private readonly Dictionary<uint, string> _blueSpellLabels = [];
 
-    private void DrawLoopStops(DutyLoopOptions options)
+    private void DrawLoopStops(DutyLoopOptions options, DutyRunPlan plan)
     {
         options.StopEnabled = LoopFlag("dutyflow.loop.stop_enabled", options.StopEnabled);
         using var disabled = UiLayout.Disabled(!options.StopEnabled);
@@ -34,9 +35,13 @@ internal sealed partial class DutyFlowModule
             if (SegmentedTabs.Draw("##df-collection-source", CollectionSources, ref source))
             {
                 options.CollectionProvider = (DutyCollectionProvider)source;
+                if (options.CollectionProvider == DutyCollectionProvider.GlamourLog)
+                    options.CollectionGoal = null;
                 _changed = true;
             }
         }
+        if (options.StopCollectionComplete)
+            DrawCollectionGoal(plan);
         UiLayout.Divider();
         UiText.Label(App.Loc("dutyflow.loop.stop_items")); // 主背包物品
         if (options.StopItems.Count > 1)

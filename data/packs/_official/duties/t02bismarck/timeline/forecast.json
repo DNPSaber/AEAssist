@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t02bismarck",
   "encounterId": "ecs-t02bismarck",
-  "encounterHash": "6ceb6b3f1981fef7",
-  "liveCasts": {"scriptHash":"6ceb6b3f1981fef72787d8cb7069f7d5d337cd2d3497d5a310b6a096fb74a993","cast":[],"area":[4924,4928,4929,4932,4935,4936],"damage":[4029,4918],"knockback":[]},
+  "encounterHash": "f49d52fbb47dc69e",
+  "liveCasts": {"contentHash":"f49d52fbb47dc69e462ecfbea41e6d38b1b475a5b41422e00c26fc8147d9e93f","cast":[],"area":[4924,4928,4929,4932,4935,4936],"damage":[4029,4918],"knockback":[]},
   "coverage": [],
   "windows": []
 }

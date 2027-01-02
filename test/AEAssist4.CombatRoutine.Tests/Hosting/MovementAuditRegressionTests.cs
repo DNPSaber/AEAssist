@@ -982,7 +982,10 @@ public sealed class MovementAuditRegressionTests
                 controlMove: true, takeoverActive: false, hasActiveHazardOrBranch: false, hasActiveBranchMask: false,
                 mobilityRequestedPreFacing: false, holdPositionForPreFacing: false, effectiveLockedFacingRad: null,
                 safetyMarginYalms: 0.25f);
-            var macro = new MacroMovementRequest(true, destination) { BypassNavmesh = frame == 0 };
+            var macro = new MacroMovementRequest(true, destination)
+            {
+                TravelMode = frame == 0 ? MacroTravelMode.DirectWalkExplicit : MacroTravelMode.NavexPath
+            };
             if (frame == 2 && obstruction is null)
                 nav.CompletePlan(controller.ActivePlanId, [bend, destination]);
             var decision = arbiter.Update(player, in micro, in macro, perception.NowSec);
@@ -994,7 +997,7 @@ public sealed class MovementAuditRegressionTests
                 continue;
             }
             Assert.NotEqual(MovementMacroBlockKind.ExternalPreemption, arbiter.GetMacroFeedback().BlockKind);
-            Assert.True(micro.RequiresVerifiedPath);
+            Assert.Equal(MicroFloorConstraint.RequireVerifiedPath, micro.FloorConstraint);
             Assert.Equal(frame == 2, decision.LocalMovementActive);
         }
         if (obstruction is null)
@@ -1056,7 +1059,8 @@ public sealed class MovementAuditRegressionTests
             default, default, controlMove: true, takeoverActive: false, hasActiveHazardOrBranch: false,
             hasActiveBranchMask: false, mobilityRequestedPreFacing: false, holdPositionForPreFacing: false,
             effectiveLockedFacingRad: null, safetyMarginYalms: 0.25f);
-        Assert.True(canYield == micro.RequiresVerifiedPath, $"tier={result.Tier}, next={result.NextWaypoint}, yield={micro.RequiresVerifiedPath}");
+        var requiresVerified = micro.FloorConstraint == MicroFloorConstraint.RequireVerifiedPath;
+        Assert.True(canYield == requiresVerified, $"tier={result.Tier}, next={result.NextWaypoint}, yield={requiresVerified}");
         Assert.Equal(!canYield, micro.HoldPosition);
     }
 
@@ -1308,7 +1312,7 @@ public sealed class MovementAuditRegressionTests
                 IsActive: hasMacro,
                 Destination3D: destPosition,
                 StopDistanceYalms: 0.5f,
-                UseSetPos: useSetPos)
+                TravelMode: useSetPos ? MacroTravelMode.SetPosTeleport : MacroTravelMode.NavexPath)
         };
         using var service = new MovementService(
             config, arbiter, sampler, microSource, macroSource, new MockMemApiDuty(world),
@@ -1351,10 +1355,11 @@ public sealed class MovementAuditRegressionTests
             mobilityRequestedPreFacing: false, holdPositionForPreFacing: false,
             effectiveLockedFacingRad: null, safetyMarginYalms: 0.25f);
 
-        Assert.True(microSource.LatestMicroRequest.RequiresVerifiedPath);
+        Assert.Equal(
+            inCombat ? MicroFloorConstraint.CombatNavexOnly : MicroFloorConstraint.RequireVerifiedPath,
+            microSource.LatestMicroRequest.FloorConstraint);
         Assert.False(microSource.LatestMicroRequest.HoldPosition);
         Assert.False(microSource.LatestMicroRequest.HasActiveHazard);
-        Assert.Equal(inCombat, microSource.LatestMicroRequest.CombatOnlyVerifiedPath);
 
         world.Advance(200);
         service.OnFrameworkUpdate();

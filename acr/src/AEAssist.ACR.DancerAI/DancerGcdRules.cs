@@ -195,7 +195,7 @@ internal static class DancerGcdRules
         && (ctx.HasTarget || ctx.ImprovisationLeft <= ImprovisedFinishBeforeExpireMs)
         && PickImprovisedFinish(ctx.Frame) is { } improvisedFinish
             ? ResolverResult.Execute(
-                IntentBuild.Ogcd(improvisedFinish.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true })
+                IntentBuild.Ogcd(improvisedFinish.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     private static ResolverResult ChannelGuardRule(in DancerGcdContext ctx) =>
@@ -215,7 +215,7 @@ internal static class DancerGcdRules
         && (ctx.Frame.ExecutionWindow.CanSubmitOgcd || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
         && BestPartner(ctx.Frame) is { } partnerId
             ? ResolverResult.Execute(
-                IntentBuild.Ogcd(ClosedPosition.Key, target: ActionTarget.ForObjectId(partnerId)).Intent with { AllowIdleOgcd = true })
+                IntentBuild.Ogcd(ClosedPosition.Key, target: ActionTarget.ForObjectId(partnerId)).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
 
     private static ResolverResult PullDanceStepRule(in DancerGcdContext ctx)
@@ -634,7 +634,7 @@ internal static class DancerGcdRules
     {
         var idle = ctx.Policy.PickOgcd(ctx.Frame, ctx.CallbackContext, aimedAt: null, allowIdle: true, out matchedRuleId);
         if (idle.Outcome == ResolverOutcome.Execute)
-            return ResolverResult.Execute(idle.Intent with { AllowIdleOgcd = true });
+            return ResolverResult.Execute(idle.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
 
         matchedRuleId = null;
         return ResolverResult.NoDecision;

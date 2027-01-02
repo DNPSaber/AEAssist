@@ -44,8 +44,8 @@
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Project src/AEAssist4.ImGuiEx
 # 或纯逻辑单测：
-dotnet build test/AEAssist4.CombatRoutine.Tests -c Debug -p:Platform=x64
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -noColor -class AEAssist4.CombatRoutine.Tests.Ui.ImGuiExTests
+dotnet build test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -noColor -class AEAssist4.CombatRoutine.Tests.Ui.ImGuiExTests
 ```
 
 无头进程无 ImGui context，直接调用原生 ImGui 会触发访问违例；`ImGuiExTests` 仅测纯逻辑与数据，视觉效果在模拟器中验证。

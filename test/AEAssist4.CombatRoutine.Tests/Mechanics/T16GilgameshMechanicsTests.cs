@@ -252,7 +252,7 @@ public sealed class T16GilgameshMechanicsTests
             {
                 var h = sink.Hazards[i];
                 var dur = h.EndSec - nowSec;
-                switch (sink.HazardMeta[i].ActionId)
+                switch (sink.Hazards[i].ActionId)
                 {
                     case AidWhirlwindCast:
                         Assert.Equal(HazardKind.Circle, h.Kind);
@@ -330,7 +330,7 @@ public sealed class T16GilgameshMechanicsTests
                 new EntitySnapshot[] { MakeNpc(BossEntityId, OidGilgamesh, new Vector2(-55f, 0f), currentTargetObjectId: Ally1Id) },
                 Array.Empty<CombatEvent>());
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidBitterEndCleave, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBitterEndCleave, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
 
             module.ResetRun();

@@ -37,6 +37,7 @@ public sealed partial class DutyLoopOptions : IJsonOnDeserializing, IJsonOnDeser
     {
         DesynthPhases &= IndependentPhases;
         RestockPhases &= IndependentPhases;
+        StoragePhases &= IndependentPhases;
         Check(BeforeSettings, DutyLoopPhase.Before);
         Check(BetweenSettings, DutyLoopPhase.Between);
         Check(AfterSettings, DutyLoopPhase.After);
@@ -45,6 +46,7 @@ public sealed partial class DutyLoopOptions : IJsonOnDeserializing, IJsonOnDeser
         {
             if ((DesynthPhases & phase) != 0 && settings?.ValidDesynthRules() != true) DesynthPhases &= ~phase;
             if ((RestockPhases & phase) != 0 && settings?.ValidRestockRules() != true) RestockPhases &= ~phase;
+            if ((StoragePhases & phase) != 0 && settings?.ValidStorageRules() != true) StoragePhases &= ~phase;
         }
     }
 

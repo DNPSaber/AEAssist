@@ -3,7 +3,7 @@ param(
     [string]$Suite = 'all',
     [ValidateSet('zh-CN', 'en')]
     [string]$Lang = 'zh-CN',
-    [ValidateSet('Debug', 'Release')]
+    [ValidateSet('Release')]
     [string]$Configuration = 'Release',
     [string]$Out = '',
     [string]$Viewport = '1440x900',

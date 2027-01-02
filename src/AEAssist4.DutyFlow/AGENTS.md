@@ -17,6 +17,8 @@
 - `DutyFlowContracts.cs` — `DutyFlowContext`、64 位 `GameObjectId` 的 `DutyFlowActor`、三态 `DutyFlowPortResult`、`IDutyFlowPort` 及状态/失败枚举（含 `RunScripts` 能力与 `ScriptFailed`/`ScriptUnavailable`）。
 - `DutyFlowScriptContracts.cs` — 隔离流程脚本契约：`DutyFlowScriptCommandKind`、`DutyFlowScriptContext`、`DutyFlowScriptResult`、`IDutyFlowScript` 与 `IDutyFlowScriptResolver`（含 `dutyKey`/`territoryId` 提示重载）。
 - `DutyFlowEngine*.cs` — 纯状态机。按节点类型查表调度，`NodeRuntimeState` 在换节点时整体重置。`Script`、可选交互、直走、战后等怪与战斗等待各自保留策略。`Checkpoints` 按实际路径跟踪检查点，`DeathRecovery` 处理复活、捷径与回锚。
+- `PausableTimer.cs` — 纯值可暂停单调计时器（未运行返回 `IsRunning == false`）。
+- `SetPosPullMachine.cs` — SetPos 拉取亲信悬停/落地状态机。
 - `DutyCycleOrchestrator.cs` — 亲信/剧情辅助器/常规排本外层进退本状态机（`IDutyCyclePort`）。
 - `PrepAndRecoveryPlanner.cs` — 装备推荐/修理/精炼/消耗品战备状态机（`IDutyPrepPort`，须经 `IsRepairConfirmed` / `IsMateriaExtractionConfirmed` 真实确认）。
 - `StuckWatchdog.cs` — 确定性三段式防卡死看门狗（3s 微偏 → 7s 重算 → 默认 180s 中止，零墙钟依赖）。
@@ -36,7 +38,7 @@
 - `SelectYesno` 必须依赖 `IDutyFlowPort.TryConfirmSelectYesNo(bool)` 三态结果；无回调或失败显式进入 `Failed`，绝不静默跳过。
 
 ```powershell
-dotnet build src/AEAssist4.DutyFlow -c Debug -p:Platform=x64
+dotnet build src/AEAssist4.DutyFlow -c Release -p:Platform=x64
 ```
 
 ## 录制数据与离线生成职责

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d09grand_cosmos",
   "encounterId": "ecs-d09grand_cosmos",
-  "encounterHash": "c81079f33178723b",
-  "liveCasts": {"scriptHash":"c81079f33178723b35d241498a820f77eeb7f9a42914cc7327999ddfd0923d80","cast":[18269,18271,18272],"area":[18211,18212,18268,18273,18274,18275,18279,18282,18285,18287,18768,18852],"damage":[18203,18204,18276,18277,18281,18851],"knockback":[18209]},
+  "encounterHash": "8460347f3a31722d",
+  "liveCasts": {"contentHash":"8460347f3a31722ddddad23cfb3aa9d6f4043aea172719295cb7f3d497ad97fa","cast":[18272],"area":[18211,18212,18268,18269,18271,18273,18274,18275,18279,18282,18285,18287,18768,18852],"damage":[18203,18204,18276,18277,18281,18851],"knockback":[18209]},
   "coverage": [],
   "windows": []
 }

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t06rathalos",
   "encounterId": "ecs-t06rathalos",
-  "encounterHash": "fdad6206050cc024",
-  "liveCasts": {"scriptHash":"fdad6206050cc024be1aa3b4bdf9a089687c95a783f79a77418993e9b4c5fa78","cast":[10345,10351,10353,10355,10356,10357],"area":[10350,10358,10363,10364,10365,10366,10367,11450,11532],"damage":[],"knockback":[]},
+  "encounterHash": "3290b05fb9a18772",
+  "liveCasts": {"contentHash":"3290b05fb9a187720a2b2495cc39db6256121d65862b193b8721de3d9a32ad02","cast":[10345,10351,10353,10355,10356,10357],"area":[10350,10358,10363,10364,10365,10366,10367,11450,11532],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

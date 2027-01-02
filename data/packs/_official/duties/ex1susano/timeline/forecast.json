@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex1susano",
   "encounterId": "ecs-ex1susano",
-  "encounterHash": "5727ff55d0a05fd4",
-  "liveCasts": {"scriptHash":"5727ff55d0a05fd4775ceffbca42fd6feda991337e1f4093416399b96a24cc6b","cast":[],"area":[8238,8240,8243,8257,8588],"damage":[8245,8246,9506],"knockback":[]},
+  "encounterHash": "a72970566d24bfb5",
+  "liveCasts": {"contentHash":"a72970566d24bfb54f38d86371cd41415b85e3c110a381b53f1eb599f5d7d0e4","cast":[],"area":[8238,8240,8243,8257,8588],"damage":[8245,8246,9506],"knockback":[]},
   "coverage": [],
   "windows": []
 }

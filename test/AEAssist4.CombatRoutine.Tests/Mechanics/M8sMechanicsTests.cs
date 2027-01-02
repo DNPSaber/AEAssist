@@ -178,7 +178,7 @@ public sealed class M8sMechanicsTests
     {
         var result = new List<HazardPrimitive>();
         var hazards = sink.Hazards;
-        var meta = sink.HazardMeta;
+        var meta = sink.Hazards;
         for (var i = 0; i < hazards.Length; i++)
         {
             if (meta[i].ActionId == actionId)
@@ -191,7 +191,7 @@ public sealed class M8sMechanicsTests
     {
         var result = new List<HazardPrimitive>();
         var hazards = sink.Hazards;
-        var meta = sink.HazardMeta;
+        var meta = sink.Hazards;
         for (var i = 0; i < hazards.Length; i++)
         {
             if (meta[i].ActionId == aid1 || meta[i].ActionId == aid2)

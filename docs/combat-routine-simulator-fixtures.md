@@ -101,17 +101,17 @@ ACR 端到端战斗跑道与无头校验见 `acr/test/AEAssist4.CombatRoutine.Ac
 dotnet run --project test/AEAssist4.Simulator -p:Platform=x64
 
 # 无头健康验证（不开窗口、不碰 OpenGL，推进 10 步 × 100ms 并校验管线）
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --headless-smoke
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --headless-smoke
 
 # 无头回放校验：用 FFLogs 缓存回放驱动模拟世界并打印阶段轨迹（可配 --encounter 提供阶段图）
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --replay-check --replay=<FFLogs 缓存.json> --encounter=<副本轴.encounter.json>
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --replay-check --replay=<FFLogs 缓存.json> --encounter=<副本轴.encounter.json>
 
 # 窗口战斗面板烟雾校验（切到战斗模块并校验 ACR 切换链）
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=BardAI
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --combat-smoke
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=BardAI
 
 # UI 自动化测试（离屏 RGBA8 FBO + 布局审计 + HTML 报告，详见 imgui-ui-automation.md）
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -NoBuild -Configuration Debug
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -NoBuild -Configuration Release
 ```
 
 支持的 CLI 参数（`test/AEAssist4.Simulator/Program.cs`）：
@@ -156,7 +156,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.p
 ```powershell
 dotnet Output/Tools/CombatReplay/AEAssist4.CombatReplay.dll export-fixture --combat-log fight.jsonl --from-ms 54000 --to-ms 64000 --out-file case.zip
 dotnet Output/Tools/CombatReplay/AEAssist4.CombatReplay.dll replay-log --combat-log case.zip --pos D4
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --replay-check --replay=case.zip
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --replay-check --replay=case.zip
 ```
 
 `slice.jsonl` 使用切片相对时间，重编号角色，保留允许的战斗数据和切入时仍生效的上下文。`case.json` 记录时长、角色数、事件数和可核对的受击或断读条。单测可直接用 `ReplayInputLoader.LoadFromCombatLogFile` 读取压缩包。对外提供样本前仍应检查战斗坐标与队伍构成。

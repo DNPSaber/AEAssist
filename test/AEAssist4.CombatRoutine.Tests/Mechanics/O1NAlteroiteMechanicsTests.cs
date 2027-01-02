@@ -259,7 +259,7 @@ public sealed class O1NAlteroiteMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(9f, sink.Hazards[0].Param1, 2);
             Assert.Equal(5f, sink.Hazards[0].Param2, 2);
-            Assert.Equal(AidClamp, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidClamp, sink.Hazards[0].ActionId);
             Assert.Equal(1, sink.Knockbacks.Length);
             Assert.Equal(20f, sink.Knockbacks[0].DistanceYalms, 2);
             Assert.False(sink.Knockbacks[0].IsRadial);
@@ -301,7 +301,7 @@ public sealed class O1NAlteroiteMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(6f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidLevinboltHit, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidLevinboltHit, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - nowSpread <= 0.5f);
 
             Step(module, tracker, sink, 113_310L, ref frameIdx, new Vector2(0f, 6f), new Vector2(10f, 0f), MakeBoss(Vector2.Zero),

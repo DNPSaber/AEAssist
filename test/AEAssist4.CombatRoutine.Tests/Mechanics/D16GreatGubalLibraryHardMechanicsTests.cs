@@ -199,7 +199,7 @@ public sealed class D16GreatGubalLibraryHardMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -216,8 +216,8 @@ public sealed class D16GreatGubalLibraryHardMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(aid, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(aid, sink.Hazards[i].ActionId);
 
             nowMs += 1_000L;
         }
@@ -355,14 +355,14 @@ public sealed class D16GreatGubalLibraryHardMechanicsTests
             var count6468 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 6472u)
+                if (sink.Hazards[i].ActionId == 6472u)
                 {
                     count6472++;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
                     Assert.Equal(13f, sink.Hazards[i].Param1);
                     Assert.Equal(BossEntityId, sink.Hazards[i].OwnerEntityId);
                 }
-                else if (sink.HazardMeta[i].ActionId == 6468u)
+                else if (sink.Hazards[i].ActionId == 6468u)
                 {
                     count6468++;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -380,7 +380,7 @@ public sealed class D16GreatGubalLibraryHardMechanicsTests
             var hasSloshRepulsion = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 6471u && sink.Hazards[i].Kind == HazardKind.Circle && MathF.Abs(sink.Hazards[i].Param1 - 18f) < 0.01f)
+                if (sink.Hazards[i].ActionId == 6471u && sink.Hazards[i].Kind == HazardKind.Circle && MathF.Abs(sink.Hazards[i].Param1 - 18f) < 0.01f)
                     hasSloshRepulsion = true;
             }
             Assert.True(hasSloshRepulsion, "Expected Slosh 18y repulsion circle on Tether 57");
@@ -388,8 +388,8 @@ public sealed class D16GreatGubalLibraryHardMechanicsTests
             Step(script, tracker, sink, 25_600L, ref frameIdx, FlameCenter + new Vector2(5f, 0f), allyPos,
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 6471u, 25_600L, 2, 2UL)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(6471u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(6471u, sink.Hazards[i].ActionId);
         }
         finally
         {

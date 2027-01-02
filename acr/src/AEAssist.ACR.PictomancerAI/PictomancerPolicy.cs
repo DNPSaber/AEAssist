@@ -231,20 +231,11 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
             : 0;
     }
 
-    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
-    {
-        if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))
-            return false;
-        var nextIn = _timeline.NextAllowedBurstInMs(nowMs);
-        return nextIn <= 35_000 && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
-    }
+    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs) =>
+        _timeline.IsTimelineBurstHeld(nowMs, fightRemainingMs, maxHoldMs: 35_000, postBurstTailMs: 10_000);
 
-    internal long EffectiveStarryCooldown(long rawStarryCd, long nowMs, long fightRemainingMs)
-    {
-        if (!IsTimelineBurstHeld(nowMs, fightRemainingMs))
-            return rawStarryCd;
-        return Math.Max(rawStarryCd, _timeline.NextAllowedBurstInMs(nowMs));
-    }
+    internal long EffectiveStarryCooldown(long rawStarryCd, long nowMs, long fightRemainingMs) =>
+        _timeline.EffectiveBurstWaitMs(nowMs, rawStarryCd, fightRemainingMs, maxHoldMs: 35_000, postBurstTailMs: 10_000);
 
     internal long NextDowntimeDurationMs(long nowMs)
     {
@@ -412,7 +403,7 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
             return null;
         if (level >= HammerComboLevel)
         {
-            if (forecast && FrameQuery.Status(frame, frame.Player.ObjectId, Hammer)?.Stacks is >= 1 and <= 3 and { } stacks)
+            if (forecast && StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, Hammer) is >= 1 and <= 3 and var stacks)
             {
                 var next = stacks switch { 1 => Polish, 2 => Brush, _ => Stamp };
                 return Ready(frame, next, native, forecast: true) ? next : null;
@@ -439,7 +430,7 @@ internal sealed class PictomancerPolicy(ICombatTimeline? timelineSource = null)
     internal static ResolverResult Paint(ActionCatalogEntry action) => IntentBuild.Gcd(action.Key, ActionTarget.Self);
     internal static ResolverResult Hit(ActionCatalogEntry action) => IntentBuild.Gcd(action.Key);
     internal static ResolverResult Ability(ActionCatalogEntry action, bool allowIdle = false) =>
-        ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = allowIdle });
+        ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = allowIdle ? OgcdWeavePolicy.AllowIdle : OgcdWeavePolicy.Standard });
     internal static ResolverResult Strike(ActionCatalogEntry action) => IntentBuild.Ogcd(action.Key);
 
     private static ResolverResult EvaluateGcdAdvice(

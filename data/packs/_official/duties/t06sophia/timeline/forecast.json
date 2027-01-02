@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t06sophia",
   "encounterId": "ecs-t06sophia",
-  "encounterHash": "9d0d71d13fe4fd7d",
-  "liveCasts": {"scriptHash":"9d0d71d13fe4fd7d90808f3eaa8d9c3afe7e8969ef4e6b727c3583e7d04f56b7","cast":[6510,6521,6522,6525,6526,6529,6535],"area":[6514,6515,6516,6523,6524,6530,6533,6792],"damage":[6528],"knockback":[]},
+  "encounterHash": "70fd1a68728f3109",
+  "liveCasts": {"contentHash":"70fd1a68728f3109f9395f501cc846b87ae1e3cc0e59332f4921b8a576b220a4","cast":[6510,6521,6522,6525,6526,6529,6535],"area":[6514,6515,6516,6523,6524,6530,6533,6792],"damage":[6528],"knockback":[]},
   "coverage": [],
   "windows": []
 }

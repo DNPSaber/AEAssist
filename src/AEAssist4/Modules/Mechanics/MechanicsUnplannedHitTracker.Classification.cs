@@ -153,9 +153,7 @@ public sealed partial class MechanicsUnplannedHitTracker
         nearestHazardSdf = float.PositiveInfinity;
 
         var hazards = context.ActiveHazards;
-        var metas = context.ActiveHazardMeta;
         var count = hazards.Length;
-        var metaCount = metas.Length;
 
         var foundScript = false;
         var bestScriptSdf = float.PositiveInfinity;
@@ -172,10 +170,10 @@ public sealed partial class MechanicsUnplannedHitTracker
             if (float.IsFinite(sdf) && sdf < nearestHazardSdf)
                 nearestHazardSdf = sdf;
 
-            var metaActionId = i < metaCount ? metas[i].ActionId : 0u;
+            var hazardActionId = hazards[i].ActionId;
             if (hazards[i].Kind == HazardKind.KnockbackPreImage
                 && ownedNonAvoidable
-                && (metaActionId == 0u || metaActionId == actionId)
+                && (hazardActionId == 0u || hazardActionId == actionId)
                 && float.IsFinite(sdf)
                 && sdf < 0f
                 && context.NowSec >= hazards[i].EndSec - KnockbackHitLeadWindowSec
@@ -186,11 +184,11 @@ public sealed partial class MechanicsUnplannedHitTracker
                     bestUnsafeKbSdf = sdf;
             }
 
-            if (i >= metaCount || metas[i].ActionId != actionId)
+            if (hazardActionId != actionId)
                 continue;
 
             matchingHazardCount++;
-            var source = metas[i].Source;
+            var source = hazards[i].SourceKind;
             if (source is HazardSourceKind.Script or HazardSourceKind.Declarative)
             {
                 foundScript = true;
@@ -216,15 +214,15 @@ public sealed partial class MechanicsUnplannedHitTracker
         {
             for (var i = 0; i < _prevFrameHazardCount; i++)
             {
-                ref readonly var pm = ref _prevFrameHazardMeta[i];
-                if (pm.Source != HazardSourceKind.AutoCast || pm.ActionId != actionId)
+                ref readonly var ph = ref _prevFrameHazards[i];
+                if (ph.SourceKind != HazardSourceKind.AutoCast || ph.ActionId != actionId)
                     continue;
 
-                var prevId = _prevFrameHazards[i].Id;
+                var prevId = ph.Id;
                 var stillPresent = false;
                 for (var j = 0; j < count; j++)
                 {
-                    if (hazards[j].Id == prevId && j < metaCount && metas[j].ActionId == actionId)
+                    if (hazards[j].Id == prevId && hazards[j].ActionId == actionId)
                     {
                         stillPresent = true;
                         break;
@@ -416,7 +414,6 @@ public sealed partial class MechanicsUnplannedHitTracker
     private static List<CombatLogField>? BuildHazardItems(in UnplannedHitContext context, uint actionId, Vector2 playerXZ)
     {
         var hazards = context.ActiveHazards;
-        var metas = context.ActiveHazardMeta;
         var count = hazards.Length;
         if (count == 0)
             return null;
@@ -437,7 +434,7 @@ public sealed partial class MechanicsUnplannedHitTracker
                     if (used[i])
                         continue;
 
-                    var isMatch = i < metas.Length && metas[i].ActionId == actionId;
+                    var isMatch = hazards[i].ActionId == actionId;
                     if (matchOnly && !isMatch)
                         continue;
 
@@ -455,14 +452,13 @@ public sealed partial class MechanicsUnplannedHitTracker
 
                 used[bestIdx] = true;
                 ref readonly var h = ref hazards[bestIdx];
-                var meta = bestIdx < metas.Length ? metas[bestIdx] : default;
                 var sdfVal = h.SignedDistanceAt(playerXZ, context.NowSec);
                 var fields = new List<CombatLogField>(13)
                 {
                     CombatLogField.Int("id", h.Id),
-                    CombatLogField.Int("actionId", meta.ActionId),
-                    CombatLogField.Int("ruleId", meta.RuleId),
-                    CombatLogField.Str("source", meta.Source.ToString()),
+                    CombatLogField.Int("actionId", h.ActionId),
+                    CombatLogField.Int("ruleId", h.Id),
+                    CombatLogField.Str("source", h.SourceKind.ToString()),
                     CombatLogField.Str("kind", h.Kind.ToString()),
                 };
                 if (float.IsFinite(h.Origin.X))
@@ -742,8 +738,6 @@ public sealed partial class MechanicsUnplannedHitTracker
         var playerXZ = frame.Player.PositionYalms is { } playerPos3D
             ? new Vector2(playerPos3D.X, playerPos3D.Z)
             : default;
-        var metas = context.ActiveHazardMeta;
-
         for (var i = 0; i < hazards.Length; i++)
         {
             ref readonly var h = ref hazards[i];
@@ -751,8 +745,7 @@ public sealed partial class MechanicsUnplannedHitTracker
                 continue;
 
             var sdf = hasPlayerPos ? h.SignedDistanceAt(playerXZ, context.NowSec) : float.NaN;
-            var metaActionId = i < metas.Length ? metas[i].ActionId : 0u;
-            UpsertRecentKnockbackPreImage(h.Id, metaActionId, h.EndSec, context.NowSec, sdf);
+            UpsertRecentKnockbackPreImage(h.Id, h.ActionId, h.EndSec, context.NowSec, sdf);
         }
     }
 
@@ -801,7 +794,6 @@ public sealed partial class MechanicsUnplannedHitTracker
     private bool IsSafeTrackedKnockbackHit(in UnplannedHitContext context, uint actionId, Vector2 playerXZ)
     {
         var hazards = context.ActiveHazards;
-        var metas = context.ActiveHazardMeta;
         var nowSec = context.NowSec;
 
         for (var i = 0; i < hazards.Length; i++)
@@ -810,8 +802,8 @@ public sealed partial class MechanicsUnplannedHitTracker
             if (h.Kind != HazardKind.KnockbackPreImage)
                 continue;
 
-            var metaActionId = i < metas.Length ? metas[i].ActionId : 0u;
-            if (metaActionId != 0u && metaActionId != actionId)
+            var hazardActionId = h.ActionId;
+            if (hazardActionId != 0u && hazardActionId != actionId)
                 continue;
 
             if (nowSec < h.EndSec - KnockbackHitLeadWindowSec || nowSec > h.EndSec + RecentKnockbackGraceSec)

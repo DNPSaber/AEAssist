@@ -322,7 +322,7 @@ public sealed class T05NidhoggMechanicsTests
                 var found = false;
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId == tc.Aid)
+                    if (sink.Hazards[i].ActionId == tc.Aid)
                     {
                         found = true;
                         Assert.Equal(tc.Kind, sink.Hazards[i].Kind);
@@ -341,7 +341,7 @@ public sealed class T05NidhoggMechanicsTests
                 var stillPresent = false;
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId == tc.Aid)
+                    if (sink.Hazards[i].ActionId == tc.Aid)
                         stillPresent = true;
                 }
                 Assert.False(stillPresent, $"Expected action {tc.Aid} to clear on CastFinished.");
@@ -405,7 +405,7 @@ public sealed class T05NidhoggMechanicsTests
             var puddleFound = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidHighJump && sink.Hazards[i].Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidHighJump && sink.Hazards[i].Kind == HazardKind.Circle)
                 {
                     hjFound = true;
                     Assert.Equal(8f, sink.Hazards[i].Param1);

@@ -20,6 +20,7 @@ namespace AEAssist4.CombatRoutine.Tests.DutyFlow;
 /// <summary>多来源分组（内置 vs 第三方仓库 vs 自定义）、按来源精确加载流程与脚本、以及自动升级候选列表宿主集成测试。</summary>
 public sealed class DutyFlowMultiSourceAndAutoLevelTests : IDisposable
 {
+    private const string ExternalSourceUrl = "https://gateway.example.com/repos/external-flows/trust-repo.json";
     private readonly string _tempRoot = Directory.CreateTempSubdirectory("ae4-df-multisrc-").FullName;
     private readonly SimulatedCombatWorld _world = new();
     private readonly MockDalamudHost _host;
@@ -49,12 +50,11 @@ public sealed class DutyFlowMultiSourceAndAutoLevelTests : IDisposable
         WriteDutyFlow(_builtInDutiesDir, "d01holminster", territoryId: 837u, cfcId: 676u, minLevel: 71, displayName: "BuiltIn-Holminster", requiresTp: false);
 
         // 第三方同一仓库下的 2 个已安装包（同 SourceUrl -> 应合并为 1 个仓库 Tab 分组）
-        const string externalSourceUrl = "https://gateway.example.com/repos/external-flows/trust-repo.json";
         WriteInstalledRepoPackage(
             _reposRootDir,
             packageId: "arr-2x-ext",
             displayName: "2.x External",
-            sourceUrl: externalSourceUrl,
+            sourceUrl: ExternalSourceUrl,
             dutyKey: "d06haukke",
             territoryId: 1040u,
             cfcId: 6u,
@@ -68,7 +68,7 @@ public sealed class DutyFlowMultiSourceAndAutoLevelTests : IDisposable
             _reposRootDir,
             packageId: "shb-5x-ext",
             displayName: "5.x External",
-            sourceUrl: externalSourceUrl,
+            sourceUrl: ExternalSourceUrl,
             dutyKey: "d01holminster",
             territoryId: 837u,
             cfcId: 676u,
@@ -88,7 +88,7 @@ public sealed class DutyFlowMultiSourceAndAutoLevelTests : IDisposable
         _configuration = new Configuration { Probe = new ProbeSettings { Enabled = false } };
         _configuration.DutyFlow.RepositorySources.Add(new DutyFlowRepositorySourceEntry
         {
-            Url = externalSourceUrl,
+            Url = ExternalSourceUrl,
             Label = "External Flows",
             Enabled = true
         });
@@ -103,6 +103,45 @@ public sealed class DutyFlowMultiSourceAndAutoLevelTests : IDisposable
         _world.SetPlayer(_world.Player with { Level = 72, PositionYalms = new Vector3(0f, 1f, 0f) });
         _world.SetHeader(132u, 1);
         _world.SetEncounter(default(EncounterSnapshot) with { InCombat = false, IsPvp = false, DutyState = DutyState.None });
+    }
+
+    [Theory]
+    [InlineData("builtin", "BuiltIn-Haukke")]
+    [InlineData("pkg:arr-2x-ext", "ExternalTP-Haukke")]
+    [InlineData("repo:" + ExternalSourceUrl, "ExternalTP-Haukke")]
+    [InlineData("repo:" + ExternalSourceUrl, "ExternalTP-Haukke", "old-haukke")]
+    [InlineData("builtin", "BuiltIn-Haukke", "d06haukke", 0)]
+    [InlineData("builtin", "", "d06haukke", 676)]
+    [InlineData("pkg:removed", "")]
+    public void ColdStartUsesOnlyPinnedSourceBeforeOpeningThePreview(
+        string source, string expected, string savedKey = "d06haukke", int flowCondition = 6)
+    {
+        if (flowCondition != 6)
+            WriteDutyFlow(_builtInDutiesDir, "d06haukke", 1040u, (uint)flowCondition, 28, "BuiltIn-Haukke", false);
+        var plan = _configuration.DutyFlow.GetActiveRunPlan();
+        plan.SelectionMode = DutySelectionMode.SpecificDuty;
+        plan.EntryMode = DutyEntryMode.DutySupport;
+        plan.TargetSourceId = source;
+        plan.TargetTerritoryId = 1040u;
+        plan.TargetConditionId = 6u;
+        plan.TargetDutyKey = savedKey;
+        _control.MockAverageItemLevel = 400;
+        _configuration.DutyFlow.MovementMode = DutyFlowMovementMode.SetPos;
+        var routine = _provider.GetRequiredService<AEAssist4.CombatRoutine.CombatRoutineService>();
+        var hotkeys = _provider.GetRequiredService<AEAssist4.CombatRoutine.CombatRoutineHotkeys>();
+        var timeline = _provider.GetRequiredService<AEAssist4.CombatRoutine.TimelineInterpreter>();
+        var dispatcher = _provider.GetRequiredService<AEAssist4.CombatRoutine.Ui.IBindingDispatcher>();
+        _duty.StartCycle();
+        for (var i = 0; i < 3; i++)
+        {
+            _world.Advance(100);
+            routine.ProcessFrame(hotkeys, timeline, dispatcher);
+            ((AEAssist4.Framework.Lifecycle.IFrameworkUpdate)_duty).OnFrameworkUpdate();
+        }
+        Assert.Equal(expected, _duty.GetDebugSnapshot().SelectedDisplayName ?? "");
+        if (expected.Length == 0)
+            Assert.Equal(DutyCycleState.Error, _duty.CycleState);
+        Assert.Equal(0, _duty.SourceCatalogVersion);
     }
 
     [Fact]

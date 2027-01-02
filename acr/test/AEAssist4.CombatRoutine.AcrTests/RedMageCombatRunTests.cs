@@ -1120,7 +1120,7 @@ public sealed class RedMageCombatRunTests
         var accelDecision = frozen.ResolverHandlers["Always:redmage-idle-ogcd"](accelFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, accelDecision.Outcome);
         Assert.Equal("acceleration", accelDecision.Intent.ActionKey.Value);
-        Assert.True(accelDecision.Intent.AllowIdleOgcd);
+        Assert.True(accelDecision.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         var swiftFrame = BuildResolverFrame(frozen.ActionCatalog, new RedMageGauge(20, 20, 0),
             inCombat: true, moving: true, canSubmitGcd: true, canSubmitOgcd: false, ogcdQueueOpen: true,
@@ -1133,7 +1133,7 @@ public sealed class RedMageCombatRunTests
         var swiftDecision = frozen.ResolverHandlers["Always:redmage-idle-ogcd"](swiftFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, swiftDecision.Outcome);
         Assert.Equal("swiftcast", swiftDecision.Intent.ActionKey.Value);
-        Assert.True(swiftDecision.Intent.AllowIdleOgcd);
+        Assert.True(swiftDecision.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
     }
 
     [Fact]

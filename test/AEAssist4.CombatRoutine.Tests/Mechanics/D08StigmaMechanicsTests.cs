@@ -316,13 +316,13 @@ public sealed class D08StigmaMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    if (sink.HazardMeta[i].ActionId == AidSideCanon)
+                    if (sink.Hazards[i].ActionId == AidSideCanon)
                     {
                         Assert.Equal(new Vector2(-130f, -120f), h.Origin);
                         Assert.Equal(7.0f, dur, 2);
                         matched++;
                     }
-                    else if (sink.HazardMeta[i].ActionId == AidFrontRockets)
+                    else if (sink.Hazards[i].ActionId == AidFrontRockets)
                     {
                         Assert.Equal(new Vector2(-130f, -120f), h.Origin);
                         Assert.Equal(7.5f, dur, 2);
@@ -358,13 +358,13 @@ public sealed class D08StigmaMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    if (sink.HazardMeta[i].ActionId == AidAssaultManeuver)
+                    if (sink.Hazards[i].ActionId == AidAssaultManeuver)
                     {
                         Assert.Equal(new Vector2(15f, 15f), h.Origin);
                         Assert.Equal(7.5f, dur, 2);
                         matched++;
                     }
-                    else if (sink.HazardMeta[i].ActionId == AidWaveCannon)
+                    else if (sink.Hazards[i].ActionId == AidWaveCannon)
                     {
                         Assert.Equal(bossPos, h.Origin);
                         Assert.Equal(2.5f, dur, 2);
@@ -404,7 +404,7 @@ public sealed class D08StigmaMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    switch (sink.HazardMeta[i].ActionId)
+                    switch (sink.Hazards[i].ActionId)
                     {
                         case AidElectroCircle:
                             Assert.Equal(bossPos, h.Origin);
@@ -853,7 +853,7 @@ public sealed class D08StigmaMechanicsTests
             var coneCount = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidWaveCannon)
+                if (sink.Hazards[i].ActionId == AidWaveCannon)
                 {
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
                     Assert.Equal(-14.023f, sink.Hazards[i].Origin.Y, 2);
@@ -900,7 +900,7 @@ public sealed class D08StigmaMechanicsTests
             var step4Sec = StepBoss(script, tracker, sink, 31_400L, ref frameIdx, simPos, helpersOcc1,
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, AidRushFinal, 31_400L, 0, seq++) { EffectPositionYalms = new Vector3(-0.015f, 0f, -14.023f) }], out _);
             Assert.Equal(1, sink.Hazards.Length); // Only predicted 25519u cone remains
-            Assert.Equal(AidWaveCannon, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidWaveCannon, sink.Hazards[0].ActionId);
             var step4Res = SolveFromSink(sink, simPos, step4Sec);
             Assert.NotEqual(SolveTier.Unavoidable, step4Res.Tier);
             simPos = AdvanceTowards(simPos, step4Res.TargetPoint, speed: 6.0f, dtSec: 1.4f);
@@ -910,7 +910,7 @@ public sealed class D08StigmaMechanicsTests
                 new EntitySnapshot[] { MakeNpc(BossEntityId, OidArchLambda, new Vector2(-0.015f, -14.023f), 0f) },
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidWaveCannon, 32_802L, 0, seq++)], out _);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidWaveCannon, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidWaveCannon, sink.Hazards[0].ActionId);
             Assert.True(simPos.Y < -14.023f,
                 $"Expected player to have arrived in safe North crescent (Z < -14.023) before 25519u cast, got {simPos}.");
             Assert.True(sink.Hazards[0].SignedDistance(simPos) >= 0.25f,
@@ -1056,7 +1056,7 @@ public sealed class D08StigmaMechanicsTests
             var sniperBeamCount = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidSniperShot)
+                if (sink.Hazards[i].ActionId == AidSniperShot)
                 {
                     Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
                     Assert.Equal(40f, sink.Hazards[i].Param1, 2);
@@ -1081,7 +1081,7 @@ public sealed class D08StigmaMechanicsTests
                 $"Expected solver to move near #4 bait spot {sink.Goal.TargetPosition}, got {res.TargetPoint}.");
             for (var i = 0; i < sink.Hazards.Length; i++)
                 Assert.True(sink.Hazards[i].SignedDistance(res.TargetPoint) >= 0.20f,
-                    $"Bait target {res.TargetPoint} clipped hazard action={sink.HazardMeta[i].ActionId}.");
+                    $"Bait target {res.TargetPoint} clipped hazard action={sink.Hazards[i].ActionId}.");
 
             // If ally #3 moves to aim their beam directly over East (+6.5, 12), component flips #4 to West (-6.5, 12).
             var ally3BlockingEast = new Vector2(6.5f, 12f);

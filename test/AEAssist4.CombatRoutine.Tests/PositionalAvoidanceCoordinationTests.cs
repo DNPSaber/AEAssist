@@ -462,9 +462,9 @@ public sealed class PositionalAvoidanceCoordinationTests
             IsOmnidirectional = false
         };
 
-        foreach (var (remainingMs, expectedOmni) in new (long? RemainingMs, bool Expected)[] { (0L, true), (null, true), (-1L, false) })
+        foreach (var (remainingMs, expectedOmni, isPermanent) in new (long? RemainingMs, bool Expected, bool IsPermanent)[] { (0L, true, true), (0L, false, false), (null, true, false), (-1L, false, false) })
         {
-            var status = new StatusSnapshot(BossId, JobActionPositional.OmnidirectionalStatusId, null, remainingMs, 0);
+            var status = new StatusSnapshot(BossId, JobActionPositional.OmnidirectionalStatusId, null, remainingMs, 0) { IsPermanent = isPermanent };
             var publisher = new CombatFramePublisher(new SingleTargetPublisherSource(11_000L, nonOmniBoss, [status]), new TargetMemory());
             bool? entityOmni = null;
             var helperOmni = false;
@@ -478,7 +478,7 @@ public sealed class PositionalAvoidanceCoordinationTests
         }
 
         // 绕过 Publisher 的合成帧：实体 IsOmnidirectional=false，但携带实机常驻 RemainingMs=0L 的 Status 3808。
-        var permanentStatus3808 = new StatusSnapshot(BossId, JobActionPositional.OmnidirectionalStatusId, null, 0L, 0);
+        var permanentStatus3808 = new StatusSnapshot(BossId, JobActionPositional.OmnidirectionalStatusId, null, 0L, 0) { IsPermanent = true };
         var config = CreateEnabledConfig();
         var planChannel = new MeleePositionalPlanChannel();
         var hintsChannel = new MechanicsWorldHintsChannel();

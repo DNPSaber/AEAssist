@@ -72,7 +72,7 @@ public sealed class T09NaelMechanicsTests
 
     private static bool HasHazard(EncounterMechanicSink sink, uint actionId)
     {
-        var meta = sink.HazardMeta;
+        var meta = sink.Hazards;
         for (var i = 0; i < meta.Length; i++)
         {
             if (meta[i].ActionId == actionId)
@@ -263,7 +263,7 @@ public sealed class T09NaelMechanicsTests
 
                 var found = false;
                 var hazards = sink.Hazards;
-                var meta = sink.HazardMeta;
+                var meta = sink.Hazards;
                 for (var i = 0; i < hazards.Length; i++)
                 {
                     if (meta[i].ActionId != aid)

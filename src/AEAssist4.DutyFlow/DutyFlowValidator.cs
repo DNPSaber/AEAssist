@@ -246,7 +246,7 @@ public static class DutyFlowValidator
                         }
 
                         if (explicitTarget.Waypoints.Count == 0)
-                            ValidateElevationTransition(prev.Position, explicitTarget.Position, prev.Id, explicitTarget.Id, issues);
+                            ValidateElevationTransition(prev.Position, explicitTarget.Position, prev.Id, explicitTarget.Id, issues, explicitTarget.TransitionKind);
                     }
                     else if (prevWarpExplicit && prev.ExpectedDestination is { IsFinite: true } explicitLanding && !targetWarpExplicit)
                     {
@@ -260,7 +260,7 @@ public static class DutyFlowValidator
                         }
 
                         if (explicitTarget.Waypoints.Count == 0)
-                            ValidateElevationTransition(explicitLanding, explicitTarget.Position, prev.Id, explicitTarget.Id, issues);
+                            ValidateElevationTransition(explicitLanding, explicitTarget.Position, prev.Id, explicitTarget.Id, issues, explicitTarget.TransitionKind);
                     }
                 }
                 continue;
@@ -305,6 +305,7 @@ public static class DutyFlowValidator
             if (node.Kind == DutyFlowNodeKind.Transition
                 && node.DataId == 0u
                 && !node.UseReturnSpell
+                && node.TransitionKind is not (DutyTransitionKind.CliffDrop or DutyTransitionKind.VerticalLift or DutyTransitionKind.ReturnSpell)
                 && prev.Kind is DutyFlowNodeKind.BossArena or DutyFlowNodeKind.Interactable
                 && !string.Equals(node.Label, "cutscene_transition", StringComparison.OrdinalIgnoreCase)
                 && DutyFlowVector3.HorizontalDistanceSquared(prev.Position, node.Position) < CopiedWarpPosThresholdYalms * CopiedWarpPosThresholdYalms)
@@ -328,7 +329,7 @@ public static class DutyFlowValidator
                 }
 
                 if (node.Waypoints.Count == 0)
-                    ValidateElevationTransition(prev.Position, node.Position, prev.Id, node.Id, issues);
+                    ValidateElevationTransition(prev.Position, node.Position, prev.Id, node.Id, issues, node.TransitionKind);
             }
             else if (prevIsWarp && prev.ExpectedDestination is { IsFinite: true } landing && !nodeIsWarp)
             {
@@ -343,14 +344,14 @@ public static class DutyFlowValidator
                 }
 
                 if (node.Waypoints.Count == 0)
-                    ValidateElevationTransition(landing, node.Position, prev.Id, node.Id, issues);
+                    ValidateElevationTransition(landing, node.Position, prev.Id, node.Id, issues, node.TransitionKind);
             }
-            else if (!prevIsWarp && nodeIsWarp && !node.UseReturnSpell
+            else if (!prevIsWarp && nodeIsWarp && !node.UseReturnSpell && node.TransitionKind != DutyTransitionKind.ReturnSpell
                 && !string.Equals(node.Label, "cutscene_transition", StringComparison.OrdinalIgnoreCase))
             {
-                // 走向传送/捷径入口自身仍是地面步行，若没有路点则校验直连高差。
+                // 走向传送/捷径入口自身仍是地面步行，若没有路点则校验直连高差（CliffDrop 显式允许向下落差）。
                 if (node.Waypoints.Count == 0)
-                    ValidateElevationTransition(prev.Position, node.Position, prev.Id, node.Id, issues);
+                    ValidateElevationTransition(prev.Position, node.Position, prev.Id, node.Id, issues, node.TransitionKind);
             }
 
             var hasReachablePrevAnchor = !prevIsWarp || prev.ExpectedDestination is { IsFinite: true };
@@ -512,12 +513,43 @@ public static class DutyFlowValidator
         else if (node.BypassNavmesh && node.NavigationMode == DutyFlowNavigationMode.Navex)
             issues.Add(Warn("DF_CONFLICTING_NAV_MODE", node.Id, "BypassNavmesh=true conflicts with NavigationMode=Navex."));
 
+        if (!Enum.IsDefined(node.TransitionKind))
+        {
+            issues.Add(Error("DF_UNKNOWN_TRANSITION_KIND", node.Id, $"Unknown TransitionKind '{node.TransitionKind}'."));
+        }
+        else if (node.TransitionKind == DutyTransitionKind.CliffDrop)
+        {
+            if (node.ExpectedDestination is null)
+            {
+                issues.Add(Error(
+                    "DF_CLIFF_DROP_MISSING_DEST",
+                    node.Id,
+                    $"CliffDrop node '{node.Id}' must specify an explicit ExpectedDestination drop target."));
+            }
+            else if (node.ExpectedDestination.Value.IsFinite
+                && node.Position.IsFinite
+                && node.ExpectedDestination.Value.Y >= node.Position.Y)
+            {
+                issues.Add(Warn(
+                    "DF_CLIFF_DROP_NOT_DOWNWARD",
+                    node.Id,
+                    $"CliffDrop node '{node.Id}' ExpectedDestination Y={node.ExpectedDestination.Value.Y:F1} is not below Position Y={node.Position.Y:F1}."));
+            }
+        }
+
+        if (node.TransitionKind != DutyTransitionKind.Auto
+            && node.Kind is not (DutyFlowNodeKind.Transition or DutyFlowNodeKind.Interactable or DutyFlowNodeKind.Shortcut))
+        {
+            issues.Add(Warn("DF_UNUSED_TRANSITION_KIND", node.Id, $"TransitionKind '{node.TransitionKind}' only applies to Transition, Interactable, or Shortcut nodes."));
+        }
+
+        var isReturnNode = node.UseReturnSpell || node.TransitionKind == DutyTransitionKind.ReturnSpell;
         var effectiveDirectWalk = node.BypassNavmesh || node.NavigationMode == DutyFlowNavigationMode.DirectWalk;
         if (!float.IsFinite(node.DirectMoveDurationSec) || node.DirectMoveDurationSec < 0f)
             issues.Add(Error("DF_INVALID_DIRECT_MOVE_DURATION", node.Id, "DirectMoveDurationSec must be finite and non-negative."));
         else if (node.DirectMoveDurationSec > 0f
-            && (node.Kind != DutyFlowNodeKind.Transition || !effectiveDirectWalk || node.DataId != 0u || node.UseReturnSpell))
-            issues.Add(Warn("DF_UNUSED_DIRECT_MOVE_DURATION", node.Id, "DirectMoveDurationSec only applies to walk-in Transition nodes with BypassNavmesh=true or NavigationMode=DirectWalk, DataId=0, and UseReturnSpell=false."));
+            && (node.Kind != DutyFlowNodeKind.Transition || !effectiveDirectWalk || node.DataId != 0u || isReturnNode))
+            issues.Add(Warn("DF_UNUSED_DIRECT_MOVE_DURATION", node.Id, "DirectMoveDurationSec only applies to walk-in Transition nodes with BypassNavmesh=true or NavigationMode=DirectWalk, DataId=0, and non-return transition."));
 
         if (!float.IsFinite(node.PostCombatWaveGraceSec) || node.PostCombatWaveGraceSec < 0f)
             issues.Add(Error("DF_INVALID_WAVE_GRACE", node.Id, "PostCombatWaveGraceSec must be finite and non-negative."));
@@ -552,7 +584,7 @@ public static class DutyFlowValidator
                     issues.Add(Error("DF_INVALID_INTERACT_TIMEOUT", node.Id, "InteractTimeoutSec must be finite and positive."));
                 if (node.Optional && (!float.IsFinite(node.MissingSkipTimeoutSec) || node.MissingSkipTimeoutSec < 0.5f))
                     issues.Add(Error("DF_INVALID_SKIP_TIMEOUT", node.Id, "MissingSkipTimeoutSec must be finite and at least 0.5s when Optional is true."));
-                if (IsWarpNode(node) && node.ExpectedDestination is null)
+                if (IsWarpNode(node) && node.ExpectedDestination is null && node.TransitionKind != DutyTransitionKind.CliffDrop)
                     issues.Add(Warn("DF_TRANSITION_MISSING_DEST", node.Id, $"Warp node '{node.Id}' does not specify ExpectedDestination."));
                 break;
 
@@ -568,7 +600,7 @@ public static class DutyFlowValidator
                     issues.Add(Error("DF_INVALID_TRANSITION_TIMEOUT", node.Id, "TransitionTimeoutSec must be finite and positive."));
                 if (!float.IsFinite(node.TransitionMinDisplacementYalms) || node.TransitionMinDisplacementYalms < 0f)
                     issues.Add(Error("DF_INVALID_TRANSITION_DISP", node.Id, "TransitionMinDisplacementYalms must be finite and non-negative."));
-                if (node.ExpectedDestination is null)
+                if (node.ExpectedDestination is null && node.TransitionKind != DutyTransitionKind.CliffDrop)
                     issues.Add(Warn("DF_TRANSITION_MISSING_DEST", node.Id, $"Warp node '{node.Id}' does not specify ExpectedDestination."));
                 break;
 
@@ -732,7 +764,7 @@ public static class DutyFlowValidator
                         $"Waypoint segment {cursorLabel} -> {segLabel} distance {MathF.Sqrt(dSq):F1}y exceeds MaxAdjacentJumpYalms ({maxJump:F1}y)."));
                 }
 
-                ValidateElevationTransition(from, wp, cursorLabel, segLabel, issues);
+                ValidateElevationTransition(from, wp, cursorLabel, segLabel, issues, node.TransitionKind);
             }
 
             cursor = wp;
@@ -750,7 +782,7 @@ public static class DutyFlowValidator
                     $"Waypoint segment {cursorLabel} -> {node.Id} distance {MathF.Sqrt(dSq):F1}y exceeds MaxAdjacentJumpYalms ({maxJump:F1}y)."));
             }
 
-            ValidateElevationTransition(lastWp, node.Position, cursorLabel, node.Id, issues);
+            ValidateElevationTransition(lastWp, node.Position, cursorLabel, node.Id, issues, node.TransitionKind);
         }
     }
 
@@ -759,8 +791,13 @@ public static class DutyFlowValidator
         DutyFlowVector3 to,
         string fromLabel,
         string toNodeId,
-        List<DutyFlowValidationIssue> issues)
+        List<DutyFlowValidationIssue> issues,
+        DutyTransitionKind transitionKind = DutyTransitionKind.Auto)
     {
+        if (transitionKind == DutyTransitionKind.CliffDrop && to.Y < from.Y)
+            return;
+        if (transitionKind == DutyTransitionKind.VerticalLift)
+            return;
         var distSq = DutyFlowVector3.HorizontalDistanceSquared(from, to);
         var deltaY = MathF.Abs(to.Y - from.Y);
         if (deltaY > SuspectFloorDeltaYalms && distSq < VerticalWallHorizontalThresholdYalms * VerticalWallHorizontalThresholdYalms)
@@ -925,6 +962,11 @@ public static class DutyFlowValidator
 
     private static bool IsWarpNode(DutyFlowNode node) =>
         node.Kind is DutyFlowNodeKind.Shortcut or DutyFlowNodeKind.Transition
+        || node.TransitionKind is DutyTransitionKind.CliffDrop
+            or DutyTransitionKind.VerticalLift
+            or DutyTransitionKind.InteractWarp
+            or DutyTransitionKind.WalkThroughPortal
+            or DutyTransitionKind.ReturnSpell
         || (node.Kind == DutyFlowNodeKind.Interactable
             && node.InteractableKind is DutyInteractableKind.Portal or DutyInteractableKind.Lift
             && (node.ExpectedDestination is not null || node.TransitionMinDisplacementYalms > 0f));

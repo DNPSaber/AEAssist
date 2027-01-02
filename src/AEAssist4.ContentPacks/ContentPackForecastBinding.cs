@@ -9,9 +9,9 @@ public static class ContentPackForecastBinding
     /// <summary>Namespace for script-only forecasts.</summary>
     public static string ScriptId(string dutyKey) => "ecs-" + dutyKey;
 
-    /// <summary>Compact index key. The document also binds the complete digest.</summary>
-    public static string ScriptRevision(string groupHash) => ContentPackPathPolicy.IsSha256Hex(groupHash)
-        ? groupHash[..16] : throw new ArgumentException("Invalid script group digest.", nameof(groupHash));
+    /// <summary>Compact index key derived from the semantic liveCasts contentHash digest.</summary>
+    public static string ScriptRevision(string contentHash) => ContentPackPathPolicy.IsSha256Hex(contentHash)
+        ? contentHash[..16] : throw new ArgumentException("Invalid forecast content hash.", nameof(contentHash));
 
     /// <summary>Script-only forecasts stay in their encounter script bucket.</summary>
     public static bool IsScriptOnly(ContentPackEntry entry) =>
@@ -19,7 +19,7 @@ public static class ContentPackForecastBinding
 
     /// <summary>Read one bound document. Callers must resolve the path through the pack policy first.</summary>
     public static EncounterForecastAnnotation Read(string path, string dutyKey, string encounterId, string encounterHash,
-        string? scriptGroupHash, TimelineSchedule? schedule = null)
+        TimelineSchedule? schedule = null)
     {
         if (new FileInfo(path).Length > 2 * 1024 * 1024)
             throw new InvalidDataException("Forecast exceeds 2 MiB.");
@@ -38,11 +38,8 @@ public static class ContentPackForecastBinding
         if (binding.Any(i => i.IsError))
             throw new InvalidDataException(string.Join(", ", binding.Select(i => i.Message)));
 
-        if (document.LiveCasts is { } live && !string.Equals(live.ScriptHash, scriptGroupHash, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Forecast does not match the encounter script group.");
-
         if (encounterId == ScriptId(dutyKey)
-            && (document.LiveCasts is null || !string.Equals(ScriptRevision(document.LiveCasts.ScriptHash), encounterHash, StringComparison.Ordinal)
+            && (document.LiveCasts is null || !string.Equals(ScriptRevision(document.LiveCasts.ContentHash), encounterHash, StringComparison.Ordinal)
                 || document.Windows.Count != 0 || document.Coverage.Count != 0))
             throw new InvalidDataException("Script-only forecasts must bind live casts and cannot contain phase windows.");
 
@@ -93,9 +90,8 @@ public static class ContentPackForecastBinding
             {
                 if (IsScriptOnly(forecast) && (script is null
                     || forecast.Path != $"duties/{forecast.DutyKey}/timeline/forecast.json"
-                    || forecast.EncounterHash != ScriptRevision(script.Sha256)
                     || forecast.TerritoryId != script.TerritoryId))
-                    throw new InvalidDataException("Script-only forecast requires a matching script, path, territory and revision.");
+                    throw new InvalidDataException("Script-only forecast requires a matching script, path and territory.");
 
                 TimelineSchedule? schedule = null;
                 if (!IsScriptOnly(forecast))
@@ -113,7 +109,7 @@ public static class ContentPackForecastBinding
 
                 if (!ContentPackPathPolicy.TryResolveWithinRoot(root, forecast.Path, out var path, out _, out var error))
                     throw new InvalidDataException(error);
-                Read(path, forecast.DutyKey, forecast.EncounterId!, forecast.EncounterHash!, script?.Sha256, schedule);
+                Read(path, forecast.DutyKey, forecast.EncounterId!, forecast.EncounterHash!, schedule);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
             {

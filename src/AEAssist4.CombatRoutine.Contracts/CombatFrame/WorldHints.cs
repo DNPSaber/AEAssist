@@ -26,6 +26,16 @@ public enum AntiKnockbackPlanMode : byte
     PlanBIntentionalPosition = 3
 }
 
+/// <summary>机制规划器产出的防击退施放时间窗（相对击退结算的剩余毫秒；默认值表示未激活，回退至宿主默认窗）。</summary>
+public readonly record struct AntiKnockbackWindow(long MinLeadMs, long MaxLeadMs, long TargetLeadMs)
+{
+    /// <summary>当前窗口是否有效激活（要求 <see cref="MaxLeadMs"/> &gt; <see cref="MinLeadMs"/> 且为正数）。</summary>
+    public bool IsActive => MaxLeadMs > MinLeadMs && MaxLeadMs > 0;
+
+    /// <summary>判断距击退结算的剩余毫秒数是否落入当前防击退窗口 <c>(MinLeadMs, MaxLeadMs]</c>。</summary>
+    public bool Contains(long remainingMs) => IsActive && remainingMs > MinLeadMs && remainingMs <= MaxLeadMs;
+}
+
 /// <summary>
 /// 多段移动计划（最多 4 段）对应的位移方向弧度（遵循游戏约定 <c>(sin f, 0, cos f)</c>，零堆分配值类型，无 NaN 保持值相等语义）。
 /// </summary>
@@ -201,6 +211,9 @@ public readonly record struct WorldHints
 
     /// <summary>机制避险求解器与宿主防击退技能之间的协同规划模式。</summary>
     public AntiKnockbackPlanMode AntiKnockbackPlan { get; init; }
+
+    /// <summary>机制规划器产出的防击退施放时间窗（默认值表示未激活，回退至宿主默认窗口）。</summary>
+    public AntiKnockbackWindow AntiKnockbackWindow { get; init; }
 
     /// <summary>近战身位可行性与全局真北协同反馈（默认值 <c>default</c> 的 <see cref="MeleePositionalFeedback.IsAvailable"/> 为 false，安全降级）。</summary>
     public MeleePositionalFeedback MeleePositional { get; init; }

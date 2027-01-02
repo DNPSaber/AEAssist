@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d19haukkemanorhard",
   "encounterId": "ecs-d19haukkemanorhard",
-  "encounterHash": "2659564e0178c102",
-  "liveCasts": {"scriptHash":"2659564e0178c102cd478596ab092ac25a4afc2c834b234b3efc7159ca546afb","cast":[1008,1697,1842],"area":[854,1698,1701,1704,1706,1708,1709,1714,1716,1717,1724],"damage":[1696,1699,1715,1719,1720,1721,1722,1762],"knockback":[]},
+  "encounterHash": "61e93f6ba8b104d1",
+  "liveCasts": {"contentHash":"61e93f6ba8b104d1b90ebc4e66c57481c89811bc21f0ffae6b2184ad6ec72e43","cast":[1008,1697,1842],"area":[854,1698,1701,1704,1706,1708,1709,1714,1716,1717,1724],"damage":[1696,1699,1715,1719,1720,1721,1722,1762],"knockback":[]},
   "coverage": [],
   "windows": []
 }

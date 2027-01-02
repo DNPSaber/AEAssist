@@ -252,9 +252,9 @@ public sealed class D03QitanaRavelMechanicsTests
             Assert.Equal(2, s1.Hazards.Length);
             for (var i = 0; i < s1.Hazards.Length; i++)
             {
-                if (s1.HazardMeta[i].ActionId == 15498u)
+                if (s1.Hazards[i].ActionId == 15498u)
                     Assert.Equal(3.0f, s1.Hazards[i].EndSec - now1, precision: 2);
-                else if (s1.HazardMeta[i].ActionId == 15503u)
+                else if (s1.Hazards[i].ActionId == 15503u)
                 {
                     Assert.Equal(4.0f, s1.Hazards[i].EndSec - now1, precision: 2);
                     Assert.Equal(b1CastLoc.X, s1.Hazards[i].Origin.X, precision: 2);
@@ -293,7 +293,7 @@ public sealed class D03QitanaRavelMechanicsTests
             Assert.Equal(1, s3.Hazards.Length);
             Assert.Equal(HazardKind.Cone, s3.Hazards[0].Kind);
             Assert.Equal(5.5f, s3.Hazards[0].EndSec - now3, precision: 2);
-            Assert.Equal(15522u, s3.HazardMeta[0].ActionId);
+            Assert.Equal(15522u, s3.Hazards[0].ActionId);
 
             // CastFinished clears Boss 3 hazard cleanly.
             Step(script, t3, s3, 35_500L, ref f3, b3Pos, b3Ents,
@@ -388,7 +388,7 @@ public sealed class D03QitanaRavelMechanicsTests
             var found15503 = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 15503u)
+                if (sink.Hazards[i].ActionId != 15503u)
                     continue;
                 found15503 = true;
                 Assert.Equal(castLocNorth.X, sink.Hazards[i].Origin.X, precision: 2);
@@ -436,7 +436,7 @@ public sealed class D03QitanaRavelMechanicsTests
                 }
             ], out _);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(15504u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(15504u, sink.Hazards[0].ActionId);
             Assert.Equal(castLocDiag.X, sink.Hazards[0].Origin.X, precision: 2);
             Assert.Equal(castLocDiag.Y, sink.Hazards[0].Origin.Y, precision: 2);
             Assert.True(sink.Hazards[0].SignedDistance(new Vector2(0.337f, 313.875f)) < 0f);

@@ -3670,7 +3670,7 @@ public sealed class Dsw2EncounterScript : EcsEncounterModule
                     {
                         var oppPos = oppCenter / oppCount;
                         avoidCenters[avoidCount++] = oppPos;
-                        sink.SubmitHazard(HazardSpec.Circle(oppPos, 5.5f, MathF.Max(now, _akhAfahEnd - 0.35f), _akhAfahEnd, HazardCertainty.DeterministicStatic, 0UL, AidAkhAfahHAoe, dangerWeight: 2.5f, actionId: AidAkhAfahHAoe));
+                        sink.SubmitHazard(HazardSpec.Circle(oppPos, 5.5f, MathF.Max(now, _akhAfahEnd - 0.35f), MathF.Max(now, _akhAfahEnd), HazardCertainty.DeterministicStatic, 0UL, AidAkhAfahHAoe, dangerWeight: 2.5f, actionId: AidAkhAfahHAoe));
                     }
 
                     Span<ulong> excluded = stackalloc ulong[1];

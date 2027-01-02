@@ -105,13 +105,13 @@ internal static class ReaperCommands
         if (FrameQuery.Action(frame, HellsIngress.Key)?.ResolvedId == RegressId
             && ActionReadyQuery.IsOffCooldownForCommand(frame, HellsIngress))
         {
-            return NamedCommandResult.Execute(IntentBuild.Ogcd(HellsIngress.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+            return NamedCommandResult.Execute(IntentBuild.Ogcd(HellsIngress.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         }
 
         if (FrameQuery.Action(frame, HellsEgress.Key)?.ResolvedId == RegressId
             && ActionReadyQuery.IsOffCooldownForCommand(frame, HellsEgress))
         {
-            return NamedCommandResult.Execute(IntentBuild.Ogcd(HellsEgress.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+            return NamedCommandResult.Execute(IntentBuild.Ogcd(HellsEgress.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         }
 
         return NamedCommandResult.Rejected;

@@ -132,8 +132,8 @@ public sealed partial class DutyFlowEngine
     private bool TryLootOnRoute(in DutyFlowContext ctx, out DutyFlowStepResult result)
     {
         result = default;
-        if (_document == null || _recoveringFromDeath || _node.InteractSubmitted || _node.TransitionSubmitted ||
-            _node.AwaitingYesNoConfirm || (uint)_nodeIndex >= (uint)_document.Nodes.Count) return false;
+        if (_document == null || _recoveringFromDeath || _node.Interact.Submitted || _node.Transition.Submitted ||
+            _node.Interact.AwaitingYesNoConfirm || (uint)_nodeIndex >= (uint)_document.Nodes.Count) return false;
 
         var node = _document.Nodes[_nodeIndex];
         var explicitChest = node.Kind == DutyFlowNodeKind.Interactable && node.InteractableKind == DutyInteractableKind.Chest;
@@ -151,7 +151,7 @@ public sealed partial class DutyFlowEngine
             _lootRoom = null;
             _chestId = 0;
         }
-        if (explicitChest || _node.BossEngaged || !CanLoot(in ctx)) return false;
+        if (explicitChest || _node.Boss.Engaged || !CanLoot(in ctx)) return false;
         // 未提交交互、未进入转场时才允许沿途拾取，脚本等待、战斗与复活过程不抢控制。
         if (node.Kind is not (DutyFlowNodeKind.PullAnchor or DutyFlowNodeKind.BossArena or
             DutyFlowNodeKind.Transition or DutyFlowNodeKind.Interactable)) return false;

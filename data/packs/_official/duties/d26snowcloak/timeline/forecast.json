@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d26snowcloak",
   "encounterId": "ecs-d26snowcloak",
-  "encounterHash": "0725af086b61875a",
-  "liveCasts": {"scriptHash":"0725af086b61875a472a5da9d86a98d0e217477e71356062c9020637db05e4a0","cast":[3079,3082,29599,29601],"area":[331,3084,3111,3259,29585,29589,29590,29592,29593,29600,29648,31264],"damage":[3080,3085,29582,29595,29596],"knockback":[]},
+  "encounterHash": "d1f225678c788cbd",
+  "liveCasts": {"contentHash":"d1f225678c788cbdadd088ea69daa0a2ac69bd46062bef40da1885499783f916","cast":[3079,29599],"area":[331,3082,3084,3111,3259,29585,29589,29590,29592,29593,29600,29601,29648,31264],"damage":[3080,3085,29582,29595,29596],"knockback":[]},
   "coverage": [],
   "windows": []
 }

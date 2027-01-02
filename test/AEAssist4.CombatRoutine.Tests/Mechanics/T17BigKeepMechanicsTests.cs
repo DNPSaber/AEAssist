@@ -190,9 +190,9 @@ public sealed class T17BigKeepMechanicsTests
             var foundPara = false;
             var foundSonic = false;
             var foundCleave = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidParadamant)
                 {
@@ -263,9 +263,9 @@ public sealed class T17BigKeepMechanicsTests
             var foundElectro = false;
             var foundHana = false;
             var foundFire = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidMasamune)
                 {
@@ -303,12 +303,12 @@ public sealed class T17BigKeepMechanicsTests
             };
             var endFrame = BuildFrame(6000L, 3UL, Stage2Center + new Vector2(0f, 8f), Stage2Center + new Vector2(8f, 0f), entities, endEvents);
             Step(module, tracker, sink, in endFrame);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                Assert.NotEqual(AidMasamune, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(AidElectro, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(AidHanaP2, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(AidDragonFire, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidMasamune, sink.Hazards[i].ActionId);
+                Assert.NotEqual(AidElectro, sink.Hazards[i].ActionId);
+                Assert.NotEqual(AidHanaP2, sink.Hazards[i].ActionId);
+                Assert.NotEqual(AidDragonFire, sink.Hazards[i].ActionId);
             }
         }
         finally

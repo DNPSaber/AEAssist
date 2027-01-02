@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d_w1d3_1267",
   "encounterId": "ecs-d_w1d3_1267",
-  "encounterHash": "f5496a97df34bee1",
-  "liveCasts": {"scriptHash":"f5496a97df34bee1b48d0bc3bd6813936e805d4035ea21e1e487d66791b4a373","cast":[42229],"area":[42232,42233,42234,42235,42236,42241,42244,42246,42248],"damage":[42231,42238,42242,42245,42247],"knockback":[]},
+  "encounterHash": "d7f8c1d2cfce3faa",
+  "liveCasts": {"contentHash":"d7f8c1d2cfce3faa9fd14f8b48eb1475d3c7de0ac43154987dc3687427916422","cast":[42229],"area":[42232,42233,42234,42235,42236,42241,42244,42246,42248],"damage":[42231,42238,42242,42245,42247],"knockback":[]},
   "coverage": [],
   "windows": []
 }

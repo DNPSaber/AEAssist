@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t08avatar",
   "encounterId": "ecs-t08avatar",
-  "encounterHash": "a4a912edf013d51f",
-  "liveCasts": {"scriptHash":"a4a912edf013d51f9b3fef133fcc1430cd694094836f6cb8886832e443d550df","cast":[1986,1987,1988,1989,1993,1995,1996,1997,1998,1999,2000,2001,2002,2003,2004],"area":[1990,2171,2172,2173],"damage":[1992,1994],"knockback":[]},
+  "encounterHash": "3bcc5ec69633cf24",
+  "liveCasts": {"contentHash":"3bcc5ec69633cf24defec41773e87de45d44789ca8d03726b97cebc8f2c7dbb9","cast":[1986,1987,1988,1989,1993,1995,1996,1997,1998,1999,2000,2001,2002,2003,2004],"area":[1990,2171,2172,2173],"damage":[1992,1994],"knockback":[]},
   "coverage": [],
   "windows": []
 }

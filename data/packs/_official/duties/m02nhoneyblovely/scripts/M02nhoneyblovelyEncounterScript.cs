@@ -46,6 +46,14 @@ public sealed class M02nhoneyblovelyEncounterScript : EcsEncounterModule
     public const uint IconHeartsore = 515u;             // 0x0203 (8 players -> 37242, +7.0s)
     public const uint IconHeartsick = 517u;             // 0x0205 (2 players -> 39821, +7.0s)
 
+    // Verified M2N Honey B. Live heart status IDs and Sweetheart activation timeline (from live log T1227).
+    public const uint SidHearts0 = 3916u;
+    public const uint SidHearts1 = 3917u;
+    public const uint SidHearts2 = 3918u;
+    public const uint SidHearts3 = 3919u;
+    public const uint SidInfatuated = 3920u;
+    public const ushort TimelineSweetheartActivate = 4563;
+
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
 
@@ -69,8 +77,7 @@ public sealed class M02nhoneyblovelyEncounterScript : EcsEncounterModule
 
         b.CombatHint(CombatHintKind.TankBuster, actionId: AidSweetheartGustShell, statusId: 0u, severity: 4, hintCode: "tankbuster");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidCallMeHoney, statusId: 0u, severity: 3, hintCode: "raidwide");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: AidHoneyBLiveCast, statusId: 0u, severity: 3, hintCode: "raidwide");
-        b.CombatHint(CombatHintKind.Raidwide, actionId: AidHoneyBLiveResolve, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidHoneyBLiveCast, statusId: 0u, severity: 3, hintCode: "raidwide", resolveActionId: AidHoneyBLiveResolve);
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidHoneyBFinale, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
@@ -111,22 +118,356 @@ public sealed class M02nhoneyblovelyEncounterScript : EcsEncounterModule
             suppressHeadmarkerId: IconHeartsick, defaultDurationSec: 7.0f));
 
         // Fracture: 4 simultaneous + 6 staggered 4y single-soak towers (no Omen; unsoaked penalty is 37241).
-        ActivatePersistentComponent(new TowerComponent(
-            this, AidFractureTower,
-            defaultRadiusYalms: 4f, defaultMinSoakers: 1, defaultMaxSoakers: 1));
+        ActivatePersistentComponent(new M2nFractureTowersComponent(this));
 
         // Honey B. Live Sweetheart orbs: moving entities dealing instant 37244 contact hits (no cast/Omen).
         ActivatePersistentComponent(new SweetheartTouchComponent(this));
     }
 
     /// <summary>
-    /// Tracks moving Sweetheart orbs (0x422C) inside the arena and emits continuous 1.5y circle hazards
-    /// attributed to instant contact action 37244 (zero-alloc, clears automatically on death/despawn/reset).
+    /// Tracks Fracture single-soak towers (37240), partitions staggered waves by ResolveAtSec
+    /// into isolated StageIndex single-soaker tower sets, and forbids players with too many
+    /// Honey B. Live hearts (3916-3920) so they avoid soaking into Infatuated (3920).
+    /// </summary>
+    private sealed class M2nFractureTowersComponent : EncounterComponent
+    {
+        private const int MaxTowers = 16;
+        private const float TowerRadiusYalms = 4f;
+        private const float WaveGroupToleranceSec = 0.5f;
+
+        private struct TowerEntry
+        {
+            public ulong SourceEntityId;
+            public Vector2 CenterXZ;
+            public float ResolveAtSec;
+        }
+
+        private readonly TowerEntry[] _towers = new TowerEntry[MaxTowers];
+        private int _towerCount;
+
+        public M2nFractureTowersComponent(EncounterModule module) : base(module) { }
+
+        public override ComponentLifetime Lifetime => ComponentLifetime.ModulePersistent;
+
+        public override void Reset()
+        {
+            Array.Clear(_towers, 0, _towerCount);
+            _towerCount = 0;
+        }
+
+        public override void RegisterOwnedIds(IMechanicSink sink)
+        {
+            sink.RegisterOwnedActionId(AidFractureTower);
+        }
+
+        public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidFractureTower)
+                return;
+
+            var pos = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
+            var resolveAtSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f;
+            if (caster.EntityId != 0UL)
+            {
+                for (var i = 0; i < _towerCount; i++)
+                {
+                    if (_towers[i].SourceEntityId == caster.EntityId)
+                    {
+                        _towers[i].CenterXZ = pos;
+                        _towers[i].ResolveAtSec = resolveAtSec;
+                        return;
+                    }
+                }
+            }
+
+            if (_towerCount >= MaxTowers)
+                return;
+
+            _towers[_towerCount++] = new TowerEntry
+            {
+                SourceEntityId = caster.EntityId,
+                CenterXZ = pos,
+                ResolveAtSec = resolveAtSec
+            };
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidHoneyBFinale)
+            {
+                Reset();
+                return;
+            }
+            if (cast.ActionId != AidFractureTower)
+                return;
+            RemoveTower(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+        }
+
+        public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId != AidFractureTower)
+                return;
+            RemoveTower(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidHoneyBFinale)
+            {
+                Reset();
+                return;
+            }
+            if (cast.ActionId != AidFractureTower)
+                return;
+            RemoveTower(caster.EntityId, cast.HasLocation ? cast.LocationXZ : caster.PosXZ);
+        }
+
+        public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveByEntity(actor.EntityId);
+
+        public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveByEntity(actor.EntityId);
+
+        public override void Update(in EncounterWorldView world)
+        {
+            for (var i = _towerCount - 1; i >= 0; i--)
+            {
+                if (world.NowSec > _towers[i].ResolveAtSec + 0.15f)
+                    RemoveAt(i);
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            if (_towerCount == 0)
+                return;
+
+            // Read party and local player heart counts from live statuses (0-3; Infatuated treated as 3).
+            Span<int> slotHearts = stackalloc int[8];
+            Span<bool> slotAlive = stackalloc bool[8];
+            Span<bool> slotInfatuated = stackalloc bool[8];
+            slotHearts.Clear();
+            slotAlive.Clear();
+            slotInfatuated.Clear();
+
+            var party = world.Party;
+            for (var i = 0; i < party.Length; i++)
+            {
+                ref readonly var p = ref party[i];
+                var slot = p.PartySlot >= 0 ? p.PartySlot : i;
+                if ((uint)slot >= 8u)
+                    continue;
+                slotAlive[slot] = !p.IsDead;
+                var infatuated = p.EntityId != 0UL && world.HasStatus(p.EntityId, SidInfatuated);
+                slotInfatuated[slot] = infatuated;
+                slotHearts[slot] = ResolveHeartCount(in world, p.EntityId, infatuated);
+            }
+
+            var selfSlot = world.PlayerSlot;
+            if ((uint)selfSlot < 8u)
+            {
+                slotAlive[selfSlot] = !world.Player.IsDead;
+                var selfInfatuated = world.Player.EntityId != 0UL && world.HasStatus(world.Player.EntityId, SidInfatuated);
+                slotInfatuated[selfSlot] = selfInfatuated;
+                slotHearts[selfSlot] = ResolveHeartCount(in world, world.Player.EntityId, selfInfatuated);
+            }
+
+            var zeroCount = 0;
+            var underTwoCount = 0;
+            var hasAnyHearts = false;
+            for (var s = 0; s < 8; s++)
+            {
+                if (!slotAlive[s])
+                    continue;
+                var h = slotHearts[s];
+                if (h >= 1)
+                    hasAnyHearts = true;
+                if (slotInfatuated[s])
+                    continue;
+                if (h == 0)
+                    zeroCount++;
+                if (h <= 1)
+                    underTwoCount++;
+            }
+
+            // Sort active tower indices by ResolveAtSec ascending on the stack.
+            Span<int> order = stackalloc int[_towerCount];
+            for (var i = 0; i < _towerCount; i++)
+            {
+                var insert = i;
+                var keySec = _towers[i].ResolveAtSec;
+                while (insert > 0 && _towers[order[insert - 1]].ResolveAtSec > keySec)
+                {
+                    order[insert] = order[insert - 1];
+                    insert--;
+                }
+                order[insert] = i;
+            }
+
+            var stageIdx = 0;
+            var cursor = 0;
+            while (cursor < _towerCount && stageIdx < 8)
+            {
+                var waveResolveAt = _towers[order[cursor]].ResolveAtSec;
+                var waveEnd = cursor + 1;
+                while (waveEnd < _towerCount && _towers[order[waveEnd]].ResolveAtSec - waveResolveAt <= WaveGroupToleranceSec)
+                    waveEnd++;
+                var waveCount = waveEnd - cursor;
+
+                var maxAllowedHearts = hasAnyHearts && zeroCount >= waveCount
+                    ? 0
+                    : (underTwoCount >= waveCount ? 1 : 2);
+
+                var forbidden = PartyBitMask.Empty;
+                for (var s = 0; s < 8; s++)
+                {
+                    if (slotInfatuated[s] || slotHearts[s] > maxAllowedHearts)
+                        forbidden |= PartyBitMask.FromSlot(s);
+                }
+
+                var selfForbidden = (uint)selfSlot < 8u && forbidden.Has(selfSlot);
+                var slots = default(SlotCandidateBuffer16);
+                for (var w = 0; w < waveCount; w++)
+                {
+                    ref readonly var tower = ref _towers[order[cursor + w]];
+                    if (selfForbidden)
+                    {
+                        var hazId = tower.SourceEntityId != 0UL
+                            ? 7000u ^ unchecked((uint)tower.SourceEntityId)
+                            : (uint)(7000 + cursor + w);
+                        var startSec = MathF.Max(world.NowSec, tower.ResolveAtSec - 0.35f);
+                        sink.SubmitHazard(HazardSpec.Circle(
+                            tower.CenterXZ,
+                            TowerRadiusYalms,
+                            startSec,
+                            tower.ResolveAtSec,
+                            id: hazId,
+                            dangerWeight: 5f,
+                            actionId: AidFractureTower));
+                    }
+
+                    slots[w] = new SlotCandidateSpec
+                    {
+                        SlotIndex = (byte)w,
+                        AnchorXZ = tower.CenterXZ,
+                        CoreRadiusYalms = TowerRadiusYalms,
+                        AllowedPositions = PartyPositionMask.All,
+                        ForbiddenPartyMask = forbidden,
+                        IsVitalSlot = true,
+                        MinSoakers = 1,
+                        MaxSoakers = 1
+                    };
+                }
+
+                sink.SubmitSlotAssignment(new SlotAssignmentSpec
+                {
+                    RuleId = AidFractureTower,
+                    StageIndex = (byte)stageIdx,
+                    Mode = SlotAssignmentMode.PriorityQueue,
+                    SlotCount = (byte)waveCount,
+                    Slots = slots,
+                    ResolveAtSec = waveResolveAt,
+                    AllowedPartyMask = ~forbidden & PartyBitMask.All8,
+                    IsSingleSoakerTowerSet = true
+                });
+
+                cursor = waveEnd;
+                stageIdx++;
+            }
+        }
+
+        private static int ResolveHeartCount(in EncounterWorldView world, ulong entityId, bool infatuated)
+        {
+            if (infatuated)
+                return 3;
+            if (entityId == 0UL)
+                return 0;
+            if (world.HasStatus(entityId, SidHearts3))
+                return 3;
+            if (world.HasStatus(entityId, SidHearts2))
+                return 2;
+            if (world.HasStatus(entityId, SidHearts1))
+                return 1;
+            return 0;
+        }
+
+        private void RemoveTower(ulong sourceEntityId, Vector2 posXZ)
+        {
+            for (var i = _towerCount - 1; i >= 0; i--)
+            {
+                var matchByEntity = sourceEntityId != 0UL && _towers[i].SourceEntityId == sourceEntityId;
+                var matchByPos = sourceEntityId == 0UL && Vector2.DistanceSquared(_towers[i].CenterXZ, posXZ) <= 0.25f;
+                if (!matchByEntity && !matchByPos)
+                    continue;
+                RemoveAt(i);
+                return;
+            }
+        }
+
+        private void RemoveByEntity(ulong sourceEntityId)
+        {
+            if (sourceEntityId == 0UL)
+                return;
+            for (var i = _towerCount - 1; i >= 0; i--)
+            {
+                if (_towers[i].SourceEntityId == sourceEntityId)
+                    RemoveAt(i);
+            }
+        }
+
+        private void RemoveAt(int index)
+        {
+            var remaining = _towerCount - index - 1;
+            if (remaining > 0)
+                Array.Copy(_towers, index + 1, _towers, index, remaining);
+            _towers[--_towerCount] = default;
+        }
+    }
+
+    /// <summary>
+    /// Tracks Honey B. Live Sweetheart orbs (0x422C) from activation (PlayActionTimeline 4563)
+    /// or real movement, predicts linear trajectory with a moving circle plus forward capsule,
+    /// ignores pre-spawned idle orbs parked at the arena center, and immediately clears consumed
+    /// orbs on ActionEffect 37244 or stall timeout (zero-alloc).
     /// </summary>
     private sealed class SweetheartTouchComponent : EncounterComponent
     {
-        private const float OrbRadiusYalms = 1.5f;
-        private const float MaxArenaDistSq = (ArenaRadiusYalms + 2f) * (ArenaRadiusYalms + 2f);
+        private enum OrbState : byte
+        {
+            Inactive = 0,
+            Activated = 1,
+            Moving = 2,
+            Consumed = 3
+        }
+
+        private struct OrbTrack
+        {
+            public ulong EntityId;
+            public OrbState State;
+            public Vector2 LastPosXZ;
+            public Vector2 VelocityXZ;
+            public float ActivatedSec;
+            public float LastSeenSec;
+            public float LastMovedSec;
+            public float MovingDistAccum;
+        }
+
+        private const int MaxTrackedOrbs = 48;
+        private const float OrbRadiusYalms = 1.85f;
+        private const float CruiseSpeedYps = 1.5f;
+        private const float LaunchDelaySec = 2.5f;
+        private const float MoveHorizonSec = 3.0f;
+        private const float SweepHorizonSec = 3.0f;
+        private const float CapsuleLeadStartSec = 1.0f;
+        private const float StallRetireSec = 0.85f;
+        private const float ActivateNoMoveTimeoutSec = 4.5f;
+        private const float MaxOrbLifetimeSec = 28.0f;
+        private const float MissingActorPruneSec = 1.0f;
+        private const float TeleportIgnoreDist = 5.0f;
+        private const float FallbackActivateDist = 0.25f;
+        private const float OuterRetireDistSq = (ArenaRadiusYalms + 3.0f) * (ArenaRadiusYalms + 3.0f);
+        private const float OuterHeadingRetireDistSq = (ArenaRadiusYalms + 1.0f) * (ArenaRadiusYalms + 1.0f);
+
+        private readonly OrbTrack[] _tracks = new OrbTrack[MaxTrackedOrbs];
+        private int _trackCount;
 
         public SweetheartTouchComponent(EncounterModule module) : base(module) { }
 
@@ -134,6 +475,8 @@ public sealed class M02nhoneyblovelyEncounterScript : EcsEncounterModule
 
         public override void Reset()
         {
+            Array.Clear(_tracks, 0, _trackCount);
+            _trackCount = 0;
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -141,28 +484,319 @@ public sealed class M02nhoneyblovelyEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidSweetheartTouch);
         }
 
-        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        public override void OnActorPlayActionTimeline(in EncounterActor actor, ushort timelineId, float nowSec)
         {
+            if (actor.DataId != OidSweetheart || timelineId != TimelineSweetheartActivate || actor.EntityId == 0UL)
+                return;
+
+            var vel = MechanicsMath.DirectionFromFacing(actor.FacingRad) * CruiseSpeedYps;
+            var idx = FindTrackIndex(actor.EntityId);
+            if (idx < 0)
+            {
+                if (_trackCount >= MaxTrackedOrbs)
+                    return;
+                idx = _trackCount++;
+            }
+
+            _tracks[idx] = new OrbTrack
+            {
+                EntityId = actor.EntityId,
+                State = OrbState.Activated,
+                LastPosXZ = actor.PosXZ,
+                VelocityXZ = vel,
+                ActivatedSec = nowSec,
+                LastSeenSec = nowSec,
+                LastMovedSec = nowSec,
+                MovingDistAccum = 0f
+            };
+        }
+
+        public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidHoneyBFinale)
+            {
+                Reset();
+                return;
+            }
+            if (cast.ActionId != AidSweetheartTouch || caster.EntityId == 0UL)
+                return;
+
+            var idx = FindTrackIndex(caster.EntityId);
+            if (idx >= 0)
+            {
+                _tracks[idx].State = OrbState.Consumed;
+                _tracks[idx].LastSeenSec = nowSec;
+            }
+            else if (_trackCount < MaxTrackedOrbs)
+            {
+                _tracks[_trackCount++] = new OrbTrack
+                {
+                    EntityId = caster.EntityId,
+                    State = OrbState.Consumed,
+                    LastPosXZ = caster.PosXZ,
+                    LastSeenSec = nowSec
+                };
+            }
+        }
+
+        public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
+        {
+            if (cast.ActionId == AidHoneyBFinale)
+                Reset();
+        }
+
+        public override void OnActorDeath(in EncounterActor actor, float nowSec) => RemoveByEntity(actor.EntityId);
+
+        public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveByEntity(actor.EntityId);
+
+        public override void Update(in EncounterWorldView world)
+        {
+            var nowSec = world.NowSec;
             var actors = world.Actors;
             for (var i = 0; i < actors.Length; i++)
             {
                 ref readonly var actor = ref actors[i];
-                if (actor.DataId != OidSweetheart || actor.IsDead)
-                    continue;
-                if (Vector2.DistanceSquared(actor.PosXZ, ArenaCenterXZ) > MaxArenaDistSq)
+                if (actor.DataId != OidSweetheart || actor.EntityId == 0UL)
                     continue;
 
-                sink.SubmitHazard(HazardSpec.Circle(
-                    actor.PosXZ,
-                    OrbRadiusYalms,
-                    world.NowSec,
-                    world.NowSec + 1.0f,
-                    HazardCertainty.DeterministicStatic,
-                    actor.EntityId,
-                    AidSweetheartTouch,
-                    dangerWeight: 0.7f,
-                    actionId: AidSweetheartTouch));
+                var idx = FindTrackIndex(actor.EntityId);
+                if (actor.IsDead)
+                {
+                    if (idx >= 0)
+                        _tracks[idx].State = OrbState.Consumed;
+                    continue;
+                }
+
+                if (idx < 0)
+                {
+                    if (_trackCount < MaxTrackedOrbs)
+                    {
+                        _tracks[_trackCount++] = new OrbTrack
+                        {
+                            EntityId = actor.EntityId,
+                            State = OrbState.Inactive,
+                            LastPosXZ = actor.PosXZ,
+                            VelocityXZ = Vector2.Zero,
+                            LastSeenSec = nowSec
+                        };
+                    }
+                    continue;
+                }
+
+                ref var track = ref _tracks[idx];
+                var dt = nowSec - track.LastSeenSec;
+                var delta = actor.PosXZ - track.LastPosXZ;
+                var dist = delta.Length();
+
+                if (dist > TeleportIgnoreDist)
+                {
+                    track.LastPosXZ = actor.PosXZ;
+                    track.LastSeenSec = nowSec;
+                    if (track.State == OrbState.Activated)
+                        track.VelocityXZ = MechanicsMath.DirectionFromFacing(actor.FacingRad) * CruiseSpeedYps;
+                    continue;
+                }
+
+                switch (track.State)
+                {
+                    case OrbState.Inactive:
+                        if (dt is >= 0.01f and <= 1.5f && dist >= 0.02f)
+                        {
+                            var spd = dist / dt;
+                            if (spd is >= 0.35f and <= 8.0f)
+                            {
+                                track.MovingDistAccum += dist;
+                                if (track.MovingDistAccum >= FallbackActivateDist)
+                                {
+                                    track.State = OrbState.Moving;
+                                    track.ActivatedSec = nowSec;
+                                    track.LastMovedSec = nowSec;
+                                    track.VelocityXZ = delta / dt;
+                                }
+                            }
+                        }
+                        break;
+
+                    case OrbState.Activated:
+                    case OrbState.Moving:
+                        if (dt is >= 0.005f and <= 1.5f && dist >= 0.02f)
+                        {
+                            var spd = dist / dt;
+                            if (spd is >= 0.3f and <= 8.0f)
+                            {
+                                var measured = delta / dt;
+                                track.VelocityXZ = track.State == OrbState.Moving
+                                    ? Vector2.Lerp(track.VelocityXZ, measured, 0.35f)
+                                    : measured;
+                                track.State = OrbState.Moving;
+                                track.LastMovedSec = nowSec;
+                            }
+                        }
+                        else if (track.State == OrbState.Activated)
+                        {
+                            track.VelocityXZ = MechanicsMath.DirectionFromFacing(actor.FacingRad) * CruiseSpeedYps;
+                        }
+                        break;
+
+                    case OrbState.Consumed:
+                        break;
+                }
+
+                track.LastPosXZ = actor.PosXZ;
+                track.LastSeenSec = nowSec;
             }
+
+            for (var i = _trackCount - 1; i >= 0; i--)
+            {
+                ref var track = ref _tracks[i];
+                if (nowSec - track.LastSeenSec > MissingActorPruneSec)
+                {
+                    RemoveAt(i);
+                    continue;
+                }
+
+                if (track.State == OrbState.Moving && nowSec - track.LastMovedSec >= StallRetireSec)
+                {
+                    track.State = OrbState.Consumed;
+                    continue;
+                }
+
+                if (track.State == OrbState.Activated && nowSec - track.ActivatedSec >= ActivateNoMoveTimeoutSec)
+                {
+                    track.State = OrbState.Consumed;
+                    continue;
+                }
+
+                if (track.State is OrbState.Activated or OrbState.Moving)
+                {
+                    if (nowSec - track.ActivatedSec >= MaxOrbLifetimeSec)
+                    {
+                        track.State = OrbState.Consumed;
+                        continue;
+                    }
+
+                    var centerDistSq = Vector2.DistanceSquared(track.LastPosXZ, ArenaCenterXZ);
+                    if (centerDistSq > OuterRetireDistSq
+                        || (centerDistSq > OuterHeadingRetireDistSq
+                            && Vector2.Dot(track.LastPosXZ - ArenaCenterXZ, track.VelocityXZ) > 0f))
+                    {
+                        track.State = OrbState.Consumed;
+                    }
+                }
+            }
+        }
+
+        public override void Emit(in EncounterWorldView world, IMechanicSink sink)
+        {
+            var nowSec = world.NowSec;
+            for (var i = 0; i < _trackCount; i++)
+            {
+                ref readonly var track = ref _tracks[i];
+                if (track.State is not (OrbState.Activated or OrbState.Moving))
+                    continue;
+                if (nowSec - track.LastSeenSec > 0.5f)
+                    continue;
+
+                var pos = track.LastPosXZ;
+                var vel = track.VelocityXZ;
+                var baseId = AidSweetheartTouch ^ unchecked((uint)track.EntityId);
+                var isLaunched = track.State == OrbState.Moving || (nowSec - track.ActivatedSec >= LaunchDelaySec);
+
+                if (isLaunched)
+                {
+                    var movingCircle = HazardSpec.Circle(
+                        pos,
+                        OrbRadiusYalms,
+                        nowSec,
+                        nowSec + MoveHorizonSec,
+                        HazardCertainty.DeterministicStatic,
+                        track.EntityId,
+                        baseId,
+                        dangerWeight: 1.5f,
+                        actionId: AidSweetheartTouch) with
+                    {
+                        IsMovingOrRotating = true,
+                        LinearVelocity = vel,
+                        MotionRefSec = nowSec
+                    };
+                    sink.SubmitHazard(in movingCircle);
+
+                    var capsule = new HazardSpec
+                    {
+                        Id = baseId ^ 0x4000_0000u,
+                        ActionId = AidSweetheartTouch,
+                        Shape = HazardShape.Capsule,
+                        Certainty = HazardCertainty.DeterministicStatic,
+                        OriginXZ = pos,
+                        SecondaryXZ = pos + (vel * SweepHorizonSec),
+                        Param1 = OrbRadiusYalms,
+                        OwnerEntityId = track.EntityId,
+                        TargetPartyMask = PartyBitMask.All8,
+                        StartSec = nowSec + CapsuleLeadStartSec,
+                        EndSec = nowSec + SweepHorizonSec,
+                        DangerWeight = 1.2f
+                    };
+                    sink.SubmitHazard(in capsule);
+                }
+                else
+                {
+                    var remainDelay = MathF.Max(0f, LaunchDelaySec - (nowSec - track.ActivatedSec));
+                    sink.SubmitHazard(HazardSpec.Circle(
+                        pos,
+                        OrbRadiusYalms,
+                        nowSec,
+                        nowSec + remainDelay + 0.5f,
+                        HazardCertainty.DeterministicStatic,
+                        track.EntityId,
+                        baseId,
+                        dangerWeight: 1.2f,
+                        actionId: AidSweetheartTouch));
+
+                    var capsule = new HazardSpec
+                    {
+                        Id = baseId ^ 0x4000_0000u,
+                        ActionId = AidSweetheartTouch,
+                        Shape = HazardShape.Capsule,
+                        Certainty = HazardCertainty.DeterministicStatic,
+                        OriginXZ = pos,
+                        SecondaryXZ = pos + (vel * SweepHorizonSec),
+                        Param1 = OrbRadiusYalms,
+                        OwnerEntityId = track.EntityId,
+                        TargetPartyMask = PartyBitMask.All8,
+                        StartSec = nowSec + MathF.Max(CapsuleLeadStartSec, remainDelay),
+                        EndSec = nowSec + remainDelay + SweepHorizonSec,
+                        DangerWeight = 1.0f
+                    };
+                    sink.SubmitHazard(in capsule);
+                }
+            }
+        }
+
+        private int FindTrackIndex(ulong entityId)
+        {
+            for (var i = 0; i < _trackCount; i++)
+            {
+                if (_tracks[i].EntityId == entityId)
+                    return i;
+            }
+            return -1;
+        }
+
+        private void RemoveByEntity(ulong entityId)
+        {
+            if (entityId == 0UL)
+                return;
+            var idx = FindTrackIndex(entityId);
+            if (idx >= 0)
+                RemoveAt(idx);
+        }
+
+        private void RemoveAt(int index)
+        {
+            var remaining = _trackCount - index - 1;
+            if (remaining > 0)
+                Array.Copy(_tracks, index + 1, _tracks, index, remaining);
+            _tracks[--_trackCount] = default;
         }
     }
 }

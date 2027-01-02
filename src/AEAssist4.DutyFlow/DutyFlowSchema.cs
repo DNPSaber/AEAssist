@@ -53,6 +53,28 @@ public enum DutyFlowNavigationMode : byte
     DirectWalk = 2
 }
 
+/// <summary>转场与跨层节点显式语义类别。</summary>
+public enum DutyTransitionKind : byte
+{
+    /// <summary>默认自动推断（兼容历史 flow.json）。</summary>
+    Auto = 0,
+
+    /// <summary>步行穿过传送门或过图触发区。</summary>
+    WalkThroughPortal = 1,
+
+    /// <summary>高台跳崖下落至下层区域（须显式指定落点）。</summary>
+    CliffDrop = 2,
+
+    /// <summary>垂直升降梯或机关平台。</summary>
+    VerticalLift = 3,
+
+    /// <summary>交互物件触发传送。</summary>
+    InteractWarp = 4,
+
+    /// <summary>施放返回技能触发转场。</summary>
+    ReturnSpell = 5
+}
+
 /// <summary>纯 JSON 副本流程节点类别。</summary>
 public enum DutyFlowNodeKind : byte
 {
@@ -426,6 +448,10 @@ public sealed class DutyFlowNode
     /// <summary>转场节点：是否通过施放 Return 返回技能触发转场。</summary>
     public bool UseReturnSpell { get; set; }
 
+    /// <summary>转场/跨层节点显式语义类别（默认 Auto，兼容历史 flow.json）。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public DutyTransitionKind TransitionKind { get; set; } = DutyTransitionKind.Auto;
+
     /// <summary>等待节点：等待放行条件。</summary>
     public DutyFlowWaitCondition WaitCondition { get; set; } = DutyFlowWaitCondition.None;
 
@@ -537,6 +563,7 @@ public sealed class DutyFlowDocument
                   typeof(JsonStringEnumConverter<DutyPullPolicy>),
                   typeof(JsonStringEnumConverter<DutyFlowNodeKind>),
                   typeof(JsonStringEnumConverter<DutyFlowNavigationMode>),
+                  typeof(JsonStringEnumConverter<DutyTransitionKind>),
                   typeof(JsonStringEnumConverter<DutyInteractableKind>),
                   typeof(JsonStringEnumConverter<DutyArenaShape>),
                   typeof(JsonStringEnumConverter<DutyFlowWaitCondition>),

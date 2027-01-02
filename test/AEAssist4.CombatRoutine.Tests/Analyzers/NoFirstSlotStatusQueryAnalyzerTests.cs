@@ -6,7 +6,8 @@ using Xunit;
 namespace AEAssist4.CombatRoutine.Tests.Analyzers;
 
 /// <summary>
-/// 验证 AEAS0015：ACR 生产代码禁止直接使用首条匹配的 <c>FrameQuery.Status</c>（豁免 <c>StatusQuery</c>、<c>*DebugPanel</c> 与仅读 <c>.Stacks</c>）。
+/// 验证 AEAS0015：ACR 生产代码禁止直接使用首条匹配的 <c>FrameQuery.Status</c>（含 <c>.Stacks</c>）
+/// 以及直接用 <c>StatusSnapshot.RemainingMs == 0</c> / <c>&gt;= 0</c> 判定有效性（豁免 <c>StatusQuery</c> 与 <c>*DebugPanel</c>）。
 /// </summary>
 public sealed class NoFirstSlotStatusQueryAnalyzerTests
 {
@@ -14,7 +15,7 @@ public sealed class NoFirstSlotStatusQueryAnalyzerTests
         MetadataReference.CreateFromFile(typeof(FrameQuery).Assembly.Location);
 
     [Fact]
-    public async Task Aeas0015_ReportsFirstSlotStatusInAcrAssembly()
+    public async Task Aeas0015_ReportsFirstSlotStatusAndStacksAndZeroRemainingComparisonsInAcrAssembly()
     {
         const string source = """
             using AEAssist4.CombatRoutine.Contracts;
@@ -23,14 +24,23 @@ public sealed class NoFirstSlotStatusQueryAnalyzerTests
 
             internal static class SamplePolicy
             {
-                public static bool Check(ICombatFrame frame, ulong target, uint id)
+                public static bool Check(ICombatFrame frame, ulong target, uint id, in StatusSnapshot snap)
                 {
                     var s = FrameQuery.Status(frame, target, id);
                     var has = FrameQuery.Status(frame, target, id) is not null;
                     var rem = FrameQuery.Status(frame, target, id)?.RemainingMs ?? 0;
                     var owned = FrameQuery.Status(frame, target, id) is { SourceObjectId: var src } && src == target;
-                    return s is not null || has || rem > 0 || owned;
+                    var stacks = FrameQuery.Status(frame, target, id)?.Stacks ?? 0;
+                    var eqZero = snap.RemainingMs == 0;
+                    var gteZero = snap.RemainingMs >= 0;
+                    var patZero = snap is { RemainingMs: null or >= 0 };
+                    var comboOk = frame.Player.Combo is { RemainingMs: >= 0 } c && c.RemainingMs == 0;
+                    var other = new OtherTimer(0);
+                    var otherOk = other.RemainingMs == 0 || other.RemainingMs >= 0;
+                    return s is not null || has || rem > 0 || owned || stacks > 0 || eqZero || gteZero || patZero || comboOk || otherOk;
                 }
+
+                private readonly record struct OtherTimer(long RemainingMs);
             }
             """;
 
@@ -41,12 +51,12 @@ public sealed class NoFirstSlotStatusQueryAnalyzerTests
             TestContext.Current.CancellationToken,
             ContractsAssemblyRef);
 
-        Assert.Equal(4, diagnostics.Length);
+        Assert.Equal(8, diagnostics.Length);
         Assert.All(diagnostics, d => Assert.Equal(NoFirstSlotStatusQueryAnalyzer.DiagnosticId, d.Id));
     }
 
     [Fact]
-    public async Task Aeas0015_AllowsStacksOnly_DebugPanel_StatusQuery_AndHostAssemblies()
+    public async Task Aeas0015_AllowsDebugPanel_StatusQuery_NonStatusRemainingMs_AndHostAssemblies()
     {
         const string acrSource = """
             using AEAssist4.CombatRoutine.Contracts;
@@ -57,6 +67,9 @@ public sealed class NoFirstSlotStatusQueryAnalyzerTests
                 {
                     public static StatusSnapshot? Read(ICombatFrame frame, ulong target, uint id)
                         => FrameQuery.Status(frame, target, id);
+
+                    public static bool IsActive(in StatusSnapshot status)
+                        => status.RemainingMs == 0 || status.RemainingMs >= 0 || status is { RemainingMs: >= 0 };
                 }
             }
 
@@ -64,18 +77,14 @@ public sealed class NoFirstSlotStatusQueryAnalyzerTests
             {
                 internal static class SamplePolicy
                 {
-                    public static int ReadStacks(ICombatFrame frame, ulong target, uint id)
-                        => (FrameQuery.Status(frame, target, id)?.Stacks ?? 0)
-                           + (FrameQuery.Status(frame, target, id).Value.Stacks ?? 0)
-                           + (FrameQuery.Status(frame, target, id).GetValueOrDefault().Stacks ?? 0)
-                           + (FrameQuery.Status(frame, target, id) is StatusSnapshot { Stacks: > 0 } ? 1 : 0)
-                           + (FrameQuery.Status(frame, target, id) is { Stacks: <= 1 } ? 1 : 0);
+                    public static bool CheckCombo(ICombatFrame frame, in ComboSnapshot combo)
+                        => combo.RemainingMs >= 0 || combo.RemainingMs == 0 || frame.Player.Combo is { RemainingMs: 0 };
                 }
 
                 internal sealed class SampleDebugPanel
                 {
                     public static bool Read(ICombatFrame frame, ulong target, uint id)
-                        => FrameQuery.Status(frame, target, id) is not null;
+                        => FrameQuery.Status(frame, target, id) is { RemainingMs: null or >= 0 };
                 }
             }
             """;
@@ -143,5 +152,34 @@ public sealed class NoFirstSlotStatusQueryAnalyzerTests
             ContractsAssemblyRef);
 
         Assert.Empty(hostDiagnostics);
+    }
+
+    [Fact]
+    public async Task FlagsIsPatternComparisonsAgainstZeroOnStatusSnapshotRemainingMs()
+    {
+        const string source = """
+            using AEAssist4.CombatRoutine.Contracts;
+
+            namespace AEAssist.ACR.SampleAI
+            {
+                internal static class Helper
+                {
+                    public static bool BadExactZero(in StatusSnapshot status) => status.RemainingMs is 0;
+                    public static bool BadNonNegative(in StatusSnapshot status) => status.RemainingMs is >= 0;
+                    public static bool BadNullOrNonNegative(in StatusSnapshot status) => status.RemainingMs is null or >= 0;
+                    public static bool GoodExpiredCheck(in StatusSnapshot status) => status.RemainingMs is <= 0;
+                }
+            }
+            """;
+
+        var diagnostics = await AnalyzerTestHarness.RunAnalyzerAsync(
+            new NoFirstSlotStatusQueryAnalyzer(),
+            source,
+            "AEAssist.ACR.SampleAI",
+            TestContext.Current.CancellationToken,
+            ContractsAssemblyRef);
+
+        Assert.Equal(3, diagnostics.Length);
+        Assert.All(diagnostics, d => Assert.Equal(NoFirstSlotStatusQueryAnalyzer.DiagnosticId, d.Id));
     }
 }

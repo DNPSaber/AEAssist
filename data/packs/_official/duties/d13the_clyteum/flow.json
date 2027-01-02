@@ -103,6 +103,18 @@
       "pullPolicy": "NpcTankLead"
     },
     {
+      "id": "pull_2b",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -760,
+        "y": 0.2,
+        "z": 722
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
       "id": "wait_3",
       "kind": "Wait",
       "position": {
@@ -254,6 +266,18 @@
         "x": 560.649,
         "y": -4.7,
         "z": 100.72
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 18,
+      "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_8b",
+      "kind": "PullAnchor",
+      "position": {
+        "x": 613.368,
+        "y": -7.683,
+        "z": 36.543
       },
       "toleranceYalms": 2.5,
       "clearRadiusYalms": 18,

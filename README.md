@@ -73,8 +73,8 @@
 ```powershell
 git clone https://github.com/AEAssistDev/AEAssist.git
 cd AEAssist
-dotnet build AEAssist4.sln -c Debug -p:Platform=x64
-dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
+dotnet build AEAssist4.sln -c Release -p:Platform=x64
+dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
 ```
 
 ### 离线运行
@@ -82,7 +82,7 @@ dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
 以下命令直接启动图形界面模拟器，也可展开示例从命令行校验加载或测试单个职业。
 
 ```powershell
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll
 ```
 
 <details>
@@ -91,13 +91,13 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll
 **检查加载** — 模拟器推进 10 帧，输出帧数和已加载的职业包数量。
 
 ```powershell
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --headless-smoke
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --headless-smoke
 ```
 
 **测试单个职业** — 以吟游诗人为例，将 `BardAI` 替换为目标职业包目录名即可。
 
 ```powershell
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=BardAI
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=BardAI
 ```
 
 更多运行模式与参数见[模拟器运行模式](docs/combat-routine-simulator-fixtures.md)。
@@ -128,12 +128,12 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 2. **构建宿主与 ACR**：`DalamudDevPath` 默认指向 XIVLauncherCN，macOS 请通过命令行参数 `-p:DalamudDevPath=...` 指定 XIV on Mac 的 Dalamud 目录（版本号依实际安装为准），无需改动 `Directory.Build.props`，也不会误提交本地路径（非 Windows 下 `EnableWindowsTargeting` 自动启用，`GenerateTimelineApiDocs` 默认 `false`）。
 
    ```bash
-   dotnet build AEAssist4.sln -c Debug -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
-   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+   dotnet build AEAssist4.sln -c Release -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
+   dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64 -p:DalamudDevPath="$HOME/Library/Application Support/XIV on Mac/dalamud/Hooks/15.0.4.3"
    ```
 
 3. **游戏内加载**：在 `/xlsettings` → **Experimental → Dev Plugin Locations** 中添加插件的 Wine 路径 `Z:\Users\<用户>\<仓库路径>\Output\Debug\AEAssist4\AEAssist4.dll`。
-4. **准备内容包数据**：开发构建不包含运行时内容，可运行 `powershell -File tools/stage-dev-timelines.ps1 -Configuration Debug`（把 `data/packs/_official/` 镜像到 `Output/Debug/Packs/_official/`）。
+4. **准备内容包数据**：开发构建不包含运行时内容，可运行 `powershell -File tools/stage-dev-timelines.ps1 -Configuration Release`（把 `data/packs/_official/` 镜像到 `Output/Release/Packs/_official/`）。
 
 **已知限制**
 
@@ -159,11 +159,11 @@ dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --combat-smoke --folder=Ba
 2. **编译与测试**（非 Windows 下自动启用 `EnableWindowsTargeting`，自动探测 `DALAMUD_HOME` 与 `artifacts/dalamud-dev/`，无需手传额外 MSBuild 参数）：
 
    ```bash
-   dotnet build AEAssist4.Headless.slnf -c Debug -p:Platform=x64 -t:Rebuild
-   dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
+   dotnet build AEAssist4.Headless.slnf -c Release -p:Platform=x64 -t:Rebuild
+   dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
    node .agents/scripts/verify.mjs --scope host
    # 多进程分片跑测（适用于全量宿主或 ACR 测试套件）
-   node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll --shards 4
+   node .agents/scripts/run-tests.mjs --dll test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll --shards 4
    ```
 
 3. **Dev Container 与 Linux CI**：

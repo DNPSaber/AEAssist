@@ -410,9 +410,9 @@ public sealed class M9sMechanicsTests
 
             nowSec = Step(module, tracker, sink, 27_000L, ref frameIdx, 0, party, entities);
             var foundIdx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidBlastBeatPlayer)
+                if (sink.Hazards[i].ActionId == AidBlastBeatPlayer)
                 {
                     foundIdx = i;
                     break;
@@ -429,9 +429,9 @@ public sealed class M9sMechanicsTests
             module.DispatchEventCast(in bossActor, new ActorCastInfo { ActionId = AidVampStomp }, stompSec);
             Step(module, tracker, sink, 32_000L, ref frameIdx, 0, party, entities);
             foundIdx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidBlastBeatPlayer)
+                if (sink.Hazards[i].ActionId == AidBlastBeatPlayer)
                 {
                     foundIdx = i;
                     break;
@@ -445,8 +445,8 @@ public sealed class M9sMechanicsTests
             var detSec = Step(module, tracker, sink, 37_500L, ref frameIdx, 0, party, entities);
             module.DispatchEventCast(in bossActor, new ActorCastInfo { ActionId = AidBlastBeatPlayer, TargetEntityId = party[1].ObjectId }, detSec);
             Step(module, tracker, sink, 37_600L, ref frameIdx, 0, party, entities);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(AidBlastBeatPlayer, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(AidBlastBeatPlayer, sink.Hazards[i].ActionId);
         }
         finally
         {
@@ -548,9 +548,9 @@ public sealed class M9sMechanicsTests
 
             // Verify 7y circle with delayed StartSec (25.0 - 0.35 = 24.65s).
             var blastIdx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidBreakdownDrop1)
+                if (sink.Hazards[i].ActionId == AidBreakdownDrop1)
                 {
                     blastIdx = i;
                     break;
@@ -621,9 +621,9 @@ public sealed class M9sMechanicsTests
             // Local player is slot 0 (MT, LP1 already soaked) -> gets 4 delayed-snapshot avoid hazards.
             Step(module, tracker, sink, 30_600L, ref frameIdx, 0, party, entities, statuses);
             var avoidCount = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidBloodyBondage)
+                if (sink.Hazards[i].ActionId == AidBloodyBondage)
                 {
                     avoidCount++;
                     Assert.InRange(sink.Hazards[i].StartSec, 34.6f, 34.7f);
@@ -670,9 +670,9 @@ public sealed class M9sMechanicsTests
             var crossIdx = -1;
             var smallIdx = -1;
             var bigIdx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidAetherlettingCross) crossIdx = i;
                 else if (aid == AidGravegrazerSmall) smallIdx = i;
                 else if (aid == AidGravegrazerBig) bigIdx = i;
@@ -701,9 +701,9 @@ public sealed class M9sMechanicsTests
 
             Step(module, tracker, sink, 226_500L, ref frameIdx, 0, party, bossOnly);
             var electroCount = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidElectrocution)
+                if (sink.Hazards[i].ActionId == AidElectrocution)
                 {
                     electroCount++;
                     Assert.Equal(d2.PosXZ, sink.Hazards[i].Origin);

@@ -436,8 +436,8 @@ public sealed class MovementAndDisplacementStatefulPropertyTests
                 var macro = f.MacroKind switch
                 {
                     1 => new MacroMovementRequest(IsActive: true, Destination3D: new Vector3(40f, 0f, 0f)),
-                    2 => new MacroMovementRequest(IsActive: true, Destination3D: new Vector3(40f, 0f, 0f), BypassNavmesh: true),
-                    3 => new MacroMovementRequest(IsActive: true, Destination3D: new Vector3(40f, 0f, 0f), UseSetPos: true),
+                    2 => new MacroMovementRequest(IsActive: true, Destination3D: new Vector3(40f, 0f, 0f), TravelMode: MacroTravelMode.DirectWalkExplicit),
+                    3 => new MacroMovementRequest(IsActive: true, Destination3D: new Vector3(40f, 0f, 0f), TravelMode: MacroTravelMode.SetPosTeleport),
                     _ => MacroMovementRequest.None,
                 };
 
@@ -819,7 +819,7 @@ public sealed class MovementAndDisplacementStatefulPropertyTests
                         _ = tracker.ObserveReceipt(currentAttempt, nowMs);
                         if (refHasExpectation)
                         {
-                            if (nowMs > refExpiryMs)
+                            if (nowMs >= refExpiryMs)
                             {
                                 ClearRef();
                             }
@@ -863,7 +863,7 @@ public sealed class MovementAndDisplacementStatefulPropertyTests
                         {
                             refReanchorAllowed = false;
                         }
-                        else if (nowMs > refExpiryMs)
+                        else if (nowMs >= refExpiryMs)
                         {
                             Assert.Equal(DisplacementAttributionOutcome.Expired, outcome);
                             ClearRef();
@@ -914,6 +914,7 @@ public sealed class MovementAndDisplacementStatefulPropertyTests
                     case DisplacementOpKind.ObserveKnockback:
                     {
                         _ = tracker.ObserveKnockback(nowMs);
+                        refReanchorAllowed = false;
                         if (refHasExpectation)
                             ClearRef();
                         break;

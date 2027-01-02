@@ -205,7 +205,7 @@ public sealed class D10HellsLidMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidTenTonzeSlash)
                 {
                     Assert.Equal(Boss1Center.X, h.Origin.X, 2);
@@ -246,7 +246,7 @@ public sealed class D10HellsLidMechanicsTests
             var foundImminent = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidStoneCudgel)
+                if (sink.Hazards[i].ActionId == AidStoneCudgel)
                 {
                     Assert.Equal(1.1f, sink.Hazards[i].EndSec - t1, 2);
                     foundImminent = true;
@@ -312,7 +312,7 @@ public sealed class D10HellsLidMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid is AidTornado or AidRollingWinds or AidCirclingWinds or AidThePatientBlade or AidReapersGaleVisual)
                 {
                     Assert.Equal(5.0f, h.EndSec - t0, 2);
@@ -376,7 +376,7 @@ public sealed class D10HellsLidMechanicsTests
             var seenCross = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidHellOfWater)
+                if (sink.Hazards[i].ActionId == AidHellOfWater)
                 {
                     Assert.Equal(HazardKind.Cross, sink.Hazards[i].Kind);
                     Assert.Equal(decoyLoc.X, sink.Hazards[i].Origin.X, 2);

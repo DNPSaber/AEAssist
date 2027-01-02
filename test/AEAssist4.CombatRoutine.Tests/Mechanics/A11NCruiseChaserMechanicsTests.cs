@@ -262,7 +262,7 @@ public sealed class A11NCruiseChaserMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var dur = h.EndSec - nowSec;
                 switch (aid)
                 {
@@ -396,7 +396,7 @@ public sealed class A11NCruiseChaserMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                if (sink.HazardMeta[i].ActionId == AidPropellerWind)
+                if (sink.Hazards[i].ActionId == AidPropellerWind)
                 {
                     Assert.Equal(7.0f, h.EndSec - nowSec, 2);
                     foundLos = true;

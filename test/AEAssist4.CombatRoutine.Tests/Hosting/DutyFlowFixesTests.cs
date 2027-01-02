@@ -962,6 +962,64 @@ public sealed class DutyFlowFixesTests
         Assert.True(decision.LocalMovementActive);
     }
 
+    [Fact]
+    public void WorldSensorProjectsInferredDomaCastleNpcTankAsTankRole()
+    {
+        var config = new Configuration();
+        config.DutyFlow.Enabled = true;
+        var sensor = new DutyFlowWorldSensor(config);
+
+        var frame = new CombatFrame
+        {
+            Header = new CombatFrameHeader(1_000L, 1144u, 1UL),
+            Encounter = new EncounterSnapshot
+            {
+                TerritoryId = 1144u,
+                InCombat = true,
+                DutyState = DutyState.InProgress,
+                IsDutyStarted = true,
+                IsDungeon = true
+            },
+            Player = new PlayerSnapshot
+            {
+                ObjectId = 269439331UL,
+                JobId = JobId.Astrologian,
+                Role = JobRole.Healer,
+                Level = 67,
+                PositionYalms = new Vector3(278.5f, 27.0f, -9.3f),
+                InCombat = true,
+                IsDead = false
+            },
+            Party = new PartyMemberSnapshot[]
+            {
+                new(1, 269439331UL, JobId.Astrologian, 67, 10640, 10640, 10000, 10000, false)
+                {
+                    Role = JobRole.Healer, PositionYalms = new Vector3(278.5f, 27.0f, -9.3f), IsNpcBuddy = false
+                },
+                new(2, 1073792091UL, JobId.Samurai, 67, 16812, 16812, 0, 0, false)
+                {
+                    Role = JobRole.MeleeDps, PositionYalms = new Vector3(287.6f, 24.75f, -8.7f), IsNpcBuddy = true
+                },
+                new(3, 1073792090UL, JobId.Ninja, 67, 12285, 12285, 0, 0, false)
+                {
+                    Role = JobRole.MeleeDps, PositionYalms = new Vector3(297.4f, 24.75f, -7.7f), IsNpcBuddy = true
+                },
+                new(4, 1073792089UL, JobId.Samurai, 67, 12285, 12285, 0, 0, false)
+                {
+                    Role = JobRole.MeleeDps, PositionYalms = new Vector3(297.2f, 24.75f, -7.8f), IsNpcBuddy = true
+                }
+            }
+        };
+
+        sensor.OnCombatFrame(in frame, isCombatPaused: false, isCombatStopped: false);
+        var party = sensor.Party.Span;
+        Assert.Equal(4, party.Length);
+        Assert.Equal(DutyFlowRoleCategory.Healer, party[0].Role);
+        Assert.Equal(DutyFlowRoleCategory.Tank, party[1].Role);
+        Assert.Equal(DutyFlowRoleCategory.Melee, party[2].Role);
+        Assert.Equal(DutyFlowRoleCategory.Melee, party[3].Role);
+    }
+
     private static string FindOfficialDutiesDirectory()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

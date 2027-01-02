@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet("Debug", "Release")]
+    [ValidateSet("Release")]
     [string]$Configuration = "Release",
     [string]$OutZip = "",
     [string]$OutPluginMaster = "",
@@ -53,6 +53,42 @@ foreach ($required in @(
     if (-not (Test-Path -LiteralPath $required)) {
         throw "Required build artifact not found: $required. Run build-release.bat first."
     }
+}
+
+# Validate staged official content-pack Merkle index with check-pack-hashes.mjs before zipping.
+$CheckPackHashesScript = Join-Path $RepoRoot "tools\check-pack-hashes.mjs"
+if (-not (Test-Path -LiteralPath $CheckPackHashesScript -PathType Leaf)) {
+    throw "Required pack verification script not found: $CheckPackHashesScript"
+}
+$NodeCmd = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $NodeCmd) {
+    throw "node is required to validate staged content-pack hashes before packaging."
+}
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+    $packCheckLines = @(& $NodeCmd.Source $CheckPackHashesScript --pack $PacksOfficialSrcDir 2>&1)
+    $packCheckExit = $LASTEXITCODE
+} finally {
+    $ErrorActionPreference = $prevEap
+}
+if ($packCheckExit -ne 0) {
+    $packCheckText = ($packCheckLines | ForEach-Object { [string]$_ }) -join "`n"
+    $formatted = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $packCheckLines) {
+        $s = [string]$line
+        if ($s -match '^\s*ERR:\s*duty=([^\s]+)\s+jobShards\[\d+\]\s+\(([^)]+)\)\s+path=''[^'']+'':\s*(.+)$') {
+            [void]$formatted.Add("jobShard '$($Matches[1])/$($Matches[2])' $($Matches[3])")
+        } elseif ($s -match '^\s*ERR:\s*dutyIndexes\[\d+\]\s+\(([^)]+)\)\s+path=''[^'']+'':\s*(.+)$') {
+            [void]$formatted.Add("dutyIndex '$($Matches[1])' $($Matches[2])")
+        } elseif ($s -match '^\s*ERR:\s*dutyBuckets\[\d+\]\s+\(([^)]+)\)\s+path=''[^'']+'':\s*(.+)$') {
+            [void]$formatted.Add("dutyBucket '$($Matches[1])' $($Matches[2])")
+        } elseif ($s -match '^\s*ERR:\s*.*?entries\[\d+\]\s+\(([^)]+)\)\s+path=''[^'']+'':\s*(.+)$') {
+            [void]$formatted.Add("content pack entry '$($Matches[1])' $($Matches[2])")
+        }
+    }
+    $summary = if ($formatted.Count -gt 0) { ($formatted -join "; ") + "`n" } else { "" }
+    throw "Staged content-pack hash verification failed ($packCheckExit) for $PacksOfficialSrcDir`: $summary$packCheckText"
 }
 
 $PluginManifestPath = Join-Path $PluginSrcDir "AEAssist4.json"

@@ -33,6 +33,8 @@ public readonly struct CombatObjectiveFrameOutput
     public KnockbackArbitrationPlan KnockbackPlan { get; init; }
     /// <summary>对外广播的防击退协同规划模式。</summary>
     public AntiKnockbackPlanMode AntiKnockbackPlan { get; init; }
+    /// <summary>规划器产出的防击退施放时间窗（仅 Plan A 激活时有效，否则为默认值）。</summary>
+    public AntiKnockbackWindow AntiKnockbackWindow { get; init; }
     /// <summary>距离下一次可防击退结算的剩余秒数。</summary>
     public float? EffectiveNextKnockbackInSec { get; init; }
     /// <summary>Plan A 抑制击退移动接管的剩余秒数阈值（未抑制时为正无穷）。</summary>
@@ -138,6 +140,10 @@ public readonly struct CombatObjectiveFrameOutput
     public bool HasOutlookCastPreview { get; init; }
     /// <summary>本帧生效的只读下一发读条预告值（仅 <see cref="HasOutlookCastPreview"/> 为真时有效）。</summary>
     public OutlookCastPreview OutlookCastPreview { get; init; }
+    /// <summary>当前帧由目标构造器一次计算并发布的微观意图分类。</summary>
+    public MicroIntentKind IntentKind { get; init; }
+    /// <summary>单次扫描主目标与硬约束得到的紧精确占点到达容差（yalms）；无更紧要求时为 0。</summary>
+    public float EffectiveArrivalToleranceYalms { get; init; }
 }
 
 /// <summary>
@@ -193,7 +199,6 @@ public sealed partial class CombatObjectiveBuilder
     private readonly CooperativeHazardResolver _coopResolver = new();
     private readonly PositionalExecutionCoordinator _positionalCoordinator = new();
     private readonly HazardPrimitive[] _mergedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
-    private readonly HazardMetadata[] _mergedHazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
     private readonly HazardPrimitive[] _concurrentKbHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
     // 尾部保留给尚未确认免疫的击退，仅供位移技复核，不增加步行求解器的危险容量。
     private readonly HazardPrimitive[] _resolvedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards + EncounterMechanicSink.MaxKnockbacks];
@@ -231,8 +236,7 @@ public sealed partial class CombatObjectiveBuilder
     private long _lastDiscreteBossTurnMs = long.MinValue;
     private long _bossMotionTransientUntilMs = long.MinValue;
     private long _lastManualOverrideMs = long.MinValue;
-    private bool _meleeApproachTuckLatched;
-    private ulong _meleeApproachTuckTargetId;
+    private MeleeApproachTuckState _meleeApproachTuck;
     /// <summary>最近一帧从纯前瞻预告读取的只读下一发读条（非承诺）；无预告时为 default。</summary>
     public OutlookCastPreview LastOutlookCastPreview { get; private set; }
     /// <summary>最近一帧是否存在有效纯前瞻只读下一发读条预告。</summary>
@@ -304,9 +308,6 @@ public sealed partial class CombatObjectiveBuilder
     /// <summary>最近一帧合并后的全部活跃威胁切片（含非抑制击退逆像，零堆分配）。</summary>
     public ReadOnlySpan<HazardPrimitive> MergedHazards => _mergedHazards.AsSpan(0, _mergedHazardCount);
 
-    /// <summary>最近一帧合并后的全部活跃威胁元数据切片（零堆分配）。</summary>
-    public ReadOnlySpan<HazardMetadata> MergedHazardMeta => _mergedHazardMeta.AsSpan(0, _mergedHazardCount);
-
     /// <summary>最近一帧经 SRD 协同展开后的活跃威胁切片（零堆分配）。</summary>
     public ReadOnlySpan<HazardPrimitive> ResolvedHazards => _resolvedHazards.AsSpan(0, _resolvedHazardCount);
 
@@ -365,8 +366,7 @@ public sealed partial class CombatObjectiveBuilder
         for (var i = 0; i < n; i++)
         {
             ref readonly var h = ref _mergedHazards[i];
-            ref readonly var m = ref _mergedHazardMeta[i];
-            destination[i] = new RadarHazardItem(h, MathF.Max(0f, h.EndSec - sampledSec), m.ActionId, m.RuleId, m.Source);
+            destination[i] = new RadarHazardItem(h, MathF.Max(0f, h.EndSec - sampledSec), h.ActionId, h.Id, h.SourceKind);
         }
         return n;
     }
@@ -433,8 +433,7 @@ public sealed partial class CombatObjectiveBuilder
         _lastDiscreteBossTurnMs = long.MinValue;
         _bossMotionTransientUntilMs = long.MinValue;
         _lastManualOverrideMs = long.MinValue;
-        _meleeApproachTuckLatched = false;
-        _meleeApproachTuckTargetId = 0UL;
+        _meleeApproachTuck.Reset();
         ClearKnockbackHoldState();
     }
 
@@ -505,36 +504,11 @@ public sealed partial class CombatObjectiveBuilder
         var domain = perception.Domain;
         var inCombat = perception.InCombat;
         var entities = frame.Entities.Span;
-        var localPlayerSlot = perception.LocalPlayerSlot;
 
-        var moveSpeed = perception.HasSprintStatus ? SprintMoveSpeedYalmsPerSec : NormalMoveSpeedYalmsPerSec;
-        var isTurretMode = frame.Player.Role is JobRole.MagicDps or JobRole.Healer;
-        var isCasting = frame.Player.IsCasting == true;
-        var castRemainingMs = frame.Player.CastRemainingMs;
-        var remainingCastSec = castRemainingMs is { } rem && rem > 0 ? rem / 1000f : 0f;
-        var hasSchedulerHintsForFrame = _schedulerHintsSampledAtMs == nowMs;
-        var hasPendingQueuedHardcast = !isCasting && hasSchedulerHintsForFrame && _hasPendingQueuedHardcast && _pendingQueuedCastRemainingMs > 0L;
-        var effectiveIsCasting = isCasting || hasPendingQueuedHardcast;
-        var effectiveRemainingCastSec = isCasting
-            ? remainingCastSec
-            : (hasPendingQueuedHardcast ? _pendingQueuedCastRemainingMs / 1000f : 0f);
-        var hasRecentMobilityAction = hasSchedulerHintsForFrame && _hasRecentMobilityAction;
-        var hasRecentChannelAction = hasSchedulerHintsForFrame && _hasRecentChannelAction;
-        var isMovementCancellingChannelActive = SprintJobGuardrails.HasActiveMovementCancellingChannel(in frame)
-            || hasRecentChannelAction;
-        var effectiveGcdSec = frame.ExecutionWindow.GcdDurationMs is { } gcdMs && gcdMs > 100
-            ? gcdMs / 1000f
-            : 2.5f;
+        var kin = ResolveCastKinematics(in frame, in perception);
 
         // 1. 拷贝基础威胁至工作缓冲（供 KnockbackArbitrator 评估并发威胁及后续按需追加击退逆像）。
-        var baseHazards = perceptionPipeline.BaseHazards;
-        var baseMeta = perceptionPipeline.BaseHazardMeta;
-        var mergedCount = Math.Min(baseHazards.Length, _mergedHazards.Length);
-        if (mergedCount > 0)
-        {
-            baseHazards[..mergedCount].CopyTo(_mergedHazards);
-            baseMeta[..mergedCount].CopyTo(_mergedHazardMeta);
-        }
+        var mergedCount = CopyBaseHazards(perceptionPipeline);
 
         // 2. 评估组合槽位（Stage 0 主槽位 + Stage +1/+2 前瞻锚点）。
         var partyRoster = perception.PartyRoster;
@@ -545,7 +519,7 @@ public sealed partial class CombatObjectiveBuilder
             perceptionPipeline.AllyKinematics,
             playerXZ,
             nowSec,
-            isCasting,
+            kin.IsCasting,
             perception.HasActiveStationAnchor,
             perception.ActiveStationCenterXZ,
             perception.ActiveStationRadiusYalms,
@@ -558,9 +532,8 @@ public sealed partial class CombatObjectiveBuilder
             sink);
         _nextStageSlotCount = nextStageSlotCount;
 
-        // 3. 多槽并存空间价值区集合（直接继承感知层通用采集的自身驻留锚点与友方增益阵，彻底消除单槽覆盖）。
+        // 3. 多槽并存空间价值区集合与定向格挡解析。
         var baseValueZones = perception.ValueZones;
-
         var directionalParryActive = sink.NextDirectionalParryInSec is { } parrySec
             && float.IsFinite(parrySec)
             && parrySec >= 0f;
@@ -577,7 +550,7 @@ public sealed partial class CombatObjectiveBuilder
             directionalParryActive,
             playerXZ);
 
-        // 4. 基于当帧已确认目标构造连续战斗输出价值场（复用 MeleePositionalSnapshotChannel 与真北可用度）。
+        // 4. 基于当帧已确认目标构造连续战斗输出价值场。
         var hasValidTarget = FrameQuery.HasAttackableTarget(in frame, includeInvincible: true);
         var hasAttackableHostile = hasValidTarget || HasAnyAttackableHostile(entities);
         var currentlyUntargetable = inCombat && !hasAttackableHostile;
@@ -595,9 +568,9 @@ public sealed partial class CombatObjectiveBuilder
             parrySourceXZ,
             parryCenterAngleRad,
             parryHalfAngleRad,
-            effectiveIsCasting,
-            effectiveRemainingCastSec,
-            moveSpeed,
+            kin.EffectiveIsCasting,
+            kin.EffectiveRemainingCastSec,
+            kin.MoveSpeed,
             in baseValueZones,
             settings.Coop.SoftMarginYalms,
             _positionalChannel,
@@ -606,444 +579,60 @@ public sealed partial class CombatObjectiveBuilder
             out var defaultCombatGoal,
             out var targetInAttackRing);
 
-        // 5. 统一防击退仲裁（KnockbackArbitrator.Evaluate 替代手写 Plan A/B 启发式）。
+        // 5–6. 统一防击退仲裁、读条后击退在途保活与协同 SRD 危险展开。
+        var kbMerge = EvaluateKnockbacksAndResolveHazards(
+            in frame,
+            perceptionPipeline,
+            in perception,
+            settings,
+            isCombatPaused,
+            isCombatStopped,
+            combatRoutineEnabled,
+            kin.MoveSpeed,
+            kin.EffectiveGcdSec,
+            kin.EffectiveIsCasting,
+            kin.EffectiveRemainingCastSec,
+            kin.HasRecentMobilityAction,
+            in effectiveCombatValue,
+            mergedCount);
+        var rawActiveHazards = _mergedHazards.AsSpan(0, kbMerge.MergedCount);
+        var activeHazards = _resolvedHazards.AsSpan(0, kbMerge.ResolvedCount);
+
+        // 7. 构造凝视禁止弧、预锁向窗与静止窗约束。
         var latencyBudget = new LatencyBudgetModel(settings.NetworkLatencyCapMs, hasRttSample: true);
-        var canUsePlanAAntiKb = !isCombatPaused
-            && !isCombatStopped
-            && !sink.SuppressActions
-            && combatRoutineEnabled;
-        var hasAnyLocalKb = false;
-        var hasAnyPreventableKb = false;
-        var anyPlanASuppressed = false;
-        var anyPlanBFallback = false;
-        var anyPlanBIntentional = false;
-        var hasActiveUnexemptLocalKb = false;
-        float? earliestPreventableKbRemSec = null;
-        KnockbackArbitrationPlan primaryKbPlan = default;
-        var hasPrimaryKbPlan = false;
-        var pendingAntiKnockbacks = 0u;
-        var currentLiveKbCount = 0;
-
-        if (sink.Knockbacks.Length > 0)
-        {
-            var kbs = sink.Knockbacks;
-            // 仅将非击退依赖型并发 AoE 传入 KnockbackArbitrator，避免脚本的击退预定位辅助墙误判为 Plan A 必躲并发威胁。
-            var concurrentNonKbCount = 0;
-            for (var h = 0; h < mergedCount; h++)
-            {
-                if (!_mergedHazardMeta[h].KnockbackDependent)
-                    _concurrentKbHazards[concurrentNonKbCount++] = _mergedHazards[h];
-            }
-            var concurrentBase = _concurrentKbHazards.AsSpan(0, concurrentNonKbCount);
-            var hasNextSafeZone = nextStageSlotCount > 0;
-            var nextSafeZoneCenter = hasNextSafeZone ? _nextStageSlotAnchors[0] : Vector2.Zero;
-            var alreadySpentMoveResource = perception.HasSprintStatus || hasRecentMobilityAction;
-
-            for (var i = 0; i < kbs.Length; i++)
-            {
-                if (!kbs[i].TargetPartyMask.IsEmpty && !kbs[i].TargetPartyMask.Has(localPlayerSlot))
-                    continue;
-
-                var kbRemSec = kbs[i].EndSec - nowSec;
-                if (!float.IsFinite(kbRemSec) || kbRemSec < 0f)
-                    continue;
-
-                hasAnyLocalKb = true;
-                if (kbs[i].ImmuneCanNegate)
-                {
-                    hasAnyPreventableKb = true;
-                    earliestPreventableKbRemSec = earliestPreventableKbRemSec.HasValue
-                        ? MathF.Min(earliestPreventableKbRemSec.Value, kbRemSec)
-                        : kbRemSec;
-                }
-
-                var preImage = kbs[i].ToKnockbackPreImage();
-                var planAAvailable = kbs[i].ImmuneCanNegate
-                    && canUsePlanAAntiKb
-                    && FrameworkActionDecision.IsAntiKnockbackPlanAAvailable(in frame, _configuration.CombatRoutine, _actions, kbRemSec);
-                var antiKbInFlightOrReadyBelowThreshold = kbs[i].ImmuneCanNegate
-                    && canUsePlanAAntiKb
-                    && kbRemSec <= FrameworkActionDecision.AntiKnockbackConfirmWindowSec
-                    && FrameworkActionDecision.IsAntiKnockbackPlanAAvailable(
-                        in frame,
-                        _configuration.CombatRoutine,
-                        _actions,
-                        FrameworkActionDecision.AntiKnockbackConfirmWindowSec + 0.5f);
-
-                var kbInput = new KnockbackArbitrationInput
-                {
-                    Knockback = preImage,
-                    PlayerPositionXZ = playerXZ,
-                    PlayerMoveSpeedYps = moveSpeed,
-                    EffectiveGcdSec = effectiveGcdSec,
-                    NowSec = nowSec,
-                    HasObservedImmunityBuff = perception.HasAntiKnockbackImmunity,
-                    ObservedImmunityRemainingSec = perception.AntiKnockbackRemainingSec,
-                    IsAntiKnockbackSkillReady = planAAvailable || antiKbInFlightOrReadyBelowThreshold,
-                    IsAntiKnockbackScheduled = planAAvailable || antiKbInFlightOrReadyBelowThreshold,
-                    IsCasting = effectiveIsCasting,
-                    RemainingCastSec = effectiveRemainingCastSec,
-                    CombatValue = effectiveCombatValue,
-                    HasNextSafeZoneTarget = hasNextSafeZone,
-                    NextSafeZoneCenterXZ = nextSafeZoneCenter,
-                    NextSafeZoneRadiusYalms = 1.5f,
-                    SafetyMarginYalms = settings.Coop.SafetyMarginYalms,
-                    FallbackThresholdSec = FrameworkActionDecision.AntiKnockbackConfirmWindowSec,
-                    LatencyBufferSec = 0.30f
-                };
-
-                var kbPlan = KnockbackArbitrator.Evaluate(in kbInput, in arena, concurrentBase);
-                if (!hasPrimaryKbPlan)
-                {
-                    primaryKbPlan = kbPlan;
-                    hasPrimaryKbPlan = true;
-                }
-
-                if (kbPlan.Mode == KnockbackArbitrationMode.AlreadyImmuneStay)
-                {
-                    if (currentLiveKbCount < _currentLiveKnockbacks.Length)
-                        _currentLiveKnockbacks[currentLiveKbCount++] = new TrackedLiveKnockback { Spec = kbs[i], WasExempt = true };
-                    continue;
-                }
-
-                // 若玩家已通过疾跑或离散位移到达击退安全起跳位（Plan B 当前无需额外移动且落点安全），
-                // 则直接按 Plan B 主动走位处理，避免再浪费 120s 防击退冷却形成三花资源。
-                var alreadySafeViaMoveResource = alreadySpentMoveResource
-                    && kbPlan.PlanBFeasible
-                    && kbPlan.PlanBPreMoveDistanceYalms <= 0.5f
-                    && kbPlan.PlanBLandingSafety == KnockbackLandingSafety.Safe;
-
-                if (!alreadySafeViaMoveResource
-                    && kbPlan.SuppressKnockbackPreImage
-                    && kbPlan.Mode == KnockbackArbitrationMode.PlanA_UseAntiKnockback)
-                {
-                    anyPlanASuppressed = true;
-                    if (!arena.IsUnbounded)
-                        pendingAntiKnockbacks |= 1u << i;
-                    if (currentLiveKbCount < _currentLiveKnockbacks.Length)
-                        _currentLiveKnockbacks[currentLiveKbCount++] = new TrackedLiveKnockback { Spec = kbs[i], WasExempt = true };
-                    continue;
-                }
-
-                hasActiveUnexemptLocalKb = true;
-                if (currentLiveKbCount < _currentLiveKnockbacks.Length)
-                    _currentLiveKnockbacks[currentLiveKbCount++] = new TrackedLiveKnockback { Spec = kbs[i], WasExempt = false };
-                if (!kbs[i].ImmuneCanNegate || alreadySafeViaMoveResource || kbPlan.Mode == KnockbackArbitrationMode.PlanB_RideKnockback)
-                    anyPlanBIntentional = true;
-                else
-                    anyPlanBFallback = true;
-
-                if (!arena.IsUnbounded && mergedCount < _mergedHazards.Length)
-                {
-                    var kbPrim = preImage.ToHazardPrimitive(in arena, id: unchecked(0x4B42_0000u ^ (uint)i));
-                    _mergedHazards[mergedCount] = kbPrim;
-                    _mergedHazardMeta[mergedCount] = new HazardMetadata(0u, kbPrim.Id, HazardSourceKind.Declarative);
-                    mergedCount++;
-                }
-            }
-        }
-
-        // 在读条结束至服务器实际位移生效的延迟窗内保活未豁免击退逆像，避免角色提前向外跑。
-        UpdatePostCastKnockbackHold(in frame, in perception, currentLiveKbCount, ref mergedCount, ref hasActiveUnexemptLocalKb);
-
-        // 当全部本地击退已被 Plan A 防击退或免疫 Buff 豁免时，剔除脚本标记为 KnockbackDependent 的击退辅助危险；
-        // 一旦进入 <= 1.2s 回退窗或 Plan B 走位，hasActiveUnexemptLocalKb 变为 true，辅助危险自动保留生效。
-        var suppressKnockbackDependent = hasAnyLocalKb
-            ? !hasActiveUnexemptLocalKb
-            : perception.HasAntiKnockbackImmunity;
-        if (suppressKnockbackDependent && mergedCount > 0)
-        {
-            var write = 0;
-            for (var h = 0; h < mergedCount; h++)
-            {
-                if (_mergedHazardMeta[h].KnockbackDependent)
-                    continue;
-                if (write != h)
-                {
-                    _mergedHazards[write] = _mergedHazards[h];
-                    _mergedHazardMeta[write] = _mergedHazardMeta[h];
-                }
-                write++;
-            }
-            mergedCount = write;
-        }
-
-        var antiKbPlanMode = !hasAnyLocalKb
-            ? AntiKnockbackPlanMode.None
-            : (!hasAnyPreventableKb || (anyPlanBIntentional && !anyPlanASuppressed && !anyPlanBFallback)
-                ? AntiKnockbackPlanMode.PlanBIntentionalPosition
-                : (anyPlanASuppressed && !anyPlanBFallback
-                    ? AntiKnockbackPlanMode.PlanAUseAntiKnockback
-                    : (anyPlanBFallback ? AntiKnockbackPlanMode.PlanBFallbackPrePosition : AntiKnockbackPlanMode.None)));
-
-        var effectiveNextKnockbackInSec = hasAnyLocalKb
-            ? earliestPreventableKbRemSec
-            : sink.NextKnockbackInSec;
-        var suppressBlockableKbTakeoverBeyondSec = anyPlanASuppressed && !anyPlanBFallback
-            ? FrameworkActionDecision.AntiKnockbackConfirmWindowSec
-            : float.PositiveInfinity;
-
-        _mergedHazardCount = mergedCount;
-        var rawActiveHazards = _mergedHazards.AsSpan(0, mergedCount);
-
-        // 6. 协同 SRD 危险展开。
-        var coopOut = _coopResolver.Resolve(
-            rawActiveHazards,
-            perceptionPipeline.AllyKinematics,
-            settings.Coop.ToSrdOptions(),
-            playerXZ,
-            moveSpeed,
-            nowSec,
-            settings.Coop.SafetyMarginYalms,
-            _resolvedHazards.AsSpan(0, SolverWorkspace.MaxHazards),
-            _coopVisuals,
-            selfEntityId: frame.Player.ObjectId);
-        _resolvedHazardCount = coopOut.ResolvedHazardCount;
-        _pendingAntiKnockbackCount = 0;
-        // 仅保留本地玩家等待免疫的条目。普通走位仍使用上面的 Plan A 仲裁结果。
-        for (var i = 0; pendingAntiKnockbacks != 0; i++, pendingAntiKnockbacks >>= 1)
-        {
-            if ((pendingAntiKnockbacks & 1) != 0)
-                _resolvedHazards[_resolvedHazardCount + _pendingAntiKnockbackCount++] =
-                    sink.Knockbacks[i].ToKnockbackPreImage().ToHazardPrimitive(in arena, id: unchecked(0x4B42_0000u ^ (uint)i));
-        }
-        var activeHazards = _resolvedHazards.AsSpan(0, _resolvedHazardCount);
-
-        // 7. 构造凝视禁止弧与预锁向窗（M-07）。
-        var forbiddenArcCount = BuildGazeForbiddenArcs(sink.Gazes, playerXZ, _forbiddenArcs);
-        var gazeArcCount = forbiddenArcCount;
-        var sinkForbiddenArcs = sink.ForbiddenFacingArcs;
-        for (var i = 0; i < sinkForbiddenArcs.Length && forbiddenArcCount < _forbiddenArcs.Length; i++)
-            _forbiddenArcs[forbiddenArcCount++] = sinkForbiddenArcs[i];
-        TightenCombinedGazeArcs(_forbiddenArcs.AsSpan(0, forbiddenArcCount));
-        _forbiddenArcCount = forbiddenArcCount;
-
-        var selfFacingRad = perception.SelfFacingRad;
-        var solvedGazeFacing = selfFacingRad;
-        var gazeFacingLocked = forbiddenArcCount > 0
-            && SyncRealtimeGuard.TrySolveMinimumSafeFacing(
-                selfFacingRad,
-                nowSec,
-                in latencyBudget,
-                _forbiddenArcs.AsSpan(0, forbiddenArcCount),
-                ReadOnlySpan<ForbiddenFacingArc>.Empty,
-                out solvedGazeFacing);
-        var forcedMarchLocked = TryResolvePreLockForcedMarchFacing(
-            sink.ForcedMarches,
-            localPlayerSlot,
-            playerXZ,
-            selfFacingRad,
-            in domain,
-            activeHazards,
-            nowSec,
-            settings.Coop.SafetyMarginYalms,
-            in latencyBudget,
-            out var forcedMarchFacingRad);
-        var temporalAnchorLocked = TryResolvePreLockTemporalAnchorFacing(
-            sink.TemporalAnchors,
-            nowSec,
-            in latencyBudget,
-            out var temporalAnchorFacingRad);
-        var thinIceLocked = TryResolveThinIceFacingConstraint(
-            sink.ThinIces,
-            localPlayerSlot,
-            playerXZ,
-            selfFacingRad,
-            in domain,
-            activeHazards,
-            nowSec,
-            settings.Coop.SafetyMarginYalms,
-            in latencyBudget,
-            out var thinIceFacingRad,
-            out var thinIceLandingXZ,
-            out _);
-        var misdirectionActive = false;
-        var misdirectionIsSpinning = false;
-        var misdirectionPointerAngleRad = 0f;
-        var sinkMisdirections = sink.Misdirections;
-        for (var i = 0; i < sinkMisdirections.Length; i++)
-        {
-            ref readonly var md = ref sinkMisdirections[i];
-            if (!md.TargetPartyMask.IsEmpty && !md.TargetPartyMask.Has(localPlayerSlot))
-                continue;
-            var untimed = md.EndSec <= 0f || !float.IsFinite(md.EndSec);
-            if (!untimed && nowSec > md.EndSec + 0.25f)
-                continue;
-            misdirectionActive = true;
-            misdirectionIsSpinning = md.ExtraParam != 0;
-            misdirectionPointerAngleRad = float.IsFinite(md.DirectionRad) ? md.DirectionRad : 0f;
-            break;
-        }
-        var effectiveLockedFacingRad = temporalAnchorLocked
-            ? temporalAnchorFacingRad
-            : (forcedMarchLocked
-                ? forcedMarchFacingRad
-                : (thinIceLocked
-                    ? thinIceFacingRad
-                    : (gazeFacingLocked
-                        ? solvedGazeFacing
-                        : (sink.LockedFacingRad is { } forcedFace && float.IsFinite(forcedFace) ? forcedFace : (float?)null))));
-        var facingPreLockActive = temporalAnchorLocked
-            || forcedMarchLocked
-            || thinIceLocked
-            || gazeFacingLocked
-            || effectiveLockedFacingRad.HasValue;
-        BeginFacingGate(
+        var facingState = EvaluateFacingAndStillnessConstraints(
             in frame,
             sink,
-            playerXZ,
-            selfFacingRad,
+            in perception,
             in domain,
             activeHazards,
-            nowSec,
-            settings.Coop.SafetyMarginYalms,
-            perception.LocalPlayerSlot,
             in latencyBudget,
-            _forbiddenArcs.AsSpan(0, gazeArcCount),
-            _forbiddenArcs.AsSpan(gazeArcCount, forbiddenArcCount - gazeArcCount),
-            thinIceLocked,
-            thinIceFacingRad,
-            forcedMarchLocked,
-            forcedMarchFacingRad,
-            temporalAnchorLocked,
-            temporalAnchorFacingRad);
+            settings.Coop.SafetyMarginYalms,
+            out _,
+            out var forbiddenArcCount);
 
-        var effectiveStillness = sink.StillnessWindow.IsActive
-            && (sink.StillnessTargetPartyMask.IsEmpty || sink.StillnessTargetPartyMask.Has(localPlayerSlot))
-            ? sink.StillnessWindow
-            : default;
-
-        // 8. 统一构造多槽 HardConstraintBuffer（取代单槽 GoalSpec 互相覆盖）与兼容主 GoalSpec。
-        var hardConstraints = HardConstraintBuffer.Empty;
-        var hasEffectiveSinkGoal = sink.HasGoal && !(suppressKnockbackDependent && sink.GoalIsKnockbackDependent);
-        var goal = hasEffectiveSinkGoal ? sink.Goal : GoalSpec.None(settings.Coop.SoftMarginYalms);
-        var goalIsMandatory = hasEffectiveSinkGoal && sink.GoalIsMandatory;
-        var goalDeadlineSec = hasEffectiveSinkGoal ? sink.GoalDeadlineSec : float.PositiveInfinity;
-        var hasSoftSinkAnchor = false;
-
-        if (hasEffectiveSinkGoal)
-        {
-            // 非强制的软锚点提示（如青之连波潮 stayNear PointAnchor / FollowNpc）绝不写入 HardConstraintBuffer，
-            // 避免与活跃硬威胁冲突时破坏 CanStayAtHardMargin / EarliestDeadlineSec 进而误触生存必选 HardMobility。
-            var isSoftAdvisorySinkGoal = !sink.GoalIsMandatory
-                && !goal.HasIslandOrStateRequirement
-                && goal.Kind is GoalKind.PointAnchor or GoalKind.NpcOracleGoal;
-            if (isSoftAdvisorySinkGoal)
-            {
-                goalDeadlineSec = float.PositiveInfinity;
-                if (effectiveCombatValue.IsActive)
-                {
-                    var softRadius = goal.DeadbandYalms > 0.05f
-                        ? goal.DeadbandYalms
-                        : (goal.MaxRangeYalms > 0.05f ? goal.MaxRangeYalms : 0.35f);
-                    var softWeight = Math.Clamp(goal.UptimeWeight > 0f ? goal.UptimeWeight : 1.0f, 0.25f, 2.0f);
-                    effectiveCombatValue = effectiveCombatValue.WithSoftDriftZone(
-                        JobZoneTags.ChoreographySoftDrift + 1u,
-                        goal.TargetPosition,
-                        softRadius,
-                        slopeWeight: softWeight);
-                    goal = GoalSpec.None(settings.Coop.SoftMarginYalms);
-                    hasSoftSinkAnchor = true;
-                }
-                else
-                {
-                    goal = goal with { DeadlineSec = 0f };
-                }
-            }
-            else
-            {
-                // 动态移动分摊：仅在玩家当前不在分摊圆内且被点名队友明显移动时，沿其速度方向适度提前量（严限在当前分摊圆内以防骤停过冲）。
-                if (goal.Kind == GoalKind.SoakDisk
-                    && goal.EntryRadiusYalms > 0f
-                    && goal.TargetEntityId != 0UL
-                    && !goal.IsSatisfiedAt(playerXZ, perception.ValueZones.IsInsideAnyGoalRelaxingZone(playerXZ, nowSec))
-                    && perceptionPipeline.AllyKinematics.TryGetKinematics(goal.TargetEntityId, out var stackAllyKin)
-                    && stackAllyKin.HasValidVelocity
-                    && stackAllyKin.Speed >= 1.0f)
-                {
-                    var remainingSec = float.IsFinite(goalDeadlineSec) ? MathF.Max(0f, goalDeadlineSec - nowSec) : 3.0f;
-                    var leadSec = Math.Clamp(MathF.Min(0.55f, remainingSec * 0.35f), 0f, 0.55f);
-                    var rawLead = stackAllyKin.Velocity * leadSec;
-                    var maxLead = MathF.Max(0f, goal.MaxRangeYalms * 0.60f);
-                    var rawLeadLen = rawLead.Length();
-                    var clampedLead = rawLeadLen > maxLead && rawLeadLen > 1e-4f
-                        ? (rawLead / rawLeadLen) * maxLead
-                        : rawLead;
-                    var predictedCenter = domain.ClampWalkable(goal.TargetPosition + clampedLead, nowSec);
-                    if (Vector2.Distance(predictedCenter, goal.TargetPosition) <= goal.MaxRangeYalms * 0.70f
-                        && !IsPointInsideAnyHazard(activeHazards, predictedCenter, nowSec, settings.Coop.SafetyMarginYalms))
-                    {
-                        goal = goal with { TargetPosition = predictedCenter };
-                    }
-                }
-
-                var sinkPriority = sink.GoalIsMandatory ? HardConstraintPriority.Critical : HardConstraintPriority.Normal;
-                hardConstraints.TryAddGoal(in goal, sinkPriority, id: 1u);
-            }
-        }
-
-        if (hasSlotGoal)
-        {
-            var slotPriority = slotGoalMandatory ? HardConstraintPriority.Critical : HardConstraintPriority.Normal;
-            var bothMandatory = hasEffectiveSinkGoal && sink.GoalIsMandatory && slotGoalMandatory;
-            if (bothMandatory && AreSpatialGoalsDisjoint(in goal, in slotGoal))
-            {
-                // 两个强制空间目标互不相交（如并发双 TowerComponent 分别提交 SubmitGoal 与 SubmitSlotAssignment）时，
-                // 避免同时以 Critical 注入导致交集无解：先结算者保持 Critical，后结算（或并列时的槽位）降为 Normal。
-                if (float.IsFinite(slotGoalDeadlineSec)
-                    && (!float.IsFinite(goalDeadlineSec) || slotGoalDeadlineSec + 0.15f < goalDeadlineSec))
-                {
-                    hardConstraints.Clear();
-                    hardConstraints.TryAddGoal(in slotGoal, HardConstraintPriority.Critical, id: 2u);
-                    hardConstraints.TryAddGoal(in goal, HardConstraintPriority.Normal, id: 1u);
-                    goal = slotGoal;
-                    goalIsMandatory = slotGoalMandatory;
-                    goalDeadlineSec = slotGoalDeadlineSec;
-                }
-                else
-                {
-                    hardConstraints.TryAddGoal(in slotGoal, HardConstraintPriority.Normal, id: 2u);
-                }
-            }
-            else
-            {
-                hardConstraints.TryAddGoal(in slotGoal, slotPriority, id: 2u);
-
-                if (!sink.HasGoal || !sink.GoalIsMandatory)
-                {
-                    goal = slotGoal;
-                    goalIsMandatory = slotGoalMandatory;
-                    goalDeadlineSec = slotGoalDeadlineSec;
-                }
-            }
-        }
-
-        if (goal.DeadlineSec > 0f && float.IsFinite(goal.DeadlineSec))
-            goalDeadlineSec = float.IsFinite(goalDeadlineSec) ? MathF.Min(goalDeadlineSec, goal.DeadlineSec) : goal.DeadlineSec;
-
-        // 将精确 DirectionalParries 扇区注入 HardConstraintBuffer（高优先级，低于必踩塔/分摊 Critical）以驱动空间绕背。
-        // 注意：DirectionalParry 中心角是敌人自身朝向（敌方正面招架扇区），不是玩家禁向；注入 _facingGate 会导致面向角反相 180°。
-        // 动作级定向格挡拦截由 IsPlayerInDirectionalParryArc / SuppressTargetFacingActions 按玩家相对格挡源的位置与当前目标判定。
-        var parryCount = sink.DirectionalParries.Length;
-        for (var i = 0; i < parryCount; i++)
-        {
-            ref readonly var parry = ref sink.DirectionalParries[i];
-            if (!TryExtractParryArcForHint(in frame, in parry, out var srcXZ, out var centerRad, out var halfRad))
-                continue;
-            var parryArc = new ForbiddenFacingArc
-            {
-                CenterAngleRad = centerRad,
-                HalfAngleRad = halfRad,
-                ActivateAtSec = nowSec,
-                ExpireAtSec = float.IsFinite(parry.TriggerAtSec) && parry.TriggerAtSec > nowSec ? parry.TriggerAtSec : nowSec + 2.0f
-            };
-            hardConstraints.TryAddDirectionalParryExclusion(srcXZ, in parryArc, HardConstraintPriority.High, id: DirectionalParryConstraintIdBase + (uint)i);
-        }
-
-        // 将活跃凝视禁止弧一并注入 HardConstraintBuffer（不覆盖更高优先级空间硬目标）。
-        for (var i = 0; i < forbiddenArcCount && hardConstraints.Count < HardConstraintBuffer.MaxConstraints; i++)
-            hardConstraints.TryAddForbiddenFacing(in _forbiddenArcs[i], HardConstraintPriority.Normal, id: GazeConstraintIdBase + (uint)i);
-        _facingGate.Seal(latencyBudget);
+        // 8. 统一构造多槽 HardConstraintBuffer 与兼容主 GoalSpec。
+        BuildHardConstraintsAndGoal(
+            in frame,
+            perceptionPipeline,
+            sink,
+            in perception,
+            in domain,
+            activeHazards,
+            settings,
+            kbMerge.SuppressKnockbackDependent,
+            hasSlotGoal,
+            in slotGoal,
+            slotGoalMandatory,
+            slotGoalDeadlineSec,
+            forbiddenArcCount,
+            in latencyBudget,
+            ref effectiveCombatValue,
+            out var hardConstraints,
+            out var goal,
+            out var goalIsMandatory,
+            out var goalDeadlineSec,
+            out var hasSoftSinkAnchor);
 
         // 9. 读取法系时间轴软引导（HoldPolicy / PrePosition / PreferredAM）与停机场地内收。
         var isInsideActiveStationAnchor = perception.ValueZones.IsInsideAnyGoalRelaxingZone(playerXZ, nowSec);
@@ -1051,7 +640,7 @@ public sealed partial class CombatObjectiveBuilder
             sink,
             hasSlotGoal,
             isInsideActiveStationAnchor,
-            isTurretMode,
+            kin.IsTurretMode,
             in domain,
             activeHazards,
             playerXZ,
@@ -1064,21 +653,17 @@ public sealed partial class CombatObjectiveBuilder
             out var hasPreferredAm,
             out var preferredAmHint);
 
-        var stillnessEnforcedNow = effectiveStillness.IsEnforcedAt(nowSec, in latencyBudget);
-        var movementSuppressedNow = stillnessEnforcedNow
-            || sink.ImminentSpecialMode is WorldSpecialMode.NoMovement or WorldSpecialMode.Pyretic;
-
-        // 9b. 声明式阶段编排规划（SoftDrift 软引力 / HardCommit 硬目标 / BranchMinimax 多分支前瞻）。
+        // 9b. 声明式阶段编排规划（SoftDrift / HardCommit / BranchMinimax）。
         var choreography = EvaluatePhaseChoreographyStage(
             in frame,
             in perception,
             sink,
             hasSlotGoal,
-            isStillnessActiveOrImminent: movementSuppressedNow || effectiveStillness.IsActive,
+            isStillnessActiveOrImminent: facingState.MovementSuppressedNow || facingState.EffectiveStillness.IsActive,
             in domain,
             activeHazards,
             settings,
-            moveSpeed,
+            kin.MoveSpeed,
             ref goal,
             ref goalIsMandatory,
             ref goalDeadlineSec,
@@ -1092,13 +677,13 @@ public sealed partial class CombatObjectiveBuilder
         var hasActiveMechanicOrConstraint = activeHazards.Length > 0
             || sink.ActiveBranchMask != 0
             || hasChoreographyBranchRegions
-            || hasActiveUnexemptLocalKb
+            || kbMerge.HasActiveUnexemptLocalKb
             || !playerWithinArena
             || sink.Affordances.Length > 0
             || !hardConstraints.IsEmpty;
         var hasActiveAvoidanceContext = hasActiveMechanicOrConstraint || sink.FutureHazardCount > 0;
-        var slidecastWindowActive = isCasting && castRemainingMs is > 0 and <= SlidecastWindowMaxMs;
-        var isCastingOutsideSlidecast = effectiveIsCasting && !slidecastWindowActive;
+        var slidecastWindowActive = kin.IsCasting && kin.CastRemainingMs is > 0 and <= SlidecastWindowMaxMs;
+        var isCastingOutsideSlidecast = kin.EffectiveIsCasting && !slidecastWindowActive;
         var isUserManualOverride = _movementArbiter?.Owner == MovementOwner.UserManualOverride;
         if (isUserManualOverride)
             _lastManualOverrideMs = nowMs;
@@ -1112,10 +697,7 @@ public sealed partial class CombatObjectiveBuilder
             sink.StateBindings,
             sink.PlatformIslands);
 
-        // 9c. 近战身位几何可行性 + 执行状态机 + 宿主全局真北协同规划（Boss 面向抖动迟滞、真挂墙 vs 贴墙分离、4 人本小怪静默、手动让权）。
-        // 平面首领场地与 DutyFlow 3D 走廊非首领驻守/宏观推进门控提前求值：
-        // 避免走廊清怪期平静身位抢占 CorridorNavexRouter，也避免 Wait（HoldPositionDuringWait）或拉怪行进期
-        // 由平面 CombatApproach 抢锁跑向敌群、到位释放后又被宏观 SetPos/Navex 拉回造成反复拉扯。
+        // 平面首领场地与 DutyFlow 3D 走廊非首领驻守/宏观推进门控。
         var inPlanarBossArena = !domain.Arena.IsUnbounded || perceptionPipeline.IsBossEngaged;
         var dutyCtx = _configuration.DutyFlow.Enabled
             ? (ResolveDutyContextSource()?.CurrentDutyContext ?? CombatPositioningDutyContext.None)
@@ -1125,325 +707,54 @@ public sealed partial class CombatObjectiveBuilder
             && ((dutyCtx.IsActive && dutyCtx.IsNonBossCombatHold) || dutyCtx.IsMacroMovementActive);
         var canDrivePlanarCombatApproach = inPlanarBossArena || (!dutyFlowHoldingCorridor && perception.InCombat);
 
-        var meleePositionalFeedback = MeleePositionalFeedback.None;
-        var positionalState = PositionalExecutionState.Idle;
-        var coordAllowCalmWalk = false;
-        var mechanicsWillWalkWhenDue = false;
-        var calmPositionalTargetSide = PositionalSide.Any;
-        var calmPositionalTargetFacing = 0f;
         var canMechanicsSteerPositional = settings.Enabled
             && settings.ControlMovement
             && canDrivePlanarCombatApproach
             && !isCombatStopped
             && !isCombatPaused
-            && !movementSuppressedNow
-            && !facingPreLockActive
+            && !facingState.MovementSuppressedNow
+            && !facingState.FacingPreLockActive
             && !sink.ForbiddenDirectionsActive
             && !isCastingOutsideSlidecast
-            && !isMovementCancellingChannelActive
+            && !kin.IsMovementCancellingChannelActive
             && holdPolicyMode != TimelineTurretHoldMode.PreferStay
             && !isUserManualOverride;
 
-        var playerRole = frame.Player.Role ?? PartyPositionResolver.InferRole(frame.Player.JobId, frame.Player.Role);
-        if (inCombat
-            && frame.Encounter.IsPvp != true
-            && frame.Player.IsDead != true
-            && playerRole == JobRole.MeleeDps
-            && hasValidTarget
-            && hasDefaultCombatGoal
-            && effectiveCombatValue.IsActive
-            && effectiveCombatValue.IsMelee
-            && frame.CurrentTarget.ObjectId is > 0UL and var posTargetId
-            && FrameQuery.TryFindEntity(in frame, posTargetId, out var posTarget)
-            && !posTarget.IsInvincible)
-        {
-            var isTargetOmni = JobActionPositional.IsTargetOmnidirectional(in frame, in posTarget);
-            var rawTargetFacing = posTarget.FacingRadians is { } tf && float.IsFinite(tf) ? tf : 0f;
-            var bossMotionTransient = UpdateBossMotionTransient(
-                posTargetId,
-                effectiveCombatValue.TargetPositionXZ,
-                rawTargetFacing,
-                posTarget.IsCasting == true,
-                nowMs);
-            var stabilizedFacing = StabilizeTargetFacing(posTargetId, rawTargetFacing, posTarget.IsCasting == true, nowMs);
-            var positionalPlan = ResolveMeleePositionalPlan(in frame, posTargetId, _positionalPlanChannel, _positionalChannel,
-                out var hasTrueNorthBuff, out var hasImpactTime);
+        // 9c. 近战身位几何可行性 + 执行状态机 + 宿主全局真北协同规划。
+        var posStage = EvaluateMeleePositionalStage(
+            in frame,
+            perceptionPipeline,
+            sink,
+            in perception,
+            in domain,
+            activeHazards,
+            in hardConstraints,
+            in traversalState,
+            settings,
+            kin.MoveSpeed,
+            hasValidTarget,
+            hasDefaultCombatGoal,
+            targetInAttackRing,
+            directionalParryActive,
+            hasExactParryArc,
+            parrySourceXZ,
+            parryCenterAngleRad,
+            parryHalfAngleRad,
+            hasActiveMechanicOrConstraint,
+            kbMerge.HasActiveUnexemptLocalKb,
+            goalIsMandatory,
+            facingState.MovementSuppressedNow,
+            facingState.FacingPreLockActive,
+            isCastingOutsideSlidecast,
+            kin.EffectiveIsCasting,
+            kin.IsMovementCancellingChannelActive,
+            isUserManualOverride,
+            canMechanicsSteerPositional,
+            ref effectiveCombatValue,
+            ref defaultCombatGoal);
 
-            var mergedFutureCount = TacticalPlannerRuntime.CollectFutureHazards(
-                sink.FutureHazards,
-                activeHazards,
-                nowSec,
-                _mergedFutureHazardsScratch);
-            var mergedFutureHazards = _mergedFutureHazardsScratch.AsSpan(0, mergedFutureCount);
-
-            var execWindow = frame.ExecutionWindow;
-            var facingForecast = directionalParryActive || isTargetOmni || bossMotionTransient
-                ? default
-                : PredictPositionalFacing(in posTarget, in execWindow, nowMs);
-            var feasibility = MeleePositionalFeasibilityEvaluator.Evaluate(
-                in domain,
-                activeHazards,
-                mergedFutureHazards,
-                in hardConstraints,
-                effectiveCombatValue.TargetPositionXZ,
-                stabilizedFacing,
-                effectiveCombatValue.TargetHitboxRadiusYalms,
-                effectiveCombatValue.MeleeReachYalms,
-                playerXZ,
-                moveSpeed,
-                nowSec,
-                settings.Coop.SafetyMarginYalms,
-                settings.Coop.SnapshotCushionSec,
-                isTargetOmni,
-                in positionalPlan,
-                _preferredCornerSign,
-                in traversalState,
-                facingForecast);
-            var nextCornerSign = feasibility.BestCornerSign;
-            if (nextCornerSign != 0)
-            {
-                if (_preferredCornerSign == 0)
-                {
-                    _preferredCornerSign = nextCornerSign;
-                    _preferredCornerSignSinceMs = nowMs;
-                }
-                else if (nextCornerSign != _preferredCornerSign)
-                {
-                    var heldCornerFeasible = _preferredCornerSign < 0
-                        ? feasibility.LeftCornerFeasible
-                        : feasibility.RightCornerFeasible;
-                    var nextCornerFeasible = nextCornerSign < 0
-                        ? feasibility.LeftCornerFeasible
-                        : feasibility.RightCornerFeasible;
-                    var dwellExpired = _preferredCornerSignSinceMs == long.MinValue
-                        || nowMs < _preferredCornerSignSinceMs
-                        || nowMs - _preferredCornerSignSinceMs >= CornerSwitchDwellMs;
-                    if ((!heldCornerFeasible && nextCornerFeasible) || dwellExpired)
-                    {
-                        _preferredCornerSign = nextCornerSign;
-                        _preferredCornerSignSinceMs = nowMs;
-                    }
-                }
-            }
-
-            ReadTrueNorthRuntime(in frame, _actions, out var tnCharges, out var tnNextRechargeMs);
-            var recentlyUsedTrueNorth = IsRecentActiveTrueNorth(in frame);
-            var gcdRemMs = (int)Math.Max(0L, execWindow.GcdRemainingMs ?? 0L);
-            var weaveWindowMs = (int)Math.Clamp(JobActionPositional.ComputeTrueNorthWeaveWindowMs(in execWindow), 0L, int.MaxValue);
-            var estimatedRttMs = (int)Math.Clamp(MathF.Round(settings.NetworkLatencyCapMs), 0f, 300f);
-            var timelineGuidance = _positionalGuidance?.GetSnapshot(nowMs) ?? TimelinePositionalGuidanceSnapshot.Empty;
-            var timelineSchedule = _timelineSnapshot?.Current;
-            var timelinePhase = _timelineSnapshot?.PhaseState ?? default;
-            var combatElapsedMs = frame.Encounter.CombatElapsedMs ?? 0L;
-            var phaseElapsedMs = string.IsNullOrEmpty(timelinePhase.PhaseId) ? combatElapsedMs : timelinePhase.PhaseElapsedMs;
-            var nextDowntimeInMs = frame.WorldHints.NextDowntimeInMs;
-            var nextDowntimeEndInMs = frame.WorldHints.NextDowntimeEndInMs;
-            if (!nextDowntimeInMs.HasValue
-                && _timelineSnapshot?.DowntimeForecast is { IsValid: true } dtForecast
-                && dtForecast.DowntimeAtMs >= combatElapsedMs)
-            {
-                nextDowntimeInMs = dtForecast.DowntimeAtMs - combatElapsedMs;
-            }
-
-            var impactFacing = feasibility.HorizonNextPosStepIndex is >= 0 and <= 2
-                ? facingForecast.At(feasibility.HorizonPositionalEtaMs, stabilizedFacing)
-                : stabilizedFacing;
-            var impactTarget = impactFacing == rawTargetFacing ? posTarget : posTarget with { FacingRadians = impactFacing };
-            var playerCurrentSide = JobActionPositional.EvaluatePlayerSector(frame.Player, in impactTarget);
-            var evalPrimarySide = positionalPlan.Primary.HasPositional
-                ? CombatValueField.PositionalSideFromByte(positionalPlan.Primary.RequiredSide)
-                : PositionalSide.Any;
-            var sectorProbeField = CombatValueField.CreateMelee(
-                effectiveCombatValue.TargetPositionXZ,
-                effectiveCombatValue.TargetHitboxRadiusYalms,
-                impactFacing,
-                evalPrimarySide,
-                meleeReachYalms: effectiveCombatValue.MeleeReachYalms,
-                targetIsOmnidirectional: isTargetOmni || feasibility.IsTrulyOmnidirectional);
-            var isNonBossDungeonTrash = (posTarget.IsBoss == false && posTarget.IsDummy != true)
-                || (frame.Encounter.IsDungeon == true
-                    && frame.Encounter.InBossBattle != true
-                    && posTarget.IsBoss != true
-                    && posTarget.IsDummy != true)
-                || (domain.Arena.IsUnbounded
-                    && !perceptionPipeline.IsBossEngaged
-                    && posTarget.IsBoss != true
-                    && posTarget.IsDummy != true);
-
-            var autoTrueNorthActive = hasImpactTime && _configuration.CombatRoutine.IsAutoTrueNorthActive(frame.Encounter);
-            var coordInput = new PositionalCoordinatorInput
-            {
-                NowMs = nowMs,
-                TargetObjectId = posTargetId,
-                IsTrulyOmnidirectional = isTargetOmni || feasibility.IsTrulyOmnidirectional,
-                TrueNorthBuffActive = hasTrueNorthBuff,
-                RecentlyUsedTrueNorth = recentlyUsedTrueNorth,
-                CanUseTrueNorth = autoTrueNorthActive && tnCharges > 0,
-                IsUserManualOverride = isUserManualOverride,
-                HasActiveHazardOrHardConstraint = hasActiveMechanicOrConstraint,
-                HasFutureHazards = mergedFutureCount > 0,
-                HasUnexemptKnockbackOrMandatoryGoal = hasActiveUnexemptLocalKb || goalIsMandatory,
-                IsCastingOutsideSlidecast = isCastingOutsideSlidecast,
-                IsCasting = effectiveIsCasting,
-                IsMovementCancellingChannelActive = isMovementCancellingChannelActive,
-                MovementOrFacingLocked = movementSuppressedNow || facingPreLockActive || sink.ForbiddenDirectionsActive || holdPolicyMode == TimelineTurretHoldMode.PreferStay,
-                CanMechanicsSteerPositional = canMechanicsSteerPositional && hasImpactTime,
-                TargetInAttackRing = targetInAttackRing,
-                IsNonBossDungeonTrash = isNonBossDungeonTrash,
-                BossMotionTransient = bossMotionTransient,
-                DirectionalParryActive = directionalParryActive,
-                PlayerXZ = playerXZ,
-                IsWithinLegalPrimarySector = evalPrimarySide != PositionalSide.Any && sectorProbeField.IsWithinLegalPositionalSector(playerXZ),
-                IsWithinSatisfiedPrimarySector = evalPrimarySide != PositionalSide.Any && sectorProbeField.IsWithinSatisfiedPositionalSector(playerXZ),
-                PlayerCurrentSide = playerCurrentSide,
-                WeaveWindowMs = weaveWindowMs,
-                EstimatedRttMs = estimatedRttMs,
-                Plan = positionalPlan,
-                Feasibility = feasibility
-            };
-            var coordOut = _positionalCoordinator.Evaluate(in coordInput);
-            coordAllowCalmWalk = coordOut.AllowCalmWalk;
-            mechanicsWillWalkWhenDue = coordOut.MechanicsWillWalkWhenDue;
-
-            var plannerInput = new GlobalTrueNorthPlannerInput
-            {
-                TargetObjectId = posTargetId,
-                TargetIsOmnidirectional = isTargetOmni,
-                IsWallOrGeometricallyOmni = feasibility.IsTrulyOmnidirectional,
-                IsRearWallBlocked = feasibility.IsRearWallBlocked,
-                DeferToUserManualInput = coordOut.DeferToUserManualInput,
-                MechanicsWillWalkWhenDue = coordOut.MechanicsWillWalkWhenDue,
-                AutoTrueNorthEnabled = autoTrueNorthActive,
-                TrueNorthCharges = tnCharges,
-                NextChargeRemainingMs = tnNextRechargeMs,
-                TrueNorthBuffActive = hasTrueNorthBuff,
-                RecentlyUsedTrueNorth = recentlyUsedTrueNorth,
-                NowMs = nowMs,
-                PhaseElapsedMs = phaseElapsedMs,
-                CombatElapsedMs = combatElapsedMs,
-                GcdRemainingMs = gcdRemMs,
-                WeaveWindowMs = weaveWindowMs,
-                EstimatedLatencyMs = estimatedRttMs,
-                RemainingWeaveCapacity = execWindow.RemainingWeaveCapacity,
-                NextDowntimeInMs = nextDowntimeInMs,
-                NextDowntimeEndInMs = nextDowntimeEndInMs,
-                PlayerCurrentSide = playerCurrentSide,
-                IsPlayerCastingOutsideSlidecast = isCastingOutsideSlidecast || isMovementCancellingChannelActive,
-                IsActivelyMovingToPositional = coordOut.IsActivelyWalkingToPositional,
-                IsPrePositioningNextSlot = coordOut.IsPrePositioningNextSlot,
-                SafeSectorsNowMask = feasibility.SafeSectorsNowMask,
-                SafeSectorsAtNextPosMask = feasibility.SafeSectorsAtNextPosMask,
-                TimeToReachRequiredMs = feasibility.TimeToReachRequiredMs,
-                TimeToReachAlternateMs = feasibility.TimeToReachAlternateMs,
-                MechanicsNextLockInMs = feasibility.NextLockInMs,
-                MechanicsNextLockDurationMs = feasibility.NextLockDurationMs,
-                MechanicsLockReason = feasibility.LockReason,
-                MechanicsRecommendedSide = feasibility.RecommendedSide,
-                HasHorizonFeedback = true,
-                SafeSectorsAtHorizonMask = feasibility.SafeSectorsAtHorizonMask,
-                MechanicsHorizonRecommendedSide = feasibility.HorizonRecommendedSide,
-                StepSafeMask = feasibility.StepSafeMask,
-                HorizonPositionalEtaMs = feasibility.HorizonPositionalEtaMs,
-                TimeToReachHorizonRequiredMs = feasibility.TimeToReachHorizonRequiredMs,
-                TimeToReachHorizonAlternateMs = feasibility.TimeToReachHorizonAlternateMs,
-                Plan = positionalPlan,
-                TimelineGuidance = timelineGuidance,
-                TimelineSchedule = timelineSchedule,
-                CurrentPhaseId = timelinePhase.PhaseId
-            };
-            meleePositionalFeedback = GlobalTrueNorthPlanner.Evaluate(in plannerInput);
-            _positionalCoordinator.RecordPlannerFeedback(in meleePositionalFeedback, nowMs);
-            positionalState = _positionalCoordinator.State;
-
-            var fieldDesiredSide = directionalParryActive
-                ? PositionalSide.Rear
-                : (meleePositionalFeedback.IsWallOrGeometricallyOmni || positionalState == PositionalExecutionState.AcceptMiss
-                    ? PositionalSide.Any
-                    : CombatValueField.PositionalSideFromByte(meleePositionalFeedback.EffectiveDesiredSide));
-            var fieldTrueNorthSuppressed = !directionalParryActive && meleePositionalFeedback.TrueNorthActiveOrCommitted;
-            var fieldSecondarySide = !hasActiveMechanicOrConstraint
-                && fieldDesiredSide == PositionalSide.Any
-                && !fieldTrueNorthSuppressed
-                && !meleePositionalFeedback.IsWallOrGeometricallyOmni
-                ? coordOut.EffectiveSecondarySide
-                : PositionalSide.Any;
-            var fieldSecondaryWeight = fieldSecondarySide != PositionalSide.Any ? coordOut.EffectiveSecondaryWeight : 0f;
-            // 活跃机制、分支、硬约束、出界或交互物期间将身位统一降格为纯同安全平手微调（权重 0.8 + 总代价硬帽 1.2y），绝不与保命避险争夺目标点。
-            var dynamicPositionalWeight = directionalParryActive
-                ? 6.0f
-                : (hasActiveMechanicOrConstraint
-                    ? 0.8f
-                    : (mergedFutureCount == 0 ? 6.0f : 4.2f));
-            var maxPositionalCostCap = hasActiveMechanicOrConstraint ? 1.2f : float.PositiveInfinity;
-            calmPositionalTargetSide = fieldDesiredSide != PositionalSide.Any ? fieldDesiredSide : fieldSecondarySide;
-            calmPositionalTargetFacing = impactFacing;
-
-            var updatedField = CombatValueField.CreateMelee(
-                effectiveCombatValue.TargetPositionXZ,
-                effectiveCombatValue.TargetHitboxRadiusYalms,
-                impactFacing,
-                fieldDesiredSide,
-                trueNorthAvailableWeight: hasTrueNorthBuff ? 1.0f : 0f,
-                meleeReachYalms: effectiveCombatValue.MeleeReachYalms,
-                targetIsOmnidirectional: isTargetOmni || meleePositionalFeedback.IsWallOrGeometricallyOmni,
-                softMarginYalms: effectiveCombatValue.SoftMarginYalms,
-                valueZones: effectiveCombatValue.ValueZones,
-                trueNorthSuppressed: fieldTrueNorthSuppressed,
-                secondaryPositional: fieldSecondarySide,
-                secondaryPositionalWeight: fieldSecondaryWeight,
-                preferredCornerSign: _preferredCornerSign) with
-            {
-                BasePositionalWeight = dynamicPositionalWeight,
-                MaxPositionalCostCap = maxPositionalCostCap
-            };
-            if (effectiveCombatValue.IsCasting)
-            {
-                updatedField = updatedField with
-                {
-                    IsCasting = true,
-                    RemainingCastSec = effectiveCombatValue.RemainingCastSec,
-                    SlidecastReachYalms = effectiveCombatValue.SlidecastReachYalms,
-                    CastInterruptPenalty = effectiveCombatValue.CastInterruptPenalty
-                };
-            }
-            if (hasExactParryArc)
-                updatedField = updatedField.WithDirectionalParry(parrySourceXZ, parryCenterAngleRad, parryHalfAngleRad);
-            effectiveCombatValue = updatedField;
-
-            // 活跃机制/分支/硬约束期间 defaultCombatGoal 保持 MeleeTargetRing，避免 SyncRealtimeGuard 因身位未满足而拒绝安全死区停步；
-            // 定向格挡（硬机制绕背）或无活跃机制时保留 PositionalSector 供 EffectiveGoal/诊断读取，而 SolverGoal 仅在 needsCalmPositionalSteer 或定向格挡时下发 PositionalSector。
-            if ((directionalParryActive || !hasActiveMechanicOrConstraint) && fieldDesiredSide != PositionalSide.Any)
-            {
-                defaultCombatGoal = GoalSpec.CreatePositionalSector(
-                    effectiveCombatValue.TargetPositionXZ,
-                    impactFacing,
-                    defaultCombatGoal.MinRangeYalms,
-                    defaultCombatGoal.MaxRangeYalms,
-                    fieldDesiredSide,
-                    uptimeWeight: 3.0f,
-                    positionalWeight: directionalParryActive ? 2.5f : 1.5f) with
-                {
-                    SoftMarginYalms = settings.Coop.SoftMarginYalms,
-                    EdgeSoftWeight = 0.5f
-                };
-            }
-            else if (defaultCombatGoal.Kind == GoalKind.PositionalSector)
-            {
-                defaultCombatGoal = GoalSpec.CreateMeleeTargetRing(
-                    effectiveCombatValue.TargetPositionXZ,
-                    defaultCombatGoal.MinRangeYalms,
-                    defaultCombatGoal.MaxRangeYalms,
-                    uptimeWeight: 3.0f) with
-                {
-                    SoftMarginYalms = settings.Coop.SoftMarginYalms,
-                    EdgeSoftWeight = 0.5f
-                };
-            }
-        }
-
-        // 按 MechanicsSettings.MobilityPolicy（默认 Conservative）+ MobilityLease 1:1 映射零分配 MobilityOptionBuffer。
-        // 先于战斗步行贴近求值，确保已授权近战返场突进（如金刚极意/带租约晓天）优先执行而不被步行目标覆盖。
-        var mobilityBlocked = movementSuppressedNow
+        // 9d. 零分配离散位移能力映射（先于战斗步行贴近求值，确保返场突进不被步行目标覆盖）。
+        var mobilityBlocked = facingState.MovementSuppressedNow
             || sink.SuppressActions
             || isCombatStopped;
         var mobilityOptions = mobilityBlocked
@@ -1464,15 +775,15 @@ public sealed partial class CombatObjectiveBuilder
                 in effectiveCombatValue,
                 rawActiveHazards,
                 settings.Coop.SnapshotCushionSec,
-                goalIsMandatory || !hardConstraints.IsEmpty || hasActiveUnexemptLocalKb || facingPreLockActive || choreographyBranchMask != 0,
+                goalIsMandatory || !hardConstraints.IsEmpty || kbMerge.HasActiveUnexemptLocalKb || facingState.FacingPreLockActive || choreographyBranchMask != 0,
                 settings.Coop.ToSolverConfig().L0HorizonSafeSec,
                 effectiveGoal: goal,
                 goalIsMandatory: goalIsMandatory,
                 hardConstraints: hardConstraints,
                 selfPartyPosition: perception.LocalPartyPosition,
-                suppressPartyStack: isCombatPaused || hasActiveUnexemptLocalKb || facingPreLockActive || choreographyBranchMask != 0
-                    || isUserManualOverride || inPostManualSettle || isCastingOutsideSlidecast || isMovementCancellingChannelActive
-                    || effectiveStillness.IsActive || misdirectionActive || forbiddenArcCount != 0 || hasRecentMobilityAction,
+                suppressPartyStack: isCombatPaused || kbMerge.HasActiveUnexemptLocalKb || facingState.FacingPreLockActive || choreographyBranchMask != 0
+                    || isUserManualOverride || inPostManualSettle || isCastingOutsideSlidecast || kin.IsMovementCancellingChannelActive
+                    || facingState.EffectiveStillness.IsActive || facingState.MisdirectionActive || forbiddenArcCount != 0 || kin.HasRecentMobilityAction,
                 partyRoster: perception.PartyRoster);
 
         var needsReEngageMobility = effectiveCombatValue.IsActive
@@ -1481,349 +792,88 @@ public sealed partial class CombatObjectiveBuilder
             && !effectiveCombatValue.IsWithinAttackRange(playerXZ)
             && HasAuthorizedReEngageOption(in mobilityOptions);
 
-        // 近战回归进出双阈值迟滞内收：一旦站到未内收攻击环外（> 2.85y），锁存内收目标直至进入内收深度（<= 2.40y）
-        // 或活跃危险挡住内收点（此时解除锁存，让近战安全停在 2.65~2.85y 边缘输出）。
-        var currentCombatTargetId = hasValidTarget ? (frame.CurrentTarget.ObjectId ?? 0UL) : 0UL;
-        var meleeTargetValid = hasValidTarget
-            && hasDefaultCombatGoal
-            && effectiveCombatValue.IsActive
-            && effectiveCombatValue.IsMelee
-            && effectiveCombatValue.HasCombatTarget
-            && currentCombatTargetId != 0UL;
-        var tuckedMeleeGoal = defaultCombatGoal;
-        var tuckedMeleeCombatValue = effectiveCombatValue;
-        if (!meleeTargetValid || isUserManualOverride || currentCombatTargetId != _meleeApproachTuckTargetId)
-        {
-            _meleeApproachTuckLatched = false;
-            _meleeApproachTuckTargetId = meleeTargetValid ? currentCombatTargetId : 0UL;
-        }
-        if (meleeTargetValid)
-        {
-            ComputeTuckedApproachGoal(
-                in defaultCombatGoal,
-                in effectiveCombatValue,
-                settings.Coop.ArrivalDeadbandYalms,
-                out tuckedMeleeGoal,
-                out tuckedMeleeCombatValue);
-            if (!effectiveCombatValue.IsWithinAttackRange(playerXZ))
-            {
-                _meleeApproachTuckLatched = true;
-                _meleeApproachTuckTargetId = currentCombatTargetId;
-            }
-            else if (_meleeApproachTuckLatched)
-            {
-                if (tuckedMeleeCombatValue.IsWithinAttackRange(playerXZ))
-                {
-                    _meleeApproachTuckLatched = false;
-                }
-                else
-                {
-                    var fromTarget = playerXZ - effectiveCombatValue.TargetPositionXZ;
-                    var distFromTarget = fromTarget.Length();
-                    if (distFromTarget > 1e-4f)
-                    {
-                        var inwardR = MathF.Min(distFromTarget, tuckedMeleeCombatValue.EffectiveMaxAttackRangeYalms);
-                        var inwardPt = effectiveCombatValue.TargetPositionXZ + ((fromTarget / distFromTarget) * inwardR);
-                        if (!domain.ContainsWalkable(inwardPt, nowSec))
-                        {
-                            _meleeApproachTuckLatched = false;
-                        }
-                        else
-                        {
-                            for (var hi = 0; hi < activeHazards.Length; hi++)
-                            {
-                                ref readonly var h = ref activeHazards[hi];
-                                if (h.Kind == HazardKind.KnockbackPreImage || h.DangerWeight <= 0f || h.EndSec <= nowSec)
-                                    continue;
-                                var evalSec = MathF.Max(nowSec, h.StartSec);
-                                if (h.SignedDistanceAt(inwardPt, evalSec) < settings.Coop.SafetyMarginYalms)
-                                {
-                                    _meleeApproachTuckLatched = false;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        var meleeApproachTuckActive = meleeTargetValid && _meleeApproachTuckLatched;
-
-        // 战斗超距自动贴近完全归属机制避险模块（不依赖 DutyFlow）：
-        // 增加手动移动 0.8s 让权冷却，消除玩家手控移动与自动贴近之间的拉锯，同时进入攻击环后即刻解除接管。
-        var canApproach = !hasActiveAvoidanceContext
-            && !hasActiveUnexemptLocalKb
-            && !isUserManualOverride
-            && !inPostManualSettle
-            && settings.Enabled
-            && settings.ControlMovement
-            && settings.AutoApproachTargetInCombat
-            && !isCombatStopped
-            && !isCombatPaused
-            && canDrivePlanarCombatApproach
-            && hasValidTarget
-            && hasDefaultCombatGoal
-            && effectiveCombatValue.IsActive
-            && effectiveCombatValue.HasCombatTarget
-            && !movementSuppressedNow
-            && !facingPreLockActive
-            && !sink.ForbiddenDirectionsActive
-            && !isCastingOutsideSlidecast
-            && !isMovementCancellingChannelActive
-            && holdPolicyMode != TimelineTurretHoldMode.PreferStay;
-
-        var approachGoal = defaultCombatGoal;
-        var approachCombatValue = effectiveCombatValue;
-        // A recent line-of-sight rejection can leave a ranged player idle at the edge of the attack ring.
-        var recoverSight = canApproach && !frame.BlockedTargets.IsEmpty
-            && !inPlanarBossArena && frame.Encounter is { IsDungeon: true, InBossBattle: not true }
-            && !effectiveCombatValue.IsMelee
-            && FrameQuery.TryCurrentEntity(in frame, out var blockedTarget)
-            && blockedTarget is { InCombat: true, IsBoss: not true, IsInvincible: false }
-            && TargetSelection.Admit(in frame, blockedTarget.ObjectId) == TargetAdmission.Blocked;
-        if (recoverSight)
-        {
-            approachCombatValue = effectiveCombatValue with
-            {
-                RangedMaxRangeYalms = MathF.Min(effectiveCombatValue.RangedMaxRangeYalms, CombatPositioningController.DefaultRangedStopRangeYalms)
-            };
-            approachGoal = defaultCombatGoal with { MaxRangeYalms = approachCombatValue.EffectiveMaxAttackRangeYalms };
-        }
-        var needsCombatRangeApproach = canApproach
-            && (!approachCombatValue.IsWithinAttackRange(playerXZ) || meleeApproachTuckActive);
-        if (needsCombatRangeApproach && !recoverSight)
-            ComputeTuckedApproachGoal(in defaultCombatGoal, in effectiveCombatValue, settings.Coop.ArrivalDeadbandYalms, out approachGoal, out approachCombatValue);
-
-        var needsSoftDriftCheck = ShouldTriggerSoftDriftCheck(in choreography, in effectiveCombatValue, hasSoftSinkAnchor, playerXZ);
-        var isSoftChoreographyDrift = !hasActiveAvoidanceContext
-            && settings.Enabled
-            && settings.ControlMovement
-            && !isCombatStopped
-            && !isCombatPaused
-            && !movementSuppressedNow
-            && !facingPreLockActive
-            && !sink.ForbiddenDirectionsActive
-            && !isCastingOutsideSlidecast
-            && !isMovementCancellingChannelActive
-            && holdPolicyMode != TimelineTurretHoldMode.PreferStay
-            && needsSoftDriftCheck;
-
-        // 走廊活跃 AoE 时兼容融合近距战斗走位通道目标。
-        if (!sink.HasGoal
-            && !hasSlotGoal
-            && goal.Kind == GoalKind.None
-            && activeHazards.Length > 0
-            && _combatGoalChannel is not null
-            && _combatGoalChannel.TryGetActive(nowMs, out var closeCombatGoal))
-        {
-            goal = closeCombatGoal.Kind == GoalKind.MeleeTargetRing
-                && hasDefaultCombatGoal
-                && defaultCombatGoal.Kind == GoalKind.PositionalSector
-                ? defaultCombatGoal
-                : closeCombatGoal;
-        }
-
-        // 平静帧近战身位解锁严格受 PositionalExecutionCoordinator 状态机（CommittedWalk）控制，
-        // 主身位与状态机的 4.5° 滞回停步线对齐（在 3°..4.5° 收尾带内继续驱动求解器完成微步），
-        // 允许在仅存在未来预告危险（无活跃危险与硬约束）时以 2.0y 紧上限微步入安全扇区。
-        var wantsCalmPrimaryPositional = effectiveCombatValue.ComputeEffectivePositionalWeight() > 0.5f
-            && !effectiveCombatValue.IsWithinSatisfiedPositionalSector(playerXZ);
-        var wantsCalmSecondaryPositional = !wantsCalmPrimaryPositional
-            && effectiveCombatValue.ComputeEffectiveSecondaryPositionalWeight() > 0.5f
-            && !effectiveCombatValue.IsWithinLegalSecondaryPositionalSector(playerXZ);
-        var needsCalmPositionalSteer = !hasActiveMechanicOrConstraint
-            && !hasActiveUnexemptLocalKb
-            && !needsCombatRangeApproach
-            && !isSoftChoreographyDrift
-            && coordAllowCalmWalk
-            && positionalState == PositionalExecutionState.CommittedWalk
-            && canMechanicsSteerPositional
-            && hasValidTarget
-            && hasDefaultCombatGoal
-            && effectiveCombatValue.IsActive
-            && effectiveCombatValue.IsMelee
-            && targetInAttackRing
-            && !meleePositionalFeedback.IsWallOrGeometricallyOmni
-            && !meleePositionalFeedback.TrueNorthActiveOrCommitted
-            && (wantsCalmPrimaryPositional || wantsCalmSecondaryPositional);
-
-        GoalSpec effectiveGoal;
-        if (!sink.HasGoal && !hasSlotGoal && goal.Kind == GoalKind.None && hasDefaultCombatGoal)
-        {
-            effectiveGoal = defaultCombatGoal;
-            if (hasActiveMechanicOrConstraint)
-                goal = meleeApproachTuckActive ? tuckedMeleeGoal : defaultCombatGoal;
-            else if (needsCombatRangeApproach)
-                // 当存在已授权近战返场位移（needsReEngageMobility）时，保持 legacy goal 为 None，
-                // 避免 MobilityEdgePlanner.TryPlanEvadeOrAnchorEdge 把纯近战追击误判为 Evade-Edge（破坏 ReEngage 租约校验）；
-                // 此时仍由 approachCombatValue（内收攻击环）驱动无缝步行回退与突进规划。
-                goal = needsReEngageMobility ? GoalSpec.None(settings.Coop.SoftMarginYalms) : approachGoal;
-            else if (isSoftChoreographyDrift)
-                goal = defaultCombatGoal;
-            else if (needsCalmPositionalSteer)
-                goal = defaultCombatGoal.Kind == GoalKind.PositionalSector
-                    ? defaultCombatGoal
-                    : (calmPositionalTargetSide != PositionalSide.Any
-                        ? GoalSpec.CreatePositionalSector(
-                            effectiveCombatValue.TargetPositionXZ,
-                            calmPositionalTargetFacing,
-                            defaultCombatGoal.MinRangeYalms,
-                            defaultCombatGoal.MaxRangeYalms,
-                            calmPositionalTargetSide,
-                            uptimeWeight: 3.0f,
-                            positionalWeight: 1.5f) with
-                        {
-                            SoftMarginYalms = settings.Coop.SoftMarginYalms,
-                            EdgeSoftWeight = 0.5f
-                        }
-                        : defaultCombatGoal);
-            else if (hasActiveAvoidanceContext)
-            {
-                var avoidanceBaseGoal = meleeApproachTuckActive ? tuckedMeleeGoal : defaultCombatGoal;
-                goal = avoidanceBaseGoal.Kind == GoalKind.PositionalSector
-                    ? GoalSpec.CreateMeleeTargetRing(
-                        avoidanceBaseGoal.TargetPosition,
-                        avoidanceBaseGoal.MinRangeYalms,
-                        avoidanceBaseGoal.MaxRangeYalms,
-                        avoidanceBaseGoal.UptimeWeight) with
-                    {
-                        SoftMarginYalms = avoidanceBaseGoal.SoftMarginYalms,
-                        EdgeSoftWeight = avoidanceBaseGoal.EdgeSoftWeight
-                    }
-                    : avoidanceBaseGoal;
-            }
-        }
-        else if (!sink.HasGoal && !hasSlotGoal && goal.Kind == GoalKind.None && isSoftChoreographyDrift)
-        {
-            goal = GoalSpec.CreatePointAnchor(
-                choreography.ResolvedAnchorXZ,
-                choreography.ToleranceYalms,
-                anchorWeight: choreography.EffectiveSoftWeight);
-            effectiveGoal = goal;
-        }
-        else
-        {
-            effectiveGoal = goal;
-        }
-
-        var centerDriftFutureCount = TacticalPlannerRuntime.CollectFutureHazards(
-            sink.FutureHazards,
+        // 9e. 近战回归进出双阈值迟滞内收与战斗贴近/软漂移目标解析。
+        var meleeApproachTuckActive = UpdateMeleeApproachTuck(
+            hasValidTarget,
+            hasDefaultCombatGoal,
+            in defaultCombatGoal,
+            in effectiveCombatValue,
+            in frame,
+            isUserManualOverride,
+            in domain,
             activeHazards,
+            playerXZ,
             nowSec,
-            _mergedFutureHazardsScratch);
-        var centerDriftFutureHazards = _mergedFutureHazardsScratch.AsSpan(0, centerDriftFutureCount);
-        var activeBranchMaskForCenterDrift = (byte)(sink.ActiveBranchMask | choreographyBranchMask);
-        var leavingDungeonArena = !hasValidTarget
-            && goal.Kind == GoalKind.None
-            && !sink.HasGoal && !hasSlotGoal && !goalIsMandatory
-            && !hasActiveUnexemptLocalKb && !movementSuppressedNow
-            && !facingPreLockActive && !sink.ForbiddenDirectionsActive
-            && IsPartyLeavingDungeonArena(in frame, in arena, playerXZ, requireBossGone: !playerWithinArena);
-        if (!hasValidTarget
-            && playerWithinArena
-            && !leavingDungeonArena
-            && goal.Kind == GoalKind.None
-            && settings.Enabled
-            && settings.ControlMovement
-            && !isCombatStopped
-            && !isCombatPaused
-            && IsUpcomingWindowSafeForCenterDrift(
-                in domain,
-                playerXZ,
-                activeHazards,
-                centerDriftFutureHazards,
-                _nextStageSlotDeadlines.AsSpan(0, _nextStageSlotCount),
-                nowSec,
-                settings.Coop.SafetyMarginYalms,
-                settings.Coop.SnapshotCushionSec,
-                hasSinkGoal: sink.HasGoal,
-                hasSlotGoal: hasSlotGoal,
-                goalIsMandatory: goalIsMandatory,
-                in hardConstraints,
-                activeBranchMask: activeBranchMaskForCenterDrift,
-                movementSuppressed: movementSuppressedNow,
-                stillnessActive: effectiveStillness.IsActive,
-                facingPreLockActive: facingPreLockActive,
-                forbiddenDirectionsActive: sink.ForbiddenDirectionsActive,
-                hasActiveUnexemptLocalKb: hasActiveUnexemptLocalKb,
-                isUserManualOverride: isUserManualOverride,
-                inPostManualSettle: inPostManualSettle,
-                isInsideActiveStationAnchor: isInsideActiveStationAnchor,
-                isCastingOutsideSlidecast: isCastingOutsideSlidecast,
-                isMovementCancellingChannelActive: isMovementCancellingChannelActive,
-                holdPolicyMode: holdPolicyMode,
-                stochasticWindowHorizonMs: frame.WorldHints.CasterMobility.StochasticWindowHorizonMs,
-                out var centerDriftDeadbandYalms))
-        {
-            goal = GoalSpec.CreatePointAnchor(domain.Arena.Center, deadbandYalms: centerDriftDeadbandYalms, anchorWeight: 1.0f);
-            effectiveGoal = goal;
-            isSoftChoreographyDrift = true;
-        }
+            settings.Coop.ArrivalDeadbandYalms,
+            settings.Coop.SafetyMarginYalms,
+            out var tuckedMeleeGoal,
+            out var tuckedMeleeCombatValue);
 
-        // 10. 构造法系下一步读条承诺与非平面遍历状态快照。
-        CasterMoveCommitment commitment = default;
-        var hasCommitment = _moveCommitment is not null
-            && isTurretMode
-            && _moveCommitment.TryGetLatest(nowMs, out commitment)
-            && commitment.IsValid;
+        var approachDrift = ResolveApproachAndDriftGoals(
+            in frame,
+            sink,
+            in perception,
+            in domain,
+            in arena,
+            activeHazards,
+            in hardConstraints,
+            in choreography,
+            choreographyBranchMask,
+            in posStage,
+            in effectiveCombatValue,
+            in defaultCombatGoal,
+            in tuckedMeleeGoal,
+            meleeApproachTuckActive,
+            hasValidTarget,
+            hasDefaultCombatGoal,
+            hasSlotGoal,
+            hasSoftSinkAnchor,
+            targetInAttackRing,
+            hasActiveAvoidanceContext,
+            hasActiveMechanicOrConstraint,
+            kbMerge.HasActiveUnexemptLocalKb,
+            goalIsMandatory,
+            playerWithinArena,
+            inPlanarBossArena,
+            canDrivePlanarCombatApproach,
+            canMechanicsSteerPositional,
+            needsReEngageMobility,
+            isCombatStopped,
+            isCombatPaused,
+            facingState.MovementSuppressedNow,
+            facingState.FacingPreLockActive,
+            isCastingOutsideSlidecast,
+            kin.IsMovementCancellingChannelActive,
+            isUserManualOverride,
+            inPostManualSettle,
+            isInsideActiveStationAnchor,
+            holdPolicyMode,
+            settings,
+            ref goal);
 
-        // v3 纯前瞻只读“下一发读条”预告：仅在无已受理承诺、当前未读条、无排队硬读条时作为求解器前瞻提示；
-        // 不写 CasterMoveCommitment、不给滑步信用、不把 IsCasting 置真（不证明已停稳）。
-        var outlookPreview = default(OutlookCastPreview);
-        var hasOutlookPreview = false;
-        if (!hasCommitment
-            && !isCasting
-            && !hasPendingQueuedHardcast
-            && ResolveOutlookPreviewChannel() is { } previewChannel
-            && previewChannel.TryGetLatest(nowMs, out outlookPreview)
-            && outlookPreview.IsValid
-            && outlookPreview.CastTimeMs > 0
-            && outlookPreview.TargetObjectId == (frame.CurrentTarget.ObjectId ?? 0UL))
-        {
-            hasOutlookPreview = true;
-        }
-        LastHasOutlookCastPreview = hasOutlookPreview;
-        LastOutlookCastPreview = hasOutlookPreview ? outlookPreview : default;
+        // 10. 构造法系下一步读条承诺、纯前瞻预告与玩家状态快照。
+        var playerState = ResolveCasterCommitmentAndPlayerState(
+            in frame,
+            in perception,
+            in kin,
+            in effectiveCombatValue,
+            in baseValueZones,
+            in traversalState,
+            slidecastWindowActive,
+            out var hasCommitment,
+            out var commitment,
+            out var hasOutlookPreview,
+            out var outlookPreview);
 
-        var castTotalSec = 0f;
-        if (isCasting && FrameQuery.TryFindEntity(frame, frame.Player.ObjectId, out var selfEnt) && selfEnt.CastTotalMs is { } totMs && totMs > 0)
-            castTotalSec = totMs / 1000f;
-        else if (hasPendingQueuedHardcast && _pendingQueuedCastTotalMs > 0L)
-            castTotalSec = _pendingQueuedCastTotalMs / 1000f;
-
-        var playerState = new SolverPlayerState
-        {
-            Position = playerXZ,
-            MoveSpeedYalmsPerSec = moveSpeed,
-            IsCasting = effectiveIsCasting,
-            RemainingCastSec = effectiveRemainingCastSec,
-            SlidecastWindowActive = slidecastWindowActive,
-            HasObservedAntiKnockbackImmunity = perception.HasAntiKnockbackImmunity,
-            AntiKnockbackImmunityRemainingSec = perception.AntiKnockbackRemainingSec,
-            EffectiveGcdSec = effectiveGcdSec,
-            ValueZones = effectiveCombatValue.IsActive ? effectiveCombatValue.ValueZones : baseValueZones,
-            CurrentCastTotalSec = castTotalSec,
-            NextCastDurationSec = hasCommitment
-                ? Math.Max(0, commitment.PlannedNextCastMs) / 1000f
-                : hasOutlookPreview ? outlookPreview.CastTimeMs / 1000f : null,
-            NextCastSlidecastEligible = hasCommitment && commitment.RequestSlidecastAdvance,
-            StopFlushMarginSec = hasCommitment && commitment.StopFlushMarginMs > 0
-                ? commitment.StopFlushMarginMs / 1000f
-                : hasOutlookPreview && outlookPreview.StopFlushMarginMs > 0
-                    ? outlookPreview.StopFlushMarginMs / 1000f
-                    : 0f,
-            TraversalState = traversalState
-        };
-
-        // 11. 汇总求解器战斗输出价值场与纯位移返场标志。
+        // 11. 汇总求解器战斗输出价值场、微观意图分类与紧到达容差。
         var isMobilityReEngageOnly = !hasActiveAvoidanceContext
-            && !needsCombatRangeApproach
-            && !isSoftChoreographyDrift
-            && !needsCalmPositionalSteer
+            && !approachDrift.NeedsCombatRangeApproach
+            && !approachDrift.IsSoftChoreographyDrift
+            && !approachDrift.NeedsCalmPositionalSteer
             && needsReEngageMobility;
         var futureOnlySuppressPositional = !hasActiveMechanicOrConstraint
             && hasActiveAvoidanceContext
-            && !needsCalmPositionalSteer
+            && !approachDrift.NeedsCalmPositionalSteer
             && !directionalParryActive
             && effectiveCombatValue.IsActive
             && effectiveCombatValue.IsMelee;
@@ -1832,22 +882,33 @@ public sealed partial class CombatObjectiveBuilder
             ? (futureOnlySuppressPositional
                 ? baseAvoidanceCombatValue with { BasePositionalWeight = 0f, SecondaryPositionalWeight = 0f }
                 : baseAvoidanceCombatValue)
-            : (needsCombatRangeApproach
-                ? approachCombatValue
-                : ((isSoftChoreographyDrift || needsCalmPositionalSteer || needsReEngageMobility)
+            : (approachDrift.NeedsCombatRangeApproach
+                ? approachDrift.ApproachCombatValue
+                : ((approachDrift.IsSoftChoreographyDrift || approachDrift.NeedsCalmPositionalSteer || needsReEngageMobility)
                     ? effectiveCombatValue
                     : CombatValueField.None));
+
+        var intentKind = ResolveMicroIntentKind(
+            hasActiveMechanicOrConstraint,
+            kbMerge.HasActiveUnexemptLocalKb,
+            goalIsMandatory,
+            facingState.FacingPreLockActive,
+            approachDrift.NeedsCombatRangeApproach,
+            approachDrift.NeedsCalmPositionalSteer,
+            approachDrift.IsSoftChoreographyDrift,
+            isMobilityReEngageOnly);
+        var effectiveArrivalToleranceYalms = ComputeEffectiveArrivalToleranceYalms(goalIsMandatory, in goal, in hardConstraints);
 
         LastHardConstraints = hardConstraints;
         LastCombatValueField = effectiveCombatValue;
         LastMobilityOptions = mobilityOptions;
-        LastKnockbackPlan = primaryKbPlan;
-        LastEffectiveGoal = effectiveGoal;
-        LastAntiKnockbackPlan = antiKbPlanMode;
+        LastKnockbackPlan = kbMerge.PrimaryPlan;
+        LastEffectiveGoal = approachDrift.EffectiveGoal;
+        LastAntiKnockbackPlan = kbMerge.PlanMode;
         LastChoreographyEvaluation = choreography;
-        LastMeleePositionalFeedback = meleePositionalFeedback;
-        LastPositionalExecutionState = positionalState;
-        LastChannelFreezeActive = isMovementCancellingChannelActive;
+        LastMeleePositionalFeedback = posStage.Feedback;
+        LastPositionalExecutionState = posStage.ExecutionState;
+        LastChannelFreezeActive = kin.IsMovementCancellingChannelActive;
 
         return new CombatObjectiveFrameOutput
         {
@@ -1855,19 +916,20 @@ public sealed partial class CombatObjectiveBuilder
             EffectiveCombatValue = effectiveCombatValue,
             SolverCombatValue = solverCombatValue,
             MobilityOptions = mobilityOptions,
-            EffectiveGoal = effectiveGoal,
+            EffectiveGoal = approachDrift.EffectiveGoal,
             SolverGoal = goal,
             GoalIsMandatory = goalIsMandatory,
             GoalDeadlineSec = goalDeadlineSec,
-            KnockbackPlan = primaryKbPlan,
-            AntiKnockbackPlan = antiKbPlanMode,
-            EffectiveNextKnockbackInSec = effectiveNextKnockbackInSec,
-            SuppressBlockableKnockbackTakeoverBeyondSec = suppressBlockableKbTakeoverBeyondSec,
-            HasActiveUnexemptLocalKnockback = hasActiveUnexemptLocalKb,
-            IsTurretMode = isTurretMode,
-            IsCasting = isCasting,
-            EffectiveGcdSec = effectiveGcdSec,
-            MoveSpeedYalmsPerSec = moveSpeed,
+            KnockbackPlan = kbMerge.PrimaryPlan,
+            AntiKnockbackPlan = kbMerge.PlanMode,
+            AntiKnockbackWindow = kbMerge.AntiKnockbackWindow,
+            EffectiveNextKnockbackInSec = kbMerge.EffectiveNextKnockbackInSec,
+            SuppressBlockableKnockbackTakeoverBeyondSec = kbMerge.SuppressBlockableKbTakeoverBeyondSec,
+            HasActiveUnexemptLocalKnockback = kbMerge.HasActiveUnexemptLocalKb,
+            IsTurretMode = kin.IsTurretMode,
+            IsCasting = kin.IsCasting,
+            EffectiveGcdSec = kin.EffectiveGcdSec,
+            MoveSpeedYalmsPerSec = kin.MoveSpeed,
             HasValidTarget = hasValidTarget,
             TargetabilityFlags = targetabilityFlags,
             DirectionalParryActive = directionalParryActive,
@@ -1878,17 +940,17 @@ public sealed partial class CombatObjectiveBuilder
             HasCommitment = hasCommitment,
             Commitment = commitment,
             PlayerState = playerState,
-            EffectiveLockedFacingRad = effectiveLockedFacingRad,
-            FacingPreLockActive = facingPreLockActive,
-            GazeFacingLocked = gazeFacingLocked,
-            ForcedMarchLocked = forcedMarchLocked,
-            TemporalAnchorLocked = temporalAnchorLocked,
-            ThinIceLocked = thinIceLocked,
-            ThinIceLandingXZ = thinIceLandingXZ,
-            MisdirectionActive = misdirectionActive,
-            MisdirectionIsSpinning = misdirectionIsSpinning,
-            MisdirectionPointerAngleRad = misdirectionPointerAngleRad,
-            EffectiveStillness = effectiveStillness,
+            EffectiveLockedFacingRad = facingState.EffectiveLockedFacingRad,
+            FacingPreLockActive = facingState.FacingPreLockActive,
+            GazeFacingLocked = facingState.GazeFacingLocked,
+            ForcedMarchLocked = facingState.ForcedMarchLocked,
+            TemporalAnchorLocked = facingState.TemporalAnchorLocked,
+            ThinIceLocked = facingState.ThinIceLocked,
+            ThinIceLandingXZ = facingState.ThinIceLandingXZ,
+            MisdirectionActive = facingState.MisdirectionActive,
+            MisdirectionIsSpinning = facingState.MisdirectionIsSpinning,
+            MisdirectionPointerAngleRad = facingState.MisdirectionPointerAngleRad,
+            EffectiveStillness = facingState.EffectiveStillness,
             MergedHazardCount = _mergedHazardCount,
             ResolvedHazardCount = _resolvedHazardCount,
             NextStageSlotCount = _nextStageSlotCount,
@@ -1897,23 +959,25 @@ public sealed partial class CombatObjectiveBuilder
             MeleeApproachTuckActive = meleeApproachTuckActive,
             HasActiveMobilityLease = mobilityLease.IsActive && !mobilityLease.IsExpiredAt(nowMs),
             ActiveMobilityLease = mobilityLease,
-            IsCombatRangeApproach = needsCombatRangeApproach,
-            IsSoftChoreographyDrift = isSoftChoreographyDrift,
-            AllowDungeonExitIdle = !playerWithinArena && leavingDungeonArena,
+            IsCombatRangeApproach = approachDrift.NeedsCombatRangeApproach,
+            IsSoftChoreographyDrift = approachDrift.IsSoftChoreographyDrift,
+            AllowDungeonExitIdle = !playerWithinArena && approachDrift.LeavingDungeonArena,
             Choreography = choreography,
             HasChoreographyBranchRegions = hasChoreographyBranchRegions,
             ChoreographyBranchRegions = choreographyBranchRegions,
             ChoreographyBranchMask = choreographyBranchMask,
             IsMobilityReEngageOnly = isMobilityReEngageOnly,
-            HasRecentMobilityAction = hasRecentMobilityAction,
-            IsCalmPositionalSteer = needsCalmPositionalSteer,
-            IsMovementCancellingChannelActive = isMovementCancellingChannelActive,
-            MeleePositionalFeedback = meleePositionalFeedback,
-            PositionalExecutionState = positionalState,
-            MechanicsWillWalkWhenDue = mechanicsWillWalkWhenDue,
+            HasRecentMobilityAction = kin.HasRecentMobilityAction,
+            IsCalmPositionalSteer = approachDrift.NeedsCalmPositionalSteer,
+            IsMovementCancellingChannelActive = kin.IsMovementCancellingChannelActive,
+            MeleePositionalFeedback = posStage.Feedback,
+            PositionalExecutionState = posStage.ExecutionState,
+            MechanicsWillWalkWhenDue = posStage.MechanicsWillWalkWhenDue,
             FacingGate = _facingGate,
             HasOutlookCastPreview = hasOutlookPreview,
-            OutlookCastPreview = hasOutlookPreview ? outlookPreview : default
+            OutlookCastPreview = hasOutlookPreview ? outlookPreview : default,
+            IntentKind = intentKind,
+            EffectiveArrivalToleranceYalms = effectiveArrivalToleranceYalms
         };
     }
 

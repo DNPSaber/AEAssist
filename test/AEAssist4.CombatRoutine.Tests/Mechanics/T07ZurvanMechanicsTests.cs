@@ -302,7 +302,7 @@ public sealed class T07ZurvanMechanicsTests
             {
                 var h = sink.Hazards[i];
                 var dur = h.EndSec - nowSec;
-                switch (sink.HazardMeta[i].ActionId)
+                switch (sink.Hazards[i].ActionId)
                 {
                     case AidWaveCannonNoOmen:
                         Assert.Equal(HazardKind.Rect, h.Kind);
@@ -372,8 +372,8 @@ public sealed class T07ZurvanMechanicsTests
             var hasAddCutter = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                Assert.NotEqual(AidMetalCutter, sink.HazardMeta[i].ActionId);
-                if (sink.HazardMeta[i].ActionId == AidAddMetalCutter)
+                Assert.NotEqual(AidMetalCutter, sink.Hazards[i].ActionId);
+                if (sink.Hazards[i].ActionId == AidAddMetalCutter)
                     hasAddCutter = true;
             }
             Assert.True(hasAddCutter, "Expected OidWitAdd to emit 7738u.");
@@ -391,9 +391,9 @@ public sealed class T07ZurvanMechanicsTests
             var hasSpread = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidMetalCutter)
+                if (sink.Hazards[i].ActionId == AidMetalCutter)
                     hasBossCutter = true;
-                else if (sink.HazardMeta[i].ActionId == AidFlameHalberd)
+                else if (sink.Hazards[i].ActionId == AidFlameHalberd)
                     hasSpread = true;
             }
             Assert.True(hasBossCutter, "Expected OidZurvan to emit 7744u.");
@@ -426,7 +426,7 @@ public sealed class T07ZurvanMechanicsTests
         var count = 0;
         for (var i = 0; i < sink.Hazards.Length; i++)
         {
-            if (sink.HazardMeta[i].ActionId == actionId)
+            if (sink.Hazards[i].ActionId == actionId)
                 count++;
         }
         return count;
@@ -438,7 +438,7 @@ public sealed class T07ZurvanMechanicsTests
         var count = 0;
         for (var i = 0; i < sink.Hazards.Length; i++)
         {
-            if (sink.HazardMeta[i].ActionId != actionId)
+            if (sink.Hazards[i].ActionId != actionId)
                 continue;
             found = sink.Hazards[i];
             count++;
@@ -510,7 +510,7 @@ public sealed class T07ZurvanMechanicsTests
             Step(module, tracker, sink, 45_200L, ref frameIdx, new Vector2(-7.3f, 1.6f), new Vector2(5.3f, 6.7f), entities, Array.Empty<CombatEvent>());
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidPurge)
+                if (sink.Hazards[i].ActionId == AidPurge)
                     Assert.True(sink.Hazards[i].EndSec - sink.Hazards[i].StartSec >= 3000f, "Expired warning must promote to long broken hazard.");
             }
 
@@ -568,7 +568,7 @@ public sealed class T07ZurvanMechanicsTests
             var foundBroken = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidPurge && sink.Hazards[i].Kind == HazardKind.Cone)
+                if (sink.Hazards[i].ActionId == AidPurge && sink.Hazards[i].Kind == HazardKind.Cone)
                 {
                     brokenNorth = sink.Hazards[i];
                     foundBroken = true;
@@ -635,7 +635,7 @@ public sealed class T07ZurvanMechanicsTests
                 $"Expected solver target to reach IceTower circle, got ({res.TargetPoint.X:F2},{res.TargetPoint.Y:F2}).");
 
             // 2. Fire sigil (1143) with invalid/zero RemainingSec: picks nearest FireTower (8.7, 5) and falls back to GoalHorizonSec (+3s).
-            var fireStatuses = new[] { new StatusSnapshot(SelfPlayerId, 1143u, null, 0L, 1) };
+            var fireStatuses = new[] { new StatusSnapshot(SelfPlayerId, 1143u, null, 0L, 1) { IsPermanent = true } };
             nowSec = Step(module, tracker, sink, 251_000L, ref frameIdx, new Vector2(7f, 5.5f), new Vector2(5f, 0f), entities, Array.Empty<CombatEvent>(), fireStatuses);
             Assert.True(sink.HasGoal);
             Assert.Equal(8.7f, sink.Goal.TargetPosition.X, 2);

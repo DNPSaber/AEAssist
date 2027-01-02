@@ -197,7 +197,7 @@ public sealed class D06HaukkeMechanicsTests
             var add489 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == 489u)
                 {
                     if (sink.Hazards[i].OwnerEntityId == BossEntityId) boss489++;

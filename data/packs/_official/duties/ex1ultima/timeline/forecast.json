@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex1ultima",
   "encounterId": "ecs-ex1ultima",
-  "encounterHash": "f9e719dd3cc0c264",
-  "liveCasts": {"scriptHash":"f9e719dd3cc0c264c03a2875dce1a48363b1158112f7ab485f642b3cec07f8f3","cast":[],"area":[1503,1507,1508,1509,1521,1522,1524,1526],"damage":[1511,1514],"knockback":[]},
+  "encounterHash": "29bb867538473989",
+  "liveCasts": {"contentHash":"29bb867538473989e48b707d9a290eeafaea5e9fb152f65cbbbf29c52c12f132","cast":[],"area":[1503,1507,1508,1509,1521,1522,1524,1526],"damage":[1511,1514],"knockback":[]},
   "coverage": [],
   "windows": []
 }

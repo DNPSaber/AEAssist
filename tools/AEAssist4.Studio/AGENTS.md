@@ -20,6 +20,6 @@
 ## 验证
 
 ```powershell
-dotnet build tools/AEAssist4.Studio -c Debug -p:Platform=x64
+dotnet build tools/AEAssist4.Studio -c Release -p:Platform=x64
 node --test tools/AEAssist4.Studio/studio-playback.test.mjs
 ```

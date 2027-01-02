@@ -343,6 +343,8 @@ if ($effectiveSubset -eq 'auto') {
 }
 
 # 内容包索引/预报/旧轴：两侧独立校验（宿主 DutyDataGen validate-pack + ACR Timeline validate --pack）。
+# 构建与 staging 阶段支持通过 `stage-dev-timelines.ps1 -GenerateIndex` / `DutyDataGen index --pack <dir> --if-stale` 按需增量生成索引；
+# 若源码未提交索引（`pack.json` 缺失），可用 `node tools/check-pack-hashes.mjs --allow-unindexed-source` 跳过源码哈希检查，并在发布前校验已 staging 的索引。
 # 仅当官方索引存在且本轮涉及 acr/all 或窄跑（content-pack-only/timeline-only）时执行。
 $contentPackPath = 'data/packs/_official'
 $hasOfficialPackIndex = Test-Path -LiteralPath (Join-Path $repoRoot "$contentPackPath/pack.json")

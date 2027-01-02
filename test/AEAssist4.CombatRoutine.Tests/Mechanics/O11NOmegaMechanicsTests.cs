@@ -253,7 +253,7 @@ public sealed class O11NOmegaMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(57f, sink.Hazards[0].Param1);
             Assert.Equal(7.5f, sink.Hazards[0].Param2);
-            Assert.Equal(AidRocketPunchRush, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidRocketPunchRush, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - rushNow >= 6.5f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 
@@ -280,7 +280,7 @@ public sealed class O11NOmegaMechanicsTests
             var seenStarboard = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.4f);
                 if (aid == AidReformat)
                 {
@@ -335,7 +335,7 @@ public sealed class O11NOmegaMechanicsTests
                 [new CombatEvent(CombatEventKind.Headmarker, AllyId, IconBallisticImpact, 48_740L, 4, 1UL, TargetObjectId: AllyId)],
                 party: party);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidBallisticImpact, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBallisticImpact, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 56_740L, ref frameIdx, playerPos, entities, [], party: party);
             Assert.Equal(1, sink.Hazards.Length);
@@ -370,7 +370,7 @@ public sealed class O11NOmegaMechanicsTests
                 party: party);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(5.5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidMustardBomb, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidMustardBomb, sink.Hazards[0].ActionId);
             Assert.Contains(AllyId, sink.LiveTankBusterTargetIds.ToArray());
 
             Step(module, tracker, sink, 25_280L, ref frameIdx, playerPos, entities,
@@ -417,7 +417,7 @@ public sealed class O11NOmegaMechanicsTests
             var hasBlasterCircle = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidBlaster && sink.Hazards[i].Kind == HazardKind.Circle && sink.Hazards[i].Param1 == 15f)
+                if (sink.Hazards[i].ActionId == AidBlaster && sink.Hazards[i].Kind == HazardKind.Circle && sink.Hazards[i].Param1 == 15f)
                     hasBlasterCircle = true;
             }
             Assert.True(hasBlasterCircle);
@@ -425,11 +425,11 @@ public sealed class O11NOmegaMechanicsTests
             Step(module, tracker, sink, 309_530L, ref frameIdx, playerPos, entities,
                 [new CombatEvent(CombatEventKind.TetherBroken, BossEntityId, TetherBlaster, 309_530L, 4, 2UL, TargetObjectId: AllyId)],
                 party: party);
-            Assert.Contains(sink.HazardMeta.ToArray(), hazard => hazard.ActionId == AidBlaster);
+            Assert.Contains(sink.Hazards.ToArray(), hazard => hazard.ActionId == AidBlaster);
             Step(module, tracker, sink, 309_720L, ref frameIdx, playerPos, entities,
                 [new CombatEvent(CombatEventKind.TetherBroken, BossEntityId, 0u, 309_720L, 4, 3UL)],
                 party: party);
-            Assert.Contains(sink.HazardMeta.ToArray(), hazard => hazard.ActionId == AidBlaster);
+            Assert.Contains(sink.Hazards.ToArray(), hazard => hazard.ActionId == AidBlaster);
             Step(module, tracker, sink, 309_900L, ref frameIdx, playerPos, entities, [], party: party);
             Assert.Equal(0, sink.Hazards.Length);
 
@@ -439,7 +439,7 @@ public sealed class O11NOmegaMechanicsTests
             Step(module, tracker, sink, 318_000L, ref frameIdx, playerPos, entities,
                 [new CombatEvent(CombatEventKind.TetherBroken, BossEntityId, TetherBlaster, 318_000L, 4, 5UL, TargetObjectId: AllyId)],
                 party: party);
-            Assert.Contains(sink.HazardMeta.ToArray(), hazard => hazard.ActionId == AidBlaster);
+            Assert.Contains(sink.Hazards.ToArray(), hazard => hazard.ActionId == AidBlaster);
             Step(module, tracker, sink, 318_130L, ref frameIdx, playerPos, entities,
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, AidBlaster, 318_130L, 4, 6UL, TargetObjectId: AllyId)],
                 party: party);

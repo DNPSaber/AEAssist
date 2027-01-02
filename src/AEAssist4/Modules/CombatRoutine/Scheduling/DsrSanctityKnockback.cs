@@ -3,7 +3,7 @@ using AEAssist4.CombatRoutine.Contracts;
 namespace AEAssist4.CombatRoutine;
 
 /// <summary>识别骑神圣杖陨石及二塔的防击退校验窗口，兼顾未选择时间轴或途中重载。</summary>
-internal sealed class DsrSanctityKnockback
+internal sealed class DsrSanctityKnockback : IEncounterCombatHook
 {
     internal const uint TerritoryId = 968;
     private const uint SanctityCastId = 25569;
@@ -20,10 +20,43 @@ internal sealed class DsrSanctityKnockback
     private const long CastWindowStartMs = 30_000;
     private const long CastWindowEndMs = 57_000;
 
+    private readonly Func<TimelinePhaseState>? _phaseProvider;
     private ulong _sessionId;
     private long? _lastCombatElapsedMs;
     private long? _sanctityStartedAtMs;
     private long? _fallbackEndsAtMs;
+
+    /// <summary>构造骑神圣杖防击退钩子。</summary>
+    public DsrSanctityKnockback(Func<TimelinePhaseState>? phaseProvider = null)
+    {
+        _phaseProvider = phaseProvider;
+    }
+
+    /// <inheritdoc />
+    uint IEncounterCombatHook.TerritoryId => TerritoryId;
+
+    /// <inheritdoc />
+    public bool TryEvaluateKnockbackOverride(in CombatFrame frame, out long? knockbackAtMs)
+    {
+        var phase = _phaseProvider is not null ? _phaseProvider() : default;
+        if (!Observe(in frame, phase))
+        {
+            knockbackAtMs = null;
+            return false;
+        }
+
+        var remaining = frame.GetDistantCastRemainingMs(GrinnauxDataId, FaithUnmovingCastId, 4f);
+        knockbackAtMs = remaining is { } ms ? frame.Header.SampledAtMs + ms : null;
+        return true;
+    }
+
+    /// <inheritdoc />
+    public void Reset()
+    {
+        _lastCombatElapsedMs = null;
+        _sanctityStartedAtMs = null;
+        _fallbackEndsAtMs = null;
+    }
 
     /// <summary>记录本拉观察到的圣杖信号，并返回本帧是否处于校验窗口。</summary>
     public bool Observe(in CombatFrame frame, TimelinePhaseState phase)
@@ -31,9 +64,7 @@ internal sealed class DsrSanctityKnockback
         if (frame.Header.TerritoryId != TerritoryId
             || frame.Encounter is not { InCombat: true, DutyState: DutyState.InProgress })
         {
-            _lastCombatElapsedMs = null;
-            _sanctityStartedAtMs = null;
-            _fallbackEndsAtMs = null;
+            Reset();
             return false;
         }
 
@@ -119,4 +150,8 @@ internal sealed class DsrSanctityKnockback
             || (_fallbackEndsAtMs is null && hasKingThordan && hasFaithCast)
             || (_fallbackEndsAtMs is null && phase.PhaseId is null && hasUntargetableKingThordan);
     }
+
+    /// <summary>创建宿主内置的副本战斗钩子集合（零硬编码泄漏至 <see cref="CombatRoutineService"/>）。</summary>
+    internal static IEncounterCombatHook[] CreateDefaultHooks(Func<TimelinePhaseState>? phaseProvider) =>
+        [new DsrSanctityKnockback(phaseProvider)];
 }

@@ -294,8 +294,6 @@ public sealed class DO3d11142EncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_shrunk)
-                    sink.SetArenaBounds(ArenaBoundsSpec.Circle(center, 15.957f));
                 var endSec = _warningEndSec;
                 if (_warningActive && endSec > world.NowSec)
                     sink.SubmitHazard(HazardSpec.Donut(center, 15.75f, 22f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: VirginTearsActionId, actionId: VirginTearsActionId));

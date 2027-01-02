@@ -10,5 +10,5 @@
 约定：不要在其它工程里另建第二套 FFLogs bundle 或回放事件模型；新增回放输入字段先改这里，再同步 `tools/AEAssist4.CombatReplay` 与模拟世界驱动器。
 
 ```powershell
-dotnet build src/AEAssist4.CombatReplay.Core -c Debug -p:Platform=x64
+dotnet build src/AEAssist4.CombatReplay.Core -c Release -p:Platform=x64
 ```

@@ -244,7 +244,7 @@ public sealed class T04BarbaricciaMechanicsTests
             Assert.Equal(HazardKind.Donut, sink.Hazards[0].Kind);
             Assert.Equal(20f, sink.Hazards[0].Param1, 2);
             Assert.Equal(11f, sink.Hazards[0].Param2, 2);
-            Assert.Equal(AidTornadoChainDonut, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidTornadoChainDonut, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 16_600L, ref frameIdx, DpsId, JobId.Samurai, JobRole.MeleeDps, new Vector2(100f, 105f), new EntitySnapshot[] { boss }, party,
             [
@@ -300,7 +300,7 @@ public sealed class T04BarbaricciaMechanicsTests
             Step(module, tracker, sink, 17_800L, ref frameIdx, MainTankId, JobId.Paladin, JobRole.Tank, new Vector2(mtPos.X, mtPos.Z), new EntitySnapshot[] { boss, spreadHelper }, party, Array.Empty<CombatEvent>());
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(4.5f, sink.Hazards[0].Param1, 2); // 4.0f + 0.5f player hitbox
-            Assert.Equal(AidHairSpraySpread, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidHairSpraySpread, sink.Hazards[0].ActionId);
             Step(module, tracker, sink, 18_100L, ref frameIdx, MainTankId, JobId.Paladin, JobRole.Tank, new Vector2(mtPos.X, mtPos.Z), new EntitySnapshot[] { boss }, party,
             [
                 new CombatEvent(CombatEventKind.CastFinished, HelperEntityId, AidHairSpraySpread, 18_000L, 3, 2UL, TargetObjectId: DpsId)

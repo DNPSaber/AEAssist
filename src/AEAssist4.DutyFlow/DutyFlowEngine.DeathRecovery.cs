@@ -74,7 +74,7 @@ public sealed partial class DutyFlowEngine
         if (ctx.InCombat || IsWithin(ctx.PlayerPosition, returnPos, DeathReturnArrivalYalms))
         {
             _recoveringFromDeath = false;
-            _node.WaypointIndex = _preDeathWaypointIndex;
+            _node.Pull.WaypointIndex = _preDeathWaypointIndex;
             _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
             result = default;
             return false;
@@ -185,9 +185,9 @@ public sealed partial class DutyFlowEngine
             ApplyCombatState(active: false, suspendAutoTarget: true);
             _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
             SetState(DutyFlowState.WaitingTransition);
-            if (ctx.NowSec >= _node.NextDialogStepSec)
+            if (!_node.Interact.DialogStepTimer.IsRunning || _node.Interact.DialogStepTimer.HasElapsed(ctx.NowSec, DialogStepIntervalSec))
             {
-                _node.NextDialogStepSec = ctx.NowSec + DialogStepIntervalSec;
+                _node.Interact.DialogStepTimer.Start(ctx.NowSec);
                 var confirmRes = _port.TryConfirmSelectYesNo(accept: true);
                 if (confirmRes.IsFailed)
                 {
@@ -291,7 +291,7 @@ public sealed partial class DutyFlowEngine
             ResetPerNodeState();
             EnterRouteNode(nodeIndex);
         }
-        _node.WaypointIndex = anchor.WaypointIndex;
+        _node.Pull.WaypointIndex = anchor.WaypointIndex;
         _lastReachedAnchorPos = ctx.PlayerPosition;
         _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
         SetState(DutyFlowState.RunningNode);
@@ -371,15 +371,15 @@ public sealed partial class DutyFlowEngine
     /// </summary>
     private void ResetNodeProgressAfterDeath()
     {
-        var preservedBossId = _node.ObservedBossDataId;
+        var preservedBossId = _node.Boss.ObservedDataId;
         var hasKnownBossId = (_document is not null && (uint)_nodeIndex < (uint)_document.Nodes.Count && _document.Nodes[_nodeIndex].PrimaryBossDataId != 0u)
             || preservedBossId != 0u;
-        var keepEngaged = _node.BossEngaged && hasKnownBossId;
+        var keepEngaged = _node.Boss.Engaged && hasKnownBossId;
         ResetActiveScripts();
         ResetPerNodeState();
-        _node.BossEngaged = keepEngaged;
+        _node.Boss.Engaged = keepEngaged;
         if (keepEngaged)
-            _node.ObservedBossDataId = preservedBossId;
+            _node.Boss.ObservedDataId = preservedBossId;
     }
 
     private void ResetRecoveryShortcutState()

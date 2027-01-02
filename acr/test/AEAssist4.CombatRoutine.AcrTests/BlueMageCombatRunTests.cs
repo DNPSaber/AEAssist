@@ -418,7 +418,7 @@ public sealed class BlueMageCombatRunTests
         var idleSwift = frozen.ResolverHandlers["Always:blue-mage-idle-ogcd"](movingDistantIdleFrame, emptyResolverCtx);
         Assert.Equal(ResolverOutcome.Execute, idleSwift.Outcome);
         Assert.Equal("swiftcast", idleSwift.Intent.ActionKey.Value);
-        Assert.True(idleSwift.Intent.AllowIdleOgcd);
+        Assert.True(idleSwift.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         // 3. P-11: 原生 IsActionTargetReachable 返回 false 拦截近战锋利菜刀时，即使距离 2m 也应立即降级到音爆，不得死锁。
         var meleeBlockedFrame = BuildResolverFrame(frozen.ActionCatalog, inCombat: true,

@@ -232,9 +232,9 @@
       "id": "pull_7",
       "kind": "PullAnchor",
       "position": {
-        "x": -369,
-        "y": 39.873,
-        "z": -56
+        "x": -372.0,
+        "y": 37.6,
+        "z": -35.0
       },
       "toleranceYalms": 2.5,
       "waypoints": [
@@ -258,6 +258,11 @@
       },
       "toleranceYalms": 2.5,
       "waypoints": [
+        {
+          "x": -369,
+          "y": 39.873,
+          "z": -56
+        },
         {
           "x": -356,
           "y": 40.16,
@@ -310,6 +315,19 @@
       ],
       "clearRadiusYalms": 22,
       "pullPolicy": "NpcTankLead"
+    },
+    {
+      "id": "pull_8_gate",
+      "kind": "PullAnchor",
+      "position": {
+        "x": -300,
+        "y": 41,
+        "z": -263
+      },
+      "toleranceYalms": 2.5,
+      "clearRadiusYalms": 24,
+      "pullPolicy": "NpcTankLead",
+      "postCombatWaveGraceSec": 2
     },
     {
       "id": "chest_5",
@@ -466,9 +484,9 @@
       "id": "pull_12",
       "kind": "PullAnchor",
       "position": {
-        "x": 309.66,
-        "y": 57.8,
-        "z": -66.89
+        "x": 304.5,
+        "y": 54.8,
+        "z": -88.0
       },
       "toleranceYalms": 2.5,
       "waypoints": [
@@ -476,9 +494,14 @@
           "x": 290.05,
           "y": 56.79,
           "z": -9.06
+        },
+        {
+          "x": 309.66,
+          "y": 57.8,
+          "z": -66.89
         }
       ],
-      "clearRadiusYalms": 22,
+      "clearRadiusYalms": 24,
       "pullPolicy": "NpcTankLead"
     },
     {

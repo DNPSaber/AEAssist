@@ -78,7 +78,7 @@ public sealed class MovementSlopeAndCornerRegressionTests
         // 1. 起点走向 waypoints[0]：必须启用 BypassNavmesh 且严格零 Navex PlanCreate。
         var step0 = engine.Tick(MakeFlowContext(startPos, nowSec: 0.1f));
         Assert.True(step0.MoveRequest.IsActive);
-        Assert.True(step0.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.DirectWalkExplicit, step0.MoveRequest.TravelMode);
         Assert.Equal(new Vector3(8f, 45.0f, 2f), step0.MoveRequest.TargetPosition);
 
         var macro0 = ToMacroRequest(step0.MoveRequest);
@@ -92,13 +92,13 @@ public sealed class MovementSlopeAndCornerRegressionTests
         var atWp0 = new Vector3(8f, 45.0f, 2f);
         var step1 = engine.Tick(MakeFlowContext(atWp0, nowSec: 1.5f));
         Assert.True(step1.MoveRequest.IsActive);
-        Assert.True(step1.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.DirectWalkExplicit, step1.MoveRequest.TravelMode);
         Assert.Equal(new Vector3(15f, 43.0f, 0f), step1.MoveRequest.TargetPosition);
 
         var atWp1 = new Vector3(15f, 43.0f, 0f);
         var step2 = engine.Tick(MakeFlowContext(atWp1, nowSec: 3.0f));
         Assert.True(step2.MoveRequest.IsActive);
-        Assert.True(step2.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.DirectWalkExplicit, step2.MoveRequest.TravelMode);
         Assert.Equal(new Vector3(20f, 41.5f, 0f), step2.MoveRequest.TargetPosition);
 
         // 3. 直走模式下若卡住触发看门狗微偏（DeflectDirection3D），仲裁器必须改用 MoveInDirection 脱困。
@@ -106,8 +106,8 @@ public sealed class MovementSlopeAndCornerRegressionTests
             IsActive: true,
             Destination3D: new Vector3(20f, 41.5f, 0f),
             StopDistanceYalms: 1.0f,
-            BypassNavmesh: true,
-            DeflectDirection3D: new Vector3(0.8f, 0f, 0.6f));
+            DeflectDirection3D: new Vector3(0.8f, 0f, 0.6f),
+            TravelMode: MacroTravelMode.DirectWalkExplicit);
         var dDeflect = arbiter.Update(atWp1, MicroMovementRequest.None, in deflectMacro, nowSec: 3.1f);
         Assert.Equal(MovementLockReason.MacroDirect, arbiter.LastLockReason);
         Assert.True(dDeflect.LocalMovementActive);
@@ -165,23 +165,23 @@ public sealed class MovementSlopeAndCornerRegressionTests
         // 平地段：走 Navex（BypassNavmesh == false）。
         var flatStep = engine.Tick(MakeFlowContext(startPos, nowSec: 0.1f));
         Assert.True(flatStep.MoveRequest.IsActive);
-        Assert.False(flatStep.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.NavexPath, flatStep.MoveRequest.TravelMode);
 
         // 进入斜坡段：(10,48,0) -> (20,42,0) 自动切直走。
         var slopeStartStep = engine.Tick(MakeFlowContext(new Vector3(10f, 48.0f, 0f), nowSec: 1.0f));
         Assert.True(slopeStartStep.MoveRequest.IsActive);
-        Assert.True(slopeStartStep.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.AutoSlopeDirect, slopeStartStep.MoveRequest.TravelMode);
 
-        // 接近坡底 (18, 42.8, 0) 时 |ΔY| = 0.8y < 1.5y，仍须锁存 BypassNavmesh == true，绝不在最后 2y 回切 Navex 失败。
+        // 接近坡底 (18, 42.8, 0) 时 |ΔY| = 0.8y < 1.5y，仍须锁存 AutoSlopeDirect，绝不在最后 2y 回切 Navex 失败。
         var nearBottomStep = engine.Tick(MakeFlowContext(new Vector3(18f, 42.8f, 0f), nowSec: 2.0f));
         Assert.True(nearBottomStep.MoveRequest.IsActive);
-        Assert.True(nearBottomStep.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.AutoSlopeDirect, nearBottomStep.MoveRequest.TravelMode);
 
         // 抵达节点 0 后推进至显式 NavigationMode=Navex 的斜坡节点 1：强制不自动直走。
         var forcedNavexStep = engine.Tick(MakeFlowContext(new Vector3(20f, 42.0f, 0f), nowSec: 3.0f));
         Assert.Equal("forced_navex_slope", forcedNavexStep.NodeId);
         Assert.True(forcedNavexStep.MoveRequest.IsActive);
-        Assert.False(forcedNavexStep.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.NavexPath, forcedNavexStep.MoveRequest.TravelMode);
     }
 
     [Fact]
@@ -260,13 +260,13 @@ public sealed class MovementSlopeAndCornerRegressionTests
         var rampStep = engine.Tick(MakeFlowContext(approach.Position.ToVector3(), nowSec: 0.2f));
         Assert.Equal("trans_5", rampStep.NodeId);
         Assert.True(rampStep.MoveRequest.IsActive);
-        Assert.True(rampStep.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, rampStep.MoveRequest.TravelMode);
         Assert.Equal(new Vector3(110.6f, 42.6f, 265.5f), rampStep.MoveRequest.TargetPosition);
 
         var triggerStep = engine.Tick(MakeFlowContext(new Vector3(110.6f, 42.6f, 265.5f), nowSec: 4.5f));
         Assert.Equal("trans_5", triggerStep.NodeId);
         Assert.True(triggerStep.MoveRequest.IsActive);
-        Assert.True(triggerStep.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, triggerStep.MoveRequest.TravelMode);
 
         // 切图落至下层 (101.7,-110.4,-1.1)（即使偏离旧 pull_6 68y 且当帧 IsBetweenAreas 已为 false）：立刻推进至 pull_6。
         var landedStep = engine.Tick(MakeFlowContext(new Vector3(101.7f, -110.4f, -1.1f), nowSec: 12.0f, sawBetweenAreas: true));
@@ -665,27 +665,27 @@ public sealed class MovementSlopeAndCornerRegressionTests
         // 初始斜坡段 (0,48,0) -> (15,42,0) 自动启用 BypassNavmesh。
         var step0 = engine.Tick(MakeFlowContext(stuckPos, nowSec: 0.1f));
         Assert.True(step0.MoveRequest.IsActive);
-        Assert.True(step0.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.AutoSlopeDirect, step0.MoveRequest.TravelMode);
 
         // 原地卡住 7.5s 触发看门狗 NavexReplan (ShouldReplan=true)：立即解除自动斜坡直走锁存并切回 Navex。
         var stepStuck = engine.Tick(MakeFlowContext(stuckPos, nowSec: 7.5f));
         Assert.True(stepStuck.StuckDecision.ShouldReplan);
         Assert.True(stepStuck.MoveRequest.IsActive);
-        Assert.False(stepStuck.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.NavexPath, stepStuck.MoveRequest.TravelMode);
 
         // 后续帧在切离当前目标前保持回退至 Navex（不再立刻重新锁回直走）。
         var stepAfterFallback = engine.Tick(MakeFlowContext(stuckPos, nowSec: 8.0f));
         Assert.True(stepAfterFallback.MoveRequest.IsActive);
-        Assert.False(stepAfterFallback.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.NavexPath, stepAfterFallback.MoveRequest.TravelMode);
 
-        // 显式 DirectWalk 节点即使卡住 7.5s 触发 ShouldReplan 仍保持 BypassNavmesh=true（尊重作者显式离网配置）。
+        // 显式 DirectWalk 节点即使卡住 7.5s 触发 ShouldReplan 仍保持 DirectWalkExplicit（尊重作者显式离网配置）。
         var explicitStartPos = new Vector3(15f, 42.0f, 0f);
         Assert.True(engine.JumpToNode(1, explicitStartPos, nowSec: 10.0f));
         var exp0 = engine.Tick(MakeFlowContext(explicitStartPos, nowSec: 10.1f));
-        Assert.True(exp0.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.DirectWalkExplicit, exp0.MoveRequest.TravelMode);
         var expStuck = engine.Tick(MakeFlowContext(explicitStartPos, nowSec: 17.6f));
         Assert.True(expStuck.StuckDecision.ShouldReplan);
-        Assert.True(expStuck.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.DirectWalkExplicit, expStuck.MoveRequest.TravelMode);
     }
 
     [Theory]
@@ -730,7 +730,7 @@ public sealed class MovementSlopeAndCornerRegressionTests
         };
         var controller = new MacroNavexController(navigation);
         var arbiter = new MovementArbiter(movement, navigation, controller);
-        var micro = MicroMovementRequest.None with { RequiresVerifiedPath = true };
+        var micro = MicroMovementRequest.None with { FloorConstraint = MicroFloorConstraint.RequireVerifiedPath };
         var switchedToNavex = false;
         var movedAlongRoute = false;
         var aborted = false;
@@ -767,12 +767,12 @@ public sealed class MovementSlopeAndCornerRegressionTests
             Assert.True(macro.IsActive);
             if (frame == 1)
             {
-                Assert.True(macro.BypassNavmesh);
-                Assert.Equal(mode == DutyFlowNavigationMode.Auto, macro.IsAutoSlopeBypass);
+                Assert.True(macro.BypassesNavmesh);
+                Assert.Equal(mode == DutyFlowNavigationMode.Auto, macro.IsAutoSlopeDirect);
             }
             if (mode == DutyFlowNavigationMode.DirectWalk)
-                Assert.True(macro.BypassNavmesh);
-            if (!macro.BypassNavmesh && !switchedToNavex)
+                Assert.True(macro.BypassesNavmesh);
+            if (!macro.BypassesNavmesh && !switchedToNavex)
             {
                 Assert.Equal(DutyFlowNavigationMode.Auto, mode);
                 Assert.InRange(nowSec, 7f, 7.5f);
@@ -799,7 +799,7 @@ public sealed class MovementSlopeAndCornerRegressionTests
 
             Assert.False(decision.LocalMovementActive);
             Assert.False(movement.IsOverrideActive);
-            if (macro.BypassNavmesh && !macro.IsAutoSlopeBypass)
+            if (macro.BypassesNavmesh && !macro.IsAutoSlopeDirect)
                 Assert.Equal(0, navigation.PlanCreateCount);
         }
 
@@ -835,7 +835,7 @@ public sealed class MovementSlopeAndCornerRegressionTests
             ]
         };
 
-        var micro = MicroMovementRequest.None with { RequiresVerifiedPath = true };
+        var micro = MicroMovementRequest.None with { FloorConstraint = MicroFloorConstraint.RequireVerifiedPath };
 
         // 1. Auto mode triggers IsAutoSlopeBypass, which immediately falls back to verified Navex on frame 1 (no 7s stall).
         {
@@ -854,8 +854,7 @@ public sealed class MovementSlopeAndCornerRegressionTests
             var arbiter = new MovementArbiter(movement, navigation, controller);
 
             var step0 = engine.Tick(MakeFlowContext(stairFoot, nowSec: 0.25f));
-            Assert.True(step0.MoveRequest.BypassNavmesh);
-            Assert.True(step0.MoveRequest.IsAutoSlopeBypass);
+            Assert.Equal(DutyFlowTravelMode.AutoSlopeDirect, step0.MoveRequest.TravelMode);
 
             var macro0 = ToMacroRequest(step0.MoveRequest);
             var d0 = arbiter.Update(stairFoot, in micro, in macro0, nowSec: 0.25f);
@@ -886,8 +885,7 @@ public sealed class MovementSlopeAndCornerRegressionTests
             var arbiter = new MovementArbiter(movement, navigation, controller);
 
             var step0 = engine.Tick(MakeFlowContext(stairFoot, nowSec: 0.25f));
-            Assert.True(step0.MoveRequest.BypassNavmesh);
-            Assert.False(step0.MoveRequest.IsAutoSlopeBypass);
+            Assert.Equal(DutyFlowTravelMode.DirectWalkExplicit, step0.MoveRequest.TravelMode);
 
             var macro0 = ToMacroRequest(step0.MoveRequest);
             var d0 = arbiter.Update(stairFoot, in micro, in macro0, nowSec: 0.25f);
@@ -956,20 +954,19 @@ public sealed class MovementSlopeAndCornerRegressionTests
 
         if (corridorWalkable)
         {
-            Assert.True(micro.RequiresVerifiedPath);
-            Assert.False(micro.CombatOnlyVerifiedPath);
+            Assert.Equal(MicroFloorConstraint.RequireVerifiedPath, micro.FloorConstraint);
         }
         else
         {
             Assert.True(micro.HoldPosition);
-            Assert.True(micro.IsIdleFloorOnlyHold);
+            Assert.Equal(MicroFloorConstraint.IdleFloorOnlyHold, micro.FloorConstraint);
         }
 
         var engine = new DutyFlowEngine(new TestDutyFlowPort());
         Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, midWp, nowSec: 0f).IsValid);
         Assert.True(engine.JumpToNode(19, midWp, nowSec: 0f));
         var approach = engine.Tick(MakeFlowContext(midWp, nowSec: 0.2f) with { TerritoryId = 823u });
-        Assert.True(approach.MoveRequest.AllowOffMeshTransition);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, approach.MoveRequest.TravelMode);
 
         var world = new SimulatedCombatWorld();
         world.SetEncounter(world.Encounter with { InCombat = false });
@@ -1009,10 +1006,16 @@ public sealed class MovementSlopeAndCornerRegressionTests
             Assert.Equal(DutyFlowState.WaitingTransition, step.State);
             Assert.Equal("trans_15", step.NodeId);
             Assert.Equal(StuckRecoveryStage.Normal, step.StuckDecision.Stage);
-            Assert.True(step.MoveRequest.BypassNavmesh);
-            Assert.True(step.MoveRequest.AllowOffMeshTransition);
+            Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, step.MoveRequest.TravelMode);
 
-            var macro = ToMacroRequest(step.MoveRequest) with { UseSetPos = useSetPosMode };
+            var rawMacro = ToMacroRequest(step.MoveRequest);
+            var hasDirectDir = rawMacro.DirectMoveDirection3D.LengthSquared() > 1e-6f;
+            var macro = rawMacro with
+            {
+                TravelMode = useSetPosMode && !hasDirectDir
+                    ? MacroTravelMode.SetPosTeleport
+                    : rawMacro.TravelMode
+            };
             macroSource.Current = macro;
             world.Advance(250);
             service.OnFrameworkUpdate();
@@ -1034,9 +1037,8 @@ public sealed class MovementSlopeAndCornerRegressionTests
             IsActive: true,
             Destination3D: edgePos + new Vector3(0f, 0f, -10f),
             StopDistanceYalms: 0.35f,
-            BypassNavmesh: true,
             DirectMoveDirection3D: new Vector3(0f, 0f, -1f),
-            AllowOffMeshTransition: true);
+            TravelMode: MacroTravelMode.OffMeshTransitionDirect);
 
         var world = new SimulatedCombatWorld();
         world.SetEncounter(world.Encounter with { InCombat = false });
@@ -1051,24 +1053,23 @@ public sealed class MovementSlopeAndCornerRegressionTests
         var navigation = new MockMemApiNavigation(world) { IsAvailable = true };
         var arbiter = new MovementArbiter(movement, navigation);
 
-        // 1. 战斗态（CombatOnlyVerifiedPath=true）即使 AllowOffMeshTransition=true 也必须停步拦截。
+        // 1. 战斗态（CombatNavexOnly）即使 OffMeshTransitionDirect 也必须停步拦截。
         var combatFloorMicro = MicroMovementRequest.None with
         {
-            RequiresVerifiedPath = true,
-            CombatOnlyVerifiedPath = true,
+            FloorConstraint = MicroFloorConstraint.CombatNavexOnly,
             TargetPoint3D = edgePos
         };
         var dCombat = arbiter.Update(edgePos, in combatFloorMicro, in transitionMacro, nowSec: 1.0f);
         Assert.False(dCombat.LocalMovementActive);
         Assert.False(movement.IsOverrideActive);
 
-        // 2. 真实危险区 HoldPosition（IsIdleFloorOnlyHold=false）仍须由 MicroSolver 最高优先级接管刹停。
+        // 2. 真实危险区 HoldPosition（FloorConstraint=None）仍须由 MicroSolver 最高优先级接管刹停。
         var realHazardMicro = MicroMovementRequest.None with
         {
             IsActive = false,
             HasActiveHazard = true,
             HoldPosition = true,
-            IsIdleFloorOnlyHold = false,
+            FloorConstraint = MicroFloorConstraint.None,
             TargetPoint3D = edgePos
         };
         var dHazard = arbiter.Update(edgePos, in realHazardMicro, in transitionMacro, nowSec: 1.2f);
@@ -1076,11 +1077,11 @@ public sealed class MovementSlopeAndCornerRegressionTests
         Assert.False(dHazard.LocalMovementActive);
         Assert.False(movement.IsOverrideActive);
 
-        // 3. 锁向约束（LockedFacingRad）即使带 IsIdleFloorOnlyHold 也必须由 MicroSolver 保持朝向锁定。
+        // 3. 锁向约束（LockedFacingRad）即使带 IdleFloorOnlyHold 也必须由 MicroSolver 保持朝向锁定。
         var facingMicro = MicroMovementRequest.None with
         {
             HoldPosition = true,
-            IsIdleFloorOnlyHold = true,
+            FloorConstraint = MicroFloorConstraint.IdleFloorOnlyHold,
             LockedFacingRad = 1.25f,
             TargetPoint3D = edgePos
         };
@@ -1088,24 +1089,24 @@ public sealed class MovementSlopeAndCornerRegressionTests
         Assert.Equal(MovementOwner.MicroSolver, dFacing.Owner);
         Assert.False(dFacing.LocalMovementActive);
 
-        // 4. 非转场普通 DirectWalk PullAnchor（AllowOffMeshTransition=false）遇到纯地格约束仍须刹停。
-        var pullAnchorMacro = transitionMacro with { AllowOffMeshTransition = false };
+        // 4. 非转场普通 DirectWalk PullAnchor（DirectWalkExplicit）遇到纯地格约束仍须刹停。
+        var pullAnchorMacro = transitionMacro with { TravelMode = MacroTravelMode.DirectWalkExplicit };
         var idleFloorMicro = MicroMovementRequest.None with
         {
             HoldPosition = true,
-            HasActiveHazard = true,
-            IsIdleFloorOnlyHold = true,
+            HasActiveHazard = false,
+            FloorConstraint = MicroFloorConstraint.IdleFloorOnlyHold,
             TargetPoint3D = edgePos
         };
         var dPull = arbiter.Update(edgePos, in idleFloorMicro, in pullAnchorMacro, nowSec: 1.6f);
         Assert.Equal(MovementOwner.MicroSolver, dPull.Owner);
         Assert.False(dPull.LocalMovementActive);
 
-        // 5. MovementService 在真实 inCombat=true 时绝不豁免 RequiresVerifiedPath 或 IsIdleFloorOnlyHold。
+        // 5. MovementService 在真实 inCombat=true 时绝不豁免 RequireVerifiedPath 或 IdleFloorOnlyHold。
         var macroSource = new MutableMacroSource { Current = transitionMacro };
         var microSource = new MutableMicroSource
         {
-            Current = MicroMovementRequest.None with { RequiresVerifiedPath = true, TargetPoint3D = edgePos }
+            Current = MicroMovementRequest.None with { FloorConstraint = MicroFloorConstraint.RequireVerifiedPath, TargetPoint3D = edgePos }
         };
         var aura = new StubDutyAura { InCombatFlag = true };
         var patchSampler = new RollingPatchSampler(navigation, new RollingWalkablePatch());
@@ -1176,10 +1177,16 @@ public sealed class MovementSlopeAndCornerRegressionTests
                 ForceReplan: move.ShouldReplan,
                 ShouldJump: move.ShouldJump,
                 DeflectDirection3D: new Vector3(move.DeflectDirectionXZ.X, 0f, move.DeflectDirectionXZ.Y),
-                BypassNavmesh: move.BypassNavmesh,
                 DirectMoveDirection3D: new Vector3(move.DirectMoveDirectionXZ.X, 0f, move.DirectMoveDirectionXZ.Y),
-                AllowOffMeshTransition: move.AllowOffMeshTransition,
-                IsAutoSlopeBypass: move.IsAutoSlopeBypass)
+                TravelMode: move.TravelMode switch
+                {
+                    DutyFlowTravelMode.AutoSlopeDirect => MacroTravelMode.AutoSlopeDirect,
+                    DutyFlowTravelMode.DirectWalkExplicit => MacroTravelMode.DirectWalkExplicit,
+                    DutyFlowTravelMode.OffMeshTransitionNavex => MacroTravelMode.OffMeshTransitionNavex,
+                    DutyFlowTravelMode.OffMeshTransitionDirect => MacroTravelMode.OffMeshTransitionDirect,
+                    DutyFlowTravelMode.HoldPosition => MacroTravelMode.DirectHoldPosition,
+                    _ => MacroTravelMode.NavexPath
+                })
             : MacroMovementRequest.None;
 
     private static CombatFrame MakeFrame(

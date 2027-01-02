@@ -114,7 +114,7 @@ public abstract class EcsEncounterModule : EncounterModule, IEcsEncounterScript
                 IsTargetable = a.IsTargetable,
                 IsCasting = a.IsCasting,
                 CastActionId = a.CastActionId,
-                CastRemainingSec = a.CastRemainingSec
+                CastRemainingSec = a.ResolveRemainingSecOrCast
             };
         }
 

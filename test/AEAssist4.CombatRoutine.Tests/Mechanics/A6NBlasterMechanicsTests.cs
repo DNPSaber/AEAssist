@@ -233,7 +233,7 @@ public sealed class A6NBlasterMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidSupercharge && h.Kind == HazardKind.Rect)
                 {
                     Assert.Equal(72.3f, h.Param1, 1);
@@ -281,7 +281,7 @@ public sealed class A6NBlasterMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                if (sink.HazardMeta[i].ActionId == AidSingleBuster && h.Kind == HazardKind.Rect)
+                if (sink.Hazards[i].ActionId == AidSingleBuster && h.Kind == HazardKind.Rect)
                 {
                     Assert.Equal(70f, h.Param1, 1);
                     Assert.Equal(4f, h.Param2, 1);
@@ -399,7 +399,7 @@ public sealed class A6NBlasterMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                if (sink.HazardMeta[i].ActionId == AidEarthMissile && h.Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidEarthMissile && h.Kind == HazardKind.Circle)
                 {
                     Assert.Equal(5f, h.Param1, 1);
                     Assert.Equal(3.0f, h.EndSec - nowSec, 2);

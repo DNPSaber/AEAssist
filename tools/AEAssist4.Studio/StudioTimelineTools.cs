@@ -52,7 +52,7 @@ internal sealed class StudioTimelineTools
             && string.Equals(Path.GetFileName(Path.GetDirectoryName(toolRoot)), "Output", StringComparison.OrdinalIgnoreCase))
         {
             var output = Path.GetDirectoryName(toolRoot)!;
-            _acr = new[] { Path.Combine(output, "Debug", "ACR"), Path.Combine(output, "Release", "ACR") }
+            _acr = new[] { Path.Combine(output, "Release", "ACR"), Path.Combine(output, "Debug", "ACR") }
                 .FirstOrDefault(Directory.Exists);
         }
         if (_acr != null)

@@ -1337,7 +1337,7 @@ public sealed class DancerCombatRunTests
             {
                 Statuses = new StatusSnapshot[]
                 {
-                    new(FirstAlly, DancerJobFacts.DancePartnerStatus, world.Player.ObjectId, remainingMs, 1)
+                    new(FirstAlly, DancerJobFacts.DancePartnerStatus, world.Player.ObjectId, remainingMs, 1) { IsPermanent = remainingMs == 0 }
                 },
                 ExecutionWindow = OpenDancerWindow()
             };
@@ -1986,7 +1986,7 @@ public sealed class DancerCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, pullPartner.Outcome);
         Assert.Equal("closed-position", pullPartner.Intent.ActionKey.Value);
         Assert.Equal(ActionTarget.ForObjectId(FirstAlly), pullPartner.Intent.Target);
-        Assert.True(pullPartner.Intent.AllowIdleOgcd);
+        Assert.True(pullPartner.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         world.Advance(100);
         world.SetEncounter(world.Encounter with { InCombat = false, DutyState = DutyState.Complete });
@@ -2009,7 +2009,7 @@ public sealed class DancerCombatRunTests
 
         var world = World(100, Ally(FirstAlly, 2, JobId.Dragoon, JobRole.MeleeDps));
         world.SetEncounter(world.Encounter with { InCombat = false, CombatElapsedMs = null, CountdownRemainingMs = null, DutyState = DutyState.InProgress });
-        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, 0xE0000000UL, 0, 1)]);
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, 0xE0000000UL, 0, 1) { IsPermanent = true }]);
 
         var publisher = new CombatFramePublisher(world, new TargetMemory());
         publisher.ConfigureActions([.. frozen.ActionCatalog.Entries.Select(static e => new ActionSamplerEntry(
@@ -2035,7 +2035,7 @@ public sealed class DancerCombatRunTests
 
         // 他人施加的同 ID 状态不得遮蔽自身闭式舞姿选伴需求。
         world.Advance(100);
-        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, FirstAlly + 99, 0, 1)]);
+        world.SetStatuses([new StatusSnapshot(world.Player.ObjectId, ClosedPositionStatus, FirstAlly + 99, 0, 1) { IsPermanent = true }]);
         ResolverResult pullForeign = ResolverResult.NoDecision;
         Assert.True(publisher.TryPublish(frame =>
         {
@@ -2333,7 +2333,7 @@ public sealed class DancerCombatRunTests
         Assert.Equal("improvised-finish", finishOgcd.Intent.ActionKey.Value);
         Assert.Equal(ResolverOutcome.Execute, finishIdleGcd.Outcome);
         Assert.Equal("improvised-finish", finishIdleGcd.Intent.ActionKey.Value);
-        Assert.True(finishIdleGcd.Intent.AllowIdleOgcd);
+        Assert.True(finishIdleGcd.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
     }
 
     [Theory]

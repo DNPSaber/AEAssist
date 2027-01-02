@@ -8,8 +8,8 @@
 
 ### 维度 A：脱战过渡与接战衔接
 
-#### P-01 脱战准备未接入 `ResolverLane.Pull` 或空闲 oGCD 缺 `AllowIdleOgcd`
-- **根因与规则**：`CombatScheduler` 在脱战且非倒计时期仅扫描 `ResolverLane.Pull`；脱战能力技须设 `AllowIdleOgcd = true` 并注册 `ResolverLane.Always` 兜底，叠加 `InCombat != true`、`TargetSelection.PhaseOf(frame) != TargetSelectionPhase.Countdown`、`Player.IsDead != true`、`Encounter.IsBetweenAreas != true`、`Encounter.DutyState != DutyState.Complete` 守卫（按下一波净收益裁决转换，战斗中短暂停手由 `MotionStateTracker` 防抖）。
+#### P-01 脱战准备未接入 `ResolverLane.Pull` 或空闲 oGCD 缺 `OgcdWeavePolicy.AllowIdle`
+- **根因与规则**：`CombatScheduler` 在脱战且非倒计时期仅扫描 `ResolverLane.Pull`；脱战能力技须设 `OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle` 并注册 `ResolverLane.Always` 兜底，叠加 `InCombat != true`、`TargetSelection.PhaseOf(frame) != TargetSelectionPhase.Countdown`、`Player.IsDead != true`、`Encounter.IsBetweenAreas != true`、`Encounter.DutyState != DutyState.Complete` 守卫（按下一波净收益裁决转换，战斗中短暂停手由 `MotionStateTracker` 防抖）。
 - **公共原语**：`RoutineGuard`、`MotionStateTracker`、`SettingQuery.ReadBoolOrDefault`。
 - **最小断言**：脱战触发 `Pull` 转换并在回满后返回 `NoDecision`；`DutyState.Complete` 与开关关闭时不误触发。
 
@@ -56,7 +56,7 @@
 ### 维度 D：队列让位、目标预测与外部世界守卫
 
 #### P-08 多目标威力边界、`IdleOgcd` 让位与 `forecast` 预测解耦
-- **根因与规则**：按现行威力区分 2 目标顺劈与 3+ 目标群怪边界；需通过 `AllowIdleOgcd = true` 能力技切态再打 AoE 时，`PickGcd` 在 `!forecast` 返回 `NoDecision` 让位，在 `forecast: true` 返回期望 AoE 技供选敌复用。
+- **根因与规则**：按现行威力区分 2 目标顺劈与 3+ 目标群怪边界；需通过 `OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle` 能力技切态再打 AoE 时，`PickGcd` 在 `!forecast` 返回 `NoDecision` 让位，在 `forecast: true` 返回期望 AoE 技供选敌复用。
 - **公共原语**：`AoeTargetingHelper`、`TargetQuery`。
 - **最小断言**：满足切态条件时实发 `Gcd` 让位、`IdleOgcd` 返回切态技，且 AoE 选敌仍选出最佳聚怪目标。
 
@@ -117,7 +117,7 @@
 - **最小断言**：近战正常填充期不提前倾泻最后 1 层灵活库存技；脱离近战、临近覆盖、临期、双目标顺劈或终战时正常释放。
 
 #### P-23 等级同步下的绘灵星空窗口：加速读条与空闲减色插入
-- **根因与规则**：绘灵法师未满 100 级（含 90 级同步）没有天星棱光与彩虹点滴的瞬发窗口。星空构想给 5 层加速后，填充魔法读条与复唱同步缩短，插槽容量在加速读条后为 0，导致 `SubtractivePalette` 被拖到加速层耗尽。规则：`NeedsStarryPaletteWeave` 在星空内未进减色、未反转且减色混合可打时（< 100 级），优先用已预备的重锤或白圣开插槽；没有瞬发时让出 GCD 队列（`StopLane`）等 GCD 转好，由 `IdleOgcd` 的专属 `IdleRules` 以 `AllowIdleOgcd` 插入 `SubtractivePalette`。同步在 `BurstDisabled` 期间允许 `PaintWeapon` 作画，在临近允许窗的 `TimelineBurstHold` 期间允许 `PrepareLandscape` 与 `ReserveWeapon`。
+- **根因与规则**：绘灵法师未满 100 级（含 90 级同步）没有天星棱光与彩虹点滴的瞬发窗口。星空构想给 5 层加速后，填充魔法读条与复唱同步缩短，插槽容量在加速读条后为 0，导致 `SubtractivePalette` 被拖到加速层耗尽。规则：`NeedsStarryPaletteWeave` 在星空内未进减色、未反转且减色混合可打时（< 100 级），优先用已预备的重锤或白圣开插槽；没有瞬发时让出 GCD 队列（`StopLane`）等 GCD 转好，由 `IdleOgcd` 的专属 `IdleRules` 以 `OgcdWeavePolicy.AllowIdle` 插入 `SubtractivePalette`。同步在 `BurstDisabled` 期间允许 `PaintWeapon` 作画，在临近允许窗的 `TimelineBurstHold` 期间允许 `PrepareLandscape` 与 `ReserveWeapon`。
 - **公共原语**：`PictomancerContext.NeedsStarryPaletteWeave` / `CanCastStarryPalette`、`PictomancerOgcdRules.EvaluateIdle`、`PictomancerPolicy.IdleOgcd`、`PictomancerContext.TimelineBurstHold`。
 - **最小断言**：90 级起手星空后 1.5s 内出现 `SubtractivePalette` 且首个星空 GCD 为青/黄/紫；95 级用已预备的 `HammerStamp` 开插槽；关闭爆发期间重锤作画持续；时间轴暂缓且临近允许窗时提前绘制风景。
 
@@ -145,7 +145,7 @@
 
 ## 二、ACR 横向巡检清单
 
-1. - [ ] 需跨波次准备的职业已注册 `ResolverLane.Pull` 与 `ResolverLane.Always`，脱战能力技设 `AllowIdleOgcd = true`，并拦截 `DutyState.Complete` / `Countdown` / `IsBetweenAreas` / `IsDead`。
+1. - [ ] 需跨波次准备的职业已注册 `ResolverLane.Pull` 与 `ResolverLane.Always`，脱战能力技设 `OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle`，并拦截 `DutyState.Complete` / `Countdown` / `IsBetweenAreas` / `IsDead`。
 2. - [ ] 接战预备分支按 `AoeTargetingHelper` 实际命中区分单群，持有预备态不发呆、不重读进态技。
 3. - [ ] 4 人本小怪接入 `DungeonTrashQuery`（放行 Boss、高难与训练假人）并遵循宿主 `!frame.DungeonSaveBurstDisabled`。
 4. - [ ] 阵地与双充能大招经 `MotionStateTracker` 校验站定窗（`>= 1_500ms`）与可用资源，小怪 2 层留 1 层给 Boss。

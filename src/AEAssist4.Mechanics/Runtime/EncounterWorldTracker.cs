@@ -18,6 +18,17 @@ public sealed class EncounterWorldTracker
     /// <summary>单帧最大状态效果数（512，防止满编 8 人高难团本状态截断）。</summary>
     public const int MaxStatuses = 512;
 
+    /// <summary>会话内最大活跃连线追踪数。</summary>
+    public const int MaxActiveTethers = 32;
+
+    private struct ActiveTetherSlot
+    {
+        public ulong SourceEntityId;
+        public ulong TargetEntityId;
+        public uint TetherId;
+        public float CreatedAtSec;
+    }
+
     private struct TrackedSlot
     {
         public ulong EntityId;
@@ -52,6 +63,7 @@ public sealed class EncounterWorldTracker
 
     private readonly TrackedSlot[] _tracked = new TrackedSlot[MaxTrackedEntities];
     private readonly TrackedStatusSlot[] _trackedStatuses = new TrackedStatusSlot[MaxStatuses];
+    private readonly ActiveTetherSlot[] _activeTethers = new ActiveTetherSlot[MaxActiveTethers];
     private readonly DispatchedStatusKey[] _dispatchedStatusGains = new DispatchedStatusKey[64];
     private readonly DispatchedCastKey[] _dispatchedCastEvents = new DispatchedCastKey[64];
     private readonly int[] _pendingCastSynthesisIndices = new int[64];
@@ -66,6 +78,7 @@ public sealed class EncounterWorldTracker
     private PartyRosterSnapshot _lastPartyRoster;
     private int _trackedCount;
     private int _trackedStatusCount;
+    private int _activeTetherCount;
     private int _dispatchedStatusGainCount;
     private int _dispatchedCastEventCount;
     private int _pendingCastSynthesisCount;
@@ -77,6 +90,8 @@ public sealed class EncounterWorldTracker
     private bool _hasSessionOrigin;
     private float _lastFrameSec;
     private bool _hasLastFrame;
+    private uint _lastTerritoryId;
+    private bool _hasLastTerritory;
 
     /// <summary>构造实体状态跟踪器。</summary>
     public EncounterWorldTracker(PartyPositionResolver? partyPositionResolver = null)
@@ -88,6 +103,8 @@ public sealed class EncounterWorldTracker
     public PartyRosterSnapshot LastPartyRoster => _lastPartyRoster;
     /// <summary>当前追踪的实体槽位数。</summary>
     public int TrackedCount => _trackedCount;
+    /// <summary>当前活跃连线表条目数。</summary>
+    public int ActiveTetherCount => _activeTetherCount;
     /// <summary>最近一帧状态缓冲是否发生截断。</summary>
     public bool LastStatusOverflowed { get; private set; }
     /// <summary>最近一帧实体缓冲是否发生截断。</summary>
@@ -143,6 +160,8 @@ public sealed class EncounterWorldTracker
         _trackedCount = 0;
         Array.Clear(_trackedStatuses, 0, _trackedStatusCount);
         _trackedStatusCount = 0;
+        Array.Clear(_activeTethers, 0, _activeTetherCount);
+        _activeTetherCount = 0;
         _dispatchedStatusGainCount = 0;
         _dispatchedCastEventCount = 0;
         _pendingCastSynthesisCount = 0;
@@ -154,6 +173,8 @@ public sealed class EncounterWorldTracker
         _hasSessionOrigin = false;
         _lastFrameSec = 0f;
         _hasLastFrame = false;
+        _lastTerritoryId = 0u;
+        _hasLastTerritory = false;
         LastStatusOverflowed = false;
         _lastPartyRoster = default;
         _liveWaymarks = default;
@@ -169,6 +190,15 @@ public sealed class EncounterWorldTracker
         PartyPositionOverrideTable? partyOverrides = null,
         bool isAntiKnockbackPlanned = false)
     {
+        var territoryId = frame.Header.TerritoryId;
+        if (_hasLastTerritory && territoryId != _lastTerritoryId)
+        {
+            Array.Clear(_activeTethers, 0, _activeTetherCount);
+            _activeTetherCount = 0;
+        }
+        _lastTerritoryId = territoryId;
+        _hasLastTerritory = true;
+
         var sampledMs = frame.Header.SampledAtMs;
         if (!_hasSessionOrigin)
         {
@@ -196,6 +226,7 @@ public sealed class EncounterWorldTracker
         if (playerSlot >= 0)
             playerActor = playerActor with { PartySlot = playerSlot };
         _lastPartyCount = partyCount;
+        activeModule?.SetLocalPlayerEntityId(playerActor.EntityId);
 
         var statuses = frame.Statuses.Span;
         LastStatusOverflowed = statuses.Length > MaxStatuses;
@@ -417,7 +448,11 @@ public sealed class EncounterWorldTracker
             slot.SynthesizedAt = 0;
         }
 
-        if (!prev.IsDead && actor.IsDead) activeModule.DispatchActorDeath(in actor, nowSec);
+        if (!prev.IsDead && actor.IsDead)
+        {
+            RemoveTethersForEntity(actor.EntityId);
+            activeModule.DispatchActorDeath(in actor, nowSec);
+        }
         if (!prev.IsTargetable && actor.IsTargetable) activeModule.DispatchActorTargetable(in actor, nowSec);
         else if (prev.IsTargetable && !actor.IsTargetable) activeModule.DispatchActorUntargetable(in actor, nowSec);
         if (prev.RenderFlags != actor.RenderFlags) activeModule.DispatchActorRenderFlagsChanged(in actor, prev.RenderFlags, actor.RenderFlags, nowSec);
@@ -433,6 +468,7 @@ public sealed class EncounterWorldTracker
             ref readonly var slot = ref _tracked[i];
             if (slot.LastSeenGeneration != _generation)
             {
+                RemoveTethersForEntity(slot.Actor.EntityId);
                 activeModule?.DispatchActorDestroyed(in slot.Actor, nowSec);
                 continue;
             }
@@ -526,15 +562,20 @@ public sealed class EncounterWorldTracker
             }
             case CombatEventKind.Tether:
             {
+                var targetId = ev.TargetObjectId ?? 0UL;
+                UpsertActiveTether(ev.ActorObjectId, targetId, ev.ActionId, evSec);
                 var source = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
-                var tether = new ActorTetherEvent { TargetEntityId = ev.TargetObjectId ?? 0UL, TetherId = ev.ActionId };
+                var tether = new ActorTetherEvent { TargetEntityId = targetId, TetherId = ev.ActionId };
                 module.DispatchTethered(in source, in tether, evSec);
                 break;
             }
             case CombatEventKind.TetherBroken:
             {
+                var targetId = ev.TargetObjectId ?? 0UL;
+                var tetherId = ev.ActionId;
+                ResolveAndRemoveActiveTether(ev.ActorObjectId, ref targetId, ref tetherId);
                 var source = ResolveActorOrStub(ev.ActorObjectId, in playerActor, actorCount, partyCount);
-                var tether = new ActorTetherEvent { TargetEntityId = ev.TargetObjectId ?? 0UL, TetherId = ev.ActionId };
+                var tether = new ActorTetherEvent { TargetEntityId = targetId, TetherId = tetherId };
                 module.DispatchUntethered(in source, in tether, evSec);
                 break;
             }
@@ -553,6 +594,11 @@ public sealed class EncounterWorldTracker
             case CombatEventKind.DirectorUpdate:
             {
                 var du = new DirectorUpdateEvent { DirectorId = unchecked((uint)ev.ActorObjectId), UpdateId = ev.ActionId, Param1 = ev.AuxiliaryValue, ObservedAtSec = evSec };
+                if (ev.ActionId is 0x40000005u or 0x80000029u)
+                {
+                    Array.Clear(_activeTethers, 0, _activeTetherCount);
+                    _activeTetherCount = 0;
+                }
                 module.DispatchDirectorUpdate(in du);
                 break;
             }
@@ -674,11 +720,18 @@ public sealed class EncounterWorldTracker
         var locXZ = ev.EffectPositionYalms is { } ep
             ? new System.Numerics.Vector2(ep.X, ep.Z)
             : (sameCast ? caster.CastLocationXZ : caster.PosXZ);
-        var durationSec = isFinished
+        var resolveDurationSec = isFinished
+            ? 0f
+            : (sameCast && caster.ResolveRemainingSecOrCast > 0f
+                ? caster.ResolveRemainingSecOrCast
+                : (sameCast && caster.CastTotalSec > 0f ? caster.CastTotalSec : 0f));
+        var rawDurationSec = isFinished
             ? 0f
             : (sameCast && caster.CastRemainingSec > 0f
                 ? caster.CastRemainingSec
-                : (sameCast && caster.CastTotalSec > 0f ? caster.CastTotalSec : 0f));
+                : (sameCast && caster.EffectiveResolveRemainingSec <= 0f && caster.CastTotalSec > 0f ? caster.CastTotalSec : 0f));
+        if (rawDurationSec > resolveDurationSec)
+            rawDurationSec = resolveDurationSec;
         return new ActorCastInfo
         {
             ActionId = ev.ActionId,
@@ -687,7 +740,8 @@ public sealed class EncounterWorldTracker
             HasLocation = hasLoc,
             RotationRad = sameCast ? caster.CastRotationRad : caster.FacingRad,
             StartSec = evSec,
-            EndSec = durationSec > 0f ? evSec + durationSec : 0f,
+            EndSec = resolveDurationSec > 0f ? evSec + resolveDurationSec : 0f,
+            RawCastEndSec = rawDurationSec > 0f ? evSec + rawDurationSec : 0f,
             IsInterruptible = sameCast && caster.IsCastInterruptible
         };
     }
@@ -852,7 +906,8 @@ public sealed class EncounterWorldTracker
                 HasLocation = actor.HasCastLocation,
                 RotationRad = actor.CastRotationRad,
                 StartSec = nowSec,
-                EndSec = nowSec + actor.CastRemainingSec,
+                EndSec = nowSec + actor.ResolveRemainingSecOrCast,
+                RawCastEndSec = nowSec + actor.CastRemainingSec,
                 IsInterruptible = actor.IsCastInterruptible
             };
             activeModule.DispatchCastStarted(in actor, in cast, nowSec);
@@ -914,6 +969,119 @@ public sealed class EncounterWorldTracker
             _tracked[idx].HasDispatchedCast = false;
             _tracked[idx].DispatchedCastActionId = 0u;
             _tracked[idx].SynthesizedAt = 0;
+        }
+    }
+
+    private void UpsertActiveTether(ulong sourceEntityId, ulong targetEntityId, uint tetherId, float createdAtSec)
+    {
+        if (sourceEntityId == 0UL)
+            return;
+
+        for (var i = 0; i < _activeTetherCount; i++)
+        {
+            ref var slot = ref _activeTethers[i];
+            if (slot.SourceEntityId == sourceEntityId
+                && slot.TargetEntityId == targetEntityId
+                && slot.TetherId == tetherId)
+            {
+                slot.CreatedAtSec = createdAtSec;
+                return;
+            }
+        }
+
+        if (_activeTetherCount < MaxActiveTethers)
+        {
+            _activeTethers[_activeTetherCount++] = new ActiveTetherSlot
+            {
+                SourceEntityId = sourceEntityId,
+                TargetEntityId = targetEntityId,
+                TetherId = tetherId,
+                CreatedAtSec = createdAtSec
+            };
+            return;
+        }
+
+        // 表满时淘汰最旧条目并保持插入顺序，确保同时间戳下仍优先匹配最新连线。
+        var oldestIdx = 0;
+        var oldestSec = _activeTethers[0].CreatedAtSec;
+        for (var i = 1; i < _activeTetherCount; i++)
+        {
+            if (_activeTethers[i].CreatedAtSec < oldestSec)
+            {
+                oldestSec = _activeTethers[i].CreatedAtSec;
+                oldestIdx = i;
+            }
+        }
+
+        for (var i = oldestIdx; i < _activeTetherCount - 1; i++)
+            _activeTethers[i] = _activeTethers[i + 1];
+        _activeTethers[_activeTetherCount - 1] = new ActiveTetherSlot
+        {
+            SourceEntityId = sourceEntityId,
+            TargetEntityId = targetEntityId,
+            TetherId = tetherId,
+            CreatedAtSec = createdAtSec
+        };
+    }
+
+    private void ResolveAndRemoveActiveTether(ulong sourceEntityId, ref ulong targetEntityId, ref uint tetherId)
+    {
+        if (sourceEntityId == 0UL || _activeTetherCount == 0)
+            return;
+
+        var matchedIdx = -1;
+        var bestCreatedAtSec = float.NegativeInfinity;
+        for (var i = 0; i < _activeTetherCount; i++)
+        {
+            ref readonly var slot = ref _activeTethers[i];
+            if (slot.SourceEntityId != sourceEntityId)
+                continue;
+            if (targetEntityId != 0UL && slot.TargetEntityId != targetEntityId)
+                continue;
+            if (tetherId != 0u && slot.TetherId != tetherId)
+                continue;
+
+            if (slot.CreatedAtSec >= bestCreatedAtSec)
+            {
+                bestCreatedAtSec = slot.CreatedAtSec;
+                matchedIdx = i;
+            }
+        }
+
+        if (matchedIdx < 0)
+            return;
+
+        ref readonly var matched = ref _activeTethers[matchedIdx];
+        if (targetEntityId == 0UL)
+            targetEntityId = matched.TargetEntityId;
+        if (tetherId == 0u)
+            tetherId = matched.TetherId;
+
+        for (var i = matchedIdx; i < _activeTetherCount - 1; i++)
+            _activeTethers[i] = _activeTethers[i + 1];
+        _activeTetherCount--;
+        _activeTethers[_activeTetherCount] = default;
+    }
+
+    private void RemoveTethersForEntity(ulong entityId)
+    {
+        if (entityId == 0UL || _activeTetherCount == 0)
+            return;
+
+        var write = 0;
+        for (var i = 0; i < _activeTetherCount; i++)
+        {
+            ref readonly var slot = ref _activeTethers[i];
+            if (slot.SourceEntityId == entityId || slot.TargetEntityId == entityId)
+                continue;
+            if (write != i)
+                _activeTethers[write] = slot;
+            write++;
+        }
+        if (write < _activeTetherCount)
+        {
+            Array.Clear(_activeTethers, write, _activeTetherCount - write);
+            _activeTetherCount = write;
         }
     }
 

@@ -279,7 +279,7 @@ public sealed class D31AmdaporKeepHardMechanicsTests
                 var matched = 0;
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     if (aid == AidB1Puddle)
                     {
                         Assert.Equal(puddlePos, sink.Hazards[i].Origin);
@@ -352,7 +352,7 @@ public sealed class D31AmdaporKeepHardMechanicsTests
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
                     var h = sink.Hazards[i];
-                    var aid = sink.HazardMeta[i].ActionId;
+                    var aid = sink.Hazards[i].ActionId;
                     if (aid == AidB3Cleave) matched++;
                     else if (aid == AidB3Reap)
                     {
@@ -375,7 +375,7 @@ public sealed class D31AmdaporKeepHardMechanicsTests
                     new EntitySnapshot[] { MakeNpc(BossEntityId, OidFerdiad, bossPos, targetObjectId: Ally1Id) },
                     Array.Empty<CombatEvent>(), out _);
                 Assert.Equal(1, sink.Hazards.Length);
-                Assert.Equal(AidB3Cleave, sink.HazardMeta[0].ActionId);
+                Assert.Equal(AidB3Cleave, sink.Hazards[0].ActionId);
             }
         }
         finally

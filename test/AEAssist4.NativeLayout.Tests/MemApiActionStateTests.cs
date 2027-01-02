@@ -150,6 +150,27 @@ public sealed class MemApiActionStateTests
         Assert.Equal(new ActionStateSnapshot(entry.Key, Availability.Unavailable, entry.CanonicalId, null, null,
             null, null, null, null, null, null, null, null, null, null, null), snapshot);
 
+    [Fact]
+    public void DetailReadsRecastGroupsBeyondAdvanceDetectorSnapshotRange()
+    {
+        // 新月岛辅助技能用 83/87 号复唱组（这里取邻近的 82/86 验证边界），
+        // 防止 Detail() 的读取上限日后被误改回 RecastAdvanceDetector 的 80 组快照范围。
+        var api = CreateMemApiAction();
+        var state = new NativeActionStubState
+        {
+            MaxChargesByAction = { [100] = 1 },
+            RecastGroupByAction = { [100] = 83 },
+            SingleChargeMsByAction = { [100] = 40_000 },
+            GroupDurationSeconds = { [83] = 40f },
+            GroupDetails = { [83] = new RecastDetail { IsActive = true, Elapsed = 1f, Total = 40f } },
+        };
+
+        WithNativeStub(state, () =>
+        {
+            Assert.Equal(39_000f, api.GetCooldownMs(100));
+        });
+    }
+
     [Theory]
     [InlineData(12, 0f, false, 15_000, 0)]
     [InlineData(12, 12f, false, 12_000, 0)]
@@ -669,7 +690,13 @@ public sealed class MemApiActionStateTests
     {
         lock (NativeAddressesGate)
         {
-            var pinnedDetails = new GCHandle[64];
+            // 桩的 pin 数组按写入的最大复唱组号分配（至少 64 项）：新月岛辅助技用 83/87 号组，
+            // 常量 64 的数组会让越界组号的用例在桩里崩掉，而不是测到 Detail() 的真实行为。
+            var maxDetailGroup = 0;
+            if (state is not null)
+                foreach (var detailGroup in state.GroupDetails.Keys)
+                    maxDetailGroup = Math.Max(maxDetailGroup, detailGroup);
+            var pinnedDetails = new GCHandle[Math.Max(64, maxDetailGroup + 1)];
             var managerPin = default(GCHandle);
             var uiStatePin = default(GCHandle);
             try

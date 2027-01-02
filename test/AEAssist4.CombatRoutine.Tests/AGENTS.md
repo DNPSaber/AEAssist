@@ -52,8 +52,8 @@
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/scripts/verify.ps1 -Scope host
 # Linux / 云端：node .agents/scripts/verify.mjs --scope host（非 Windows 下自动关闭 UseWindowsForms 并排除 SimulatorCliAndVerifierTests.cs）
-dotnet build test/AEAssist4.CombatRoutine.Tests -c Debug -p:Platform=x64
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -noColor
+dotnet build test/AEAssist4.CombatRoutine.Tests -c Release -p:Platform=x64
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -noColor
 ```
 
 可选使用 `-class <全限定类名>` 或 `-method <全限定方法名>` 过滤单个测试。

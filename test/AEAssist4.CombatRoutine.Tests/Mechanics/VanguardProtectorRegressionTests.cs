@@ -56,7 +56,7 @@ public sealed class VanguardProtectorRegressionTests
         module.DispatchMapEffect(new MapEffectEvent { Index = 13, State = state, ObservedAtSec = 41.9f });
         RenderAt(module, sink, from, 45.5f);
         Assert.NotEmpty(sink.Hazards.ToArray());
-        Assert.All(sink.HazardMeta.ToArray(), meta => Assert.Equal(37158u, meta.ActionId));
+        Assert.All(sink.Hazards.ToArray(), meta => Assert.Equal(37158u, meta.ActionId));
         Assert.Empty(sink.FutureHazards.ToArray());
         Assert.All(sink.Hazards.ToArray(), h => Assert.True(h.SignedDistance(to) > 0.25f));
         AssertBlink(sink, from, to, 45.5f, allowed: false);
@@ -259,7 +259,7 @@ public sealed class VanguardProtectorRegressionTests
             {
                 // 59.538s 记录的受击点，此时旧脚本已经清空了双炮。
                 Assert.True(back.SignedDistance(new Vector2(-4.34f, -94.70f)) < 0f);
-                Assert.All(sink.HazardMeta.ToArray(), meta => Assert.Equal(37344u, meta.ActionId));
+                Assert.All(sink.Hazards.ToArray(), meta => Assert.Equal(37344u, meta.ActionId));
             }
 
             module.DispatchEventCast(south, hit, t);

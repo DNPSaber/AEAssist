@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "thedungeonsoflyheghiah",
   "encounterId": "ecs-thedungeonsoflyheghiah",
-  "encounterHash": "6d76ffd7dff428c4",
-  "liveCasts": {"scriptHash":"6d76ffd7dff428c4fb19004c54375331c26d96f2a7f982039e5908f4f2aa490b","cast":[],"area":[6448,6449,6450,6451,6452,17852,17853,17854,17874,17877,17878,17879,17881,17883,17885,17886,17887],"damage":[17873,17876,17880,17882],"knockback":[]},
+  "encounterHash": "54da17fc99e6074f",
+  "liveCasts": {"contentHash":"54da17fc99e6074ff5b63222fa67d0db0bbf04b7c8a9e2bf1226384aa2023496","cast":[],"area":[6448,6449,6450,6451,6452,17852,17853,17854,17874,17877,17878,17879,17881,17883,17885,17886,17887],"damage":[17873,17876,17880,17882],"knockback":[]},
   "coverage": [],
   "windows": []
 }

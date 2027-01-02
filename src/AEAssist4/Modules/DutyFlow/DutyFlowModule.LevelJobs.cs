@@ -15,15 +15,25 @@ namespace AEAssist4.DutyFlow;
 internal sealed partial class DutyFlowModule
 {
     private Action _drawLevelJobOptions = null!;
+    private readonly string[] _levelJobIssueTabs = new string[2];
 
     private static string LevelJobName(DutyLevelJob job) => JobLocalization.GetDisplayName((JobId)job.JobId);
-
     private void DrawLevelJobProgress(DutyRunPlan plan)
     {
         var i = _service.LevelJobIndex;
         if ((uint)i >= (uint)plan.LevelJobs.Count) return;
         var name = LevelJobName(plan.LevelJobs[i]);
         MetricGrid.MetricRow(App.Loc("dutyflow.jobs.progress"), $"{i + 1}/{plan.LevelJobs.Count}  {name}"); // 职业队列
+        DrawLevelJobIssues();
+    }
+
+    private void DrawLevelJobIssues()
+    {
+        var issues = _service.LevelJobIssues;
+        if (issues.Count == 0) return;
+        foreach (var (jobId, issue) in issues)
+            UiBanner.Warning(DutyLevelJobNotice.Format(jobId, issue, _service.SkipUnavailableLevelJobs,
+                _service.MissingLevelGear(jobId), TurnInItemName));
     }
 
     private void DrawLevelJobQueue(DutyRunPlan plan, Vector4 accent)
@@ -33,7 +43,15 @@ internal sealed partial class DutyFlowModule
         plan.LevelJobQueueEnabled = LoopFlag("dutyflow.jobs.enabled", plan.LevelJobQueueEnabled); // 多职业练级队列
         if (!plan.LevelJobQueueEnabled) return;
 
-        UiText.Wrapped(App.Loc("dutyflow.jobs.queue_hint")); // 统一目标和已保存套装
+        UiText.Wrapped(App.Loc("dutyflow.jobs.queue_hint")); // 启动时检查套装，换职优先使用装等最高的可用套装。
+        var policy = plan.SkipUnavailableLevelJobs ? 0 : 1;
+        if (SegmentedTabs.Draw("##df-job-issue-policy", _levelJobIssueTabs, ref policy))
+        {
+            plan.SkipUnavailableLevelJobs = policy == 0;
+            _changed = true;
+        }
+        SettingSearch.MarkLastItem("dutyflow.jobs.skip"); // 跳过异常职业
+        SettingSearch.MarkLastItem("dutyflow.jobs.stop"); // 停止整个队列
         var add = SettingSearch.Label("dutyflow.jobs.add"); // 添加职业
         using (UiLayout.WithLabeledItemWidth(180f, add))
             UiSelect.Combo(add, App.Loc("dutyflow.jobs.pick"), _drawLevelJobOptions); // 选择职业

@@ -21,9 +21,8 @@ public sealed partial class EncounterPerceptionPipeline
     /// <summary>判定是否为覆盖整张有限场地的不可规避自动传感圆形全屏 AoE（绝不过滤脚本声明危险）。</summary>
     internal static bool IsUnavoidableFullArenaAutoCircle(
         in HazardPrimitive hazard,
-        in HazardMetadata meta,
         in ArenaBounds arena) =>
-        meta.Source == HazardSourceKind.AutoCast
+        hazard.SourceKind == HazardSourceKind.AutoCast
         && hazard.Kind == HazardKind.Circle
         && !arena.IsUnbounded
         && arena.IsCompletelyCoveredByCircle(hazard.Origin, hazard.Param1);
@@ -34,21 +33,19 @@ public sealed partial class EncounterPerceptionPipeline
     /// </summary>
     internal static bool IsUnsafeUnboundedAutoRaidwideCircle(
         in HazardPrimitive hazard,
-        in HazardMetadata meta,
         in ArenaBounds arena) =>
-        IsUnsafeUnboundedAutoRaidwideCircle(in hazard, in meta, in arena, hasPlayerPos: false, Vector2.Zero);
+        IsUnsafeUnboundedAutoRaidwideCircle(in hazard, in arena, hasPlayerPos: false, Vector2.Zero);
 
     /// <summary>判定无界场地自动传感大圆是否无法通过常规移动躲出边缘。</summary>
     internal static bool IsUnsafeUnboundedAutoRaidwideCircle(
         in HazardPrimitive hazard,
-        in HazardMetadata meta,
         in ArenaBounds arena,
         bool hasPlayerPos,
         Vector2 playerXZ)
     {
         var none = ArenaBounds.CreateUnbounded();
         return IsUnsafeUnboundedAutoRaidwideCircle(
-            in hazard, in meta, in arena, hasPlayerPos, playerXZ, floorGrid: null, hasLearnedDeathwall: false, in none);
+            in hazard, in arena, hasPlayerPos, playerXZ, floorGrid: null, hasLearnedDeathwall: false, in none);
     }
 
     /// <summary>
@@ -57,7 +54,6 @@ public sealed partial class EncounterPerceptionPipeline
     /// </summary>
     internal static bool IsUnsafeUnboundedAutoRaidwideCircle(
         in HazardPrimitive hazard,
-        in HazardMetadata meta,
         in ArenaBounds arena,
         bool hasPlayerPos,
         Vector2 playerXZ,
@@ -65,7 +61,7 @@ public sealed partial class EncounterPerceptionPipeline
         bool hasLearnedDeathwall,
         in ArenaBounds learnedDeathwall)
     {
-        if (meta.Source != HazardSourceKind.AutoCast
+        if (hazard.SourceKind != HazardSourceKind.AutoCast
             || hazard.Kind != HazardKind.Circle
             || !arena.IsUnbounded)
         {
@@ -193,29 +189,7 @@ public sealed partial class EncounterPerceptionPipeline
     }
 
     private static ulong ComputeArenaFingerprint(in ArenaBounds arena) =>
-        MixArenaFingerprint(14695981039346656037UL, in arena, depth: 0);
-
-    private static ulong MixArenaFingerprint(ulong hash, in ArenaBounds arena, int depth)
-    {
-        const ulong prime = 1099511628211UL;
-        hash = (hash ^ (ulong)arena.Kind) * prime;
-        hash = (hash ^ unchecked((ulong)(long)MathF.Round(arena.Center.X * 100f))) * prime;
-        hash = (hash ^ unchecked((ulong)(long)MathF.Round(arena.Center.Y * 100f))) * prime;
-        hash = (hash ^ unchecked((ulong)(long)MathF.Round(arena.Param1 * 100f))) * prime;
-        hash = (hash ^ unchecked((ulong)(long)MathF.Round(arena.Param2 * 100f))) * prime;
-        hash = (hash ^ unchecked((ulong)(long)MathF.Round(arena.RotationRadians * 100f))) * prime;
-        if (arena.Kind == ArenaBoundsKind.Composite && depth < 2)
-        {
-            var holes = arena.Holes;
-            hash = (hash ^ (ulong)(uint)holes.Length) * prime;
-            for (var i = 0; i < holes.Length; i++)
-            {
-                var hole = holes[i];
-                hash = MixArenaFingerprint(hash, in hole, depth + 1);
-            }
-        }
-        return hash;
-    }
+        ArenaTopologyResolver.ComputeArenaFingerprint(in arena);
 
     /// <summary>解析本地玩家在 8 人小队中的确定性槽位下标（0..7）。</summary>
     internal static int ResolveLocalPlayerPartySlot(in CombatFrame frame)

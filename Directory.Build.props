@@ -3,6 +3,8 @@
   <PropertyGroup>
     <!-- 供 IDE 识别解决方案映射的项目配置。 -->
     <Configurations>Debug;Release</Configurations>
+    <!-- 默认固定构建 Release，避免省略 -c 时回退到 Debug 产生双份产物。 -->
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
     <!-- 跨解决方案引用外部工程时不清除父级 Configuration/Platform，防止 Release 构建回退到 Debug 产物。 -->
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
     <!-- 直接构建项目或由另一套解决方案引用时，默认使用与解决方案一致的平台。 -->

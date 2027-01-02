@@ -165,8 +165,7 @@ public sealed class DutyFlowIssue338RegressionTests
         Assert.Equal(DutyFlowState.RunningNode, step1.State);
         Assert.Equal("trans_15", step1.NodeId);
         Assert.True(step1.MoveRequest.IsActive);
-        Assert.True(step1.MoveRequest.BypassNavmesh);
-        Assert.True(step1.MoveRequest.AllowOffMeshTransition);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, step1.MoveRequest.TravelMode);
         Assert.Equal(midWp, step1.MoveRequest.TargetPosition);
 
         // Arriving at mid-tier waypoint advances to trans_15.Position while still bypassing Navex and allowing off-mesh transition.
@@ -175,8 +174,7 @@ public sealed class DutyFlowIssue338RegressionTests
         Assert.Equal(DutyFlowState.RunningNode, step2.State);
         Assert.Equal("trans_15", step2.NodeId);
         Assert.True(step2.MoveRequest.IsActive);
-        Assert.True(step2.MoveRequest.BypassNavmesh);
-        Assert.True(step2.MoveRequest.AllowOffMeshTransition);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, step2.MoveRequest.TravelMode);
         Assert.Equal(trans15Pos, step2.MoveRequest.TargetPosition);
 
         // Drop 2: reaching trans_15.Position enters WaitingTransition and drives straight off the edge (Z < -204).
@@ -185,8 +183,7 @@ public sealed class DutyFlowIssue338RegressionTests
         Assert.Equal(DutyFlowState.WaitingTransition, step3.State);
         Assert.Equal("trans_15", step3.NodeId);
         Assert.True(step3.MoveRequest.IsActive);
-        Assert.True(step3.MoveRequest.BypassNavmesh);
-        Assert.True(step3.MoveRequest.AllowOffMeshTransition);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, step3.MoveRequest.TravelMode);
         Assert.True(step3.MoveRequest.DirectMoveDirectionXZ.Y < -0.95f,
             $"Expected direct heading south-ish toward Z=-204 drop, got {step3.MoveRequest.DirectMoveDirectionXZ}");
 
@@ -196,8 +193,7 @@ public sealed class DutyFlowIssue338RegressionTests
         Assert.Equal(DutyFlowState.WaitingTransition, nudgeStep.State);
         Assert.Equal("trans_15", nudgeStep.NodeId);
         Assert.True(nudgeStep.MoveRequest.IsActive);
-        Assert.True(nudgeStep.MoveRequest.BypassNavmesh);
-        Assert.True(nudgeStep.MoveRequest.AllowOffMeshTransition);
+        Assert.Equal(DutyFlowTravelMode.OffMeshTransitionDirect, nudgeStep.MoveRequest.TravelMode);
 
         // Landing in the lower pool completes trans_15 and advances to node [20] pull_16.
         t += 1.5f;
@@ -236,7 +232,10 @@ public sealed class DutyFlowIssue338RegressionTests
         Assert.True(engine.Start(doc, DutyFlowRoleCategory.Melee, start, nowSec: 0f).IsValid);
         var step = engine.Tick(MakeContext(start, nowSec: 0.2f));
         Assert.True(step.MoveRequest.IsActive);
-        Assert.True(step.MoveRequest.BypassNavmesh);
-        Assert.False(step.MoveRequest.AllowOffMeshTransition);
+        Assert.Equal(
+            mode == DutyFlowNavigationMode.Auto
+                ? DutyFlowTravelMode.AutoSlopeDirect
+                : DutyFlowTravelMode.DirectWalkExplicit,
+            step.MoveRequest.TravelMode);
     }
 }

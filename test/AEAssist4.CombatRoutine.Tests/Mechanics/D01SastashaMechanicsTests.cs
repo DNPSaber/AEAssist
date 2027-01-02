@@ -205,7 +205,7 @@ public sealed class D01SastashaMechanicsTests
             var foundHydro = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidHydroball)
+                if (sink.Hazards[i].ActionId == AidHydroball)
                 {
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
                     Assert.Equal(8f, sink.Hazards[i].Param1, 2);

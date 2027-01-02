@@ -185,7 +185,7 @@ public sealed class ValigarmandaFreezingTests : IDisposable
         for (var i = 0; i < _sink.Hazards.Length; i++)
         {
             Assert.Equal(HazardKind.Cross, _sink.Hazards[i].Kind);
-            Assert.Equal(39265u, _sink.HazardMeta[i].ActionId);
+            Assert.Equal(39265u, _sink.Hazards[i].ActionId);
             Assert.InRange(_sink.Hazards[i].EndSec, 116.30f, 116.33f);
         }
 

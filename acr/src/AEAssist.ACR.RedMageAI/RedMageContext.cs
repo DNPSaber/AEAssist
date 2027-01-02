@@ -174,10 +174,10 @@ internal readonly ref struct RedMageContext
             return Policy.TimelineNowMs(Frame, in tracker);
         }
     }
-    public long FightRemainingMs => IsPrecombatGcd ? long.MaxValue : Policy.RefreshTimeline().FightRemainingMs(NowMs);
+    public long FightRemainingMs => IsPrecombatGcd ? long.MaxValue : Policy.RefreshTimeline().FightRemainingMs(Frame, NowMs);
     public long NextDowntimeInMs => IsPrecombatGcd
         ? long.MaxValue
-        : Policy.RefreshTimeline().EffectiveDowntimeInMs(default, NowMs, HasAttackTarget);
+        : Policy.RefreshTimeline().EffectiveDowntimeInMs(Frame, NowMs, HasAttackTarget);
     public bool FightEnding => !IsPrecombatGcd && FightRemainingMs <= (long)Math.Round(RedMageTuning.Active.FightEndDumpMs);
     public bool DowntimeImminent => !IsPrecombatGcd && NextDowntimeInMs > 0 && NextDowntimeInMs <= (long)Math.Round(RedMageTuning.Active.DowntimeDumpMs);
     public bool TimelineBurstHold => !IsPrecombatGcd && Policy.IsTimelineBurstHeld(NowMs, FightRemainingMs);

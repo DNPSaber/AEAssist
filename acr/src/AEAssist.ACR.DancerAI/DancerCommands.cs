@@ -48,16 +48,16 @@ internal static class DancerCommands
         if (DancerPolicy.HasStatus(frame, ImprovisationStatus))
         {
             if (ActionReadyQuery.IsOffCooldownForCommand(frame, ImprovisedFinish))
-                return NamedCommandResult.Execute(IntentBuild.Ogcd(ImprovisedFinish.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+                return NamedCommandResult.Execute(IntentBuild.Ogcd(ImprovisedFinish.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
             if (FrameQuery.Action(frame, Improvisation.Key) is { Availability: Availability.Available, IsUnlocked: true, ResolvedId: ImprovisedFinishId })
-                return NamedCommandResult.Execute(IntentBuild.Ogcd(Improvisation.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+                return NamedCommandResult.Execute(IntentBuild.Ogcd(Improvisation.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
             return NamedCommandResult.Rejected;
         }
 
         if (gauge.IsDancing || !ActionReadyQuery.IsOffCooldownForCommand(frame, Improvisation))
             return NamedCommandResult.Rejected;
 
-        return NamedCommandResult.Execute(IntentBuild.Ogcd(Improvisation.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+        return NamedCommandResult.Execute(IntentBuild.Ogcd(Improvisation.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     public static NamedCommandResult MitPartyCuringWaltz(ICombatFrame frame, INamedCommandContext context) =>

@@ -23,7 +23,7 @@ internal sealed partial class DutyFlowModule
     private string[] _loopTabs = [], _potionTabs = [], _loopStepNames = [], _repairTabs = [], _matchTabs = [];
     private static readonly string[] Providers = ["AutoRetainer", "CrossSort"];
     private long _nextDependencyCheck;
-    private bool _hasDrMateria, _hasInventoryRules, _hasDesynthRules, _hasGearsetter, _hasGearUpgrades;
+    private bool _hasDrMateria, _hasInventoryRules, _hasStorage, _hasDesynthRules, _hasGearsetter, _hasGearUpgrades;
     private bool _hasCrossSortCompany, _hasCrossSortInventory, _hasAutoRetainer, _hasLifestream;
     private bool _hasGlamourLog, _hasCrossSortCollection, _hasSnd, _hasLifestreamBusy;
 
@@ -62,11 +62,12 @@ internal sealed partial class DutyFlowModule
             _loopTabs = [App.Loc("dutyflow.loop.before"), App.Loc("dutyflow.loop.between"), App.Loc("dutyflow.loop.after"), App.Loc("dutyflow.loop.stop")]; // 循环前、循环间、结束后、停止条件
             _matchTabs = [App.Loc("dutyflow.loop.any"), App.Loc("dutyflow.loop.all")]; // 任一、全部
             _potionTabs = [App.Loc("dutyflow.loop.potion_base"), App.Loc("dutyflow.loop.potion_high"), App.Loc("dutyflow.loop.potion_best")]; // 精炼药、强精炼药、极精炼药
-            _loopStepNames = new string[(int)DutyMaintenanceStep.Commands + 1];
+            _loopStepNames = new string[(int)DutyMaintenanceStep.StoreToFreeSlots + 1];
             _loopStepNames[(int)DutyMaintenanceStep.Equipment] = App.Loc("dutyflow.loop.equipment"); // 装备
             _loopStepNames[(int)DutyMaintenanceStep.ExtractMateria] = App.Loc("dutyflow.loop.materia"); // 精炼魔晶石
             _loopStepNames[(int)DutyMaintenanceStep.Desynthesize] = App.Loc("dutyflow.loop.desynth"); // 分解
             _loopStepNames[(int)DutyMaintenanceStep.Restock] = App.Loc("dutyflow.loop.restock"); // 补货
+            _loopStepNames[(int)DutyMaintenanceStep.StoreToFreeSlots] = App.Loc("dutyflow.loop.storage"); // 腾出背包空格
             _loopStepNames[(int)DutyMaintenanceStep.Supplies] = App.Loc("dutyflow.loop.supplies"); // 补给
             _loopStepNames[(int)DutyMaintenanceStep.Company] = App.Loc("dutyflow.loop.company"); // 军团
             _loopStepNames[(int)DutyMaintenanceStep.Wait] = App.Loc("dutyflow.loop.wait"); // 等待
@@ -82,7 +83,7 @@ internal sealed partial class DutyFlowModule
         using var tab = ImRaii.PushId(_loopTab);
         if (_loopTab == 3)
         {
-            DrawLoopStops(options);
+            DrawLoopStops(options, plan);
             return;
         }
 
@@ -251,12 +252,14 @@ internal sealed partial class DutyFlowModule
         _hasCrossSortCompany = crossSort && services.Company;
         _hasCrossSortInventory = crossSort && services.Inventory;
         _hasInventoryRules = crossSort && MemApiDutyLoop.HasInventoryRules(_pluginInterface);
+        _hasStorage = crossSort && MemApiDutyLoop.HasStorageService(_pluginInterface);
         _hasDesynthRules = crossSort && MemApiDutyLoop.HasDesynthRules(_pluginInterface);
         _hasGearsetter = MemApiDutyLoop.HasGearsetter(_pluginInterface);
         _hasGearUpgrades = crossSort && MemApiDutyLoop.HasGearUpgrades(_pluginInterface);
         _hasAutoRetainer = autoRetainer && services.AutoRetainer;
         _hasGlamourLog = glamourLog && MemApiDutyLoop.HasCollectionService(_pluginInterface);
         _hasCrossSortCollection = crossSort && MemApiDutyLoop.HasCrossSortCollection(_pluginInterface);
+        _hasCollectionDetails = crossSort && MemApiDutyLoop.HasCollectionDetails(_pluginInterface);
         _hasSnd = snd && MemApiDutyLoop.HasSndService(_pluginInterface);
         _hasLifestreamBusy = lifestream && MemApiDutyLoop.HasLifestreamBusyService(_pluginInterface);
         _hasLifestream = lifestream && services.Lifestream;

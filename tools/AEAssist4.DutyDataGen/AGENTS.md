@@ -5,9 +5,9 @@
 ## 本目录顶层类型与直属子目录
 
 直属 `.cs`：
-- `Program.cs` — CLI 入口与命令路由：`validate`、`index`、`derive-forecasts`、`audit-navigation`、`validate-pack`、`generate-from-recording`、`import-bmr`、`import-bmr-overworld`、`export-bmr-timelines`、`export-bmr-extras`、`export-metadata`、`audit-bmr`、`diff-facts`、`mine-deathwall`。
+- `Program.cs` — CLI 入口与命令路由：`validate`、`index`（支持 `--if-stale` 增量跳过并校验整包）、`derive-forecasts`、`audit-navigation`、`validate-pack`、`generate-from-recording`、`import-bmr`、`import-bmr-overworld`、`export-bmr-timelines`、`export-bmr-extras`、`export-metadata`、`audit-bmr`、`diff-facts`、`mine-deathwall`。
 - `DutyDataValidator.cs` — `DutyDataValidator`/`DutyDataValidationReport`：`validate --data data/packs/_official` 资产校验（自动归一 `<packRoot>/duties` 到 `<packRoot>`；并行 Roslyn 编译、`ScriptSafetyPolicy.CreateTrustEcsPolicy()`、实例化校验、禁止 `facts/` 与 `*.facts.json`；支持 `--duty`/`--all`/`--no-script-cache`/`--strict-warnings`）。
-- `ArenaScriptInvariantChecker.cs` / `GroupingGuardrailChecker.cs` / `HazardAndActionGuardrailChecker.cs` / `RecordingCommand.cs` — 场地脚本两级不变量、分组机制/攻略护栏、危险原语常量几何与 `ActionId`/`RegisterOwnedActionId` 归属护栏、录制导入与路线生成/校验。
+- `ArenaScriptInvariantChecker.cs` / `GroupingGuardrailChecker.cs` / `HazardAndActionGuardrailChecker.cs` / `RecordingCommand.cs` — 场地脚本两级不变量、分组机制/攻略护栏、危险原语常量几何与 `ActionId`/`RegisterOwnedActionId` 归属护栏（9 条高置信规则已升为 `Error`，存量豁免清单为空）、录制导入与路线生成/校验。
 
 直属子目录：
 - `Bmr/` — BossModReborn AST 解析、ECS 与组件脚本生成、野外导入、审计与转场导出（`BmrEcsScriptEmitter`、`BmrAstParser*`、`BmrFact*`、`BmrTimelineExporter`、`BmrOverworldImporter`、`BmrExtrasExporter`）。

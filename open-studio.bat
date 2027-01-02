@@ -20,11 +20,6 @@ if /I "%~1"=="--no-build" (
     shift
     goto parse_args
 )
-if /I "%~1"=="--debug" (
-    set "CONFIG=Debug"
-    shift
-    goto parse_args
-)
 set "PASS_ARGS=%PASS_ARGS% %1"
 shift
 goto parse_args

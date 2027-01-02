@@ -194,7 +194,7 @@ internal static class NinjaOgcdRules
             && (ctx.Frame.ExecutionWindow.CanSubmitOgcd || ctx.Frame.ExecutionWindow.CanSubmitIdleOgcd)
             && NinjaPolicy.Ready(ctx.Frame, Hide))
         {
-            return ResolverResult.Execute(IntentBuild.Ogcd(Hide.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true });
+            return ResolverResult.Execute(IntentBuild.Ogcd(Hide.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         }
 
         return ResolverResult.NoDecision;

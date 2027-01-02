@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex6shiva",
   "encounterId": "ecs-ex6shiva",
-  "encounterHash": "b40346ddb994d125",
-  "liveCasts": {"scriptHash":"b40346ddb994d1252937cce450b31f8e124c32581bac2b1aa91b7e8ea9f6b808","cast":[],"area":[3040,3042,3049,3051],"damage":[2466,3043],"knockback":[]},
+  "encounterHash": "f606a5f2e67d5d5b",
+  "liveCasts": {"contentHash":"f606a5f2e67d5d5b700defec2b9fbaf1ee44198dddebf6d22f386e5f2b2da0d6","cast":[],"area":[3040,3042,3049,3051],"damage":[2466,3043],"knockback":[]},
   "coverage": [],
   "windows": []
 }

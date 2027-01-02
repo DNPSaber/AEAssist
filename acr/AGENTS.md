@@ -44,8 +44,8 @@ ACR 包半边仓库根，包含独立解决方案 `AEAssist.ACR.sln`、`Director
 ## 验证
 
 ```powershell
-dotnet build acr/AEAssist.ACR.sln -c Debug -p:Platform=x64
-dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Debug/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor
+dotnet build acr/AEAssist.ACR.sln -c Release -p:Platform=x64
+dotnet acr/test/AEAssist4.CombatRoutine.AcrTests/bin/x64/Release/AEAssist4.CombatRoutine.AcrTests.dll -automated -noColor
 ```
 
 发布门禁清单见 `docs/combat-routine-release-baseline.md`。

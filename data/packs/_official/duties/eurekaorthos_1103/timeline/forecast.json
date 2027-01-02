@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "eurekaorthos_1103",
   "encounterId": "ecs-eurekaorthos_1103",
-  "encounterHash": "0a44556774328e10",
-  "liveCasts": {"scriptHash":"0a44556774328e100548e9463ade29be8e076765ad9bccf5e166301f806dbcc1","cast":[31851,31852,31853,31854,31865,32806,32807],"area":[31855,31856,31861,31863],"damage":[],"knockback":[]},
+  "encounterHash": "7e440be9a3c61e9e",
+  "liveCasts": {"contentHash":"7e440be9a3c61e9e5e68fcb62e66266a89dfd0f90174cb530c400720872fb16a","cast":[31851,31852,31853,31854,32806,32807],"area":[31855,31856,31861,31863,31865],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

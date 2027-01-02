@@ -1,13 +1,15 @@
 ﻿[CmdletBinding()]
 param(
-    [ValidateSet("Debug", "Release")]
+    [ValidateSet("Release")]
     [string]$Configuration = "Release",
     # 兼容旧调用：源目录语义为官方内容包目录（默认 data/packs/_official）。
     [string]$SourceDir = "",
     # 目标位置兼容两种调用：
     #   - 旧调用传 `<Output>/<Config>/Timelines`：Packs 仍落在其兄弟目录 `<Output>/<Config>/Packs`；
     #   - 新调用传 `<Output>/<Config>`（或任意输出根）：Packs 落在 `<DestinationRoot>/Packs`。
-    [string]$DestinationRoot = ""
+    [string]$DestinationRoot = "",
+    # 强制在 staging 目标目录执行 DutyDataGen index --if-stale（源目录缺少 pack.json 时亦会自动启用）。
+    [switch]$GenerateIndex
 )
 
 Set-StrictMode -Version Latest
@@ -22,10 +24,6 @@ $EffectiveSourceDir = if ([string]::IsNullOrWhiteSpace($SourceDir)) {
     Join-Path $RepoRoot "data\packs\_official"
 } else {
     [System.IO.Path]::GetFullPath($SourceDir)
-}
-
-if (-not (Test-Path -LiteralPath (Join-Path $EffectiveSourceDir "pack.json") -PathType Leaf)) {
-    throw "Official content-pack index not found: $EffectiveSourceDir\pack.json. Run DutyDataGen index --pack data/packs/_official first."
 }
 
 $EffectiveConfigurationRoot = if ([string]::IsNullOrWhiteSpace($DestinationRoot)) {
@@ -85,6 +83,15 @@ foreach ($root in @($PackDestination, $LegacyDuties, $LegacyBaseline)) {
         throw "Content-pack source and staging paths overlap: $EffectiveSourceDir and $root"
     }
 }
+
+if (-not (Test-Path -LiteralPath (Join-Path $EffectiveSourceDir "duties") -PathType Container)) {
+    throw "Official content-pack duties/ directory not found: $EffectiveSourceDir\duties."
+}
+if (-not (Test-Path -LiteralPath (Join-Path $EffectiveSourceDir "global") -PathType Container)) {
+    throw "Official content-pack global/ directory not found: $EffectiveSourceDir\global."
+}
+$SourceHasPackJson = Test-Path -LiteralPath (Join-Path $EffectiveSourceDir "pack.json") -PathType Leaf
+$ShouldGenerateIndex = $GenerateIndex.IsPresent -or (-not $SourceHasPackJson)
 foreach ($root in @($PacksRoot, $PackDestination, $LegacyDuties, $LegacyTimelines, $LegacyBaseline)) {
     if (Get-PackLinkTarget ([System.IO.DirectoryInfo]::new($root))) {
         throw "Content-pack staging cannot use a linked output directory: $root"
@@ -110,17 +117,47 @@ function Get-PackTreeEntries {
 }
 
 function Invoke-PortablePackMirror {
+    param([switch]$PreserveGeneratedIndex)
     # Copy beside the current pack so copy failures leave it intact and stale files cannot survive.
     $next = "$PackDestination.stage-$([guid]::NewGuid().ToString('N'))"
     $previous = "$next.old"
     try {
         [void][System.IO.Directory]::CreateDirectory($next)
         foreach ($entry in (Get-PackTreeEntries -Directory $EffectiveSourceDir -FilterSource)) {
-            $target = [System.IO.Path]::Combine($next, $entry.FullName.Substring($SourcePrefix.Length))
+            $rel = $entry.FullName.Substring($SourcePrefix.Length)
+            if ($PreserveGeneratedIndex -and (
+                $rel -ieq "pack.json" -or
+                $rel -ieq "index" -or
+                $rel.StartsWith("index" + $Separator, [StringComparison]::OrdinalIgnoreCase))) {
+                continue
+            }
+            $target = [System.IO.Path]::Combine($next, $rel)
             if ($entry -is [System.IO.DirectoryInfo]) {
                 [void][System.IO.Directory]::CreateDirectory($target)
             } else {
                 [System.IO.File]::Copy($entry.FullName, $target)
+            }
+        }
+        # When source lacks pack.json, preserve the previously generated index so --if-stale keeps mtimes.
+        if ($PreserveGeneratedIndex -and [System.IO.Directory]::Exists($PackDestination)) {
+            $existingPackJson = Join-Path $PackDestination "pack.json"
+            if (Test-Path -LiteralPath $existingPackJson -PathType Leaf) {
+                [System.IO.File]::Copy($existingPackJson, (Join-Path $next "pack.json"), $true)
+            }
+            $existingIndexDir = Join-Path $PackDestination "index"
+            if (Test-Path -LiteralPath $existingIndexDir -PathType Container) {
+                $existingIndexInfo = [System.IO.DirectoryInfo]::new($existingIndexDir)
+                $nextIndexDir = Join-Path $next "index"
+                [void][System.IO.Directory]::CreateDirectory($nextIndexDir)
+                $indexPrefix = $existingIndexInfo.FullName.TrimEnd($Separator) + $Separator
+                foreach ($entry in (Get-PackTreeEntries -Directory $existingIndexInfo)) {
+                    $target = [System.IO.Path]::Combine($nextIndexDir, $entry.FullName.Substring($indexPrefix.Length))
+                    if ($entry -is [System.IO.DirectoryInfo]) {
+                        [void][System.IO.Directory]::CreateDirectory($target)
+                    } else {
+                        [System.IO.File]::Copy($entry.FullName, $target, $true)
+                    }
+                }
             }
         }
         if ([System.IO.Directory]::Exists($PackDestination)) {
@@ -148,12 +185,35 @@ function Invoke-PortablePackMirror {
 $Robocopy = Get-Command robocopy -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($Robocopy) {
     [void][System.IO.Directory]::CreateDirectory($PackDestination)
-    & $Robocopy.Source $EffectiveSourceDir $PackDestination /MIR /XJ /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+    if ($SourceHasPackJson) {
+        & $Robocopy.Source $EffectiveSourceDir $PackDestination /MIR /XJ /XD ".cache" /XF "*.tmp-*" /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+    } else {
+        $SrcIndexRoot = Join-Path $EffectiveSourceDir "index"
+        $DstIndexRoot = Join-Path $PackDestination "index"
+        $SrcPackRootFile = Join-Path $EffectiveSourceDir "pack.json"
+        $DstPackRootFile = Join-Path $PackDestination "pack.json"
+        & $Robocopy.Source $EffectiveSourceDir $PackDestination /MIR /XJ /XD ".cache" $SrcIndexRoot $DstIndexRoot /XF "*.tmp-*" $SrcPackRootFile $DstPackRootFile /NFL /NDL /NJH /NJS /NC /NS /NP | Out-Null
+    }
     if ($LASTEXITCODE -ge 8) {
         throw "robocopy failed ($LASTEXITCODE): $EffectiveSourceDir -> $PackDestination"
     }
 } else {
-    Invoke-PortablePackMirror
+    Invoke-PortablePackMirror -PreserveGeneratedIndex:(-not $SourceHasPackJson)
+}
+
+if ($ShouldGenerateIndex) {
+    $DutyGenDll = Join-Path $RepoRoot "Output\Tools\DutyDataGen\AEAssist4.DutyDataGen.dll"
+    if (-not (Test-Path -LiteralPath $DutyGenDll -PathType Leaf)) {
+        $DutyGenProj = Join-Path $RepoRoot "tools\AEAssist4.DutyDataGen\AEAssist4.DutyDataGen.csproj"
+        & dotnet build $DutyGenProj -c $Configuration -p:Platform=x64 -nologo -v:q
+        if ($LASTEXITCODE -ne 0) {
+            throw "DutyDataGen build failed ($LASTEXITCODE): $DutyGenProj"
+        }
+    }
+    & dotnet $DutyGenDll index --pack $PackDestination --if-stale
+    if ($LASTEXITCODE -ne 0) {
+        throw "DutyDataGen index --if-stale failed ($LASTEXITCODE) for $PackDestination"
+    }
 }
 
 $PackIndexPath = Join-Path $PackDestination "pack.json"

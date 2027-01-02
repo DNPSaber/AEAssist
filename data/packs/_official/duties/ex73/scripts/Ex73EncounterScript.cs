@@ -169,6 +169,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
     internal const float DegToRad = MathF.PI / 180f;
 
+    private InvitationComponent? _invitationComponent;
+    private MassMacabreComponent? _massMacabreComponent;
+
     public Ex73EncounterScript()
         : base(DefaultRectArena)
     {
@@ -277,6 +280,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
     private void RegisterComponents()
     {
+        _invitationComponent = new InvitationComponent(this);
+        _massMacabreComponent = new MassMacabreComponent(this);
+
         ActivatePersistentComponent(new IntermissionAndArenaComponent(this));
         ActivatePersistentComponent(new BlueShockwaveComponent(this));
         ActivatePersistentComponent(new FearOfDeathAndGraspComponent(this));
@@ -286,8 +292,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new AetherblightComponent(this));
         ActivatePersistentComponent(new ShockwaveComponent(this));
         ActivatePersistentComponent(new GrandCrossComponent(this));
-        ActivatePersistentComponent(new InvitationComponent(this));
-        ActivatePersistentComponent(new MassMacabreComponent(this));
+        ActivatePersistentComponent(_invitationComponent);
+        ActivatePersistentComponent(_massMacabreComponent);
         ActivatePersistentComponent(new PrisonsAndAddsComponent(this));
         ActivatePersistentComponent(new SpreadFromIconComponent(
             this, IconTheEndsEmbrace, 3f, durationSec: 4.1f, clearActionId: AidTheEndsEmbrace));
@@ -475,8 +481,14 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             {
                 var mementoAid = _mementoActionId != 0u ? _mementoActionId : AidMementoMori1;
                 var startSec = MathF.Max(world.NowSec, _mementoEndSec - 0.5f);
-                sink.SubmitHazard(HazardSpec.Rect(
-                    _mementoOrigin, _mementoFacing, 100f, 6f, startSec, _mementoEndSec, id: mementoAid, dangerWeight: 3f, actionId: mementoAid));
+                var mementoSpec = HazardSpec.Rect(
+                    _mementoOrigin, _mementoFacing, 100f, 6f, startSec, _mementoEndSec, id: mementoAid, dangerWeight: 3f, actionId: mementoAid);
+                var holdForFirstMmTowers = _script._massMacabreComponent?.ShouldHoldCenterForFirstTowers(in world) == true
+                    && (_mementoEndSec - world.NowSec) > 2.2f;
+                if (holdForFirstMmTowers)
+                    sink.SubmitFutureHazard(in mementoSpec);
+                else
+                    sink.SubmitHazard(in mementoSpec);
 
                 // Outside MassMacabre, 44565 puts Light (1 hand) on West and Dark (4 hands) on East;
                 // 44566 puts Light on East and Dark on West. Tanks take Dark side, non-tanks take Light side.
@@ -1388,8 +1400,12 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         private readonly Entry[] _entries = new Entry[MaxEntries];
         private int _count;
         private uint _seq = 1u;
+        private readonly Ex73EncounterScript _script;
 
-        public CircleOfLivesComponent(EncounterModule module) : base(module) { }
+        public CircleOfLivesComponent(Ex73EncounterScript module) : base(module)
+        {
+            _script = module;
+        }
 
         public override void Reset()
         {
@@ -1521,6 +1537,34 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     sink.SubmitHazard(in spec);
                 else
                     sink.SubmitFutureHazard(in spec);
+            }
+
+            ref readonly var nextSafe = ref _entries[0];
+            if (_script._invitationComponent is { } inv
+                && inv.TryFindBlockingLine(nextSafe.OriginXZ, 3f, nextSafe.EndSec, world.NowSec,
+                    out var invOrigin, out var invFacing, out var invEndSec)
+                && (invEndSec - world.NowSec) > 0.15f)
+            {
+                var fwd = MechanicsMath.DirectionFromFacing(invFacing);
+                var perp = new Vector2(-fwd.Y, fwd.X);
+                var playerSide = Vector2.Dot(world.Player.PosXZ - invOrigin, perp);
+                var sideSign = playerSide >= 0f ? 1f : -1f;
+                var projCenter = invOrigin + (fwd * Vector2.Dot(nextSafe.OriginXZ - invOrigin, fwd));
+                var stagingXZ = projCenter + (perp * (sideSign * 5.85f));
+                stagingXZ = new Vector2(
+                    Math.Clamp(stagingXZ.X, ArenaCenterXZ.X - 17f, ArenaCenterXZ.X + 17f),
+                    Math.Clamp(stagingXZ.Y, ArenaCenterXZ.Y - 14f, ArenaCenterXZ.Y + 14f));
+                sink.SubmitGoal(new GoalHintSpec
+                {
+                    Kind = GoalHintKind.PointAnchor,
+                    TargetXZ = stagingXZ,
+                    RadiusYalms = 1.2f,
+                    TargetPartyMask = PartyBitMask.All8,
+                    Weight = 4.5f,
+                    StartSec = world.NowSec,
+                    EndSec = invEndSec,
+                    IsMandatory = true
+                });
             }
         }
     }
@@ -2430,6 +2474,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
         private readonly CircleEntry[] _circles = new CircleEntry[MaxCircles];
         private int _circleCount;
+        private int _baitWaveIndex;
+        private float _baitWave1StartSec;
+        private float _lastBaitCastStartSec;
 
         private readonly ProxEntry[] _proxs = new ProxEntry[MaxProx];
         private int _proxCount;
@@ -2447,6 +2494,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             _lastTowerForbiddenSec = 0f;
             Array.Clear(_circles, 0, _circleCount);
             _circleCount = 0;
+            _baitWaveIndex = 0;
+            _baitWave1StartSec = 0f;
+            _lastBaitCastStartSec = 0f;
             Array.Clear(_proxs, 0, _proxCount);
             _proxCount = 0;
         }
@@ -2579,6 +2629,21 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     }
                     break;
                 case AidGrandCrossBait:
+                    if (_baitWaveIndex == 0 || (nowSec - _lastBaitCastStartSec) > 5.0f)
+                    {
+                        _baitWaveIndex = 1;
+                        _baitWave1StartSec = nowSec;
+                        _lastBaitCastStartSec = nowSec;
+                    }
+                    else if (_baitWaveIndex == 1 && (nowSec - _baitWave1StartSec) >= 0.8f)
+                    {
+                        _baitWaveIndex = 2;
+                        _lastBaitCastStartSec = nowSec;
+                    }
+                    else
+                    {
+                        _lastBaitCastStartSec = nowSec;
+                    }
                     if (_circleCount < MaxCircles)
                     {
                         _circles[_circleCount++] = new CircleEntry
@@ -2730,6 +2795,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 if (world.NowSec > _circles[i].EndSec + 0.5f)
                     RemoveCircleAt(i);
             }
+            if (_circleCount == 0 && _baitWaveIndex > 0 && (world.NowSec - _lastBaitCastStartSec) > 5.0f)
+                _baitWaveIndex = 0;
             for (var i = _proxCount - 1; i >= 0; i--)
             {
                 if (world.NowSec > _proxs[i].EndSec + 0.5f)
@@ -2739,6 +2806,19 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
+            var earliestBaitEnd = float.MaxValue;
+            for (var i = 0; i < _circleCount; i++)
+            {
+                if (!_circles[i].IsSpread && _circles[i].EndSec < earliestBaitEnd)
+                    earliestBaitEnd = _circles[i].EndSec;
+            }
+            var playerNearCenter = Vector2.DistanceSquared(world.Player.PosXZ, ArenaCenterXZ) <= 4.5f * 4.5f;
+            var waitingWave2Bait = playerNearCenter
+                && _baitWaveIndex == 1
+                && earliestBaitEnd < float.MaxValue
+                && world.NowSec < (_baitWave1StartSec + 2.08f)
+                && (earliestBaitEnd - world.NowSec) > 0.90f;
+
             if (_rectCount > 0)
             {
                 var firstEnd = float.MaxValue;
@@ -2752,7 +2832,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     ref readonly var r = ref _rects[i];
                     // Submit all lasers firing within 4.5s as active hazards so dodging yellow puddles (44571)
                     // never steps directly into the firing line of an upcoming cross laser.
-                    var isCurrent = r.IsExact || MathF.Abs(r.EndSec - firstEnd) <= 0.35f || (r.EndSec - world.NowSec) <= 4.5f;
+                    var holdPredictedForWave2 = waitingWave2Bait && !r.IsExact && (r.EndSec - world.NowSec) > 2.5f;
+                    var isCurrent = !holdPredictedForWave2
+                        && (r.IsExact || MathF.Abs(r.EndSec - firstEnd) <= 0.35f || (r.EndSec - world.NowSec) <= 4.5f);
                     var rectEnd = MathF.Max(world.NowSec + 0.15f, r.EndSec);
                     var startSec = r.IsExact ? world.NowSec : MathF.Max(world.NowSec, rectEnd - 2.5f);
                     var spec = HazardSpec.Rect(
@@ -2977,8 +3059,12 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 }
                 else
                 {
-                    sink.SubmitHazard(HazardSpec.Circle(
-                        c.PosXZ, 3f, startSec, c.EndSec, id: AidGrandCrossBait ^ (uint)i, dangerWeight: 2f, actionId: AidGrandCrossBait));
+                    var baitSpec = HazardSpec.Circle(
+                        c.PosXZ, 3f, startSec, c.EndSec, id: AidGrandCrossBait ^ (uint)i, dangerWeight: 2f, actionId: AidGrandCrossBait);
+                    if (waitingWave2Bait)
+                        sink.SubmitFutureHazard(in baitSpec);
+                    else
+                        sink.SubmitHazard(in baitSpec);
                 }
             }
 
@@ -2988,9 +3074,13 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 var earliestProxEnd = float.MaxValue;
                 for (var i = 0; i < _proxCount; i++)
                 {
+                    if (_proxs[i].EndSec < earliestProxEnd)
+                        earliestProxEnd = _proxs[i].EndSec;
+                }
+                var holdProxForWave2 = waitingWave2Bait && (earliestProxEnd - world.NowSec) > 2.3f;
+                for (var i = 0; i < _proxCount; i++)
+                {
                     ref readonly var p = ref _proxs[i];
-                    if (p.EndSec < earliestProxEnd)
-                        earliestProxEnd = p.EndSec;
 
                     var toCenter = ArenaCenterXZ - p.OriginXZ;
                     var distToCenter = toCenter.Length();
@@ -3001,14 +3091,18 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     var halfCircleLength = MathF.Max(6f, distToCenter + 1.5f);
                     var startSec = MathF.Max(world.NowSec, p.EndSec - 2.0f);
 
-                    sink.SubmitHazard(HazardSpec.Rect(
+                    var proxSpec = HazardSpec.Rect(
                         p.OriginXZ, facing, halfCircleLength, 30f, startSec, p.EndSec,
-                        id: AidGrandCrossProximity ^ (uint)(i + 1), dangerWeight: 3.5f, actionId: AidGrandCrossProximity));
+                        id: AidGrandCrossProximity ^ (uint)(i + 1), dangerWeight: 3.5f, actionId: AidGrandCrossProximity);
+                    if (holdProxForWave2)
+                        sink.SubmitFutureHazard(in proxSpec);
+                    else
+                        sink.SubmitHazard(in proxSpec);
 
                     orbDirSum -= inwardDir;
                 }
 
-                if (_towerCount == 0 && orbDirSum.LengthSquared() > 1e-4f)
+                if (!holdProxForWave2 && _towerCount == 0 && orbDirSum.LengthSquared() > 1e-4f)
                 {
                     var safeDir = -Vector2.Normalize(orbDirSum);
                     var safeCorner = ArenaCenterXZ + (safeDir * GrandCrossProxSafeAnchorRadiusYalms);
@@ -3305,6 +3399,48 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                     sink.SubmitFutureHazard(in spec);
             }
         }
+
+        internal bool TryFindBlockingLine(
+            Vector2 safeCenterXZ,
+            float safeRadiusYalms,
+            float donutEndSec,
+            float nowSec,
+            out Vector2 lineOriginXZ,
+            out float lineFacingRad,
+            out float lineEndSec)
+        {
+            var maxPerp = 5.0f + safeRadiusYalms - 0.5f;
+            var bestEnd = float.MaxValue;
+            var found = false;
+            lineOriginXZ = default;
+            lineFacingRad = 0f;
+            lineEndSec = 0f;
+
+            for (var i = 0; i < _count; i++)
+            {
+                ref readonly var l = ref _lines[i];
+                if (l.EndSec <= nowSec + 0.1f || l.EndSec >= donutEndSec)
+                    continue;
+                var fwd = MechanicsMath.DirectionFromFacing(l.FacingRad);
+                var rel = safeCenterXZ - l.OriginXZ;
+                var along = Vector2.Dot(rel, fwd);
+                if (along < -1f || along > 37f)
+                    continue;
+                var perpDist = MathF.Abs((rel.X * -fwd.Y) + (rel.Y * fwd.X));
+                if (perpDist >= maxPerp)
+                    continue;
+                if (l.EndSec < bestEnd)
+                {
+                    bestEnd = l.EndSec;
+                    lineOriginXZ = l.OriginXZ;
+                    lineFacingRad = l.FacingRad;
+                    lineEndSec = l.EndSec;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
     }
 
     /// <summary>
@@ -3325,6 +3461,9 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         private readonly TowerEntry[] _towers = new TowerEntry[MaxTowers];
         private int _count;
         private int _numAdded;
+        private bool _centerPhaseEnded;
+        private ushort _resolvedTowerBits;
+        private float _waveExpireSec;
         private PartyBitMask _forbidden;
         private readonly ulong[] _forbiddenIds = new ulong[8];
         private int _forbiddenIdCount;
@@ -3336,8 +3475,56 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             Array.Clear(_towers, 0, _count);
             _count = 0;
             _numAdded = 0;
+            _centerPhaseEnded = false;
+            _resolvedTowerBits = 0;
+            _waveExpireSec = 0f;
             _forbidden = PartyBitMask.Empty;
             _forbiddenIdCount = 0;
+        }
+
+        internal bool ShouldHoldCenterForFirstTowers(in EncounterWorldView world)
+        {
+            if (_centerPhaseEnded || !HasCenterTowerInList())
+                return false;
+
+            var selfSlot = world.PlayerSlot;
+            if (selfSlot >= 0 && _forbidden.Has(selfSlot))
+                return false;
+            var selfId = world.Player.EntityId;
+            for (var i = 0; i < _forbiddenIdCount; i++)
+            {
+                if (_forbiddenIds[i] == selfId)
+                    return false;
+            }
+            return true;
+        }
+
+        private bool HasCenterTowerInList()
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_towers[i].Key is 0x1Cul or 0x21ul)
+                    return true;
+            }
+            return false;
+        }
+
+        private void EndCenterPhaseAndClear()
+        {
+            _centerPhaseEnded = true;
+            _resolvedTowerBits |= 1 << (0x1C - 0x1A);
+            _resolvedTowerBits |= 1 << (0x21 - 0x1A);
+            for (var i = _count - 1; i >= 0; i--)
+            {
+                if (_towers[i].Key is 0x1Cul or 0x21ul)
+                    RemoveAt(i);
+            }
+        }
+
+        private void MarkTowerResolved(ulong key)
+        {
+            if (key is >= 0x1Aul and <= 0x23ul)
+                _resolvedTowerBits |= (ushort)(1 << (int)(key - 0x1Aul));
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -3350,26 +3537,41 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
         {
             if (cast.ActionId == AidMassMacabre)
             {
+                Array.Clear(_towers, 0, _count);
+                _count = 0;
                 _numAdded = 0;
-                AddTower(0x1Cul, new Vector2(100f, 94f), 4, nowSec + 6.1f);
-                AddTower(0x21ul, new Vector2(100f, 106f), 4, nowSec + 6.1f);
+                _centerPhaseEnded = false;
+                _resolvedTowerBits = 0;
+                _waveExpireSec = 0f;
+                AddTowerIfMissing(0x1Cul, new Vector2(100f, 94f), 4, nowSec + 8.5f);
+                AddTowerIfMissing(0x21ul, new Vector2(100f, 106f), 4, nowSec + 8.5f);
+            }
+            else if (cast.ActionId is AidMementoMori1 or AidMementoMori2 && !_centerPhaseEnded)
+            {
+                var castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
+                var anchorEnd = castEnd - 2.3f;
+                for (var i = 0; i < _count; i++)
+                {
+                    if (_towers[i].Key is 0x1Cul or 0x21ul && _towers[i].EndSec > anchorEnd)
+                        _towers[i].EndSec = anchorEnd;
+                }
             }
         }
 
         public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId is AidMementoMori1 or AidMementoMori2)
-            {
-                for (var i = _count - 1; i >= 0; i--)
-                {
-                    if (_towers[i].Key is 0x1Cul or 0x21ul)
-                        RemoveAt(i);
-                }
-            }
+                EndCenterPhaseAndClear();
         }
 
         public override void OnMapEffect(in MapEffectEvent mapEffect)
         {
+            if (mapEffect.Index == 0x18 && mapEffect.State == 0x00020001u)
+            {
+                EndCenterPhaseAndClear();
+                return;
+            }
+
             if (mapEffect.State == 0x00020001u)
             {
                 Vector2 pos = default;
@@ -3389,13 +3591,21 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 }
                 if (minSoakers > 0)
                 {
+                    ulong key = mapEffect.Index;
+                    if (key is 0x1Cul or 0x21ul && _centerPhaseEnded)
+                        return;
+                    if ((_resolvedTowerBits & (1 << (mapEffect.Index - 0x1A))) != 0)
+                        return;
+                    if (_waveExpireSec <= 0f)
+                        _waveExpireSec = mapEffect.ObservedAtSec + 23f;
                     _numAdded++;
-                    AddTower(mapEffect.Index, pos, minSoakers, mapEffect.ObservedAtSec + 23f);
+                    AddTowerIfMissing(key, pos, minSoakers, _waveExpireSec);
                 }
             }
             else if (mapEffect.State is 0x00080004u or 0x08000400u)
             {
                 ulong key = mapEffect.Index;
+                MarkTowerResolved(key);
                 for (var i = _count - 1; i >= 0; i--)
                 {
                     if (_towers[i].Key == key)
@@ -3417,6 +3627,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             {
                 if (Vector2.DistanceSquared(_towers[i].PosXZ, pos) <= 1f)
                 {
+                    MarkTowerResolved(_towers[i].Key);
                     RemoveAt(i);
                     return;
                 }
@@ -3489,15 +3700,7 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
 
             // Stage 1: soak the two center 4-man towers (0x1C north, 0x21 south) before MementoMori splits the arena;
             // mixing all 10 towers into an 8-slot buffer dropped 2 towers and caused cross-arena ping-pong.
-            var hasCenterTower = false;
-            for (var i = 0; i < _count; i++)
-            {
-                if (_towers[i].Key is 0x1Cul or 0x21ul)
-                {
-                    hasCenterTower = true;
-                    break;
-                }
-            }
+            var hasCenterTower = !_centerPhaseEnded && !isSplitArena && HasCenterTowerInList();
 
             // Stage 2 (unsplit arena): prefer towers on our LP side if any remain to prevent unnecessary cross-arena swings.
             var selfPosBit = world.Player.PartyPosition != PartyPosition.None
@@ -3577,6 +3780,8 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
                 }
                 if (hasCenterTower && t.Key is not (0x1Cul or 0x21ul))
                     continue;
+                if ((_centerPhaseEnded || isSplitArena) && t.Key is 0x1Cul or 0x21ul)
+                    continue;
                 if (isSplitArena && (playerOnWest ? t.PosXZ.X >= ArenaCenterXZ.X : t.PosXZ.X < ArenaCenterXZ.X))
                     continue;
                 if (filterByLpSide && ((t.PosXZ.X < ArenaCenterXZ.X) != selfLpWest))
@@ -3636,15 +3841,12 @@ public sealed class Ex73EncounterScript : EcsEncounterModule
             }
         }
 
-        private void AddTower(ulong key, Vector2 pos, int minSoakers, float endSec)
+        private void AddTowerIfMissing(ulong key, Vector2 pos, int minSoakers, float endSec)
         {
             for (var i = 0; i < _count; i++)
             {
                 if (_towers[i].Key == key)
-                {
-                    _towers[i].EndSec = endSec;
                     return;
-                }
             }
             if (_count < MaxTowers)
             {

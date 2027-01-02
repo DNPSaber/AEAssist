@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d13burn",
   "encounterId": "ecs-d13burn",
-  "encounterHash": "cd329509409848c8",
-  "liveCasts": {"scriptHash":"cd329509409848c8ce112b507ee54f5c279a2b7bf6669efce29bc563e7122ee4","cast":[11637,11638,12609,12610,12614,12617,12692,13526],"area":[11636,11640,12613,12618,12690,12695,12696,12697],"damage":[11634,11635,12619,12691],"knockback":[]},
+  "encounterHash": "20cc38ff2f538a30",
+  "liveCasts": {"contentHash":"20cc38ff2f538a302a546c689046ec55c9ffba0f2a3f556ef731c51b231d4032","cast":[11637,12609,13526],"area":[11636,11638,11640,12610,12613,12614,12617,12618,12690,12692,12695,12696,12697],"damage":[11634,11635,12619,12691],"knockback":[]},
   "coverage": [],
   "windows": []
 }

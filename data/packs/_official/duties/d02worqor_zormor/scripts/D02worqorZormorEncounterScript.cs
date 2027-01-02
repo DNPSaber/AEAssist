@@ -100,8 +100,6 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_shrunk)
-                    sink.SetArenaBounds(ArenaBoundsSpec.Circle(ArenaCenterXZ, 20f));
                 if (_warningActive)
                 {
                     sink.SubmitHazard(HazardSpec.Donut(
@@ -783,8 +781,6 @@ public sealed class D02worqorZormorEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_shrunk)
-                    sink.SetArenaBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, 20f, 20f));
                 if (_warningActive)
                 {
                     // Outer ring between 20 and 24.5 square.

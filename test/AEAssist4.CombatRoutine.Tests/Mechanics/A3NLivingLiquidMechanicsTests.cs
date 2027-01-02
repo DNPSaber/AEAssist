@@ -283,9 +283,9 @@ public sealed class A3NLivingLiquidMechanicsTests
             var foundProtean = false;
             var foundCleaveBoss = false;
             var foundCleaveHand = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var meta = sink.HazardMeta[i];
+                var meta = sink.Hazards[i];
                 var h = sink.Hazards[i];
                 if (meta.ActionId == AidSluicePuddle)
                 {
@@ -322,10 +322,10 @@ public sealed class A3NLivingLiquidMechanicsTests
             };
             Step(module, tracker, sink, 5000L, ref frameIdx, selfPos, allyPos, entities, endEvents);
 
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                Assert.NotEqual(AidSluicePuddle, sink.HazardMeta[i].ActionId);
-                Assert.NotEqual(AidProteanWaveBoss, sink.HazardMeta[i].ActionId);
+                Assert.NotEqual(AidSluicePuddle, sink.Hazards[i].ActionId);
+                Assert.NotEqual(AidProteanWaveBoss, sink.Hazards[i].ActionId);
             }
         }
         finally
@@ -420,9 +420,9 @@ public sealed class A3NLivingLiquidMechanicsTests
             Assert.True(sink.HasLiveTankBusterTarget(Ally1Id, nowSec));
 
             var foundCircle = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidDrainage)
+                if (sink.Hazards[i].ActionId == AidDrainage)
                 {
                     foundCircle = true;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -440,8 +440,8 @@ public sealed class A3NLivingLiquidMechanicsTests
             };
             Step(module, tracker, sink, 18100L, ref frameIdx, selfPos, allyPos, entities, clearEvents, selfRole: JobRole.Tank);
             Assert.False(sink.HasGoal);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(AidDrainage, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(AidDrainage, sink.Hazards[i].ActionId);
         }
         finally
         {

@@ -80,7 +80,7 @@ public sealed class D10StoneVigilMechanicsTests
 
     private static bool HasHazard(EncounterMechanicSink sink, uint actionId)
     {
-        var meta = sink.HazardMeta;
+        var meta = sink.Hazards;
         for (var i = 0; i < meta.Length; i++)
         {
             if (meta[i].ActionId == actionId)
@@ -222,7 +222,7 @@ public sealed class D10StoneVigilMechanicsTests
 
             var found903 = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             var cleave902Count = 0;
             for (var i = 0; i < hazards.Length; i++)
             {
@@ -248,7 +248,7 @@ public sealed class D10StoneVigilMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 902u, 12_000L, seq++, evId++) { EffectPositionYalms = castPos }]);
             var found1s = false;
             hazards = sink.Hazards;
-            meta = sink.HazardMeta;
+            meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != 902u)
@@ -301,7 +301,7 @@ public sealed class D10StoneVigilMechanicsTests
 
             var found29053 = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId == 29053u)
@@ -360,7 +360,7 @@ public sealed class D10StoneVigilMechanicsTests
                     [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, aid, nowMs, seq++, evId++) { EffectPositionYalms = castPos }]);
                 var found = false;
                 var hazards = sink.Hazards;
-                var meta = sink.HazardMeta;
+                var meta = sink.Hazards;
                 for (var i = 0; i < hazards.Length; i++)
                 {
                     if (meta[i].ActionId != aid)
@@ -382,7 +382,7 @@ public sealed class D10StoneVigilMechanicsTests
             // Verify scoped 1022u cleave emits only for boss (not unrelated add targeting AllyPlayerId) before casting 1022u.
             var preCleaves = 0;
             var preHazards = sink.Hazards;
-            var preMeta = sink.HazardMeta;
+            var preMeta = sink.Hazards;
             for (var i = 0; i < preHazards.Length; i++)
             {
                 if (preMeta[i].ActionId == 1022u)
@@ -407,7 +407,7 @@ public sealed class D10StoneVigilMechanicsTests
             Assert.True(HasHazard(sink, 1027u));
             var found1022 = false;
             var postHazards = sink.Hazards;
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postHazards.Length; i++)
             {
                 if (postMeta[i].ActionId != 1022u)

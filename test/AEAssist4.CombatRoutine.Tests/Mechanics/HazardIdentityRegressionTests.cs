@@ -193,7 +193,7 @@ public sealed class HazardIdentityRegressionTests
         module.Emit(in world, sink);
         var matches = new List<HazardPrimitive>();
         for (var i = 0; i < sink.Hazards.Length; i++)
-            if (sink.HazardMeta[i].ActionId == action)
+            if (sink.Hazards[i].ActionId == action)
                 matches.Add(sink.Hazards[i]);
         return matches.ToArray();
     }

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d01sastasha",
   "encounterId": "ecs-d01sastasha",
-  "encounterHash": "4cb16db6f822c7a8",
-  "liveCasts": {"scriptHash":"4cb16db6f822c7a80913faa4e4fa88e8f4ec7819f61ea55afdcd5111eb3177c7","cast":[],"area":[351,556],"damage":[],"knockback":[]},
+  "encounterHash": "ea3f4b49f99f8d39",
+  "liveCasts": {"contentHash":"ea3f4b49f99f8d39bd491ebfa900753982f43015908a50bd8800417e2a7dc173","cast":[],"area":[351,556],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

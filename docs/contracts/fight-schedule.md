@@ -230,9 +230,9 @@ data/packs/_official/duties/<dutyKey>/timeline/...                       仓库�
 
 ### ECS 读条预报
 
-`liveCasts` 是可选对象。`scriptHash` 为脚本组 SHA-256（64 位十六进制）。已登记预报的摘要错误时，不再将同一文件作为散装伴随文件读取。`cast`、`area`、`damage`、`knockback` 是互斥的正整数动作编号数组。`cast` 与未分类动作只报告观测到的敌方读条时间。`area` 标示潜在范围伤害，`damage` 标示伤害，`knockback` 提供移动时限。打断、取消、消失或读条结束后撤销相应窗口。
+`liveCasts` 是可选对象。`contentHash` 为 `{"cast":[...],"area":[...],"damage":[...],"knockback":[...]}` 规范 JSON（四数组去重、过滤 0、升序）的 SHA-256（64 位小写十六进制）。已登记预报的摘要错误时，不再将同一文件作为散装伴随文件读取。`cast`、`area`、`damage`、`knockback` 是互斥的正整数动作编号数组。`cast` 与未分类动作只报告观测到的敌方读条时间。`area` 标示潜在范围伤害，`damage` 标示伤害，`knockback` 提供移动时限。打断、取消、消失或读条结束后撤销相应窗口。
 
-`ScriptForecastSource` 按地区和当前角色的授权快照读取同来源脚本与预报。无轴条目使用 `encounterId = ecs-<dutyKey>` 和脚本组摘要前 16 位，禁止声明固定阶段或覆盖时间窗。带轴条目保留轴的 `encounterHash`，同时校验脚本组摘要。无确定技能编号的脚本只提供实测读条时机。
+`ScriptForecastSource` 按地区和当前角色的授权快照读取同来源脚本与预报。无轴条目使用 `encounterId = ecs-<dutyKey>` 和 `liveCasts.contentHash` 前 16 位，禁止声明固定阶段或覆盖时间窗。带轴条目保留轴的 `encounterHash`，同时校验 `liveCasts.contentHash`。无确定技能编号的脚本只提供实测读条时机。
 
 区域编号优先来自副本轴、清单或流程。缺少编号的脚本包只能沿用已确认的同名副本映射。更换区域、角色授权或内容包后，先清除原预报，再接收本次加载结果。自定义副本目录绕过内容包校验，启用时停用包内脚本预报。PvP 也不使用脚本预报。
 

@@ -193,7 +193,7 @@ public sealed class DR2d21066MechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -214,7 +214,7 @@ public sealed class DR2d21066MechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(aid, postMeta[i].ActionId);
             nowMs += 1_000L;
@@ -243,7 +243,7 @@ public sealed class DR2d21066MechanicsTests
             var count = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != aid)
+                if (sink.Hazards[i].ActionId != aid)
                     continue;
                 count++;
                 Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -269,8 +269,8 @@ public sealed class DR2d21066MechanicsTests
 
         foreach (var (aid, _, _) in expectedCleaves)
         {
-            for (var i = 0; i < sinkAdd.HazardMeta.Length; i++)
-                Assert.NotEqual(aid, sinkAdd.HazardMeta[i].ActionId);
+            for (var i = 0; i < sinkAdd.Hazards.Length; i++)
+                Assert.NotEqual(aid, sinkAdd.Hazards[i].ActionId);
         }
     }
 

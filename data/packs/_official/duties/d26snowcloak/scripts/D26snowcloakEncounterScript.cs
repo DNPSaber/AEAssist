@@ -96,8 +96,6 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_shrunk)
-                    sink.SetArenaBounds(ArenaBoundsSpec.Circle(center, 12f));
                 var endSec = _warningEndSec;
                 if (_warningActive && endSec > world.NowSec)
                     sink.SubmitHazard(HazardSpec.Donut(center, 12f, 20f, MathF.Max(world.NowSec, endSec - 0.35f), endSec, id: TundraActionId, actionId: TundraActionId));
@@ -202,8 +200,6 @@ public sealed class D26snowcloakEncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_opened)
-                    sink.SetArenaBounds(ArenaBoundsSpec.Circle(new Vector2(-48f, -125f), 34f));
             }
         }
 

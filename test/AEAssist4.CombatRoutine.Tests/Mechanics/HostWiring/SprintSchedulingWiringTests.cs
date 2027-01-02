@@ -325,7 +325,7 @@ public sealed class SprintSchedulingWiringTests
         var frame = MakeCombatFrame(10_000L, JobId.BlackMage, JobRole.MagicDps, inCombat: true) with
         {
             Party = new[] { new PartyMemberSnapshot { Slot = 2, ObjectId = 1002UL } },
-            Statuses = new[] { new StatusSnapshot(PlayerId, statusId, source, remainingMs, null) }
+            Statuses = new[] { new StatusSnapshot(PlayerId, statusId, source, remainingMs, null) { IsPermanent = remainingMs == 0L } }
         };
 
         Assert.Equal(shouldSprint, MechanicsCoordinator.TryBuildSprintScheduleRequest(

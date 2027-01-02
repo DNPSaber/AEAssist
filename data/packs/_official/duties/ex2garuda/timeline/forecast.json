@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex2garuda",
   "encounterId": "ecs-ex2garuda",
-  "encounterHash": "76ed5ecd3f6ac9b0",
-  "liveCasts": {"scriptHash":"76ed5ecd3f6ac9b0a2c29e6014e37f010bab3f015b500b387e7c746d8a39e694","cast":[],"area":[1380,1382,1549,1550,1553,1555,1777],"damage":[1384,1554],"knockback":[]},
+  "encounterHash": "e0bf4082653b18e8",
+  "liveCasts": {"contentHash":"e0bf4082653b18e865e969667c7bb3df5e424c0a4ce2416f34d24e03ca039e68","cast":[],"area":[1380,1382,1549,1550,1553,1555,1777],"damage":[1384,1554],"knockback":[]},
   "coverage": [],
   "windows": []
 }

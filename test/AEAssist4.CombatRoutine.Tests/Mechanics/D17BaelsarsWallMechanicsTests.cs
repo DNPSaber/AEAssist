@@ -196,7 +196,7 @@ public sealed class D17BaelsarsWallMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -213,7 +213,7 @@ public sealed class D17BaelsarsWallMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(aid, postMeta[i].ActionId);
             nowMs += 1_000L;
@@ -349,8 +349,8 @@ public sealed class D17BaelsarsWallMechanicsTests
             Step(script, tracker, sink, 52_000L, ref frameIdx, GriffinCenter, GriffinCenter,
                 bladesAlive,
                 [new CombatEvent(CombatEventKind.CastStarted, BladeBaseEntityId, 7372u, 52_000L, 3, 3UL)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(7372u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(7372u, sink.Hazards[i].ActionId);
 
             var oneDead = new EntitySnapshot[10];
             Array.Copy(bladesAlive, oneDead, 10);
@@ -358,9 +358,9 @@ public sealed class D17BaelsarsWallMechanicsTests
 
             Step(script, tracker, sink, 53_000L, ref frameIdx, GriffinCenter, GriffinCenter, oneDead, []);
             var hasCorrosion = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 7372u)
+                if (sink.Hazards[i].ActionId == 7372u)
                     hasCorrosion = true;
             }
             Assert.True(hasCorrosion);

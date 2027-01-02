@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d01tower_of_zot",
   "encounterId": "ecs-d01tower_of_zot",
-  "encounterHash": "eac9aaf2809da303",
-  "liveCasts": {"scriptHash":"eac9aaf2809da30330169ceaff0c8950cce178c350295bdba2a6becad1409f3e","cast":[],"area":[25237,25238,25239,25240,25251,25256,25263,25264,25265,25266,25267,25268,25269,25270,25271,25272,25275,25278,25286],"damage":[25248,25253,25255,25257,25259,25273,25280,25290],"knockback":[]},
+  "encounterHash": "522a9b256fec603b",
+  "liveCasts": {"contentHash":"522a9b256fec603b410278b6d4586462157522083d3344bb1c2a155fba0e97d8","cast":[],"area":[25237,25238,25239,25240,25251,25256,25263,25264,25265,25266,25267,25268,25269,25270,25271,25272,25275,25278,25286],"damage":[25248,25253,25255,25257,25259,25273,25280,25290],"knockback":[]},
   "coverage": [],
   "windows": []
 }

@@ -1138,28 +1138,44 @@ public sealed class AcrCommonTests
         ]);
         var schedule = new TimelineSchedule(60_000, [], [], [], [], [], graph);
         var view = new AcrTimelineView();
-        var zeroHint = new WorldHints { IsAvailable = true, NextDowntimeInMs = 0 };
-        var futureHint = new WorldHints { IsAvailable = true, NextDowntimeInMs = 500 };
+        var zeroHintFrame = default(CombatFrame) with { WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 0 } };
+        var futureHintFrame = default(CombatFrame) with { WorldHints = new WorldHints { IsAvailable = true, NextDowntimeInMs = 500 } };
 
         view.Refresh(new PhaseTimeline(schedule, new("untargetable", 2_000, 0)));
         Assert.False(view.IsGlobalDowntimeAt(2_000, hasAttackableTarget: true));
         Assert.True(view.IsGlobalDowntimeAt(2_000, hasAttackableTarget: false));
-        Assert.Equal(long.MaxValue, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: true));
-        Assert.Equal(500L, view.EffectiveDowntimeInMs(futureHint, 2_000, hasAttackableTarget: true));
-        Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: false));
+        Assert.Equal(long.MaxValue, view.EffectiveDowntimeInMs(zeroHintFrame, 2_000, hasAttackableTarget: true));
+        Assert.Equal(500L, view.EffectiveDowntimeInMs(futureHintFrame, 2_000, hasAttackableTarget: true));
+        Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHintFrame, 2_000, hasAttackableTarget: false));
+
+        // 宿主已发布 TimingProjection 时，AcrTimelineView 直接消费单点投影，不再依赖调用方传 WorldHints。
+        var projectedFrame = zeroHintFrame with
+        {
+            TimingProjection = new EncounterTimingProjection(
+                IsProjected: true,
+                EffectiveDowntimeInMs: 7_777L,
+                GlobalActionLockInMs: 9_000L,
+                PrimaryTargetUntargetableInMs: 0L,
+                FightRemainingMs: 12_345L,
+                IsPhaseGraphActive: true,
+                HasAttackableTarget: true,
+                IsGlobalDowntime: false)
+        };
+        Assert.Equal(7_777L, view.EffectiveDowntimeInMs(projectedFrame, 2_000, hasAttackableTarget: false));
+        Assert.Equal(12_345L, view.FightRemainingMs(projectedFrame, 2_000));
 
         // 当前处于不可选中窗但仍有可攻击目标时，后续 ActionLocked / PlayerDead 窗必须返回剩余时间而非 long.MaxValue。
         view.Refresh(new PhaseTimeline(schedule, new("untargetable_then_lock", 2_000, 1)));
-        Assert.Equal(4_000L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: true));
-        Assert.Equal(500L, view.EffectiveDowntimeInMs(futureHint, 2_000, hasAttackableTarget: true));
-        Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: false));
+        Assert.Equal(4_000L, view.EffectiveDowntimeInMs(zeroHintFrame, 2_000, hasAttackableTarget: true));
+        Assert.Equal(500L, view.EffectiveDowntimeInMs(futureHintFrame, 2_000, hasAttackableTarget: true));
+        Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHintFrame, 2_000, hasAttackableTarget: false));
 
         view.Refresh(new PhaseTimeline(schedule, new("untargetable_then_dead", 2_000, 2)));
-        Assert.Equal(6_000L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: true));
+        Assert.Equal(6_000L, view.EffectiveDowntimeInMs(zeroHintFrame, 2_000, hasAttackableTarget: true));
 
         view.Refresh(new PhaseTimeline(schedule, new("locked", 2_000, 3)));
         Assert.True(view.IsGlobalDowntimeAt(2_000, hasAttackableTarget: true));
-        Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHint, 2_000, hasAttackableTarget: true));
+        Assert.Equal(0L, view.EffectiveDowntimeInMs(zeroHintFrame, 2_000, hasAttackableTarget: true));
     }
 
     [Fact]
@@ -1962,6 +1978,13 @@ public sealed class AcrCommonTests
         };
         Assert.False(ChannelGuard.IsChanneling(expiredFrame, PaladinJobFacts.PassageOfArmsStatus));
         Assert.Null(ChannelGuard.HoldIfChanneling(expiredFrame, PaladinJobFacts.PassageOfArmsStatus));
+
+        var permanentFrame = idleFrame with
+        {
+            Statuses = new[] { new StatusSnapshot(PlayerId, PaladinJobFacts.PassageOfArmsStatus, PlayerId, 0, 1) { IsPermanent = true } },
+        };
+        Assert.True(ChannelGuard.IsChanneling(permanentFrame, PaladinJobFacts.PassageOfArmsStatus));
+        Assert.Equal(ResolverOutcome.StopLane, ChannelGuard.HoldIfChanneling(permanentFrame, PaladinJobFacts.PassageOfArmsStatus)?.Outcome);
 
         var activeFrame = idleFrame with
         {
@@ -2822,7 +2845,10 @@ public sealed class AcrCommonTests
             TargetLocationYalms: null,
             OccurredAtMs: 4_800,
             State: ExecutionHistoryState.Submitted,
-            Evidence: ExecutionEvidenceKind.RequestAccepted);
+            Evidence: ExecutionEvidenceKind.RequestAccepted)
+        {
+            Origin = ExecutionOrigin.HostManual
+        };
         var frame = BaseFrame() with
         {
             Header = new(5_000, 1, 1),

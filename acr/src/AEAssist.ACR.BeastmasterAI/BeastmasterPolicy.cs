@@ -35,7 +35,7 @@ internal static class BeastmasterPolicy
         }
 
         var summon = IntentBuild.Ogcd(Battlehorn1.Key, target: ActionTarget.Self, prePull: prePull);
-        return prePull ? summon : ResolverResult.Execute(summon.Intent with { AllowIdleOgcd = true });
+        return prePull ? summon : ResolverResult.Execute(summon.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     public static ResolverResult Gcd(
@@ -93,7 +93,7 @@ internal static class BeastmasterPolicy
             && !BeastmasterDefense.HasAnyBorrowedInstinct(frame))
         {
             var ogcdResult = Ogcd(frame, context, timeline, schedule, defense, out var ogcdRuleId);
-            if (ogcdResult.Outcome == ResolverOutcome.Execute && ogcdResult.Intent.AllowIdleOgcd)
+            if (ogcdResult.Outcome == ResolverOutcome.Execute && ogcdResult.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle)
             {
                 result = ogcdResult;
                 matchedRuleId = ogcdRuleId;
@@ -251,6 +251,7 @@ internal static class BeastmasterPolicy
     }
 
     internal static long TargetAvailableRemainingMs(
+        ICombatFrame frame,
         AcrTimelineView? timeline,
         TimelineSchedule? schedule,
         in EntitySnapshot target,
@@ -261,7 +262,7 @@ internal static class BeastmasterPolicy
             : (schedule?.PhaseGraph is not null
                 ? long.MaxValue
                 : AcrTimelineView.TargetWindow(schedule?.Targets, target.DataId, nowMs, target.ObjectId).AvailableRemainingMs);
-        return Math.Min(timeline?.EffectiveDowntimeInMs(default, nowMs, hasAttackableTarget: true) ?? long.MaxValue, targetAvail);
+        return Math.Min(timeline?.EffectiveDowntimeInMs(frame, nowMs, hasAttackableTarget: true) ?? long.MaxValue, targetAvail);
     }
 
     internal static bool IsDyingDungeonPack(
@@ -318,7 +319,7 @@ internal static class BeastmasterPolicy
 
     internal static ResolverResult SelfOgcd(in ActionCatalogEntry action, bool allowIdle = false) =>
         allowIdle
-            ? ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : IntentBuild.Ogcd(action.Key, target: ActionTarget.Self);
 
     internal static bool HasStatus(ICombatFrame frame, uint statusId) =>

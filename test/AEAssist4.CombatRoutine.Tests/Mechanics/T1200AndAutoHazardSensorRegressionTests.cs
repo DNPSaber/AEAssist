@@ -144,8 +144,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
                 new CombatEvent[] { new(CombatEventKind.Tether, Fang1Id, 86u, 10_000L, SourceOrdinal: 2, SourceSequence: 1, TargetObjectId: BossP2Id) })
         };
         Span<HazardPrimitive> dest = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = stackalloc HazardMetadata[8];
-        Assert.Equal(0, sensor.SenseHazards(in f0, dest, meta, nowSec: 10.0f));
+        Assert.Equal(0, sensor.SenseHazards(in f0, dest, nowSec: 10.0f));
 
         // 2. Unowned Boss-to-Ally tether materializes as AllyOwnedDynamic capsule with snapshot StartSec (not TTI=0).
         var f1 = f0 with
@@ -154,7 +153,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             Events = new CombatEventBatch(10_984L, 11_000L, new EventLoss(EventLossKind.Complete, null),
                 new CombatEvent[] { new(CombatEventKind.Tether, BossP2Id, 86u, 11_000L, SourceOrdinal: 2, SourceSequence: 2, TargetObjectId: Ally3Id) })
         };
-        var n1 = sensor.SenseHazards(in f1, dest, meta, nowSec: 11.0f);
+        var n1 = sensor.SenseHazards(in f1, dest, nowSec: 11.0f);
         Assert.Equal(1, n1);
         Assert.Equal(HazardKind.Capsule, dest[0].Kind);
         Assert.Equal(HazardCertainty.AllyOwnedDynamic, dest[0].Certainty);
@@ -168,7 +167,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             Events = new CombatEventBatch(13_984L, 14_000L, new EventLoss(EventLossKind.Complete, null),
                 new CombatEvent[] { new(CombatEventKind.TetherBroken, BossP2Id, 0u, 14_000L, SourceOrdinal: 2, SourceSequence: 3) })
         };
-        var n2 = sensor.SenseHazards(in f2, dest, meta, nowSec: 14.0f);
+        var n2 = sensor.SenseHazards(in f2, dest, nowSec: 14.0f);
         Assert.Equal(0, n2);
         Assert.Equal(0, sensor.TrackedEventHazardCount);
 
@@ -184,9 +183,9 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
                 })
         };
         ReadOnlySpan<uint> ownedTethers = [86u];
-        var n3 = sensor.SenseHazards(in f3, dest, meta, nowSec: 15.0f, engineOwnedTetherIds: ownedTethers);
+        var n3 = sensor.SenseHazards(in f3, dest, nowSec: 15.0f, engineOwnedTetherIds: ownedTethers);
         Assert.Equal(1, n3);
-        Assert.Equal(99u, meta[0].ActionId);
+        Assert.Equal(99u, dest[0].ActionId);
     }
 
     [Fact]
@@ -235,8 +234,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
 
             Assert.Contains(218u, sink.EngineOwnedHeadmarkerIds.ToArray());
             Span<HazardPrimitive> sensed = new HazardPrimitive[16];
-            Span<HazardMetadata> meta = stackalloc HazardMetadata[16];
-            Assert.Equal(0, sensor.SenseHazards(in p1Frame, sensed, meta, nowSec: 10.0f,
+            Assert.Equal(0, sensor.SenseHazards(in p1Frame, sensed, nowSec: 10.0f,
                 engineOwnedActionIds: sink.EngineOwnedActionIds,
                 engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds,
                 engineOwnedTetherIds: sink.EngineOwnedTetherIds));
@@ -281,7 +279,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             Assert.Contains(218u, sink.EngineOwnedHeadmarkerIds.ToArray());
             Assert.Contains(37753u, sink.EngineOwnedActionIds.ToArray());
             Assert.Contains(86u, sink.EngineOwnedTetherIds.ToArray());
-            Assert.Equal(0, sensor.SenseHazards(in p2StartFrame, sensed, meta, nowSec: 100.0f,
+            Assert.Equal(0, sensor.SenseHazards(in p2StartFrame, sensed, nowSec: 100.0f,
                 engineOwnedActionIds: sink.EngineOwnedActionIds,
                 engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds,
                 engineOwnedTetherIds: sink.EngineOwnedTetherIds));
@@ -291,7 +289,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             var spreadCountAtStart = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 37752u)
+                if (sink.Hazards[i].ActionId == 37752u)
                 {
                     spreadCountAtStart++;
                     Assert.Equal(HazardCertainty.DeterministicStatic, sink.Hazards[i].Certainty);
@@ -312,7 +310,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             p2Mod.Emit(in w5130, sink);
             var spreadAliveAt5130 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
-                if (sink.HazardMeta[i].ActionId == 37752u && sink.Hazards[i].EndSec > w5130.NowSec)
+                if (sink.Hazards[i].ActionId == 37752u && sink.Hazards[i].EndSec > w5130.NowSec)
                     spreadAliveAt5130++;
             Assert.Equal(3, spreadAliveAt5130);
 
@@ -340,7 +338,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             p2Mod.Update(in w13350);
             p2Mod.Emit(in w13350, sink);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(37730u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(37730u, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec > w13350.NowSec);
 
             // DutysEdge LineStack (35567 -> 4x 37750 at +5.39s, +2.12s, +2.12s, +2.12s): emits SoakCorridor and survives across 2.12s gaps!
@@ -687,7 +685,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             var oobXZ = new Vector2(oobPlayerPos.X, oobPlayerPos.Z);
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                Assert.Equal(37716u, sink.HazardMeta[i].ActionId);
+                Assert.Equal(37716u, sink.Hazards[i].ActionId);
                 minSdf = MathF.Min(minSdf, sink.Hazards[i].SignedDistanceAt(oobXZ, world.NowSec));
             }
             Assert.True(minSdf < -1.0f, $"Expected player at (88.69, 128.47) to be deeply inside Dawn of an Age outer warning strips, got minSdf={minSdf:F3}");
@@ -1038,8 +1036,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             Party = party
         };
         Span<HazardPrimitive> dest = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = stackalloc HazardMetadata[8];
-        var n0 = sensor.SenseHazards(in fZero, dest, meta, nowSec: 10.0f);
+        var n0 = sensor.SenseHazards(in fZero, dest, nowSec: 10.0f);
         Assert.Equal(1, n0);
         Assert.InRange(dest[0].StartSec, 9.99f, 10.01f);
         Assert.InRange(dest[0].EndSec, 10.20f, 10.30f);
@@ -1051,7 +1048,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             Header = new CombatFrameHeader(10_050L, TerritoryT1200, 1UL),
             Entities = new[] { bossNotCasting }
         };
-        var n1 = sensor.SenseHazards(in fAfterCast, dest, meta, nowSec: 10.05f);
+        var n1 = sensor.SenseHazards(in fAfterCast, dest, nowSec: 10.05f);
         Assert.Equal(1, n1);
         Assert.InRange(dest[0].EndSec, 10.16f, 10.18f);
 
@@ -1062,7 +1059,7 @@ public sealed class T1200AndAutoHazardSensorRegressionTests
             Events = new CombatEventBatch(10_050L, 10_070L, new EventLoss(EventLossKind.Complete, null),
                 new CombatEvent[] { new(CombatEventKind.ActionEffect, BossP1Id, AoeActionId, 10_070L, SourceOrdinal: 2, SourceSequence: 1) })
         };
-        var n2 = sensor.SenseHazards(in fEffect, dest, meta, nowSec: 10.07f);
+        var n2 = sensor.SenseHazards(in fEffect, dest, nowSec: 10.07f);
         Assert.Equal(0, n2);
     }
 

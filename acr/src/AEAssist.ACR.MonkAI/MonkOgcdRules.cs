@@ -107,7 +107,7 @@ internal static class MonkOgcdRules
             && MonkPolicy.ReadyOnTarget(ctx.Frame, HowlingFist, ctx.Target, ctx.Distance is <= EnlightenmentLineLength))
         {
             var ogcd = IntentBuild.Ogcd(HowlingFist.Key, target: ctx.Hostile);
-            return ogcd with { Intent = ogcd.Intent with { AllowIdleOgcd = true } };
+            return ogcd with { Intent = ogcd.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle } };
         }
 
         return ResolverResult.NoDecision;

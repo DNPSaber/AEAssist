@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "ex1zodiark",
   "encounterId": "ecs-ex1zodiark",
-  "encounterHash": "ca72908278abae1b",
-  "liveCasts": {"scriptHash":"ca72908278abae1be51431614060911c658f90c9cfc6ae28916008c6d7378079","cast":[],"area":[26602],"damage":[],"knockback":[]},
+  "encounterHash": "1c55156bfebc1d8d",
+  "liveCasts": {"contentHash":"1c55156bfebc1d8d906987313b6ffe6954f5abfea1fda4f2f0f367a12934a2e0","cast":[],"area":[26602],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

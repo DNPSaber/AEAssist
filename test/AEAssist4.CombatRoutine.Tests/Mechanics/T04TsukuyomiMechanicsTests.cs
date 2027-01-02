@@ -258,7 +258,7 @@ public sealed class T04TsukuyomiMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(10f, sink.Hazards[0].Param1);
-            Assert.Equal(AidTsukiNoMaiogi, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidTsukiNoMaiogi, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - fanNow >= 4.5f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 
@@ -284,7 +284,7 @@ public sealed class T04TsukuyomiMechanicsTests
             var seenCleave = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.True(sink.Hazards[i].StartSec >= sink.Hazards[i].EndSec - 0.4f);
                 if (aid == AidDarkBlade)
                 {
@@ -354,7 +354,7 @@ public sealed class T04TsukuyomiMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(15f, sink.Hazards[0].Param1);
-            Assert.Equal(AidTormentA, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidTormentA, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].EndSec - tbNow <= 4.1f);
             Assert.Contains(TankAllyId, sink.LiveTankBusterTargetIds.ToArray());
 

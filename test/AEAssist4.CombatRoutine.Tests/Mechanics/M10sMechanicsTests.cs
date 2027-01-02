@@ -328,9 +328,9 @@ public sealed class M10sMechanicsTests
             Assert.True(sink.Goal.TargetPosition.X < 100f, $"Xtreme Fire cleanse stack should be on Blue (West) side, got {sink.Goal.TargetPosition}");
 
             var redStackIdx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidReEntryBlast)
+                if (sink.Hazards[i].ActionId == AidReEntryBlast)
                 {
                     redStackIdx = i;
                     break;
@@ -385,9 +385,9 @@ public sealed class M10sMechanicsTests
             var nowSec = Step(module, tracker, sink, 420_100L, ref frameIdx, 4, party, entities);
             Assert.False(sink.HasGoal, "Bailout non-carrier must NEVER receive a StackOnAlly goal.");
             var bailoutHazards = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId is AidBailout1 or AidBailout2)
+                if (sink.Hazards[i].ActionId is AidBailout1 or AidBailout2)
                 {
                     bailoutHazards++;
                     Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
@@ -489,9 +489,9 @@ public sealed class M10sMechanicsTests
             Step(module, tracker, sink, 63_400L, ref frameIdx, 0, party, entities);
 
             var cbIdx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidCutbackBlaze)
+                if (sink.Hazards[i].ActionId == AidCutbackBlaze)
                 {
                     cbIdx = i;
                     break;
@@ -503,8 +503,8 @@ public sealed class M10sMechanicsTests
             // Clears immediately on EventCast 46538.
             module.DispatchEventCast(in redBoss, new ActorCastInfo { ActionId = AidCutbackBlaze }, 63.7f);
             Step(module, tracker, sink, 63_800L, ref frameIdx, 0, party, entities);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(AidCutbackBlaze, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(AidCutbackBlaze, sink.Hazards[i].ActionId);
 
             // 2. Deep Varial cast race: 46547 (6.8s -> 277.8s) arrives first, then shorter 47249 (5.0s -> 276.0s).
             module.DispatchCastStarted(in blueBoss, new ActorCastInfo
@@ -527,9 +527,9 @@ public sealed class M10sMechanicsTests
             // At 277.2s (after 47249 would have expired), 46547 cone must STILL be active with EndSec=277.8s and delayed StartSec.
             Step(module, tracker, sink, 277_200L, ref frameIdx, 0, party, entities);
             var dvIdx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidDeepVarial)
+                if (sink.Hazards[i].ActionId == AidDeepVarial)
                 {
                     dvIdx = i;
                     break;
@@ -622,7 +622,7 @@ public sealed class M10sMechanicsTests
             Step(module, tracker, sink, 50_500L, ref frameIdx, 0, party, entities);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Donut, sink.Hazards[0].Kind);
-            Assert.Equal(0u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(0u, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].StartSec, 54.6f, 54.7f);
 
             // 2. Awesome Slab (status 2056 extra 0x3ED) uses 6y radius; Awesome Splash (0x3EE) uses delayed StartSec.
@@ -632,9 +632,9 @@ public sealed class M10sMechanicsTests
             // Local player slot 0 (MT, LP1) avoids H2 (LP2) Slab at 6y radius.
             Step(module, tracker, sink, 61_000L, ref frameIdx, 0, party, entities);
             var slabIdx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidAwesomeSlab)
+                if (sink.Hazards[i].ActionId == AidAwesomeSlab)
                 {
                     slabIdx = i;
                     break;
@@ -647,9 +647,9 @@ public sealed class M10sMechanicsTests
             module.DispatchStatusGain(in blueBoss, new ActorStatusEvent { StatusId = SidAwesomeSignal, ExtraParam = (ushort)0x3EEu }, 70f);
             Step(module, tracker, sink, 71_000L, ref frameIdx, 0, party, entities);
             var splashIdx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidAwesomeSplash)
+                if (sink.Hazards[i].ActionId == AidAwesomeSplash)
                 {
                     splashIdx = i;
                     break;

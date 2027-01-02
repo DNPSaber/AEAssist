@@ -22,12 +22,12 @@
 ## 模式与命令
 
 ```powershell
-dotnet build test/AEAssist4.Simulator -c Debug -p:Platform=x64
+dotnet build test/AEAssist4.Simulator -c Release -p:Platform=x64
 dotnet run --project test/AEAssist4.Simulator -p:Platform=x64 -- --smoke
 dotnet run --project test/AEAssist4.Simulator -p:Platform=x64 -- --combat-smoke
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --headless-smoke
-dotnet Output/Debug/Simulator/AEAssist4.Simulator.dll --replay-check --replay=<fight.json> --encounter=<encounter.json>
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -NoBuild -Configuration Debug
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --headless-smoke
+dotnet Output/Release/Simulator/AEAssist4.Simulator.dll --replay-check --replay=<fight.json> --encounter=<encounter.json>
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/ui-test/run-ui-tests.ps1 -NoBuild -Configuration Release
 ```
 
 - **模式互斥**：`--combat-smoke`、`--headless-smoke`、`--ui-test` 与 `--replay-check` 互斥，同时指定在 `Program.ParseMode` 抛 `ArgumentException`。

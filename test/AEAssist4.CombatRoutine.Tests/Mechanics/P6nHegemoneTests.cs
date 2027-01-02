@@ -167,7 +167,7 @@ public sealed class P6nHegemoneTests : IDisposable
         Emit(149f);
         CheckCone(31252, Cells.RotationRad, Hits[0]);
         CheckCone(31253, Claw.RotationRad, Hits[0]);
-        Assert.DoesNotContain(_sink.HazardMeta.ToArray(), h => h.ActionId is 31254 or 31255);
+        Assert.DoesNotContain(_sink.Hazards.ToArray(), h => h.ActionId is 31254 or 31255);
         Assert.True(_sink.FutureHazards.IsEmpty);
         if (cancel)
         {
@@ -204,7 +204,7 @@ public sealed class P6nHegemoneTests : IDisposable
         Emit(impact - 0.9f);
         CheckGrid(["X..X", ".XX.", "X..X", ".XX."], impact);
         Emit(impact + 3f);
-        Assert.DoesNotContain(_sink.HazardMeta.ToArray(), h => h.ActionId == 30805);
+        Assert.DoesNotContain(_sink.Hazards.ToArray(), h => h.ActionId == 30805);
     }
 
     [Fact]
@@ -330,7 +330,7 @@ public sealed class P6nHegemoneTests : IDisposable
         Emit(95.2f, Player.PosXZ, [infection with { RemainingSec = 3f }], [Player, InfectedAlly]);
         AssertReleased();
         var cone = Assert.Single(_sink.Hazards.ToArray());
-        Assert.Equal(31213u, Assert.Single(_sink.HazardMeta.ToArray()).ActionId);
+        Assert.Equal(31213u, Assert.Single(_sink.Hazards.ToArray()).ActionId);
         Assert.InRange(cone.EndSec, 103f, 103.2f);
         Vector2 Point(float offset, float distance) =>
             InfectedAlly.PosXZ + MechanicsMath.DirectionFromFacing(InfectedAlly.FacingRad + offset) * distance;
@@ -469,7 +469,7 @@ public sealed class P6nHegemoneTests : IDisposable
 
     private void CheckGrid(string[] rows, float impact)
     {
-        var tiles = _sink.Hazards.ToArray().Where((_, i) => _sink.HazardMeta[i].ActionId == 30805).ToArray();
+        var tiles = _sink.Hazards.ToArray().Where((_, i) => _sink.Hazards[i].ActionId == 30805).ToArray();
         Assert.All(tiles, h => Assert.InRange(h.EndSec, impact - 0.15f, impact + 0.15f));
         for (var z = 0; z < 4; ++z)
         for (var x = 0; x < 4; ++x)
@@ -525,7 +525,7 @@ public sealed class P6nHegemoneTests : IDisposable
     }
 
     private HazardPrimitive Hazard(uint actionId) => _sink.Hazards.ToArray()
-        .Where((_, i) => _sink.HazardMeta[i].ActionId == actionId).MinBy(h => h.EndSec);
+        .Where((_, i) => _sink.Hazards[i].ActionId == actionId).MinBy(h => h.EndSec);
 
     private void Emit(float now, Vector2 position = default, ReadOnlySpan<EncounterStatus> statuses = default,
         ReadOnlySpan<EncounterActor> party = default)

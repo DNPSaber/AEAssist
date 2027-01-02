@@ -3674,7 +3674,7 @@ public sealed class SamuraiCombatRunTests
         Assert.Equal(ResolverOutcome.Execute, prePullOgcd.Outcome);
         Assert.Equal("meikyo-shisui", prePullOgcd.Intent.ActionKey.Value);
         Assert.True(prePullOgcd.Intent.PrePull);
-        Assert.True(prePullOgcd.Intent.AllowIdleOgcd);
+        Assert.True(prePullOgcd.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         // 2. 近战位内倒数 300ms 且持明镜：打出月光而非燕飞。
         var meleeWithMeikyoFrame = BuildSamuraiFrame(
@@ -3764,6 +3764,9 @@ public sealed class SamuraiCombatRunTests
                     OccurredAtMs: 9_800,
                     State: ExecutionHistoryState.Submitted,
                     Evidence: ExecutionEvidenceKind.RequestAccepted)
+                {
+                    Origin = ExecutionOrigin.HostManual
+                }
             })
         };
         Assert.Equal(ResolverOutcome.NoDecision, gcd(manualMeikyoFrame, resolverCtx).Outcome);
@@ -3810,6 +3813,9 @@ public sealed class SamuraiCombatRunTests
                     OccurredAtMs: 9_850,
                     State: ExecutionHistoryState.Submitted,
                     Evidence: ExecutionEvidenceKind.RequestAccepted)
+                {
+                    Origin = ExecutionOrigin.HostManual
+                }
             })
         };
         Assert.Equal(ResolverOutcome.NoDecision, ogcd(manualShintenFrame, resolverCtx).Outcome);

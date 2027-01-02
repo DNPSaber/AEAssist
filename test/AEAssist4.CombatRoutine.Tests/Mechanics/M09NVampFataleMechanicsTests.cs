@@ -261,14 +261,14 @@ public sealed class M09NVampFataleMechanicsTests
 
             var foundAether = false;
             var foundHardcoreBig = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidAetherlettingSpread && sink.Hazards[i].Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidAetherlettingSpread && sink.Hazards[i].Kind == HazardKind.Circle)
                 {
                     foundAether = true;
                     Assert.Equal(6.5f, sink.Hazards[i].Param1, 2);
                 }
-                if (sink.HazardMeta[i].ActionId == AidHardcoreBig && sink.Hazards[i].Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidHardcoreBig && sink.Hazards[i].Kind == HazardKind.Circle)
                 {
                     foundHardcoreBig = true;
                     Assert.Equal(15.5f, sink.Hazards[i].Param1, 2);
@@ -363,9 +363,9 @@ public sealed class M09NVampFataleMechanicsTests
                 new CombatEvent(CombatEventKind.CastStarted, BossId, AidSadisticScreechCast, 40_000L, 1, 1UL, AuxiliaryValue: 5000u)
             ]);
             var screechRects = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidSadisticScreechCast && sink.Hazards[i].Kind == HazardKind.Rect)
+                if (sink.Hazards[i].ActionId == AidSadisticScreechCast && sink.Hazards[i].Kind == HazardKind.Rect)
                     screechRects++;
             }
             Assert.Equal(2, screechRects);
@@ -481,7 +481,7 @@ public sealed class M09NVampFataleMechanicsTests
             var nowSec = Step(module, tracker, sink, 384_364L, ref frameIdx, livePlayerXZ, entitiesAfter100, Array.Empty<CombatEvent>());
 
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidHalfMoon7, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidHalfMoon7, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
             Assert.Equal(64f, sink.Hazards[0].Param1, 2);
             Assert.True(sink.Hazards[0].SignedDistance(livePlayerXZ) < 0f);
@@ -516,7 +516,7 @@ public sealed class M09NVampFataleMechanicsTests
                 new CombatEvent(CombatEventKind.CastFinished, Helper1Id, AidHalfMoon7, 389_281L, 3, 4UL)
             ]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidHalfMoon8, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidHalfMoon8, sink.Hazards[0].ActionId);
             Assert.Equal(0, sink.FutureHazards.Length);
 
             // 5. 第二刀 45913 CastFinished 后全部清空。

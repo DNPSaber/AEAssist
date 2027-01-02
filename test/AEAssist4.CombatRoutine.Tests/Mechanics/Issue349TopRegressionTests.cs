@@ -142,7 +142,7 @@ public sealed class Issue349TopRegressionTests
             var foundWaveCannon = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidWaveCannonKyrios && sink.Hazards[i].OwnerEntityId == 1002UL)
+                if (sink.Hazards[i].ActionId == AidWaveCannonKyrios && sink.Hazards[i].OwnerEntityId == 1002UL)
                     foundWaveCannon = true;
             }
             Assert.True(foundWaveCannon);
@@ -159,7 +159,7 @@ public sealed class Issue349TopRegressionTests
             {
                 if (sink.Hazards[i].OwnerEntityId == 1003UL && MathF.Abs(sink.Hazards[i].Param1 - 14f) < 0.01f)
                 {
-                    Assert.Equal(AidOptimizedMeteorAOE, sink.HazardMeta[i].ActionId);
+                    Assert.Equal(AidOptimizedMeteorAOE, sink.Hazards[i].ActionId);
                     foundMeteor = true;
                 }
             }
@@ -183,7 +183,7 @@ public sealed class Issue349TopRegressionTests
             {
                 if (sink.Hazards[i].OwnerEntityId == 1002UL && MathF.Abs(sink.Hazards[i].Param1 - 7f) < 0.01f)
                 {
-                    Assert.Equal(AidOptimizedFire, sink.HazardMeta[i].ActionId);
+                    Assert.Equal(AidOptimizedFire, sink.Hazards[i].ActionId);
                     foundFire = true;
                 }
             }
@@ -199,8 +199,8 @@ public sealed class Issue349TopRegressionTests
             Assert.True(foundSpotlight);
 
             // 确保非空 HazardMeta 均携带真实 ActionId（未退化为 0u）。
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(0u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(0u, sink.Hazards[i].ActionId);
 
             // 抑制未使用常量告警。
             Assert.True(AidPantokrator > 0u && AidSpotlight > 0u);

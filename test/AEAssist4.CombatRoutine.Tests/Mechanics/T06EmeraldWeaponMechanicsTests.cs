@@ -258,7 +258,7 @@ public sealed class T06EmeraldWeaponMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidTertiusTerminusEstOne, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidTertiusTerminusEstOne, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].EndSec - now1, 10.8f, 11.2f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 

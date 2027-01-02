@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d18copperbell_mines_hard",
   "encounterId": "ecs-d18copperbell_mines_hard",
-  "encounterHash": "29f74995b3256dcd",
-  "liveCasts": {"scriptHash":"29f74995b3256dcdc40a69983309833ddab158dacb9318edae363ebd5a3195db","cast":[1689],"area":[399,720,989,1679,1680,1681,1682,1683,1684,1686,1687,1693],"damage":[1688],"knockback":[]},
+  "encounterHash": "9dd63971b4f7b61c",
+  "liveCasts": {"contentHash":"9dd63971b4f7b61c3d7321ac59f8b89faf48a7542b4eff659061fe0a4bd1a8c5","cast":[],"area":[399,720,989,1679,1680,1681,1682,1683,1684,1686,1687,1689,1693],"damage":[1688],"knockback":[]},
   "coverage": [],
   "windows": []
 }

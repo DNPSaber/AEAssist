@@ -128,9 +128,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
     private readonly BossArenaGate _arenaGate = new();
     private readonly AllyKinematicsTracker _allyKinematics = new();
     private readonly HazardPrimitive[] _baseHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
-    private readonly HazardMetadata[] _baseHazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
     private readonly HazardPrimitive[] _sensedHazards = new HazardPrimitive[SolverWorkspace.MaxHazards];
-    private readonly HazardMetadata[] _sensedHazardMeta = new HazardMetadata[SolverWorkspace.MaxHazards];
     private readonly AllySnapshot[] _allySnapshots = new AllySnapshot[AllyKinematicsTracker.MaxTrackedAllies];
     private readonly TacticalAllyPose[] _allyPoses = new TacticalAllyPose[TacticalInputSlot.MaxAllies];
 
@@ -208,9 +206,6 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
 
     /// <summary>本帧基础合并危险原语切片（不含击退逆像与 SRD 展开，零堆分配）。</summary>
     public ReadOnlySpan<HazardPrimitive> BaseHazards => _baseHazards.AsSpan(0, _baseHazardCount);
-
-    /// <summary>本帧基础合并危险元数据切片（零堆分配）。</summary>
-    public ReadOnlySpan<HazardMetadata> BaseHazardMeta => _baseHazardMeta.AsSpan(0, _baseHazardCount);
 
     /// <summary>本帧队友瞬时位姿切片（零堆分配）。</summary>
     public ReadOnlySpan<TacticalAllyPose> AllyPoses => _allyPoses.AsSpan(0, _allyPoseCount);
@@ -472,7 +467,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         var locoFlags = _auras?.ReadLocomotionFlags() ?? PlayerLocomotionFlags.None;
         var isBetweenAreas = frame.Encounter.IsBetweenAreas == true
             || (locoFlags & PlayerLocomotionFlags.IsBetweenAreas) != 0
-            || (_condition is not null && (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51]));
+            || (_condition is not null && NativeReadinessGuard.IsBetweenAreas(_condition));
         var hasCutsceneKnockdown = frame.Player.ObjectId != 0UL
             && FrameQuery.Status(in frame, frame.Player.ObjectId, StatusCutsceneDownForTheCount) is not null;
         var isOccupied = hasCutsceneKnockdown
@@ -635,13 +630,15 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             arena = ArenaBounds.CreateUnbounded();
         _lastArenaBounds = arena;
 
-        // 2. 自动传感通用读条与事件威胁（按脚本已认领 ActionId/Headmarker/Tether 与实体归属逐项去重）。
+        // 2. 自动传感通用读条与事件威胁（活跃脚本副本禁用盲目头标/连线圈，按已认领 ActionId/Headmarker/Tether 与实体归属逐项去重）。
+        var sensorPolicy = _encounterHost.IsCustomScriptActive
+            ? ScriptSensorPolicy.ScriptedCastsOnly
+            : ScriptSensorPolicy.FullGeneric;
         var sensedCount = _hazardSensor.SenseHazards(
             in frame,
             _sensedHazards,
-            _sensedHazardMeta,
             nowSec,
-            suppressGenericEventHazards: false,
+            sensorPolicy: sensorPolicy,
             engineOwnedActionIds: _sink.EngineOwnedActionIds,
             engineOwnedHeadmarkerIds: _sink.EngineOwnedHeadmarkerIds,
             engineOwnedTetherIds: _sink.EngineOwnedTetherIds,
@@ -670,20 +667,11 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
         // 3. 合并副本引擎威胁与自动传感威胁。
         var baseCount = 0;
         var encounterHazards = _sink.Hazards;
-        var encounterMeta = _sink.HazardMeta;
         for (var i = 0; i < encounterHazards.Length && baseCount < _baseHazards.Length; i++)
-        {
-            _baseHazards[baseCount] = encounterHazards[i];
-            _baseHazardMeta[baseCount] = encounterMeta[i];
-            baseCount++;
-        }
+            _baseHazards[baseCount++] = encounterHazards[i];
 
         for (var i = 0; i < sensedCount && baseCount < _baseHazards.Length; i++)
-        {
-            _baseHazards[baseCount] = _sensedHazards[i];
-            _baseHazardMeta[baseCount] = _sensedHazardMeta[i];
-            baseCount++;
-        }
+            _baseHazards[baseCount++] = _sensedHazards[i];
         _baseHazardCount = baseCount;
 
         // 4. 玩家平面速度 EMA 平滑限幅估计。
@@ -811,10 +799,9 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
             var writeIdx = 0;
             for (var i = 0; i < baseCount; i++)
             {
-                if ((!arena.IsUnbounded && IsUnavoidableFullArenaAutoCircle(in _baseHazards[i], in _baseHazardMeta[i], in arena))
+                if ((!arena.IsUnbounded && IsUnavoidableFullArenaAutoCircle(in _baseHazards[i], in arena))
                     || (arena.IsUnbounded && IsUnsafeUnboundedAutoRaidwideCircle(
                         in _baseHazards[i],
-                        in _baseHazardMeta[i],
                         in arena,
                         hasPlayerPos: true,
                         playerXZ,
@@ -825,10 +812,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
                     continue;
                 }
                 if (writeIdx != i)
-                {
                     _baseHazards[writeIdx] = _baseHazards[i];
-                    _baseHazardMeta[writeIdx] = _baseHazardMeta[i];
-                }
                 writeIdx++;
             }
             baseCount = writeIdx;
@@ -872,7 +856,6 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
                     {
                         if (IsUnsafeUnboundedAutoRaidwideCircle(
                             in _baseHazards[i],
-                            in _baseHazardMeta[i],
                             in arena,
                             hasPlayerPos: true,
                             playerXZ,
@@ -883,10 +866,7 @@ public sealed partial class EncounterPerceptionPipeline : IPreTargetFrameConsume
                             continue;
                         }
                         if (writeIdx != i)
-                        {
                             _baseHazards[writeIdx] = _baseHazards[i];
-                            _baseHazardMeta[writeIdx] = _baseHazardMeta[i];
-                        }
                         writeIdx++;
                     }
                     baseCount = writeIdx;

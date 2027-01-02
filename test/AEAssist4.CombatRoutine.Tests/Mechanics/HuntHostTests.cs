@@ -51,7 +51,7 @@ public sealed class HuntHostTests
         Assert.True(host.HasActiveEncounterEngine);
         Assert.False(host.IsCustomScriptActive);
         Assert.Equal(1, sink.Hazards.Length);
-        Assert.Equal(39099u, sink.HazardMeta[0].ActionId);
+        Assert.Equal(39099u, sink.Hazards[0].ActionId);
         Assert.Equal(2, sink.FutureHazardCount);
         sink.BeginFrame(2);
         var next = frame with { Header = new(2000, 1187, 1), Events = default, CurrentTarget = new(88) };
@@ -177,7 +177,7 @@ public sealed class HuntHostTests
         Assert.True(host.EvaluateFrame(next, 2, 1, sink));
         Assert.False(sink.ContainsOwnedActionId(39099));
         Assert.Equal(1, sink.Hazards.Length);
-        Assert.Equal(27711u, sink.HazardMeta[0].ActionId);
+        Assert.Equal(27711u, sink.Hazards[0].ActionId);
         Assert.Equal(0, sink.FutureHazardCount);
     }
 }

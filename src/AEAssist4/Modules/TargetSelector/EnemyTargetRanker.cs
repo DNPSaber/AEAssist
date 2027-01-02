@@ -29,28 +29,32 @@ internal sealed partial class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dut
     private readonly AoeTargetCandidate[] _candidates = new AoeTargetCandidate[256];
 
     public EntitySnapshot? Pick(in CombatFrame frame, TargetSelectorSettings settings, bool preserveCurrent) =>
-        Pick(frame, settings, preserveCurrent, out _);
+        Pick(new TargetRankRequest(in frame, settings, preserveCurrent), out _, out _);
 
-    public EntitySnapshot? Pick(in CombatFrame frame, TargetSelectorSettings settings, bool preserveCurrent,
-        out AoeTargetingDecision aoeDecision, IAoeTargetingProvider? aoe = null, long epoch = 0,
-        IReadOnlySet<ulong>? excludedTargets = null, SmartTargetContext? targetingContext = null, bool treasureHuntOnly = false,
-        ulong? automaticTargetId = null, IReadOnlyList<TimelineTarget>? timelineTargets = null,
-        TargetSelectorPriority? priorityOverride = null, IReadOnlySet<ulong>? blockedTargets = null,
-        IReadOnlySet<ulong>? parriedTargets = null, IReadOnlySet<ulong>? preferredTargets = null,
-        bool suppressTimelineFocusOverride = false) =>
-        Pick(frame, settings, preserveCurrent, out aoeDecision, out _, aoe, epoch, excludedTargets, targetingContext,
-            treasureHuntOnly, automaticTargetId, timelineTargets, priorityOverride, blockedTargets, parriedTargets,
-            preferredTargets, suppressTimelineFocusOverride);
-
-    public EntitySnapshot? Pick(in CombatFrame frame, TargetSelectorSettings settings, bool preserveCurrent,
-        out AoeTargetingDecision aoeDecision, out IDutyTargetRule? triggeredDutyRule, IAoeTargetingProvider? aoe = null, long epoch = 0,
-        IReadOnlySet<ulong>? excludedTargets = null, SmartTargetContext? targetingContext = null, bool treasureHuntOnly = false,
-        ulong? automaticTargetId = null, IReadOnlyList<TimelineTarget>? timelineTargets = null,
-        TargetSelectorPriority? priorityOverride = null, IReadOnlySet<ulong>? blockedTargets = null,
-        IReadOnlySet<ulong>? parriedTargets = null, IReadOnlySet<ulong>? preferredTargets = null,
-        bool suppressTimelineFocusOverride = false, IDutyTargetRule? lockedTargetReplacementRule = null,
-        bool scriptedTargetsOnly = false, bool allowBossAcquisition = false)
+    public EntitySnapshot? Pick(
+        in TargetRankRequest request,
+        out AoeTargetingDecision aoeDecision,
+        out IDutyTargetRule? triggeredDutyRule)
     {
+        var frame = request.Frame;
+        var settings = request.Settings;
+        var preserveCurrent = request.PreserveCurrent;
+        var aoe = request.AoeProvider;
+        var epoch = request.Epoch;
+        var excludedTargets = request.ExcludedTargets;
+        var targetingContext = request.TargetingContext;
+        var treasureHuntOnly = request.TreasureHuntOnly;
+        var automaticTargetId = request.AutomaticTargetId;
+        var timelineTargets = request.TimelineTargets;
+        var priorityOverride = request.PriorityOverride;
+        var blockedTargets = request.BlockedTargets;
+        var parriedTargets = request.ParriedTargets;
+        var preferredTargets = request.PreferredTargets;
+        var suppressTimelineFocusOverride = request.SuppressTimelineFocusOverride;
+        var lockedTargetReplacementRule = request.LockedTargetReplacementRule;
+        var scriptedTargetsOnly = request.ScriptedTargetsOnly;
+        var allowBossAcquisition = request.AllowBossAcquisition;
+
         aoeDecision = default;
         triggeredDutyRule = null;
         var context = targetingContext ?? SmartTargetContext.Resolve(frame);
@@ -113,10 +117,10 @@ internal sealed partial class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dut
         float? currentFallbackDistance = null;
         (float Distance, bool NotCurrent, ulong ObjectId) fallbackRank = default;
         var bestIndex = -1;
-        (int Parry, long RuleDuty, long BoostPriority, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) bestRank = default;
+        (int Parry, int Exclusive, long RuleDuty, long StatusMatch, long TimelineFocus, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) bestRank = default;
         var hasCurrentCandidate = false;
         var currentDistance = 0f;
-        (int Parry, long RuleDuty, long BoostPriority, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) currentRank = default;
+        (int Parry, int Exclusive, long RuleDuty, long StatusMatch, long TimelineFocus, int AttackMarker, int Activity, double Score, bool Current, float Distance, ulong ObjectOrder) currentRank = default;
         var priority = priorityOverride ?? (context.Scene switch
         {
             SmartTargetScene.Fixed => settings.Priority,
@@ -127,7 +131,7 @@ internal sealed partial class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dut
         var excludedCount = 0;
         var candidateCount = 0;
         var canUseAoe = aoe is not null && CanScoreAoe(frame);
-        (long RuleDuty, long BoostPriority) candidatePriority = (long.MinValue, long.MinValue);
+        (long RuleDuty, long StatusMatch, long TimelineFocus) candidatePriority = (long.MinValue, long.MinValue, long.MinValue);
         for (var i = 0; i < entities.Length; i++)
         {
             ref readonly var entity = ref entities[i];
@@ -207,11 +211,14 @@ internal sealed partial class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dut
                     canUseAoe = false;
                 continue;
             }
-            long boostPriority = 0;
-            if (!scriptedTargetsOnly && preferredTargets is { Count: > 0 } && preferredTargets.Contains(id))
-                boostPriority += StatusMatchedPriorityBoost;
-            if (_activeTimelineFocusTargets.Count > 0 && !(suppressTimelineFocusOverride && current != 0))
-                boostPriority += GetTimelineTargetPriority(_activeTimelineFocusTargets, in entity);
+
+            // 严格分层优先级：禁止将状态提权与时间轴 focus 算术相加混叠到同一维度。
+            var statusMatchPriority = !scriptedTargetsOnly && preferredTargets is { Count: > 0 } && preferredTargets.Contains(id)
+                ? StatusMatchedPriorityBoost
+                : 0L;
+            var timelineFocusPriority = _activeTimelineFocusTargets.Count > 0 && !(suppressTimelineFocusOverride && current != 0)
+                ? GetTimelineTargetPriority(_activeTimelineFocusTargets, in entity)
+                : 0L;
             if (scriptedTargetsOnly && _scriptBlueprint is not null && _scriptTerritoryId == frame.Header.TerritoryId
                 && _scriptBlueprint.TryFindOid(entity.DataId, out var fact))
             {
@@ -225,14 +232,23 @@ internal sealed partial class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dut
             else
                 canUseAoe = false;
 
-            // 仇恨列表限制自动锁定的主目标。已经通过副本规则的敌人仍可被溅射命中。
-            // 野外挖宝触发无 ContentId 的副本绑定时，非宝箱怪同样受仇恨列表约束，避免收尾、间隙或列表不可用时误切野怪。
-            if (!canSelect
-                || ordinaryField && !onEnemyList && !SmartTargetContext.CanSelectUnlistedFieldTarget(frame, entity)
-                || !treasureEnemy && !mechanicTarget && !unlistedAttackableNpc && !partyCombatTarget
-                    && !friendlyNpcCombatTarget && !bossArenaUnlistedTarget
-                    && context.Scene == SmartTargetScene.Fixed
-                    && (fieldTreasureHuntArea || restrictToList ? !onEnemyList : inCombat && entity.InCombat != true))
+            var admission = TargetAdmissionPolicy.EvaluateHardTargetAdmission(
+                in frame,
+                in entity,
+                context.Scene,
+                canSelect,
+                onEnemyList,
+                restrictToList,
+                inCombat,
+                ordinaryField,
+                fieldTreasureHuntArea,
+                treasureEnemy,
+                mechanicTarget,
+                unlistedAttackableNpc,
+                partyCombatTarget,
+                friendlyNpcCombatTarget,
+                bossArenaUnlistedTarget);
+            if (admission == TargetAdmissionReason.None)
                 continue;
 
             if (FrameQuery.HitboxDistanceYalms(frame.Player, entity) is not { } distance
@@ -254,14 +270,19 @@ internal sealed partial class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dut
             {
                 activityPriority -= 1;
             }
-            // 可计入溅射的额外单位仍要通过敌对动作的准入条件，才能成为 AoE 主目标；
-            // 副本内正在与小队交战的未入表敌人允许进入 AoE 候选，便于玩家建立群体仇恨前即选出最优溅射中心。
+
             var isAoeCandidate = canUseAoe
-                && (!unlistedAttackableNpc || id == current)
-                && (context.Scene != SmartTargetScene.DeepDungeon || id == current || hostile && (!enemyList.IsAvailable || onEnemyList));
+                && TargetAdmissionPolicy.CanBeAoeCandidate(
+                    context.Scene,
+                    id,
+                    current,
+                    hostile,
+                    enemyList.IsAvailable,
+                    onEnemyList,
+                    unlistedAttackableNpc);
             if (isAoeCandidate)
             {
-                var entityPriority = (ruleDutyPriority, boostPriority);
+                var entityPriority = (ruleDutyPriority, statusMatchPriority, timelineFocusPriority);
                 var priorityCompare = entityPriority.CompareTo(candidatePriority);
                 if (priorityCompare > 0)
                 {
@@ -279,17 +300,20 @@ internal sealed partial class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dut
             }
             // Restrict only the hard target after normal admission and AoE scoring.
             // AoE advice is independent of hard target selection.
-            if (scriptedTargetsOnly && ruleDutyPriority <= 0 && boostPriority <= 0 && exclusiveTarget != id
+            if (scriptedTargetsOnly && ruleDutyPriority <= 0 && statusMatchPriority <= 0 && timelineFocusPriority <= 0
+                && exclusiveTarget != id
                 && (priorityOverride is null || timelineTargets is { Count: > 0 }))
                 continue;
             if (keepCurrent && (!mechanicTarget || isParried || lockedTargetReplacementRule is null
                 || !lockedTargetReplacementRule.IsMechanicTarget(in frame, in entity)))
                 continue;
 
-            // 同分时先保留当前目标。处于定向格挡扇区内的目标降权但不硬排除，避免单 Boss 战清掉唯一目标。
+            // 严格分层键：Parry > Exclusive > DutyRule > StatusMatch > TimelineFocus > AttackMarker > Activity > Score > Current > Distance > Id。
             var parryPriority = isParried ? -1 : 0;
-            var rank = (parryPriority, ruleDutyPriority, boostPriority, attackMarkerPriority,
-                activityPriority, score, id == current, context.Scene == SmartTargetScene.Fixed ? 0f : -distance, ulong.MaxValue - id);
+            var exclusiveTier = exclusiveTarget == id ? 1 : 0;
+            var rank = (parryPriority, exclusiveTier, ruleDutyPriority, statusMatchPriority, timelineFocusPriority,
+                attackMarkerPriority, activityPriority, score, id == current,
+                context.Scene == SmartTargetScene.Fixed ? 0f : -distance, ulong.MaxValue - id);
             if (id == current)
             {
                 hasCurrentCandidate = true;
@@ -333,8 +357,10 @@ internal sealed partial class EnemyTargetRanker(IEnumerable<IDutyTargetRule> dut
         if ((!scriptedTargetsOnly || priorityOverride.HasValue) && priority == TargetSelectorPriority.Nearest
             && hasCurrentCandidate
             && bestRank.Parry == currentRank.Parry
+            && bestRank.Exclusive == currentRank.Exclusive
             && bestRank.RuleDuty == currentRank.RuleDuty
-            && bestRank.BoostPriority == currentRank.BoostPriority
+            && bestRank.StatusMatch == currentRank.StatusMatch
+            && bestRank.TimelineFocus == currentRank.TimelineFocus
             && bestRank.AttackMarker == currentRank.AttackMarker
             && bestRank.Activity == currentRank.Activity
             && KeepNearest(frame.Player.Role, currentDistance, (float)-bestRank.Score))

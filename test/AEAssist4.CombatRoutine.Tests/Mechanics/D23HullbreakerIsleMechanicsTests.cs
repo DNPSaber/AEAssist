@@ -245,9 +245,9 @@ public sealed class D23HullbreakerIsleMechanicsTests
             Assert.True(ContainsId(sink2.EngineOwnedActionIds, 2230u));
             var found2228 = false;
             var found2230 = false;
-            for (var i = 0; i < sink2.HazardMeta.Length; i++)
+            for (var i = 0; i < sink2.Hazards.Length; i++)
             {
-                var aid = sink2.HazardMeta[i].ActionId;
+                var aid = sink2.Hazards[i].ActionId;
                 var rem = sink2.Hazards[i].EndSec - 20f;
                 if (aid == 2228u)
                 {
@@ -321,9 +321,9 @@ public sealed class D23HullbreakerIsleMechanicsTests
             var found2218 = false;
             var found2212 = false;
             var foundBait = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == 2218u)
                 {
                     found2218 = true;
@@ -349,7 +349,7 @@ public sealed class D23HullbreakerIsleMechanicsTests
             module.Emit(in view, sink);
             // ResetRun clears 2218/2212/bait; the only remaining hazard is the live 2209u cleave from the alive arm in view.Actors.
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(2209u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(2209u, sink.Hazards[0].ActionId);
         }
         finally
         {

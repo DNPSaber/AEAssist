@@ -52,7 +52,7 @@
       "variant": "m12s",
       "root": "bundle",
       "path": "duties/m12s/timeline/forecast.json",
-      "sha256": "309a76e2d2cf51c4692d10b6a0b56ef16da22d5a921a36e4693838d73e2ae013",
+      "sha256": "c841fe3edece8550bf2ebb2b1baa6fcdc1ec573f117379b8052e7ab41204c211",
       "sourceId": "_official",
       "territoryId": 1327,
       "encounterId": "m12s",

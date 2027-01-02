@@ -261,7 +261,7 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
         var firstWaypoint = new Vector3(3f, 1f, 2f);
         var micro = new TestMicroSource
         {
-            LatestMicroRequest = MicroMovementRequest.None with { RequiresVerifiedPath = true }
+            LatestMicroRequest = MicroMovementRequest.None with { FloorConstraint = MicroFloorConstraint.RequireVerifiedPath }
         };
         var macro = new TestMacroSource();
         var world = new SimulatedCombatWorld();
@@ -764,8 +764,7 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
         {
             StepCombatFrame(provider, world, routine);
             micro.LatestMicroRequest = BuildCorridorBlockedMicro();
-            Assert.True(micro.LatestMicroRequest.RequiresVerifiedPath);
-            Assert.True(micro.LatestMicroRequest.CombatOnlyVerifiedPath);
+            Assert.Equal(MicroFloorConstraint.CombatNavexOnly, micro.LatestMicroRequest.FloorConstraint);
             Assert.False(micro.LatestMicroRequest.HoldPosition);
             Assert.False(micro.LatestMicroRequest.HasActiveHazard);
             ((IFrameworkUpdate)duty).OnFrameworkUpdate();
@@ -875,6 +874,7 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
             {
                 IsTurretMode = false,
                 IsMobilityReEngageOnly = true,
+                IntentKind = MicroIntentKind.MobilityReEngageOnly,
                 PlayerState = new SolverPlayerState { Position = perception.PlayerXZ }
             };
             var solveOut = new TacticalSolveFrameOutput
@@ -908,7 +908,7 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
         Assert.False(cleanMicro.IsActive);
         Assert.False(cleanMicro.HoldPosition);
         Assert.False(cleanMicro.HasActiveHazard);
-        Assert.False(cleanMicro.RequiresVerifiedPath);
+        Assert.Equal(MicroFloorConstraint.None, cleanMicro.FloorConstraint);
 
         duty.StartCycle();
         for (var i = 0; i < 4; i++)
@@ -924,14 +924,13 @@ public sealed class DutyFlowCombatPositioningIntegrationTests : IDisposable
         Assert.Equal(MovementOwner.CombatPositioning, arbiter.Owner);
         Assert.True(mockMovement.IsOverrideActive);
 
-        // 2. Corridor floor conflict: emits RequiresVerifiedPath + CombatOnlyVerifiedPath without HoldPosition or HasActiveHazard.
+        // 2. Corridor floor conflict: emits CombatNavexOnly without HoldPosition or HasActiveHazard.
         var blockedFloor = new DynamicFloorGrid();
         blockedFloor.SetAnchorCenteredAt(startXZ, start.Y);
         Assert.True(blockedFloor.SetCellState(startXZ, DynamicFloorCellState.Blocked));
         var conflictDomain = new WalkableDomain(ArenaBounds.CreateUnbounded(), corridorPatch: null, floorGrid: blockedFloor);
         var conflictMicro = BuildReEngageMicro(conflictDomain, hasHazard: false);
-        Assert.True(conflictMicro.RequiresVerifiedPath);
-        Assert.True(conflictMicro.CombatOnlyVerifiedPath);
+        Assert.Equal(MicroFloorConstraint.CombatNavexOnly, conflictMicro.FloorConstraint);
         Assert.False(conflictMicro.HoldPosition);
         Assert.False(conflictMicro.HasActiveHazard);
 

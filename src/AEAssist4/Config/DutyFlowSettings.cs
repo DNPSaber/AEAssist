@@ -118,6 +118,8 @@ public sealed class DutyRunPlan
 
     /// <summary>按顺序练级。关闭后保留列表和各职业自定义等级。</summary>
     public bool LevelJobQueueEnabled { get; set; }
+    /// <summary>遇到未解锁或无法换装的职业时跳过，关闭则停止队列。</summary>
+    public bool SkipUnavailableLevelJobs { get; set; } = true;
     public List<DutyLevelJob> LevelJobs { get; set; } = [];
 
     public static bool CanLevelJob(byte id) =>

@@ -80,7 +80,7 @@ public sealed class DR2d11366MechanicsTests
 
     private static bool HasHazard(EncounterMechanicSink sink, uint actionId)
     {
-        var meta = sink.HazardMeta;
+        var meta = sink.Hazards;
         for (var i = 0; i < meta.Length; i++)
         {
             if (meta[i].ActionId == actionId)
@@ -205,7 +205,7 @@ public sealed class DR2d11366MechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -401,7 +401,7 @@ public sealed class DR2d11366MechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, BossEntityId, 3693u, 55_000L, seq++, evId++, TargetObjectId: AllyPlayerId)]);
             var foundSpread = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId == 3693u)

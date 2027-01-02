@@ -244,9 +244,9 @@ public sealed class T08ThornmarchhMechanicsTests
             var foundFever = false;
             var foundCreation = false;
             var foundComet = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidPomStoneDonut && h.Kind == HazardKind.Donut)
                 {
@@ -332,9 +332,9 @@ public sealed class T08ThornmarchhMechanicsTests
             Assert.Contains(AllyId, sink.LiveTankBusterTargetIds.ToArray());
 
             var foundSpread = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidMograinOfDeath && sink.Hazards[i].Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidMograinOfDeath && sink.Hazards[i].Kind == HazardKind.Circle)
                 {
                     foundSpread = true;
                     Assert.InRange(sink.Hazards[i].EndSec - startSec, 5.9f, 6.1f);

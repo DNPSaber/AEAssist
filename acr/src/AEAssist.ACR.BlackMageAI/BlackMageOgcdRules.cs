@@ -55,7 +55,7 @@ internal static class BlackMageOgcdRules
             var result = Rules[i].Evaluate(in ctx);
             if (result.Outcome == ResolverOutcome.NoDecision)
                 continue;
-            if (result.Outcome == ResolverOutcome.Execute && !result.Intent.AllowIdleOgcd)
+            if (result.Outcome == ResolverOutcome.Execute && result.Intent.OgcdWeavePolicy == OgcdWeavePolicy.Standard)
                 continue;
             matchedRuleId = Rules[i].Id;
             return result;
@@ -274,7 +274,7 @@ internal static class BlackMageOgcdRules
             IntentBuild.Ogcd(
                 AetherialManipulation.Key,
                 target: ActionTarget.ForObjectId(mob.RecommendedTeleportAllyObjectId)).Intent
-            with { AllowIdleOgcd = true });
+            with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
     }
 
     private static bool IsStationaryInSafeSpot(in BlackMageContext ctx, in CasterMobilityHints mob) =>
@@ -442,7 +442,7 @@ internal static class BlackMageOgcdRules
 
     internal static ResolverResult EvaluateGcdTailTranspose(in BlackMageContext ctx, out string? matchedRuleId)
     {
-        if (ctx.Aoe
+        if ((ctx.AoeOrCleave || ctx.ShouldAoETransposeToIce)
             && !ctx.PrecombatEngaging
             && (ctx.ShouldAoETranspose || ctx.ShouldAoETransposeToIce)
             && !PendingEffectQuery.IsActionOnDebounce(ctx.Frame, Transpose.Key, BlackMageTrackerSnapshot.TransposeEffectGraceMs))
@@ -450,7 +450,7 @@ internal static class BlackMageOgcdRules
             matchedRuleId = "blm.ogcd.transpose-aoe";
             return ResolverResult.Execute(
                 IntentBuild.Ogcd(Transpose.Key, target: ActionTarget.Self).Intent
-                with { AllowIdleOgcd = true, AllowGcdTailOgcd = true });
+                with { OgcdWeavePolicy = OgcdWeavePolicy.AllowGcdTail });
         }
 
         matchedRuleId = null;
@@ -503,7 +503,7 @@ internal static class BlackMageOgcdRules
         if (ctx.InHighBuff && ctx.Gauge.PolyglotStacks >= 2)
             return ResolverResult.NoDecision;
 
-        if (CanSpendGreedySwift(in ctx) && IsSwiftcastReady(in ctx))
+        if (CanSpendSwiftForIceEntry(in ctx) && IsSwiftcastReady(in ctx))
             return SelfOgcd(Swiftcast, allowIdle: false);
 
         if (!ctx.TrackerSnapshot.TurretLease.ReserveConservative
@@ -561,13 +561,17 @@ internal static class BlackMageOgcdRules
     // 绝望后只需织入星灵移位即可瞬发冰封 III，把第二个织入槽位让给黑魔纹/详述/爆发药等 oGCD。
     private static ResolverResult PrecastInstantBeforeDespair(in BlackMageContext ctx)
     {
+        var allowSwiftPrecastInLive = ctx.SwiftcastIceEntryEnabled
+            && ctx.TrackerSnapshot.TurretLease.ReserveMinInstants <= 0
+            && !ctx.Moving
+            && !ctx.CastConstrained;
         if (!ctx.HasTarget
             || !ctx.InCombat
             || ctx.PrecombatEngaging
             || ctx.AoeOrCleave
             || ctx.Level < FlareStarLevel
             || !ctx.Frame.ExecutionWindow.CanSubmitOgcd
-            || (ctx.Frame.WorldHints.CasterMobility.IsAvailable && ctx.Target.IsDummy != true)
+            || (ctx.Frame.WorldHints.CasterMobility.IsAvailable && ctx.Target.IsDummy != true && !allowSwiftPrecastInLive)
             || !ctx.Gauge.InAstralFire
             || ctx.Gauge.AstralFireStacks < ElementStackCap
             || ctx.Gauge.IsParadoxActive
@@ -602,9 +606,11 @@ internal static class BlackMageOgcdRules
         if (llOrAmpBurstPending && ctx.Gauge.PolyglotStacks >= 1)
             return ResolverResult.NoDecision;
 
-        if (CanSpendGreedySwift(in ctx) && IsSwiftcastReady(in ctx))
+        if (CanSpendSwiftForIceEntry(in ctx) && IsSwiftcastReady(in ctx))
             return SelfOgcd(Swiftcast);
-        if (CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx))
+        if (!(ctx.Frame.WorldHints.CasterMobility.IsAvailable && ctx.Target.IsDummy != true)
+            && CanSpendGreedyTriple(in ctx)
+            && IsTriplecastReady(in ctx))
             return SelfOgcd(Triplecast);
         return ResolverResult.NoDecision;
     }
@@ -614,7 +620,7 @@ internal static class BlackMageOgcdRules
     {
         if (ctx.Level >= FlareStarLevel)
             return ctx.InstantReady
-                || (CanSpendGreedySwift(in ctx) && IsSwiftcastReady(in ctx))
+                || (CanSpendSwiftForIceEntry(in ctx) && IsSwiftcastReady(in ctx))
                 || (CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx));
         if (ctx.Level >= TriplecastLevel)
             return ctx.TriplecastActive || (CanSpendGreedyTriple(in ctx) && IsTriplecastReady(in ctx));
@@ -1102,48 +1108,51 @@ internal static class BlackMageOgcdRules
 
         if (ctx.InCombat && !(ctx.IsDungeonTrash && ctx.SaveBurst && ctx.PackDying) && !ctx.IsUntimedDungeonBossFinish
             && !ctx.OgcdDowntimeImminent
-            && ctx.Frame.ExecutionWindow.CanSubmitOgcd
-            && CanSpendGreedySwift(in ctx))
+            && ctx.Frame.ExecutionWindow.CanSubmitOgcd)
         {
-            // 已在灵极冰 I 且下发为 3.5s 冰三：交即刻消除 1.0s 读条税。
+            // 已在灵极冰 I 且下发为 3.5s 冰三：交即刻消除 1.0s 读条税（开启「即刻火转冰」时也允许在实战保守期使用）。
             if (ctx.Gauge.InUmbralIce
                 && ctx.Gauge.UmbralIceStacks < ElementStackCap
                 && !ctx.InBeforeManafontMiniIce
-                && nextGcdKey == BlizzardIII.Key)
+                && nextGcdKey == BlizzardIII.Key
+                && CanSpendSwiftForIceEntry(in ctx))
             {
                 return SelfOgcd(Swiftcast, allowIdle: false);
             }
 
-            // 任何读条超过 GCD 时长的法术（如 3.0s 高冰冻/高烈炎、Lv72–99 3.0s 绝望、3.5s 无属性读条）：交即刻省真实 GCD 时间。
-            if (nextGcdCastMs > ctx.GcdMs)
-                return SelfOgcd(Swiftcast, allowIdle: false);
-
-            // Lv50–99（无瞬发绝望/低等级缺瞬发插槽）：当火相高优能力技等待插槽时交即刻开织入窗。
-            if (ctx.Level < FlareStarLevel
-                && ctx.HasFireCastAhead
-                && nextGcdNeedsCast
-                && NeedsUrgentWeaveSlotInFire(in ctx))
+            if (CanSpendGreedySwift(in ctx))
             {
-                return SelfOgcd(Swiftcast, allowIdle: false);
-            }
+                // 任何读条超过 GCD 时长的法术（如 3.0s 高冰冻/高烈炎、Lv72–99 3.0s 绝望、3.5s 无属性读条）：交即刻省真实 GCD 时间。
+                if (nextGcdCastMs > ctx.GcdMs)
+                    return SelfOgcd(Swiftcast, allowIdle: false);
 
-            // 魔泉就绪且耀星后无任何瞬发填充（防 600ms IdleOgcd 卡 GCD：+140p > UI1 冰三 +87p）：交即刻使耀星瞬发零卡顿织入魔泉。
-            if (ctx.Level >= ManafontLevel
-                && ctx.ManafontAllowedByEncounter
-                && ctx.Gauge.InAstralFire
-                && ctx.Gauge.AstralSoulStacks >= AstralSoulCap
-                && (ctx.Mp ?? 0) < DespairMinMp
-                && !ctx.HasZeroClipManafontFiller
-                && !ctx.AoeOrCleave
-                && nextGcdKey == FlareStar.Key
-                && ctx.Ready(Manafont))
-            {
-                return SelfOgcd(Swiftcast, allowIdle: false);
-            }
+                // Lv50–99（无瞬发绝望/低等级缺瞬发插槽）：当火相高优能力技等待插槽时交即刻开织入窗。
+                if (ctx.Level < FlareStarLevel
+                    && ctx.HasFireCastAhead
+                    && nextGcdNeedsCast
+                    && NeedsUrgentWeaveSlotInFire(in ctx))
+                {
+                    return SelfOgcd(Swiftcast, allowIdle: false);
+                }
 
-            // 团辅尾窗抢快照（耀星 +135..239p 或爆发药炽炎 +143p，优于留给 UI1 冰三的 +87p）。
-            if (IsBuffTailCastSnapshotNeeded(in ctx, nextGcdCastMs, nextGcdKey, requireHighValue: true))
-                return SelfOgcd(Swiftcast, allowIdle: false);
+                // 魔泉就绪且耀星后无任何瞬发填充（防 600ms IdleOgcd 卡 GCD：+140p > UI1 冰三 +87p）：交即刻使耀星瞬发零卡顿织入魔泉。
+                if (ctx.Level >= ManafontLevel
+                    && ctx.ManafontAllowedByEncounter
+                    && ctx.Gauge.InAstralFire
+                    && ctx.Gauge.AstralSoulStacks >= AstralSoulCap
+                    && (ctx.Mp ?? 0) < DespairMinMp
+                    && !ctx.HasZeroClipManafontFiller
+                    && !ctx.AoeOrCleave
+                    && nextGcdKey == FlareStar.Key
+                    && ctx.Ready(Manafont))
+                {
+                    return SelfOgcd(Swiftcast, allowIdle: false);
+                }
+
+                // 团辅尾窗抢快照（耀星 +135..239p 或爆发药炽炎 +143p，优于留给 UI1 冰三的 +87p）。
+                if (IsBuffTailCastSnapshotNeeded(in ctx, nextGcdCastMs, nextGcdKey, requireHighValue: true))
+                    return SelfOgcd(Swiftcast, allowIdle: false);
+            }
         }
 
         return ResolverResult.NoDecision;
@@ -1225,6 +1234,10 @@ internal static class BlackMageOgcdRules
 
         return !lease.ReserveBlocksGreedySwift;
     }
+
+    private static bool CanSpendSwiftForIceEntry(in BlackMageContext ctx) =>
+        CanSpendGreedySwift(in ctx)
+        || (ctx.SwiftcastIceEntryEnabled && ctx.TrackerSnapshot.TurretLease.ReserveMinInstants <= 0);
 
     private static bool CanSpendGreedyTriple(in BlackMageContext ctx)
     {
@@ -1676,5 +1689,5 @@ internal static class BlackMageOgcdRules
     }
 
     private static ResolverResult SelfOgcd(ActionCatalogEntry action, bool allowIdle = false) =>
-        ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = allowIdle });
+        ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = allowIdle ? OgcdWeavePolicy.AllowIdle : OgcdWeavePolicy.Standard });
 }

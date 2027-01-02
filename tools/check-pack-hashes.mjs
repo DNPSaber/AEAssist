@@ -5,7 +5,7 @@
 // (matching ContentPackPathPolicy.ComputeScriptGroupHash), and jobAxis .job.json + folded files[].
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import { basename, join, resolve, sep } from 'node:path'
 
 const SHA256_RE = /^[0-9a-f]{64}$/
 const RESERVED_DEVICE_RE = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$/i
@@ -31,6 +31,7 @@ const VALID_ROLES = new Set([
 function parseArgs(argv) {
   let packDir = 'data/packs/_official'
   let quiet = false
+  let allowUnindexedSource = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--pack') {
@@ -41,15 +42,17 @@ function parseArgs(argv) {
       packDir = argv[++i]
     } else if (arg === '--quiet') {
       quiet = true
+    } else if (arg === '--allow-unindexed-source') {
+      allowUnindexedSource = true
     } else if (arg === '-h' || arg === '--help') {
-      console.log('Usage: node tools/check-pack-hashes.mjs [--pack <dir>] [--quiet]')
+      console.log('Usage: node tools/check-pack-hashes.mjs [--pack <dir>] [--quiet] [--allow-unindexed-source]')
       process.exit(0)
     } else {
       console.error(`[check-pack-hashes] Unknown option: ${arg}`)
       process.exit(2)
     }
   }
-  return { packDir: resolve(packDir), packArg: packDir, quiet }
+  return { packDir: resolve(packDir), packArg: packDir, quiet, allowUnindexedSource }
 }
 
 function validateRelativePath(relPath) {
@@ -120,6 +123,19 @@ function formatEntry(sourceLabel, index, entry, relPath) {
 const opts = parseArgs(process.argv.slice(2))
 const packJsonPath = join(opts.packDir, 'pack.json')
 if (!existsSync(packJsonPath)) {
+  if (opts.allowUnindexedSource) {
+    const dutiesDir = join(opts.packDir, 'duties')
+    const globalDir = join(opts.packDir, 'global')
+    const isOfficialDir = basename(opts.packDir).toLowerCase() === '_official'
+    if (!existsSync(dutiesDir) || (isOfficialDir && !existsSync(globalDir))) {
+      console.error(`[check-pack-hashes] pack.json not found and source roots missing under: ${opts.packDir}`)
+      process.exit(2)
+    }
+    if (!opts.quiet) {
+      console.log(`[check-pack-hashes] skipped (unindexed source): ${opts.packArg} (pack.json absent; index will be generated at build/stage time)`)
+    }
+    process.exit(0)
+  }
   console.error(`[check-pack-hashes] pack.json not found: ${packJsonPath}`)
   process.exit(2)
 }
@@ -338,31 +354,81 @@ function verifyLeafEntry(entry, index, sourceLabel, allowedRoles, isOverworldBuc
     return
   }
   if (role === 'forecast') {
-    try {
-      const forecast = JSON.parse(readFileSync(checked.abs, 'utf8'))
-      if (forecast.dutyKey !== dutyKey || forecast.encounterId !== entry.encounterId ||
-          entry.variant !== entry.encounterId || forecast.encounterHash !== entry.encounterHash) {
-        errors.push(lbl + ': forecast identity does not match its index')
-      }
-      const scriptOnly = entry.encounterId === 'ecs-' + dutyKey
-      if (allowedRoles === L1_BUCKET_ROLES && !scriptOnly) {
-        errors.push(lbl + ': only script-bound forecasts are valid in a bucket')
-      }
-      if (scriptOnly || forecast.liveCasts) {
-        const script = siblings.find(e => e?.role === 'encounterScript' && e.dutyKey === dutyKey && e.variant === 'main')
-        if (!script || !SHA256_RE.test(script.sha256) || forecast.liveCasts?.scriptHash !== script.sha256) {
-          errors.push(lbl + ': forecast does not match the encounter script group')
-        } else if (scriptOnly && (entry.encounterHash !== script.sha256.slice(0, 16) ||
-            entry.territoryId !== script.territoryId || relPath !== 'duties/' + dutyKey + '/timeline/forecast.json' ||
-            forecast.windows?.length !== 0 || forecast.coverage?.length !== 0)) {
-          errors.push(lbl + ': invalid script-only forecast binding')
-        }
-      }
-    } catch (error) {
-      errors.push(lbl + ': invalid forecast JSON: ' + error.message)
-    }
+    checkForecastEntry(lbl, relPath, entry, dutyKey, allowedRoles, siblings, checked)
   }
   verifiedFiles++
+}
+
+const FORECAST_LIVE_CAST_BUCKETS = ['cast', 'area', 'damage', 'knockback']
+const FORECAST_LIVE_CAST_FIELDS = new Set(['contentHash', ...FORECAST_LIVE_CAST_BUCKETS])
+
+function computeForecastContentHash(liveCasts) {
+  if (!liveCasts || typeof liveCasts !== 'object' || Array.isArray(liveCasts)) {
+    return { hash: null, error: 'liveCasts must be an object' }
+  }
+  for (const key of Object.keys(liveCasts)) {
+    if (!FORECAST_LIVE_CAST_FIELDS.has(key)) {
+      return { hash: null, error: `unknown liveCasts field '${key}'` }
+    }
+  }
+  const seen = new Set()
+  const sorted = {}
+  for (const bucket of FORECAST_LIVE_CAST_BUCKETS) {
+    const raw = liveCasts[bucket]
+    if (raw === undefined) {
+      sorted[bucket] = []
+      continue
+    }
+    if (!Array.isArray(raw)) {
+      return { hash: null, error: `liveCasts.${bucket} must be an array of action IDs` }
+    }
+    const ids = []
+    for (const v of raw) {
+      if (!Number.isInteger(v) || v < 1 || v > 0xFFFFFFFF) {
+        return { hash: null, error: `liveCasts.${bucket} contains invalid action ID '${String(v)}'` }
+      }
+      if (seen.has(v)) {
+        return { hash: null, error: `liveCasts.${bucket} contains duplicate or cross-bucket action ID ${v}` }
+      }
+      seen.add(v)
+      ids.push(v)
+    }
+    ids.sort((a, b) => a - b)
+    sorted[bucket] = ids
+  }
+  const payload = `{"cast":[${sorted.cast.join(',')}],"area":[${sorted.area.join(',')}],"damage":[${sorted.damage.join(',')}],"knockback":[${sorted.knockback.join(',')}]}`
+  return { hash: createHash('sha256').update(payload, 'utf8').digest('hex'), error: null }
+}
+
+function checkForecastEntry(lbl, relPath, entry, dutyKey, allowedRoles, siblings, checked) {
+  try {
+    const forecast = JSON.parse(readFileSync(checked.abs, 'utf8'))
+    if (forecast.dutyKey !== dutyKey || forecast.encounterId !== entry.encounterId ||
+        entry.variant !== entry.encounterId || forecast.encounterHash !== entry.encounterHash) {
+      errors.push(lbl + ': forecast identity does not match its index')
+    }
+    const scriptOnly = entry.encounterId === 'ecs-' + dutyKey
+    if (allowedRoles === L1_BUCKET_ROLES && !scriptOnly) {
+      errors.push(lbl + ': only script-bound forecasts are valid in a bucket')
+    }
+    if (scriptOnly || forecast.liveCasts) {
+      const script = siblings.find(e => e?.role === 'encounterScript' && e.dutyKey === dutyKey && e.variant === 'main')
+      const computed = forecast.liveCasts ? computeForecastContentHash(forecast.liveCasts) : null
+      if (!script) {
+        errors.push(lbl + ': forecast requires a matching encounter script')
+      } else if (computed?.error) {
+        errors.push(`${lbl}: invalid forecast ${computed.error}`)
+      } else if (!computed?.hash || !SHA256_RE.test(forecast.liveCasts?.contentHash) || forecast.liveCasts.contentHash.toLowerCase() !== computed.hash) {
+        errors.push(lbl + ': forecast liveCasts.contentHash mismatch')
+      } else if (scriptOnly && (entry.encounterHash !== computed.hash.slice(0, 16) ||
+          entry.territoryId !== script.territoryId || relPath !== 'duties/' + dutyKey + '/timeline/forecast.json' ||
+          forecast.windows?.length !== 0 || forecast.coverage?.length !== 0)) {
+        errors.push(lbl + ': invalid script-only forecast binding')
+      }
+    }
+  } catch (error) {
+    errors.push(lbl + ': invalid forecast JSON: ' + error.message)
+  }
 }
 
 function loadVerifiedJson(relPath, expectedSha, label) {

@@ -220,7 +220,7 @@ public sealed class D15WanderersPalaceMechanicsTests
             var addCleaveFound = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidMoldyPhlegm)
                 {
                     foundPhlegm = true;

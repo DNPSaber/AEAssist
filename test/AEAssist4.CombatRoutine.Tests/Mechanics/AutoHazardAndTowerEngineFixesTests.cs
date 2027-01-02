@@ -580,9 +580,12 @@ public sealed class AutoHazardAndTowerEngineFixesTests
         const uint aidAutoLine = 43881u;
         var autoLine = HazardPrimitive.CreateRect(
             new Vector2(110f, 120f), -MathF.PI, 40f, 2f, 0f,
-            startSec: 307.65f, endSec: 308.00f, id: 777u);
+            startSec: 307.65f, endSec: 308.00f, id: 777u) with
+        {
+            ActionId = aidAutoLine,
+            SourceKind = HazardSourceKind.AutoCast
+        };
         ReadOnlySpan<HazardPrimitive> prevHaz = [autoLine];
-        ReadOnlySpan<HazardMetadata> prevMeta = [new HazardMetadata(aidAutoLine, 0u, HazardSourceKind.AutoCast)];
         var victimPos = new Vector3(108.582f, 0f, 113.163f);
 
         var fPrev = baseFrame with
@@ -599,7 +602,6 @@ public sealed class AutoHazardAndTowerEngineFixesTests
             ControlMovement = true,
             Arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f),
             ActiveHazards = prevHaz,
-            ActiveHazardMeta = prevMeta,
             EngineOwnedActionIds = ownedWithAuto,
             ExpectedSoakActive = true
         });
@@ -621,7 +623,6 @@ public sealed class AutoHazardAndTowerEngineFixesTests
             ControlMovement = true,
             Arena = ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f),
             ActiveHazards = ReadOnlySpan<HazardPrimitive>.Empty,
-            ActiveHazardMeta = ReadOnlySpan<HazardMetadata>.Empty,
             EngineOwnedActionIds = ownedWithAuto,
             ExpectedSoakActive = true
         });

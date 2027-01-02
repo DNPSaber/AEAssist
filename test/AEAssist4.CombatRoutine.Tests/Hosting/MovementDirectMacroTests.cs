@@ -75,7 +75,7 @@ public sealed class MovementDirectMacroTests
             IsActive: true,
             Destination3D: destination,
             StopDistanceYalms: 0.5f,
-            BypassNavmesh: true);
+            TravelMode: MacroTravelMode.DirectWalkExplicit);
 
         var decision = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 1.0f);
 
@@ -105,8 +105,8 @@ public sealed class MovementDirectMacroTests
             Destination3D: new Vector3(20f, 0f, 0f),
             StopDistanceYalms: 0.5f,
             ShouldJump: true,
-            BypassNavmesh: true,
-            DirectMoveDirection3D: direction);
+            DirectMoveDirection3D: direction,
+            TravelMode: MacroTravelMode.DirectWalkExplicit);
 
         var decision = arbiter.Update(Vector3.Zero, MicroMovementRequest.None, in macro, nowSec: 1.0f);
 
@@ -128,8 +128,8 @@ public sealed class MovementDirectMacroTests
             IsActive: true,
             Destination3D: new Vector3(15f, 0f, 0f),
             StopDistanceYalms: 0.5f,
-            BypassNavmesh: true,
-            DirectMoveDirection3D: Vector3.UnitX);
+            DirectMoveDirection3D: Vector3.UnitX,
+            TravelMode: MacroTravelMode.DirectWalkExplicit);
 
         // 1. UserManualOverride strictly preempts MacroDirect without issuing MoveTowards or MoveInDirection.
         var manualWorld = new SimulatedCombatWorld();

@@ -16,6 +16,7 @@
 - `ContentPackLifecycleModels.cs` / `ContentPackLifecycleService.cs` — 受管包安装/更新/卸载（`.staging`/`.backups`/`.trash`、失败回滚、`_official` 只读）、按 `ContentId` 隔离的显式角色授权（`schemaVersion=2`，绑定版本 + L0 哈希，`jobAxisScripts` 独立授权）、本地稿（独立写、基包变更禁用保稿、显式 `RebaseLocalDraft`/`DeleteLocalDraft`）与会话临时覆写。
 - `IContentPackRuntime.cs` / `ContentPackRuntimeService.cs` / `ContentPackRuntimeSnapshot.cs` — 统一懒加载运行时服务与不可变快照（`source-selections.json` 持久化来源选择，损坏 fail-closed 备份；非框架线程 `StateChanged` 经 `FrameworkDispatcher.Post` 切回框架线程）。
 - `ContentPackArchiveExtractor.cs` — ZIP 安全解压（条目 ≤8192、单文件 ≤16 MB、总 ≤256 MB、拒绝 symlink 与大小写重名、唯一 `pack.json` 根探测与 Pack v2 头校验）。
+- `RepositorySourceStore.cs` — 仓库源共享存储（分离 `UserNote` 与计算的 `DisplayName`，由 `ContentPackInstallService` 与 `DutyFlowRepositoryService` 共用）。
 - `ContentPackRemoteModels.cs` / `IContentPackInstallService.cs` / `ContentPackInstallService.cs` / `ContentPackInstallService.Repositories.cs` — 本地 `.zip`/目录导入与 HTTPS-only 远程 `aeassist4-pack-index-v1` 安装更新（SSRF 防护、流式 SHA-256、`sources.json` 追踪、`repositories.json` 仓库源持久化与按需探查、有界 2s 关闭排空）。
 - `ContentPackWorkspacePublisher.cs` — 工作区发布到本地稿与导出打包（`ContentPackDraftPublishResult`/`ContentPackExportResult`）。
 - `LegacyLocalPacksMigration.cs` — 自由目录 `Packs/local/{duties,timeline}`（不含 `draft.json`）向工作区 `migrated-local/` 的非破坏迁移工具。
@@ -33,8 +34,8 @@
 ## 验证
 
 ```powershell
-dotnet build src/AEAssist4 -c Debug -p:Platform=x64
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -class AEAssist4.CombatRoutine.Tests.Content.ContentPackResolutionTests -noColor
-dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Debug/AEAssist4.CombatRoutine.Tests.dll -class AEAssist4.CombatRoutine.Tests.Content.ContentPackLifecycleTests -noColor
+dotnet build src/AEAssist4 -c Release -p:Platform=x64
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -class AEAssist4.CombatRoutine.Tests.Content.ContentPackResolutionTests -noColor
+dotnet test/AEAssist4.CombatRoutine.Tests/bin/x64/Release/AEAssist4.CombatRoutine.Tests.dll -class AEAssist4.CombatRoutine.Tests.Content.ContentPackLifecycleTests -noColor
 dotnet Output/Tools/DutyDataGen/AEAssist4.DutyDataGen.dll validate-pack --pack data/packs/_official
 ```

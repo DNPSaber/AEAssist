@@ -85,7 +85,7 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
         }
 
         var nowMs = TimelineNowMs(frame);
-        var fightRemainingMs = _timeline.FightRemainingMs(nowMs);
+        var fightRemainingMs = _timeline.FightRemainingMs(frame, nowMs);
         var reserveNow = frame.BurstDisabled || IsTimelineBurstHeld(nowMs, fightRemainingMs);
         AcrMobilityLeasePublisher.PublishBurstPoolOnlyRevoke(frame, context, reserveNow, actionId: 25835u);
     }
@@ -215,20 +215,11 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
     internal bool IsAetherflowSpendPending(ICombatFrame frame, int currentStacks) =>
         _tracker.IsAetherflowSpendPending(frame, currentStacks);
 
-    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs)
-    {
-        if (!_timeline.HasBurstWindows || _timeline.IsBurstAllowed(nowMs))
-            return false;
-        var nextIn = _timeline.NextAllowedBurstInMs(nowMs);
-        return nextIn <= 35_000 && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 10_000);
-    }
+    internal bool IsTimelineBurstHeld(long nowMs, long fightRemainingMs) =>
+        _timeline.IsTimelineBurstHeld(nowMs, fightRemainingMs, maxHoldMs: 35_000, postBurstTailMs: 10_000);
 
-    internal long EffectiveSearingLightCooldown(long rawSearingCd, long nowMs, long fightRemainingMs)
-    {
-        if (!IsTimelineBurstHeld(nowMs, fightRemainingMs))
-            return rawSearingCd;
-        return Math.Max(rawSearingCd, _timeline.NextAllowedBurstInMs(nowMs));
-    }
+    internal long EffectiveSearingLightCooldown(long rawSearingCd, long nowMs, long fightRemainingMs) =>
+        _timeline.EffectiveBurstWaitMs(nowMs, rawSearingCd, fightRemainingMs, maxHoldMs: 35_000, postBurstTailMs: 10_000);
 
     internal bool NoTargetBeforeProcExpires(long nowMs, long remainingMs, long gcdRemainingMs)
     {
@@ -400,7 +391,7 @@ internal sealed class SummonerPolicy(ICombatTimeline? timelineSource = null)
     internal static ResolverResult SelfGcd(in ActionCatalogEntry action) => IntentBuild.Gcd(action.Key, ActionTarget.Self);
     internal static ResolverResult Hit(in ActionCatalogEntry action) => IntentBuild.Gcd(action.Key);
     internal static ResolverResult SelfOgcd(in ActionCatalogEntry action, bool allowIdle = false) =>
-        ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = allowIdle });
+        ResolverResult.Execute(IntentBuild.Ogcd(action.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = allowIdle ? OgcdWeavePolicy.AllowIdle : OgcdWeavePolicy.Standard });
     internal static ResolverResult Strike(in ActionCatalogEntry action) => IntentBuild.Ogcd(action.Key);
 
     private static ResolverResult EvaluateGcdAdvice(

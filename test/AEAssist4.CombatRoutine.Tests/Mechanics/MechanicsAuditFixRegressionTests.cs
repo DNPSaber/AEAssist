@@ -311,8 +311,8 @@ public sealed class MechanicsAuditFixRegressionTests
         var sensor = new AutoHazardSensor(new MockMemApiData());
         Span<HazardPrimitive> sensed = new HazardPrimitive[16];
         var sensedCount = sensor.SenseHazards(
-            in frame, sensed, Span<HazardMetadata>.Empty, nowSec: 5f,
-            suppressGenericEventHazards: false,
+            in frame, sensed, nowSec: 5f,
+            sensorPolicy: ScriptSensorPolicy.FullGeneric,
             engineOwnedActionIds: sink.EngineOwnedActionIds,
             engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds);
 

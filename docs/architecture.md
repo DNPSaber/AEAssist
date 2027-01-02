@@ -69,7 +69,7 @@ AEAssist4 是基于 Dalamud 的 FFXIV 插件，IoC 使用 `Microsoft.Extensions.
 | 5 | `CombatRoutineFrameCoordinator` | 战斗循环唯一驱动入口：包侧观察 → `CombatRoutineService.ProcessFrame` |
 | 6 | `ModuleManager` | 逐模块调用 `Update()`，单模块异常隔离 |
 | 7 | `RotationOverlayRenderer` | 将拖动累积的窗格位置节流落盘（≥500ms），不读帧、不调度动作 |
-| 8 | `CombatDtrBar` | 循环状态、临时停手、自动选敌开关或语言变化时刷新服务器信息栏 |
+| 8 | `CombatDtrBar` | 机制避险开关、自动选敌开关或语言变化时刷新服务器信息栏 |
 | 9 | `WaymarkPeerDiscoveryService` | 队友标点广播与对端发现心跳 |
 | 10 | `DutyFlowService` | 惰性驱动纯 JSON 副本流程机与进退本编排，读取当帧 `CombatFrame` 投影并产出移动意图（`DutyFlowFrameUpdate`；未启用时零读盘/零扫描，见 [mechanics-and-dutyflow.md](mechanics-and-dutyflow.md)） |
 | 11 | `MovementService` | 汇总避险与副本流程的移动意图，执行走廊采样与统一运动仲裁（`MovementArbitration`；两者都未启用时零移动调用） |

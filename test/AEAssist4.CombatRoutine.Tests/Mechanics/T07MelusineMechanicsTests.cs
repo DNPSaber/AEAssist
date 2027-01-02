@@ -75,9 +75,9 @@ public sealed class T07MelusineMechanicsTests
 
     private static bool TryFindHazardIndex(EncounterMechanicSink sink, uint actionId, out int index)
     {
-        for (var i = 0; i < sink.HazardMeta.Length; i++)
+        for (var i = 0; i < sink.Hazards.Length; i++)
         {
-            if (sink.HazardMeta[i].ActionId == actionId)
+            if (sink.Hazards[i].ActionId == actionId)
             {
                 index = i;
                 return true;

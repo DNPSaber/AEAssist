@@ -259,9 +259,6 @@ public sealed class TX6fa1200EncounterScript : MultiBossEncounterScript
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                var half = _shrunk ? 10f : 20f;
-                sink.SetArenaBounds(ArenaBoundsSpec.Rect(ArenaCenterXZ, half, half, 45f * DegToRad));
-
                 if (_warningActive)
                 {
                     var warnEnd = MathF.Max(_warnEndSec, world.NowSec + 0.25f);

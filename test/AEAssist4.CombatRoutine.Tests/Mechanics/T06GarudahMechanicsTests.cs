@@ -257,7 +257,7 @@ public sealed class T06GarudahMechanicsTests
             {
                 var h = sink.Hazards[i];
                 var dur = h.EndSec - nowSec;
-                switch (sink.HazardMeta[i].ActionId)
+                switch (sink.Hazards[i].ActionId)
                 {
                     case AidEyeOfTheStorm:
                         Assert.Equal(HazardKind.Donut, h.Kind);
@@ -335,13 +335,13 @@ public sealed class T06GarudahMechanicsTests
             var losCount = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidDownburst)
+                if (sink.Hazards[i].ActionId == AidDownburst)
                 {
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
                     Assert.Equal(11.7f, sink.Hazards[i].Param1, 2);
                     hasDownburst = true;
                 }
-                else if (sink.HazardMeta[i].ActionId is AidMistralSongRadial or AidMistralSongCone)
+                else if (sink.Hazards[i].ActionId is AidMistralSongRadial or AidMistralSongCone)
                 {
                     Assert.Equal(3.0f, sink.Hazards[i].EndSec - nowSec, 2);
                     losCount++;

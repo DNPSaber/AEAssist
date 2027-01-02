@@ -48,7 +48,7 @@ internal static class WhiteMageGcdRules
             && WhiteMageHealing.EmergencyBenediction(ctx.Frame, ctx.Allies) is { } rescue)
         {
             matchedRuleId = "whm.gcd.idle-benediction";
-            return ResolverResult.Execute(rescue.Intent with { AllowIdleOgcd = true });
+            return ResolverResult.Execute(rescue.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         }
 
         var canPrioritizeGroup = ctx.Heal && ctx.Allies.WalkingDead is null
@@ -145,7 +145,7 @@ internal static class WhiteMageGcdRules
         if (raw is not { Outcome: ResolverOutcome.Execute } idleHeal)
             return ResolverResult.NoDecision;
 
-        var idle = ResolverResult.Execute(idleHeal.Intent with { AllowIdleOgcd = true });
+        var idle = ResolverResult.Execute(idleHeal.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         return AcrResolverRouter.FilterIdleOgcd(in idle, IdleHealRuleId, out _);
     }
 
@@ -160,7 +160,7 @@ internal static class WhiteMageGcdRules
             ctx.Potion,
             out var ogcdRuleId);
         var idle = raw.Outcome == ResolverOutcome.Execute
-            ? ResolverResult.Execute(raw.Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(raw.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : raw;
         return AcrResolverRouter.FilterIdleOgcd(in idle, ogcdRuleId, out subRuleId);
     }

@@ -267,7 +267,7 @@ public sealed class P3NPhoinixMechanicsTests
             Assert.Equal(2, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(7f, sink.Hazards[0].Param1);
-            Assert.Equal(AidBrightenedFireHit, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBrightenedFireHit, sink.Hazards[0].ActionId);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
             // Order 4 resolves roughly 3.2s after order 1.
             Assert.True(sink.Hazards[1].EndSec > sink.Hazards[0].EndSec + 2.5f);
@@ -329,7 +329,7 @@ public sealed class P3NPhoinixMechanicsTests
             Step(module, tracker, sink, 20_100L, ref frameIdx, new Vector2(100f, 108f), spreadEntities, spreadStart);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(6.5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidDarkFireplumeSpread, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidDarkFireplumeSpread, sink.Hazards[0].ActionId);
 
             var spreadEnd = new CombatEvent[]
             {

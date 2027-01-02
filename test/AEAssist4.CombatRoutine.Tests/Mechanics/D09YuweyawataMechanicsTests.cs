@@ -243,14 +243,14 @@ public sealed class D09YuweyawataMechanicsTests
 
             var found40638 = false;
             var found40637 = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 40638u)
+                if (sink.Hazards[i].ActionId == 40638u)
                 {
                     found40638 = true;
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 4.9f, 5.1f);
                 }
-                else if (sink.HazardMeta[i].ActionId == 40637u)
+                else if (sink.Hazards[i].ActionId == 40637u)
                 {
                     found40637 = true;
                 }
@@ -334,9 +334,9 @@ public sealed class D09YuweyawataMechanicsTests
             var found40646 = false;
             var found40656 = false;
             var found40657 = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var rem = sink.Hazards[i].EndSec - nowSec;
                 if (aid == 40646u)
                 {
@@ -432,9 +432,9 @@ public sealed class D09YuweyawataMechanicsTests
             var found40610 = false;
             var found40605 = false;
             var found40615 = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var rem = sink.Hazards[i].EndSec - nowSec;
                 if (aid == 40610u)
                 {

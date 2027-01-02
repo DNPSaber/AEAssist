@@ -610,7 +610,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
 
     /// <summary>
     /// B15b 自动默想实验的 idle oGCD 入口（Always / IdleOgcd 通道）：仅在无任何合法目标、已知停手窗口、
-    /// 开关开启且至少有一跳有效收益时返回带 <c>AllowIdleOgcd</c> 的默想意图；默认关闭时恒为 NoDecision。
+    /// 开关开启且至少有一跳有效收益时返回带 <c>OgcdWeavePolicy.AllowIdle</c> 的默想意图；默认关闭时恒为 NoDecision。
     /// </summary>
     public ResolverResult IdleOgcd(ICombatFrame frame, ICallbackContext? context, out string? matchedRuleId)
     {
@@ -921,7 +921,7 @@ internal sealed class SamuraiPolicy(ICombatTimeline? timelineSource = null, Func
         long? ownMajorCdRemainingMs)
     {
         var trackerSnap = _tracker.Snapshot;
-        var fightRemainingMs = _timeline.FightRemainingMs(timelineNowMs);
+        var fightRemainingMs = _timeline.FightRemainingMs(frame, timelineNowMs);
         var sinceLastOwn = trackerSnap.BurstCadence.SinceLastOwnBurstMs(frame);
         var shiftedOrEnding = trackerSnap.LastOwnBurstIntervalMs > 124_000
             || sinceLastOwn is > 124_000

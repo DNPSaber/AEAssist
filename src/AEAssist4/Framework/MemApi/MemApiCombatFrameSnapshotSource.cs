@@ -197,7 +197,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
         var velocity = SamplePlayerVelocity(player.EntityId, player.Position, nowMs, isMoving);
         return new PlayerSnapshot(player.EntityId, jobId, player.Level, player.Position, player.Rotation,
             player.CurrentHp, player.MaxHp, player.CurrentMp, player.MaxMp, isMoving, cast?.IsCasting,
-            CastingActionId(cast), CastRemainingMs(cast, local: true),
+            CastingActionId(cast), CastRemainingMs(cast),
             player.CurrentHp == 0, condition[ConditionFlag.InCombat], targetManager.Target?.EntityId)
         {
             Role = ToJobRole(jobId, MemApiCombat.ReadClassJobRole(player.ClassJob)),
@@ -361,7 +361,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
             HitboxRadiusYalms = character?.HitboxRadius,
             IsCasting = cast?.IsCasting,
             CastActionId = CastingActionId(cast),
-            CastRemainingMs = CastRemainingMs(cast, local),
+            CastRemainingMs = CastRemainingMs(cast),
             IsTargetable = character?.IsTargetable,
             ShieldPercent = character?.ShieldPercentage,
             IsNpcBuddy = isNpcBuddy
@@ -433,14 +433,17 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
                     canDispel = data.GetStatusCanDispel(status.StatusId);
                     _dispellableByStatus[status.StatusId] = canDispel;
                 }
+                var isPermanent = status.RemainingTime == 0f
+                    || !float.IsFinite(status.RemainingTime)
+                    || MathF.Abs(status.RemainingTime) >= long.MaxValue / 1000f;
                 destination[count] = new StatusSnapshot(actorId, status.StatusId,
                     sanitizedSource == 0 ? null : sanitizedSource,
-                    float.IsFinite(status.RemainingTime) && MathF.Abs(status.RemainingTime) < long.MaxValue / 1000f
-                        ? (long)(MathF.Abs(status.RemainingTime) * 1000f) : 0L,
+                    isPermanent ? 0L : (long)(MathF.Abs(status.RemainingTime) * 1000f),
                     stacks)
                 {
                     CanDispel = canDispel,
-                    ExtraParam = status.Param
+                    ExtraParam = status.Param,
+                    IsPermanent = isPermanent
                 };
             }
             count++;
@@ -769,7 +772,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
         bool? isLevelSynced = playerState.IsLoaded ? playerState.IsLevelSynced : null;
         var effectiveLevel = isLevelSynced == true ? playerState.EffectiveLevel : 0;
         byte? syncLevel = effectiveLevel is > 0 and <= byte.MaxValue ? (byte)effectiveLevel : null;
-        var betweenAreas = condition[ConditionFlag.BetweenAreas];
+        var betweenAreas = NativeReadinessGuard.IsBetweenAreas(condition);
         var inDeepDungeon = duty.InDeepDungeon();
         bool? isDungeon = info is { ContentType.IsValid: true } content ? content.ContentType.RowId == DungeonContentType : null;
         var contentId = info?.RowId ?? 0u;
@@ -777,7 +780,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
             isDungeon,
             duty.InBossBattle(),
             inCombat,
-            betweenAreas || condition[ConditionFlag.BetweenAreas51],
+            betweenAreas,
             ref _dungeonBossActive,
             _engagedBossThisFrame,
             inDeepDungeon,
@@ -794,8 +797,7 @@ internal sealed partial class MemApiCombatFrameSnapshotSource(
             IsBetweenAreas = betweenAreas,
             IsDutyStarted = duty.IsDutyStarted(),
             IsDungeon = isDungeon,
-            ActiveFateId = !betweenAreas && !condition[ConditionFlag.BetweenAreas51]
-                ? ReadActiveFateId() : null
+            ActiveFateId = !betweenAreas ? ReadActiveFateId() : null
         };
         return true;
     }

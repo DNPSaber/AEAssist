@@ -80,7 +80,7 @@ internal readonly ref struct NinjaGcdContext(
 
     public long GcdMs => NinjaPolicy.GcdDuration(Frame);
     public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => NinjaPolicy.EffectiveDowntimeInMs(Frame, Timeline, TimelineNowMs, Target.HasValue);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 4 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
@@ -136,8 +136,10 @@ internal readonly ref struct NinjaGcdContext(
             if (Target is not { } enemy)
                 return false;
             var enabled = SettingQuery.ReadBoolOrDefault(Context, NinjaSettings.AutoRangedFiller, true);
-            return Tracker.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-                Frame, in enemy, Distance, DowntimeInMs, enabled, MeleeRange);
+            return Tracker.MeleeEngagement.EvaluateRangedFiller(
+                Frame,
+                in enemy,
+                new MeleeRangedFillerPolicy(Distance, DowntimeInMs, enabled, MeleeRange)).Allowed;
         }
     }
 
@@ -187,7 +189,7 @@ internal readonly ref struct NinjaOgcdContext(
 
     public long GcdMs => NinjaPolicy.GcdDuration(Frame);
     public long TimelineNowMs => Tracker.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => NinjaPolicy.EffectiveDowntimeInMs(Frame, Timeline, TimelineNowMs, Target.HasValue);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 4 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;

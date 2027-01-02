@@ -35,6 +35,7 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
     private readonly ManagedBackgroundWorkHost _work = new(nameof(DutyFlowRepositoryService));
     private readonly object _gate = new();
     private readonly Dictionary<string, object> _currentProbes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly RepositorySourceStore _sourceStore = new();
     private readonly HashSet<string> _inFlightInstalls = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> _disabledPackages = new(StringComparer.OrdinalIgnoreCase);
     private DutyFlowRepositorySnapshot _snapshot = DutyFlowRepositorySnapshot.Empty;
@@ -162,11 +163,11 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
                 return false;
             }
 
-            var explicitLabel = string.IsNullOrWhiteSpace(label) ? string.Empty : label.Trim();
+            var userNote = RepositorySourceStore.NormalizeUserNote(label);
             entries.Add(new DutyFlowRepositorySourceEntry
             {
                 Url = normalizedUrl,
-                Label = explicitLabel,
+                Label = userNote,
                 Enabled = true,
             });
             _configuration.DutyFlow.Normalize();
@@ -721,47 +722,56 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
     {
         DutyFlowRepositorySourceEntry[] configured;
         lock (_gate)
-            configured = [.. _configuration.DutyFlow.RepositorySources];
-
-        UpdateSnapshot(current =>
         {
-            var existingByUrl = new Dictionary<string, DutyFlowSourceSnapshot>(StringComparer.OrdinalIgnoreCase);
-            foreach (var source in current.Sources)
-                existingByUrl.TryAdd(source.Url, source);
+            configured = [.. _configuration.DutyFlow.RepositorySources];
+            _sourceStore.SyncFromConfigured(configured
+                .Where(e => !string.IsNullOrWhiteSpace(e.Url))
+                .Select(e => (e.Url, (string?)e.Label, e.Enabled)));
 
-            var nextSources = new List<DutyFlowSourceSnapshot>(configured.Length);
-            foreach (var entry in configured)
+            UpdateSnapshot(current =>
             {
-                if (string.IsNullOrWhiteSpace(entry.Url))
-                    continue;
+                var existingByUrl = new Dictionary<string, DutyFlowSourceSnapshot>(StringComparer.OrdinalIgnoreCase);
+                foreach (var source in current.Sources)
+                    existingByUrl.TryAdd(source.Url, source);
 
-                if (existingByUrl.TryGetValue(entry.Url, out var existing))
+                var nextSources = new List<DutyFlowSourceSnapshot>(configured.Length);
+                foreach (var entry in configured)
                 {
-                    var resolvedLabel = RepositoryDisplayNameResolver.Resolve(entry.Label, existing.Manifest?.Name, entry.Url);
-                    nextSources.Add(existing with
+                    if (string.IsNullOrWhiteSpace(entry.Url))
+                        continue;
+
+                    if (existingByUrl.TryGetValue(entry.Url, out var existing))
                     {
-                        Label = resolvedLabel,
-                        Enabled = entry.Enabled,
-                    });
+                        var resolvedLabel = _sourceStore.TryGet(entry.Url, out var stored)
+                            ? RepositorySourceStore.ComputeDisplayName(stored.UserNote, existing.Manifest?.Name, entry.Url)
+                            : RepositorySourceStore.ComputeDisplayName(entry.Label, existing.Manifest?.Name, entry.Url);
+                        nextSources.Add(existing with
+                        {
+                            Label = resolvedLabel,
+                            Enabled = entry.Enabled,
+                        });
+                    }
+                    else
+                    {
+                        var resolvedLabel = _sourceStore.TryGet(entry.Url, out var stored)
+                            ? stored.DisplayName
+                            : RepositorySourceStore.ComputeDisplayName(entry.Label, manifestName: null, entry.Url);
+                        nextSources.Add(new DutyFlowSourceSnapshot(
+                            entry.Url,
+                            resolvedLabel,
+                            entry.Enabled,
+                            DutyFlowSourceProbeState.Idle,
+                            Manifest: null,
+                            ResolvedManifestUri: null,
+                            Error: null,
+                            LastProbedAtUtc: null,
+                            Auth: BuildInitialAuthSnapshot(entry.Url)));
+                    }
                 }
-                else
-                {
-                    var resolvedLabel = RepositoryDisplayNameResolver.Resolve(entry.Label, manifestName: null, entry.Url);
-                    nextSources.Add(new DutyFlowSourceSnapshot(
-                        entry.Url,
-                        resolvedLabel,
-                        entry.Enabled,
-                        DutyFlowSourceProbeState.Idle,
-                        Manifest: null,
-                        ResolvedManifestUri: null,
-                        Error: null,
-                        LastProbedAtUtc: null,
-                        Auth: BuildInitialAuthSnapshot(entry.Url)));
-                }
-            }
 
-            return current with { Sources = nextSources };
-        });
+                return current with { Sources = nextSources };
+            });
+        }
         SourcesChanged?.Invoke();
     }
 
@@ -784,6 +794,8 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
 
             var explicitUserLabel = _configuration.DutyFlow.RepositorySources
                 .FirstOrDefault(entry => string.Equals(entry.Url, url, StringComparison.OrdinalIgnoreCase))?.Label;
+            if (!_sourceStore.Contains(url))
+                _sourceStore.TryAdd(url, explicitUserLabel, enabled: true, out _);
             UpdateSnapshot(current =>
             {
                 var next = new List<DutyFlowSourceSnapshot>(current.Sources.Count);
@@ -792,7 +804,10 @@ public sealed partial class DutyFlowRepositoryService : IDisposable
                     if (string.Equals(item.Url, url, StringComparison.OrdinalIgnoreCase))
                     {
                         var nextManifest = state == DutyFlowSourceProbeState.Ready ? manifest : state == DutyFlowSourceProbeState.Probing ? item.Manifest : null;
-                        var nextLabel = RepositoryDisplayNameResolver.Resolve(explicitUserLabel, nextManifest?.Name, item.Url);
+                        // 经 RepositorySourceStore 更新清单名，绝不覆写 UserNote。
+                        var nextLabel = _sourceStore.UpdateManifestName(item.Url, nextManifest?.Name, out var updated)
+                            ? updated.DisplayName
+                            : RepositorySourceStore.ComputeDisplayName(explicitUserLabel, nextManifest?.Name, item.Url);
                         if (!string.Equals(item.Label, nextLabel, StringComparison.Ordinal))
                             labelChanged = true;
 

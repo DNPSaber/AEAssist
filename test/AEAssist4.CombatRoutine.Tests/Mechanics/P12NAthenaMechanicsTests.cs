@@ -191,7 +191,7 @@ public sealed class P12NAthenaMechanicsTests
             Assert.Single(sink.Hazards.ToArray());
             var h1 = sink.Hazards[0];
             Assert.Equal(HazardKind.Cone, h1.Kind);
-            Assert.Equal(33473u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(33473u, sink.Hazards[0].ActionId);
             Assert.Equal(60f, h1.Param1, 2);
             Assert.Equal(MathF.PI * 0.5f, h1.Param2, 3);
             Assert.Equal(-MathF.PI * 0.5f, h1.FacingRadians, 3);
@@ -213,7 +213,7 @@ public sealed class P12NAthenaMechanicsTests
                 new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 33473u, 12_000L, 0, seq++, TargetObjectId: 0UL)
             ]);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(33476u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(33476u, sink.Hazards[0].ActionId);
             Assert.Equal(MathF.PI * 0.5f, sink.Hazards[0].FacingRadians, 3);
 
             // Hit 2 resolves -> advances to step 3 (33477, RIGHT = -pi/2).
@@ -222,7 +222,7 @@ public sealed class P12NAthenaMechanicsTests
                 new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 33476u, 14_600L, 0, seq++, TargetObjectId: 0UL)
             ]);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(33477u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(33477u, sink.Hazards[0].ActionId);
             Assert.Equal(-MathF.PI * 0.5f, sink.Hazards[0].FacingRadians, 3);
 
             // Hit 3 resolves -> sequence clears.
@@ -268,7 +268,7 @@ public sealed class P12NAthenaMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (h.Kind == HazardKind.Circle && aid == 33486u && MathF.Abs(h.Param1 - 6f) < 0.01f)
                     hasCircle = true;
                 if (h.Kind == HazardKind.Rect && aid == 33487u && MathF.Abs(h.Param2 - 2f) < 0.01f)
@@ -348,7 +348,7 @@ public sealed class P12NAthenaMechanicsTests
             var hasSpread = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.Hazards[i].Kind == HazardKind.Circle && sink.HazardMeta[i].ActionId == 33495u)
+                if (sink.Hazards[i].Kind == HazardKind.Circle && sink.Hazards[i].ActionId == 33495u)
                     hasSpread = true;
             }
             Assert.True(hasSpread);

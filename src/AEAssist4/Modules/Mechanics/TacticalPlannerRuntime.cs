@@ -355,8 +355,6 @@ public sealed class TacticalPlannerRuntime : IDisposable
         var sink = perceptionPipeline.Sink;
         var result = solveOut.Result;
         var activeHazards = objectiveBuilder.ResolvedHazards;
-        var rawHazards = objectiveBuilder.MergedHazards;
-        var mergedMeta = objectiveBuilder.MergedHazardMeta;
         var hitHint = FormatHitHint(result.Tier, controlMove);
         var hitEncounterInfo = CombatLog.IsActive ? _encounterHost.GetDebugInfo() : default;
         var hitCtx = new UnplannedHitContext
@@ -381,7 +379,6 @@ public sealed class TacticalPlannerRuntime : IDisposable
             HoldCasts = controlMove && holdCasts,
             Arena = perception.Arena,
             ActiveHazards = activeHazards,
-            ActiveHazardMeta = mergedMeta,
             ActiveGazes = sink.Gazes,
             EngineOwnedActionIds = sink.EngineOwnedActionIds,
             KnownRaidwideActionIds = sink.KnownRaidwideActionIds,
@@ -397,6 +394,8 @@ public sealed class TacticalPlannerRuntime : IDisposable
         {
             var arena = perception.Arena;
             var playerState = objective.PlayerState;
+            var suppressKnockbackDependent = objective.AntiKnockbackPlan == AntiKnockbackPlanMode.PlanAUseAntiKnockback
+                || objective.KnockbackPlan.Mode == KnockbackArbitrationMode.AlreadyImmuneStay;
             PublishVisualSnapshot(
                 in frame,
                 perception.PartyRoster,
@@ -407,9 +406,9 @@ public sealed class TacticalPlannerRuntime : IDisposable
                 in arena,
                 perception.LearnedDeathwall,
                 perception.Domain.FloorGrid,
-                rawHazards,
                 activeHazards,
-                mergedMeta,
+                objectiveBuilder.MergedHazards,
+                suppressKnockbackDependent,
                 in result,
                 in playerState,
                 perception.LocalPlayerSlot,
@@ -551,9 +550,9 @@ public sealed class TacticalPlannerRuntime : IDisposable
         in ArenaBounds arena,
         in ArenaBounds learnedDeathwall,
         DynamicFloorGrid? floorGrid,
-        ReadOnlySpan<HazardPrimitive> rawHazards,
         ReadOnlySpan<HazardPrimitive> resolvedHazards,
-        ReadOnlySpan<HazardMetadata> hazardMeta,
+        ReadOnlySpan<HazardPrimitive> rawHazards,
+        bool suppressKnockbackDependent,
         in SolverResult result,
         in SolverPlayerState playerState,
         int localPlayerSlot,
@@ -574,6 +573,7 @@ public sealed class TacticalPlannerRuntime : IDisposable
         snap.SelfFacingRad = frame.Player.FacingRadians ?? 0f;
         snap.Arena = arena;
         snap.LearnedDeathwall = learnedDeathwall;
+        snap.ArenaFingerprint = ArenaTopologyResolver.ComputeClipFingerprint(in arena, in learnedDeathwall);
         snap.NeedsMove = result.NeedsMove;
         snap.PlanNeedsMove = result.PlanNeedsMove;
         snap.MovePermittedNow = result.MovePermittedNow;
@@ -607,26 +607,35 @@ public sealed class TacticalPlannerRuntime : IDisposable
         snap.ActiveDutyKey = _encounterHost.ActiveDutyKey ?? string.Empty;
 
         var writtenHazards = 0;
-        for (var i = 0; i < rawHazards.Length && writtenHazards < RadarRenderSnapshot.MaxHazards; i++)
+        for (var i = 0; i < resolvedHazards.Length && writtenHazards < RadarRenderSnapshot.MaxHazards; i++)
         {
-            ref readonly var raw = ref rawHazards[i];
-            if (raw.Kind == HazardKind.KnockbackPreImage
-                || raw.DangerWeight <= 0f
-                || !float.IsFinite(raw.EndSec)
-                || raw.EndSec <= nowSec)
+            ref readonly var resolved = ref resolvedHazards[i];
+            if (resolved.Kind == HazardKind.KnockbackPreImage
+                || resolved.DangerWeight <= 0f
+                || !float.IsFinite(resolved.EndSec)
+                || resolved.EndSec <= nowSec)
             {
                 continue;
             }
 
-            var meta = i < hazardMeta.Length ? hazardMeta[i] : default;
             snap.Hazards[writtenHazards++] = new RadarHazardItem(
-                raw,
-                MathF.Max(0f, raw.EndSec - nowSec),
-                meta.ActionId,
-                meta.RuleId,
-                meta.Source,
+                resolved,
+                MathF.Max(0f, resolved.EndSec - nowSec),
+                resolved.ActionId,
+                resolved.Id,
+                resolved.SourceKind,
                 playerPos3D.Y);
         }
+        // CooperativeHazardResolver intentionally omits SelfOwnedDynamic and early-lead AllyOwnedDynamic
+        // circles from resolvedHazards so the solver does not flee self-attached markers; append them
+        // here for radar display and replay accounting using inlined HazardPrimitive metadata.
+        writtenHazards = AppendDynamicRadarHazards(
+            snap.Hazards,
+            writtenHazards,
+            rawHazards,
+            suppressKnockbackDependent,
+            nowSec,
+            playerPos3D.Y);
         snap.HazardCount = writtenHazards;
 
         snap.KnockbackCount = PopulateKnockbackGuides(
@@ -853,4 +862,62 @@ public sealed class TacticalPlannerRuntime : IDisposable
         (_, true) => "tier=Unknown,mode=takeover",
         (_, false) => "tier=Unknown,mode=assist_only"
     };
+
+    /// <summary>向雷达渲染槽补入未重复的活跃 SelfOwnedDynamic / AllyOwnedDynamic 危险原语（零堆分配）。</summary>
+    internal static int AppendDynamicRadarHazards(
+        RadarHazardItem[] destination,
+        int writtenHazards,
+        ReadOnlySpan<HazardPrimitive> rawHazards,
+        bool suppressKnockbackDependent,
+        float nowSec,
+        float playerY)
+    {
+        var baseWrittenHazards = writtenHazards;
+        for (var i = 0; i < rawHazards.Length && writtenHazards < destination.Length; i++)
+        {
+            ref readonly var raw = ref rawHazards[i];
+            if (raw.Certainty is not (HazardCertainty.SelfOwnedDynamic or HazardCertainty.AllyOwnedDynamic)
+                || raw.Kind == HazardKind.KnockbackPreImage
+                || (suppressKnockbackDependent && raw.KnockbackDependent)
+                || raw.DangerWeight <= 0f
+                || !float.IsFinite(raw.EndSec)
+                || raw.EndSec <= nowSec)
+            {
+                continue;
+            }
+
+            var duplicated = false;
+            for (var j = 0; j < baseWrittenHazards; j++)
+            {
+                ref readonly var existing = ref destination[j];
+                if (raw.Id != 0u && existing.RuleId == raw.Id)
+                {
+                    duplicated = true;
+                    break;
+                }
+                if ((raw.Id == 0u || existing.RuleId == 0u)
+                    && raw.ActionId != 0u
+                    && existing.ActionId == raw.ActionId
+                    && raw.OwnerEntityId != 0UL
+                    && existing.Primitive.OwnerEntityId == raw.OwnerEntityId
+                    && existing.Primitive.Kind == raw.Kind)
+                {
+                    duplicated = true;
+                    break;
+                }
+            }
+            if (duplicated)
+                continue;
+
+            destination[writtenHazards++] = new RadarHazardItem(
+                raw,
+                MathF.Max(0f, raw.EndSec - nowSec),
+                raw.ActionId,
+                raw.Id,
+                raw.SourceKind,
+                playerY);
+        }
+
+        return writtenHazards;
+    }
 }

@@ -3,6 +3,7 @@ using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Jobs;
 using ActionKind = AEAssist4.CombatRoutine.Contracts.ActionKind;
 using static AEAssist4.Config.PhantomActionOption;
 
@@ -25,6 +26,7 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
     public void Reset()
     {
         _retryAt.Clear();
+        _occultCrescent.Reset();
         _variantDungeon.Reset();
     }
 
@@ -79,8 +81,8 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
             if (repeatMs > 0 && FrameQuery.RecentlyUsedAction(frame, rule.Key, repeatMs))
                 continue;
 
-            if (damage is null && rule.IsGcd && frame.Player.Combo is { LastActionId: > 0, RemainingMs: > 0 }
-                && rule.Trigger is PhantomTrigger.Attack or PhantomTrigger.HpCostAttack)
+            if (damage is null && rule.IsGcd && rule.Trigger is PhantomTrigger.Attack or PhantomTrigger.HpCostAttack
+                && WouldBreakCombo(frame))
                 continue;
             var selected = damage is { } incoming ? _occultCrescent.SelectMitigationTarget(frame, rule, incoming)
                 : _occultCrescent.SelectTarget(frame, rule, settings, policy);
@@ -178,6 +180,24 @@ internal sealed class DutyActionAutomation(Configuration configuration, IMemApiA
         var id = live.ObjectId == frame.Player.ObjectId ? frame.CurrentTarget.ObjectId : live.ObjectId;
         return live.IsInvincible || id is { } targetId
             && TargetSelection.TryFindEntity(frame, targetId, out var target) && target.IsInvincible;
+    }
+
+    // 连击尚未收尾时插入 GCD 攻击类幻影技会清空连击进度，必须跳过；已到连击收尾技（动作表标 BreaksCombo）或没有连击时插入不损失任何连击。
+    private static bool WouldBreakCombo(in CombatFrame frame)
+    {
+        if (frame.Player.Combo is not { LastActionId: > 0, RemainingMs: > 0 } combo)
+            return false;
+        if (frame.Player.JobId is not { } job || frame.Player.Level is not { } level
+            || JobCatalog.For(job)?.World is not { } world)
+            return true;
+        var specs = world.ActionsForLevel(level);
+        for (var index = 0; index < specs.Count; index++)
+        {
+            var spec = specs[index];
+            if (spec.ActionId == combo.LastActionId || spec.CanonicalId == combo.LastActionId)
+                return !spec.BreaksCombo;
+        }
+        return true;
     }
 
     private bool CanSubmit(PhantomAction rule, in ResolvedActionTarget target) =>

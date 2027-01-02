@@ -157,6 +157,64 @@ public sealed class TargetSelectorSystemicRegressionTests
     }
 
     [Fact]
+    public void EqualPriorityMechanicTargets_PickNearestWhenCurrentNotInGroup_AndRespectHigherPriority()
+    {
+        var sink = new EncounterMechanicSink();
+        var selectedIds = new List<ulong>();
+        var selector = new TargetSelectorService(
+            EnabledConfiguration(),
+            CreateRecordingTargetApi(selectedIds),
+            dutyRules: [],
+            priorityTargetSource: sink);
+
+        const ulong farAddId = 1073779618;
+        const ulong nearAddId = 1073779616;
+        const uint orbDataId = 18370;
+
+        var playerPos = new Vector3(109f, 0f, 106f);
+        var farAdd = Hostile(farAddId, orbDataId, AddNameId, new Vector3(91.161f, 0f, 108.839f), hitbox: 1f, maxHp: 1_562_890);
+        var nearAdd = Hostile(nearAddId, orbDataId, AddNameId, new Vector3(108.839f, 0f, 108.839f), hitbox: 1f, maxHp: 1_562_890);
+
+        // 1) 同优先级且无当前目标：farAdd 排在槽 0，但 nearAdd 更近，应选中 nearAdd。
+        sink.BeginFrame(10f);
+        sink.SubmitPriorityTarget(new PriorityTargetSpec
+        {
+            EntityId = farAddId, DataId = orbDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 10, ReasonCode = "focus_add",
+        });
+        sink.SubmitPriorityTarget(new PriorityTargetSpec
+        {
+            EntityId = nearAddId, DataId = orbDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 10, ReasonCode = "focus_add",
+        });
+
+        var noTarget = BuildFrame(10_000, 10_000, playerPos, currentTargetId: null, [farAdd, nearAdd], []);
+        Assert.True(selector.TrySelectTarget(in noTarget, out var pickedNearest));
+        Assert.Equal(nearAddId, pickedNearest);
+
+        // 2) 同优先级且当前已选中 farAdd：保活当前目标，不强切回 nearAdd。
+        var holdFar = BuildFrame(10_200, 10_200, playerPos, currentTargetId: farAddId, [farAdd, nearAdd], []);
+        Assert.False(selector.TrySelectTarget(in holdFar, out _));
+
+        // 3) 更高优先级（Priority=20）放在后面且距离更远（12y > 5y），仍必须压过低优先级近目标。
+        var otherSidePos = new Vector3(96f, 0f, 108f);
+        var midNearAdd = Hostile(farAddId, orbDataId, AddNameId, new Vector3(91.161f, 0f, 108.839f), hitbox: 1f, maxHp: 1_562_890);
+        var assignedFarAdd = Hostile(nearAddId, orbDataId, AddNameId, new Vector3(108.839f, 0f, 108.839f), hitbox: 1f, maxHp: 1_562_890);
+
+        sink.BeginFrame(11f);
+        sink.SubmitPriorityTarget(new PriorityTargetSpec
+        {
+            EntityId = farAddId, DataId = orbDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 10, ReasonCode = "focus_add",
+        });
+        sink.SubmitPriorityTarget(new PriorityTargetSpec
+        {
+            EntityId = nearAddId, DataId = orbDataId, Kind = PriorityTargetKind.FocusAdd, Priority = 20, ReasonCode = "focus_side_add",
+        });
+
+        var higherWins = BuildFrame(12_000, 12_000, otherSidePos, currentTargetId: farAddId, [midNearAdd, assignedFarAdd], []);
+        Assert.True(selector.TrySelectTarget(in higherWins, out var pickedHigher));
+        Assert.Equal(nearAddId, pickedHigher);
+    }
+
+    [Fact]
     public void ManualClick_IsNotOverriddenByPassiveTimelineFocus_WhileAutoAcquisitionStillUsesFocus()
     {
         var selectedIds = new List<ulong>();

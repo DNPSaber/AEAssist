@@ -1431,10 +1431,10 @@ public sealed class AcrStructureRefactorTests
 
         // AcrResolverRouter.FilterIdleOgcd 仅保留 AllowIdleOgcd == true 的 Execute。
         var baseOgcd = IntentBuild.Ogcd(DragoonActions.LifeSurge.Key, target: ActionTarget.Self);
-        var allowedOgcd = ResolverResult.Execute(baseOgcd.Intent with { AllowIdleOgcd = true });
+        var allowedOgcd = ResolverResult.Execute(baseOgcd.Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle });
         var filteredAllowed = AcrResolverRouter.FilterIdleOgcd(in allowedOgcd, "drg.ogcd.idle", out var allowedRule);
         Assert.Equal(ResolverOutcome.Execute, filteredAllowed.Outcome);
-        Assert.True(filteredAllowed.Intent.AllowIdleOgcd);
+        Assert.True(filteredAllowed.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
         Assert.Equal("drg.ogcd.idle", allowedRule);
 
         var filteredBlocked = AcrResolverRouter.FilterIdleOgcd(in baseOgcd, "drg.ogcd.combat", out var blockedRule);

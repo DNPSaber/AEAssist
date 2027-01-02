@@ -284,7 +284,8 @@ public sealed partial class SimulatedCombatWorld
                 SourceObjectId = _player.ObjectId,
                 RemainingMs = snapshotRemainingMs,
                 Stacks = status.Stacks,
-                CanDispel = status.CanDispel
+                CanDispel = status.CanDispel,
+                IsPermanent = reportsZeroRemaining
             };
             // 刷新 = 重拍快照（旧面板作废），跳伤害计时也从头起算。
             _statusRuntimes[index] = RuntimeFor(status, snapshot, expiresAtMs, instanceId, reportsZeroRemaining);
@@ -302,7 +303,7 @@ public sealed partial class SimulatedCombatWorld
             return;
         _statusRuntimes[_statusCount] = RuntimeFor(status, snapshot, expiresAtMs, instanceId, reportsZeroRemaining);
         _statuses[_statusCount++] = new StatusSnapshot(targetObjectId, status.StatusId, _player.ObjectId,
-            snapshotRemainingMs, status.Stacks) { CanDispel = status.CanDispel };
+            snapshotRemainingMs, status.Stacks) { CanDispel = status.CanDispel, IsPermanent = reportsZeroRemaining };
         RecordStatusChange(DiagnosticStatusChange.Applied, status.StatusId, targetObjectId, snapshotRemainingMs);
         if (targetObjectId == _player.ObjectId)
             OnPlayerStatusAppliedForPositional(status.StatusId);

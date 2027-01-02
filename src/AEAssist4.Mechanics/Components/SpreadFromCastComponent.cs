@@ -168,9 +168,10 @@ public sealed class SpreadFromCastComponent : EncounterComponent
 
             if (stillCastingSame)
             {
-                if (caster.CastRemainingSec > 0.05f)
+                var resolveRemainingSec = caster.ResolveRemainingSecOrCast;
+                if (resolveRemainingSec > 0.05f)
                 {
-                    var liveEnd = world.NowSec + caster.CastRemainingSec;
+                    var liveEnd = world.NowSec + resolveRemainingSec;
                     if (liveEnd > s.EndSec)
                     {
                         s.EndSec = liveEnd;

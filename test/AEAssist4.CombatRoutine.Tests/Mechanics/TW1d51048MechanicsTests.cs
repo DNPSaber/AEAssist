@@ -243,7 +243,7 @@ public sealed class TW1d51048MechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.Equal(aid is 29000u or 28981u ? decoyCastLoc : bossPos, h.Origin);
                 var expected = aid is 28997u or 28999u ? 5.0f : 3.0f;
                 Assert.Equal(expected, h.EndSec - t0, 2);
@@ -297,7 +297,7 @@ public sealed class TW1d51048MechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == 29021u)
                 {
                     Assert.Equal(helperPos, h.Origin);
@@ -329,13 +329,13 @@ public sealed class TW1d51048MechanicsTests
             var saw29021 = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 29019u)
+                if (sink.Hazards[i].ActionId == 29019u)
                 {
                     saw29019 = true;
                     Assert.Equal(decoyCastLoc, sink.Hazards[i].Origin);
                     Assert.Equal(4.0f, sink.Hazards[i].EndSec - t1, 2);
                 }
-                else if (sink.HazardMeta[i].ActionId == 29021u)
+                else if (sink.Hazards[i].ActionId == 29021u)
                 {
                     saw29021 = true;
                 }

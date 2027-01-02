@@ -93,7 +93,7 @@ public sealed class Issue350ValigarmandaRegressionTests : IDisposable
             _sink.Hazards[i].Kind == HazardKind.Circle
             && Vector2.Distance(_sink.Hazards[i].Origin, h2.PosXZ) < 0.05f
             && MathF.Abs(_sink.Hazards[i].Param1 - 5f) < 0.05f
-            && _sink.HazardMeta[i].ActionId == 36847u
+            && _sink.Hazards[i].ActionId == 36847u
             && _sink.Hazards[i].StartSec >= _sink.Hazards[i].EndSec - 0.36f);
 
         // 非 508 携带的 DPS 仍应获得指向最近治疗（H1）的 StackOnAlly
@@ -140,7 +140,7 @@ public sealed class Issue350ValigarmandaRegressionTests : IDisposable
         StepFrame(_exModule, 57.0f, in h1, party);
         Assert.Single(_sink.Hazards.ToArray());
         var preVolc = _sink.Hazards[0];
-        Assert.Equal(36838u, _sink.HazardMeta[0].ActionId);
+        Assert.Equal(36838u, _sink.Hazards[0].ActionId);
         Assert.Equal(new Vector2(87f, 100f), preVolc.Origin);
         Assert.Equal(20f, preVolc.Param1);
         Assert.True(preVolc.StartSec >= preVolc.EndSec - 0.36f);
@@ -430,7 +430,7 @@ public sealed class Issue350ValigarmandaRegressionTests : IDisposable
     {
         for (var i = 0; i < _sink.Hazards.Length; i++)
         {
-            if (_sink.HazardMeta[i].ActionId == actionId)
+            if (_sink.Hazards[i].ActionId == actionId)
                 return i;
         }
         return -1;

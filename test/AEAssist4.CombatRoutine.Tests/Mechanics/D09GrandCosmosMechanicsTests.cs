@@ -245,7 +245,7 @@ public sealed class D09GrandCosmosMechanicsTests
 
             Assert.Single(sink.Hazards.ToArray());
             var h = sink.Hazards[0];
-            Assert.Equal(actionId, sink.HazardMeta[0].ActionId);
+            Assert.Equal(actionId, sink.Hazards[0].ActionId);
             Assert.Equal(expectedKind, h.Kind);
             var expectedOrigin = expectSourceActorOrigin ? helperPos : castLocXZ;
             Assert.True(Vector2.Distance(h.Origin, expectedOrigin) < 0.1f, $"Expected origin {expectedOrigin}, got {h.Origin}");

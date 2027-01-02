@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t10ramuhh",
   "encounterId": "ecs-t10ramuhh",
-  "encounterHash": "1ca22eecf8087773",
-  "liveCasts": {"scriptHash":"1ca22eecf8087773c24f2a228cef76129cc08399163f2e3831b695ffd2849c8c","cast":[2276,2280,2281,2283],"area":[2274,2275,2277,2278,2282],"damage":[2279],"knockback":[]},
+  "encounterHash": "93dd4097a38a33d0",
+  "liveCasts": {"contentHash":"93dd4097a38a33d057ffc9d81f845872f63d7080fd5615263368bc0ba737febd","cast":[2276,2280,2281,2283],"area":[2274,2275,2277,2278,2282],"damage":[2279],"knockback":[]},
   "coverage": [],
   "windows": []
 }

@@ -223,7 +223,7 @@ public sealed class T03QueenEternalMechanicsTests
             Assert.Equal(HazardKind.Rect, h.Kind);
             Assert.Equal(60f, h.Param1);
             Assert.Equal(15f, h.Param2);
-            Assert.Equal(36638u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(36638u, sink.Hazards[0].ActionId);
             Assert.True(h.StartSec >= h.EndSec - 0.5f);
             Assert.True(h.StartSec > nowSec + 5.0f);
 
@@ -233,7 +233,7 @@ public sealed class T03QueenEternalMechanicsTests
             ]);
             // First cleave finishing promotes follow-up 36642 (West) to an active hazard.
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(36642u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(36642u, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 31_100L, ref frameIdx, new Vector2(100f, 100f),
             [
@@ -274,7 +274,7 @@ public sealed class T03QueenEternalMechanicsTests
                 new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, firstId, 18_000L, 1, 2UL)
             ]);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(expectedFollowId, sink.HazardMeta[0].ActionId);
+            Assert.Equal(expectedFollowId, sink.Hazards[0].ActionId);
             Assert.Equal(expectedFollowX, sink.Hazards[0].Origin.X, 1);
         }
         finally
@@ -306,21 +306,21 @@ public sealed class T03QueenEternalMechanicsTests
             ]);
             Assert.Single(sink.Hazards.ToArray());
             Assert.Equal(HazardKind.Cone, sink.Hazards[0].Kind);
-            Assert.Equal(36657u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(36657u, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 40_480L, ref frameIdx, new Vector2(100f, 100f),
             [
                 new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x08000100u, 40_480L, 1, 3UL, AuxiliaryValue: 0u)
             ]);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(36658u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(36658u, sink.Hazards[0].ActionId);
             Assert.Equal(0f, sink.Hazards[0].FacingRadians, 2);
 
             Step(module, tracker, sink, 47_630L, ref frameIdx, new Vector2(100f, 100f),
             [
                 new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x10000100u, 47_630L, 1, 4UL, AuxiliaryValue: 0u)
             ]);
-            Assert.Equal(36659u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(36659u, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 54_740L, ref frameIdx, new Vector2(100f, 100f),
             [
@@ -497,7 +497,7 @@ public sealed class T03QueenEternalMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(100f, sink.Hazards[0].Param1);
             Assert.Equal(2.5f, sink.Hazards[0].Param2);
-            Assert.Equal(36637u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(36637u, sink.Hazards[0].ActionId);
 
             Step(module, tracker, sink, 374_150L, ref frameIdx, new Vector2(98f, 92f),
             [

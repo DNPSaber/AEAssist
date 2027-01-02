@@ -7,7 +7,7 @@ namespace AEAssist4.DutyDataGen.ContentPacks;
 /// <summary>
 /// Pack v2 内容包 CLI 命令：
 /// <list type="bullet">
-/// <item><c>index --pack &lt;dir&gt;</c>：从包物理根（<c>global/</c> 与 <c>duties/</c>）全量生成确定性三层 Merkle 索引（L0 <c>pack.json</c> + L1/L2 <c>index/**</c>），自检通过后原子写入。</item>
+/// <item><c>index --pack &lt;dir&gt; [--if-stale]</c>：从包物理根（<c>global/</c> 与 <c>duties/</c>）全量生成确定性三层 Merkle 索引（L0 <c>pack.json</c> + L1/L2 <c>index/**</c>），自检通过后原子写入；传入 <c>--if-stale</c> 且现有索引完全匹配时零写入退出。</item>
 /// <item><c>validate-pack --pack &lt;dir&gt;</c>：独立校验 Pack v2 L0/L1/L2 哈希链、条目路径/哈希与交叉引用，失败非零并指向条目。</item>
 /// </list>
 /// </summary>
@@ -21,7 +21,8 @@ internal static class ContentPackCommand
             var options = Program.ParseStrictOptions(
                 args,
                 ["pack", "pack-id", "origin", "source-id", "version", "priority"],
-                []);
+                ["if-stale"]);
+            var ifStale = options.ContainsKey("if-stale");
             var packArg = options.GetValueOrDefault("pack");
             if (string.IsNullOrWhiteSpace(packArg))
             {
@@ -77,9 +78,25 @@ internal static class ContentPackCommand
             var buildOptions = new ContentPackIndexOptions(packDir, packId, origin, sourceId, version, priority);
             var document = ContentPackIndexBuilder.Build(buildOptions);
             var json = ContentPackIndexCodec.Serialize(document);
+            var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            var packFile = Path.Combine(packDir, "pack.json");
+
+            if (ifStale && IsGeneratedIndexUpToDate(packDir, packFile, json, document, utf8NoBom))
+            {
+                var upToDateValidation = ContentPackValidator.ValidateForDistribution(packDir, new ContentPackRoots(packDir));
+                if (!upToDateValidation.IsValid)
+                {
+                    Console.Error.WriteLine($"[index] Existing index failed validation with {upToDateValidation.Issues.Count} issue(s):");
+                    foreach (var issue in upToDateValidation.Issues.Take(50))
+                        Console.Error.WriteLine($"  ERR: {issue.Format()}");
+                    return 1;
+                }
+                var entryCount = document.Static.Count + document.IndexFiles.Sum(f => f.Entries.Count);
+                Console.WriteLine($"[index] up-to-date: {packFile} (schema={document.Schema} v{document.SchemaVersion}, entries={entryCount}, indexFiles={document.IndexFiles.Count})");
+                return 0;
+            }
 
             // 写入前先对生成结果（L0 + 全部 L1/L2）做完整自检；任何错误不落盘覆盖已有索引。
-            var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
             var stagingDir = Path.Combine(Path.GetTempPath(), $"ae4-pack-index-{Guid.NewGuid():N}");
             Directory.CreateDirectory(stagingDir);
             try
@@ -133,7 +150,6 @@ internal static class ContentPackCommand
             if (Directory.Exists(legacyShardsDir))
                 Directory.Delete(legacyShardsDir, recursive: true);
 
-            var packFile = Path.Combine(packDir, "pack.json");
             Program.WriteTextAtomic(packFile, json);
             var rootBytes = new FileInfo(packFile).Length;
             var fileHash = ContentPackPathPolicy.Sha256File(packFile);
@@ -230,6 +246,73 @@ internal static class ContentPackCommand
             Console.Error.WriteLine($"[validate-pack] ERROR: {ex.Message}");
             return 2;
         }
+    }
+
+    /// <summary>快速检查磁盘上的 <c>pack.json</c> 与 <c>index/**</c> 是否与当前内容生成的确定性索引字节完全一致且无遗留文件。</summary>
+    private static bool IsGeneratedIndexUpToDate(
+        string packDir,
+        string packFile,
+        string expectedPackJson,
+        ContentPackIndexDocument document,
+        UTF8Encoding utf8NoBom)
+    {
+        if (!File.Exists(packFile))
+            return false;
+
+        if (Directory.Exists(Path.Combine(packDir, "shards")))
+            return false;
+
+        var indexRoot = Path.Combine(packDir, "index");
+        var expectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var indexFile in document.IndexFiles)
+        {
+            var fullPath = Path.GetFullPath(Path.Combine(packDir, indexFile.Path.Replace('/', Path.DirectorySeparatorChar)));
+            expectedPaths.Add(fullPath);
+        }
+
+        if (expectedPaths.Count == 0)
+        {
+            if (Directory.Exists(indexRoot) && Directory.EnumerateFiles(indexRoot, "*", SearchOption.AllDirectories).Any())
+                return false;
+        }
+        else
+        {
+            if (!Directory.Exists(indexRoot))
+                return false;
+
+            var existingCount = 0;
+            foreach (var existingFile in Directory.EnumerateFiles(indexRoot, "*", SearchOption.AllDirectories))
+            {
+                if (!expectedPaths.Contains(Path.GetFullPath(existingFile)))
+                    return false;
+                existingCount++;
+            }
+
+            if (existingCount != expectedPaths.Count)
+                return false;
+        }
+
+        if (!FileBytesEqual(packFile, utf8NoBom.GetBytes(expectedPackJson)))
+            return false;
+
+        foreach (var indexFile in document.IndexFiles)
+        {
+            var fullPath = Path.Combine(packDir, indexFile.Path.Replace('/', Path.DirectorySeparatorChar));
+            if (!FileBytesEqual(fullPath, utf8NoBom.GetBytes(indexFile.Json)))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool FileBytesEqual(string path, byte[] expected)
+    {
+        if (!File.Exists(path))
+            return false;
+        var info = new FileInfo(path);
+        if (info.Length != expected.LongLength)
+            return false;
+        return File.ReadAllBytes(path).AsSpan().SequenceEqual(expected);
     }
 
     /// <summary>读取包内 <c>global/duties/manifest.json</c> 的 <c>dataVersion</c> 字段作为默认包版本（缺失回退 null → 1.0.0）。</summary>

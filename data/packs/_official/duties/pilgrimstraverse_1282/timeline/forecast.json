@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "pilgrimstraverse_1282",
   "encounterId": "ecs-pilgrimstraverse_1282",
-  "encounterHash": "efa907712a72242b",
-  "liveCasts": {"scriptHash":"efa907712a72242bb14eb950d35d9a4fb6435b031cee2d3260bd7e1c14beb635","cast":[43455,43456,43457,43458,43459,43462],"area":[43461,43464],"damage":[],"knockback":[]},
+  "encounterHash": "4055d3a932694efd",
+  "liveCasts": {"contentHash":"4055d3a932694efd2ebfb24d31222c4f62de17ba23a8a19264052fff20943580","cast":[43455,43457,43458,43459],"area":[43456,43461,43462,43464],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

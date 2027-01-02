@@ -261,8 +261,8 @@ public sealed class MistwakeBoss2And3RegressionTests
             var sensor = new AutoHazardSensor(fakeData);
             var autoHazards = new HazardPrimitive[16];
             var autoCount = sensor.SenseHazards(
-                in frame, autoHazards, Span<HazardMetadata>.Empty, world.NowSec,
-                suppressGenericEventHazards: false,
+                in frame, autoHazards, world.NowSec,
+                sensorPolicy: ScriptSensorPolicy.FullGeneric,
                 engineOwnedActionIds: sink.EngineOwnedActionIds,
                 engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds);
 
@@ -342,7 +342,7 @@ public sealed class MistwakeBoss2And3RegressionTests
             var sensor = new AutoHazardSensor(fakeData);
             var autoHazards = new HazardPrimitive[16];
             var autoCount = sensor.SenseHazards(
-                in frame2, autoHazards, Span<HazardMetadata>.Empty, world2.NowSec,
+                in frame2, autoHazards, world2.NowSec,
                 engineOwnedActionIds: sink.EngineOwnedActionIds,
                 engineOwnedHeadmarkerIds: sink.EngineOwnedHeadmarkerIds);
             Assert.Equal(0, autoCount);

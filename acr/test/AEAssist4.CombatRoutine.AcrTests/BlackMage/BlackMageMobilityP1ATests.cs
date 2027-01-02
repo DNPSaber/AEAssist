@@ -416,7 +416,7 @@ public sealed class BlackMageMobilityP1ATests
         var btlWeaveRes = blm.InvokeOgcd(blm.CreatePolicy(), btlWeaveFrame);
         Assert.Equal(ResolverOutcome.Execute, btlWeaveRes.Outcome);
         Assert.Equal(BlackMageActions.BetweenTheLines.Key, btlWeaveRes.Intent.ActionKey);
-        Assert.False(btlWeaveRes.Intent.AllowIdleOgcd);
+        Assert.Equal(OgcdWeavePolicy.Standard, btlWeaveRes.Intent.OgcdWeavePolicy);
 
         // 3. Urgent expiring BtL (5s <= 6s) allows idle weave when CanSubmitOgcd == false.
         var btlUrgentFrame = BuildFrame(
@@ -426,7 +426,7 @@ public sealed class BlackMageMobilityP1ATests
         var btlUrgentRes = blm.InvokeOgcd(blm.CreatePolicy(), btlUrgentFrame);
         Assert.Equal(ResolverOutcome.Execute, btlUrgentRes.Outcome);
         Assert.Equal(BlackMageActions.BetweenTheLines.Key, btlUrgentRes.Intent.ActionKey);
-        Assert.True(btlUrgentRes.Intent.AllowIdleOgcd);
+        Assert.True(btlUrgentRes.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         var retraceHints = new WorldHints
         {
@@ -456,7 +456,7 @@ public sealed class BlackMageMobilityP1ATests
         var retraceWeaveRes = blm.InvokeOgcd(blm.CreatePolicy(), retraceWeaveFrame);
         Assert.Equal(ResolverOutcome.Execute, retraceWeaveRes.Outcome);
         Assert.Equal(BlackMageActions.Retrace.Key, retraceWeaveRes.Intent.ActionKey);
-        Assert.False(retraceWeaveRes.Intent.AllowIdleOgcd);
+        Assert.Equal(OgcdWeavePolicy.Standard, retraceWeaveRes.Intent.OgcdWeavePolicy);
 
         // 6. Urgent expiring Retrace (6s..8.5s window, not just exact 6_000ms) allows idle weave when CanSubmitOgcd == false.
         var retraceUrgentFrame = BuildFrame(
@@ -466,7 +466,7 @@ public sealed class BlackMageMobilityP1ATests
         var retraceUrgentRes = blm.InvokeOgcd(blm.CreatePolicy(), retraceUrgentFrame);
         Assert.Equal(ResolverOutcome.Execute, retraceUrgentRes.Outcome);
         Assert.Equal(BlackMageActions.Retrace.Key, retraceUrgentRes.Intent.ActionKey);
-        Assert.True(retraceUrgentRes.Intent.AllowIdleOgcd);
+        Assert.True(retraceUrgentRes.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         // 7. Sustained displacement (>= 4.5s without weave window) with ample LL remaining also allows idle Retrace.
         var sustainedHints = retraceHints with
@@ -480,7 +480,7 @@ public sealed class BlackMageMobilityP1ATests
         var sustainedRetraceRes = blm.InvokeOgcd(blm.CreatePolicy(), sustainedRetraceFrame);
         Assert.Equal(ResolverOutcome.Execute, sustainedRetraceRes.Outcome);
         Assert.Equal(BlackMageActions.Retrace.Key, sustainedRetraceRes.Intent.ActionKey);
-        Assert.True(sustainedRetraceRes.Intent.AllowIdleOgcd);
+        Assert.True(sustainedRetraceRes.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
     }
 
     [Fact]

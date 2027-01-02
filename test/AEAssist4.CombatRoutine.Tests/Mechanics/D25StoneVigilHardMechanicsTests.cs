@@ -231,7 +231,7 @@ public sealed class D25StoneVigilHardMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid is AidTheLionsBreath or AidSwinge)
                 {
                     Assert.Equal(Boss1Center.X, h.Origin.X, 2);
@@ -301,7 +301,7 @@ public sealed class D25StoneVigilHardMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidTailChase)
                 {
                     Assert.Equal(add2Pos.X, h.Origin.X, 2);
@@ -332,7 +332,7 @@ public sealed class D25StoneVigilHardMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidWhipstream)
                 {
                     Assert.Equal(8f, h.Param1, 2);
@@ -363,7 +363,7 @@ public sealed class D25StoneVigilHardMechanicsTests
                 });
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 Assert.NotEqual(AidWhipstream, aid);
                 Assert.NotEqual(AidCannonballRicochet, aid);
             }
@@ -432,7 +432,7 @@ public sealed class D25StoneVigilHardMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidRipperClaw)
                 {
                     Assert.Equal(Boss3Center.X, h.Origin.X, 2);

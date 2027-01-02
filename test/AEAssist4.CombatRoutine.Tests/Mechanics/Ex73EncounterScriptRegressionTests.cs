@@ -624,9 +624,9 @@ public sealed class Ex73EncounterScriptRegressionTests
             var hasRect2With45185 = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 44555u && sink.Hazards[i].EndSec > world.NowSec + 0.01f)
+                if (sink.Hazards[i].ActionId == 44555u && sink.Hazards[i].EndSec > world.NowSec + 0.01f)
                     hasDread = true;
-                if (sink.HazardMeta[i].ActionId == 45185u && sink.Hazards[i].EndSec > world.NowSec + 0.01f)
+                if (sink.Hazards[i].ActionId == 45185u && sink.Hazards[i].EndSec > world.NowSec + 0.01f)
                     hasRect2With45185 = true;
             }
             Assert.True(hasDread, "ExistentialDread (44555) must remain active past cast.EndSec+0.3s.");
@@ -1852,6 +1852,323 @@ public sealed class Ex73EncounterScriptRegressionTests
 
             Assert.True(final.SelfAnchorXZ.X > 102f && final.SelfAnchorXZ.Y > 102f,
                 $"Expected D4 to rebind from occupied unreachable NE to open reachable SE, got {final.SelfAnchorXZ} (reason={final.RebindReason}).");
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue497_GrandCross_HoldsCenterUntilWave2PuddleLocksAtOpenAndEnd()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            const uint aidBait = 44571u;
+            const uint aidProx = 44570u;
+            const ulong selfId = 1001UL;
+            var center = new Vector2(100f, 100f);
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            var centerFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(145_200L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(selfId, JobId.Machinist, 100, new Vector3(99.7f, 0f, 99.3f), 0f, 180_000u, 180_000u, 10_000u, 10_000u, true, false)
+            };
+
+            // Scenario A: Opening wave (Tether 343+344 + Wave 1 bait 44571 at 145.16s).
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+            var wOpen = tracker.ProcessFrame(in centerFrame, module);
+            module.DispatchDirectorUpdate(new DirectorUpdateEvent { UpdateId = 0x8000000Du, Param1 = 0x2u, ObservedAtSec = wOpen.NowSec });
+            var orb343 = new EncounterActor { EntityId = 3001UL, DataId = 0x4949u, PositionYalms = new Vector3(104.6f, 0f, 88.9f), IsHostile = true };
+            var orb344 = new EncounterActor { EntityId = 3002UL, DataId = 0x4914u, PositionYalms = new Vector3(110.6f, 0f, 105.7f), IsHostile = true };
+            module.DispatchTethered(in orb343, new ActorTetherEvent { TargetEntityId = 3011UL, TetherId = 343u }, wOpen.NowSec - 0.21f);
+            module.DispatchTethered(in orb344, new ActorTetherEvent { TargetEntityId = 3012UL, TetherId = 344u }, wOpen.NowSec - 0.21f);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = aidBait, LocationXZ = center, HasLocation = true, EndSec = wOpen.NowSec + 2.99f }, wOpen.NowSec - 0.04f);
+
+            var sinkW1 = new EncounterMechanicSink();
+            sinkW1.BeginFrame(wOpen.NowSec);
+            module.Update(in wOpen);
+            module.Emit(in wOpen, sinkW1);
+            // Before Wave 2 locks, neither Wave 1 puddle nor predicted lasers should be emitted as active Hazards.
+            Assert.Empty(sinkW1.Hazards.ToArray());
+            Assert.NotEmpty(sinkW1.FutureHazards.ToArray());
+
+            // Wave 2 locks (+2.03s later): both waves and predicted lasers must immediately promote to active Hazards.
+            var fW2 = centerFrame with { Header = new CombatFrameHeader(147_200L, TerritoryEx73, 2UL) };
+            var wW2 = tracker.ProcessFrame(in fW2, module);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = aidBait, LocationXZ = center, HasLocation = true, EndSec = wW2.NowSec + 2.99f }, wW2.NowSec);
+            var sinkW2 = new EncounterMechanicSink();
+            sinkW2.BeginFrame(wW2.NowSec);
+            module.Update(in wW2);
+            module.Emit(in wW2, sinkW2);
+            Assert.Contains(sinkW2.Hazards.ToArray(), h => h.Kind == HazardKind.Circle);
+            Assert.Contains(sinkW2.Hazards.ToArray(), h => h.Kind == HazardKind.Rect);
+
+            // Scenario B: Closing wave (Wave 1 bait at 169.38s + two proximity orbs at 170.11s).
+            module.ResetRun();
+            var trackerB = new EncounterWorldTracker();
+            var fEnd1 = centerFrame with { Header = new CombatFrameHeader(170_500L, TerritoryEx73, 1UL) };
+            var wEnd1 = trackerB.ProcessFrame(in fEnd1, module);
+            module.DispatchDirectorUpdate(new DirectorUpdateEvent { UpdateId = 0x8000000Du, Param1 = 0x2u, ObservedAtSec = wEnd1.NowSec });
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = aidBait, LocationXZ = center, HasLocation = true, EndSec = wEnd1.NowSec + 1.86f }, wEnd1.NowSec - 1.12f);
+            var orbN = new EncounterActor { EntityId = 3011UL, DataId = 0x4949u, PositionYalms = new Vector3(100f, 0f, 88f), IsHostile = true };
+            var orbW = new EncounterActor { EntityId = 3012UL, DataId = 0x4949u, PositionYalms = new Vector3(88f, 0f, 100f), IsHostile = true };
+            module.DispatchCastStarted(in orbN, new ActorCastInfo { ActionId = aidProx, LocationXZ = new Vector2(100f, 88f), HasLocation = true, RotationRad = 0f, EndSec = wEnd1.NowSec + 3.56f }, wEnd1.NowSec - 0.39f);
+            module.DispatchCastStarted(in orbW, new ActorCastInfo { ActionId = aidProx, LocationXZ = new Vector2(88f, 100f), HasLocation = true, RotationRad = MathF.PI * 0.5f, EndSec = wEnd1.NowSec + 3.56f }, wEnd1.NowSec - 0.39f);
+
+            var sinkEnd1 = new EncounterMechanicSink();
+            sinkEnd1.BeginFrame(wEnd1.NowSec);
+            module.Update(in wEnd1);
+            module.Emit(in wEnd1, sinkEnd1);
+            Assert.Empty(sinkEnd1.Hazards.ToArray());
+            Assert.False(sinkEnd1.HasGoal);
+
+            // Once Wave 2 bait locks at 171.39s, proximity hazards + SE safeCorner Goal activate immediately.
+            var fEnd2 = centerFrame with { Header = new CombatFrameHeader(171_400L, TerritoryEx73, 2UL) };
+            var wEnd2 = trackerB.ProcessFrame(in fEnd2, module);
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = aidBait, LocationXZ = center, HasLocation = true, EndSec = wEnd2.NowSec + 2.98f }, wEnd2.NowSec);
+            var sinkEnd2 = new EncounterMechanicSink();
+            sinkEnd2.BeginFrame(wEnd2.NowSec);
+            module.Update(in wEnd2);
+            module.Emit(in wEnd2, sinkEnd2);
+            Assert.True(sinkEnd2.HasGoal);
+            Assert.True(sinkEnd2.Goal.TargetPosition.X > 103.5f && sinkEnd2.Goal.TargetPosition.Y > 103.5f);
+            Assert.Contains(sinkEnd2.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && h.Param2 == 30f);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue497_CircleOfLives_PrePositionsBesideCenterInvitationBeforeHandClears()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var handActor = new EncounterActor { EntityId = 3001UL, DataId = 9020u, PositionYalms = new Vector3(82f, 0f, 100f), IsHostile = true };
+            var donutActor = new EncounterActor { EntityId = 3002UL, DataId = 18864u, PositionYalms = new Vector3(100f, 0f, 100f), IsHostile = true };
+
+            // South-side player (111.9, 108.4): must pre-position at (100, 105.85) strictly south of Z=105.
+            var southPos = new Vector3(111.9f, 0f, 108.4f);
+            var trackerSouth = new EncounterWorldTracker();
+            var fOrigin = new CombatFrame
+            {
+                Header = new CombatFrameHeader(404_670L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(1UL, JobId.Machinist, 100, southPos, 0f, 180_000u, 180_000u, 10_000u, 10_000u, true, false)
+            };
+            var wOrigin = trackerSouth.ProcessFrame(in fOrigin, module);
+            module.DispatchCastStarted(in handActor, new ActorCastInfo
+            {
+                ActionId = 44818u, LocationXZ = new Vector2(82f, 100f), HasLocation = true, RotationRad = MathF.PI * 0.5f, EndSec = wOrigin.NowSec + 4.7f
+            }, wOrigin.NowSec);
+            module.DispatchCastStarted(in donutActor, new ActorCastInfo
+            {
+                ActionId = 44600u, LocationXZ = new Vector2(100f, 100f), HasLocation = true, EndSec = wOrigin.NowSec + 7.2f
+            }, wOrigin.NowSec + 0.27f);
+
+            var fCheck = fOrigin with { Header = new CombatFrameHeader(407_200L, TerritoryEx73, 2UL) };
+            var wCheck = trackerSouth.ProcessFrame(in fCheck, module);
+            var sink = new EncounterMechanicSink();
+            sink.BeginFrame(wCheck.NowSec);
+            module.Update(in wCheck);
+            module.Emit(in wCheck, sink);
+
+            Assert.True(sink.HasGoal);
+            Assert.Equal(GoalKind.PointAnchor, sink.Goal.Kind);
+            Assert.InRange(sink.Goal.TargetPosition.X, 99.5f, 100.5f);
+            Assert.InRange(sink.Goal.TargetPosition.Y, 105.5f, 106.2f);
+
+            // End-to-end solver must actively move west toward (100, 105.85) while staying outside the hand band Z >= 105.0.
+            var slot = new TacticalInputSlot();
+            slot.Clear();
+            slot.Epoch = 1UL;
+            slot.NowSec = wCheck.NowSec;
+            slot.SolveOriginTimeSec = wCheck.NowSec;
+            slot.HasExplicitSolveOrigin = true;
+            slot.SelfPositionXZ = new Vector2(southPos.X, southPos.Z);
+            slot.ExtrapolatedSelfXZ = new Vector2(southPos.X, southPos.Z);
+            slot.MoveSpeedYalmsPerSec = 6f;
+            slot.ArenaSummary = new TacticalArenaSummary { Arena = ArenaBounds.CreateRect(new Vector2(100f, 100f), 18f, 15f) };
+            slot.SolverConfig = SolverConfig.Default;
+            slot.LatencyBudget = LatencyBudgetModel.Default;
+            slot.HazardCount = sink.Hazards.Length;
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                slot.Hazards[i] = sink.Hazards[i];
+            slot.Goal = sink.Goal;
+
+            var kernel = new TacticalPipelineKernel(new StopwatchComputeClock());
+            var plan = new CommittedTrajectoryPlan();
+            var cancel = default(SolveCancellationToken);
+            kernel.Solve(slot, plan, ref cancel);
+            Assert.True(plan.IsValid);
+            Assert.True(plan.NextWaypointXZ.X < southPos.X - 1.0f,
+                $"Expected solver to pre-position west toward (100, 105.85) from {southPos}, got {plan.NextWaypointXZ}.");
+            Assert.True(plan.NextWaypointXZ.Y >= 105.0f,
+                $"Expected solver to stay strictly south of Invitation hand (Z >= 105), got {plan.NextWaypointXZ}.");
+
+            // North-side player (111.9, 91.5): must pre-position at (100, 94.15) strictly north of Z=95.
+            var fNorth = fCheck with
+            {
+                Header = new CombatFrameHeader(407_300L, TerritoryEx73, 3UL),
+                Player = fCheck.Player with { PositionYalms = new Vector3(111.9f, 0f, 91.5f) }
+            };
+            var wNorth = trackerSouth.ProcessFrame(in fNorth, module);
+            var sinkNorth = new EncounterMechanicSink();
+            sinkNorth.BeginFrame(wNorth.NowSec);
+            module.Update(in wNorth);
+            module.Emit(in wNorth, sinkNorth);
+            Assert.True(sinkNorth.HasGoal);
+            Assert.InRange(sinkNorth.Goal.TargetPosition.Y, 93.8f, 94.5f);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue497_MassMacabre_HoldsFirstCenterTowerDuringMementoMoriCastUntilResolvedOr22sLeft()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            const uint aidMemento = 44565u;
+            const uint sidMagicVuln = 2941u;
+            const ulong selfId = 1001UL;
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            var playerActor = new EncounterActor { EntityId = selfId, PartySlot = 0, PositionYalms = new Vector3(100f, 0f, 106f) };
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            var f0 = new CombatFrame
+            {
+                Header = new CombatFrameHeader(448_500L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(selfId, JobId.Machinist, 100, new Vector3(98.6f, 0f, 103.9f), 0f, 180_000u, 180_000u, 10_000u, 10_000u, true, false)
+            };
+            var w0 = tracker.ProcessFrame(in f0, module);
+
+            // Exact log sequence: 44595 -> 10 MapEffect(0x00020001) -> 44565 cast (EndSec = +5.0s).
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = AidMassMacabre, EndSec = w0.NowSec + 4.0f }, w0.NowSec);
+            for (byte idx = 0x1A; idx <= 0x23; idx++)
+                module.DispatchMapEffect(new MapEffectEvent { Index = idx, State = 0x00020001u, ObservedAtSec = w0.NowSec + 5.05f });
+
+            var mementoStartSec = w0.NowSec + 6.1f;
+            var mementoEndSec = mementoStartSec + 5.0f;
+            module.DispatchCastStarted(in boss, new ActorCastInfo
+            {
+                ActionId = aidMemento, LocationXZ = new Vector2(100f, 78f), HasLocation = true, RotationRad = 0f, EndSec = mementoEndSec
+            }, mementoStartSec);
+
+            // At t = mementoStart + 0.6s (4.4s before split, player has NOT received MagicVuln yet):
+            // 1) Center towers must keep anchored EndSec strictly before mementoEndSec (NOT overwritten to +23s);
+            // 2) MementoMori split rect must stay in FutureHazards so player holds the center 4-man tower.
+            var fHold = f0 with { Header = new CombatFrameHeader(455_200L, TerritoryEx73, 2UL) };
+            var wHold = tracker.ProcessFrame(in fHold, module);
+            var sinkHold = new EncounterMechanicSink();
+            sinkHold.BeginFrame(wHold.NowSec);
+            module.Update(in wHold);
+            module.Emit(in wHold, sinkHold);
+
+            Assert.Single(sinkHold.SlotAssignments.ToArray());
+            Assert.True(sinkHold.SlotAssignments[0].ResolveAtSec < mementoEndSec,
+                $"Center tower ResolveAtSec {sinkHold.SlotAssignments[0].ResolveAtSec:F2} must precede MementoMori EndSec {mementoEndSec:F2}.");
+            Assert.DoesNotContain(sinkHold.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && h.Param2 == 6f);
+            Assert.Contains(sinkHold.FutureHazards.ToArray(), h => h.Kind == HazardKind.Rect && h.Param2 == 6f);
+
+            // Once player receives MagicVuln (tower resolved), MementoMori rect immediately promotes to active Hazard.
+            module.DispatchStatusGain(in playerActor, new ActorStatusEvent { StatusId = sidMagicVuln, RemainingSec = 10f }, wHold.NowSec + 0.1f);
+            var fResolved = f0 with { Header = new CombatFrameHeader(455_500L, TerritoryEx73, 3UL) };
+            var wResolved = tracker.ProcessFrame(in fResolved, module);
+            var sinkResolved = new EncounterMechanicSink();
+            sinkResolved.BeginFrame(wResolved.NowSec);
+            module.Update(in wResolved);
+            module.Emit(in wResolved, sinkResolved);
+            Assert.Contains(sinkResolved.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && h.Param2 == 6f);
+
+            // Also verify the <= 2.2s hard safety escape hatch when player has NOT received MagicVuln.
+            module.DispatchStatusLose(in playerActor, new ActorStatusEvent { StatusId = sidMagicVuln }, wResolved.NowSec + 0.1f);
+            var fLate = f0 with { Header = new CombatFrameHeader(457_500L, TerritoryEx73, 4UL) };
+            var wLate = tracker.ProcessFrame(in fLate, module);
+            var sinkLate = new EncounterMechanicSink();
+            sinkLate.BeginFrame(wLate.NowSec);
+            module.Update(in wLate);
+            module.Emit(in wLate, sinkLate);
+            Assert.Contains(sinkLate.Hazards.ToArray(), h => h.Kind == HazardKind.Rect && h.Param2 == 6f);
+        }
+        finally
+        {
+            TryDeleteTempDir(cacheDir);
+        }
+    }
+
+    [Fact]
+    public void Ex73_Issue497_MassMacabre_UnresolvedNorthTowerReemitNeverRevivesAfterSplitOrMerge()
+    {
+        using var loaded = LoadEx73Script(out var cacheDir);
+        try
+        {
+            const uint aidMemento = 44565u;
+            var boss = new EncounterActor { EntityId = 500UL, DataId = 0x490Bu, PositionYalms = new Vector3(100f, 0f, 78f), IsHostile = true };
+            var module = Assert.IsAssignableFrom<EncounterModule>(loaded.Script);
+            var tracker = new EncounterWorldTracker();
+
+            var westFrame = new CombatFrame
+            {
+                Header = new CombatFrameHeader(448_500L, TerritoryEx73, 1UL),
+                Player = new PlayerSnapshot(1UL, JobId.Machinist, 100, new Vector3(92f, 0f, 103f), 0f, 180_000u, 180_000u, 10_000u, 10_000u, true, false)
+            };
+            var w0 = tracker.ProcessFrame(in westFrame, module);
+
+            module.DispatchCastStarted(in boss, new ActorCastInfo { ActionId = AidMassMacabre, EndSec = w0.NowSec + 4.0f }, w0.NowSec);
+            for (byte idx = 0x1A; idx <= 0x23; idx++)
+                module.DispatchMapEffect(new MapEffectEvent { Index = idx, State = 0x00020001u, ObservedAtSec = w0.NowSec + 5.0f });
+
+            // Arena splits before north tower 0x1C resolves, then server re-emits 0x1C state=0x00020001.
+            module.DispatchCastFinished(in boss, new ActorCastInfo { ActionId = aidMemento, EndSec = w0.NowSec + 11.0f }, w0.NowSec + 11.0f);
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x18, State = 0x00020001u, ObservedAtSec = w0.NowSec + 11.0f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x1C, State = 0x00020001u, ObservedAtSec = w0.NowSec + 11.5f });
+
+            // While split: west-side player must KEEP receiving west edge tower assignments (NOT blanked out by revived 0x1C).
+            var fSplit = westFrame with { Header = new CombatFrameHeader(460_500L, TerritoryEx73, 2UL) };
+            var wSplit = tracker.ProcessFrame(in fSplit, module);
+            var sinkSplit = new EncounterMechanicSink();
+            sinkSplit.BeginFrame(wSplit.NowSec);
+            module.Update(in wSplit);
+            module.Emit(in wSplit, sinkSplit);
+
+            Assert.Single(sinkSplit.SlotAssignments.ToArray());
+            var splitAssign = sinkSplit.SlotAssignments[0];
+            Assert.True(splitAssign.SlotCount > 0);
+            for (var i = 0; i < splitAssign.SlotCount; i++)
+                Assert.True(splitAssign.Slots[i].AnchorXZ.X < 100f, $"Split west player received unexpected tower {splitAssign.Slots[i].AnchorXZ}.");
+
+            // Arena merges (0x18 0x00080004), then server re-emits 0x1C again: must NEVER revive north tower (100, 94)!
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x18, State = 0x00080004u, ObservedAtSec = wSplit.NowSec + 2.0f });
+            module.DispatchMapEffect(new MapEffectEvent { Index = 0x1C, State = 0x00020001u, ObservedAtSec = wSplit.NowSec + 2.2f });
+
+            var fMerged = westFrame with { Header = new CombatFrameHeader(463_000L, TerritoryEx73, 3UL) };
+            var wMerged = tracker.ProcessFrame(in fMerged, module);
+            var sinkMerged = new EncounterMechanicSink();
+            sinkMerged.BeginFrame(wMerged.NowSec);
+            module.Update(in wMerged);
+            module.Emit(in wMerged, sinkMerged);
+
+            Assert.Single(sinkMerged.SlotAssignments.ToArray());
+            var mergedAssign = sinkMerged.SlotAssignments[0];
+            Assert.True(mergedAssign.SlotCount > 0);
+            for (var i = 0; i < mergedAssign.SlotCount; i++)
+            {
+                var anchor = mergedAssign.Slots[i].AnchorXZ;
+                Assert.False(Vector2.DistanceSquared(anchor, new Vector2(100f, 94f)) <= 1f,
+                    "North 4-man tower (100, 94) must never revive after arena split/merge.");
+                Assert.False(Vector2.DistanceSquared(anchor, new Vector2(100f, 106f)) <= 1f,
+                    "South 4-man tower (100, 106) must never revive after arena split/merge.");
+            }
         }
         finally
         {

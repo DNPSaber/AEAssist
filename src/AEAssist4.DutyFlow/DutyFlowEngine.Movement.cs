@@ -16,10 +16,9 @@ public sealed partial class DutyFlowEngine
     {
         if (ctx.IsPlayerBusy)
         {
-            if (float.IsNegativeInfinity(_node.MoveBusyStartSec))
-                _node.MoveBusyStartSec = ctx.NowSec;
+            _node.Pull.MoveBusyTimer.StartIfNotRunning(ctx.NowSec);
 
-            if ((ctx.NowSec - _node.MoveBusyStartSec) < MoveBusyFreezeLimitSec)
+            if (!_node.Pull.MoveBusyTimer.HasElapsed(ctx.NowSec, MoveBusyFreezeLimitSec))
             {
                 _watchdog.Freeze(ctx.NowSec);
                 return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false, in ctx);
@@ -33,7 +32,7 @@ public sealed partial class DutyFlowEngine
             return BuildResult(DutyFlowMoveRequest.None, busyStuck, shouldAbort: false, in ctx);
         }
 
-        _node.MoveBusyStartSec = float.NegativeInfinity;
+        _node.Pull.MoveBusyTimer.Reset();
         var externallyPaused = IsExternallyPausedForWatchdog(in ctx);
         var isMacroNavFailing = ctx.MacroBlockKind == MacroNavigationBlockKind.NavexFailed
             && ctx.MacroNavConsecutiveFailures >= 2;
@@ -47,30 +46,40 @@ public sealed partial class DutyFlowEngine
         if (stuck.ShouldAbortDuty)
             return Fail(DutyFlowFailureReason.StuckAbort, $"Watchdog aborted after {stuck.StuckDurationSec:F1}s stuck.", abortDuty: true, stuck: stuck);
 
-        // Auto 启发式斜坡直走若在直走本身执行期间被看门狗升阶至 NavexReplan（例如折返楼梯或带护栏坡道）：
-        // 解除当前目标段的自动直走锁存并回退至 Navex 寻路脱困（显式 DirectWalk / BypassNavmesh 节点不受影响）。
-        // 严禁在 Navex 失败触发的 MicroDeflect 恢复（Stage==Normal）首帧误置抑制标记，避免永久锁死回失败的 Navex。
+        // Auto 启发式斜坡直走若在直走本身执行期间（WasAutoSlopeBypassLastTick 且非 NavexFailed）触发了重算，
+        // 无论是升阶至 NavexReplan 还是 MicroDeflect 滑出恢复（Stage==Normal）发一次性 ShouldReplan，
+        // 都解除当前目标段的自动直走锁存并回退至 Navex 寻路脱困（显式 DirectWalk / BypassNavmesh 节点不受影响）。
+        // 非自动斜坡直走期间的 MicroDeflect 恢复不会进入该分支，避免误将斜坡永久锁死回失败的 Navex。
         var effectiveBypass = bypassNavmesh;
         if (effectiveBypass
             && stuck.ShouldReplan
-            && stuck.Stage == StuckRecoveryStage.NavexReplan
-            && _node.WasAutoSlopeBypassLastTick
+            && (stuck.Stage == StuckRecoveryStage.NavexReplan || stuck.Stage == StuckRecoveryStage.Normal)
+            && _node.Pull.WasAutoSlopeBypassLastTick
             && ctx.MacroBlockKind != MacroNavigationBlockKind.NavexFailed
-            && _node.HasLatchedSlopeBypass
-            && Vector3.DistanceSquared(_node.LatchedSlopeBypassTarget, target) <= 0.25f
+            && _node.Pull.HasLatchedSlopeBypass
+            && Vector3.DistanceSquared(_node.Pull.LatchedSlopeBypassTarget, target) <= 0.25f
             && !IsCurrentNodeExplicitDirectWalk())
         {
-            _node.HasLatchedSlopeBypass = false;
-            _node.HasSuppressedAutoSlopeBypass = true;
-            _node.SuppressedAutoSlopeTarget = target;
+            _node.Pull.HasLatchedSlopeBypass = false;
+            _node.Pull.HasSuppressedAutoSlopeBypass = true;
+            _node.Pull.SuppressedAutoSlopeTarget = target;
             effectiveBypass = false;
         }
 
         var isAutoSlopeBypass = effectiveBypass
-            && _node.HasLatchedSlopeBypass
-            && Vector3.DistanceSquared(_node.LatchedSlopeBypassTarget, target) <= 0.25f
+            && _node.Pull.HasLatchedSlopeBypass
+            && Vector3.DistanceSquared(_node.Pull.LatchedSlopeBypassTarget, target) <= 0.25f
             && !IsCurrentNodeExplicitDirectWalk();
-        _node.WasAutoSlopeBypassLastTick = isAutoSlopeBypass;
+        _node.Pull.WasAutoSlopeBypassLastTick = isAutoSlopeBypass;
+
+        var travelMode = (effectiveBypass, allowOffMeshTransition, isAutoSlopeBypass) switch
+        {
+            (true, true, _) => DutyFlowTravelMode.OffMeshTransitionDirect,
+            (false, true, _) => DutyFlowTravelMode.OffMeshTransitionNavex,
+            (true, false, true) => DutyFlowTravelMode.AutoSlopeDirect,
+            (true, false, false) => DutyFlowTravelMode.DirectWalkExplicit,
+            _ => DutyFlowTravelMode.NavexPath
+        };
 
         var move = new DutyFlowMoveRequest(
             IsActive: true,
@@ -80,10 +89,8 @@ public sealed partial class DutyFlowEngine
             ShouldJump: stuck.ShouldJump || forceJump,
             DeflectDirectionXZ: stuck.ShouldDeflect ? stuck.DeflectDirectionXZ : Vector2.Zero,
             ShouldReplan: stuck.ShouldReplan,
-            BypassNavmesh: effectiveBypass,
-            DirectMoveDirectionXZ: directMoveDirectionXZ,
-            AllowOffMeshTransition: allowOffMeshTransition,
-            IsAutoSlopeBypass: isAutoSlopeBypass);
+            TravelMode: travelMode,
+            DirectMoveDirectionXZ: directMoveDirectionXZ);
 
         return BuildResult(move, stuck, shouldAbort: false, in ctx);
     }
@@ -103,11 +110,11 @@ public sealed partial class DutyFlowEngine
             return;
 
         var strictDirectWalk = IsExplicitDirectWalk(node);
-        while (_node.WaypointIndex < node.Waypoints.Count)
+        while (_node.Pull.WaypointIndex < node.Waypoints.Count)
         {
-            var wp = node.Waypoints[_node.WaypointIndex].ToVector3();
-            var next = (_node.WaypointIndex + 1) < node.Waypoints.Count
-                ? node.Waypoints[_node.WaypointIndex + 1].ToVector3()
+            var wp = node.Waypoints[_node.Pull.WaypointIndex].ToVector3();
+            var next = (_node.Pull.WaypointIndex + 1) < node.Waypoints.Count
+                ? node.Waypoints[_node.Pull.WaypointIndex + 1].ToVector3()
                 : node.Position.ToVector3();
 
             var maxHeightDelta = MathF.Max(
@@ -121,7 +128,7 @@ public sealed partial class DutyFlowEngine
             var segLenSq = (segX * segX) + (segZ * segZ);
             if (segLenSq <= 1e-4f)
             {
-                _node.WaypointIndex++;
+                _node.Pull.WaypointIndex++;
                 ResetAutoSlopeSegmentState();
                 continue;
             }
@@ -157,7 +164,7 @@ public sealed partial class DutyFlowEngine
             var distPlayerToNext = MathF.Sqrt(HorizontalDistanceSquared(playerPos, next));
             if (distPlayerToNext + 2.0f < segLen)
             {
-                _node.WaypointIndex++;
+                _node.Pull.WaypointIndex++;
                 ResetAutoSlopeSegmentState();
                 continue;
             }
@@ -172,7 +179,7 @@ public sealed partial class DutyFlowEngine
     private static bool IsOffMeshWalkThroughTransition(DutyFlowNode node) =>
         node.Kind == DutyFlowNodeKind.Transition
         && node.DataId == 0u
-        && !node.UseReturnSpell
+        && !IsReturnTransition(node)
         && IsExplicitDirectWalk(node);
 
     private bool IsCurrentNodeExplicitDirectWalk() =>
@@ -180,14 +187,7 @@ public sealed partial class DutyFlowEngine
         && (uint)_nodeIndex < (uint)_document.Nodes.Count
         && IsExplicitDirectWalk(_document.Nodes[_nodeIndex]);
 
-    private void ResetAutoSlopeSegmentState()
-    {
-        _node.HasLatchedSlopeBypass = false;
-        _node.LatchedSlopeBypassTarget = Vector3.Zero;
-        _node.HasSuppressedAutoSlopeBypass = false;
-        _node.SuppressedAutoSlopeTarget = Vector3.Zero;
-        _node.WasAutoSlopeBypassLastTick = false;
-    }
+    private void ResetAutoSlopeSegmentState() => _node.Pull.ResetAutoSlopeSegment();
 
     private Vector3? ResolveWaypointSegmentOrigin(DutyFlowNode node, int targetWaypointIndex)
     {
@@ -208,22 +208,22 @@ public sealed partial class DutyFlowEngine
         if (node.NavigationMode == DutyFlowNavigationMode.Navex)
             return false;
 
-        if (_node.HasSuppressedAutoSlopeBypass && Vector3.DistanceSquared(_node.SuppressedAutoSlopeTarget, targetPos) <= 0.25f)
+        if (_node.Pull.HasSuppressedAutoSlopeBypass && Vector3.DistanceSquared(_node.Pull.SuppressedAutoSlopeTarget, targetPos) <= 0.25f)
             return false;
 
-        if (_node.HasLatchedSlopeBypass && Vector3.DistanceSquared(_node.LatchedSlopeBypassTarget, targetPos) <= 0.25f)
+        if (_node.Pull.HasLatchedSlopeBypass && Vector3.DistanceSquared(_node.Pull.LatchedSlopeBypassTarget, targetPos) <= 0.25f)
             return true;
 
         var isSlope = IsSlopeSegmentForDirectWalk(playerPos, targetPos)
             || (segmentOrigin is { } origin && IsSlopeSegmentForDirectWalk(origin, targetPos));
         if (isSlope)
         {
-            _node.HasLatchedSlopeBypass = true;
-            _node.LatchedSlopeBypassTarget = targetPos;
+            _node.Pull.HasLatchedSlopeBypass = true;
+            _node.Pull.LatchedSlopeBypassTarget = targetPos;
             return true;
         }
 
-        _node.HasLatchedSlopeBypass = false;
+        _node.Pull.HasLatchedSlopeBypass = false;
         return false;
     }
 

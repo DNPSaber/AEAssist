@@ -237,15 +237,15 @@ public sealed class P2NHippokamposMechanicsTests
 
             var foundCone = false;
             var foundRect = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidSpokenCataractCone2 && sink.Hazards[i].Kind == HazardKind.Cone)
+                if (sink.Hazards[i].ActionId == AidSpokenCataractCone2 && sink.Hazards[i].Kind == HazardKind.Cone)
                 {
                     foundCone = true;
                     Assert.Equal(100f, sink.Hazards[i].Origin.X, 1);
                     Assert.Equal(88f, sink.Hazards[i].Origin.Y, 1);
                 }
-                if (sink.HazardMeta[i].ActionId == AidDissociationRect && sink.Hazards[i].Kind == HazardKind.Rect)
+                if (sink.Hazards[i].ActionId == AidDissociationRect && sink.Hazards[i].Kind == HazardKind.Rect)
                 {
                     foundRect = true;
                     Assert.Equal(90f, sink.Hazards[i].Origin.X, 1);
@@ -295,9 +295,9 @@ public sealed class P2NHippokamposMechanicsTests
 
             Assert.Contains(AllyId, sink.LiveTankBusterTargetIds.ToArray());
             var foundSpread = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidTaintedFloodSpread && sink.Hazards[i].Kind == HazardKind.Circle)
+                if (sink.Hazards[i].ActionId == AidTaintedFloodSpread && sink.Hazards[i].Kind == HazardKind.Circle)
                 {
                     foundSpread = true;
                     Assert.Equal(6.5f, sink.Hazards[i].Param1, 2);

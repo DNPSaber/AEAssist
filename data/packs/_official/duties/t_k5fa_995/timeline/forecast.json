@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t_k5fa_995",
   "encounterId": "ecs-t_k5fa_995",
-  "encounterHash": "ae0f44f89fa0defa",
-  "liveCasts": {"scriptHash":"ae0f44f89fa0defa4d0c638db8f076137d58161ff5a457a65ac2129b5e5fe991","cast":[26055,26056,26058,26061,26065,26066,26255],"area":[26062,26063,26070,27737,27738],"damage":[26060,26064,26069,26071,26072],"knockback":[]},
+  "encounterHash": "6e97a55d7500d82a",
+  "liveCasts": {"contentHash":"6e97a55d7500d82afb07059f9fb9e0dc99c38ab21c2317c700ec043251ea112a","cast":[26065,26066],"area":[26055,26056,26058,26061,26062,26063,26070,26255,27737,27738],"damage":[26060,26064,26069,26071,26072],"knockback":[]},
   "coverage": [],
   "windows": []
 }

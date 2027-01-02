@@ -194,7 +194,7 @@ public sealed partial class PictomancerCombatRunTests
         var hammerDecision = frozen.ResolverHandlers["Always:pictomancer-idle-ogcd"](hammerFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, hammerDecision.Outcome);
         Assert.Equal("striking-muse", hammerDecision.Intent.ActionKey.Value);
-        Assert.True(hammerDecision.Intent.AllowIdleOgcd);
+        Assert.True(hammerDecision.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
 
         var emptyGauge = new PictomancerGauge(0, 0, PictomancerCanvasFlags.None, PictomancerCreatureFlags.None);
         var swiftFrame = BuildResolverFrame(frozen.ActionCatalog, emptyGauge, inCombat: true, moving: true,
@@ -206,7 +206,7 @@ public sealed partial class PictomancerCombatRunTests
         var swiftDecision = frozen.ResolverHandlers["Always:pictomancer-idle-ogcd"](swiftFrame, resolverCtx);
         Assert.Equal(ResolverOutcome.Execute, swiftDecision.Outcome);
         Assert.Equal("swiftcast", swiftDecision.Intent.ActionKey.Value);
-        Assert.True(swiftDecision.Intent.AllowIdleOgcd);
+        Assert.True(swiftDecision.Intent.OgcdWeavePolicy >= OgcdWeavePolicy.AllowIdle);
     }
 
     [Fact]

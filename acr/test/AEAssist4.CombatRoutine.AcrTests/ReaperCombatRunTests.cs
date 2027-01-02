@@ -484,7 +484,7 @@ public sealed class ReaperCombatRunTests
             moving: false,
             statuses:
             [
-                new StatusSnapshot(1, SoulsowStatus, 1, 0, 1),
+                new StatusSnapshot(1, SoulsowStatus, 1, 0, 1) { IsPermanent = true },
                 new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
             ],
             actionOverride: DisableOtherBurstGcds);
@@ -502,7 +502,7 @@ public sealed class ReaperCombatRunTests
             moving: true,
             statuses:
             [
-                new StatusSnapshot(1, SoulsowStatus, 1, 0, 1),
+                new StatusSnapshot(1, SoulsowStatus, 1, 0, 1) { IsPermanent = true },
                 new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
             ],
             actionOverride: DisableOtherBurstGcds);
@@ -519,7 +519,7 @@ public sealed class ReaperCombatRunTests
             inCombat: false,
             dutyState: DutyState.InProgress,
             isBetweenAreas: false,
-            statuses: [new StatusSnapshot(1, SoulsowStatus, 1, 0, 1)],
+            statuses: [new StatusSnapshot(1, SoulsowStatus, 1, 0, 1) { IsPermanent = true }],
             actionOverride: state => state.CanonicalId == SoulsowId
                 ? state with { ResolvedId = HarvestMoonId, IsUsable = true }
                 : state);
@@ -544,7 +544,7 @@ public sealed class ReaperCombatRunTests
             inCombat: false,
             dutyState: DutyState.InProgress,
             isBetweenAreas: false,
-            statuses: [new StatusSnapshot(1, SoulsowStatus, sourceObjectId, 0, 1)]);
+            statuses: [new StatusSnapshot(1, SoulsowStatus, sourceObjectId, 0, 1) { IsPermanent = true }]);
         Assert.Equal(ResolverOutcome.NoDecision, pull(pullUnmorphed, ctx).Outcome);
 
         var pullMorphed = pullUnmorphed with
@@ -562,7 +562,7 @@ public sealed class ReaperCombatRunTests
             distance: 12f,
             statuses:
             [
-                new StatusSnapshot(1, SoulsowStatus, sourceObjectId, 0, 1),
+                new StatusSnapshot(1, SoulsowStatus, sourceObjectId, 0, 1) { IsPermanent = true },
                 new StatusSnapshot(Enemy, DeathsDesignStatus, 1, 20_000, 1)
             ],
             actionOverride: state => state.CanonicalId is PerfectioId or PlentifulHarvestId or CommunioId

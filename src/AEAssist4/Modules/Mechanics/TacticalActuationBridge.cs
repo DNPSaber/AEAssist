@@ -530,7 +530,6 @@ public sealed class TacticalActuationBridge
             in arena,
             in result,
             activeHazards,
-            objectiveBuilder.MergedHazardMeta,
             modeTag,
             takeoverReason,
             _movementArbiter?.Owner.ToString(),
@@ -543,13 +542,8 @@ public sealed class TacticalActuationBridge
 
         if (controlMove)
         {
-            var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach
-                    || objective.IsSoftChoreographyDrift
-                    || objective.IsCalmPositionalSteer
-                    || objective.IsMobilityReEngageOnly)
-                && !hasActiveHazardOrBranch
-                && !objective.GoalIsMandatory
-                && !effectiveLockedFacingRad.HasValue;
+            var isNonHazardApproachOrDrift = WalkAndFacingArbiterSystem.IsNonHazardApproachOrDrift(
+                in objective, hasActiveHazardOrBranch, effectiveLockedFacingRad);
             var hintsCtx = WorldHintsAndEdgeLogSystem.BuildHintsContext(
                 in frame,
                 perceptionPipeline,

@@ -63,7 +63,7 @@ internal static class AnalyticRefiner
         var anchorTime = 0f;
         var hasLastClear = false;
         var hasWaited = false;
-        var hasObstacleDomain = domain.Arena.Kind == ArenaBoundsKind.Composite || domain.FloorGrid is { HasData: true };
+        var hasObstacleDomain = domain.HasObstacleDomain;
         var startOccupiedDelayedMask = 0UL;
         var losHazardMask = 0UL;
         var hLim = Math.Min(ws.ActiveHazardCount, 64);
@@ -95,9 +95,10 @@ internal static class AnalyticRefiner
             var isOutsideRecoveryIntermediate = !isLast && !domain.Arena.IsUnbounded && !ws.Cells[ws.CorridorCells[i]].IsWalkable;
             var pt = isOutsideRecoveryIntermediate ? cellCenter : domain.ClampWalkable(cellCenter, nowSec + relT);
             // 圆洞等内凹边界附近的中继格若紧贴边缘（<0.30y），相邻折线弦会切入不可通行域；尝试外推 0.30y 留出弧弦余量。
-            if (!isLast && !isOutsideRecoveryIntermediate && !domain.ContainsWalkable(cellCenter, nowSec + relT, extraMargin: 0.30f))
+            var concaveExtra = cfg.EffectiveTuning.Refiner.ConcaveCornerExtraMarginYalms;
+            if (!isLast && !isOutsideRecoveryIntermediate && !domain.ContainsWalkable(cellCenter, nowSec + relT, extraMargin: concaveExtra))
             {
-                var pushed = domain.ClampWalkable(cellCenter, nowSec + relT, extraMargin: 0.30f);
+                var pushed = domain.ClampWalkable(cellCenter, nowSec + relT, extraMargin: concaveExtra);
                 if (domain.ContainsWalkable(pushed, nowSec + relT))
                     pt = pushed;
             }
@@ -121,7 +122,8 @@ internal static class AnalyticRefiner
                     && domain.ContainsWalkable(anchor, nowSec + anchorTime)
                     && domain.ContainsWalkable(anchor, nowSec + departT)
                     && EvaluateMinSdfWithDynamicSweep(ws, anchor, nowSec + anchorTime, nowSec + departT, cfg) >= 0f
-                    && IsSegmentClear(ws, in domain, anchor, candidate, nowSec + departT, nowSec + relT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate);
+                    && IsSegmentClear(ws, in domain, anchor, candidate, nowSec + departT, nowSec + relT, cfg,
+                        new SegmentTraversalPolicy { RequireEndWalkable = !isOutsideRecoveryIntermediate });
 
                 if (canWaitAtAnchor)
                 {
@@ -180,7 +182,15 @@ internal static class AnalyticRefiner
                 ? ulong.MaxValue
                 : continueDelayedMask;
             var segEndRelT = hasObstacleDomain && !hasWaited ? anchorTime + (Vector2.Distance(anchor, candidate) / effSpeed) : relT;
-            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: isLast || !hasObstacleDomain, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask, enforceCushionStartDeadline: anchorTime > 1e-4f))
+            var stepPolicy = SegmentTraversalPolicy.CorridorStep(
+                requireEndWalkable: !isOutsideRecoveryIntermediate,
+                allowDelayedSnapshotEscape: allowDelayedHere,
+                allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f,
+                requireExitDelayedByEnd: isLast || !hasObstacleDomain,
+                allowedDelayedHazardMask: delayedMaskHere,
+                obstacleDetourDelayedMask: startOccupiedDelayedMask,
+                enforceCushionStartDeadline: anchorTime > 1e-4f);
+            if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, in cfg, in stepPolicy))
             {
                 lastClearPt = candidate;
                 lastClearRelT = segEndRelT;
@@ -219,7 +229,15 @@ internal static class AnalyticRefiner
                     ? ulong.MaxValue
                     : continueDelayedMask;
                 segEndRelT = hasObstacleDomain && !hasWaited ? anchorTime + (Vector2.Distance(anchor, candidate) / effSpeed) : relT;
-                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, cfg, requireEndWalkable: !isOutsideRecoveryIntermediate, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: isLast || !hasObstacleDomain, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask, enforceCushionStartDeadline: anchorTime > 1e-4f))
+                var retryPolicy = SegmentTraversalPolicy.CorridorStep(
+                    requireEndWalkable: !isOutsideRecoveryIntermediate,
+                    allowDelayedSnapshotEscape: allowDelayedHere,
+                    allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f,
+                    requireExitDelayedByEnd: isLast || !hasObstacleDomain,
+                    allowedDelayedHazardMask: delayedMaskHere,
+                    obstacleDetourDelayedMask: startOccupiedDelayedMask,
+                    enforceCushionStartDeadline: anchorTime > 1e-4f);
+                if (IsSegmentClear(ws, in domain, anchor, candidate, nowSec + anchorTime, nowSec + segEndRelT, in cfg, in retryPolicy))
                 {
                     lastClearPt = candidate;
                     lastClearRelT = segEndRelT;
@@ -246,7 +264,15 @@ internal static class AnalyticRefiner
             if (isLast && candidate != pt)
             {
                 var ptEndRelT = hasObstacleDomain && !hasWaited ? anchorTime + (Vector2.Distance(anchor, pt) / effSpeed) : relT;
-                if (IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + ptEndRelT, cfg, allowDelayedSnapshotEscape: allowDelayedHere, allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f, requireExitDelayedByEnd: true, allowedDelayedHazardMask: delayedMaskHere, obstacleDetourDelayedMask: startOccupiedDelayedMask, enforceCushionStartDeadline: anchorTime > 1e-4f))
+                var unrefinedPolicy = SegmentTraversalPolicy.CorridorStep(
+                    requireEndWalkable: true,
+                    allowDelayedSnapshotEscape: allowDelayedHere,
+                    allowPreActiveCrossing: allowPreActiveCrossing && anchorTime <= 1e-4f,
+                    requireExitDelayedByEnd: true,
+                    allowedDelayedHazardMask: delayedMaskHere,
+                    obstacleDetourDelayedMask: startOccupiedDelayedMask,
+                    enforceCushionStartDeadline: anchorTime > 1e-4f);
+                if (IsSegmentClear(ws, in domain, anchor, pt, nowSec + anchorTime, nowSec + ptEndRelT, in cfg, in unrefinedPolicy))
                 {
                     ws.Waypoints[wpCount] = pt;
                     ws.WaypointArriveTimes[wpCount] = ptEndRelT;
@@ -272,11 +298,14 @@ internal static class AnalyticRefiner
             var refined = RefinePoint(ws, in domain, lastCenter, startPos, in goal, in hardConstraints, in combatValue, useLayeredObjective, inActiveStationAnchor, nowSec + lastRelT, cfg, earliestThreatSec, minHorizonEndSec);
             var chosen = refined;
             var fallbackRelT = hasObstacleDomain && !hasWaited ? Vector2.Distance(startPos, chosen) / effSpeed : lastRelT;
-            if (!IsSegmentClear(ws, in domain, startPos, chosen, nowSec, nowSec + fallbackRelT, cfg, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: allowPreActiveCrossing, obstacleDetourDelayedMask: startOccupiedDelayedMask))
+            var fallbackPolicy = SegmentTraversalPolicy.DelayedEscape(
+                allowPreActiveCrossing: allowPreActiveCrossing,
+                obstacleDetourDelayedMask: startOccupiedDelayedMask);
+            if (!IsSegmentClear(ws, in domain, startPos, chosen, nowSec, nowSec + fallbackRelT, in cfg, in fallbackPolicy))
             {
                 var clampedCenter = domain.ClampWalkable(lastCenter, nowSec + lastRelT);
                 var clampedRelT = hasObstacleDomain && !hasWaited ? Vector2.Distance(startPos, clampedCenter) / effSpeed : lastRelT;
-                if (IsSegmentClear(ws, in domain, startPos, clampedCenter, nowSec, nowSec + clampedRelT, cfg, allowDelayedSnapshotEscape: true, allowPreActiveCrossing: allowPreActiveCrossing, obstacleDetourDelayedMask: startOccupiedDelayedMask))
+                if (IsSegmentClear(ws, in domain, startPos, clampedCenter, nowSec, nowSec + clampedRelT, in cfg, in fallbackPolicy))
                 {
                     chosen = clampedCenter;
                     fallbackRelT = clampedRelT;
@@ -345,12 +374,13 @@ internal static class AnalyticRefiner
         var deadbandPad = MathF.Max(0f, cfg.ArrivalDeadbandYalms);
         var selfInHazard = ws.ActiveHazardCount > 0
             && EvaluateMinSdfWithDynamicSweep(ws, selfPos, evalTimeSec, horizonEndSec, cfg) < 0f;
+        var refiner = cfg.EffectiveTuning.Refiner;
         var preserveTightCombatMargin = combatValue.IsActive && (!selfInHazard || cfg.TurretModeEnabled);
-        var pushMargin = cfg.SafetyMarginYalms + (preserveTightCombatMargin ? 0.08f : deadbandPad + 0.05f);
-        var minAcceptSdf = preserveTightCombatMargin ? 0.05f : deadbandPad + 0.05f;
-        const float step = 0.25f;
+        var pushMargin = cfg.SafetyMarginYalms + (preserveTightCombatMargin ? refiner.TightCombatPushMarginYalms : deadbandPad + refiner.DefaultPushMarginExtraYalms);
+        var minAcceptSdf = preserveTightCombatMargin ? refiner.TightCombatMinAcceptSdf : deadbandPad + refiner.DefaultPushMarginExtraYalms;
+        var step = refiner.RefineStepYalms;
 
-        for (var iter = 0; iter < 6; iter++)
+        for (var iter = 0; iter < refiner.RefineMaxIterations; iter++)
         {
             Vector2 grad;
             if (useLayeredObjective || combatValue.IsActive)
@@ -364,7 +394,7 @@ internal static class AnalyticRefiner
             }
             if (grad.LengthSquared() > 1e-6f)
             {
-                var next = domain.ClampWalkable(p - (Vector2.Normalize(grad) * (step * (1f - (iter * 0.1f)))), evalTimeSec);
+                var next = domain.ClampWalkable(p - (Vector2.Normalize(grad) * (step * (1f - (iter * refiner.RefineStepDecayPerIter)))), evalTimeSec);
                 if (EvaluateMinSdfWithDynamicSweep(ws, next, evalTimeSec, horizonEndSec, cfg) >= minAcceptSdf)
                     p = next;
             }
@@ -388,29 +418,19 @@ internal static class AnalyticRefiner
         return p;
     }
 
-    private static float EvaluateMinSdfWithDynamicSweep(SolverWorkspace ws, Vector2 p, float evalTimeSec, float horizonEndSec, in SolverConfig cfg)
-    {
-        var minSdf = float.PositiveInfinity;
-        for (var i = 0; i < ws.ActiveHazardCount; i++)
-        {
-            ref readonly var h = ref ws.Hazards[i];
-            if (h.EndSec <= evalTimeSec || h.StartSec - cfg.SnapshotCushionSec > horizonEndSec)
-                continue;
+    private static float EvaluateMinSdfWithDynamicSweep(SolverWorkspace ws, Vector2 p, float evalTimeSec, float horizonEndSec, in SolverConfig cfg) =>
+        HazardTemporalEvaluator.EvaluateWindowMinSdf(
+            ws.ActiveHazards, p, evalTimeSec, horizonEndSec, cfg.SnapshotCushionSec, cfg.SafetyMarginYalms, out _);
 
-            var winStart = MathF.Max(evalTimeSec, h.StartSec);
-            var winEnd = MathF.Min(horizonEndSec, h.EndSec);
-            if (h.IsMovingOrRotating && winEnd > winStart + 1e-4f)
-            {
-                minSdf = MathF.Min(minSdf, HazardSweep.EvaluateMinSdf(in h, p, winStart, winEnd, cfg.SafetyMarginYalms) - cfg.SafetyMarginYalms);
-                continue;
-            }
-
-            var hEvalSec = MathF.Max(evalTimeSec, MathF.Min(h.StartSec, horizonEndSec));
-            var sdf = h.SignedDistanceAt(p, hEvalSec) - cfg.SafetyMarginYalms;
-            minSdf = float.IsNaN(sdf) ? float.NegativeInfinity : MathF.Min(minSdf, sdf);
-        }
-        return minSdf;
-    }
+    public static bool IsSegmentClear(
+        SolverWorkspace ws,
+        in WalkableDomain domain,
+        Vector2 a,
+        Vector2 b,
+        float startTimeSec,
+        float endTimeSec,
+        in SolverConfig cfg) =>
+        IsSegmentClear(ws, in domain, a, b, startTimeSec, endTimeSec, in cfg, in SegmentTraversalPolicy.Strict);
 
     public static bool IsSegmentClear(
         SolverWorkspace ws,
@@ -420,24 +440,15 @@ internal static class AnalyticRefiner
         float startTimeSec,
         float endTimeSec,
         in SolverConfig cfg,
-        bool requireEndWalkable = true,
-        bool allowDelayedSnapshotEscape = false,
-        bool allowNonMonotonicFiniteExit = false,
-        int boundaryExitCircle = -1,
-        float? slideDurationSec = null,
-        bool allowPreActiveCrossing = false,
-        bool requireExitDelayedByEnd = true,
-        ulong allowedDelayedHazardMask = ulong.MaxValue,
-        ulong obstacleDetourDelayedMask = 0UL,
-        bool enforceCushionStartDeadline = false)
+        in SegmentTraversalPolicy policy)
     {
-        var clearThreshold = slideDurationSec.HasValue ? 0f : -0.01f;
+        var clearThreshold = policy.SlideDurationSec.HasValue ? 0f : -0.01f;
         var dist = Vector2.Distance(a, b);
         if (!float.IsFinite(dist))
             return false;
         var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
         var startWalkable = domain.ContainsWalkable(a, startTimeSec);
-        if (startWalkable && CrossesRectangularHole(domain.Arena, a, b))
+        if (startWalkable && (domain.Arena.CrossesHole(a, b) || domain.LearnedDeathwall.CrossesHole(a, b)))
             return false;
         var enteredWalkable = startWalkable;
         var hasBoundedArena = !domain.Arena.IsUnbounded;
@@ -449,11 +460,12 @@ internal static class AnalyticRefiner
         if (floorGrid is not null && !floorGrid.IsSegmentClearOfTerrain(a, b, isEffectiveUnbounded, allowExitStartBlocked: !startWalkable))
             return false;
         var leftBlockedFloor = floorGrid is null || floorGrid.GetCellState(a) != DynamicFloorCellState.Blocked;
+        var hasObstacleDomain = domain.HasObstacleDomain;
         var hazardCount = Math.Min(ws.ActiveHazardCount, 64);
 
         // 记录起点已身处其中的活跃危险（以及允许自当前站位出发的途中激活延迟快照 AoE）：
         // 1. 起点已处于快照窗内：允许沿 SDF 单调改善逃离，仍严禁踏入其他活跃危险；
-        // 2. 途中才跨入快照缓冲窗（allowDelayedSnapshotEscape）：须持续单调远离且在真实快照 StartSec 前彻底脱出。
+        // 2. 途中才跨入快照缓冲窗（AllowDelayedSnapshotEscape）：须持续单调远离且在真实快照 StartSec 前彻底脱出。
         var startOccupiedMask = 0UL;
         var startRawOutsideMask = 0UL;
         var delayedOccupiedMask = 0UL;
@@ -463,16 +475,17 @@ internal static class AnalyticRefiner
         Span<float> startOccSdf = stackalloc float[64];
         Span<float> prevOccSdf = stackalloc float[64];
         var duration = endTimeSec - startTimeSec;
-        var activationDuration = slideDurationSec ?? duration;
+        var activationDuration = policy.SlideDurationSec ?? duration;
         for (var i = 0; i < hazardCount; i++)
         {
             ref readonly var h = ref ws.Hazards[i];
-            if (h.EndSec <= startTimeSec || h.StartSec - cfg.SnapshotCushionSec > endTimeSec)
+            var timing = SegmentTraversalPolicy.Classify(in h, startTimeSec, endTimeSec, cfg.SnapshotCushionSec);
+            if (timing is HazardTimingClass.Inactive or HazardTimingClass.FutureAfterSegment)
                 continue;
             var bit = 1UL << i;
             var activeAtStart = h.StartSec - cfg.SnapshotCushionSec <= startTimeSec;
-            var activatesMidWalk = allowDelayedSnapshotEscape
-                && (allowedDelayedHazardMask & bit) != 0UL
+            var activatesMidWalk = policy.AllowDelayedSnapshotEscape
+                && (policy.AllowedDelayedHazardMask & bit) != 0UL
                 && !activeAtStart
                 && h.StartSec - cfg.SnapshotCushionSec <= endTimeSec
                 && h.StartSec > startTimeSec;
@@ -487,7 +500,7 @@ internal static class AnalyticRefiner
                 // 静态未来 AoE 若步行路径在快照缓冲窗起点（StartSec - SnapshotCushionSec）前已彻底脱出，
                 // 则交给下方 [subA, subB] 活跃子段连续校验与活跃期步进校验即可，与起点在圈外时一致，不再在未激活期误拒直穿。
                 var clearsBeforeActiveWindow = false;
-                if (sdf0 < clearThreshold && activatesMidWalk && !slideDurationSec.HasValue && !h.IsMovingOrRotating && duration > 1e-4f)
+                if (sdf0 < clearThreshold && activatesMidWalk && !policy.SlideDurationSec.HasValue && !h.IsMovingOrRotating && duration > 1e-4f)
                 {
                     var activeStartSec = h.StartSec - cfg.SnapshotCushionSec;
                     if (activeStartSec > startTimeSec && activeStartSec <= endTimeSec)
@@ -506,15 +519,14 @@ internal static class AnalyticRefiner
                         startRawOutsideMask |= bit;
                     if (activatesMidWalk)
                         delayedOccupiedMask |= bit;
-                    if (enforceCushionStartDeadline
+                    if (policy.EnforceCushionStartDeadline
                         && activeAtStart
                         && startTimeSec < h.StartSec
-                        && !h.IsInvertedSafeZone
-                        && !h.IsContinuousAvoidance)
+                        && timing is not (HazardTimingClass.InvertedSafeZone or HazardTimingClass.Continuous))
                     {
                         startCushionDeadlineMask |= bit;
                     }
-                    if ((activatesMidWalk || slideDurationSec.HasValue) && h.StartSec > startTimeSec && h.StartSec <= endTimeSec)
+                    if ((activatesMidWalk || policy.SlideDurationSec.HasValue) && h.StartSec > startTimeSec && h.StartSec <= endTimeSec)
                     {
                         var actFrac = activationDuration > 1e-4f
                             ? Math.Clamp((h.StartSec - startTimeSec) / activationDuration, 0f, 1f)
@@ -526,13 +538,13 @@ internal static class AnalyticRefiner
                     }
                     // 贴着弧形墙面时，通往出口的弦会先靠近圆心。仅放宽这个已踩中的静态圆，
                     // 其余危险的单调性、进入和折返限制仍然生效。
-                    if (i == boundaryExitCircle && activeAtStart && h.Kind == HazardKind.Circle
+                    if (i == policy.BoundaryExitCircle && activeAtStart && h.Kind == HazardKind.Circle
                         && !h.IsMovingOrRotating && h.SignedDistance(b) >= cfg.SafetyMarginYalms)
                     {
                         boundaryExitMask = bit;
                         finiteExitAllowedMask |= bit;
                     }
-                    if (allowNonMonotonicFiniteExit
+                    if (policy.AllowNonMonotonicFiniteExit
                         && (h.EndSec - h.StartSec) <= 15.0f
                         && endTimeSec < h.EndSec - 1e-4f
                         && (h.SignedDistanceAt(b, endTimeSec) - cfg.SafetyMarginYalms) >= clearThreshold)
@@ -600,7 +612,7 @@ internal static class AnalyticRefiner
             {
                 if (s == steps)
                 {
-                    if (requireEndWalkable)
+                    if (policy.RequireEndWalkable)
                         return false;
                     if (floorGrid is not null && floorGrid.GetCellState(p) == DynamicFloorCellState.Blocked)
                         return false;
@@ -651,11 +663,11 @@ internal static class AnalyticRefiner
                     // 前先直线穿过静态未来 AoE 集群，进入缓冲窗后再严格单调远离并在 StartSec 前彻底脱出；
                     // 绕不可通行掩体/圆洞外侧跑向 LoS 阴影时，在快照缓冲窗前同样允许 SDF 短暂非单调（仍须在 StartSec 时彻底安全脱出）。
                     var allowObstacleDetourBeforeCushion =
-                        (domain.Arena.Kind == ArenaBoundsKind.Composite || domain.FloorGrid is { HasData: true })
-                        && (obstacleDetourDelayedMask & bit) != 0UL;
+                        hasObstacleDomain
+                        && (policy.ObstacleDetourDelayedMask & bit) != 0UL;
                     var enforceMonotonic = !(h.Kind == HazardKind.LineOfSight && evalSec < (h.StartSec - cfg.SnapshotCushionSec) - 1e-4f)
-                        && ((!allowPreActiveCrossing && !allowObstacleDetourBeforeCushion)
-                            || slideDurationSec.HasValue
+                        && ((!policy.AllowPreActiveCrossing && !allowObstacleDetourBeforeCushion)
+                            || policy.SlideDurationSec.HasValue
                             || h.IsMovingOrRotating
                             || evalSec >= (h.StartSec - cfg.SnapshotCushionSec) - 1e-4f);
                     if (s > 0 && enforceMonotonic && (finiteExitAllowedMask & bit) == 0UL && sdfDelayed < prevOccSdf[i] - 0.02f)
@@ -702,8 +714,8 @@ internal static class AnalyticRefiner
         }
 
         // 延迟快照途中逃生在走廊末段或单段直解时必须在段尾前彻底脱出，不得残留在快照缓冲窗内；
-        // 多段走廊的中间拐点（requireExitDelayedByEnd == false）只要未越过 h.StartSec 且缓冲窗内单调远离，允许在下一段继续脱出。
-        if (requireExitDelayedByEnd && (activeOccupiedMask & delayedOccupiedMask) != 0UL)
+        // 多段走廊的中间拐点（RequireExitDelayedByEnd == false）只要未越过 h.StartSec 且缓冲窗内单调远离，允许在下一段继续脱出。
+        if (policy.RequireExitDelayedByEnd && (activeOccupiedMask & delayedOccupiedMask) != 0UL)
             return false;
 
         // 若终点仍未完全脱出某个起点已踩中的活跃危险，至少须有明确逃离进展。
@@ -721,120 +733,14 @@ internal static class AnalyticRefiner
         return true;
     }
 
-    internal static bool CrossesRectangularHole(in ArenaBounds arena, Vector2 a, Vector2 b)
-    {
-        if (arena.Kind != ArenaBoundsKind.Composite)
-            return false;
-
-        // 擦过圆角的弦可能落入离散采样间隙，此处按线段到矩形空洞的连续最短距离校验；允许切线贴边。
-        var holes = arena.Holes.AsSpan();
-        var min = Vector2.Min(a, b);
-        var max = Vector2.Max(a, b);
-        for (var i = 1; i < holes.Length; i++)
-        {
-            ref readonly var hole = ref holes[i];
-            if (hole.Kind != ArenaBoundsKind.Rect)
-                continue;
-            if (hole.RotationRadians == 0f)
-            {
-                var gap = Vector2.Max(min - hole.Center, hole.Center - max);
-                if (gap.X - hole.Param1 >= arena.PlayerEdgeInsetYalms || gap.Y - hole.Param2 >= arena.PlayerEdgeInsetYalms)
-                    continue;
-            }
-            var clearance = HazardSegmentGeometry.ComputeRectMinSdf(
-                a, b, hole.Center, hole.RotationRadians, hole.Param2, hole.Param1, hole.Param2);
-            if (clearance < arena.PlayerEdgeInsetYalms - 1e-5f)
-                return true;
-        }
-        return false;
-    }
-
     /// <summary>仅校验线段在物理地形、场地边界与动态可行走域上是否直线畅通（不检验危险区 SDF，供紧急逃生点防跨崖校验）。</summary>
     public static bool IsWalkableSegmentClear(
         in WalkableDomain domain,
         Vector2 a,
         Vector2 b,
         float startTimeSec,
-        float endTimeSec)
-    {
-        var dist = Vector2.Distance(a, b);
-        if (!float.IsFinite(dist))
-            return false;
-
-        var startWalkable = domain.ContainsWalkable(a, startTimeSec);
-        if (startWalkable && CrossesRectangularHole(domain.Arena, a, b))
-            return false;
-        var floorGrid = domain.FloorGrid is { HasData: true } activeFg ? activeFg : null;
-        var isEffectiveUnbounded = domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded;
-        if (floorGrid is not null && !floorGrid.IsSegmentClearOfTerrain(a, b, isEffectiveUnbounded, allowExitStartBlocked: !startWalkable))
-            return false;
-
-        var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
-        var enteredWalkable = startWalkable;
-        var hasBoundedArena = !domain.Arena.IsUnbounded;
-        var prevOutsideSigned = hasBoundedArena
-            ? domain.Arena.SignedDistanceInside(a, applyPlayerInset: false)
-            : 0f;
-        var hasBoundedLearned = !domain.LearnedDeathwall.IsUnbounded;
-        var prevLearnedOutsideSigned = hasBoundedLearned
-            ? domain.LearnedDeathwall.SignedDistanceInside(a, applyPlayerInset: false)
-            : 0f;
-        var leftBlockedFloor = floorGrid is null || floorGrid.GetCellState(a) != DynamicFloorCellState.Blocked;
-
-        for (var s = 0; s <= steps; s++)
-        {
-            var t = s / (float)steps;
-            var p = s == 0 ? a : (s == steps ? b : Vector2.Lerp(a, b, t));
-            var evalSec = s == 0 ? startTimeSec : (s == steps ? endTimeSec : startTimeSec + ((endTimeSec - startTimeSec) * t));
-            if (enteredWalkable)
-            {
-                if (!domain.ContainsWalkable(p, evalSec))
-                    return false;
-            }
-            else if (domain.ContainsWalkable(p, evalSec))
-            {
-                enteredWalkable = true;
-                leftBlockedFloor = true;
-            }
-            else
-            {
-                if (s == steps)
-                    return false;
-                if (s > 0)
-                {
-                    if (hasBoundedArena)
-                    {
-                        var curOutsideSigned = domain.Arena.SignedDistanceInside(p, applyPlayerInset: false);
-                        if (curOutsideSigned < prevOutsideSigned - 0.05f)
-                            return false;
-                        prevOutsideSigned = curOutsideSigned;
-                    }
-                    if (hasBoundedLearned)
-                    {
-                        var curLearnedSigned = domain.LearnedDeathwall.SignedDistanceInside(p, applyPlayerInset: false);
-                        if (curLearnedSigned < prevLearnedOutsideSigned - 0.05f)
-                            return false;
-                        prevLearnedOutsideSigned = curLearnedSigned;
-                    }
-                    if (floorGrid is not null)
-                    {
-                        var cellState = floorGrid.GetCellState(p);
-                        if (cellState == DynamicFloorCellState.Blocked)
-                        {
-                            if (leftBlockedFloor)
-                                return false;
-                        }
-                        else
-                        {
-                            leftBlockedFloor = true;
-                        }
-                    }
-                }
-            }
-        }
-
-        return true;
-    }
+        float endTimeSec) =>
+        domain.IsSegmentWalkable(a, b, startTimeSec, endTimeSec, allowExitStartBlocked: true);
 
     /// <summary>沿 <paramref name="a"/> 指向 <paramref name="b"/> 的直线裁剪至首个物理悬崖/阻断格前的最远畅通可行走点。</summary>
     public static bool TryClampSegmentToWalkable(
@@ -876,7 +782,7 @@ internal static class AnalyticRefiner
         var floorGrid = domain.FloorGrid is { HasData: true } activeFg ? activeFg : null;
         var isEffectiveUnbounded = domain.Arena.IsUnbounded && domain.LearnedDeathwall.IsUnbounded;
         var steps = Math.Clamp((int)MathF.Ceiling(dist / 0.35f), 2, 128);
-        var crossesHole = CrossesRectangularHole(domain.Arena, a, b);
+        var crossesHole = domain.Arena.CrossesHole(a, b) || domain.LearnedDeathwall.CrossesHole(a, b);
         var lastGoodT = 0f;
         var lastGoodPt = a;
 
@@ -886,7 +792,7 @@ internal static class AnalyticRefiner
             var p = s == steps ? b : Vector2.Lerp(a, b, t);
             var evalSec = s == steps ? endTimeSec : startTimeSec + ((endTimeSec - startTimeSec) * t);
             var stepOk = domain.ContainsWalkable(p, evalSec)
-                && (!crossesHole || !CrossesRectangularHole(domain.Arena, lastGoodPt, p))
+                && (!crossesHole || (!domain.Arena.CrossesHole(lastGoodPt, p) && !domain.LearnedDeathwall.CrossesHole(lastGoodPt, p)))
                 && (floorGrid is null || floorGrid.IsSegmentClearOfTerrain(lastGoodPt, p, isEffectiveUnbounded, allowExitStartBlocked: false));
             if (stepOk)
             {
@@ -904,7 +810,7 @@ internal static class AnalyticRefiner
                 var midPt = Vector2.Lerp(a, b, mid);
                 var midSec = startTimeSec + ((endTimeSec - startTimeSec) * mid);
                 var midOk = domain.ContainsWalkable(midPt, midSec)
-                    && (!crossesHole || !CrossesRectangularHole(domain.Arena, lastGoodPt, midPt))
+                    && (!crossesHole || (!domain.Arena.CrossesHole(lastGoodPt, midPt) && !domain.LearnedDeathwall.CrossesHole(lastGoodPt, midPt)))
                     && (floorGrid is null || floorGrid.IsSegmentClearOfTerrain(lastGoodPt, midPt, isEffectiveUnbounded, allowExitStartBlocked: false));
                 if (midOk)
                 {
@@ -923,16 +829,6 @@ internal static class AnalyticRefiner
         return true;
     }
 
-    public static float EvaluateMinSdf(SolverWorkspace ws, Vector2 p, float evalTimeSec, in SolverConfig cfg)
-    {
-        var minSdf = float.PositiveInfinity;
-        for (var i = 0; i < ws.ActiveHazardCount; i++)
-        {
-            ref readonly var h = ref ws.Hazards[i];
-            if (h.EndSec <= evalTimeSec || h.StartSec - cfg.SnapshotCushionSec > evalTimeSec)
-                continue;
-            minSdf = MathF.Min(minSdf, h.SignedDistanceAt(p, evalTimeSec) - cfg.SafetyMarginYalms);
-        }
-        return minSdf;
-    }
+    public static float EvaluateMinSdf(SolverWorkspace ws, Vector2 p, float evalTimeSec, in SolverConfig cfg) =>
+        HazardTemporalEvaluator.EvaluateInstantMinSdf(ws.ActiveHazards, p, evalTimeSec, cfg.SafetyMarginYalms, cfg.SnapshotCushionSec);
 }

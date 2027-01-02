@@ -159,23 +159,23 @@ public sealed class DutyFlowIssue215And1063RegressionTests
 
         // 先在平地段触发 Navex 失败卡死 3.2s 进入 MicroDeflect。
         var s0 = engine.Tick(MakeContext(flatStart, nowSec: 0f, MacroNavigationBlockKind.NavexFailed, failures: 1));
-        Assert.False(s0.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.NavexPath, s0.MoveRequest.TravelMode);
 
         var sDeflect = engine.Tick(MakeContext(flatStart, nowSec: 3.2f, MacroNavigationBlockKind.NavexFailed, failures: 1));
         Assert.Equal(StuckRecoveryStage.MicroDeflect, sDeflect.StuckDecision.Stage);
-        Assert.False(sDeflect.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.NavexPath, sDeflect.MoveRequest.TravelMode);
 
         // 玩家被微偏推入斜坡直走区间（距目标 25y、ΔY=5y、坡度 0.20 >= 0.12），同时触发 MicroDeflect 恢复（ShouldReplan=true, Stage=Normal）：
-        // 由于上一帧并未在自动斜坡直走中，不得误置 _hasSuppressedAutoSlopeBypass=true。
+        // 由于上一帧并未在自动斜坡直走中，不得误置 HasSuppressedAutoSlopeBypass=true。
         var onSlope = new Vector3(0f, 0f, 45f);
         var sLatch = engine.Tick(MakeContext(onSlope, nowSec: 3.5f, MacroNavigationBlockKind.None, failures: 0));
         Assert.Equal(StuckRecoveryStage.Normal, sLatch.StuckDecision.Stage);
         Assert.True(sLatch.StuckDecision.ShouldReplan);
-        Assert.True(sLatch.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.AutoSlopeDirect, sLatch.MoveRequest.TravelMode);
 
         // 后续帧仍保持斜坡直走，绝不被错误打回失败的 Navex。
         var sFollow = engine.Tick(MakeContext(new Vector3(0f, 0.4f, 43f), nowSec: 3.8f, MacroNavigationBlockKind.None, failures: 0));
-        Assert.True(sFollow.MoveRequest.BypassNavmesh);
+        Assert.Equal(DutyFlowTravelMode.AutoSlopeDirect, sFollow.MoveRequest.TravelMode);
     }
 
     [Fact]
@@ -262,6 +262,53 @@ public sealed class DutyFlowIssue215And1063RegressionTests
 
         var preemptFrame = engine.Tick(MakeContext(stuckPos, nowSec: 3.3f, MacroNavigationBlockKind.ExternalPreemption));
         Assert.Equal(StuckRecoveryStage.MicroDeflect, engine.WatchdogStage);
+    }
+
+    [Fact]
+    public void AutoSlopeBypassIsSuppressedWhenMicroDeflectRecoversAfterDirectWalkStall()
+    {
+        var doc = new DutyFlowDocument
+        {
+            TerritoryId = 974u,
+            DutyKey = "ktisis_opening_balcony_guard",
+            DisplayName = "Ktisis Opening Balcony Guard",
+            MinLevel = 87,
+            Nodes =
+            [
+                new DutyFlowNode
+                {
+                    Id = "pull_1",
+                    Kind = DutyFlowNodeKind.PullAnchor,
+                    Position = new DutyFlowVector3(0.125f, 500.0f, 218.113f),
+                    ToleranceYalms = 2.5f,
+                    NavigationMode = DutyFlowNavigationMode.Auto
+                }
+            ]
+        };
+
+        var engine = new DutyFlowEngine(new StubFlowPort());
+        var balconyEdge = new Vector3(3.2f, 506.0f, 235.0f);
+        Assert.True(engine.Start(doc, DutyFlowRoleCategory.Ranged, balconyEdge, nowSec: 0f).IsValid);
+
+        // 首帧水平 17.2y、高差 6.0y、坡度 0.35 触发自动斜坡直走。
+        var s0 = engine.Tick(MakeContext(balconyEdge, nowSec: 0f));
+        Assert.Equal(DutyFlowTravelMode.AutoSlopeDirect, s0.MoveRequest.TravelMode);
+
+        // 顶在二楼阳台栏杆原地停滞 3.2s 进入 MicroDeflect。
+        var sDeflect = engine.Tick(MakeContext(balconyEdge, nowSec: 3.2f));
+        Assert.Equal(StuckRecoveryStage.MicroDeflect, sDeflect.StuckDecision.Stage);
+
+        // 沿栏杆横移 1.6y 滑出气泡触发 MicroDeflect -> Normal（ShouldReplan=true）：
+        // 由于上一帧正处于自动斜坡直走中，必须立即解除并抑制自动直走，交回 Navex 绕楼梯寻路。
+        var slidAlongRailing = new Vector3(4.8f, 506.0f, 235.0f);
+        var sRecovered = engine.Tick(MakeContext(slidAlongRailing, nowSec: 3.6f));
+        Assert.Equal(StuckRecoveryStage.Normal, sRecovered.StuckDecision.Stage);
+        Assert.True(sRecovered.StuckDecision.ShouldReplan);
+        Assert.Equal(DutyFlowTravelMode.NavexPath, sRecovered.MoveRequest.TravelMode);
+
+        // 后续帧仍保持回退 Navex，不再重新锁存自动斜坡直走撞栏杆。
+        var sFollow = engine.Tick(MakeContext(new Vector3(5.6f, 506.0f, 235.0f), nowSec: 4.0f));
+        Assert.Equal(DutyFlowTravelMode.NavexPath, sFollow.MoveRequest.TravelMode);
     }
 
     private static DutyFlowContext MakeContext(

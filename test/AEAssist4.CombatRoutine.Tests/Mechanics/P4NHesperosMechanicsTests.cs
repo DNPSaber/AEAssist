@@ -349,7 +349,7 @@ public sealed class P4NHesperosMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(5.5f, sink.Hazards[0].Param1);
-            Assert.Equal(AidAcidSpread, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAcidSpread, sink.Hazards[0].ActionId);
 
             // Clears cleanly on CastFinished (SpreadFromCastComponent contract).
             Step(module, tracker, sink, 166_000L, ref frameIdx, new Vector2(100f, 100f), entities,

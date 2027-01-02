@@ -285,7 +285,7 @@ public sealed class O8NKefkaMechanicsTests
             Assert.Equal(HazardKind.Donut, sink.Hazards[0].Kind);
             Assert.Equal(40f, sink.Hazards[0].Param1);
             Assert.Equal(10f, sink.Hazards[0].Param2);
-            Assert.Equal(AidBlizzardDonutInverted, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBlizzardDonutInverted, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].EndSec - nowInv, 4.8f, 5.2f);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.4f);
 

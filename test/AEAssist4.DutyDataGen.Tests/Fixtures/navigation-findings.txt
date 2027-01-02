@@ -92,6 +92,7 @@ NAV_MANDATORY_ENTITY_ANCHOR_NO_ARENA_MOD|Medium|t05twintania|245|T05twintaniaEnc
 NAV_MANDATORY_ENTITY_ANCHOR_NO_ARENA_MOD|Medium|top|1122|TopEncounterScript|TopP6WaveCannonMeteorComponent
 NAV_MANDATORY_ENTITY_ANCHOR_NO_ARENA_MOD|Medium|ucob|733|UcobEncounterScript|UcobP2NaelComponent
 NAV_NORMAL_SAVAGE_ARENA_PARITY_GAP|Medium|p12nathena|1153|P12nathenaEncounterScript|-
+NAV_NORMAL_SAVAGE_ARENA_PARITY_GAP|Medium|p1serichthonios|1003|P1serichthoniosEncounterScript|-
 NAV_UNBOUNDED_BOSS_ARENA|Info|a10trash1|174|A12AtomosModule|-
 NAV_UNBOUNDED_BOSS_ARENA|Info|a20heavyartilleryunit|917|A20HeavyArtilleryUnitModule|-
 NAV_UNBOUNDED_BOSS_ARENA|Info|a20trash1|372|A20Trash2Module|-

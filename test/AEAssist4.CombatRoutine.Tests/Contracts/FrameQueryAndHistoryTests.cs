@@ -220,19 +220,21 @@ public sealed class FrameQueryAndHistoryTests
     }
 
     [Fact]
-    public void IsStatusActiveAndHasStatusHonorZeroRemainingAndChainScanning()
+    public void IsStatusActiveAndHasStatusHonorPermanentAndZeroRemainingAndChainScanning()
     {
         Assert.True(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, null, 1)));
-        Assert.True(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, 0, 1)));
+        Assert.True(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, 0, 1) { IsPermanent = true }));
+        Assert.False(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, 0, 1)));
         Assert.True(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, 1_500, 1)));
         Assert.False(FrameQuery.IsStatusActive(new StatusSnapshot(7, 100, 7, -1, 1)));
 
-        // 同键前一条为过期占位（RemainingMs < 0），后一条为实机常见 0ms 有效状态：索引与线扫均须命中。
+        // 同键前一条为过期占位（RemainingMs < 0），后一条为实机常驻状态（IsPermanent = true）：索引与线扫均须命中。
         StatusSnapshot[] statuses =
         [
             new(7, 100, 99, -1, 1),
-            new(7, 100, 7, 0, 1),
-            new(8, 200, 8, -5, 1)
+            new(7, 100, 7, 0, 1) { IsPermanent = true },
+            new(8, 200, 8, -5, 1),
+            new(9, 201, 9, 0, 1)
         ];
         var player = default(PlayerSnapshot) with { ObjectId = 7 };
         var plain = default(CombatFrame) with { Player = player, Statuses = statuses };
@@ -247,6 +249,8 @@ public sealed class FrameQueryAndHistoryTests
         Assert.True(FrameQuery.HasPlayerStatus(in plain, 100));
         Assert.False(FrameQuery.HasStatus(in indexed, 8, 200));
         Assert.False(FrameQuery.HasStatus(in plain, 8, 200));
+        Assert.False(FrameQuery.HasStatus(in indexed, 9, 201));
+        Assert.False(FrameQuery.HasStatus(in plain, 9, 201));
         Assert.False(FrameQuery.HasPlayerStatus(in indexed, 200));
         Assert.False(FrameQuery.HasStatus(in indexed, 0, 100));
         Assert.False(FrameQuery.HasStatus(in indexed, 7, 0));
@@ -266,7 +270,7 @@ public sealed class FrameQueryAndHistoryTests
             [
                 new(playerId, 300, otherSourceId, 5_000, 1),
                 new(playerId, 300, ownedSource, -1, 1),
-                new(playerId, 300, ownedSource, 0, 1)
+                new(playerId, 300, ownedSource, 0, 1) { IsPermanent = true }
             ];
             var plain = default(CombatFrame) with { Player = player, Statuses = statuses };
             var indexed = plain with
@@ -278,8 +282,8 @@ public sealed class FrameQueryAndHistoryTests
             Assert.True(FrameQuery.HasOwnedPlayerStatus(in plain, 300));
             if (ownedSource == playerId)
             {
-                Assert.Equal(0L, FrameQuery.OwnedStatusRemaining(in indexed, playerId, 300));
-                Assert.Equal(0L, FrameQuery.OwnedStatusRemaining(in plain, playerId, 300));
+                Assert.Equal(long.MaxValue, FrameQuery.OwnedStatusRemaining(in indexed, playerId, 300));
+                Assert.Equal(long.MaxValue, FrameQuery.OwnedStatusRemaining(in plain, playerId, 300));
             }
             else
             {
@@ -318,7 +322,7 @@ public sealed class FrameQueryAndHistoryTests
         StatusSnapshot[] statuses =
         [
             new(7, 400, 99, 5_000, 1),
-            new(7, 400, 0xE0000000UL, 0, 1),
+            new(7, 400, 0xE0000000UL, 0, 1) { IsPermanent = true },
             new(8, 401, 7, 2_000, 1)
         ];
         var plain = default(CombatFrame) with
@@ -359,9 +363,9 @@ public sealed class FrameQueryAndHistoryTests
     }
 
     [Theory]
-    [InlineData("host.manual.")]
-    [InlineData("host.custom-hotkey.")]
-    public void ManualActionHistoryMatchesCatalogKeyByCanonicalOrResolvedId(string prefix)
+    [InlineData(ExecutionOrigin.HostManual, "host.manual.")]
+    [InlineData(ExecutionOrigin.HostCustomHotkey, "host.custom-hotkey.")]
+    public void ManualActionHistoryMatchesCatalogKeyByCanonicalOrResolvedId(ExecutionOrigin origin, string prefix)
     {
         var meikyoKey = new ActionCatalogKey("meikyo-shisui");
         var iaijutsuKey = new ActionCatalogKey("iaijutsu");
@@ -376,8 +380,8 @@ public sealed class FrameQueryAndHistoryTests
         ];
         ExecutionHistoryEntry[] entries =
         [
-            Entry(1, manualMeikyoKey, actualId: 7499, occurredAtMs: 9_800, ExecutionHistoryState.Submitted, targetId: 1UL),
-            Entry(2, manualTendoKey, actualId: 36966, occurredAtMs: 9_900, ExecutionHistoryState.Confirmed, targetId: 7UL),
+            Entry(1, manualMeikyoKey, actualId: 7499, occurredAtMs: 9_800, ExecutionHistoryState.Submitted, targetId: 1UL) with { Origin = origin },
+            Entry(2, manualTendoKey, actualId: 36966, occurredAtMs: 9_900, ExecutionHistoryState.Confirmed, targetId: 7UL) with { Origin = origin },
             Entry(3, unrelatedOtherKey, actualId: 7499, occurredAtMs: 9_950, ExecutionHistoryState.Submitted, targetId: 1UL)
         ];
 
@@ -392,6 +396,10 @@ public sealed class FrameQueryAndHistoryTests
         Assert.True(FrameQuery.MatchesHistoryActionKey(in frame, iaijutsuKey, in entries[1]));
         Assert.False(FrameQuery.MatchesHistoryActionKey(in frame, meikyoKey, in entries[2]));
 
+        // 前缀匹配不再替代结构化 Origin：带 "host.manual." 键但 Origin=Routine 的条目不得命中。
+        var spoofedOrigin = entries[0] with { Origin = ExecutionOrigin.Routine };
+        Assert.False(FrameQuery.MatchesHistoryActionKey(in frame, meikyoKey, in spoofedOrigin));
+
         Assert.True(FrameQuery.RecentlyUsedAction(in frame, meikyoKey, 500));
         Assert.True(FrameQuery.HasRecentActiveAction(in frame, meikyoKey, 500, targetObjectId: 1UL));
         Assert.False(FrameQuery.HasRecentActiveAction(in frame, meikyoKey, 500, targetObjectId: 9UL));
@@ -405,8 +413,8 @@ public sealed class FrameQueryAndHistoryTests
         // 同一手动 AttemptId 后续被拒绝后，活跃判定应归假。
         ExecutionHistoryEntry[] rejectedEntries =
         [
-            Entry(1, manualMeikyoKey, actualId: 7499, occurredAtMs: 9_800, ExecutionHistoryState.Submitted, targetId: 1UL, attemptSeq: 10),
-            Entry(2, manualMeikyoKey, actualId: 7499, occurredAtMs: 9_850, ExecutionHistoryState.Rejected, targetId: 1UL, attemptSeq: 10)
+            Entry(1, manualMeikyoKey, actualId: 7499, occurredAtMs: 9_800, ExecutionHistoryState.Submitted, targetId: 1UL, attemptSeq: 10) with { Origin = origin },
+            Entry(2, manualMeikyoKey, actualId: 7499, occurredAtMs: 9_850, ExecutionHistoryState.Rejected, targetId: 1UL, attemptSeq: 10) with { Origin = origin }
         ];
         var rejectedFrame = frame with { ExecutionHistory = new ExecutionHistory(rejectedEntries) };
         Assert.False(FrameQuery.RecentlyUsedAction(in rejectedFrame, meikyoKey, 500));

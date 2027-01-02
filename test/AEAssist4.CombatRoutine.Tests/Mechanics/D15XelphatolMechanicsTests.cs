@@ -235,7 +235,7 @@ public sealed class D15XelphatolMechanicsTests
             var foundRockfall = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidRockfall)
+                if (sink.Hazards[i].ActionId == AidRockfall)
                 {
                     Assert.Equal(5.0f, sink.Hazards[i].EndSec - t0, 2);
                     foundRockfall = true;
@@ -260,7 +260,7 @@ public sealed class D15XelphatolMechanicsTests
             var foundHotBlast = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidWindBlast)
                 {
                     Assert.Equal(NuzalCenter.X, sink.Hazards[i].Origin.X, 2);
@@ -289,7 +289,7 @@ public sealed class D15XelphatolMechanicsTests
             var foundOnLow = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidOnLow)
+                if (sink.Hazards[i].ActionId == AidOnLow)
                 {
                     Assert.Equal(DotoliCenter.X, sink.Hazards[i].Origin.X, 2);
                     Assert.Equal(DotoliCenter.Y, sink.Hazards[i].Origin.Y, 2);
@@ -314,7 +314,7 @@ public sealed class D15XelphatolMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidBill)
                 {
                     Assert.Equal(TozolCenter.X, h.Origin.X, 2);

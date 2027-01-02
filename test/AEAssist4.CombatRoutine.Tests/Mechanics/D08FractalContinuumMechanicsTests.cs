@@ -252,7 +252,7 @@ public sealed class D08FractalContinuumMechanicsTests
             var foundCone = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidPhantomCone)
+                if (sink.Hazards[i].ActionId == AidPhantomCone)
                 {
                     foundCone = true;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -281,7 +281,7 @@ public sealed class D08FractalContinuumMechanicsTests
             var foundSwipe = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidMinotaurSwipe)
+                if (sink.Hazards[i].ActionId == AidMinotaurSwipe)
                 {
                     foundSwipe = true;
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 2.5f, 3.3f);
@@ -331,7 +331,7 @@ public sealed class D08FractalContinuumMechanicsTests
             var foundSeed = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidCuratorSeed)
+                if (sink.Hazards[i].ActionId == AidCuratorSeed)
                 {
                     foundSeed = true;
                     Assert.Equal(5f, sink.Hazards[i].Param1, 2);
@@ -356,7 +356,7 @@ public sealed class D08FractalContinuumMechanicsTests
             var foundSlice = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidCrimsonSlice)
+                if (sink.Hazards[i].ActionId == AidCrimsonSlice)
                 {
                     foundSlice = true;
                     Assert.InRange(sink.Hazards[i].EndSec - nowSec, 2.0f, 2.8f);

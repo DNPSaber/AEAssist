@@ -242,9 +242,9 @@ public sealed class T01SusanoMechanicsTests
             void AssertHazard(uint aid, HazardKind kind, float expectedDuration, float expectedParam1, float expectedParam2 = 0f)
             {
                 var idx = -1;
-                for (var i = 0; i < sink.HazardMeta.Length; i++)
+                for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    if (sink.HazardMeta[i].ActionId == aid)
+                    if (sink.Hazards[i].ActionId == aid)
                     {
                         idx = i;
                         break;
@@ -332,7 +332,7 @@ public sealed class T01SusanoMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(23.5f, sink.Hazards[0].Param1, 2);
             Assert.Equal(2f, sink.Hazards[0].Param2, 2);
-            Assert.Equal(AidStormsplitter, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidStormsplitter, sink.Hazards[0].ActionId);
 
             module.ResetRun();
             tracker.Reset();

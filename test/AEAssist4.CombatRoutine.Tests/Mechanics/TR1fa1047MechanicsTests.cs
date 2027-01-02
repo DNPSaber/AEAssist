@@ -198,9 +198,9 @@ public sealed class TR1fa1047MechanicsTests
             var foundSlip = false;
             var foundShriek = false;
             var downburstCount = 0;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidSlipstream)
                 {
@@ -260,9 +260,9 @@ public sealed class TR1fa1047MechanicsTests
 
             var foundMono = false;
             var foundEye = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidFriction)
                 {
@@ -283,13 +283,13 @@ public sealed class TR1fa1047MechanicsTests
 
             // Friction expires after 4s window; ResetRun clears Eye of the Storm
             Step(module, tracker, sink, 10000L, ref frameIdx, new Vector2(0f, 8f), new Vector2(8f, 0f), entities, Array.Empty<CombatEvent>());
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(AidFriction, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(AidFriction, sink.Hazards[i].ActionId);
 
             module.ResetRun();
             Step(module, tracker, sink, 11000L, ref frameIdx, new Vector2(0f, 8f), new Vector2(8f, 0f), entities, Array.Empty<CombatEvent>());
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(AidEyeOfTheStorm, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(AidEyeOfTheStorm, sink.Hazards[i].ActionId);
         }
         finally
         {

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p1nerichthonios",
   "encounterId": "ecs-p1nerichthonios",
-  "encounterHash": "3585b59717adf88a",
-  "liveCasts": {"scriptHash":"3585b59717adf88a84f00413ce2280c2a55a6ac2c88668dfd72afeeaca22e4f4","cast":[26073,26074,26079,26080,26086,26094,26095,26096,26097,26098,26099,27845,27846,27925],"area":[26085,26087,28066,28067],"damage":[26089,26090,26100],"knockback":[]},
+  "encounterHash": "caa630c544edcdfc",
+  "liveCasts": {"contentHash":"caa630c544edcdfc843f151e1f4f3c946b5b8bac75e6bd9010030bf2b26d2b25","cast":[26073,26074,26079,26080,26086,26091,26092,26093,26094,26095,26096,26097,26099,27845,27846,27925],"area":[26085,26087,26098,28066,28067],"damage":[26089,26090,26100],"knockback":[]},
   "coverage": [],
   "windows": []
 }

@@ -131,32 +131,31 @@ public sealed class LogTriagePerceptionRegressionTests : IDisposable
     public void EncounterPerceptionPipeline_UnboundedAutoRaidwideFilter_Keeps24To29yAndReachable12yEdges()
     {
         var unbounded = ArenaBounds.CreateUnbounded();
-        var autoMeta = new HazardMetadata(46053u, 0u, HazardSourceKind.AutoCast);
-        var scriptMeta = new HazardMetadata(46053u, 0u, HazardSourceKind.Script);
 
-        var circle24 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 24f, 1f, 5f, id: 1u);
-        var circle28 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 28f, 1f, 5f, id: 2u);
-        var circle30 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 30f, 1f, 5f, id: 3u);
+        var circle24 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 24f, 1f, 5f, id: 1u) with { ActionId = 46053u, SourceKind = HazardSourceKind.AutoCast };
+        var circle28 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 28f, 1f, 5f, id: 2u) with { ActionId = 46053u, SourceKind = HazardSourceKind.AutoCast };
+        var circle30 = HazardPrimitive.CreateCircle(new Vector2(100f, 100f), 30f, 1f, 5f, id: 3u) with { ActionId = 46053u, SourceKind = HazardSourceKind.AutoCast };
+        var circle30Script = circle30 with { SourceKind = HazardSourceKind.Script };
 
         // 24y~29y dodgeable circles on unbounded arenas are retained.
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle24, in autoMeta, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
+            in circle24, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle28, in autoMeta, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
+            in circle28, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
 
         // 30y circle is kept when distToEdge <= 12y, filtered when deeper inside.
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in autoMeta, in unbounded, hasPlayerPos: true, new Vector2(119f, 100f)));
+            in circle30, in unbounded, hasPlayerPos: true, new Vector2(119f, 100f)));
         Assert.True(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in autoMeta, in unbounded, hasPlayerPos: true, new Vector2(112.3f, 113.0f)));
+            in circle30, in unbounded, hasPlayerPos: true, new Vector2(112.3f, 113.0f)));
         Assert.True(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in autoMeta, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
+            in circle30, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
 
         // Scripted hazards and bounded arenas are never filtered by the unbounded auto rule.
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in scriptMeta, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
+            in circle30Script, in unbounded, hasPlayerPos: true, new Vector2(100f, 100f)));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in circle30, in autoMeta, ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f), hasPlayerPos: true, new Vector2(100f, 100f)));
+            in circle30, ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f), hasPlayerPos: true, new Vector2(100f, 100f)));
     }
 
     [Theory]
@@ -216,8 +215,7 @@ public sealed class LogTriagePerceptionRegressionTests : IDisposable
         };
 
         Span<HazardPrimitive> dest = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = new HazardMetadata[8];
-        Assert.Equal(0, sensor.SenseHazards(in framePreview, dest, meta, nowSec: 10.0f));
+        Assert.Equal(0, sensor.SenseHazards(in framePreview, dest, nowSec: 10.0f));
         Assert.Equal(0, sensor.TrackedEventHazardCount);
 
         var frameBossToAlly = framePreview with
@@ -227,7 +225,7 @@ public sealed class LogTriagePerceptionRegressionTests : IDisposable
                 new[] { new CombatEvent(CombatEventKind.Tether, BossId, 405u, 11_000L, SourceOrdinal: 2, SourceSequence: 2, TargetObjectId: Ally1Id) })
         };
 
-        Assert.Equal(1, sensor.SenseHazards(in frameBossToAlly, dest, meta, nowSec: 11.0f));
+        Assert.Equal(1, sensor.SenseHazards(in frameBossToAlly, dest, nowSec: 11.0f));
         Assert.Equal(HazardKind.Capsule, dest[0].Kind);
         Assert.Equal(HazardCertainty.AllyOwnedDynamic, dest[0].Certainty);
         Assert.Equal(Ally1Id, dest[0].OwnerEntityId);

@@ -19,18 +19,24 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
 
     public static readonly Vector2 P1CenterXZ = new(100f, 100f);
     public static readonly Vector2 P2CenterXZ = new(100f, 5f);
+    public static readonly Vector2 P3CenterXZ = new(100f, 5f);
     public const float P1HalfExtent = 20f;
-    public const float P2HalfWidth = 20f;
+    public const float P2HalfWidth = 12.5f;
     public const float P2HalfLength = 25f;
+    public const float P3HalfExtent = 20f;
+    public const float P3ElevationY = -200f;
 
     internal const ushort ModIdP2Arena = 10;
     internal const short ModPrioP2Arena = 20;
+    internal const ushort ModIdNeoCutouts = 20;
+    internal const short ModPrioNeoCutouts = 30;
 
     internal const uint OidBoss = 0x4781u; // 18305 Brute Abombinator (Normal)
     internal const uint OidBloomingAbomination = 0x4782u; // 18306 Blooming Abomination (Normal)
 
     // Verified from FFLogs ZKBjX28HTnQJbwhz#13 + a:8Dg1FkT3PGda4bNr#1 + Lumina CN.
     internal const uint AidBrutalImpact = 42264u;
+    internal const uint AidBrutalImpactHit = 42265u;
     internal const uint AidBrutishSwingDonut = 42271u;
     internal const uint AidBrutalSmash1 = 42272u;
     internal const uint AidBrutalSmash2 = 42273u;
@@ -44,6 +50,7 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
     internal const uint AidBrutishSwingWallConeLong = 42302u;
     internal const uint AidBrutishSwingWallDonutSectorLong = 42303u;
     internal const uint AidRevengeOfTheVines = 42307u;
+    internal const uint AidRevengeOfTheVinesHit = 42552u;
     internal const uint AidElectrogeneticForce = 42311u;
     internal const uint AidPowerslam = 42312u;
     internal const uint AidBrutishSwingWallConeShort = 42317u;
@@ -68,6 +75,7 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
 
     public override string DutyKey => Key;
     public override uint TerritoryId => MapTerritoryId;
+    protected override bool AutoResetArenaBoundsOutOfCombat => false;
 
     public M07nbruteabombinatorEncounterScript()
         : base(ArenaBoundsSpec.Rect(P1CenterXZ, P1HalfExtent, P1HalfExtent))
@@ -109,7 +117,9 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
 
         // No-Omen ER=60 raidwides (42287 Neo Bombarian Special is handled by ArenaAndKnockbackComponent).
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidBrutalImpact, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidBrutalImpactHit, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidRevengeOfTheVines, statusId: 0u, severity: 3, hintCode: "raidwide");
+        b.CombatHint(CombatHintKind.Raidwide, actionId: AidRevengeOfTheVinesHit, statusId: 0u, severity: 3, hintCode: "raidwide");
         b.CombatHint(CombatHintKind.Raidwide, actionId: AidPowerslam, statusId: 0u, severity: 3, hintCode: "raidwide");
     }
 
@@ -146,7 +156,14 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
         ActivatePersistentComponent(new ArenaAndKnockbackComponent(this));
         ActivatePersistentComponent(new BrutalSmashComponent(this));
         ActivatePersistentComponent(new WallTetherSuppressorComponent(this));
-        ActivatePersistentComponent(new LineOfSightAoeComponent(this, AidQuarrySwamp, 60f, [OidBloomingAbomination], mode: LineOfSightMode.Radial));
+        ActivatePersistentComponent(new LineOfSightAoeComponent(
+            this,
+            AidQuarrySwamp,
+            60f,
+            [OidBloomingAbomination],
+            mode: LineOfSightMode.Radial,
+            blockersImpassable: false,
+            blockerFilter: LineOfSightBlockerFilter.PreferDeadOrUntargetable));
         ActivatePersistentComponent(new AbominableBlinkComponent(this));
         ActivatePersistentComponent(new StackWithIconComponent(this, IconPulpSmash, AidPulpSmash, 6f, durationSec: 5.5f));
         ActivatePersistentComponent(new TowerComponent(this, AidSlaminator, defaultRadiusYalms: 8f, defaultMinSoakers: 8, defaultMaxSoakers: 8));
@@ -156,12 +173,22 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
 
     /// <summary>
     /// Tracks Neo Bombarian Special (42287) immunity-ignoring knockback and transitions ArenaBounds
-    /// from P1 (100,100 20x20) to the P2 north platform (100,5 20x25) without unverified MapEffect IDs.
+    /// from P1 (100,100 20x20) through combined Neo cutouts (P1 U P2) to the P2 north bridge (100,5 12.5x25),
+    /// and down to the P3 underground arena (100,5 20x20 at Y=-200) on Powerslam / MapEffect 0x01/0x04.
     /// </summary>
     private sealed class ArenaAndKnockbackComponent(EncounterModule module) : EncounterComponent(module)
     {
+        private enum ArenaPhase : byte
+        {
+            P1 = 0,
+            P2 = 1,
+            P3 = 2
+        }
+
         private bool _kbActive;
-        private bool _onP2;
+        private bool _pendingP2Transition;
+        private bool _neoCutoutsActive;
+        private ArenaPhase _phase;
         private Vector2 _kbOriginXZ;
         private float _kbStartSec;
         private float _kbEndSec;
@@ -171,12 +198,17 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
         public override void Reset()
         {
             _kbActive = false;
-            _onP2 = false;
+            _pendingP2Transition = false;
+            _neoCutoutsActive = false;
+            _phase = ArenaPhase.P1;
             _kbOriginXZ = P1CenterXZ;
             _kbStartSec = 0f;
             _kbEndSec = 0f;
             if (Module is M07nbruteabombinatorEncounterScript script)
+            {
+                script.ClearArenaModifierSynced(ModIdNeoCutouts);
                 script.ClearArenaModifierSynced(ModIdP2Arena);
+            }
         }
 
         public override void RegisterOwnedIds(IMechanicSink sink)
@@ -184,18 +216,48 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
             sink.RegisterOwnedActionId(AidNeoBombarianSpecial);
         }
 
+        public override void OnMapEffect(in MapEffectEvent mapEffect)
+        {
+            if (mapEffect.State != 0x00020001u)
+                return;
+
+            if (mapEffect.Index == 0x00 && _phase == ArenaPhase.P1)
+            {
+                _kbActive = false;
+                if (!_pendingP2Transition)
+                    EnterP2();
+            }
+            else if (mapEffect.Index is 0x01 or 0x04 && _phase == ArenaPhase.P2)
+            {
+                EnterP3();
+            }
+        }
+
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId == AidNeoBombarianSpecial)
             {
                 _kbActive = true;
+                _pendingP2Transition = false;
                 _kbOriginXZ = cast.HasLocation ? cast.LocationXZ : caster.PosXZ;
                 _kbStartSec = nowSec;
                 _kbEndSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 8f;
+
+                // Outer rect covers X=[80,120], Z=[-20,120]: cut out P2 flanks and the Z=[30,80] chasm.
+                Span<ArenaCutout> cutouts = stackalloc ArenaCutout[3];
+                cutouts[0] = ArenaCutout.Rect(new Vector2(83.75f, 5f), 3.75f, 25f);
+                cutouts[1] = ArenaCutout.Rect(new Vector2(116.25f, 5f), 3.75f, 25f);
+                cutouts[2] = ArenaCutout.Rect(new Vector2(100f, 55f), 20f, 25f);
+                if (Module is M07nbruteabombinatorEncounterScript neoScript)
+                {
+                    var neoBounds = ArenaBoundsSpec.CustomMultiDiff(new Vector2(100f, 50f), 20f, 70f, cutouts);
+                    neoScript.SetArenaModifierSynced(ModIdNeoCutouts, ModPrioNeoCutouts, ArenaModifierOp.ReplaceOuter, in neoBounds);
+                    _neoCutoutsActive = true;
+                }
                 return;
             }
 
-            if (!_onP2 && IsP2OnlyAction(cast.ActionId))
+            if (_phase == ArenaPhase.P1 && IsP2OnlyAction(cast.ActionId))
                 EnterP2();
         }
 
@@ -204,11 +266,17 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
             if (cast.ActionId == AidNeoBombarianSpecial)
             {
                 _kbActive = false;
-                EnterP2();
+                _pendingP2Transition = true;
                 return;
             }
 
-            if (!_onP2 && IsP2OnlyAction(cast.ActionId))
+            if (cast.ActionId == AidPowerslam && _phase == ArenaPhase.P2)
+            {
+                EnterP3();
+                return;
+            }
+
+            if (_phase == ArenaPhase.P1 && IsP2OnlyAction(cast.ActionId))
                 EnterP2();
         }
 
@@ -217,31 +285,90 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
             if (cast.ActionId == AidNeoBombarianSpecial)
             {
                 _kbActive = false;
-                EnterP2();
+                _pendingP2Transition = true;
+                return;
             }
+
+            if (cast.ActionId == AidPowerslam && _phase == ArenaPhase.P2)
+                EnterP3();
         }
 
         public override void OnCastCancelled(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
         {
             if (cast.ActionId == AidNeoBombarianSpecial)
+            {
                 _kbActive = false;
+                _pendingP2Transition = false;
+                _neoCutoutsActive = false;
+                if (Module is M07nbruteabombinatorEncounterScript neoScript)
+                    neoScript.ClearArenaModifierSynced(ModIdNeoCutouts);
+            }
         }
 
         public override void Update(in EncounterWorldView world)
         {
-            if (_onP2 && (!world.Player.InCombat || (world.HasPrimaryBoss && world.PrimaryBoss.IsDead)))
+            if (!world.Player.InCombat || (world.HasPrimaryBoss && world.PrimaryBoss.IsDead))
+            {
+                _kbActive = false;
+                _pendingP2Transition = false;
+                if (_neoCutoutsActive)
+                {
+                    _neoCutoutsActive = false;
+                    if (Module is M07nbruteabombinatorEncounterScript script)
+                        script.ClearArenaModifierSynced(ModIdNeoCutouts);
+                }
+
+                // Keep P3 bounds when standing on the underground P3 floor after clear to prevent P1/P3 flicker.
+                if (world.Player.PositionYalms.Y < -50f)
+                {
+                    if (_phase != ArenaPhase.P3)
+                        EnterP3();
+                }
+                else if (_phase != ArenaPhase.P1)
+                {
+                    Reset();
+                }
+                return;
+            }
+
+            if (_phase == ArenaPhase.P3 && world.Player.PositionYalms.Y > -50f && world.Player.PosXZ.Y > 60f)
+            {
                 Reset();
+                return;
+            }
+
+            if (_phase != ArenaPhase.P3 && world.Player.PositionYalms.Y < -50f)
+            {
+                EnterP3();
+                return;
+            }
+
+            if (_pendingP2Transition && _phase == ArenaPhase.P1
+                && (world.Player.PosXZ.Y <= 35f || world.NowSec >= _kbEndSec + 4.5f))
+            {
+                EnterP2();
+            }
         }
 
         public override void Emit(in EncounterWorldView world, IMechanicSink sink)
         {
-            if (_onP2)
+            if (_phase == ArenaPhase.P2)
             {
                 sink.SubmitPlatformIsland(new PlatformIslandSpec
                 {
                     IslandId = 1,
                     Bounds = ArenaBoundsSpec.Rect(P2CenterXZ, P2HalfWidth, P2HalfLength),
                     ElevationY = 0f,
+                    IsWalkableNow = true
+                });
+            }
+            else if (_phase == ArenaPhase.P3)
+            {
+                sink.SubmitPlatformIsland(new PlatformIslandSpec
+                {
+                    IslandId = 2,
+                    Bounds = ArenaBoundsSpec.Rect(P3CenterXZ, P3HalfExtent, P3HalfExtent),
+                    ElevationY = P3ElevationY,
                     IsWalkableNow = true
                 });
             }
@@ -295,11 +422,28 @@ public sealed class M07nbruteabombinatorEncounterScript : EcsEncounterModule
 
         private void EnterP2()
         {
-            _onP2 = true;
+            _phase = ArenaPhase.P2;
+            _pendingP2Transition = false;
+            _neoCutoutsActive = false;
             if (Module is M07nbruteabombinatorEncounterScript script)
             {
+                script.ClearArenaModifierSynced(ModIdNeoCutouts);
                 var p2Bounds = ArenaBoundsSpec.Rect(P2CenterXZ, P2HalfWidth, P2HalfLength);
                 script.SetArenaModifierSynced(ModIdP2Arena, ModPrioP2Arena, ArenaModifierOp.ReplaceOuter, in p2Bounds);
+            }
+        }
+
+        private void EnterP3()
+        {
+            _phase = ArenaPhase.P3;
+            _kbActive = false;
+            _pendingP2Transition = false;
+            _neoCutoutsActive = false;
+            if (Module is M07nbruteabombinatorEncounterScript script)
+            {
+                script.ClearArenaModifierSynced(ModIdNeoCutouts);
+                var p3Bounds = ArenaBoundsSpec.Rect(P3CenterXZ, P3HalfExtent, P3HalfExtent);
+                script.SetArenaModifierSynced(ModIdP2Arena, ModPrioP2Arena, ArenaModifierOp.ReplaceOuter, in p3Bounds);
             }
         }
 

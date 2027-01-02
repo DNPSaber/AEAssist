@@ -29,7 +29,7 @@ public sealed partial class DutyFlowEngine
         {
             _node.ArrivedAtNode = true;
             _lastReachedAnchorPos = pos;
-            _node.WaitStartSec = ctx.NowSec;
+            _node.WaitTimer.Start(ctx.NowSec);
             _node.WaitStartTerritoryId = ctx.TerritoryId;
         }
 
@@ -42,7 +42,7 @@ public sealed partial class DutyFlowEngine
         if (_node.WaitStartTerritoryId == 0u && ctx.TerritoryId != 0u)
             _node.WaitStartTerritoryId = ctx.TerritoryId;
 
-        var elapsed = ctx.NowSec - _node.WaitStartSec;
+        var elapsed = _node.WaitTimer.Elapsed(ctx.NowSec);
         var satisfied = node.WaitCondition switch
         {
             DutyFlowWaitCondition.None => elapsed >= node.WaitTimeoutSec,
@@ -87,8 +87,7 @@ public sealed partial class DutyFlowEngine
                 ShouldJump: false,
                 DeflectDirectionXZ: Vector2.Zero,
                 ShouldReplan: false,
-                BypassNavmesh: ResolveBypassNavmesh(node, ctx.PlayerPosition, pos),
-                HoldPosition: true);
+                TravelMode: DutyFlowTravelMode.HoldPosition);
             return BuildResult(holdMove, default, shouldAbort: false);
         }
 
@@ -99,18 +98,16 @@ public sealed partial class DutyFlowEngine
     {
         if (ctx.IsBetweenAreas || ctx.IsCutscene)
         {
-            if (!float.IsNegativeInfinity(_node.LastPauseTickSec))
-            {
-                var pauseDelta = MathF.Max(0f, ctx.NowSec - _node.LastPauseTickSec);
-                Shift(ref _node.WaitStartSec, pauseDelta);
-                Shift(ref _node.NpcTankWaitStartSec, pauseDelta);
-            }
-            _node.LastPauseTickSec = ctx.NowSec;
+            _node.WaitTimer.AccumulatePause(ctx.NowSec);
+            _node.Boss.GatherWaitTimer.AccumulatePause(ctx.NowSec);
+            _node.Boss.NpcTankWaitTimer.AccumulatePause(ctx.NowSec);
             _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
             return true;
         }
 
-        _node.LastPauseTickSec = float.NegativeInfinity;
+        _node.WaitTimer.Resume();
+        _node.Boss.GatherWaitTimer.Resume();
+        _node.Boss.NpcTankWaitTimer.Resume();
         return false;
     }
 }

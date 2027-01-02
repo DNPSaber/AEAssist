@@ -29,7 +29,7 @@ Options:
   --project <path>             Target project directory or .csproj (repeatable)
   --class <filter>             xUnit -class filter
   --method <filter>            xUnit -method filter
-  --config <Debug|Release>     Build configuration (default: Debug)
+  --config <Release>           Build configuration (fixed: Release)
   --no-test                    Build only, skip running tests
   --full                       Run full gate (tools/gate/gate-run.ps1 on Windows)
   --fast                       Skip [Trait("suite","slow")] tests
@@ -46,7 +46,7 @@ function parseArgs(argv) {
     projects: [],
     classFilter: '',
     methodFilter: '',
-    config: 'Debug',
+    config: 'Release',
     noTest: false,
     full: false,
     fast: false,
@@ -109,8 +109,8 @@ function parseArgs(argv) {
   if (!['auto', 'host', 'acr', 'all'].includes(opts.scope)) {
     throw new Error(`Invalid --scope "${opts.scope}". Expected auto|host|acr|all.`)
   }
-  if (opts.config !== 'Debug' && opts.config !== 'Release') {
-    throw new Error(`Invalid --config "${opts.config}". Expected Debug|Release.`)
+  if (opts.config !== 'Release') {
+    throw new Error(`Invalid --config "${opts.config}". Expected Release.`)
   }
   if (!Number.isInteger(opts.shards) || opts.shards < 0) {
     throw new Error('--shards must be a non-negative integer.')
@@ -238,7 +238,7 @@ function main() {
 
   if (opts.full) {
     if (process.platform === 'win32') {
-      const tier = opts.config === 'Release' ? 'std' : 'quick'
+      const tier = 'quick'
       console.log(`full gate -> tools/gate/gate-run.ps1 -Tier ${tier} -Subset all`)
       const res = spawnSync(
         'powershell',
@@ -965,7 +965,6 @@ ${itemsXml}
     const runnerArgs = [runTestsScript, '--dll', dll, '--max-failures', String(opts.maxLines)]
 
     if (opts.shards > 0) runnerArgs.push('--shards', String(opts.shards))
-    if (opts.config === 'Release') runnerArgs.push('--no-timing-update')
 
     if (opts.methodFilter) {
       runnerArgs.push('--method', opts.methodFilter)

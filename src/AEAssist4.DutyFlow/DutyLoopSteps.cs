@@ -5,7 +5,7 @@ public enum DutyMaintenanceStep : byte
 {
     // 旧方案中的 2 是已移除的背包开箱。保留后续编号，避免把旧开箱步骤读成分解。
     Equipment = 0, ExtractMateria = 1, Desynthesize = 3, Restock = 4, Supplies = 5,
-    Company = 6, Wait = 7, Commands = 8
+    Company = 6, Wait = 7, Commands = 8, StoreToFreeSlots = 9
 }
 
 public sealed partial class DutyLoopOptions
@@ -15,6 +15,7 @@ public sealed partial class DutyLoopOptions
     public DutyLoopPhase MateriaPhases { get; set; }
     public DutyLoopPhase DesynthPhases { get; set; }
     public DutyLoopPhase RestockPhases { get; set; }
+    public DutyLoopPhase StoragePhases { get; set; }
     public DutyLoopPhase PotionPhases { get; set; }
     public DutyLoopPhase ManualPhases { get; set; }
     public DutyLoopPhase WaitPhases { get; set; }
@@ -61,6 +62,7 @@ public sealed partial class DutyLoopOptions
         DutyMaintenanceStep.ExtractMateria => MateriaPhases,
         DutyMaintenanceStep.Desynthesize => DesynthPhases,
         DutyMaintenanceStep.Restock => RestockPhases,
+        DutyMaintenanceStep.StoreToFreeSlots => StoragePhases,
         DutyMaintenanceStep.Company => TurnInPhases | ExchangePhases,
         DutyMaintenanceStep.Wait => WaitPhases,
         DutyMaintenanceStep.Commands => CommandPhases,
@@ -85,6 +87,7 @@ public sealed partial class DutyLoopOptions
         MateriaPhases = Copy(MateriaPhases);
         DesynthPhases = Copy(DesynthPhases);
         RestockPhases = Copy(RestockPhases);
+        StoragePhases = Copy(StoragePhases);
         WaitPhases = Copy(WaitPhases);
         CommandPhases = Copy(CommandPhases);
         SetSettings(destination, ExistingSettings(source)?.Copy());

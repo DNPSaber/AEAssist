@@ -12,6 +12,19 @@ internal static class WalkAndFacingArbiterSystem
 {
     private const float EmergencyArrivalToleranceYalms = 0.08f;
 
+    /// <summary>统一判定当前帧是否属于非危险贴近/身位微调/软漂移/返场位移意图（仲裁器与执行桥共享唯一真源）。</summary>
+    internal static bool IsNonHazardApproachOrDrift(
+        in CombatObjectiveFrameOutput objective,
+        bool hasActiveHazardOrBranch,
+        float? effectiveLockedFacingRad) =>
+        objective.IntentKind is MicroIntentKind.CombatRangeApproach
+            or MicroIntentKind.SoftChoreographyDrift
+            or MicroIntentKind.CalmPositionalSteer
+            or MicroIntentKind.MobilityReEngageOnly
+        && !hasActiveHazardOrBranch
+        && !objective.GoalIsMandatory
+        && !effectiveLockedFacingRad.HasValue;
+
     /// <summary>计算单帧微移动与朝向锁定请求（无状态兼容重载）。</summary>
     public static MicroMovementRequest BuildMicroRequest(
         in PerceptionFrameSnapshot perception,
@@ -173,13 +186,7 @@ internal static class WalkAndFacingArbiterSystem
             }
         }
 
-        var isNonHazardApproachOrDrift = (objective.IsCombatRangeApproach
-                || objective.IsSoftChoreographyDrift
-                || objective.IsCalmPositionalSteer
-                || objective.IsMobilityReEngageOnly)
-            && !hasActiveHazardOrBranch
-            && !objective.GoalIsMandatory
-            && !effectiveLockedFacingRad.HasValue;
+        var isNonHazardApproachOrDrift = IsNonHazardApproachOrDrift(in objective, hasActiveHazardOrBranch, effectiveLockedFacingRad);
 
         if (gate.StillnessEnforced)
         {
@@ -192,7 +199,8 @@ internal static class WalkAndFacingArbiterSystem
                 IsTurretMode: objective.IsTurretMode,
                 AllowEmergencyBreak: false,
                 HoldPosition: true,
-                PreferFacingOverMove: preferFacingOverMove);
+                PreferFacingOverMove: preferFacingOverMove,
+                IntentKind: MicroIntentKind.HazardAvoidance);
         }
 
         var mustYieldFreezingMove = result.NeedsMove && !isNonHazardApproachOrDrift;
@@ -219,7 +227,8 @@ internal static class WalkAndFacingArbiterSystem
                 IsTurretMode: objective.IsTurretMode,
                 AllowEmergencyBreak: true,
                 HoldPosition: false,
-                PreferFacingOverMove: preferFacingOverMove);
+                PreferFacingOverMove: preferFacingOverMove,
+                IntentKind: MicroIntentKind.HazardAvoidance);
         }
 
         if (takeoverActive && actuationOut.RequestStopMove)
@@ -233,7 +242,8 @@ internal static class WalkAndFacingArbiterSystem
                 IsTurretMode: objective.IsTurretMode,
                 AllowEmergencyBreak: false,
                 HoldPosition: true,
-                PreferFacingOverMove: preferFacingOverMove);
+                PreferFacingOverMove: preferFacingOverMove,
+                IntentKind: MicroIntentKind.HazardAvoidance);
         }
 
         // 到点预转向期冻结步行以确保朝向收敛；提前预转向引导期不强锁 HoldPosition（修 P1 #8）。
@@ -248,7 +258,8 @@ internal static class WalkAndFacingArbiterSystem
                 IsTurretMode: objective.IsTurretMode,
                 AllowEmergencyBreak: result.PlannedMobility.IsSurvivalMandatory,
                 HoldPosition: true,
-                PreferFacingOverMove: true);
+                PreferFacingOverMove: true,
+                IntentKind: MicroIntentKind.ForcedFacingOrLock);
         }
 
         if (takeoverActive)
@@ -275,34 +286,17 @@ internal static class WalkAndFacingArbiterSystem
                 && objective.EffectiveCombatValue.IsMelee
                 && objective.EffectiveCombatValue.HasCombatTarget
                 && (!objective.EffectiveCombatValue.IsWithinAttackRange(playerXZ) || objective.MeleeApproachTuckActive);
-            var tightGoalDeadband = float.PositiveInfinity;
-            if (objective.GoalIsMandatory
-                && goal.Kind == GoalKind.PointAnchor
-                && goal.RequiresExactOccupancy
-                && goal.DeadbandYalms > 0f
-                && goal.DeadbandYalms < MovementArbiter.MinArrivalDeadbandYalms)
-            {
-                tightGoalDeadband = goal.DeadbandYalms;
-            }
-            for (var i = 0; i < objective.HardConstraints.Count; i++)
-            {
-                var hc = objective.HardConstraints[i].Goal;
-                if (hc.Kind == GoalKind.PointAnchor
-                    && hc.RequiresExactOccupancy
-                    && hc.DeadbandYalms > 0f
-                    && hc.DeadbandYalms < MovementArbiter.MinArrivalDeadbandYalms
-                    && hc.DeadbandYalms < tightGoalDeadband)
-                {
-                    tightGoalDeadband = hc.DeadbandYalms;
-                }
-            }
+            var tightGoalDeadband = objective.EffectiveArrivalToleranceYalms;
             var emergencyTol = willMoveThisFrame
                 ? ((isHardDanger || needsTightMeleeArrival)
                     ? EmergencyArrivalToleranceYalms
-                    : (float.IsFinite(tightGoalDeadband)
-                        ? Math.Clamp(tightGoalDeadband, EmergencyArrivalToleranceYalms, MovementArbiter.MinArrivalDeadbandYalms)
-                        : (float?)null))
+                    : (tightGoalDeadband > 0f ? tightGoalDeadband : (float?)null))
                 : (float?)null;
+            var effectiveIntentKind = isNonHazardApproachOrDrift
+                ? objective.IntentKind
+                : (effectiveLockedFacingRad.HasValue && !hasActiveHazardOrBranch && !objective.GoalIsMandatory
+                    ? MicroIntentKind.ForcedFacingOrLock
+                    : MicroIntentKind.HazardAvoidance);
             var microRequest = MicroMovementRequest.FromSolverResult(
                 in result,
                 playerPos3D.Y,
@@ -314,7 +308,8 @@ internal static class WalkAndFacingArbiterSystem
                 plannedNextCastMs: reqPlannedCastMs,
                 holdPosition: !willMoveThisFrame && (hasActiveHazardOrBranch || objective.GoalIsMandatory || effectiveLockedFacingRad.HasValue),
                 arrivalToleranceYalms: emergencyTol,
-                preferFacingOverMove: preferFacingOverMove);
+                preferFacingOverMove: preferFacingOverMove,
+                intentKind: effectiveIntentKind);
             // 非危险步行（平静身位/超距贴近/软漂移）严禁打断读条或强行穿插紧急断条；
             // 注意 MovementArbiter.DriveMicroMovement 将 AllowMoveWhileCasting 作为一般放行门，仅在读条中收紧为 false。
             if (isNonHazardApproachOrDrift)
@@ -359,11 +354,11 @@ internal static class WalkAndFacingArbiterSystem
                 HasActiveHazard: false,
                 TargetPoint3D: playerPos3D,
                 AllowMoveWhileCasting: false,
-                IsTurretMode: objective.IsTurretMode)
-            {
-                RequiresVerifiedPath = true,
-                CombatOnlyVerifiedPath = perception.InCombat
-            };
+                IsTurretMode: objective.IsTurretMode,
+                FloorConstraint: perception.InCombat
+                    ? MicroFloorConstraint.CombatNavexOnly
+                    : MicroFloorConstraint.RequireVerifiedPath,
+                IntentKind: MicroIntentKind.IdleFloorHold);
         }
 
         if (!isNonHazardApproachOrDrift
@@ -386,17 +381,24 @@ internal static class WalkAndFacingArbiterSystem
                     || (!perception.InCombat && CanYieldSlopeCorrection(in domain, in result, playerXZ))))
             {
                 return new MicroMovementRequest(
-                    IsActive: false, HasActiveHazard: false, TargetPoint3D: playerPos3D,
-                    AllowMoveWhileCasting: false, IsTurretMode: objective.IsTurretMode)
-                {
-                    RequiresVerifiedPath = true,
-                    CombatOnlyVerifiedPath = perception.InCombat
-                };
+                    IsActive: false,
+                    HasActiveHazard: false,
+                    TargetPoint3D: playerPos3D,
+                    AllowMoveWhileCasting: false,
+                    IsTurretMode: objective.IsTurretMode,
+                    FloorConstraint: perception.InCombat
+                        ? MicroFloorConstraint.CombatNavexOnly
+                        : MicroFloorConstraint.RequireVerifiedPath,
+                    IntentKind: MicroIntentKind.IdleFloorHold);
             }
 
+            var isExemptableIdleFloorHold = isIdleFloorOnlyContext
+                && !perception.InCombat
+                && domain.Arena.IsUnbounded
+                && domain.LearnedDeathwall.IsUnbounded;
             return new MicroMovementRequest(
                 IsActive: false,
-                HasActiveHazard: true,
+                HasActiveHazard: !isExemptableIdleFloorHold,
                 TargetPoint3D: playerPos3D,
                 LockedFacingRad: effectiveLockedFacingRad,
                 AllowMoveWhileCasting: false,
@@ -406,13 +408,13 @@ internal static class WalkAndFacingArbiterSystem
                 StopFlushMarginMs: reqMarginMs,
                 PlannedNextCastMs: reqPlannedCastMs,
                 HoldPosition: true,
-                PreferFacingOverMove: preferFacingOverMove)
-            {
-                IsIdleFloorOnlyHold = isIdleFloorOnlyContext
-                    && !perception.InCombat
-                    && domain.Arena.IsUnbounded
-                    && domain.LearnedDeathwall.IsUnbounded
-            };
+                PreferFacingOverMove: preferFacingOverMove,
+                FloorConstraint: isExemptableIdleFloorHold
+                    ? MicroFloorConstraint.IdleFloorOnlyHold
+                    : MicroFloorConstraint.None,
+                IntentKind: isIdleFloorOnlyContext
+                    ? MicroIntentKind.IdleFloorHold
+                    : MicroIntentKind.HazardAvoidance);
         }
 
         return MicroMovementRequest.None;

@@ -305,7 +305,7 @@ public sealed class E07TheIdolOfDarknessMechanicsTests
             Assert.Equal(HazardKind.Donut, hz.Kind);
             Assert.Equal(20f, hz.Param1); // outer
             Assert.Equal(8f, hz.Param2);  // inner
-            Assert.Equal(AidAttackManeuverDonut, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAttackManeuverDonut, sink.Hazards[0].ActionId);
             Assert.InRange(hz.EndSec - nowSec, 10.8f, 11.2f);
             Assert.True(hz.StartSec >= hz.EndSec - 0.4f);
 
@@ -361,7 +361,7 @@ public sealed class E07TheIdolOfDarknessMechanicsTests
                 module, tracker, sink, 10_500L, ref frameIdx, new Vector2(100f, 100f), entities, [],
                 statuses: [new StatusSnapshot(LocalPlayerId, StatusAstralLight, BossEntityId, 30_000L, 0)]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidSilverTorrentLong, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSilverTorrentLong, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(50f, sink.Hazards[0].Param1);
             Assert.Equal(5f, sink.Hazards[0].Param2);
@@ -371,7 +371,7 @@ public sealed class E07TheIdolOfDarknessMechanicsTests
                 module, tracker, sink, 11_000L, ref frameIdx, new Vector2(100f, 100f), entities, [],
                 statuses: [new StatusSnapshot(LocalPlayerId, StatusUmbralDark, BossEntityId, 30_000L, 0)]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidDarkTorrentLong, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidDarkTorrentLong, sink.Hazards[0].ActionId);
 
             // Half-length beam (20067, 25y) + CastFinished cleanup.
             var portalEntities = new EntitySnapshot[]
@@ -387,7 +387,7 @@ public sealed class E07TheIdolOfDarknessMechanicsTests
                     new CombatEvent(CombatEventKind.CastStarted, LightBirdA, AidSilverTorrentHalf, 17_000L, 3, 5UL)
                 ]);
             Assert.Equal(1, sink.Hazards.Length);
-            Assert.Equal(AidSilverTorrentHalf, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSilverTorrentHalf, sink.Hazards[0].ActionId);
             Assert.Equal(25f, sink.Hazards[0].Param1);
 
             Step(
@@ -431,7 +431,7 @@ public sealed class E07TheIdolOfDarknessMechanicsTests
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
             Assert.Equal(100f, sink.Hazards[0].Param1);
             Assert.Equal(3f, sink.Hazards[0].Param2);
-            Assert.Equal(AidUnshadowedStakeResolve, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidUnshadowedStakeResolve, sink.Hazards[0].ActionId);
             Assert.InRange(sink.Hazards[0].EndSec - nowSec, 4.7f, 5.2f);
             Assert.True(sink.LiveTankBusterTargetIds.Length >= 1);
 

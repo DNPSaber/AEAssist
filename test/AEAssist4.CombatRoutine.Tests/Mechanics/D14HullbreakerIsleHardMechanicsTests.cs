@@ -196,7 +196,7 @@ public sealed class D14HullbreakerIsleHardMechanicsTests
             Assert.Equal(3, s1.Hazards.Length);
             for (var i = 0; i < s1.Hazards.Length; i++)
             {
-                var aid = s1.HazardMeta[i].ActionId;
+                var aid = s1.Hazards[i].ActionId;
                 if (aid == 1003u)
                 {
                     Assert.Equal(3.5f, s1.Hazards[i].EndSec - now1, precision: 2);
@@ -274,7 +274,7 @@ public sealed class D14HullbreakerIsleHardMechanicsTests
             var count6135 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 6135u)
+                if (sink.Hazards[i].ActionId == 6135u)
                 {
                     count6135++;
                     Assert.Equal(5.0f, sink.Hazards[i].EndSec - now, precision: 2);
@@ -288,7 +288,7 @@ public sealed class D14HullbreakerIsleHardMechanicsTests
             var countAdd6129 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 6129u)
+                if (sink.Hazards[i].ActionId == 6129u)
                 {
                     if (sink.Hazards[i].OwnerEntityId == BossEntityId)
                         countBoss6129++;
@@ -307,7 +307,7 @@ public sealed class D14HullbreakerIsleHardMechanicsTests
             var remaining6135 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 6135u)
+                if (sink.Hazards[i].ActionId == 6135u)
                     remaining6135++;
             }
             Assert.Equal(0, remaining6135);
@@ -320,7 +320,7 @@ public sealed class D14HullbreakerIsleHardMechanicsTests
             var selfCount6135 = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 6135u)
+                if (sink.Hazards[i].ActionId == 6135u)
                     selfCount6135++;
             }
             Assert.Equal(0, selfCount6135);

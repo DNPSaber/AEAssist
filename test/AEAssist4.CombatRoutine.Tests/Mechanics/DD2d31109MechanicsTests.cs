@@ -200,7 +200,7 @@ public sealed class DD2d31109MechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -220,8 +220,8 @@ public sealed class DD2d31109MechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(aid, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(aid, sink.Hazards[i].ActionId);
 
             nowMs += 1_000L;
         }
@@ -347,7 +347,7 @@ public sealed class DD2d31109MechanicsTests
             var cleaveCount = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 4159u)
+                if (sink.Hazards[i].ActionId != 4159u)
                     continue;
                 cleaveCount++;
                 Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
@@ -360,8 +360,8 @@ public sealed class DD2d31109MechanicsTests
             Step(script, tracker, sink, 11_000L, ref frameIdx, ByblosCenter, allyPos,
                 [boss, add, ally], [],
                 statuses: [new StatusSnapshot(BossEntityId, 325u, BossEntityId, 10_000, 0)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(4159u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(4159u, sink.Hazards[i].ActionId);
 
             // BaitAway 4163u uses explicit 4s Lumina fallback duration and clears on CastFinished.
             var t0 = Step(script, tracker, sink, 12_000L, ref frameIdx, ByblosCenter, allyPos,
@@ -370,7 +370,7 @@ public sealed class DD2d31109MechanicsTests
             var foundBait = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId != 4163u)
+                if (sink.Hazards[i].ActionId != 4163u)
                     continue;
                 foundBait = true;
                 Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
@@ -383,8 +383,8 @@ public sealed class DD2d31109MechanicsTests
             Step(script, tracker, sink, 16_200L, ref frameIdx, ByblosCenter, allyPos,
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, 4163u, 16_200L, seq++, 2UL)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(4163u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(4163u, sink.Hazards[i].ActionId);
         }
         finally
         {
@@ -416,14 +416,14 @@ public sealed class DD2d31109MechanicsTests
             var foundBait = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 3532u)
+                if (sink.Hazards[i].ActionId == 3532u)
                 {
                     cleaveCount++;
                     Assert.Equal(HazardKind.Cone, sink.Hazards[i].Kind);
                     Assert.Equal(7.5f, sink.Hazards[i].Param1);
                     Assert.Equal(BossEntityId, sink.Hazards[i].OwnerEntityId);
                 }
-                else if (sink.HazardMeta[i].ActionId == 3526u)
+                else if (sink.Hazards[i].ActionId == 3526u)
                 {
                     foundBait = true;
                     Assert.Equal(BiblioCenter, sink.Hazards[i].Origin);
@@ -437,8 +437,8 @@ public sealed class DD2d31109MechanicsTests
             Step(script, tracker, sink, 11_000L, ref frameIdx, BiblioCenter, allyPos,
                 [boss, add, ally],
                 [new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, 3526u, 11_000L, seq++, 2UL, TargetObjectId: SelfPlayerId)]);
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
-                Assert.NotEqual(3526u, sink.HazardMeta[i].ActionId);
+            for (var i = 0; i < sink.Hazards.Length; i++)
+                Assert.NotEqual(3526u, sink.Hazards[i].ActionId);
         }
         finally
         {

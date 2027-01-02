@@ -170,8 +170,7 @@ public sealed class MechanicsCombatLogForensicsTests : IDisposable
         StatusSnapshot[] statuses = [new(LocalPlayerId, 1789u, BossId, 45_000L, 1) { ExtraParam = 1 }];
 
         // 1. script_active_hit_outside: 45337 is active in script, but player stands at sdf > 0 (geometry/facing mismatch).
-        var outsideHazard = HazardPrimitive.CreateCone(new Vector2(281f, -640f), 10f, 0f, 0.5f, 0f, 5f, id: 1u);
-        var outsideMeta = new HazardMetadata(45337u, 10u, HazardSourceKind.Script);
+        var outsideHazard = HazardPrimitive.CreateCone(new Vector2(281f, -640f), 10f, 0f, 0.5f, 0f, 5f, id: 1u) with { ActionId = 45337u, SourceKind = HazardSourceKind.Script };
         var f1 = new CombatFrame
         {
             Header = new CombatFrameHeader(1_000L, 1314u, 1UL),
@@ -212,7 +211,6 @@ public sealed class MechanicsCombatLogForensicsTests : IDisposable
             MovementOwner = "None",
             Arena = arena,
             ActiveHazards = [outsideHazard],
-            ActiveHazardMeta = [outsideMeta],
             EngineOwnedActionIds = [45337u]
         };
         tracker.ObserveFrame(in f1, in ctx1);
@@ -231,14 +229,12 @@ public sealed class MechanicsCombatLogForensicsTests : IDisposable
         {
             NowSec = 2.0f,
             ActiveHazards = ReadOnlySpan<HazardPrimitive>.Empty,
-            ActiveHazardMeta = ReadOnlySpan<HazardMetadata>.Empty,
             EngineOwnedActionIds = [45304u]
         };
         tracker.ObserveFrame(in f2, in ctx2);
 
         // 3. script_active_hit_inside with moving_not_arrived (previously swallowed when NeedsMove=true and !isUnavoidable).
-        var insideHazard = HazardPrimitive.CreateCircle(new Vector2(281f, -620f), 10f, 0f, 5f, id: 2u);
-        var insideMeta = new HazardMetadata(45302u, 20u, HazardSourceKind.Script);
+        var insideHazard = HazardPrimitive.CreateCircle(new Vector2(281f, -620f), 10f, 0f, 5f, id: 2u) with { ActionId = 45302u, SourceKind = HazardSourceKind.Script };
         var f3 = f1 with
         {
             Header = new CombatFrameHeader(3_000L, 1314u, 1UL),
@@ -260,7 +256,6 @@ public sealed class MechanicsCombatLogForensicsTests : IDisposable
             TakeoverReason = "HazardAvoidance",
             MovementOwner = "MicroSolver",
             ActiveHazards = [insideHazard],
-            ActiveHazardMeta = [insideMeta],
             EngineOwnedActionIds = [45302u]
         };
         tracker.ObserveFrame(in f3, in ctx3);
@@ -288,7 +283,6 @@ public sealed class MechanicsCombatLogForensicsTests : IDisposable
         {
             NowSec = 4.0f,
             ActiveHazards = ReadOnlySpan<HazardPrimitive>.Empty,
-            ActiveHazardMeta = ReadOnlySpan<HazardMetadata>.Empty,
             EngineOwnedActionIds = ReadOnlySpan<uint>.Empty
         };
         tracker.ObserveFrame(in f4Cast, in ctxEmpty);

@@ -165,7 +165,7 @@ public sealed class M05NDancingGreenMechanicsTests
 
             Assert.Single(sink.Hazards.ToArray());
             Assert.Equal(HazardKind.Rect, sink.Hazards[0].Kind);
-            Assert.Equal(42704u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(42704u, sink.Hazards[0].ActionId);
             Assert.Equal(20f, sink.Hazards[0].Param1);
             Assert.Equal(20f, sink.Hazards[0].Param2);
             // Delayed snapshot: must not activate at nowSec when cast ends ~5s later.
@@ -185,7 +185,7 @@ public sealed class M05NDancingGreenMechanicsTests
                 }
             ]);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(42706u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(42706u, sink.Hazards[0].ActionId);
             Assert.Equal(25f, sink.Hazards[0].Param1);
             Assert.Equal(25f, sink.Hazards[0].Param2);
             Assert.Empty(sink.FutureHazards.ToArray());

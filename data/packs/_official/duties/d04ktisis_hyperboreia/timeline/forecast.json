@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d04ktisis_hyperboreia",
   "encounterId": "ecs-d04ktisis_hyperboreia",
-  "encounterHash": "e3fe3b6ca8aff4d7",
-  "liveCasts": {"scriptHash":"e3fe3b6ca8aff4d7e73157e5b383340e3a376dfdf423ef5bc9b17154cbb43bf1","cast":[25177,25375,25734,25735,25736,25887,25900,25907,27836],"area":[25179,25742,25745,25889,25891,25897,25898,25901,25905,25906,27837],"damage":[25181,25182,25741,25743,25886],"knockback":[]},
+  "encounterHash": "27183e9fba26301d",
+  "liveCasts": {"contentHash":"27183e9fba26301d1d2055f92e227a776660f509c02aefc5a4890416e20ae0bb","cast":[25734,25735,25736,25887,25907,27836],"area":[25177,25179,25180,25375,25742,25745,25889,25891,25897,25898,25900,25901,25905,25906,27837],"damage":[25181,25182,25741,25743,25886],"knockback":[]},
   "coverage": [],
   "windows": []
 }

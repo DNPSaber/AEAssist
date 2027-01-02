@@ -227,7 +227,7 @@ public sealed class DS1d21041MechanicsTests
             var foundPel = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidPelicanCone1)
+                if (sink.Hazards[i].ActionId == AidPelicanCone1)
                 {
                     foundPel = true;
                     Assert.Equal(b1Pos.X, sink.Hazards[i].Origin.X, 1);
@@ -252,7 +252,7 @@ public sealed class DS1d21041MechanicsTests
             var addCleave = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidDrakeCone)
                 {
                     foundCone = true;
@@ -294,7 +294,7 @@ public sealed class DS1d21041MechanicsTests
             var hbAddCleave = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidHellbenderCone)
                 {
                     found448 = true;
@@ -341,7 +341,7 @@ public sealed class DS1d21041MechanicsTests
             var foundSlime = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidAiatarBurst)
                 {
                     foundBurst = true;

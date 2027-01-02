@@ -230,9 +230,9 @@ public sealed class O2NCatastropheMechanicsTests
                 [new CombatEvent(CombatEventKind.CastStarted, HelperId, AidManiacalProbe, 40_000L, 3, 1UL) { EffectPositionYalms = probePos }]);
 
             var idx = -1;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidManiacalProbe)
+                if (sink.Hazards[i].ActionId == AidManiacalProbe)
                 {
                     idx = i;
                     break;

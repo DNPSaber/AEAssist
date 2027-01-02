@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d14praetorium",
   "encounterId": "ecs-d14praetorium",
-  "encounterHash": "c4fe35eff8c097ca",
-  "liveCasts": {"scriptHash":"c4fe35eff8c097ca09b5546c5fe16de6fb4e91127ca48bc0c1522b8c42066c71","cast":[28476,28487,28488],"area":[28469,28470,28472,28473,28477,28478,28481,28482,28492,28493,29052],"damage":[28474,28483,28494,28495],"knockback":[]},
+  "encounterHash": "874bb85450f5bf11",
+  "liveCasts": {"contentHash":"874bb85450f5bf113203439eb8e54c421c4946d6e0777ad3c84213acc1ec81e2","cast":[28476,28487,28488],"area":[28469,28470,28472,28473,28477,28478,28481,28482,28492,28493,29052],"damage":[28474,28483,28494,28495],"knockback":[]},
   "coverage": [],
   "windows": []
 }

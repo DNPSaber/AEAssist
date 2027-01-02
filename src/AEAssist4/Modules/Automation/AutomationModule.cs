@@ -8,6 +8,8 @@ using AEAssist4.ImGuiEx.Controls;
 using AEAssist4.ImGuiEx.Layout;
 using AEAssist4.ImGuiEx.Primitives;
 using AEAssist4.ImGuiEx.Safety;
+using AEAssist4.CombatRoutine.Contracts;
+using AEAssist4.Jobs;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
@@ -34,6 +36,7 @@ internal sealed class AutomationModule : IModule
     private readonly IMemApiData _data;
     private readonly IMemApiAction? _actions;
     private readonly IMemApiIcon? _icons;
+    private readonly IMemApiClient? _client;
 
     private readonly string[] _tabLabels = new string[2];
     private readonly Card _occultHeaderCard;
@@ -65,13 +68,15 @@ internal sealed class AutomationModule : IModule
         IDalamudPluginInterface pluginInterface,
         IMemApiData data,
         IMemApiAction? actions = null,
-        IMemApiIcon? icons = null)
+        IMemApiIcon? icons = null,
+        IMemApiClient? client = null)
     {
         _configuration = configuration;
         _pluginInterface = pluginInterface;
         _data = data;
         _actions = actions;
         _icons = icons;
+        _client = client;
 
         _occultHeaderCard = new Card { Id = "automation-occult-header", ContentsAction = DrawOccultHeaderContent };
         _variantHeaderCard = new Card { Id = "automation-variant-header", ContentsAction = DrawVariantHeaderContent };
@@ -426,7 +431,7 @@ internal sealed class AutomationModule : IModule
                 using (UiLayout.Indent())
                 using (UiLayout.Disabled(!settings.IsActionEnabled(action.Id)))
                 {
-                    _changed |= DrawConditions(settings, action, state.ActionKeys[i]);
+                    _changed |= DrawConditions(settings, action, state.ActionKeys[i], _client?.CurrentJob);
                 }
             }
         }
@@ -726,13 +731,16 @@ internal sealed class AutomationModule : IModule
     public void OnSelected() { }
     public void OnDeselected() { }
 
-    private static bool DrawConditions(DutyActionSettings settings, PhantomAction action, string actionKey)
+    private static bool DrawConditions(DutyActionSettings settings, PhantomAction action, string actionKey, JobId? currentJob)
     {
         var changed = false;
         var policy = action.Policy(settings);
         var all = settings.OccultCrescentConditions;
         foreach (var option in action.Options)
         {
+            // 爆发对齐依赖职业的定时爆发增伤事实；没有事实的职业不展示该选项，避免勾选静默无效。
+            if (option.Key == OwnBuffOnly && !BurstWindowFacts.TryGet(currentJob, out _))
+                continue;
             var value = policy[option.Key];
             var key = OptionLabelKey(option.Key);
             if (SettingSearch.CategoryKey == actionKey && SettingSearch.Target is { } target && target.EndsWith(key, StringComparison.Ordinal))
@@ -783,6 +791,7 @@ internal sealed class AutomationModule : IModule
         SelfOnly => "automation.phantom_options.self_only", // 只对自己施放
         OnlyInstant => "automation.phantom_options.only_instant", // 仅在瞬发时使用
         OnlyBoss => "automation.phantom_options.only_boss", // 只对首领使用
+        OwnBuffOnly => "automation.phantom_options.own_buff_only", // 仅在自身增伤增益期间使用
         _ => throw new ArgumentOutOfRangeException(nameof(option))
     };
 

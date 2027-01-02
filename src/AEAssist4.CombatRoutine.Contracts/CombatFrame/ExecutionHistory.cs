@@ -35,6 +35,25 @@ public enum ExecutionEvidenceKind : byte
     HostCancellation
 }
 
+/// <summary>执行历史条目的触发来源分类（避免依赖键名前缀字符串判断手动/热键等来源）。</summary>
+public enum ExecutionOrigin : byte
+{
+    /// <summary>ACR 常规循环/计划/开怪决策。</summary>
+    Routine = 0,
+    /// <summary>宿主手动热栏按键队列。</summary>
+    HostManual = 1,
+    /// <summary>宿主自定义热键提交。</summary>
+    HostCustomHotkey = 2,
+    /// <summary>宿主框架共通技/任务技能/机制任务技能。</summary>
+    HostFramework = 3,
+    /// <summary>宿主减伤调度（含死刑减伤）。</summary>
+    HostMitigation = 4,
+    /// <summary>宿主位移/疾跑调度。</summary>
+    HostMobility = 5,
+    /// <summary>时间轴脚本/指令提交。</summary>
+    Timeline = 6
+}
+
 /// <summary>单次执行历史条目。</summary>
 public readonly record struct ExecutionHistoryEntry(
     // 全局递增序号（用于取最新）。
@@ -62,6 +81,12 @@ public readonly record struct ExecutionHistoryEntry(
 {
     /// <summary>动作实际生效时刻（战斗毫秒；未知为 <see cref="UnknownEffectiveAtMs"/>），独立于记录生成时刻 <see cref="OccurredAtMs"/>（使用 <c>init</c> 保持主构造签名兼容）。</summary>
     public long EffectiveAtMs { get; init; } = UnknownEffectiveAtMs;
+
+    /// <summary>条目的结构化来源分类；默认 <see cref="ExecutionOrigin.Routine"/>。</summary>
+    public ExecutionOrigin Origin { get; init; }
+
+    /// <summary>是否源自手动热栏按键或自定义热键。</summary>
+    public bool IsManualOrHotkey => Origin is ExecutionOrigin.HostManual or ExecutionOrigin.HostCustomHotkey;
 
     /// <summary>生效时刻未知时的哨兵值。</summary>
     public const long UnknownEffectiveAtMs = long.MinValue;

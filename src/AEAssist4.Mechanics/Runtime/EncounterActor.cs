@@ -40,8 +40,12 @@ public readonly struct EncounterActor
     public bool IsCasting { get; init; }
     /// <summary>正在咏唱的动作 ID。</summary>
     public uint CastActionId { get; init; }
-    /// <summary>咏唱剩余秒数。</summary>
+    /// <summary>咏唱本体剩余秒数（不含 NPC 判定尾延迟）。</summary>
     public float CastRemainingSec { get; init; }
+    /// <summary>有效判定剩余秒数（NPC 含尾延迟；未区分时回退至 <see cref="CastRemainingSec"/>）。</summary>
+    public float EffectiveResolveRemainingSec { get; init; }
+    /// <summary>返回有效判定剩余秒数；未显式设置时回退至 <see cref="CastRemainingSec"/>。</summary>
+    public float ResolveRemainingSecOrCast => EffectiveResolveRemainingSec > 0f ? EffectiveResolveRemainingSec : CastRemainingSec;
     /// <summary>咏唱总时长秒数。</summary>
     public float CastTotalSec { get; init; }
     /// <summary>咏唱目标 ObjectId。</summary>
@@ -122,6 +126,7 @@ public readonly struct EncounterActor
         IsCasting = snapshot.IsCasting ?? false;
         CastActionId = snapshot.CastActionId ?? 0u;
         CastRemainingSec = (snapshot.CastRemainingMs ?? 0L) * 0.001f;
+        EffectiveResolveRemainingSec = (snapshot.ResolveRemainingMsOrCast ?? 0L) * 0.001f;
         CastTotalSec = (snapshot.CastTotalMs ?? 0L) * 0.001f;
         CastTargetId = snapshot.CastTargetObjectId ?? 0UL;
         CastLocationXZ = new Vector2(castLoc.X, castLoc.Z);

@@ -274,7 +274,7 @@ internal static class BlueMageOgcdRules
                 || (Ready(ctx.Frame, RoseOfDestruction, ctx.Native, forecast: true) && IsTargetReachable(ctx.Frame, RoseOfDestruction, in ctx.Target, AttackRange)));
 
         return swiftForMoving || (!moving && swiftForMoonFlute && nextGcdNeedsCast) || swiftForWaxingBurst
-            ? ResolverResult.Execute(IntentBuild.Ogcd(Swiftcast.Key, target: ActionTarget.Self).Intent with { AllowIdleOgcd = true })
+            ? ResolverResult.Execute(IntentBuild.Ogcd(Swiftcast.Key, target: ActionTarget.Self).Intent with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle })
             : ResolverResult.NoDecision;
     }
 }

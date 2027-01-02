@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d05aitiascope",
   "encounterId": "ecs-d05aitiascope",
-  "encounterHash": "6ca340c884500acd",
-  "liveCasts": {"scriptHash":"6ca340c884500acd3c6659ca85aea395ff825662b7796d3f860e4bc26caad292","cast":[25670,25671,25684],"area":[25668,25673,25674,25676,25677,25679,25687,25690,25691,25692,25695,25696,25697,25704,27756],"damage":[25672,25685,25686,25700,25701],"knockback":[]},
+  "encounterHash": "ed84d6938c1d7374",
+  "liveCasts": {"contentHash":"ed84d6938c1d7374ffdcd3c873f8fab2ca7ba501116758ca06558990f78d675a","cast":[25670,25671],"area":[25668,25673,25674,25676,25677,25679,25680,25684,25687,25690,25691,25692,25695,25696,25697,25704,27756],"damage":[25672,25685,25686,25700,25701],"knockback":[]},
   "coverage": [],
   "windows": []
 }

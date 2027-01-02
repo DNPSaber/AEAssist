@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "t05ifrith",
   "encounterId": "ecs-t05ifrith",
-  "encounterHash": "0e87e65dbe158ab1",
-  "liveCasts": {"scriptHash":"0e87e65dbe158ab1972488e71edf10c6f2dee8405222d83fe5cae9dce1d035af","cast":[1354,1355,1356],"area":[1353,1358,1359],"damage":[1357],"knockback":[]},
+  "encounterHash": "cbce6126b7241d76",
+  "liveCasts": {"contentHash":"cbce6126b7241d7689d81a9a036751c380d93eb8bf140fb51bb139cb4eef37a7","cast":[1354,1355,1356],"area":[1353,1358,1359],"damage":[1357],"knockback":[]},
   "coverage": [],
   "windows": []
 }

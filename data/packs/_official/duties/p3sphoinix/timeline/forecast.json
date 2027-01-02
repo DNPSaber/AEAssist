@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p3sphoinix",
   "encounterId": "ecs-p3sphoinix",
-  "encounterHash": "7a426062913631d1",
-  "liveCasts": {"scriptHash":"7a426062913631d18f92b70119fe9d1a338a0a54b2de7c2aa7bface2b52d37ba","cast":[],"area":[26362,26365,26370,26371,26373],"damage":[],"knockback":[26361]},
+  "encounterHash": "20b4fd5a351689e7",
+  "liveCasts": {"contentHash":"20b4fd5a351689e71987d11009e8717424b24fe567dd3a7a40e787869b578263","cast":[],"area":[26362,26365,26370,26371,26373],"damage":[],"knockback":[26361]},
   "coverage": [],
   "windows": []
 }

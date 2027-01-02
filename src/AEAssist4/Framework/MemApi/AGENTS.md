@@ -43,7 +43,7 @@
 
 - `Elapsed` 为已积攒时间，消耗一层扣单次复唱；多充能取 `GetAdjustedRecastTime` 与有效等级层数，单充能优先读组时长（为 0 取调整后复唱），公共 GCD 读组时长；剩余时间 = `max(0, 单次复唱 − Elapsed)`，附加复唱组取较大者。
 - `CheckActionRange` 仅按 `ActionManager.GetActionInRangeOrLoS` 返回码分流（566 → `OutOfRange`，562 → `LineOfSightBlocked`）。
-- `CastRemainingMs` 非玩家加 `0.3s`（`NpcCastFinishDelaySeconds`）。`NativeBattleCast`/`NativeBattleStatuses` 判空有界复制，不阻断帧发布；`NativeCaptureMemory` 仅 Windows 调 `kernel32.dll`。
+- `CastRemainingMs` 为读条本体剩余（`TotalCastTime - CurrentCastTime`，无隐式 NPC 延迟）；非本地 NPC 有效判定剩余由 `EntitySnapshot.EffectiveResolveRemainingMs`（`raw + 0.3s`，`NpcCastFinishDelaySeconds`）单独承载（本地玩家或未区分时为 `null`，回退读 `ResolveRemainingMsOrCast`）。`NativeBattleCast`/`NativeBattleStatuses` 判空有界复制，不阻断帧发布；`NativeCaptureMemory` 仅 Windows 调 `kernel32.dll`。
 - `CopyEvents` 合并 `RequestAccepted`（`1`）、`IMemApiCombatEventCapture` 环形缓冲（`2`，未 `OnPublished()` 不推进，溢出报 `Partial`/`"RingBufferOverflow"`）与读条/状态边沿差分（`3`），按 `(ObservedAtMs, SourceOrdinal, SourceSequence)` 排序；`ActionManager` 不可用报 `Unavailable`；`RecastAdvanceDetector` 按 `ActionId` 变更或 `Elapsed` 回退判定并每帧刷新基线。
 - 爆发药 `CanonicalId == 0` 每帧解析；未命中报 `ResolvedId = null`，`Freeze` 返回 `ActionUnavailable`。`ITargetFacts` 仅暴露 `MemApiTarget` 原始值（`CanUseActionOn`/`ShieldPercent`/`HasPositional`）。
 - `MemApiCombatEventCapture` 环形缓冲记录本地多目标命中顺序与 `AnimationTargetId`；`GetActionEffectTargets` 仅返回同事件列表，无效或不在列表返回 0，公开事件记首个有效目标。Debug 且战斗/Debug 日志均开时，`AOEPROBE` 记录多目标与钐镰客单目标对照。
@@ -51,5 +51,5 @@
 ## 验证
 
 ```powershell
-dotnet build src/AEAssist4 -c Debug -p:Platform=x64
+dotnet build src/AEAssist4 -c Release -p:Platform=x64
 ```

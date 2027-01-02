@@ -437,7 +437,7 @@ public sealed class TargetSelectorIntegrationTests
         settings.Enabled = true;
         settings.PrioritizeAttackMarkers = true;
 
-        var markedInvincible = new StatusSnapshot(11, 325, null, 0, null);
+        var markedInvincible = new StatusSnapshot(11, 325, null, 0, null) { IsPermanent = true };
         var otherInvincible = new StatusSnapshot(12, 325, null, null, null);
         world.SetStatuses([markedInvincible]);
         Publish(provider, routine);
@@ -473,7 +473,7 @@ public sealed class TargetSelectorIntegrationTests
     public void VortexBarrierStopsDamageWithoutClearingTheHardTarget(bool autoSelect, bool keepCurrent)
     {
         const uint fire = 141;
-        var barrier = new StatusSnapshot(11, 3012, 11, 0, null);
+        var barrier = new StatusSnapshot(11, 3012, 11, 0, null) { IsPermanent = true };
         var world = World();
         world.SetPlayer(world.Player with { Job = JobId.BlackMage, Role = JobRole.MagicDps, Level = 50 });
         world.Declare(SimulatedActionSpec.Gcd(fire, rangeYalms: 25));
@@ -829,8 +829,8 @@ public sealed class TargetSelectorIntegrationTests
         Publish(provider, routine);
         Assert.Equal(11UL, world.CurrentTargetObjectId);
 
-        StatusSnapshot[] captors = [new(11, 4546, null, 0, null), new(12, 4547, null, 0, null),
-            new(13, 4548, null, 0, null), new(14, 4549, null, 0, null)];
+        StatusSnapshot[] captors = [new(11, 4546, null, 0, null) { IsPermanent = true }, new(12, 4547, null, 0, null) { IsPermanent = true },
+            new(13, 4548, null, 0, null) { IsPermanent = true }, new(14, 4549, null, 0, null) { IsPermanent = true }];
         world.SetCurrentTarget(null);
         world.Advance(160);
         world.SetStatuses(captors);
@@ -839,14 +839,14 @@ public sealed class TargetSelectorIntegrationTests
 
         var playerId = world.Player.ObjectId;
         world.Advance(160);
-        world.SetStatuses([.. captors, new(playerId, assignment, null, 0, null), new(2, 4550, null, 0, null)]);
+        world.SetStatuses([.. captors, new(playerId, assignment, null, 0, null) { IsPermanent = true }, new(2, 4550, null, 0, null) { IsPermanent = true }]);
         Publish(provider, routine);
         Assert.Equal(expectedTarget, routine.Snapshot.LastFrame.CurrentTarget.ObjectId);
 
         world.SetEnemyList(expectedTarget == 11 ? [12, 13, 14] : [11, 12, 13, 14]);
         world.SetCurrentTarget(null);
         world.Advance(160);
-        world.SetStatuses([.. captors, new(playerId, 4550, null, 0, null)]);
+        world.SetStatuses([.. captors, new(playerId, 4550, null, 0, null) { IsPermanent = true }]);
         Publish(provider, routine);
         Assert.Equal(expectedTarget == 11 ? 12UL : 11UL, routine.Snapshot.LastFrame.CurrentTarget.ObjectId);
     }

@@ -60,7 +60,7 @@
       "variant": "fru",
       "root": "bundle",
       "path": "duties/fru/timeline/forecast.json",
-      "sha256": "35d633a9e9d5c1f1e126064b4088732f7d3e77f532ad3e237a32227f1ab12210",
+      "sha256": "cee2f24615ef2b084bf7bd73763690eace6b8ea506a662093c6fb2c7a5ac2c46",
       "sourceId": "_official",
       "territoryId": 1238,
       "encounterId": "fru",

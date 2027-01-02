@@ -1,3 +1,4 @@
+using AEAssist4.ACR.Common;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Jobs.Machinist;
 using static AEAssist.ACR.MachinistAI.MachinistPolicy;
@@ -134,8 +135,9 @@ internal static class MachinistBarrelPlanner
         var at = ctx.OgcdNextGcdMs;
         if (ctx.IsOverheated && !ctx.IsLastOverheatStackSpent)
         {
-            var stacks = FrameQuery.Status(ctx.Frame, ctx.Frame.Player.ObjectId, MachinistJobFacts.OverheatedStatus)?.Stacks
-                ?? MachinistJobFacts.OverheatStacks;
+            var stacks = StatusQuery.OwnedStacks(ctx.Frame, ctx.Frame.Player.ObjectId, MachinistJobFacts.OverheatedStatus) is > 0 and var ownedStacks
+                ? ownedStacks
+                : MachinistJobFacts.OverheatStacks;
             for (var i = 0; i < stacks && at < ctx.Gauge.OverheatRemainingMs; i++)
                 at += MachinistJobFacts.BlazingGcdMs;
         }

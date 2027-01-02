@@ -111,10 +111,10 @@ public readonly ref struct BardContext
         || (BurstStartGcd == 1 && !Runtime.HasOpenedBurstOnce && TimelineNowMs < 15_000);
     public bool TimelineBurstAllowed => Timeline.BurstAllowanceAt(TimelineNowMs) is not false;
 
-    public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
+    public long FightRemainingMs => Timeline.FightRemainingMs(Frame, TimelineNowMs);
 
     public long NextDowntimeInMs =>
-        Timeline.EffectiveDowntimeInMs(Frame.WorldHints, TimelineNowMs, Targets.HasPrimary);
+        Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, Targets.HasPrimary);
 
     public bool BattleVoiceSettled => IsBurstBuffSettled(BattleVoiceRemainingMs, BardAction.BattleVoice);
     public bool RadiantFinaleSettled => CodaCount == 0 || IsBurstBuffSettled(RadiantFinaleRemainingMs, BardAction.RadiantFinale);

@@ -13,6 +13,7 @@ using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using DutyLevelJobIssue = AEAssist4.DutyFlow.DutyLevelJobIssue;
 
 namespace AEAssist4.Framework.MemApi;
 
@@ -70,16 +71,16 @@ internal sealed unsafe partial class MemApiDutyControl(
     private bool _disposed;
 
     /// <inheritdoc />
-    public void SetAutoCutsceneSkipModuleLease(bool active)
+    public bool SetAutoCutsceneSkipModuleLease(bool active)
     {
         if (_disposed)
-            return;
+            return true;
 
         if (active)
         {
             // 即使 DR 缺失、模块已启用或调用失败，本轮也只探测一次，尊重局内手动关闭。
             if (_cutsceneSkipRequested)
-                return;
+                return true;
 
             _cutsceneSkipRequested = true;
             _cutsceneSkipRestoreRetryFrames = 0;
@@ -88,33 +89,36 @@ internal sealed unsafe partial class MemApiDutyControl(
             // 退避期间恢复运行时沿用原租约，不重复加载。
             if (!_ownsAutoCutsceneSkipModule)
                 TryEnableAutoCutsceneSkip();
-            return;
+            return true;
         }
 
         _cutsceneSkipRequested = false;
         if (!_ownsAutoCutsceneSkipModule)
-            return;
+            return true;
         if (_cutsceneSkipRestoreRetryFrames > 0)
         {
             _cutsceneSkipRestoreRetryFrames--;
-            return;
+            return false;
         }
 
         if (TryRestoreAutoCutsceneSkip())
         {
             _ownsAutoCutsceneSkipModule = false;
             _lastRestoreFailure = null;
+            return true;
         }
         else if (_restoreRetriesRemaining > 0)
         {
             _restoreRetriesRemaining--;
             _cutsceneSkipRestoreRetryFrames = RestoreRetryDelayFrames;
+            return false;
         }
         else
         {
             _ownsAutoCutsceneSkipModule = false;
             CoreLogger.Warning($"[DutyFlow] DR AutoCutsceneSkip restore retries exhausted ({_lastRestoreFailure ?? "unknown"}). Check the module state in Daily Routines.");
             _lastRestoreFailure = null;
+            return true;
         }
     }
 
@@ -863,6 +867,78 @@ internal sealed unsafe partial class MemApiDutyControl(
         }
     }
 
+    /// <summary>完整套装优先，其次为主手可用的残缺套装。各类内按装等选，装等相同优先靠前者。</summary>
+    internal struct LevelGearsetChoice(byte jobId, bool collectMissing = false)
+    {
+        private int _bestLevel = -1;
+        public int Index { get; private set; } = -1;
+        public DutyLevelJobIssue Issue { get; private set; } = DutyLevelJobIssue.NoGearset;
+        public uint[] MissingItems { get; private set; } = [];
+
+        public void Consider(int index, ref RaptureGearsetModule.GearsetEntry set)
+        {
+            if (set.ClassJob != jobId || set.ItemLevel < 0 ||
+                (set.Flags & RaptureGearsetModule.GearsetFlag.Exists) == 0) return;
+
+            var items = set.Items;
+            const int main = (int)RaptureGearsetModule.GearsetItemIndex.MainHand;
+            var missingMain = (set.Flags & RaptureGearsetModule.GearsetFlag.MainHandMissing) != 0 ||
+                items[main].ItemId == 0 || (items[main].Flags & RaptureGearsetModule.GearsetItemFlag.ItemMissing) != 0;
+            var issue = missingMain ? DutyLevelJobIssue.MissingMainHand : DutyLevelJobIssue.None;
+            Span<uint> missing = collectMissing ? stackalloc uint[items.Length] : [];
+            var count = 0;
+            for (var i = 0; i < items.Length; i++)
+            {
+                ref readonly var item = ref items[i];
+                var absent = i == main ? missingMain : (item.Flags & RaptureGearsetModule.GearsetItemFlag.ItemMissing) != 0;
+                if (item.ItemId == 0 || !absent) continue;
+                if (!missingMain) issue = DutyLevelJobIssue.MissingGear;
+                if (collectMissing) missing[count++] = ItemIdResolver.BaseItemId(item.ItemId);
+            }
+            if (issue == Issue && set.ItemLevel <= _bestLevel) return;
+            if (issue != DutyLevelJobIssue.None && (Issue == DutyLevelJobIssue.None ||
+                Issue == DutyLevelJobIssue.MissingGear && missingMain)) return;
+            Index = issue == DutyLevelJobIssue.None ? index : -1;
+            _bestLevel = set.ItemLevel;
+            Issue = issue;
+            if (collectMissing) MissingItems = missing[..count].ToArray();
+        }
+    }
+
+    private static LevelGearsetChoice FindLevelGearset(RaptureGearsetModule* sets, byte jobId, bool collectMissing = false)
+    {
+        var choice = new LevelGearsetChoice(jobId, collectMissing);
+        for (var i = 0; i < sets->Entries.Length; i++)
+        {
+            if (!sets->IsValidGearset(i)) continue;
+            var set = sets->GetGearset(i);
+            if (set != null) choice.Consider(i, ref *set);
+        }
+        return choice;
+    }
+
+    /// <inheritdoc />
+    public DutyLevelJobIssue CheckLevelJobGearset(byte jobId) => InspectLevelGearset(jobId, false)?.Issue
+        ?? DutyLevelJobIssue.Unavailable;
+
+    /// <inheritdoc />
+    public uint[] ReadMissingLevelGear(byte jobId) => InspectLevelGearset(jobId, true)?.MissingItems ?? [];
+
+    private LevelGearsetChoice? InspectLevelGearset(byte jobId, bool collectMissing)
+    {
+        if (!CanOpenDutyAgent() || !playerState.IsLoaded || playerState.ContentId == 0) return null;
+        try
+        {
+            var sets = RaptureGearsetModule.Instance();
+            if (sets == null) return null;
+            return FindLevelGearset(sets, jobId, collectMissing);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
     /// <inheritdoc />
     public bool? EquipLevelJob(byte jobId)
     {
@@ -878,21 +954,9 @@ internal sealed unsafe partial class MemApiDutyControl(
             if (playerState.ClassJob.RowId == jobId) return true;
             var sets = RaptureGearsetModule.Instance();
             if (sets == null) return null;
-
-            // 同职业优先已保存的最高装等套装，同装等保留最靠前者。绝不新建或覆盖玩家套装。
-            var best = -1;
-            var bestLevel = -1;
-            for (var i = 0; i < sets->Entries.Length; i++)
-            {
-                if (!sets->IsValidGearset(i)) continue;
-                var set = sets->GetGearset(i);
-                if (set == null || set->ClassJob != jobId || set->ItemLevel <= bestLevel ||
-                    (set->Flags & (RaptureGearsetModule.GearsetFlag.Exists | RaptureGearsetModule.GearsetFlag.MainHandMissing))
-                    != RaptureGearsetModule.GearsetFlag.Exists) continue;
-                best = i;
-                bestLevel = set->ItemLevel;
-            }
-            if (best < 0 || sets->EquipGearset(best, 0) != 0) return false;
+            var best = FindLevelGearset(sets, jobId);
+            if (best.Index < 0) return null;
+            if (sets->EquipGearset(best.Index, 0) != 0) return false;
             InvalidateItemLevelCache();
             return true;
         }
@@ -1426,8 +1490,7 @@ internal sealed unsafe partial class MemApiDutyControl(
     }
 
     private bool CanOpenDutyAgent() =>
-        !condition[ConditionFlag.BetweenAreas]
-        && !condition[ConditionFlag.BetweenAreas51]
+        !NativeReadinessGuard.IsBetweenAreas(condition)
         && !condition[ConditionFlag.BoundByDuty]
         && !condition[ConditionFlag.BoundByDuty56]
         && !condition[ConditionFlag.BoundByDuty95]

@@ -369,7 +369,7 @@ public sealed class ServerConfirmationBarrierTests
     {
         var scheduler = new CombatScheduler();
         var host = new Host();
-        var idleFollowup = Intent(20) with { AllowIdleOgcd = true };
+        var idleFollowup = Intent(20) with { OgcdWeavePolicy = OgcdWeavePolicy.AllowIdle };
         using var rotation = new ScriptedRotation(
             [new("always", ResolverLane.Always)],
             [

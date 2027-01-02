@@ -190,7 +190,7 @@ public sealed class D05AitiascopeMechanicsTests
 
             var found = false;
             var hazards = sink.Hazards;
-            var meta = sink.HazardMeta;
+            var meta = sink.Hazards;
             for (var i = 0; i < hazards.Length; i++)
             {
                 if (meta[i].ActionId != aid)
@@ -206,7 +206,7 @@ public sealed class D05AitiascopeMechanicsTests
                 [boss, ally],
                 [new CombatEvent(CombatEventKind.CastFinished, BossEntityId, aid, nowMs, seq++, evId++)]);
 
-            var postMeta = sink.HazardMeta;
+            var postMeta = sink.Hazards;
             for (var i = 0; i < postMeta.Length; i++)
                 Assert.NotEqual(aid, postMeta[i].ActionId);
             nowMs += 1_000L;
@@ -352,7 +352,7 @@ public sealed class D05AitiascopeMechanicsTests
             var losIdx = -1;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 25702u)
+                if (sink.Hazards[i].ActionId == 25702u)
                 {
                     losIdx = i;
                     break;
@@ -421,7 +421,7 @@ public sealed class D05AitiascopeMechanicsTests
             var losIdx = -1;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 25702u)
+                if (sink.Hazards[i].ActionId == 25702u)
                 {
                     losIdx = i;
                     break;

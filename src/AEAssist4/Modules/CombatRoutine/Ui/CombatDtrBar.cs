@@ -2,58 +2,49 @@ using AEAssist4.Config;
 using AEAssist4.Framework.Di;
 using AEAssist4.Framework.Lifecycle;
 using AEAssist4.Framework.Localization;
-using AEAssist4.ImGuiEx.Controls;
+using AEAssist4.Mechanics;
 using Dalamud.Game.Gui.Dtr;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 
 namespace AEAssist4.CombatRoutine;
 
-// 服务器信息栏与主面板共用循环三态，选敌开关独立于循环状态。
+// 服务器信息栏显示机制避险与自动选敌开关，左/右键分别切换避险与选敌。
 [Service]
 internal sealed class CombatDtrBar(
     IDtrBar bar,
-    ICombatRoutineService combat,
     Configuration configuration,
     IDalamudPluginInterface pluginInterface,
-    ILocalization loc) : IFrameworkUpdate, IDisposable
+    ILocalization loc,
+    MechanicsControlService? mechanicsControls = null) : IFrameworkUpdate, IDisposable
 {
     private IDtrBarEntry? _entry;
-    private (CombatControlState State, bool Targeting, uint? Hold, string Language)? _displayed;
+    private (bool Mechanics, bool Targeting, string Language)? _displayed;
     private bool _disposed;
 
     public int Priority => UpdatePriorities.DtrBar;
 
-    private CombatControlState State =>
-        SegmentedStateBar.MapState(combat.IsEnabled, combat.IsPaused, combat.IsStopped);
+    private bool IsMechanicsEnabled =>
+        mechanicsControls is not null
+            ? mechanicsControls.GetEnabled()
+            : configuration.Mechanics?.Enabled == true;
 
     public void OnFrameworkUpdate()
     {
         if (_disposed)
             return;
 
-        // 仅比较轻量字段，避免逐帧构造战斗快照、SeString 和触发原生布局刷新。
-        var state = State;
+        // 仅比较轻量字段，避免逐帧构造 SeString 和触发原生布局刷新。
+        var mechanicsEnabled = IsMechanicsEnabled;
         var targeting = configuration.TargetSelector.Enabled;
-        var hold = state == CombatControlState.Running ? combat.NoCastingStatusId : null;
-        var current = (state, targeting, hold, loc.CurrentLanguage);
+        var current = (mechanicsEnabled, targeting, loc.CurrentLanguage);
         if (_displayed == current)
             return;
 
-        var status = state switch
-        {
-            CombatControlState.Running => loc.Translate("combat.overlay_status_run"), // 运行
-            CombatControlState.Paused => loc.Translate("combat.overlay_status_paused"), // 暂停
-            _ => loc.Translate("combat.overlay_status_stopped"), // 停止
-        };
-        var tooltip = loc.Translate("dtr.tooltip"); // 循环与自动选敌操作
-        if (hold is > 0)
-        {
-            status += loc.Translate("dtr.hold"); // 临时停手
-            tooltip += "\n" + loc.Translate("combat.no_casting_status", hold); // 临时停手状态 ID
-        }
+        var tooltip = loc.Translate("dtr.tooltip"); // 机制避险与自动选敌操作
+        var mechanics = mechanicsEnabled ? loc.Translate("dtr.mechanics_on") : loc.Translate("dtr.mechanics_off"); // 避险开 / 避险关
         var target = targeting ? loc.Translate("dtr.target_on") : loc.Translate("dtr.target_off"); // 选敌开 / 关
-        var text = $"AE4 {status} · {target}";
+        var text = $"AE4 {mechanics} · {target}";
         if (_entry is null)
         {
             _entry = bar.Get("AEAssist4", text);
@@ -73,11 +64,7 @@ internal sealed class CombatDtrBar(
         switch (e.ClickType, e.ModifierKeys)
         {
             case (MouseClickType.Left, ClickModifierKeys.None):
-                RotationPanel.ApplyControlState(combat, State == CombatControlState.Running
-                    ? CombatControlState.Paused : CombatControlState.Running);
-                break;
-            case (MouseClickType.Left, ClickModifierKeys.Shift):
-                RotationPanel.ApplyControlState(combat, CombatControlState.Stopped);
+                ToggleMechanics();
                 break;
             case (MouseClickType.Right, ClickModifierKeys.None):
                 var settings = configuration.TargetSelector;
@@ -85,6 +72,20 @@ internal sealed class CombatDtrBar(
                 configuration.Save(pluginInterface);
                 break;
         }
+    }
+
+    private void ToggleMechanics()
+    {
+        if (mechanicsControls is not null)
+        {
+            mechanicsControls.SetEnabled(!mechanicsControls.GetEnabled());
+            return;
+        }
+
+        var settings = configuration.Mechanics ??= new MechanicsSettings();
+        settings.Enabled = !settings.Enabled;
+        settings.Normalize();
+        configuration.Save(pluginInterface);
     }
 
     public void Dispose()

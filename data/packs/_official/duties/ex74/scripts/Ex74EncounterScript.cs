@@ -189,6 +189,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
 
         public uint Car { get; private set; } = 1u;
         public bool InIntermission => _inIntermission;
+        public bool HasCar6BreakableCrates => _car6Crates;
+        public bool IsLaunchpadActive => _launchpadActive;
         public Vector2 CarCenterXZ => _carCenter;
 
         public Vector2 Portal0Entrance { get; private set; }
@@ -478,7 +480,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     FromIslandId = 0,
                     ToIslandId = 1,
                     TriggerXZ = Portal0Entrance,
-                    TriggerRadiusYalms = 1.5f,
+                    TriggerRadiusYalms = 0.75f,
                     LandingXZ = Portal0Exit,
                     StartY = 0f,
                     HasStartY = true,
@@ -494,7 +496,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     FromIslandId = 0,
                     ToIslandId = 2,
                     TriggerXZ = Portal1Entrance,
-                    TriggerRadiusYalms = 1.5f,
+                    TriggerRadiusYalms = 0.75f,
                     LandingXZ = Portal1Exit,
                     StartY = 0f,
                     HasStartY = true,
@@ -545,7 +547,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     FromIslandId = 0,
                     ToIslandId = 1,
                     TriggerXZ = Portal0Entrance,
-                    TriggerRadiusYalms = 1.5f,
+                    TriggerRadiusYalms = 0.75f,
                     LandingXZ = Portal0Exit,
                     StartY = 0f,
                     HasStartY = true,
@@ -574,7 +576,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     Weight = 12f,
                     StartSec = _launchpadStartSec,
                     EndSec = _launchpadEndSec,
-                    DeadbandYalms = 0.5f,
+                    DeadbandYalms = 0.35f,
                     IsMandatory = true
                 });
                 sink.SubmitRadarMarker(new RadarMarkerSpec
@@ -615,6 +617,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
             public Vector2 OriginXZ;
             public float FacingRad;
             public float Length;
+            public bool IsHigh;
             public float StartSec;
             public float EndSec;
         }
@@ -679,9 +682,10 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
 
         public override void OnActorCreated(in EncounterActor actor, float nowSec)
         {
-            if (actor.DataId != OidLevinSignal || MathF.Abs(actor.PositionYalms.Y) > 0.2f)
+            if (actor.DataId != OidLevinSignal)
                 return;
 
+            var isHigh = actor.PositionYalms.Y > 2.0f;
             var pos = actor.PosXZ;
             var length = 30f;
             if (_arena.Car == 2u)
@@ -696,7 +700,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 length = 10f;
             }
 
-            AddOrUpdateBeam(actor.EntityId, pos, actor.FacingRad, length, nowSec, nowSec + 6.9f);
+            AddOrUpdateBeam(actor.EntityId, pos, actor.FacingRad, length, isHigh, nowSec, nowSec + 6.9f);
         }
 
         public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
@@ -744,17 +748,38 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     _blastpipeActive = true;
                     _blastpipeOrigin = cast.HasLocation ? cast.LocationXZ : new Vector2(99.992f, 84.978f + 50f * (_arena.Car - 1u));
                     _blastpipeStartSec = nowSec;
-                    _blastpipeEndSec = endSec;
+                    _blastpipeEndSec = MathF.Max(endSec + 0.35f, nowSec + 2.9f);
                     break;
                 case AidPlasmaBeam1:
                 case AidPlasmaBeam2:
-                    AddOrUpdateBeam(caster.EntityId, caster.PosXZ, cast.RotationRad, 30f, nowSec, endSec);
+                    AddOrUpdateBeam(
+                        caster.EntityId,
+                        caster.PosXZ,
+                        cast.RotationRad,
+                        30f,
+                        cast.ActionId == AidPlasmaBeam2 || caster.PositionYalms.Y > 2.0f,
+                        nowSec,
+                        endSec);
                     break;
                 case AidPlasmaBeam4:
-                    AddOrUpdateBeam(caster.EntityId, caster.PosXZ, cast.RotationRad, 20f, nowSec, endSec);
+                    AddOrUpdateBeam(
+                        caster.EntityId,
+                        caster.PosXZ,
+                        cast.RotationRad,
+                        20f,
+                        caster.PositionYalms.Y > 2.0f,
+                        nowSec,
+                        endSec);
                     break;
                 case AidPlasmaBeam3:
-                    AddOrUpdateBeam(caster.EntityId, caster.PosXZ, cast.RotationRad, 10f, nowSec, endSec);
+                    AddOrUpdateBeam(
+                        caster.EntityId,
+                        caster.PosXZ,
+                        cast.RotationRad,
+                        10f,
+                        caster.PositionYalms.Y > 2.0f,
+                        nowSec,
+                        endSec);
                     break;
             }
         }
@@ -773,7 +798,10 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     _blastpipeActive = false;
                     break;
                 case AidPlasmaBeam1:
-                    Array.Clear(_beams, 0, _beams.Length);
+                case AidPlasmaBeam2:
+                case AidPlasmaBeam3:
+                case AidPlasmaBeam4:
+                    ClearBeamByCaster(caster.EntityId);
                     break;
             }
         }
@@ -854,7 +882,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     {
                         var isG1 = (lpMask & PartyPositionMask.MT) != PartyPositionMask.None;
                         var center = _arena.CarCenterXZ;
-                        var offsetX = isG1 ? (_script._expressNorthKb ? -4f : -4.5f) : (_script._expressNorthKb ? 4f : 4.5f);
+                        var offsetX = isG1 ? (_script._expressNorthKb ? -4f : -4.5f) : (_script._expressNorthKb ? 4f : 6.5f);
                         var offsetZ = _script._expressNorthKb ? -6f : -2f;
                         sink.SubmitGoal(new GoalHintSpec
                         {
@@ -877,19 +905,27 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 byte wallCount = 0;
                 if (_arena.Car == 1u)
                 {
-                    walls[0] = new SafeWallSegment(new Vector2(104.51f, 100.01f), new Vector2(100.49f, 100.01f));
-                    walls[1] = new SafeWallSegment(new Vector2(95.49f, 110.01f), new Vector2(99.51f, 110.01f));
-                    walls[2] = new SafeWallSegment(new Vector2(110f, 85.5f), new Vector2(90f, 85.5f));
-                    wallCount = 3;
+                    walls[0] = new SafeWallSegment(new Vector2(104.25f, 100.01f), new Vector2(100.75f, 100.01f));
+                    walls[1] = new SafeWallSegment(new Vector2(95.75f, 110.01f), new Vector2(99.25f, 110.01f));
+                    wallCount = 2;
                 }
                 else if (_arena.Car == 2u)
                 {
-                    walls[0] = new SafeWallSegment(new Vector2(110.075f, 150.575f), new Vector2(105.075f, 150.575f));
-                    walls[1] = new SafeWallSegment(new Vector2(95.075f, 160.425f), new Vector2(90.075f, 160.425f));
-                    walls[2] = new SafeWallSegment(new Vector2(95.49f, 150.01f), new Vector2(99.51f, 150.00998f));
-                    walls[3] = new SafeWallSegment(new Vector2(100.49f, 160.01f), new Vector2(104.51f, 160.01f));
-                    walls[4] = new SafeWallSegment(new Vector2(110f, 135.5f), new Vector2(90f, 135.5f));
-                    wallCount = 5;
+                    walls[0] = new SafeWallSegment(new Vector2(109.5f, 150.575f), new Vector2(105.35f, 150.575f));
+                    walls[1] = new SafeWallSegment(new Vector2(94.8f, 160.425f), new Vector2(90.5f, 160.425f));
+                    walls[2] = new SafeWallSegment(new Vector2(95.75f, 150.01f), new Vector2(99.25f, 150.01f));
+                    walls[3] = new SafeWallSegment(new Vector2(100.75f, 160.01f), new Vector2(104.25f, 160.01f));
+                    wallCount = 4;
+                }
+                else if (_arena.Car == 6u)
+                {
+                    walls[0] = new SafeWallSegment(new Vector2(104.25f, 355.01f), new Vector2(100.75f, 355.01f));
+                    wallCount = 1;
+                    if (_arena.HasCar6BreakableCrates)
+                    {
+                        walls[1] = new SafeWallSegment(new Vector2(109.5f, 365.0f), new Vector2(100.25f, 365.0f));
+                        wallCount = 2;
+                    }
                 }
                 sink.SubmitKinematicsOverride(new KinematicsSpec
                 {
@@ -902,8 +938,8 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     IsRadial = false,
                     ImmuneCanNegate = true,
                     TargetPartyMask = PartyBitMask.All8,
-                    StopAtWall = wallCount == 0,
-                    StopAfterWall = wallCount == 0,
+                    StopAtWall = true,
+                    StopAfterWall = false,
                     SafeWalls = walls,
                     SafeWallCount = wallCount
                 });
@@ -911,23 +947,29 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
 
             if (_blastpipeActive)
             {
+                var blastStart = _windpipeActive
+                    ? MathF.Min(_windpipeEndSec, DelayedStart(world.NowSec, _blastpipeEndSec))
+                    : DelayedStart(world.NowSec, _blastpipeEndSec);
                 sink.SubmitHazard(HazardSpec.Rect(
                     _blastpipeOrigin,
                     0f,
                     10f,
                     10f,
-                    DelayedStart(world.NowSec, _blastpipeEndSec),
+                    blastStart,
                     _blastpipeEndSec,
                     id: AidBlastpipe,
-                    dangerWeight: 2.5f,
+                    dangerWeight: _windpipeActive ? 3.5f : 2.5f,
                     actionId: AidBlastpipe));
             }
 
+            var playerHigh = world.Player.PositionYalms.Y > 2.5f || world.HasStatus(world.Player.EntityId, SidUpHigh);
             for (var i = 0; i < MaxBeams; i++)
             {
                 if (!_beams[i].Active)
                     continue;
                 ref readonly var b = ref _beams[i];
+                if (b.IsHigh != playerHigh)
+                    continue;
                 sink.SubmitHazard(HazardSpec.Rect(
                     b.OriginXZ,
                     b.FacingRad,
@@ -1122,7 +1164,26 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
             }
         }
 
-        private void AddOrUpdateBeam(ulong actorId, Vector2 origin, float facing, float length, float startSec, float endSec)
+        private void ClearBeamByCaster(ulong casterId)
+        {
+            if (casterId != 0UL)
+            {
+                var matched = false;
+                for (var i = 0; i < MaxBeams; i++)
+                {
+                    if (_beams[i].Active && _beams[i].ActorId == casterId)
+                    {
+                        _beams[i].Active = false;
+                        matched = true;
+                    }
+                }
+                if (matched)
+                    return;
+            }
+            Array.Clear(_beams, 0, _beams.Length);
+        }
+
+        private void AddOrUpdateBeam(ulong actorId, Vector2 origin, float facing, float length, bool isHigh, float startSec, float endSec)
         {
             var freeIdx = -1;
             for (var i = 0; i < MaxBeams; i++)
@@ -1132,6 +1193,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     _beams[i].OriginXZ = origin;
                     _beams[i].FacingRad = facing;
                     _beams[i].Length = length;
+                    _beams[i].IsHigh = isHigh;
                     _beams[i].StartSec = startSec;
                     _beams[i].EndSec = endSec;
                     return;
@@ -1148,6 +1210,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                     OriginXZ = origin,
                     FacingRad = facing,
                     Length = length,
+                    IsHigh = isHigh,
                     StartSec = startSec,
                     EndSec = endSec
                 };
@@ -1901,7 +1964,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 });
             }
 
-            if (_derailActive)
+            if (_derailActive && !_arena.IsLaunchpadActive)
             {
                 sink.SubmitHazard(HazardSpec.Rect(
                     _derailOrigin,
@@ -1978,7 +2041,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
             }
 
             // Elevation-scoped ThirdRail puddles
-            var playerHigh = world.Player.PositionYalms.Y > 4f;
+            var playerHigh = world.Player.PositionYalms.Y > 3.5f || world.HasStatus(world.Player.EntityId, SidUpHigh);
             for (var i = 0; i < MaxPuddles; i++)
             {
                 if (!_puddles[i].Active)
@@ -2054,7 +2117,7 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                 }
                 else
                 {
-                    // Ground dangerous -> guide player to nearest portal entrance if still on ground.
+                    // Ground dangerous -> guide player to portal center until confirmed high, then hold inside the platform.
                     if (!playerHigh && _arena.PortalCount > 0)
                     {
                         var portalPos = _arena.Portal0Entrance;
@@ -2068,7 +2131,44 @@ public sealed class Ex74EncounterScript : EcsEncounterModule
                         {
                             Kind = GoalHintKind.PointAnchor,
                             TargetXZ = portalPos,
-                            RadiusYalms = 1.5f,
+                            RadiusYalms = 0.5f,
+                            DeadbandYalms = 0.25f,
+                            RequiresExactOccupancy = true,
+                            TargetPartyMask = PartyBitMask.All8,
+                            Weight = 10f,
+                            StartSec = _breath0StartSec,
+                            EndSec = _breath0EndSec,
+                            IsMandatory = true
+                        });
+                    }
+                    else if (playerHigh)
+                    {
+                        Vector2 safePlatformAnchor;
+                        float deadband;
+                        if (_arena.Car == 4u)
+                        {
+                            safePlatformAnchor = world.Player.PosXZ.X >= 100f
+                                ? new Vector2(107.5f, 247.5f)
+                                : new Vector2(92.5f, 252.5f);
+                            deadband = 1.8f;
+                        }
+                        else if (_arena.Car == 6u)
+                        {
+                            safePlatformAnchor = new Vector2(92.5f, 348.0f);
+                            deadband = 2.0f;
+                        }
+                        else
+                        {
+                            safePlatformAnchor = world.Player.PosXZ;
+                            deadband = 1.5f;
+                        }
+
+                        sink.SubmitGoal(new GoalHintSpec
+                        {
+                            Kind = GoalHintKind.PointAnchor,
+                            TargetXZ = safePlatformAnchor,
+                            RadiusYalms = 2.0f,
+                            DeadbandYalms = deadband,
                             TargetPartyMask = PartyBitMask.All8,
                             Weight = 8f,
                             StartSec = _breath0StartSec,

@@ -50,7 +50,7 @@ public sealed class GhimlytCeruleumTankTests : IDisposable
         Emit(104.6f);
         Assert.True(_sink.ContainsOwnedActionId(14106u));
         var spin = Assert.Single(_sink.Hazards.ToArray());
-        Assert.Equal(14104u, Assert.Single(_sink.HazardMeta.ToArray()).ActionId);
+        Assert.Equal(14104u, Assert.Single(_sink.Hazards.ToArray()).ActionId);
         Assert.InRange(spin.StartSec, 107.1f, 107.6f);
         Assert.Contains(_sink.FutureHazards.ToArray(), h => h.Origin == North.PosXZ && h.StartSec > 113f);
 
@@ -215,7 +215,7 @@ public sealed class GhimlytCeruleumTankTests : IDisposable
     private HazardPrimitive At(EncounterActor tank)
     {
         var result = Assert.Single(_sink.Hazards.ToArray(), h => h.Origin == tank.PosXZ);
-        Assert.Contains(_sink.HazardMeta.ToArray(), m => m.RuleId == result.Id && m.ActionId == 14106u);
+        Assert.Contains(_sink.Hazards.ToArray(), m => m.Id == result.Id && m.ActionId == 14106u);
         return result;
     }
 

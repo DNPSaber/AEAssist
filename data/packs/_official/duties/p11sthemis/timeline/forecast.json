@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "p11sthemis",
   "encounterId": "ecs-p11sthemis",
-  "encounterHash": "168ba593704a1084",
-  "liveCasts": {"scriptHash":"168ba593704a1084c354ff354589f7a19fc733d7d2734cb1ea20684040fc195e","cast":[],"area":[33258,33259,33270,33271,33316,33317,33322,34696,34697],"damage":[],"knockback":[]},
+  "encounterHash": "1ab84f79dc5abdc7",
+  "liveCasts": {"contentHash":"1ab84f79dc5abdc76e4fdbaa849c8dd85d53d860cf22cccdaddd02772ecaa0d3","cast":[],"area":[33258,33259,33270,33271,33316,33317,33322,34696,34697],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

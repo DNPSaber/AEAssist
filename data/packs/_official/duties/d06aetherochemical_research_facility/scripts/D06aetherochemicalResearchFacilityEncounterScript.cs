@@ -294,8 +294,6 @@ public sealed class D06aetherochemicalResearchFacilityEncounterScript : MultiBos
 
             public override void Emit(in EncounterWorldView world, IMechanicSink sink)
             {
-                if (_arenaIndex != 0)
-                    sink.SetArenaBounds(GetActiveBounds());
             }
 
             private ArenaBoundsSpec GetActiveBounds() => _arenaIndex == 1

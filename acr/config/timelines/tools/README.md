@@ -127,9 +127,9 @@ dotnet $cli audit-mechanics --encounter-file $enc --out "$out/audits/m10s.json"
 foreach ($job in 'mch','bard') {
     dotnet $cli generate-job --encounter-file $enc --profile $job --out "$out/m10s.$job.job.json"
     if ($LASTEXITCODE) { throw 'generate-job failed' }
-    dotnet $cli parse-job --encounter $enc --job "$out/m10s.$job.job.json" --acr-dir Output/Debug/ACR --out "$out/$job.plan.json"
+    dotnet $cli parse-job --encounter $enc --job "$out/m10s.$job.job.json" --acr-dir Output/Release/ACR --out "$out/$job.plan.json"
     if ($LASTEXITCODE) { throw 'parse-job failed' }
-    dotnet $cli validate --level=all --encounter $enc --job "$out/m10s.$job.job.json" --acr-dir Output/Debug/ACR --json "$out/$job.validation.json"
+    dotnet $cli validate --level=all --encounter $enc --job "$out/m10s.$job.job.json" --acr-dir Output/Release/ACR --json "$out/$job.validation.json"
     if ($LASTEXITCODE) { throw 'validation failed' }
 }
 ```

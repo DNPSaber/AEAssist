@@ -266,7 +266,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
 
         var locoFlags = _auras?.ReadLocomotionFlags() ?? PlayerLocomotionFlags.None;
         var isBetweenAreas = (locoFlags & PlayerLocomotionFlags.IsBetweenAreas) != 0
-            || (_condition is not null && (_condition[ConditionFlag.BetweenAreas] || _condition[ConditionFlag.BetweenAreas51]));
+            || (_condition is not null && NativeReadinessGuard.IsBetweenAreas(_condition));
         var isOccupied = (locoFlags & PlayerLocomotionFlags.IsOccupied) != 0
             || (_condition is not null && (_condition[ConditionFlag.WatchingCutscene]
                 || _condition[ConditionFlag.WatchingCutscene78]
@@ -317,7 +317,8 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
                 HasActiveBoundedArena: hasActiveBoundedArena,
                 HasActivePlanarGoal: _mechanicsCoordinator is { LastEffectiveGoal.Kind: not GoalKind.None })
             {
-                RequiresVerifiedPath = micro.RequiresVerifiedPath
+                RequiresVerifiedPath = micro.FloorConstraint is MicroFloorConstraint.RequireVerifiedPath
+                    or MicroFloorConstraint.CombatNavexOnly
             }
             : CombatPositioningMechanicsContext.None;
 
@@ -360,51 +361,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             ResetCombatPositioningLogState();
         }
 
-        var combatPositioningOwnsVerifiedRoute = combatPositioningReq.IsActive
-            || combatPositioningReq.SuppressMacroFallback;
-        // 宏观纯 3D SetPos 传送（无方向直走、非高空持位，例如高空拉 NPC 进战后立即落回地面点位）直接瞬移到已校地面坐标，
-        // 不经存疑地面步行，不得因玩家此刻正悬于空中（不在 Navex 网格上）把 RequiresVerifiedPath 转为 HoldPosition 卡死在天上。
-        var macroSetPosTeleport = macro.IsActive
-            && macro.UseSetPos
-            && !macro.HoldPosition
-            && macro.DirectMoveDirection3D.LengthSquared() <= 1e-6f;
-        // 实时战斗标志可早于避险快照到达，或战斗中无 CombatPositioning 接管时，严禁把地面约束放行给脱战宏导航；
-        // 仅当帧停步（HoldPosition = true），不置 HasActiveHazard 以免自激续期 _microHoldUntilSec 导致 CombatPositioning 永久 YieldToPlanarMechanics。
         var combatStateKnown = _condition is not null || _auras is not null;
-        var allowOffMeshTransitionBypass = combatStateKnown
-            && !inCombat
-            && !micro.CombatOnlyVerifiedPath
-            && !combatPositioningOwnsVerifiedRoute
-            && macro.IsActive
-            && macro.AllowOffMeshTransition
-            && (macro.BypassNavmesh || macro.DirectMoveDirection3D.LengthSquared() > 1e-6f);
-        if (allowOffMeshTransitionBypass)
-        {
-            if (micro.RequiresVerifiedPath)
-                micro = micro with { RequiresVerifiedPath = false };
-            else if (micro.IsIdleFloorOnlyHold && !micro.IsActive && !micro.LockedFacingRad.HasValue)
-                micro = MicroMovementRequest.None;
-        }
-        else if (micro.IsIdleFloorOnlyHold)
-        {
-            // 未通过宿主脱战与显式离网转场门禁时，禁止底层仲裁器豁免纯地格保守停步。
-            micro = micro with { IsIdleFloorOnlyHold = false };
-        }
-
-        if (micro.RequiresVerifiedPath
-            && !combatPositioningOwnsVerifiedRoute
-            && !macroSetPosTeleport
-            && (micro.CombatOnlyVerifiedPath || inCombat || (_condition is null && _auras is null)))
-        {
-            micro = micro with
-            {
-                RequiresVerifiedPath = false,
-                CombatOnlyVerifiedPath = false,
-                HoldPosition = true,
-                HasActiveHazard = false
-            };
-        }
-
         var isCastingOutsideSlidecast = IsCastingOutsideSlidecast(player)
             || _arbiter.IsPendingQueuedCastFreezeActive(nowMs)
             || IsNativeQueuedHardcastPending();
@@ -463,7 +420,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             };
         }
         var preTeleportPos3D = player.Position;
-        var macroSetPosHoldActive = macro.IsActive && macro.UseSetPos && macro.HoldPosition;
+        var macroSetPosHoldActive = macro.IsActive && macro.TravelMode == MacroTravelMode.SetPosHover;
         var transitLockRemainingSec = UpdateTransitLockout(
             preTeleportPos3D,
             nowMs,
@@ -490,7 +447,9 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             transitLockRemainingSec: transitLockRemainingSec,
             lastTransitLandedAtMs: _lastTransitLandedAtMs,
             externalFacing: in externalFacing,
-            isChannelFreezeActive: isChannelFreezeActive);
+            isChannelFreezeActive: isChannelFreezeActive,
+            inCombat: inCombat,
+            combatStateKnown: combatStateKnown);
 
         // 记录本次宏观 SetPos 起点与目标（不覆盖 _lastPlayerPos3D），以兼容单帧位置延迟与服务端回弹且精确消费抑制窗口。
         if (decision.TeleportApplied && _arbiter.LastTeleportDestination3D is { } teleportDest)
@@ -500,7 +459,7 @@ public sealed class MovementService : IFrameworkUpdate, IDisposable
             _lastSelfTeleportAtMs = nowMs;
             _selfTeleportArrivalPending = true;
             _selfTeleportSnapBackArmed = false;
-            _lastSelfTeleportWasHoldPosition = macro.HoldPosition;
+            _lastSelfTeleportWasHoldPosition = macro.TravelMode == MacroTravelMode.SetPosHover;
         }
 
         // 仅在机制避险实际启用且非转场锁定时采样走廊可行走位图；有界首领场地内无宏观/战斗寻路时跳过走廊探测，避免浪费 Navex IPC。

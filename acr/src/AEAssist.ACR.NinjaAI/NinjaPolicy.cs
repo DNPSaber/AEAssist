@@ -270,7 +270,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
         var tcjActive = HasStatus(frame, TenChiJinStatus) || IsTenChiJinPending(frame);
         var mudraActive = IsMudraActiveOrPending(frame);
         var mudraOrTcjLocked = tcjActive || mudraActive;
-        var fightRemainingMs = timeline?.FightRemainingMs(timelineNowMs) ?? long.MaxValue;
+        var fightRemainingMs = timeline?.FightRemainingMs(frame, timelineNowMs) ?? long.MaxValue;
 
         Span<MeleePositionalStep> steps = stackalloc MeleePositionalStep[MeleePositionalPlan.MaxSteps];
         var count = 0;
@@ -767,27 +767,17 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
         return Math.Max(kunai, trick);
     }
 
-    internal static bool IsTimelineBurstHeld(AcrTimelineView? timeline, long nowMs, long fightRemainingMs)
-    {
-        if (timeline is not { HasBurstWindows: true } || timeline.IsBurstAllowed(nowMs))
-            return false;
-
-        var nextIn = timeline.NextAllowedBurstInMs(nowMs);
-        return nextIn <= TimelineBurstHoldLimitMs
-            && (fightRemainingMs == long.MaxValue || fightRemainingMs > nextIn + 15_000);
-    }
+    internal static bool IsTimelineBurstHeld(AcrTimelineView? timeline, long nowMs, long fightRemainingMs) =>
+        timeline is { HasBurstWindows: true } && timeline.IsTimelineBurstHeld(nowMs, fightRemainingMs, TimelineBurstHoldLimitMs, postBurstTailMs: 15_000);
 
     internal static long EffectiveBurstWaitMs(
         AcrTimelineView? timeline,
         long nowMs,
         long actionCdMs,
-        long fightRemainingMs = long.MaxValue)
-    {
-        if (!IsTimelineBurstHeld(timeline, nowMs, fightRemainingMs))
-            return actionCdMs;
-
-        return Math.Max(actionCdMs, timeline!.NextAllowedBurstInMs(nowMs));
-    }
+        long fightRemainingMs = long.MaxValue) =>
+        timeline is { HasBurstWindows: true }
+            ? timeline.EffectiveBurstWaitMs(nowMs, actionCdMs, fightRemainingMs, TimelineBurstHoldLimitMs, postBurstTailMs: 15_000)
+            : actionCdMs;
 
     internal BurstWindowSnapshot ReadBurstWindow(
         ICombatFrame frame,
@@ -815,7 +805,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
     internal static long EffectiveDowntimeInMs(ICombatFrame frame, AcrTimelineView? timeline, long timelineNowMs, bool hasAttackableTarget = false)
     {
         if (timeline is not null)
-            return timeline.EffectiveDowntimeInMs(frame.WorldHints, timelineNowMs, hasAttackableTarget);
+            return timeline.EffectiveDowntimeInMs(frame, timelineNowMs, hasAttackableTarget);
         return frame.WorldHints is { IsAvailable: true, NextDowntimeInMs: >= 0 and var hintMs }
             ? hintMs
             : long.MaxValue;
@@ -1072,7 +1062,7 @@ internal sealed class NinjaPolicy(IOwnStatusControl? statusControl = null)
     internal static byte PredictTenChiJinSeals(ICombatFrame frame, out bool isFinishedLocally)
     {
         isFinishedLocally = false;
-        var realSeals = FrameQuery.Status(frame, frame.Player.ObjectId, TenChiJinStatus)?.Stacks ?? 0;
+        var realSeals = (byte)StatusQuery.OwnedStacks(frame, frame.Player.ObjectId, TenChiJinStatus);
         var entries = frame.ExecutionHistory.Entries.Span;
         if (entries.IsEmpty)
             return realSeals;

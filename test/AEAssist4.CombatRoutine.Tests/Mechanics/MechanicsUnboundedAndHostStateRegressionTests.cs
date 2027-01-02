@@ -160,22 +160,21 @@ public sealed class MechanicsUnboundedAndHostStateRegressionTests : IDisposable
 
         var sensor = new AutoHazardSensor(data);
         var hazards = new HazardPrimitive[8];
-        var meta = new HazardMetadata[8];
 
         var meteorainFrame = MakeFrame(1_000L, 1362u, new Vector3(100.6f, 0f, 114.1f), AidMeteorain);
-        var meteorainCount = sensor.SenseHazards(in meteorainFrame, hazards, meta, nowSec: 1.0f);
+        var meteorainCount = sensor.SenseHazards(in meteorainFrame, hazards, nowSec: 1.0f);
         Assert.Equal(0, meteorainCount);
 
         var naughtGrowsFrame = MakeFrame(2_000L, 1362u, new Vector3(100.6f, 0f, 114.1f), AidNaughtGrowsCircle);
-        var naughtGrowsCount = sensor.SenseHazards(in naughtGrowsFrame, hazards, meta, nowSec: 2.0f);
+        var naughtGrowsCount = sensor.SenseHazards(in naughtGrowsFrame, hazards, nowSec: 2.0f);
         Assert.Equal(1, naughtGrowsCount);
-        Assert.Equal(AidNaughtGrowsCircle, meta[0].ActionId);
+        Assert.Equal(AidNaughtGrowsCircle, hazards[0].ActionId);
         Assert.Equal(40f, hazards[0].Param1);
 
         var smallFrame = MakeFrame(3_000L, 1362u, new Vector3(100.6f, 0f, 114.1f), AidSmallCircle);
-        var smallCount = sensor.SenseHazards(in smallFrame, hazards, meta, nowSec: 3.0f);
+        var smallCount = sensor.SenseHazards(in smallFrame, hazards, nowSec: 3.0f);
         Assert.Equal(1, smallCount);
-        Assert.Equal(AidSmallCircle, meta[0].ActionId);
+        Assert.Equal(AidSmallCircle, hazards[0].ActionId);
         Assert.Equal(12f, hazards[0].Param1);
     }
 
@@ -183,22 +182,22 @@ public sealed class MechanicsUnboundedAndHostStateRegressionTests : IDisposable
     public void EncounterPerceptionPipeline_AndCoordinator_Repro0089UnboundedMeteorain_DoesNotHijackMovement()
     {
         var unbounded = ArenaBounds.CreateUnbounded();
-        var bigAuto = HazardPrimitive.CreateCircle(new Vector2(100f, 104f), 40f, 1f, 4f, id: 1u);
-        var normalAuto = HazardPrimitive.CreateCircle(new Vector2(100f, 104f), 12f, 1f, 4f, id: 2u);
-        var bigScript = HazardPrimitive.CreateCircle(new Vector2(100f, 104f), 40f, 1f, 4f, id: 3u);
+        var bigAuto = HazardPrimitive.CreateCircle(new Vector2(100f, 104f), 40f, 1f, 4f, id: 1u) with { ActionId = AidMeteorain, SourceKind = HazardSourceKind.AutoCast };
+        var normalAuto = HazardPrimitive.CreateCircle(new Vector2(100f, 104f), 12f, 1f, 4f, id: 2u) with { ActionId = AidSmallCircle, SourceKind = HazardSourceKind.AutoCast };
+        var bigScript = HazardPrimitive.CreateCircle(new Vector2(100f, 104f), 40f, 1f, 4f, id: 3u) with { ActionId = AidNaughtGrowsCircle, SourceKind = HazardSourceKind.Script };
 
         // 保留原有语义：IsUnavoidableFullArenaAutoCircle 对无界场地仍返回 false。
         Assert.False(EncounterPerceptionPipeline.IsUnavoidableFullArenaAutoCircle(
-            in bigAuto, new HazardMetadata(AidMeteorain, 0u, HazardSourceKind.AutoCast), in unbounded));
+            in bigAuto, in unbounded));
         // 新辅助函数专管无界场地 ≥35y 的 AutoCast 全屏圆。
         Assert.True(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in bigAuto, new HazardMetadata(AidMeteorain, 0u, HazardSourceKind.AutoCast), in unbounded));
+            in bigAuto, in unbounded));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in normalAuto, new HazardMetadata(AidSmallCircle, 0u, HazardSourceKind.AutoCast), in unbounded));
+            in normalAuto, in unbounded));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in bigScript, new HazardMetadata(AidNaughtGrowsCircle, 0u, HazardSourceKind.Script), in unbounded));
+            in bigScript, in unbounded));
         Assert.False(EncounterPerceptionPipeline.IsUnsafeUnboundedAutoRaidwideCircle(
-            in bigAuto, new HazardMetadata(AidMeteorain, 0u, HazardSourceKind.AutoCast), ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f)));
+            in bigAuto, ArenaBounds.CreateCircle(new Vector2(100f, 100f), 20f)));
 
         // 端到端复现 0089 黑魔：无脚本（Unbounded）+ Boss (100,104) 读条 50049（r=40），玩家 (100.6,114.1)。
         // 分别覆盖 OmenId=0（AutoHazardSensor 层即拦截）与 OmenId=1（穿透传感器后由 EncounterPerceptionPipeline 无界过滤拦截）。

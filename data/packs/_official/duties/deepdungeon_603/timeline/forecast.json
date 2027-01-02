@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "deepdungeon_603",
   "encounterId": "ecs-deepdungeon_603",
-  "encounterHash": "9ababeff3ee34389",
-  "liveCasts": {"scriptHash":"9ababeff3ee34389bb8e3bd188ba5233682ea4c73aa0370d53747e4724118d04","cast":[],"area":[7090,7155,7156,7179],"damage":[],"knockback":[]},
+  "encounterHash": "490e785fe2325d07",
+  "liveCasts": {"contentHash":"490e785fe2325d076f167b3a5d442428f0911186a27851a9b4a28b9a9b5fd074","cast":[],"area":[7090,7155,7156,7179],"damage":[],"knockback":[]},
   "coverage": [],
   "windows": []
 }

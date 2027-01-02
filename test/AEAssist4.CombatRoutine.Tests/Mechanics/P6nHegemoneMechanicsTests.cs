@@ -235,7 +235,7 @@ public sealed class P6nHegemoneMechanicsTests
             Assert.True(tStart >= t0);
             Assert.Single(sink.Hazards.ToArray());
             var hazard = sink.Hazards[0];
-            var meta = sink.HazardMeta[0];
+            var meta = sink.Hazards[0];
 
             Assert.Equal(actionId, meta.ActionId);
             Assert.Equal(HazardKind.Cone, hazard.Kind);
@@ -283,10 +283,10 @@ public sealed class P6nHegemoneMechanicsTests
 
             var has30812 = false;
             var has30813 = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == 30812u)
                 {
                     has30812 = true;
@@ -318,7 +318,7 @@ public sealed class P6nHegemoneMechanicsTests
             var spread = MakeEvent(CombatEventKind.CastStarted, 30_000L, HelperFrontId, AllyPlayerId, 30815u, 0);
             var tSpread = Step(module, tracker, sink, 30_000L, ref frameIdx, new Vector2(100f, 112f), entities, [spread]);
             Assert.Single(sink.Hazards.ToArray());
-            Assert.Equal(30815u, sink.HazardMeta[0].ActionId);
+            Assert.Equal(30815u, sink.Hazards[0].ActionId);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.InRange(sink.Hazards[0].Param1, 6f, 7f);
             Assert.InRange(sink.Hazards[0].EndSec - tSpread, 7.9f, 8.1f);

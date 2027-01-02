@@ -58,5 +58,5 @@
 - 框架线程无 ambient `SynchronizationContext`，公共异步出口返回 `ContextFreeTask`，切回框架线程走 `FrameworkDispatcher.Post` 或 `await dispatcher.SwitchToFrameworkThread()`。ACR 热重载在框架线程同步等待，漏 `ConfigureAwait(false)` 会导致死锁。
 
 ```powershell
-dotnet build src/AEAssist4 -c Debug -p:Platform=x64
+dotnet build src/AEAssist4 -c Release -p:Platform=x64
 ```

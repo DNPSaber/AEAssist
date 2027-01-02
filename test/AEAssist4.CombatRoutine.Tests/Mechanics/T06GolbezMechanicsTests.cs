@@ -285,7 +285,7 @@ public sealed class T06GolbezMechanicsTests
             ]);
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(6f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidVoidMeteor, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidVoidMeteor, sink.Hazards[0].ActionId);
             Assert.Contains(MainTankId, sink.LiveTankBusterTargetIds.ToArray());
 
             Step(module, tracker, sink, 15_200L, ref frameIdx, DpsId, JobId.Samurai, JobRole.MeleeDps, new Vector2(dpsPos.X, dpsPos.Z), new EntitySnapshot[] { boss }, party,

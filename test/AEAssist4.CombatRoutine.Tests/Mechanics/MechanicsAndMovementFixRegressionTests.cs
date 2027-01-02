@@ -266,8 +266,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
         };
 
         Span<HazardPrimitive> sensed = new HazardPrimitive[16];
-        Span<HazardMetadata> meta = stackalloc HazardMetadata[16];
-        var count = sensor.SenseHazards(in frame, sensed, meta, nowSec: 102.306f);
+        var count = sensor.SenseHazards(in frame, sensed, nowSec: 102.306f);
 
         // 自身分散圆与自身头标均被过滤；队友分散圆、队友头标及首领朝向自身的静态扇形均正常保留且带真实 OwnerEntityId。
         Assert.Equal(3, count);
@@ -275,7 +274,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
             Assert.NotEqual(HazardCertainty.SelfOwnedDynamic, sensed[i].Certainty);
         Assert.Contains(sensed[..count].ToArray(), h => h.Certainty == HazardCertainty.AllyOwnedDynamic && h.OwnerEntityId == Ally1Id && h.Origin == new Vector2(allyPos.X, allyPos.Z));
         Assert.Contains(sensed[..count].ToArray(), h => h.Kind == HazardKind.Cone && h.Certainty == HazardCertainty.DeterministicStatic && h.OwnerEntityId == BossId);
-        Assert.Contains(meta[..count].ToArray(), m => m.Source == HazardSourceKind.AutoCast && m.ActionId == 40001u);
+        Assert.Contains(sensed[..count].ToArray(), m => m.SourceKind == HazardSourceKind.AutoCast && m.ActionId == 40001u);
 
         // 即使直接将 SelfOwnedDynamic 喂入 CooperativeHazardResolver，也必须被彻底过滤。
         var resolver = new CooperativeHazardResolver();
@@ -618,12 +617,11 @@ public sealed class MechanicsAndMovementFixRegressionTests
             Entities = new[] { caster }
         };
         Span<HazardPrimitive> hazards = new HazardPrimitive[1];
-        Span<HazardMetadata> meta = stackalloc HazardMetadata[1];
 
-        Assert.Equal(1, sensor.SenseHazards(in frame, hazards, meta, nowSec: 23.146f));
+        Assert.Equal(1, sensor.SenseHazards(in frame, hazards, nowSec: 23.146f));
         var line = hazards[0];
-        Assert.Equal(actionId, meta[0].ActionId);
-        Assert.Equal(HazardSourceKind.AutoCast, meta[0].Source);
+        Assert.Equal(actionId, line.ActionId);
+        Assert.Equal(HazardSourceKind.AutoCast, line.SourceKind);
         Assert.Equal(HazardKind.Rect, line.Kind);
         Assert.Equal(51f, line.Param1);
         Assert.Equal(4f, line.Param2);
@@ -687,18 +685,15 @@ public sealed class MechanicsAndMovementFixRegressionTests
         };
 
         Span<HazardPrimitive> dest = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = stackalloc HazardMetadata[8];
-        var n = sensor.SenseHazards(in frame, dest, meta, nowSec: 10f);
+        var n = sensor.SenseHazards(in frame, dest, nowSec: 10f);
 
         Assert.Equal(4, n);
         // CastType 7: ground-targeted circle at (5,5)
         Assert.Equal(HazardKind.Circle, dest[0].Kind);
         Assert.Equal(new Vector2(5f, 5f), dest[0].Origin);
         Assert.Equal(101UL, dest[0].OwnerEntityId);
-        Assert.Equal(7001u, meta[0].ActionId);
-        for (var i = 0; i < n; i++)
-            Assert.Equal(dest[i].Id, meta[i].RuleId);
-        Assert.Equal(HazardSourceKind.AutoCast, meta[0].Source);
+        Assert.Equal(7001u, dest[0].ActionId);
+        Assert.Equal(HazardSourceKind.AutoCast, dest[0].SourceKind);
         // CastType 12: forward-only rect by default (forward=15, back=0, halfWidth=3)
         Assert.Equal(HazardKind.Rect, dest[1].Kind);
         Assert.Equal(15f, dest[1].Param1);
@@ -966,8 +961,7 @@ public sealed class MechanicsAndMovementFixRegressionTests
         };
 
         Span<HazardPrimitive> dest = new HazardPrimitive[8];
-        Span<HazardMetadata> meta = stackalloc HazardMetadata[8];
-        var n = sensor.SenseHazards(in frame, dest, meta, nowSec: 10f);
+        var n = sensor.SenseHazards(in frame, dest, nowSec: 10f);
 
         Assert.Equal(3, n);
         // Boss 正面扇形瞄准队友坦克必须是 DeterministicStatic，Owner 为 Boss。

@@ -3,6 +3,7 @@ using AEAssist4.CombatRoutine;
 using AEAssist4.CombatRoutine.Contracts;
 using AEAssist4.Config;
 using AEAssist4.Framework.MemApi;
+using AEAssist4.Jobs;
 using static AEAssist4.Config.PhantomActionOption;
 
 namespace AEAssist4.Framework.Automation;
@@ -10,14 +11,25 @@ namespace AEAssist4.Framework.Automation;
 // 新月岛触发条件只读同期战斗快照。可用技能槽和目标射程以游戏当前状态为准。
 internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiData? data)
 {
+    // 爆发技冷却归零（增伤尚未生效）以来的首次观察时刻，按爆发技 ID 记录；Reset、增伤生效或离开就绪态时清除。
+    private readonly Dictionary<uint, long> _burstReadySinceMs = new();
+
     private const uint Predict = 41636;
     private const uint Dance = 46598;
     private const int StarfallMinimumHp = 99;
     private static readonly uint[] OffensivePredictions = [41637, 41638, 41640];
+    // 爆发对齐等待参数：起手最多等 30s 让增伤先开；增伤剩余 CD ≤ 20s（一个增伤窗口）时留到窗口里打；
+    // 后续循环爆发技冷却归零但增伤尚未生效时，给 6s 宽限等本职 ACR 先开增伤，超时兜底放行。
+    private const long OpenerAlignMs = 30_000;
+    private const float BurstAlignWindowMs = 20_000f;
+    private const long BurstReadyGraceMs = 6_000;
 
     public static bool InOccultCrescent(uint territoryId) => territoryId is 1252 or 1346;
 
     public PhantomActionSlots ReadActions(in CombatFrame frame) => ReadActions(actions, frame);
+
+    /// <summary>战斗结束/场景切换时清空爆发对齐的就绪计时。</summary>
+    public void Reset() => _burstReadySinceMs.Clear();
 
     public static PhantomActionSlots ReadActions(IMemApiAction actions, in CombatFrame frame)
     {
@@ -81,7 +93,8 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
         if (!TargetSelection.TryFindEntity(frame, playerId, out var self))
             return null;
         var inCombat = player.InCombat == true;
-        var target = CurrentEnemy(frame);
+        // 无目标回退仅在战斗中启用：脱战（PreEngage 等）只认当前锁定目标，避免路过野怪就交技能。
+        var target = inCombat ? CurrentEnemyOrNearest(frame) : CurrentEnemy(frame);
         var current = target ?? default;
         if (current.IsInvincible && RequiresDamageableEnemy(frame, rule, settings))
             return null;
@@ -98,9 +111,10 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
 
         return rule.Trigger switch
         {
-            PhantomTrigger.Attack => engaged && AttackCondition(rule.Id, current, gap, policy) ? Lock(current) : null,
+            PhantomTrigger.Attack => engaged && AttackCondition(rule.Id, current, gap, policy)
+                && BurstAlignAllows(frame, playerId, policy) ? Lock(current) : null,
             PhantomTrigger.Missile => engaged && current.IsBoss == false && FrameQuery.HpPercent(current) >= 50 ? Lock(current) : null,
-            PhantomTrigger.HpCostAttack => engaged && hp >= 35 ? Lock(current) : null,
+            PhantomTrigger.HpCostAttack => engaged && hp >= 35 && BurstAlignAllows(frame, playerId, policy) ? Lock(current) : null,
             PhantomTrigger.Vampire => engaged && hp <= 55 && IsThreatened(frame, self)
                 && !HasStatus(frame, playerId, status) ? Lock(current) : null,
             PhantomTrigger.EnemyDebuff => engaged && !HasStatus(frame, current.ObjectId, status)
@@ -165,6 +179,65 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
             PhantomTrigger.Vampire => false,
             _ => false
         };
+    }
+
+    // 「爆发对齐」：①本职定时爆发增伤生效期间直接用（此窗口内优先于主职 GCD）；②起手增伤尚未开启时等增伤先开
+    // （打进增伤+爆发药），最多等 OpenerAlignMs；③增伤即将开启（剩余 CD ≤ 一个增伤窗口）时留到增伤里打；
+    // ④爆发技冷却已归零但增伤尚未生效时给短宽限（等本职 ACR 先开增伤），超时兜底放行；⑤其余情况冷却好了就用。
+    internal bool BurstAlignAllows(in CombatFrame frame, ulong playerId, PhantomActionPolicy policy)
+    {
+        if (policy[OwnBuffOnly] == 0)
+            return true;
+        // 无定时爆发窗事实的职业（常驻维护增益、治疗等）条件不适用，不拦截——UI 也不展示该选项。
+        if (!BurstWindowFacts.TryGet(frame.Player.JobId, out var window))
+            return true;
+        if (OwnDamageBuffActive(frame, playerId, window.BurstStatusIds))
+        {
+            _burstReadySinceMs.Remove(window.BurstActionId);
+            return true;
+        }
+        var cooldownMs = actions.GetCooldownMs(window.BurstActionId);
+        // 爆发技冷却读不到（未知哨兵）时不做对齐假设，避免永远拦截；离开就绪态即清零就绪计时。
+        if (float.IsPositiveInfinity(cooldownMs) || cooldownMs < 0f)
+        {
+            _burstReadySinceMs.Remove(window.BurstActionId);
+            return true;
+        }
+        if (cooldownMs > BurstAlignWindowMs)
+        {
+            _burstReadySinceMs.Remove(window.BurstActionId);
+            return true; // 离增伤窗口还远：冷却好了就用。
+        }
+        if (cooldownMs > 0f)
+        {
+            _burstReadySinceMs.Remove(window.BurstActionId);
+            return false; // 增伤即将开启：留到窗口里打。
+        }
+        // 爆发技已就绪但增伤尚未生效：宽限等待本职 ACR 先开增伤；起手用起手等待上限，后续循环用短宽限。
+        var nowMs = frame.Header.SampledAtMs;
+        var graceMs = frame.Encounter.CombatElapsedMs is not { } combatElapsedMs || combatElapsedMs <= OpenerAlignMs
+            ? OpenerAlignMs
+            : BurstReadyGraceMs;
+        if (!_burstReadySinceMs.TryGetValue(window.BurstActionId, out var readySinceMs))
+            _burstReadySinceMs[window.BurstActionId] = readySinceMs = nowMs;
+        return nowMs - readySinceMs >= graceMs;
+    }
+
+    // 本职业定时爆发增伤状态任一处于生效期（事实表来自 BurstWindowFacts，不含常驻维护增益/减伤姿态/爆发药）。
+    private static bool OwnDamageBuffActive(in CombatFrame frame, ulong playerId, ReadOnlyMemory<uint> burstStatusIds)
+    {
+        var statuses = frame.Statuses.Span;
+        var ids = burstStatusIds.Span;
+        for (var index = 0; index < statuses.Length; index++)
+        {
+            ref readonly var status = ref statuses[index];
+            if (status.TargetObjectId != playerId || status.StatusId == 0)
+                continue;
+            for (var idIndex = 0; idIndex < ids.Length; idIndex++)
+                if (ids[idIndex] == status.StatusId)
+                    return true;
+        }
+        return false;
     }
 
     private static bool AttackCondition(uint id, in EntitySnapshot target, float gap, PhantomActionPolicy policy)
@@ -292,6 +365,44 @@ internal sealed class OccultCrescentActionRules(IMemApiAction actions, IMemApiDa
     private static EntitySnapshot? CurrentEnemy(in CombatFrame frame) =>
         frame.CurrentTarget.ObjectId is { } id && TargetSelection.TryFindEntity(frame, id, out var target)
             && target is { IsHostile: true, IsTargetable: true, IsDead: false, IsDummy: not true } ? target : null;
+
+    // 战斗中玩家未锁定目标（FATE 群怪、自动选敌关闭）时，回退取最近的交战敌人；
+    // 仅在战斗中调用（脱战的 PreEngage 只认当前目标）。公共探索区优先限定仇恨列表与 FATE 归属，
+    // 避免对他人拉着的野怪出手；射程校验仍由提交时把关，无敌目标交给 RequiresDamageableEnemy 拦截。
+    private static EntitySnapshot? CurrentEnemyOrNearest(in CombatFrame frame)
+    {
+        var current = CurrentEnemy(frame);
+        if (current.HasValue)
+            return current;
+        if (frame.Player.PositionYalms is not { } playerPosition)
+            return null;
+        var activeFateId = frame.Encounter.ActiveFateId;
+        var enemyList = frame.EnemyList;
+        EntitySnapshot? best = null;
+        var bestDistanceSq = float.MaxValue;
+        var entities = frame.Entities.Span;
+        for (var index = 0; index < entities.Length; index++)
+        {
+            ref readonly var entity = ref entities[index];
+            if (entity is not { ObjectId: > 0, IsHostile: true, IsTargetable: true, IsDead: false, IsDummy: not true, InCombat: true }
+                || entity.IsInvincible == true)
+                continue;
+            // 处于 FATE 时只考虑本 FATE 的怪（FateId 未知的怪交给仇恨列表把关）。
+            if (activeFateId is { } fate && entity.FateId is { } entityFate && entityFate != fate)
+                continue;
+            // 仇恨列表可用时只在已进列表的敌人里选，避免打到公共探索区他人目标。
+            if (enemyList.IsAvailable && !enemyList.Contains(entity.ObjectId))
+                continue;
+            if (entity.PositionYalms is not { } position)
+                continue;
+            var distanceSq = Vector3.DistanceSquared(playerPosition, position);
+            if (distanceSq >= bestDistanceSq)
+                continue;
+            bestDistanceSq = distanceSq;
+            best = entity;
+        }
+        return best;
+    }
 
     private static bool IsThreatened(in CombatFrame frame, in EntitySnapshot ally)
     {

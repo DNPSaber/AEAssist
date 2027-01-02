@@ -79,7 +79,7 @@ internal readonly ref struct SamuraiContext
 
     public long GcdMs => Frame.ExecutionWindow.GcdDurationMs is > 0 and { } ms ? ms : 2_500;
     public long TimelineNowMs => Policy.TrackerSnapshot.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline.FightRemainingMs(TimelineNowMs);
+    public long FightRemainingMs => Timeline.FightRemainingMs(Frame, TimelineNowMs);
     public long DowntimeInMs
     {
         get
@@ -121,7 +121,7 @@ internal readonly ref struct SamuraiContext
         {
             if (GlobalActionLocked || !HasAttackableTarget)
                 return DowntimeInMs;
-            return Timeline.EffectiveDowntimeInMs(Frame.WorldHints, TimelineNowMs, hasAttackableTarget: true);
+            return Timeline.EffectiveDowntimeInMs(Frame, TimelineNowMs, hasAttackableTarget: true);
         }
     }
     public bool DowntimeSoon => GlobalDowntimeInMs <= 2 * GcdMs;
@@ -422,8 +422,10 @@ internal readonly ref struct SamuraiContext
             var isHighEnd = Frame.Encounter.IsHighEndDuty == true || Frame.Encounter.DutyMode == CombatDutyMode.HighEnd;
             var baseHoldMs = isHighEnd ? 750L : 450L;
             var target = _target;
-            return Policy.TrackerSnapshot.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
-                Frame, in target, Distance, GlobalDowntimeInMs, enabled, MeleeRange, baseHoldMs: baseHoldMs);
+            return Policy.TrackerSnapshot.MeleeEngagement.EvaluateRangedFiller(
+                Frame,
+                in target,
+                new MeleeRangedFillerPolicy(Distance, GlobalDowntimeInMs, enabled, MeleeRange, BaseHoldMs: baseHoldMs)).Allowed;
         }
     }
 

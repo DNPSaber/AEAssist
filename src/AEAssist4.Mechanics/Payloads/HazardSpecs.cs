@@ -398,6 +398,10 @@ public readonly struct HazardSpec
                 OriginXZ, Param1, StartSec, EndSec, Certainty, OwnerEntityId, Id, DangerWeight,
                 IsMovingOrRotating, LinearVelocity, MotionRefSec)
         };
+        if (ActionId != 0u)
+            prim = prim with { ActionId = ActionId };
+        if (KnockbackDependent)
+            prim = prim with { KnockbackDependent = true };
         if (StateCondition.HasAnyCondition)
             prim = prim with { StateCondition = StateCondition };
         if (SuppressSpatialPreemptionJitter)

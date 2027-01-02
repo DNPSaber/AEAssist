@@ -769,11 +769,8 @@ internal sealed class DancerPolicy(ICombatTimeline? timelineSource = null)
         return true;
     }
 
-    internal long EffectiveNextDowntimeInMs(ICombatFrame frame, long nowMs, bool hasAttackableTarget = false)
-    {
-        var hints = _timeline.HasFacts ? default : frame.WorldHints;
-        return _timeline.EffectiveDowntimeInMs(in hints, nowMs, hasAttackableTarget);
-    }
+    internal long EffectiveNextDowntimeInMs(ICombatFrame frame, long nowMs, bool hasAttackableTarget = false) =>
+        _timeline.EffectiveDowntimeInMs(frame, nowMs, hasAttackableTarget);
 
     /// <summary>当前停手窗口剩余毫秒：时间轴声明优先，其次回退世界提示的回场倒计时；未知返回 null。</summary>
     internal long? DowntimeRemainingMs(ICombatFrame frame, long nowMs)

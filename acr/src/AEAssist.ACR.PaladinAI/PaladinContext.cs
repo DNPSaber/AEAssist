@@ -49,7 +49,7 @@ internal readonly ref struct PaladinGcdContext
 
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => PaladinPolicy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;
@@ -85,14 +85,15 @@ internal readonly ref struct PaladinGcdContext
 
     public bool AllowShieldLob =>
         HasTarget
-        && Policy.MeleeEngagement.ShouldAllowLowPotencyRangedFiller(
+        && Policy.MeleeEngagement.EvaluateRangedFiller(
             Frame,
             in _target,
-            Distance,
-            DowntimeInMs,
-            SettingQuery.ReadBoolOrDefault(Context, PaladinSettings.AutoRangedFiller, true),
-            MeleeRange,
-            rangedQueueCommitMs: MeleeEngagementSnapshot.ReadConfiguredQueueCommitMs(Context));
+            new MeleeRangedFillerPolicy(
+                Distance,
+                DowntimeInMs,
+                SettingQuery.ReadBoolOrDefault(Context, PaladinSettings.AutoRangedFiller, true),
+                MeleeRange,
+                RangedQueueCommitMs: MeleeEngagementSnapshot.ReadConfiguredQueueCommitMs(Context))).Allowed;
 }
 
 /// <summary>
@@ -143,7 +144,7 @@ internal readonly ref struct PaladinOgcdContext
 
     public long GcdMs => GcdDuration(Frame);
     public long TimelineNowMs => PaladinPolicy.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline?.FightRemainingMs(TimelineNowMs) ?? long.MaxValue;
+    public long FightRemainingMs => Timeline?.FightRemainingMs(Frame, TimelineNowMs) ?? long.MaxValue;
     public long DowntimeInMs => ResolveDowntimeInMs(Timeline, TimelineNowMs, FightRemainingMs, Frame, HasTarget);
     public bool DumpBeforeFightEnd => FightRemainingMs <= 3 * GcdMs;
     public bool DowntimeSoon => DowntimeInMs <= 2 * GcdMs;

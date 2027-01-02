@@ -37,6 +37,7 @@ public abstract class EncounterModule
         public float RequiredPlayerYBelow;
     }
     private readonly ModuleArenaModifierEntry[] _arenaModifiers = new ModuleArenaModifierEntry[MaxModuleArenaModifiers];
+    private int _arenaModifierVersion;
     private float _lastFoldPlayerY;
     private bool _observedInCombat;
 
@@ -58,11 +59,26 @@ public abstract class EncounterModule
     /// <summary>默认初始场地边界。</summary>
     public ArenaBoundsSpec DefaultBounds { get; protected set; }
 
-    /// <summary>当前生效场地边界。</summary>
+    /// <summary>单槽默认场地修改器 ID（供无显式 ID 的 <see cref="SetArenaModifier(in ArenaBoundsSpec)"/> 使用）。</summary>
+    public const ushort DefaultSingleArenaModifierId = 0x0001;
+
+    /// <summary>当前生效场地边界（兼容别名，与 <see cref="EffectiveBounds"/> 等价）。</summary>
     public ArenaBoundsSpec CurrentBounds { get; protected set; }
+
+    /// <summary>经全部活跃场地修改器折叠后的权威有效场地边界（仅 <see cref="Emit"/> 向 sink 权威提交）。</summary>
+    public ArenaBoundsSpec EffectiveBounds => CurrentBounds;
 
     /// <summary>当前活跃阶段 ID。</summary>
     public string CurrentPhaseId => StateMachine.CurrentPhaseId;
+
+    /// <summary>当前帧本地玩家实体 ID（事件派发前由跟踪器更新，ResetRun 清零）。</summary>
+    public ulong LocalPlayerEntityId { get; private set; }
+
+    /// <summary>更新当前帧本地玩家实体 ID。</summary>
+    internal void SetLocalPlayerEntityId(ulong entityId) => LocalPlayerEntityId = entityId;
+
+    /// <summary>判断指定实体 ID 是否为本地玩家。</summary>
+    public bool IsLocalPlayer(ulong entityId) => entityId != 0UL && entityId == LocalPlayerEntityId;
 
     /// <summary>模块级常驻组件数。</summary>
     public int PersistentComponentCount => _persistentCount;
@@ -141,6 +157,7 @@ public abstract class EncounterModule
     protected virtual void RestoreDefaultArenaBounds()
     {
         Array.Clear(_arenaModifiers, 0, _arenaModifiers.Length);
+        _arenaModifierVersion++;
         CurrentBounds = DefaultBounds;
     }
 
@@ -168,7 +185,7 @@ public abstract class EncounterModule
             return false;
         return component switch
         {
-            SimpleAoeComponent c => c.ActionId == actionId,
+            SimpleAoeComponent c => c.MatchesActionId(actionId),
             SpreadFromCastComponent c => c.ActionId == actionId,
             StackWithCastComponent c => c.ActionId == actionId || c.RepeatActionId == actionId,
             LineStackComponent c => c.CastActionId == actionId,
@@ -193,6 +210,14 @@ public abstract class EncounterModule
             _ => false
         };
     }
+
+    /// <summary>使用默认单槽覆盖设置声明式场地修改器并立即折叠更新 <see cref="EffectiveBounds"/>。</summary>
+    public void SetArenaModifier(in ArenaBoundsSpec bounds) =>
+        SetArenaModifier(DefaultSingleArenaModifierId, priority: 0, ArenaModifierOp.ReplaceOuter, in bounds);
+
+    /// <summary>清除默认单槽场地修改器并重新折叠 <see cref="EffectiveBounds"/>。</summary>
+    public void ClearArenaModifier() =>
+        ClearArenaModifier(DefaultSingleArenaModifierId);
 
     /// <summary>幂等设置或覆写声明式场地修改器，并立即按优先级折叠更新 <see cref="CurrentBounds"/>。</summary>
     public virtual void SetArenaModifier(
@@ -225,6 +250,7 @@ public abstract class EncounterModule
             Bounds = bounds,
             RequiredPlayerYBelow = requiredPlayerYBelow
         };
+        _arenaModifierVersion++;
         RefoldModuleArenaModifiers();
     }
 
@@ -241,7 +267,10 @@ public abstract class EncounterModule
             }
         }
         if (removed)
+        {
+            _arenaModifierVersion++;
             RefoldModuleArenaModifiers();
+        }
     }
 
     private void RefoldModuleArenaModifiers()
@@ -400,6 +429,7 @@ public abstract class EncounterModule
         Array.Clear(_arenaModifiers, 0, _arenaModifiers.Length);
         _lastFoldPlayerY = 0f;
         _observedInCombat = false;
+        LocalPlayerEntityId = 0UL;
         RunState.ResetRun();
         StateMachine.Reset();
         CurrentBounds = DefaultBounds;
@@ -454,7 +484,8 @@ public abstract class EncounterModule
     public virtual void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
         ArgumentNullException.ThrowIfNull(sink);
-        sink.SetArenaBounds(CurrentBounds);
+        var modifierVersionBeforeEmit = _arenaModifierVersion;
+        sink.SetArenaBounds(EffectiveBounds);
 
         for (var i = 0; i < _persistentCount; i++)
         {
@@ -466,6 +497,8 @@ public abstract class EncounterModule
             _stageComponents[i].RegisterOwnedIds(sink);
             _stageComponents[i].Emit(in world, sink);
         }
+        if (_arenaModifierVersion != modifierVersionBeforeEmit)
+            sink.SetArenaBounds(EffectiveBounds);
 
         var spatials = RunState.AllSpatials;
         for (var i = 0; i < spatials.Length; i++)

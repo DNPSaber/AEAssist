@@ -14,7 +14,7 @@ public enum AoeOriginSource : byte
 }
 
 /// <summary>
-/// 通用简单 AoE 组件（零堆分配）：支持 Circle/Donut/Cone/Rect/Cross/DonutSector/Capsule/ChargeRect，
+/// 通用简单 AoE 组件（零堆分配）：支持多动作 ID 匹配与 Circle/Donut/Cone/Rect/Cross/DonutSector/Capsule/ChargeRect，
 /// 可选门控 ActionId（如 Rush 结束前抑制后续重叠矩形）以及 FIFO 延迟队列（如冲锋连击）。
 /// </summary>
 public sealed class SimpleAoeComponent : EncounterComponent
@@ -26,24 +26,21 @@ public sealed class SimpleAoeComponent : EncounterComponent
     private const float DelayedEventCastStaleTimeoutSec = 6.0f;
     private const float EventCastClearDedupWindowSec = 0.15f;
 
-    private struct ActiveCast
+    private struct SimpleAoeCastPayload
     {
-        public ulong CasterId;
         public ulong TargetId;
         public uint HazardId;
         public Vector2 OriginXZ;
         public Vector2 SecondaryXZ;
         public float FacingRad;
         public float LengthOverride;
-        public float StartSec;
-        public float EndSec;
         public float ActivateAtSec;
         public bool IsDelayedQueueItem;
         public bool TargetOriginResolved;
     }
 
-    private readonly ActiveCast[] _casts = new ActiveCast[MaxActiveCasts];
-    private int _count;
+    private readonly uint[] _actionIds;
+    private readonly ActiveCastBuffer<SimpleAoeCastPayload> _casts = new(MaxActiveCasts);
     private uint _nextSeq = 1u;
     private readonly uint[] _gateActiveActionIds;
     private int _gateActiveCount;
@@ -55,7 +52,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
     private readonly int _maxRisky;
     private float _lastClearEventSec = float.NegativeInfinity;
 
-    /// <summary>构造通用简单 AoE 组件。</summary>
+    /// <summary>构造单动作 ID 通用简单 AoE 组件。</summary>
     public SimpleAoeComponent(
         EncounterModule module,
         uint actionId,
@@ -76,9 +73,53 @@ public sealed class SimpleAoeComponent : EncounterComponent
         int maxCasts = MaxActiveCasts,
         float riskyWithSecondsLeft = 0f,
         int maxRisky = MaxActiveCasts)
+        : this(
+            module,
+            actionId != 0u ? [actionId] : [],
+            shape,
+            param1,
+            param2,
+            param3,
+            originSource,
+            isChargeRect,
+            facingOffsetRad,
+            defaultDurationSec,
+            dangerWeight,
+            gateWhileCastingActionIds,
+            delayAfterCastSec,
+            staggerStepSec,
+            clearOnEventCastActionId,
+            followSourceActor,
+            maxCasts,
+            riskyWithSecondsLeft,
+            maxRisky)
+    {
+    }
+
+    /// <summary>构造多动作 ID 通用简单 AoE 组件。</summary>
+    public SimpleAoeComponent(
+        EncounterModule module,
+        uint[] actionIds,
+        HazardShape shape,
+        float param1,
+        float param2 = 0f,
+        float param3 = 0f,
+        AoeOriginSource originSource = AoeOriginSource.CastLocation,
+        bool isChargeRect = false,
+        float facingOffsetRad = 0f,
+        float defaultDurationSec = 4f,
+        float dangerWeight = 1f,
+        uint[]? gateWhileCastingActionIds = null,
+        float delayAfterCastSec = 0f,
+        float staggerStepSec = 0f,
+        uint clearOnEventCastActionId = 0u,
+        bool followSourceActor = false,
+        int maxCasts = MaxActiveCasts,
+        float riskyWithSecondsLeft = 0f,
+        int maxRisky = MaxActiveCasts)
         : base(module)
     {
-        ActionId = actionId;
+        _actionIds = NormalizeActionIds(actionIds);
         Shape = isChargeRect ? HazardShape.Rect : shape;
         Param1 = MathF.Max(0f, param1);
         Param2 = MathF.Max(0f, param2);
@@ -98,8 +139,10 @@ public sealed class SimpleAoeComponent : EncounterComponent
         _maxRisky = Math.Clamp(maxRisky, 1, MaxActiveCasts);
     }
 
-    /// <summary>触发动作 ID。</summary>
-    public uint ActionId { get; }
+    /// <summary>首个触发动作 ID（无有效动作 ID 时为 0）。</summary>
+    public uint ActionId => _actionIds.Length > 0 ? _actionIds[0] : 0u;
+    /// <summary>全部触发动作 ID 只读视图。</summary>
+    public ReadOnlySpan<uint> ActionIds => _actionIds;
     /// <summary>危险形状。</summary>
     public HazardShape Shape { get; }
     /// <summary>主尺寸（半径/外径/长度）。</summary>
@@ -121,13 +164,25 @@ public sealed class SimpleAoeComponent : EncounterComponent
     /// <summary>是否实时跟随施法者坐标与朝向。</summary>
     public bool FollowSourceActor { get; }
     /// <summary>当前活跃 AoE 数量。</summary>
-    public int ActiveCount => _count;
+    public int ActiveCount => _casts.Count;
+
+    /// <summary>检查动作 ID 是否匹配本组件任一触发 ID。</summary>
+    public bool MatchesActionId(uint actionId)
+    {
+        if (actionId == 0u)
+            return false;
+        for (var i = 0; i < _actionIds.Length; i++)
+        {
+            if (_actionIds[i] == actionId)
+                return true;
+        }
+        return false;
+    }
 
     /// <inheritdoc />
     public override void Reset()
     {
-        Array.Clear(_casts, 0, _count);
-        _count = 0;
+        _casts.Clear();
         _gateActiveCount = 0;
         _nextSeq = 1u;
         _lastClearEventSec = float.NegativeInfinity;
@@ -136,8 +191,11 @@ public sealed class SimpleAoeComponent : EncounterComponent
     /// <inheritdoc />
     public override void RegisterOwnedIds(IMechanicSink sink)
     {
-        if (ActionId != 0u)
-            sink.RegisterOwnedActionId(ActionId);
+        for (var i = 0; i < _actionIds.Length; i++)
+        {
+            if (_actionIds[i] != 0u)
+                sink.RegisterOwnedActionId(_actionIds[i]);
+        }
         if (_clearOnEventCastActionId != 0u)
             sink.RegisterOwnedActionId(_clearOnEventCastActionId);
     }
@@ -148,7 +206,7 @@ public sealed class SimpleAoeComponent : EncounterComponent
         if (IsGateAction(cast.ActionId))
             _gateActiveCount++;
 
-        if (cast.ActionId != ActionId || _count >= MaxActiveCasts)
+        if (!MatchesActionId(cast.ActionId) || _casts.Count >= _casts.Capacity)
             return;
 
         var startPos = caster.PosXZ;
@@ -173,27 +231,31 @@ public sealed class SimpleAoeComponent : EncounterComponent
 
         var castEnd = cast.EndSec > nowSec ? cast.EndSec : nowSec + DefaultDurationSec;
         var isDelayed = _delayAfterCastSec > 0f || _clearOnEventCastActionId != 0u;
-        var queueIndex = isDelayed ? _count : 0;
+        var queueIndex = isDelayed ? _casts.Count : 0;
         var activateAt = isDelayed ? castEnd + _delayAfterCastSec + (_staggerStepSec * queueIndex) : castEnd;
         var endAt = isDelayed ? activateAt + 0.5f : castEnd;
         var startAt = isDelayed ? MathF.Max(nowSec, activateAt - 0.35f) : MathF.Max(nowSec, castEnd - 0.35f);
 
-        var id = ActionId ^ (_nextSeq++ * 2654435761u);
-        _casts[_count++] = new ActiveCast
+        var id = cast.ActionId ^ (_nextSeq++ * 2654435761u);
+        _casts.TryAdd(new ActiveCastSlot<SimpleAoeCastPayload>
         {
             CasterId = caster.EntityId,
-            TargetId = targetId,
-            HazardId = id,
-            OriginXZ = origin,
-            SecondaryXZ = castLoc,
-            FacingRad = facing,
-            LengthOverride = lengthOverride,
+            ActionId = cast.ActionId,
             StartSec = startAt,
-            ActivateAtSec = activateAt,
             EndSec = endAt,
-            IsDelayedQueueItem = isDelayed,
-            TargetOriginResolved = false
-        };
+            Payload = new SimpleAoeCastPayload
+            {
+                TargetId = targetId,
+                HazardId = id,
+                OriginXZ = origin,
+                SecondaryXZ = castLoc,
+                FacingRad = facing,
+                LengthOverride = lengthOverride,
+                ActivateAtSec = activateAt,
+                IsDelayedQueueItem = isDelayed,
+                TargetOriginResolved = false
+            }
+        });
     }
 
     /// <inheritdoc />
@@ -202,10 +264,10 @@ public sealed class SimpleAoeComponent : EncounterComponent
         if (IsGateAction(cast.ActionId) && _gateActiveCount > 0)
             _gateActiveCount--;
 
-        if (cast.ActionId != ActionId || _clearOnEventCastActionId != 0u || _delayAfterCastSec > 0f)
+        if (!MatchesActionId(cast.ActionId) || _clearOnEventCastActionId != 0u || _delayAfterCastSec > 0f)
             return;
 
-        RemoveCastsByCaster(caster.EntityId);
+        _casts.RemoveByCasterAndAction(caster.EntityId, cast.ActionId);
     }
 
     /// <inheritdoc />
@@ -214,10 +276,10 @@ public sealed class SimpleAoeComponent : EncounterComponent
         if (IsGateAction(cast.ActionId) && _gateActiveCount > 0)
             _gateActiveCount--;
 
-        if (cast.ActionId != ActionId)
+        if (!MatchesActionId(cast.ActionId))
             return;
 
-        RemoveCastsByCaster(caster.EntityId);
+        _casts.RemoveByCasterAndAction(caster.EntityId, cast.ActionId);
     }
 
     /// <inheritdoc />
@@ -226,98 +288,91 @@ public sealed class SimpleAoeComponent : EncounterComponent
     /// <inheritdoc />
     public override void OnActorDestroyed(in EncounterActor actor, float nowSec) => RemoveNonDelayedCastsByCaster(actor.EntityId);
 
-    private void RemoveCastsByCaster(ulong casterId)
-    {
-        for (var i = _count - 1; i >= 0; i--)
-        {
-            if (_casts[i].CasterId == casterId)
-                RemoveAt(i);
-        }
-    }
-
     private void RemoveNonDelayedCastsByCaster(ulong casterId)
     {
-        for (var i = _count - 1; i >= 0; i--)
+        for (var i = _casts.Count - 1; i >= 0; i--)
         {
-            if (!_casts[i].IsDelayedQueueItem && _casts[i].CasterId == casterId)
-                RemoveAt(i);
+            ref readonly var slot = ref _casts[i];
+            if (!slot.Payload.IsDelayedQueueItem && slot.CasterId == casterId)
+                _casts.RemoveAtPreserveOrder(i);
         }
     }
 
     /// <inheritdoc />
     public override void OnEventCast(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
     {
-        if (_clearOnEventCastActionId == 0u || cast.ActionId != _clearOnEventCastActionId || _count <= 0)
+        if (_clearOnEventCastActionId == 0u || cast.ActionId != _clearOnEventCastActionId || _casts.Count <= 0)
             return;
 
         // 同一波次多目标结算会产生同刻多条 ActionEffect；按短时间窗去重防止单波误弹多个队列项。
         if (nowSec - _lastClearEventSec < EventCastClearDedupWindowSec)
             return;
         _lastClearEventSec = nowSec;
-        RemoveAt(0);
+        _casts.RemoveAtPreserveOrder(0);
     }
 
     /// <inheritdoc />
     public override void Update(in EncounterWorldView world)
     {
-        for (var i = _count - 1; i >= 0; i--)
+        for (var i = _casts.Count - 1; i >= 0; i--)
         {
-            ref var c = ref _casts[i];
+            ref var slot = ref _casts[i];
             EncounterActor actor = default;
-            var hasLiveCaster = c.CasterId != 0UL && world.TryFindActor(c.CasterId, out actor);
-            var stillCastingSame = hasLiveCaster && actor.IsCasting && actor.CastActionId == ActionId;
+            var hasLiveCaster = slot.CasterId != 0UL && world.TryFindActor(slot.CasterId, out actor);
+            var stillCastingSame = hasLiveCaster && actor.IsCasting && actor.CastActionId == slot.ActionId;
 
-            if (!c.IsDelayedQueueItem && stillCastingSame)
+            if (!slot.Payload.IsDelayedQueueItem && stillCastingSame)
             {
-                if (actor.CastRemainingSec > 0.05f)
+                var resolveRemaining = actor.ResolveRemainingSecOrCast;
+                if (resolveRemaining > 0.05f)
                 {
-                    var liveEnd = world.NowSec + actor.CastRemainingSec;
-                    if (liveEnd > c.EndSec)
+                    var liveEnd = world.NowSec + resolveRemaining;
+                    if (liveEnd > slot.EndSec)
                     {
-                        c.EndSec = liveEnd;
-                        c.StartSec = MathF.Max(world.NowSec, liveEnd - 0.35f);
+                        slot.EndSec = liveEnd;
+                        slot.StartSec = MathF.Max(world.NowSec, liveEnd - 0.35f);
                     }
                 }
-                else if (world.NowSec >= c.EndSec)
+                else if (world.NowSec >= slot.EndSec)
                 {
-                    c.EndSec = world.NowSec + 0.25f;
+                    slot.EndSec = world.NowSec + 0.25f;
                 }
             }
 
-            if (!c.IsDelayedQueueItem && hasLiveCaster && actor.IsDead)
+            if (!slot.Payload.IsDelayedQueueItem && hasLiveCaster && actor.IsDead)
             {
-                RemoveAt(i);
+                _casts.RemoveAtPreserveOrder(i);
                 continue;
             }
 
-            if (c.IsDelayedQueueItem && _clearOnEventCastActionId != 0u)
+            if (slot.Payload.IsDelayedQueueItem && _clearOnEventCastActionId != 0u)
             {
-                if (world.NowSec > MathF.Max(c.EndSec, c.ActivateAtSec) + DelayedEventCastStaleTimeoutSec && !stillCastingSame)
+                if (world.NowSec > MathF.Max(slot.EndSec, slot.Payload.ActivateAtSec) + DelayedEventCastStaleTimeoutSec && !stillCastingSame)
                 {
-                    RemoveAt(i);
+                    _casts.RemoveAtPreserveOrder(i);
                     continue;
                 }
             }
-            else if (world.NowSec > c.EndSec + 0.15f && !stillCastingSame)
+            else if (world.NowSec > slot.EndSec + 0.15f && !stillCastingSame)
             {
-                RemoveAt(i);
+                _casts.RemoveAtPreserveOrder(i);
                 continue;
             }
 
-            if (OriginSource == AoeOriginSource.TargetActor && (FollowSourceActor || !c.TargetOriginResolved))
+            if (OriginSource == AoeOriginSource.TargetActor && (FollowSourceActor || !slot.Payload.TargetOriginResolved))
             {
-                var resolvedTargetId = hasLiveCaster && actor.CastTargetId != 0UL ? actor.CastTargetId : c.TargetId;
+                var resolvedTargetId = hasLiveCaster && actor.CastTargetId != 0UL ? actor.CastTargetId : slot.Payload.TargetId;
                 if (resolvedTargetId != 0UL && world.TryFindActor(resolvedTargetId, out var tgt))
                 {
-                    c.OriginXZ = tgt.PosXZ;
-                    c.TargetId = resolvedTargetId;
-                    c.TargetOriginResolved = true;
+                    slot.Payload.OriginXZ = tgt.PosXZ;
+                    slot.Payload.TargetId = resolvedTargetId;
+                    slot.Payload.TargetOriginResolved = true;
                 }
             }
             else if (FollowSourceActor && hasLiveCaster && OriginSource == AoeOriginSource.SourceActor)
             {
-                c.OriginXZ = actor.PosXZ;
-                c.FacingRad = actor.FacingRad + FacingOffsetRad;
+                slot.Payload.OriginXZ = actor.PosXZ;
+                slot.Payload.FacingRad = actor.FacingRad + FacingOffsetRad;
             }
         }
     }
@@ -325,26 +380,28 @@ public sealed class SimpleAoeComponent : EncounterComponent
     /// <inheritdoc />
     public override void Emit(in EncounterWorldView world, IMechanicSink sink)
     {
-        if (_count == 0 || _gateActiveCount > 0)
+        if (_casts.Count == 0 || _gateActiveCount > 0)
             return;
 
         var earliestStartSec = float.PositiveInfinity;
-        if (_count > 1)
+        if (_casts.Count > 1)
         {
-            for (var i = 0; i < _count; i++)
+            for (var i = 0; i < _casts.Count; i++)
             {
-                if (_casts[i].IsDelayedQueueItem && _casts[i].EndSec > world.NowSec && _casts[i].StartSec < earliestStartSec)
-                    earliestStartSec = _casts[i].StartSec;
+                ref readonly var item = ref _casts[i];
+                if (item.Payload.IsDelayedQueueItem && item.EndSec > world.NowSec && item.StartSec < earliestStartSec)
+                    earliestStartSec = item.StartSec;
             }
         }
 
         var futureEmitted = 0;
         var emittedRisky = 0;
-        var emittedCount = Math.Min(_count, _maxCasts);
+        var emittedCount = Math.Min(_casts.Count, _maxCasts);
         for (var i = 0; i < emittedCount; i++)
         {
-            ref readonly var c = ref _casts[i];
-            var isWithinRiskyWindow = _riskyWithSecondsLeft <= 0f || (c.EndSec - world.NowSec) <= _riskyWithSecondsLeft;
+            ref readonly var slot = ref _casts[i];
+            ref readonly var p = ref slot.Payload;
+            var isWithinRiskyWindow = _riskyWithSecondsLeft <= 0f || (slot.EndSec - world.NowSec) <= _riskyWithSecondsLeft;
             var isRisky = isWithinRiskyWindow && emittedRisky < _maxRisky;
             if (!isRisky)
                 continue;
@@ -352,34 +409,34 @@ public sealed class SimpleAoeComponent : EncounterComponent
 
             var spec = Shape switch
             {
-                HazardShape.Circle => HazardSpec.Circle(c.OriginXZ, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
-                HazardShape.Donut => HazardSpec.Donut(c.OriginXZ, Param2, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
-                HazardShape.Cone => HazardSpec.Cone(c.OriginXZ, c.FacingRad, Param1, Param2, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
+                HazardShape.Circle => HazardSpec.Circle(p.OriginXZ, Param1, slot.StartSec, slot.EndSec, ownerEntityId: slot.CasterId, id: p.HazardId, dangerWeight: DangerWeight, actionId: slot.ActionId),
+                HazardShape.Donut => HazardSpec.Donut(p.OriginXZ, Param2, Param1, slot.StartSec, slot.EndSec, ownerEntityId: slot.CasterId, id: p.HazardId, dangerWeight: DangerWeight, actionId: slot.ActionId),
+                HazardShape.Cone => HazardSpec.Cone(p.OriginXZ, p.FacingRad, Param1, Param2, slot.StartSec, slot.EndSec, ownerEntityId: slot.CasterId, id: p.HazardId, dangerWeight: DangerWeight, actionId: slot.ActionId),
                 HazardShape.DonutSector => new HazardSpec
                 {
-                    Id = c.HazardId, ActionId = ActionId, Shape = HazardShape.DonutSector, Certainty = HazardCertainty.DeterministicStatic,
-                    OriginXZ = c.OriginXZ, FacingRad = c.FacingRad, Param1 = Param1, Param2 = Param2, Param3 = Param3,
-                    OwnerEntityId = c.CasterId, TargetPartyMask = PartyBitMask.All8,
-                    StartSec = c.StartSec, EndSec = c.EndSec, DangerWeight = DangerWeight
+                    Id = p.HazardId, ActionId = slot.ActionId, Shape = HazardShape.DonutSector, Certainty = HazardCertainty.DeterministicStatic,
+                    OriginXZ = p.OriginXZ, FacingRad = p.FacingRad, Param1 = Param1, Param2 = Param2, Param3 = Param3,
+                    OwnerEntityId = slot.CasterId, TargetPartyMask = PartyBitMask.All8,
+                    StartSec = slot.StartSec, EndSec = slot.EndSec, DangerWeight = DangerWeight
                 },
-                HazardShape.Rect => HazardSpec.Rect(c.OriginXZ, c.FacingRad, c.LengthOverride, Param2, c.StartSec, c.EndSec, Param3, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
-                HazardShape.Cross => HazardSpec.Cross(c.OriginXZ, c.FacingRad, Param1, Param2, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId),
+                HazardShape.Rect => HazardSpec.Rect(p.OriginXZ, p.FacingRad, p.LengthOverride, Param2, slot.StartSec, slot.EndSec, Param3, ownerEntityId: slot.CasterId, id: p.HazardId, dangerWeight: DangerWeight, actionId: slot.ActionId),
+                HazardShape.Cross => HazardSpec.Cross(p.OriginXZ, p.FacingRad, Param1, Param2, slot.StartSec, slot.EndSec, ownerEntityId: slot.CasterId, id: p.HazardId, dangerWeight: DangerWeight, actionId: slot.ActionId),
                 HazardShape.Capsule => new HazardSpec
                 {
-                    Id = c.HazardId, ActionId = ActionId, Shape = HazardShape.Capsule, Certainty = HazardCertainty.DeterministicStatic,
-                    OriginXZ = c.OriginXZ, SecondaryXZ = c.SecondaryXZ, Param1 = Param1,
-                    OwnerEntityId = c.CasterId, TargetPartyMask = PartyBitMask.All8,
-                    StartSec = c.StartSec, EndSec = c.EndSec, DangerWeight = DangerWeight
+                    Id = p.HazardId, ActionId = slot.ActionId, Shape = HazardShape.Capsule, Certainty = HazardCertainty.DeterministicStatic,
+                    OriginXZ = p.OriginXZ, SecondaryXZ = p.SecondaryXZ, Param1 = Param1,
+                    OwnerEntityId = slot.CasterId, TargetPartyMask = PartyBitMask.All8,
+                    StartSec = slot.StartSec, EndSec = slot.EndSec, DangerWeight = DangerWeight
                 },
-                _ => HazardSpec.Circle(c.OriginXZ, Param1, c.StartSec, c.EndSec, ownerEntityId: c.CasterId, id: c.HazardId, dangerWeight: DangerWeight, actionId: ActionId)
+                _ => HazardSpec.Circle(p.OriginXZ, Param1, slot.StartSec, slot.EndSec, ownerEntityId: slot.CasterId, id: p.HazardId, dangerWeight: DangerWeight, actionId: slot.ActionId)
             };
             sink.SubmitHazard(in spec);
 
-            if (c.IsDelayedQueueItem
+            if (p.IsDelayedQueueItem
                 && futureEmitted < MaxFutureSteps
-                && c.EndSec > world.NowSec
+                && slot.EndSec > world.NowSec
                 && float.IsFinite(earliestStartSec)
-                && c.StartSec > earliestStartSec + 0.25f)
+                && slot.StartSec > earliestStartSec + 0.25f)
             {
                 sink.SubmitFutureHazard(in spec);
                 futureEmitted++;
@@ -397,10 +454,36 @@ public sealed class SimpleAoeComponent : EncounterComponent
         return false;
     }
 
-    private void RemoveAt(int index)
+    private static uint[] NormalizeActionIds(uint[]? actionIds)
     {
-        var remaining = _count - index - 1;
-        if (remaining > 0) Array.Copy(_casts, index + 1, _casts, index, remaining);
-        _casts[--_count] = default;
+        if (actionIds is null || actionIds.Length == 0)
+            return [];
+        var validCount = 0;
+        for (var i = 0; i < actionIds.Length; i++)
+        {
+            if (actionIds[i] != 0u && !ContainsBefore(actionIds, i, actionIds[i]))
+                validCount++;
+        }
+        if (validCount == 0)
+            return [];
+        var result = new uint[validCount];
+        var write = 0;
+        for (var i = 0; i < actionIds.Length; i++)
+        {
+            var id = actionIds[i];
+            if (id != 0u && !ContainsBefore(actionIds, i, id))
+                result[write++] = id;
+        }
+        return result;
+    }
+
+    private static bool ContainsBefore(uint[] ids, int endExclusive, uint target)
+    {
+        for (var i = 0; i < endExclusive; i++)
+        {
+            if (ids[i] == target)
+                return true;
+        }
+        return false;
     }
 }

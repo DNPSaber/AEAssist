@@ -678,7 +678,8 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
         private void RegisterComponents()
         {
             // Source: Endwalker/Dungeon/D04KtisisHyperboreia/D041Lyssa.cs
-            ActivatePersistentComponent(new HeavySmashComponent(this));
+            // 25180 (Heavy Smash stack): Lumina cast=5.0s, ct=2, er=6, r=100 -> StackWithCast (uses StackGatherHelper for NPC buddies).
+            ActivatePersistentComponent(new StackWithCastComponent(this, 25180u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5.0f));
             ActivatePersistentComponent(new PunishingSliceComponent(this));
             ActivatePersistentComponent(new PillarPierceAoeComponent(this));
             // 25179 (Ice Pillar): Lumina cast=3.0s, ct=2, er=4, ta=false, r=0 -> SourceActor.
@@ -841,73 +842,6 @@ public sealed class D04ktisisHyperboreiaEncounterScript : MultiBossEncounterScri
                 var start = MathF.Max(world.NowSec, _endSec - 0.35f);
                 var spec = HazardSpec.Rect(_originXZ, _facingRad, 50f, 25f, start, _endSec, id: 25177u, dangerWeight: 3f, actionId: 25177u);
                 sink.SubmitHazard(in spec);
-            }
-        }
-
-        private sealed class HeavySmashComponent(EncounterModule module) : EncounterComponent(module)
-        {
-            private readonly StackWithCastComponent _inner = new(module, 25180u, 6f, isDonutStack: false, donutInnerRadiusYalms: 0f, defaultDurationSec: 5.0f);
-            private static readonly Vector2 BuddySafeCenter = new(-139f, 47f);
-            private bool _active;
-            private float _endSec;
-
-            public override void Reset()
-            {
-                _inner.Reset();
-                _active = false;
-            }
-
-            public override void RegisterOwnedIds(IMechanicSink sink) => _inner.RegisterOwnedIds(sink);
-
-            public override void OnCastStarted(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
-            {
-                _inner.OnCastStarted(in caster, in cast, nowSec);
-                if (cast.ActionId == 25180u)
-                {
-                    _active = true;
-                    _endSec = cast.EndSec > nowSec ? cast.EndSec : nowSec + 5f;
-                }
-            }
-
-            public override void OnCastFinished(in EncounterActor caster, in ActorCastInfo cast, float nowSec)
-            {
-                _inner.OnCastFinished(in caster, in cast, nowSec);
-                if (cast.ActionId == 25180u)
-                    _active = false;
-            }
-
-            public override void Update(in EncounterWorldView world)
-            {
-                _inner.Update(in world);
-                if (_active && world.NowSec > _endSec + 0.2f)
-                    _active = false;
-            }
-
-            public override void Emit(in EncounterWorldView world, IMechanicSink sink)
-            {
-                if (!_active)
-                    return;
-
-                for (var i = 0; i < world.Party.Length; i++)
-                {
-                    if (world.Party[i].IsNpcBuddy && world.Party[i].IsAlive)
-                    {
-                        sink.SubmitGoal(new GoalHintSpec
-                        {
-                            Kind = GoalHintKind.SoakDisk,
-                            TargetXZ = BuddySafeCenter,
-                            RadiusYalms = 5f,
-                            TargetPartyMask = PartyBitMask.All8,
-                            Weight = 4f,
-                            StartSec = world.NowSec,
-                            EndSec = _endSec,
-                            IsMandatory = true
-                        });
-                        return;
-                    }
-                }
-
-                _inner.Emit(in world, sink);
             }
         }
     }

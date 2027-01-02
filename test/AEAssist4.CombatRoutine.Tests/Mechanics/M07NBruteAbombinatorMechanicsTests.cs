@@ -266,9 +266,14 @@ public sealed class M07NBruteAbombinatorMechanicsTests
                 new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidNeoBombarianSpecial, 10_000L, 3, 1UL, TargetObjectId: BossEntityId)
             ]);
 
-            Assert.Equal(ArenaShape.Rect, module.CurrentBounds.Shape);
-            Assert.Equal(new Vector2(100f, 100f), module.CurrentBounds.CenterXZ);
+            var neoBounds = module.CurrentBounds.ToArenaBounds();
+            Assert.True(neoBounds.ContainsPlayer(new Vector2(100f, 100f)));
+            Assert.True(neoBounds.ContainsPlayer(new Vector2(100f, 5f)));
+            Assert.False(neoBounds.ContainsPlayer(new Vector2(100f, 55f)));
+            Assert.False(neoBounds.ContainsPlayer(new Vector2(83f, 5f)));
+            Assert.False(neoBounds.ContainsPlayer(new Vector2(117f, 5f)));
             Assert.Equal(2, sink.PlatformIslands.Length);
+            Assert.Equal(12.5f, sink.PlatformIslands[1].Bounds.HalfWidthOrRadius);
             Assert.False(sink.Knockbacks.IsEmpty);
             Assert.Equal(KinematicsKind.Knockback, sink.Knockbacks[0].Kind);
             Assert.Equal(58f, sink.Knockbacks[0].DistanceYalms);
@@ -282,12 +287,236 @@ public sealed class M07NBruteAbombinatorMechanicsTests
 
             Assert.Equal(ArenaShape.Rect, module.CurrentBounds.Shape);
             Assert.Equal(new Vector2(100f, 5f), module.CurrentBounds.CenterXZ);
-            Assert.Equal(20f, module.CurrentBounds.HalfWidthOrRadius);
+            Assert.Equal(12.5f, module.CurrentBounds.HalfWidthOrRadius);
             Assert.Equal(25f, module.CurrentBounds.HalfLength);
             Assert.True(sink.Knockbacks.IsEmpty);
 
+            // Transition to P3 underground arena (100, 5, 20x20) via MapEffect(0x01, 0x00020001).
+            Step(module, tracker, sink, 120_000L, ref frameIdx, DpsId, JobId.Samurai, JobRole.MeleeDps, new Vector2(100f, 10f), [idleBoss], party,
+            [
+                new CombatEvent(CombatEventKind.MapEffect, 0UL, 0x00020001u, 120_000L, 0, 3UL, AuxiliaryValue: 1u)
+            ]);
+            Assert.Equal(ArenaShape.Rect, module.CurrentBounds.Shape);
+            Assert.Equal(new Vector2(100f, 5f), module.CurrentBounds.CenterXZ);
+            Assert.Equal(20f, module.CurrentBounds.HalfWidthOrRadius);
+            Assert.Equal(20f, module.CurrentBounds.HalfLength);
+
             module.ResetRun();
             Assert.Equal(new Vector2(100f, 100f), module.CurrentBounds.CenterXZ);
+            Assert.Equal(20f, module.CurrentBounds.HalfLength);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void QuarrySwampRecognizesDeadBloomingAbominationCorpsesAndSolvesToShelter()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = (EncounterModule)loaded.Script!;
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+
+            var playerPos = new Vector2(103.256f, 93.797f);
+            var boss = MakeNpc(BossEntityId, BossDataId, new Vector3(93.492f, 0f, 105.18f), isCasting: true, castActionId: AidQuarrySwamp, castRemainingMs: 3966L, castTotalMs: 4000L, castLocation: new Vector3(93.492f, 0f, 105.18f));
+            EntitySnapshot MakeDeadAdd(ulong id, float x, float z) => new(
+                ObjectId: id, DataId: AddDataId, Category: CombatEntityCategory.Friendly,
+                PositionYalms: new Vector3(x, 0f, z), HitboxRadiusYalms: 3.4f, FacingRadians: 0f,
+                IsMoving: false, IsCasting: false, CastActionId: null, CastRemainingMs: null,
+                IsTargetable: false, IsHostile: false, IsDead: true, InCombat: false,
+                CurrentHp: 0u, MaxHp: 376_000u, CurrentMp: 0u, MaxMp: 0u, CurrentTargetObjectId: null)
+            { ObjectKind = EntityObjectKind.BattleNpc };
+
+            EntitySnapshot[] entities =
+            [
+                boss,
+                MakeDeadAdd(0x40000301UL, 101.091f, 104.936f),
+                MakeDeadAdd(0x40000302UL, 92.973f, 98.527f),
+                MakeDeadAdd(0x40000303UL, 99.504f, 98.497f),
+                MakeDeadAdd(0x40000304UL, 93.614f, 92.607f)
+            ];
+            var party = new PartyMemberSnapshot[] { MakeMember(0, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector3(playerPos.X, 0f, playerPos.Y)) };
+
+            Step(module, tracker, sink, 76_270L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, playerPos, entities, party,
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidQuarrySwamp, 76_270L, 3, 1UL, TargetObjectId: BossEntityId)
+            ]);
+
+            Assert.Equal(1, sink.Hazards.Length);
+            Assert.Equal(HazardKind.LineOfSight, sink.Hazards[0].Kind);
+            Assert.Equal(4, sink.Hazards[0].LoSBlockerCount);
+            Assert.False(sink.Hazards[0].LoSBlockersImpassable);
+
+            var solver = new HybridAvoidanceSolver();
+            var ws = new SolverWorkspace();
+            var domain = WalkableDomain.FromArena(module.CurrentBounds.ToArenaBounds());
+            var hazards = sink.Hazards.ToArray();
+            var cfg = SolverConfig.Default with { SafetyMarginYalms = 0.25f, ArrivalDeadbandYalms = 0.25f };
+            var res = solver.Solve(ws, in domain, hazards, GoalSpec.None(), SolverPlayerState.Standing(playerPos, 6.0f), nowSec: 0f, in cfg);
+            Assert.NotEqual(SolveTier.Unavoidable, res.Tier);
+            Assert.True(hazards[0].SignedDistance(res.TargetPoint) >= 0f);
+            Assert.True(res.TargetPoint.X < 118f, $"Expected shelter behind add instead of fleeing to edge {res.TargetPoint}");
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void NeoBombarianSpecialSolvesSafeNorthLaunchToLandOnP2Bridge()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = (EncounterModule)loaded.Script!;
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+
+            var playerPos = new Vector2(104.063f, 99.208f);
+            var party = new PartyMemberSnapshot[] { MakeMember(0, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector3(playerPos.X, 0f, playerPos.Y)) };
+            var boss = MakeNpc(BossEntityId, BossDataId, new Vector3(99.992f, 0f, 99.992f), isCasting: true, castActionId: AidNeoBombarianSpecial, castRemainingMs: 7965L, castTotalMs: 7700L);
+
+            Step(module, tracker, sink, 116_770L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, playerPos, [boss], party,
+            [
+                new CombatEvent(CombatEventKind.CastStarted, BossEntityId, AidNeoBombarianSpecial, 116_770L, 3, 1UL, TargetObjectId: BossEntityId)
+            ]);
+
+            // Advance to 118.50s (remaining ~6.23s, cleanly inside L0HorizonSafeSec 6.0s + SnapshotCushionSec 0.45s).
+            var bossMid = MakeNpc(BossEntityId, BossDataId, new Vector3(99.992f, 0f, 99.992f), isCasting: true, castActionId: AidNeoBombarianSpecial, castRemainingMs: 6235L, castTotalMs: 7700L);
+            var nowSec = Step(module, tracker, sink, 118_500L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, playerPos, [bossMid], party, Array.Empty<CombatEvent>());
+
+            var arena = module.CurrentBounds.ToArenaBounds();
+            var preImage = sink.Knockbacks[0].ToKnockbackPreImage();
+            var kbPrim = preImage.ToHazardPrimitive(in arena, id: 42287u);
+
+            var kernel = new TacticalPipelineKernel(new StopwatchComputeClock());
+            var input = new TacticalInputSlot();
+            input.ArenaSummary = new TacticalArenaSummary { Arena = arena };
+            input.PlatformIslandCount = sink.PlatformIslands.Length;
+            for (var i = 0; i < sink.PlatformIslands.Length; i++)
+                input.PlatformIslands[i] = sink.PlatformIslands[i];
+            input.NowSec = nowSec;
+            input.SelfPositionXZ = playerPos;
+            input.ExtrapolatedSelfXZ = playerPos;
+            input.MoveSpeedYalmsPerSec = 6.0f;
+            input.Hazards[0] = kbPrim;
+            input.HazardCount = 1;
+            input.Goal = GoalSpec.None();
+            input.SolverConfig = SolverConfig.Default with { SafetyMarginYalms = 0.25f, ArrivalDeadbandYalms = 0.25f };
+            var output = new CommittedTrajectoryPlan();
+            var cancel = new SolveCancellationToken();
+            kernel.Solve(input, output, ref cancel);
+
+            Assert.True(output.IsValid);
+            Assert.NotEqual(SolveTier.Unavoidable, output.Tier);
+            var landing = preImage.ComputeLandingPoint(output.TargetPointXZ);
+            Assert.True(output.TargetPointXZ.Y < 88f, $"Expected north launch inside P1, got {output.TargetPointXZ}");
+            Assert.InRange(landing.X, 88f, 112f);
+            Assert.InRange(landing.Y, -19.5f, 29.5f);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void P2BridgeBoundsRejectFlanksOutside12Point5Yalms()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = (EncounterModule)loaded.Script!;
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+
+            var boss = MakeNpc(BossEntityId, BossDataId, new Vector3(100f, 0f, 5f));
+            var party = new PartyMemberSnapshot[] { MakeMember(0, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector3(96.49f, 0f, 3.28f)) };
+            Step(module, tracker, sink, 130_000L, ref frameIdx, DpsId, JobId.Machinist, JobRole.RangedDps, new Vector2(96.49f, 3.28f), [boss], party,
+            [
+                new CombatEvent(CombatEventKind.ActionEffect, BossEntityId, AidNeoBombarianSpecial, 129_900L, 3, 1UL, TargetObjectId: BossEntityId)
+            ]);
+
+            var p2Bounds = module.CurrentBounds.ToArenaBounds();
+            Assert.False(p2Bounds.ContainsPlayer(new Vector2(84.70f, 6.66f)));
+            Assert.False(p2Bounds.ContainsPlayer(new Vector2(116.66f, 13.33f)));
+
+            var clampedWest = p2Bounds.ClampInside(new Vector2(84.70f, 6.66f));
+            var clampedEast = p2Bounds.ClampInside(new Vector2(116.66f, 13.33f));
+            Assert.InRange(clampedWest.X, 88f, 112f);
+            Assert.InRange(clampedEast.X, 88f, 112f);
+        }
+        finally
+        {
+            TryDeleteTempDir(tempDir);
+        }
+    }
+
+    [Fact]
+    public void PostClearOutOfCombatInP3DoesNotOscillateBetweenP1AndP3()
+    {
+        using var loaded = LoadScript(out var tempDir);
+        try
+        {
+            var module = (EncounterModule)loaded.Script!;
+            var tracker = new EncounterWorldTracker();
+            var sink = new EncounterMechanicSink();
+            ulong frameIdx = 1UL;
+
+            void StepPos(long nowMs, Vector3 pos, bool inCombat, EntitySnapshot[] entities)
+            {
+                var party = new PartyMemberSnapshot[] { MakeMember(0, DpsId, JobId.Machinist, JobRole.RangedDps, pos) };
+                var frame = new CombatFrame
+                {
+                    Header = new CombatFrameHeader(nowMs, TerritoryM7N, frameIdx++),
+                    Player = new PlayerSnapshot(
+                        DpsId, JobId.Machinist, 100, pos, 3.029f,
+                        203_221u, 203_221u, 10_000u, 10_000u,
+                        false, false, null, null, false, inCombat, 0UL)
+                    { Role = JobRole.RangedDps },
+                    Entities = entities,
+                    Party = party,
+                    Statuses = Array.Empty<StatusSnapshot>(),
+                    Events = new CombatEventBatch(
+                        Math.Max(0L, nowMs - 16L), nowMs, new EventLoss(EventLossKind.Complete, null), Array.Empty<CombatEvent>())
+                };
+                var world = tracker.ProcessFrame(in frame, activeModule: module);
+                sink.BeginFrame(world.NowSec);
+                module.Update(in world);
+                module.Emit(in world, sink);
+            }
+
+            // Enter P3 in combat at exact live player coordinates.
+            var p3Pos = new Vector3(99.59f, -200f, -14.37f);
+            var aliveBoss = MakeNpc(BossEntityId, BossDataId, new Vector3(100f, -200f, 5f));
+            StepPos(300_000L, p3Pos, inCombat: true, [aliveBoss]);
+            Assert.Equal(new Vector2(100f, 5f), module.CurrentBounds.CenterXZ);
+            Assert.Equal(20f, module.CurrentBounds.HalfWidthOrRadius);
+            Assert.Equal(20f, module.CurrentBounds.HalfLength);
+
+            // Out of combat on the P3 floor across 5 consecutive frames: must stay stably in P3.
+            for (var i = 1; i <= 5; i++)
+            {
+                StepPos(300_000L + (i * 16L), p3Pos, inCombat: false, Array.Empty<EntitySnapshot>());
+                Assert.Equal(ArenaShape.Rect, module.CurrentBounds.Shape);
+                Assert.Equal(new Vector2(100f, 5f), module.CurrentBounds.CenterXZ);
+                Assert.Equal(20f, module.CurrentBounds.HalfWidthOrRadius);
+                Assert.Equal(20f, module.CurrentBounds.HalfLength);
+            }
+
+            // Returning out of combat to P1 elevation immediately resets to P1 bounds.
+            StepPos(301_000L, new Vector3(100f, 0f, 110f), inCombat: false, Array.Empty<EntitySnapshot>());
+            Assert.Equal(ArenaShape.Rect, module.CurrentBounds.Shape);
+            Assert.Equal(new Vector2(100f, 100f), module.CurrentBounds.CenterXZ);
+            Assert.Equal(20f, module.CurrentBounds.HalfWidthOrRadius);
             Assert.Equal(20f, module.CurrentBounds.HalfLength);
         }
         finally
@@ -335,7 +564,7 @@ public sealed class M07NBruteAbombinatorMechanicsTests
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(6f, sink.Hazards[0].Param1, 2);
             Assert.True(sink.Hazards[0].StartSec >= sink.Hazards[0].EndSec - 0.5f);
-            Assert.Equal(AidBrutalSmash2, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidBrutalSmash2, sink.Hazards[0].ActionId);
 
             // Clears immediately on ActionEffect 42273 (or 42272).
             Step(module, tracker, sink, 31_000L, ref frameIdx, DpsId, JobId.Samurai, JobRole.MeleeDps, new Vector2(dpsPos.X, dpsPos.Z), [boss], party,
@@ -374,7 +603,7 @@ public sealed class M07NBruteAbombinatorMechanicsTests
 
             Assert.Equal(2, sink.Hazards.Length);
             Assert.Equal(new Vector2(100f, 5f), module.CurrentBounds.CenterXZ);
-            var metas = sink.HazardMeta.ToArray();
+            var metas = sink.Hazards.ToArray();
             Assert.Contains(metas, m => m.ActionId == AidLashingLariat1);
             Assert.Contains(metas, m => m.ActionId == AidBrutishSwingWallDonutSectorLong);
 
@@ -436,7 +665,7 @@ public sealed class M07NBruteAbombinatorMechanicsTests
             {
                 Assert.Equal(HazardKind.Circle, sink.Hazards[i].Kind);
                 Assert.Equal(25f, sink.Hazards[i].Param1, 2);
-                Assert.Equal(AidExplosion, sink.HazardMeta[i].ActionId);
+                Assert.Equal(AidExplosion, sink.Hazards[i].ActionId);
             }
 
             module.ResetRun();
@@ -491,7 +720,7 @@ public sealed class M07NBruteAbombinatorMechanicsTests
             Step(module, tracker, sink, 26_300L, ref frameIdx, DpsId, JobId.Samurai, JobRole.MeleeDps, new Vector2(dpsPos.X, dpsPos.Z), [boss], party, Array.Empty<CombatEvent>());
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(24f, sink.Hazards[0].Param1, 2);
-            Assert.Equal(AidAbominableBlink, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidAbominableBlink, sink.Hazards[0].ActionId);
             Step(module, tracker, sink, 26_400L, ref frameIdx, DpsId, JobId.Samurai, JobRole.MeleeDps, new Vector2(dpsPos.X, dpsPos.Z), [boss], party,
             [
                 new CombatEvent(CombatEventKind.ActionEffect, HelperEntityId, AidAbominableBlink, 26_400L, 3, 4UL, TargetObjectId: MainTankId)

@@ -27,12 +27,15 @@ public sealed partial class DutyFlowEngine
         for (var wpStep = 0; wpStep < MaxSameTickAdvances; wpStep++)
         {
             // 战斗位移后跳过已经越过的旧路点，避免脱战后往回倒跑。
+            var prevWpIndex = _node.Pull.WaypointIndex;
             SkipPassedWaypoints(ctx.PlayerPosition, node);
+            if (_node.Pull.WaypointIndex != prevWpIndex)
+                _node.Pull.HadCombatOnCurrentNode = false;
 
-            var isFinalAnchor = _node.WaypointIndex >= node.Waypoints.Count;
+            var isFinalAnchor = _node.Pull.WaypointIndex >= node.Waypoints.Count;
             var target = isFinalAnchor
                 ? node.Position.ToVector3()
-                : node.Waypoints[_node.WaypointIndex].ToVector3();
+                : node.Waypoints[_node.Pull.WaypointIndex].ToVector3();
 
             var ignoreCombat = node.IgnoreCombat;
             var senseRadius = MathF.Max(node.ClearRadiusYalms, PartyCombatSenseRadiusYalms);
@@ -58,31 +61,31 @@ public sealed partial class DutyFlowEngine
                     return combatLandingResult;
 
                 AbortActiveSetPosPullNpcIfNeeded();
-                _node.HadCombatOnCurrentNode = true;
+                if (IsWithinHeight(ctx.PlayerPosition, target, MathF.Max(node.ClearRadiusYalms, node.ToleranceYalms), CrossFloorDeltaYalms))
+                    _node.Pull.HadCombatOnCurrentNode = true;
                 ClearSetPosPullNpcPostLandingTimer();
                 ClearSetPosPullNpcWaypointSettleTimer();
-                _node.EngageWaitStartSec = float.NegativeInfinity;
-                _node.WasPullCombatActive = true;
-                _node.CombatClearSinceSec = float.NegativeInfinity;
+                _node.Pull.EngageWaitTimer.Reset();
+                _node.Pull.WasPullCombatActive = true;
+                _node.Pull.CombatClearTimer.Reset();
                 return HoldForCombat(in ctx);
             }
 
             // 脱战短防抖：吸收亲信队友慢半拍脱战或节点多波次宽限引起的 CombatHold <-> RunningNode 翻转。
             var combatExitDebounce = MathF.Max(CombatHoldExitDebounceSec, node.PostCombatWaveGraceSec);
-            if (!ignoreCombat && !inCombatNow && _node.WasPullCombatActive && _state == DutyFlowState.CombatHold)
+            if (!ignoreCombat && !inCombatNow && _node.Pull.WasPullCombatActive && _state == DutyFlowState.CombatHold)
             {
-                if (float.IsNegativeInfinity(_node.CombatClearSinceSec))
-                    _node.CombatClearSinceSec = ctx.NowSec;
-                if ((ctx.NowSec - _node.CombatClearSinceSec) < combatExitDebounce)
+                _node.Pull.CombatClearTimer.StartIfNotRunning(ctx.NowSec);
+                if (!_node.Pull.CombatClearTimer.HasElapsed(ctx.NowSec, combatExitDebounce))
                     return HoldForCombat(in ctx);
 
-                _node.WasPullCombatActive = false;
-                _node.CombatClearSinceSec = float.NegativeInfinity;
+                _node.Pull.WasPullCombatActive = false;
+                _node.Pull.CombatClearTimer.Reset();
             }
             else if (!inCombatNow)
             {
-                _node.WasPullCombatActive = false;
-                _node.CombatClearSinceSec = float.NegativeInfinity;
+                _node.Pull.WasPullCombatActive = false;
+                _node.Pull.CombatClearTimer.Reset();
             }
 
             // 脱战或行进中若玩家已经越过当前 PullAnchor 到达下游拉怪节点（严禁跨越门/机关/转场等必经门控），直接前向衔接，避免往回倒跑旧锚点。
@@ -92,7 +95,7 @@ public sealed partial class DutyFlowEngine
             }
 
             // SetPos 传送模式下，落向战斗点位或长距离路点前先高空悬停拉取滞后的亲信 NPC，减少道中单人落怪堆暴毙。
-            if (TryRunSetPosPullNpc(in ctx, node, _node.WaypointIndex, target, isFinalAnchor, out var pullNpcResult))
+            if (TryRunSetPosPullNpc(in ctx, node, _node.Pull.WaypointIndex, target, isFinalAnchor, out var pullNpcResult))
                 return pullNpcResult;
 
             // 若需等待治疗回蓝或远离滞后治疗超过牵引距离，限时暂缓推进并挂起自动选敌；带进入/退出迟滞防 25y 边沿抖动。
@@ -101,10 +104,9 @@ public sealed partial class DutyFlowEngine
                 && ctx.NowSec < _healerWaitCooldownUntilSec;
             if (!ignoreCombat && !partyOrEnemyCombat && !anyPartyInCombat && !healerWaitCoolingDown && NeedsHealerWait(in ctx, profile, target))
             {
-                if (float.IsNegativeInfinity(_node.HealerWaitStartSec))
-                    _node.HealerWaitStartSec = ctx.NowSec;
+                _node.Pull.HealerWaitTimer.StartIfNotRunning(ctx.NowSec);
 
-                if ((ctx.NowSec - _node.HealerWaitStartSec) < HealerWaitTimeoutSec)
+                if (!_node.Pull.HealerWaitTimer.HasElapsed(ctx.NowSec, HealerWaitTimeoutSec))
                 {
                     ApplyCombatState(active: false, suspendAutoTarget: true);
                     _watchdog.Reset(ctx.PlayerPosition, ctx.NowSec);
@@ -112,15 +114,15 @@ public sealed partial class DutyFlowEngine
                     return BuildResult(DutyFlowMoveRequest.None, default, shouldAbort: false);
                 }
 
-                _node.IsWaitingForHealer = false;
-                _node.HealerWaitStartSec = float.NegativeInfinity;
+                _node.Pull.IsWaitingForHealer = false;
+                _node.Pull.HealerWaitTimer.Reset();
                 _healerWaitCooldownUntilSec = ctx.NowSec + HealerWaitTimeoutCooldownSec;
             }
             else
             {
-                _node.HealerWaitStartSec = float.NegativeInfinity;
+                _node.Pull.HealerWaitTimer.Reset();
                 if (ignoreCombat || healerWaitCoolingDown || partyOrEnemyCombat || anyPartyInCombat)
-                    _node.IsWaitingForHealer = false;
+                    _node.Pull.IsWaitingForHealer = false;
             }
 
             if (IsWithin(ctx.PlayerPosition, target, node.ToleranceYalms))
@@ -140,7 +142,8 @@ public sealed partial class DutyFlowEngine
                     }
 
                     ClearSetPosPullNpcWaypointSettleTimer();
-                    _node.WaypointIndex++;
+                    _node.Pull.WaypointIndex++;
+                    _node.Pull.HadCombatOnCurrentNode = false;
                     ResetAutoSlopeSegmentState();
                     continue;
                 }
@@ -148,11 +151,11 @@ public sealed partial class DutyFlowEngine
                 // WallToWall 到达终锚点时若处于战斗中，停下清怪（IgnoreCombat 节点直接推进）。
                 if (inCombatNow)
                 {
-                    _node.HadCombatOnCurrentNode = true;
+                    _node.Pull.HadCombatOnCurrentNode = true;
                     ClearSetPosPullNpcPostLandingTimer();
-                    _node.EngageWaitStartSec = float.NegativeInfinity;
-                    _node.WasPullCombatActive = true;
-                    _node.CombatClearSinceSec = float.NegativeInfinity;
+                    _node.Pull.EngageWaitTimer.Reset();
+                    _node.Pull.WasPullCombatActive = true;
+                    _node.Pull.CombatClearTimer.Reset();
                     return HoldForCombat(in ctx);
                 }
 
@@ -160,9 +163,8 @@ public sealed partial class DutyFlowEngine
                 if (!ignoreCombat && HasHostileWithin(in ctx, target, node.ClearRadiusYalms))
                 {
                     ClearSetPosPullNpcPostLandingTimer();
-                    if (float.IsNegativeInfinity(_node.EngageWaitStartSec))
-                        _node.EngageWaitStartSec = ctx.NowSec;
-                    if ((ctx.NowSec - _node.EngageWaitStartSec) < PullEngageTimeoutSec)
+                    _node.Pull.EngageWaitTimer.StartIfNotRunning(ctx.NowSec);
+                    if (!_node.Pull.EngageWaitTimer.HasElapsed(ctx.NowSec, PullEngageTimeoutSec))
                         return HoldForCombat(in ctx);
                 }
 
@@ -184,7 +186,7 @@ public sealed partial class DutyFlowEngine
             SetState(DutyFlowState.RunningNode);
             var distSq = HorizontalDistanceSquared(ctx.PlayerPosition, target);
             var stopDist = Math.Clamp(node.ToleranceYalms * StopDistanceFactor, 0.35f, 3.8f);
-            var segOrigin = ResolveWaypointSegmentOrigin(node, _node.WaypointIndex);
+            var segOrigin = ResolveWaypointSegmentOrigin(node, _node.Pull.WaypointIndex);
             return IssueMoveWithWatchdog(
                 in ctx,
                 target,
@@ -220,19 +222,19 @@ public sealed partial class DutyFlowEngine
     {
         if (_document?.RequiresDirectTeleport == true || ShouldBypassHealerWaitForSetPosPullNpc(in ctx, target))
         {
-            _node.IsWaitingForHealer = false;
+            _node.Pull.IsWaitingForHealer = false;
             return false;
         }
 
         if (HasAnyPartyMemberInCombat(in ctx))
         {
-            _node.IsWaitingForHealer = false;
+            _node.Pull.IsWaitingForHealer = false;
             return false;
         }
 
         if (!TryGetHealer(in ctx, out var healer, excludeSelf: true))
         {
-            _node.IsWaitingForHealer = false;
+            _node.Pull.IsWaitingForHealer = false;
             return false;
         }
 
@@ -240,7 +242,7 @@ public sealed partial class DutyFlowEngine
         var resolvedRole = profile.Role != DutyFlowRoleCategory.None ? profile.Role : ctx.PlayerRole;
         if (!healer.IsNpcBuddy && resolvedRole != DutyFlowRoleCategory.Tank && HasAlivePartyTank(in ctx))
         {
-            _node.IsWaitingForHealer = false;
+            _node.Pull.IsWaitingForHealer = false;
             return false;
         }
 
@@ -251,11 +253,11 @@ public sealed partial class DutyFlowEngine
         var healerAhead = IsActorAheadOfPlayer(in ctx, healer.Position, target);
         var needDistEnter = !healerAhead && distSq > maxDist * maxDist;
 
-        if (!_node.IsWaitingForHealer)
+        if (!_node.Pull.IsWaitingForHealer)
         {
             if (healer.MpRatio < enterMp || needDistEnter)
             {
-                _node.IsWaitingForHealer = true;
+                _node.Pull.IsWaitingForHealer = true;
                 return true;
             }
 
@@ -269,13 +271,13 @@ public sealed partial class DutyFlowEngine
         if (healer.MpRatio < resumeMp || needDistHold)
             return true;
 
-        _node.IsWaitingForHealer = false;
+        _node.Pull.IsWaitingForHealer = false;
         return false;
     }
 
     private bool TryAdvanceIntoEnteredBossArena(in DutyFlowContext ctx)
     {
-        if (_document is null || _document.RequiresDirectTeleport || _node.SetPosPullNpcActive || _node.SetPosPullNpcPendingLanding || IsAwaitingSetPosLandingSettle(in ctx) || _nodeIndex + 1 >= _document.Nodes.Count
+        if (_document is null || _document.RequiresDirectTeleport || _node.SetPosPull.BlocksForwardNodeSkip || ctx.WasMacroTeleportedLastFrame || _nodeIndex + 1 >= _document.Nodes.Count
             || ResolveNextIndex(_document.Nodes[_nodeIndex], _nodeIndex) != _nodeIndex + 1)
             return false;
 
@@ -327,7 +329,7 @@ public sealed partial class DutyFlowEngine
         if ((uint)nextIndex >= (uint)_document.Nodes.Count)
             return false;
 
-        if (_node.SetPosPullNpcActive && !(_node.SawBetweenAreasOnNode || ctx.SawBetweenAreas))
+        if (_node.SetPosPull.IsHoverActive && !(_node.SawBetweenAreasOnNode || ctx.SawBetweenAreas))
             return false;
 
         var currPos = currentNode.Position.ToVector3();
@@ -362,7 +364,7 @@ public sealed partial class DutyFlowEngine
 
     private bool TryAdvancePassedPullNodes(in DutyFlowContext ctx, DutyFlowNode currentNode, Vector3 currentTarget)
     {
-        if (_document is null || _document.RequiresDirectTeleport || _node.SetPosPullNpcActive || _node.SetPosPullNpcPendingLanding || IsAwaitingSetPosLandingSettle(in ctx))
+        if (_document is null || _document.RequiresDirectTeleport || _node.SetPosPull.BlocksForwardNodeSkip || ctx.WasMacroTeleportedLastFrame)
             return false;
         var nextIndex = ResolveNextIndex(currentNode, _nodeIndex);
         if ((uint)nextIndex >= (uint)_document.Nodes.Count)

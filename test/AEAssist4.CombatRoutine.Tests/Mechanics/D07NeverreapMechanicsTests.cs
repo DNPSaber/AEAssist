@@ -204,7 +204,7 @@ public sealed class D07NeverreapMechanicsTests
             var seenCleave = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidFeatherSquall)
                 {
                     Assert.Equal(3.0f, sink.Hazards[i].EndSec - t0, 2);
@@ -270,7 +270,7 @@ public sealed class D07NeverreapMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidWriggle)
                 {
                     Assert.Equal(1.0f, h.EndSec - t0, 2);
@@ -341,7 +341,7 @@ public sealed class D07NeverreapMechanicsTests
             var cleaveCount = 0;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == AidFinRays)
+                if (sink.Hazards[i].ActionId == AidFinRays)
                 {
                     Assert.Equal(BossEntityId, sink.Hazards[i].OwnerEntityId);
                     cleaveCount++;

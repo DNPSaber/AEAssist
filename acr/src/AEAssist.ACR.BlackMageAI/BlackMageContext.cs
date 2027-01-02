@@ -17,20 +17,21 @@ internal readonly ref struct BlackMageContext
     internal const float PlayerMoveSpeedYps = 6.0f;
     internal const float SlidecastWindowSec = 0.45f;
 
-    private const byte FlagAutoLeyLines = 1 << 0;
-    private const byte FlagAutoRetrace = 1 << 1;
-    private const byte FlagAutoManafont = 1 << 2;
-    private const byte FlagAutoTriplecast = 1 << 3;
-    private const byte FlagAutoSwiftcast = 1 << 4;
-    private const byte FlagAutoMobility = 1 << 5;
-    private const byte FlagSavePolyglot = 1 << 6;
-    private const byte FlagExperimentDoubleLeyLines = 1 << 7;
-    private const byte DefaultSettingFlags =
+    private const ushort FlagAutoLeyLines = 1 << 0;
+    private const ushort FlagAutoRetrace = 1 << 1;
+    private const ushort FlagAutoManafont = 1 << 2;
+    private const ushort FlagAutoTriplecast = 1 << 3;
+    private const ushort FlagAutoSwiftcast = 1 << 4;
+    private const ushort FlagAutoMobility = 1 << 5;
+    private const ushort FlagSavePolyglot = 1 << 6;
+    private const ushort FlagExperimentDoubleLeyLines = 1 << 7;
+    private const ushort FlagSwiftcastIceEntry = 1 << 8;
+    private const ushort DefaultSettingFlags =
         FlagAutoLeyLines | FlagAutoRetrace | FlagAutoManafont | FlagAutoTriplecast | FlagAutoSwiftcast | FlagAutoMobility;
 
     private readonly BlackMageGauge _gauge;
     private readonly EntitySnapshot _target;
-    private readonly byte _settingFlags;
+    private readonly ushort _settingFlags;
     private readonly BlackMageDowntimeBudget _downtime;
 
     /// <summary>构造当前帧黑魔法师轻量求值上下文。</summary>
@@ -159,13 +160,14 @@ internal readonly ref struct BlackMageContext
     public bool AutoMobilityEnabled => (_settingFlags & FlagAutoMobility) != 0;
     public bool SavePolyglotEnabled => (_settingFlags & FlagSavePolyglot) != 0;
     public bool ExperimentDoubleLeyLinesEnabled => (_settingFlags & FlagExperimentDoubleLeyLines) != 0;
+    public bool SwiftcastIceEntryEnabled => (_settingFlags & FlagSwiftcastIceEntry) != 0;
 
-    internal static byte ReadSettingFlags(ICallbackContext? context)
+    internal static ushort ReadSettingFlags(ICallbackContext? context)
     {
         if (context is null)
             return DefaultSettingFlags;
 
-        byte flags = 0;
+        ushort flags = 0;
         if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.AutoLeyLines, fallback: true))
             flags |= FlagAutoLeyLines;
         if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.AutoRetrace, fallback: true))
@@ -182,6 +184,8 @@ internal readonly ref struct BlackMageContext
             flags |= FlagSavePolyglot;
         if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.ExperimentDoubleLeyLines, fallback: false))
             flags |= FlagExperimentDoubleLeyLines;
+        if (BlackMagePolicy.ReadBoolSetting(context, BlackMageSettings.SwiftcastIceEntry, fallback: false))
+            flags |= FlagSwiftcastIceEntry;
         return flags;
     }
 
@@ -238,7 +242,7 @@ internal readonly ref struct BlackMageContext
     public long? WorldMaxCastTimeMs => IgnoreWorldMaxCastTime ? null : ReadWorldMaxCastTimeMs(Frame);
 
     public long NowMs => TrackerSnapshot.TimelineNowMs(Frame);
-    public long FightRemainingMs => Timeline.FightRemainingMs(NowMs);
+    public long FightRemainingMs => Timeline.FightRemainingMs(Frame, NowMs);
 
     /// <summary>本帧唯一停手预算（时间轴与世界提示取较早、排除撤回/不同目标/不同阶段；未知为 long.MaxValue）。</summary>
     public BlackMageDowntimeBudget Downtime => _downtime;
@@ -419,7 +423,7 @@ internal readonly ref struct BlackMageContext
             || (!AoeOrCleave && BlackMageMicroRollout.ShouldLeaveIceEarlyWithoutBlizzardIV(MiniState)));
 
     public bool AoeIceReadyToLeave =>
-        Aoe && Level >= FlareStarLevel
+        AoeOrCleave && Level >= FlareStarLevel
             ? Gauge.InUmbralIce
                 && (Gauge.UmbralHearts >= UmbralHeartCap || IceHeartsPending)
                 && (EffectiveIceMp >= 2_500 || IceMpPending)
@@ -428,16 +432,45 @@ internal readonly ref struct BlackMageContext
     public bool ShouldAoETranspose =>
         HasTarget
         && Gauge.InUmbralIce
-        && (Aoe ? AoeIceReadyToLeave : IceReadyToLeave)
+        && (AoeOrCleave ? AoeIceReadyToLeave : IceReadyToLeave)
         && ((Aoe && Level >= FlareLevel) || (Cleave2 && !Aoe && Level >= FlareStarLevel))
         && Level >= TransposeLevel
         && BlackMagePolicy.Ready(Frame, Transpose);
+
+    // 边缘目标仅命中小怪自身时（CircleHits < 2），检测是否存在可达且能命中 >=2 敌对的中心目标，防止火末跌进 SingleFire 硬读冰封。
+    private bool HasReachableMultiTargetPack
+    {
+        get
+        {
+            if (!HasTarget || Frame.AoeDisabled || Level < FlareStarLevel || CircleHits >= 2)
+                return false;
+
+            var entities = Frame.Entities.Span;
+            var currentId = Target.ObjectId;
+            for (var i = 0; i < entities.Length; i++)
+            {
+                ref readonly var entity = ref entities[i];
+                if (!TargetQuery.CanBeHitByAoe(entity)
+                    || (entity.InCombat != true && entity.ObjectId != currentId)
+                    || entity.PositionYalms is null
+                    || !TargetQuery.CanReach(Frame, Freeze.Key, entity, AttackRange))
+                {
+                    continue;
+                }
+
+                if (TargetQuery.CountHostileInCircle(entities, entity.PositionYalms, SplashRadius) >= 2)
+                    return true;
+            }
+
+            return false;
+        }
+    }
 
     public bool ShouldAoETransposeToIce =>
         HasTarget
         && InCombat
         && !PrecombatEngaging
-        && Aoe
+        && (AoeOrCleave || HasReachableMultiTargetPack)
         && Level >= FlareStarLevel
         && Gauge.InAstralFire
         && Mp < FlareMinMp

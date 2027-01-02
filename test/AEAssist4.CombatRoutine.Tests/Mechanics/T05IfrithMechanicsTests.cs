@@ -211,7 +211,7 @@ public sealed class T05IfrithMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 ref readonly var h = ref sink.Hazards[i];
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 if (aid == AidIncinerate && h.Kind == HazardKind.Cone)
                 {
                     Assert.Equal(15f, h.Param1, 1);

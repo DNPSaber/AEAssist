@@ -233,9 +233,9 @@ public sealed class T18UrthsFountMechanicsTests
             var foundValknut = false;
             var foundStone = false;
             var foundGagnrath = false;
-            for (var i = 0; i < sink.HazardMeta.Length; i++)
+            for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                var aid = sink.HazardMeta[i].ActionId;
+                var aid = sink.Hazards[i].ActionId;
                 var h = sink.Hazards[i];
                 if (aid == AidValknut && h.Kind == HazardKind.Circle)
                 {

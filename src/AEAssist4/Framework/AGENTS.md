@@ -57,5 +57,5 @@
 ## 验证
 
 ```powershell
-dotnet build src/AEAssist4 -c Debug -p:Platform=x64
+dotnet build src/AEAssist4 -c Release -p:Platform=x64
 ```

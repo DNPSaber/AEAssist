@@ -41,7 +41,10 @@ public sealed class WindurstAlexanderTargetRuleTests
                         break;
                     case "status_observed":
                         statuses[(entry.TargetId!.Value, entry.StatusId!.Value)] = new StatusSnapshot(
-                            entry.TargetId.Value, entry.StatusId.Value, null, (long?)(entry.RemainingTime * 1_000), null);
+                            entry.TargetId.Value, entry.StatusId.Value, null, (long?)(entry.RemainingTime * 1_000), null)
+                        {
+                            IsPermanent = entry.RemainingTime == 0
+                        };
                         break;
                     case "status_removed_observed":
                         statuses.Remove((entry.TargetId!.Value, entry.StatusId!.Value));
@@ -94,7 +97,7 @@ public sealed class WindurstAlexanderTargetRuleTests
         {
             var world = World(recording);
             var shielded = recording.Actors.Where((_, index) => (mask & (1 << index)) != 0).Select(actor => actor.ObjectId).ToArray();
-            world.SetStatuses(shielded.Select(id => new StatusSnapshot(id, 5377, null, 0, null)).ToArray());
+            world.SetStatuses(shielded.Select(id => new StatusSnapshot(id, 5377, null, 0, null) { IsPermanent = true }).ToArray());
             var picked = Pick(world, ranker, new TargetSelectorSettings());
             if (mask == 15)
                 Assert.Null(picked);
@@ -123,7 +126,7 @@ public sealed class WindurstAlexanderTargetRuleTests
         {
             Header = new(1, territory, 1),
             Encounter = default(EncounterSnapshot) with { ContentId = content },
-            Statuses = new StatusSnapshot[] { new(10, statusId, null, 0, null) }
+            Statuses = new StatusSnapshot[] { new(10, statusId, null, 0, null) { IsPermanent = true } }
         };
         Assert.Equal(expected, rule.GetPriority(frame, entity));
     }
@@ -287,7 +290,10 @@ public sealed class WindurstAlexanderTargetRuleTests
     private static void ApplyRecordedShields(SimulatedCombatWorld world, Recording recording) =>
         world.SetStatuses(recording.Events
             .Where(entry => entry.Type == "status_observed")
-            .Select(entry => new StatusSnapshot(entry.TargetId!.Value, entry.StatusId!.Value, null, (long?)(entry.RemainingTime * 1_000), null))
+            .Select(entry => new StatusSnapshot(entry.TargetId!.Value, entry.StatusId!.Value, null, (long?)(entry.RemainingTime * 1_000), null)
+            {
+                IsPermanent = entry.RemainingTime == 0
+            })
             .ToArray());
 
     private static SimulatedCombatWorld World(Recording recording)

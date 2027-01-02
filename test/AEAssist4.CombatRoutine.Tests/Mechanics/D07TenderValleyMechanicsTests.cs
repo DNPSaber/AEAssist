@@ -443,7 +443,7 @@ public sealed class D07TenderValleyMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    switch (sink.HazardMeta[i].ActionId)
+                    switch (sink.Hazards[i].ActionId)
                     {
                         case AidPricklyLeft:
                             Assert.Equal(HazardKind.Cone, h.Kind);
@@ -496,7 +496,7 @@ public sealed class D07TenderValleyMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    switch (sink.HazardMeta[i].ActionId)
+                    switch (sink.Hazards[i].ActionId)
                     {
                         case AidHotBlastLong:
                             Assert.Equal(HazardKind.Rect, h.Kind);
@@ -569,7 +569,7 @@ public sealed class D07TenderValleyMechanicsTests
                 var foundLaser = false;
                 for (var i = 0; i < sink.Hazards.Length; i++)
                 {
-                    var actionId = sink.HazardMeta[i].ActionId;
+                    var actionId = sink.Hazards[i].ActionId;
                     if (actionId == AidRageWaveLong)
                     {
                         Assert.Equal(HazardKind.Rect, sink.Hazards[i].Kind);
@@ -618,7 +618,7 @@ public sealed class D07TenderValleyMechanicsTests
                 {
                     var h = sink.Hazards[i];
                     var dur = h.EndSec - nowSec;
-                    switch (sink.HazardMeta[i].ActionId)
+                    switch (sink.Hazards[i].ActionId)
                     {
                         case AidBouncyRect:
                             Assert.Equal(HazardKind.Rect, h.Kind);
@@ -713,7 +713,7 @@ public sealed class D07TenderValleyMechanicsTests
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
                 var h = sink.Hazards[i];
-                var actionId = sink.HazardMeta[i].ActionId;
+                var actionId = sink.Hazards[i].ActionId;
                 Assert.Equal(HazardKind.Rect, h.Kind);
                 Assert.Equal(4f, h.Param2, 2);
                 if (actionId == AidRageWaveShort)
@@ -804,14 +804,14 @@ public sealed class D07TenderValleyMechanicsTests
             {
                 var h = sink.Hazards[i];
                 Assert.Equal(MathF.PI * 0.5f, h.FacingRadians, 2);
-                if (sink.HazardMeta[i].ActionId == AidRageWaveMid)
+                if (sink.Hazards[i].ActionId == AidRageWaveMid)
                 {
                     Assert.Equal(-471.5f, h.Origin.Y, 2);
                     Assert.Equal(22f, h.Param1, 2);
                 }
                 else
                 {
-                    Assert.Equal(AidRageWaveShort, sink.HazardMeta[i].ActionId);
+                    Assert.Equal(AidRageWaveShort, sink.Hazards[i].ActionId);
                     Assert.Equal(-486.5f, h.Origin.Y, 2);
                     Assert.Equal(12f, h.Param1, 2);
                 }
@@ -959,7 +959,7 @@ public sealed class D07TenderValleyMechanicsTests
             var foundPuddle4Preview = false;
             for (var i = 0; i < sink.Hazards.Length; i++)
             {
-                if (sink.HazardMeta[i].ActionId == 39981u)
+                if (sink.Hazards[i].ActionId == 39981u)
                 {
                     Assert.Equal(4f, sink.Hazards[i].Param1, 2);
                     Assert.Equal(stack3Target.X, sink.Hazards[i].Origin.X, 2);

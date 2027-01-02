@@ -244,7 +244,7 @@ public sealed class O5NPhantomTrainMechanicsTests
             Assert.Equal(1, sink.Hazards.Length);
             Assert.Equal(HazardKind.Circle, sink.Hazards[0].Kind);
             Assert.Equal(6f, sink.Hazards[0].Param1);
-            Assert.Equal(AidSaintlyBeam, sink.HazardMeta[0].ActionId);
+            Assert.Equal(AidSaintlyBeam, sink.Hazards[0].ActionId);
 
             // Still alive at +10.5s (live log shows +11.17s delay).
             Step(module, tracker, sink, 57_480L, ref frameIdx, playerPos, entities, [], party: party);

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "dutyKey": "d16great_gubal_library_hard",
   "encounterId": "ecs-d16great_gubal_library_hard",
-  "encounterHash": "982b524780bae149",
-  "liveCasts": {"scriptHash":"982b524780bae14915bc9319fbd252cb01d98c26f0e54f0340ab06112bef2514","cast":[6462,6471,6473,6475,6476,6477,6487,6488,6492,6493],"area":[6459,6461,6463,6464,6465,6466,6468,6472,6479,6480,6491,6494,6504,6505],"damage":[6469,6485,6489],"knockback":[]},
+  "encounterHash": "6ef1fccd62a41335",
+  "liveCasts": {"contentHash":"6ef1fccd62a41335f5222e2ac25dd0e10bd6f50855cc42a4e63a5d7196cc9b2a","cast":[6473,6475,6477,6487,6492,6493],"area":[6459,6461,6462,6463,6464,6465,6466,6468,6471,6472,6476,6479,6480,6488,6491,6494,6504,6505],"damage":[6469,6485,6489],"knockback":[]},
   "coverage": [],
   "windows": []
 }

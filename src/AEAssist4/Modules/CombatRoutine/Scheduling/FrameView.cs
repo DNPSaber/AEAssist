@@ -69,6 +69,7 @@ internal sealed class FrameView(
     public bool DungeonSaveBurstDisabled { get; private set; }
     public float? DamageDashMaxRangeYalms { get; private set; }
     public WorldHints WorldHints { get; private set; }
+    public EncounterTimingProjection TimingProjection { get; private set; }
     public bool HoldCasts { get; private set; }
     public bool? HasAnyDispellableStatus { get; private set; }
     public FieldWaymarkSnapshot FieldWaymarks { get; private set; }
@@ -135,6 +136,7 @@ internal sealed class FrameView(
         DungeonSaveBurstDisabled = false;
         DamageDashMaxRangeYalms = null;
         WorldHints = default;
+        TimingProjection = default;
         HoldCasts = false;
         HasAnyDispellableStatus = null;
         FieldWaymarks = default;
@@ -176,6 +178,7 @@ internal sealed class FrameView(
         DungeonSaveBurstDisabled = frame.DungeonSaveBurstDisabled;
         DamageDashMaxRangeYalms = frame.DamageDashMaxRangeYalms;
         WorldHints = frame.WorldHints;
+        TimingProjection = frame.TimingProjection;
         HoldCasts = holdCasts || frame.HoldCasts;
         HasAnyDispellableStatus = frame.HasAnyDispellableStatus;
         FieldWaymarks = frame.FieldWaymarks;
